@@ -384,6 +384,125 @@ test("a linked property's independent range can resolve the full component", asy
   );
 });
 
+test("a shared unknown filler cannot turn the first singleton into a second direct vote", async () => {
+  await expectModel(
+    orders(
+      `${declarations} :q a owl:FunctionalProperty; rdfs:range xsd:string .`,
+      [
+        ":qi owl:onProperty :q; owl:someValuesFrom :i .",
+        useB,
+        ":hj owl:onProperty :h; owl:someValuesFrom :j .",
+        ":hb owl:onProperty :h; owl:someValuesFrom :b .",
+      ],
+    ),
+    { OWLFunctionalObjectPropertyAxiom: 1, OWLFunctionalDataPropertyAxiom: 0 },
+  );
+});
+
+test("an incomplete group vote cannot override independent opposing properties", async () => {
+  for (const body of orders(
+    `${declarations} :v a owl:FunctionalProperty .
+    :kk owl:onProperty :k; owl:someValuesFrom :j,xsd:string .
+    :qk owl:onProperty :q,:k; owl:someValuesFrom :b .
+    :vb owl:onProperty :v; owl:someValuesFrom :b .`,
+    [
+      ":q1 owl:onProperty :q; owl:someValuesFrom :i .",
+      ":k1 owl:onProperty :k; owl:someValuesFrom :j .",
+    ],
+  ))
+    await expect(read(body, false)).rejects.toMatchObject({
+      reason: "RDF_AMBIGUOUS_PROPERTY_ROLE",
+    });
+});
+
+const inheritedHeader = `${declarations} ${tiedQ.join("\n")}
+   :q a owl:FunctionalProperty; rdfs:subPropertyOf :h .
+   :b owl:equivalentClass :c .
+   :t owl:onProperty :h; owl:someValuesFrom :j,xsd:string .`;
+test("opposing forward claims use a single projection", async () => {
+  await expectModel(
+    orders(inheritedHeader, [
+      ":u owl:onProperty :q; owl:someValuesFrom :b,:j .",
+      ":w owl:onProperty :k; owl:someValuesFrom :b,:i .",
+    ]),
+    {
+      OWLFunctionalDataPropertyAxiom: 1,
+      OWLEquivalentClassesAxiom: 1,
+      OWLDatatypeDefinitionAxiom: 0,
+    },
+  );
+});
+
+test("blocked fallback cannot overturn a settled range", async () => {
+  await expectModel(
+    orders(
+      `${declarations} ${tiedQ.join("\n")}
+    :q rdfs:range owl:Thing . :p a owl:DatatypeProperty .`,
+      [useB, single],
+    ),
+    { OWLObjectPropertyRangeAxiom: 1, OWLDataPropertyRangeAxiom: 0 },
+  );
+});
+
+test("a reverse-ineligible claim cannot veto the established forward role", async () => {
+  await expectModel(
+    orders(inheritedHeader, [
+      ":u owl:onProperty :q,:h; owl:someValuesFrom :b .",
+      ":w owl:onProperty :q; owl:someValuesFrom :i,owl:Thing .",
+    ]),
+    {
+      OWLFunctionalDataPropertyAxiom: 1,
+      OWLDatatypeDefinitionAxiom: 1,
+      OWLEquivalentClassesAxiom: 0,
+    },
+  );
+});
+
+test("a connected range cannot be evidence against its own source", async () => {
+  await expectModel(
+    orders(
+      `${declarations} :q rdfs:subPropertyOf :h .
+   :z owl:onProperty :q; owl:someValuesFrom xsd:string .`,
+      [
+        ":h rdfs:domain :b; rdfs:range :a .",
+        useB,
+        ":a owl:equivalentClass :c . :b owl:equivalentClass :c .",
+      ],
+    ),
+    {
+      OWLSubDataPropertyOfAxiom: 1,
+      OWLDataPropertyRangeAxiom: 1,
+      OWLDataPropertyDomainAxiom: 1,
+    },
+  );
+});
+
+test("unresolved properties do not materialize the product of property and filler counts", async () => {
+  const width = 16,
+    keys = Array.from({ length: width }, (_, i) => i);
+  const rows = keys.map(
+    (i) => `:p${i} owl:onProperty :q${i}; owl:someValuesFrom :i .
+    :r${i} owl:onProperty :q${i}; owl:someValuesFrom :j .
+    :d${i} a rdfs:Datatype .`,
+  );
+  const body = `${declarations} ${rows.join("\n")}
+    :g owl:onProperty ${keys.map((i) => ":q" + i).join(",")}; owl:someValuesFrom ${keys.map((i) => ":d" + i).join(",")} .`;
+  const replace = jest.spyOn(RoleProofIndex.prototype, "replace");
+  try {
+    const o = await read(body, false);
+    expect(o.getAxiomsByType("OWLObjectPropertyAssertionAxiom").size).toBe(
+      width * 6,
+    );
+    expect(
+      replace.mock.calls.filter(
+        ([, inputs, outputs, owner]) => owner && !inputs.size && !outputs.size,
+      ).length,
+    ).toBe(0);
+  } finally {
+    replace.mockRestore();
+  }
+});
+
 test("projects a shared range in batches across competing properties", async () => {
   const project = jest.spyOn(RoleProofIndex.prototype, "withoutRules");
   const count = async (width) => {

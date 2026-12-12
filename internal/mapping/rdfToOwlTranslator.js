@@ -1461,7 +1461,7 @@ class RdfGraphInterpreter {
       // singleton binds one specific property; a grouped use cannot override
       // this independent selection merely by occurring earlier in the graph.
       const claims = await this.#settleSingletons(singles, links, mark);
-      const decisions = this.#disputedGroupRoles(groups, singles, mark, claims);
+      const decisions = this.#resolveGroupRoles(groups, singles, mark, claims);
       // The independent phase records provenance, not continued liveness.
       // A retraction must also remove that role's vote on the next sweep.
       const independent = (fact) =>
@@ -1489,8 +1489,9 @@ class RdfGraphInterpreter {
             inferred = new Set();
           for (const property of group.properties) {
             this.#execution.checkEach();
-            const vote = decisions.votes.get(this.#termIndexKey(property));
-            if (vote) projected.add(vote);
+            const key = this.#termIndexKey(property);
+            const vote = decisions.votes.get(key);
+            if (vote && !decisions.unresolved.has(key)) projected.add(vote);
             if (property.termType === "BlankNode") {
               direct.add(OP);
               continue;
@@ -1504,9 +1505,9 @@ class RdfGraphInterpreter {
             if (independent(data) !== independent(object))
               inferred.add(independent(data) ? DP : OP);
           }
-          group.conflict =
-            (direct.size ? direct : projected.size ? projected : inferred)
-              .size > 1;
+          group.conflict = direct.size
+            ? direct.size > 1
+            : projected.size > 1 || inferred.size > 1;
         }
 
         for (const object of group.properties) {
@@ -1515,8 +1516,8 @@ class RdfGraphInterpreter {
           const dataRole = this.#fact(object, DP),
             objectRole = this.#fact(object, OP);
           const key = this.#termIndexKey(object);
-          if (decisions.disputed.has(key)) continue;
-          const forwardOnly = decisions.unresolved.has(key);
+          if (decisions.disputed.has(key) || decisions.unresolved.has(key))
+            continue;
           // A property with no evidence or two independently anchored roles
           // cannot select an untyped filler. Incoming rules still identify
           // selections that must be revisited after a retraction.
@@ -1567,7 +1568,6 @@ class RdfGraphInterpreter {
                 mark,
                 undefined,
                 group.owner,
-                forwardOnly,
               )
             )
               group.active = group.unique = undefined;
@@ -1674,7 +1674,7 @@ class RdfGraphInterpreter {
     }
   }
 
-  #selectRestriction(object, quad, mark, wake, owner, forwardOnly = false) {
+  #selectRestriction(object, quad, mark, wake, owner) {
     const C = OWL_VOCABULARY.Class,
       D = RDFS_VOCABULARY.Datatype,
       DP = OWL_VOCABULARY.DatatypeProperty,
@@ -1697,19 +1697,14 @@ class RdfGraphInterpreter {
         (!propertyKnown || propertyPremises[index].length) &&
         (!fillerKnown || fillerPremises[index].length),
     );
-    // A weaker group may use an independently established property to
-    // type an unknown filler, but cannot resolve a direct tie in reverse.
-    if (
-      candidates.length === 1 &&
-      (!forwardOnly || (propertyKnown && !fillerKnown))
-    ) {
+    if (candidates.length === 1) {
       const index = candidates[0],
         other = 1 - index;
       const supports = [
         ...(!propertyPremises[other].length ? propertyPremises[index] : []),
         ...(!fillerPremises[other].length ? fillerPremises[index] : []),
       ];
-      if (!forwardOnly) mark(object, index === 0 ? DP : OP, supports);
+      mark(object, index === 0 ? DP : OP, supports);
       mark(quad.object, index === 0 ? D : C, supports);
     }
     return this.#finishRoleRule(rule, wake, owner);
@@ -1837,6 +1832,7 @@ class RdfGraphInterpreter {
     // can now wake a masked use immediately, even if its own seed has to
     // wait for another property or a competing alternative to settle.
     const choices = new Map(),
+      inferredChoices = new Map(),
       provisional = [],
       fallback = [];
     for (const group of ranked) {
@@ -1862,7 +1858,12 @@ class RdfGraphInterpreter {
           (group.contested ? fallback : provisional).push(group);
         else {
           pending.add(group);
-          recordConsensus(choices, this.#termIndexKey(prop), role);
+          const independent = this.#uniqueFillerRole(filler, independentRoles);
+          recordConsensus(
+            independent === role ? choices : inferredChoices,
+            this.#termIndexKey(prop),
+            role,
+          );
         }
       } else if (
         this.#roleProofs.hasSupportOrRule(this.#fact(prop, DP)) ||
@@ -1870,20 +1871,24 @@ class RdfGraphInterpreter {
       )
         fallback.push(group);
     }
-    // Let unopposed choices settle first. Equally strong alternatives for
-    // one property must not type their own range by winning a queue race.
-    const ties = [];
+    // An inferred filler cannot turn a direct choice into a tie. Use the
+    // inferred votes only where no independent filler chose a role.
+    for (const [key, role] of inferredChoices) {
+      this.#execution.checkEach();
+      if (!choices.has(key)) choices.set(key, role);
+    }
+    const ties = new Set();
     if (choices.size)
       for (const group of ranked) {
         this.#execution.checkEach();
         if (choices.get(this.#termIndexKey(group.properties[0])) === null) {
           group.waiting = true;
           pending.delete(group);
-          ties.push(group);
+          ties.add(group);
         }
       }
     await drain();
-    if (ties.length) {
+    if (ties.size) {
       const hints = this.#independentRangeRoles(
         ties,
         links,
@@ -1907,8 +1912,9 @@ class RdfGraphInterpreter {
         const property = group.properties[0],
           quad = group.fillers[0];
         const role = hints.get(this.#propertyComponent(property));
+        // The tie pass owns these selections. Neither replay nor the
+        // provisional queue may reinstall a withdrawn reverse vote.
         blocked.delete(group);
-        // A later wakeup or a weaker candidate cannot settle a direct tie.
         group.unresolved = !role;
         if (
           claims.get(this.#termIndexKey(quad.object)) !== null &&
@@ -1929,7 +1935,7 @@ class RdfGraphInterpreter {
     for (const level of [provisional, fallback]) {
       for (const group of level) {
         this.#execution.checkEach();
-        if (group.unresolved) continue;
+        if (ties.has(group)) continue;
         group.waiting = false;
         pending.add(group);
       }
@@ -2230,7 +2236,7 @@ class RdfGraphInterpreter {
   // Collect one vote per unambiguous group before committing any of them.
   // A property shared by groups with opposite votes cannot pass a preference
   // on to another property by being visited first.
-  #disputedGroupRoles(groups, singles, mark, claims = new Map()) {
+  #resolveGroupRoles(groups, singles, mark, claims = new Map()) {
     if (!groups.length) return;
     const DP = OWL_VOCABULARY.DatatypeProperty,
       OP = OWL_VOCABULARY.ObjectProperty,
@@ -2322,13 +2328,24 @@ class RdfGraphInterpreter {
       // Earlier phases see only part of the evidence. A genuine split in
       // the full projection cannot be settled by that subset.
       group.split = role === null;
-      // Only one direction is eligible for a split group. An unsplit
-      // group must also drop any obsolete forward-only selection.
+      // Only established property roles may type unknown fillers across
+      // a tie. Share a forward rule for the whole group, including when
+      // just some of its properties are ineligible to receive votes.
       if (group.split) {
         obsolete.add(group.owner);
         split.push(group);
-      } else obsolete.add("split|" + group.owner);
+      } else {
+        const forward = [];
+        if (unresolved.size)
+          for (const term of group.properties) {
+            this.#execution.checkEach();
+            if (unresolved.has(this.#termIndexKey(term))) forward.push(term);
+          }
+        if (forward.length) split.push({ ...group, properties: forward });
+        else obsolete.add("split|" + group.owner);
+      }
       if (!role) continue;
+      group.vote = role;
       for (const term of group.properties) {
         this.#execution.checkEach();
         const key = this.#termIndexKey(term);
@@ -2352,11 +2369,13 @@ class RdfGraphInterpreter {
       }
     }
     this.#roleProofs.withdrawOwners(obsolete);
-    if (split.length) this.#propagateSplitFillers(split, mark);
-    return { disputed, votes, unresolved };
+    const decisions = { disputed, votes, unresolved };
+    if (split.length)
+      this.#propagateSplitFillers(split, mark, groups, decisions);
+    return decisions;
   }
 
-  #propagateSplitFillers(split, mark) {
+  #propagateSplitFillers(split, mark, groups, { unresolved, disputed }) {
     const DP = OWL_VOCABULARY.DatatypeProperty,
       OP = OWL_VOCABULARY.ObjectProperty;
     const C = OWL_VOCABULARY.Class,
@@ -2392,6 +2411,27 @@ class RdfGraphInterpreter {
           this.#claimFiller(claims, quad.object, group.forwardType, outside);
       }
     }
+    // Include other eligible groups before a forward assignment can
+    // manufacture evidence for their still-unknown shared filler.
+    if (claims.size)
+      for (const group of groups) {
+        this.#execution.checkEach();
+        if (
+          !group.vote ||
+          !group.properties.some((term) => {
+            this.#execution.checkEach();
+            const key = this.#termIndexKey(term);
+            return !unresolved.has(key) && !disputed.has(key);
+          })
+        )
+          continue;
+        for (const quad of group.fillers) {
+          this.#execution.checkEach();
+          const key = this.#termIndexKey(quad.object);
+          if (claims.has(key) && !group.contestedFillers?.has(quad))
+            recordConsensus(claims, key, group.vote === DP ? D : C);
+        }
+      }
     // Only undisputed proposals from the same outside snapshot can be
     // installed. A competing claim in this batch cannot win by arriving first.
     for (const group of split) {
