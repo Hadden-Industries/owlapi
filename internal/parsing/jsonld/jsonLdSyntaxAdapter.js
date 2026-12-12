@@ -8,7 +8,7 @@ import { OWLOntologyLoaderConfiguration } from "../../../model/owlOntologyLoader
 import { IRI } from "../../../model/structural.js";
 import { abortReason } from "../../loading/awaitAbortableOperation.js";
 import { rdfDataFactory } from "../../rdfjs/environment.js";
-import { CompactRdfGraph } from "../../rdfjs/compactRdfGraph.js";
+import { createParserGraph } from "../rdf/streamPrimitives.js";
 import { RDF_NAMESPACE } from "../../rdfjs/vocabulary.js";
 import { OntologyBehaviorContext } from "../../behavior/ontologyBehaviorContext.js";
 import { documentAcquisitionScope } from "../../loading/operationDeadline.js";
@@ -573,7 +573,7 @@ export class JsonLdSyntaxAdapter {
         { cause: error, syntax: "JSON-LD" },
       );
     }
-    const dataset = new CompactRdfGraph();
+    const dataset = createParserGraph(normalizedConfiguration);
     const defaultGraph = rdfDataFactory.defaultGraph();
     const cachedNamedNodes = new Map();
     const cachedBlankNodes = new Map();

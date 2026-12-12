@@ -2,6 +2,7 @@ import {
   DEFAULT_CHUNK_SIZE,
   MAX_TIMER_DELAY_MS,
   blankNodeKeys,
+  createParserGraph,
 } from "../rdf/streamPrimitives.js";
 import { RDF_NAMESPACE } from "../../rdfjs/vocabulary.js";
 import { bindComparisonParser } from "./rdfXmlComparisonProvider.js";
@@ -24,7 +25,6 @@ import {
   prepareRdfXmlInput,
   recordRdfXmlRoot,
 } from "./rdfXmlStreamPreparation.js";
-import { CompactRdfGraph } from "../../rdfjs/compactRdfGraph.js";
 import {
   CooperativeTurn,
   eventLoopTurn,
@@ -419,7 +419,7 @@ export class RdfXmlSyntaxAdapter {
     const acknowledgesWrites =
       foreign && implementation.acknowledgesWrites === true;
 
-    const dataset = new CompactRdfGraph();
+    const dataset = createParserGraph(configuration);
     const blankNodes = new Set();
     const signal = configuration.signal;
     let emittedQuads = 0;

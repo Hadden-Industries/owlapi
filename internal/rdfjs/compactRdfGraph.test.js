@@ -3,9 +3,83 @@ import { rdfDataFactory as data, rdfDatasetFactory } from "./environment.js";
 import { CompactRdfGraph, isCompactRdfGraph } from "./compactRdfGraph.js";
 import { createRdfReadView } from "../mapping/rdfReadView.js";
 import { selectOntologyGraph } from "./graphPolicy.js";
+import { createTurtleSyntaxAdapter } from "../parsing/rdf/n3SyntaxAdapter.js";
+import { RdfXmlSyntaxAdapter } from "../parsing/rdfxml/rdfXmlSyntaxAdapter.js";
+import { StringDocumentSource } from "../../io/stringDocumentSource.js";
+import { JsonLdSyntaxAdapter } from "../parsing/jsonld/jsonLdSyntaxAdapter.js";
+
+test.each(["normative-v1", "java-owlapi-5.5.1"])(
+  "records repeated links only for compatible Java reconstruction (%s)",
+  async (behaviorProfileId) => {
+    const sub = "http://www.w3.org/2000/01/rdf-schema#subPropertyOf";
+    const turtle =
+      "<urn:a> <" + sub + "> <urn:b> . <urn:b> <" + sub + "> <urn:a> . ";
+    const body =
+      '<rdf:Description rdf:about="urn:a"><rdfs:subPropertyOf rdf:resource="urn:b"/></rdf:Description>' +
+      '<rdf:Description rdf:about="urn:b"><rdfs:subPropertyOf rdf:resource="urn:a"/></rdf:Description>';
+    const xml =
+      '<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:rdfs="http://www.w3.org/2000/01/rdf-schema#">' +
+      body.repeat(8) +
+      "</rdf:RDF>";
+    // The JSON-LD provider may deduplicate first. Supply the same repeated
+    // RDF/JS output to exercise the adapter's own admission policy directly.
+    const jsonld = new JsonLdSyntaxAdapter({
+      loadImplementation: () => ({
+        expand: async (doc) => doc,
+        toRDF: async () =>
+          Array.from({ length: 16 }, (_, i) =>
+            data.quad(
+              data.namedNode(i % 2 ? "urn:b" : "urn:a"),
+              data.namedNode(sub),
+              data.namedNode(i % 2 ? "urn:a" : "urn:b"),
+            ),
+          ),
+      }),
+    });
+    for (const parsingMode of ["strict", "preserve", "compatible"]) {
+      const options = { behaviorProfileId, parsingMode };
+      const { dataset } = await createTurtleSyntaxAdapter().parse(
+        new StringDocumentSource(turtle.repeat(8)),
+        options,
+      );
+      const rdfxml = await new RdfXmlSyntaxAdapter().parse(
+        new StringDocumentSource(xml),
+        options,
+      );
+      const json = await jsonld.parse(new StringDocumentSource("{}"), options);
+      for (const graph of [dataset, rdfxml, json.dataset]) {
+        expect(graph.size).toBe(2);
+        const tracked =
+          behaviorProfileId === "java-owlapi-5.5.1" &&
+          parsingMode === "compatible";
+        for (const row of [0, 1])
+          expect(graph.evidenceRepeatsAt(row)?.length ?? 0).toBe(
+            tracked ? 14 : 0,
+          );
+      }
+    }
+  },
+);
+
+test("deduplicates ordinary graph insertions and projected duplicates without a repeat history", () => {
+  const graph = new CompactRdfGraph();
+  const predicate = data.namedNode(
+    "http://www.w3.org/2000/01/rdf-schema#subPropertyOf",
+  );
+  const row = (s) =>
+    data.quad(data.namedNode(s), predicate, data.namedNode("urn:p"));
+  const a = row("urn:a"),
+    b = row("urn:b");
+  for (let i = 0; i < 64; i++) graph.add(a).add(b);
+  graph.add(data.quad(a.subject, predicate, a.object, data.namedNode("urn:g")));
+  const merged = graph.seal().project();
+  expect(merged.size).toBe(2);
+  for (const item of [a, b])
+    expect(merged.evidenceRepeatsAt(merged.rowOf(item))).toBeUndefined();
+});
 
 test("replays separated existential tests without moving the first row or changing graph identity", () => {
-  const graph = new CompactRdfGraph();
+  const graph = new CompactRdfGraph({ trackRoleEvidence: true });
   const named = data.namedNode("urn:catalog");
   const s = data.blankNode("restriction");
   const owl = "http://www.w3.org/2002/07/owl#";
@@ -43,7 +117,7 @@ test("replays separated existential tests without moving the first row or changi
 });
 
 test("keeps the order of interleaved repeated role links while projecting graph names", () => {
-  const graph = new CompactRdfGraph();
+  const graph = new CompactRdfGraph({ trackRoleEvidence: true });
   const p = data.namedNode(
     "http://www.w3.org/2000/01/rdf-schema#subPropertyOf",
   );

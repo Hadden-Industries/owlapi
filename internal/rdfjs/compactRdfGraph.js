@@ -74,6 +74,7 @@ export class CompactRdfGraph {
   #graphRanks;
   #graphRanges;
   #sourceOrdinals;
+  #trackRoleEvidence;
   #evidenceRepeats;
   #lastEvidenceRow = -1;
   #repeatOrder = 0;
@@ -87,7 +88,8 @@ export class CompactRdfGraph {
   #matchTerms;
   #subjectTuples;
 
-  constructor() {
+  constructor({ trackRoleEvidence = false } = {}) {
+    this.#trackRoleEvidence = trackRoleEvidence;
     graphs.add(this);
   }
 
@@ -245,8 +247,9 @@ export class CompactRdfGraph {
     if (buckets[bucket]) {
       const row = buckets[bucket] - 1;
       if (
-        quad.predicate.value === OWL_VOCABULARY.someValuesFrom ||
-        quad.predicate.value === RDFS_VOCABULARY.subPropertyOf
+        this.#trackRoleEvidence &&
+        (quad.predicate.value === OWL_VOCABULARY.someValuesFrom ||
+          quad.predicate.value === RDFS_VOCABULARY.subPropertyOf)
       ) {
         if (sourceOrdinal !== undefined) {
           this.#repeatEvidence(
@@ -317,7 +320,7 @@ export class CompactRdfGraph {
         this.#rowCount,
         repeats.slice(),
       );
-    this.#lastEvidenceRow = this.#rowCount;
+    if (this.#trackRoleEvidence) this.#lastEvidenceRow = this.#rowCount;
     this.#rowCount += 1;
     buckets[bucket] = this.#rowCount;
     return this;
@@ -489,7 +492,9 @@ export class CompactRdfGraph {
 
   /** Select one graph, or merge all graphs when selectedGraph is undefined. */
   project(selectedGraph) {
-    const result = new CompactRdfGraph();
+    const result = new CompactRdfGraph({
+      trackRoleEvidence: this.#trackRoleEvidence,
+    });
     if (this.#graphBlocks) {
       const rows =
         selectedGraph === undefined

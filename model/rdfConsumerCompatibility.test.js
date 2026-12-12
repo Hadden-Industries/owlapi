@@ -317,6 +317,147 @@ describe("bounded RDF consumer compatibility", () => {
   const typeProperty = `<${typeIri}>`;
   const declaredType = `${typeProperty} a owl:AnnotationProperty .`;
   it.each([true, false])(
+    "retains independent resource types on unclaimed Java annotation reifiers (%s)",
+    async (loadAnnotationAxioms) => {
+      for (const owner of [":x", ":root"]) {
+        const ontology = await loadJavaType(
+          `${declaredType}
+        ${owner} rdfs:label "v" . :n a owl:Annotation, xsd:string ;
+          owl:annotatedSource ${owner}; owl:annotatedProperty rdfs:label; owl:annotatedTarget "v" .
+      `,
+          { loadAnnotationAxioms },
+        );
+        const types = [...ontology.getAxiomsByType(K.CLASS_ASSERTION_AXIOM)];
+        const datatype = "http://www.w3.org/2001/XMLSchema#string";
+        if (owner === ":x") {
+          expect(types).toMatchObject([
+            {
+              individual: { iri: { value: "urn:consumer:n" } },
+              classExpression: { iri: { value: datatype } },
+            },
+          ]);
+          expect(
+            ontology.getAxiomsByType(K.ANNOTATION_ASSERTION_AXIOM).size,
+          ).toBe(Number(loadAnnotationAxioms));
+        } else {
+          expect(types).toHaveLength(0);
+          expect([...ontology.getAnnotations()]).toMatchObject([
+            { annotations: [{ value: { value: datatype } }] },
+          ]);
+        }
+      }
+    },
+  );
+
+  it.each([true, false])(
+    "uses logical roles before propagating a punned Java import's annotation role (%s)",
+    async (loadAnnotationAxioms) => {
+      for (const [role, kind] of [
+        ["DatatypeProperty", K.SUB_DATA_PROPERTY_AXIOM],
+        ["ObjectProperty", K.SUB_OBJECT_PROPERTY_AXIOM],
+      ]) {
+        for (const statement of [
+          `${typeProperty} rdfs:subPropertyOf :p`,
+          `:p rdfs:subPropertyOf ${typeProperty}`,
+        ]) {
+          const manager = OWLManager.createOWLOntologyManager({
+            behaviorProfileId: "java-owlapi-5.5.1",
+            documentLoader: {
+              load: (iri) =>
+                source(
+                  `:types a owl:Ontology . :p a owl:AnnotationProperty, owl:${role} .`,
+                  iri.value,
+                ),
+            },
+          });
+          const ontology = await manager.loadOntologyFromOntologyDocument(
+            source(`
+          :root a owl:Ontology; owl:imports :types . ${statement} .
+          ${typeProperty} rdfs:range xsd:string . :x a "v" .
+        `),
+            { loadAnnotationAxioms },
+          );
+          expect(ontology.getAxiomsByType(kind).size).toBe(1);
+          expect(
+            ontology.getAxiomsByType(K.DATA_PROPERTY_RANGE_AXIOM).size,
+          ).toBe(1);
+          expect([
+            ...ontology.getAxiomsByType(K.DATA_PROPERTY_ASSERTION_AXIOM),
+          ]).toMatchObject([
+            {
+              property: { iri: { value: typeIri } },
+              value: { lexicalForm: "v" },
+            },
+          ]);
+        }
+      }
+    },
+  );
+
+  it.each([true, false])(
+    "preserves the Java role acquired at each subproperty link (%s)",
+    async (loadAnnotationAxioms) => {
+      const some = `_:r a owl:Restriction; owl:onProperty ${typeProperty}; owl:someValuesFrom xsd:string .`;
+      const link = `:o rdfs:subPropertyOf ${typeProperty} .`;
+      for (const [statements, kind] of [
+        [link + " " + some, K.SUB_OBJECT_PROPERTY_AXIOM],
+        [some + " " + link, K.SUB_DATA_PROPERTY_AXIOM],
+      ]) {
+        const ontology = await loadJavaType(
+          ":o a owl:ObjectProperty . " + statements,
+          { loadAnnotationAxioms },
+        );
+        expect([...ontology.getAxiomsByType(kind)]).toMatchObject([
+          {
+            subProperty: { iri: { value: "urn:consumer:o" } },
+            superProperty: { iri: { value: typeIri } },
+          },
+        ]);
+      }
+    },
+  );
+
+  it.each(["DatatypeProperty", "ObjectProperty"])(
+    "uses a shared logical role for a punned Java superproperty (%s)",
+    async (role) => {
+      const declarations = `${typeProperty} a owl:ObjectProperty, owl:DatatypeProperty .`;
+      const sub = `:p a owl:${role}; rdfs:subPropertyOf ${typeProperty} .`;
+      // An already known object superproperty first gives :p that role.
+      // A later declaration instead leaves the original data role shared.
+      for (const [body, kind] of [
+        [
+          sub + " " + declarations,
+          role === "DatatypeProperty"
+            ? K.SUB_DATA_PROPERTY_AXIOM
+            : K.SUB_OBJECT_PROPERTY_AXIOM,
+        ],
+        [declarations + " " + sub, K.SUB_OBJECT_PROPERTY_AXIOM],
+      ]) {
+        const ontology = await loadJavaType(body);
+        expect(ontology.getAxiomsByType(kind).size).toBe(1);
+      }
+    },
+  );
+
+  it.each(["ReflexiveProperty", "IrreflexiveProperty", "AsymmetricProperty"])(
+    "keeps owl:%s distinct from an object declaration in a Java annotation range",
+    async (characteristic) => {
+      for (const loadAnnotationAxioms of [true, false]) {
+        const ontology = await loadJavaType(
+          `${typeProperty} a owl:${characteristic}; rdfs:subPropertyOf rdfs:label; rdfs:range xsd:string .`,
+          { loadAnnotationAxioms },
+        );
+        expect(
+          ontology.getAxiomsByType(K.ANNOTATION_PROPERTY_RANGE_AXIOM).size,
+        ).toBe(Number(loadAnnotationAxioms));
+        expect(
+          ontology.getAxiomsByType(K.OBJECT_PROPERTY_RANGE_AXIOM).size,
+        ).toBe(0);
+        expect(ontology.getAxiomsByType(K.DECLARATION_AXIOM).size).toBe(0);
+      }
+    },
+  );
+  it.each([true, false])(
     "keeps an axiom-owned resource type out of independent assertions in either order (%s)",
     async (loadAnnotationAxioms) => {
       const base = ":x a :C .";

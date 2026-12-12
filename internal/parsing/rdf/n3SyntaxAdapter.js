@@ -4,6 +4,7 @@ import {
   chunksOf,
   waitForDrain,
   blankNodeKeys,
+  createParserGraph,
 } from "./streamPrimitives.js";
 import {
   OWLAPIError,
@@ -14,7 +15,6 @@ import { StreamDocumentSource } from "../../../io/streamDocumentSource.js";
 import { decodeStreamText } from "../streamByteReader.js";
 import { OWLOntologyLoaderConfiguration } from "../../../model/owlOntologyLoaderConfiguration.js";
 import { rdfDataFactory } from "../../rdfjs/environment.js";
-import { CompactRdfGraph } from "../../rdfjs/compactRdfGraph.js";
 import { recordSourceStatementCount } from "../../rdfjs/sourceStatementCount.js";
 import { CooperativeTurn, monotonicNow } from "../../eventLoopTurn.js";
 import { abortReason } from "../../loading/awaitAbortableOperation.js";
@@ -550,7 +550,7 @@ export class N3SyntaxAdapter {
       );
     }
 
-    const dataset = new CompactRdfGraph();
+    const dataset = createParserGraph(normalizedConfiguration);
     const prefixes = Object.create(null);
     const blankNodes =
       !nativeParser && normalizedConfiguration.maxBlankNodes !== Infinity

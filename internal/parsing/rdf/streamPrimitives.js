@@ -1,3 +1,20 @@
+import { OWLOntologyLoaderConfiguration } from "../../../model/owlOntologyLoaderConfiguration.js";
+import { resolveOntologyBehaviorDefinition } from "../../behavior/ontologyBehaviorContext.js";
+import { CompactRdfGraph } from "../../rdfjs/compactRdfGraph.js";
+
+/** Repeated role tests are needed only by the compatible Java RDF consumer.
+ * Other readers still record the independent statement occurrence count. */
+export function createParserGraph(configuration) {
+  const trackRoleEvidence =
+    configuration.parsingMode === "compatible" &&
+    resolveOntologyBehaviorDefinition(
+      OWLOntologyLoaderConfiguration.prototype.getBehaviorProfileId.call(
+        configuration,
+      ),
+    ).rdfReconstructionPolicy.retainsLiteralTypeAsAnnotation;
+  return new CompactRdfGraph({ trackRoleEvidence });
+}
+
 /** Surrogate-safe chunks and RDF stream events; execution controllers stay format-specific. */
 export const DEFAULT_CHUNK_SIZE = 65_536;
 
