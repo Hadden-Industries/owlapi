@@ -1265,9 +1265,9 @@ const expandDocumentEntities = (
   for (let offset = 0; offset < text.length;) {
     if (typeof text === "string") {
       markers.lastIndex = offset;
-      const next = markers.exec(text);
-      if (!next) break;
-      offset = next.index;
+      if (!markers.test(text)) break;
+      // Each marker is one ASCII code unit.
+      offset = markers.lastIndex - 1;
     }
     if (!insideTag && text.startsWith("<!--", offset)) {
       const end = findDelimitedEnd(text, offset + 4, "-->");

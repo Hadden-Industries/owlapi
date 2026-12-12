@@ -33,11 +33,7 @@ export class XmlPosition {
     // XML line endings may straddle the boundary between two text chunks.
     let start = this.#afterCarriageReturn && text.charCodeAt(0) === 10 ? 1 : 0;
     lineBreak.lastIndex = start;
-    for (
-      let match = lineBreak.exec(text);
-      match;
-      match = lineBreak.exec(text)
-    ) {
+    while (lineBreak.test(text)) {
       this.line += 1;
       this.column = 1;
       start = lineBreak.lastIndex;
