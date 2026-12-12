@@ -40,6 +40,39 @@ test("reopens a local conditional selection without making its conclusions ancho
   expect(first.has(first.fact("result"))).toBe(true);
 });
 
+test("withdraws a shared property once and retains independent inputs", () => {
+  const work = (count) => {
+    let checks = 0;
+    const graph = new RoleProofIndex("doc", () => {
+      checks++;
+    });
+    const property = graph.fact("property"),
+      downstream = graph.fact("downstream");
+    for (let i = 0; i < count; i++) {
+      const filler = graph.fact("a" + i);
+      graph.anchor(filler);
+      derive(graph, "doc|restriction|p|" + i, [filler], property, filler);
+    }
+    derive(graph, "doc|range", [property], downstream);
+    expect(graph.has(downstream)).toBe(true);
+    checks = 0;
+    graph.withdrawSelections(
+      property,
+      "restriction",
+      new Set(["doc|restriction|p|0"]),
+    );
+    expect(graph.has(downstream)).toBe(true);
+    graph.withdrawSelections(property, "restriction", new Set());
+    expect(graph.has(property)).toBe(false);
+    expect(graph.has(downstream)).toBe(false);
+    expect(graph.has(graph.fact("a0"))).toBe(true);
+    return checks;
+  };
+  const small = work(32);
+  expect(small).toBeGreaterThan(32);
+  expect(work(128)).toBeLessThan(5 * small);
+});
+
 test("projects only relevant proof paths across unrelated imports", () => {
   const project = (count) => {
     let checks = 0;

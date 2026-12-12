@@ -926,7 +926,7 @@ class RdfGraphInterpreter {
     let localEvidence;
     const competing = reconsiderImports
       ? {
-          changed: new Set(),
+          changed: new Map(),
           premises: new Map(),
           prior: reconsiderImports.prior,
         }
@@ -943,7 +943,9 @@ class RdfGraphInterpreter {
         role.type +
         "\u0000" +
         termKey({ termType: "NamedNode", value: role.iri });
-      if (role.evidence) this.#roleProofs.importFact(role.evidence, key);
+      let source;
+      if (role.evidence)
+        source = this.#roleProofs.importFact(role.evidence, key);
       else this.#roleProofs.anchor(this.#roleProofs.fact(key));
       if (
         competing &&
@@ -958,8 +960,11 @@ class RdfGraphInterpreter {
             : OWL_VOCABULARY.Class,
         );
         competing.premises.set(output, this.#roleProofs.fact(key));
-        if (reconsiderImports.changed.has(roleEvidenceKey(role)))
-          competing.changed.add(output);
+        if (reconsiderImports.changed.has(roleEvidenceKey(role))) {
+          if (!competing.changed.has(output))
+            competing.changed.set(output, new Set());
+          competing.changed.get(output).add(source);
+        }
       }
       if (role.type === RDFS_VOCABULARY.Class)
         this.#rdfsClassTerms.set(
@@ -1524,6 +1529,7 @@ class RdfGraphInterpreter {
             candidatesForProperty = group.unique ??= this.#agreeingFillers(
               group.active,
               selectedFillers,
+              group.preference,
             );
           }
           for (const quad of candidatesForProperty) {
@@ -1837,14 +1843,14 @@ class RdfGraphInterpreter {
 
   // An untyped property cannot use statement order to break a tie between
   // independently grounded data and class fillers. Wait for more evidence.
-  #agreeingFillers(quads, selectedFillers) {
+  #agreeingFillers(quads, selectedFillers, preference) {
     let choice;
     let preferred = false;
     const candidates = [];
     for (const quad of quads) {
       this.#execution.checkEach();
       const role = this.#uniqueFillerRole(quad.object);
-      if (!role) continue;
+      if (!role || (preference && role !== preference)) continue;
       const selected = selectedFillers?.has(this.#consumptionKey(quad));
       if (preferred && !selected) break;
       if (selected) preferred = true;
@@ -1892,7 +1898,7 @@ class RdfGraphInterpreter {
         this.#execution.checkEach();
         const vote = this.#uniqueFillerRole(quad.object, independentRoles);
         if (preference && (!vote || preference === vote)) {
-          role = preference;
+          role = group.preference = preference;
           break;
         }
         if (!vote) continue;
@@ -1961,7 +1967,12 @@ class RdfGraphInterpreter {
       }
       definite.push(group);
       const key = this.#termIndexKey(group.properties[0]);
-      if (role === DP && isXsdDatatype(filler)) builtin.add(key);
+      if (
+        role === DP &&
+        isXsdDatatype(filler) &&
+        !conditionalTargets.has(this.#fact(filler, OWL_VOCABULARY.Class))
+      )
+        builtin.add(key);
       if (this.#uniqueFillerRole(filler, independentRoles) !== role) {
         if (!dependencies.has(key)) dependencies.set(key, []);
         dependencies.get(key).push(filler);
@@ -1997,11 +2008,21 @@ class RdfGraphInterpreter {
       // With no independent family-wide vote, retain proofs from other
       // properties and exclude only this property's own sibling selections.
       if (!choices.has(key) && dependencies.has(key)) {
+        // A projection can only withdraw the current choice for a different
+        // role. Leave already grounded shared proofs alone.
         const targets = new Set();
+        let competing = false;
         for (const filler of dependencies.get(key)) {
           this.#execution.checkEach();
+          const role = this.#uniqueFillerRole(filler);
+          if (role && !this.#roleProofs.has(this.#fact(property, role)))
+            competing = true;
           targets.add(this.#fact(filler, OWL_VOCABULARY.Class));
           targets.add(this.#fact(filler, RDFS_VOCABULARY.Datatype));
+        }
+        if (!competing) {
+          choices.set(key, null);
+          continue;
         }
         const outside = this.#roleProofs.withoutLocalRules(
           "restriction|" + termKey(property),

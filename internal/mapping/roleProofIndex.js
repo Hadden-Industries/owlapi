@@ -333,9 +333,11 @@ export class RoleProofIndex {
     // A competing transfer dependent on the withdrawn local selection
     // changes with the recurrence, but is not an independent retry root.
     const affected = new Set();
-    for (const fact of changed) {
-      this.#check();
-      if (this.has(premises.get(fact))) affected.add(fact);
+    for (const [fact, sources] of changed) {
+      for (const source of sources) {
+        this.#check();
+        if (this.has(source)) affected.add(fact);
+      }
     }
     // Apply this preference separately in disconnected proof components.
     // Reach in both directions from the grounded roots, visiting each
@@ -388,12 +390,16 @@ export class RoleProofIndex {
         (fact) => connected.has(fact) || changed.has(fact),
       );
       walk(connected, dependencies, "outputs", () => false);
-      for (const fact of changed) {
-        this.#check();
-        if (separate.has(premises.get(fact))) affected.add(fact);
+      for (const [fact, sources] of changed) {
+        // A separate local proof of the destination says nothing about
+        // whether its imported competitor survives without the cycle.
+        for (const source of sources) {
+          this.#check();
+          if (separate.has(source)) affected.add(fact);
+        }
       }
     }
-    for (const fact of changed) {
+    for (const fact of changed.keys()) {
       this.#check();
       if (!connected.has(fact) && !connected.has(premises.get(fact)))
         affected.add(fact);
@@ -417,11 +423,15 @@ export class RoleProofIndex {
 
   withdrawSelections(fact, kind, retained) {
     const prefix = this.#prefix + kind + "|";
+    const outputs = new Set();
     for (const rule of this.#incoming.get(fact) ?? []) {
       this.#check();
       if (rule.startsWith(prefix) && !retained.has(rule))
-        this.replace(rule, new Set(), new Set());
+        this.#replace(rule, undefined, outputs);
     }
+    // No intermediate selection is observable. Reground the union once,
+    // after all disputed incoming edges have been removed.
+    if (outputs.size) this.#reground(outputs);
   }
 
   /** A withdrawn conclusion can still own a selection awaiting re-evaluation. */
@@ -479,7 +489,7 @@ export class RoleProofIndex {
     }
     const source = evidence.scope + "|" + key;
     const rule = this.#prefix + "import|" + source;
-    if (this.#rules.has(rule)) return;
+    if (this.#rules.has(rule)) return source;
     const edge = {
       inputs: new Set([source]),
       outputs: new Set([this.fact(key)]),
@@ -487,6 +497,7 @@ export class RoleProofIndex {
     };
     this.#local.rules.set(rule, edge);
     this.#install(rule, edge);
+    return source;
   }
 
   /** A transferred fact alone cannot be re-exported as local evidence. */
@@ -533,8 +544,12 @@ export class RoleProofIndex {
   /** Replace one complete selection after all its premises have been queried
    * independently. Losses are recomputed from surviving boundary evidence. */
   replace(rule, inputs, outputs) {
-    const prior = this.#local.rules.get(rule);
     const next = outputs.size && inputs.size ? { inputs, outputs } : undefined;
+    return this.#replace(rule, next);
+  }
+
+  #replace(rule, next, withdrawn) {
+    const prior = this.#local.rules.get(rule);
     if (sameRule(prior, next, this.#check)) return false;
     const changes = this.#checkpoint?.changes;
     if (changes) {
@@ -554,10 +569,12 @@ export class RoleProofIndex {
       for (const fact of prior.outputs) {
         this.#check();
         unlink(this.#incoming, fact, rule);
+        withdrawn?.add(fact);
       }
-      this.#reground(prior.outputs);
+      if (!withdrawn) this.#reground(prior.outputs);
     }
     if (next) {
+      const { inputs } = next;
       // Only already grounded inputs can serve as independent witnesses.
       // Installing the edge can itself ground a previously absent input.
       next.revision = this.#revision;

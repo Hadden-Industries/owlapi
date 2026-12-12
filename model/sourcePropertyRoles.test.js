@@ -140,6 +140,28 @@ test.each([false, true])(
 );
 
 test.each([":p, :q", ":q, :p"])(
+  "selects the same grounded group vote in either statement order (%s)",
+  async (properties) => {
+    const rows = [
+      `:s owl:onProperty ${properties}; owl:someValuesFrom :a,:b .`,
+      ":t owl:onProperty :q,:r; owl:someValuesFrom :c .",
+    ];
+    for (const order of [rows, rows.toReversed()]) {
+      const ontology = await load(`
+      owl:onProperty a owl:ObjectProperty . owl:someValuesFrom a owl:ObjectProperty .
+      :a a owl:Class . :c a rdfs:Datatype . :q a owl:FunctionalProperty . :p a owl:DatatypeProperty .
+      ${order.join("\n")}`);
+      expect([
+        ...ontology.getAxiomsByType("OWLFunctionalDataPropertyAxiom"),
+      ]).toMatchObject([{ property: { iri: { value: "urn:roles:q" } } }]);
+      expect(
+        ontology.getAxiomsByType("OWLFunctionalObjectPropertyAxiom").size,
+      ).toBe(0);
+    }
+  },
+);
+
+test.each([":p, :q", ":q, :p"])(
   "shares newly grounded filler evidence across properties (%s)",
   async (properties) => {
     const body = `
@@ -354,6 +376,35 @@ test.each([false, true])(
           "OWLObjectSomeValuesFrom",
         ),
       );
+    }
+  },
+);
+
+test.each([false, true])(
+  "distinguishes a local range from an imported echo (reverse=%s)",
+  async (reverse) => {
+    const statements = [
+      ":b owl:equivalentClass :a .",
+      ":Y rdfs:subClassOf [ a owl:Restriction; owl:onProperty :p; owl:someValuesFrom :b ] .",
+      ":p rdfs:domain :b .",
+      ":a owl:equivalentClass :b .",
+      ":q rdfs:range :v . :u a rdfs:Datatype; owl:equivalentClass :v . :v owl:equivalentClass :u .",
+    ];
+    if (reverse) statements.reverse();
+    for (const domain of ["", ":p rdfs:domain :v ."]) {
+      const [, leaf] = await loadPair(
+        `
+      :root a owl:Ontology; owl:imports :leaf .
+      :a a rdfs:Datatype . :q a owl:ObjectProperty . ${domain}
+      :X rdfs:subClassOf [ a owl:Restriction; owl:onProperty :q; owl:someValuesFrom :b ] .`,
+        ":leaf a owl:Ontology; owl:imports :root . " + statements.join("\n"),
+      );
+      expect(
+        [...leaf.getAxiomsByType("OWLDatatypeDefinitionAxiom")]
+          .map((a) => a.datatype.iri.value)
+          .sort(),
+      ).toEqual(["urn:roles:u", "urn:roles:v"]);
+      expect(leaf.getAxiomsByType("OWLEquivalentClassesAxiom").size).toBe(1);
     }
   },
 );
@@ -627,6 +678,14 @@ test.each([false, true])(
           (a) => a.superClass.kind,
         ),
       ).toEqual(["OWLDataSomeValuesFrom", "OWLDataSomeValuesFrom"]);
+      const direct = await load(`
+        :b a owl:Class . :q rdfs:range xsd:string .
+        ${restrictions.join("\n")} ${label}`);
+      expect(
+        [...direct.getAxiomsByType("OWLSubClassOfAxiom")].map(
+          (a) => a.superClass.kind,
+        ),
+      ).toEqual(["OWLObjectSomeValuesFrom", "OWLObjectSomeValuesFrom"]);
     }
   },
 );
@@ -785,6 +844,44 @@ test.each([false, true])(
     ]);
   },
 );
+
+test("does not reproject an already grounded shared alternative for every property", async () => {
+  const project = RoleProofIndex.prototype.withoutLocalRules;
+  let visits = 0;
+  const observer = jest
+    .spyOn(RoleProofIndex.prototype, "withoutLocalRules")
+    .mockImplementation(function (...args) {
+      const roles = project.apply(this, args);
+      visits += roles.size;
+      return roles;
+    });
+  const run = async (count) => {
+    visits = 0;
+    const rows = Array.from(
+      { length: count },
+      (_, i) => `
+      :a${i} a rdfs:Datatype . :q${i} rdfs:domain :a${i} .
+      :A${i} rdfs:subClassOf [ a owl:Restriction; owl:onProperty :q${i}; owl:someValuesFrom :a${i} ] .
+      :B${i} rdfs:subClassOf [ a owl:Restriction; owl:onProperty :q${i}; owl:someValuesFrom :b ] .`,
+    );
+    const ontology = await load(`
+      :r a owl:ObjectProperty .
+      :R rdfs:subClassOf [ a owl:Restriction; owl:onProperty :r; owl:someValuesFrom :b ] .
+      ${rows.join("\n")}`);
+    expect(ontology.getAxiomCount()).toBe(4 * count + 2);
+    expect(ontology.getAxiomsByType("OWLObjectPropertyDomainAxiom").size).toBe(
+      count,
+    );
+    return visits;
+  };
+  try {
+    const small = await run(16);
+    expect(small).toBeGreaterThan(16);
+    expect(await run(64)).toBeLessThan(5 * small);
+  } finally {
+    observer.mockRestore();
+  }
+});
 
 test.each([false, true])(
   "propagates alternating restrictions and ranges with linear work (reverse=%s)",
