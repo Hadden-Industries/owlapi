@@ -16,6 +16,215 @@ function streamSource(text, size) {
   });
 }
 
+const comparisonDocument = (body, base = "https://books.example/") =>
+  `<r:RDF xmlns:r="${rdf}" xmlns:ex="urn:example:\u00a0" xml:base="${base}"><r:Description r:about="urn:catalog">${body}</r:Description></r:RDF>`;
+
+const adapterFor = (Parser) =>
+  new RdfXmlSyntaxAdapter({
+    loadImplementation: () => ({ RdfXmlParser: Parser }),
+  });
+const inputs = (text) => [
+  new StringDocumentSource(text),
+  streamSource(text, 1),
+  streamSource(text, 3),
+];
+
+test("keeps the validated namespace and datatype on actual bound parser instances", async () => {
+  const { RdfXmlParser: Stock } = await import("rdfxml-streaming-parser");
+  class Plain extends Stock {}
+  class Memoized extends Stock {
+    get valueToUri() {
+      const resolve = super.valueToUri.bind(this);
+      Object.defineProperty(this, "valueToUri", { value: resolve });
+      return resolve;
+    }
+  }
+  class BothGetters extends Stock {
+    get valueToUri() {
+      return super.valueToUri.bind(this);
+    }
+    get uriToNamedNode() {
+      return super.uriToNamedNode.bind(this);
+    }
+  }
+  for (const Parser of [
+    Plain.bind(null),
+    Memoized,
+    Memoized.bind(null),
+    BothGetters,
+  ]) {
+    for (const text of inputs(
+      comparisonDocument(
+        '<ex:label xml:base="types/" r:datatype="/book">Books</ex:label>',
+        "example:catalog",
+      ),
+    )) {
+      const [q] = await adapterFor(Parser).parse(text);
+      expect(q.predicate.value).toBe("urn:example:\u00a0label");
+      expect(q.object.datatype.value).toBe("example:/book");
+    }
+  }
+});
+
+test("keeps otherwise identical property IDs distinct across effective sibling bases", async () => {
+  const { RdfXmlParser: Stock } = await import("rdfxml-streaming-parser");
+  class Memoized extends Stock {
+    get valueToUri() {
+      const value = super.valueToUri.bind(this);
+      Object.defineProperty(this, "valueToUri", { value });
+      return value;
+    }
+  }
+  const text = comparisonDocument(
+    '<ex:title xml:base="types/" r:ID="q" r:datatype="book">A</ex:title><ex:label xml:base="other/" r:ID="q">B</ex:label>',
+  );
+  for (const Parser of [Stock, Memoized, Memoized.bind(null)]) {
+    for (const input of inputs(text)) {
+      const quads = [...(await adapterFor(Parser).parse(input))];
+      const ids = quads
+        .filter((q) => q.predicate.value === rdf + "subject")
+        .map((q) => q.subject.value)
+        .sort();
+      expect(ids).toEqual([
+        "https://books.example/other/#q",
+        "https://books.example/types/#q",
+      ]);
+      expect(
+        quads.find((q) => q.object.value === "A").object.datatype.value,
+      ).toBe("https://books.example/types/book");
+    }
+  }
+});
+
+test("uses one property base for RDF IDs with and without a datatype", async () => {
+  const { RdfXmlParser: Stock } = await import("rdfxml-streaming-parser");
+  class Bound extends Stock {
+    get valueToUri() {
+      return super.valueToUri.bind(this);
+    }
+  }
+  for (const Parser of [Bound, Stock, Bound.bind(null)]) {
+    for (const typed of [
+      'r:ID="q" r:datatype="book"',
+      'r:datatype="book" r:ID="q"',
+    ]) {
+      const text = comparisonDocument(
+        `<ex:title xml:base="types/" ${typed}>A</ex:title><ex:label xml:base="types/" r:ID="q">B</ex:label>`,
+      );
+      for (const source of inputs(text))
+        await expect(adapterFor(Parser).parse(source)).rejects.toMatchObject({
+          parserMessage: expect.stringContaining(
+            "https://books.example/types/#q",
+          ),
+        });
+    }
+  }
+});
+
+test("honors temporary effective bases and explicit intermediate nodes and callback arguments", async () => {
+  const { RdfXmlParser: Stock } = await import("rdfxml-streaming-parser");
+  class Decorated extends Stock {
+    get valueToUri() {
+      return (value, frame) => {
+        if (value === "book") {
+          const prior = frame.baseIRI;
+          frame.baseIRI = "https://subclass.example/";
+          try {
+            return super.valueToUri(value, frame);
+          } finally {
+            frame.baseIRI = prior;
+          }
+        }
+        if (value === "..//books") {
+          const seed = this.uriToNamedNode("example://books");
+          return this.uriToNamedNode(seed.value + "#kind");
+        }
+        if (value === "custom")
+          return this.uriToNamedNode("urn:book", "datatype");
+        return super.valueToUri(value, frame);
+      };
+    }
+    uriToNamedNode(value, kind) {
+      return super.uriToNamedNode(
+        kind === "datatype" ? value + ":type" : value,
+      );
+    }
+  }
+  const text = comparisonDocument(
+    '<ex:a xml:base="types/" r:datatype="book">a</ex:a><ex:b xml:base="example:/catalog/index" r:datatype="..//books">b</ex:b><ex:c r:datatype="custom">c</ex:c>',
+  );
+  for (const Parser of [Decorated, Decorated.bind(null)])
+    for (const source of inputs(text)) {
+      const quads = [...(await adapterFor(Parser).parse(source))];
+      expect(quads.map((q) => q.object.datatype.value)).toEqual([
+        "https://subclass.example/book",
+        "example://books#kind",
+        "urn:book:type",
+      ]);
+    }
+});
+
+test("preserves SAX receivers and multiple writes per event for bound and ordinary subclasses", async () => {
+  const { RdfXmlParser: Stock } = await import("rdfxml-streaming-parser");
+  class Decorated extends Stock {
+    attachSaxListeners() {
+      super.attachSaxListeners();
+      const parser = this;
+      this.saxParser.on("text", function (text) {
+        parser.onText(this === undefined ? text : "wrong");
+      });
+      this.saxParser.on("cdata", function (text) {
+        if (this !== parser.saxParser) throw new Error("wrong CDATA receiver");
+        for (const part of text) parser.onText(part.toUpperCase());
+      });
+    }
+  }
+  for (const Parser of [Decorated.bind(null), Decorated])
+    for (const source of inputs(
+      comparisonDocument("<ex:a>a<![CDATA[bc]]>d</ex:a>"),
+    )) {
+      const [q] = await adapterFor(Parser).parse(source);
+      expect(q.object.value).toBe("aBCd");
+    }
+});
+
+test.each(["accumulated", "accessor", "sealed"])(
+  "preserves %s property text through the actual provider",
+  async (kind) => {
+    const { RdfXmlParser: Stock } = await import("rdfxml-streaming-parser");
+    class Decorated extends Stock {
+      onTagProperty(tag, frame, parent) {
+        super.onTagProperty(tag, frame, parent);
+        if (kind === "accessor") {
+          let current;
+          Object.defineProperty(frame, "text", {
+            get() {
+              return current;
+            },
+            set(value) {
+              current = value;
+            },
+          });
+        }
+      }
+      onText(text) {
+        const frame = this.activeTagStack.at(-1);
+        super.onText(
+          kind === "accumulated" ? (frame?.text ?? "") + text : text,
+        );
+        if (kind === "sealed" && frame?.text) Object.seal(frame);
+      }
+    }
+    for (const Parser of [Decorated, Decorated.bind(null)])
+      for (const source of inputs(
+        comparisonDocument("<ex:a>a<![CDATA[bc]]>d</ex:a>"),
+      )) {
+        const [q] = await adapterFor(Parser).parse(source);
+        expect(q.object.value).toBe("abcd");
+      }
+  },
+);
+
 test("normalizes the maintained provider's RDF/JS quads independently of XMLLiteral handling", async () => {
   const normalizer = jest.spyOn(rdfDataFactory, "fromQuad");
   const text = `<r:RDF xmlns:r="${rdf}" xmlns:ex="urn:example:"><r:Description r:about="urn:catalog"><ex:label>Catalog</ex:label></r:Description></r:RDF>`;

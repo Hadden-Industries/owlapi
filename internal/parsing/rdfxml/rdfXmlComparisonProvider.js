@@ -20,332 +20,248 @@ function withValidatedNames(tag, frame) {
     : { ...tag, attributes, uri: frame.uri };
 }
 
-// Only a potential plain property consumes this text. Let the original
-// callback decide which fragment it accepts, including an empty fragment.
-function appendPropertyText(parser, callback, text, receiver = parser) {
-  const frame = parser.activeTagStack.at(-1);
-  if (
-    !frame?.predicate ||
-    frame.childrenStringTags ||
-    frame.hadChildren ||
-    !frame.text
-  )
-    return callback.call(receiver, text);
-  // A decorator can inspect the previous fragment or decline the event.
-  // Observe assignment on this one ordinary provider frame, including a
-  // write whose value happens to be identical to its previous value.
-  const slot = Object.getOwnPropertyDescriptor(frame, "text");
-  if (!slot?.configurable || !slot.writable)
-    return callback.call(receiver, text);
-  let current = slot.value;
-  let contributed = false;
-  const set = (value) => {
-    current = value;
-    contributed = true;
-  };
-  Object.defineProperty(frame, "text", {
+// The provider assigns each text fragment to the active property. Observe the
+// individual writes, including multiple onText calls made by one SAX handler.
+// A temporary view also forwards setter-backed and sealed writable slots.
+function bindPropertyText(parser, name) {
+  const sax = parser.saxParser;
+  const handler = sax[name + "Handler"];
+  if (typeof handler !== "function") return;
+  sax.on(name, function (text) {
+    const stack = parser.activeTagStack;
+    const frame = stack.at(-1);
+    if (!frame?.predicate || frame.childrenStringTags || frame.hadChildren)
+      return handler.call(this, text);
+    let read = false;
+    const view = new Proxy(frame, {
+      get(target, key) {
+        if (key === "text") read = true;
+        return Reflect.get(target, key);
+      },
+      set(target, key, value) {
+        if (key === "text") {
+          const prior = target.text;
+          // A decorator may already have joined this exact event to the
+          // value it read. Identical ordinary fragments still append.
+          if (
+            prior &&
+            !(
+              read &&
+              value?.length === prior.length + text.length &&
+              value === prior + text
+            )
+          )
+            value = prior + (value ?? "");
+          read = false;
+        }
+        return Reflect.set(target, key, value);
+      },
+    });
+    const index = stack.length - 1;
+    stack[index] = view;
+    try {
+      return handler.call(this, text);
+    } finally {
+      if (stack[index] === view) stack[index] = frame;
+    }
+  });
+}
+
+// In 3.3.0 valueToUri calls this.uriToNamedNode(resolve(value, frame.baseIRI)).
+// The method lookup precedes the base read. Limit the correction to that
+// dispatch, so a decorator's own intermediate node or extra arguments pass
+// through untouched. The resolver itself can be bound or lazily memoized.
+function withDatatypeResolution(parser, frame, value, stockResolve, run) {
+  const named = parser.uriToNamedNode;
+  const own = Object.getOwnPropertyDescriptor(parser, "uriToNamedNode");
+  let base = frame.baseIRI;
+  let reads = 0;
+  Object.defineProperty(frame, "baseIRI", {
     configurable: true,
-    enumerable: slot.enumerable,
-    get: () => current,
-    set,
+    enumerable: true,
+    get() {
+      reads++;
+      return base;
+    },
+    set(next) {
+      base = next;
+    },
+  });
+  Object.defineProperty(parser, "uriToNamedNode", {
+    configurable: true,
+    get() {
+      const before = reads;
+      return function (spelling, ...args) {
+        if (reads !== before && !args.length) {
+          const resolved = resolveIriReference(value, base);
+          if (resolved !== undefined && resolved !== spelling) {
+            const legacy = stockResolve.call(
+              { uriToNamedNode: (iri) => iri },
+              value,
+              { baseIRI: base },
+            );
+            if (spelling === legacy) spelling = resolved;
+          }
+        }
+        return named.call(this, spelling, ...args);
+      };
+    },
   });
   try {
-    return callback.call(receiver, text);
+    return run();
   } finally {
-    if (Object.getOwnPropertyDescriptor(frame, "text")?.set === set)
-      Object.defineProperty(frame, "text", {
-        ...slot,
-        value: contributed ? slot.value + (current ?? "") : slot.value,
+    if (own) Object.defineProperty(parser, "uriToNamedNode", own);
+    else delete parser.uriToNamedNode;
+    if (Object.getOwnPropertyDescriptor(frame, "baseIRI")?.configurable)
+      Object.defineProperty(frame, "baseIRI", {
+        configurable: true,
+        enumerable: true,
+        writable: true,
+        value: base,
       });
   }
 }
 
-/** Bound constructors can hide the static namespace and prototype. Identify
- * the maintained parser on its instance before joining its SAX text events. */
-export function bindComparisonText(parser) {
-  if (
-    parser.constructor?.RDF !== RDF_NAMESPACE ||
-    !Array.isArray(parser.activeTagStack) ||
-    typeof parser.onText !== "function" ||
-    typeof parser.saxParser?.on !== "function"
-  )
-    return;
+/** Adapt one constructed rdfxml-streaming-parser instance. Bound constructors
+ * hide the subclass prototype, but their instances retain the installed SAX
+ * callbacks and the actual inheritance chain. No shared prototype is changed. */
+export function bindComparisonParser(parser) {
+  if (parser.constructor?.RDF !== RDF_NAMESPACE) return undefined;
   const sax = parser.saxParser;
-  // Saxes registers one callback per event. Preserve each installed
-  // transformation and the receiver it was registered against.
-  for (const name of ["text", "cdata"]) {
-    const handler = sax[name + "Handler"];
-    if (typeof handler === "function")
-      sax.on(name, (text) => appendPropertyText(parser, handler, text, sax));
-  }
-}
-
-/** Adapt the maintained parser's callbacks using the validated write batch. */
-export function stockComparisonParser(Parser) {
-  const callbacks = [
-    "_transform",
-    "onTag",
-    "onCloseTag",
-    "onTagProperty",
-    "uriToNamedNode",
-    "createLiteral",
-  ];
   if (
-    // A bound subclass can inherit the parent's static prototype property.
-    // Extending it would silently skip the subclass's own callback methods.
-    !Object.hasOwn(Parser, "prototype") ||
-    Parser.RDF !== RDF_NAMESPACE ||
-    !callbacks.every((name) => typeof Parser.prototype[name] === "function")
+    !Array.isArray(parser.activeTagStack) ||
+    typeof sax?.on !== "function" ||
+    typeof sax.openTagHandler !== "function" ||
+    typeof sax.closeTagHandler !== "function" ||
+    !["_transform", "onTagProperty", "newParseError", "createLiteral"].every(
+      (name) => typeof parser[name] === "function",
+    )
   )
     return undefined;
-  // The maintained parser introduces valueToUri above Transform. A subclass
-  // can re-export the same RDF namespace while providing its own resolver.
-  // Inspect the method definitions without invoking a lazy accessor on
-  // a prototype that does not own the instance's private state.
-  let originalResolution;
-  let accessor = false;
+  let stockResolve;
   for (
-    let prototype = Parser.prototype;
-    prototype;
-    prototype = Object.getPrototypeOf(prototype)
+    let proto = Object.getPrototypeOf(parser);
+    proto;
+    proto = Object.getPrototypeOf(proto)
   ) {
-    const method = Object.getOwnPropertyDescriptor(prototype, "valueToUri");
-    // A visible getter can bind directly to the provider. Keep all SAX
-    // callbacks installed even when that binding hides the method identity.
-    if (!originalResolution && method?.get) accessor = true;
-    if (typeof method?.value === "function") originalResolution = method.value;
+    const method = Object.getOwnPropertyDescriptor(proto, "valueToUri");
+    if (typeof method?.value === "function") stockResolve = method.value;
   }
-  if (!originalResolution) return undefined;
+  if (!stockResolve) return undefined;
 
-  let first;
-  let last;
-  return class extends Parser {
-    #events;
-    #index;
-    #open;
-    #validatedTags;
-    #canonical;
-    #datatype;
+  let first, last, events, index, opening, canonical, datatype;
+  const take = (kind) => {
+    const event = events?.[index++];
+    if (event?.kind !== kind)
+      throw new TypeError("RDF/XML comparison XML event order changed");
+    return event;
+  };
+  const transform = parser._transform;
+  parser._transform = function (chunk, encoding, callback) {
+    events = first?.events;
+    first = first?.next;
+    if (!first) last = undefined;
+    index = 0;
+    return transform.call(this, chunk, encoding, (error, data) => {
+      const aligned = events?.length === index;
+      events = undefined;
+      callback(
+        error ??
+          (aligned
+            ? undefined
+            : new TypeError(
+                "RDF/XML comparison write lost validated XML events",
+              )),
+        data,
+      );
+    });
+  };
+  const createLiteral = parser.createLiteral;
+  parser.createLiteral = function (value, frame, ...args) {
+    return createLiteral.call(
+      this,
+      frame.childrenTagsToString && canonical !== undefined ? canonical : value,
+      frame,
+      ...args,
+    );
+  };
+  const newParseError = parser.newParseError;
+  parser.newParseError = function (message, ...args) {
+    const conflict =
+      "rdf:parseType is not allowed on property elements with rdf:datatype (";
+    return newParseError.call(
+      this,
+      datatype !== undefined && message.startsWith(conflict)
+        ? conflict + datatype + ")"
+        : message,
+      ...args,
+    );
+  };
 
-    static enqueue(events) {
-      const batch = { events, next: undefined };
-      if (last) last.next = batch;
-      else first = batch;
-      last = batch;
-    }
-
-    constructor(options) {
-      super(options);
-      // Capture the actual instance callbacks after the subclass constructor
-      // has bound or assigned its own methods.
-      const createLiteral = this.createLiteral;
-      this.createLiteral = (value, frame) =>
-        createLiteral.call(
-          this,
-          frame.childrenTagsToString && this.#canonical !== undefined
-            ? this.#canonical
-            : value,
-          frame,
-        );
-      // Accessors may install their own resolver on first use. Supply the
-      // validated base at property entry too, independently of memoization.
-      if (accessor) {
-        const named = this.uriToNamedNode;
-        this.uriToNamedNode = (spelling) => {
-          const datatype = this.#datatype;
-          if (
-            datatype?.accessorIri !== undefined &&
-            datatype.accessorIri !== spelling
-          ) {
-            // The provider materializes the resolved spelling here. A
-            // custom mapping that already returned a term bypasses this
-            // callback and must retain that exact term.
-            const legacy = originalResolution.call(
-              { uriToNamedNode: (iri) => iri },
-              datatype.value,
-              datatype.frame,
-            );
-            if (spelling === legacy) spelling = datatype.accessorIri;
-          }
-          return named.call(this, spelling);
-        };
-      }
-      const valueToUri = this.valueToUri;
-      this.valueToUri = (value, frame) => {
-        const datatype = this.#datatype;
-        if (
-          datatype?.frame !== frame ||
-          datatype.value !== value ||
-          datatype.resolved
-        )
-          return valueToUri.call(this, value, frame);
-        if (datatype.skipId) {
-          datatype.skipId = false;
-          return valueToUri.call(this, value, frame);
-        }
-        datatype.resolved = true;
-        if (valueToUri === originalResolution && datatype.iri !== undefined)
-          return this.uriToNamedNode(datatype.iri);
-        const originalBase = frame.baseIRI;
-        frame.baseIRI = datatype.base ?? "";
-        datatype.resolving = true;
-        try {
-          return valueToUri.call(this, value, frame);
-        } finally {
-          datatype.resolving = false;
-          frame.baseIRI = originalBase;
-        }
+  const onProperty = parser.onTagProperty;
+  parser.onTagProperty = function (tag, frame, parent) {
+    const { property, parseType, base } = opening;
+    if (!property) return onProperty.call(this, tag, frame, parent);
+    // IDs, resources and datatypes all use the same validated property base.
+    frame.baseIRI = base ?? "";
+    if (
+      parseType &&
+      !["Literal", "Collection", "Resource"].includes(parseType.value)
+    ) {
+      const attribute = tag.attributes[parseType.name];
+      tag = {
+        ...tag,
+        attributes: {
+          ...tag.attributes,
+          [parseType.name]: { ...attribute, value: "Literal" },
+        },
       };
-      const newParseError = this.newParseError;
-      this.newParseError = (message) => {
-        const conflict =
-          "rdf:parseType is not allowed on property elements with rdf:datatype (";
-        const authored = this.#datatype?.value;
-        return newParseError.call(
-          this,
-          authored !== undefined && message.startsWith(conflict)
-            ? conflict + authored + ")"
-            : message,
-        );
-      };
-      const transform = this._transform;
-      this._transform = (chunk, encoding, callback) =>
-        this.#transformBatch(transform, chunk, encoding, callback);
     }
+    const attribute = Object.values(tag.attributes).find(
+      (a) => a.uri === RDF_NAMESPACE && a.local === "datatype",
+    );
+    if (!attribute) return onProperty.call(this, tag, frame, parent);
+    datatype = attribute.value;
+    try {
+      return withDatatypeResolution(this, frame, datatype, stockResolve, () =>
+        onProperty.call(this, tag, frame, parent),
+      );
+    } finally {
+      datatype = undefined;
+    }
+  };
 
-    valueToUri(value, frame) {
-      const resolve = super.valueToUri;
-      // The provider can dispatch here from a field initializer in super().
-      if (!(#datatype in this)) return resolve.call(this, value, frame);
-      const datatype = this.#datatype;
-      // A constructor may bind the inherited method. This prototype hook is
-      // still inside that binding and identifies the stock resolver by identity.
-      if (
-        (resolve === originalResolution || accessor) &&
-        datatype?.resolving &&
-        datatype.frame === frame &&
-        datatype.value === value
-      ) {
-        const iri =
-          frame.baseIRI === (datatype.base ?? "")
-            ? datatype.iri
-            : resolveIriReference(value, frame.baseIRI);
-        if (iri !== undefined) {
-          if (resolve === originalResolution) return this.uriToNamedNode(iri);
-          datatype.accessorIri = iri;
-          try {
-            return resolve.call(this, value, frame);
-          } finally {
-            datatype.accessorIri = undefined;
-          }
-        }
-      }
-      return resolve.call(this, value, frame);
+  const onOpen = sax.openTagHandler;
+  const onClose = sax.closeTagHandler;
+  const corrected = new WeakMap();
+  sax.on("opentag", function (tag) {
+    opening = take("open");
+    try {
+      const { frame } = opening;
+      if (frame && frame.name !== tag.name)
+        throw new TypeError("RDF/XML comparison opening element changed");
+      const validated = frame ? withValidatedNames(tag, frame) : tag;
+      if (validated !== tag) corrected.set(tag, validated);
+      return onOpen.call(this, validated);
+    } finally {
+      opening = undefined;
     }
-
-    #transformBatch(transform, chunk, encoding, callback) {
-      this.#events = first?.events;
-      first = first?.next;
-      if (!first) last = undefined;
-      this.#index = 0;
-      return transform.call(this, chunk, encoding, (error, data) => {
-        const aligned = this.#events?.length === this.#index;
-        this.#events = undefined;
-        callback(
-          error ??
-            (aligned
-              ? undefined
-              : new TypeError(
-                  "RDF/XML comparison write lost validated XML events",
-                )),
-          data,
-        );
-      });
+  });
+  sax.on("closetag", function (tag) {
+    canonical = take("close").canonical;
+    try {
+      return onClose.call(this, corrected.get(tag) ?? tag);
+    } finally {
+      corrected.delete(tag);
+      canonical = undefined;
     }
-
-    #take(kind) {
-      const event = this.#events?.[this.#index++];
-      if (event?.kind !== kind)
-        throw new TypeError("RDF/XML comparison XML event order changed");
-      return event;
-    }
-
-    onTag(tag) {
-      const event = this.#take("open");
-      this.#open = event;
-      try {
-        if (event.frame && event.frame.name !== tag.name)
-          throw new TypeError("RDF/XML comparison opening element changed");
-        const opening = event.frame
-          ? withValidatedNames(tag, event.frame)
-          : tag;
-        // Saxes returns the same tag on close, including self-closing tags.
-        // Keep only corrected openings for the lifetime of those elements.
-        if (opening !== tag)
-          (this.#validatedTags ??= new WeakMap()).set(tag, opening);
-        return super.onTag(opening);
-      } finally {
-        this.#open = undefined;
-      }
-    }
-
-    onTagProperty(tag, frame, parent) {
-      const { property, parseType, base } = this.#open;
-      if (!property) return super.onTagProperty(tag, frame, parent);
-      let skipId;
-      for (const attribute of Object.values(tag.attributes)) {
-        if (attribute.uri !== RDF_NAMESPACE) continue;
-        if (attribute.local === "ID") skipId = "#" + attribute.value;
-        if (attribute.local === "datatype") {
-          const value = attribute.value;
-          this.#datatype = {
-            frame,
-            value,
-            base,
-            skipId: skipId === value,
-            iri: resolveIriReference(value, base ?? ""),
-          };
-          break;
-        }
-      }
-      if (
-        parseType &&
-        !["Literal", "Collection", "Resource"].includes(parseType.value)
-      ) {
-        const attribute = tag.attributes[parseType.name];
-        tag = {
-          ...tag,
-          attributes: {
-            ...tag.attributes,
-            [parseType.name]: { ...attribute, value: "Literal" },
-          },
-        };
-      }
-      const originalBase = frame.baseIRI;
-      if (accessor && this.#datatype) frame.baseIRI = base ?? "";
-      try {
-        return super.onTagProperty(tag, frame, parent);
-      } finally {
-        if (accessor && this.#datatype) frame.baseIRI = originalBase;
-        this.#datatype = undefined;
-      }
-    }
-
-    onText(text) {
-      // Saxes sends ordinary character data and CDATA separately. The
-      // provider replaces the property's text on each callback, except
-      // when collecting literal markup. Preserve its original SAX input.
-      return appendPropertyText(this, super.onText, text);
-    }
-
-    onCloseTag(tag) {
-      this.#canonical = this.#take("close").canonical;
-      try {
-        return super.onCloseTag(this.#validatedTags?.get(tag) ?? tag);
-      } finally {
-        this.#validatedTags?.delete(tag);
-        this.#canonical = undefined;
-      }
-    }
+  });
+  bindPropertyText(parser, "text");
+  bindPropertyText(parser, "cdata");
+  return function enqueue(events) {
+    const batch = { events, next: undefined };
+    if (last) last.next = batch;
+    else first = batch;
+    last = batch;
   };
 }

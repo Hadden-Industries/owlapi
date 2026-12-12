@@ -4,10 +4,7 @@ import {
   blankNodeKeys,
 } from "../rdf/streamPrimitives.js";
 import { RDF_NAMESPACE } from "../../rdfjs/vocabulary.js";
-import {
-  bindComparisonText,
-  stockComparisonParser,
-} from "./rdfXmlComparisonProvider.js";
+import { bindComparisonParser } from "./rdfXmlComparisonProvider.js";
 import {
   OWLAPIError,
   OWLSyntaxError,
@@ -358,28 +355,12 @@ export class RdfXmlSyntaxAdapter {
     const nativeXmlPolicy = foreign
       ? undefined
       : xmlProcessingPolicy(configuration);
-    const Stock = foreign ? stockComparisonParser(Parser) : undefined;
     const metadata = { namespaces: new Map() };
     const diagnostics = [];
     const streamAbort = new AbortController();
     const classifications = [];
     let classificationIndex = 0;
-    const normalizeQuad = rdfXmlQuadNormalizer(
-      !foreign,
-      foreign && !Stock
-        ? () => {
-            const value = classifications[classificationIndex++];
-            if (classificationIndex >= classifications.length) {
-              classifications.length = 0;
-              classificationIndex = 0;
-            }
-            return value;
-          }
-        : undefined,
-    );
-
-    const Provider = Stock ?? Parser;
-    const parser = new Provider({
+    const parser = new Parser({
       allowDuplicateRdfIds: false,
       baseIRI: documentIRI,
       dataFactory: rdfDataFactory,
@@ -407,6 +388,21 @@ export class RdfXmlSyntaxAdapter {
         onRoot: (frame) => recordRdfXmlRoot(frame, documentIRI, metadata),
       }),
     });
+    const enqueue = foreign ? bindComparisonParser(parser) : undefined;
+    const normalizeQuad = rdfXmlQuadNormalizer(
+      !foreign,
+      foreign && !enqueue
+        ? () => {
+            const value = classifications[classificationIndex++];
+            if (classificationIndex >= classifications.length) {
+              classifications.length = 0;
+              classificationIndex = 0;
+            }
+            return value;
+          }
+        : undefined,
+    );
+
     if (
       !parser ||
       typeof parser.on !== "function" ||
@@ -418,7 +414,6 @@ export class RdfXmlSyntaxAdapter {
         "The RDF/XML implementation must provide a writable RDF/JS quad stream",
       );
     }
-    if (foreign && !Stock) bindComparisonText(parser);
     // An injected implementation can explicitly opt into write callbacks.
     // Other writers use their original text and backpressure interface.
     const acknowledgesWrites =
@@ -690,7 +685,7 @@ export class RdfXmlSyntaxAdapter {
         metadata,
         foreign,
         noteLiteral: (value) => classifications.push(value),
-        stock: Boolean(Stock),
+        stock: Boolean(enqueue),
       });
       for await (const chunk of input) {
         execution.check();
@@ -707,7 +702,7 @@ export class RdfXmlSyntaxAdapter {
                 !writerClosed &&
                 !parser.destroyed
               ) {
-                Stock?.enqueue(chunk.events);
+                enqueue?.(chunk.events);
                 acceptsMore = writeValidatedText(chunk.text);
               }
               // Start the write first. Signal before awaiting a writer that
