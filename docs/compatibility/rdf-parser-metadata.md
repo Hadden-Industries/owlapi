@@ -81,6 +81,23 @@ This repairs missed ordinary inverse, functional, domain and range axioms withou
 Existing recovery of explicit `rdf:Property` remains unchanged.
 Range-only predicates retain existing annotation recovery or remain unparsed; a range alone does not trigger new property inference.
 
+## Resolving competing property roles in preserve mode
+
+The order of RDF statements cannot justify choosing between a functional object property and a functional data property.
+Both kinds of property take a class as their domain.
+Their ranges differ, so a range inferred from a disputed choice cannot settle that same choice.
+When equally supported fillers disagree, an independently typed named range or equivalent term can resolve the tie.
+Subproperties and equivalent properties must also agree with the independently supported category of their connected properties.
+
+An application can receive `OWL_SYNTAX_ERROR` with reason `RDF_AMBIGUOUS_PROPERTY_ROLE` when independent class and datatype evidence leaves a use unresolved.
+Declare the intended property category where the source establishes it, and check the source assessment after loading.
+For example, declaring `owl:onProperty` and `owl:someValuesFrom` as ordinary object properties can leave their assertions available for inspection while the profile reports `RESERVED_ENTITY_IRI`.
+Loading such a graph does not establish OWL 2 DL conformance.
+
+These recovery rules belong to the [source-preserving loader](canonical-vowl-prerequisites.md#source-preserving-loading).
+The [RDF graph model](https://www.w3.org/TR/rdf11-concepts/#section-rdf-graph) defines a set of triples.
+The [OWL 2 mapping](https://www.w3.org/TR/owl2-mapping-to-rdf/#Mapping_from_RDF_Graphs_to_the_Structural_Specification) and [OWL 2 DL typing constraints](https://www.w3.org/TR/owl2-syntax/#Typing_Constraints) distinguish the structural categories used in reconstruction.
+
 ## Lifetime and limits
 
 Metadata describes a completed parse.
