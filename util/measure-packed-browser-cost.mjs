@@ -15,6 +15,7 @@ import {
   browserNpmAttribution,
 } from "../scripts/browser-consumer-evidence.mjs";
 import { PACKAGE_NAME } from "../scripts/release-identity.mjs";
+import { assertCiConsumerAttribution } from "../scripts/ci-recipient-attribution.mjs";
 import {
   findNpmCliCandidates,
   observeNpmVersion,
@@ -24,7 +25,7 @@ import { npmSemver } from "../scripts/npm-semver.mjs";
 import { verifyTestedConsumerResolution } from "../scripts/release-consumer-evidence.mjs";
 import {
   assertServedPackagePayload,
-  replayConsumerResolution,
+  verifyBrowserMeasurementResolution,
 } from "../scripts/release-consumer-resolution.mjs";
 import { readGzipTarEntries } from "../scripts/release-artifacts.mjs";
 import { sha256Buffer } from "../scripts/release-file-utils.mjs";
@@ -58,8 +59,14 @@ export async function measurePackedBrowserCost(fixtureRoot, tarballPath) {
   );
 
   const root = resolve(fixtureRoot, "bundler");
-  const { resolution } = browserNpmAttribution(prepared, "bundler").evidence;
-  assert.equal(resolution.tarballSha256, tarballSha256);
+  // Check the decision against the unmodified observation, including its
+  // original Node release, before choosing a CLI or replaying the graph.
+  const {
+    evidence: { resolution },
+  } = assertCiConsumerAttribution(browserNpmAttribution(prepared, "bundler"), {
+    role: "browser-bundler",
+    tarballSha256,
+  });
   const lockSha256 = sha256Buffer(
     readFileSync(join(root, "package-lock.json")),
   );
@@ -93,19 +100,11 @@ export async function measurePackedBrowserCost(fixtureRoot, tarballPath) {
     "Invalid recorded preparation Node version",
   );
   const options = { tarball: archive, npmCli, dependencyName: "owlapi" };
-  // Only the offline comparison may run on another Node release. First
-  // replay the original lock under the recorded platform. The live graph
-  // must still match every edge, digest, npm version and host attribute.
+  // The installed graph reflects the Node release used to prepare it.
+  // Never transplant the measurement release into the retained observation.
   if (preparationRuntime.node !== measurementRuntime.node)
-    await replayConsumerResolution(
-      root,
-      { ...options, platform: resolution.platform, observedNpm: npm },
-      resolution,
-    );
-  await verifyTestedConsumerResolution(root, options, {
-    ...resolution,
-    platform: { ...resolution.platform, node: measurementRuntime.node },
-  });
+    await verifyBrowserMeasurementResolution(root, options, resolution);
+  else await verifyTestedConsumerResolution(root, options, resolution);
   const { name, version } = json(join(installed, "package.json"));
   assert.equal(name, PACKAGE_NAME);
   assert.deepEqual(prepared.package, { name, version });

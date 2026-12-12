@@ -20,6 +20,7 @@ import {
   browserFixturePayloadDigests,
 } from "../scripts/browser-consumer-evidence.mjs";
 import { sha256Buffer } from "../scripts/release-file-utils.mjs";
+import { stableJson } from "../scripts/canonical-json.mjs";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { analyzeBrowserChunks } from "./browserBundleCost.mjs";
@@ -143,20 +144,35 @@ it("reports scoped browser resolutions and rejects a replaced sibling without a 
       join(bundler, "candidate-manifest.json"),
       JSON.stringify(candidate),
     );
-    writeFileSync(
-      join(root, BROWSER_PREPARATION_NAME),
-      JSON.stringify({
-        schemaVersion: 2,
-        candidate,
-        package: candidate.package,
-        fixturePayloadSha256: browserFixturePayloadDigests(root),
-        referenceImportMap: { generatedSha256: sha256Buffer(bytes) },
-        npmAttributions: {
-          decisions: { bundler: { resolutionSha256: "fixture" } },
-          observations: { fixture: evidence },
-        },
-      }),
-    );
+    const manifest = join(root, BROWSER_PREPARATION_NAME);
+    const record = (input) => {
+      const resolutionSha256 = sha256Buffer(
+        Buffer.from(stableJson(input.resolution)),
+      );
+      const decision = {
+        schemaVersion: 1,
+        role: "browser-bundler",
+        result: "PASS",
+        resolutionSha256,
+        tarballSha256: candidate.tarball.sha256,
+        decisionSha256: sha256Buffer(Buffer.from("fixture decision")),
+      };
+      writeFileSync(
+        manifest,
+        JSON.stringify({
+          schemaVersion: 2,
+          candidate,
+          package: candidate.package,
+          fixturePayloadSha256: browserFixturePayloadDigests(root),
+          referenceImportMap: { generatedSha256: sha256Buffer(bytes) },
+          npmAttributions: {
+            decisions: { bundler: decision },
+            observations: { [resolutionSha256]: input },
+          },
+        }),
+      );
+    };
+    record(evidence);
     // Use the real process entry so Vite's native plugin bindings and
     // the npm graph inspector run in their production JavaScript realm.
     const tar = join(bundler, "candidate.tgz");
@@ -189,14 +205,37 @@ it("reports scoped browser resolutions and rejects a replaced sibling without a 
       node: process.versions.node,
       npm: evidence.resolution.npm,
     });
-    const manifest = join(root, BROWSER_PREPARATION_NAME);
-    const retained = readFileSync(manifest, "utf8");
-    const otherHost = JSON.parse(retained);
-    otherHost.npmAttributions.observations.fixture.resolution.platform.cpu =
+    const tampered = JSON.parse(readFileSync(manifest, "utf8"));
+    const { resolutionSha256 } = tampered.npmAttributions.decisions.bundler;
+    tampered.npmAttributions.observations[
+      resolutionSha256
+    ].resolution.platform.node = process.versions.node;
+    writeFileSync(manifest, JSON.stringify(tampered));
+    expect(measure).toThrow(
+      "Cleared consumer decision covers a different installed graph",
+    );
+    const otherHost = structuredClone(evidence);
+    otherHost.resolution.platform.cpu =
       process.arch === "x64" ? "arm64" : "x64";
-    writeFileSync(manifest, JSON.stringify(otherHost));
+    record(otherHost);
     expect(measure).toThrow("Installed consumer changed");
-    writeFileSync(manifest, retained);
+    // The prepared installation omits "future". Its lock now describes
+    // a package eligible only under the measuring runtime. No physical
+    // installation or dependency edge changed in the recorded environment.
+    const lock = JSON.parse(evidence.lock);
+    const optional = lock.packages["node_modules/future"];
+    expect(optional.optional).toBe(true);
+    expect(
+      evidence.resolution.graph.nodes.some(({ name }) => name === "future"),
+    ).toBe(false);
+    optional.engines.node = process.versions.node;
+    evidence.lock = JSON.stringify(lock);
+    evidence.resolution.lockSha256 = sha256Buffer(Buffer.from(evidence.lock));
+    writeFileSync(join(bundler, "package-lock.json"), evidence.lock);
+    record(evidence);
+    expect(measure().baseline.bundlerLockSha256).toBe(
+      evidence.resolution.lockSha256,
+    );
     const sibling = join(bundler, "node_modules/reader/package.json");
     const original = JSON.parse(readFileSync(sibling, "utf8"));
     writeFileSync(

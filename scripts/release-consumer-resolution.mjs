@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
 import { lstatSync, readFileSync, readdirSync, realpathSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { canonicalJson } from "./canonical-json.mjs";
+import { canonicalJson, jsonEquals } from "./canonical-json.mjs";
 import { findNpmCliCandidates } from "./assert-workflow-runtime.mjs";
 import { PACKAGE_NAME, assertRegistryTarballUrl } from "./package-identity.mjs";
 import { readGzipTarEntries } from "./release-artifacts.mjs";
@@ -391,6 +391,40 @@ function graphOf(tree, inputs, native, platform, actual, npmVersion) {
 
 /** Collect physical edges and their virtual-lock oracle using only the selected npm distribution. */
 export async function captureConsumerResolution(directory, options) {
+  return inspectInstalledResolution(
+    directory,
+    options,
+    currentResolutionPlatform(options.npmCli),
+  );
+}
+
+/** Offline browser comparisons only. Derive every host field locally and
+ * evaluate optional dependency engines against the original installation.
+ * The ordinary capture entry always uses the actual running Node release. */
+export async function verifyBrowserMeasurementResolution(
+  directory,
+  options,
+  recorded,
+) {
+  const host = currentResolutionPlatform(options.npmCli);
+  const preparationPlatform = { ...host, node: recorded.platform.node };
+  assert.deepEqual(
+    preparationPlatform,
+    recorded.platform,
+    "Installed consumer changed platform",
+  );
+  const observed = await inspectInstalledResolution(
+    directory,
+    options,
+    preparationPlatform,
+  );
+  assert.ok(
+    jsonEquals(observed, recorded),
+    "Installed consumer changed since browser preparation",
+  );
+}
+
+async function inspectInstalledResolution(directory, options, platform) {
   directory = realpathSync(directory);
   const native = createRequire(options.npmCli);
   assert.ok(
@@ -400,7 +434,6 @@ export async function captureConsumerResolution(directory, options) {
     "Unexpected consumer npm extension",
   );
   const inputs = readInputs(directory, options);
-  const platform = currentResolutionPlatform(options.npmCli);
   const npmVersion = native("../package.json").version;
   const locked = await nativeTree(native, directory).loadVirtual();
   const expected = graphOf(locked, inputs, native, platform, false, npmVersion);
