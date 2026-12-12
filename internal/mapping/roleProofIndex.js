@@ -434,29 +434,27 @@ export class RoleProofIndex {
 
   // One owner can select several edges, including inverse restrictions
   // with only a filler output. Unlink all owners before regrounding.
-  withdrawOwners(owners) {
-    const outputs = new Set();
+  withdrawOwners(owners, batch) {
+    const changes = batch ?? new Map();
     for (const owner of owners) {
       this.#check();
       for (const rule of this.#byOwner.get(owner) ?? []) {
         this.#check();
-        this.#replace(rule, undefined, outputs);
+        changes.set(rule, undefined);
       }
     }
-    if (outputs.size) this.#reground(outputs);
+    if (!batch) this.replaceBatch(changes);
   }
 
-  withdrawSelections(fact, kind, retained) {
+  withdrawSelections(fact, kind, retained, batch) {
     const prefix = this.#prefix + kind + "|";
-    const outputs = new Set();
+    const changes = batch ?? new Map();
     for (const rule of this.#incoming.get(fact) ?? []) {
       this.#check();
       if (rule.startsWith(prefix) && !retained.has(rule))
-        this.#replace(rule, undefined, outputs);
+        changes.set(rule, undefined);
     }
-    // No intermediate selection is observable. Reground the union once,
-    // after all disputed incoming edges have been removed.
-    if (outputs.size) this.#reground(outputs);
+    if (!batch) this.replaceBatch(changes);
   }
 
   /** A withdrawn conclusion can still own a selection awaiting re-evaluation. */

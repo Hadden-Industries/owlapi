@@ -478,29 +478,95 @@ test("a connected range cannot be evidence against its own source", async () => 
 });
 
 test("unresolved properties do not materialize the product of property and filler counts", async () => {
-  const width = 16,
-    keys = Array.from({ length: width }, (_, i) => i);
-  const rows = keys.map(
-    (i) => `:p${i} owl:onProperty :q${i}; owl:someValuesFrom :i .
+  const lookups = jest.spyOn(RoleProofIndex.prototype, "has");
+  const measure = async (width) => {
+    const keys = Array.from({ length: width }, (_, i) => i);
+    const rows = keys.map(
+      (i) => `:p${i} owl:onProperty :q${i}; owl:someValuesFrom :i .
     :r${i} owl:onProperty :q${i}; owl:someValuesFrom :j .
     :d${i} a rdfs:Datatype .`,
-  );
-  const body = `${declarations} ${rows.join("\n")}
+    );
+    const body = `${declarations} ${rows.join("\n")}
     :g owl:onProperty ${keys.map((i) => ":q" + i).join(",")}; owl:someValuesFrom ${keys.map((i) => ":d" + i).join(",")} .`;
-  const replace = jest.spyOn(RoleProofIndex.prototype, "replace");
-  try {
+    lookups.mockClear();
     const o = await read(body, false);
     expect(o.getAxiomsByType("OWLObjectPropertyAssertionAxiom").size).toBe(
       width * 6,
     );
-    expect(
-      replace.mock.calls.filter(
-        ([, inputs, outputs, owner]) => owner && !inputs.size && !outputs.size,
-      ).length,
-    ).toBe(0);
+    return lookups.mock.calls.length;
+  };
+  try {
+    const small = await measure(8);
+    expect(small).toBeGreaterThan(8);
+    expect(await measure(32)).toBeLessThan(5 * small);
   } finally {
-    replace.mockRestore();
+    lookups.mockRestore();
   }
+});
+
+test("direct singleton evidence is applied before an inherited filler", async () => {
+  await expectModel(
+    orders(`${mixedHeader} ${single}`, [
+      useB,
+      ":qi owl:onProperty :q; owl:someValuesFrom :i .",
+    ]),
+    {
+      OWLFunctionalObjectPropertyAxiom: 1,
+      OWLFunctionalDataPropertyAxiom: 0,
+    },
+  );
+});
+
+test("a later singleton tie withdraws earlier grouped property choices", async () => {
+  const inputs = orders(
+    `${mixedHeader} ${useB}
+    :qc owl:onProperty :q; owl:someValuesFrom :c .`,
+    [
+      ":u owl:onProperty :p; owl:someValuesFrom :b,:j .",
+      ":v owl:onProperty :r; owl:someValuesFrom :c,:i .",
+      ":w owl:onProperty :q; owl:someValuesFrom :j,xsd:string .",
+    ],
+  );
+  for (const body of inputs) {
+    await expect(read(body, false)).rejects.toMatchObject({
+      reason: "RDF_AMBIGUOUS_PROPERTY_ROLE",
+    });
+    const declared = await read(body + "\n:q a owl:DatatypeProperty .", true);
+    expect(
+      declared.getAxiomsByType("OWLFunctionalDataPropertyAxiom").size,
+    ).toBe(1);
+  }
+});
+
+test("the full group's conflicting declarations prevent forward typing", async () => {
+  await expectModel(
+    orders(inheritedHeader, [
+      ":p a owl:DatatypeProperty . :r a owl:ObjectProperty .",
+      ":u owl:onProperty :q,:p,:r; owl:someValuesFrom :b .",
+    ]),
+    {
+      OWLEquivalentClassesAxiom: 1,
+      OWLDatatypeDefinitionAxiom: 0,
+      OWLFunctionalDataPropertyAxiom: 1,
+    },
+  );
+});
+
+test("a property with both declarations cannot veto an independent forward assignment", async () => {
+  await expectModel(
+    orders(
+      `${inheritedHeader} :p a owl:ObjectProperty,owl:DatatypeProperty .`,
+      [
+        ":u owl:onProperty :q; owl:someValuesFrom :b,:j .",
+        ":w owl:onProperty :p; owl:someValuesFrom :b,:i .",
+      ],
+    ),
+    {
+      OWLDatatypeDefinitionAxiom: 1,
+      OWLEquivalentClassesAxiom: 0,
+      OWLFunctionalDataPropertyAxiom: 1,
+    },
+  );
 });
 
 test("projects a shared range in batches across competing properties", async () => {

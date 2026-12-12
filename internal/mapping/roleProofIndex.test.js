@@ -63,6 +63,30 @@ test("reopens a local conditional selection without making its conclusions ancho
   expect(first.has(first.fact("result"))).toBe(true);
 });
 
+test("collects owner and reverse withdrawals without changing the evidence snapshot", () => {
+  const graph = new RoleProofIndex("doc", noCheck);
+  const first = "doc|restriction|first",
+    second = "doc|restriction|second";
+  graph.replace(first, new Set([""]), new Set(["property", "filler"]), "one");
+  graph.replace(second, new Set([""]), new Set(["property"]), "two");
+  derive(graph, "domain", ["property"], "class");
+  const changes = new Map();
+  graph.withdrawSelections(
+    "property",
+    "restriction",
+    new Set([second]),
+    changes,
+  );
+  expect([...changes.keys()]).toEqual([first]);
+  graph.withdrawOwners(["one", "two"], changes);
+  expect(changes.size).toBe(2);
+  expect(graph.has("class")).toBe(true);
+  expect(graph.has("filler")).toBe(true);
+  graph.replaceBatch(changes);
+  expect(graph.has("class")).toBe(false);
+  expect(graph.has("filler")).toBe(false);
+});
+
 test("wakes changed conclusions once and only after the whole batch settles", () => {
   const graph = new RoleProofIndex("doc", noCheck);
   graph.anchor("seed");
