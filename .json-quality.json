@@ -61,7 +61,7 @@
       "paths": [
         ".release/ab-*/**",
         ".release/*-evidence-*/ab/**",
-        ".release/browser-s[0-9]*/**"
+        ".release/browser-s+([0-9])/**"
       ],
       "owner": "Local A/B and browser snapshot producers",
       "reason": "Skip untracked A/B working copies and numbered browser installation snapshots. Keep tracked files, native Maven trees, comparison receipts and other release reports in the repository check.",
@@ -260,6 +260,13 @@
     {
       "paths": [
         ".release/java-js-comparison/measurement-cohort.json",
+        ".release/java-js-comparison/*-profiles/cpu.json",
+        ".release/java-js-comparison/*-profiles/cpu.json.checkpoint.json",
+        ".release/java-js-comparison/*-profiles/web-source.json",
+        ".release/java-js-comparison/*-profiles/web-source.json.checkpoint.json",
+        ".release/corpus-proof/report.json",
+        ".release/corpus-proof/verification.json",
+        ".release/corpus-aggregate/corpus-qualification-input.json",
         ".release/java-js-comparison/packed/*/candidate-manifest.json",
         ".release/java-js-comparison/packages/*/candidate-manifest.json",
         ".release/java-js-comparison/subjects/*/subject.json",

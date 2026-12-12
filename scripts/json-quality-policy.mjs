@@ -5,7 +5,7 @@ const approvedExclusions = new Set([
   "tooling/artifact-transport/node_modules/**",
   ".release/ab-*/**",
   ".release/*-evidence-*/ab/**",
-  ".release/browser-s[0-9]*/**",
+  ".release/browser-s+([0-9])/**",
 ]);
 
 /** Repository approval authority only; the package owns schema and checking.

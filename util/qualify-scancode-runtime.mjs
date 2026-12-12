@@ -1,7 +1,8 @@
 /** Exercise the real scanner and repository normalizer against independent 3.14 observations. */
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { dirname, join, resolve, isAbsolute } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs, promisify } from "node:util";
@@ -70,21 +71,41 @@ async function verifyScannerNoticeGraph(python) {
   );
 }
 
-/** Qualify a fresh locked installation; retain raw reports and failures for diagnosis. */
+/** Keep reports and failures under the selected output. With no explicit
+ * directories, isolate the installation and frozen scanner inputs in temp. */
 export async function qualifyScancodeRuntime({
   python,
-  outputRoot = ".release/scancode-qualification",
+  outputRoot,
   workingRoot,
 } = {}) {
-  outputRoot = resolve(repositoryRoot, outputRoot);
+  const temporary = outputRoot === undefined && workingRoot === undefined;
+  outputRoot = resolve(
+    repositoryRoot,
+    outputRoot ?? ".release/scancode-qualification",
+  );
+  await mkdir(dirname(outputRoot), { recursive: true });
+  await mkdir(outputRoot, { recursive: false });
+  if (temporary) {
+    // The independently pinned package.json fixture has no final LF. Its
+    // exact bytes belong to the scanner, outside repository JSON discovery.
+    const work = await mkdtemp(join(tmpdir(), "owlapi-scancode-work-"));
+    try {
+      return await qualifyInWorkspace(python, outputRoot, work);
+    } finally {
+      await rm(work, { recursive: true, force: true, maxRetries: 3 });
+    }
+  }
   workingRoot =
     workingRoot === undefined
       ? outputRoot
       : resolve(repositoryRoot, workingRoot);
-  await mkdir(dirname(outputRoot), { recursive: true });
-  await mkdir(outputRoot, { recursive: false });
   if (workingRoot !== outputRoot)
     await mkdir(workingRoot, { recursive: false });
+  return qualifyInWorkspace(python, outputRoot, workingRoot);
+}
+
+/** Qualify a fresh locked installation in caller-prepared directories. */
+async function qualifyInWorkspace(python, outputRoot, workingRoot) {
   const reports = join(outputRoot, "reports");
   const inputs = join(workingRoot, "inputs");
   await mkdir(reports);

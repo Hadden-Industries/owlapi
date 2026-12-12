@@ -106,6 +106,13 @@ test("Java and JavaScript comparison receipts require compact JSON and one final
       ".release/java-js-comparison/runs/smoke/workload/native-request.json",
       ".release/java-js-comparison/runs/smoke/workload/java-cold-0-request.json",
       ".release/java-js-comparison/runs/smoke/workload/java-warm-0-request.json",
+      ".release/java-js-comparison/smoke-profiles/cpu.json",
+      ".release/java-js-comparison/smoke-profiles/cpu.json.checkpoint.json",
+      ".release/java-js-comparison/smoke-profiles/web-source.json",
+      ".release/java-js-comparison/smoke-profiles/web-source.json.checkpoint.json",
+      ".release/corpus-proof/report.json",
+      ".release/corpus-proof/verification.json",
+      ".release/corpus-aggregate/corpus-qualification-input.json",
       ".release/ontology-comparison/attempt.json",
       ".release/ontology-comparison/report.json",
       ".release/ontology-comparison/workload/case.json",
@@ -151,13 +158,19 @@ test("Java and JavaScript comparison receipts require compact JSON and one final
       );
       assert.ok(duplicate.some((e) => e.ruleId === "json/no-duplicate-keys"));
     }
-    assert.equal(
-      resolveJsonSourceContract(
-        "docs/performance/java-js-comparison/evidence/index.json",
-        policy,
-      ).formatContract,
-      "prettier-json",
-    );
+    for (const neighbor of [
+      "docs/performance/java-js-comparison/evidence/index.json",
+      ".release/java-js-comparison/smoke-profiles/measurements.json",
+      ".release/java-js-comparison/smoke-profiles/unrelated.json",
+      ".release/java-js-comparison/smoke/cpu.json",
+      ".release/corpus-proof/other.json",
+      ".release/corpus-aggregate/report.json",
+    ])
+      assert.equal(
+        resolveJsonSourceContract(neighbor, policy).formatContract,
+        "prettier-json",
+        neighbor,
+      );
     assert.equal(
       resolveJsonSourceContract(
         ".release/ontology-comparison/workload/other.json",
@@ -322,7 +335,7 @@ test("only approved installations and disposable snapshots are pruned", async ()
     [
       ".release/ab-*/**",
       ".release/*-evidence-*/ab/**",
-      ".release/browser-s[0-9]*/**",
+      ".release/browser-s+([0-9])/**",
       "node_modules/**",
       "tooling/artifact-transport/node_modules/**",
     ].sort(),
@@ -462,6 +475,50 @@ test("the isolated installation boundary leaves tracked JSON and neighboring too
   );
 });
 
+test("native profile, corpus and scanner reports pass repository discovery in their producer formats", async (t) => {
+  const policy = await readPolicyFixture(repository);
+  const release = policy.exceptions.filter((e) =>
+    e.paths.some((p) => p.startsWith(".release/")),
+  );
+  const root = await repositoryFixture(t, release);
+  await writeFile(join(root, ".gitignore"), ".release/\n");
+  const reports = [
+    [
+      ".release/java-js-comparison/demo-profiles/cpu.json",
+      '{"rows":{},"status":"COMPLETE"}\n',
+    ],
+    [
+      ".release/java-js-comparison/demo-profiles/web-source.json.checkpoint.json",
+      '{"rows":{},"status":"CHECKPOINT"}\n',
+    ],
+    [
+      ".release/java-js-comparison/demo-profiles/measurements.json",
+      '{\n  "rows": {}\n}\n',
+    ],
+    [".release/corpus-proof/report.json", '{"cases":[],"status":"passed"}\n'],
+    [".release/corpus-proof/verification.json", '{"cases":[]}\n'],
+    [
+      ".release/corpus-aggregate/corpus-qualification-input.json",
+      '{"schemaVersion":2,"artifacts":[]}\n',
+    ],
+    [
+      ".release/scancode-qualification/reports/comparison.json",
+      '[\n  {\n    "files": 3\n  }\n]\n',
+    ],
+  ];
+  for (const [path, body] of reports) {
+    await mkdir(dirname(join(root, path)), { recursive: true });
+    await writeFile(join(root, path), body);
+  }
+  const events = await checkedFixture(root);
+  assert.equal(events.at(-1).contractSatisfied, true);
+  for (const [path] of reports)
+    assert.ok(
+      events.some((e) => e.path === path),
+      path,
+    );
+});
+
 test("release discovery checks native reports, tracked snapshots and neighbors", async (t) => {
   const policy = await readPolicyFixture(repository);
   const release = policy.exceptions.filter((e) =>
@@ -478,6 +535,12 @@ test("release discovery checks native reports, tracked snapshots and neighbors",
     tracked,
     ".release-neighbor/ignored.json",
     ".release/neighbor/report.json",
+    ".release/browser-s42-evidence/runs/smoke/attempt.json",
+    ".release/browser-s7a/consumer/package.json",
+    ".release/browser-s/consumer/package.json",
+    ".release/java-js-comparison/smoke-profiles/cpu.json",
+    ".release/corpus-proof/verification.json",
+    ".release/corpus-aggregate/corpus-qualification-input.json",
     ".release/report.json",
     ".release/java-qualification/jest.json",
     ".release/java-reference-reuse/native/build-attempt.json",
@@ -492,6 +555,7 @@ test("release discovery checks native reports, tracked snapshots and neighbors",
     ".release/ab-snapshot/untracked.json",
     ".release/parser-evidence-20261212/ab/report.json",
     ".release/browser-s42/consumer/package.json",
+    ".release/browser-s1/consumer/package.json",
   ];
   for (const path of [...checked, ...pruned]) {
     await mkdir(dirname(join(root, path)), { recursive: true });
