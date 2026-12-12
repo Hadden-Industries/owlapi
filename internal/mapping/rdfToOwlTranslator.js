@@ -1831,6 +1831,12 @@ class RdfGraphInterpreter {
       this.#execution.checkEach();
       const prop = group.properties[0],
         filler = group.fillers[0].object;
+      // Consumers with both roles already present may never get a positive
+      // wakeup. Include them when checking the independent domain proofs.
+      if (claims.get(this.#termIndexKey(filler)) === null) {
+        blocked.add(group);
+        continue;
+      }
       watch(group, prop, [DP, OP]);
       watch(group, filler, [D, C]);
       const role = this.#uniqueFillerRole(filler);
@@ -1868,6 +1874,7 @@ class RdfGraphInterpreter {
     await drain();
     if (ties.length) {
       const hints = this.#independentRangeRoles(
+        ties,
         choices,
         links,
         this.#singletonEvidence(singles, links, blocked, independentRoles),
@@ -1880,7 +1887,11 @@ class RdfGraphInterpreter {
         const role = hints.get(this.#termIndexKey(property));
         // A later wakeup or a weaker candidate cannot settle a direct tie.
         group.unresolved = !role;
-        if (role && role === this.#uniqueFillerRole(quad.object)) {
+        if (
+          role &&
+          (role === this.#uniqueFillerRole(quad.object) ||
+            this.#roleProofs.has(this.#fact(property, role)))
+        ) {
           group.waiting = false;
           pending.add(group);
         } else {
@@ -2014,7 +2025,7 @@ class RdfGraphInterpreter {
 
   // Anonymous ranges supply their own type. Named equivalents must agree
   // on one category. These constraints rank existing choices only.
-  #independentRangeRoles(choices, links, { retained, domains }) {
+  #independentRangeRoles(ties, choices, links, { retained, domains }) {
     const ranges = [],
       hints = new Map();
     for (const link of links) {
@@ -2026,26 +2037,35 @@ class RdfGraphInterpreter {
       )
         ranges.push(link);
     }
-    if (!ranges.length) return hints;
-
     const targets = new Set(),
-      peers = new Map();
+      peers = new Map(),
+      properties = new Map();
+    // A component may have acquired a role while its contested use waited.
+    // It can still type an unknown filler in the forward direction.
+    for (const group of ties) {
+      this.#execution.checkEach();
+      const property = group.properties[0];
+      properties.set(this.#termIndexKey(property), property);
+      targets.add(this.#fact(property, OWL_VOCABULARY.DatatypeProperty));
+      targets.add(this.#fact(property, OWL_VOCABULARY.ObjectProperty));
+    }
     const connect = (a, b) => {
       const key = this.#termIndexKey(a);
       if (!peers.has(key)) peers.set(key, new Set());
       peers.get(key).add(b);
     };
-    for (const { subject, predicate, object } of links) {
-      this.#execution.checkEach();
-      if (
-        predicate.value !== OWL_VOCABULARY.equivalentClass ||
-        subject.termType !== "NamedNode" ||
-        object.termType !== "NamedNode"
-      )
-        continue;
-      connect(subject, object);
-      connect(object, subject);
-    }
+    if (ranges.length)
+      for (const { subject, predicate, object } of links) {
+        this.#execution.checkEach();
+        if (
+          predicate.value !== OWL_VOCABULARY.equivalentClass ||
+          subject.termType !== "NamedNode" ||
+          object.termType !== "NamedNode"
+        )
+          continue;
+        connect(subject, object);
+        connect(object, subject);
+      }
 
     // Visit each shared or cyclic component once and project only the
     // requested terms. A property cannot be evidence for its own choice.
@@ -2077,13 +2097,27 @@ class RdfGraphInterpreter {
       targets,
       retained,
     );
-    const roles = new Map();
+    for (const [key, property] of properties) {
+      this.#execution.checkEach();
+      for (const type of [
+        OWL_VOCABULARY.DatatypeProperty,
+        OWL_VOCABULARY.ObjectProperty,
+      ])
+        if (outside.has(this.#fact(property, type)))
+          recordConsensus(hints, key, type);
+    }
+    // An equivalent term can be a range for several properties. Delay the
+    // domain test until we know which component is asking for its type.
+    const roles = new Map(),
+      suppliers = new Map();
     for (const component of members) {
       for (const term of component) {
         this.#execution.checkEach();
         const cls = this.#fact(term, OWL_VOCABULARY.Class);
-        if (outside.has(cls) || domains.has(cls))
+        if (outside.has(cls))
           recordConsensus(roles, component, OWL_VOCABULARY.ObjectProperty);
+        else if (domains.has(cls))
+          recordConsensus(suppliers, component, domains.get(cls));
         if (
           isXsdDatatype(term) ||
           outside.has(this.#fact(term, RDFS_VOCABULARY.Datatype))
@@ -2093,9 +2127,19 @@ class RdfGraphInterpreter {
     }
     for (const { subject, object } of ranges) {
       this.#execution.checkEach();
-      const role = roles.get(components.get(this.#termIndexKey(object)));
+      const component = components.get(this.#termIndexKey(object));
+      const role = roles.get(component);
       if (role !== undefined)
         recordConsensus(hints, this.#termIndexKey(subject), role);
+      if (
+        suppliers.has(component) &&
+        suppliers.get(component) !== this.#propertyComponent(subject)
+      )
+        recordConsensus(
+          hints,
+          this.#termIndexKey(subject),
+          OWL_VOCABULARY.ObjectProperty,
+        );
     }
     return hints;
   }
@@ -2169,9 +2213,13 @@ class RdfGraphInterpreter {
       D = RDFS_VOCABULARY.Datatype;
     // Keep independently selected singletons, dropping any that depended on
     // a grouped conclusion when computing the grounded closure.
-    const retained = new Set();
+    const retained = new Set(),
+      votes = new Map();
     for (const group of singles) {
       this.#execution.checkEach();
+      // A weaker grouped assignment cannot break a direct singleton tie.
+      if (group.unresolved)
+        votes.set(this.#termIndexKey(group.properties[0]), null);
       retained.add(
         this.#restrictionRule(group.properties[0], group.fillers[0]),
       );
@@ -2200,8 +2248,7 @@ class RdfGraphInterpreter {
         this.#claimFiller(claims, object, preference, independentRoles);
       }
     }
-    const votes = new Map(),
-      disputed = new Set(),
+    const disputed = new Set(),
       contested = new Set(),
       obsolete = new Set(),
       split = [];
@@ -2211,41 +2258,34 @@ class RdfGraphInterpreter {
       for (const quad of group.fillers) {
         this.#execution.checkEach();
         const key = this.#termIndexKey(quad.object);
-        const claim = claims.get(key);
+        const claim =
+          claims.has(key) &&
+          !independentRoles.has(this.#fact(quad.object, C)) &&
+          !independentRoles.has(this.#fact(quad.object, D))
+            ? claims.get(key)
+            : undefined;
         // A shared filler with opposing claims cannot supply a vote to
         // another property just because one group is evaluated first.
         if (claim === null) {
-          // Consume the claim once. A settled singleton can now supply
-          // independent evidence that was absent before propagation.
           claims.delete(key);
-          if (
-            !independentRoles.has(this.#fact(quad.object, C)) &&
-            !independentRoles.has(this.#fact(quad.object, D))
-          ) {
-            contested.add(key);
-            for (const type of [C, D]) {
-              this.#roleProofs.withdrawSelections(
-                this.#fact(quad.object, type),
-                "restriction",
-                retained,
-              );
-            }
+          contested.add(key);
+          for (const type of [C, D]) {
+            this.#roleProofs.withdrawSelections(
+              this.#fact(quad.object, type),
+              "restriction",
+              retained,
+            );
           }
         }
         // If another group agrees on a role, a group that needs the
         // disputed choice cannot preempt it by supplying a contrary fact.
-        if (
-          contested.has(key) ||
-          (group.mixed &&
-            claim &&
-            !independentRoles.has(this.#fact(quad.object, C)) &&
-            !independentRoles.has(this.#fact(quad.object, D)))
-        ) {
+        if (contested.has(key) || (group.mixed && claim)) {
           (group.contestedFillers ??= new Set()).add(quad);
           continue;
         }
-        const vote = this.#uniqueFillerRole(quad.object, independentRoles);
-        if (preference && (claim === preference || preference === vote)) {
+        const vote =
+          claim ?? this.#uniqueFillerRole(quad.object, independentRoles);
+        if (preference && preference === vote) {
           role = group.preference = preference;
           continue;
         }
