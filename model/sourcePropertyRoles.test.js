@@ -97,6 +97,160 @@ test.each([false, true])(
   },
 );
 
+test.each([":p, :q", ":q, :p"])(
+  "settles independently typed class fillers before sharing inferred roles on %s",
+  async (properties) => {
+    const shared = `:s owl:onProperty ${properties}; owl:someValuesFrom :a .`;
+    const direct =
+      ":A rdfs:subClassOf [ a owl:Restriction; owl:onProperty :q; owl:someValuesFrom :C ] .";
+    for (const rows of [
+      [shared, direct],
+      [direct, shared],
+    ]) {
+      const ontology = await load(`
+      owl:onProperty a owl:ObjectProperty . owl:someValuesFrom a owl:ObjectProperty .
+      ${rows.join("\n")}
+      :p a owl:DatatypeProperty . :C a owl:Class .
+    `);
+      expect([...ontology.getAxiomsByType("OWLSubClassOfAxiom")]).toMatchObject(
+        [
+          {
+            superClass: {
+              kind: "OWLObjectSomeValuesFrom",
+              property: { iri: { value: "urn:roles:q" } },
+              filler: { iri: { value: "urn:roles:C" } },
+            },
+          },
+        ],
+      );
+      expect(
+        ontology.getAxiomsByType("OWLObjectPropertyAssertionAxiom").size,
+      ).toBe(3);
+    }
+  },
+);
+
+test.each([false, true])(
+  "settles independent cyclic-import proofs across a reversed chain (%s)",
+  async (reverse) => {
+    const edges = ["b", "c", "d", "e", "f"].map(
+      (name, index) => `:${name} owl:equivalentClass :${"cdefa"[index]} .`,
+    );
+    if (reverse) edges.reverse();
+    for (const [rootRole, leafRole] of [
+      [":q a owl:ObjectProperty .", ""],
+      [":r a owl:ObjectProperty . :q rdfs:subPropertyOf :r .", ""],
+      ["", ":r a owl:ObjectProperty . :q rdfs:subPropertyOf :r ."],
+    ]) {
+      const closure = await loadPair(
+        `
+      :root a owl:Ontology; owl:imports :leaf . :a a rdfs:Datatype . ${rootRole}
+      :X rdfs:subClassOf [ a owl:Restriction; owl:onProperty :q; owl:someValuesFrom :b ] .
+    `,
+        `
+      :leaf a owl:Ontology; owl:imports :root . ${leafRole}
+      :a owl:equivalentClass :b . ${edges.join("\n")}
+      :Y rdfs:subClassOf [ a owl:Restriction; owl:onProperty :p; owl:someValuesFrom :b ] .
+      :p rdfs:domain :b .
+    `,
+      );
+      const all = (kind) =>
+        closure.flatMap((o) => [...o.getAxiomsByType(kind)]);
+      expect(all("OWLEquivalentClassesAxiom")).toHaveLength(6);
+      expect(all("OWLDatatypeDefinitionAxiom")).toHaveLength(0);
+      expect(all("OWLSubClassOfAxiom").map((a) => a.superClass.kind)).toEqual([
+        "OWLObjectSomeValuesFrom",
+        "OWLObjectSomeValuesFrom",
+      ]);
+    }
+  },
+);
+
+test.each([":source", ":source, :loop", ":loop, :source"])(
+  "does not reconsider unrelated datatype proofs when importing %s",
+  async (imports) => {
+    const bodies = new Map([
+      [
+        "urn:roles:source",
+        ":source a owl:Ontology . :other a owl:ObjectProperty; rdfs:range :v .",
+      ],
+      [
+        "urn:roles:loop",
+        `:loop a owl:Ontology; owl:imports :leaf . :a a rdfs:Datatype . :q a owl:ObjectProperty .
+      :X rdfs:subClassOf [ a owl:Restriction; owl:onProperty :q; owl:someValuesFrom :b ] .`,
+      ],
+      [
+        "urn:roles:leaf",
+        `:leaf a owl:Ontology; owl:imports :loop . :b owl:equivalentClass :a .
+      :Y rdfs:subClassOf [ a owl:Restriction; owl:onProperty :p; owl:someValuesFrom :b ] .
+      :p rdfs:domain :b . :a owl:equivalentClass :b .`,
+      ],
+    ]);
+    const source = (documentIRI, body) =>
+      new StringDocumentSource(prefixes + "\n" + body, {
+        documentIRI,
+        format: "turtle",
+      });
+    const manager = OWLManager.createOWLOntologyManager({
+      documentLoader: {
+        authorize: (iri) => bodies.has(iri.value),
+        load: (iri) => source(iri.value, bodies.get(iri.value)),
+      },
+    });
+    const root = await manager.loadOntologyFromOntologyDocument(
+      source(
+        "urn:roles:root",
+        `:root a owl:Ontology; owl:imports ${imports} .
+    :u a rdfs:Datatype . :v owl:equivalentClass :u . :u owl:equivalentClass :v .`,
+      ),
+      { parsingMode: "preserve" },
+    );
+    expect(
+      [...root.getAxiomsByType("OWLDatatypeDefinitionAxiom")]
+        .map((a) => a.datatype.iri.value)
+        .sort(),
+    ).toEqual(["urn:roles:u", "urn:roles:v"]);
+    expect(root.getAxiomsByType("OWLEquivalentClassesAxiom").size).toBe(0);
+  },
+);
+
+test.each([16, 32])(
+  "retracts a provisional seed before expanding %i properties by as many fillers",
+  async (count) => {
+    const terms = (prefix) =>
+      Array.from({ length: count }, (_, i) => ":" + prefix + i).join(", ");
+    const replace = RoleProofIndex.prototype.replace;
+    const live = new WeakMap();
+    let peak = 0;
+    const observer = jest
+      .spyOn(RoleProofIndex.prototype, "replace")
+      .mockImplementation(function (rule, inputs, outputs) {
+        const changed = replace.call(this, rule, inputs, outputs);
+        if (rule.includes("|restriction|")) {
+          const selected = live.get(this) ?? new Set();
+          live.set(this, selected);
+          if (this.uses(rule)) selected.add(rule);
+          else selected.delete(rule);
+          peak = Math.max(peak, selected.size);
+        }
+        return changed;
+      });
+    try {
+      const ontology = await load(`
+      owl:onProperty a owl:ObjectProperty . owl:someValuesFrom a owl:ObjectProperty .
+      :seed a rdfs:Datatype . :first owl:onProperty :p; owl:someValuesFrom :seed .
+      :second owl:onProperty :p, ${terms("p")}; owl:someValuesFrom ${terms("f")} .
+      :r a owl:ObjectProperty; rdfs:domain :seed .
+    `);
+      expect(ontology.getAxiomCount()).toBe(2 * count + 8);
+      expect(peak).toBeGreaterThan(0);
+      expect(peak).toBeLessThanOrEqual(count + 1);
+    } finally {
+      observer.mockRestore();
+    }
+  },
+);
+
 test("keeps local datatype evidence intact when an acyclic import supplies a class range", async () => {
   const [root] = await loadPair(
     `

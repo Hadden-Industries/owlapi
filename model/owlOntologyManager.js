@@ -1182,9 +1182,12 @@ export class OWLOntologyManager {
         // Every pass spends the document's original timeout/cancellation budget.
         const authoredSeeds = new Map(sourceRolesByOntology);
         const defaults = new Map();
-        const equalRoles = (left, right) =>
-          equalRoleEvidence(left, right, () =>
-            this.#throwIfAborted(normalizedConfiguration),
+        const equalRoles = (left, right, changedRole) =>
+          equalRoleEvidence(
+            left,
+            right,
+            () => this.#throwIfAborted(normalizedConfiguration),
+            changedRole,
           );
         let previousPass;
         for (;;) {
@@ -1204,7 +1207,7 @@ export class OWLOntologyManager {
             // A single document never enqueues itself through the imports
             // closure. Its own fixed point is checked inside the interpreter.
             let cycle = pending.size > 1 ? checkpoint() : undefined;
-            let reconsiderImports = false;
+            const reconsiderImports = new Map();
             while (pending.size) {
               this.#throwIfAborted(normalizedConfiguration);
               const entry = pending.values().next().value;
@@ -1221,7 +1224,7 @@ export class OWLOntologyManager {
                   ...importedRoles(entry),
                 ],
                 stage,
-                reconsiderImports,
+                reconsiderImports.get(entry),
               );
               const roles = [
                 ...(defaults.get(entry.ontology) ?? []),
@@ -1229,7 +1232,11 @@ export class OWLOntologyManager {
               ];
               if (stage === "complete")
                 defaults.set(entry.ontology, discovered.defaultRoles);
-              const changed = !equalRoles(prior.roles, roles);
+              const changed = !equalRoles(
+                prior.roles,
+                roles,
+                cycle && ((key) => cycle.recordChangedRole(entry, key)),
+              );
               sourceRolesByOntology.set(entry.ontology, roles);
               if (changed)
                 for (const dependent of roleDependents.get(entry.ontology) ??
@@ -1241,17 +1248,33 @@ export class OWLOntologyManager {
                   defaults: defaults.get(entry.ontology),
                 })
               ) {
-                // A fixed explicit-stage hint can compete with a subsequent
-                // imported role. Reconsider those hints against the current
-                // closure before diagnosing an incompatible fixed point.
-                if (reconsiderImports)
+                // Retry only transfers on the recurrent dependency path.
+                // An acyclic importer may observe the loop but cannot feed it.
+                let added = false;
+                for (const [member, keys] of cycle.changedRoles()) {
+                  for (const dependent of roleDependents.get(member.ontology) ??
+                    []) {
+                    this.#throwIfAborted(normalizedConfiguration);
+                    if (!roleDependents.get(dependent.ontology)?.has(member))
+                      continue;
+                    const selected =
+                      reconsiderImports.get(dependent) ?? new Set();
+                    for (const key of keys) {
+                      this.#throwIfAborted(normalizedConfiguration);
+                      if (selected.has(key)) continue;
+                      selected.add(key);
+                      added = true;
+                    }
+                    reconsiderImports.set(dependent, selected);
+                  }
+                }
+                if (!added)
                   throw new OWLSyntaxError(
                     "The imported RDF property roles require incompatible conditional selections",
                     {
                       reason: "RDF_INCOMPATIBLE_PROPERTY_ROLES",
                     },
                   );
-                reconsiderImports = true;
                 cycle = checkpoint();
               }
             }

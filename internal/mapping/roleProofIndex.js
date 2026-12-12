@@ -17,23 +17,39 @@ function sameRule(left, right, check) {
   );
 }
 
+/** Identity of a named role in the document that supplies its proof. */
+export const roleEvidenceKey = ({ type, iri, evidence }) =>
+  type + "\u0000" + iri + "\u0000" + (evidence?.scope ?? "");
+
 /** Compare each document's direct dependencies once, regardless of how
  * many named roles share its graph. No transitive proof is serialized. */
-export function equalRoleEvidence(left, right, check) {
+export function equalRoleEvidence(left, right, check, changedRole) {
   const index = (roles) => {
     const keys = new Set();
     let graph;
-    for (const { iri, type, evidence } of roles ?? []) {
+    for (const role of roles ?? []) {
       check();
-      if (iri === undefined) continue;
-      keys.add(type + "\u0000" + iri + "\u0000" + (evidence?.scope ?? ""));
-      if (evidence) graph = evidence;
+      if (role.iri === undefined) continue;
+      keys.add(roleEvidenceKey(role));
+      if (role.evidence) graph = role.evidence;
     }
     return { keys, graph };
   };
   const a = index(left),
     b = index(right);
-  if (!sameSet(a.keys, b.keys, check)) return false;
+  if (!sameSet(a.keys, b.keys, check)) {
+    if (changedRole) {
+      for (const [from, to] of [
+        [a, b],
+        [b, a],
+      ])
+        for (const key of from.keys) {
+          check();
+          if (!to.keys.has(key)) changedRole(key);
+        }
+    }
+    return false;
+  }
   if (a.graph === b.graph) return true;
   if (
     !a.graph ||
@@ -66,6 +82,7 @@ function unlink(index, key, value) {
  * include FIFO order because it determines which import is reconsidered. */
 export class ImportRoleCycle {
   #changes = new Map();
+  #oscillating = new Map();
   #pending;
   #span = 1;
   #age = 0;
@@ -88,6 +105,14 @@ export class ImportRoleCycle {
     return true;
   }
 
+  // Only an exact recurrence makes the recorded role changes oscillations.
+  recordChangedRole(entry, key) {
+    link(this.#oscillating, entry, key);
+  }
+  changedRoles() {
+    return this.#oscillating;
+  }
+
   // Compare each replaced document only with its first state in the
   // interval. The doubling schedule retains no earlier proof histories.
   repeated(pending, entry, prior, next) {
@@ -102,6 +127,7 @@ export class ImportRoleCycle {
     if (!this.#changes.size && this.#sameOrder(pending)) return true;
     if (++this.#age === this.#span) {
       this.#changes.clear();
+      this.#oscillating.clear();
       this.#pending = [...pending];
       this.#span *= 2;
       this.#age = 0;
@@ -210,11 +236,14 @@ export class RoleProofIndex {
     return this.#anchors.has(fact);
   }
 
-  /** After an import cycle, give independent premises one pass to settle
-   * before re-evaluating the affected provisional selection. */
-  deferOnce(rule) {
-    if (!this.#deferred?.delete(rule)) return false;
-    this.#changed = true;
+  /** Competing selections wait until independent premises reach closure. */
+  deferred(rule) {
+    return this.#deferred?.has(rule);
+  }
+
+  releaseDeferred() {
+    if (!this.#deferred?.size) return false;
+    this.#deferred = undefined;
     return true;
   }
 
