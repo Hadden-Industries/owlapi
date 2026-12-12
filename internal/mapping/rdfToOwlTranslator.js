@@ -1461,7 +1461,7 @@ class RdfGraphInterpreter {
       // singleton binds one specific property; a grouped use cannot override
       // this independent selection merely by occurring earlier in the graph.
       const claims = await this.#settleSingletons(singles, links, mark);
-      const disputed = this.#disputedGroupRoles(groups, singles, mark, claims);
+      const decisions = this.#disputedGroupRoles(groups, singles, mark, claims);
       // The independent phase records provenance, not continued liveness.
       // A retraction must also remove that role's vote on the next sweep.
       const independent = (fact) =>
@@ -1485,9 +1485,12 @@ class RdfGraphInterpreter {
           // otherwise unknown filler. Keep independently typed fillers
           // available to both, without choosing by statement order.
           const direct = new Set(),
+            projected = new Set(),
             inferred = new Set();
           for (const property of group.properties) {
             this.#execution.checkEach();
+            const vote = decisions.votes.get(this.#termIndexKey(property));
+            if (vote) projected.add(vote);
             if (property.termType === "BlankNode") {
               direct.add(OP);
               continue;
@@ -1501,7 +1504,9 @@ class RdfGraphInterpreter {
             if (independent(data) !== independent(object))
               inferred.add(independent(data) ? DP : OP);
           }
-          group.conflict = (direct.size ? direct : inferred).size > 1;
+          group.conflict =
+            (direct.size ? direct : projected.size ? projected : inferred)
+              .size > 1;
         }
 
         for (const object of group.properties) {
@@ -1509,8 +1514,9 @@ class RdfGraphInterpreter {
           if (yielded) await yielded;
           const dataRole = this.#fact(object, DP),
             objectRole = this.#fact(object, OP);
-          const tied = disputed?.has(this.#termIndexKey(object));
-          if (tied) continue;
+          const key = this.#termIndexKey(object);
+          if (decisions.disputed.has(key)) continue;
+          const forwardOnly = decisions.unresolved.has(key);
           // A property with no evidence or two independently anchored roles
           // cannot select an untyped filler. Incoming rules still identify
           // selections that must be revisited after a retraction.
@@ -1561,6 +1567,7 @@ class RdfGraphInterpreter {
                 mark,
                 undefined,
                 group.owner,
+                forwardOnly,
               )
             )
               group.active = group.unique = undefined;
@@ -1667,7 +1674,7 @@ class RdfGraphInterpreter {
     }
   }
 
-  #selectRestriction(object, quad, mark, wake, owner) {
+  #selectRestriction(object, quad, mark, wake, owner, forwardOnly = false) {
     const C = OWL_VOCABULARY.Class,
       D = RDFS_VOCABULARY.Datatype,
       DP = OWL_VOCABULARY.DatatypeProperty,
@@ -1690,14 +1697,19 @@ class RdfGraphInterpreter {
         (!propertyKnown || propertyPremises[index].length) &&
         (!fillerKnown || fillerPremises[index].length),
     );
-    if (candidates.length === 1) {
+    // A weaker group may use an independently established property to
+    // type an unknown filler, but cannot resolve a direct tie in reverse.
+    if (
+      candidates.length === 1 &&
+      (!forwardOnly || (propertyKnown && !fillerKnown))
+    ) {
       const index = candidates[0],
         other = 1 - index;
       const supports = [
         ...(!propertyPremises[other].length ? propertyPremises[index] : []),
         ...(!fillerPremises[other].length ? fillerPremises[index] : []),
       ];
-      mark(object, index === 0 ? DP : OP, supports);
+      if (!forwardOnly) mark(object, index === 0 ? DP : OP, supports);
       mark(quad.object, index === 0 ? D : C, supports);
     }
     return this.#finishRoleRule(rule, wake, owner);
@@ -1850,8 +1862,7 @@ class RdfGraphInterpreter {
           (group.contested ? fallback : provisional).push(group);
         else {
           pending.add(group);
-          if (group.split)
-            recordConsensus(choices, this.#termIndexKey(prop), role);
+          recordConsensus(choices, this.#termIndexKey(prop), role);
         }
       } else if (
         this.#roleProofs.hasSupportOrRule(this.#fact(prop, DP)) ||
@@ -1875,19 +1886,32 @@ class RdfGraphInterpreter {
     if (ties.length) {
       const hints = this.#independentRangeRoles(
         ties,
-        choices,
         links,
         this.#singletonEvidence(singles, links, blocked, independentRoles),
       );
+      // Reconcile inherited claims before any property types a shared filler.
+      for (const group of ties) {
+        this.#execution.checkEach();
+        const role = hints.get(this.#propertyComponent(group.properties[0]));
+        if (role)
+          this.#claimFiller(
+            claims,
+            group.fillers[0].object,
+            role,
+            independentRoles,
+          );
+      }
       const withdrawn = new Map();
       for (const group of ties) {
         this.#execution.checkEach();
         const property = group.properties[0],
           quad = group.fillers[0];
-        const role = hints.get(this.#termIndexKey(property));
+        const role = hints.get(this.#propertyComponent(property));
+        blocked.delete(group);
         // A later wakeup or a weaker candidate cannot settle a direct tie.
         group.unresolved = !role;
         if (
+          claims.get(this.#termIndexKey(quad.object)) !== null &&
           role &&
           (role === this.#uniqueFillerRole(quad.object) ||
             this.#roleProofs.has(this.#fact(property, role)))
@@ -2025,30 +2049,30 @@ class RdfGraphInterpreter {
 
   // Anonymous ranges supply their own type. Named equivalents must agree
   // on one category. These constraints rank existing choices only.
-  #independentRangeRoles(ties, choices, links, { retained, domains }) {
+  #independentRangeRoles(ties, links, { retained, domains }) {
     const ranges = [],
-      hints = new Map();
+      hints = new Map(),
+      requesters = new Set(),
+      targets = new Set(),
+      properties = new Map();
+    for (const group of ties) {
+      this.#execution.checkEach();
+      const property = group.properties[0];
+      requesters.add(this.#propertyComponent(property));
+      properties.set(this.#termIndexKey(property), property);
+      targets.add(this.#fact(property, OWL_VOCABULARY.DatatypeProperty));
+      targets.add(this.#fact(property, OWL_VOCABULARY.ObjectProperty));
+    }
     for (const link of links) {
       this.#execution.checkEach();
       if (
         link.predicate.value === RDFS_VOCABULARY.range &&
         SUBJECT_TERM_TYPES.has(link.object.termType) &&
-        choices.get(this.#termIndexKey(link.subject)) === null
+        requesters.has(this.#propertyComponent(link.subject))
       )
         ranges.push(link);
     }
-    const targets = new Set(),
-      peers = new Map(),
-      properties = new Map();
-    // A component may have acquired a role while its contested use waited.
-    // It can still type an unknown filler in the forward direction.
-    for (const group of ties) {
-      this.#execution.checkEach();
-      const property = group.properties[0];
-      properties.set(this.#termIndexKey(property), property);
-      targets.add(this.#fact(property, OWL_VOCABULARY.DatatypeProperty));
-      targets.add(this.#fact(property, OWL_VOCABULARY.ObjectProperty));
-    }
+    const peers = new Map();
     const connect = (a, b) => {
       const key = this.#termIndexKey(a);
       if (!peers.has(key)) peers.set(key, new Set());
@@ -2097,14 +2121,15 @@ class RdfGraphInterpreter {
       targets,
       retained,
     );
-    for (const [key, property] of properties) {
+    // A component may have acquired a role while its contested use waited.
+    for (const property of properties.values()) {
       this.#execution.checkEach();
       for (const type of [
         OWL_VOCABULARY.DatatypeProperty,
         OWL_VOCABULARY.ObjectProperty,
       ])
         if (outside.has(this.#fact(property, type)))
-          recordConsensus(hints, key, type);
+          recordConsensus(hints, this.#propertyComponent(property), type);
     }
     // An equivalent term can be a range for several properties. Delay the
     // domain test until we know which component is asking for its type.
@@ -2130,14 +2155,14 @@ class RdfGraphInterpreter {
       const component = components.get(this.#termIndexKey(object));
       const role = roles.get(component);
       if (role !== undefined)
-        recordConsensus(hints, this.#termIndexKey(subject), role);
+        recordConsensus(hints, this.#propertyComponent(subject), role);
       if (
         suppliers.has(component) &&
         suppliers.get(component) !== this.#propertyComponent(subject)
       )
         recordConsensus(
           hints,
-          this.#termIndexKey(subject),
+          this.#propertyComponent(subject),
           OWL_VOCABULARY.ObjectProperty,
         );
     }
@@ -2214,12 +2239,13 @@ class RdfGraphInterpreter {
     // Keep independently selected singletons, dropping any that depended on
     // a grouped conclusion when computing the grounded closure.
     const retained = new Set(),
-      votes = new Map();
+      votes = new Map(),
+      unresolved = new Set();
     for (const group of singles) {
       this.#execution.checkEach();
       // A weaker grouped assignment cannot break a direct singleton tie.
       if (group.unresolved)
-        votes.set(this.#termIndexKey(group.properties[0]), null);
+        unresolved.add(this.#termIndexKey(group.properties[0]));
       retained.add(
         this.#restrictionRule(group.properties[0], group.fillers[0]),
       );
@@ -2322,12 +2348,12 @@ class RdfGraphInterpreter {
             );
           disputed.add(key);
         }
-        votes.set(key, role);
+        recordConsensus(votes, key, role);
       }
     }
     this.#roleProofs.withdrawOwners(obsolete);
     if (split.length) this.#propagateSplitFillers(split, mark);
-    return disputed;
+    return { disputed, votes, unresolved };
   }
 
   #propagateSplitFillers(split, mark) {

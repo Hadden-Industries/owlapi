@@ -269,6 +269,121 @@ test("an unresolved direct choice cannot inherit a weaker grouped vote", async (
     });
 });
 
+const tiedQ = competing.map((row) =>
+  row.replace(":sk", ":sq").replace(":k", ":q"),
+);
+const tiedPair = `${declarations} ${competing.join("\n")} ${tiedQ.join("\n")}
+  :q rdfs:subPropertyOf :h . :sh owl:onProperty :h; owl:someValuesFrom :j .`;
+const useB = ":qb owl:onProperty :q; owl:someValuesFrom :b .";
+
+test("opposing inherited property roles cannot choose the same unknown filler", async () => {
+  await expectModel(
+    orders(
+      `${tiedPair}
+    :k rdfs:subPropertyOf :l . :sl owl:onProperty :l; owl:someValuesFrom :i .
+    :b owl:equivalentClass :c .`,
+      [useB, ":kb owl:onProperty :k; owl:someValuesFrom :b ."],
+    ),
+    {
+      OWLEquivalentClassesAxiom: 1,
+      OWLDatatypeDefinitionAxiom: 0,
+      OWLSubObjectPropertyOfAxiom: 1,
+      OWLSubDataPropertyOfAxiom: 1,
+    },
+  );
+});
+
+test("opposing downstream fillers cannot choose the first awakened consumer", async () => {
+  const inputs = orders(
+    `${tiedPair}
+    :k rdfs:range owl:Thing . :v a owl:FunctionalProperty .
+    :vb owl:onProperty :v; owl:someValuesFrom :b .
+    :vc owl:onProperty :v; owl:someValuesFrom :c .`,
+    [useB, ":kc owl:onProperty :k; owl:someValuesFrom :c ."],
+  );
+  for (const body of inputs)
+    await expect(read(body, false)).rejects.toMatchObject({
+      reason: "RDF_AMBIGUOUS_PROPERTY_ROLE",
+    });
+});
+
+test("a deferred group cannot override the independently supported property votes", async () => {
+  const first = ":s owl:onProperty :p,:q; owl:someValuesFrom :b .";
+  const later = ":u owl:onProperty :q,:k; owl:someValuesFrom :a .";
+  const fixed =
+    ":t owl:onProperty :q; owl:someValuesFrom :b,:i . :v owl:onProperty :r,:k; owl:someValuesFrom :i .";
+  await expectModel(orders(`${mixedHeader} ${fixed}`, [first, later]), {
+    OWLFunctionalDataPropertyAxiom: 1,
+    OWLFunctionalObjectPropertyAxiom: 0,
+  });
+});
+
+test("a group without a current vote cannot bypass a stronger singleton tie", async () => {
+  for (const body of orders(
+    `${mixedHeader} ${tiedQ.join("\n")}
+      :s owl:onProperty :p,:k; owl:someValuesFrom :b .`,
+    [
+      ":t owl:onProperty :k; owl:someValuesFrom :b,:i .",
+      ":u owl:onProperty :q,:k; owl:someValuesFrom :a .",
+    ],
+  ))
+    await expect(read(body, false)).rejects.toMatchObject({
+      reason: "RDF_AMBIGUOUS_PROPERTY_ROLE",
+    });
+});
+
+test("a grouped proof from a peer can still type an unknown filler", async () => {
+  await expectModel(
+    orders(
+      `${declarations} ${tiedQ.join("\n")}
+    :q a owl:FunctionalProperty; rdfs:subPropertyOf :h . :b owl:equivalentClass :c .`,
+      [
+        ":t owl:onProperty :h; owl:someValuesFrom :j,xsd:string .",
+        ":u owl:onProperty :q; owl:someValuesFrom :b,:j .",
+      ],
+    ),
+    {
+      OWLFunctionalDataPropertyAxiom: 1,
+      OWLSubDataPropertyOfAxiom: 1,
+      OWLDatatypeDefinitionAxiom: 1,
+    },
+  );
+});
+
+test("blocked replay respects the independent role of the connected property", async () => {
+  await expectModel(
+    orders(
+      `${header} ${declarations} ${domain}
+    :q rdfs:subPropertyOf :h .`,
+      tiedQ,
+    ),
+    {
+      OWLFunctionalDataPropertyAxiom: 1,
+      OWLSubDataPropertyOfAxiom: 1,
+    },
+  );
+});
+
+test("a linked property's independent range can resolve the full component", async () => {
+  const tiedH = competing.map((row) =>
+    row.replace(":sk", ":sh").replace(":k", ":h"),
+  );
+  await expectModel(
+    orders(
+      `${declarations} ${competing.join("\n")} ${tiedH.join("\n")}
+    :k rdfs:subPropertyOf :h; rdfs:domain :d; rdfs:range :d .
+    :h rdfs:range owl:Thing . :q a owl:FunctionalProperty .`,
+      [useB, ":kb owl:onProperty :k; owl:someValuesFrom :b ."],
+    ),
+    {
+      OWLFunctionalObjectPropertyAxiom: 1,
+      OWLSubObjectPropertyOfAxiom: 1,
+      OWLObjectPropertyDomainAxiom: 1,
+      OWLObjectPropertyRangeAxiom: 2,
+    },
+  );
+});
+
 test("projects a shared range in batches across competing properties", async () => {
   const project = jest.spyOn(RoleProofIndex.prototype, "withoutRules");
   const count = async (width) => {
