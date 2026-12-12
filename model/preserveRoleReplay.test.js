@@ -8,69 +8,28 @@ import {
 } from "../index.js";
 import { RoleProofIndex } from "../internal/mapping/roleProofIndex.js";
 
-const prefixes = `@prefix : <urn:roles:> .
-@prefix owl: <http://www.w3.org/2002/07/owl#> .
-@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
-@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .`;
+import {
+  prefixes,
+  header,
+  domain,
+  other,
+  equivalence,
+  dataRange,
+  competing,
+  range,
+  groups,
+  declarations,
+  orders,
+  dormant,
+  blocked,
+  preserveReader,
+} from "../test/fixtures/preserveRoles.js";
 
-// These named rows are property assertions in the source. Keep them available
-// for profile assessment even when their structural role hints disagree.
-const header = `
-owl:onProperty a owl:ObjectProperty . owl:someValuesFrom a owl:ObjectProperty .
-:p a owl:DatatypeProperty . :r a owl:ObjectProperty .
-:s0 owl:onProperty :p; owl:someValuesFrom :b .
-:s1 owl:onProperty :r; owl:someValuesFrom :b .
-:q a owl:FunctionalProperty . :sq owl:onProperty :q; owl:someValuesFrom :b .`;
-const domain =
-  ":h rdfs:domain :b . :z owl:onProperty :h; owl:someValuesFrom xsd:string .";
-const other = ":i a owl:Class . :sh owl:onProperty :h; owl:someValuesFrom :i .";
-const equivalence = ":a owl:equivalentClass :b .";
-const dataRange =
-  ":h rdfs:range :b . :z owl:onProperty :h; owl:someValuesFrom xsd:string .";
-const competing = [
-  ":ski owl:onProperty :k; owl:someValuesFrom :i .",
-  ":skj owl:onProperty :k; owl:someValuesFrom :j .",
-];
-const range = `${header}
-  :t owl:onProperty :q,:v; owl:someValuesFrom xsd:string .
-  :i a owl:Class . :j a rdfs:Datatype . :k rdfs:range :a .`;
-const groups = [
-  ":u owl:onProperty :p,:q; owl:someValuesFrom :a .",
-  ":v owl:onProperty :r,:q; owl:someValuesFrom :a .",
-];
-
-const declarations = `
-  owl:onProperty a owl:ObjectProperty . owl:someValuesFrom a owl:ObjectProperty .
-  :i a owl:Class . :j a rdfs:Datatype .`;
-
-function orders(base, rows) {
-  const full = [base, ...rows].join("\n");
-  const reversed = full
-    .trim()
-    .split(/\s+\.\s*/u)
-    .filter(Boolean)
-    .toReversed();
-  return [
-    full,
-    [base, ...rows.toReversed()].join("\n"),
-    reversed.join(" .\n") + " .",
-  ];
-}
-
-function read(body, stream, manager = OWLManager.createOWLOntologyManager()) {
-  const text = prefixes + "\n" + body;
-  const options = { format: "turtle" };
-  const source = stream
-    ? new StreamDocumentSource(function* () {
-        const bytes = new TextEncoder().encode(text);
-        for (let offset = 0; offset < bytes.length; offset += 7)
-          yield bytes.subarray(offset, offset + 7);
-      }, options)
-    : new StringDocumentSource(text, options);
-  return manager.loadOntologyFromOntologyDocument(source, {
-    parsingMode: "preserve",
-  });
-}
+const read = preserveReader({
+  OWLManager,
+  StreamDocumentSource,
+  StringDocumentSource,
+});
 
 async function expectModel(inputs, kinds) {
   let first;
@@ -910,13 +869,7 @@ test.each([
   ],
   [
     "a dormant use cannot repeatedly withdraw an independently supported output",
-    [
-      ":p rdfs:domain :a .",
-      ":g1 owl:onProperty :q; owl:someValuesFrom :a,:b,xsd:string .",
-      ":g2 owl:onProperty :p; owl:someValuesFrom :b .",
-      ":g3 owl:onProperty :p; owl:someValuesFrom :a .",
-      ":g4 owl:onProperty :s; owl:someValuesFrom :a .",
-    ],
+    dormant,
     { OWLDataPropertyDomainAxiom: 1 },
   ],
   [
@@ -1797,14 +1750,7 @@ test.each(["", ":k rdfs:range xsd:string ."])(
 test("a different blocked filler retains its independent opposing proof", async () => {
   const inputs = orders(
     `${header} ${other} :h rdfs:domain :c . :z owl:onProperty :h; owl:someValuesFrom xsd:string .`,
-    [
-      ":spc owl:onProperty :p; owl:someValuesFrom :c .",
-      ":src owl:onProperty :r; owl:someValuesFrom :c .",
-      ":skc owl:onProperty :k; owl:someValuesFrom :c .",
-      ":k rdfs:domain :b .",
-      equivalence,
-      ":spa owl:onProperty :p; owl:someValuesFrom :a .",
-    ],
+    blocked,
   );
   for (const body of inputs) {
     for (const stream of [false, true])

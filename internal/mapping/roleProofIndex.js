@@ -457,10 +457,12 @@ export class RoleProofIndex {
 
   // A grouped direction can support several independent conclusions.
   // Remove only the competing outputs, retaining the shared input set and
-  // owner for every sibling that still has support.
+  // owner for every sibling that still has support. Return the exact rule
+  // identities removed for each fact, so another supplier stays eligible.
   withdrawOutputs(facts, kind) {
     const prefix = this.#prefix + kind + "|";
-    const changes = new Map();
+    const changes = new Map(),
+      removed = new Map();
     for (const fact of facts) {
       this.#check();
       for (const rule of this.#incoming.get(fact) ?? []) {
@@ -470,7 +472,8 @@ export class RoleProofIndex {
         const kept = new Set();
         for (const target of outputs) {
           this.#check();
-          if (!facts.has(target)) kept.add(target);
+          if (facts.has(target)) link(removed, target, rule);
+          else kept.add(target);
         }
         changes.set(
           rule,
@@ -479,6 +482,7 @@ export class RoleProofIndex {
       }
     }
     if (changes.size) this.replaceBatch(changes);
+    return removed;
   }
 
   withdrawSelections(fact, kind, retained, batch) {

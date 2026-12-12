@@ -189,7 +189,9 @@ test("withdrawing one grouped conclusion leaves its sibling and owner intact", (
   graph.replace("doc|group|one", new Set([""]), new Set([a, b]), "one");
   derive(graph, "via-b", [b], "other");
   derive(graph, "doc|separate", [""], a);
-  graph.withdrawOutputs(new Set([a]), "group");
+  const removed = graph.withdrawOutputs(new Set([a]), "group");
+  expect(removed).toEqual(new Map([[a, new Set(["doc|group|one"])]]));
+  expect(graph.withdrawOutputs(new Set([a]), "group").size).toBe(0);
   expect(graph.has(a)).toBe(true);
   retract(graph, "doc|separate");
   expect(graph.has(a)).toBe(false);

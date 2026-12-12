@@ -175,8 +175,8 @@ async function resolveRoleWaves(nodes, execution, apply, supported) {
         if (
           edge.forward &&
           node.held &&
-          node.held !== choice &&
-          !edge.preference
+          node.held.role !== choice &&
+          (!edge.preference || node.held.withdrawn.has(edge.rule))
         )
           continue;
         if (edge.rule) edge.accepted.push(node.term);
@@ -1487,8 +1487,12 @@ class RdfGraphInterpreter {
         RDFS_VOCABULARY.domain,
         RDFS_VOCABULARY.range,
       );
+    // A withdrawn output stays ineligible only while its opposing
+    // evidence survives. No selection state crosses a discovery or import view.
+    let withdrawnOutputs;
     let reset = true;
     for (let first = true; ; first = false) {
+      if (reset) withdrawnOutputs = undefined;
       this.#roleProofs.beginPass(reset);
       reset = false;
       const restrictionGroups = new Map();
@@ -1646,7 +1650,10 @@ class RdfGraphInterpreter {
 
       if (region?.links.length) this.#refreshRoleLinks(region.links, mark);
       if (region?.related.length) {
-        this.#withdrawCircularUses(region.related);
+        withdrawnOutputs = this.#withdrawCircularUses(
+          region.related,
+          withdrawnOutputs,
+        );
         this.#roleProofs.certifyInputs(
           region.related.map((use) => {
             this.#execution.checkEach();
@@ -1836,8 +1843,7 @@ class RdfGraphInterpreter {
         slot(object, false).grouped = true;
       }
     }
-    const expressions = new Map(),
-      firstFiller = new Map();
+    const expressions = new Map();
     const attach = (a, b) => {
       a.members.push(b);
       b.members.push(a);
@@ -1846,15 +1852,17 @@ class RdfGraphInterpreter {
       this.#execution.checkEach();
       const filler = slot(use.fillers[0].object, false);
       filler.consumer = true;
-      const key = this.#termIndexKey(use.properties[0]);
-      const first = firstFiller.get(key);
-      if (!first) firstFiller.set(key, filler);
+      // Subproperties and equivalent properties can bring different
+      // fillers to the same decision. Their declarations remain separate.
+      const property = slot(use.properties[0], true);
+      const first = property.firstFiller;
+      if (!first) property.firstFiller = filler;
       else if (first !== filler) first.competing = filler.competing = true;
       // A specific use can also supply Boolean operands outside this
       // property component, even when no domain mentions the expression.
       if (this.#propertyComponents?.size)
         expressions.set(filler, use.fillers[0].object);
-      attach(slot(use.properties[0], true), filler);
+      attach(property, filler);
     }
     for (const { subject, predicate, object } of links) {
       this.#execution.checkEach();
@@ -1897,9 +1905,11 @@ class RdfGraphInterpreter {
             cells.add(cell);
             const member = slot(cell.value, false);
             if (!expressions.has(member)) expressions.set(member, cell.value);
-            // An operand alone cannot make the whole receiving chain
-            // conditional. An alternative filler can compete for that use.
-            if (member.competing) member.linked = true;
+            // Let an independent Boolean use establish a competing member
+            // before a component propagates over it. Once grounded, the
+            // worklist can use that evidence without rescanning the chain.
+            if (member.competing && !this.#uniqueFillerRole(cell.value))
+              member.linked = true;
             depend(cell, member);
             prior = cell;
           }
@@ -1965,7 +1975,7 @@ class RdfGraphInterpreter {
   // Re-evaluate the specific uses of a disputed filler together. If the
   // class or datatype still holds outside those uses, parallel restrictions
   // must not keep one another's incompatible conclusion alive.
-  #withdrawCircularUses(singles) {
+  #withdrawCircularUses(singles, previous) {
     const C = OWL_VOCABULARY.Class,
       D = RDFS_VOCABULARY.Datatype;
     const counts = new Map(),
@@ -2028,8 +2038,9 @@ class RdfGraphInterpreter {
         continue;
       losing.add(stable.has(cls) ? data : cls);
     }
-    if (losing.size)
-      this.#roleProofs.withdrawOutputs(losing, "restriction|forward");
+    const removed = losing.size
+      ? this.#roleProofs.withdrawOutputs(losing, "restriction|forward")
+      : undefined;
     for (const [rule, { cls }] of queries) {
       this.#execution.checkEach();
       if (counts.get(cls) < 2) {
@@ -2043,7 +2054,8 @@ class RdfGraphInterpreter {
     const outside = this.#roleProofs.withoutRules(targets, (rule) =>
       queries.has(rule),
     );
-    const withdrawn = new Map();
+    const withdrawn = new Map(),
+      current = new Map();
     for (const [rule, { cls, data, dp, op, use }] of queries) {
       this.#execution.checkEach();
       if (
@@ -2054,11 +2066,25 @@ class RdfGraphInterpreter {
       if (outside.has(cls) !== outside.has(op)) {
         // Keep the entire selection out of both queues for this pass.
         // Another property must not reinstall it from a sibling's old role.
-        use.held = outside.has(cls) ? cls : data;
+        const held = outside.has(cls) ? cls : data;
+        const excluded = outside.has(cls) ? data : cls;
+        let suppliers = current.get(excluded);
+        if (!suppliers) {
+          suppliers = previous?.get(excluded) ?? new Set();
+          // Only the same direction and conclusion are withheld. A
+          // declaration cannot by itself restore what this rule just lost.
+          for (const supplier of removed?.get(excluded) ?? []) {
+            this.#execution.checkEach();
+            suppliers.add(supplier);
+          }
+          current.set(excluded, suppliers);
+        }
+        use.held = { fact: held, withdrawn: suppliers };
         if (this.#roleProofs.uses(rule)) withdrawn.set(rule, undefined);
       }
     }
     if (withdrawn.size) this.#roleProofs.replaceBatch(withdrawn);
+    return current;
   }
 
   // A positive propagation wave visits just the consumers of newly supported
@@ -2158,7 +2184,8 @@ class RdfGraphInterpreter {
         link.predicate.value === OWL_VOCABULARY.equivalentClass;
       if (
         equivalent
-          ? sources.has(this.#termIndexKey(link.subject)) ||
+          ? isXsdDatatype(link.subject) ||
+            sources.has(this.#termIndexKey(link.subject)) ||
             this.#roleProofs.has(this.#fact(link.subject, C)) ||
             this.#roleProofs.has(this.#fact(link.subject, D))
           : !independentRoles.has(this.#fact(link.subject, OP)) &&
@@ -2677,12 +2704,12 @@ class RdfGraphInterpreter {
     const held = new Map();
     for (const use of singles) {
       this.#execution.checkEach();
-      if (use.held && this.#roleProofs.has(use.held)) {
+      if (use.held && this.#roleProofs.has(use.held.fact)) {
         const term = use.fillers[0].object;
-        held.set(
-          this.#termIndexKey(term),
-          use.held === this.#fact(term, C) ? OP : DP,
-        );
+        held.set(this.#termIndexKey(term), {
+          role: use.held.fact === this.#fact(term, C) ? OP : DP,
+          withdrawn: use.held.withdrawn,
+        });
       }
     }
     for (const term of unresolved.values()) {
