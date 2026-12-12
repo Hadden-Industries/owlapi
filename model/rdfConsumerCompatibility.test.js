@@ -316,6 +316,146 @@ describe("bounded RDF consumer compatibility", () => {
 
   const typeProperty = `<${typeIri}>`;
   const declaredType = `${typeProperty} a owl:AnnotationProperty .`;
+  it.each([
+    ["datatype range", ":p rdfs:range xsd:string .", K.SUB_DATA_PROPERTY_AXIOM],
+    ["class range", ":p rdfs:range :C .", K.SUB_OBJECT_PROPERTY_AXIOM],
+    [
+      "early property",
+      ":C rdfs:subClassOf [ a owl:Restriction; owl:onProperty :p; owl:someValuesFrom xsd:string ] .",
+      K.SUB_DATA_PROPERTY_AXIOM,
+    ],
+    [
+      "late property",
+      ":C rdfs:subClassOf [ a owl:Restriction; owl:someValuesFrom xsd:string; owl:onProperty :p ] .",
+      K.SUB_ANNOTATION_PROPERTY_AXIOM,
+    ],
+  ])(
+    "replays Java superproperty evidence with %s",
+    async (_, evidence, kind) => {
+      for (const loadAnnotationAxioms of [true, false]) {
+        const ontology = await loadJavaType(
+          `${typeProperty} rdfs:subPropertyOf :p; a owl:DatatypeProperty . ${evidence}`,
+          { loadAnnotationAxioms },
+        );
+        const expected =
+          loadAnnotationAxioms || kind !== K.SUB_ANNOTATION_PROPERTY_AXIOM;
+        expect(ontology.getAxiomsByType(kind).size).toBe(Number(expected));
+        expect(ontology.getAxiomCount()).toBe(2 + Number(expected));
+      }
+    },
+  );
+
+  it.each([true, false])(
+    "uses a Java rdf:type range without backdating the subproperty declaration (%s)",
+    async (loadAnnotationAxioms) => {
+      const ontology = await loadJavaType(
+        `:p rdfs:subPropertyOf ${typeProperty}; a owl:ObjectProperty .
+       ${typeProperty} rdfs:range xsd:string .`,
+        { loadAnnotationAxioms },
+      );
+      expect(ontology.getAxiomsByType(K.SUB_DATA_PROPERTY_AXIOM).size).toBe(1);
+      expect(ontology.getAxiomsByType(K.SUB_OBJECT_PROPERTY_AXIOM).size).toBe(
+        0,
+      );
+    },
+  );
+
+  it.each([true, false])(
+    "retains Java inverse evidence on both link endpoints (%s)",
+    async (loadAnnotationAxioms) => {
+      const ontology = await loadJavaType(
+        `:q owl:inverseOf ${typeProperty} . ${typeProperty} a owl:DatatypeProperty .
+       :p a owl:ObjectProperty; rdfs:subPropertyOf ${typeProperty} .`,
+        { loadAnnotationAxioms },
+      );
+      expect(ontology.getAxiomsByType(K.SUB_OBJECT_PROPERTY_AXIOM).size).toBe(
+        1,
+      );
+      expect(ontology.getAxiomsByType(K.SUB_DATA_PROPERTY_AXIOM).size).toBe(0);
+      expect(ontology.getAxiomCount()).toBe(4);
+    },
+  );
+
+  it("uses inverse roles at the Java link's source position", async () => {
+    const inverse = ":q owl:inverseOf :p .";
+    const link = `${typeProperty} rdfs:subPropertyOf :p .`;
+    for (const [body, kind] of [
+      [`${link} ${inverse}`, K.SUB_DATA_PROPERTY_AXIOM],
+      [`${inverse} ${link}`, K.SUB_OBJECT_PROPERTY_AXIOM],
+    ]) {
+      const ontology = await loadJavaType(
+        `${typeProperty} a owl:DatatypeProperty . ${body}`,
+      );
+      expect(ontology.getAxiomsByType(kind).size).toBe(1);
+      expect(ontology.getAxiomCount()).toBe(3);
+    }
+  });
+
+  const nestedType = `:n a owl:Annotation, xsd:string; owl:annotatedSource :ax;
+    owl:annotatedProperty rdfs:comment; owl:annotatedTarget "c" .`;
+  it.each([true, false])(
+    "waits for detached Java subclass owners before replaying types (%s)",
+    async (loadAnnotationAxioms) => {
+      const ontology = await loadJavaType(
+        `${declaredType} ${nestedType}
+       :ax a owl:Axiom; owl:annotatedSource :x; owl:annotatedProperty rdfs:subClassOf;
+         owl:annotatedTarget [ a owl:Restriction; owl:onProperty :p; owl:hasSelf true ]; rdfs:comment "c" .`,
+        { loadAnnotationAxioms },
+      );
+      expect(ontology.getAxiomsByType(K.CLASS_ASSERTION_AXIOM).size).toBe(0);
+      const [subclass] = ontology.getAxiomsByType(K.SUBCLASS_OF_AXIOM);
+      expect(
+        subclass.annotations.flatMap((annotation) => annotation.annotations),
+      ).toMatchObject([
+        { value: { value: "http://www.w3.org/2001/XMLSchema#string" } },
+      ]);
+    },
+  );
+
+  it.each([true, false])(
+    "retains Java annotation ownership independently of publication (%s)",
+    async (loadAnnotationAxioms) => {
+      const ontology = await loadJavaType(
+        `${declaredType} ${nestedType}
+       :x rdfs:label "v" . :ax a owl:Axiom; owl:annotatedSource :x;
+         owl:annotatedProperty rdfs:label; owl:annotatedTarget "v"; rdfs:comment "c" .`,
+        { loadAnnotationAxioms },
+      );
+      expect(ontology.getAxiomsByType(K.CLASS_ASSERTION_AXIOM).size).toBe(0);
+      expect(ontology.getAxiomsByType(K.ANNOTATION_ASSERTION_AXIOM).size).toBe(
+        Number(loadAnnotationAxioms),
+      );
+    },
+  );
+
+  it.each(["owl:Axiom, owl:Annotation", "owl:Annotation, owl:Axiom"])(
+    "keeps axiom ownership for a Java node typed %s",
+    async (markers) => {
+      const ontology = await loadJavaType(`${declaredType}
+      :n a ${markers}, xsd:string; owl:annotatedSource :x;
+        owl:annotatedProperty rdfs:subClassOf; owl:annotatedTarget :C .`);
+      expect(ontology.getAxiomCount()).toBe(1);
+      expect(ontology.getAxiomsByType(K.CLASS_ASSERTION_AXIOM).size).toBe(0);
+    },
+  );
+
+  it.each(["rdfs:label", "rdfs:comment"])(
+    "consumes unmatched Java header reifiers for %s without attaching them",
+    async (property) => {
+      const attachment = `:n a owl:Annotation, xsd:string; owl:annotatedSource :root;
+        owl:annotatedProperty ${property}; owl:annotatedTarget "v" .`;
+      const ontology = await loadJavaType(
+        `${declaredType} :root rdfs:label "z" . ${attachment}`,
+      );
+      expect(ontology.getAxiomsByType(K.CLASS_ASSERTION_AXIOM).size).toBe(0);
+      expect([...ontology.getAnnotations()]).toMatchObject([
+        { value: { lexicalForm: "z" }, annotations: [] },
+      ]);
+      const unowned = await loadJavaType(`${declaredType} ${attachment}`);
+      expect(unowned.getAxiomsByType(K.CLASS_ASSERTION_AXIOM).size).toBe(1);
+    },
+  );
+
   it.each([true, false])(
     "retains independent resource types on unclaimed Java annotation reifiers (%s)",
     async (loadAnnotationAxioms) => {
