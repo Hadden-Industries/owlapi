@@ -283,7 +283,7 @@ export class RoleProofIndex {
         link(incoming, output, edge);
       }
     }
-    const walk = (facts, edges, side, stop) => {
+    const walk = (facts, edges, side, stop, boundary) => {
       const seen = new Set();
       for (const fact of facts) {
         this.#check();
@@ -294,7 +294,7 @@ export class RoleProofIndex {
           seen.add(edge);
           for (const next of edge[side]) {
             this.#check();
-            if (next) facts.add(next);
+            if (next && !boundary?.has(next)) facts.add(next);
           }
         }
       }
@@ -306,7 +306,9 @@ export class RoleProofIndex {
       this.#check();
       if (!affected.has(fact) && this.has(fact)) independent.add(fact);
     }
-    walk(independent, outgoing, "outputs", () => false);
+    // An alternative can preserve a downstream conclusion, but cannot
+    // cross the original support boundary and clear the oscillation itself.
+    walk(independent, outgoing, "outputs", () => false, affected);
     walk(affected, outgoing, "outputs", (fact) => independent.has(fact));
     for (const fact of independent) {
       this.#check();

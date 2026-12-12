@@ -104,6 +104,59 @@ test.each([":p, :q, :r", ":q, :p, :r", ":r, :p, :q"])(
   },
 );
 
+test.each([true, false])(
+  "ranks a specific restriction above competing grouped uses (reverse=%s)",
+  async (reverse) => {
+    for (const properties of [":p, :q", ":q, :p"]) {
+      const uses = [
+        `:s owl:onProperty ${properties}; owl:someValuesFrom :D .`,
+        ":t owl:onProperty :q; owl:someValuesFrom :C .",
+      ];
+      if (reverse) uses.reverse();
+      const ontology = await load(`
+      owl:onProperty a owl:ObjectProperty . owl:someValuesFrom a owl:ObjectProperty .
+      :D a rdfs:Datatype . :C a owl:Class . :q a owl:FunctionalProperty .
+      ${uses.join("\n")}`);
+      expect([
+        ...ontology.getAxiomsByType("OWLFunctionalObjectPropertyAxiom"),
+      ]).toMatchObject([{ property: { iri: { value: "urn:roles:q" } } }]);
+      expect(
+        ontology.getAxiomsByType("OWLFunctionalDataPropertyAxiom").size,
+      ).toBe(0);
+    }
+  },
+);
+
+test.each([true, false])(
+  "withdraws a singleton selection whose filler also becomes its domain class (reverse=%s)",
+  async (reverse) => {
+    const rows = [
+      ":a a rdfs:Datatype .",
+      ":q rdfs:domain :a .",
+      ":r a owl:ObjectProperty; rdfs:range :b .",
+      ":A rdfs:subClassOf [ a owl:Restriction; owl:onProperty :q; owl:someValuesFrom :a ] .",
+      ":B rdfs:subClassOf [ a owl:Restriction; owl:onProperty :q; owl:someValuesFrom :b ] .",
+    ];
+    if (reverse) rows.reverse();
+    for (let offset = 0; offset < rows.length; offset++) {
+      const ontology = await load(
+        [...rows.slice(offset), ...rows.slice(0, offset)].join("\n"),
+      );
+      const restrictions = [
+        ...ontology.getAxiomsByType("OWLSubClassOfAxiom"),
+      ].map((a) => a.superClass);
+      expect(restrictions.map((r) => r.kind)).toEqual([
+        "OWLObjectSomeValuesFrom",
+        "OWLObjectSomeValuesFrom",
+      ]);
+      expect(restrictions.map((r) => r.filler.iri.value).sort()).toEqual([
+        "urn:roles:a",
+        "urn:roles:b",
+      ]);
+    }
+  },
+);
+
 const loadPair = async (body, leaf, options = {}) => {
   const source = (name, content) =>
     new StringDocumentSource(prefixes + "\n" + content, {
@@ -325,6 +378,39 @@ test.each([false, true])(
   },
 );
 
+test.each([false, true])(
+  "keeps a second datatype seed from clearing a recurrent dependency (reverse=%s)",
+  async (reverse) => {
+    const rows = [
+      ":b owl:equivalentClass :a .",
+      ":Y rdfs:subClassOf [ a owl:Restriction; owl:onProperty :p; owl:someValuesFrom :b ] .",
+      ":p rdfs:domain :b .",
+      ":a owl:equivalentClass :b .",
+      ":u a rdfs:Datatype; owl:equivalentClass :a .",
+    ];
+    if (reverse) rows.reverse();
+    const closure = await loadPair(
+      `
+    :root a owl:Ontology; owl:imports :leaf .
+    :a a rdfs:Datatype . :q a owl:ObjectProperty .
+    :X rdfs:subClassOf [ a owl:Restriction; owl:onProperty :q; owl:someValuesFrom :b ] .`,
+      ":leaf a owl:Ontology; owl:imports :root . " + rows.join("\n"),
+    );
+    const all = (type) => closure.flatMap((o) => [...o.getAxiomsByType(type)]);
+    expect(all("OWLDatatypeDefinitionAxiom")).toMatchObject([
+      {
+        datatype: { iri: { value: "urn:roles:u" } },
+        dataRange: { iri: { value: "urn:roles:a" } },
+      },
+    ]);
+    expect(all("OWLEquivalentClassesAxiom")).toHaveLength(1);
+    expect(all("OWLSubClassOfAxiom").map((a) => a.superClass.kind)).toEqual([
+      "OWLObjectSomeValuesFrom",
+      "OWLObjectSomeValuesFrom",
+    ]);
+  },
+);
+
 test.each([16, 32])(
   "retracts a provisional seed before expanding %i properties by as many fillers",
   async (count) => {
@@ -347,6 +433,14 @@ test.each([16, 32])(
         return changed;
       });
     try {
+      // Check the observer with a real, unopposed selection before the
+      // conflicting domain makes the following pair dormant.
+      await load(`
+        owl:onProperty a owl:ObjectProperty . owl:someValuesFrom a owl:ObjectProperty .
+        :seed a rdfs:Datatype . :first owl:onProperty :p; owl:someValuesFrom :seed .
+      `);
+      expect(peak).toBe(1);
+      peak = 0;
       const ontology = await load(`
       owl:onProperty a owl:ObjectProperty . owl:someValuesFrom a owl:ObjectProperty .
       :seed a rdfs:Datatype . :first owl:onProperty :p; owl:someValuesFrom :seed .
@@ -354,8 +448,25 @@ test.each([16, 32])(
       :r a owl:ObjectProperty; rdfs:domain :seed .
     `);
       expect(ontology.getAxiomCount()).toBe(2 * count + 8);
-      expect(peak).toBeGreaterThan(0);
-      expect(peak).toBeLessThanOrEqual(count + 1);
+      expect(peak).toBe(0);
+      const typed = Array.from(
+        { length: count },
+        (_, i) => ":f" + i + " a rdfs:Datatype .",
+      ).join("\n");
+      const wide = `:wide owl:onProperty ${terms("p")}; owl:someValuesFrom ${terms("f")} .`;
+      const domains = `:r a owl:ObjectProperty; rdfs:domain ${terms("f")} .`;
+      for (const rows of [
+        [typed, wide, domains],
+        [domains, wide, typed],
+        [wide, typed, domains],
+      ]) {
+        peak = 0;
+        const competing = await load(`
+          owl:onProperty a owl:ObjectProperty . owl:someValuesFrom a owl:ObjectProperty .
+          ${rows.join("\n")}`);
+        expect(competing.getAxiomCount()).toBe(4 * count + 3);
+        expect(peak).toBe(0);
+      }
       peak = 0;
       const inferred = await load(`
         owl:onProperty a owl:ObjectProperty . owl:someValuesFrom a owl:ObjectProperty .
