@@ -1609,6 +1609,7 @@ class RdfGraphInterpreter {
       const region = groups.length
         ? this.#replayRegion(groups, singles, links)
         : undefined;
+
       if (region?.links.length) this.#refreshRoleLinks(region.links, mark);
       if (region?.related.length) {
         this.#withdrawCircularUses(region.related);
@@ -1621,13 +1622,7 @@ class RdfGraphInterpreter {
       }
       const claims = await this.#settleSingletons(singles, links, mark);
       if (region)
-        await this.#propagateGroups(
-          groups,
-          region.uses,
-          region.links,
-          claims,
-          mark,
-        );
+        await this.#propagateGroups(groups, singles, region, claims, mark);
       const changed = this.#roleProofs.changedAfterPass();
       if (changed && !this.#roleProofs.repeatsSelection(this.#roleRules))
         continue;
@@ -1805,7 +1800,9 @@ class RdfGraphInterpreter {
     };
     for (const use of singles) {
       this.#execution.checkEach();
-      attach(slot(use.properties[0], true), slot(use.fillers[0].object, false));
+      const filler = slot(use.fillers[0].object, false);
+      filler.consumer = true;
+      attach(slot(use.properties[0], true), filler);
     }
     for (const { subject, predicate, object } of links) {
       this.#execution.checkEach();
@@ -1813,8 +1810,11 @@ class RdfGraphInterpreter {
         subject,
         predicate.value !== OWL_VOCABULARY.equivalentClass,
       );
-      source.linked = true;
-      attach(source, slot(object, false));
+      const target = slot(object, false);
+      if (predicate.value === OWL_VOCABULARY.equivalentClass)
+        source.consumer = true;
+      target.linked = true;
+      attach(source, target);
     }
     for (const index of [properties, fillers])
       for (const start of index.values()) {
@@ -1826,7 +1826,7 @@ class RdfGraphInterpreter {
           this.#execution.checkEach();
           node.region = region;
           if (node.grouped) region.grouped = true;
-          if (node.linked) region.linked = true;
+          if (node.linked && node.consumer) region.linked = true;
           if (node.component) region.component = true;
           for (const peer of node.members) {
             this.#execution.checkEach();
@@ -1863,7 +1863,7 @@ class RdfGraphInterpreter {
   #withdrawCircularUses(singles) {
     const C = OWL_VOCABULARY.Class,
       D = RDFS_VOCABULARY.Datatype;
-    const retained = new Set();
+    const owners = new Map();
     const queries = new Map(),
       targets = new Set();
     for (const use of singles) {
@@ -1879,20 +1879,46 @@ class RdfGraphInterpreter {
         !this.#roleProofs.has(cls) ||
         !this.#roleProofs.has(data)
       ) {
-        retained.add(rule);
         continue;
       }
       if (!this.#roleProofs.uses(rule)) continue;
       const dp = this.#fact(p, OWL_VOCABULARY.DatatypeProperty),
         op = this.#fact(p, OWL_VOCABULARY.ObjectProperty);
       for (const fact of [cls, data, dp, op]) targets.add(fact);
+      // Count distinct properties here. Repeated uses of the same property
+      // are reconsidered together during singleton settlement.
+      recordConsensus(owners, cls, dp);
       queries.set(rule, { cls, data, dp, op });
     }
     if (!queries.size) return;
-    const outside = this.#roleProofs.withoutLocalRules(
-      "restriction",
-      targets,
-      retained,
+    // A group can supply the property even when its forward assignment
+    // of a filler is provisional. Look for an independent opposing link
+    // without using the consumer itself or any such forward assignment.
+    const prefix = this.#roleProofScope + "|restriction|forward|";
+    const stable = this.#roleProofs.withoutRules(
+      new Set(targets),
+      (rule) => queries.has(rule) || rule.startsWith(prefix),
+    );
+    const losing = new Set();
+    for (const { cls, data, dp, op } of queries.values()) {
+      this.#execution.checkEach();
+      if (
+        stable.has(dp) ||
+        stable.has(op) ||
+        stable.has(cls) === stable.has(data)
+      )
+        continue;
+      losing.add(stable.has(cls) ? data : cls);
+    }
+    if (losing.size)
+      this.#roleProofs.withdrawOutputs(losing, "restriction|forward");
+    for (const [rule, { cls }] of queries) {
+      this.#execution.checkEach();
+      if (owners.get(cls) !== null) queries.delete(rule);
+    }
+    if (!queries.size) return;
+    const outside = this.#roleProofs.withoutRules(targets, (rule) =>
+      queries.has(rule),
     );
     const withdrawn = new Map();
     for (const [rule, { cls, data, dp, op }] of queries) {
@@ -2611,10 +2637,17 @@ class RdfGraphInterpreter {
   // A grouped restriction can ground a specific use, a property link or
   // a component, which can in turn support another group. Schedule these
   // dependencies together. Only the original OWL rules publish their proofs.
-  async #propagateGroups(groups, singles, links, claims, mark) {
-    if (!groups.length) return;
+  async #propagateGroups(
+    groups,
+    allSingles,
+    { uses: singles, links },
+    claims,
+    mark,
+  ) {
+    // An independent proof can cross a boolean expression or an import
+    // without the supplying restriction being a replay consumer.
     const { independentRoles, disputed, unresolved, contested, batch, votes } =
-      this.#resolveGroupRoles(groups, singles, links, claims);
+      this.#resolveGroupRoles(groups, allSingles, links, claims);
     const DP = OWL_VOCABULARY.DatatypeProperty,
       OP = OWL_VOCABULARY.ObjectProperty;
     const D = RDFS_VOCABULARY.Datatype,

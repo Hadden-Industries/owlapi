@@ -449,6 +449,32 @@ export class RoleProofIndex {
     if (!batch) this.replaceBatch(changes);
   }
 
+  // A grouped direction can support several independent conclusions.
+  // Remove only the competing outputs, retaining the shared input set and
+  // owner for every sibling that still has support.
+  withdrawOutputs(facts, kind) {
+    const prefix = this.#prefix + kind + "|";
+    const changes = new Map();
+    for (const fact of facts) {
+      this.#check();
+      for (const rule of this.#incoming.get(fact) ?? []) {
+        this.#check();
+        if (!rule.startsWith(prefix) || changes.has(rule)) continue;
+        const { inputs, outputs, owner } = this.#local.rules.get(rule);
+        const kept = new Set();
+        for (const target of outputs) {
+          this.#check();
+          if (!facts.has(target)) kept.add(target);
+        }
+        changes.set(
+          rule,
+          kept.size ? { inputs, outputs: kept, owner } : undefined,
+        );
+      }
+    }
+    if (changes.size) this.replaceBatch(changes);
+  }
+
   withdrawSelections(fact, kind, retained, batch) {
     const prefix = this.#prefix + kind + "|";
     const changes = batch ?? new Map();

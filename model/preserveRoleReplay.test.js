@@ -810,6 +810,70 @@ test("a withdrawn equivalence leaves the independently supported filler availabl
 
 test.each([
   [
+    "a builtin-grounded group can support an independent data domain",
+    [
+      ":p a owl:FunctionalProperty .",
+      ":p rdfs:domain :a .",
+      ":q rdfs:domain :b .",
+      ":g3 owl:onProperty :q; owl:someValuesFrom xsd:string .",
+      ":g4 owl:onProperty :p; owl:someValuesFrom :a .",
+      ":g5 owl:onProperty :q; owl:someValuesFrom :a .",
+      ":g6 owl:onProperty :p; owl:someValuesFrom :b .",
+      ":g7 owl:onProperty :p; owl:someValuesFrom :a,xsd:string .",
+    ],
+    { OWLFunctionalDataPropertyAxiom: 1, OWLDataPropertyDomainAxiom: 2 },
+  ],
+  [
+    "an additional specific use cannot remove a grounded definition",
+    [
+      ":q a owl:DatatypeProperty .",
+      ":c a owl:Class .",
+      ":g2 owl:onProperty :q; owl:someValuesFrom :a,:b .",
+      ":a owl:equivalentClass :c .",
+      ":c owl:equivalentClass :b .",
+      ":g5 owl:onProperty :q; owl:someValuesFrom :c .",
+    ],
+    { OWLDatatypeDefinitionAxiom: 2 },
+  ],
+  [
+    "a domain that depends on a later equivalent term settles consistently",
+    [
+      ":g0 owl:onProperty :r; owl:someValuesFrom :b,:c .",
+      ":g1 owl:onProperty :r; owl:someValuesFrom :a .",
+      ":g2 owl:onProperty :q; owl:someValuesFrom :c .",
+      ":g3 owl:onProperty :r; owl:someValuesFrom :a,xsd:string .",
+      ":q rdfs:domain :a .",
+      ":r rdfs:domain :b .",
+      ":a owl:equivalentClass :b .",
+      ":b owl:equivalentClass :c .",
+    ],
+    {
+      OWLDataPropertyDomainAxiom: 1,
+      OWLObjectPropertyDomainAxiom: 1,
+      OWLEquivalentClassesAxiom: 2,
+    },
+  ],
+  [
+    "a datatype union supplies evidence outside the replay queue",
+    [
+      ":p a owl:DatatypeProperty .",
+      ":S rdfs:subClassOf [ a owl:Restriction; owl:onProperty :p; owl:someValuesFrom [ owl:unionOf (:a :b) ] ] .",
+      ":q a owl:FunctionalProperty .",
+      ":g3 owl:onProperty :q; owl:someValuesFrom :a,:z .",
+    ],
+    { OWLFunctionalDataPropertyAxiom: 1, OWLSubClassOfAxiom: 1 },
+  ],
+  [
+    "a class union supplies evidence outside the replay queue",
+    [
+      ":p a owl:ObjectProperty .",
+      ":S rdfs:subClassOf [ a owl:Restriction; owl:onProperty :p; owl:someValuesFrom [ owl:unionOf (:a :b) ] ] .",
+      ":q a owl:FunctionalProperty .",
+      ":g3 owl:onProperty :q; owl:someValuesFrom :a,:z .",
+    ],
+    { OWLFunctionalObjectPropertyAxiom: 1, OWLSubClassOfAxiom: 1 },
+  ],
+  [
     "specific range and domain consumers settle without grouped restrictions",
     [
       ":p rdfs:subPropertyOf :q .",
@@ -1157,40 +1221,78 @@ test("mutually dependent sibling withdrawals keep the incompatible-role diagnost
       });
 });
 
-test("disconnected property chains settle without a full pass per transfer", async () => {
-  const observe = jest.spyOn(RoleProofIndex.prototype, "has");
-  const measure = async (width) => {
-    const uses = Array.from(
-      { length: width },
-      (_, i) =>
-        `:p${i} rdfs:subPropertyOf :q${i} .
-      :x${i} owl:onProperty :q${i}; owl:someValuesFrom :f${i} .
-      :y${i} owl:onProperty :p${i + 1}; owl:someValuesFrom :f${i} .`,
-    );
-    observe.mockClear();
-    const model = await read(
-      `${declarations} :p0 a owl:DatatypeProperty . :p${width} a owl:FunctionalProperty .
-      :g owl:onProperty :k; owl:someValuesFrom :a,:b .
-      ${uses.join("\n")}`,
-      false,
-    );
-    expect(model.getAxiomsByType("OWLSubDataPropertyOfAxiom").size).toBe(width);
-    expect(model.getAxiomsByType("OWLFunctionalDataPropertyAxiom").size).toBe(
-      1,
-    );
-    expect(model.getAxiomsByType("OWLObjectPropertyAssertionAxiom").size).toBe(
-      4 * width + 3,
-    );
-    return observe.mock.calls.length;
-  };
-  try {
-    const small = await measure(8);
-    expect(small).toBeGreaterThan(8);
-    expect(await measure(32)).toBeLessThan(small * 5);
-  } finally {
-    observe.mockRestore();
+test("a cyclic import supplies a range from a specific use outside the replay queue", async () => {
+  const root = ":root a owl:Ontology; owl:imports :leaf .";
+  const leaf = ":leaf a owl:Ontology; owl:imports :root . :p rdfs:range :a .";
+  const uses = [
+    ":s owl:onProperty :p; owl:someValuesFrom xsd:string .",
+    ":q a owl:FunctionalProperty .",
+    ":t owl:onProperty :q; owl:someValuesFrom :a,:z .",
+  ];
+  for (const body of orders(root + "\n" + declarations, uses)) {
+    for (const stream of [false, true]) {
+      const manager = OWLManager.createOWLOntologyManager({
+        documentLoader: {
+          authorize: (iri) => iri.value === "urn:roles:leaf",
+          load: () =>
+            new StringDocumentSource(prefixes + "\n" + leaf, {
+              format: "turtle",
+              documentIRI: "urn:roles:leaf",
+            }),
+        },
+      });
+      const o = await read(body, stream, manager);
+      expect(o.getAxiomsByType("OWLFunctionalDataPropertyAxiom").size).toBe(1);
+      const closure = [...manager.getImportsClosure(o)];
+      expect(closure).toHaveLength(2);
+      expect(
+        closure.flatMap((entry) => [
+          ...entry.getAxiomsByType("OWLDataPropertyRangeAxiom"),
+        ]),
+      ).toHaveLength(1);
+    }
   }
 });
+
+test.each(["", ":p0 rdfs:domain :other ."])(
+  "disconnected property chains settle without a full pass per transfer (%s)",
+  async (link) => {
+    const observe = jest.spyOn(RoleProofIndex.prototype, "has");
+    const measure = async (width) => {
+      const uses = Array.from(
+        { length: width },
+        (_, i) =>
+          `:p${i} rdfs:subPropertyOf :q${i} .
+      :x${i} owl:onProperty :q${i}; owl:someValuesFrom :f${i} .
+      :y${i} owl:onProperty :p${i + 1}; owl:someValuesFrom :f${i} .`,
+      );
+      observe.mockClear();
+      const model = await read(
+        `${declarations} ${link} :p0 a owl:DatatypeProperty . :p${width} a owl:FunctionalProperty .
+      :g owl:onProperty :k; owl:someValuesFrom :a,:b .
+      ${uses.join("\n")}`,
+        false,
+      );
+      expect(model.getAxiomsByType("OWLSubDataPropertyOfAxiom").size).toBe(
+        width,
+      );
+      expect(model.getAxiomsByType("OWLFunctionalDataPropertyAxiom").size).toBe(
+        1,
+      );
+      expect(
+        model.getAxiomsByType("OWLObjectPropertyAssertionAxiom").size,
+      ).toBe(4 * width + 3);
+      return observe.mock.calls.length;
+    };
+    try {
+      const small = await measure(8);
+      expect(small).toBeGreaterThan(8);
+      expect(await measure(32)).toBeLessThan(small * 5);
+    } finally {
+      observe.mockRestore();
+    }
+  },
+);
 
 test.each([
   [

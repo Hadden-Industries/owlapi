@@ -104,6 +104,23 @@ test("a replacement installed during withdrawal cannot use the old seed as an in
   expect(graph.independent("y", "producer")).toBe(true);
 });
 
+test("withdrawing one grouped conclusion leaves its sibling and owner intact", () => {
+  const graph = new RoleProofIndex("doc", noCheck);
+  const a = graph.fact("a"),
+    b = graph.fact("b");
+  graph.replace("doc|group|one", new Set([""]), new Set([a, b]), "one");
+  derive(graph, "via-b", [b], "other");
+  derive(graph, "doc|separate", [""], a);
+  graph.withdrawOutputs(new Set([a]), "group");
+  expect(graph.has(a)).toBe(true);
+  retract(graph, "doc|separate");
+  expect(graph.has(a)).toBe(false);
+  expect(graph.has(b)).toBe(true);
+  expect(graph.has("other")).toBe(true);
+  graph.withdrawOwners(new Set(["one"]));
+  expect(graph.has("other")).toBe(false);
+});
+
 test("wakes changed conclusions once and only after the whole batch settles", () => {
   const graph = new RoleProofIndex("doc", noCheck);
   graph.anchor("seed");
