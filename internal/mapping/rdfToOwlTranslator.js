@@ -2931,6 +2931,10 @@ class RdfGraphInterpreter {
             : undefined,
       );
       if (annotation) {
+        // Literal type and version handlers only visit the matching key.
+        // Ordinary header annotations visit every child of this source.
+        if (!literalType && !literalVersion)
+          this.#javaAnnotationSources?.add(this.#termIndexKey(ontologyNode));
         this.#transaction.addAnnotation(annotation);
       }
     }
@@ -2998,6 +3002,10 @@ class RdfGraphInterpreter {
 
   // Class membership wins a punned target until a data role is established.
   #javaTypeDataRange(term) {
+    if (term.termType === "BlankNode")
+      return (
+        this.#categoryForRange(term, this.#propertyEvidenceIndex()) === "data"
+      );
     const datatype = this.#isJavaRdfTypeDatatype(term);
     if (this.#isKnownClassExpressionTerm(term))
       return (
@@ -3009,7 +3017,9 @@ class RdfGraphInterpreter {
       );
     return (
       datatype ||
-      (term.termType === "NamedNode" && this.#javaRdfTypeHasDataRange)
+      (term.termType === "NamedNode" &&
+        (this.#javaRdfTypeHasDataRange ||
+          this.#javaNamedRangeRole(term, RDF_VOCABULARY.type) === "data"))
     );
   }
 
@@ -3152,11 +3162,17 @@ class RdfGraphInterpreter {
         }
       } else if (
         predicate.value === OWL_VOCABULARY.onProperty &&
-        object.termType === "NamedNode" &&
-        (replayLinks || object.value === type)
-      )
-        restrictions.set(this.#termIndexKey(subject), object.value);
-      else if (
+        SUBJECT_TERM_TYPES.has(object.termType)
+      ) {
+        // The streaming restriction slot holds only its most recent resource.
+        const key = this.#termIndexKey(subject);
+        if (
+          object.termType === "NamedNode" &&
+          (replayLinks || object.value === type)
+        )
+          restrictions.set(key, object.value);
+        else restrictions.delete(key);
+      } else if (
         predicate.value === OWL_VOCABULARY.someValuesFrom &&
         restrictions.has(this.#termIndexKey(subject)) &&
         ((object.termType === "NamedNode" && datatypes.has(object.value)) ||
@@ -3188,11 +3204,20 @@ class RdfGraphInterpreter {
       linked.add(type);
       for (const iri of linked) {
         this.#execution.checkEach();
-        for (const range of index.NamedNode.get(iri).ranges) {
+        const { ranges } = index.NamedNode.get(iri);
+        if (!ranges.length) continue;
+        // Freeze inherited roles before ranges add their own evidence. The
+        // same choice must govern the range axiom and its property link.
+        if (this.#javaRangeEvidence)
+          (this.#javaRangeEvidence.inherited ??= new Map()).set(iri, {
+            object: objects.has(iri),
+            data: data.has(iri),
+          });
+        for (const range of ranges) {
           this.#execution.checkEach();
           if (annotations.has(iri) && range.termType === "NamedNode") continue;
           const role =
-            iri === type
+            iri === type && range.termType === "NamedNode"
               ? this.#javaTypeDataRange(range)
                 ? "data"
                 : "object"
@@ -3942,8 +3967,6 @@ class RdfGraphInterpreter {
   ) {
     this.#checkAnnotationDepth(depth);
     this.#consume(currentQuad);
-    if (ontologyAnnotation)
-      this.#javaAnnotationSources?.add(this.#termIndexKey(currentQuad.subject));
     if (
       !ontologyAnnotation &&
       !axiomAnnotation &&
@@ -4491,16 +4514,23 @@ class RdfGraphInterpreter {
           javaPunnedAnnotationRange ||
           this.#isAnnotationPropertyTerm(currentQuad.subject, selectedCategory);
         const recoveredDatatypeRange =
-          !javaPunnedAnnotationRange &&
-          this.#configuration.parsingMode === "compatible" &&
-          this.#rdfReconstructionPolicy.recoversDatatypePropertyRanges &&
-          currentQuad.subject.termType === "NamedNode" &&
-          (this.#isObjectPropertyTerm(currentQuad.subject, selectedCategory) ||
-            (annotationProperty &&
-              currentQuad.object.termType === "BlankNode")) &&
-          (fixedRange !== undefined
-            ? fixedRange === "data"
-            : this.#isDataRangeTerm(currentQuad.object));
+          (currentQuad.object.termType === "BlankNode" &&
+            this.#isJavaRdfTypeProperty(currentQuad.subject) &&
+            this.#javaTypeLinkRoles?.data.has(currentQuad.subject.value) &&
+            this.#javaTypeDataRange(currentQuad.object)) ||
+          (!javaPunnedAnnotationRange &&
+            this.#configuration.parsingMode === "compatible" &&
+            this.#rdfReconstructionPolicy.recoversDatatypePropertyRanges &&
+            currentQuad.subject.termType === "NamedNode" &&
+            (this.#isObjectPropertyTerm(
+              currentQuad.subject,
+              selectedCategory,
+            ) ||
+              (annotationProperty &&
+                currentQuad.object.termType === "BlankNode")) &&
+            (fixedRange !== undefined
+              ? fixedRange === "data"
+              : this.#isDataRangeTerm(currentQuad.object)));
         if (annotationProperty && !recoveredDatatypeRange) {
           if (
             this.#javaAssertionObjectPropertyIris &&
@@ -4883,10 +4913,7 @@ class RdfGraphInterpreter {
         const role = this.#javaAxiomTypeRole(currentQuad.object);
         if (
           role === "annotation" &&
-          currentQuad.object.termType === "NamedNode" &&
-          !this.#javaAnnotationSources.has(
-            this.#termIndexKey(currentQuad.subject),
-          )
+          currentQuad.object.termType === "NamedNode"
         )
           unclaimedTypes.push(currentQuad);
         if (role !== "class" && role !== "deprecated") continue;
@@ -7418,12 +7445,20 @@ class RdfGraphInterpreter {
     const dataProperty = this.#knownRoles
       .get(OWL_VOCABULARY.DatatypeProperty)
       .has(property);
-    if (cls) return data && dataProperty && !objectProperty ? "data" : "object";
+    if (cls) {
+      const inherited = this.#javaRangeEvidence.inherited?.get(property);
+      return data &&
+        (dataProperty || inherited?.data) &&
+        !(objectProperty || inherited?.object)
+        ? "data"
+        : "object";
+    }
     if (data) return "data";
     // Sharing applies only to actual range targets. A property's unrelated
     // existential filler does not inherit the role of its range.
     if (!this.#javaRangeEvidence.shared.has(iri)) return "object";
     if (
+      property !== RDF_VOCABULARY.type &&
       objectProperty &&
       !dataProperty &&
       !this.#javaRangeEvidence.properties.has(property)
@@ -7440,11 +7475,12 @@ class RdfGraphInterpreter {
   // all the same.
   #categoryForRange(range, index, property) {
     if (range.termType === "BlankNode") {
-      const data = this.#isDataRangeTerm(range);
+      const evidence = index.BlankNode.get(range.value);
+      const data =
+        this.#isDataRangeTerm(range) || evidence?.isDatatype === true;
       // Java can defer reading a restriction (notably owl:hasSelf) until
       // its owning range axiom requests it. Recognize the typed property
       // slot now and leave expression validation and consumption to that owner.
-      const evidence = index.BlankNode.get(range.value);
       const object =
         this.#isKnownClassExpressionTerm(range) ||
         evidence?.restriction === true;
@@ -7538,6 +7574,7 @@ class RdfGraphInterpreter {
         OWL_VOCABULARY.disjointWith,
         OWL_VOCABULARY.equivalentClass,
         OWL_VOCABULARY.datatypeComplementOf,
+        OWL_VOCABULARY.onDatatype,
       );
     if (recoversRestrictionProperties)
       evidencePredicates.push(
@@ -7564,9 +7601,12 @@ class RdfGraphInterpreter {
             (entryFor(object).equivalent ??= []).push(subject.value);
           }
           break;
-        case OWL_VOCABULARY.datatypeComplementOf:
-          if (subject.termType === "NamedNode")
+        case OWL_VOCABULARY.onDatatype:
+          if (subject.termType === "BlankNode")
             entryFor(subject).isDatatype = true;
+          break;
+        case OWL_VOCABULARY.datatypeComplementOf:
+          entryFor(subject).isDatatype = true;
           if (object.termType === "NamedNode")
             entryFor(object).isDatatype = true;
           break;

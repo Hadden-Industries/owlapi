@@ -78,6 +78,28 @@ test("deduplicates ordinary graph insertions and projected duplicates without a 
     expect(merged.evidenceRepeatsAt(merged.rowOf(item))).toBeUndefined();
 });
 
+test.each([true, false])(
+  "tracks repeated owl:onProperty slots only with role replay enabled (%s)",
+  (trackRoleEvidence) => {
+    const graph = new CompactRdfGraph({ trackRoleEvidence });
+    const s = data.blankNode("restriction");
+    const on = data.namedNode("http://www.w3.org/2002/07/owl#onProperty");
+    const named = data.namedNode("urn:catalog");
+    const slot = (iri) => data.quad(s, on, data.namedNode(iri), named);
+    graph.add(slot("urn:a")).add(slot("urn:b")).add(slot("urn:a")).seal();
+    for (const view of [graph.project(named), graph.project()]) {
+      const read = createRdfReadView(view, { check() {} }, false, new Set());
+      const rows = [
+        ...read.sourceQuads({ predicates: [on.value], typeValues: [] }),
+      ];
+      expect(view.size).toBe(2);
+      expect(rows.map((q) => q.object.value)).toEqual(
+        trackRoleEvidence ? ["urn:a", "urn:b", "urn:a"] : ["urn:a", "urn:b"],
+      );
+    }
+  },
+);
+
 test("replays separated existential tests without moving the first row or changing graph identity", () => {
   const graph = new CompactRdfGraph({ trackRoleEvidence: true });
   const named = data.namedNode("urn:catalog");

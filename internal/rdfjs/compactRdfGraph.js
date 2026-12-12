@@ -248,7 +248,8 @@ export class CompactRdfGraph {
       const row = buckets[bucket] - 1;
       if (
         this.#trackRoleEvidence &&
-        (quad.predicate.value === OWL_VOCABULARY.someValuesFrom ||
+        (quad.predicate.value === OWL_VOCABULARY.onProperty ||
+          quad.predicate.value === OWL_VOCABULARY.someValuesFrom ||
           quad.predicate.value === RDFS_VOCABULARY.subPropertyOf)
       ) {
         if (sourceOrdinal !== undefined) {
