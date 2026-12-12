@@ -1227,6 +1227,7 @@ export class OWLOntologyManager {
                 roles: sourceRolesByOntology.get(entry.ontology),
                 defaults: defaults.get(entry.ontology),
               };
+              const retry = reconsiderImports.get(entry);
               const discovered = await entry.prepared.discoverSourceRoles(
                 reconstructionInputs.get(entry).declarations,
                 [
@@ -1234,7 +1235,10 @@ export class OWLOntologyManager {
                   ...importedRoles(entry),
                 ],
                 stage,
-                reconsiderImports.get(entry),
+                retry && {
+                  changed: retry,
+                  prior: prior.roles.find((role) => role.evidence)?.evidence,
+                },
               );
               const roles = [
                 ...(defaults.get(entry.ontology) ?? []),

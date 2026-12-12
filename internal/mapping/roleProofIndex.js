@@ -236,6 +236,18 @@ export class RoleProofIndex {
     return this.#anchors.has(fact);
   }
 
+  // Snapshot the grounded closure before any of this document's restriction
+  // choices. An untyped sibling cannot become evidence for the very choice
+  // which typed it. Each rule is visited at most once for the whole family.
+  withoutLocalRules(kind, retained) {
+    const excluded = this.#prefix + kind + "|";
+    return this.#walk(
+      this.#anchors,
+      () => true,
+      (rule) => rule.startsWith(excluded) && !retained?.has(rule),
+    );
+  }
+
   /** Competing selections wait until independent premises reach closure. */
   deferred(rule) {
     return this.#deferred?.has(rule);
@@ -268,7 +280,7 @@ export class RoleProofIndex {
   // Trace the changing conclusions back to the premises which support
   // them. Other grounded seeds remain independent, including when both
   // paths meet at the same conclusion. Each rule is visited once per walk.
-  #affectedFacts(evidence, { changed, premises }) {
+  #affectedFacts(evidence, { changed, premises, prior }) {
     const incoming = new Map(),
       outgoing = new Map();
     for (const edge of evidence.rules.values()) {
@@ -325,9 +337,29 @@ export class RoleProofIndex {
             }
         }
     }
+    // A competing import can depend on our previous property selection
+    // through another document. Follow the actual previous edges to find
+    // echoes, without replaying those selections as independent evidence.
+    if (prior && affected.size && affected.size < changed.size) {
+      const dependencies = new Map();
+      for (const rules of [prior.rules, this.#rules])
+        for (const edge of rules.values()) {
+          this.#check();
+          for (const input of edge.inputs) {
+            this.#check();
+            if (input) link(dependencies, input, edge);
+          }
+        }
+      for (const fact of affected) {
+        this.#check();
+        connected.add(premises.get(fact));
+      }
+      walk(connected, dependencies, "outputs", () => false);
+    }
     for (const fact of changed) {
       this.#check();
-      if (!connected.has(fact)) affected.add(fact);
+      if (!connected.has(fact) && !connected.has(premises.get(fact)))
+        affected.add(fact);
     }
     walk(affected, incoming, "inputs", (fact) => this.has(fact));
     const independent = new Set();
@@ -524,7 +556,7 @@ export class RoleProofIndex {
 
   // A Set iterates newly inserted entries in FIFO order. Each vertex is
   // marked on insertion, so a shared suffix or cycle is scanned only once.
-  #walk(initial, admit) {
+  #walk(initial, admit, excluded) {
     const facts = new Set(),
       rules = new Set();
     const enqueue = (fact) => {
@@ -535,7 +567,7 @@ export class RoleProofIndex {
     for (const fact of facts) {
       for (const rule of this.#outgoing.get(fact) ?? []) {
         this.#check();
-        if (rules.has(rule)) continue;
+        if (rules.has(rule) || excluded?.(rule)) continue;
         rules.add(rule);
         for (const target of this.#rules.get(rule).outputs) enqueue(target);
       }

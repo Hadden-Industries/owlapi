@@ -43,6 +43,41 @@ test.each([
   },
 );
 
+test.each(
+  [false, true].flatMap((reverse) =>
+    [false, true].map((inferred) => [reverse, inferred]),
+  ),
+)(
+  "does not export a disputed grouped choice to another property (reverse=%s, inferred=%s)",
+  async (reverse, inferred) => {
+    const evidence = inferred
+      ? `
+      :k a owl:DatatypeProperty . :h a owl:ObjectProperty .
+      :t1 owl:onProperty :k; owl:someValuesFrom :a .
+      :t2 owl:onProperty :h; owl:someValuesFrom :b .`
+      : ":a a rdfs:Datatype . :b a owl:Class .";
+    const rows = [
+      ":s owl:onProperty :p, :q; owl:someValuesFrom :a, :b .",
+      ":t owl:onProperty :p, :r; owl:someValuesFrom :a .",
+      ":u owl:onProperty :p, :r; owl:someValuesFrom :b .",
+    ];
+    if (reverse) rows.reverse();
+    for (let i = 0; i < rows.length; i++) {
+      const body = `
+      owl:onProperty a owl:ObjectProperty . owl:someValuesFrom a owl:ObjectProperty .
+      ${evidence} :q a owl:FunctionalProperty .
+      ${[...rows.slice(i), ...rows.slice(0, i)].join("\n")}`;
+      await expect(load(body)).rejects.toMatchObject({
+        reason: "RDF_AMBIGUOUS_PROPERTY_ROLE",
+      });
+      const resolved = await load(body + "\n:p a owl:DatatypeProperty .");
+      expect([
+        ...resolved.getAxiomsByType("OWLFunctionalDataPropertyAxiom"),
+      ]).toMatchObject([{ property: { iri: { value: "urn:roles:q" } } }]);
+    }
+  },
+);
+
 test.each([":p, :q", ":q, :p"])(
   "shares newly grounded filler evidence across properties (%s)",
   async (properties) => {
@@ -413,7 +448,10 @@ test.each([":source", ":source, :loop", ":loop, :source"])(
 
 test.each(
   [false, true].flatMap((reverse) =>
-    ["range", "domain", "component"].map((source) => [reverse, source]),
+    ["range", "domain", "component", "imported domain"].map((source) => [
+      reverse,
+      source,
+    ]),
   ),
 )(
   "retains a separately anchored datatype in a recurrent proof component (reverse=%s, source=%s)",
@@ -423,9 +461,10 @@ test.each(
       ":Y rdfs:subClassOf [ a owl:Restriction; owl:onProperty :p; owl:someValuesFrom :b ] .",
       ":p rdfs:domain :b .",
       ":a owl:equivalentClass :b .",
-      ":u a rdfs:Datatype . :u owl:equivalentClass :v . :v owl:equivalentClass :u . :b owl:equivalentClass :v .",
+      ":u a rdfs:Datatype . :u owl:equivalentClass :v . :v owl:equivalentClass :u .",
       ":k a owl:DatatypeProperty . :Z rdfs:subClassOf [ a owl:Restriction; owl:onProperty :k; owl:someValuesFrom :v ] .",
     ];
+    if (source !== "imported domain") rows.push(":b owl:equivalentClass :v .");
     if (source !== "range")
       rows.push(":w a rdfs:Datatype; owl:equivalentClass :u .");
     if (source === "component")
@@ -497,6 +536,34 @@ test.each([false, true])(
 );
 
 test.each([
+  [
+    "settles subproperty evidence before a provisional filler",
+    ":k a owl:ObjectProperty . :q rdfs:subPropertyOf :k . :d a rdfs:Datatype; owl:equivalentClass :a . :p rdfs:domain :a .",
+    ["qc", "pa", "pc"],
+    "OWLObjectSomeValuesFrom",
+    8,
+  ],
+  [
+    "prefers a direct filler over a conditional equivalent class",
+    ":a a owl:Class . :d a rdfs:Datatype; owl:equivalentClass :b . :q rdfs:range :b .",
+    ["qb", "qa"],
+    "OWLObjectSomeValuesFrom",
+    6,
+  ],
+  [
+    "does not let sibling restrictions reaffirm their own provisional seed",
+    ":a a rdfs:Datatype . :b a owl:Class . :p rdfs:domain :a, :b .",
+    ["pa", "pb", "pc", "pd"],
+    "OWLObjectSomeValuesFrom",
+    8,
+  ],
+  [
+    "recognizes a compatible domain as additional class evidence",
+    ":d a rdfs:Datatype; owl:equivalentClass :a . :b a owl:Class . :p rdfs:domain :a . :q rdfs:domain :b .",
+    ["pa", "pc", "qb", "qc"],
+    "OWLObjectSomeValuesFrom",
+    9,
+  ],
   [
     "grounds a domain before reconsidering competing range evidence",
     ":a a rdfs:Datatype . :b a owl:Class . :r rdfs:domain :a . :q rdfs:range :b .",

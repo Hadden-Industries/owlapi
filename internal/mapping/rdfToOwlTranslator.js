@@ -923,7 +923,11 @@ class RdfGraphInterpreter {
       this.#knownRoles.get(RDFS_VOCABULARY.Datatype).add(iri);
     let localEvidence;
     const competing = reconsiderImports
-      ? { changed: new Set(), premises: new Map() }
+      ? {
+          changed: new Set(),
+          premises: new Map(),
+          prior: reconsiderImports.prior,
+        }
       : undefined;
     for (const role of sourceRoles) {
       if (role.iri === undefined) continue; // Anonymous identity is document local.
@@ -952,7 +956,7 @@ class RdfGraphInterpreter {
             : OWL_VOCABULARY.Class,
         );
         competing.premises.set(output, this.#roleProofs.fact(key));
-        if (reconsiderImports.has(roleEvidenceKey(role)))
+        if (reconsiderImports.changed.has(roleEvidenceKey(role)))
           competing.changed.add(output);
       }
       if (role.type === RDFS_VOCABULARY.Class)
@@ -1436,6 +1440,7 @@ class RdfGraphInterpreter {
       // singleton binds one specific property; a grouped use cannot override
       // this independent selection merely by occurring earlier in the graph.
       await this.#settleSingletons(singles, links, mark);
+      const disputed = this.#disputedGroupRoles(groups, singles);
       // The independent phase records provenance, not continued liveness.
       // A retraction must also remove that role's vote on the next sweep.
       const independent = (fact) =>
@@ -1482,6 +1487,13 @@ class RdfGraphInterpreter {
           if (yielded) await yielded;
           const dataRole = this.#fact(object, DP),
             objectRole = this.#fact(object, OP);
+          const tied = disputed?.has(this.#termIndexKey(object));
+          if (
+            tied &&
+            !this.#roleProofs.hasSupportOrRule(dataRole) &&
+            !this.#roleProofs.hasSupportOrRule(objectRole)
+          )
+            continue;
           // A property with no evidence or two independently anchored roles
           // cannot select an untyped filler. Incoming rules still identify
           // selections that must be revisited after a retraction.
@@ -1529,6 +1541,7 @@ class RdfGraphInterpreter {
             if (
               phase === "independent" &&
               decisive &&
+              !tied &&
               group.fillers.length > 1 &&
               this.#roleProofs.uses(this.#restrictionRule(object, quad))
             )
@@ -1666,6 +1679,7 @@ class RdfGraphInterpreter {
   // retractions and competing selections without recursive propagation.
   async #settleSingletons(singles, links, mark) {
     if (!singles.length) return;
+    const independentRoles = this.#roleProofs.withoutLocalRules("restriction");
     const C = OWL_VOCABULARY.Class,
       D = RDFS_VOCABULARY.Datatype,
       DP = OWL_VOCABULARY.DatatypeProperty,
@@ -1726,27 +1740,34 @@ class RdfGraphInterpreter {
         link.predicate.value === OWL_VOCABULARY.equivalentClass;
       if (
         equivalent ||
-        (!this.#roleProofs.anchored(this.#fact(link.subject, OP)) &&
-          !this.#roleProofs.anchored(this.#fact(link.subject, DP)))
-      )
-        conditionalTargets.add(this.#termIndexKey(link.object));
+        (!independentRoles.has(this.#fact(link.subject, OP)) &&
+          !independentRoles.has(this.#fact(link.subject, DP)))
+      ) {
+        conditionalTargets.add(this.#fact(link.object, C));
+        if (link.predicate.value !== RDFS_VOCABULARY.domain)
+          conditionalTargets.add(this.#fact(link.object, D));
+      }
       watch(link, link.subject, equivalent ? [D, C] : [DP, OP]);
     }
     const remaining = [];
     for (const group of singles) {
       this.#execution.checkEach();
       const prop = group.properties[0];
-      const data = this.#roleProofs.anchored(this.#fact(prop, DP));
+      const data = independentRoles.has(this.#fact(prop, DP));
       const object =
         prop.termType === "BlankNode" ||
-        this.#roleProofs.anchored(this.#fact(prop, OP));
+        independentRoles.has(this.#fact(prop, OP));
       if (data !== object) pending.add(group);
       else remaining.push(group);
     }
-    // A declared property can supply a filler's role through equivalence
+    // An independently grounded property can supply a filler's role
     // before an otherwise eligible filler-only guess becomes committed.
     await drain();
-    const ranked = this.#rankSingletonRestrictions(remaining);
+    const ranked = this.#rankSingletonRestrictions(
+      remaining,
+      independentRoles,
+      conditionalTargets,
+    );
     // Subscribe every consumer before draining. An independent conclusion
     // can now wake a masked use immediately, even if its own seed has to
     // wait for another property or a competing alternative to settle.
@@ -1758,11 +1779,13 @@ class RdfGraphInterpreter {
         filler = group.fillers[0].object;
       watch(group, prop, [DP, OP]);
       watch(group, filler, [D, C]);
-      if (this.#uniqueFillerRole(filler)) {
+      const role = this.#uniqueFillerRole(filler);
+      if (role) {
         // An additional proof of a provisional seed should not promote it
         // ahead of a still-unsettled alternative on this property.
         group.waiting =
-          group.contested || conditionalTargets.has(this.#termIndexKey(filler));
+          group.contested ||
+          conditionalTargets.has(this.#fact(filler, role === DP ? C : D));
         if (group.waiting)
           (group.contested ? fallback : provisional).push(group);
         else pending.add(group);
@@ -1807,12 +1830,65 @@ class RdfGraphInterpreter {
     return candidates;
   }
 
-  #uniqueFillerRole(filler) {
+  // Collect one vote per unambiguous group before committing any of them.
+  // A property shared by groups with opposite votes cannot pass a preference
+  // on to another property by being visited first.
+  #disputedGroupRoles(groups, singles) {
+    if (groups.length < 2) return;
+    // Keep independently selected singletons, dropping any that depended on
+    // a grouped conclusion when computing the grounded closure.
+    const retained = new Set();
+    for (const group of singles) {
+      this.#execution.checkEach();
+      retained.add(
+        this.#restrictionRule(group.properties[0], group.fillers[0]),
+      );
+    }
+    const independentRoles = this.#roleProofs.withoutLocalRules(
+      "restriction",
+      retained,
+    );
+    const votes = new Map(),
+      disputed = new Set();
+    for (const group of groups) {
+      let role;
+      for (const quad of group.fillers) {
+        this.#execution.checkEach();
+        const vote = this.#uniqueFillerRole(quad.object, independentRoles);
+        if (!vote) continue;
+        if (role && role !== vote) {
+          role = undefined;
+          break;
+        }
+        role = vote;
+      }
+      if (!role) continue;
+      for (const term of group.properties) {
+        this.#execution.checkEach();
+        const key = this.#termIndexKey(term);
+        if (
+          votes.has(key) &&
+          votes.get(key) !== role &&
+          !independentRoles.has(
+            this.#fact(term, OWL_VOCABULARY.ObjectProperty),
+          ) &&
+          !independentRoles.has(
+            this.#fact(term, OWL_VOCABULARY.DatatypeProperty),
+          )
+        )
+          disputed.add(key);
+        votes.set(key, role);
+      }
+    }
+    return disputed;
+  }
+
+  #uniqueFillerRole(filler, roles = this.#roleProofs) {
     const data =
       (filler.termType === "NamedNode" &&
         filler.value.startsWith(XSD_NAMESPACE)) ||
-      this.#roleProofs.has(this.#fact(filler, RDFS_VOCABULARY.Datatype));
-    const cls = this.#roleProofs.has(this.#fact(filler, OWL_VOCABULARY.Class));
+      roles.has(this.#fact(filler, RDFS_VOCABULARY.Datatype));
+    const cls = roles.has(this.#fact(filler, OWL_VOCABULARY.Class));
     if (data === cls) return undefined;
     return data
       ? OWL_VOCABULARY.DatatypeProperty
@@ -1822,7 +1898,7 @@ class RdfGraphInterpreter {
   // A property role inferred from a filler can activate its own domain
   // and make that filler ambiguous. Prefer a still-unambiguous independent
   // use, withdrawing only the competing provisional selection before replay.
-  #rankSingletonRestrictions(groups) {
+  #rankSingletonRestrictions(groups, independentRoles, conditionalTargets) {
     if (groups.length < 2) return groups;
     const definite = [],
       ambiguous = [],
@@ -1838,22 +1914,28 @@ class RdfGraphInterpreter {
         continue;
       }
       definite.push(group);
+      if (this.#uniqueFillerRole(filler, independentRoles) !== role) continue;
       const key = this.#termIndexKey(group.properties[0]);
-      if (!choices.has(key)) choices.set(key, { role, fillers: [filler] });
-      else if (choices.get(key)?.role === role)
-        choices.get(key).fillers.push(filler);
-      else choices.set(key, null);
+      if (!choices.has(key)) choices.set(key, role);
+      else if (choices.get(key) !== role) choices.set(key, null);
     }
     for (const group of definite) {
       this.#execution.checkEach();
+      const filler = group.fillers[0].object,
+        role = this.#uniqueFillerRole(filler);
+      const type =
+        role === DP ? RDFS_VOCABULARY.Datatype : OWL_VOCABULARY.Class;
+      const other =
+        role === DP ? OWL_VOCABULARY.Class : RDFS_VOCABULARY.Datatype;
       group.contested =
-        choices.get(this.#termIndexKey(group.properties[0])) === null;
+        choices.get(this.#termIndexKey(group.properties[0])) === null &&
+        (!this.#roleProofs.anchored(this.#fact(filler, type)) ||
+          conditionalTargets.has(this.#fact(filler, other)));
     }
     for (const group of ambiguous) {
       this.#execution.checkEach();
       const property = group.properties[0];
-      const alternative = choices.get(this.#termIndexKey(property));
-      const choice = alternative?.role;
+      const choice = choices.get(this.#termIndexKey(property));
       if (
         !choice ||
         this.#roleProofs.has(this.#fact(property, choice)) ||
@@ -1861,19 +1943,8 @@ class RdfGraphInterpreter {
       )
         continue;
       const rule = this.#restrictionRule(property, group.fillers[0]);
-      // An alternative inferred through this very property (for example
-      // its domain) vanishes with the selection and cannot displace it.
-      if (
-        this.#roleProofs.uses(rule) &&
-        alternative.fillers.some((filler) => {
-          this.#execution.checkEach();
-          return this.#premisesFor(
-            filler,
-            choice === DP ? RDFS_VOCABULARY.Datatype : OWL_VOCABULARY.Class,
-            rule,
-          ).length;
-        })
-      )
+      // The alternative survives exclusion of the whole restriction family.
+      if (this.#roleProofs.uses(rule))
         this.#roleProofs.replace(rule, new Set(), new Set());
     }
     return definite.concat(ambiguous);
