@@ -83,32 +83,33 @@ function recordConsensus(choices, key, value) {
 // Specific restrictions can be woken by a new filler. Let them settle
 // before a domain, range or weaker grouped use can choose the same role.
 async function resolveRoleWaves(nodes, execution, apply, supported) {
-  const singles = new Set(),
+  const ranges = new Set(),
+    singles = new Set(),
     components = new Set(),
     links = new Set(),
     forward = new Set(),
     reverse = new Set();
-  const levels = [singles, components, forward, links, reverse];
-  const wake = (node, initial = false) => {
+  // A range fixes the kind of its target. A domain only establishes a
+  // class, so apply it after specific uses but before grouped guesses.
+  const levels = [ranges, singles, components, links, forward, reverse];
+  const wake = (node) => {
     if (!node.role) return;
     for (const edge of node.consumers) {
       execution.checkEach();
       if (edge.done || (edge.preference && edge.preference !== node.role))
         continue;
       if (edge.rule) (edge.forward ? forward : reverse).add(edge);
-      // The independent projection already contains the confirmed direct
-      // selections. Revive them only for a newly grounded source.
-      else if (!initial) {
-        if (edge.component) components.add(edge);
-        else if (edge.use.fillers) singles.add(edge);
-        else links.add(edge);
-      }
+      else if (edge.component) components.add(edge);
+      else if (edge.use.fillers) singles.add(edge);
+      else if (edge.use.predicate.value === RDFS_VOCABULARY.range)
+        ranges.add(edge);
+      else links.add(edge);
     }
   };
   for (const index of nodes)
     for (const node of index.values()) {
       execution.checkEach();
-      wake(node, true);
+      wake(node);
     }
   for (;;) {
     const pending = levels.find((level) => level.size);
@@ -146,9 +147,9 @@ async function resolveRoleWaves(nodes, execution, apply, supported) {
       for (const node of edge.to) {
         execution.checkEach();
         if (node.role !== undefined) {
-          // A specific use can also depend on a grouped proof. Preserve
-          // matching forward support when that use is reconsidered.
-          if (edge.forward && node.selected && node.role === choice) {
+          // An agreeing group remains independent of a specific use.
+          // Keep this alternative even if the use was selected earlier.
+          if (edge.rule && node.specific && node.role === choice) {
             edge.accepted.push(node.term);
             accepted.add(edge);
           }
@@ -187,7 +188,7 @@ async function resolveRoleWaves(nodes, execution, apply, supported) {
         if (!proved || !supported(fact)) continue;
       }
       node.role = choice;
-      node.selected = true;
+      node.specific = pending === singles;
       wake(node);
     }
   }
@@ -1571,6 +1572,14 @@ class RdfGraphInterpreter {
       // Collect all direct uses before adopting conditional evidence. A
       // singleton binds one specific property; a grouped use cannot override
       // this independent selection merely by occurring earlier in the graph.
+      if (groups.length && singles.length) {
+        this.#roleProofs.certifyInputs(
+          singles.map((use) => {
+            this.#execution.checkEach();
+            return this.#restrictionRule(use.properties[0], use.fillers[0]);
+          }),
+        );
+      }
       const claims = await this.#settleSingletons(singles, links, mark);
       await this.#propagateGroups(groups, singles, links, claims, mark);
       const changed = this.#roleProofs.changedAfterPass();
@@ -2488,6 +2497,7 @@ class RdfGraphInterpreter {
         continue;
       const property = slot(term, true),
         filler = slot(quad.object, false);
+      property.specific = filler.specific = true;
       subscribe({ from: [property], to: [filler], use });
       subscribe({ from: [filler], to: [property], use });
     }

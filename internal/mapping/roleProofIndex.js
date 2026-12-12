@@ -1,8 +1,11 @@
 function sameSet(left, right, check) {
-  if (left.size !== right.size) return false;
-  for (const value of left) {
+  return left.size === right.size && containsAll(left, right, check);
+}
+
+function containsAll(set, required, check) {
+  for (const value of required) {
     check();
-    if (!right.has(value)) return false;
+    if (!set.has(value)) return false;
   }
   return true;
 }
@@ -534,6 +537,32 @@ export class RoleProofIndex {
     return false;
   }
 
+  // Reinstalled or invalidated selections can share long paths to a
+  // surviving witness. One projection without the entire candidate set
+  // can certify them together. Inconclusive cases still use the exact
+  // single-rule exclusion search.
+  certifyInputs(rules) {
+    const candidates = new Map(),
+      targets = new Set();
+    for (const rule of rules) {
+      this.#check();
+      const edge = this.#local.rules.get(rule);
+      if (!edge || edge.revision === this.#revision) continue;
+      candidates.set(rule, edge);
+      for (const input of edge.inputs) {
+        this.#check();
+        targets.add(input);
+      }
+    }
+    if (!candidates.size) return;
+    const outside = this.withoutRules(targets, (rule) => candidates.has(rule));
+    for (const edge of candidates.values()) {
+      this.#check();
+      if (containsAll(outside, edge.inputs, this.#check))
+        edge.revision = this.#revision;
+    }
+  }
+
   /** Search backwards through grounded premises without using the queried
    * rule. A witness from the last evaluation remains valid across additions
    * until a retraction invalidates it. */
@@ -547,6 +576,10 @@ export class RoleProofIndex {
       (prior.revision === this.#revision && prior.inputs.has(fact))
     )
       return true;
+    // A previous input witnessed before the rule was installed also
+    // certifies a path reaching it without that rule. Adding alternatives
+    // cannot invalidate that witness.
+    const witnessed = prior.revision === this.#revision;
     const pending = new Set([fact]),
       visited = new Set([excluded]);
     for (const current of pending) {
@@ -556,7 +589,11 @@ export class RoleProofIndex {
         visited.add(rule);
         for (const input of this.#rules.get(rule).inputs) {
           this.#check();
-          if (this.#anchors.has(input)) return true;
+          if (
+            this.#anchors.has(input) ||
+            (witnessed && prior.inputs.has(input))
+          )
+            return true;
           if (this.has(input)) pending.add(input);
         }
       }
@@ -604,6 +641,31 @@ export class RoleProofIndex {
         changes.delete(rule);
     }
     this.#changed = true;
+    // Extra alternatives with identical conclusions can only add support.
+    // Preserve the old witnesses, but certify each new input without this
+    // rule before allowing future searches to stop at it.
+    if (
+      prior &&
+      next &&
+      prior.owner === next.owner &&
+      prior.inputs.size < next.inputs.size &&
+      sameSet(prior.outputs, next.outputs, this.#check) &&
+      containsAll(next.inputs, prior.inputs, this.#check)
+    ) {
+      let certified = prior.revision === this.#revision;
+      if (certified)
+        for (const fact of next.inputs) {
+          this.#check();
+          if (!prior.inputs.has(fact) && !this.independent(fact, rule)) {
+            certified = false;
+            break;
+          }
+        }
+      next.revision = certified ? this.#revision : undefined;
+      this.#local.rules.set(rule, next);
+      this.#install(rule, next);
+      return true;
+    }
     if (prior) {
       this.#revision++;
       this.#local.rules.delete(rule);

@@ -403,6 +403,41 @@ test("cross-document exclusion ignores a cyclic echo but retains an alternate im
   expect(equalRoleEvidence(make(false), make(true), noCheck)).toBe(false);
 });
 
+test("adding an alternative never certifies a rule's own return path", () => {
+  const graph = new RoleProofIndex("doc", noCheck);
+  derive(graph, "root", [""], "source");
+  derive(graph, "use", ["source"], "target");
+  derive(graph, "echo", ["target"], "alternative");
+  derive(graph, "use", ["source", "alternative"], "target");
+  graph.certifyInputs(["use", "echo"]);
+  expect(graph.independent("source", "use")).toBe(true);
+  expect(graph.independent("alternative", "use")).toBe(false);
+  derive(graph, "other", [""], "alternative");
+  graph.certifyInputs(["use", "echo"]);
+  expect(graph.independent("alternative", "use")).toBe(true);
+  retract(graph, "other");
+  expect(graph.independent("alternative", "use")).toBe(false);
+  retract(graph, "root");
+  expect(graph.has("target")).toBe(false);
+  expect(graph.has("alternative")).toBe(false);
+});
+
+test("reinstalled rules share a witness until its source is withdrawn", () => {
+  const graph = new RoleProofIndex("doc", noCheck);
+  derive(graph, "specific", ["a", "b"], "a", "b");
+  derive(graph, "a-source", [""], "a");
+  derive(graph, "b-source", ["a"], "b");
+  derive(graph, "consumer", ["b"], "c");
+  graph.certifyInputs(["specific", "consumer", "unused"]);
+  expect(graph.independent("b", "specific")).toBe(true);
+  expect(graph.independent("c", "specific")).toBe(true);
+  retract(graph, "b-source");
+  expect(graph.has("c")).toBe(true);
+  expect(graph.independent("c", "specific")).toBe(false);
+  retract(graph, "a-source");
+  expect(graph.has("c")).toBe(false);
+});
+
 test("a rule cannot use a newly grounded output as a cached independent input", () => {
   const graph = new RoleProofIndex("doc", noCheck);
   derive(graph, "joined", ["fact", ""], "fact", "other");

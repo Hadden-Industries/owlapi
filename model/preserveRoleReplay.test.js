@@ -810,6 +810,122 @@ test("a withdrawn equivalence leaves the independently supported filler availabl
 
 test.each([
   [
+    "specific consumers see the remaining class proof",
+    [
+      ":q a owl:FunctionalProperty .",
+      ":r rdfs:domain :a .",
+      ":g2 owl:onProperty :q,:r; owl:someValuesFrom :b .",
+      ":g3 owl:onProperty :r; owl:someValuesFrom xsd:string .",
+      ":g4 owl:onProperty :r; owl:someValuesFrom :a .",
+      ":g5 owl:onProperty :q; owl:someValuesFrom :a .",
+    ],
+    { OWLFunctionalObjectPropertyAxiom: 1, OWLDataPropertyDomainAxiom: 1 },
+  ],
+  [
+    "cyclic equivalents see a domain established after the first link",
+    [
+      ":b owl:equivalentClass :a .",
+      ":a owl:equivalentClass :b .",
+      ":k a owl:ObjectProperty .",
+      ":k rdfs:domain :a .",
+      ":g4 owl:onProperty :q; owl:someValuesFrom xsd:string,:b .",
+    ],
+    {
+      OWLEquivalentClassesAxiom: 1,
+      OWLDatatypeDefinitionAxiom: 0,
+      OWLObjectPropertyDomainAxiom: 1,
+    },
+  ],
+  [
+    "a grouped property does not type its own domain as a datatype",
+    [
+      ":p rdfs:domain :a .",
+      ":g1 owl:onProperty :p; owl:someValuesFrom :b,xsd:string .",
+      ":g2 owl:onProperty :p,:q; owl:someValuesFrom :a .",
+      ":q a owl:FunctionalProperty .",
+    ],
+    { OWLDataPropertyDomainAxiom: 1, OWLFunctionalObjectPropertyAxiom: 1 },
+  ],
+  [
+    "a newly grounded component reaches every unresolved member",
+    [
+      ":q rdfs:subPropertyOf :p .",
+      ":g1 owl:onProperty :p; owl:someValuesFrom xsd:string .",
+      ":g2 owl:onProperty :q; owl:someValuesFrom :a,:b .",
+      ":p rdfs:domain :a .",
+    ],
+    { OWLDataPropertyDomainAxiom: 1, OWLSubDataPropertyOfAxiom: 1 },
+  ],
+  [
+    "agreeing reverse support survives a singleton withdrawal",
+    [
+      ":p rdfs:domain :b .",
+      ":g1 owl:onProperty :k; owl:someValuesFrom xsd:string,:b,:a .",
+      ":g2 owl:onProperty :q,:p; owl:someValuesFrom :a .",
+      ":g3 owl:onProperty :q; owl:someValuesFrom :b .",
+    ],
+    { OWLDataPropertyDomainAxiom: 1 },
+  ],
+  [
+    "agreeing forward support survives a provisional singleton",
+    [
+      ":p a owl:DatatypeProperty .",
+      ":r rdfs:domain :b .",
+      ":g2 owl:onProperty :r,:p; owl:someValuesFrom :a,:b .",
+      ":g3 owl:onProperty :p; owl:someValuesFrom :b .",
+    ],
+    { OWLDataPropertyDomainAxiom: 1 },
+  ],
+  [
+    "a range constrains one specific use",
+    [
+      ":r rdfs:range :a .",
+      ":g1 owl:onProperty :p,:k; owl:someValuesFrom owl:Thing .",
+      ":g2 owl:onProperty :r,:s; owl:someValuesFrom xsd:string .",
+      ":g3 owl:onProperty :p; owl:someValuesFrom :a .",
+    ],
+    { OWLDataPropertyRangeAxiom: 1, OWLObjectPropertyAssertionAxiom: 8 },
+  ],
+  [
+    "a range constrains repeated specific uses",
+    [
+      ":r rdfs:range :a .",
+      ":g1 owl:onProperty :p,:k; owl:someValuesFrom owl:Thing .",
+      ":g2 owl:onProperty :r,:s; owl:someValuesFrom xsd:string .",
+      ":g3 owl:onProperty :p; owl:someValuesFrom :a .",
+      ":g4 owl:onProperty :p; owl:someValuesFrom :a .",
+    ],
+    { OWLDataPropertyRangeAxiom: 1, OWLObjectPropertyAssertionAxiom: 10 },
+  ],
+  [
+    "an equivalence can share independent support with a reverse selection",
+    [
+      ":p rdfs:domain :b .",
+      ":b owl:equivalentClass :a .",
+      ":g2 owl:onProperty :k; owl:someValuesFrom xsd:string,:b .",
+      ":g3 owl:onProperty :q,:p; owl:someValuesFrom :a .",
+      ":g4 owl:onProperty :q; owl:someValuesFrom :b .",
+    ],
+    { OWLDataPropertyDomainAxiom: 1, OWLDatatypeDefinitionAxiom: 1 },
+  ],
+])("%s", async (_name, statements, kinds) => {
+  const inputs = orders(declarations, statements);
+  for (let i = 1; i < statements.length; i++) {
+    const swapped = statements.slice();
+    [swapped[i - 1], swapped[i]] = [swapped[i], swapped[i - 1]];
+    inputs.push([declarations, ...swapped].join("\n"));
+  }
+  await expectModel(inputs, kinds);
+});
+
+test.each([
+  [
+    "overlapping singleton",
+    5,
+    (i) =>
+      `:g${i + 1} owl:onProperty :p${i + 1}; owl:someValuesFrom ${i ? ":f" + i : "xsd:string"},:f${i + 1} . :s${i + 1} owl:onProperty :p${i + 1}; owl:someValuesFrom :f${i + 1} .`,
+  ],
+  [
     "mixed component",
     5,
     (i) =>
