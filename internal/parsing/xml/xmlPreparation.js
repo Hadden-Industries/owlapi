@@ -119,6 +119,14 @@ export function createXmlPreparation(
   // the same tag preparation, byte frontier and cooperative checkpoints.
   function* readEntity(entity, authoredPosition) {
     let work = 0;
+    let consumed = 0;
+    let nextUse = 0;
+    const chargeBefore = (end) => {
+      while (entity.nestedUses?.[nextUse]?.offset < end) {
+        check?.();
+        entities.chargeNestedReferences(entity.nestedUses[nextUse++].count);
+      }
+    };
     yield entityBoundary;
     for (
       let span = entity;
@@ -129,12 +137,14 @@ export function createXmlPreparation(
       if (discarded)
         yield {
           kind: "discardedEntity",
+          owner: span.owner,
           error: entity.boundaryFailure ? entity.failure : undefined,
         };
       const lexical = new XmlChunkTokens({
         ...limits,
         position,
         check,
+        reportMalformedOpen: () => true,
         markupPosition: () => position,
         checkLimitPrefix: (kind, prefix, error) =>
           checkLimitPrefix(kind, prefix, error, true),
@@ -142,9 +152,25 @@ export function createXmlPreparation(
       let start = 0;
       for (let index = 0; index <= span.breaks.length; index++) {
         const end = span.breaks[index] ?? span.text.length;
+        chargeBefore(consumed + 1);
         if (end === start) continue;
         for (const token of lexical.read(span.text.slice(start, end))) {
           check?.();
+          // Use replacement spelling here. Defaults and normalization can
+          // change the prepared length but never the order of references.
+          consumed += token.text.length;
+          chargeBefore(consumed);
+          if (token.kind === "malformedOpen") {
+            const failed = prepareMalformedXmlOpen(token, {
+              position,
+              precedingBytes: expandedBytes,
+              maxExpandedXmlBytes: limit,
+              entities,
+              entityMarkup: true,
+            });
+            yield publish({ ...failed, eolNormalized: true }, authoredPosition);
+            throw failed.error;
+          }
           const text =
             token.kind === "open"
               ? entities.prepare(token.text, position, {
@@ -152,6 +178,7 @@ export function createXmlPreparation(
                   precedingUnit: lastUnit,
                   deferMalformedAttribute: true,
                   entityMarkup: true,
+                  openingToken: token,
                 })
               : token.text;
           if (typeof text !== "string") {
@@ -196,6 +223,7 @@ export function createXmlPreparation(
         for (const token of lexical.read("", true))
           yield publish({ ...token, eolNormalized: true }, authoredPosition);
     }
+    chargeBefore(Infinity);
     if (entity.failure) throw entity.failure;
   }
 
@@ -287,6 +315,7 @@ export function createXmlPreparation(
           text = entities.prepare(text, position, {
             precedingBytes: expandedBytes,
             precedingUnit: lastUnit,
+            openingToken: kind === "open" ? token : undefined,
             deferMalformedAttribute:
               kind === "open" && !replacement?.hasPendingMarkup(),
           });
@@ -309,7 +338,7 @@ export function createXmlPreparation(
         yield publish(
           text === token.text && preparedKind === kind
             ? token
-            : { kind: preparedKind, text },
+            : { ...token, kind: preparedKind, text },
           authoredPosition,
         );
     }

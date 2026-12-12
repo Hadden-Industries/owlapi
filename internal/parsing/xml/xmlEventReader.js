@@ -184,6 +184,7 @@ export class XmlEventReader {
         this.#discarded = { reader, error };
       }
       const { reader } = this.#discarded;
+      this.#discarded.owner = token.owner;
       // Linked rejected spans descend from caller to child. A child must
       // never close an element opened in an enclosing replacement.
       reader.#entityFloor = reader.#stack.length;
@@ -200,7 +201,7 @@ export class XmlEventReader {
           this.#sourceLocations,
           boundary.message,
         );
-        failure.entityName = boundary.entityName;
+        failure.entityName = this.#discarded.owner ?? boundary.entityName;
         throw failure;
       }
       return;
@@ -222,6 +223,7 @@ export class XmlEventReader {
           text,
           undefined,
           eolNormalized ? normalizeEntityAttribute : normalizeAttribute,
+          token.defaultStart,
         );
         break;
       case "openPrefix":
@@ -289,7 +291,7 @@ export class XmlEventReader {
     return resolved;
   }
 
-  #scanAttributes(text, name, terminal, normalize) {
+  #scanAttributes(text, name, terminal, normalize, defaultStart) {
     const raw = [];
     let seen;
     let position = name.length + 1;
@@ -299,11 +301,17 @@ export class XmlEventReader {
       if (!match) break;
       this.#check?.(1);
       const name = match[1];
-      this.#limit(
-        "maxAttributesPerElement",
-        raw.length + 1,
-        "The XML attribute count limit was exceeded",
-      );
+      // Synthesized declarations participate in namespace, duplicate and
+      // value checks but not the Java authored attribute count.
+      if (
+        defaultStart === undefined ||
+        attributeName.lastIndex - name.length < defaultStart
+      )
+        this.#limit(
+          "maxAttributesPerElement",
+          raw.length + 1,
+          "The XML attribute count limit was exceeded",
+        );
       const parts = this.#name(name, this.#attributes);
       if (raw.length === 1) seen = new Set([raw[0].name]);
       if (seen?.has(name)) this.#fail(`Duplicate attribute: ${name}`);
@@ -346,7 +354,7 @@ export class XmlEventReader {
     return { raw, selfClosing: end[1] === "/" };
   }
 
-  #open(text, terminalError, normalize = normalizeAttribute) {
+  #open(text, terminalError, normalize = normalizeAttribute, defaultStart) {
     if (!this.#fragment && this.#rootClosed)
       this.#fail("An XML document cannot contain more than one root element");
     const name = openTagName.exec(text)?.[1];
@@ -364,6 +372,7 @@ export class XmlEventReader {
       name,
       Boolean(terminalError),
       normalize,
+      defaultStart,
     );
     // This bounded prefix ends at a known malformed value. Never publish an
     // element from it, even if the scanner's earlier checks all complete.

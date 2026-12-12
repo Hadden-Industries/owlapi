@@ -555,6 +555,152 @@ test.each(["OWL/XML", "RDF/XML"])(
   },
 );
 
+test.each(["OWL/XML", "RDF/XML"])(
+  "resolves one referenced DTD default once across multiple %s elements",
+  async (format) => {
+    const rdf = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
+    const root = format === "OWL/XML" ? "Ontology" : "r:RDF";
+    const item = format === "OWL/XML" ? "Declaration" : "r:Description";
+    const text = `<!DOCTYPE ${root} [<!ENTITY ns "urn:vocab:"><!ATTLIST ${item} xmlns:f CDATA "&ns;"><!ENTITY load "<${item}/><${item}/>">]><${root} xmlns:r="${rdf}" xmlns="http://www.w3.org/2002/07/owl#">&load;</${root}>`;
+    const config = new OWLOntologyLoaderConfiguration({
+      behaviorProfileId: "java-owlapi-5.5.1",
+    });
+    for (const source of entityInputs(text))
+      await expect(
+        readXmlStream(format, source, config.setEntityExpansionLimit("2")),
+      ).resolves.toBeDefined();
+    for (const source of entityInputs(
+      text.replace(`ATTLIST ${item}`, "ATTLIST absent"),
+    ))
+      await expect(
+        readXmlStream(format, source, config.setEntityExpansionLimit("1")),
+      ).rejects.toMatchObject({
+        resource: "entityExpansionLimit",
+        observed: 2,
+      });
+  },
+);
+
+test.each(["OWL/XML", "RDF/XML"])(
+  "counts authored %s attributes separately from synthesized defaults",
+  async (format) => {
+    const root = format === "OWL/XML" ? "Ontology" : "r:RDF";
+    const item = format === "OWL/XML" ? "Declaration" : "r:Description";
+    const config = new OWLOntologyLoaderConfiguration({
+      behaviorProfileId: "java-owlapi-5.5.1",
+    });
+    for (const count of [200, 201]) {
+      const attributes = Array.from(
+        { length: count },
+        (_, i) => ` f:a${i}='v'`,
+      ).join("");
+      const text = `<!DOCTYPE ${root} [<!ATTLIST ${item} xmlns:f CDATA "urn:vocab:"><!ENTITY load "<${item}${attributes}/>">]><${root} xmlns:r="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns="http://www.w3.org/2002/07/owl#">&load;</${root}>`;
+      for (const body of [
+        text,
+        text.replace("&load;", `<${item}${attributes}/>`),
+      ])
+        for (const source of entityInputs(body)) {
+          const read = readXmlStream(format, source, config);
+          if (count === 200) await expect(read).resolves.toBeDefined();
+          else
+            await expect(read).rejects.toMatchObject({
+              resource: "maxAttributesPerElement",
+              limit: 200,
+              observed: 201,
+            });
+        }
+    }
+  },
+);
+
+test.each(["OWL/XML", "RDF/XML"])(
+  "keeps malformed %s replacement attributes before default bytes",
+  async (format) => {
+    const root = format === "OWL/XML" ? "r" : "r:RDF";
+    const opening =
+      root === "r"
+        ? "<r>"
+        : '<r:RDF xmlns:r="http://www.w3.org/1999/02/22-rdf-syntax-ns#">';
+    const config = new OWLOntologyLoaderConfiguration({
+      behaviorProfileId: "java-owlapi-5.5.1",
+      sourceLocations: true,
+      maxExpandedXmlBytes: opening.length + 24,
+    });
+    const dtd = `<!DOCTYPE ${root} [<!ATTLIST A b CDATA "${"x".repeat(30)}"><!ENTITY load "<A a='<'/>">]>`;
+    for (const body of ["&load;", "<A a='<'/>"])
+      for (const input of entityInputs(dtd + `${opening}${body}</${root}>`))
+        await expect(
+          readXmlStream(format, input, config),
+        ).rejects.toMatchObject({
+          code: "XML_PARSE_ERROR",
+          parserMessage: "An attribute value cannot contain <",
+          offset: opening.length + 6,
+        });
+  },
+);
+
+test.each(["OWL/XML", "RDF/XML"])(
+  "reports the owner of the earlier discarded %s token",
+  async (format) => {
+    const config = new OWLOntologyLoaderConfiguration({
+      behaviorProfileId: "java-owlapi-5.5.1",
+      sourceLocations: false,
+    });
+    const root = format === "OWL/XML" ? "Ontology" : "r:RDF";
+    const text = `<!DOCTYPE ${root} [<!ENTITY sub "<B>"><!ENTITY load "<A></Wrong>&sub;">]><${root} xmlns:r="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns="http://www.w3.org/2002/07/owl#">&load;</${root}>`;
+    for (const source of entityInputs(text))
+      await expect(readXmlStream(format, source, config)).rejects.toMatchObject(
+        {
+          parserMessage: "The XML closing tag does not match its open element",
+          entityName: "load",
+        },
+      );
+  },
+);
+
+test("reuses a referenced default while charging its emitted UTF-8 bytes at each insertion", () => {
+  const dtd =
+    '<!DOCTYPE r [<!ENTITY name "é"><!ATTLIST a label CDATA "&name;"><!ENTITY pair "<a/><a/>">]>';
+  const expected = '<r><a label="é"/><a label="é"/></r>';
+  const limit = new TextEncoder().encode(expected).length;
+  const read = (maxExpandedXmlBytes) =>
+    createXmlPreparation(
+      new OWLOntologyLoaderConfiguration({
+        behaviorProfileId: "java-owlapi-5.5.1",
+        maxExpandedXmlBytes,
+      }).setEntityExpansionLimit("2"),
+    );
+  const input = dtd + "<r>&pair;</r>";
+  expect(
+    [...read(limit)(input, true)].map((token) => token.text).join(""),
+  ).toBe(expected);
+  expect(() => [...read(limit - 1)(input, true)]).toThrow(
+    expect.objectContaining({
+      resource: "maxExpandedXmlBytes",
+      limit: limit - 1,
+      observed: limit,
+    }),
+  );
+});
+
+test.each(["java-owlapi-5.5.1", "normative-v1"])(
+  "rejects malformed attribute joins but admits an intact nested namespace reference in %s",
+  async (behaviorProfileId) => {
+    const rdf = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
+    const config = new OWLOntologyLoaderConfiguration({ behaviorProfileId });
+    for (const reference of ["&#38;&tail;", "&ns;"]) {
+      const text = `<!DOCTYPE r:RDF [<!ENTITY ns "urn:catalog:"><!ENTITY tail "ns;"><!ENTITY node "<r:Description xmlns:f='${reference}' r:about='urn:item' f:name='title'/>">]><r:RDF xmlns:r="${rdf}">&node;</r:RDF>`;
+      for (const source of entityInputs(text)) {
+        const read = new RdfXmlSyntaxAdapter().parse(source, config);
+        if (reference === "&ns;")
+          expect([...(await read)][0].predicate.value).toBe("urn:catalog:name");
+        else
+          await expect(read).rejects.toMatchObject({ code: "XML_PARSE_ERROR" });
+      }
+    }
+  },
+);
+
 test("pending DTD accounting charges only the line endings that survive stripping", () => {
   const config = new OWLOntologyLoaderConfiguration({ maxExpandedXmlBytes: 2 });
   const read = createXmlPreparation(config);

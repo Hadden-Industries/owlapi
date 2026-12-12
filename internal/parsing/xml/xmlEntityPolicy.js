@@ -74,7 +74,7 @@ const xmlDeclaration = /^<\?xml(?:[\t\r\n ]|\?)/iu;
 /** Literal sections are opaque when replacement text is parsed. */
 function* replacementReferences(text) {
   const marker = /[<&>"']/gu;
-  const referenceAt = /&([^;\t\r\n <&>]+);/uy;
+  const referenceAt = /&([^;\t\r\n <&>"']+);/uy;
   let insideTag = false;
   let quote;
   for (let match; (match = marker.exec(text));) {
@@ -94,7 +94,16 @@ function* replacementReferences(text) {
     else if (match[0] === "&") {
       referenceAt.lastIndex = offset;
       const reference = referenceAt.exec(text);
-      if (!reference) continue;
+      if (!reference) {
+        // A child cannot finish a reference already broken in its caller.
+        // Leave the entire malformed attribute suffix lexical so the tag
+        // reader can still diagnose any earlier attributes in order.
+        if (quote) {
+          const end = text.indexOf(quote, offset + 1);
+          marker.lastIndex = end < 0 ? text.length : end;
+        }
+        continue;
+      }
       marker.lastIndex = referenceAt.lastIndex;
       if (!isBuiltInXmlReference(reference[1]))
         yield {
@@ -151,10 +160,11 @@ function entityContentShape(text) {
 
 // Keep discarded spans in source order without flattening the suffix again
 // at each enclosing entity. The consuming reader supplies namespace scope.
-function discardedSuffix(text, breaks, start, next) {
+function discardedSuffix(text, breaks, start, owner, next) {
   if (start >= text.length) return next;
   return {
     text: text.slice(start),
+    owner,
     breaks: breaks
       .filter((offset) => offset > start)
       .map((offset) => offset - start),
@@ -846,17 +856,33 @@ const createEntityResolver = (
       });
       return undefined;
     };
+    // Keep at most one count per output position. Repeated empty entities
+    // cannot produce an expanding list of zero-length reference records.
+    const recordUse = (frame, offset, count) => {
+      const uses = (frame.nestedUses ??= []);
+      const previous = uses.at(-1);
+      if (previous?.offset === offset) previous.count += count;
+      else uses.push({ offset, count });
+    };
     const appendChild = (frame, child) => {
       frame.depth = Math.max(frame.depth, child.depth + 1);
       frame.expansionCount += child.expansionCount;
       frame.usesExternalEntity ||= child.usesExternalEntity;
-      if (frame.expansionCount > policy.maxEntityExpansions)
+      if (!allowPrefix && frame.expansionCount > policy.maxEntityExpansions)
         resourceLimit(
           "entityExpansionLimit",
           policy.maxEntityExpansions,
           frame.expansionCount,
         );
       const { insideTag, quote } = frame.reference;
+      if (Number.isFinite(policy.maxEntityExpansions)) {
+        // An attribute cannot publish a child element. Content references
+        // instead retain the point at which each nested use is reached.
+        recordUse(frame, frame.units, insideTag ? child.expansionCount : 1);
+        if (!insideTag)
+          for (const use of child.nestedUses ?? [])
+            recordUse(frame, frame.units + use.offset, use.count);
+      }
       const failBoundary = () => {
         frame.boundaryFailure = true;
         frame.failure = new XmlParseError(
@@ -886,7 +912,12 @@ const createEntityResolver = (
         // for replay across its boundary. Only its completed prefix is safe.
         if (allowPrefix && !child.balancedContent && !child.failure) {
           const end = child.unclosedPrefixLength ?? 0;
-          frame.discarded = discardedSuffix(text, child.breaks, end);
+          frame.discarded = discardedSuffix(
+            text,
+            child.breaks,
+            end,
+            frame.reference.name,
+          );
           text = text.slice(0, end);
           failBoundary();
         }
@@ -953,6 +984,7 @@ const createEntityResolver = (
             text,
             frame.breaks,
             end,
+            frame.name,
             frame.discarded,
           );
           text = text.slice(0, end);
@@ -969,6 +1001,7 @@ const createEntityResolver = (
           bytes: frame.bytes,
           depth: frame.depth,
           expansionCount: frame.expansionCount,
+          nestedUses: frame.nestedUses,
           usesExternalEntity: frame.usesExternalEntity,
           ...shape,
         };
@@ -988,15 +1021,24 @@ const createEntityResolver = (
   return resolve;
 };
 
-function chargeEntityUse(entity, policy, counters) {
-  counters.expansions += entity.expansionCount;
-  counters.expandedEntityCodeUnits += entity.text.length;
+function chargeReferences(count, policy, counters) {
+  counters.expansions += count;
   if (counters.expansions > policy.maxEntityExpansions)
     resourceLimit(
       "entityExpansionLimit",
       policy.maxEntityExpansions,
-      counters.expansions,
+      policy.maxEntityExpansions + 1,
     );
+}
+
+function chargeEntityUse(
+  entity,
+  policy,
+  counters,
+  count = entity.expansionCount,
+) {
+  chargeReferences(count, policy, counters);
+  counters.expandedEntityCodeUnits += entity.text.length;
   if (counters.expandedEntityCodeUnits > policy.maxTotalEntityCodeUnits)
     resourceLimit(
       "maxTotalEntityCodeUnits",
@@ -1020,6 +1062,8 @@ const expandDocumentEntities = (
     documentPosition,
     attributeQuote,
     attributeDefinition,
+    defaultValue = false,
+    openingToken,
     authoredOpeningDelta = 0,
     deferMalformedAttribute = false,
     checkQuotedReferences = false,
@@ -1099,6 +1143,9 @@ const expandDocumentEntities = (
         continue;
       }
       const { quote, definition, opening, authoredOpening, terminal } = part;
+      const synthesized = authoredOpening === undefined;
+      if (synthesized && openingToken)
+        openingToken.defaultStart ??= outputLength;
       // Physical line endings in entity text were normalized at declaration
       // time. A subsequent CR in a declared attribute is an independent unit.
       const value =
@@ -1106,6 +1153,10 @@ const expandDocumentEntities = (
           ? part.value.replaceAll("\r", " ")
           : part.value;
       append(opening);
+      if (synthesized && counters.preparedDefaults.has(definition)) {
+        append(counters.preparedDefaults.get(definition));
+        continue;
+      }
       if (!terminal && !value.includes("&")) {
         if (definition) dtdAttributeOutput(definition, append).write(value);
         else append(value);
@@ -1122,6 +1173,8 @@ const expandDocumentEntities = (
           documentPosition: authoredOpening === undefined ? null : position,
           attributeQuote: quote,
           attributeDefinition: definition,
+          defaultValue: synthesized,
+          entityMarkup: entityMarkup && !synthesized,
           // Entity policy errors retain the current attribute's authored
           // opening, while lexical syntax faults use the prepared XML.
           authoredOpeningDelta:
@@ -1137,6 +1190,7 @@ const expandDocumentEntities = (
           output.join("") + expanded.malformedOpen.text;
         return expanded;
       }
+      if (synthesized) counters.preparedDefaults.set(definition, expanded.text);
       // The many emitted pieces have already been measured at this prefix.
       retain(expanded.text, expanded.outputBytes);
     }
@@ -1301,6 +1355,10 @@ const expandDocumentEntities = (
       offset = end + 1;
       continue;
     }
+    // Replacement attributes have already resolved every independent
+    // general reference. Never interpret a spelling created by a join.
+    if (entityMarkup && insideTag)
+      return malformedAttribute(offset, "Malformed reference");
     // The prepared lexical prefix precedes this lookup, with or without a DTD.
     append(text.slice(chunkStart, offset));
     const authoredReferenceOffset = offsetOf(
@@ -1314,7 +1372,7 @@ const expandDocumentEntities = (
       );
     const entity = resolveEntity(name, authoredReferenceOffset);
     let replacement = entity.text;
-    chargeEntityUse(entity, policy, counters);
+    if (!defaultValue) chargeEntityUse(entity, policy, counters);
     if (insideTag) {
       if (entity.usesExternalEntity)
         xmlError("An external XML entity cannot occur in an attribute", {
@@ -1390,6 +1448,7 @@ export function* xmlEntityPreparationSteps(
     declaredCodeUnits: 0,
     declarations: 0,
     attributeDeclarations: new Map(),
+    preparedDefaults: new Map(),
     externalEntities: new Set(),
     unparsedEntities: new Set(),
   };
@@ -1483,6 +1542,19 @@ export function* xmlEntityPreparationSteps(
     counters.externalEntities,
     counters.unparsedEntities,
   );
+  // Java charges references while reading the default declaration, even
+  // if every element overrides it. The normalized value is cached on first
+  // emission so unused defaults never consume the prepared-output budget.
+  for (const definitions of counters.attributeDeclarations.values()) {
+    for (const { value } of definitions.values()) {
+      check?.();
+      if (!value?.includes("&")) continue;
+      for (const { name } of replacementReferences(value)) {
+        check?.();
+        chargeEntityUse(resolveEntity(name), policy, counters);
+      }
+    }
+  }
   let preparedBytes = precedingBytes;
   let lastPreparedUnit;
   const documentPlacement = doctype ? { depth: 0 } : undefined;
@@ -1499,7 +1571,7 @@ export function* xmlEntityPreparationSteps(
       location?.offset,
       !policy.resolvesUnusedEntities,
     );
-    chargeEntityUse(entity, policy, counters);
+    chargeEntityUse(entity, policy, counters, 1);
     if (!entity.failure && !entity.balancedContent) {
       const failure = new XmlParseError(
         "A parsed XML entity must contain balanced content",
@@ -1514,7 +1586,7 @@ export function* xmlEntityPreparationSteps(
           ...entity,
           text: entity.text.slice(0, end),
           breaks: entity.breaks.filter((offset) => offset < end),
-          discarded: discardedSuffix(entity.text, entity.breaks, end),
+          discarded: discardedSuffix(entity.text, entity.breaks, end, name),
           boundaryFailure: true,
           failure,
         };
@@ -1533,6 +1605,7 @@ export function* xmlEntityPreparationSteps(
       precedingBytes: inputPrefixBytes = preparedBytes,
       precedingUnit = lastPreparedUnit,
       entityMarkup = false,
+      openingToken,
       checkQuotedReferences = false,
       terminalAttributeFault,
       afterDoctypeOffset,
@@ -1560,6 +1633,7 @@ export function* xmlEntityPreparationSteps(
           // elements to open or close the containing document's root.
           documentPlacement: entityMarkup ? undefined : documentPlacement,
           entityMarkup,
+          openingToken,
         },
       );
       if (prepared.malformedOpen) {
@@ -1584,7 +1658,13 @@ export function* xmlEntityPreparationSteps(
   let longestEntityName = 4;
   for (const name of declarations.keys())
     longestEntityName = Math.max(longestEntityName, name.length);
-  return { prepare, prepareContentReference, longestEntityName };
+  return {
+    prepare,
+    prepareContentReference,
+    longestEntityName,
+    chargeNestedReferences: (count) =>
+      chargeReferences(count, policy, counters),
+  };
 }
 
 export function createXmlEntityPreparation(doctype, configuration, options) {
@@ -1598,7 +1678,13 @@ export function createXmlEntityPreparation(doctype, configuration, options) {
 /** Prepare the authored prefix for reader validation before a known quoted value fault. */
 export function prepareMalformedXmlOpen(
   { text, lessThan, parserMessage, limitFailure, undeclared },
-  { position, precedingBytes, maxExpandedXmlBytes, entities },
+  {
+    position,
+    precedingBytes,
+    maxExpandedXmlBytes,
+    entities,
+    entityMarkup = false,
+  },
 ) {
   const offset = lessThan ? text.length : text.lastIndexOf("&");
   const prefix = text.slice(0, offset);
@@ -1613,6 +1699,7 @@ export function prepareMalformedXmlOpen(
   if (entities) {
     const prepared = entities.prepare(prefix, position, {
       precedingBytes,
+      entityMarkup,
       deferMalformedAttribute: true,
       checkQuotedReferences: true,
       terminalAttributeFault,
