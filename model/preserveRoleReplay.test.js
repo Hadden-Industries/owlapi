@@ -810,6 +810,53 @@ test("a withdrawn equivalence leaves the independently supported filler availabl
 
 test.each([
   [
+    "independent domains settle before equivalences transfer a provisional role",
+    [
+      ":q rdfs:domain :a .",
+      ":b owl:equivalentClass :a .",
+      ":a owl:equivalentClass :c .",
+      ":c owl:equivalentClass :a .",
+      ":g4 owl:onProperty :p; owl:someValuesFrom :a,xsd:string .",
+      ":g5 owl:onProperty :p; owl:someValuesFrom :b .",
+      ":g6 owl:onProperty :q; owl:someValuesFrom :c,xsd:string .",
+      ":q rdfs:domain :b .",
+    ],
+    {
+      OWLDataPropertyDomainAxiom: 2,
+      OWLEquivalentClassesAxiom: 2,
+      OWLDatatypeDefinitionAxiom: 0,
+    },
+  ],
+  [
+    "a range consumer waits for support from its other component",
+    [
+      ":g0 owl:onProperty :q,:s; owl:someValuesFrom owl:Thing .",
+      ":g1 owl:onProperty :p; owl:someValuesFrom xsd:string .",
+      ":q rdfs:range :a .",
+      ":r rdfs:subPropertyOf :p .",
+      ":g4 owl:onProperty :r; owl:someValuesFrom :a .",
+    ],
+    { OWLObjectPropertyRangeAxiom: 1, OWLSubDataPropertyOfAxiom: 1 },
+  ],
+  [
+    "linked singleton uses cannot ground one another's conflicting filler",
+    [
+      ":p rdfs:domain :a .",
+      ":g1 owl:onProperty :q; owl:someValuesFrom xsd:string .",
+      ":g2 owl:onProperty :q; owl:someValuesFrom :a .",
+      ":g3 owl:onProperty :p; owl:someValuesFrom :a .",
+      ":g4 owl:onProperty :p; owl:someValuesFrom :a,xsd:string .",
+      ":g5 owl:onProperty :p; owl:someValuesFrom :a,owl:Thing .",
+      ":p rdfs:subPropertyOf :q .",
+      ":a owl:equivalentClass :b .",
+    ],
+    {
+      OWLDataPropertyDomainAxiom: 1,
+      OWLSubDataPropertyOfAxiom: 1,
+      OWLEquivalentClassesAxiom: 1,
+    },
+  ],
+  [
     "opposed links retain both independent conclusions",
     [
       ":q rdfs:domain :a .",
@@ -983,6 +1030,65 @@ test.each([
     inputs.push([declarations, ...swapped].join("\n"));
   }
   await expectModel(inputs, kinds);
+});
+
+test("mutually dependent sibling withdrawals keep the incompatible-role diagnostic", async () => {
+  const rows = [
+    ":p a owl:DatatypeProperty .",
+    ":r rdfs:domain :b .",
+    ":g2 owl:onProperty :r,:p; owl:someValuesFrom :a,:b .",
+    ":g3 owl:onProperty :p; owl:someValuesFrom :b .",
+    ":q a owl:ObjectProperty .",
+    ":r rdfs:domain :a .",
+    ":a owl:equivalentClass xsd:string .",
+    ":g7 owl:onProperty :q; owl:someValuesFrom :a,:b .",
+    ":g8 owl:onProperty :p; owl:someValuesFrom :a .",
+  ];
+  const swapped = rows.with(3, rows[8]).with(8, rows[3]);
+  for (const body of [
+    ...orders(declarations, rows),
+    [declarations, ...swapped].join("\n"),
+  ])
+    for (const stream of [false, true])
+      await expect(read(body, stream)).rejects.toMatchObject({
+        code: "OWL_SYNTAX_ERROR",
+        reason: "RDF_INCOMPATIBLE_PROPERTY_ROLES",
+      });
+});
+
+test("disconnected property chains settle without a full pass per transfer", async () => {
+  const observe = jest.spyOn(RoleProofIndex.prototype, "has");
+  const measure = async (width) => {
+    const uses = Array.from(
+      { length: width },
+      (_, i) =>
+        `:p${i} rdfs:subPropertyOf :q${i} .
+      :x${i} owl:onProperty :q${i}; owl:someValuesFrom :f${i} .
+      :y${i} owl:onProperty :p${i + 1}; owl:someValuesFrom :f${i} .`,
+    );
+    observe.mockClear();
+    const model = await read(
+      `${declarations} :p0 a owl:DatatypeProperty . :p${width} a owl:FunctionalProperty .
+      :g owl:onProperty :k; owl:someValuesFrom :a,:b .
+      ${uses.join("\n")}`,
+      false,
+    );
+    expect(model.getAxiomsByType("OWLSubDataPropertyOfAxiom").size).toBe(width);
+    expect(model.getAxiomsByType("OWLFunctionalDataPropertyAxiom").size).toBe(
+      1,
+    );
+    expect(model.getAxiomsByType("OWLObjectPropertyAssertionAxiom").size).toBe(
+      4 * width + 3,
+    );
+    return observe.mock.calls.length;
+  };
+  try {
+    const small = await measure(8);
+    expect(small).toBeGreaterThan(8);
+    expect(await measure(32)).toBeLessThan(small * 5);
+  } finally {
+    observe.mockRestore();
+  }
 });
 
 test.each([

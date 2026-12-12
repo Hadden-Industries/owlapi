@@ -106,17 +106,20 @@ async function resolveRoleWaves(nodes, execution, apply, supported) {
       else links.add(edge);
     }
   };
-  // Only dependencies of a grouped restriction need this replay. Follow
-  // incoming uses once, including all subscribers of a reached component.
+  // A downstream use may also be reached by another supplier. Traverse
+  // both directions before activating restrictions or component transfers.
   for (const node of nodes) {
     execution.checkEach();
-    for (const edge of node.providers ?? []) {
-      execution.checkEach();
-      if (edge.visited) continue;
-      edge.visited = true;
-      for (const source of edge.from) {
+    for (const edges of [node.providers ?? [], node.consumers]) {
+      for (const edge of edges) {
         execution.checkEach();
-        nodes.add(source);
+        if (edge.rule || edge.visited) continue;
+        edge.visited = true;
+        for (const endpoints of [edge.from, edge.to])
+          for (const endpoint of endpoints) {
+            execution.checkEach();
+            nodes.add(endpoint);
+          }
       }
     }
     wake(node);
@@ -157,6 +160,7 @@ async function resolveRoleWaves(nodes, execution, apply, supported) {
       for (const node of edge.to) {
         execution.checkEach();
         if (
+          !edge.domain &&
           node.role !== undefined &&
           !(node.role && edge.rule && node.specific)
         )
@@ -173,7 +177,8 @@ async function resolveRoleWaves(nodes, execution, apply, supported) {
       // An existing role can retain extra support only if the entire
       // incoming group agrees. Domain and equivalence statements may
       // independently establish both class and datatype evidence.
-      if (node.role !== undefined && node.role !== choice) continue;
+      if (node.role !== undefined && node.role !== choice && pending !== links)
+        continue;
       if (!choice && pending !== links) continue;
       for (const edge of claims) {
         execution.checkEach();
@@ -185,20 +190,51 @@ async function resolveRoleWaves(nodes, execution, apply, supported) {
     // restriction graph. The original rule must prove the transfer before
     // it can block a different path. Equal-strength conflicts stay open
     // for the next projection of independent evidence.
+    // A domain applies even to a provisional filler. Resolve those
+    // assertions together before transferring an equivalent term's role.
+    if (pending === links) {
+      const domains = new Set();
+      for (const edge of accepted) {
+        execution.checkEach();
+        if (edge.domain) {
+          accepted.delete(edge);
+          domains.add(edge);
+        }
+      }
+      apply(domains);
+    }
     apply(accepted);
     for (const [node, { choice, claims }] of proposals) {
       execution.checkEach();
       if (node.role !== undefined) continue;
-      if (choice) {
-        const fact =
-          choice === OWL_VOCABULARY.DatatypeProperty ? node.data : node.object;
-        const proved = claims.some((edge) => {
+      const confirmed = (fact) =>
+        supported(fact) &&
+        claims.some((edge) => {
           execution.checkEach();
           return edge.outputs?.has(fact);
         });
-        if (!proved || !supported(fact)) continue;
+      if (pending === links && !choice) {
+        const data = confirmed(node.data),
+          cls = confirmed(node.object);
+        if (!data && !cls) continue;
+        node.role =
+          data === cls
+            ? null
+            : data
+              ? OWL_VOCABULARY.DatatypeProperty
+              : OWL_VOCABULARY.ObjectProperty;
+      } else {
+        if (
+          choice &&
+          !confirmed(
+            choice === OWL_VOCABULARY.DatatypeProperty
+              ? node.data
+              : node.object,
+          )
+        )
+          continue;
+        node.role = choice;
       }
-      node.role = choice;
       node.specific = pending === singles;
       wake(node);
     }
@@ -1584,6 +1620,7 @@ class RdfGraphInterpreter {
       // singleton binds one specific property; a grouped use cannot override
       // this independent selection merely by occurring earlier in the graph.
       if (groups.length && singles.length) {
+        this.#withdrawCircularUses(singles);
         this.#roleProofs.certifyInputs(
           singles.map((use) => {
             this.#execution.checkEach();
@@ -1658,7 +1695,7 @@ class RdfGraphInterpreter {
     return this.#finishRoleRule(rule, wake);
   }
 
-  #selectRestriction(object, quad, mark, wake) {
+  #selectRestriction(object, quad, mark, wake, batch) {
     const C = OWL_VOCABULARY.Class,
       D = RDFS_VOCABULARY.Datatype,
       DP = OWL_VOCABULARY.DatatypeProperty,
@@ -1691,7 +1728,47 @@ class RdfGraphInterpreter {
       mark(object, index === 0 ? DP : OP, supports);
       mark(quad.object, index === 0 ? D : C, supports);
     }
-    return this.#finishRoleRule(rule, wake);
+    return this.#finishRoleRule(rule, wake, undefined, batch);
+  }
+
+  // Re-evaluate the specific uses of a disputed filler together. If the
+  // class or datatype still holds outside those uses, parallel restrictions
+  // must not keep one another's incompatible conclusion alive.
+  #withdrawCircularUses(singles) {
+    const C = OWL_VOCABULARY.Class,
+      D = RDFS_VOCABULARY.Datatype;
+    const queries = new Map(),
+      targets = new Set();
+    for (const use of singles) {
+      this.#execution.checkEach();
+      const p = use.properties[0],
+        quad = use.fillers[0],
+        f = quad.object;
+      const cls = this.#fact(f, C),
+        data = this.#fact(f, D);
+      if (!this.#roleProofs.has(cls) || !this.#roleProofs.has(data)) continue;
+      const rule = this.#restrictionRule(p, quad);
+      if (!this.#roleProofs.uses(rule)) continue;
+      const dp = this.#fact(p, OWL_VOCABULARY.DatatypeProperty),
+        op = this.#fact(p, OWL_VOCABULARY.ObjectProperty);
+      for (const fact of [cls, data, dp, op]) targets.add(fact);
+      queries.set(rule, { cls, data, dp, op });
+    }
+    if (!queries.size) return;
+    const outside = this.#roleProofs.withoutRules(targets, (rule) =>
+      queries.has(rule),
+    );
+    const withdrawn = new Map();
+    for (const [rule, { cls, data, dp, op }] of queries) {
+      this.#execution.checkEach();
+      if (
+        outside.has(cls) === outside.has(data) ||
+        outside.has(dp) === outside.has(op)
+      )
+        continue;
+      if (outside.has(cls) !== outside.has(op)) withdrawn.set(rule, undefined);
+    }
+    if (withdrawn.size) this.#roleProofs.replaceBatch(withdrawn);
   }
 
   // A positive propagation wave visits just the consumers of newly supported
@@ -1728,10 +1805,13 @@ class RdfGraphInterpreter {
           (task.fillers ? pending : pendingLinks).add(task);
       }
     };
-    const drain = async () => {
+    const drain = async (initial = false) => {
       // Share a grounded property with its other restrictions before
       // its conditional range or domain can mask their common filler.
       while (pending.size || pendingLinks.size) {
+        // Evaluate specific uses of declared properties from the same
+        // snapshot. A provisional link may depend on several siblings.
+        const batch = initial && pending.size > 1 ? new Map() : undefined;
         for (const task of pending) {
           const yielded = this.#execution.cooperate();
           if (yielded) await yielded;
@@ -1743,7 +1823,11 @@ class RdfGraphInterpreter {
             blocked.add(task);
             continue;
           }
-          this.#selectRestriction(task.properties[0], quad, mark, wake);
+          this.#selectRestriction(task.properties[0], quad, mark, wake, batch);
+        }
+        if (batch?.size) {
+          current = undefined;
+          this.#roleProofs.replaceBatch(batch, wake);
         }
         for (const task of pendingLinks) {
           const yielded = this.#execution.cooperate();
@@ -1801,7 +1885,7 @@ class RdfGraphInterpreter {
     }
     // An independently grounded property can supply a filler's role
     // before an otherwise eligible filler-only guess becomes committed.
-    await drain();
+    await drain(true);
     for (const group of components) {
       this.#execution.checkEach();
       pending.add(group);
@@ -2547,6 +2631,12 @@ class RdfGraphInterpreter {
     // the proof. Only subscribers need slots in this worklist.
     for (const [component, members] of components) {
       this.#execution.checkEach();
+      // An independently seeded component can drive its own chain of
+      // specific uses even when a group is in a different part of the graph.
+      for (const node of members) {
+        this.#execution.checkEach();
+        roots.add(node);
+      }
       if (members.length > 1)
         subscribe({ from: members, to: members, component });
     }
