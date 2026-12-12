@@ -1,0 +1,133 @@
+{
+  "schemaVersion": 1,
+  "tool": {
+    "node": "v26.15.0",
+    "vite": "8.4.0",
+    "minifier": "oxc",
+    "target": "es2022"
+  },
+  "entry": "export * from \"owlapi\";",
+  "gzipMethod": "Concatenate emitted JavaScript in filename order with one LF between chunks, then gzip",
+  "baseline": {
+    "coordinate": "@hadden-industries/owlapi@0.1.0",
+    "tarballSha256": "3b4939048e7273e6d8c72988f98ab9d1da1a7927e4c2a4bd76c53aef06e913b1",
+    "sourceState": "UNCOMMITTED_QUALIFICATION_SNAPSHOT",
+    "packedSourceSha256": "8edcf821349b62107aad86be2757c157bb10cf21288be95ffb31cb406f39e55c",
+    "producerRuntime": {
+      "node": "v26.15.0",
+      "npm": "12.2.3"
+    },
+    "preparationRuntime": {
+      "node": "26.15.0",
+      "npm": "12.2.3"
+    },
+    "measurementRuntime": {
+      "node": "26.15.0",
+      "npm": "12.2.3"
+    },
+    "bundlerFixtureSha256": "7d2b5a695ac97e2335dd6163c437f78641be3f297b86ff7adb2f8bbc8abade3f",
+    "bundlerLockSha256": "8cd9899e63da4b834fcb80f2762808fa60d66400e74f954e835e6f2deafb62f7",
+    "importMap": {
+      "sha256": "4c0f8e183c9bcd77ac5b1755047c08c42f026da141185963dc3e298ca95e2b48",
+      "imports": {
+        "owlapi": "./package/owlapi/index.js",
+        "owlapi/apibinding": "./package/owlapi/apibinding/index.js",
+        "owlapi/formats": "./package/owlapi/formats/index.js",
+        "owlapi/io": "./package/owlapi/io/index.js",
+        "owlapi/manchestersyntax/renderer": "./package/owlapi/manchestersyntax/renderer/index.js",
+        "owlapi/model": "./package/owlapi/model/index.js",
+        "owlapi/model/parameters": "./package/owlapi/model/parameters/index.js",
+        "owlapi/modularity/locality": "./package/owlapi/modularity/locality/index.js",
+        "owlapi/profiles": "./package/owlapi/profiles/index.js",
+        "owlapi/search": "./package/owlapi/search/index.js",
+        "owlapi/util": "./package/owlapi/util/index.js"
+      },
+      "scopes": {},
+      "integrity": {}
+    },
+    "initial": {
+      "chunkCount": 6,
+      "gzipBytes": 201773,
+      "minifiedBytes": 712654
+    },
+    "lazy": {
+      "chunkCount": 5,
+      "gzipBytes": 45654,
+      "minifiedBytes": 158433
+    },
+    "jsonLd": {
+      "initialGraphIncluded": false,
+      "providerChunks": {
+        "chunkCount": 1,
+        "gzipBytes": 31900,
+        "minifiedBytes": 116545
+      },
+      "lazy": {
+        "chunkCount": 1,
+        "gzipBytes": 31900,
+        "minifiedBytes": 116545
+      }
+    }
+  },
+  "candidate": {
+    "coordinate": "@hadden-industries/owlapi@0.2.0",
+    "tarballSha256": "755828258741ac6e92c53fdc2fc8fcb4ff8885e39de188bb2b86bc4e14c421b3",
+    "sourceState": "UNCOMMITTED_QUALIFICATION_SNAPSHOT",
+    "packedSourceSha256": "1dca440253d68b4ad15cf6846b965b10cc7aef75f7de7c943406311f073d5ea9",
+    "producerRuntime": {
+      "node": "v26.15.0",
+      "npm": "12.2.3"
+    },
+    "preparationRuntime": {
+      "node": "26.15.0",
+      "npm": "12.2.3"
+    },
+    "measurementRuntime": {
+      "node": "26.15.0",
+      "npm": "12.2.3"
+    },
+    "bundlerFixtureSha256": "3748e49640005a8562a79a2fc1f589aff187208f6cf58815f926034b68f66f3a",
+    "bundlerLockSha256": "e553c32153b47dd1af75a9b27b15da74e7c10264a883d2ac60e33528d6d31a38",
+    "importMap": {
+      "sha256": "4c0f8e183c9bcd77ac5b1755047c08c42f026da141185963dc3e298ca95e2b48",
+      "imports": {
+        "owlapi": "./package/owlapi/index.js",
+        "owlapi/apibinding": "./package/owlapi/apibinding/index.js",
+        "owlapi/formats": "./package/owlapi/formats/index.js",
+        "owlapi/io": "./package/owlapi/io/index.js",
+        "owlapi/manchestersyntax/renderer": "./package/owlapi/manchestersyntax/renderer/index.js",
+        "owlapi/model": "./package/owlapi/model/index.js",
+        "owlapi/model/parameters": "./package/owlapi/model/parameters/index.js",
+        "owlapi/modularity/locality": "./package/owlapi/modularity/locality/index.js",
+        "owlapi/profiles": "./package/owlapi/profiles/index.js",
+        "owlapi/search": "./package/owlapi/search/index.js",
+        "owlapi/util": "./package/owlapi/util/index.js"
+      },
+      "scopes": {},
+      "integrity": {}
+    },
+    "initial": {
+      "chunkCount": 5,
+      "gzipBytes": 219870,
+      "minifiedBytes": 766005
+    },
+    "lazy": {
+      "chunkCount": 5,
+      "gzipBytes": 48971,
+      "minifiedBytes": 168322
+    },
+    "jsonLd": {
+      "initialGraphIncluded": false,
+      "providerChunks": {
+        "chunkCount": 1,
+        "gzipBytes": 31900,
+        "minifiedBytes": 116545
+      },
+      "lazy": {
+        "chunkCount": 1,
+        "gzipBytes": 31900,
+        "minifiedBytes": 116545
+      }
+    }
+  }
+}

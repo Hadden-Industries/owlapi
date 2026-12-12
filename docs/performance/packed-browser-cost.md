@@ -17,6 +17,27 @@ JSON-LD reports the actual provider chunks and their static dependencies outside
 Gzip sizes concatenate the emitted JavaScript in filename order with one LF between files.
 They measure a single compressed stream.
 
-The JSON-LD values of 115,877 minified bytes and 31,683 gzip bytes in the [dependency review](../dependency-governance.json) describe the September 2026 closure under Node 24.21.0 and Vite 8.3.1.
-The 269,105-byte private provider file reports raw source size.
-The next qualification needs a paired run on its retained archive before updating the dependency review or publishing a performance comparison.
+## Local 0.2.0 baseline
+
+The [paired measurement](packed-browser-cost.json) records the release-candidate archives, packed source, fixture and lock digests, complete import maps, tool versions and byte counts.
+The candidate came from signed source `96bf89dd55947cb3b2a33fc906ce3736445073a3` on Windows x64.
+Both runs used Node.js 26.15.0, npm 12.2.3 and Vite 8.4.0 with the entry and options above.
+The control is a retained local 0.1.0 build from the parser work.
+It differs from the published npm archive.
+
+| Output                         | Candidate chunks | Candidate bytes | Candidate gzip bytes | Control bytes | Control gzip bytes |
+| ------------------------------ | ---------------: | --------------: | -------------------: | ------------: | -----------------: |
+| Initial JavaScript             |                5 |         766,005 |              219,870 |       712,654 |            201,773 |
+| Lazy JavaScript                |                5 |         168,322 |               48,971 |       158,433 |             45,654 |
+| JSON-LD within lazy JavaScript |                1 |         116,545 |               31,900 |       116,545 |             31,900 |
+
+JSON-LD remains outside the initial browser graph.
+The import map resolves the public specifiers to the installed package.
+The scoped resolution and third-party integrity maps are empty.
+The provider source contains 269,105 raw bytes.
+The September 2026 run on Node 24.21.0 and Vite 8.3.1 measured 115,877 minified bytes and 31,683 gzip bytes using the earlier dependency graph.
+
+The candidate tarball has SHA-256 `755828258741ac6e92c53fdc2fc8fcb4ff8885e39de188bb2b86bc4e14c421b3`.
+Its 260 paths match both npm packlists.
+npm omits the development-only `patchedDependencies` field from the packed manifest.
+The [dependency inventory](../dependency-governance.json) records the measured lazy JSON-LD closure.

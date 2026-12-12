@@ -2995,15 +2995,28 @@ and neither this NOTICE nor the package licence replaces those terms.
     }
 
     // The provider bundle is built from the development jsonld package and ships in the tarball.
-    expect(
-      governance.bundledComponents.find(({ name }) => name === "jsonld")
-        .browserCost,
-    ).toMatchObject({
+    const cost = governance.bundledComponents.find(
+      ({ name }) => name === "jsonld",
+    ).browserCost;
+    const measurement = readJson("./docs/performance/packed-browser-cost.json");
+    const { candidate } = measurement;
+    expect(candidate.coordinate).toBe("@hadden-industries/owlapi@0.2.0");
+    expect(cost.measurementReference).toContain(candidate.tarballSha256);
+    expect(candidate.jsonLd.initialGraphIncluded).toBe(false);
+    expect(candidate.jsonLd.providerChunks).toEqual(candidate.jsonLd.lazy);
+    expect(candidate.importMap.scopes).toEqual({});
+    expect(candidate.importMap.integrity).toEqual({});
+    expect(cost).toMatchObject({
       disposition: "MEASURED_LAZY_CLOSURE",
       fileCount: 1,
-      gzipBytes: 31683,
+      gzipBytes: candidate.jsonLd.lazy.gzipBytes,
       initialStaticClosureIncluded: false,
-      minifiedBytes: 115877,
+      minifiedBytes: candidate.jsonLd.lazy.minifiedBytes,
+    });
+    expect(candidate.jsonLd.lazy).toEqual({
+      chunkCount: 1,
+      minifiedBytes: 116545,
+      gzipBytes: 31900,
     });
   });
 
