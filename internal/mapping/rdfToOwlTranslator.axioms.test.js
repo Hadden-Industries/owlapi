@@ -66,6 +66,7 @@ describe("RdfToOwlTranslator axiom reconstruction", () => {
     );
     return {
       factory: manager.getOWLDataFactory(),
+      manager,
       ontology: result.ontology,
       resolution: result.documents[0].context.diagnostics.find(
         (d) =>
@@ -383,6 +384,263 @@ describe("RdfToOwlTranslator axiom reconstruction", () => {
   });
 
   const javaProfile = "java-owlapi-5.5.1";
+  const directRange = ":q rdfs:range xsd:string .";
+  const inOrders = (...parts) => [parts.join(" "), parts.reverse().join(" ")];
+
+  it.each(["owl:sameAs", "owl:differentFrom"])(
+    "keeps Java identity dispatch for %s with a data declaration",
+    async (predicate) => {
+      for (const loadAnnotationAxioms of [true, false]) {
+        for (const body of inOrders(
+          `${predicate} a owl:DatatypeProperty .`,
+          `:s ${predicate} :o .`,
+        )) {
+          const { ontology } = await loadProperties(javaProfile, body, {
+            loadAnnotationAxioms,
+          });
+          expectAxiomCount(
+            ontology,
+            predicate === "owl:sameAs"
+              ? OWLObjectKind.SAME_INDIVIDUAL_AXIOM
+              : OWLObjectKind.DIFFERENT_INDIVIDUALS_AXIOM,
+          );
+          expect(ontology.getAxiomCount()).toBe(2);
+        }
+      }
+    },
+  );
+
+  it("uses both Java logical roles when an inverse and a datatype range coexist", async () => {
+    for (const body of inOrders(
+      directRange,
+      ":q owl:inverseOf :p .",
+      ':s :q :o, "foo" .',
+    )) {
+      const { ontology } = await loadProperties(javaProfile, body);
+      for (const kind of [
+        "OWLInverseObjectPropertiesAxiom",
+        "OWLDataPropertyRangeAxiom",
+        "OWLObjectPropertyAssertionAxiom",
+        "OWLDataPropertyAssertionAxiom",
+      ])
+        expectAxiomCount(ontology, kind);
+      expect(ontology.getAxiomCount()).toBe(4);
+    }
+  });
+
+  it.each([":C, xsd:string", "xsd:string, :C"])(
+    "keeps a declared class range alongside a datatype range (%s)",
+    async (ranges) => {
+      const { ontology } = await loadProperties(
+        javaProfile,
+        `:C a owl:Class . :q rdfs:range ${ranges} . :s :q :o, "foo" .`,
+      );
+      for (const kind of [
+        "OWLObjectPropertyRangeAxiom",
+        "OWLDataPropertyRangeAxiom",
+        "OWLObjectPropertyAssertionAxiom",
+        "OWLDataPropertyAssertionAxiom",
+      ])
+        expectAxiomCount(ontology, kind);
+    },
+  );
+
+  it.each([true, false])(
+    "keeps a direct datatype witness local with annotation loading set to %s",
+    async (loadAnnotationAxioms) => {
+      for (const body of inOrders(
+        directRange,
+        ":q rdfs:subPropertyOf :super .",
+        ':s :super "foo" .',
+      )) {
+        const { ontology } = await loadProperties(javaProfile, body, {
+          loadAnnotationAxioms,
+        });
+        expectAxiomCount(ontology, OWLObjectKind.DATA_PROPERTY_RANGE_AXIOM);
+        expectAxiomCount(
+          ontology,
+          OWLObjectKind.SUB_ANNOTATION_PROPERTY_AXIOM,
+          Number(loadAnnotationAxioms),
+        );
+        expectAxiomCount(
+          ontology,
+          OWLObjectKind.ANNOTATION_ASSERTION_AXIOM,
+          Number(loadAnnotationAxioms),
+        );
+        expect(ontology.getAxiomCount()).toBe(loadAnnotationAxioms ? 3 : 1);
+      }
+    },
+  );
+
+  it.each([
+    ["owl:hasSelf true", "OWLObjectHasSelf"],
+    ["owl:hasValue :v", "OWLObjectHasValue"],
+    ["owl:someValuesFrom :D", "OWLObjectSomeValuesFrom"],
+    ["owl:someValuesFrom xsd:string", "OWLDataSomeValuesFrom"],
+  ])(
+    "keeps Java range evidence local while decoding %s",
+    async (restriction, kind) => {
+      for (const body of inOrders(
+        directRange,
+        `:C rdfs:subClassOf [ a owl:Restriction; owl:onProperty :q; ${restriction} ] .`,
+      )) {
+        const { ontology } = await loadProperties(javaProfile, body);
+        expectAxiomCount(ontology, OWLObjectKind.DATA_PROPERTY_RANGE_AXIOM);
+        const [axiom] = ontology.getAxiomsByType(
+          OWLObjectKind.SUBCLASS_OF_AXIOM,
+        );
+        expect(axiom.superClass.kind).toBe(kind);
+      }
+    },
+  );
+
+  it("uses an object-only Java chain without erasing its member's datatype range", async () => {
+    for (const body of inOrders(
+      directRange,
+      ":a owl:propertyChainAxiom (:q :b) .",
+    )) {
+      const { ontology } = await loadProperties(javaProfile, body);
+      expectAxiomCount(ontology, OWLObjectKind.SUB_PROPERTY_CHAIN_AXIOM);
+      expectAxiomCount(ontology, OWLObjectKind.DATA_PROPERTY_RANGE_AXIOM);
+    }
+  });
+
+  it("uses the Java self expression locally without changing an explicit datatype declaration", async () => {
+    for (const body of inOrders(
+      ":q a owl:DatatypeProperty; rdfs:range xsd:string .",
+      ":C rdfs:subClassOf [ a owl:Restriction; owl:onProperty :q; owl:hasSelf true ] .",
+    )) {
+      const { ontology } = await loadProperties(javaProfile, body);
+      const [axiom] = ontology.getAxiomsByType(OWLObjectKind.SUBCLASS_OF_AXIOM);
+      expect(axiom.superClass.kind).toBe("OWLObjectHasSelf");
+      const [declaration] = ontology.getAxiomsByType(
+        OWLObjectKind.DECLARATION_AXIOM,
+      );
+      expect(declaration.entity.kind).toBe(OWLObjectKind.DATA_PROPERTY);
+      expectAxiomCount(ontology, OWLObjectKind.DATA_PROPERTY_RANGE_AXIOM);
+    }
+  });
+
+  it.each([
+    ":q owl:propertyDisjointWith :p .",
+    ":p owl:propertyDisjointWith :q .",
+  ])(
+    "leaves a Java disjoint link with incompatible roles unparsed (%s)",
+    async (link) => {
+      const { ontology, manager } = await loadProperties(
+        javaProfile,
+        `${directRange} :p a owl:ObjectProperty . ${link}`,
+      );
+      expect(ontology.getAxiomCount()).toBe(2);
+      expectAxiomCount(ontology, OWLObjectKind.DATA_PROPERTY_RANGE_AXIOM);
+      const remaining = manager
+        .getOntologyFormat(ontology)
+        .getOntologyLoaderMetaData()
+        .getUnparsedTriples();
+      expect(remaining.map((quad) => quad.predicate.value)).toContain(
+        OWL + "propertyDisjointWith",
+      );
+    },
+  );
+
+  it.each(["equivalentProperty", "propertyDisjointWith"])(
+    "intersects an inferred object role and datatype range for owl:%s",
+    async (predicate) => {
+      const kinds =
+        predicate === "equivalentProperty"
+          ? [
+              OWLObjectKind.EQUIVALENT_DATA_PROPERTIES_AXIOM,
+              OWLObjectKind.EQUIVALENT_OBJECT_PROPERTIES_AXIOM,
+            ]
+          : [
+              OWLObjectKind.DISJOINT_DATA_PROPERTIES_AXIOM,
+              OWLObjectKind.DISJOINT_OBJECT_PROPERTIES_AXIOM,
+            ];
+      for (const link of [
+        `:p owl:${predicate} :q .`,
+        `:q owl:${predicate} :p .`,
+      ]) {
+        const { ontology } = await loadProperties(
+          javaProfile,
+          `:p a owl:ObjectProperty, owl:DatatypeProperty . :q a owl:TransitiveProperty . ${directRange} ${link}`,
+        );
+        for (const kind of kinds) expectAxiomCount(ontology, kind);
+      }
+    },
+  );
+
+  it("chooses Java n-ary roles from the original list head independently of earlier lists", async () => {
+    for (const lists of inOrders(
+      "[] a owl:AllDisjointProperties; owl:members (:q :x :y) .",
+      "[] a owl:AllDisjointProperties; owl:members (:x :u :v) .",
+    )) {
+      const { ontology } = await loadProperties(
+        javaProfile,
+        directRange + lists,
+      );
+      expectAxiomCount(
+        ontology,
+        OWLObjectKind.DISJOINT_DATA_PROPERTIES_AXIOM,
+        2,
+      );
+      expectAxiomCount(
+        ontology,
+        OWLObjectKind.DISJOINT_OBJECT_PROPERTIES_AXIOM,
+        0,
+      );
+    }
+  });
+
+  it.each([
+    ":i a :D .",
+    ":D owl:disjointWith :A .",
+    ":A owl:disjointWith :D .",
+  ])(
+    "keeps class use before sibling datatype sharing for %s",
+    async (position) => {
+      for (const body of inOrders(
+        ":p a owl:ObjectProperty, owl:DatatypeProperty; rdfs:range :D, rdfs:Literal .",
+        position,
+        ":C rdfs:subClassOf [ a owl:Restriction; owl:onProperty :p; owl:someValuesFrom :D ] .",
+      )) {
+        const { ontology } = await loadProperties(javaProfile, body);
+        const [range] = ontology.getAxiomsByType(
+          OWLObjectKind.OBJECT_PROPERTY_RANGE_AXIOM,
+        );
+        expect(range.range.iri.value).toBe(EX + "D");
+        const [axiom] = ontology.getAxiomsByType(
+          OWLObjectKind.SUBCLASS_OF_AXIOM,
+        );
+        expect(axiom.superClass.kind).toBe("OWLObjectSomeValuesFrom");
+      }
+    },
+  );
+
+  it.each([
+    ":Base a rdfs:Datatype; owl:equivalentClass :D .",
+    ":Base a rdfs:Datatype . :D owl:equivalentClass :Base .",
+    ":Base a rdfs:Datatype; owl:equivalentClass :Mid . :Mid owl:equivalentClass :D .",
+    ":Base a rdfs:Datatype; owl:datatypeComplementOf :D .",
+  ])(
+    "uses a grounded datatype operand for a Java range (%s)",
+    async (witness) => {
+      for (const body of inOrders(
+        ":d a owl:DatatypeProperty; rdfs:range :D .",
+        witness,
+      )) {
+        const { ontology } = await loadProperties(javaProfile, body);
+        const [range] = ontology.getAxiomsByType(
+          OWLObjectKind.DATA_PROPERTY_RANGE_AXIOM,
+        );
+        expect(range.range.iri.value).toBe(EX + "D");
+        expectAxiomCount(
+          ontology,
+          OWLObjectKind.OBJECT_PROPERTY_RANGE_AXIOM,
+          0,
+        );
+      }
+    },
+  );
   const pluralRange = `:p a owl:ObjectProperty, owl:DatatypeProperty; rdfs:range [
       a owl:Restriction; owl:onProperties (:d :e); owl:someValuesFrom xsd:string
     ] . :d a owl:DatatypeProperty . :e a owl:DatatypeProperty .`;
