@@ -87,6 +87,23 @@ test("collects owner and reverse withdrawals without changing the evidence snaps
   expect(graph.has("filler")).toBe(false);
 });
 
+test("a replacement installed during withdrawal cannot use the old seed as an independent witness", () => {
+  const graph = new RoleProofIndex("doc", noCheck);
+  derive(graph, "seed", [""], "x");
+  derive(graph, "consumer", ["x"], "y");
+  graph.replaceBatch(
+    new Map([
+      ["seed", undefined],
+      ["producer", { inputs: new Set(["", "x"]), outputs: new Set(["x"]) }],
+    ]),
+  );
+  expect(graph.has("y")).toBe(true);
+  expect(graph.independent("x", "producer")).toBe(false);
+  expect(graph.independent("y", "producer")).toBe(false);
+  derive(graph, "alternate", [""], "x");
+  expect(graph.independent("y", "producer")).toBe(true);
+});
+
 test("wakes changed conclusions once and only after the whole batch settles", () => {
   const graph = new RoleProofIndex("doc", noCheck);
   graph.anchor("seed");

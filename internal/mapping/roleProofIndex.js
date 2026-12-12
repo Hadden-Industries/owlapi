@@ -623,7 +623,12 @@ export class RoleProofIndex {
         }
       }
     }
-    if (outputs.size) this.#reground(outputs);
+    if (outputs.size) {
+      // Installations during this batch could still see a withdrawn
+      // witness. Discard those certificates before regrounding.
+      this.#revision++;
+      this.#reground(outputs);
+    }
     if (changed)
       for (const fact of changed) {
         this.#check();

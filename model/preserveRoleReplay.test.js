@@ -810,6 +810,73 @@ test("a withdrawn equivalence leaves the independently supported filler availabl
 
 test.each([
   [
+    "opposed links retain both independent conclusions",
+    [
+      ":q rdfs:domain :a .",
+      ":b owl:equivalentClass :a .",
+      ":a owl:equivalentClass :b .",
+      ":g3 owl:onProperty :q; owl:someValuesFrom :a,xsd:string .",
+      ":g4 owl:onProperty :q; owl:someValuesFrom :b .",
+    ],
+    { OWLDataPropertyDomainAxiom: 1 },
+  ],
+  [
+    "opposing reverse votes cannot keep a provisional proof alive",
+    [
+      ":p rdfs:domain :a .",
+      ":g1 owl:onProperty :q; owl:someValuesFrom xsd:string .",
+      ":g2 owl:onProperty :q; owl:someValuesFrom :a .",
+      ":g3 owl:onProperty :p; owl:someValuesFrom :a .",
+      ":g4 owl:onProperty :p; owl:someValuesFrom :a,xsd:string .",
+      ":g5 owl:onProperty :p; owl:someValuesFrom :a,owl:Thing .",
+    ],
+    { OWLDataPropertyDomainAxiom: 1 },
+  ],
+  [
+    "a component without grouped restrictions settles independently",
+    [
+      ":p rdfs:subPropertyOf :q .",
+      ":q rdfs:domain :b .",
+      ":b owl:equivalentClass :a .",
+      ":g3 owl:onProperty :p; owl:someValuesFrom xsd:string .",
+      ":g4 owl:onProperty :q; owl:someValuesFrom :b .",
+      ":g5 owl:onProperty :q; owl:someValuesFrom :b .",
+    ],
+    {
+      OWLDataPropertyDomainAxiom: 1,
+      OWLEquivalentClassesAxiom: 1,
+      OWLSubDataPropertyOfAxiom: 1,
+    },
+  ],
+  [
+    "an unrelated group cannot change an independent component",
+    [
+      ":p rdfs:subPropertyOf :q .",
+      ":q rdfs:domain :b .",
+      ":b owl:equivalentClass :a .",
+      ":g3 owl:onProperty :p; owl:someValuesFrom xsd:string .",
+      ":g4 owl:onProperty :q; owl:someValuesFrom :b .",
+      ":g5 owl:onProperty :q; owl:someValuesFrom :b .",
+      ":g9 owl:onProperty :other; owl:someValuesFrom :c,:d .",
+    ],
+    {
+      OWLDataPropertyDomainAxiom: 1,
+      OWLEquivalentClassesAxiom: 1,
+      OWLSubDataPropertyOfAxiom: 1,
+    },
+  ],
+  [
+    "a pending component settles before a range consumer",
+    [
+      ":g0 owl:onProperty :q,:s; owl:someValuesFrom owl:Thing .",
+      ":g1 owl:onProperty :p,:t; owl:someValuesFrom xsd:string .",
+      ":q rdfs:range :a .",
+      ":r rdfs:subPropertyOf :p .",
+      ":g4 owl:onProperty :r; owl:someValuesFrom :a .",
+    ],
+    { OWLObjectPropertyRangeAxiom: 1, OWLSubDataPropertyOfAxiom: 1 },
+  ],
+  [
     "specific consumers see the remaining class proof",
     [
       ":q a owl:FunctionalProperty .",

@@ -91,7 +91,7 @@ async function resolveRoleWaves(nodes, execution, apply, supported) {
     reverse = new Set();
   // A range fixes the kind of its target. A domain only establishes a
   // class, so apply it after specific uses but before grouped guesses.
-  const levels = [ranges, singles, components, links, forward, reverse];
+  const levels = [components, ranges, singles, links, forward, reverse];
   const wake = (node) => {
     if (!node.role) return;
     for (const edge of node.consumers) {
@@ -106,11 +106,21 @@ async function resolveRoleWaves(nodes, execution, apply, supported) {
       else links.add(edge);
     }
   };
-  for (const index of nodes)
-    for (const node of index.values()) {
+  // Only dependencies of a grouped restriction need this replay. Follow
+  // incoming uses once, including all subscribers of a reached component.
+  for (const node of nodes) {
+    execution.checkEach();
+    for (const edge of node.providers ?? []) {
       execution.checkEach();
-      wake(node);
+      if (edge.visited) continue;
+      edge.visited = true;
+      for (const source of edge.from) {
+        execution.checkEach();
+        nodes.add(source);
+      }
     }
+    wake(node);
+  }
   for (;;) {
     const pending = levels.find((level) => level.size);
     if (!pending) return;
@@ -146,15 +156,11 @@ async function resolveRoleWaves(nodes, execution, apply, supported) {
       }
       for (const node of edge.to) {
         execution.checkEach();
-        if (node.role !== undefined) {
-          // An agreeing group remains independent of a specific use.
-          // Keep this alternative even if the use was selected earlier.
-          if (edge.rule && node.specific && node.role === choice) {
-            edge.accepted.push(node.term);
-            accepted.add(edge);
-          }
+        if (
+          node.role !== undefined &&
+          !(node.role && edge.rule && node.specific)
+        )
           continue;
-        }
         if (!proposals.has(node)) proposals.set(node, { choice, claims: [] });
         const decision = proposals.get(node);
         if (decision.choice !== choice) decision.choice = null;
@@ -164,7 +170,11 @@ async function resolveRoleWaves(nodes, execution, apply, supported) {
     pending.clear();
     for (const [node, { choice, claims }] of proposals) {
       execution.checkEach();
-      if (!choice) continue;
+      // An existing role can retain extra support only if the entire
+      // incoming group agrees. Domain and equivalence statements may
+      // independently establish both class and datatype evidence.
+      if (node.role !== undefined && node.role !== choice) continue;
+      if (!choice && pending !== links) continue;
       for (const edge of claims) {
         execution.checkEach();
         if (edge.rule) edge.accepted.push(node.term);
@@ -178,6 +188,7 @@ async function resolveRoleWaves(nodes, execution, apply, supported) {
     apply(accepted);
     for (const [node, { choice, claims }] of proposals) {
       execution.checkEach();
+      if (node.role !== undefined) continue;
       if (choice) {
         const fact =
           choice === OWL_VOCABULARY.DatatypeProperty ? node.data : node.object;
@@ -2421,6 +2432,11 @@ class RdfGraphInterpreter {
       return node;
     };
     const subscribe = (edge) => {
+      if (!edge.rule)
+        for (const node of edge.to) {
+          this.#execution.checkEach();
+          (node.providers ??= []).push(edge);
+        }
       for (const node of edge.from) {
         this.#execution.checkEach();
         node.consumers.push(edge);
@@ -2482,6 +2498,12 @@ class RdfGraphInterpreter {
       if (!group.split)
         register(group, false, eligibleFillers, targets, group.preference);
     }
+    const roots = new Set();
+    for (const index of [properties, fillers])
+      for (const node of index.values()) {
+        this.#execution.checkEach();
+        roots.add(node);
+      }
     for (const use of singles) {
       this.#execution.checkEach();
       const term = use.properties[0],
@@ -2561,11 +2583,8 @@ class RdfGraphInterpreter {
       }
       if (changes.size) this.#roleProofs.replaceBatch(changes);
     };
-    await resolveRoleWaves(
-      [properties, fillers],
-      this.#execution,
-      apply,
-      (fact) => this.#roleProofs.has(fact),
+    await resolveRoleWaves(roots, this.#execution, apply, (fact) =>
+      this.#roleProofs.has(fact),
     );
     // Owners still present here were not selected in any wave.
     if (batch.size) this.#roleProofs.replaceBatch(batch);
