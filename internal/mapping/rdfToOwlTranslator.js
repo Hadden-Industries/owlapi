@@ -191,15 +191,38 @@ async function resolveRoleWaves(nodes, execution, apply, supported) {
       apply(domains);
     }
     apply(accepted);
+    const refresh = new Set();
     for (const [node, { choice, claims }] of proposals) {
       execution.checkEach();
-      if (node.role !== undefined) continue;
       const confirmed = (fact) =>
         supported(fact) &&
         claims.some((edge) => {
           execution.checkEach();
           return edge.outputs?.has(fact);
         });
+      if (node.role !== undefined) {
+        // A newly confirmed forward proof can give a specific use an
+        // alternative premise without changing the filler's category.
+        // Re-evaluate the installed siblings once, in a separate batch.
+        if (
+          pending === forward &&
+          choice &&
+          node.role === choice &&
+          !node.refreshed &&
+          confirmed(
+            choice === OWL_VOCABULARY.DatatypeProperty
+              ? node.data
+              : node.object,
+          )
+        ) {
+          node.refreshed = true;
+          for (const consumer of node.consumers) {
+            execution.checkEach();
+            if (consumer.use?.fillers) refresh.add(consumer);
+          }
+        }
+        continue;
+      }
       if (pending === links && !choice) {
         const data = confirmed(node.data),
           cls = confirmed(node.object);
@@ -225,6 +248,7 @@ async function resolveRoleWaves(nodes, execution, apply, supported) {
       node.specific = pending === singles;
       wake(node);
     }
+    if (refresh.size) apply(refresh, true);
   }
 }
 
@@ -1862,7 +1886,9 @@ class RdfGraphInterpreter {
     const needed = new Set();
     for (const node of expressions.keys()) {
       this.#execution.checkEach();
-      if (node.consumer || node.grouped) needed.add(node);
+      // Grouped consumers run in their own wave. Only a specific or
+      // linked consumer can make a separate Boolean supplier conditional.
+      if (node.consumer) needed.add(node);
     }
     for (const node of needed) {
       this.#execution.checkEach();
@@ -1966,10 +1992,11 @@ class RdfGraphInterpreter {
       (rule, fact) => rule.startsWith(prefix) && disputed.has(fact),
     );
     const losing = new Set();
-    for (const [rule, { cls, data, dp, op }] of queries) {
+    // Activation is a condition on the filler. Once it is disputed,
+    // a dormant consumer can also supply evidence against a proposed role.
+    for (const { cls, data, dp, op } of queries.values()) {
       this.#execution.checkEach();
       if (
-        !this.#roleProofs.uses(rule) ||
         !disputed.has(cls) ||
         stable.has(dp) ||
         stable.has(op) ||
@@ -2873,7 +2900,7 @@ class RdfGraphInterpreter {
       if (members.length > 1)
         subscribe({ from: members, to: members, component });
     }
-    const apply = (accepted) => {
+    const apply = (accepted, refresh = false) => {
       const changes = new Map();
       for (const edge of accepted) {
         this.#execution.checkEach();
@@ -2881,6 +2908,13 @@ class RdfGraphInterpreter {
           edge.outputs = this.#selectPropertyComponent(edge.component)?.outputs;
         } else if (edge.use) {
           const use = edge.use;
+          if (
+            refresh &&
+            !this.#roleProofs.uses(
+              this.#restrictionRule(use.properties[0], use.fillers[0]),
+            )
+          )
+            continue;
           if (use.fillers)
             edge.outputs = this.#selectRestriction(
               use.properties[0],

@@ -810,6 +810,53 @@ test("a withdrawn equivalence leaves the independently supported filler availabl
 
 test.each([
   [
+    "shared disputes include dormant sibling consumers",
+    [
+      ":p rdfs:domain :a .",
+      ":s rdfs:domain :b .",
+      ":g2 owl:onProperty :q; owl:someValuesFrom :a,xsd:string .",
+      ":g3 owl:onProperty :p; owl:someValuesFrom :b .",
+      ":g4 owl:onProperty :p; owl:someValuesFrom :a .",
+      ":g5 owl:onProperty :q; owl:someValuesFrom :b .",
+      ":g6 owl:onProperty :s; owl:someValuesFrom :a .",
+    ],
+    { OWLDataPropertyDomainAxiom: 1, OWLObjectPropertyDomainAxiom: 1 },
+  ],
+  [
+    "the independently supported functional property remains data after swaps",
+    [
+      ":p rdfs:domain :a .",
+      ":s rdfs:domain :b .",
+      ":g2 owl:onProperty :q; owl:someValuesFrom :a,xsd:string .",
+      ":g3 owl:onProperty :p; owl:someValuesFrom :b .",
+      ":g4 owl:onProperty :p; owl:someValuesFrom :a .",
+      ":g5 owl:onProperty :q; owl:someValuesFrom :b .",
+      ":g6 owl:onProperty :s; owl:someValuesFrom :a .",
+      ":p a owl:FunctionalProperty .",
+    ],
+    {
+      OWLFunctionalDataPropertyAxiom: 1,
+      OWLDataPropertyDomainAxiom: 1,
+      OWLObjectPropertyDomainAxiom: 1,
+    },
+  ],
+  [
+    "later agreeing support reaches all repeated uses",
+    [
+      ":p a owl:FunctionalProperty .",
+      ":s rdfs:domain :b .",
+      ":g2 owl:onProperty :q; owl:someValuesFrom :a,xsd:string .",
+      ":g3 owl:onProperty :s; owl:someValuesFrom :a .",
+      ":g4 owl:onProperty :p; owl:someValuesFrom :b .",
+      ":g5 owl:onProperty :s; owl:someValuesFrom :b .",
+      ":g6 owl:onProperty :q; owl:someValuesFrom :b .",
+      ":g7 owl:onProperty :p; owl:someValuesFrom :a .",
+      ":g8 owl:onProperty :s; owl:someValuesFrom :a,:z .",
+      ":g9 owl:onProperty :p; owl:someValuesFrom :a .",
+    ],
+    { OWLDataPropertyDomainAxiom: 1, OWLFunctionalDataPropertyAxiom: 1 },
+  ],
+  [
     "grouping a Boolean operand cannot reclassify its sibling consumer",
     [
       ":g0 owl:onProperty :p; owl:someValuesFrom xsd:string .",
@@ -1461,12 +1508,13 @@ test("a cyclic import supplies a range from a specific use outside the replay qu
 });
 
 test.each([
-  "",
-  ":p0 rdfs:domain :other .",
-  ":p0 rdfs:domain [ owl:unionOf (:other :four) ] .",
+  ["", ":a"],
+  [":p0 rdfs:domain :other .", ":a"],
+  [":p0 rdfs:domain [ owl:unionOf (:other :four) ] .", ":a"],
+  [":p0 rdfs:domain [ owl:unionOf (:other :four) ] .", ":other"],
 ])(
-  "disconnected property chains settle without a full pass per transfer (%s)",
-  async (link) => {
+  "disconnected property chains settle without a full pass per transfer (%s with %s)",
+  async (link, member) => {
     const observe = jest.spyOn(RoleProofIndex.prototype, "has");
     const measure = async (width) => {
       const uses = Array.from(
@@ -1479,7 +1527,7 @@ test.each([
       observe.mockClear();
       const model = await read(
         `${declarations} ${link} :p0 a owl:DatatypeProperty . :p${width} a owl:FunctionalProperty .
-      :g owl:onProperty :k; owl:someValuesFrom :a,:b .
+      :g owl:onProperty :k; owl:someValuesFrom ${member},:b .
       ${uses.join("\n")}`,
         false,
       );
