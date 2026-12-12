@@ -139,6 +139,83 @@ test.each([false, true])(
   },
 );
 
+test.each([false, true])(
+  "keeps conflicting claims off downstream equivalences and property votes (reverse=%s)",
+  async (reverse) => {
+    const header = `
+    owl:onProperty a owl:ObjectProperty . owl:someValuesFrom a owl:ObjectProperty .
+    :a a owl:Class . :q a owl:FunctionalProperty . :p a owl:DatatypeProperty . :r a owl:ObjectProperty .`;
+    const first = ":s owl:onProperty :p,:q; owl:someValuesFrom :a,:b .";
+    const join = (rows) => (reverse ? rows.toReversed() : rows).join("\n");
+    const grouped = await load(
+      header +
+        "\n:b owl:equivalentClass :z .\n" +
+        join([first, ":t owl:onProperty :r,:q; owl:someValuesFrom :b ."]),
+    );
+    const singletons = await load(
+      header +
+        "\n" +
+        first +
+        "\n" +
+        join([
+          ":t owl:onProperty :p; owl:someValuesFrom :b .",
+          ":u owl:onProperty :r; owl:someValuesFrom :b .",
+        ]),
+    );
+    expect(grouped.getAxiomsByType("OWLDatatypeDefinitionAxiom").size).toBe(0);
+    expect(grouped.getAxiomsByType("OWLEquivalentClassesAxiom").size).toBe(1);
+    for (const ontology of [grouped, singletons]) {
+      expect([
+        ...ontology.getAxiomsByType("OWLFunctionalObjectPropertyAxiom"),
+      ]).toMatchObject([{ property: { iri: { value: "urn:roles:q" } } }]);
+      expect(
+        ontology.getAxiomsByType("OWLFunctionalDataPropertyAxiom").size,
+      ).toBe(0);
+    }
+  },
+);
+
+test.each([false, true])(
+  "does not settle a split vote using only active fillers (reverse=%s)",
+  async (reverse) => {
+    const rows = [
+      ":s owl:onProperty :p,:q; owl:someValuesFrom :a,:b .",
+      ":t owl:onProperty :q; owl:someValuesFrom :i,xsd:string .",
+    ];
+    if (reverse) rows.reverse();
+    const ontology = await load(`
+    owl:onProperty a owl:ObjectProperty . owl:someValuesFrom a owl:ObjectProperty .
+    :a a owl:Class . :q a owl:FunctionalProperty . :p a owl:DatatypeProperty .
+    :b a owl:Class,rdfs:Datatype . :p rdfs:domain :i .
+    ${rows.join("\n")}`);
+    expect([
+      ...ontology.getAxiomsByType("OWLFunctionalObjectPropertyAxiom"),
+    ]).toMatchObject([{ property: { iri: { value: "urn:roles:q" } } }]);
+    expect(
+      ontology.getAxiomsByType("OWLFunctionalDataPropertyAxiom").size,
+    ).toBe(0);
+  },
+);
+
+test("keeps an annotation literal out of resource filler claims", async () => {
+  const ontology = await load(`
+    owl:onProperty a owl:ObjectProperty . owl:someValuesFrom a owl:ObjectProperty .
+    :a a owl:Class . :q a owl:FunctionalProperty . :p a owl:DatatypeProperty .
+    owl:allValuesFrom a owl:AnnotationProperty .
+    :s owl:onProperty :p,:q; owl:someValuesFrom :a; owl:allValuesFrom "x" .`);
+  expect([
+    ...ontology.getAxiomsByType("OWLFunctionalObjectPropertyAxiom"),
+  ]).toMatchObject([{ property: { iri: { value: "urn:roles:q" } } }]);
+  expect([
+    ...ontology.getAxiomsByType("OWLAnnotationAssertionAxiom"),
+  ]).toMatchObject([
+    {
+      subject: { value: "urn:roles:s" },
+      value: { kind: "OWLLiteral", lexicalForm: "x" },
+    },
+  ]);
+});
+
 test.each([":p, :q", ":q, :p"])(
   "uses only unopposed claims on shared untyped fillers (%s)",
   async (properties) => {

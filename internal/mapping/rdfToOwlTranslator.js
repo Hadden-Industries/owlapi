@@ -1442,8 +1442,8 @@ class RdfGraphInterpreter {
       // Collect all direct uses before adopting conditional evidence. A
       // singleton binds one specific property; a grouped use cannot override
       // this independent selection merely by occurring earlier in the graph.
-      await this.#settleSingletons(singles, links, mark);
-      const disputed = this.#disputedGroupRoles(groups, singles);
+      const claims = await this.#settleSingletons(singles, links, mark);
+      const disputed = this.#disputedGroupRoles(groups, singles, claims);
       // The independent phase records provenance, not continued liveness.
       // A retraction must also remove that role's vote on the next sweep.
       const independent = (fact) =>
@@ -1534,6 +1534,7 @@ class RdfGraphInterpreter {
           }
           for (const quad of candidatesForProperty) {
             this.#execution.checkEach();
+            if (group.contestedFillers?.has(quad)) continue;
             if (this.#selectRestriction(object, quad, mark))
               group.active = group.unique = undefined;
             if (
@@ -1749,6 +1750,7 @@ class RdfGraphInterpreter {
       }
       watch(link, link.subject, equivalent ? [D, C] : [DP, OP]);
     }
+    const claims = new Map();
     const remaining = [],
       components = [];
     for (const group of singles) {
@@ -1762,10 +1764,27 @@ class RdfGraphInterpreter {
         if (
           prop.termType === "BlankNode" ||
           this.#roleProofs.anchored(this.#fact(prop, data ? DP : OP))
-        )
+        ) {
           pending.add(group);
-        else components.push(group);
+          this.#claimFiller(
+            claims,
+            group.fillers[0].object,
+            data ? DP : OP,
+            independentRoles,
+          );
+        } else components.push(group);
       } else remaining.push(group);
+    }
+    // Opposing declarations cannot establish a role for an unknown filler.
+    // Remove any previous selection before it can feed dependent links.
+    for (const group of pending) {
+      this.#execution.checkEach();
+      const quad = group.fillers[0];
+      if (claims.get(this.#termIndexKey(quad.object)) !== null) continue;
+      pending.delete(group);
+      const rule = this.#restrictionRule(group.properties[0], quad);
+      if (this.#roleProofs.uses(rule))
+        this.#roleProofs.replace(rule, new Set(), new Set());
     }
     // An independently grounded property can supply a filler's role
     // before an otherwise eligible filler-only guess becomes committed.
@@ -1816,6 +1835,7 @@ class RdfGraphInterpreter {
       }
       await drain();
     }
+    return claims;
   }
 
   #restrictionEvidence(groups, links, retained) {
@@ -1846,7 +1866,12 @@ class RdfGraphInterpreter {
 
   // An untyped property cannot use statement order to break a tie between
   // independently grounded data and class fillers. Wait for more evidence.
-  #agreeingFillers(quads, selectedFillers, { preference, contestedFillers }) {
+  #agreeingFillers(
+    quads,
+    selectedFillers,
+    { preference, contestedFillers, split },
+  ) {
+    if (split) return [];
     let choice;
     let preferred = false;
     const candidates = [];
@@ -1865,10 +1890,23 @@ class RdfGraphInterpreter {
     return candidates;
   }
 
+  #claimFiller(claims, object, preference, independentRoles) {
+    if (
+      !SUBJECT_TERM_TYPES.has(object.termType) ||
+      isXsdDatatype(object) ||
+      independentRoles.has(this.#fact(object, OWL_VOCABULARY.Class)) ||
+      independentRoles.has(this.#fact(object, RDFS_VOCABULARY.Datatype))
+    )
+      return;
+    const key = this.#termIndexKey(object);
+    if (!claims.has(key)) claims.set(key, preference);
+    else if (claims.get(key) !== preference) claims.set(key, null);
+  }
+
   // Collect one vote per unambiguous group before committing any of them.
   // A property shared by groups with opposite votes cannot pass a preference
   // on to another property by being visited first.
-  #disputedGroupRoles(groups, singles) {
+  #disputedGroupRoles(groups, singles, claims = new Map()) {
     if (!groups.length) return;
     const DP = OWL_VOCABULARY.DatatypeProperty,
       OP = OWL_VOCABULARY.ObjectProperty;
@@ -1902,7 +1940,6 @@ class RdfGraphInterpreter {
     const independentRoles = this.#restrictionEvidence(groups, [], retained);
     // Collect claims on untyped fillers first. A dual-typed filler already
     // has evidence for both roles and cannot be assigned a preference.
-    const claims = new Map();
     for (const group of groups) {
       const forced = new Set();
       for (const term of group.properties) {
@@ -1918,15 +1955,7 @@ class RdfGraphInterpreter {
       group.propertyRole = preference;
       for (const { object } of group.fillers) {
         this.#execution.checkEach();
-        if (
-          isXsdDatatype(object) ||
-          independentRoles.has(this.#fact(object, OWL_VOCABULARY.Class)) ||
-          independentRoles.has(this.#fact(object, RDFS_VOCABULARY.Datatype))
-        )
-          continue;
-        const key = this.#termIndexKey(object);
-        if (!claims.has(key)) claims.set(key, preference);
-        else if (claims.get(key) !== preference) claims.set(key, null);
+        this.#claimFiller(claims, object, preference, independentRoles);
       }
     }
     const votes = new Map(),
@@ -1940,6 +1969,14 @@ class RdfGraphInterpreter {
         // A shared filler with opposing claims cannot supply a vote to
         // another property just because one group is evaluated first.
         if (claim === null) {
+          // A newly contested filler must also lose older grouped proofs.
+          for (const type of [OWL_VOCABULARY.Class, RDFS_VOCABULARY.Datatype]) {
+            this.#roleProofs.withdrawSelections(
+              this.#fact(quad.object, type),
+              "restriction",
+              retained,
+            );
+          }
           (group.contestedFillers ??= new Set()).add(quad);
           continue;
         }
@@ -1952,6 +1989,9 @@ class RdfGraphInterpreter {
         if (role === undefined) role = vote;
         else if (role !== vote) role = null;
       }
+      // Earlier phases see only part of the evidence. A genuine split in
+      // the full projection cannot be settled by that subset.
+      group.split = role === null;
       if (!role) continue;
       for (const term of group.properties) {
         this.#execution.checkEach();
