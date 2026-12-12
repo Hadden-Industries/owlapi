@@ -3316,7 +3316,11 @@ class RdfGraphInterpreter {
   #javaTypeDataRange(term) {
     if (term.termType === "BlankNode")
       return (
-        this.#categoryForRange(term, this.#propertyEvidenceIndex()) === "data"
+        this.#categoryForRange(
+          term,
+          this.#propertyEvidenceIndex(),
+          RDF_VOCABULARY.type,
+        ) === "data"
       );
     return this.#javaTypeDataRanges?.has(term.value);
   }
@@ -3344,31 +3348,38 @@ class RdfGraphInterpreter {
     const dataDeclared = this.#knownRoles
       .get(OWL_VOCABULARY.DatatypeProperty)
       .has(type);
-    // A direct datatype witness also types unknown siblings. A shared
-    // target supplies evidence only from its own occurrence onward.
-    const direct =
-      this.#javaRangeEvidence?.directType ||
-      ranges.some((range) => {
-        this.#execution.checkEach();
-        return this.#javaDirectDataRange(range) && !this.#javaClassRange(range);
-      });
-    let seenData = false;
+    // A direct datatype can type earlier unknown siblings only without
+    // competing class evidence. On mixed ranges an unknown inherits the
+    // role already established at its position, with class taking priority.
+    let direct = this.#javaRangeEvidence?.directType;
+    for (const range of ranges) {
+      this.#execution.checkEach();
+      if (this.#javaClassRange(range)) {
+        direct = false;
+        break;
+      }
+      direct ||= this.#javaDirectDataRange(range);
+    }
+    let seenData = false,
+      seenClass = false;
     for (const range of ranges) {
       this.#execution.checkEach();
       if (range.termType === "BlankNode") {
         if (this.#javaTypeDataRange(range)) seenData = true;
+        else if (this.#javaClassRange(range)) seenClass = true;
         continue;
       }
-      const data = this.#javaClassRange(range)
+      const classRange = this.#javaClassRange(range);
+      const data = classRange
         ? this.#javaDirectDataRange(range) &&
           (dataDeclared || (seenData && !hasObjectRole))
         : direct ||
-          seenData ||
+          (seenData && !seenClass) ||
           this.#javaNamedRangeRole(range, type) === "data";
       if (data) {
         (this.#javaTypeDataRanges ??= new Set()).add(range.value);
         seenData = true;
-      }
+      } else if (classRange) seenClass = true;
     }
     this.#javaLiteralRdfTypeHasDataRole = dataDeclared || seenData;
     const replayLinks = evidence?.related.length || rangeLinks;
@@ -4068,10 +4079,12 @@ class RdfGraphInterpreter {
   }
 
   #axiomReificationNodes(baseQuad, retainLogicalAnnotations = false) {
+    const headerOnly =
+      !this.#configuration.loadAnnotationAxioms &&
+      !retainLogicalAnnotations &&
+      !this.#javaRdfTypeHasAnnotationRole;
     if (
-      (!this.#configuration.loadAnnotationAxioms &&
-        !retainLogicalAnnotations &&
-        !this.#javaRdfTypeHasAnnotationRole) ||
+      (headerOnly && this.#javaAxiomHeader === undefined) ||
       !this.#axiomReificationPredicates?.has(baseQuad.predicate.value)
     ) {
       return [];
@@ -4082,6 +4095,16 @@ class RdfGraphInterpreter {
       baseQuad.object,
     );
     const nodes = this.#axiomReifications.get(key) ?? [];
+    // A selected header can itself reify a logical axiom. Keep each
+    // matching node's group separate, even with standalone assertions off.
+    if (
+      headerOnly &&
+      !nodes.some((node) => {
+        this.#execution.checkEach();
+        return this.#termIndexKey(node) === this.#javaAxiomHeader;
+      })
+    )
+      return [];
     if (nodes.length) this.#retainedAxiomAnnotationBases.add(key);
     return nodes;
   }
@@ -4117,7 +4140,9 @@ class RdfGraphInterpreter {
       const nested = await this.#nodeAnnotations(
         node,
         0,
-        this.#javaRdfTypeHasAnnotationRole || retainLogicalAnnotations
+        this.#javaRdfTypeHasAnnotationRole ||
+          retainLogicalAnnotations ||
+          !this.#configuration.loadAnnotationAxioms
           ? { axiomAnnotation: true }
           : undefined,
       );
@@ -8250,7 +8275,9 @@ class RdfGraphInterpreter {
     if (range.termType === "BlankNode") {
       const evidence = index.BlankNode.get(range.value);
       const data =
-        this.#isDataRangeTerm(range) || evidence?.isDatatype === true;
+        this.#isDataRangeTerm(range) ||
+        evidence?.isDatatype === true ||
+        (property === RDF_VOCABULARY.type && evidence?.legacyFacet === true);
       // Java can defer reading a restriction (notably owl:hasSelf) until
       // its owning range axiom requests it. Recognize the typed property
       // slot now and leave expression validation and consumption to that owner.
@@ -8341,11 +8368,12 @@ class RdfGraphInterpreter {
     const javaPositions =
       recoversRestrictionProperties &&
       this.#configuration.parsingMode === "compatible";
-    // Keep range occurrences in source order for the Java handlers, even
-    // after a graph projection changes the provider's enumeration order.
+    // Final range dispatch sees each graph row once, in first-source
+    // order. Only streaming inference replays qualifying repetitions.
     const rangeSelection = {
       predicates: [RDFS_VOCABULARY.range],
       typeValues: [],
+      includeRepeats: false,
     };
     const ranges = javaPositions
       ? this.#read.sourceQuads(rangeSelection)
@@ -8405,11 +8433,17 @@ class RdfGraphInterpreter {
         case OWL_VOCABULARY.onDatatype:
           if (
             subject.termType === "BlankNode" &&
-            object.termType === "NamedNode" &&
-            (this.#javaRestrictionLists(subject).length ||
-              !this.#javaDirectFacets(subject).next().done)
-          )
-            entryFor(subject).isDatatype = true;
+            object.termType === "NamedNode"
+          ) {
+            // Direct facets can be decoded on an established datatype
+            // restriction. Their literals alone do not declare a datatype.
+            const entry = entryFor(subject);
+            if (this.#javaRestrictionLists(subject).length)
+              entry.isDatatype = true;
+            else
+              entry.legacyFacet ??=
+                !this.#javaDirectFacets(subject).next().done;
+          }
           break;
         case OWL_VOCABULARY.datatypeComplementOf:
           if (!SUBJECT_TERM_TYPES.has(object.termType)) break;

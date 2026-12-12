@@ -365,13 +365,13 @@ export function createRdfReadView(
       sourceOrdinalOf: (quad) => dataset.sourceOrdinalAt(dataset.rowOf(quad)),
       // Only repeated qualifying events need additional order coordinates.
       // Decode the selected rows on demand in authored evidence order.
-      *sourceQuads({ predicates, typeValues }) {
+      *sourceQuads({ predicates, typeValues, includeRepeats = true }) {
         const rows = [];
         for (const position of dispatch.positions(predicates, typeValues)) {
           checkRow();
           const row = dataset.providerRowAt(position);
           rows.push(row);
-          const repeats = dataset.evidenceRepeatsAt(row);
+          const repeats = includeRepeats && dataset.evidenceRepeatsAt(row);
           if (repeats)
             for (let i = 0; i < repeats.length; i += 2) {
               checkRow();
