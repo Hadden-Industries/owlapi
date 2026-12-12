@@ -8,6 +8,7 @@ export const documentationSources = () =>
   Object.fromEntries(
     [
       "README.md",
+      "NOTICE",
       "CHANGELOG.md",
       "API.md",
       "docs/compatibility/java-api-surface.json",

@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import {
   documentationManifest as manifest,
   documentationSources as sources,
@@ -18,8 +17,10 @@ const installScoped = `npm install --save-exact ${coordinate}`;
 const releaseHeading = `\n## ${manifest.version}\n`;
 
 test("current candidate construction requires a packed NOTICE with its original version link", () => {
-  const notice = readFileSync(new URL("../NOTICE", import.meta.url), "utf8");
-  const current = { ...sources(), NOTICE: notice };
+  const current = sources();
+  const notice = current.NOTICE;
+  const missing = { ...current };
+  delete missing.NOTICE;
   expect(() =>
     inspectReleaseDocumentation(archive(current), manifest, current),
   ).not.toThrow();
@@ -31,10 +32,22 @@ test("current candidate construction requires a packed NOTICE with its original 
     inspectReleaseDocumentation(archive(stale), manifest, current),
   ).toThrow(/NOTICE: material inventory URL disagrees with packed version/u);
   expect(() =>
-    inspectReleaseDocumentation(archive(sources()), manifest, current),
+    inspectReleaseDocumentation(archive(missing), manifest, current),
+  ).toThrow(/NOTICE: missing or duplicate/u);
+  expect(() => inspectReleaseDocumentation(archive(stale), manifest)).toThrow(
+    /NOTICE: material inventory URL disagrees with packed version/u,
+  );
+  expect(() => inspectReleaseDocumentation(archive(missing), manifest)).toThrow(
+    /NOTICE: missing or duplicate/u,
+  );
+  expect(() =>
+    inspectReleaseDocumentation(
+      archive(current, [["NOTICE", notice]]),
+      manifest,
+    ),
   ).toThrow(/NOTICE: missing or duplicate/u);
   expect(() =>
-    inspectReleaseDocumentation(archive(stale), manifest),
+    inspectReleaseDocumentation(archive(current), manifest),
   ).not.toThrow();
 });
 

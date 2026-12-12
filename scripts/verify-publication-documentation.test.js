@@ -3,6 +3,7 @@ import { verifyPublicationDocumentation } from "./verify-publication-documentati
 import {
   inspectReleaseDocumentation,
   projectReadmeDocumentation,
+  projectNoticeInventory,
 } from "./release-documentation.mjs";
 import {
   documentationManifest,
@@ -15,6 +16,12 @@ const fixture = (version) => {
   const sourceVersion = documentationManifest.version;
   const files = documentationSources();
   files["README.md"] = projectReadmeDocumentation(files["README.md"], manifest);
+  if (version === "0.1.0")
+    files.NOTICE = files.NOTICE.replace(
+      "/blob/v" + sourceVersion + "/",
+      "/blob/v0.1.0-rc.2/",
+    );
+  else files.NOTICE = projectNoticeInventory(files.NOTICE, manifest);
   if (!files["CHANGELOG.md"].includes(`\n## ${version}\n`))
     files["CHANGELOG.md"] = files["CHANGELOG.md"].replace(
       `\n## ${sourceVersion}\n`,

@@ -25,7 +25,7 @@
   "review": {
     "status": "PENDING_HUMAN_REVIEW",
     "digestAlgorithm": "sha256-sorted-json-v1",
-    "factsSha256": "2dfd21e79364bde068f2ec0656d589e7feb203a8dbd60f5cc9a005ee946d53fd",
+    "factsSha256": "8c64aebc060c5b135282f488efad7a3bee7fde3711dba1459818b0059f23741b",
     "reviewer": null,
     "reviewedOn": null,
     "capacity": null,
@@ -43466,7 +43466,7 @@
         },
         {
           "path": ".markdown-quality.json",
-          "sha256": "c15ce05e2869276524b6e43c70badfef48e26521e83cba3bd1389e1673ebe3eb"
+          "sha256": "8b564f73f927208b73a08037bee1dc607d18d22c8fcdd48efedd43b99b95c599"
         },
         {
           "path": ".markdown-quality-execution.json",

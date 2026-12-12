@@ -16,6 +16,7 @@
     "API.md",
     "docs/compatibility/java-api-surface.md",
     "docs/compatibility/0.1.0-api-delta.md",
+    "docs/compatibility/current-api-delta.md",
     "docs/compatibility/research/java-api-behavior/2026-10-13-owlapi-api-behavior-compatibility-research.md",
     "docs/compatibility/research/java-api-behavior/2026-10-13-owlapi-api-behavior-gap-closure-research.md",
     "util/owlapi-reference/fixtures/**",

@@ -231,7 +231,20 @@ export const readDocumentationExamples = (readme) =>
     }),
   );
 
+// Only these published coordinates predate version-bound inventory links.
+const historicalNotices = new Set([
+  "owlapi@0.1.0-alpha.0",
+  "@hadden-industries/owlapi@0.1.0-rc.1",
+  "@hadden-industries/owlapi@0.1.0-rc.2",
+  "@hadden-industries/owlapi@0.1.0-rc.3",
+  "@hadden-industries/owlapi@0.1.0",
+]);
+const needsNotice = (manifest) =>
+  !historicalNotices.has(manifest.name + "@" + manifest.version);
+
 export const assertDocumentationFiles = (files, manifest, sourceFiles) => {
+  if (needsNotice(manifest) && files.NOTICE === undefined)
+    fail("FILE", "NOTICE", "missing or duplicate member");
   if (
     files.NOTICE !== undefined &&
     projectNoticeInventory(files.NOTICE, manifest) !== normalize(files.NOTICE)
@@ -348,9 +361,9 @@ export const inspectReleaseDocumentationContents = (
   const files = Object.fromEntries(
     DOCUMENTATION_PATHS.map((path) => [path, decode(path)]),
   );
-  // Current construction supplies reviewed source bytes; immutable historical
-  // receipts continue to use their original documentation contract.
-  if (sourceFiles?.NOTICE !== undefined) files.NOTICE = decode("NOTICE");
+  // Artifact-only checks enforce the same inventory identity as construction.
+  if (needsNotice(manifest) || sourceFiles?.NOTICE !== undefined)
+    files.NOTICE = decode("NOTICE");
   if (
     hasRepositoryLinks(files["README.md"]) &&
     manifest.repository?.url !== expectedManifest.repository?.url

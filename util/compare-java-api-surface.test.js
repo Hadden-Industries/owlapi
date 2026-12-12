@@ -1,4 +1,32 @@
-import { compareSurface } from "./compare-java-api-surface.mjs";
+import {
+  compareSurface,
+  canReuseMemberTable,
+} from "./compare-java-api-surface.mjs";
+
+test("historical member tables bind both the registry and its performance workloads", () => {
+  const before = { packageVersion: "0.1.0", bindings: [{ id: "IRI" }] };
+  const after = { ...before, packageVersion: "0.2.0" };
+  const table =
+    "Current registry SHA-256: `prior`.\nShared API workload definitions have SHA-256 `loads`.\n## Complete member performance disposition\n";
+  expect(canReuseMemberTable(before, after, table, "prior", "loads")).toBe(
+    true,
+  );
+  expect(canReuseMemberTable(before, after, table, "prior", "reassigned")).toBe(
+    false,
+  );
+  expect(canReuseMemberTable(before, after, table, "unrelated", "loads")).toBe(
+    false,
+  );
+  expect(
+    canReuseMemberTable(
+      before,
+      { ...after, bindings: [] },
+      table,
+      "prior",
+      "loads",
+    ),
+  ).toBe(false);
+});
 
 test("surface comparison distinguishes added/removed exports, members and semantic changes", () => {
   const retained = {
