@@ -146,7 +146,7 @@ async function resolveRoleWaves(nodes, execution, apply, supported) {
       }
       for (const node of edge.to) {
         execution.checkEach();
-        if (edge.forward && node.held && node.held !== choice) continue;
+
         if (
           !edge.domain &&
           node.role !== undefined &&
@@ -170,6 +170,15 @@ async function resolveRoleWaves(nodes, execution, apply, supported) {
       if (!choice && pending !== links) continue;
       for (const edge of claims) {
         execution.checkEach();
+        // A hold cannot hide an opposing claim from consensus. It only
+        // prevents a dependent group from restoring the withdrawn role.
+        if (
+          edge.forward &&
+          node.held &&
+          node.held !== choice &&
+          !edge.preference
+        )
+          continue;
         if (edge.rule) edge.accepted.push(node.term);
         accepted.add(edge);
       }
@@ -1651,7 +1660,7 @@ class RdfGraphInterpreter {
             return !use.held;
           })
         : singles;
-      const claims = await this.#settleSingletons(active, links, mark);
+      const claims = await this.#settleSingletons(active, groups, links, mark);
       if (region)
         await this.#propagateGroups(groups, singles, region, claims, mark);
       const changed = this.#roleProofs.changedAfterPass();
@@ -1761,7 +1770,7 @@ class RdfGraphInterpreter {
     return this.#finishRoleRule(rule, wake);
   }
 
-  #selectRestriction(object, quad, mark, wake, batch) {
+  #selectRestriction(object, quad, mark, wake, batch, disqualified) {
     const C = OWL_VOCABULARY.Class,
       D = RDFS_VOCABULARY.Datatype,
       DP = OWL_VOCABULARY.DatatypeProperty,
@@ -1791,6 +1800,8 @@ class RdfGraphInterpreter {
         ...(!propertyPremises[other].length ? propertyPremises[index] : []),
         ...(!fillerPremises[other].length ? fillerPremises[index] : []),
       ];
+      if (propertyPremises[other].length || fillerPremises[other].length)
+        disqualified?.add(rule);
       mark(object, index === 0 ? DP : OP, supports);
       mark(quad.object, index === 0 ? D : C, supports);
     }
@@ -1825,7 +1836,8 @@ class RdfGraphInterpreter {
         slot(object, false).grouped = true;
       }
     }
-    const expressions = new Map();
+    const expressions = new Map(),
+      firstFiller = new Map();
     const attach = (a, b) => {
       a.members.push(b);
       b.members.push(a);
@@ -1834,6 +1846,10 @@ class RdfGraphInterpreter {
       this.#execution.checkEach();
       const filler = slot(use.fillers[0].object, false);
       filler.consumer = true;
+      const key = this.#termIndexKey(use.properties[0]);
+      const first = firstFiller.get(key);
+      if (!first) firstFiller.set(key, filler);
+      else if (first !== filler) first.competing = filler.competing = true;
       // A specific use can also supply Boolean operands outside this
       // property component, even when no domain mentions the expression.
       if (this.#propertyComponents?.size)
@@ -1880,8 +1896,10 @@ class RdfGraphInterpreter {
             if (cells.has(cell)) break;
             cells.add(cell);
             const member = slot(cell.value, false);
-            if (!member.linked) expressions.set(member, cell.value);
-            member.linked = true;
+            if (!expressions.has(member)) expressions.set(member, cell.value);
+            // An operand alone cannot make the whole receiving chain
+            // conditional. An alternative filler can compete for that use.
+            if (member.competing) member.linked = true;
             depend(cell, member);
             prior = cell;
           }
@@ -2046,7 +2064,7 @@ class RdfGraphInterpreter {
   // A positive propagation wave visits just the consumers of newly supported
   // facts. Wake once per fact in the wave. The enclosing fixed point handles
   // retractions and competing selections without recursive propagation.
-  async #settleSingletons(singles, links, mark) {
+  async #settleSingletons(singles, groups, links, mark) {
     if (!singles.length) return;
     const independentRoles = this.#restrictionEvidence(singles, links);
     const C = OWL_VOCABULARY.Class,
@@ -2112,18 +2130,42 @@ class RdfGraphInterpreter {
     };
     // Targets of a conditional link can still gain a competing role.
     // Let stable sources propagate before using those targets as seeds.
-    const conditionalTargets = new Set();
+    // An equivalence with no source evidence cannot cast a provisional
+    // vote. Account for all later producers in this pass before ranking
+    // either endpoint, including grouped fillers.
+    const conditionalTargets = new Set(),
+      sources = new Set();
+    if (
+      links.some((link) => {
+        this.#execution.checkEach();
+        return link.predicate.value === OWL_VOCABULARY.equivalentClass;
+      })
+    ) {
+      for (const family of [singles, groups])
+        for (const use of family)
+          for (const { object } of use.fillers) {
+            this.#execution.checkEach();
+            sources.add(this.#termIndexKey(object));
+          }
+      for (const { object } of links) {
+        this.#execution.checkEach();
+        sources.add(this.#termIndexKey(object));
+      }
+    }
     for (const link of links) {
       this.#execution.checkEach();
       const equivalent =
         link.predicate.value === OWL_VOCABULARY.equivalentClass;
       if (
-        equivalent ||
-        (!independentRoles.has(this.#fact(link.subject, OP)) &&
-          !independentRoles.has(this.#fact(link.subject, DP)) &&
-          !this.#roleProofs.has(
-            this.#fact(link.subject, OWL_VOCABULARY.AnnotationProperty),
-          ))
+        equivalent
+          ? sources.has(this.#termIndexKey(link.subject)) ||
+            this.#roleProofs.has(this.#fact(link.subject, C)) ||
+            this.#roleProofs.has(this.#fact(link.subject, D))
+          : !independentRoles.has(this.#fact(link.subject, OP)) &&
+            !independentRoles.has(this.#fact(link.subject, DP)) &&
+            !this.#roleProofs.has(
+              this.#fact(link.subject, OWL_VOCABULARY.AnnotationProperty),
+            )
       ) {
         conditionalTargets.add(this.#fact(link.object, C));
         if (link.predicate.value !== RDFS_VOCABULARY.domain)
@@ -2929,7 +2971,8 @@ class RdfGraphInterpreter {
         subscribe({ from: members, to: members, component });
     }
     const apply = (accepted, refresh = false) => {
-      const changes = new Map();
+      const changes = new Map(),
+        disqualified = refresh ? new Set() : undefined;
       for (const edge of accepted) {
         this.#execution.checkEach();
         if (edge.component) {
@@ -2950,6 +2993,7 @@ class RdfGraphInterpreter {
               mark,
               undefined,
               changes,
+              disqualified,
             );
           else edge.outputs = this.#selectRoleLink(use, mark);
         } else {
@@ -2968,7 +3012,7 @@ class RdfGraphInterpreter {
           batch.delete(edge.rule);
         }
       }
-      if (refresh) this.#roleProofs.refreshSelections(changes);
+      if (refresh) this.#roleProofs.refreshSelections(changes, disqualified);
       else if (changes.size) this.#roleProofs.replaceBatch(changes);
     };
     await resolveRoleWaves(

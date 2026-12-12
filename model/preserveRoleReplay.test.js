@@ -810,6 +810,67 @@ test("a withdrawn equivalence leaves the independently supported filler availabl
 
 test.each([
   [
+    "deferred domain consumers keep their category across swaps",
+    [
+      ":p a owl:FunctionalProperty .",
+      ":q rdfs:domain :b .",
+      ":q rdfs:range :a .",
+      ":g3 owl:onProperty :q; owl:someValuesFrom :a,xsd:string .",
+      ":g4 owl:onProperty :q; owl:someValuesFrom xsd:string .",
+      ":g5 owl:onProperty :p; owl:someValuesFrom :a .",
+      ":g6 owl:onProperty :p; owl:someValuesFrom :b .",
+      ":g7 owl:onProperty :q; owl:someValuesFrom :b .",
+      ":c owl:equivalentClass :b .",
+    ],
+    {
+      OWLFunctionalObjectPropertyAxiom: 1,
+      OWLDataPropertyDomainAxiom: 1,
+      OWLDataPropertyRangeAxiom: 1,
+    },
+  ],
+  [
+    "a competing filler invalidates an earlier premise",
+    [
+      ":p rdfs:domain :a .",
+      ":s rdfs:domain :b .",
+      ":g2 owl:onProperty :q; owl:someValuesFrom :a,xsd:string .",
+      ":g3 owl:onProperty :p; owl:someValuesFrom :b .",
+      ":g4 owl:onProperty :p; owl:someValuesFrom :a .",
+      ":g5 owl:onProperty :q; owl:someValuesFrom :b .",
+      ":g6 owl:onProperty :s; owl:someValuesFrom :a .",
+      ":g7 owl:onProperty :s; owl:someValuesFrom :b .",
+    ],
+    { OWLDataPropertyDomainAxiom: 2 },
+  ],
+  [
+    "holds cannot hide an equal opposing claim",
+    [
+      ":p rdfs:domain :a .",
+      ":g1 owl:onProperty :q; owl:someValuesFrom :a,:b,xsd:string .",
+      ":g2 owl:onProperty :p; owl:someValuesFrom :b .",
+      ":g3 owl:onProperty :p; owl:someValuesFrom :a .",
+      ":g4 owl:onProperty :s; owl:someValuesFrom :a .",
+      ":a owl:equivalentClass :b .",
+      ":g6 owl:onProperty :r; owl:someValuesFrom :a,owl:Thing .",
+    ],
+    { OWLDataPropertyDomainAxiom: 1, OWLEquivalentClassesAxiom: 1 },
+  ],
+  [
+    "an independent declared supplier can still support the held term",
+    [
+      ":p rdfs:domain :a .",
+      ":g1 owl:onProperty :q; owl:someValuesFrom :a,:b,xsd:string .",
+      ":g2 owl:onProperty :p; owl:someValuesFrom :b .",
+      ":g3 owl:onProperty :p; owl:someValuesFrom :a .",
+      ":g4 owl:onProperty :s; owl:someValuesFrom :a .",
+      ":s a owl:DatatypeProperty .",
+      ":q a owl:FunctionalProperty .",
+      ":r a owl:DatatypeProperty .",
+      ":g8 owl:onProperty :r; owl:someValuesFrom :a,:b .",
+    ],
+    { OWLDataPropertyDomainAxiom: 1, OWLFunctionalDataPropertyAxiom: 1 },
+  ],
+  [
     "refresh cannot use an installed selection without live support",
     [
       ":p a owl:FunctionalProperty .",
@@ -1572,6 +1633,10 @@ test("a cyclic import supplies a range from a specific use outside the replay qu
 test.each([
   ["", ":a"],
   [":p0 rdfs:domain :other .", ":a"],
+  [
+    ":h a owl:DatatypeProperty . :X rdfs:subClassOf [ owl:onProperty :h; owl:someValuesFrom [ owl:unionOf (:f0 :d) ] ] .",
+    ":a",
+  ],
   [":p0 rdfs:domain [ owl:unionOf (:other :four) ] .", ":a"],
   [":p0 rdfs:domain [ owl:unionOf (:other :four) ] .", ":other"],
 ])(

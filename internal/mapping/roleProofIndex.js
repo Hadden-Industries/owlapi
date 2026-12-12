@@ -642,10 +642,12 @@ export class RoleProofIndex {
   }
 
   // Revalidate activated uses against a single snapshot. An invalidated
-  // choice is withdrawn. For the same choice, retain all existing premises
-  // and add only independent alternatives, never an echo of this rule.
-  refreshSelections(proposals) {
-    const changes = new Map();
+  // choice is withdrawn. Keep valid alternatives unless new evidence
+  // disqualifies a premise and an outside path sustains the replacement.
+  refreshSelections(proposals, disqualified) {
+    const changes = new Map(),
+      retirements = new Map(),
+      targets = new Set();
     for (const [rule, next] of proposals) {
       this.#check();
       const prior = this.#local.rules.get(rule);
@@ -655,6 +657,16 @@ export class RoleProofIndex {
         continue;
       }
       if (!sameSet(prior.outputs, next.outputs, this.#check)) continue;
+      if (
+        disqualified?.has(rule) &&
+        !containsAll(next.inputs, prior.inputs, this.#check)
+      ) {
+        retirements.set(rule, next);
+        for (const fact of next.inputs) {
+          this.#check();
+          targets.add(fact);
+        }
+      }
       let inputs;
       for (const fact of next.inputs) {
         this.#check();
@@ -674,6 +686,19 @@ export class RoleProofIndex {
           outputs: prior.outputs,
           owner: prior.owner,
         });
+    }
+    if (retirements.size) {
+      // Only retire omitted inputs when the replacement survives the
+      // other withdrawals in this round without relying on a sibling.
+      const independent = this.withoutRules(
+        targets,
+        (rule) => retirements.has(rule) || changes.has(rule),
+      );
+      for (const [rule, next] of retirements) {
+        this.#check();
+        if (containsAll(independent, next.inputs, this.#check))
+          changes.set(rule, next);
+      }
     }
     if (changes.size) this.replaceBatch(changes);
   }

@@ -104,6 +104,28 @@ test("a replacement installed during withdrawal cannot use the old seed as an in
   expect(graph.independent("y", "producer")).toBe(true);
 });
 
+test("a challenged premise needs an independent replacement across the batch", () => {
+  const graph = new RoleProofIndex("doc", noCheck);
+  derive(graph, "one", [""], "a");
+  derive(graph, "two", [""], "b");
+  derive(graph, "left", ["a", "right"], "left");
+  derive(graph, "right", ["b", "left"], "right");
+  const targets = new Set(["left", "right"]);
+  const proposals = new Map([
+    ["left", { inputs: new Set(["right"]), outputs: new Set(["left"]) }],
+    ["right", { inputs: new Set(["left"]), outputs: new Set(["right"]) }],
+  ]);
+  graph.refreshSelections(proposals, targets);
+  expect(graph.has("left")).toBe(true);
+  expect(graph.has("right")).toBe(true);
+  expect(graph.evidence().rules.get("left").inputs).toContain("a");
+  expect(graph.evidence().rules.get("right").inputs).toContain("b");
+  derive(graph, "separate", [""], "right");
+  graph.refreshSelections(proposals, targets);
+  expect(graph.evidence().rules.get("left").inputs).toEqual(new Set(["right"]));
+  expect(graph.evidence().rules.get("right").inputs).toContain("b");
+});
+
 test("a refresh preserves grounded alternatives and cannot revive dormant uses", () => {
   const index = new RoleProofIndex("doc", noCheck);
   derive(index, "supplier", [""], "old");
