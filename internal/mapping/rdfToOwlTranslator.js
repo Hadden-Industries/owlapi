@@ -4165,6 +4165,7 @@ class RdfGraphInterpreter {
 
   async #annotationGroupsOf(nodes, retainLogicalAnnotations = false) {
     const groups = [];
+    let hasHeader = false;
     for (const node of nodes) {
       // The Java rdf:type marker and its siblings belong to the owning
       // logical axiom even when standalone annotation axioms are disabled.
@@ -4178,9 +4179,9 @@ class RdfGraphInterpreter {
           : undefined,
       );
       groups.push(nested);
-      const detached = this.#detachedSubclassRestrictions.get(
-        this.#termIndexKey(node),
-      );
+      const key = this.#termIndexKey(node);
+      if (key === this.#javaAxiomHeader) hasHeader = true;
+      const detached = this.#detachedSubclassRestrictions.get(key);
       if (
         !detached ||
         (!nested.length &&
@@ -4199,6 +4200,16 @@ class RdfGraphInterpreter {
           subject: detached.source.value,
         });
       }
+    }
+    // On a Java header's logical axiom, a structural-only sibling does
+    // not add an unannotated copy alongside the annotated groups.
+    if (hasHeader && groups.length > 1) {
+      let count = 0;
+      for (const group of groups) {
+        this.#execution.checkEach();
+        if (group.length) groups[count++] = group;
+      }
+      groups.length = count || 1;
     }
     return groups;
   }

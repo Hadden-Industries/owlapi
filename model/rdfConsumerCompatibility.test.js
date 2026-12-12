@@ -384,6 +384,37 @@ describe("bounded RDF consumer compatibility", () => {
   );
 
   it.each([true, false])(
+    "counts only annotated siblings of a Java header reifier at the axiom limit (%s)",
+    async (loadAnnotationAxioms) => {
+      const links = `a owl:Axiom; owl:annotatedSource :C;
+        owl:annotatedProperty rdfs:subClassOf; owl:annotatedTarget :B`;
+      const header = `:root ${links}; rdfs:comment "owned" .`;
+      const sibling = `:other ${links} .`;
+      const options = { loadAnnotationAxioms, maxAxioms: 1 };
+      const load = (reifiers) =>
+        loadJavaType(`:C rdfs:subClassOf :B . ${reifiers}`, options);
+      for (const body of [`${header} ${sibling}`, `${sibling} ${header}`]) {
+        const ontology = await load(body);
+        expect(ontology.getAnnotations().size).toBe(0);
+        expect([
+          ...ontology.getAxiomsByType(K.SUBCLASS_OF_AXIOM),
+        ]).toMatchObject([
+          { annotations: [{ value: { lexicalForm: "owned" } }] },
+        ]);
+      }
+      const bare = await load(`:root ${links} . ${sibling}`);
+      expect([...bare.getAxiomsByType(K.SUBCLASS_OF_AXIOM)]).toMatchObject([
+        { annotations: [] },
+      ]);
+      await expect(
+        load(`${header} :other ${links}; rdfs:comment "second" .`),
+      ).rejects.toMatchObject({
+        code: "RESOURCE_LIMIT_EXCEEDED",
+      });
+    },
+  );
+
+  it.each([true, false])(
     "does not infer a Java data property solely from a facet literal (%s)",
     async (loadAnnotationAxioms) => {
       const ontology = await loadJavaType(
