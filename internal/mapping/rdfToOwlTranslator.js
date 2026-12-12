@@ -1820,13 +1820,22 @@ class RdfGraphInterpreter {
       const target = slot(object, false);
       if (predicate.value === OWL_VOCABULARY.equivalentClass)
         source.consumer = true;
-      if (!target.linked) expressions.set(target, object);
+      // Only a property component with specific uses needs to distinguish
+      // terminal Boolean expressions from those with downstream uses.
+      if (singles.length && this.#propertyComponents?.size && !target.linked)
+        expressions.set(target, object);
       target.linked = true;
       attach(source, target);
     }
-    // A Boolean domain is terminal unless one of its members reaches a
-    // consumer. Queue nested expressions even when an earlier use of the
-    // same term already has a slot.
+    // Boolean evidence flows to each operand. A consumer of one member
+    // does not connect its other uses to all the siblings in the list.
+    // Index each list cell once, even when several heads share its suffix.
+    const parents = new Map(),
+      cells = new Set();
+    const depend = (source, target) => {
+      if (!parents.has(target)) parents.set(target, []);
+      parents.get(target).push(source);
+    };
     for (const [expression, term] of expressions) {
       this.#execution.checkEach();
       for (const type of [
@@ -1834,15 +1843,33 @@ class RdfGraphInterpreter {
         OWL_VOCABULARY.unionOf,
       ]) {
         for (const row of this.#outgoing(term, type)) {
-          for (const operand of await list(row.object)) {
+          let prior = expression;
+          for (const cell of await list(row.object, { cells: true })) {
             const yielded = this.#execution.cooperate();
             if (yielded) await yielded;
-            const member = slot(operand, false);
-            if (!member.linked) expressions.set(member, operand);
+            depend(prior, cell);
+            if (cells.has(cell)) break;
+            cells.add(cell);
+            const member = slot(cell.value, false);
+            if (!member.linked) expressions.set(member, cell.value);
             member.linked = true;
-            attach(expression, member);
+            depend(cell, member);
+            prior = cell;
           }
         }
+      }
+    }
+    const needed = new Set();
+    for (const node of expressions.keys()) {
+      this.#execution.checkEach();
+      if (node.consumer || node.grouped) needed.add(node);
+    }
+    for (const node of needed) {
+      this.#execution.checkEach();
+      if (expressions.has(node)) node.consumer = true;
+      for (const parent of parents.get(node) ?? []) {
+        this.#execution.checkEach();
+        needed.add(parent);
       }
     }
     for (const index of [properties, fillers])
@@ -1912,8 +1939,12 @@ class RdfGraphInterpreter {
       const dp = this.#fact(property, OWL_VOCABULARY.DatatypeProperty),
         op = this.#fact(property, OWL_VOCABULARY.ObjectProperty);
       if (isClass && isData) {
-        disputed.add(cls);
-        disputed.add(data);
+        // Dormant uses can join the shared exclusion below. Only an
+        // installed selection can be masking another forward proof.
+        if (this.#roleProofs.uses(rule)) {
+          disputed.add(cls);
+          disputed.add(data);
+        }
       } else if (!this.#roleProofs.has(isClass ? dp : op)) continue;
       for (const fact of [cls, data, dp, op]) targets.add(fact);
       queries.set(rule, {
@@ -1935,9 +1966,10 @@ class RdfGraphInterpreter {
       (rule, fact) => rule.startsWith(prefix) && disputed.has(fact),
     );
     const losing = new Set();
-    for (const { cls, data, dp, op } of queries.values()) {
+    for (const [rule, { cls, data, dp, op }] of queries) {
       this.#execution.checkEach();
       if (
+        !this.#roleProofs.uses(rule) ||
         !disputed.has(cls) ||
         stable.has(dp) ||
         stable.has(op) ||
@@ -2854,6 +2886,8 @@ class RdfGraphInterpreter {
               use.properties[0],
               use.fillers[0],
               mark,
+              undefined,
+              changes,
             );
           else edge.outputs = this.#selectRoleLink(use, mark);
         } else {

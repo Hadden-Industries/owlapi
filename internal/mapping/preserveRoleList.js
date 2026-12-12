@@ -1,7 +1,8 @@
 import { RDF_VOCABULARY as RDF } from "../rdfjs/vocabulary.js";
 
-function* members(link) {
-  for (let current = link; current; current = current.next) yield current.value;
+function* members(link, cells) {
+  for (let current = link; current; current = current.next)
+    yield cells ? current : current.value;
 }
 
 /**
@@ -15,7 +16,8 @@ export function createPreserveRoleListReader(
   cooperate,
 ) {
   const links = new Map();
-  return async (head) => {
+  // Replay can use the stable cell identity to stop at a known suffix.
+  return async (head, { cells = false } = {}) => {
     const path = [];
     const seen = new Map();
     let cycleStart;
@@ -65,6 +67,6 @@ export function createPreserveRoleListReader(
       else tail = { value, next: tail, length: (tail?.length ?? 0) + 1 };
       links.set(key, tail);
     }
-    return members(tail?.invalid ? undefined : tail);
+    return members(tail?.invalid ? undefined : tail, cells);
   };
 }

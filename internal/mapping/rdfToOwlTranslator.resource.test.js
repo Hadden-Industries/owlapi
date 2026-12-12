@@ -138,6 +138,61 @@ test("replays selected compact role rows without keeping decoded statements", as
   }
 });
 
+test.each([false, true])(
+  "shared Boolean list suffixes have linear checked work (component: %s)",
+  async (component) => {
+    const measure = async (width) => {
+      const term = nn(EX + "g");
+      const graph = datasetOf([
+        declaration(nn(OWL + "onProperty"), OWL + "ObjectProperty"),
+        declaration(nn(OWL + "someValuesFrom"), OWL + "ObjectProperty"),
+        q(term, nn(OWL + "onProperty"), nn(EX + "q")),
+        q(term, nn(OWL + "someValuesFrom"), nn(EX + "a")),
+        q(term, nn(OWL + "someValuesFrom"), nn(EX + "b")),
+        ...(component
+          ? [
+              q(nn(EX + "sub"), nn(RDFS + "subPropertyOf"), nn(EX + "sup")),
+              q(nn(EX + "specific"), nn(OWL + "onProperty"), nn(EX + "sub")),
+              q(nn(EX + "specific"), nn(OWL + "someValuesFrom"), nn(EX + "M0")),
+            ]
+          : []),
+        ...Array.from({ length: width }, (_, i) => [
+          q(nn(EX + "U" + i), nn(OWL + "equivalentClass"), bn("exp" + i)),
+          q(bn("exp" + i), nn(OWL + "unionOf"), bn("head" + i)),
+          q(bn("head" + i), nn(RDF + "first"), nn(EX + "prefix" + i)),
+          q(bn("head" + i), nn(RDF + "rest"), bn("shared0")),
+          q(bn("shared" + i), nn(RDF + "first"), nn(EX + "M" + i)),
+          q(
+            bn("shared" + i),
+            nn(RDF + "rest"),
+            i + 1 === width ? nn(RDF + "nil") : bn("shared" + (i + 1)),
+          ),
+        ]).flat(),
+      ]);
+      const signal = new AbortController().signal;
+      let checks = 0;
+      Object.defineProperty(signal, "aborted", {
+        get() {
+          checks++;
+          return false;
+        },
+      });
+      await expect(
+        new RdfToOwlTranslator().translate(graph, {
+          configuration: configuration({ parsingMode: "preserve", signal }),
+        }),
+      ).rejects.toMatchObject({
+        code: "OWL_SYNTAX_ERROR",
+        message: "Shared or crossed RDF list tails are not allowed",
+      });
+      return checks;
+    };
+    const small = await measure(32);
+    expect(small).toBeGreaterThan(32);
+    expect(await measure(128)).toBeLessThan(5 * small);
+  },
+);
+
 test.each(["cyclic", "malformed"])(
   "charges every cell of a %s discovery suffix with a warm or cold cache",
   async (kind) => {

@@ -810,6 +810,51 @@ test("a withdrawn equivalence leaves the independently supported filler availabl
 
 test.each([
   [
+    "grouping a Boolean operand cannot reclassify its sibling consumer",
+    [
+      ":g0 owl:onProperty :p; owl:someValuesFrom xsd:string .",
+      ":p rdfs:subPropertyOf :r .",
+      ":g2 owl:onProperty :r; owl:someValuesFrom :a .",
+      ":g3 owl:onProperty :u; owl:someValuesFrom :a .",
+      ":u a owl:FunctionalProperty .",
+      ":g5 owl:onProperty :u; owl:someValuesFrom :c .",
+      ":g6 owl:onProperty :k; owl:someValuesFrom :n,:f .",
+      ":p rdfs:domain [ owl:unionOf (:c :n) ] .",
+      ":n a owl:Class .",
+    ],
+    {
+      OWLFunctionalObjectPropertyAxiom: 1,
+      OWLFunctionalDataPropertyAxiom: 0,
+      OWLDataPropertyDomainAxiom: 1,
+    },
+  ],
+  [
+    "a dormant singleton leaves an independent forward output intact",
+    [
+      ":g0 owl:onProperty :q; owl:someValuesFrom :a,xsd:string .",
+      ":q rdfs:domain :b .",
+      ":g2 owl:onProperty :p; owl:someValuesFrom :b .",
+      ":g3 owl:onProperty :r; owl:someValuesFrom :b,:y .",
+      ":r a owl:DatatypeProperty .",
+    ],
+    { OWLDataPropertyDomainAxiom: 1, OWLObjectPropertyAssertionAxiom: 8 },
+  ],
+  [
+    "sibling alternatives are evaluated before publishing their shared filler",
+    [
+      ":p a owl:FunctionalProperty .",
+      ":s rdfs:domain :b .",
+      ":g2 owl:onProperty :q; owl:someValuesFrom :a,xsd:string .",
+      ":g3 owl:onProperty :s; owl:someValuesFrom :a .",
+      ":g4 owl:onProperty :p; owl:someValuesFrom :b .",
+      ":g5 owl:onProperty :s; owl:someValuesFrom :b .",
+      ":g6 owl:onProperty :q; owl:someValuesFrom :b .",
+      ":g7 owl:onProperty :p; owl:someValuesFrom :a .",
+      ":g8 owl:onProperty :s; owl:someValuesFrom :b,:z .",
+    ],
+    { OWLFunctionalDataPropertyAxiom: 1, OWLDataPropertyDomainAxiom: 1 },
+  ],
+  [
     "shared filler withdrawals are independent of property order",
     [
       ":q rdfs:domain :b .",
