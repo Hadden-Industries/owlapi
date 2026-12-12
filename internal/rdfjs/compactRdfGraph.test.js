@@ -78,12 +78,17 @@ test("deduplicates ordinary graph insertions and projected duplicates without a 
     expect(merged.evidenceRepeatsAt(merged.rowOf(item))).toBeUndefined();
 });
 
-test.each([true, false])(
-  "tracks repeated owl:onProperty slots only with role replay enabled (%s)",
-  (trackRoleEvidence) => {
+test.each([
+  ["http://www.w3.org/2002/07/owl#onProperty", true],
+  ["http://www.w3.org/2002/07/owl#onProperty", false],
+  ["http://www.w3.org/2000/01/rdf-schema#range", true],
+  ["http://www.w3.org/2000/01/rdf-schema#range", false],
+])(
+  "tracks repeated %s only with role replay enabled (%s)",
+  (predicate, trackRoleEvidence) => {
     const graph = new CompactRdfGraph({ trackRoleEvidence });
     const s = data.blankNode("restriction");
-    const on = data.namedNode("http://www.w3.org/2002/07/owl#onProperty");
+    const on = data.namedNode(predicate);
     const named = data.namedNode("urn:catalog");
     const slot = (iri) => data.quad(s, on, data.namedNode(iri), named);
     graph.add(slot("urn:a")).add(slot("urn:b")).add(slot("urn:a")).seal();

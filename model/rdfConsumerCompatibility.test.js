@@ -320,6 +320,161 @@ describe("bounded RDF consumer compatibility", () => {
   const fromType = `${typeProperty} a owl:DatatypeProperty; rdfs:subPropertyOf :p .`;
 
   it.each([true, false])(
+    "retains Java RDF facet names independently of datatype validation (%s)",
+    async (loadAnnotationAxioms) => {
+      const ontology = await loadJavaType(
+        `:p a owl:DatatypeProperty; rdfs:range [
+      a rdfs:Datatype; owl:onDatatype xsd:decimal; xsd:minInclusive 1; xsd:totalDigits 2 ] .`,
+        { loadAnnotationAxioms },
+      );
+      const [range] = ontology.getAxiomsByType(K.DATA_PROPERTY_RANGE_AXIOM);
+      expect(
+        range.range.facetRestrictions
+          .map(({ facet, value }) => [facet.value, value.lexicalForm])
+          .sort(),
+      ).toEqual([
+        ["http://www.w3.org/2001/XMLSchema#minInclusive", "1"],
+        ["http://www.w3.org/2001/XMLSchema#totalDigits", "2"],
+      ]);
+      expect(ontology.getAxiomCount()).toBe(2);
+    },
+  );
+
+  const dataComplement = "[owl:datatypeComplementOf xsd:string]";
+  const classComplement = "[owl:complementOf :C]";
+  it.each([
+    `${dataComplement}, ${classComplement}`,
+    `${classComplement}, ${dataComplement}`,
+  ])(
+    "dispatches each anonymous Java range independently in %s",
+    async (ranges) => {
+      const ontology = await loadJavaType(`:p rdfs:range ${ranges} .`);
+      expect([
+        ...ontology.getAxiomsByType(K.DATA_PROPERTY_RANGE_AXIOM),
+      ]).toMatchObject([{ range: { kind: K.DATA_COMPLEMENT_OF } }]);
+      expect([
+        ...ontology.getAxiomsByType(K.OBJECT_PROPERTY_RANGE_AXIOM),
+      ]).toMatchObject([{ range: { kind: K.OBJECT_COMPLEMENT_OF } }]);
+    },
+  );
+
+  it("keeps an anonymous Java data range separate from inverse evidence", async () => {
+    const ontology = await loadJavaType(
+      `:p a <${propertyIri}>; rdfs:range ${dataComplement}; owl:inverseOf :s .`,
+    );
+    expect(ontology.getAxiomsByType(K.DATA_PROPERTY_RANGE_AXIOM).size).toBe(1);
+    expect(
+      ontology.getAxiomsByType(K.INVERSE_OBJECT_PROPERTIES_AXIOM).size,
+    ).toBe(1);
+  });
+
+  const sharedWitness = ":q rdfs:range xsd:string, :D .";
+  const sharedTargets = `${typeProperty} rdfs:range :C, :D .`;
+  it.each([
+    [`${sharedWitness} ${sharedTargets}`, 4],
+    [`${sharedTargets} ${sharedWitness}`, 3],
+    [`${sharedTargets} ${sharedWitness} ${typeProperty} rdfs:range :D .`, 4],
+    [`:q rdfs:range :D, xsd:string . ${sharedTargets}`, 3],
+  ])(
+    "replays the active Java datatype at each range occurrence in %s",
+    async (body, count) => {
+      const ontology = await loadJavaType(`${toType} ${body}`);
+      expect(ontology.getAxiomsByType(K.DATA_PROPERTY_RANGE_AXIOM).size).toBe(
+        count,
+      );
+      expect(ontology.getAxiomsByType(K.SUB_DATA_PROPERTY_AXIOM).size).toBe(
+        Number(count === 4),
+      );
+      expect(ontology.getAxiomCount()).toBe(5);
+    },
+  );
+
+  it.each([true, false])(
+    "uses indexed Java class evidence before typing a literal rdf:type (%s)",
+    async (loadAnnotationAxioms) => {
+      const ontology = await loadJavaType(
+        `:C a rdfs:Class . _:r owl:datatypeComplementOf :C .
+      ${typeProperty} rdfs:range :C . :x a "tag" .`,
+        { loadAnnotationAxioms },
+      );
+      expect(ontology.getAxiomsByType(K.OBJECT_PROPERTY_RANGE_AXIOM).size).toBe(
+        1,
+      );
+      expect(
+        ontology.getAxiomsByType(K.DATA_PROPERTY_ASSERTION_AXIOM).size,
+      ).toBe(0);
+      expect(ontology.getAxiomsByType(K.ANNOTATION_ASSERTION_AXIOM).size).toBe(
+        Number(loadAnnotationAxioms),
+      );
+    },
+  );
+
+  it.each([
+    [":C a owl:Class . :q rdfs:range :C, xsd:string, :D .", 1],
+    [":q rdfs:range :C, xsd:string, :D . :C a owl:Class .", 2],
+    [":q rdfs:range :C, xsd:string . :C a owl:Class . :q rdfs:range :D .", 2],
+  ])(
+    "respects the position of Java class declarations in %s",
+    async (body, count) => {
+      const ontology = await loadJavaType(body);
+      expect(ontology.getAxiomsByType(K.DATA_PROPERTY_RANGE_AXIOM).size).toBe(
+        count,
+      );
+      expect(ontology.getAxiomsByType(K.OBJECT_PROPERTY_RANGE_AXIOM).size).toBe(
+        3 - count,
+      );
+    },
+  );
+
+  it.each([
+    [`[a owl:Class; owl:complementOf :C], ${dataComplement}, :D`, 1],
+    [`${classComplement}, ${dataComplement}, :D`, 1],
+    [`${dataComplement}, :D, [a owl:Class; owl:complementOf :C]`, 2],
+  ])(
+    "counts anonymous Java class witnesses when sharing %s",
+    async (ranges, count) => {
+      const ontology = await loadJavaType(
+        `:p a <${propertyIri}>; rdfs:range ${ranges} .`,
+      );
+      expect(ontology.getAxiomsByType(K.DATA_PROPERTY_RANGE_AXIOM).size).toBe(
+        count,
+      );
+      expect(ontology.getAxiomsByType(K.OBJECT_PROPERTY_RANGE_AXIOM).size).toBe(
+        3 - count,
+      );
+    },
+  );
+
+  it.each([true, false])(
+    "does not decode a Java literal as a restrictions list (%s)",
+    async (loadAnnotationAxioms) => {
+      const ontology = await loadJavaType(
+        ':p rdfs:range [owl:onDatatype xsd:string; owl:withRestrictions "bad"] .',
+        { loadAnnotationAxioms },
+      );
+      expect(ontology.getAxiomsByType(K.DATA_PROPERTY_RANGE_AXIOM).size).toBe(
+        0,
+      );
+    },
+  );
+
+  it.each([true, false])(
+    "keeps an AllDifferent comment on its Java axiom and off the header (%s)",
+    async (loadAnnotationAxioms) => {
+      const ontology = await loadJavaType(
+        ':root a owl:AllDifferent; owl:distinctMembers (:Ann :Jo); rdfs:comment "owned" .',
+        { loadAnnotationAxioms },
+      );
+      expect(ontology.getAnnotations().size).toBe(0);
+      expect([
+        ...ontology.getAxiomsByType(K.DIFFERENT_INDIVIDUALS_AXIOM),
+      ]).toMatchObject([
+        { annotations: [{ value: { lexicalForm: "owned" } }] },
+      ]);
+    },
+  );
+
+  it.each([true, false])(
     "retains Java legacy facet restrictions on linked ranges (%s)",
     async (loadAnnotationAxioms) => {
       const ontology = await loadJavaType(

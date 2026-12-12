@@ -30,7 +30,6 @@ import {
 import { OntologyBuildBuffer } from "../model/ontologyBuildBuffer.js";
 import { requireTwoDistinctBooleanOperands } from "../model/setConstructs.js";
 import { OntologyBehaviorContext } from "../behavior/ontologyBehaviorContext.js";
-import { javaDatatypeDefinitions } from "../behavior/javaDatatypePolicy.js";
 import { readSourceStatementCount } from "../rdfjs/sourceStatementCount.js";
 import { documentBlankNodeName } from "../rdfjs/dataModel.js";
 import {
@@ -81,6 +80,23 @@ const DECLARATION_CONSTRUCTORS = new Map([
   [RDFS_VOCABULARY.Datatype, "getOWLDatatype"],
 ]);
 const SUBJECT_TERM_TYPES = new Set(["BlankNode", "NamedNode"]);
+// OWLFacet.values() in the 5.5.1 RDF consumer. Parsing preserves the
+// authored constraint even when a datatype profile disallows that facet.
+const JAVA_RDF_FACETS = [
+  ...[
+    "length",
+    "minLength",
+    "maxLength",
+    "pattern",
+    "minInclusive",
+    "minExclusive",
+    "maxInclusive",
+    "maxExclusive",
+    "totalDigits",
+    "fractionDigits",
+  ].map((name) => XSD_NAMESPACE + name),
+  RDF_NAMESPACE + "langRange",
+];
 // OWLAPI 5.5.1's XSDVocabulary supplements the OWL datatype map in
 // compatible RDF dispatch. Its gMonthYear spelling is intentional.
 const JAVA_RDF_DATATYPES = new Set([
@@ -734,6 +750,7 @@ class RdfGraphInterpreter {
   #retainedAnnotationBases = new Set();
   #reificationNodes = new Set();
   #javaAnnotationSources;
+  #javaAxiomHeader;
   #javaAnnotationChildren;
   #classExpressionCache = new Map();
   #classExpressionStack = new Set();
@@ -3015,7 +3032,8 @@ class RdfGraphInterpreter {
     this.#defersJavaRdfOntologyId = Boolean(javaRdfHeaderImports);
     if (!includeAnnotations) return;
     const axiomOwner =
-      this.#javaRdfTypeHasAnnotationRole && this.#isRdfAxiomNode(ontologyNode);
+      this.#retainsJavaLiteralRdfType() && this.#isRdfAxiomNode(ontologyNode);
+    if (axiomOwner) this.#javaAxiomHeader = this.#termIndexKey(ontologyNode);
     for (const currentQuad of headerQuads) {
       if (this.#isConsumed(currentQuad)) continue;
       if (axiomOwner) continue;
@@ -3159,13 +3177,12 @@ class RdfGraphInterpreter {
       .has(type);
     // A direct datatype witness also types unknown siblings. A shared
     // target supplies evidence only from its own occurrence onward.
-    const direct = ranges.some((range) => {
-      this.#execution.checkEach();
-      return (
-        this.#javaDirectDataRange(range) &&
-        !this.#isKnownClassExpressionTerm(range)
-      );
-    });
+    const direct =
+      this.#javaRangeEvidence?.directType ||
+      ranges.some((range) => {
+        this.#execution.checkEach();
+        return this.#javaDirectDataRange(range) && !this.#javaClassRange(range);
+      });
     let seenData = false;
     for (const range of ranges) {
       this.#execution.checkEach();
@@ -3173,7 +3190,7 @@ class RdfGraphInterpreter {
         if (this.#javaTypeDataRange(range)) seenData = true;
         continue;
       }
-      const data = this.#isKnownClassExpressionTerm(range)
+      const data = this.#javaClassRange(range)
         ? this.#javaDirectDataRange(range) &&
           (dataDeclared || (seenData && !hasObjectRole))
         : direct ||
@@ -4041,7 +4058,8 @@ class RdfGraphInterpreter {
     const annotations = [];
     if (
       !options &&
-      this.#javaRdfTypeHasAnnotationRole &&
+      (this.#javaRdfTypeHasAnnotationRole ||
+        this.#javaAxiomHeader === this.#termIndexKey(node)) &&
       this.#isRdfAxiomNode(node)
     )
       options = { axiomAnnotation: true };
@@ -4709,6 +4727,13 @@ class RdfGraphInterpreter {
             currentQuad.object,
             currentQuad.subject.value,
           );
+        const anonymousRange =
+          this.#javaRangeEvidence && currentQuad.object.termType === "BlankNode"
+            ? this.#categoryForRange(
+                currentQuad.object,
+                this.#propertyEvidenceIndex(),
+              )
+            : undefined;
         const dataProperty = this.#isDataPropertyTerm(
           currentQuad.subject,
           selectedCategory,
@@ -4746,7 +4771,8 @@ class RdfGraphInterpreter {
                 currentQuad.object.termType === "BlankNode")) &&
             (fixedRange !== undefined
               ? fixedRange === "data"
-              : this.#isDataRangeTerm(currentQuad.object)));
+              : anonymousRange === "data" ||
+                this.#isDataRangeTerm(currentQuad.object)));
         if (annotationProperty && !recoveredDatatypeRange) {
           if (
             this.#javaAssertionObjectPropertyIris &&
@@ -4781,13 +4807,8 @@ class RdfGraphInterpreter {
           dataProperty &&
           (fixedRange !== undefined
             ? fixedRange === "object"
-            : this.#isKnownClassExpressionTerm(currentQuad.object) ||
-              (this.#hasJavaLogicalPair(currentQuad.subject) &&
-                currentQuad.object.termType === "BlankNode" &&
-                this.#categoryForRange(
-                  currentQuad.object,
-                  this.#propertyEvidenceIndex(),
-                ) === "object"))
+            : anonymousRange === "object" ||
+              this.#isKnownClassExpressionTerm(currentQuad.object))
         ) {
           const details = {
             property: currentQuad.subject.value,
@@ -6537,13 +6558,22 @@ class RdfGraphInterpreter {
 
   // Older Java RDF encodings put the facet literals directly on the
   // datatype node. Leave other literal annotations to their owner.
-  *#javaDirectFacets(term, datatype) {
-    for (const facet of javaDatatypeDefinitions[datatype]?.facets ?? []) {
+  *#javaDirectFacets(term) {
+    for (const facet of JAVA_RDF_FACETS) {
       for (const quad of this.#outgoing(term, facet)) {
         this.#execution.checkEach();
         if (quad.object.termType === "Literal") yield quad;
       }
     }
+  }
+
+  #javaRestrictionLists(term) {
+    return this.#outgoing(term, OWL_VOCABULARY.withRestrictions).filter(
+      ({ object }) => {
+        this.#execution.checkEach();
+        return SUBJECT_TERM_TYPES.has(object.termType);
+      },
+    );
   }
 
   async #datatypeRestriction(term) {
@@ -6557,14 +6587,13 @@ class RdfGraphInterpreter {
         ).value,
       ),
     );
-    if (
-      this.#retainsJavaLiteralRdfType() &&
-      term.termType === "BlankNode" &&
-      !this.#outgoing(term, OWL_VOCABULARY.withRestrictions).length
-    ) {
-      const direct = Array.from(
-        this.#javaDirectFacets(term, onDatatype.object.value),
-        (quad) => this.#readFacet(quad),
+    const lists =
+      this.#retainsJavaLiteralRdfType() && term.termType === "BlankNode"
+        ? this.#javaRestrictionLists(term)
+        : undefined;
+    if (lists?.length === 0) {
+      const direct = Array.from(this.#javaDirectFacets(term), (quad) =>
+        this.#readFacet(quad),
       );
       if (direct.length)
         return this.#dataFactory.getOWLDatatypeRestriction(datatype, direct);
@@ -6572,6 +6601,7 @@ class RdfGraphInterpreter {
     const withRestrictions = this.#exactlyOne(
       term,
       OWL_VOCABULARY.withRestrictions,
+      lists,
     );
     this.#consume(withRestrictions);
     const restrictions = await this.#rdfList(
@@ -7198,8 +7228,11 @@ class RdfGraphInterpreter {
     return result;
   }
 
-  #exactlyOne(subject, predicate) {
-    const matches = this.#outgoing(subject, predicate);
+  #exactlyOne(
+    subject,
+    predicate,
+    matches = this.#outgoing(subject, predicate),
+  ) {
     if (matches.length !== 1) {
       throw new OWLSyntaxError(
         `Expected exactly one RDF triple for ${predicate}`,
@@ -7712,6 +7745,110 @@ class RdfGraphInterpreter {
     );
   }
 
+  #javaClassRange(term) {
+    if (term.termType === "BlankNode")
+      return (
+        this.#categoryForRange(term, this.#propertyEvidenceIndex()) === "object"
+      );
+    return (
+      this.#isKnownClassExpressionTerm(term) ||
+      this.#knownRoles.get(OWL_VOCABULARY.Class).has(term.value) ||
+      this.#propertyEvidenceIndex().NamedNode.get(term.value)?.isClass ||
+      (term.value === RDFS_NAMESPACE + "Resource" &&
+        !this.#javaDirectDataRange(term))
+    );
+  }
+
+  // Replay only role-bearing statements. A property inherits a class or
+  // datatype when it encounters a known target. An unknown target can in
+  // turn inherit the property's current role, with class taking priority.
+  #replayJavaRangeEvidence() {
+    const { shared, properties } = this.#javaRangeEvidence;
+    const classes = new Set(),
+      datatypes = new Set();
+    const predicates = [
+      RDFS_VOCABULARY.range,
+      OWL_VOCABULARY.complementOf,
+      OWL_VOCABULARY.datatypeComplementOf,
+      OWL_VOCABULARY.onDatatype,
+    ];
+    if (this.#javaImportedSignature) predicates.push(OWL_VOCABULARY.imports);
+    for (const { subject, predicate, object } of this.#read.sourceQuads({
+      predicates,
+      typeValues: [
+        OWL_VOCABULARY.Class,
+        RDFS_VOCABULARY.Class,
+        OWL_VOCABULARY.Restriction,
+        RDFS_VOCABULARY.Datatype,
+        OWL_VOCABULARY.DataRange,
+      ],
+    })) {
+      this.#execution.checkEach();
+      if (!SUBJECT_TERM_TYPES.has(object.termType)) continue;
+      const key = this.#termIndexKey(subject);
+      if (predicate.value === RDF_VOCABULARY.type) {
+        if (object.termType !== "NamedNode") continue;
+        if (
+          object.value === RDFS_VOCABULARY.Datatype ||
+          object.value === OWL_VOCABULARY.DataRange
+        )
+          datatypes.add(key);
+        else classes.add(key);
+      } else if (
+        predicate.value === OWL_VOCABULARY.imports &&
+        object.termType === "NamedNode"
+      ) {
+        for (const { kind, iri } of this.#javaImportedSignature(object.value)) {
+          this.#execution.checkEach();
+          if (kind !== OWLObjectKind.CLASS && kind !== OWLObjectKind.DATATYPE)
+            continue;
+          (kind === OWLObjectKind.CLASS ? classes : datatypes).add(
+            this.#termIndexKey(rdfDataFactory.namedNode(iri.value)),
+          );
+        }
+      } else if (predicate.value === OWL_VOCABULARY.complementOf)
+        classes.add(key);
+      else if (
+        predicate.value === OWL_VOCABULARY.datatypeComplementOf ||
+        (predicate.value === OWL_VOCABULARY.onDatatype &&
+          object.termType === "NamedNode" &&
+          this.#propertyEvidenceIndex()[subject.termType].get(subject.value)
+            ?.isDatatype)
+      )
+        datatypes.add(key);
+      else if (
+        predicate.value === RDFS_VOCABULARY.range &&
+        subject.termType === "NamedNode"
+      ) {
+        const target = this.#termIndexKey(object);
+        const named = object.termType === "NamedNode";
+        if (
+          classes.has(target) ||
+          (named &&
+            (object.value === OWL_VOCABULARY.Thing ||
+              object.value === OWL_VOCABULARY.Nothing))
+        )
+          classes.add(key);
+        else if (
+          datatypes.has(target) ||
+          (named && JAVA_RDF_DATATYPES.has(object.value))
+        ) {
+          datatypes.add(key);
+          if (
+            subject.value === RDF_VOCABULARY.type &&
+            named &&
+            shared.has(object.value)
+          )
+            this.#javaRangeEvidence.directType = true;
+        } else if (classes.has(key)) classes.add(target);
+        else if (datatypes.has(key) && properties.has(subject.value)) {
+          datatypes.add(target);
+          if (named) shared.add(object.value);
+        }
+      }
+    }
+  }
+
   // Resolve named fillers against the declarations and direct ranges in
   // this interpreter's complete closure. Expression construction can add
   // inferred classes and datatypes later, but cannot change this evidence.
@@ -7752,11 +7889,7 @@ class RdfGraphInterpreter {
       if (
         ranges.some((range) => {
           this.#execution.checkEach();
-          return (
-            range.termType === "NamedNode" &&
-            (this.#classIris.has(range.value) ||
-              index.NamedNode.get(range.value)?.isClass)
-          );
+          return this.#javaClassRange(range);
         })
       )
         objects.add(iri);
@@ -7768,19 +7901,17 @@ class RdfGraphInterpreter {
       )
         continue;
       properties.add(iri);
-      let seenClass = false,
-        seenData = false;
-      for (const range of ranges) {
+    }
+    if (properties.size) this.#replayJavaRangeEvidence();
+    // At final dispatch, a contributor with no competing class evidence
+    // can still supply a datatype to earlier siblings. Keep this fallback
+    // separate from the streaming evidence seen by rdf:type.
+    for (const iri of properties) {
+      this.#execution.checkEach();
+      if (objects.has(iri)) continue;
+      for (const range of index.NamedNode.get(iri).ranges) {
         this.#execution.checkEach();
-        if (this.#javaDirectDataRange(range)) seenData = true;
-        if (range.termType !== "NamedNode") continue;
-        if (
-          this.#classIris.has(range.value) ||
-          index.NamedNode.get(range.value)?.isClass
-        )
-          seenClass = true;
-        if (!objects.has(iri) || (seenData && !seenClass))
-          shared.add(range.value);
+        if (range.termType === "NamedNode") shared.add(range.value);
       }
     }
     // A named range with no datatype evidence is an object range. Delay
@@ -8011,8 +8142,8 @@ class RdfGraphInterpreter {
           if (
             subject.termType === "BlankNode" &&
             object.termType === "NamedNode" &&
-            (this.#outgoing(subject, OWL_VOCABULARY.withRestrictions).length ||
-              !this.#javaDirectFacets(subject, object.value).next().done)
+            (this.#javaRestrictionLists(subject).length ||
+              !this.#javaDirectFacets(subject).next().done)
           )
             entryFor(subject).isDatatype = true;
           break;
