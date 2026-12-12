@@ -387,6 +387,178 @@ describe("RdfToOwlTranslator axiom reconstruction", () => {
   const directRange = ":q rdfs:range xsd:string .";
   const inOrders = (...parts) => [parts.join(" "), parts.reverse().join(" ")];
 
+  it("uses a literal restriction alongside a local Java object range", async () => {
+    for (const body of inOrders(
+      ":q rdfs:range :D .",
+      ":C rdfs:subClassOf [ a owl:Restriction; owl:onProperty :q; owl:hasValue 123 ] .",
+      ':s :q :o, "note" .',
+    )) {
+      const { ontology } = await loadProperties(javaProfile, body);
+      expectAxiomCount(ontology, OWLObjectKind.OBJECT_PROPERTY_RANGE_AXIOM);
+      expectAxiomCount(ontology, OWLObjectKind.OBJECT_PROPERTY_ASSERTION_AXIOM);
+      expectAxiomCount(ontology, OWLObjectKind.ANNOTATION_ASSERTION_AXIOM);
+      const [sub] = ontology.getAxiomsByType(OWLObjectKind.SUBCLASS_OF_AXIOM);
+      expect(sub.superClass.kind).toBe("OWLDataHasValue");
+    }
+  });
+
+  it.each([true, false])(
+    "retains a Java authored annotation role despite a datatype range (annotations=%s)",
+    async (loadAnnotationAxioms) => {
+      for (const body of inOrders(
+        ":q a owl:AnnotationProperty, owl:ObjectProperty .",
+        directRange,
+        ':s :q "foo", :o .',
+      )) {
+        const { ontology } = await loadProperties(javaProfile, body, {
+          loadAnnotationAxioms,
+        });
+        expectAxiomCount(
+          ontology,
+          OWLObjectKind.ANNOTATION_ASSERTION_AXIOM,
+          Number(loadAnnotationAxioms),
+        );
+        expectAxiomCount(
+          ontology,
+          OWLObjectKind.DATA_PROPERTY_ASSERTION_AXIOM,
+          0,
+        );
+        expectAxiomCount(
+          ontology,
+          OWLObjectKind.OBJECT_PROPERTY_ASSERTION_AXIOM,
+        );
+      }
+    },
+  );
+
+  it("intersects both inferred Java superproperty roles before selecting a fallback", async () => {
+    for (const body of inOrders(
+      ":q rdfs:range owl:Thing, xsd:string .",
+      ":p rdfs:range xsd:string; rdfs:subPropertyOf :q .",
+    )) {
+      const { ontology } = await loadProperties(javaProfile, body);
+      expectAxiomCount(ontology, OWLObjectKind.SUB_DATA_PROPERTY_AXIOM);
+      expectAxiomCount(ontology, OWLObjectKind.SUB_OBJECT_PROPERTY_AXIOM, 0);
+    }
+  });
+
+  it.each([
+    ":C . :C a owl:Class",
+    "[ a owl:Class; owl:complementOf :C ]",
+    "[ owl:complementOf :C ]",
+  ])(
+    "keeps the Java class equivalence with a class-only operand %s",
+    async (term) => {
+      for (const body of inOrders(
+        `:D owl:equivalentClass ${term} .`,
+        ":Base a rdfs:Datatype; owl:equivalentClass :D .",
+      )) {
+        const { ontology } = await loadProperties(javaProfile, body);
+        const classes = [
+          ...ontology.getAxiomsByType(OWLObjectKind.EQUIVALENT_CLASSES_AXIOM),
+        ];
+        const kind = term.startsWith("[")
+          ? "OWLObjectComplementOf"
+          : "OWLClass";
+        expect(
+          classes.some(
+            (axiom) =>
+              axiom.classExpressions.some(
+                (value) => value.iri?.value === EX + "D",
+              ) &&
+              axiom.classExpressions.some(
+                (value) => value.kind === kind && value.iri?.value !== EX + "D",
+              ),
+          ),
+        ).toBe(true);
+      }
+    },
+  );
+
+  it.each(["someValuesFrom", "allValuesFrom"])(
+    "constructs an object filler from the selected Java range role for %s",
+    async (quantifier) => {
+      for (const body of inOrders(
+        directRange,
+        `:C rdfs:subClassOf [ a owl:Restriction; owl:onProperty :q; owl:${quantifier} xsd:gMonthDay ] .`,
+      )) {
+        const { ontology } = await loadProperties(javaProfile, body);
+        const [sub] = ontology.getAxiomsByType(OWLObjectKind.SUBCLASS_OF_AXIOM);
+        expect(sub.superClass.filler).toMatchObject({
+          kind: "OWLClass",
+          iri: { value: XSD + "gMonthDay" },
+        });
+      }
+    },
+  );
+
+  it.each(["equivalentProperty", "propertyDisjointWith"])(
+    "uses a resolved class range when intersecting Java %s",
+    async (predicate) => {
+      for (const body of inOrders(
+        ":D a owl:Class, rdfs:Datatype .",
+        ":q a owl:ObjectProperty; rdfs:range :D .",
+        `:p a owl:DatatypeProperty; owl:${predicate} :q .`,
+      )) {
+        const { ontology } = await loadProperties(javaProfile, body);
+        expectAxiomCount(ontology, OWLObjectKind.OBJECT_PROPERTY_RANGE_AXIOM);
+        expect(ontology.getAxiomCount()).toBe(5);
+      }
+    },
+  );
+
+  it("retains both Java functional axioms with independently witnessed roles", async () => {
+    for (const body of inOrders(
+      ":q a owl:FunctionalProperty .",
+      ":q rdfs:range owl:Thing, xsd:string .",
+    )) {
+      const { ontology } = await loadProperties(javaProfile, body);
+      expectAxiomCount(
+        ontology,
+        OWLObjectKind.FUNCTIONAL_OBJECT_PROPERTY_AXIOM,
+      );
+      expectAxiomCount(ontology, OWLObjectKind.FUNCTIONAL_DATA_PROPERTY_AXIOM);
+      expect(ontology.getAxiomCount()).toBe(4);
+    }
+  });
+
+  it.each([false, true])(
+    "keeps a Java inverse operand and its local data-list identity (named blank=%s)",
+    async (named) => {
+      const body = `${named ? "_:inverse owl:inverseOf :p ." : ""} [] a owl:AllDisjointProperties; owl:members (:q ${named ? "_:inverse" : "[ owl:inverseOf :p ]"} :b) .`;
+      const { ontology } = await loadProperties(javaProfile, body);
+      expectAxiomCount(ontology, OWLObjectKind.INVERSE_OBJECT_PROPERTIES_AXIOM);
+      const [axiom] = ontology.getAxiomsByType(
+        OWLObjectKind.DISJOINT_DATA_PROPERTIES_AXIOM,
+      );
+      expect(axiom.properties.map((property) => property.iri.value)).toEqual(
+        expect.arrayContaining([
+          EX + "q",
+          EX + "b",
+          named
+            ? "_:genid-nodeid-_:inverse"
+            : expect.stringMatching(/^_:genid/u),
+        ]),
+      );
+      expect(ontology.getAxiomCount()).toBe(2);
+    },
+  );
+
+  it("does not export a Java disjoint-list data fallback to negative object assertions", async () => {
+    for (const body of inOrders(
+      "[] a owl:AllDisjointProperties; owl:members (:q :p :b) .",
+      "[] a owl:NegativePropertyAssertion; owl:sourceIndividual :s; owl:assertionProperty :q; owl:targetIndividual :v .",
+    )) {
+      const { ontology } = await loadProperties(javaProfile, body);
+      expectAxiomCount(ontology, OWLObjectKind.DISJOINT_DATA_PROPERTIES_AXIOM);
+      expectAxiomCount(
+        ontology,
+        OWLObjectKind.NEGATIVE_OBJECT_PROPERTY_ASSERTION_AXIOM,
+      );
+      expect(ontology.getAxiomCount()).toBe(2);
+    }
+  });
+
   it.each(["owl:sameAs", "owl:differentFrom"])(
     "keeps Java identity dispatch for %s with a data declaration",
     async (predicate) => {
