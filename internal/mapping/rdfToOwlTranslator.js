@@ -1245,10 +1245,10 @@ class RdfGraphInterpreter {
         RDFS_VOCABULARY.domain,
         RDFS_VOCABULARY.range,
       );
-    // Settle singleton restrictions and property components first. Their
-    // independently grounded roles then select fillers in wide groups.
-    // Only the final phase can distribute a group's own provisional results.
-    let phase = resolveConditional ? "single" : "all";
+    // Give direct declarations on either endpoint first choice, even
+    // inside a wide group. Inferred singleton uses can then settle before
+    // a property component distributes its role over untyped fillers.
+    let phase = resolveConditional ? "anchors" : "all";
     let independentProperties;
     let reset = true;
     let selectedFillers;
@@ -1257,6 +1257,7 @@ class RdfGraphInterpreter {
       reset = false;
       const restrictionGroups = new Map();
       let selected;
+      let pendingSingles = false;
       let pendingRestrictions = false;
       if (resolveConditional) await this.#inferImplicitPropertyCategories();
       const rows = first
@@ -1375,33 +1376,59 @@ class RdfGraphInterpreter {
               }
               group.fillers = prior.concat(other);
             }
+            if (group.properties.length > 1 && group.fillers.length) {
+              // Equal-priority properties that disagree cannot type an
+              // otherwise unknown filler. Keep independently typed fillers
+              // available to both, without choosing by statement order.
+              const direct = new Set(),
+                inferred = new Set();
+              for (const property of group.properties) {
+                this.#execution.checkEach();
+                if (property.termType === "BlankNode") {
+                  direct.add(OP);
+                  continue;
+                }
+                const data = this.#fact(property, DP),
+                  object = this.#fact(property, OP);
+                const anchoredData = this.#roleProofs.anchored(data),
+                  anchoredObject = this.#roleProofs.anchored(object);
+                if (anchoredData !== anchoredObject)
+                  direct.add(anchoredData ? DP : OP);
+                if (
+                  independentProperties?.has(data) !==
+                  independentProperties?.has(object)
+                )
+                  inferred.add(independentProperties.has(data) ? DP : OP);
+              }
+              group.conflict = (direct.size ? direct : inferred).size > 1;
+            }
           }
           for (const role of group.roles) mark(object, role);
           if (group.fillers.length) {
             const singleton =
               group.fillers.length === 1 && group.properties.length === 1;
-            if (!singleton && phase === "single") {
-              pendingRestrictions = true;
-              continue;
-            }
             const dataRole = this.#fact(object, DP),
               objectRole = this.#fact(object, OP);
             // A property with no evidence or two independently anchored roles
             // cannot select an untyped filler. Incoming rules still identify
             // selections that must be revisited after a retraction.
             const supported = (fact) =>
-              singleton || phase === "all"
+              (singleton && phase !== "anchors") || phase === "all"
                 ? this.#roleProofs.hasSupportOrRule(fact)
                 : this.#roleProofs.anchored(fact) ||
                   independentProperties?.has(fact);
             const decisive =
-              object.termType === "BlankNode" ||
-              (!(
-                this.#roleProofs.anchored(dataRole) &&
-                this.#roleProofs.anchored(objectRole)
-              ) &&
-                (supported(dataRole) || supported(objectRole)));
-            if (!singleton && !decisive) pendingRestrictions = true;
+              !group.conflict &&
+              (object.termType === "BlankNode" ||
+                (!(
+                  this.#roleProofs.anchored(dataRole) &&
+                  this.#roleProofs.anchored(objectRole)
+                ) &&
+                  (supported(dataRole) || supported(objectRole))));
+            if (!decisive) {
+              if (singleton) pendingSingles = true;
+              else pendingRestrictions = true;
+            }
             if (!decisive && !group.active)
               group.active = group.fillers.filter(({ object: filler }) => {
                 this.#execution.checkEach();
@@ -1518,8 +1545,13 @@ class RdfGraphInterpreter {
         continue;
       // Recurrence in a partial schedule is not a contradiction: a pending
       // selection or a deferred competitor may still resolve it.
+      if (phase === "anchors" && pendingSingles) {
+        phase = "single";
+        reset = true;
+        continue;
+      }
       if (phase !== "all" && pendingRestrictions) {
-        if (phase === "single") {
+        if (phase !== "independent") {
           independentProperties = new Set();
           for (const group of restrictionGroups.values()) {
             if (

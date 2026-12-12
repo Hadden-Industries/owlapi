@@ -52,6 +52,58 @@ test.each([":p, :q", ":q, :p"])(
   },
 );
 
+test.each([false, true])(
+  "settles directly grounded singleton restrictions before inferred fillers (reverse=%s)",
+  async (reverse) => {
+    const rows = ["a", "C"].map(
+      (f, i) =>
+        `:${i ? "B" : "A"} rdfs:subClassOf [ a owl:Restriction; owl:onProperty :q; owl:someValuesFrom :${f} ] .`,
+    );
+    if (reverse) rows.reverse();
+    const ontology = await load(`
+    :seed a rdfs:Datatype; owl:equivalentClass :a . :q rdfs:domain :a . :C a owl:Class .
+    ${rows.join("\n")}`);
+    const expressions = [...ontology.getAxiomsByType("OWLSubClassOfAxiom")].map(
+      (a) => a.superClass,
+    );
+    expect(expressions.map((e) => e.kind)).toEqual([
+      "OWLObjectSomeValuesFrom",
+      "OWLObjectSomeValuesFrom",
+    ]);
+    expect(expressions.map((e) => e.filler.iri.value).sort()).toEqual([
+      "urn:roles:C",
+      "urn:roles:a",
+    ]);
+  },
+);
+
+test.each([":p, :q, :r", ":q, :p, :r", ":r, :p, :q"])(
+  "prefers direct property support and leaves equal conflicts unresolved (%s)",
+  async (properties) => {
+    const shared = `
+    owl:onProperty a owl:ObjectProperty . owl:someValuesFrom a owl:ObjectProperty .
+    :s owl:onProperty ${properties}; owl:someValuesFrom :a . :r a owl:FunctionalProperty .`;
+    const component = ":p rdfs:subPropertyOf :d . :d a owl:DatatypeProperty .";
+    const ontology = await load(
+      shared + component + " :q a owl:ObjectProperty .",
+    );
+    expect([
+      ...ontology.getAxiomsByType("OWLFunctionalObjectPropertyAxiom"),
+    ]).toMatchObject([{ property: { iri: { value: "urn:roles:r" } } }]);
+    expect(
+      ontology.getAxiomsByType("OWLFunctionalDataPropertyAxiom").size,
+    ).toBe(0);
+    for (const tie of [
+      ":p a owl:DatatypeProperty . :q a owl:ObjectProperty .",
+      component + " :q rdfs:subPropertyOf :o . :o a owl:ObjectProperty .",
+    ])
+      await expect(load(shared + tie)).rejects.toMatchObject({
+        code: "OWL_SYNTAX_ERROR",
+        reason: "RDF_AMBIGUOUS_PROPERTY_ROLE",
+      });
+  },
+);
+
 const loadPair = async (body, leaf, options = {}) => {
   const source = (name, content) =>
     new StringDocumentSource(prefixes + "\n" + content, {
@@ -234,6 +286,45 @@ test.each([":source", ":source, :loop", ":loop, :source"])(
   },
 );
 
+test.each([false, true])(
+  "retains a separately anchored datatype in a recurrent proof component (reverse=%s)",
+  async (reverse) => {
+    const rows = [
+      ":b owl:equivalentClass :a .",
+      ":Y rdfs:subClassOf [ a owl:Restriction; owl:onProperty :p; owl:someValuesFrom :b ] .",
+      ":p rdfs:domain :b .",
+      ":a owl:equivalentClass :b .",
+      ":u a rdfs:Datatype . :u owl:equivalentClass :v . :v owl:equivalentClass :u . :b owl:equivalentClass :v .",
+      ":k a owl:DatatypeProperty . :Z rdfs:subClassOf [ a owl:Restriction; owl:onProperty :k; owl:someValuesFrom :v ] .",
+    ];
+    if (reverse) rows.reverse();
+    const [, leaf] = await loadPair(
+      `
+    :root a owl:Ontology; owl:imports :leaf . :a a rdfs:Datatype .
+    :q a owl:ObjectProperty; rdfs:range :v .
+    :X rdfs:subClassOf [ a owl:Restriction; owl:onProperty :q; owl:someValuesFrom :b ] .
+  `,
+      ":leaf a owl:Ontology; owl:imports :root . " + rows.join("\n"),
+    );
+    expect(
+      [...leaf.getAxiomsByType("OWLDatatypeDefinitionAxiom")]
+        .map((a) => a.datatype.iri.value)
+        .sort(),
+    ).toEqual(["urn:roles:u", "urn:roles:v"]);
+    const expressions = [...leaf.getAxiomsByType("OWLSubClassOfAxiom")].map(
+      (a) => a.superClass,
+    );
+    expect(expressions.map((e) => e.kind).sort()).toEqual([
+      "OWLDataSomeValuesFrom",
+      "OWLObjectSomeValuesFrom",
+    ]);
+    expect(
+      expressions.find((e) => e.kind === "OWLDataSomeValuesFrom").filler.iri
+        .value,
+    ).toBe("urn:roles:v");
+  },
+);
+
 test.each([16, 32])(
   "retracts a provisional seed before expanding %i properties by as many fillers",
   async (count) => {
@@ -276,6 +367,27 @@ test.each([16, 32])(
       expect(inferred.getAxiomCount()).toBe(2 * count + 11);
       expect(peak).toBeGreaterThan(0);
       expect(peak).toBeLessThanOrEqual(count + 2);
+      const singles = Array.from(
+        { length: count },
+        (_, i) => `:s${i} owl:onProperty :p${i}; owl:someValuesFrom :seed .`,
+      ).join("\n");
+      const group = `:wide owl:onProperty ${terms("p")}; owl:someValuesFrom ${terms("f")} .`;
+      const conflict =
+        ":last owl:onProperty :r, :other; owl:someValuesFrom :C . :r rdfs:domain :seed .";
+      for (const order of [
+        [singles, group, conflict],
+        [conflict, group, singles],
+        [group, singles, conflict],
+      ]) {
+        peak = 0;
+        const competing = await load(`
+          owl:onProperty a owl:ObjectProperty . owl:someValuesFrom a owl:ObjectProperty .
+          :seed a rdfs:Datatype . :C a owl:Class . ${order.join("\n")}
+        `);
+        expect(competing.getAxiomCount()).toBe(4 * count + 8);
+        expect(peak).toBeGreaterThan(0);
+        expect(peak).toBeLessThanOrEqual(count + 2);
+      }
     } finally {
       observer.mockRestore();
     }

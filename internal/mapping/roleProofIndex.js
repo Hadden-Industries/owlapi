@@ -265,35 +265,54 @@ export class RoleProofIndex {
     return true;
   }
 
-  // Follow the local proof component in both directions. A stable imported
-  // competitor can participate through a shared premise even when the
-  // membership of only one other conclusion oscillates.
+  // Trace the changing conclusions back to the premises which support
+  // them. Other grounded seeds remain independent, including when both
+  // paths meet at the same conclusion. Each rule is visited once per walk.
   #affectedFacts(evidence, changed) {
-    const byFact = new Map();
+    const incoming = new Map(),
+      outgoing = new Map();
     for (const edge of evidence.rules.values()) {
       this.#check();
       if (edge.transfer) continue;
-      for (const terms of [edge.inputs, edge.outputs])
-        for (const fact of terms) {
-          this.#check();
-          if (fact) link(byFact, fact, edge);
-        }
-    }
-    const visited = new Set();
-    const facts = new Set(changed);
-    for (const fact of facts) {
-      for (const edge of byFact.get(fact) ?? []) {
+      for (const input of edge.inputs) {
         this.#check();
-        if (visited.has(edge)) continue;
-        visited.add(edge);
-        for (const terms of [edge.inputs, edge.outputs])
-          for (const related of terms) {
-            this.#check();
-            if (related) facts.add(related);
-          }
+        link(outgoing, input, edge);
+      }
+      for (const output of edge.outputs) {
+        this.#check();
+        link(incoming, output, edge);
       }
     }
-    return facts;
+    const walk = (facts, edges, side, stop) => {
+      const seen = new Set();
+      for (const fact of facts) {
+        this.#check();
+        if (stop(fact)) continue;
+        for (const edge of edges.get(fact) ?? []) {
+          this.#check();
+          if (seen.has(edge)) continue;
+          seen.add(edge);
+          for (const next of edge[side]) {
+            this.#check();
+            if (next) facts.add(next);
+          }
+        }
+      }
+    };
+    const affected = new Set(changed);
+    walk(affected, incoming, "inputs", (fact) => this.has(fact));
+    const independent = new Set();
+    for (const fact of outgoing.keys()) {
+      this.#check();
+      if (!affected.has(fact) && this.has(fact)) independent.add(fact);
+    }
+    walk(independent, outgoing, "outputs", () => false);
+    walk(affected, outgoing, "outputs", (fact) => independent.has(fact));
+    for (const fact of independent) {
+      this.#check();
+      affected.delete(fact);
+    }
+    return affected;
   }
 
   /** A withdrawn conclusion can still own a selection awaiting re-evaluation. */
