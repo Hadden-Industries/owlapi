@@ -104,6 +104,26 @@ test("a replacement installed during withdrawal cannot use the old seed as an in
   expect(graph.independent("y", "producer")).toBe(true);
 });
 
+test("an output projection retains unrelated paths from the same rule", () => {
+  const graph = new RoleProofIndex("doc", noCheck);
+  derive(graph, "group", [""], "a", "b");
+  derive(graph, "via-b", ["b"], "consumer");
+  const projected = () =>
+    graph.withoutRules(
+      new Set(["a", "consumer"]),
+      () => false,
+      undefined,
+      (rule, fact) => rule === "group" && fact === "a",
+    );
+  const outside = projected();
+  expect(outside.has("a")).toBe(false);
+  expect(outside.has("b")).toBe(true);
+  expect(outside.has("consumer")).toBe(true);
+  expect(graph.has("a")).toBe(true);
+  derive(graph, "other", ["b"], "a");
+  expect(projected().has("a")).toBe(true);
+});
+
 test("withdrawing one grouped conclusion leaves its sibling and owner intact", () => {
   const graph = new RoleProofIndex("doc", noCheck);
   const a = graph.fact("a"),

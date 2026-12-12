@@ -254,7 +254,7 @@ export class RoleProofIndex {
 
   // An independently established role such as a common class domain can
   // seed this projection without becoming an anchor of the live graph.
-  withoutRules(targets, exclude, established) {
+  withoutRules(targets, exclude, established, excludeOutput) {
     const seeds = new Set(),
       visited = new Set(),
       outgoing = new Map();
@@ -278,7 +278,13 @@ export class RoleProofIndex {
         }
       }
     }
-    return this.#walk(seeds, () => true, outgoing);
+    // A retained rule can have both disputed and independent outputs.
+    // Always admit the seeds, then check each derived conclusion separately.
+    return this.#walk(
+      seeds,
+      (fact, rule) => rule === undefined || !excludeOutput?.(rule, fact),
+      outgoing,
+    );
   }
 
   /** Competing selections wait until independent premises reach closure. */
@@ -763,9 +769,9 @@ export class RoleProofIndex {
   #walk(initial, admit, outgoing = this.#outgoing) {
     const facts = new Set(),
       rules = new Set();
-    const enqueue = (fact) => {
+    const enqueue = (fact, rule) => {
       this.#check();
-      if (!facts.has(fact) && admit(fact)) facts.add(fact);
+      if (!facts.has(fact) && admit(fact, rule)) facts.add(fact);
     };
     for (const fact of initial) enqueue(fact);
     for (const fact of facts) {
@@ -773,7 +779,8 @@ export class RoleProofIndex {
         this.#check();
         if (rules.has(rule)) continue;
         rules.add(rule);
-        for (const target of this.#rules.get(rule).outputs) enqueue(target);
+        for (const target of this.#rules.get(rule).outputs)
+          enqueue(target, rule);
       }
     }
     if (this.#statistics) {

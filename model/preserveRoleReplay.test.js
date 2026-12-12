@@ -810,6 +810,83 @@ test("a withdrawn equivalence leaves the independently supported filler availabl
 
 test.each([
   [
+    "the members of a Boolean domain can resolve a functional property",
+    [
+      ":g0 owl:onProperty :p; owl:someValuesFrom xsd:string .",
+      ":p rdfs:subPropertyOf :r .",
+      ":g2 owl:onProperty :r; owl:someValuesFrom :a .",
+      ":g3 owl:onProperty :u; owl:someValuesFrom :a .",
+      ":u a owl:FunctionalProperty .",
+      ":g5 owl:onProperty :u; owl:someValuesFrom :c .",
+      ":p rdfs:domain [ owl:unionOf (:c :n) ] .",
+    ],
+    { OWLFunctionalObjectPropertyAxiom: 1, OWLDataPropertyDomainAxiom: 1 },
+  ],
+  [
+    "an unrelated group cannot suppress a Boolean domain consumer",
+    [
+      ":g0 owl:onProperty :p; owl:someValuesFrom xsd:string .",
+      ":p rdfs:subPropertyOf :r .",
+      ":g2 owl:onProperty :r; owl:someValuesFrom :a .",
+      ":g3 owl:onProperty :u; owl:someValuesFrom :a .",
+      ":u a owl:FunctionalProperty .",
+      ":g5 owl:onProperty :u; owl:someValuesFrom :c .",
+      ":g6 owl:onProperty :k; owl:someValuesFrom :e,:f .",
+      ":p rdfs:domain [ owl:unionOf (:c :n) ] .",
+    ],
+    { OWLFunctionalObjectPropertyAxiom: 1, OWLDataPropertyDomainAxiom: 1 },
+  ],
+  [
+    "an independent sibling retains the shared data proof",
+    [
+      ":p rdfs:domain :a .",
+      ":r a owl:DatatypeProperty .",
+      ":g2 owl:onProperty :q; owl:someValuesFrom :a .",
+      ":g3 owl:onProperty :q; owl:someValuesFrom :b .",
+      ":g4 owl:onProperty :r; owl:someValuesFrom :a,:b .",
+      ":g5 owl:onProperty :p; owl:someValuesFrom :c,xsd:string .",
+      ":q a owl:FunctionalProperty .",
+    ],
+    { OWLFunctionalDataPropertyAxiom: 1, OWLDataPropertyDomainAxiom: 1 },
+  ],
+  [
+    "a grouped selection cannot veto itself through its component's domain",
+    [
+      ":q rdfs:domain :b .",
+      ":g1 owl:onProperty :q; owl:someValuesFrom :a,xsd:string .",
+      ":g2 owl:onProperty :q; owl:someValuesFrom :b .",
+      ":g3 owl:onProperty :p; owl:someValuesFrom :b .",
+      ":p rdfs:subPropertyOf :q .",
+      ":g5 owl:onProperty :p; owl:someValuesFrom :c .",
+    ],
+    { OWLDataPropertyDomainAxiom: 1, OWLSubDataPropertyOfAxiom: 1 },
+  ],
+  [
+    "one specific use leaves an independent domain grounded",
+    [
+      ":q rdfs:domain :a .",
+      ":p a owl:DatatypeProperty .",
+      ":g2 owl:onProperty :p; owl:someValuesFrom :a .",
+      ":g3 owl:onProperty :q; owl:someValuesFrom xsd:string .",
+      ":g4 owl:onProperty :r; owl:someValuesFrom :a,:b .",
+      ":r a owl:FunctionalProperty .",
+    ],
+    { OWLFunctionalObjectPropertyAxiom: 1, OWLDataPropertyDomainAxiom: 1 },
+  ],
+  [
+    "repeated specific uses leave the same independent domain grounded",
+    [
+      ":q rdfs:domain :a .",
+      ":p a owl:DatatypeProperty .",
+      ":g2 owl:onProperty :p; owl:someValuesFrom :a .",
+      ":g3 owl:onProperty :p; owl:someValuesFrom :a .",
+      ":g4 owl:onProperty :q; owl:someValuesFrom xsd:string .",
+      ":g5 owl:onProperty :r; owl:someValuesFrom :a,:b .",
+      ":r a owl:FunctionalProperty .",
+    ],
+    { OWLFunctionalObjectPropertyAxiom: 1, OWLDataPropertyDomainAxiom: 1 },
+  ],
+  [
     "a builtin-grounded group can support an independent data domain",
     [
       ":p a owl:FunctionalProperty .",

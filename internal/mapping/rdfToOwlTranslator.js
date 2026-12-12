@@ -1612,7 +1612,7 @@ class RdfGraphInterpreter {
 
       if (region?.links.length) this.#refreshRoleLinks(region.links, mark);
       if (region?.related.length) {
-        this.#withdrawCircularUses(region.related);
+        this.#withdrawCircularUses(region.related, region.links);
         this.#roleProofs.certifyInputs(
           region.related.map((use) => {
             this.#execution.checkEach();
@@ -1813,6 +1813,13 @@ class RdfGraphInterpreter {
       const target = slot(object, false);
       if (predicate.value === OWL_VOCABULARY.equivalentClass)
         source.consumer = true;
+      // A Boolean expression carries a type on to its members.
+      if (
+        !target.linked &&
+        (this.#outgoing(object, OWL_VOCABULARY.intersectionOf).length ||
+          this.#outgoing(object, OWL_VOCABULARY.unionOf).length)
+      )
+        target.consumer = true;
       target.linked = true;
       attach(source, target);
     }
@@ -1860,10 +1867,12 @@ class RdfGraphInterpreter {
   // Re-evaluate the specific uses of a disputed filler together. If the
   // class or datatype still holds outside those uses, parallel restrictions
   // must not keep one another's incompatible conclusion alive.
-  #withdrawCircularUses(singles) {
+  #withdrawCircularUses(singles, links) {
     const C = OWL_VOCABULARY.Class,
       D = RDFS_VOCABULARY.Datatype;
-    const owners = new Map();
+    const counts = new Map(),
+      disputed = new Set(),
+      retained = new Set();
     const queries = new Map(),
       targets = new Set();
     for (const use of singles) {
@@ -1879,25 +1888,33 @@ class RdfGraphInterpreter {
         !this.#roleProofs.has(cls) ||
         !this.#roleProofs.has(data)
       ) {
+        retained.add(rule);
         continue;
       }
       if (!this.#roleProofs.uses(rule)) continue;
       const dp = this.#fact(p, OWL_VOCABULARY.DatatypeProperty),
         op = this.#fact(p, OWL_VOCABULARY.ObjectProperty);
       for (const fact of [cls, data, dp, op]) targets.add(fact);
-      // Count distinct properties here. Repeated uses of the same property
-      // are reconsidered together during singleton settlement.
-      recordConsensus(owners, cls, dp);
-      queries.set(rule, { cls, data, dp, op });
+      counts.set(cls, (counts.get(cls) ?? 0) + 1);
+      disputed.add(cls);
+      disputed.add(data);
+      queries.set(rule, {
+        cls,
+        data,
+        dp,
+        op,
+        component: this.#propertyComponent(p),
+      });
     }
     if (!queries.size) return;
-    // A group can supply the property even when its forward assignment
-    // of a filler is provisional. Look for an independent opposing link
-    // without using the consumer itself or any such forward assignment.
+    // A single group may also justify an undisputed sibling. Retain
+    // that path when projecting away the disputed forward conclusions.
     const prefix = this.#roleProofScope + "|restriction|forward|";
     const stable = this.#roleProofs.withoutRules(
       new Set(targets),
-      (rule) => queries.has(rule) || rule.startsWith(prefix),
+      (rule) => queries.has(rule),
+      undefined,
+      (rule, fact) => rule.startsWith(prefix) && disputed.has(fact),
     );
     const losing = new Set();
     for (const { cls, data, dp, op } of queries.values()) {
@@ -1914,18 +1931,44 @@ class RdfGraphInterpreter {
       this.#roleProofs.withdrawOutputs(losing, "restriction|forward");
     for (const [rule, { cls }] of queries) {
       this.#execution.checkEach();
-      if (owners.get(cls) !== null) queries.delete(rule);
+      if (counts.get(cls) < 2) {
+        queries.delete(rule);
+        retained.add(rule);
+      }
     }
     if (!queries.size) return;
+    const domains = new Map();
+    for (const { subject, predicate, object } of links) {
+      this.#execution.checkEach();
+      if (predicate.value !== RDFS_VOCABULARY.domain) continue;
+      const cls = this.#fact(object, C);
+      if (counts.has(cls))
+        recordConsensus(domains, cls, this.#propertyComponent(subject));
+    }
+    const independent = domains.size
+      ? this.#roleProofs.withoutLocalRules(
+          "restriction",
+          new Set(targets),
+          retained,
+        )
+      : undefined;
     const outside = this.#roleProofs.withoutRules(targets, (rule) =>
       queries.has(rule),
     );
     const withdrawn = new Map();
-    for (const [rule, { cls, data, dp, op }] of queries) {
+    for (const [rule, { cls, data, dp, op, component }] of queries) {
       this.#execution.checkEach();
       if (
         outside.has(cls) === outside.has(data) ||
         outside.has(dp) === outside.has(op)
+      )
+        continue;
+      // A grouped choice cannot invalidate its own specific uses by
+      // supplying a domain through the same property component.
+      if (
+        outside.has(cls) &&
+        domains.get(cls) === component &&
+        !independent.has(cls)
       )
         continue;
       if (outside.has(cls) !== outside.has(op)) withdrawn.set(rule, undefined);
