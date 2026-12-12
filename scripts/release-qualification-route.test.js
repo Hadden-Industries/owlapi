@@ -3,7 +3,12 @@ import { readFileSync } from "node:fs";
 import { parse } from "yaml";
 import { releaseQualificationMode } from "./release-qualification-route.mjs";
 import { REUSED_RELEASE_JOB_IDS } from "./require-job-success.mjs";
-import { recordQualification } from "./release-qualification-manifest.mjs";
+import {
+  recordQualification,
+  validateReleaseCoordinate,
+} from "./release-qualification-manifest.mjs";
+import { RegistryReadError } from "./public-registry-read.mjs";
+import { assertReleasePreflight } from "./release-preflight.mjs";
 
 const workflow = parse(
   readFileSync(
@@ -11,6 +16,73 @@ const workflow = parse(
     "utf8",
   ),
 );
+
+test("the selected pilot can qualify on unused protected main without enabling direct publication", async () => {
+  const manifest = JSON.parse(
+    readFileSync(new URL("../package.json", import.meta.url), "utf8"),
+  );
+  const publication = JSON.parse(
+    readFileSync(
+      new URL("../docs/release/publication-control.json", import.meta.url),
+      "utf8",
+    ),
+  );
+  const commit = "a".repeat(40);
+  const subject = {
+    sourceRef: "refs/heads/main",
+    checkoutHead: commit,
+    capturedSha: commit,
+    remoteMain: commit,
+    manifest,
+    publication,
+    canonicalTagLookupStatus: 1,
+  };
+  expect(publication).toMatchObject({
+    coordinate: `${manifest.name}@${manifest.version}`,
+    channel: "pilot",
+    enabled: false,
+    mode: "UNRESOLVED",
+  });
+  expect(
+    assertReleasePreflight({ ...subject, qualificationOnly: true }),
+  ).toMatchObject({
+    mode: "QUALIFICATION_ONLY",
+    publicationEnabled: false,
+  });
+  expect(() => assertReleasePreflight(subject)).toThrow(
+    /direct publication boundary/u,
+  );
+
+  const check = (occupied) =>
+    validateReleaseCoordinate({
+      commit,
+      read: async (path) => {
+        if (path === "/branches/main")
+          return {
+            name: "main",
+            protected: occupied !== "unprotected",
+            commit: { sha: commit },
+          };
+        expect(path).toBe(`/git/ref/tags/v${manifest.version}`);
+        if (occupied === "tag") return { ref: path };
+        throw Object.assign(new Error("Missing Git tag"), { httpStatus: 404 });
+      },
+      registryRead: async (url) => {
+        expect(url.href).toBe(
+          `https://registry.npmjs.org/%40hadden-industries%2Fowlapi/${manifest.version}`,
+        );
+        if (occupied === "npm") return Buffer.from("{}");
+        throw new RegistryReadError("No version metadata", {
+          status: occupied === "unavailable" ? 503 : 404,
+        });
+      },
+    });
+  await expect(check()).resolves.toBeUndefined();
+  await expect(check("unprotected")).rejects.toThrow(/protected main/u);
+  await expect(check("tag")).rejects.toThrow(/tag already exists/u);
+  await expect(check("npm")).rejects.toThrow(/already exists on npm/u);
+  await expect(check("unavailable")).rejects.toBeInstanceOf(RegistryReadError);
+});
 
 test("npm measurement selection is independent of CI promotion and restricted to read-only qualification", () => {
   const npm_evidence_checkpoint = "a".repeat(40);

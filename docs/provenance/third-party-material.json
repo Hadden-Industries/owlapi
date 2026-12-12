@@ -13,19 +13,19 @@
   },
   "package": {
     "name": "@hadden-industries/owlapi",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "lockfile": "package-lock.json",
     "lockfileVersion": 4,
-    "lockfileSha256": "1602740dfcaa492a19e4539fb447ecaf2538861674b851b4f5e4546cd40964f2",
+    "lockfileSha256": "fabba5b3b080ee758b855219497651f4ae9d67210cb5abecfde208ad4370a713",
     "evidenceManifest": "docs/provenance/npm-package-evidence.json",
-    "evidenceManifestSha256": "c475de9ebd81427ad1f5d2e8400c048a8d2b1c428afbe4db5620f1436bb3d15f",
+    "evidenceManifestSha256": "90be58ac6aa633410132bf4389579ec23eeb767d54d8b449446af8674dee8b61",
     "evidenceCorpusRoot": "01688e51fb7ce0fbbee7880afe19e36102d57d3da8a1b47685539043dc062a7a",
     "tarballDependenciesBundled": false
   },
   "review": {
     "status": "PENDING_HUMAN_REVIEW",
     "digestAlgorithm": "sha256-sorted-json-v1",
-    "factsSha256": "d2b8ee2750051a872a8c29ef0e917bea975325a93d376882727e5dd493db3fdb",
+    "factsSha256": "2dfd21e79364bde068f2ec0656d589e7feb203a8dbd60f5cc9a005ee946d53fd",
     "reviewer": null,
     "reviewedOn": null,
     "capacity": null,
@@ -42103,15 +42103,15 @@
       "evidenceFiles": [
         {
           "path": "API.md",
-          "sha256": "f259ee631c39259addb1ac38ab8d7cdca041173e370f30bb0bb9b32d9b74cc38"
+          "sha256": "f4e14c41e4f804cb890845239695d163ce4275337f8f8f375753e1fe11a12752"
         },
         {
           "path": "docs/compatibility/java-api-surface.json",
-          "sha256": "4c3544431cca65c3be3039fb2d5d8ce738e024864c9daeb2b4e0a9c771430894"
+          "sha256": "70e352428fee1268c5c6bc8b14e9db133652a53c52a8ef186b732701e0e4888e"
         },
         {
           "path": "docs/compatibility/java-api-surface.md",
-          "sha256": "9b323638e1e13d1d8cf7a7c7d655116ab9518b3612538a6744e6edb1112ecccb"
+          "sha256": "e8838f3896a56081fc336d4cd0e10326fb56c7849fa20b128638a25fbe6966b8"
         }
       ],
       "treeEvidence": null,
@@ -42286,7 +42286,7 @@
       "evidenceFiles": [
         {
           "path": "internal/parsing/jsonld/provider/build-manifest.json",
-          "sha256": "94798842608789542f36a9b373821fd7bf6e318e6df4c6cc8d1a80c8ef4cd6f3"
+          "sha256": "808d2a3e9f681f2b7b3b3308b83fbe1186012a04dc18041045484deffc77e4f4"
         },
         {
           "path": "internal/parsing/jsonld/provider/jsonld.js",
@@ -42324,7 +42324,7 @@
       "evidenceFiles": [
         {
           "path": "internal/parsing/jsonld/provider/build-manifest.json",
-          "sha256": "94798842608789542f36a9b373821fd7bf6e318e6df4c6cc8d1a80c8ef4cd6f3"
+          "sha256": "808d2a3e9f681f2b7b3b3308b83fbe1186012a04dc18041045484deffc77e4f4"
         },
         {
           "path": "internal/parsing/jsonld/provider/jsonld.js",
@@ -42362,7 +42362,7 @@
       "evidenceFiles": [
         {
           "path": "internal/parsing/jsonld/provider/build-manifest.json",
-          "sha256": "94798842608789542f36a9b373821fd7bf6e318e6df4c6cc8d1a80c8ef4cd6f3"
+          "sha256": "808d2a3e9f681f2b7b3b3308b83fbe1186012a04dc18041045484deffc77e4f4"
         },
         {
           "path": "internal/parsing/jsonld/provider/jsonld.js",
@@ -42400,7 +42400,7 @@
       "evidenceFiles": [
         {
           "path": "internal/parsing/jsonld/provider/build-manifest.json",
-          "sha256": "94798842608789542f36a9b373821fd7bf6e318e6df4c6cc8d1a80c8ef4cd6f3"
+          "sha256": "808d2a3e9f681f2b7b3b3308b83fbe1186012a04dc18041045484deffc77e4f4"
         },
         {
           "path": "internal/parsing/jsonld/provider/jsonld.js",
@@ -42438,7 +42438,7 @@
       "evidenceFiles": [
         {
           "path": "internal/parsing/jsonld/provider/build-manifest.json",
-          "sha256": "94798842608789542f36a9b373821fd7bf6e318e6df4c6cc8d1a80c8ef4cd6f3"
+          "sha256": "808d2a3e9f681f2b7b3b3308b83fbe1186012a04dc18041045484deffc77e4f4"
         },
         {
           "path": "internal/parsing/jsonld/provider/jsonld.js",
@@ -42476,7 +42476,7 @@
       "evidenceFiles": [
         {
           "path": "internal/parsing/jsonld/provider/build-manifest.json",
-          "sha256": "94798842608789542f36a9b373821fd7bf6e318e6df4c6cc8d1a80c8ef4cd6f3"
+          "sha256": "808d2a3e9f681f2b7b3b3308b83fbe1186012a04dc18041045484deffc77e4f4"
         },
         {
           "path": "internal/parsing/jsonld/provider/jsonld.js",
@@ -42514,7 +42514,7 @@
       "evidenceFiles": [
         {
           "path": "internal/parsing/jsonld/provider/build-manifest.json",
-          "sha256": "94798842608789542f36a9b373821fd7bf6e318e6df4c6cc8d1a80c8ef4cd6f3"
+          "sha256": "808d2a3e9f681f2b7b3b3308b83fbe1186012a04dc18041045484deffc77e4f4"
         },
         {
           "path": "internal/parsing/jsonld/provider/jsonld.js",
@@ -43478,11 +43478,11 @@
         },
         {
           "path": "package.json",
-          "sha256": "727c88a7f6ab89805f9add52b45ed87b775a90e3e35176d9849041c1af2732b6"
+          "sha256": "2592235b4bc3266f051cd574e3e8bfd6f071292e04a149a616e137893d0d27b7"
         },
         {
           "path": "package-lock.json",
-          "sha256": "1602740dfcaa492a19e4539fb447ecaf2538861674b851b4f5e4546cd40964f2"
+          "sha256": "fabba5b3b080ee758b855219497651f4ae9d67210cb5abecfde208ad4370a713"
         }
       ],
       "treeEvidence": null,

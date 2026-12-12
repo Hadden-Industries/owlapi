@@ -3,12 +3,12 @@
   "schemaVersion": 2,
   "package": {
     "name": "@hadden-industries/owlapi",
-    "version": "0.1.0"
+    "version": "0.2.0"
   },
   "recordedOn": "2026-12-10",
   "review": {
     "status": "PENDING_HUMAN_REVIEW",
-    "factsSha256": "2b6ed6fcdd6f9d924a04a552c5d4bce7215b6c6e63708d6f3293b21fa257b312",
+    "factsSha256": "a1e25e7c0dadd9bf7fa1a76e90f9e747cebaa614b184a735b69dc8496ccb1d67",
     "reviewer": null,
     "reviewedOn": null,
     "capacity": null,

@@ -3,17 +3,17 @@
   "schemaVersion": 2,
   "package": {
     "name": "@hadden-industries/owlapi",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "repository": "https://github.com/Hadden-Industries/owlapi",
     "scopeAuthority": {
       "method": "npm pack --dry-run --json plus local source-byte hashing",
       "fileCount": 260,
-      "sourceManifestSha256": "346fab888b35fde03cde81a278974cf2de355620caaaf3625d78a512acdef7e9"
+      "sourceManifestSha256": "ff124972e9dab54a2b2b331a702ba6589e480b073847c43a7840533041380ae5"
     }
   },
   "review": {
     "status": "PENDING_HUMAN_REVIEW",
-    "factsSha256": "c9b5f14cc77112a2e29a0a57ef13cd9eaf2a2d2326ecbbb3b14543f77b166bce",
+    "factsSha256": "3b006bd496024263ecac3cf17dbb8d0f4df2c289c894de530afd41028c5bb525",
     "reviewer": null,
     "reviewedOn": null,
     "capacity": null,
@@ -152,9 +152,9 @@
   "externalDependencies": {
     "bundled": true,
     "authority": "docs/provenance/third-party-material.json",
-    "inventoryFactsSha256": "d2b8ee2750051a872a8c29ef0e917bea975325a93d376882727e5dd493db3fdb",
+    "inventoryFactsSha256": "2dfd21e79364bde068f2ec0656d589e7feb203a8dbd60f5cc9a005ee946d53fd",
     "noticeRule": "Ordinary npm dependencies are installed separately under their own licences. The generated JSON-LD provider embeds seven separately inventoried components and retains their complete original licences and notices under internal/parsing/jsonld/provider/licenses/. The provider manifest binds the incorporated source, approved modifications, generated runtime and output."
   },
   "unresolvedExternalContributions": [],
-  "conclusion": "Each path in the machine-defined 0.1.0 candidate packlist maps to one material class with a recorded distribution basis. The bound third-party inventory records licence evidence for every production component, and the external contribution register has no unresolved entries."
+  "conclusion": "Each path in the machine-defined 0.2.0 candidate packlist maps to one material class with a recorded distribution basis. The bound third-party inventory records licence evidence for every production component, and the external contribution register has no unresolved entries."
 }

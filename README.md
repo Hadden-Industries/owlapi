@@ -23,13 +23,13 @@ See [Node and browser support](#node-and-browser-support) for runtime requiremen
 Use the `owlapi` alias to follow the examples in this guide.
 
 ```shell
-npm install --save-exact "owlapi@npm:@hadden-industries/owlapi@0.1.0"
+npm install --save-exact "owlapi@npm:@hadden-industries/owlapi@0.2.0"
 ```
 
 For imports that start with `@hadden-industries/owlapi`, install the scoped package directly.
 
 ```shell
-npm install --save-exact @hadden-industries/owlapi@0.1.0
+npm install --save-exact @hadden-industries/owlapi@0.2.0
 ```
 
 <!-- release-documentation:install:end -->
@@ -85,7 +85,7 @@ The 29 November 2026 report covers 89 ontology roots in four JavaScript configur
 | Where you’re reading                  | Comparison report                                                                                                                              | Universal Ontology and WebVOWL                                                                                                       |
 | ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
 | Source checkout or development branch | [Open the checkout report](./docs/performance/java-js-comparison/index.html)                                                                   | [Read the checkout study](./docs/performance/ontology-load-profiling/README.md)                                                      |
-| Published npm package                 | [Download the release report](https://github.com/Hadden-Industries/owlapi/blob/v0.1.0/docs/performance/java-js-comparison/index.html?raw=true) | [Read the release study](https://github.com/Hadden-Industries/owlapi/blob/v0.1.0/docs/performance/ontology-load-profiling/README.md) |
+| Published npm package                 | [Download the release report](https://github.com/Hadden-Industries/owlapi/blob/v0.2.0/docs/performance/java-js-comparison/index.html?raw=true) | [Read the release study](https://github.com/Hadden-Industries/owlapi/blob/v0.2.0/docs/performance/ontology-load-profiling/README.md) |
 
 Open the HTML in a browser to use its filters.
 Keep the adjacent `evidence/` directory with it to follow the per-case links offline.
@@ -100,7 +100,7 @@ Diagnostic rows retain the available measurements for refusals and unequal work.
 
 <!-- release-documentation:identity:start -->
 
-This guide covers `@hadden-industries/owlapi@0.1.0`.
+This guide covers `@hadden-industries/owlapi@0.2.0`.
 
 <!-- release-documentation:identity:end -->
 
@@ -114,7 +114,7 @@ To install a verified local tarball with the same import paths, use `npm install
 ### Upgrade or migrate
 
 [Read the checkout migration guide](./docs/migration/0.1.0-java-api-parity.md) for help moving from rc.3, an earlier prerelease or Java OWLAPI.
-For a published npm version, [read the release migration guide](https://github.com/Hadden-Industries/owlapi/blob/v0.1.0/docs/migration/0.1.0-java-api-parity.md) at its GitHub tag.
+For a published npm version, [read the release migration guide](https://github.com/Hadden-Industries/owlapi/blob/v0.2.0/docs/migration/0.1.0-java-api-parity.md) at its GitHub tag.
 
 ## Inspect parse metadata
 
@@ -346,7 +346,7 @@ Use the Node transport only on Node.js.
 
 <!-- release-documentation:import-map:start -->
 
-Deploy the verified `@hadden-industries/owlapi@0.1.0` package under `/vendor/owlapi/0.1.0/`.
+Deploy the verified `@hadden-industries/owlapi@0.2.0` package under `/vendor/owlapi/0.2.0/`.
 This example maps OwlAPI's browser entry points.
 Add mappings for the dependencies your application uses.
 
@@ -354,17 +354,17 @@ Add mappings for the dependencies your application uses.
 <script type="importmap">
 {
   "imports": {
-    "owlapi": "/vendor/owlapi/0.1.0/index.js",
-    "owlapi/apibinding": "/vendor/owlapi/0.1.0/apibinding/index.js",
-    "owlapi/model": "/vendor/owlapi/0.1.0/model/index.js",
-    "owlapi/io": "/vendor/owlapi/0.1.0/io/index.js",
-    "owlapi/formats": "/vendor/owlapi/0.1.0/formats/index.js",
-    "owlapi/profiles": "/vendor/owlapi/0.1.0/profiles/index.js",
-    "owlapi/util": "/vendor/owlapi/0.1.0/util/index.js",
-    "owlapi/model/parameters": "/vendor/owlapi/0.1.0/model/parameters/index.js",
-    "owlapi/search": "/vendor/owlapi/0.1.0/search/index.js",
-    "owlapi/manchestersyntax/renderer": "/vendor/owlapi/0.1.0/manchestersyntax/renderer/index.js",
-    "owlapi/modularity/locality": "/vendor/owlapi/0.1.0/modularity/locality/index.js"
+    "owlapi": "/vendor/owlapi/0.2.0/index.js",
+    "owlapi/apibinding": "/vendor/owlapi/0.2.0/apibinding/index.js",
+    "owlapi/model": "/vendor/owlapi/0.2.0/model/index.js",
+    "owlapi/io": "/vendor/owlapi/0.2.0/io/index.js",
+    "owlapi/formats": "/vendor/owlapi/0.2.0/formats/index.js",
+    "owlapi/profiles": "/vendor/owlapi/0.2.0/profiles/index.js",
+    "owlapi/util": "/vendor/owlapi/0.2.0/util/index.js",
+    "owlapi/model/parameters": "/vendor/owlapi/0.2.0/model/parameters/index.js",
+    "owlapi/search": "/vendor/owlapi/0.2.0/search/index.js",
+    "owlapi/manchestersyntax/renderer": "/vendor/owlapi/0.2.0/manchestersyntax/renderer/index.js",
+    "owlapi/modularity/locality": "/vendor/owlapi/0.2.0/modularity/locality/index.js"
   }
 }
 </script>

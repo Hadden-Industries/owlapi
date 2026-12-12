@@ -54,6 +54,16 @@ test("a future candidate propagates without transferring approval, first-release
   };
   const output = await projectPackageVersion(files, future);
   expect(files).toEqual(input);
+  expect(output.NOTICE).toBe(
+    input.NOTICE.replace(
+      `/blob/v${manifest.version}/docs/provenance/third-party-material.json`,
+      "/blob/v0.1.0-rc.9/docs/provenance/third-party-material.json",
+    ),
+  );
+  expect(output.NOTICE).toContain("/blob/v0.1.0-rc.9/docs/provenance/");
+  expect(output["docs/compatibility/current-api-delta.md"]).toContain(
+    "from 0.1.0 to 0.1.0-rc.9",
+  );
   expect(output["untouched-history.json"]).toBe(
     input["untouched-history.json"],
   );
@@ -95,6 +105,17 @@ test("a future candidate propagates without transferring approval, first-release
     coordinate: "@hadden-industries/owlapi@0.1.0-rc.9",
   });
   expect(await projectPackageVersion(output, future)).toEqual(output);
+});
+
+test("a stale member comparison cannot acquire the current digest during version projection", async () => {
+  const files = sources();
+  const path = "docs/compatibility/java-api-surface.json";
+  const registry = json(files, path);
+  registry.bindings.pop();
+  files[path] = JSON.stringify(registry);
+  await expect(projectPackageVersion(files, manifest)).rejects.toThrow(
+    /Stale API comparison/u,
+  );
 });
 
 test("README links follow the supplied manifest inline and current source must enable their projection", async () => {

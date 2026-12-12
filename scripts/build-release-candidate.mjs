@@ -186,7 +186,7 @@ try {
     readFileSync(tarballPath),
     packageJson,
     Object.fromEntries(
-      DOCUMENTATION_PATHS.map((path) => [
+      [...DOCUMENTATION_PATHS, "NOTICE"].map((path) => [
         path,
         readFileSync(join(REPOSITORY_ROOT, path), "utf8"),
       ]),

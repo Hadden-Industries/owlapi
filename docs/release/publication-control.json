@@ -3,7 +3,7 @@
   "schemaVersion": 2,
   "enabled": false,
   "mode": "UNRESOLVED",
-  "coordinate": "@hadden-industries/owlapi@0.1.0",
+  "coordinate": "@hadden-industries/owlapi@0.2.0",
   "channel": "pilot",
   "reconciliation": null,
   "reason": "Candidate identity projected from package.json. Staging requires a signed owner intent for the exact qualified bytes under staged-publication-policy.json.",

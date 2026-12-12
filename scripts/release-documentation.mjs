@@ -13,6 +13,29 @@ const marker = (id, end) => `<!-- release-documentation:${id}:${end} -->`;
 const repositoryLinksMarker = "<!-- release-documentation:repository-links -->";
 const hasRepositoryLinks = (readme) => readme.includes(repositoryLinksMarker);
 
+function githubRepository(manifest) {
+  const repository =
+    /^git\+(https:\/\/github\.com\/[\w.-]+\/[\w.-]+)\.git$/u.exec(
+      manifest.repository?.url,
+    )?.[1];
+  if (!repository)
+    fail("LINK", "package.json", "invalid GitHub repository URL");
+  return repository;
+}
+
+export function projectNoticeInventory(notice, manifest) {
+  const text = normalize(notice);
+  const locator =
+    /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/blob\/[^/\n]+\/docs\/provenance\/third-party-material\.json$/gmu;
+  const matches = [...text.matchAll(locator)];
+  if (matches.length !== 1)
+    fail("LINK", "NOTICE", "expected one versioned material inventory URL");
+  return text.replace(
+    locator,
+    `${githubRepository(manifest)}/blob/${encodeURIComponent("v" + manifest.version)}/docs/provenance/third-party-material.json`,
+  );
+}
+
 export const documentationBlock = (text, id) => {
   const start = marker(id, "start"),
     end = marker(id, "end");
@@ -74,12 +97,7 @@ const projectRepositoryLinks = (readme, manifest, required = false) => {
   if (readme.split(repositoryLinksMarker).length !== 2)
     fail("LINK", "README.md", "missing or duplicate repository-links marker");
 
-  const repository =
-    /^git\+(https:\/\/github\.com\/[\w.-]+\/[\w.-]+)\.git$/u.exec(
-      manifest.repository?.url,
-    )?.[1];
-  if (!repository)
-    fail("LINK", "package.json", "invalid GitHub repository URL");
+  const repository = githubRepository(manifest);
 
   const source = `${repository}/blob/main`;
   const links = {
@@ -214,6 +232,15 @@ export const readDocumentationExamples = (readme) =>
   );
 
 export const assertDocumentationFiles = (files, manifest, sourceFiles) => {
+  if (
+    files.NOTICE !== undefined &&
+    projectNoticeInventory(files.NOTICE, manifest) !== normalize(files.NOTICE)
+  )
+    fail(
+      "IDENTITY",
+      "NOTICE",
+      "material inventory URL disagrees with packed version",
+    );
   const readme = normalize(files["README.md"]);
   // Line endings are normalized above; line boundaries inside commands are significant.
   for (const [id, body] of Object.entries(renderDocumentationBlocks(manifest)))
@@ -321,6 +348,9 @@ export const inspectReleaseDocumentationContents = (
   const files = Object.fromEntries(
     DOCUMENTATION_PATHS.map((path) => [path, decode(path)]),
   );
+  // Current construction supplies reviewed source bytes; immutable historical
+  // receipts continue to use their original documentation contract.
+  if (sourceFiles?.NOTICE !== undefined) files.NOTICE = decode("NOTICE");
   if (
     hasRepositoryLinks(files["README.md"]) &&
     manifest.repository?.url !== expectedManifest.repository?.url

@@ -7,7 +7,10 @@ import { format } from "prettier";
 import semver from "semver";
 import { PACKAGE_NAME, releaseChannel } from "./package-identity.mjs";
 import { projectReleaseEvidenceSchema } from "./release-version-schema.mjs";
-import { projectReadmeDocumentation } from "./release-documentation.mjs";
+import {
+  projectNoticeInventory,
+  projectReadmeDocumentation,
+} from "./release-documentation.mjs";
 import {
   renderApiView,
   renderCompatibilityView,
@@ -16,10 +19,12 @@ import {
 const root = new URL("../", import.meta.url);
 export const VERSION_PROJECTION_PATHS = Object.freeze([
   "README.md",
+  "NOTICE",
   "package-lock.json",
   "docs/compatibility/capabilities.json",
   "docs/compatibility/dependency-seams.json",
   "docs/compatibility/java-api-surface.json",
+  "docs/compatibility/current-api-delta.md",
   "API.md",
   "docs/compatibility/java-api-surface.md",
   "docs/release/publication-control.json",
@@ -48,6 +53,7 @@ export async function projectPackageVersion(files, manifest) {
     "Select publishConfig.tag for this release channel before synchronization",
   );
   const output = { ...files };
+  output.NOTICE = projectNoticeInventory(files.NOTICE, manifest);
   output["README.md"] = await format(
     projectReadmeDocumentation(files["README.md"], manifest, {
       requireRepositoryLinks: true,
@@ -87,11 +93,27 @@ export async function projectPackageVersion(files, manifest) {
   const registryPath = "docs/compatibility/java-api-surface.json";
   const registry = read(registryPath);
   assert.equal(registry.packageName, PACKAGE_NAME);
+  const deltaPath = "docs/compatibility/current-api-delta.md";
+  const delta = files[deltaPath];
+  const priorDigest = createHash("sha256")
+    .update(files[registryPath])
+    .digest("hex");
+  const priorHeading = `# Java API inventory from 0.1.0 to ${registry.packageVersion}\n`;
+  const priorBinding = `The current registry has SHA-256 \`${priorDigest}\`.`;
+  // Only a version-only change can reuse the comparison with the published
+  // source. A changed registry must first be compared against that source.
+  assert.ok(
+    delta.includes(priorHeading) && delta.includes(priorBinding),
+    "Stale API comparison. Run node util/compare-java-api-surface.mjs --write",
+  );
   registry.packageVersion = version;
   await put(registryPath, registry);
   const digest = createHash("sha256")
     .update(output[registryPath])
     .digest("hex");
+  output[deltaPath] = delta
+    .replace(priorHeading, `# Java API inventory from 0.1.0 to ${version}\n`)
+    .replace(priorBinding, `The current registry has SHA-256 \`${digest}\`.`);
   for (const [path, render] of [
     ["API.md", renderApiView],
     ["docs/compatibility/java-api-surface.md", renderCompatibilityView],

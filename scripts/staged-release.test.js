@@ -786,7 +786,7 @@ function run(version, channel, command) {
   return { input, m };
 }
 test.each(
-  ["0.1.0", "0.1.0-rc.4"].flatMap((v) =>
+  ["0.1.0", "0.1.0-rc.4", "0.2.0"].flatMap((v) =>
     ["pilot", "latest"].map((tag) => [v, tag]),
   ),
 )(
@@ -808,6 +808,7 @@ test.each(
     });
     const controller = "c".repeat(40);
     input.env.GITHUB_SHA = version.endsWith("rc.4") ? controller : sha;
+    if (version === "0.2.0") input.before = { ...tags, latest: "0.1.0" };
     if (version === "0.1.0" && tag === "latest") {
       const updated = {
         ...input,
@@ -819,6 +820,11 @@ test.each(
       expect(commands).toHaveLength(0);
     }
     const receipt = await stageOnce(input);
+    expect(receipt).toMatchObject({
+      version,
+      channel: tag,
+      before: input.before,
+    });
     const expectedOrigin = {
       runId: "42",
       attempt: "1",

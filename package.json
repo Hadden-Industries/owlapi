@@ -1,6 +1,6 @@
 {
   "name": "@hadden-industries/owlapi",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "patchedDependencies": {
     "deepmerge@4.3.1": "patches/deepmerge@4.3.1.patch",
     "node-gyp@13.1.0": "patches/node-gyp@13.1.0.patch",

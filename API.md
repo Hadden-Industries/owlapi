@@ -1,4 +1,4 @@
-<!-- registry-sha256: 4c3544431cca65c3be3039fb2d5d8ce738e024864c9daeb2b4e0a9c771430894 -->
+<!-- registry-sha256: 70e352428fee1268c5c6bc8b14e9db133652a53c52a8ef186b732701e0e4888e -->
 
 # owlapi API reference
 
@@ -11,7 +11,7 @@ Import paths use the [npm alias from the installation guide](README.md#install).
 - [Find the JavaScript equivalent of a Java type](docs/compatibility/java-api-surface.md#public-bindings).
 - [Compare measured Java and JavaScript behavior, timing and memory](README.md#compare-java-and-javascript).
 
-API reference for `@hadden-industries/owlapi` 0.1.0. It reflects the [compatibility registry](docs/compatibility/java-api-surface.json).
+API reference for `@hadden-industries/owlapi` 0.2.0. It reflects the [compatibility registry](docs/compatibility/java-api-surface.json).
 
 This is an independently maintained JavaScript implementation. It is not affiliated with, sponsored by, or endorsed by the Java OWLAPI project; Java names identify compatibility authorities, not organizational continuity or complete parity.
 

@@ -2186,10 +2186,14 @@ describe("owlapi governance artifacts", () => {
       )
       .digest("hex");
     const delta = readFileSync(
-      new URL("./docs/compatibility/0.1.0-api-delta.md", import.meta.url),
+      new URL("./docs/compatibility/current-api-delta.md", import.meta.url),
       "utf8",
     );
-    expect(delta).toContain(`Current registry SHA-256: \`${digest}\``);
+    expect(delta).toContain(`The current registry has SHA-256 \`${digest}\``);
+    expect(delta).toContain(`from 0.1.0 to ${registry.packageVersion}`);
+    expect(delta).toContain(
+      "4c3544431cca65c3be3039fb2d5d8ce738e024864c9daeb2b4e0a9c771430894",
+    );
     expect(delta).toContain(
       `Shared API workload definitions have SHA-256 \`${sha256(stableJson(BENCHMARK_DEFINITIONS))}\``,
     );
@@ -2239,10 +2243,9 @@ https://www.gnu.org/licenses/agpl-3.0.html
 
 See LICENSE for the complete, unmodified licence text.
 
-Ordinary npm dependencies are installed separately and remain under their own
-licences. Neither LICENSE nor this NOTICE relicenses them. The version-matched
-material inventory for this package version is maintained at:
-https://github.com/Hadden-Industries/owlapi/blob/v0.1.0-rc.2/docs/provenance/third-party-material.json
+The version-matched material inventory identifies first-party, adapted and
+bundled works and their applicable licences and notices.
+https://github.com/Hadden-Industries/owlapi/blob/v${packageJson.version}/docs/provenance/third-party-material.json
 
 Java OWLAPI names and package identities appear in compatibility documentation
 generated from the pinned Java OWLAPI reference. owlapi is independently

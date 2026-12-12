@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import {
   documentationManifest as manifest,
   documentationSources as sources,
@@ -16,6 +17,27 @@ const installAlias = `npm install --save-exact "owlapi@npm:${coordinate}"`;
 const installScoped = `npm install --save-exact ${coordinate}`;
 const releaseHeading = `\n## ${manifest.version}\n`;
 
+test("current candidate construction requires a packed NOTICE with its original version link", () => {
+  const notice = readFileSync(new URL("../NOTICE", import.meta.url), "utf8");
+  const current = { ...sources(), NOTICE: notice };
+  expect(() =>
+    inspectReleaseDocumentation(archive(current), manifest, current),
+  ).not.toThrow();
+  const stale = {
+    ...current,
+    NOTICE: notice.replace(`/blob/v${manifest.version}/`, "/blob/v0.1.0-rc.2/"),
+  };
+  expect(() =>
+    inspectReleaseDocumentation(archive(stale), manifest, current),
+  ).toThrow(/NOTICE: material inventory URL disagrees with packed version/u);
+  expect(() =>
+    inspectReleaseDocumentation(archive(sources()), manifest, current),
+  ).toThrow(/NOTICE: missing or duplicate/u);
+  expect(() =>
+    inspectReleaseDocumentation(archive(stale), manifest),
+  ).not.toThrow();
+});
+
 test("the packed guides identify their version and include upgrade notes", () => {
   const files = sources();
   const result = inspectReleaseDocumentation(archive(files), manifest, files);
@@ -25,7 +47,13 @@ test("the packed guides identify their version and include upgrade notes", () =>
     coordinate,
   });
   expect(result.notes).toContain("### Migration");
-  expect(result.notes).toContain("ChangeApplied");
+  expect(result.notes).toContain("### Limitations");
+  expect(selectReleaseNotes(files["CHANGELOG.md"], "0.1.0")).toContain(
+    "ChangeApplied",
+  );
+  const successor = selectReleaseNotes(files["CHANGELOG.md"], "0.2.0");
+  for (const setting of ["maxTurtleNestingDepth", "maxSniffTriviaBytes"])
+    expect(successor).toContain(setting);
 });
 
 test.each([

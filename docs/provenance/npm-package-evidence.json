@@ -61401,7 +61401,7 @@
   },
   "lockfile": {
     "path": "package-lock.json",
-    "sha256": "1602740dfcaa492a19e4539fb447ecaf2538861674b851b4f5e4546cd40964f2",
+    "sha256": "fabba5b3b080ee758b855219497651f4ae9d67210cb5abecfde208ad4370a713",
     "version": 4
   },
   "occurrences": [
@@ -70031,7 +70031,7 @@
   ],
   "package": {
     "name": "@hadden-industries/owlapi",
-    "version": "0.1.0"
+    "version": "0.2.0"
   },
   "policy": {
     "provenance": "VERIFY_WHEN_PUBLISHED",

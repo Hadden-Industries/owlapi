@@ -6,6 +6,71 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 While the major version is zero, the public API remains in initial development: incompatible changes advance the minor version, compatible additions advance the minor version by policy, and compatible corrections advance the patch version.
 Prerelease identifiers do not create a stability promise.
 
+## 0.2.0
+
+### Changes
+
+- RDF/XML keeps authored `rdf:nodeID` values separate from generated blank nodes.
+  TriG retains the default graph alongside a graph named `<>` when no document IRI is supplied.
+  A literal spelling a class IRI in `rdf:type` no longer declares a class.
+- RDF/XML preserves markup and combining characters in XML literals, resolves relative references against the active base, and reports malformed XML and invalid bases with parser diagnostics.
+  In a property with `rdf:parseType="Literal"`, the text `a > b` now loads as the canonical lexical value `a &gt; b`.
+  Update any comparisons against the 0.1.0 spelling.
+  Reification applies to the enclosing property statement, including the link to an empty collection.
+- RDF loading keeps the selected ontology's version and annotations when several headers occur.
+  Compatible mode tries a matching embedded base, then the retrieval IRI, before comparing document-local names.
+  Property declarations, restrictions, shared RDF lists and imported datatype evidence retain their roles during reconstruction.
+- Turtle and OWL/XML saves check whether the output can represent the supplied terms.
+  Turtle refuses relative IRIs and invalid language tags before writing to the destination.
+  RDF/XML saving also works in supported browsers without iterator helpers.
+- Loads check cancellation and deadlines during parsing and mapping.
+  Token limits count the original UTF-8 spelling across chunks, including escapes.
+  The Node.js loader applies the decoded-byte limit at each compression layer.
+  The Java profile also checks ZIP data-descriptor lookahead for the first entry.
+  Byte inputs must use UTF-8.
+  Unsupported XML signatures, conflicting encoding declarations and invalid byte sequences now produce typed loading errors.
+  ASCII-only XML can still declare a supported ASCII or Latin encoding.
+- The package includes its JSON-LD provider and uses first-party readers for RDF/XML and Turtle.
+  The [NOTICE](NOTICE) identifies bundled and adapted components and their licences.
+
+### Migration
+
+- Upgrade Node.js 22.0 or 22.1 before installing 0.2.0.
+  Supported Node.js lines start at **22.2.0, 24.0.0 and 26.0.0**.
+  Update the dependency and lockfile using the [installation instructions](README.md#install).
+  Existing public import paths still work.
+  For browser deployments, update the import map and integrity pins or rebuild the application bundle.
+- Reload affected RDF/XML and TriG documents from their original sources and compare the resulting axioms.
+  Previously saved output may already have merged two individuals or omitted statements.
+  Re-export from the trusted source and compare graphs before replacing saved data.
+  Use an IRI for a class assertion and an annotation property for descriptive text.
+  The default `normative-v1` profile rejects literal `rdf:type` values.
+- Under `normative-v1`, `maxTurtleNestingDepth` now allows **1,024** simultaneously open grammar constructs and `maxSniffTriviaBytes` allows **16,384 UTF-8 bytes** of leading whitespace and hash comments.
+  The separate format-detection sample remains 8,192 bytes.
+  Specify the format to bypass detection, or adjust the relevant loader setting for trusted inputs.
+  A `RESOURCE_LIMIT_EXCEEDED` error identifies the setting in `resource` and reports the `limit` and the `observed` count.
+  For `maxTurtleNestingDepth`, a document with 1,025 open frames can use `await manager.loadOntologyFromOntologyDocument(source, { maxTurtleNestingDepth: 1025 })`.
+  For `maxSniffTriviaBytes`, a document with 16,385 bytes of trivia can use `await manager.loadOntologyFromOntologyDocument(source, { maxSniffTriviaBytes: 16385 })`.
+  Each example changes one ceiling.
+  The explicit `java-owlapi-5.5.1` profile adds neither ceiling by default.
+- For RDF/XML with stray attributes, correct the source or explicitly select `parsingMode: "compatible"` and check for `RDFXML_STRAY_ATTRIBUTE_SKIPPED` in the document diagnostics.
+  Strict and preserve modes reject these attributes under `normative-v1`.
+  For example, compatible mode reads `<rdfs:label lclang="en">Book</rdfs:label>` as an untagged label and reports the skip.
+  Use `<rdfs:label xml:lang="en">Book</rdfs:label>` for an English label.
+  When both attributes occur, the legal `xml:lang` still applies.
+- Before saving, replace empty, relative or malformed Turtle IRIs with absolute IRIs and correct invalid language tags.
+  For Java-profile RDF/XML, correct invalid nested `xml:base` references in embedded XML literals.
+  Check SWRL rules for literals that would become indistinguishable after language normalization or XML serialization.
+
+### Limitations
+
+Compatible RDF/XML recovery covers unqualified stray attributes on node and property elements and disallowed wrapper attributes.
+Malformed XML and conflicting aliases still fail.
+Saving an unrepresentable term can raise `ONTOLOGY_STORAGE_FAILED` with reason `ONTOLOGY_NOT_REPRESENTABLE`.
+Use an absolute IRI and a language tag supported by the selected format.
+Browser support covers Chromium, Firefox and WebKit with the [documented deployment options](README.md#node-and-browser-support).
+The `owlapi/io/node` transport requires Node.js.
+
 ## 0.1.0
 
 0.1.0 is the target for OwlAPI's first stable release.

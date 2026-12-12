@@ -39,7 +39,8 @@
         "@hadden-industries/owlapi@0.1.0-rc.1",
         "@hadden-industries/owlapi@0.1.0-rc.2",
         "@hadden-industries/owlapi@0.1.0-rc.3",
-        "@hadden-industries/owlapi@0.1.0"
+        "@hadden-industries/owlapi@0.1.0",
+        "@hadden-industries/owlapi@0.2.0"
       ]
     },
     "channel": {
@@ -319,7 +320,8 @@
         "properties": {
           "coordinate": {
             "enum": [
-              "@hadden-industries/owlapi@0.1.0"
+              "@hadden-industries/owlapi@0.1.0",
+              "@hadden-industries/owlapi@0.2.0"
             ]
           }
         }
@@ -370,7 +372,8 @@
         "properties": {
           "coordinate": {
             "enum": [
-              "@hadden-industries/owlapi@0.1.0"
+              "@hadden-industries/owlapi@0.1.0",
+              "@hadden-industries/owlapi@0.2.0"
             ]
           }
         }
