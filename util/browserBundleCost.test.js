@@ -8,7 +8,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { installResolutionFixture } from "../scripts/fixtures/npm-consumer-resolution.mjs";
 import {
   captureResolutionEvidence,
@@ -20,7 +20,8 @@ import {
   browserFixturePayloadDigests,
 } from "../scripts/browser-consumer-evidence.mjs";
 import { sha256Buffer } from "../scripts/release-file-utils.mjs";
-import { stableJson } from "../scripts/canonical-json.mjs";
+import { canonicalJson, stableJson } from "../scripts/canonical-json.mjs";
+import { recipientMaterialMember } from "../scripts/recipient-material-case.mjs";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { analyzeBrowserChunks } from "./browserBundleCost.mjs";
@@ -145,17 +146,68 @@ it("reports scoped browser resolutions and rejects a replaced sibling without a 
       JSON.stringify(candidate),
     );
     const manifest = join(root, BROWSER_PREPARATION_NAME);
-    const record = (input) => {
+    // Keep the fixture's original decision and material separate from the
+    // transported summary, like the browser preparation job.
+    const eligibility = join(root, "eligibility");
+    const decisions = join(eligibility, "decisions");
+    mkdirSync(decisions, { recursive: true });
+    const record = (input, previousDecision) => {
       const resolutionSha256 = sha256Buffer(
         Buffer.from(stableJson(input.resolution)),
       );
+      const {
+        manifestSha256,
+        lockSha256,
+        tarballSha256,
+        graph,
+        platform,
+        npm,
+      } = input.resolution;
+      const material = Buffer.from(
+        stableJson({
+          status: "PASSED",
+          subject: { resolutionSha256, tarballSha256, lockSha256 },
+        }),
+      );
+      const original = {
+        schemaVersion: 1,
+        role: "browser-bundler",
+        result: "PASS",
+        resolutionSha256,
+        subject: {
+          manifestSha256,
+          lockSha256,
+          tarballSha256,
+          graphSha256: sha256Buffer(Buffer.from(stableJson(graph))),
+          platform: { ...platform, npm },
+          role: "candidate",
+          scope: "production",
+        },
+        observedAt: "2026-01-01T00:00:00.000Z",
+        materialSha256: sha256Buffer(material),
+      };
+      const materialPath = join(
+        eligibility,
+        recipientMaterialMember(resolutionSha256, original),
+      );
+      const originalBytes = Buffer.from(canonicalJson(original) + "\n");
+      const decisionSha256 = previousDecision ?? sha256Buffer(originalBytes);
+      if (!previousDecision) {
+        mkdirSync(dirname(materialPath), { recursive: true });
+        writeFileSync(materialPath, material, { flag: "wx" });
+        writeFileSync(
+          join(decisions, decisionSha256 + ".json"),
+          originalBytes,
+          { flag: "wx" },
+        );
+      }
       const decision = {
         schemaVersion: 1,
         role: "browser-bundler",
         result: "PASS",
         resolutionSha256,
         tarballSha256: candidate.tarball.sha256,
-        decisionSha256: sha256Buffer(Buffer.from("fixture decision")),
+        decisionSha256,
       };
       writeFileSync(
         manifest,
@@ -171,8 +223,9 @@ it("reports scoped browser resolutions and rejects a replaced sibling without a 
           },
         }),
       );
+      return { decisionSha256, materialPath, material };
     };
-    record(evidence);
+    const first = record(evidence);
     // Use the real process entry so Vite's native plugin bindings and
     // the npm graph inspector run in their production JavaScript realm.
     const tar = join(bundler, "candidate.tgz");
@@ -232,10 +285,23 @@ it("reports scoped browser resolutions and rejects a replaced sibling without a 
     evidence.lock = JSON.stringify(lock);
     evidence.resolution.lockSha256 = sha256Buffer(Buffer.from(evidence.lock));
     writeFileSync(join(bundler, "package-lock.json"), evidence.lock);
-    record(evidence);
+    // Recomputing the manifest's own resolution digest does not refresh
+    // the original qualification decision that covered the old lock.
+    record(evidence, first.decisionSha256);
+    expect(measure).toThrow(
+      "Retained consumer decision covers a different subject",
+    );
+    const updated = record(evidence);
+    expect(updated.decisionSha256).not.toBe(first.decisionSha256);
     expect(measure().baseline.bundlerLockSha256).toBe(
       evidence.resolution.lockSha256,
     );
+    writeFileSync(
+      updated.materialPath,
+      Buffer.concat([updated.material, Buffer.from("\n")]),
+    );
+    expect(measure).toThrow("Cleared consumer decision bytes differ");
+    writeFileSync(updated.materialPath, updated.material);
     const sibling = join(bundler, "node_modules/reader/package.json");
     const original = JSON.parse(readFileSync(sibling, "utf8"));
     writeFileSync(

@@ -66,6 +66,7 @@ export async function measurePackedBrowserCost(fixtureRoot, tarballPath) {
   } = assertCiConsumerAttribution(browserNpmAttribution(prepared, "bundler"), {
     role: "browser-bundler",
     tarballSha256,
+    decisionDirectory: join(fixtureRoot, "eligibility"),
   });
   const lockSha256 = sha256Buffer(
     readFileSync(join(root, "package-lock.json")),
