@@ -51,6 +51,27 @@ test("current candidate construction requires a packed NOTICE with its original 
   ).not.toThrow();
 });
 
+test("rejects a packed NOTICE byte order mark in both admission modes", () => {
+  const original = sources();
+  const tampered = { ...original, NOTICE: "\uFEFF" + original.NOTICE };
+  const packed = archive(tampered);
+  for (const inputs of [undefined, original]) {
+    expect(() => inspectReleaseDocumentation(packed, manifest, inputs)).toThrow(
+      /NOTICE: attribution content/u,
+    );
+  }
+  expect(() => assertDocumentationFiles(tampered, manifest)).toThrow(
+    /NOTICE: attribution content/u,
+  );
+  const crlf = {
+    ...original,
+    NOTICE: original.NOTICE.replaceAll("\r\n", "\n").replaceAll("\n", "\r\n"),
+  };
+  expect(() =>
+    inspectReleaseDocumentation(archive(crlf), manifest, original),
+  ).not.toThrow();
+});
+
 test("rejects altered upstream attributions even with the current inventory URL", () => {
   const current = sources();
   const reduced = current.NOTICE.slice(

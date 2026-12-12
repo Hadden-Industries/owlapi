@@ -347,9 +347,12 @@ export const inspectReleaseDocumentationContents = (
     if (matches[0].size > DOCUMENT_BYTES_LIMIT)
       fail("LIMIT", path, "document exceeds 2 MiB");
     try {
-      return new TextDecoder("utf-8", { fatal: true }).decode(
-        matches[0].content,
-      );
+      // NOTICE permits CRLF normalization and its projected URL only.
+      // Preserve a leading U+FEFF for the same check as direct source input.
+      return new TextDecoder("utf-8", {
+        fatal: true,
+        ignoreBOM: path === "NOTICE",
+      }).decode(matches[0].content);
     } catch {
       return fail("ENCODING", path, "invalid UTF-8");
     }
