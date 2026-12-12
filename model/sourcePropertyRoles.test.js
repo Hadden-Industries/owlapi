@@ -241,22 +241,90 @@ test.each([false, true])(
 test.each([false, true])(
   "replays blocked singletons with independent domain evidence (extra group=%s)",
   async (extra) => {
-    const ontology = await load(`
+    const body = `
     owl:onProperty a owl:ObjectProperty . owl:someValuesFrom a owl:ObjectProperty .
     :p a owl:DatatypeProperty . :r a owl:ObjectProperty .
     :s0 owl:onProperty :p; owl:someValuesFrom :b . :s1 owl:onProperty :r; owl:someValuesFrom :b .
     :q a owl:FunctionalProperty . :h rdfs:domain :b .
     :z owl:onProperty :h; owl:someValuesFrom xsd:string .
     :s owl:onProperty :q; owl:someValuesFrom :b .
-    ${extra ? ":t owl:onProperty :q,:v; owl:someValuesFrom xsd:string ." : ""}`);
-    expect([
-      ...ontology.getAxiomsByType("OWLFunctionalObjectPropertyAxiom"),
-    ]).toMatchObject([{ property: { iri: { value: "urn:roles:q" } } }]);
-    expect(
-      ontology.getAxiomsByType("OWLFunctionalDataPropertyAxiom").size,
-    ).toBe(0);
+    ${extra ? ":t owl:onProperty :q,:v; owl:someValuesFrom xsd:string ." : ""}`;
+    const competing =
+      ":i a owl:Class . :sh owl:onProperty :h; owl:someValuesFrom :i .";
+    for (const input of [
+      body,
+      body + "\n" + competing,
+      competing + "\n" + body,
+    ]) {
+      const ontology = await load(input);
+      expect([
+        ...ontology.getAxiomsByType("OWLFunctionalObjectPropertyAxiom"),
+      ]).toMatchObject([{ property: { iri: { value: "urn:roles:q" } } }]);
+      expect(
+        ontology.getAxiomsByType("OWLFunctionalDataPropertyAxiom").size,
+      ).toBe(0);
+    }
   },
 );
+
+test.each([":a", ":a,xsd:int"])(
+  "vetoes replay from a filler with independent opposing proofs (%s)",
+  async (fillers) => {
+    const body = `
+    owl:onProperty a owl:ObjectProperty . owl:someValuesFrom a owl:ObjectProperty .
+    :p a owl:DatatypeProperty . :r a owl:ObjectProperty .
+    :s0 owl:onProperty :p; owl:someValuesFrom :b . :s1 owl:onProperty :r; owl:someValuesFrom :b .
+    :q a owl:FunctionalProperty . :sq owl:onProperty :q; owl:someValuesFrom :b .
+    :h rdfs:domain :b . :z owl:onProperty :h; owl:someValuesFrom xsd:string .`;
+    const opposing = `:a owl:equivalentClass :b . :u owl:onProperty :p; owl:someValuesFrom ${fillers} .`;
+    for (const input of [body + "\n" + opposing, opposing + "\n" + body]) {
+      await expect(load(input)).rejects.toMatchObject({
+        reason: "RDF_AMBIGUOUS_PROPERTY_ROLE",
+      });
+      const declared = await load(input + "\n:q a owl:ObjectProperty .");
+      expect(
+        declared.getAxiomsByType("OWLFunctionalObjectPropertyAxiom").size,
+      ).toBe(1);
+      expect(declared.getAxiomsByType("OWLDatatypeDefinitionAxiom").size).toBe(
+        1,
+      );
+      expect(declared.getAxiomsByType("OWLDataPropertyDomainAxiom").size).toBe(
+        1,
+      );
+    }
+  },
+);
+
+test("replaces repeated blocked singleton choices in one batch per pass", async () => {
+  const count = 16;
+  const rows = Array.from(
+    { length: count },
+    (_, i) => `:a${i} owl:onProperty :q; owl:someValuesFrom :b .`,
+  );
+  const members = Array.from({ length: 8 * count }, (_, i) => ":d" + i);
+  const observe = jest.spyOn(RoleProofIndex.prototype, "replaceBatch");
+  try {
+    const ontology = await load(`
+      owl:onProperty a owl:ObjectProperty . owl:someValuesFrom a owl:ObjectProperty .
+      :p a owl:DatatypeProperty . :r a owl:ObjectProperty .
+      :s0 owl:onProperty :p; owl:someValuesFrom :b . :s1 owl:onProperty :r; owl:someValuesFrom :b .
+      :q a owl:FunctionalProperty . :h rdfs:domain :b .
+      :z owl:onProperty :h; owl:someValuesFrom xsd:string .
+      ${rows.join("\n")}
+      :sB owl:onProperty :q; owl:someValuesFrom :late .
+      :k rdfs:subPropertyOf :h; rdfs:domain :late .
+      :q rdfs:range [owl:unionOf (${members.join(" ")}) ] .`);
+    expect(ontology.getAxiomCount()).toBe(2 * count + 17);
+    expect(
+      ontology.getAxiomsByType("OWLFunctionalObjectPropertyAxiom").size,
+    ).toBe(1);
+    expect(
+      observe.mock.calls.some(([batch, wake]) => wake && batch.size >= count),
+    ).toBe(true);
+  } finally {
+    observe.mockRestore();
+  }
+});
 
 test.each([false, true])(
   "propagates only an independent property role through a split group (reverse=%s)",

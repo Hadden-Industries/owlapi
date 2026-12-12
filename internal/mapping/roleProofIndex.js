@@ -243,6 +243,13 @@ export class RoleProofIndex {
   // seed stay absent. Unrelated imported evidence is never traversed.
   withoutLocalRules(kind, targets, retained) {
     const excluded = this.#prefix + kind + "|";
+    return this.withoutRules(
+      targets,
+      (rule) => rule.startsWith(excluded) && !retained?.has(rule),
+    );
+  }
+
+  withoutRules(targets, exclude) {
     const seeds = new Set(),
       visited = new Set(),
       outgoing = new Map();
@@ -257,7 +264,7 @@ export class RoleProofIndex {
         this.#check();
         if (visited.has(rule)) continue;
         visited.add(rule);
-        if (rule.startsWith(excluded) && !retained?.has(rule)) continue;
+        if (exclude(rule)) continue;
         for (const input of this.#rules.get(rule).inputs) {
           this.#check();
           if (!this.has(input)) continue;
@@ -567,13 +574,24 @@ export class RoleProofIndex {
 
   // Selections evaluated against one independent snapshot share their
   // retraction pass. Unchanged edges remain installed.
-  replaceBatch(batch) {
+  replaceBatch(batch, wake) {
     const outputs = new Set();
+    const changed = wake && new Set();
     for (const [rule, next] of batch) {
       this.#check();
-      this.#replace(rule, next, outputs);
+      if (this.#replace(rule, next, outputs) && changed && next) {
+        for (const fact of next.outputs) {
+          this.#check();
+          changed.add(fact);
+        }
+      }
     }
     if (outputs.size) this.#reground(outputs);
+    if (changed)
+      for (const fact of changed) {
+        this.#check();
+        if (this.has(fact)) wake(fact);
+      }
   }
 
   #replace(rule, next, withdrawn) {

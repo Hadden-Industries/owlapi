@@ -1609,6 +1609,10 @@ class RdfGraphInterpreter {
     }
   }
 
+  #propertyLinkRule({ subject, predicate, object }) {
+    return `${this.#roleProofScope}|${predicate.value}|${termKey(subject)}|${termKey(object)}`;
+  }
+
   #selectRoleLink(sourceQuad, mark, wake) {
     const {
       subject,
@@ -1630,7 +1634,7 @@ class RdfGraphInterpreter {
         mark(object, data ? D : C, data ? dataPremises : objectPremises);
       this.#finishRoleRule(rule, wake);
     } else {
-      const rule = `${this.#roleProofScope}|${p}|${termKey(subject)}|${termKey(object)}`;
+      const rule = this.#propertyLinkRule(sourceQuad);
       if (!this.#beginRoleRule(rule)) return;
       const roles = [OWL_VOCABULARY.AnnotationProperty, DP, OP]
         .map((type) => ({
@@ -1847,15 +1851,51 @@ class RdfGraphInterpreter {
     if (blocked.size) {
       // Reconsider opposing claims only with evidence surviving outside
       // these choices. Neither a blocked singleton nor a later group votes.
-      const retained = new Set();
+      const retained = new Set(),
+        splitProperties = new Set(),
+        excluded = new Set();
       for (const group of singles) {
         this.#execution.checkEach();
-        if (!blocked.has(group) && !group.split)
-          retained.add(
-            this.#restrictionRule(group.properties[0], group.fillers[0]),
-          );
+        const property = group.properties[0],
+          quad = group.fillers[0];
+        const rule = this.#restrictionRule(property, quad);
+        if (blocked.has(group)) excluded.add(rule);
+        else if (!group.split) retained.add(rule);
+        else if (this.#roleProofs.uses(rule)) {
+          const role = this.#uniqueFillerRole(quad.object, independentRoles);
+          if (role && this.#roleProofs.has(this.#fact(property, role)))
+            splitProperties.add(this.#termIndexKey(property));
+        }
       }
       const settled = this.#restrictionEvidence(blocked, [], retained);
+      // Both independently grounded alternatives of a split property give
+      // its selected domain the same class role. A range has no such guarantee.
+      if (splitProperties.size)
+        for (const link of links) {
+          this.#execution.checkEach();
+          if (
+            link.predicate.value === RDFS_VOCABULARY.domain &&
+            splitProperties.has(this.#termIndexKey(link.subject)) &&
+            this.#roleProofs.uses(this.#propertyLinkRule(link)) &&
+            this.#roleProofs.has(this.#fact(link.object, C))
+          )
+            settled.add(this.#fact(link.object, C));
+        }
+      // Group choices are not positive seeds for replay, but an independent
+      // opposing proof must still veto it. Remove echoes of the blocked rules.
+      const opposing = new Set();
+      for (const group of blocked) {
+        this.#execution.checkEach();
+        const filler = group.fillers[0].object,
+          role = this.#uniqueFillerRole(filler, settled);
+        if (!role) continue;
+        const other = this.#fact(filler, role === DP ? C : D);
+        if (this.#roleProofs.has(other)) opposing.add(other);
+      }
+      const outside = opposing.size
+        ? this.#roleProofs.withoutRules(opposing, (rule) => excluded.has(rule))
+        : undefined;
+      const batch = new Map();
       for (const group of blocked) {
         this.#execution.checkEach();
         // A settled filler can identify an untyped property. Never turn
@@ -1867,13 +1907,15 @@ class RdfGraphInterpreter {
         if (!this.#beginRoleRule(rule, false)) continue;
         if (
           role &&
+          !outside?.has(this.#fact(quad.object, role === DP ? C : D)) &&
           property.termType === "NamedNode" &&
           !settled.has(this.#fact(property, DP)) &&
           !settled.has(this.#fact(property, OP))
         )
           mark(property, role, [this.#fact(quad.object, role === DP ? D : C)]);
-        this.#finishRoleRule(rule, wake);
+        this.#finishRoleRule(rule, undefined, undefined, batch);
       }
+      this.#roleProofs.replaceBatch(batch, wake);
       await drain();
     }
     return claims;

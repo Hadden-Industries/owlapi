@@ -40,6 +40,29 @@ test("reopens a local conditional selection without making its conclusions ancho
   expect(first.has(first.fact("result"))).toBe(true);
 });
 
+test("wakes changed conclusions once and only after the whole batch settles", () => {
+  const graph = new RoleProofIndex("doc", noCheck);
+  graph.anchor("seed");
+  derive(graph, "prior", ["seed"], "old");
+  const edge = (from, to) => ({
+    inputs: new Set([from]),
+    outputs: new Set([to]),
+  });
+  const batch = new Map([
+    ["new", edge("seed", "current")],
+    ["duplicate", edge("seed", "current")],
+    ["echo", edge("old", "obsolete")],
+    ["prior", undefined],
+  ]);
+  const awake = [];
+  graph.replaceBatch(batch, (fact) =>
+    awake.push([fact, graph.has("old"), graph.has("obsolete")]),
+  );
+  expect(awake).toEqual([["current", false, false]]);
+  graph.replaceBatch(batch, (fact) => awake.push([fact]));
+  expect(awake).toHaveLength(1);
+});
+
 test("regrounds changed split selections together without scanning shared proofs per owner", () => {
   const work = (count) => {
     let checks = 0;
