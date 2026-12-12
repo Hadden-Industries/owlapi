@@ -144,7 +144,7 @@ jobs:
           OWLAPI_EXPECTED_NODE: ${{ needs.rights_prepare.outputs.node }}
         run: node scripts/consumer-runtime-tools.mjs prepare
       - if: needs.rights_prepare.outputs.consumer == 'true'
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ needs.rights_prepare.outputs.node }}
           check-latest: false
@@ -188,7 +188,7 @@ jobs:
           OWLAPI_RUNTIME_MATRIX: ${{ needs.scan.outputs.matrix }}
           OWLAPI_EXPECTED_NODE: ${{ needs.scan.outputs.node }}
         run: node scripts/consumer-runtime-tools.mjs prepare
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: needs.scan.outputs.consumer == 'true'
         with:
           node-version: ${{ needs.scan.outputs.node }}
