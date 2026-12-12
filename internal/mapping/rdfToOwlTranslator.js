@@ -1124,13 +1124,14 @@ class RdfGraphInterpreter {
     return true;
   }
 
-  #finishRoleRule(rule, wake) {
+  #finishRoleRule(rule, wake, owner) {
     const { inputs, outputs, watch } = this.#selection;
     this.#selection = undefined;
     const changed = this.#roleProofs.replace(
       rule,
       inputs ?? new Set(),
       outputs,
+      owner,
     );
     if (watch) this.#roleRules.finish(rule, this.#roleProofs.uses(rule));
     if (changed && wake)
@@ -1410,6 +1411,7 @@ class RdfGraphInterpreter {
             if (group.fillers.length) {
               const single =
                 group.fillers.length === 1 && group.properties.length === 1;
+              if (!single) group.owner = termKey(subject);
               (single ? singles : groups).push(group);
             }
           }
@@ -1443,7 +1445,7 @@ class RdfGraphInterpreter {
       // singleton binds one specific property; a grouped use cannot override
       // this independent selection merely by occurring earlier in the graph.
       const claims = await this.#settleSingletons(singles, links, mark);
-      const disputed = this.#disputedGroupRoles(groups, singles, claims);
+      const disputed = this.#disputedGroupRoles(groups, singles, mark, claims);
       // The independent phase records provenance, not continued liveness.
       // A retraction must also remove that role's vote on the next sweep.
       const independent = (fact) =>
@@ -1536,7 +1538,15 @@ class RdfGraphInterpreter {
           for (const quad of candidatesForProperty) {
             this.#execution.checkEach();
             if (group.contestedFillers?.has(quad)) continue;
-            if (this.#selectRestriction(object, quad, mark))
+            if (
+              this.#selectRestriction(
+                object,
+                quad,
+                mark,
+                undefined,
+                group.owner,
+              )
+            )
               group.active = group.unique = undefined;
             if (
               phase === "independent" &&
@@ -1637,7 +1647,7 @@ class RdfGraphInterpreter {
     }
   }
 
-  #selectRestriction(object, quad, mark, wake) {
+  #selectRestriction(object, quad, mark, wake, owner) {
     const C = OWL_VOCABULARY.Class,
       D = RDFS_VOCABULARY.Datatype,
       DP = OWL_VOCABULARY.DatatypeProperty,
@@ -1670,7 +1680,7 @@ class RdfGraphInterpreter {
       mark(object, index === 0 ? DP : OP, supports);
       mark(quad.object, index === 0 ? D : C, supports);
     }
-    return this.#finishRoleRule(rule, wake);
+    return this.#finishRoleRule(rule, wake, owner);
   }
 
   // A positive propagation wave visits just the consumers of newly supported
@@ -1685,6 +1695,7 @@ class RdfGraphInterpreter {
       OP = OWL_VOCABULARY.ObjectProperty;
     const claims = new Map(),
       consumers = new Map(),
+      blocked = new Set(),
       pending = new Set(),
       pendingLinks = new Set(),
       activated = new Set();
@@ -1718,9 +1729,7 @@ class RdfGraphInterpreter {
           // Check every drain, including component seeds and later wakeups.
           const quad = task.fillers[0];
           if (claims.get(this.#termIndexKey(quad.object)) === null) {
-            const rule = this.#restrictionRule(task.properties[0], quad);
-            if (this.#roleProofs.uses(rule))
-              this.#roleProofs.replace(rule, new Set(), new Set());
+            blocked.add(task);
             continue;
           }
           this.#selectRestriction(task.properties[0], quad, mark, wake);
@@ -1828,10 +1837,36 @@ class RdfGraphInterpreter {
       }
       await drain();
     }
+    if (blocked.size) {
+      // Reconsider opposing claims only with evidence surviving outside
+      // these choices. Neither a blocked singleton nor a later group votes.
+      const retained = new Set();
+      for (const group of singles) {
+        this.#execution.checkEach();
+        if (!blocked.has(group))
+          retained.add(
+            this.#restrictionRule(group.properties[0], group.fillers[0]),
+          );
+      }
+      const settled = this.#restrictionEvidence(blocked, [], retained);
+      for (const group of blocked) {
+        this.#execution.checkEach();
+        const quad = group.fillers[0];
+        if (this.#uniqueFillerRole(quad.object, settled)) {
+          claims.delete(this.#termIndexKey(quad.object));
+          pending.add(group);
+        } else {
+          const rule = this.#restrictionRule(group.properties[0], quad);
+          if (this.#roleProofs.uses(rule))
+            this.#roleProofs.replace(rule, new Set(), new Set());
+        }
+      }
+      await drain();
+    }
     return claims;
   }
 
-  #restrictionEvidence(groups, links, retained) {
+  #restrictionEvidence(groups, links, retained, kind = "restriction") {
     const targets = new Set();
     const property = (term) => {
       this.#execution.checkEach();
@@ -1850,7 +1885,7 @@ class RdfGraphInterpreter {
       this.#execution.checkEach();
       if (predicate.value !== OWL_VOCABULARY.equivalentClass) property(subject);
     }
-    return this.#roleProofs.withoutLocalRules("restriction", targets, retained);
+    return this.#roleProofs.withoutLocalRules(kind, targets, retained);
   }
 
   #restrictionRule(property, quad) {
@@ -1894,7 +1929,7 @@ class RdfGraphInterpreter {
   // Collect one vote per unambiguous group before committing any of them.
   // A property shared by groups with opposite votes cannot pass a preference
   // on to another property by being visited first.
-  #disputedGroupRoles(groups, singles, claims = new Map()) {
+  #disputedGroupRoles(groups, singles, mark, claims = new Map()) {
     if (!groups.length) return;
     const DP = OWL_VOCABULARY.DatatypeProperty,
       OP = OWL_VOCABULARY.ObjectProperty,
@@ -1933,8 +1968,8 @@ class RdfGraphInterpreter {
     const votes = new Map(),
       disputed = new Set(),
       contested = new Set(),
-      splitProperties = new Map(),
-      splitQuads = new Set();
+      obsolete = new Set(),
+      split = [];
     for (const group of groups) {
       let role;
       const preference = group.propertyRole;
@@ -1978,16 +2013,12 @@ class RdfGraphInterpreter {
       // Earlier phases see only part of the evidence. A genuine split in
       // the full projection cannot be settled by that subset.
       group.split = role === null;
+      // Only one direction is eligible for a split group. An unsplit
+      // group must also drop any obsolete forward-only selection.
       if (group.split) {
-        for (const property of group.properties) {
-          this.#execution.checkEach();
-          splitProperties.set(this.#termIndexKey(property), property);
-        }
-        for (const quad of group.fillers) {
-          this.#execution.checkEach();
-          splitQuads.add(quadKey(quad));
-        }
-      }
+        obsolete.add(group.owner);
+        split.push(group);
+      } else obsolete.add("split|" + group.owner);
       if (!role) continue;
       for (const term of group.properties) {
         this.#execution.checkEach();
@@ -2011,20 +2042,55 @@ class RdfGraphInterpreter {
         votes.set(key, role);
       }
     }
-    // Visit actual selections once per property, without materializing
-    // every possible pair or withdrawing independent groups' proofs.
-    for (const property of splitProperties.values()) {
-      this.#execution.checkEach();
-      const kind = "restriction|" + termKey(property);
-      for (const type of [DP, OP])
-        this.#roleProofs.withdrawSelections(
-          this.#fact(property, type),
-          kind,
-          retained,
-          splitQuads,
-        );
-    }
+    this.#roleProofs.withdrawOwners(obsolete);
+    if (split.length) this.#propagateSplitFillers(split, mark);
     return disputed;
+  }
+
+  #propagateSplitFillers(split, mark) {
+    const DP = OWL_VOCABULARY.DatatypeProperty,
+      OP = OWL_VOCABULARY.ObjectProperty;
+    const C = OWL_VOCABULARY.Class,
+      D = RDFS_VOCABULARY.Datatype;
+    // Project once for the entire batch. Split groups may pass a
+    // surviving property role to an unknown filler, never the reverse.
+    const outside = this.#restrictionEvidence(
+      split,
+      [],
+      undefined,
+      "restriction|split",
+    );
+    for (const group of split) {
+      this.#execution.checkEach();
+      const owner = "split|" + group.owner;
+      const rule = this.#roleProofScope + "|restriction|" + owner;
+      if (!this.#beginRoleRule(rule, false)) continue;
+      const data = [],
+        object = [];
+      for (const term of group.properties) {
+        this.#execution.checkEach();
+        const d = this.#fact(term, DP),
+          o = this.#fact(term, OP);
+        if (outside.has(d)) data.push(d);
+        if (term.termType === "BlankNode") object.push("");
+        else if (outside.has(o)) object.push(o);
+      }
+      if (Boolean(data.length) !== Boolean(object.length)) {
+        for (const quad of group.fillers) {
+          this.#execution.checkEach();
+          const term = quad.object;
+          if (
+            group.contestedFillers?.has(quad) ||
+            isXsdDatatype(term) ||
+            outside.has(this.#fact(term, D)) ||
+            outside.has(this.#fact(term, C))
+          )
+            continue;
+          mark(term, data.length ? D : C, data.length ? data : object);
+        }
+      }
+      this.#finishRoleRule(rule, undefined, owner);
+    }
   }
 
   #uniqueFillerRole(filler, roles = this.#roleProofs) {

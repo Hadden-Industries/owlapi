@@ -12,6 +12,7 @@ function sameRule(left, right, check) {
     left === right ||
     (left &&
       right &&
+      left.owner === right.owner &&
       sameSet(left.inputs, right.inputs, check) &&
       sameSet(left.outputs, right.outputs, check))
   );
@@ -151,6 +152,7 @@ export class RoleProofIndex {
   #rules = new Map();
   #outgoing = new Map();
   #incoming = new Map();
+  #byOwner = new Map();
   #imports = new Set();
   #local;
   #changed = false;
@@ -421,16 +423,26 @@ export class RoleProofIndex {
     return affected;
   }
 
-  withdrawSelections(fact, kind, retained, selectedKeys) {
+  // One owner can select several edges, including inverse restrictions
+  // with only a filler output. Unlink all owners before regrounding.
+  withdrawOwners(owners) {
+    const outputs = new Set();
+    for (const owner of owners) {
+      this.#check();
+      for (const rule of this.#byOwner.get(owner) ?? []) {
+        this.#check();
+        this.#replace(rule, undefined, outputs);
+      }
+    }
+    if (outputs.size) this.#reground(outputs);
+  }
+
+  withdrawSelections(fact, kind, retained) {
     const prefix = this.#prefix + kind + "|";
     const outputs = new Set();
     for (const rule of this.#incoming.get(fact) ?? []) {
       this.#check();
-      if (
-        rule.startsWith(prefix) &&
-        !retained.has(rule) &&
-        (!selectedKeys || selectedKeys.has(rule.slice(prefix.length)))
-      )
+      if (rule.startsWith(prefix) && !retained.has(rule))
         this.#replace(rule, undefined, outputs);
     }
     // No intermediate selection is observable. Reground the union once,
@@ -475,7 +487,7 @@ export class RoleProofIndex {
           }
           if (this.#deferred?.has(rule)) continue;
         }
-        this.replace(rule, edge.inputs, edge.outputs);
+        this.replace(rule, edge.inputs, edge.outputs, edge.owner);
       }
       return;
     }
@@ -547,8 +559,9 @@ export class RoleProofIndex {
 
   /** Replace one complete selection after all its premises have been queried
    * independently. Losses are recomputed from surviving boundary evidence. */
-  replace(rule, inputs, outputs) {
-    const next = outputs.size && inputs.size ? { inputs, outputs } : undefined;
+  replace(rule, inputs, outputs, owner) {
+    const next =
+      outputs.size && inputs.size ? { inputs, outputs, owner } : undefined;
     return this.#replace(rule, next);
   }
 
@@ -565,6 +578,7 @@ export class RoleProofIndex {
     if (prior) {
       this.#revision++;
       this.#local.rules.delete(rule);
+      if (prior.owner !== undefined) unlink(this.#byOwner, prior.owner, rule);
       this.#rules.delete(rule);
       for (const fact of prior.inputs) {
         this.#check();
@@ -590,6 +604,7 @@ export class RoleProofIndex {
         }
       }
       this.#local.rules.set(rule, next);
+      if (next.owner !== undefined) link(this.#byOwner, next.owner, rule);
       this.#install(rule, next);
     }
     return true;

@@ -176,6 +176,72 @@ test.each([false, true])(
 );
 
 test.each([false, true])(
+  "replays blocked singletons with independent domain evidence (extra group=%s)",
+  async (extra) => {
+    const ontology = await load(`
+    owl:onProperty a owl:ObjectProperty . owl:someValuesFrom a owl:ObjectProperty .
+    :p a owl:DatatypeProperty . :r a owl:ObjectProperty .
+    :s0 owl:onProperty :p; owl:someValuesFrom :b . :s1 owl:onProperty :r; owl:someValuesFrom :b .
+    :q a owl:FunctionalProperty . :h rdfs:domain :b .
+    :z owl:onProperty :h; owl:someValuesFrom xsd:string .
+    :s owl:onProperty :q; owl:someValuesFrom :b .
+    ${extra ? ":t owl:onProperty :q,:v; owl:someValuesFrom xsd:string ." : ""}`);
+    expect([
+      ...ontology.getAxiomsByType("OWLFunctionalObjectPropertyAxiom"),
+    ]).toMatchObject([{ property: { iri: { value: "urn:roles:q" } } }]);
+    expect(
+      ontology.getAxiomsByType("OWLFunctionalDataPropertyAxiom").size,
+    ).toBe(0);
+  },
+);
+
+test.each([false, true])(
+  "propagates only an independent property role through a split group (reverse=%s)",
+  async (reverse) => {
+    const header = `
+    owl:onProperty a owl:ObjectProperty . owl:someValuesFrom a owl:ObjectProperty .
+    :q a owl:FunctionalProperty . :i a owl:Class . :b owl:equivalentClass :z .`;
+    const split = ":t owl:onProperty :q; owl:someValuesFrom :i,xsd:string,:b .";
+    for (const filler of ["xsd:int", "xsd:int,xsd:boolean"]) {
+      const rows = [
+        split,
+        `:s owl:onProperty :q; owl:someValuesFrom ${filler} .`,
+      ];
+      if (reverse) rows.reverse();
+      const ontology = await load(header + "\n" + rows.join("\n"));
+      expect(
+        ontology.getAxiomsByType("OWLFunctionalDataPropertyAxiom").size,
+      ).toBe(1);
+      expect([
+        ...ontology.getAxiomsByType("OWLDatatypeDefinitionAxiom"),
+      ]).toMatchObject([{ datatype: { iri: { value: "urn:roles:b" } } }]);
+    }
+    await expect(load(header + "\n" + split)).rejects.toMatchObject({
+      reason: "RDF_AMBIGUOUS_PROPERTY_ROLE",
+    });
+  },
+);
+
+test.each([false, true])(
+  "removes filler-only inverse selections when a group splits (reverse=%s)",
+  async (reverse) => {
+    const links = [
+      ":u owl:equivalentClass :i .",
+      ":k a owl:DatatypeProperty; rdfs:domain :u .",
+    ];
+    if (reverse) links.reverse();
+    await expect(
+      load(`
+    owl:onProperty a owl:ObjectProperty . owl:someValuesFrom a owl:ObjectProperty .
+    :q a owl:FunctionalProperty . :p a owl:DatatypeProperty . :y rdfs:subPropertyOf :p .
+    :s owl:onProperty :q; owl:someValuesFrom :b . _:j owl:inverseOf :o .
+    :t owl:onProperty _:j,:y; owl:someValuesFrom :i,xsd:string,:b .
+    ${links.join("\n")}`),
+    ).rejects.toMatchObject({ reason: "RDF_AMBIGUOUS_PROPERTY_ROLE" });
+  },
+);
+
+test.each([false, true])(
   "retracts a split group's provisional choice while retaining independent roles (reverse=%s)",
   async (reverse) => {
     const links = [
@@ -1131,9 +1197,9 @@ test.each([false, true])(
     let visits = 0;
     const observer = jest
       .spyOn(RoleProofIndex.prototype, "replace")
-      .mockImplementation(function (rule, inputs, outputs) {
+      .mockImplementation(function (rule, inputs, outputs, owner) {
         if (rule.includes("|restriction|")) visits++;
-        return replace.call(this, rule, inputs, outputs);
+        return replace.call(this, rule, inputs, outputs, owner);
       });
     try {
       for (const count of [16, 64]) {
@@ -1173,8 +1239,8 @@ test.each([16, 32])(
     let peak = 0;
     const observer = jest
       .spyOn(RoleProofIndex.prototype, "replace")
-      .mockImplementation(function (rule, inputs, outputs) {
-        const changed = replace.call(this, rule, inputs, outputs);
+      .mockImplementation(function (rule, inputs, outputs, owner) {
+        const changed = replace.call(this, rule, inputs, outputs, owner);
         if (rule.includes("|restriction|")) {
           const selected = live.get(this) ?? new Set();
           live.set(this, selected);
@@ -1500,9 +1566,9 @@ test.each(
     let scheduled = 0;
     const observed = jest
       .spyOn(RoleProofIndex.prototype, "replace")
-      .mockImplementation(function (rule, inputs, outputs) {
+      .mockImplementation(function (rule, inputs, outputs, owner) {
         if (rule.includes("|restriction|")) scheduled++;
-        return original.call(this, rule, inputs, outputs);
+        return original.call(this, rule, inputs, outputs, owner);
       });
     try {
       const indices = Array.from({ length: count }, (_, i) => i);

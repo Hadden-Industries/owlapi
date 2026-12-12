@@ -40,6 +40,43 @@ test("reopens a local conditional selection without making its conclusions ancho
   expect(first.has(first.fact("result"))).toBe(true);
 });
 
+test("withdraws owner-indexed rules together, including replayed filler-only outputs", () => {
+  const work = (count) => {
+    const graph = new RoleProofIndex("doc", noCheck);
+    const shared = graph.fact("shared"),
+      alone = graph.fact("alone");
+    const owners = [];
+    for (let i = 0; i < count; i++) {
+      const owner = "group" + i;
+      owners.push(owner, owner);
+      graph.replace(
+        "choice" + i,
+        new Set([""]),
+        new Set([graph.fact("property" + i), shared]),
+        owner,
+      );
+    }
+    graph.replace("inverse", new Set([""]), new Set([alone]), owners[0]);
+    graph.replace("independent", new Set([""]), new Set([shared]), "other");
+    let checks = 0;
+    const replay = new RoleProofIndex("doc", () => checks++);
+    replay.importFact(graph.evidence());
+    expect(replay.has(alone)).toBe(true);
+    checks = 0;
+    replay.withdrawOwners(owners);
+    expect(replay.has(alone)).toBe(false);
+    expect(replay.has(shared)).toBe(true);
+    expect(replay.has(graph.fact("property0"))).toBe(false);
+    replay.withdrawOwners(["other"]);
+    expect(replay.has(shared)).toBe(false);
+    expect(graph.has(alone)).toBe(true);
+    return checks;
+  };
+  const small = work(32);
+  expect(small).toBeGreaterThan(32);
+  expect(work(128)).toBeLessThan(5 * small);
+});
+
 test("withdraws a shared property once and retains independent inputs", () => {
   const work = (count) => {
     let checks = 0;
