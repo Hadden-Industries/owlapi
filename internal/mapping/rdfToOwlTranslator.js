@@ -900,7 +900,9 @@ class RdfGraphInterpreter {
     for (const iri of OWL_BUILT_IN_DATATYPES)
       this.#knownRoles.get(RDFS_VOCABULARY.Datatype).add(iri);
     let localEvidence;
-    const competing = reconsiderImports ? new Set() : undefined;
+    const competing = reconsiderImports
+      ? { changed: new Set(), premises: new Map() }
+      : undefined;
     for (const role of sourceRoles) {
       if (role.iri === undefined) continue; // Anonymous identity is document local.
       if (role.evidence?.scope === roleProofScope) {
@@ -917,19 +919,19 @@ class RdfGraphInterpreter {
       else this.#roleProofs.anchor(this.#roleProofs.fact(key));
       if (
         competing &&
-        reconsiderImports.has(roleEvidenceKey(role)) &&
         role.evidence &&
         (role.type === OWL_VOCABULARY.Class ||
           role.type === RDFS_VOCABULARY.Datatype)
       ) {
-        competing.add(
-          this.#fact(
-            { termType: "NamedNode", value: role.iri },
-            role.type === OWL_VOCABULARY.Class
-              ? RDFS_VOCABULARY.Datatype
-              : OWL_VOCABULARY.Class,
-          ),
+        const output = this.#fact(
+          { termType: "NamedNode", value: role.iri },
+          role.type === OWL_VOCABULARY.Class
+            ? RDFS_VOCABULARY.Datatype
+            : OWL_VOCABULARY.Class,
         );
+        competing.premises.set(output, this.#roleProofs.fact(key));
+        if (reconsiderImports.has(roleEvidenceKey(role)))
+          competing.changed.add(output);
       }
       if (role.type === RDFS_VOCABULARY.Class)
         this.#rdfsClassTerms.set(
@@ -1243,12 +1245,16 @@ class RdfGraphInterpreter {
         RDFS_VOCABULARY.domain,
         RDFS_VOCABULARY.range,
       );
-    // Settle uses with an independent endpoint and their competitors
-    // before distributing inferred roles across a multi-property group.
-    let provisional = !resolveConditional;
+    // Settle singleton restrictions and property components first. Their
+    // independently grounded roles then select fillers in wide groups.
+    // Only the final phase can distribute a group's own provisional results.
+    let phase = resolveConditional ? "single" : "all";
+    let independentProperties;
+    let reset = true;
     let selectedFillers;
     for (let first = true; ; first = false) {
-      this.#roleProofs.beginPass(first);
+      this.#roleProofs.beginPass(reset);
+      reset = false;
       const restrictionGroups = new Map();
       let selected;
       let pendingRestrictions = false;
@@ -1334,11 +1340,18 @@ class RdfGraphInterpreter {
           const key = this.#termIndexKey(subject);
           let group = restrictionGroups.get(key);
           if (!group) {
-            group = { roles: new Set(), fillers: [], active: undefined };
+            group = {
+              roles: new Set(),
+              fillers: [],
+              properties: [],
+              active: undefined,
+            };
             restrictionGroups.set(key, group);
             for (const quad of this.#outgoing(subject)) {
               this.#execution.checkEach();
               const predicate = quad.predicate.value;
+              if (predicate === OWL_VOCABULARY.onProperty)
+                group.properties.push(quad.object);
               if (predicate === OWL_VOCABULARY.hasValue)
                 group.roles.add(quad.object.termType === "Literal" ? DP : OP);
               if (predicate === OWL_VOCABULARY.hasSelf) group.roles.add(OP);
@@ -1365,15 +1378,22 @@ class RdfGraphInterpreter {
           }
           for (const role of group.roles) mark(object, role);
           if (group.fillers.length) {
+            const singleton =
+              group.fillers.length === 1 && group.properties.length === 1;
+            if (!singleton && phase === "single") {
+              pendingRestrictions = true;
+              continue;
+            }
             const dataRole = this.#fact(object, DP),
               objectRole = this.#fact(object, OP);
             // A property with no evidence or two independently anchored roles
             // cannot select an untyped filler. Incoming rules still identify
             // selections that must be revisited after a retraction.
             const supported = (fact) =>
-              provisional
+              singleton || phase === "all"
                 ? this.#roleProofs.hasSupportOrRule(fact)
-                : this.#roleProofs.anchored(fact);
+                : this.#roleProofs.anchored(fact) ||
+                  independentProperties?.has(fact);
             const decisive =
               object.termType === "BlankNode" ||
               (!(
@@ -1381,7 +1401,7 @@ class RdfGraphInterpreter {
                 this.#roleProofs.anchored(objectRole)
               ) &&
                 (supported(dataRole) || supported(objectRole)));
-            if (!decisive) pendingRestrictions = true;
+            if (!singleton && !decisive) pendingRestrictions = true;
             if (!decisive && !group.active)
               group.active = group.fillers.filter(({ object: filler }) => {
                 this.#execution.checkEach();
@@ -1432,7 +1452,7 @@ class RdfGraphInterpreter {
               }
               if (this.#finishRoleRule(rule)) group.active = undefined;
               if (
-                !provisional &&
+                phase === "independent" &&
                 decisive &&
                 group.fillers.length > 1 &&
                 this.#roleProofs.uses(rule)
@@ -1493,22 +1513,47 @@ class RdfGraphInterpreter {
           this.#finishRoleRule(rule);
         }
       }
-      if (!this.#roleProofs.changedAfterPass()) {
-        if (!provisional && pendingRestrictions) {
+      const changed = this.#roleProofs.changedAfterPass();
+      if (changed && !this.#roleProofs.repeatsSelection(this.#roleRules))
+        continue;
+      // Recurrence in a partial schedule is not a contradiction: a pending
+      // selection or a deferred competitor may still resolve it.
+      if (phase !== "all" && pendingRestrictions) {
+        if (phase === "single") {
+          independentProperties = new Set();
+          for (const group of restrictionGroups.values()) {
+            if (
+              !group.fillers.length ||
+              (group.fillers.length === 1 && group.properties.length === 1)
+            )
+              continue;
+            for (const term of group.properties) {
+              this.#execution.checkEach();
+              for (const type of [OP, DP]) {
+                const fact = this.#fact(term, type);
+                if (this.#roleProofs.has(fact)) independentProperties.add(fact);
+              }
+            }
+          }
+          phase = "independent";
+        } else {
           // Prefer a filler already selected by a grounded property of this
           // subject over an incidental role imported from a different use.
           selectedFillers = selected;
-          provisional = true;
-          continue;
+          phase = "all";
         }
-        if (this.#roleProofs.releaseDeferred()) continue;
-        break;
+        reset = true;
+        continue;
       }
-      if (this.#roleProofs.repeatsSelection(this.#roleRules))
-        throw new OWLSyntaxError(
-          "The RDF property roles require incompatible conditional selections",
-          { reason: "RDF_INCOMPATIBLE_PROPERTY_ROLES" },
-        );
+      if (this.#roleProofs.releaseDeferred()) {
+        reset = true;
+        continue;
+      }
+      if (!changed) break;
+      throw new OWLSyntaxError(
+        "The RDF property roles require incompatible conditional selections",
+        { reason: "RDF_INCOMPATIBLE_PROPERTY_ROLES" },
+      );
     }
   }
 

@@ -243,8 +243,57 @@ export class RoleProofIndex {
 
   releaseDeferred() {
     if (!this.#deferred?.size) return false;
+    // Reopen rules challenged solely by an ungrounded echo first. Their
+    // conclusions can settle other, independently grounded competitors.
+    let released = false;
+    for (const [rule, premises] of this.#deferred) {
+      this.#check();
+      let grounded = false;
+      for (const fact of premises) {
+        this.#check();
+        if (this.has(fact)) {
+          grounded = true;
+          break;
+        }
+      }
+      if (grounded) continue;
+      this.#deferred.delete(rule);
+      released = true;
+    }
+    if (released) return true;
     this.#deferred = undefined;
     return true;
+  }
+
+  // Follow the local proof component in both directions. A stable imported
+  // competitor can participate through a shared premise even when the
+  // membership of only one other conclusion oscillates.
+  #affectedFacts(evidence, changed) {
+    const byFact = new Map();
+    for (const edge of evidence.rules.values()) {
+      this.#check();
+      if (edge.transfer) continue;
+      for (const terms of [edge.inputs, edge.outputs])
+        for (const fact of terms) {
+          this.#check();
+          if (fact) link(byFact, fact, edge);
+        }
+    }
+    const visited = new Set();
+    const facts = new Set(changed);
+    for (const fact of facts) {
+      for (const edge of byFact.get(fact) ?? []) {
+        this.#check();
+        if (visited.has(edge)) continue;
+        visited.add(edge);
+        for (const terms of [edge.inputs, edge.outputs])
+          for (const related of terms) {
+            this.#check();
+            if (related) facts.add(related);
+          }
+      }
+    }
+    return facts;
   }
 
   /** A withdrawn conclusion can still own a selection awaiting re-evaluation. */
@@ -269,16 +318,18 @@ export class RoleProofIndex {
       // Reinstall their selections under the same local rule IDs, so each
       // rule can exclude itself and retract. Current imports supply transfers.
       for (const fact of evidence.anchors) this.anchor(fact);
+      const affected = reconsider?.changed.size
+        ? this.#affectedFacts(evidence, reconsider.changed)
+        : undefined;
       for (const [rule, edge] of evidence.rules) {
         this.#check();
         if (edge.transfer) continue;
-        if (reconsider?.size) {
+        if (affected) {
           for (const output of edge.outputs) {
             this.#check();
-            if (reconsider.has(output)) {
-              (this.#deferred ??= new Set()).add(rule);
-              break;
-            }
+            const premise = reconsider.premises.get(output);
+            if (premise && affected.has(output))
+              link((this.#deferred ??= new Map()), rule, premise);
           }
           if (this.#deferred?.has(rule)) continue;
         }
