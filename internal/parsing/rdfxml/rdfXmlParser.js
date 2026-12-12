@@ -431,6 +431,8 @@ export class RdfXmlParser {
     return withDocumentBlankNodeName(
       this.#factory.blankNode(value.startsWith("0") ? `0_${value}` : value),
       value,
+      false,
+      value,
     );
   }
 

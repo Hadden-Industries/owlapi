@@ -762,6 +762,7 @@ class RdfGraphInterpreter {
   #javaAssertionObjectPropertyIris;
   #javaAssertionDataPropertyIris;
   #javaRangeEvidence;
+  #javaInverseUses;
   #javaGenericDataProperties;
   #javaLiteralRdfTypeHasDataRole = false;
   #javaRdfTypeHasAnnotationRole = false;
@@ -1760,6 +1761,19 @@ class RdfGraphInterpreter {
         deferredClasses,
         selfStatements,
       );
+    // Definition preloading does not claim an inverse expression. Wait for
+    // all actual owners, including lists that follow a data-list reading.
+    for (const [key, used] of this.#javaInverseUses ?? []) {
+      this.#execution.checkEach();
+      if (used) continue;
+      const inverse = this.#objectPropertyExpressionCache.get(key);
+      this.#transaction.addAxiom(
+        this.#dataFactory.getOWLInverseObjectPropertiesAxiom(
+          inverse,
+          inverse.inverse,
+        ),
+      );
+    }
     if (unclaimedTypes.length) {
       // Java visits every child of an annotation source before matching
       // properties and targets. Only matched children decorate the owner.
@@ -2182,7 +2196,7 @@ class RdfGraphInterpreter {
           await this.#dataRange(currentQuad.subject, 0);
         }
       } else if (currentQuad.predicate.value === OWL_VOCABULARY.inverseOf) {
-        await this.#objectPropertyExpression(currentQuad.subject, 0);
+        await this.#objectPropertyExpression(currentQuad.subject, 0, true);
       }
     }
     return deferredClasses;
@@ -2506,6 +2520,17 @@ class RdfGraphInterpreter {
       ...this.#dataPropertyIris,
       ...this.#objectPropertyIris,
     ]);
+    if (this.#configuration.loadAnnotationAxioms && this.#javaRangeEvidence) {
+      for (const rangeSubjects of [
+        this.#javaRangeEvidence.objects,
+        this.#javaRangeEvidence.properties,
+      ]) {
+        for (const iri of rangeSubjects) {
+          this.#execution.checkEach();
+          subjectIris.add(iri);
+        }
+      }
+    }
     const annotationCarriers = new Set();
     for (const quad of this.#read.indexedQuads({
       typeValues: [OWL_VOCABULARY.Ontology, ...REIFICATION_TYPE_VALUES],
@@ -3861,14 +3886,15 @@ class RdfGraphInterpreter {
     return nodes.length ? this.#annotationGroupsOf(nodes) : [];
   }
 
-  #axiomAnnotationGroups(baseQuad) {
+  #axiomAnnotationGroups(baseQuad, dualFunctional = false) {
     // Reifiers of Java logical property pairs decorate the logical axioms
     // even when separate annotation assertions are disabled.
     const retainLogicalAnnotations =
-      (baseQuad.predicate.value === OWL_VOCABULARY.propertyDisjointWith ||
+      dualFunctional ||
+      ((baseQuad.predicate.value === OWL_VOCABULARY.propertyDisjointWith ||
         baseQuad.predicate.value === OWL_VOCABULARY.equivalentProperty) &&
-      (this.#hasJavaLogicalPair(baseQuad.subject) ||
-        this.#hasJavaLogicalPair(baseQuad.object));
+        (this.#hasJavaLogicalPair(baseQuad.subject) ||
+          this.#hasJavaLogicalPair(baseQuad.object)));
     return this.#annotationGroupsOf(
       this.#axiomReificationNodes(baseQuad, retainLogicalAnnotations),
       retainLogicalAnnotations,
@@ -4113,7 +4139,68 @@ class RdfGraphInterpreter {
     );
   }
 
+  // Named equivalences can be consumed before a later declaration changes
+  // the graph. Keep those decisions local to the equivalence handler.
+  #javaEquivalenceRoles() {
+    if (
+      !this.#javaRangeEvidence ||
+      !this.#dataset.match(
+        null,
+        rdfDataFactory.namedNode(OWL_VOCABULARY.equivalentClass),
+        null,
+        null,
+      ).size
+    )
+      return;
+    const classes = new Set([OWL_VOCABULARY.Thing, OWL_VOCABULARY.Nothing]);
+    const datatypes = new Set(JAVA_RDF_DATATYPES);
+    const roles = new Map();
+    for (const quad of this.#read.sourceQuads({
+      predicates: [OWL_VOCABULARY.equivalentClass],
+      typeValues: [
+        OWL_VOCABULARY.Class,
+        RDFS_VOCABULARY.Class,
+        RDFS_VOCABULARY.Datatype,
+        OWL_VOCABULARY.DataRange,
+      ],
+    })) {
+      this.#execution.checkEach();
+      const { subject, object, predicate } = quad;
+      if (subject.termType !== "NamedNode") continue;
+      if (predicate.value === RDF_VOCABULARY.type) {
+        if (
+          object.value === RDFS_VOCABULARY.Datatype ||
+          object.value === OWL_VOCABULARY.DataRange
+        )
+          datatypes.add(subject.value);
+        else classes.add(subject.value);
+        continue;
+      }
+      if (object.termType !== "NamedNode") {
+        if (this.#javaClassOnlyOperand(object)) classes.add(subject.value);
+        continue;
+      }
+      const known = classes.has(object.value)
+        ? classes
+        : datatypes.has(object.value)
+          ? datatypes
+          : classes.has(subject.value)
+            ? classes
+            : datatypes.has(subject.value)
+              ? datatypes
+              : undefined;
+      if (!known) continue;
+      const key = quadKey(quad);
+      if (roles.has(key)) continue;
+      roles.set(key, known === datatypes);
+      known.add(subject.value);
+      known.add(object.value);
+    }
+    return roles;
+  }
+
   async #readClassAxioms() {
+    const javaRoles = this.#javaEquivalenceRoles();
     for (const currentQuad of this.#read.indexedQuads({
       predicates: CLASS_AXIOM_PREDICATES,
     })) {
@@ -4130,16 +4217,23 @@ class RdfGraphInterpreter {
       } else if (
         currentQuad.predicate.value === OWL_VOCABULARY.equivalentClass
       ) {
+        const dispatched = javaRoles?.get(quadKey(currentQuad));
         let dataDefinition =
-          this.#isDataRangeTerm(currentQuad.subject) ||
-          (currentQuad.subject.termType === "NamedNode" &&
-            this.#javaRangeEvidence?.definitions.has(
-              currentQuad.subject.value,
-            ));
+          dispatched ??
+          (this.#isDataRangeTerm(currentQuad.subject) ||
+            (currentQuad.subject.termType === "NamedNode" &&
+              this.#javaRangeEvidence &&
+              (this.#javaRangeEvidence.definitions.has(
+                currentQuad.subject.value,
+              ) ||
+                (currentQuad.object.termType === "NamedNode" &&
+                  this.#isJavaRdfTypeDatatype(currentQuad.object)))));
         const classOperand =
-          dataDefinition &&
-          this.#javaRangeEvidence &&
-          this.#javaClassOnlyOperand(currentQuad.object);
+          dispatched === false ||
+          (dispatched === undefined &&
+            dataDefinition &&
+            this.#javaRangeEvidence &&
+            this.#javaClassOnlyOperand(currentQuad.object));
         if (classOperand) dataDefinition = false;
         if (
           this.#configuration.parsingMode === "preserve" &&
@@ -4174,7 +4268,11 @@ class RdfGraphInterpreter {
                   this.#iri.create(currentQuad.subject.value),
                 )
               : await this.#classExpression(currentQuad.subject, 0),
-            await this.#classExpression(currentQuad.object, 0),
+            classOperand && currentQuad.object.termType === "NamedNode"
+              ? this.#dataFactory.getOWLClass(
+                  this.#iri.create(currentQuad.object.value),
+                )
+              : await this.#classExpression(currentQuad.object, 0),
           );
         }
       } else if (currentQuad.predicate.value === OWL_VOCABULARY.disjointWith) {
@@ -4328,7 +4426,12 @@ class RdfGraphInterpreter {
       const selectedCategory =
         predicate === RDFS_VOCABULARY.subPropertyOf &&
         currentQuad.object.termType === "BlankNode" &&
-        this.#hasJavaLogicalPair(currentQuad.subject)
+        (this.#hasJavaLogicalPair(currentQuad.subject) ||
+          (this.#javaRangeEvidence &&
+            !this.#propertyCategoryOf(currentQuad.subject) &&
+            this.#objectPropertyExpressionCache.has(
+              termKey(currentQuad.object),
+            )))
           ? "object"
           : this.#preservedAxiomCategory(currentQuad);
       let axiom;
@@ -4816,21 +4919,25 @@ class RdfGraphInterpreter {
       )
         continue;
       let axiom;
-      const groups = await this.#axiomAnnotationGroups(currentQuad);
+      const term = currentQuad.subject;
+      const dualFunctional =
+        currentQuad.object.value === OWL_VOCABULARY.FunctionalProperty &&
+        this.#javaAssertionObjectPropertyIris &&
+        term.termType === "NamedNode" &&
+        this.#javaHasLogicalRole(term, "data") &&
+        this.#javaHasLogicalRole(term, "object");
+      const groups = await this.#axiomAnnotationGroups(
+        currentQuad,
+        dualFunctional,
+      );
       if (currentQuad.object.value === OWL_VOCABULARY.FunctionalProperty) {
-        const term = currentQuad.subject;
-        if (
-          this.#javaAssertionObjectPropertyIris &&
-          term.termType === "NamedNode" &&
-          this.#javaHasLogicalRole(term, "data") &&
-          this.#javaHasLogicalRole(term, "object")
-        ) {
+        if (dualFunctional) {
           const iri = this.#iri.create(term.value);
-          this.#addAxiomWithAnnotationGroups(
+          // Reification belongs to the object reading alone.
+          this.#transaction.addAxiom(
             this.#dataFactory.getOWLFunctionalDataPropertyAxiom(
               this.#dataFactory.getOWLDataProperty(iri),
             ),
-            groups,
           );
           this.#addAxiomWithAnnotationGroups(
             this.#dataFactory.getOWLFunctionalObjectPropertyAxiom(
@@ -4965,26 +5072,29 @@ class RdfGraphInterpreter {
   }
 
   // The Java list decoder reads each member's resource identifier as a
-  // data property locally. A blank inverse remains a separate logical axiom.
+  // data property locally. Only an unclaimed inverse remains a separate axiom.
   #javaListDataProperty(term) {
     this.#execution.checkEach();
-    if (term.termType === "NamedNode")
-      return this.#dataFactory.getOWLDataProperty(this.#iri.create(term.value));
-    if (term.termType !== "BlankNode") return this.#dataPropertyForAxiom(term);
-    const inverse = this.#objectPropertyExpressionCache.get(termKey(term));
-    if (inverse?.kind === OWLObjectKind.OBJECT_INVERSE_OF) {
-      this.#transaction.addAxiom(
-        this.#dataFactory.getOWLInverseObjectPropertiesAxiom(
-          inverse,
-          inverse.inverse,
-        ),
-      );
-    }
+    if (term.termType !== "BlankNode")
+      return this.#dataPropertyForAxiom(term, true);
+    const key = termKey(term);
+    if (
+      this.#objectPropertyExpressionCache.get(key)?.kind ===
+        OWLObjectKind.OBJECT_INVERSE_OF &&
+      !this.#javaInverseUses?.has(key)
+    )
+      (this.#javaInverseUses ??= new Map()).set(key, false);
+    return this.#dataFactory.getOWLDataProperty(
+      this.#javaBlankPropertyIri(term),
+    );
+  }
+
+  #javaBlankPropertyIri(term) {
     const local = documentBlankNodeName(term);
     const id = local?.generated
       ? `_:genid${this.#documentScope.slice(this.#documentScope.lastIndexOf(":") + 1)}_${local.name}`
-      : `_:genid-nodeid-_:${local?.name ?? term.value}`;
-    return this.#dataFactory.getOWLDataProperty(this.#iri.create(id));
+      : `_:genid-nodeid-${local?.nodeID?.replace(/^genid/u, "") ?? "_:" + (local?.name ?? term.value)}`;
+    return this.#iri.create(id);
   }
 
   // Assertion roles are local to the value. Resource assertions on a
@@ -5807,10 +5917,26 @@ class RdfGraphInterpreter {
           [term],
           ["data", "object"],
         );
-        if (this.#isDataPropertyTerm(term, selectedCategory)) {
+        if (
+          term.termType === "BlankNode" &&
+          this.#javaInverseUses?.get(termKey(term)) === false
+        ) {
+          // A key reads the member's identifier without consuming its inverse.
+          objectProperties.push(
+            this.#dataFactory.getOWLObjectProperty(
+              this.#javaBlankPropertyIri(term),
+            ),
+          );
+        } else if (this.#isDataPropertyTerm(term, selectedCategory)) {
           dataProperties.push(this.#dataProperty(term));
         } else if (this.#isObjectPropertyTerm(term, selectedCategory)) {
           objectProperties.push(await this.#objectPropertyExpression(term, 0));
+        } else if (
+          this.#javaRangeEvidence &&
+          term.termType === "NamedNode" &&
+          !this.#annotationPropertyIris.has(term.value)
+        ) {
+          dataProperties.push(this.#dataPropertyForAxiom(term, true));
         } else {
           throw new OWLSyntaxError(
             "owl:hasKey members must be declared object or data properties",
@@ -6194,7 +6320,7 @@ class RdfGraphInterpreter {
       }
       const selectedCategory =
         (this.#hasJavaLogicalPair(propertyTerm) ||
-          this.#localJavaDataRange(propertyTerm)) &&
+          this.#hasLocalJavaRange(propertyTerm)) &&
         SUBJECT_TERM_TYPES.has(fillerQuad.object.termType)
           ? this.#categoryForRange(
               fillerQuad.object,
@@ -6206,6 +6332,14 @@ class RdfGraphInterpreter {
               this.#preservedRangeCategories(fillerQuad.object, false),
             );
       if (this.#isDataPropertyTerm(propertyTerm, selectedCategory)) {
+        if (
+          someValuesFrom &&
+          this.#hasLocalJavaRange(propertyTerm) &&
+          this.#isJavaRdfTypeDatatype(fillerQuad.object)
+        )
+          (this.#javaRangeEvidence.existentials ??= new Set()).add(
+            propertyTerm.value,
+          );
         const property = this.#dataProperty(propertyTerm);
         const filler = await this.#dataRange(fillerQuad.object, depth + 1);
         return someValuesFrom
@@ -6219,7 +6353,7 @@ class RdfGraphInterpreter {
       const filler =
         selectedCategory === "object" &&
         (this.#hasJavaLogicalPair(propertyTerm) ||
-          this.#localJavaDataRange(propertyTerm)) &&
+          this.#hasLocalJavaRange(propertyTerm)) &&
         fillerQuad.object.termType === "NamedNode"
           ? this.#dataFactory.getOWLClass(
               this.#iri.create(fillerQuad.object.value),
@@ -6477,7 +6611,7 @@ class RdfGraphInterpreter {
     );
   }
 
-  async #objectPropertyExpression(term, depth) {
+  async #objectPropertyExpression(term, depth, definitionOnly = false) {
     this.#checkExpressionDepth(depth);
     if (term.termType === "NamedNode") {
       if (this.#hasJavaLogicalPair(term) || this.#hasLocalJavaRange(term))
@@ -6510,6 +6644,8 @@ class RdfGraphInterpreter {
       );
     }
     const key = termKey(term);
+    if (this.#javaRangeEvidence && !definitionOnly)
+      (this.#javaInverseUses ??= new Map()).set(key, true);
     if (this.#objectPropertyExpressionCache.has(key)) {
       return this.#objectPropertyExpressionCache.get(key);
     }
@@ -6577,7 +6713,7 @@ class RdfGraphInterpreter {
     return this.#dataFactory.getOWLDataProperty(this.#iri.create(named.value));
   }
 
-  #dataPropertyForAxiom(term) {
+  #dataPropertyForAxiom(term, local = false) {
     const named = requireNamedNode(
       term,
       "OWL data property expressions require an IRI",
@@ -6591,6 +6727,8 @@ class RdfGraphInterpreter {
         "data",
         conflictingCategories,
       );
+    }
+    if (local || conflictingCategories.length > 0) {
       return this.#dataFactory.getOWLDataProperty(
         this.#iri.create(named.value),
       );
@@ -7346,7 +7484,13 @@ class RdfGraphInterpreter {
         ? logicalRoles.filter((role) =>
             this.#javaTypeLinkRoles[role].has(term.value),
           )
-        : logicalRoles.filter((role) => this.#javaHasLogicalRole(term, role));
+        : logicalRoles.filter(
+            (role) =>
+              this.#javaHasLogicalRole(term, role) ||
+              (role === "object" &&
+                this.#javaRangeEvidence?.objects.has(term.value) &&
+                !this.#annotationPropertyIris.has(term.value)),
+          );
     const left = this.#iri.create(subject.value),
       right = this.#iri.create(object.value);
     const factory = this.#dataFactory;
@@ -7671,15 +7815,15 @@ class RdfGraphInterpreter {
       evidence?.isDatatype ||
       this.#javaRangeEvidence.definitions.has(iri);
     const cls =
-      iri === RDFS_NAMESPACE + "Resource" ||
+      (iri === RDFS_NAMESPACE + "Resource" && !data) ||
       this.#knownRoles.get(OWL_VOCABULARY.Class).has(iri) ||
       evidence?.isClass;
     const objectProperty = this.#knownRoles
       .get(OWL_VOCABULARY.ObjectProperty)
       .has(property);
-    const dataProperty = this.#knownRoles
-      .get(OWL_VOCABULARY.DatatypeProperty)
-      .has(property);
+    const dataProperty =
+      this.#knownRoles.get(OWL_VOCABULARY.DatatypeProperty).has(property) ||
+      this.#javaRangeEvidence.existentials?.has(property);
     if (cls) {
       return data &&
         (dataProperty || inherited?.data) &&

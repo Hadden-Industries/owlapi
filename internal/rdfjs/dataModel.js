@@ -43,8 +43,13 @@ BlankNode.prototype.termType = "BlankNode";
 // ensure a foreign ID that resembles a package scope is never decoded as one.
 const documentBlankNodeNames = new WeakMap();
 export const documentBlankNodeName = (node) => documentBlankNodeNames.get(node);
-export function withDocumentBlankNodeName(node, name, generated = false) {
-  documentBlankNodeNames.set(node, { name, generated });
+export function withDocumentBlankNodeName(
+  node,
+  name,
+  generated = false,
+  nodeID,
+) {
+  documentBlankNodeNames.set(node, { name, generated, nodeID });
   return node;
 }
 
