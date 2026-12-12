@@ -236,16 +236,35 @@ export class RoleProofIndex {
     return this.#anchors.has(fact);
   }
 
-  // Snapshot the grounded closure before any of this document's restriction
-  // choices. An untyped sibling cannot become evidence for the very choice
-  // which typed it. Each rule is visited at most once for the whole family.
-  withoutLocalRules(kind, retained) {
+  // Follow only proofs reachable backwards from the requested facts, then
+  // reground those proofs from their surviving anchors. Cycles without a
+  // seed stay absent. Unrelated imported evidence is never traversed.
+  withoutLocalRules(kind, targets, retained) {
     const excluded = this.#prefix + kind + "|";
-    return this.#walk(
-      this.#anchors,
-      () => true,
-      (rule) => rule.startsWith(excluded) && !retained?.has(rule),
-    );
+    const seeds = new Set(),
+      visited = new Set(),
+      outgoing = new Map();
+    for (const fact of targets) {
+      this.#check();
+      if (!this.has(fact)) continue;
+      if (this.anchored(fact)) {
+        seeds.add(fact);
+        continue;
+      }
+      for (const rule of this.#incoming.get(fact) ?? []) {
+        this.#check();
+        if (visited.has(rule)) continue;
+        visited.add(rule);
+        if (rule.startsWith(excluded) && !retained?.has(rule)) continue;
+        for (const input of this.#rules.get(rule).inputs) {
+          this.#check();
+          if (!this.has(input)) continue;
+          link(outgoing, input, rule);
+          targets.add(input);
+        }
+      }
+    }
+    return this.#walk(seeds, () => true, outgoing);
   }
 
   /** Competing selections wait until independent premises reach closure. */
@@ -354,7 +373,25 @@ export class RoleProofIndex {
         this.#check();
         connected.add(premises.get(fact));
       }
+      // Reaching a premise through the original cycle does not preclude
+      // another path from an independent seed in the preceding selection.
+      const separate = new Set();
+      for (const fact of dependencies.keys()) {
+        this.#check();
+        if (!connected.has(fact) && !changed.has(fact) && this.has(fact))
+          separate.add(fact);
+      }
+      walk(
+        separate,
+        dependencies,
+        "outputs",
+        (fact) => connected.has(fact) || changed.has(fact),
+      );
       walk(connected, dependencies, "outputs", () => false);
+      for (const fact of changed) {
+        this.#check();
+        if (separate.has(premises.get(fact))) affected.add(fact);
+      }
     }
     for (const fact of changed) {
       this.#check();
@@ -376,6 +413,15 @@ export class RoleProofIndex {
       affected.delete(fact);
     }
     return affected;
+  }
+
+  withdrawSelections(fact, kind, retained) {
+    const prefix = this.#prefix + kind + "|";
+    for (const rule of this.#incoming.get(fact) ?? []) {
+      this.#check();
+      if (rule.startsWith(prefix) && !retained.has(rule))
+        this.replace(rule, new Set(), new Set());
+    }
   }
 
   /** A withdrawn conclusion can still own a selection awaiting re-evaluation. */
@@ -556,7 +602,7 @@ export class RoleProofIndex {
 
   // A Set iterates newly inserted entries in FIFO order. Each vertex is
   // marked on insertion, so a shared suffix or cycle is scanned only once.
-  #walk(initial, admit, excluded) {
+  #walk(initial, admit, outgoing = this.#outgoing) {
     const facts = new Set(),
       rules = new Set();
     const enqueue = (fact) => {
@@ -565,9 +611,9 @@ export class RoleProofIndex {
     };
     for (const fact of initial) enqueue(fact);
     for (const fact of facts) {
-      for (const rule of this.#outgoing.get(fact) ?? []) {
+      for (const rule of outgoing.get(fact) ?? []) {
         this.#check();
-        if (rules.has(rule) || excluded?.(rule)) continue;
+        if (rules.has(rule)) continue;
         rules.add(rule);
         for (const target of this.#rules.get(rule).outputs) enqueue(target);
       }

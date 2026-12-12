@@ -40,6 +40,50 @@ test("reopens a local conditional selection without making its conclusions ancho
   expect(first.has(first.fact("result"))).toBe(true);
 });
 
+test("projects only relevant proof paths across unrelated imports", () => {
+  const project = (count) => {
+    let checks = 0;
+    const source = new RoleProofIndex("source", noCheck);
+    const local = new RoleProofIndex("local", () => {
+      checks++;
+    });
+    for (let i = 0; i < count; i++) {
+      source.anchor(source.fact("seed" + i));
+      derive(
+        source,
+        "source|source" + i,
+        [source.fact("seed" + i)],
+        source.fact("result" + i),
+      );
+    }
+    for (let i = 0; i < count; i++)
+      local.importFact(source.evidence(), "result" + i);
+    const common = local.fact("common"),
+      sibling = local.fact("sibling");
+    derive(local, "local|restriction|p|first", [local.fact("result0")], common);
+    derive(local, "local|restriction|q|second", [common], sibling);
+    derive(local, "local|cycle", [sibling], common);
+    expect(local.has(sibling)).toBe(true);
+    checks = 0;
+    const restricted = local.withoutLocalRules(
+      "restriction",
+      new Set([common, sibling]),
+    );
+    expect(restricted.has(common)).toBe(false);
+    expect(restricted.has(sibling)).toBe(false);
+    const independent = local.withoutLocalRules(
+      "restriction|q",
+      new Set([common, sibling]),
+    );
+    expect(independent.has(common)).toBe(true);
+    expect(independent.has(sibling)).toBe(false);
+    return checks;
+  };
+  const baseline = project(1);
+  expect(baseline).toBeGreaterThan(0);
+  expect(project(128)).toBe(baseline);
+});
+
 test("exports an imported transfer only as long as a local derivation needs it", () => {
   const foreign = new RoleProofIndex("source", noCheck);
   const current = new RoleProofIndex("local", noCheck);

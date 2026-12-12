@@ -78,20 +78,86 @@ test.each(
   },
 );
 
+test.each([false, true])(
+  "settles declared properties before component-derived ones (reverse=%s)",
+  async (reverse) => {
+    const rows = ["p", "q", "r"].map(
+      (p) => `:s${p} owl:onProperty :${p}; owl:someValuesFrom :a .`,
+    );
+    if (reverse) rows.reverse();
+    for (let i = 0; i < rows.length; i++) {
+      const ontology = await load(`
+      owl:onProperty a owl:ObjectProperty . owl:someValuesFrom a owl:ObjectProperty .
+      :p rdfs:subPropertyOf :h . :h a owl:DatatypeProperty .
+      :q a owl:ObjectProperty . :r a owl:FunctionalProperty .
+      ${[...rows.slice(i), ...rows.slice(0, i)].join("\n")}`);
+      expect([
+        ...ontology.getAxiomsByType("OWLFunctionalObjectPropertyAxiom"),
+      ]).toMatchObject([{ property: { iri: { value: "urn:roles:r" } } }]);
+    }
+  },
+);
+
+test.each([false, true])(
+  "withdraws previously grounded group votes when a tie emerges (reverse=%s)",
+  async (reverse) => {
+    const evidence = [
+      ":c owl:equivalentClass :b .",
+      ":r a owl:ObjectProperty; rdfs:range :c .",
+    ];
+    if (reverse) evidence.reverse();
+    const body = `
+    owl:onProperty a owl:ObjectProperty . owl:someValuesFrom a owl:ObjectProperty .
+    :a a rdfs:Datatype . :p a owl:FunctionalProperty .
+    :s owl:onProperty :p,:q; owl:someValuesFrom :a .
+    :t owl:onProperty :p,:q; owl:someValuesFrom :b .`;
+    expect(
+      (await load(body)).getAxiomsByType("OWLFunctionalDataPropertyAxiom").size,
+    ).toBe(1);
+    await expect(load(body + "\n" + evidence.join("\n"))).rejects.toMatchObject(
+      { reason: "RDF_AMBIGUOUS_PROPERTY_ROLE" },
+    );
+  },
+);
+
+test.each([false, true])(
+  "treats inverse property expressions as grounded object properties (reverse=%s)",
+  async (reverse) => {
+    const rows = [
+      ":s owl:onProperty _:i,:q; owl:someValuesFrom :a,:b .",
+      ":t owl:onProperty _:i,:r; owl:someValuesFrom :a .",
+      ":u owl:onProperty _:i,:r; owl:someValuesFrom :b .",
+    ];
+    if (reverse) rows.reverse();
+    const ontology = await load(`
+    owl:onProperty a owl:ObjectProperty . owl:someValuesFrom a owl:ObjectProperty .
+    :a a rdfs:Datatype . :b a owl:Class . :q a owl:FunctionalProperty . _:i owl:inverseOf :op .
+    ${rows.join("\n")}`);
+    expect([
+      ...ontology.getAxiomsByType("OWLFunctionalObjectPropertyAxiom"),
+    ]).toMatchObject([{ property: { iri: { value: "urn:roles:q" } } }]);
+  },
+);
+
 test.each([":p, :q", ":q, :p"])(
   "shares newly grounded filler evidence across properties (%s)",
   async (properties) => {
-    const ontology = await load(`
+    const body = `
     owl:onProperty a owl:ObjectProperty . owl:someValuesFrom a owl:ObjectProperty .
     :s owl:onProperty ${properties}; owl:someValuesFrom :a, :b .
     :q a owl:FunctionalProperty . :p a owl:DatatypeProperty; rdfs:domain :a .
-  `);
-    expect([
-      ...ontology.getAxiomsByType("OWLFunctionalDataPropertyAxiom"),
-    ]).toMatchObject([{ property: { iri: { value: "urn:roles:q" } } }]);
-    expect(
-      ontology.getAxiomsByType("OWLFunctionalObjectPropertyAxiom").size,
-    ).toBe(0);
+  `;
+    const other =
+      ":c a rdfs:Datatype . :t owl:onProperty :q,:r; owl:someValuesFrom :c .";
+    for (const input of [body, body + other, other + body]) {
+      const ontology = await load(input);
+      expect([
+        ...ontology.getAxiomsByType("OWLFunctionalDataPropertyAxiom"),
+      ]).toMatchObject([{ property: { iri: { value: "urn:roles:q" } } }]);
+      expect(
+        ontology.getAxiomsByType("OWLFunctionalObjectPropertyAxiom").size,
+      ).toBe(0);
+    }
   },
 );
 
@@ -256,9 +322,16 @@ test.each([false, true])(
     rows[1] += `
     :C a owl:Class .
     :Z rdfs:subClassOf [ a owl:Restriction; owl:onProperty :q2; owl:someValuesFrom :C ] .`;
-    for (const order of [[0], [1], reverse ? [1, 0] : [0, 1]]) {
+    const both = reverse ? [1, 0] : [0, 1];
+    for (const [order, merge] of [
+      [[0], false],
+      [[1], false],
+      [both, false],
+      [both, true],
+    ]) {
       const closure = await loadPair(
         ":root a owl:Ontology; owl:imports :leaf . " +
+          (merge ? ":p rdfs:domain :b2 . " : "") +
           order
             .map(
               (i) =>
@@ -273,7 +346,9 @@ test.each([false, true])(
       const all = (type) =>
         closure.flatMap((o) => [...o.getAxiomsByType(type)]);
       expect(all("OWLEquivalentClassesAxiom")).toHaveLength(order.length);
-      expect(all("OWLObjectPropertyDomainAxiom")).toHaveLength(order.length);
+      expect(all("OWLObjectPropertyDomainAxiom")).toHaveLength(
+        order.length + Number(merge),
+      );
       expect(all("OWLSubClassOfAxiom").map((a) => a.superClass.kind)).toEqual(
         Array(2 * order.length + Number(order.includes(1))).fill(
           "OWLObjectSomeValuesFrom",
@@ -535,7 +610,35 @@ test.each([false, true])(
   },
 );
 
+test.each([false, true])(
+  "uses built-in datatype support even without an unrelated literal (reverse=%s)",
+  async (reverse) => {
+    const restrictions = [
+      ":A rdfs:subClassOf [ a owl:Restriction; owl:onProperty :q; owl:someValuesFrom xsd:string ] .",
+      ":B rdfs:subClassOf [ a owl:Restriction; owl:onProperty :q; owl:someValuesFrom :b ] .",
+    ];
+    if (reverse) restrictions.reverse();
+    for (const label of ["", ':z rdfs:label "abc" .']) {
+      const ontology = await load(`
+      :b a owl:Class . :q rdfs:range [ owl:unionOf (:b :c) ] .
+      ${restrictions.join("\n")} ${label}`);
+      expect(
+        [...ontology.getAxiomsByType("OWLSubClassOfAxiom")].map(
+          (a) => a.superClass.kind,
+        ),
+      ).toEqual(["OWLDataSomeValuesFrom", "OWLDataSomeValuesFrom"]);
+    }
+  },
+);
+
 test.each([
+  [
+    "keeps independent evidence from another singleton property",
+    ":a a rdfs:Datatype . :k a owl:Class . :q rdfs:domain :a . :r rdfs:range :b, :k .",
+    ["qa", "qb", "rk"],
+    "OWLObjectSomeValuesFrom",
+    8,
+  ],
   [
     "settles subproperty evidence before a provisional filler",
     ":k a owl:ObjectProperty . :q rdfs:subPropertyOf :k . :d a rdfs:Datatype; owl:equivalentClass :a . :p rdfs:domain :a .",
