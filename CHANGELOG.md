@@ -45,6 +45,10 @@ Prerelease identifiers do not create a stability promise.
   Re-export from the trusted source and compare graphs before replacing saved data.
   Use an IRI for a class assertion and an annotation property for descriptive text.
   The default `normative-v1` profile rejects literal `rdf:type` values.
+- With `parsingMode: "preserve"`, check functional properties whose object or data role was inferred from several restrictions.
+  If a group has both class and datatype fillers, 0.1.0 could infer a data property even when neither role had independent support.
+  Version 0.2.0 can report `OWL_SYNTAX_ERROR` with reason `RDF_AMBIGUOUS_PROPERTY_ROLE` for this input.
+  Where the intended role is clear, declare the property as `owl:ObjectProperty` or `owl:DatatypeProperty` and compare the reconstructed axioms.
 - Under `normative-v1`, `maxTurtleNestingDepth` now allows **1,024** simultaneously open grammar constructs and `maxSniffTriviaBytes` allows **16,384 UTF-8 bytes** of leading whitespace and hash comments.
   The separate format-detection sample remains 8,192 bytes.
   Specify the format to bypass detection, or adjust the relevant loader setting for trusted inputs.
@@ -66,6 +70,9 @@ Prerelease identifiers do not create a stability promise.
 
 Compatible RDF/XML recovery covers unqualified stray attributes on node and property elements and disallowed wrapper attributes.
 Malformed XML and conflicting aliases still fail.
+In preserve mode, conflicting class and datatype uses through a union or an import cycle can still load in one statement order and fail in another.
+Use distinct IRIs for classes and datatypes and keep restriction fillers consistent with the property declarations.
+The Java profile still differs from Java OWLAPI 5.5.1 on some combinations of late declarations, untyped property links and legacy datatype facets.
 Saving an unrepresentable term can raise `ONTOLOGY_STORAGE_FAILED` with reason `ONTOLOGY_NOT_REPRESENTABLE`.
 Use an absolute IRI and a language tag supported by the selected format.
 Browser support covers Chromium, Firefox and WebKit with the [documented deployment options](README.md#node-and-browser-support).

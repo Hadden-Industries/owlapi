@@ -421,12 +421,16 @@ export class RoleProofIndex {
     return affected;
   }
 
-  withdrawSelections(fact, kind, retained) {
+  withdrawSelections(fact, kind, retained, selectedKeys) {
     const prefix = this.#prefix + kind + "|";
     const outputs = new Set();
     for (const rule of this.#incoming.get(fact) ?? []) {
       this.#check();
-      if (rule.startsWith(prefix) && !retained.has(rule))
+      if (
+        rule.startsWith(prefix) &&
+        !retained.has(rule) &&
+        (!selectedKeys || selectedKeys.has(rule.slice(prefix.length)))
+      )
         this.#replace(rule, undefined, outputs);
     }
     // No intermediate selection is observable. Reground the union once,

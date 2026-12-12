@@ -176,6 +176,102 @@ test.each([false, true])(
 );
 
 test.each([false, true])(
+  "retracts a split group's provisional choice while retaining independent roles (reverse=%s)",
+  async (reverse) => {
+    const links = [
+      ":u owl:equivalentClass :i .",
+      ":k a owl:DatatypeProperty; rdfs:domain :u .",
+    ];
+    if (reverse) links.reverse();
+    const ontology = await load(`
+    owl:onProperty a owl:ObjectProperty . owl:someValuesFrom a owl:ObjectProperty .
+    :q a owl:FunctionalProperty . :t owl:onProperty :q; owl:someValuesFrom :i,xsd:string .
+    :s owl:onProperty :q,:v; owl:someValuesFrom :i .
+    ${links.join("\n")}`);
+    expect([
+      ...ontology.getAxiomsByType("OWLFunctionalObjectPropertyAxiom"),
+    ]).toMatchObject([{ property: { iri: { value: "urn:roles:q" } } }]);
+    expect(
+      ontology.getAxiomsByType("OWLFunctionalDataPropertyAxiom").size,
+    ).toBe(0);
+  },
+);
+
+test.each(["", ":s owl:onProperty :v,:w; owl:someValuesFrom :d ."])(
+  "requires an independent role for a split group with extra input '%s'",
+  async (extra) => {
+    const body = `
+    owl:onProperty a owl:ObjectProperty . owl:someValuesFrom a owl:ObjectProperty .
+    :q a owl:FunctionalProperty . :t owl:onProperty :q; owl:someValuesFrom :i,xsd:string .
+    :p a owl:DatatypeProperty; rdfs:domain :i . ${extra}`;
+    await expect(load(body)).rejects.toMatchObject({
+      reason: "RDF_AMBIGUOUS_PROPERTY_ROLE",
+    });
+    for (const [type, kind] of [
+      ["DatatypeProperty", "OWLFunctionalDataPropertyAxiom"],
+      ["ObjectProperty", "OWLFunctionalObjectPropertyAxiom"],
+    ]) {
+      const ontology = await load(body + "\n:q a owl:" + type + " .");
+      expect([...ontology.getAxiomsByType(kind)]).toMatchObject([
+        { property: { iri: { value: "urn:roles:q" } } },
+      ]);
+    }
+  },
+);
+
+test.each([false, true])(
+  "keeps opposing singleton claims out of component propagation (reverse=%s)",
+  async (reverse) => {
+    const rows = [
+      ":X owl:onProperty :x; owl:someValuesFrom :b .",
+      ":Y owl:onProperty :y; owl:someValuesFrom :b .",
+    ];
+    if (reverse) rows.reverse();
+    const body = `
+    owl:onProperty a owl:ObjectProperty . owl:someValuesFrom a owl:ObjectProperty .
+    :p a owl:DatatypeProperty . :r a owl:ObjectProperty .
+    :s0 owl:onProperty :p; owl:someValuesFrom :b . :s1 owl:onProperty :r; owl:someValuesFrom :b .`;
+    const ontology = await load(`${body}
+    :x rdfs:subPropertyOf :p . :y rdfs:subPropertyOf :r . :b owl:equivalentClass :z .
+    ${rows.join("\n")}`);
+    expect(ontology.getAxiomsByType("OWLEquivalentClassesAxiom").size).toBe(1);
+    expect(ontology.getAxiomsByType("OWLDatatypeDefinitionAxiom").size).toBe(0);
+    const settled = await load(`${body}
+    :q a owl:FunctionalProperty . :h rdfs:domain :b .
+    :z owl:onProperty :h; owl:someValuesFrom xsd:string .
+    :s owl:onProperty :q,:r; owl:someValuesFrom :b .
+    ${reverse ? ":h a owl:DatatypeProperty ." : ""}`);
+    expect([
+      ...settled.getAxiomsByType("OWLFunctionalObjectPropertyAxiom"),
+    ]).toMatchObject([{ property: { iri: { value: "urn:roles:q" } } }]);
+  },
+);
+
+test("withdraws a contested filler once per pass across repeated groups", async () => {
+  const observer = jest.spyOn(RoleProofIndex.prototype, "withdrawSelections");
+  const work = async (count) => {
+    observer.mockClear();
+    const indices = Array.from({ length: count }, (_, i) => i);
+    const ontology = await load(`
+      owl:onProperty a owl:ObjectProperty . owl:someValuesFrom a owl:ObjectProperty .
+      :p a owl:DatatypeProperty . :r a owl:ObjectProperty . :c a owl:Class .
+      :proof owl:onProperty ${indices.map((i) => ":h" + i).join(",")}; owl:someValuesFrom :c .
+      ${indices.map((i) => ":h" + i + " rdfs:domain :b .").join("\n")}
+      :r1 owl:onProperty :r,:y; owl:someValuesFrom :b .
+      ${indices.map((i) => ":p" + i + " owl:onProperty :p,:x; owl:someValuesFrom :b .").join("\n")}`);
+    expect(ontology.getAxiomCount()).toBe(5 * count + 9);
+    return observer.mock.calls.length;
+  };
+  try {
+    const small = await work(16);
+    expect(small).toBeGreaterThan(0);
+    expect(await work(64)).toBe(small);
+  } finally {
+    observer.mockRestore();
+  }
+});
+
+test.each([false, true])(
   "does not settle a split vote using only active fillers (reverse=%s)",
   async (reverse) => {
     const rows = [
