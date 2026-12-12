@@ -268,7 +268,7 @@ export class RoleProofIndex {
   // Trace the changing conclusions back to the premises which support
   // them. Other grounded seeds remain independent, including when both
   // paths meet at the same conclusion. Each rule is visited once per walk.
-  #affectedFacts(evidence, changed) {
+  #affectedFacts(evidence, { changed, premises }) {
     const incoming = new Map(),
       outgoing = new Map();
     for (const edge of evidence.rules.values()) {
@@ -299,7 +299,18 @@ export class RoleProofIndex {
         }
       }
     };
-    const affected = new Set(changed);
+    // A competing transfer dependent on the withdrawn local selection
+    // changes with the recurrence, but is not an independent retry root.
+    const affected = new Set();
+    for (const fact of changed) {
+      this.#check();
+      if (this.has(premises.get(fact))) affected.add(fact);
+    }
+    if (!affected.size)
+      for (const fact of changed) {
+        this.#check();
+        affected.add(fact);
+      }
     walk(affected, incoming, "inputs", (fact) => this.has(fact));
     const independent = new Set();
     for (const fact of outgoing.keys()) {
@@ -340,11 +351,11 @@ export class RoleProofIndex {
       // rule can exclude itself and retract. Current imports supply transfers.
       for (const fact of evidence.anchors) this.anchor(fact);
       const affected = reconsider?.changed.size
-        ? this.#affectedFacts(evidence, reconsider.changed)
+        ? this.#affectedFacts(evidence, reconsider)
         : undefined;
       for (const [rule, edge] of evidence.rules) {
         this.#check();
-        if (edge.transfer) continue;
+        if (edge.transfer || this.#local.rules.has(rule)) continue;
         if (affected) {
           for (const output of edge.outputs) {
             this.#check();

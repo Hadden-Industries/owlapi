@@ -814,6 +814,7 @@ class RdfGraphInterpreter {
   #selection;
   #discoveredDefaultRoles = new Map();
   #roleProofs;
+  #retryEvidence;
   #roleRules;
   #namedRoles;
   #roleProofScope;
@@ -964,7 +965,9 @@ class RdfGraphInterpreter {
     if (localEvidence) {
       // Imported proofs can depend on independently inferred local property
       // roles. Give those inputs time to settle before replaying competitors.
-      this.#roleProofs.importFact(localEvidence, undefined, competing);
+      if (competing?.changed.size)
+        this.#retryEvidence = { localEvidence, competing };
+      else this.#roleProofs.importFact(localEvidence);
     }
   }
 
@@ -1111,7 +1114,7 @@ class RdfGraphInterpreter {
     return true;
   }
 
-  #finishRoleRule(rule) {
+  #finishRoleRule(rule, wake) {
     const { inputs, outputs, watch } = this.#selection;
     this.#selection = undefined;
     const changed = this.#roleProofs.replace(
@@ -1120,6 +1123,11 @@ class RdfGraphInterpreter {
       outputs,
     );
     if (watch) this.#roleRules.finish(rule, this.#roleProofs.uses(rule));
+    if (changed && wake)
+      for (const fact of outputs) {
+        this.#execution.checkEach();
+        if (this.#roleProofs.has(fact)) wake(fact);
+      }
     return changed;
   }
 
@@ -1276,10 +1284,15 @@ class RdfGraphInterpreter {
       const restrictionGroups = new Map();
       const singles = [],
         groups = [];
+      const links = [];
       let selected;
-      let pendingSingles = false;
       let pendingRestrictions = false;
       if (resolveConditional) await this.#inferImplicitPropertyCategories();
+      if (this.#retryEvidence) {
+        const { localEvidence, competing } = this.#retryEvidence;
+        this.#roleProofs.importFact(localEvidence, undefined, competing);
+        this.#retryEvidence = undefined;
+      }
       const rows = first
         ? this.#read.quads
         : this.#read.indexedQuads({
@@ -1407,197 +1420,126 @@ class RdfGraphInterpreter {
               data ? dataPremises : objectPremises,
             );
           this.#finishRoleRule(rule);
-        } else if (p === OWL_VOCABULARY.equivalentClass) {
-          const rule = `${this.#roleProofScope}|equivalent|${quadKey(sourceQuad)}`;
-          if (!this.#beginRoleRule(rule)) continue;
-          const dataPremises = this.#premisesFor(subject, D, rule),
-            objectPremises = this.#premisesFor(subject, C, rule);
-          const data = dataPremises.length > 0,
-            objectRole = objectPremises.length > 0;
-          if (data !== objectRole)
-            mark(object, data ? D : C, data ? dataPremises : objectPremises);
-          this.#finishRoleRule(rule);
         } else if (
-          resolveConditional &&
-          [RDFS_VOCABULARY.domain, RDFS_VOCABULARY.range].includes(p)
+          p === OWL_VOCABULARY.equivalentClass ||
+          (resolveConditional &&
+            [RDFS_VOCABULARY.domain, RDFS_VOCABULARY.range].includes(p))
         ) {
-          const rule = `${this.#roleProofScope}|${p}|${termKey(subject)}|${termKey(object)}`;
-          if (!this.#beginRoleRule(rule)) continue;
-          const roles = [OWL_VOCABULARY.AnnotationProperty, DP, OP]
-            .map((type) => ({
-              type,
-              premises:
-                type === OP && subject.termType === "BlankNode"
-                  ? UNCONDITIONAL_ROLE_SUPPORT
-                  : this.#premisesFor(subject, type, rule),
-            }))
-            .filter(({ premises }) => premises.length);
-          if (
-            roles.length === 1 &&
-            roles[0].type !== OWL_VOCABULARY.AnnotationProperty
-          )
-            mark(
-              object,
-              p === RDFS_VOCABULARY.domain || roles[0].type === OP ? C : D,
-              roles[0].premises,
-            );
-          this.#finishRoleRule(rule);
+          if (resolveConditional) links.push(sourceQuad);
+          this.#selectRoleLink(sourceQuad, mark);
         }
       }
       // Collect all direct uses before adopting conditional evidence. A
       // singleton binds one specific property; a grouped use cannot override
       // this independent selection merely by occurring earlier in the graph.
-      const ranked =
-        phase === "anchors"
-          ? singles
-          : this.#rankSingletonRestrictions(singles);
+      const pendingSingles = await this.#settleSingletons(
+        singles,
+        links,
+        phase,
+        mark,
+      );
       // The independent phase records provenance, not continued liveness.
       // A retraction must also remove that role's vote on the next sweep.
       const independent = (fact) =>
         independentProperties?.has(fact) && this.#roleProofs.has(fact);
-      for (const batch of [ranked, groups])
-        for (const group of batch) {
-          if (selectedFillers?.size && group.fillers.length > 1) {
-            const prior = [],
-              other = [];
-            for (const quad of group.fillers) {
-              this.#execution.checkEach();
-              (selectedFillers.has(this.#consumptionKey(quad))
-                ? prior
-                : other
-              ).push(quad);
-            }
-            group.fillers = prior.concat(other);
+      for (const group of groups) {
+        if (selectedFillers?.size && group.fillers.length > 1) {
+          const prior = [],
+            other = [];
+          for (const quad of group.fillers) {
+            this.#execution.checkEach();
+            (selectedFillers.has(this.#consumptionKey(quad))
+              ? prior
+              : other
+            ).push(quad);
           }
-          if (group.properties.length > 1 && group.fillers.length) {
-            // Equal-priority properties that disagree cannot type an
-            // otherwise unknown filler. Keep independently typed fillers
-            // available to both, without choosing by statement order.
-            const direct = new Set(),
-              inferred = new Set();
-            for (const property of group.properties) {
-              this.#execution.checkEach();
-              if (property.termType === "BlankNode") {
-                direct.add(OP);
-                continue;
-              }
-              const data = this.#fact(property, DP),
-                object = this.#fact(property, OP);
-              const anchoredData = this.#roleProofs.anchored(data),
-                anchoredObject = this.#roleProofs.anchored(object);
-              if (anchoredData !== anchoredObject)
-                direct.add(anchoredData ? DP : OP);
-              if (independent(data) !== independent(object))
-                inferred.add(independent(data) ? DP : OP);
+          group.fillers = prior.concat(other);
+        }
+        if (group.properties.length > 1) {
+          // Equal-priority properties that disagree cannot type an
+          // otherwise unknown filler. Keep independently typed fillers
+          // available to both, without choosing by statement order.
+          const direct = new Set(),
+            inferred = new Set();
+          for (const property of group.properties) {
+            this.#execution.checkEach();
+            if (property.termType === "BlankNode") {
+              direct.add(OP);
+              continue;
             }
-            group.conflict = (direct.size ? direct : inferred).size > 1;
+            const data = this.#fact(property, DP),
+              object = this.#fact(property, OP);
+            const anchoredData = this.#roleProofs.anchored(data),
+              anchoredObject = this.#roleProofs.anchored(object);
+            if (anchoredData !== anchoredObject)
+              direct.add(anchoredData ? DP : OP);
+            if (independent(data) !== independent(object))
+              inferred.add(independent(data) ? DP : OP);
           }
+          group.conflict = (direct.size ? direct : inferred).size > 1;
+        }
 
-          for (const object of group.properties) {
-            const yielded = this.#execution.cooperate();
-            if (yielded) await yielded;
-            if (group.fillers.length) {
-              const singleton =
-                group.fillers.length === 1 && group.properties.length === 1;
-              const dataRole = this.#fact(object, DP),
-                objectRole = this.#fact(object, OP);
-              // A property with no evidence or two independently anchored roles
-              // cannot select an untyped filler. Incoming rules still identify
-              // selections that must be revisited after a retraction.
-              const supported = (fact) =>
-                (singleton && phase !== "anchors") || phase === "all"
-                  ? this.#roleProofs.hasSupportOrRule(fact)
-                  : this.#roleProofs.anchored(fact) || independent(fact);
-              const decisive =
-                !group.conflict &&
-                (object.termType === "BlankNode" ||
-                  (!(
-                    this.#roleProofs.anchored(dataRole) &&
-                    this.#roleProofs.anchored(objectRole)
-                  ) &&
-                    (supported(dataRole) || supported(objectRole))));
-              if (!decisive) {
-                if (singleton) pendingSingles = true;
-                else pendingRestrictions = true;
-              }
-              if (!decisive && !group.active)
-                group.active = group.fillers.filter(({ object: filler }) => {
-                  this.#execution.checkEach();
-                  return (
-                    (filler.termType === "NamedNode" &&
-                      filler.value.startsWith(XSD_NAMESPACE)) ||
-                    supported(this.#fact(filler, D)) ||
-                    supported(this.#fact(filler, C))
-                  );
-                });
-              let candidatesForProperty = decisive
-                ? group.fillers
-                : group.active;
-              if (
-                !decisive &&
-                !this.#roleProofs.hasSupportOrRule(dataRole) &&
-                !this.#roleProofs.hasSupportOrRule(objectRole)
-              ) {
-                // An unsupported property cannot choose between two live
-                // filler roles. Filter once per group, not once per pair.
-                candidatesForProperty = group.unique ??= group.active.filter(
-                  ({ object: filler }) => {
-                    this.#execution.checkEach();
-                    return this.#uniqueFillerRole(filler) !== undefined;
-                  },
-                );
-              }
-              for (const quad of candidatesForProperty) {
+        for (const object of group.properties) {
+          const yielded = this.#execution.cooperate();
+          if (yielded) await yielded;
+          const dataRole = this.#fact(object, DP),
+            objectRole = this.#fact(object, OP);
+          // A property with no evidence or two independently anchored roles
+          // cannot select an untyped filler. Incoming rules still identify
+          // selections that must be revisited after a retraction.
+          const supported = (fact) =>
+            phase === "all"
+              ? this.#roleProofs.hasSupportOrRule(fact)
+              : this.#roleProofs.anchored(fact) ||
+                independentProperties?.has(fact);
+          const decisive =
+            !group.conflict &&
+            (object.termType === "BlankNode" ||
+              (!(
+                this.#roleProofs.anchored(dataRole) &&
+                this.#roleProofs.anchored(objectRole)
+              ) &&
+                (supported(dataRole) || supported(objectRole))));
+          if (!decisive) pendingRestrictions = true;
+          if (!decisive && !group.active)
+            group.active = group.fillers.filter(({ object: filler }) => {
+              this.#execution.checkEach();
+              return (
+                (filler.termType === "NamedNode" &&
+                  filler.value.startsWith(XSD_NAMESPACE)) ||
+                supported(this.#fact(filler, D)) ||
+                supported(this.#fact(filler, C))
+              );
+            });
+          let candidatesForProperty = decisive ? group.fillers : group.active;
+          if (
+            !decisive &&
+            !this.#roleProofs.hasSupportOrRule(dataRole) &&
+            !this.#roleProofs.hasSupportOrRule(objectRole)
+          ) {
+            // An unsupported property cannot choose between two live
+            // filler roles. Filter once per group, not once per pair.
+            candidatesForProperty = group.unique ??= group.active.filter(
+              ({ object: filler }) => {
                 this.#execution.checkEach();
-                const rule = this.#restrictionRule(object, quad);
-                // The subject index owns wakeups, so no dormant pair is retained.
-                if (!this.#beginRoleRule(rule, false)) continue;
-                const propertyPremises = [DP, OP].map((type) =>
-                  type === OP && object.termType === "BlankNode"
-                    ? UNCONDITIONAL_ROLE_SUPPORT
-                    : this.#premisesFor(object, type, rule),
-                );
-                const fillerPremises = [D, C].map((type) =>
-                  this.#premisesFor(quad.object, type, rule),
-                );
-                const propertyKnown = propertyPremises.some(
-                  (premises) => premises.length,
-                );
-                const fillerKnown = fillerPremises.some(
-                  (premises) => premises.length,
-                );
-                const candidates = [0, 1].filter(
-                  (index) =>
-                    (!propertyKnown || propertyPremises[index].length) &&
-                    (!fillerKnown || fillerPremises[index].length),
-                );
-                if (candidates.length === 1) {
-                  const index = candidates[0],
-                    other = 1 - index;
-                  const supports = [
-                    ...(!propertyPremises[other].length
-                      ? propertyPremises[index]
-                      : []),
-                    ...(!fillerPremises[other].length
-                      ? fillerPremises[index]
-                      : []),
-                  ];
-                  mark(object, index === 0 ? DP : OP, supports);
-                  mark(quad.object, index === 0 ? D : C, supports);
-                }
-                if (this.#finishRoleRule(rule))
-                  group.active = group.unique = undefined;
-                if (
-                  phase === "independent" &&
-                  decisive &&
-                  group.fillers.length > 1 &&
-                  this.#roleProofs.uses(rule)
-                )
-                  (selected ??= new Set()).add(this.#consumptionKey(quad));
-              }
-            }
+                return this.#uniqueFillerRole(filler) !== undefined;
+              },
+            );
+          }
+          for (const quad of candidatesForProperty) {
+            this.#execution.checkEach();
+            if (this.#selectRestriction(object, quad, mark))
+              group.active = group.unique = undefined;
+            if (
+              phase === "independent" &&
+              decisive &&
+              group.fillers.length > 1 &&
+              this.#roleProofs.uses(this.#restrictionRule(object, quad))
+            )
+              (selected ??= new Set()).add(this.#consumptionKey(quad));
           }
         }
+      }
       const changed = this.#roleProofs.changedAfterPass();
       if (changed && !this.#roleProofs.repeatsSelection(this.#roleRules))
         continue;
@@ -1647,6 +1589,187 @@ class RdfGraphInterpreter {
     }
   }
 
+  #selectRoleLink(sourceQuad, mark, wake) {
+    const {
+      subject,
+      object,
+      predicate: { value: p },
+    } = sourceQuad;
+    const C = OWL_VOCABULARY.Class,
+      D = RDFS_VOCABULARY.Datatype,
+      DP = OWL_VOCABULARY.DatatypeProperty,
+      OP = OWL_VOCABULARY.ObjectProperty;
+    if (p === OWL_VOCABULARY.equivalentClass) {
+      const rule = `${this.#roleProofScope}|equivalent|${quadKey(sourceQuad)}`;
+      if (!this.#beginRoleRule(rule)) return;
+      const dataPremises = this.#premisesFor(subject, D, rule),
+        objectPremises = this.#premisesFor(subject, C, rule);
+      const data = dataPremises.length > 0,
+        objectRole = objectPremises.length > 0;
+      if (data !== objectRole)
+        mark(object, data ? D : C, data ? dataPremises : objectPremises);
+      this.#finishRoleRule(rule, wake);
+    } else {
+      const rule = `${this.#roleProofScope}|${p}|${termKey(subject)}|${termKey(object)}`;
+      if (!this.#beginRoleRule(rule)) return;
+      const roles = [OWL_VOCABULARY.AnnotationProperty, DP, OP]
+        .map((type) => ({
+          type,
+          premises:
+            type === OP && subject.termType === "BlankNode"
+              ? UNCONDITIONAL_ROLE_SUPPORT
+              : this.#premisesFor(subject, type, rule),
+        }))
+        .filter(({ premises }) => premises.length);
+      if (
+        roles.length === 1 &&
+        roles[0].type !== OWL_VOCABULARY.AnnotationProperty
+      )
+        mark(
+          object,
+          p === RDFS_VOCABULARY.domain || roles[0].type === OP ? C : D,
+          roles[0].premises,
+        );
+      this.#finishRoleRule(rule, wake);
+    }
+  }
+
+  #selectRestriction(object, quad, mark, wake) {
+    const C = OWL_VOCABULARY.Class,
+      D = RDFS_VOCABULARY.Datatype,
+      DP = OWL_VOCABULARY.DatatypeProperty,
+      OP = OWL_VOCABULARY.ObjectProperty;
+    const rule = this.#restrictionRule(object, quad);
+    // The subject index owns wakeups, so no dormant pair is retained.
+    if (!this.#beginRoleRule(rule, false)) return false;
+    const propertyPremises = [DP, OP].map((type) =>
+      type === OP && object.termType === "BlankNode"
+        ? UNCONDITIONAL_ROLE_SUPPORT
+        : this.#premisesFor(object, type, rule),
+    );
+    const fillerPremises = [D, C].map((type) =>
+      this.#premisesFor(quad.object, type, rule),
+    );
+    const propertyKnown = propertyPremises.some((premises) => premises.length);
+    const fillerKnown = fillerPremises.some((premises) => premises.length);
+    const candidates = [0, 1].filter(
+      (index) =>
+        (!propertyKnown || propertyPremises[index].length) &&
+        (!fillerKnown || fillerPremises[index].length),
+    );
+    if (candidates.length === 1) {
+      const index = candidates[0],
+        other = 1 - index;
+      const supports = [
+        ...(!propertyPremises[other].length ? propertyPremises[index] : []),
+        ...(!fillerPremises[other].length ? fillerPremises[index] : []),
+      ];
+      mark(object, index === 0 ? DP : OP, supports);
+      mark(quad.object, index === 0 ? D : C, supports);
+    }
+    return this.#finishRoleRule(rule, wake);
+  }
+
+  // A positive propagation wave visits just the consumers of newly supported
+  // facts. Wake once per fact in the wave. The enclosing fixed point handles
+  // retractions and competing selections without recursive propagation.
+  async #settleSingletons(singles, links, phase, mark) {
+    if (!singles.length) return false;
+    const C = OWL_VOCABULARY.Class,
+      D = RDFS_VOCABULARY.Datatype,
+      DP = OWL_VOCABULARY.DatatypeProperty,
+      OP = OWL_VOCABULARY.ObjectProperty;
+    const consumers = new Map(),
+      pending = new Set(),
+      activated = new Set();
+    const watch = (task, term, types) => {
+      for (const type of types) {
+        const fact = this.#fact(term, type);
+        let waiting = consumers.get(fact);
+        if (!waiting) consumers.set(fact, (waiting = []));
+        waiting.push(task);
+      }
+    };
+    let current;
+    const wake = (fact) => {
+      if (activated.has(fact)) return;
+      activated.add(fact);
+      for (const task of consumers.get(fact) ?? []) {
+        this.#execution.checkEach();
+        if (task !== current) pending.add(task);
+      }
+    };
+    const drain = async () => {
+      for (const task of pending) {
+        const yielded = this.#execution.cooperate();
+        if (yielded) await yielded;
+        pending.delete(task);
+        current = task;
+        if (task.fillers)
+          this.#selectRestriction(
+            task.properties[0],
+            task.fillers[0],
+            mark,
+            wake,
+          );
+        else this.#selectRoleLink(task, mark, wake);
+      }
+    };
+    for (const link of links) {
+      this.#execution.checkEach();
+      watch(
+        link,
+        link.subject,
+        link.predicate.value === OWL_VOCABULARY.equivalentClass
+          ? [D, C]
+          : [DP, OP],
+      );
+    }
+    const remaining = [];
+    for (const group of singles) {
+      this.#execution.checkEach();
+      const prop = group.properties[0];
+      const data = this.#roleProofs.anchored(this.#fact(prop, DP));
+      const object =
+        prop.termType === "BlankNode" ||
+        this.#roleProofs.anchored(this.#fact(prop, OP));
+      if (data !== object) pending.add(group);
+      else remaining.push(group);
+    }
+    // A declared property can supply a filler's role through equivalence
+    // before an otherwise eligible filler-only guess becomes committed.
+    await drain();
+    const ranked =
+      phase === "anchors"
+        ? remaining
+        : this.#rankSingletonRestrictions(remaining);
+    for (const group of ranked) {
+      this.#execution.checkEach();
+      const prop = group.properties[0],
+        filler = group.fillers[0].object;
+      if (
+        phase === "anchors" &&
+        !this.#roleProofs.anchored(this.#fact(filler, C)) &&
+        !this.#roleProofs.anchored(this.#fact(filler, D)) &&
+        !(
+          filler.termType === "NamedNode" &&
+          filler.value.startsWith(XSD_NAMESPACE)
+        )
+      )
+        continue;
+      watch(group, prop, [DP, OP]);
+      watch(group, filler, [D, C]);
+      if (
+        this.#uniqueFillerRole(filler) ||
+        this.#roleProofs.hasSupportOrRule(this.#fact(prop, DP)) ||
+        this.#roleProofs.hasSupportOrRule(this.#fact(prop, OP))
+      )
+        pending.add(group);
+    }
+    await drain();
+    return remaining.length > 0;
+  }
+
   #restrictionRule(property, quad) {
     return `${this.#roleProofScope}|restriction|${termKey(property)}|${quadKey(quad)}`;
   }
@@ -1683,15 +1806,16 @@ class RdfGraphInterpreter {
       }
       definite.push(group);
       const key = this.#termIndexKey(group.properties[0]);
-      choices.set(
-        key,
-        choices.has(key) && choices.get(key) !== role ? null : role,
-      );
+      if (!choices.has(key)) choices.set(key, { role, fillers: [filler] });
+      else if (choices.get(key)?.role === role)
+        choices.get(key).fillers.push(filler);
+      else choices.set(key, null);
     }
     for (const group of ambiguous) {
       this.#execution.checkEach();
       const property = group.properties[0];
-      const choice = choices.get(this.#termIndexKey(property));
+      const alternative = choices.get(this.#termIndexKey(property));
+      const choice = alternative?.role;
       if (
         !choice ||
         this.#roleProofs.has(this.#fact(property, choice)) ||
@@ -1699,7 +1823,19 @@ class RdfGraphInterpreter {
       )
         continue;
       const rule = this.#restrictionRule(property, group.fillers[0]);
-      if (this.#roleProofs.uses(rule))
+      // An alternative inferred through this very property (for example
+      // its domain) vanishes with the selection and cannot displace it.
+      if (
+        this.#roleProofs.uses(rule) &&
+        alternative.fillers.some((filler) => {
+          this.#execution.checkEach();
+          return this.#premisesFor(
+            filler,
+            choice === DP ? RDFS_VOCABULARY.Datatype : OWL_VOCABULARY.Class,
+            rule,
+          ).length;
+        })
+      )
         this.#roleProofs.replace(rule, new Set(), new Set());
     }
     return definite.concat(ambiguous);
