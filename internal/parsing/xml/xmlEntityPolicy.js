@@ -498,6 +498,7 @@ const parseEntityDeclarations = (
   check,
   checkCharacters,
   partial,
+  chargeDefault,
 ) => {
   const whitespace = /[\t\r\n ]+/uy;
   const checkSpan = (start, end) =>
@@ -601,6 +602,7 @@ const parseEntityDeclarations = (
               policy.allowsAdjacentDtdAttributeDefinitions,
             checkName: (name) => checkNameLength(name, policy),
             check,
+            chargeDefault,
           },
         );
         offset = end;
@@ -803,13 +805,21 @@ const createEntityResolver = (
   unparsedEntities,
 ) => {
   const resolved = new Map();
-  const resolve = (name, referenceOffset, allowPrefix = false) => {
+  const resolve = (
+    name,
+    referenceOffset,
+    allowPrefix = false,
+    remaining = Infinity,
+  ) => {
     const admit = (value) => {
       if (value.failure && !allowPrefix) throw value.failure;
       return value;
     };
-    const previous = resolved.get(name);
-    if (previous) return admit(previous);
+    // Reserve uses in authored order, before descending into a child or
+    // tokenizing later markup. A cached entity that straddles the remaining
+    // budget must be walked again to recover just its admissible prefix.
+    if (remaining === 0 && declarations.has(name))
+      throw expansionLimitError(policy);
     const stack = [];
     const active = new Set();
     const open = (key, offset) => {
@@ -828,7 +838,9 @@ const createEntityResolver = (
         xmlError("The XML entity " + key + " is recursively defined", {
           entityName: key,
         });
-      const cached = resolved.get(key);
+      const previous = resolved.get(key);
+      const cached =
+        previous && previous.expansionCount <= remaining ? previous : undefined;
       const requiredDepth = stack.length + (cached?.depth ?? 1);
       if (requiredDepth > limits.maxEntityExpansionDepth)
         resourceLimit(
@@ -837,7 +849,11 @@ const createEntityResolver = (
           requiredDepth,
           { entityName: key },
         );
-      if (cached) return cached;
+      if (cached) {
+        remaining -= cached.expansionCount;
+        return cached;
+      }
+      remaining--;
       active.add(key);
       stack.push({
         name: key,
@@ -856,33 +872,13 @@ const createEntityResolver = (
       });
       return undefined;
     };
-    // Keep at most one count per output position. Repeated empty entities
-    // cannot produce an expanding list of zero-length reference records.
-    const recordUse = (frame, offset, count) => {
-      const uses = (frame.nestedUses ??= []);
-      const previous = uses.at(-1);
-      if (previous?.offset === offset) previous.count += count;
-      else uses.push({ offset, count });
-    };
     const appendChild = (frame, child) => {
       frame.depth = Math.max(frame.depth, child.depth + 1);
       frame.expansionCount += child.expansionCount;
       frame.usesExternalEntity ||= child.usesExternalEntity;
       if (!allowPrefix && frame.expansionCount > policy.maxEntityExpansions)
-        resourceLimit(
-          "entityExpansionLimit",
-          policy.maxEntityExpansions,
-          frame.expansionCount,
-        );
+        throw expansionLimitError(policy);
       const { insideTag, quote } = frame.reference;
-      if (Number.isFinite(policy.maxEntityExpansions)) {
-        // An attribute cannot publish a child element. Content references
-        // instead retain the point at which each nested use is reached.
-        recordUse(frame, frame.units, insideTag ? child.expansionCount : 1);
-        if (!insideTag)
-          for (const use of child.nestedUses ?? [])
-            recordUse(frame, frame.units + use.offset, use.count);
-      }
       const failBoundary = () => {
         frame.boundaryFailure = true;
         frame.failure = new XmlParseError(
@@ -944,7 +940,7 @@ const createEntityResolver = (
       );
     };
     const alreadyResolved = open(name, referenceOffset);
-    if (alreadyResolved) return alreadyResolved;
+    if (alreadyResolved) return admit(alreadyResolved);
     // One frame per active declaration. Validate remaining depth on descent,
     // then cache a child only after every replacement in it has been admitted.
     for (;;) {
@@ -957,7 +953,9 @@ const createEntityResolver = (
       if (match) {
         frame.offset = match.end;
         frame.reference = match;
-        if (allowPrefix && !match.insideTag && !declarations.has(match.name))
+        if (allowPrefix && remaining === 0 && declarations.has(match.name))
+          frame.failure = expansionLimitError(policy);
+        else if (allowPrefix && !declarations.has(match.name))
           frame.failure = new XmlParseError(
             "The XML entity " + match.name + " is not declared",
             {
@@ -1001,11 +999,11 @@ const createEntityResolver = (
           bytes: frame.bytes,
           depth: frame.depth,
           expansionCount: frame.expansionCount,
-          nestedUses: frame.nestedUses,
           usesExternalEntity: frame.usesExternalEntity,
           ...shape,
         };
-        resolved.set(frame.name, value);
+        // A terminal prefix is valid only for this reference and budget.
+        if (!value.failure) resolved.set(frame.name, value);
         stack.pop();
         active.delete(frame.name);
         if (!stack.length) return admit(value);
@@ -1014,30 +1012,28 @@ const createEntityResolver = (
     }
   };
 
-  if (policy.resolvesUnusedEntities)
-    for (const name of declarations.keys()) {
-      resolve(name);
-    }
   return resolve;
 };
+
+function expansionLimitError(policy) {
+  return new ResourceLimitError(
+    "The XML entityExpansionLimit limit was exceeded",
+    {
+      resource: "entityExpansionLimit",
+      limit: policy.maxEntityExpansions,
+      observed: policy.maxEntityExpansions + 1,
+    },
+  );
+}
 
 function chargeReferences(count, policy, counters) {
   counters.expansions += count;
   if (counters.expansions > policy.maxEntityExpansions)
-    resourceLimit(
-      "entityExpansionLimit",
-      policy.maxEntityExpansions,
-      policy.maxEntityExpansions + 1,
-    );
+    throw expansionLimitError(policy);
 }
 
-function chargeEntityUse(
-  entity,
-  policy,
-  counters,
-  count = entity.expansionCount,
-) {
-  chargeReferences(count, policy, counters);
+function chargeEntityUse(entity, policy, counters) {
+  chargeReferences(entity.expansionCount, policy, counters);
   counters.expandedEntityCodeUnits += entity.text.length;
   if (counters.expandedEntityCodeUnits > policy.maxTotalEntityCodeUnits)
     resourceLimit(
@@ -1453,6 +1449,30 @@ export function* xmlEntityPreparationSteps(
     unparsedEntities: new Set(),
   };
   const declarations = new Map();
+  const resolveEntity = createEntityResolver(
+    declarations,
+    limits,
+    policy,
+    counters.externalEntities,
+    counters.unparsedEntities,
+  );
+  // Charge every default before applying first-declaration precedence.
+  // Replacements in the subset share the declaration size budget. Only
+  // reference counts continue into the separately measured document.
+  const chargeDefault = (value) => {
+    for (const { name } of replacementReferences(value)) {
+      check?.();
+      const entity = resolveEntity(name);
+      chargeReferences(entity.expansionCount, policy, counters);
+      counters.declaredCodeUnits += entity.text.length;
+      if (counters.declaredCodeUnits > policy.maxTotalEntityCodeUnits)
+        resourceLimit(
+          "maxTotalEntityCodeUnits",
+          policy.maxTotalEntityCodeUnits,
+          counters.declaredCodeUnits,
+        );
+    }
+  };
   if (doctype) {
     const { headEnd, opening, closing } = internalSubsetBounds(
       doctype,
@@ -1523,6 +1543,7 @@ export function* xmlEntityPreparationSteps(
           check,
           checkSubset,
           partialSubset && span.authoredOffset !== undefined,
+          chargeDefault,
         );
     }
     // A closed subset admits only XML S before the final '>'. An unfinished
@@ -1535,26 +1556,8 @@ export function* xmlEntityPreparationSteps(
       xmlError("Unexpected content follows the XML DOCTYPE internal subset");
     if (partial) return;
   }
-  const resolveEntity = createEntityResolver(
-    declarations,
-    limits,
-    policy,
-    counters.externalEntities,
-    counters.unparsedEntities,
-  );
-  // Java charges references while reading the default declaration, even
-  // if every element overrides it. The normalized value is cached on first
-  // emission so unused defaults never consume the prepared-output budget.
-  for (const definitions of counters.attributeDeclarations.values()) {
-    for (const { value } of definitions.values()) {
-      check?.();
-      if (!value?.includes("&")) continue;
-      for (const { name } of replacementReferences(value)) {
-        check?.();
-        chargeEntityUse(resolveEntity(name), policy, counters);
-      }
-    }
-  }
+  if (policy.resolvesUnusedEntities)
+    for (const name of declarations.keys()) resolveEntity(name);
   let preparedBytes = precedingBytes;
   let lastPreparedUnit;
   const documentPlacement = doctype ? { depth: 0 } : undefined;
@@ -1570,8 +1573,9 @@ export function* xmlEntityPreparationSteps(
       name,
       location?.offset,
       !policy.resolvesUnusedEntities,
+      policy.maxEntityExpansions - counters.expansions,
     );
-    chargeEntityUse(entity, policy, counters, 1);
+    chargeEntityUse(entity, policy, counters);
     if (!entity.failure && !entity.balancedContent) {
       const failure = new XmlParseError(
         "A parsed XML entity must contain balanced content",
@@ -1662,8 +1666,6 @@ export function* xmlEntityPreparationSteps(
     prepare,
     prepareContentReference,
     longestEntityName,
-    chargeNestedReferences: (count) =>
-      chargeReferences(count, policy, counters),
   };
 }
 

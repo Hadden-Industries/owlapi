@@ -1454,6 +1454,50 @@ test.each([true, false])(
   },
 );
 
+test("publishes the completed Java import before an exhausted nested reference hides a later broken attribute", async () => {
+  const format = OWLDocumentFormats.OWL_XML;
+  const owl = "http://www.w3.org/2002/07/owl#";
+  const iri = "urn:early";
+  const text = `<!DOCTYPE Ontology [<!ENTITY x " "><!ENTITY load "<Import>${iri}</Import>&x;<A a='&missing;'/>">]><Ontology xmlns="${owl}">&load;</Ontology>`;
+  for (const source of [
+    new StringDocumentSource(text, { format }),
+    byteSource(text, format, 1),
+  ]) {
+    const calls = [];
+    const manager = OWLManager.createOWLOntologyManager({
+      behaviorProfileId: "java-owlapi-5.5.1",
+      documentLoader: {
+        load(id) {
+          calls.push(id.value);
+          return new StringDocumentSource(
+            `<Ontology xmlns="${owl}" ontologyIRI="${iri}"/>`,
+            { format, documentIRI: iri },
+          );
+        },
+      },
+    });
+    const config = manager
+      .getOntologyLoaderConfiguration()
+      .setEntityExpansionLimit("1");
+    const failure = await manager
+      .loadOntologyFromOntologyDocument(source, config)
+      .catch((error) => error);
+    expect(calls).toEqual([iri]);
+    expect(
+      manager.getOntology(
+        manager.getOWLDataFactory().getOWLOntologyID(IRI.create(iri)),
+      ),
+    ).toBeDefined();
+    expect(failure.errors ?? [failure]).toContainEqual(
+      expect.objectContaining({
+        resource: "entityExpansionLimit",
+        limit: 1,
+        observed: 2,
+      }),
+    );
+  }
+});
+
 test("keeps undeclared OWL/XML entity diagnostics across the string chunk boundary", async () => {
   const format = OWLDocumentFormats.OWL_XML;
   const root = '<Ontology xmlns="http://www.w3.org/2002/07/owl#">';

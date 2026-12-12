@@ -119,14 +119,6 @@ export function createXmlPreparation(
   // the same tag preparation, byte frontier and cooperative checkpoints.
   function* readEntity(entity, authoredPosition) {
     let work = 0;
-    let consumed = 0;
-    let nextUse = 0;
-    const chargeBefore = (end) => {
-      while (entity.nestedUses?.[nextUse]?.offset < end) {
-        check?.();
-        entities.chargeNestedReferences(entity.nestedUses[nextUse++].count);
-      }
-    };
     yield entityBoundary;
     for (
       let span = entity;
@@ -152,14 +144,9 @@ export function createXmlPreparation(
       let start = 0;
       for (let index = 0; index <= span.breaks.length; index++) {
         const end = span.breaks[index] ?? span.text.length;
-        chargeBefore(consumed + 1);
         if (end === start) continue;
         for (const token of lexical.read(span.text.slice(start, end))) {
           check?.();
-          // Use replacement spelling here. Defaults and normalization can
-          // change the prepared length but never the order of references.
-          consumed += token.text.length;
-          chargeBefore(consumed);
           if (token.kind === "malformedOpen") {
             const failed = prepareMalformedXmlOpen(token, {
               position,
@@ -223,7 +210,6 @@ export function createXmlPreparation(
         for (const token of lexical.read("", true))
           yield publish({ ...token, eolNormalized: true }, authoredPosition);
     }
-    chargeBefore(Infinity);
     if (entity.failure) throw entity.failure;
   }
 

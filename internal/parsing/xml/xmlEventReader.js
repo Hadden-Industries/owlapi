@@ -1,4 +1,4 @@
-import { ResourceLimitError } from "../../../io/errors.js";
+import { ResourceLimitError, XmlParseError } from "../../../io/errors.js";
 import { XMLNS_NAMESPACE, XML_NAMESPACE } from "../../rdfjs/vocabulary.js";
 import {
   checkInstructionTargetLimit,
@@ -195,6 +195,11 @@ export class XmlEventReader {
       try {
         reader.writeToken(token);
       } catch (cause) {
+        if (
+          cause instanceof XmlParseError &&
+          this.#discarded.owner !== undefined
+        )
+          cause.entityName ??= this.#discarded.owner;
         if (!boundary || !(cause instanceof XmlReadError)) throw cause;
         const failure = xmlParseErrorFromReader(
           cause,

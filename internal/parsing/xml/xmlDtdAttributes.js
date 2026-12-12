@@ -12,7 +12,12 @@ import {
 export function readAttributeListDeclaration(
   declaration,
   attributeDeclarations,
-  { allowsAdjacentDefinitions = false, checkName = () => {}, check } = {},
+  {
+    allowsAdjacentDefinitions = false,
+    checkName = () => {},
+    check,
+    chargeDefault,
+  } = {},
 ) {
   const head = /^<!ATTLIST[ \t\r\n]+([^ \t\r\n>]+)[ \t\r\n]*/u.exec(
     declaration,
@@ -61,7 +66,10 @@ export function readAttributeListDeclaration(
     const value = /["'](.*)["']$/su.exec(definition)?.[1];
     if (value?.includes("<"))
       throw new XmlParseError("An XML attribute default contains markup");
-    if (value !== undefined) validateDtdValueReferences(value);
+    if (value !== undefined) {
+      validateDtdValueReferences(value);
+      if (value.includes("&")) chargeDefault?.(value);
+    }
     if (!attributes.has(name))
       attributes.set(
         name,

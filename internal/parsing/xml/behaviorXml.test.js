@@ -701,6 +701,149 @@ test.each(["java-owlapi-5.5.1", "normative-v1"])(
   },
 );
 
+function javaEntityLoads(
+  format,
+  subset,
+  content,
+  limit,
+  sourceLocations = true,
+) {
+  const rdf = format === OWLDocumentFormats.RDF_XML;
+  const root = rdf ? "r:RDF" : "Ontology";
+  const text = `<!DOCTYPE ${root} [${subset}]><${root} xmlns:r="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:s="http://www.w3.org/2000/01/rdf-schema#" xmlns:o="http://www.w3.org/2002/07/owl#" xmlns="http://www.w3.org/2002/07/owl#">${content}</${root}>`;
+  return [
+    new StringDocumentSource(text, { format }),
+    new StreamDocumentSource(
+      function* () {
+        const bytes = new TextEncoder().encode(text);
+        const size = bytes.length > 10000 ? 511 : 1;
+        for (let offset = 0; offset < bytes.length; offset += size)
+          yield bytes.subarray(offset, offset + size);
+      },
+      { format },
+    ),
+  ].map((source) => () => {
+    const manager = OWLManager.createOWLOntologyManager({
+      behaviorProfileId: "java-owlapi-5.5.1",
+    });
+    const config = new OWLOntologyLoaderConfiguration({
+      behaviorProfileId: "java-owlapi-5.5.1",
+      sourceLocations,
+    }).setEntityExpansionLimit(String(limit));
+    return manager.loadOntologyFromOntologyDocument(source, config);
+  });
+}
+
+describe.each([OWLDocumentFormats.OWL_XML, OWLDocumentFormats.RDF_XML])(
+  "Java $key ordered entity admission",
+  (format) => {
+    const annotation =
+      format === OWLDocumentFormats.RDF_XML
+        ? '<o:Ontology r:about="urn:test"><s:label>&x;&x;</s:label></o:Ontology>'
+        : '<Annotation><AnnotationProperty IRI="http://www.w3.org/2000/01/rdf-schema#label"/><Literal>&x;&x;</Literal></Annotation>';
+    const definition = "<!ATTLIST A id CDATA '&x;'>";
+    const expectFailure = async (
+      subset,
+      content,
+      limit,
+      details,
+      locations = true,
+    ) => {
+      for (const run of javaEntityLoads(
+        format,
+        subset,
+        content,
+        limit,
+        locations,
+      )) {
+        const failure = await run().catch((error) => error);
+        expect(failure.errors ?? [failure]).toContainEqual(
+          expect.objectContaining(details),
+        );
+      }
+    };
+    test("resets DTD size once while retaining declaration expansion counts", async () => {
+      const subset = `<!ENTITY x "${"x".repeat(40000)}">` + definition;
+      for (const run of javaEntityLoads(format, subset, annotation, 3)) {
+        const ontology = await run();
+        expect([...ontology.getAnnotations()][0].value.lexicalForm.length).toBe(
+          80000,
+        );
+      }
+      await expectFailure(subset, annotation, 2, {
+        resource: "entityExpansionLimit",
+        observed: 3,
+      });
+      await expectFailure(
+        `<!ENTITY x "${"x".repeat(60000)}">` + definition,
+        "",
+        3,
+        { resource: "maxTotalEntityCodeUnits", limit: 100000 },
+      );
+    });
+    test("charges discarded duplicate defaults before later references", async () => {
+      await expectFailure("<!ENTITY x 'v'>" + definition + definition, "", 1, {
+        resource: "entityExpansionLimit",
+        observed: 2,
+      });
+      await expectFailure(definition + "<!ENTITY x 'v'>", "", 5, {
+        code: "XML_PARSE_ERROR",
+        entityName: "x",
+      });
+    });
+    test.each(["<'/>", `' ${"p".repeat(1001)}='v'/>`])(
+      "stops at a nested use before the next attribute fault (%#)",
+      async (suffix) => {
+        const value = suffix.startsWith("<") ? "" : "x";
+        await expectFailure(
+          `<!ENTITY e "${value}"><!ENTITY load "<A a='&e;${suffix}">`,
+          "&load;",
+          1,
+          { resource: "entityExpansionLimit", limit: 1, observed: 2 },
+        );
+      },
+    );
+    test.each([true, false])(
+      "retains the owner of an invalid prepared opening with locations %s",
+      async (locations) => {
+        await expectFailure(
+          `<!ENTITY load "<A a='<'>">`,
+          "&load;",
+          10,
+          {
+            code: "XML_PARSE_ERROR",
+            entityName: "load",
+            parserMessage: "An attribute value cannot contain <",
+          },
+          locations,
+        );
+      },
+    );
+  },
+);
+
+test("replays only the admitted prefix when a cached replacement crosses the remaining budget", () => {
+  const config = new OWLOntologyLoaderConfiguration({
+    behaviorProfileId: "java-owlapi-5.5.1",
+  }).setEntityExpansionLimit("3");
+  const read = createXmlPreparation(config);
+  const openings = [];
+  expect(() => {
+    for (const token of read(
+      '<!DOCTYPE r [<!ENTITY x " "><!ENTITY item "<A/>&x;<B/>">]><r>&item;&item;</r>',
+      true,
+    ))
+      if (token.kind === "open") openings.push(token.text);
+  }).toThrow(
+    expect.objectContaining({
+      resource: "entityExpansionLimit",
+      limit: 3,
+      observed: 4,
+    }),
+  );
+  expect(openings).toEqual(["<r>", "<A/>", "<B/>", "<A/>"]);
+});
+
 test("pending DTD accounting charges only the line endings that survive stripping", () => {
   const config = new OWLOntologyLoaderConfiguration({ maxExpandedXmlBytes: 2 });
   const read = createXmlPreparation(config);
