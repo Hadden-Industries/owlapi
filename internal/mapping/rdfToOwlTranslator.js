@@ -71,6 +71,14 @@ const CHECK_INTERVAL = 512;
 const UNCONDITIONAL_ROLE_SUPPORT = Object.freeze([""]);
 const isXsdDatatype = (term) =>
   term.termType === "NamedNode" && term.value.startsWith(XSD_NAMESPACE);
+
+// Missing, one supported role, and opposing roles are distinct states.
+// In particular, another observation cannot resolve a conflict by arriving last.
+function recordRoleChoice(choices, key, role) {
+  if (!choices.has(key)) choices.set(key, role);
+  else if (choices.get(key) !== role) choices.set(key, null);
+}
+
 const DECLARATION_CONSTRUCTORS = new Map([
   [OWL_VOCABULARY.AnnotationProperty, "getOWLAnnotationProperty"],
   [OWL_VOCABULARY.Class, "getOWLClass"],
@@ -775,6 +783,7 @@ class RdfGraphInterpreter {
   #diagnostics;
   #documentScope;
   #propertyEvidence;
+  #propertyComponents;
   #recoveredAnnotationPropertyIris = new Set();
   #execution;
   #individualIris = new Set();
@@ -1815,7 +1824,8 @@ class RdfGraphInterpreter {
     // Subscribe every consumer before draining. An independent conclusion
     // can now wake a masked use immediately, even if its own seed has to
     // wait for another property or a competing alternative to settle.
-    const provisional = [],
+    const choices = new Map(),
+      provisional = [],
       fallback = [];
     for (const group of ranked) {
       this.#execution.checkEach();
@@ -1832,14 +1842,57 @@ class RdfGraphInterpreter {
           conditionalTargets.has(this.#fact(filler, role === DP ? C : D));
         if (group.waiting)
           (group.contested ? fallback : provisional).push(group);
-        else pending.add(group);
+        else {
+          pending.add(group);
+          if (group.split)
+            recordRoleChoice(choices, this.#termIndexKey(prop), role);
+        }
       } else if (
         this.#roleProofs.hasSupportOrRule(this.#fact(prop, DP)) ||
         this.#roleProofs.hasSupportOrRule(this.#fact(prop, OP))
       )
         fallback.push(group);
     }
+    // Let unopposed choices settle first. Equally strong alternatives for
+    // one property must not type their own range by winning a queue race.
+    const ties = [];
+    if (choices.size)
+      for (const group of pending) {
+        this.#execution.checkEach();
+        if (
+          group.split &&
+          choices.get(this.#termIndexKey(group.properties[0])) === null
+        ) {
+          group.waiting = true;
+          pending.delete(group);
+          ties.push(group);
+        }
+      }
     await drain();
+    if (ties.length) {
+      const hints = this.#independentRangeRoles(
+        choices,
+        links,
+        singles,
+        blocked,
+      );
+      const withdrawn = new Map();
+      for (const group of ties) {
+        this.#execution.checkEach();
+        const property = group.properties[0],
+          quad = group.fillers[0];
+        const role = hints.get(this.#termIndexKey(property));
+        if (role && role === this.#uniqueFillerRole(quad.object)) {
+          group.waiting = false;
+          pending.add(group);
+        } else {
+          const rule = this.#restrictionRule(property, quad);
+          if (this.#roleProofs.uses(rule)) withdrawn.set(rule, undefined);
+        }
+      }
+      if (withdrawn.size) this.#roleProofs.replaceBatch(withdrawn);
+      await drain();
+    }
     for (const level of [provisional, fallback]) {
       for (const group of level) {
         this.#execution.checkEach();
@@ -1852,6 +1905,7 @@ class RdfGraphInterpreter {
       // Reconsider opposing claims only with evidence surviving outside
       // these choices. Neither a blocked singleton nor a later group votes.
       const retained = new Set(),
+        splitComponents = new Set(),
         splitProperties = new Set(),
         excluded = new Set();
       for (const group of singles) {
@@ -1859,12 +1913,16 @@ class RdfGraphInterpreter {
         const property = group.properties[0],
           quad = group.fillers[0];
         const rule = this.#restrictionRule(property, quad);
-        if (blocked.has(group)) excluded.add(rule);
-        else if (!group.split) retained.add(rule);
+        if (blocked.has(group)) continue;
+        if (!group.split) retained.add(rule);
         else if (this.#roleProofs.uses(rule)) {
+          excluded.add(rule);
           const role = this.#uniqueFillerRole(quad.object, independentRoles);
-          if (role && this.#roleProofs.has(this.#fact(property, role)))
+          if (role && this.#roleProofs.has(this.#fact(property, role))) {
             splitProperties.add(this.#termIndexKey(property));
+            const component = this.#propertyComponents?.get(property.value);
+            if (component !== undefined) splitComponents.add(component);
+          }
         }
       }
       const settled = this.#restrictionEvidence(blocked, [], retained);
@@ -1881,25 +1939,35 @@ class RdfGraphInterpreter {
           )
             settled.add(this.#fact(link.object, C));
         }
-      // Group choices are not positive seeds for replay, but an independent
-      // opposing proof must still veto it. Remove echoes of the blocked rules.
+      // Check opposition against the same snapshot. A disputed range cannot
+      // veto replay. A different replay with an unopposed premise can:
+      // its property may independently supply a domain for this filler.
       const opposing = new Set();
       for (const group of blocked) {
         this.#execution.checkEach();
-        const filler = group.fillers[0].object,
+        const quad = group.fillers[0],
+          filler = quad.object,
           role = this.#uniqueFillerRole(filler, settled);
-        if (!role) continue;
-        const other = this.#fact(filler, role === DP ? C : D);
-        if (this.#roleProofs.has(other)) opposing.add(other);
+        if (role) {
+          const other = this.#fact(filler, role === DP ? C : D);
+          if (!this.#roleProofs.has(other)) continue;
+          opposing.add(other);
+        }
+        excluded.add(this.#restrictionRule(group.properties[0], quad));
       }
       const outside = opposing.size
-        ? this.#roleProofs.withoutRules(opposing, (rule) => excluded.has(rule))
+        ? this.#roleProofs.withoutRules(
+            opposing,
+            (rule) => excluded.has(rule),
+            settled,
+          )
         : undefined;
       const batch = new Map();
       for (const group of blocked) {
         this.#execution.checkEach();
-        // A settled filler can identify an untyped property. Never turn
-        // the opposed property declarations back into proofs of the filler.
+        // A common domain proves a class, even when the property has
+        // competing uses. Feeding that class back into the same subproperty
+        // component would let the component pick its own property role.
         const quad = group.fillers[0],
           property = group.properties[0];
         const role = this.#uniqueFillerRole(quad.object, settled);
@@ -1909,6 +1977,7 @@ class RdfGraphInterpreter {
           role &&
           !outside?.has(this.#fact(quad.object, role === DP ? C : D)) &&
           property.termType === "NamedNode" &&
+          !splitComponents.has(this.#propertyComponents?.get(property.value)) &&
           !settled.has(this.#fact(property, DP)) &&
           !settled.has(this.#fact(property, OP))
         )
@@ -1919,6 +1988,98 @@ class RdfGraphInterpreter {
       await drain();
     }
     return claims;
+  }
+
+  // Named equivalent ranges must agree on one category. Use the connected
+  // terms only to rank an existing choice, never to assert new declarations.
+  #independentRangeRoles(choices, links, singles, blocked) {
+    const ranges = [],
+      hints = new Map();
+    for (const link of links) {
+      this.#execution.checkEach();
+      if (
+        link.predicate.value === RDFS_VOCABULARY.range &&
+        link.object.termType === "NamedNode" &&
+        choices.get(this.#termIndexKey(link.subject)) === null
+      )
+        ranges.push(link);
+    }
+    if (!ranges.length) return hints;
+
+    const retained = new Set(),
+      targets = new Set(),
+      peers = new Map();
+    for (const group of singles) {
+      this.#execution.checkEach();
+      if (!group.split && !blocked.has(group))
+        retained.add(
+          this.#restrictionRule(group.properties[0], group.fillers[0]),
+        );
+    }
+    const connect = (a, b) => {
+      if (!peers.has(a.value)) peers.set(a.value, new Set());
+      peers.get(a.value).add(b);
+    };
+    for (const { subject, predicate, object } of links) {
+      this.#execution.checkEach();
+      if (
+        predicate.value !== OWL_VOCABULARY.equivalentClass ||
+        subject.termType !== "NamedNode" ||
+        object.termType !== "NamedNode"
+      )
+        continue;
+      connect(subject, object);
+      connect(object, subject);
+    }
+
+    // Visit each shared or cyclic component once and project only the
+    // requested terms. A property cannot be evidence for its own choice.
+    const components = new Map(),
+      members = [];
+    for (const { object } of ranges) {
+      this.#execution.checkEach();
+      if (components.has(object.value)) continue;
+      const component = new Set([object]);
+      members.push(component);
+      components.set(object.value, component);
+      for (const term of component) {
+        this.#execution.checkEach();
+        targets.add(this.#fact(term, OWL_VOCABULARY.Class));
+        targets.add(this.#fact(term, RDFS_VOCABULARY.Datatype));
+        for (const peer of peers.get(term.value) ?? []) {
+          this.#execution.checkEach();
+          if (!components.has(peer.value)) {
+            components.set(peer.value, component);
+            component.add(peer);
+          }
+        }
+      }
+    }
+    const outside = this.#roleProofs.withoutLocalRules(
+      "restriction",
+      targets,
+      retained,
+    );
+    const roles = new Map();
+    for (const component of members) {
+      for (const term of component) {
+        this.#execution.checkEach();
+        if (outside.has(this.#fact(term, OWL_VOCABULARY.Class)))
+          recordRoleChoice(roles, component, OWL_VOCABULARY.ObjectProperty);
+        if (
+          isXsdDatatype(term) ||
+          outside.has(this.#fact(term, RDFS_VOCABULARY.Datatype))
+        )
+          recordRoleChoice(roles, component, OWL_VOCABULARY.DatatypeProperty);
+      }
+    }
+    for (const { subject, object } of ranges) {
+      this.#execution.checkEach();
+      const role = roles.get(components.get(object.value));
+      if (role !== undefined)
+        recordRoleChoice(hints, this.#termIndexKey(subject), role);
+    }
+    return hints;
   }
 
   #restrictionEvidence(groups, links, retained, kind = "restriction") {
@@ -1976,9 +2137,7 @@ class RdfGraphInterpreter {
       independentRoles.has(this.#fact(object, RDFS_VOCABULARY.Datatype))
     )
       return;
-    const key = this.#termIndexKey(object);
-    if (!claims.has(key)) claims.set(key, preference);
-    else if (claims.get(key) !== preference) claims.set(key, null);
+    recordRoleChoice(claims, this.#termIndexKey(object), preference);
   }
 
   // Collect one vote per unambiguous group before committing any of them.
@@ -2012,7 +2171,10 @@ class RdfGraphInterpreter {
           independentRoles.has(this.#fact(term, OP));
         if (data !== object) forced.add(data ? DP : OP);
       }
-      if (forced.size !== 1) continue;
+      if (forced.size !== 1) {
+        group.mixed = forced.size > 1;
+        continue;
+      }
       const [preference] = forced;
       group.propertyRole = preference;
       for (const { object } of group.fillers) {
@@ -2052,7 +2214,9 @@ class RdfGraphInterpreter {
             }
           }
         }
-        if (contested.has(key)) {
+        // If another group agrees on a role, a group that needs the
+        // disputed choice cannot preempt it by supplying a contrary fact.
+        if (contested.has(key) || (group.mixed && claim)) {
           (group.contestedFillers ??= new Set()).add(quad);
           continue;
         }
@@ -2206,8 +2370,7 @@ class RdfGraphInterpreter {
         dependencies.get(key).push(filler);
         continue;
       }
-      if (!choices.has(key)) choices.set(key, role);
-      else if (choices.get(key) !== role) choices.set(key, null);
+      recordRoleChoice(choices, key, role);
     }
     for (const group of definite) {
       this.#execution.checkEach();
@@ -6337,6 +6500,15 @@ class RdfGraphInterpreter {
       }
 
       if (this.#configuration.parsingMode === "preserve") {
+        // Component membership is fixed for this document. Keep it separate
+        // from the category, whose supporting proofs can change on each pass.
+        this.#propertyComponents ??= new Map();
+        if (!this.#propertyComponents.has(start)) {
+          for (const name of component) {
+            this.#execution.checkEach();
+            this.#propertyComponents.set(name, start);
+          }
+        }
         const rule = `${this.#roleProofScope}|property-component|${[...component].sort().join("\u0000")}`;
         if (!this.#beginRoleRule(rule)) continue;
         const seeded = [

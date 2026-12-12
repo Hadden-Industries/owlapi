@@ -87,6 +87,23 @@ Its choice applies to that document only and prohibits sniffing fallback on mism
 The import loader's second argument is frozen `{config, importIRI, importingDocumentIRI, signal}`.
 Authored import identity, mapped retrieval identity and actual importing document remain distinct.
 
+### Competing property roles
+
+The order of RDF statements cannot justify choosing between a functional object property and a functional data property.
+Both kinds of property take a class as their domain.
+Their ranges differ, so a range inferred from a disputed choice cannot settle that same choice.
+When equally supported fillers disagree, an independently typed named range or equivalent term can resolve the tie.
+Subproperties and equivalent properties must also agree with the independently supported category of their connected properties.
+
+An application can receive `OWL_SYNTAX_ERROR` with reason `RDF_AMBIGUOUS_PROPERTY_ROLE` when independent class and datatype evidence leaves a use unresolved.
+Declare the intended property category where the source establishes it, and check the source assessment after loading.
+For example, declaring `owl:onProperty` and `owl:someValuesFrom` as ordinary object properties can leave their assertions available for inspection while the profile reports `RESERVED_ENTITY_IRI`.
+Loading such a graph does not establish OWL 2 DL conformance.
+
+These recovery rules belong to the preserve-mode loader.
+The [RDF graph model](https://www.w3.org/TR/rdf11-concepts/#section-rdf-graph) defines a set of triples.
+The [OWL 2 mapping](https://www.w3.org/TR/owl2-mapping-to-rdf/#Mapping_from_RDF_Graphs_to_the_Structural_Specification) and [OWL 2 DL typing constraints](https://www.w3.org/TR/owl2-syntax/#Typing_Constraints) distinguish the structural categories used in reconstruction.
+
 ## Exact values and storage
 
 Cardinalities use a safe nonnegative JavaScript integer or canonical unsigned decimal string when larger than the safe integer range.

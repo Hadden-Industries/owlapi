@@ -1,0 +1,263 @@
+import { jest } from "@jest/globals";
+import {
+  IRI,
+  OWL2DLProfile,
+  OWLManager,
+  StreamDocumentSource,
+  StringDocumentSource,
+} from "../index.js";
+import { RoleProofIndex } from "../internal/mapping/roleProofIndex.js";
+
+const prefixes = `@prefix : <urn:roles:> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .`;
+
+// These named rows are property assertions in the source. Keep them available
+// for profile assessment even when their structural role hints disagree.
+const header = `
+owl:onProperty a owl:ObjectProperty . owl:someValuesFrom a owl:ObjectProperty .
+:p a owl:DatatypeProperty . :r a owl:ObjectProperty .
+:s0 owl:onProperty :p; owl:someValuesFrom :b .
+:s1 owl:onProperty :r; owl:someValuesFrom :b .
+:q a owl:FunctionalProperty . :sq owl:onProperty :q; owl:someValuesFrom :b .`;
+const domain =
+  ":h rdfs:domain :b . :z owl:onProperty :h; owl:someValuesFrom xsd:string .";
+const other = ":i a owl:Class . :sh owl:onProperty :h; owl:someValuesFrom :i .";
+const equivalence = ":a owl:equivalentClass :b .";
+const dataRange =
+  ":h rdfs:range :b . :z owl:onProperty :h; owl:someValuesFrom xsd:string .";
+const competing = [
+  ":ski owl:onProperty :k; owl:someValuesFrom :i .",
+  ":skj owl:onProperty :k; owl:someValuesFrom :j .",
+];
+const range = `${header}
+  :t owl:onProperty :q,:v; owl:someValuesFrom xsd:string .
+  :i a owl:Class . :j a rdfs:Datatype . :k rdfs:range :a .`;
+const groups = [
+  ":u owl:onProperty :p,:q; owl:someValuesFrom :a .",
+  ":v owl:onProperty :r,:q; owl:someValuesFrom :a .",
+];
+
+function orders(base, rows) {
+  const full = [base, ...rows].join("\n");
+  const reversed = full
+    .trim()
+    .split(/\s+\.\s*/u)
+    .filter(Boolean)
+    .toReversed();
+  return [
+    full,
+    [base, ...rows.toReversed()].join("\n"),
+    reversed.join(" .\n") + " .",
+  ];
+}
+
+function read(body, stream, manager = OWLManager.createOWLOntologyManager()) {
+  const text = prefixes + "\n" + body;
+  const options = { format: "turtle" };
+  const source = stream
+    ? new StreamDocumentSource(function* () {
+        const bytes = new TextEncoder().encode(text);
+        for (let offset = 0; offset < bytes.length; offset += 7)
+          yield bytes.subarray(offset, offset + 7);
+      }, options)
+    : new StringDocumentSource(text, options);
+  return manager.loadOntologyFromOntologyDocument(source, {
+    parsingMode: "preserve",
+  });
+}
+
+async function expectModel(inputs, kinds) {
+  let first;
+  for (const body of inputs) {
+    for (const stream of [false, true]) {
+      const o = await read(body, stream);
+      for (const [kind, count] of Object.entries(kinds))
+        expect(o.getAxiomsByType(kind).size).toBe(count);
+      const keys = [...o.getAxioms()].map((a) => a.structuralKey()).sort();
+      first ??= keys;
+      expect(keys).toEqual(first);
+      const report = await new OWL2DLProfile().checkOntology(o, {
+        sourceAssessment: true,
+      });
+      expect(report.sourceAssessment.status).toBe("invalid");
+      expect(report.violations).toContainEqual(
+        expect.objectContaining({ code: "RESERVED_ENTITY_IRI" }),
+      );
+    }
+  }
+}
+
+test("a disputed range cannot overturn the independently grounded domain", async () => {
+  const inputs = orders(`${range} ${domain} ${equivalence}`, competing);
+  await expectModel(inputs, {
+    OWLFunctionalObjectPropertyAxiom: 1,
+    OWLFunctionalDataPropertyAxiom: 0,
+    OWLObjectPropertyRangeAxiom: 1,
+    OWLEquivalentClassesAxiom: 1,
+    OWLDatatypeDefinitionAxiom: 0,
+    OWLObjectPropertyAssertionAxiom: 15,
+  });
+});
+
+test("grounded data evidence survives a shared cyclic range", async () => {
+  const inputs = orders(
+    `${range} ${dataRange}
+    :a owl:equivalentClass :m . :m owl:equivalentClass :b . :b owl:equivalentClass :a .`,
+    competing,
+  );
+  await expectModel(inputs, {
+    OWLFunctionalDataPropertyAxiom: 1,
+    OWLFunctionalObjectPropertyAxiom: 0,
+    OWLDataPropertyRangeAxiom: 2,
+    OWLDatatypeDefinitionAxiom: 3,
+    OWLEquivalentClassesAxiom: 0,
+  });
+});
+
+test("projects a shared range in batches across competing properties", async () => {
+  const project = jest.spyOn(RoleProofIndex.prototype, "withoutRules");
+  const count = async (width) => {
+    const subjects = Array.from(
+      { length: width },
+      (_, i) =>
+        `:k${i} rdfs:range :a .
+       :c${i} owl:onProperty :k${i}; owl:someValuesFrom :i .
+       :d${i} owl:onProperty :k${i}; owl:someValuesFrom :j .`,
+    );
+    project.mockClear();
+    const o = await read(
+      `${header} ${domain} ${equivalence}
+      :i a owl:Class . :j a rdfs:Datatype . ${subjects.join("\n")}`,
+      false,
+    );
+    expect(o.getAxiomsByType("OWLObjectPropertyRangeAxiom").size).toBe(width);
+    return project.mock.calls.length;
+  };
+  try {
+    const small = await count(4);
+    expect(small).toBeGreaterThan(0);
+    expect(await count(32)).toBe(small);
+  } finally {
+    project.mockRestore();
+  }
+});
+
+test.each(["", ":k rdfs:range xsd:string ."])(
+  "ties need independent and consistent range evidence (%s)",
+  async (extra) => {
+    const inputs = orders(
+      `${range} ${domain} ${extra ? equivalence : ""} ${extra}`,
+      competing,
+    );
+    for (const body of inputs)
+      await expect(read(body, false)).rejects.toMatchObject({
+        reason: "RDF_AMBIGUOUS_PROPERTY_ROLE",
+      });
+  },
+);
+
+test("a different blocked filler retains its independent opposing proof", async () => {
+  const inputs = orders(
+    `${header} ${other} :h rdfs:domain :c . :z owl:onProperty :h; owl:someValuesFrom xsd:string .`,
+    [
+      ":spc owl:onProperty :p; owl:someValuesFrom :c .",
+      ":src owl:onProperty :r; owl:someValuesFrom :c .",
+      ":skc owl:onProperty :k; owl:someValuesFrom :c .",
+      ":k rdfs:domain :b .",
+      equivalence,
+      ":spa owl:onProperty :p; owl:someValuesFrom :a .",
+    ],
+  );
+  for (const body of inputs) {
+    for (const stream of [false, true])
+      await expect(read(body, stream)).rejects.toMatchObject({
+        code: "OWL_SYNTAX_ERROR",
+        reason: "RDF_AMBIGUOUS_PROPERTY_ROLE",
+      });
+    const explicit = await read(body + "\n:q a owl:ObjectProperty .", false);
+    expect(
+      explicit.getAxiomsByType("OWLFunctionalObjectPropertyAxiom").size,
+    ).toBe(1);
+    expect(explicit.getAxiomsByType("OWLDatatypeDefinitionAxiom").size).toBe(1);
+    const profile = await new OWL2DLProfile().checkOntology(explicit, {
+      sourceAssessment: true,
+    });
+    expect(profile.violations).toContainEqual(
+      expect.objectContaining({ code: "CLASS_DATATYPE_COLLISION" }),
+    );
+  }
+  const manager = OWLManager.createOWLOntologyManager();
+  const named = ":root a owl:Ontology .\n" + inputs[0];
+  const id = manager
+    .getOWLDataFactory()
+    .getOWLOntologyID(IRI.create("urn:roles:root"));
+  await expect(read(named, true, manager)).rejects.toMatchObject({
+    reason: "RDF_AMBIGUOUS_PROPERTY_ROLE",
+  });
+  expect(manager.getOntology(id)).toBeUndefined();
+  const retry = await read(
+    named + "\n:q a owl:DatatypeProperty .",
+    false,
+    manager,
+  );
+  expect(manager.getOntology(id)).toBe(retry);
+  expect(retry.getAxiomsByType("OWLFunctionalDataPropertyAxiom").size).toBe(1);
+  await expectModel(
+    inputs.map((body) => body.replace(":k rdfs:domain :b .", "")),
+    {
+      OWLFunctionalDataPropertyAxiom: 1,
+      OWLDatatypeDefinitionAxiom: 1,
+    },
+  );
+});
+
+test("opposing groups cannot supply their own veto through a shared property", async () => {
+  const inputs = orders(`${header} ${domain} ${equivalence}`, groups);
+  await expectModel(inputs, {
+    OWLFunctionalObjectPropertyAxiom: 1,
+    OWLFunctionalDataPropertyAxiom: 0,
+    OWLEquivalentClassesAxiom: 1,
+    OWLDatatypeDefinitionAxiom: 0,
+    OWLObjectPropertyAssertionAxiom: 14,
+  });
+  await expectModel(orders(`${header} ${dataRange} ${equivalence}`, groups), {
+    OWLFunctionalDataPropertyAxiom: 1,
+    OWLFunctionalObjectPropertyAxiom: 0,
+    OWLDatatypeDefinitionAxiom: 1,
+    OWLEquivalentClassesAxiom: 0,
+    OWLObjectPropertyAssertionAxiom: 14,
+  });
+});
+
+test("subproperties keep the same independently supported role as the domain owner", async () => {
+  const inputs = orders("", [
+    header,
+    domain,
+    other,
+    ":q rdfs:subPropertyOf :h .",
+  ]);
+  await expectModel(inputs, {
+    OWLFunctionalDataPropertyAxiom: 1,
+    OWLFunctionalObjectPropertyAxiom: 0,
+    OWLDataPropertyDomainAxiom: 1,
+    OWLSubDataPropertyOfAxiom: 1,
+    OWLObjectPropertyAssertionAxiom: 10,
+  });
+  await expectModel(
+    inputs.map((body) => body + "\n:h a owl:ObjectProperty ."),
+    {
+      OWLFunctionalObjectPropertyAxiom: 1,
+      OWLObjectPropertyDomainAxiom: 1,
+      OWLSubObjectPropertyOfAxiom: 1,
+    },
+  );
+  for (const body of inputs)
+    await expect(
+      read(
+        body + "\n:h a owl:ObjectProperty . :q a owl:DatatypeProperty .",
+        false,
+      ),
+    ).rejects.toMatchObject({ reason: "RDF_INCOMPATIBLE_PROPERTY_ROLES" });
+});

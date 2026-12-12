@@ -10,6 +10,29 @@ const derive = (index, rule, inputs, ...outputs) =>
   index.replace(rule, new Set(inputs), new Set(outputs));
 const retract = (index, rule) => derive(index, rule, []);
 
+test("a proven boundary supports other replays without anchoring a cycle", () => {
+  const graph = new RoleProofIndex("doc", noCheck);
+  graph.anchor("seed");
+  derive(graph, "split", ["seed"], "property");
+  derive(graph, "domain", ["property"], "class");
+  derive(graph, "replay", ["class"], "dependent");
+  derive(graph, "echo", ["dependent"], "class");
+  const project = (boundary) =>
+    graph.withoutRules(
+      new Set(["dependent"]),
+      (rule) => rule === "split",
+      boundary,
+    );
+
+  expect(project().has("dependent")).toBe(false);
+  const independent = new Set(["class"]);
+  expect(project(independent).has("dependent")).toBe(true);
+  expect(graph.anchored("class")).toBe(false);
+  retract(graph, "split");
+  expect(graph.has("dependent")).toBe(false);
+  expect(project(independent).has("dependent")).toBe(false);
+});
+
 test("an import checkpoint includes queue order and defaults as well as local proof graphs", () => {
   const a = {},
     b = {};

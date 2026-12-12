@@ -249,14 +249,16 @@ export class RoleProofIndex {
     );
   }
 
-  withoutRules(targets, exclude) {
+  // An independently established role such as a common class domain can
+  // seed this projection without becoming an anchor of the live graph.
+  withoutRules(targets, exclude, established) {
     const seeds = new Set(),
       visited = new Set(),
       outgoing = new Map();
     for (const fact of targets) {
       this.#check();
       if (!this.has(fact)) continue;
-      if (this.anchored(fact)) {
+      if (this.anchored(fact) || established?.has(fact)) {
         seeds.add(fact);
         continue;
       }
