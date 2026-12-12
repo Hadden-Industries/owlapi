@@ -810,6 +810,68 @@ test("a withdrawn equivalence leaves the independently supported filler availabl
 
 test.each([
   [
+    "refresh cannot use an installed selection without live support",
+    [
+      ":p a owl:FunctionalProperty .",
+      ":q rdfs:domain :b .",
+      ":q rdfs:range :a .",
+      ":g3 owl:onProperty :q; owl:someValuesFrom :a,xsd:string .",
+      ":g4 owl:onProperty :q; owl:someValuesFrom xsd:string .",
+      ":g5 owl:onProperty :p; owl:someValuesFrom :a .",
+      ":g6 owl:onProperty :p; owl:someValuesFrom :b .",
+      ":g7 owl:onProperty :q; owl:someValuesFrom :b .",
+    ],
+    {
+      OWLFunctionalObjectPropertyAxiom: 1,
+      OWLDataPropertyDomainAxiom: 1,
+      OWLDataPropertyRangeAxiom: 1,
+    },
+  ],
+  [
+    "independent Boolean support settles ahead of a component transfer",
+    [
+      ":g0 owl:onProperty :p; owl:someValuesFrom xsd:string .",
+      ":p rdfs:subPropertyOf :r .",
+      ":g2 owl:onProperty :r; owl:someValuesFrom :a .",
+      ":g3 owl:onProperty :u; owl:someValuesFrom :a .",
+      ":u a owl:FunctionalProperty .",
+      ":g5 owl:onProperty :u; owl:someValuesFrom :c .",
+      ":g6 owl:onProperty :k; owl:someValuesFrom :n,:f .",
+      ":p rdfs:domain [ owl:unionOf (:m :n) ] .",
+      ":n a owl:Class .",
+      ":h a owl:ObjectProperty . :X rdfs:subClassOf [ owl:onProperty :h; owl:someValuesFrom [ owl:unionOf (:c :d) ] ] .",
+    ],
+    {
+      OWLFunctionalObjectPropertyAxiom: 1,
+      OWLDataPropertyDomainAxiom: 1,
+      OWLSubDataPropertyOfAxiom: 1,
+    },
+  ],
+  [
+    "a dormant use cannot repeatedly withdraw an independently supported output",
+    [
+      ":p rdfs:domain :a .",
+      ":g1 owl:onProperty :q; owl:someValuesFrom :a,:b,xsd:string .",
+      ":g2 owl:onProperty :p; owl:someValuesFrom :b .",
+      ":g3 owl:onProperty :p; owl:someValuesFrom :a .",
+      ":g4 owl:onProperty :s; owl:someValuesFrom :a .",
+    ],
+    { OWLDataPropertyDomainAxiom: 1 },
+  ],
+  [
+    "a refresh cannot replace all filler premises with sibling dependencies",
+    [
+      ":s a owl:DatatypeProperty .",
+      ":p rdfs:subPropertyOf :q .",
+      ":p rdfs:domain :b .",
+      ":g3 owl:onProperty :k; owl:someValuesFrom xsd:string,:b .",
+      ":g4 owl:onProperty :s; owl:someValuesFrom :b .",
+      ":g5 owl:onProperty :q; owl:someValuesFrom :b .",
+      ":g6 owl:onProperty :q; owl:someValuesFrom :b .",
+    ],
+    { OWLDataPropertyDomainAxiom: 1, OWLSubDataPropertyOfAxiom: 1 },
+  ],
+  [
     "shared disputes include dormant sibling consumers",
     [
       ":p rdfs:domain :a .",

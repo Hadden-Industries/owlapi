@@ -146,6 +146,7 @@ async function resolveRoleWaves(nodes, execution, apply, supported) {
       }
       for (const node of edge.to) {
         execution.checkEach();
+        if (edge.forward && node.held && node.held !== choice) continue;
         if (
           !edge.domain &&
           node.role !== undefined &&
@@ -1833,6 +1834,10 @@ class RdfGraphInterpreter {
       this.#execution.checkEach();
       const filler = slot(use.fillers[0].object, false);
       filler.consumer = true;
+      // A specific use can also supply Boolean operands outside this
+      // property component, even when no domain mentions the expression.
+      if (this.#propertyComponents?.size)
+        expressions.set(filler, use.fillers[0].object);
       attach(slot(use.properties[0], true), filler);
     }
     for (const { subject, predicate, object } of links) {
@@ -2031,7 +2036,7 @@ class RdfGraphInterpreter {
       if (outside.has(cls) !== outside.has(op)) {
         // Keep the entire selection out of both queues for this pass.
         // Another property must not reinstall it from a sibling's old role.
-        use.held = true;
+        use.held = outside.has(cls) ? cls : data;
         if (this.#roleProofs.uses(rule)) withdrawn.set(rule, undefined);
       }
     }
@@ -2624,6 +2629,20 @@ class RdfGraphInterpreter {
       links,
       retained,
     );
+    // A held use can still receive evidence from a link supported by
+    // another member of the group. Do not feed that evidence back as
+    // an independent reverse vote or overwrite it in the forward pass.
+    const held = new Map();
+    for (const use of singles) {
+      this.#execution.checkEach();
+      if (use.held && this.#roleProofs.has(use.held)) {
+        const term = use.fillers[0].object;
+        held.set(
+          this.#termIndexKey(term),
+          use.held === this.#fact(term, C) ? OP : DP,
+        );
+      }
+    }
     for (const term of unresolved.values()) {
       this.#execution.checkEach();
       for (const type of [DP, OP])
@@ -2735,6 +2754,7 @@ class RdfGraphInterpreter {
       votes,
       unresolved,
       contested,
+      held,
       batch: withdrawals,
     };
   }
@@ -2751,8 +2771,15 @@ class RdfGraphInterpreter {
   ) {
     // An independent proof can cross a boolean expression or an import
     // without the supplying restriction being a replay consumer.
-    const { independentRoles, disputed, unresolved, contested, batch, votes } =
-      this.#resolveGroupRoles(groups, allSingles, links, claims);
+    const {
+      independentRoles,
+      disputed,
+      unresolved,
+      contested,
+      held,
+      batch,
+      votes,
+    } = this.#resolveGroupRoles(groups, allSingles, links, claims);
     const DP = OWL_VOCABULARY.DatatypeProperty,
       OP = OWL_VOCABULARY.ObjectProperty;
     const D = RDFS_VOCABULARY.Datatype,
@@ -2774,6 +2801,7 @@ class RdfGraphInterpreter {
         term,
         data: builtin ? "" : data,
         object: inverse ? "" : object,
+        held: property ? undefined : held.get(key),
         consumers: [],
       };
       if (knownData || knownObject)
@@ -2940,7 +2968,8 @@ class RdfGraphInterpreter {
           batch.delete(edge.rule);
         }
       }
-      if (changes.size) this.#roleProofs.replaceBatch(changes);
+      if (refresh) this.#roleProofs.refreshSelections(changes);
+      else if (changes.size) this.#roleProofs.replaceBatch(changes);
     };
     await resolveRoleWaves(
       [properties, fillers],

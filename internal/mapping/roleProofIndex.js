@@ -641,6 +641,43 @@ export class RoleProofIndex {
     return this.#replace(rule, next);
   }
 
+  // Revalidate activated uses against a single snapshot. An invalidated
+  // choice is withdrawn. For the same choice, retain all existing premises
+  // and add only independent alternatives, never an echo of this rule.
+  refreshSelections(proposals) {
+    const changes = new Map();
+    for (const [rule, next] of proposals) {
+      this.#check();
+      const prior = this.#local.rules.get(rule);
+      if (!prior || !this.#seeded(prior)) continue;
+      if (!next) {
+        changes.set(rule, undefined);
+        continue;
+      }
+      if (!sameSet(prior.outputs, next.outputs, this.#check)) continue;
+      let inputs;
+      for (const fact of next.inputs) {
+        this.#check();
+        if (prior.inputs.has(fact) || !this.independent(fact, rule)) continue;
+        if (!inputs) {
+          inputs = new Set();
+          for (const input of prior.inputs) {
+            this.#check();
+            inputs.add(input);
+          }
+        }
+        inputs.add(fact);
+      }
+      if (inputs)
+        changes.set(rule, {
+          inputs,
+          outputs: prior.outputs,
+          owner: prior.owner,
+        });
+    }
+    if (changes.size) this.replaceBatch(changes);
+  }
+
   // Selections evaluated against one independent snapshot share their
   // retraction pass. Unchanged edges remain installed.
   replaceBatch(batch, wake) {

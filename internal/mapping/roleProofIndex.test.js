@@ -104,6 +104,42 @@ test("a replacement installed during withdrawal cannot use the old seed as an in
   expect(graph.independent("y", "producer")).toBe(true);
 });
 
+test("a refresh preserves grounded alternatives and cannot revive dormant uses", () => {
+  const index = new RoleProofIndex("doc", noCheck);
+  derive(index, "supplier", [""], "old");
+  derive(index, "specific", ["old"], "target");
+  derive(index, "downstream", ["target"], "echo");
+  derive(index, "other", [""], "new");
+  derive(index, "dormant", ["absent"], "held");
+  derive(index, "stale", ["old"], "former");
+  const selection = (input, output) => ({
+    inputs: new Set([input]),
+    outputs: new Set([output]),
+  });
+  index.refreshSelections(
+    new Map([
+      ["specific", selection("echo", "target")],
+      ["dormant", selection("old", "held")],
+      ["stale", undefined],
+    ]),
+  );
+  expect(index.has("target")).toBe(true);
+  expect(index.has("former")).toBe(false);
+  expect(index.has("held")).toBe(false);
+  expect(index.evidence().rules.get("specific").inputs).toEqual(
+    new Set(["old"]),
+  );
+  index.refreshSelections(new Map([["specific", selection("new", "target")]]));
+  expect(index.evidence().rules.get("specific").inputs).toEqual(
+    new Set(["old", "new"]),
+  );
+  retract(index, "supplier");
+  expect(index.has("target")).toBe(true);
+  retract(index, "other");
+  expect(index.has("target")).toBe(false);
+  expect(index.has("echo")).toBe(false);
+});
+
 test("an output projection retains unrelated paths from the same rule", () => {
   const graph = new RoleProofIndex("doc", noCheck);
   derive(graph, "group", [""], "a", "b");
