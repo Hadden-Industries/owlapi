@@ -66,16 +66,52 @@ export const blocked = [
   ":spa owl:onProperty :p; owl:someValuesFrom :a .",
 ];
 
+/** Ordinary named uses in a chain, with one subproperty link per step. */
+export function propertyChain(width) {
+  return Array.from({ length: width }, (_, index) => [
+    `:p${index} rdfs:subPropertyOf :q${index} .`,
+    `:x${index} owl:onProperty :q${index}; owl:someValuesFrom :f${index} .`,
+    `:y${index} owl:onProperty :p${index + 1}; owl:someValuesFrom :f${index} .`,
+  ]).flat();
+}
+
 export const booleanChain = [
   ":h a owl:ObjectProperty .",
   ":X rdfs:subClassOf [ owl:onProperty :h; owl:someValuesFrom [ owl:unionOf (:f3 :d) ] ] .",
   ":p0 a owl:DatatypeProperty .",
   ":q3 a owl:FunctionalProperty .",
-  ...Array.from({ length: 4 }, (_, i) => [
-    `:p${i} rdfs:subPropertyOf :q${i} .`,
-    `:x${i} owl:onProperty :q${i}; owl:someValuesFrom :f${i} .`,
-    `:y${i} owl:onProperty :p${i + 1}; owl:someValuesFrom :f${i} .`,
-  ]).flat(),
+  ...propertyChain(4),
+];
+
+export const disjointGroup = ":g owl:onProperty :k; owl:someValuesFrom :a,:b .";
+export const indirectBooleanSupplier = [
+  ":p1 a owl:DatatypeProperty .",
+  ":t owl:onProperty :hh; owl:someValuesFrom :i .",
+  ":hh rdfs:subPropertyOf :h .",
+];
+
+/** The union depends on the last already linked filler. Keep the list order. */
+export function tailBooleanChain(width, grouped = true) {
+  return [
+    ...(grouped ? [disjointGroup] : []),
+    ":p0 a owl:DatatypeProperty .",
+    `:p${width} a owl:FunctionalProperty .`,
+    ...propertyChain(width),
+    `:h rdfs:subPropertyOf :p${width} .`,
+    `:X rdfs:subClassOf [ owl:onProperty :h; owl:someValuesFrom [ owl:unionOf (:f${width - 1} :d) ] ] .`,
+  ];
+}
+
+export const builtinUse = [
+  ":k a owl:FunctionalProperty .",
+  ...competing,
+  "xsd:string owl:equivalentClass :j .",
+];
+export const competingSupplier = ":c a owl:Class; owl:equivalentClass :i .";
+export const independentRange = ":k rdfs:range xsd:integer .";
+export const independentComponent = [
+  ":k rdfs:subPropertyOf :r .",
+  ":t owl:onProperty :r; owl:someValuesFrom xsd:integer .",
 ];
 
 export const corrections = [
@@ -83,7 +119,7 @@ export const corrections = [
     name: "Boolean component",
     rows: booleanChain,
     prepend: true,
-    extra: ":g owl:onProperty :k; owl:someValuesFrom :a,:b .",
+    extra: disjointGroup,
     swap: [14, 15],
   },
   {
@@ -94,11 +130,7 @@ export const corrections = [
   },
   {
     name: "built-in datatype",
-    rows: [
-      ":k a owl:FunctionalProperty .",
-      ...competing,
-      "xsd:string owl:equivalentClass :j .",
-    ],
+    rows: builtinUse,
     extra: ':e rdfs:label "test" .',
     swap: [1, 2],
   },

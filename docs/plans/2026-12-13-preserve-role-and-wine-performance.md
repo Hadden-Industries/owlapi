@@ -377,7 +377,8 @@ Do not pool results from different commits under one version.
   Review the final exact diff and archive identity.
   The browser cost baseline and approved performance limits stay unchanged unless separately accepted.
 - Record component disposition, complete candidate identity, remaining issues and readiness.
-  Any unresolved semantic change, new lost success, resource-policy breach, excessive growth, missing required verification or unexplained mismatch keeps the candidate out of release.
+  Record the owner-approved ambiguity for the equally supported conditional fillers as an expected refusal in both orders.
+  Any unresolved semantic change, unapproved loss of a successful load, resource-policy breach, excessive growth, missing required verification or unexplained mismatch keeps the candidate out of release.
   An optional optimization may be omitted and the affected combined checks repeated.
 
 ### SLICE-129 · Refresh the shared report from eligible evidence
@@ -416,6 +417,8 @@ For local reproduction follow the [13 December comparison](../performance/preser
   Preserve mode covers the OntoViBe module alone, MUTO, SKOS and GoodRelations.
   Compatible mode covers SOSA, full OntoViBe with its local import, Wine and GeoNames.
   Pin input bytes, hashes, document IRIs, offline import mapping and failure modes from the [corpus](../performance/benchmark-corpus.json) and [comparison fixtures](../../util/owlapi-reference/comparison-fixtures.json).
+  Set `remoteImports: false` and `missingImportHandling: "diagnostic"` on Wine and the other standalone fixtures.
+  For full OntoViBe, authorize only the pinned local import and use `remoteImports: true` and `missingImportHandling: "throw"`.
   Retain the earlier full-closure controls and explicit no-network assertions.
 - **Fairness.**
   One warm-up, one measured load per fresh worker, five alternating rounds per subject and a second reversed series.

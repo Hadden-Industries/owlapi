@@ -142,6 +142,50 @@ const builtin = {
 };
 const references = [chain, withdrawal, builtin];
 
+// Each equivalence supplies the same category already declared at its target.
+// Neither conditional use can take precedence over the other.
+const fillerChoices = [
+  ["class use", O("k"), O("i")],
+  ["datatype use", D("k"), D("j")],
+];
+const conditionalFillers = {
+  seeds: [O("c"), D("string")],
+  tiers: [
+    [
+      ["class equivalent", O("i"), O("c")],
+      ["datatype equivalent", D("j"), D("string")],
+    ],
+    fillerChoices,
+  ],
+};
+
+test("the finite reference finds a tie in both directions and keeps independent data witnesses", () => {
+  expect(evaluate(conditionalFillers)("k")).toBe("ambiguous");
+  expect(
+    evaluate({
+      ...conditionalFillers,
+      tiers: [conditionalFillers.tiers[0], fillerChoices.toReversed()],
+    })("k"),
+  ).toBe("ambiguous");
+
+  const graph = {
+    seeds: [...conditionalFillers.seeds, D("integer")],
+    tiers: [
+      [
+        ["range", D("k"), D("integer")],
+        ["related use", D("r"), D("integer")],
+        ["subproperty", D("k"), D("r")],
+        ["dependent echo", D("r"), D("k")],
+      ],
+      ...conditionalFillers.tiers,
+    ],
+  };
+  expect(evaluate(graph, ["range"])("k")).toBe(data);
+  expect(evaluate(graph, ["related use"])("k")).toBe(data);
+  expect(evaluate(graph, ["range", "related use"])("k")).toBe("ambiguous");
+  expect(evaluate(graph, ["range", "related use"])("r")).toBe("unsupported");
+});
+
 test("reference keeps a direct Boolean witness, a sibling output and an unconditional datatype", () => {
   expect(evaluate(chain)("q3")).toBe(object);
   expect(evaluate(chain, ["operand"])("q3")).toBe(data);
