@@ -1846,7 +1846,7 @@ class RdfGraphInterpreter {
       if (!index.has(key))
         index.set(key, {
           members: [],
-          component: property && Array.isArray(key),
+          component: property && Array.isArray(key) && key.length > 1,
         });
       return index.get(key);
     };
@@ -1997,6 +1997,7 @@ class RdfGraphInterpreter {
     if (!groups.length && !suppliers.size) return;
     for (const node of suppliers) {
       this.#execution.checkEach();
+      if (node.region) node.region.affected = true;
       for (const row of node.rules ?? []) {
         this.#execution.checkEach();
         booleans.set(this.#booleanRule(row), row);
@@ -2012,11 +2013,12 @@ class RdfGraphInterpreter {
       related = [];
     for (const use of singles) {
       this.#execution.checkEach();
-      const { grouped, linked, component } = slot(
+      const { grouped, linked, component, affected } = slot(
         use.properties[0],
         true,
       ).region;
-      if (grouped || (!linked && component)) uses.push(use);
+      if (grouped || (!linked && component && (groups.length || affected)))
+        uses.push(use);
       if (grouped) related.push(use);
     }
     return {
@@ -2159,7 +2161,6 @@ class RdfGraphInterpreter {
     const claims = new Map(),
       consumers = new Map(),
       blocked = new Set(),
-      pending = new Set(),
       pendingLinks = new Set(),
       activated = new Set();
     const watch = (task, term, types) => {
@@ -2170,6 +2171,7 @@ class RdfGraphInterpreter {
         waiting.push(task);
       }
     };
+    let pending = new Set();
     let current;
     const wake = (fact) => {
       if (activated.has(fact)) return;
@@ -2180,17 +2182,19 @@ class RdfGraphInterpreter {
           (task.fillers ? pending : pendingLinks).add(task);
       }
     };
-    const drain = async (initial = false) => {
+    const drain = async (simultaneous = false) => {
       // Share a grounded property with its other restrictions before
       // its conditional range or domain can mask their common filler.
       while (pending.size || pendingLinks.size) {
-        // Evaluate specific uses of declared properties from the same
-        // snapshot. A provisional link may depend on several siblings.
-        const batch = initial && pending.size > 1 ? new Map() : undefined;
-        for (const task of pending) {
+        // Detach this frontier. Readers woken even by a single transfer
+        // must see the same evidence when their own turn begins. Drain
+        // independent uses before allowing weaker links to compete.
+        const wave = pending;
+        pending = new Set();
+        const batch = simultaneous && wave.size > 1 ? new Map() : undefined;
+        for (const task of wave) {
           const yielded = this.#execution.cooperate();
           if (yielded) await yielded;
-          pending.delete(task);
           current = task;
           // Check every drain, including component seeds and later wakeups.
           const quad = task.fillers[0];
@@ -2204,6 +2208,7 @@ class RdfGraphInterpreter {
           current = undefined;
           this.#roleProofs.replaceBatch(batch, wake);
         }
+        if (pending.size && simultaneous) continue;
         for (const task of pendingLinks) {
           const yielded = this.#execution.cooperate();
           if (yielded) await yielded;
@@ -2402,12 +2407,12 @@ class RdfGraphInterpreter {
       const role = this.#uniqueFillerRole(filler);
       if (role) {
         const independent = this.#uniqueFillerRole(filler, independentRoles);
-        // An independently typed use can establish the very property
-        // whose range is pending. Reconfirm it during the current wave.
-        const suppliesRange =
+        // All unopposed users of the independently typed range join
+        // the same wave, including the owner of the range itself.
+        const groundedRange =
           !group.split &&
           independent === role &&
-          rangeSuppliers.get(fillerKey) === component &&
+          rangeSuppliers.has(fillerKey) &&
           !domains.has(fillerKey) &&
           !equivalentFillers.has(fillerKey);
         // An additional proof of a provisional seed should not promote it
@@ -2418,7 +2423,7 @@ class RdfGraphInterpreter {
           (role === OP &&
             domainEquivalences.has(fillerKey) &&
             domainEquivalences.get(fillerKey) !== component) ||
-          (!suppliesRange &&
+          (!groundedRange &&
             conditionalTargets.has(this.#fact(filler, role === DP ? C : D)));
         if (group.waiting) {
           (group.contested ? fallback : provisional).push(group);
@@ -2507,7 +2512,7 @@ class RdfGraphInterpreter {
           waiting.add(group);
         }
       }
-    await drain();
+    await drain(true);
     if (ties.size) {
       // Resolve the independent wave to closure before reading any
       // contested supplier. A waiting transfer cannot support its own
@@ -2545,7 +2550,7 @@ class RdfGraphInterpreter {
           const filler = group.fillers[0].object;
           const key = this.#termIndexKey(filler);
           if (
-            group.contested ||
+            group.outranked ||
             !pendingEquivalences.has(key) ||
             equivalentFillers.has(key)
           )
@@ -2834,6 +2839,16 @@ class RdfGraphInterpreter {
         }
       }
     }
+    // Under either property reading a domain must denote a class. A range
+    // on that exact subject and target must respect the same constraint.
+    const mandatory = new Map();
+    for (const link of links) {
+      this.#execution.checkEach();
+      if (link.predicate.value !== RDFS_VOCABULARY.domain) continue;
+      const key = this.#termIndexKey(link.subject);
+      if (!mandatory.has(key)) mandatory.set(key, new Set());
+      mandatory.get(key).add(this.#termIndexKey(link.object));
+    }
     const repeated = new Set(),
       alternativeTargets = new Set();
     for (const link of links) {
@@ -2968,6 +2983,14 @@ class RdfGraphInterpreter {
       const property = this.#propertyComponent(subject);
       if (this.#hasBothPropertyRoles(subject, outside)) continue;
       const key = this.#termIndexKey(object);
+      if (
+        mandatory.get(this.#termIndexKey(subject))?.has(key) &&
+        !isXsdDatatype(object) &&
+        !outside.has(this.#fact(object, RDFS_VOCABULARY.Datatype))
+      ) {
+        recordConsensus(hints, property, OWL_VOCABULARY.ObjectProperty);
+        continue;
+      }
       // The equivalence remains usable by a separate range consumer.
       // Only a repeated conditional target needs its own surviving proof.
       if (
@@ -3474,9 +3497,10 @@ class RdfGraphInterpreter {
         isXsdDatatype(filler) ||
         this.#roleProofs.anchored(this.#fact(filler, type));
       group.split = choices.get(key) === null;
+      group.outranked = group.split && role === OP && builtin.has(key);
       group.contested =
         group.split &&
-        ((role === OP && builtin.has(key)) ||
+        (group.outranked ||
           !direct ||
           conditionalTargets.has(this.#fact(filler, other)));
     }

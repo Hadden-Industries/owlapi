@@ -19,6 +19,7 @@ import {
   range,
   groups,
   declarations,
+  disjointGroup,
   orders,
   dormant,
   blocked,
@@ -158,6 +159,151 @@ async function expectModel(inputs, kinds) {
     }
   }
 }
+
+// Pair a consumer swap with reversal of the remaining statements. Each
+// named use contributes exactly two assertions.
+const namedUse = (property, filler) =>
+  `:s${property}${filler} owl:onProperty :${property}; owl:someValuesFrom :${filler} .`;
+const sharedUses = [namedUse("k", "u"), namedUse("r", "u")];
+const memberUses = [
+  namedUse("m", "f"),
+  namedUse("m", "g"),
+  ":m a owl:FunctionalProperty .",
+];
+const booleanUse =
+  ":X rdfs:subClassOf [ owl:onProperty :h; owl:someValuesFrom [ owl:unionOf (:f :d) ] ] .";
+const indirectSource = [namedUse("hh", "i"), ":hh rdfs:subPropertyOf :h ."];
+const waitingPair = [namedUse("p", "g"), namedUse("p", "f")];
+
+test.each([
+  [
+    "the consumers of a direct range",
+    [
+      ":k a owl:FunctionalProperty .",
+      competing[1],
+      namedUse("r", "j"),
+      ":r rdfs:range :j; rdfs:domain :s .",
+    ],
+    [namedUse("k", "s"), namedUse("r", "s")],
+    [],
+    {
+      OWLFunctionalDataPropertyAxiom: 1,
+      OWLDataPropertyDomainAxiom: 1,
+      OWLDataPropertyRangeAxiom: 1,
+    },
+  ],
+  [
+    "a declared Boolean source with a competing range",
+    [
+      ":hh a owl:ObjectProperty; rdfs:subPropertyOf :h .",
+      booleanUse,
+      ...memberUses,
+      namedUse("p", "j"),
+    ],
+    waitingPair,
+    [":yy a owl:DatatypeProperty .", ":m rdfs:range :g ."],
+    { OWLFunctionalDataPropertyAxiom: 1, OWLDataPropertyRangeAxiom: 1 },
+  ],
+  [
+    "an indirect Boolean source and competing property uses",
+    [...indirectSource, booleanUse, ...memberUses, namedUse("p", "j")],
+    waitingPair,
+    [":yy a owl:DatatypeProperty ."],
+    { OWLFunctionalDataPropertyAxiom: 1 },
+  ],
+  [
+    "a postponed domain vote without an independent supplier",
+    [
+      ...competing,
+      ":s owl:equivalentClass :j .",
+      ":r rdfs:domain :j .",
+      namedUse("r", "j"),
+    ],
+    sharedUses,
+    [disjointGroup, ":r a owl:FunctionalProperty .", namedUse("p", "s")],
+    { OWLFunctionalObjectPropertyAxiom: 1, OWLObjectPropertyDomainAxiom: 1 },
+  ],
+  [
+    "an independent class range through a temporarily dual filler",
+    [":k a owl:FunctionalProperty .", competing[0]],
+    [competing[1], namedUse("r", "j")],
+    [
+      ":s owl:equivalentClass :j .",
+      ":r rdfs:domain :s .",
+      ...sharedUses,
+      ":r rdfs:domain :u .",
+      ":k rdfs:range :i .",
+    ],
+    {
+      OWLFunctionalObjectPropertyAxiom: 1,
+      OWLObjectPropertyDomainAxiom: 2,
+      OWLObjectPropertyRangeAxiom: 1,
+    },
+  ],
+])(
+  "settles %s before any newly awakened transfer",
+  async (_name, before, pair, after, expected) => {
+    const inputs = [pair, pair.toReversed()].flatMap((order) =>
+      orders(declarations, [...before, ...order, ...after]),
+    );
+    await expectModel(inputs, expected);
+  },
+);
+
+test("using the same term for a domain and range requires a class", async () => {
+  const rows = [
+    ":k a owl:FunctionalProperty .",
+    ...competing,
+    ":k rdfs:domain :s .",
+    ":s owl:equivalentClass :j .",
+    ":k rdfs:range :s .",
+  ];
+  for (const extra of [[], [":s a owl:Class ."]])
+    await expectModel(orders(declarations, [...rows, ...extra]), {
+      OWLFunctionalObjectPropertyAxiom: 1,
+      OWLObjectPropertyDomainAxiom: 1,
+      OWLObjectPropertyRangeAxiom: 1,
+    });
+});
+
+test("an unrelated component cannot start an additional replay of Boolean consumers", async () => {
+  const rows = [
+    ...indirectSource,
+    booleanUse.replace("(:f", "(:s"),
+    ":s owl:equivalentClass :f .",
+    ...memberUses,
+    ":p a owl:DatatypeProperty .",
+    ...waitingPair,
+    ":yy a owl:DatatypeProperty .",
+    ":yy rdfs:domain [ owl:unionOf (:v :w) ] .",
+    namedUse("z", "v"),
+    namedUse("z", "w"),
+  ];
+  for (const extra of [[], [":yy rdfs:subPropertyOf :zz ."]])
+    await expectModel(orders(declarations, [...rows, ...extra]), {
+      OWLFunctionalDataPropertyAxiom: 1,
+      OWLSubDataPropertyOfAxiom: extra.length,
+    });
+});
+
+test("a reflexive edge supplies no new Boolean priority", async () => {
+  const rows = [
+    ":h a owl:ObjectProperty .",
+    booleanUse,
+    ...memberUses,
+    ":p a owl:DatatypeProperty .",
+    namedUse("p", "g"),
+    ":yy a owl:DatatypeProperty .",
+  ];
+  for (const extra of [[], [":h rdfs:subPropertyOf :h ."]])
+    for (const body of orders(declarations, [...rows, ...extra]))
+      for (const stream of [false, true])
+        await expect(read(body, stream)).rejects.toMatchObject({
+          code: "OWL_SYNTAX_ERROR",
+          reason: "RDF_AMBIGUOUS_PROPERTY_ROLE",
+          properties: ["urn:roles:m"],
+        });
+});
 
 test("a disputed range cannot overturn the independently grounded domain", async () => {
   const inputs = orders(`${range} ${domain} ${equivalence}`, competing);
