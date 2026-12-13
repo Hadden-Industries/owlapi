@@ -1473,6 +1473,18 @@ class RdfGraphInterpreter {
         mark(member, type, supports);
       }
     };
+    const selectBoolean = async (rule, { subject, object }) => {
+      if (!this.#beginRoleRule(rule)) return;
+      const data = this.#premisesFor(subject, D, rule);
+      const classes = this.#premisesFor(subject, C, rule);
+      if (Boolean(data.length) !== Boolean(classes.length))
+        await markList(
+          object,
+          data.length ? D : C,
+          data.length ? data : classes,
+        );
+      this.#finishRoleRule(rule);
+    };
     // Revisit only predicates whose use can vary with grounding. The read
     // index retains positions, so no compact StatementRow escapes its pass.
     const predicates = [
@@ -1499,6 +1511,7 @@ class RdfGraphInterpreter {
       const singles = [],
         groups = [];
       const links = [];
+      let hasBoolean = false;
 
       if (resolveConditional) await this.#inferImplicitPropertyCategories();
       if (this.#retryEvidence) {
@@ -1619,19 +1632,8 @@ class RdfGraphInterpreter {
         } else if (
           [OWL_VOCABULARY.intersectionOf, OWL_VOCABULARY.unionOf].includes(p)
         ) {
-          const rule = `${this.#roleProofScope}|boolean|${quadKey(sourceQuad)}`;
-          if (!this.#beginRoleRule(rule)) continue;
-          const dataPremises = this.#premisesFor(subject, D, rule),
-            objectPremises = this.#premisesFor(subject, C, rule);
-          const data = dataPremises.length > 0,
-            objectRole = objectPremises.length > 0;
-          if (data !== objectRole)
-            await markList(
-              object,
-              data ? D : C,
-              data ? dataPremises : objectPremises,
-            );
-          this.#finishRoleRule(rule);
+          hasBoolean = true;
+          await selectBoolean(this.#booleanRule(sourceQuad), sourceQuad);
         } else if (
           p === OWL_VOCABULARY.equivalentClass ||
           (resolveConditional &&
@@ -1644,9 +1646,11 @@ class RdfGraphInterpreter {
       // Collect all direct uses before adopting conditional evidence. A
       // singleton binds one specific property; a grouped use cannot override
       // this independent selection merely by occurring earlier in the graph.
-      const region = groups.length
-        ? await this.#replayRegion(groups, singles, links, list)
-        : undefined;
+      const region =
+        groups.length ||
+        (hasBoolean && singles.length && this.#propertyComponents?.size)
+          ? await this.#replayRegion(groups, singles, links, list)
+          : undefined;
 
       if (region?.links.length) this.#refreshRoleLinks(region.links, mark);
       if (region?.related.length) {
@@ -1661,9 +1665,26 @@ class RdfGraphInterpreter {
           }),
         );
       }
-      const claims = await this.#settleSingletons(singles, groups, links, mark);
-      if (region)
+      const claims = await this.#settleSingletons(
+        singles,
+        groups,
+        links,
+        mark,
+        region?.operands,
+      );
+      if (region) {
+        // A specific use can ground a dormant Boolean expression during
+        // settlement. Give its operands that proof before a component
+        // transfer can supply a weaker alternative.
+        if (region.booleans.size)
+          for (const rule of this.#roleRules.pendingSnapshot()) {
+            const yielded = this.#execution.cooperate();
+            if (yielded) await yielded;
+            const source = region.booleans.get(rule);
+            if (source) await selectBoolean(rule, source);
+          }
         await this.#propagateGroups(groups, singles, region, claims, mark);
+      }
       const changed = this.#roleProofs.changedAfterPass();
       if (changed && !this.#roleProofs.repeatsSelection(this.#roleRules))
         continue;
@@ -1720,6 +1741,10 @@ class RdfGraphInterpreter {
         this.#execution.checkEach();
         this.#selectRoleLink(link, mark);
       }
+  }
+
+  #booleanRule(quad) {
+    return `${this.#roleProofScope}|boolean|${quadKey(quad)}`;
   }
 
   #roleLinkRule(quad) {
@@ -1878,7 +1903,9 @@ class RdfGraphInterpreter {
     // does not connect its other uses to all the siblings in the list.
     // Index each list cell once, even when several heads share its suffix.
     const parents = new Map(),
-      cells = new Set();
+      cells = new Set(),
+      competing = new Set(),
+      operands = new Set();
     const depend = (source, target) => {
       if (!parents.has(target)) parents.set(target, []);
       parents.get(target).push(source);
@@ -1890,6 +1917,7 @@ class RdfGraphInterpreter {
         OWL_VOCABULARY.unionOf,
       ]) {
         for (const row of this.#outgoing(term, type)) {
+          (expression.rules ??= []).push(row);
           let prior = expression;
           for (const cell of await list(row.object, { cells: true })) {
             const yielded = this.#execution.cooperate();
@@ -1899,15 +1927,30 @@ class RdfGraphInterpreter {
             cells.add(cell);
             const member = slot(cell.value, false);
             if (!expressions.has(member)) expressions.set(member, cell.value);
-            // Let an independent Boolean use establish a competing member
-            // before a component propagates over it. Once grounded, the
-            // worklist can use that evidence without rescanning the chain.
-            if (member.competing && !this.#uniqueFillerRole(cell.value))
-              member.linked = true;
+            if (member.competing) {
+              competing.add(member);
+              operands.add(this.#fact(cell.value, OWL_VOCABULARY.Class));
+              operands.add(this.#fact(cell.value, RDFS_VOCABULARY.Datatype));
+            }
             depend(cell, member);
             prior = cell;
           }
         }
+      }
+    }
+    // Follow only the supplier side of a competing operand. Other
+    // transfers in its property component can continue incrementally.
+    if (!groups.length && !competing.size) return;
+    const booleans = new Map();
+    for (const node of competing) {
+      this.#execution.checkEach();
+      for (const row of node.rules ?? []) {
+        this.#execution.checkEach();
+        booleans.set(this.#booleanRule(row), row);
+      }
+      for (const parent of parents.get(node) ?? []) {
+        this.#execution.checkEach();
+        competing.add(parent);
       }
     }
     const needed = new Set();
@@ -1959,6 +2002,8 @@ class RdfGraphInterpreter {
     return {
       uses,
       related,
+      booleans,
+      operands,
       links: links.filter(({ object }) => {
         this.#execution.checkEach();
         return slot(object, false).region.grouped;
@@ -2084,7 +2129,7 @@ class RdfGraphInterpreter {
   // A positive propagation wave visits just the consumers of newly supported
   // facts. Wake once per fact in the wave. The enclosing fixed point handles
   // retractions and competing selections without recursive propagation.
-  async #settleSingletons(singles, groups, links, mark) {
+  async #settleSingletons(singles, groups, links, mark, operands) {
     if (!singles.length) return;
     const independentRoles = this.#restrictionEvidence(singles, links);
     const C = OWL_VOCABULARY.Class,
@@ -2185,7 +2230,7 @@ class RdfGraphInterpreter {
         independentRoles.has(this.#fact(prop, OP));
       if (data !== object) {
         if (group.held) continue;
-        if (equivalences.length)
+        if (equivalences.length || operands?.size)
           groundedUses.add(this.#restrictionRule(prop, group.fillers[0]));
         if (
           prop.termType === "BlankNode" ||
@@ -2209,6 +2254,26 @@ class RdfGraphInterpreter {
       pending.add(group);
     }
     await drain();
+    // A previous pass may have installed a Boolean proof from a grounded
+    // restriction. Retain its operands as independent of competing uses.
+    // The projection can visit other premises, but only the operands can
+    // gain priority over an inherited candidate here.
+    if (operands?.size && groundedUses.size) {
+      const targets = new Set();
+      for (const fact of operands) {
+        this.#execution.checkEach();
+        targets.add(fact);
+      }
+      const supported = this.#roleProofs.withoutLocalRules(
+        "restriction",
+        targets,
+        groundedUses,
+      );
+      for (const fact of operands) {
+        this.#execution.checkEach();
+        if (supported.has(fact)) independentRoles.add(fact);
+      }
+    }
     // Declared and inherited properties have now supplied their fillers.
     // Keep those proofs in the snapshot used to qualify equivalences.
     // A merely possible source can delay an unresolved use, but it cannot
@@ -2230,7 +2295,11 @@ class RdfGraphInterpreter {
           equivalentFillers.add(this.#termIndexKey(object));
           conditionalTargets.add(this.#fact(object, C));
           conditionalTargets.add(this.#fact(object, D));
-        } else if (potential.has(this.#termIndexKey(subject)))
+        } else if (
+          potential.has(this.#termIndexKey(subject)) ||
+          conditionalTargets.has(this.#fact(subject, C)) ||
+          conditionalTargets.has(this.#fact(subject, D))
+        )
           pendingEquivalences.add(this.#termIndexKey(object));
       }
     }
@@ -2258,7 +2327,8 @@ class RdfGraphInterpreter {
       if (
         !dual &&
         group.split &&
-        equivalentFillers.has(this.#termIndexKey(filler))
+        (equivalentFillers.has(this.#termIndexKey(filler)) ||
+          pendingEquivalences.has(this.#termIndexKey(filler)))
       )
         delayedProperties.add(this.#termIndexKey(prop));
       if (group.held) continue;
@@ -2276,8 +2346,7 @@ class RdfGraphInterpreter {
         // ahead of a still-unsettled alternative on this property.
         group.waiting =
           group.contested ||
-          (!group.split &&
-            pendingEquivalences.has(this.#termIndexKey(filler))) ||
+          pendingEquivalences.has(this.#termIndexKey(filler)) ||
           conditionalTargets.has(this.#fact(filler, role === DP ? C : D));
         if (group.waiting) {
           (group.contested ? fallback : provisional).push(group);
@@ -2364,6 +2433,56 @@ class RdfGraphInterpreter {
       }
     await drain();
     if (ties.size) {
+      // Resolve the independent wave to closure before reading any
+      // contested supplier. A waiting transfer cannot support its own
+      // source, but another restriction can establish that source.
+      let settled = independentRoles;
+      if (waiting.size || pendingEquivalences.size) {
+        for (const group of ranked) {
+          this.#execution.checkEach();
+          if (
+            group.held ||
+            ties.has(group) ||
+            waiting.has(group) ||
+            blocked.has(group)
+          )
+            continue;
+          groundedUses.add(
+            this.#restrictionRule(group.properties[0], group.fillers[0]),
+          );
+        }
+        if (groundedUses.size)
+          settled = this.#restrictionEvidence(singles, links, groundedUses);
+      }
+      // Pending sources only postpone a decision. A surviving indirect
+      // proof activates the equivalence. Without one, restore an otherwise
+      // unopposed direct use before considering the conditional fallback.
+      if (pendingEquivalences.size) {
+        for (const { subject, object } of equivalences) {
+          this.#execution.checkEach();
+          if (this.#uniqueFillerRole(subject, settled))
+            equivalentFillers.add(this.#termIndexKey(object));
+        }
+        const direct = new Map();
+        for (const group of ties) {
+          this.#execution.checkEach();
+          const filler = group.fillers[0].object;
+          const key = this.#termIndexKey(filler);
+          if (!pendingEquivalences.has(key) || equivalentFillers.has(key))
+            continue;
+          const role = this.#uniqueFillerRole(filler, settled);
+          if (role)
+            recordConsensus(
+              direct,
+              this.#termIndexKey(group.properties[0]),
+              role,
+            );
+        }
+        for (const [key, role] of direct) {
+          this.#execution.checkEach();
+          if (!choices.has(key)) choices.set(key, role);
+        }
+      }
       const hints = this.#independentRangeRoles(
         ties,
         links,
@@ -2388,25 +2507,30 @@ class RdfGraphInterpreter {
           ? hints.get(component)
           : choices.get(this.#termIndexKey(property));
       };
-      // Read waiting suppliers from their other independently grounded
-      // uses. Inferring a vote back through the disputed filler would let
-      // a transfer invalidate its own premise on the next pass.
+      // Prefer the category actually selected by a grounded use. A
+      // provisional alternative may supply an otherwise undecided
+      // property only when the independent alternatives agree.
       const suppliers = new Map();
       if (waiting.size)
         for (const group of ranked) {
           this.#execution.checkEach();
           if (waiting.has(group) || ties.has(group)) continue;
           const prop = group.properties[0];
-          if (this.#hasBothPropertyRoles(prop, independentRoles)) continue;
-          const role = this.#uniqueFillerRole(
-            group.fillers[0].object,
-            independentRoles,
-          );
+          if (this.#hasBothPropertyRoles(prop, settled)) continue;
+          const role = this.#uniqueFillerRole(group.fillers[0].object, settled);
           if (role) recordConsensus(suppliers, this.#termIndexKey(prop), role);
         }
       for (const group of waiting) {
         this.#execution.checkEach();
-        const role = suppliers.get(this.#termIndexKey(group.properties[0]));
+        const property = group.properties[0];
+        const data = settled.has(this.#fact(property, DP));
+        const object = settled.has(this.#fact(property, OP));
+        if (data && object) continue;
+        const role = data
+          ? DP
+          : object
+            ? OP
+            : suppliers.get(this.#termIndexKey(property));
         if (role)
           this.#claimFiller(
             claims,

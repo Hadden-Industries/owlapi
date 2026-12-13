@@ -8,21 +8,25 @@ import {
 } from "../index.js";
 import {
   blocked,
+  booleanChain,
   builtinUse,
   competing,
   competingSupplier,
   corrections,
   declarations,
+  disjointGroup,
   domain,
   equivalence,
   groups,
   header,
   independentComponent,
   independentRange,
+  indirectBooleanSupplier,
   orders,
   other,
   pairedInputs,
   preserveReader,
+  propertyChain,
   range,
 } from "../test/fixtures/preserveRoles.js";
 
@@ -900,6 +904,203 @@ test("a dual peer's local range cannot settle a conditional tie", async () => {
           reason: "RDF_AMBIGUOUS_PROPERTY_ROLE",
         });
 });
+
+const rUsesJ = ":srj owl:onProperty :r; owl:someValuesFrom :j .";
+const equivalenceFromS = ":s owl:equivalentClass :j .";
+
+test("a pending domain can supply the equivalence after the shared uses settle", async () => {
+  const rows = [
+    competing[0],
+    kUsesU,
+    ":r rdfs:domain :s .",
+    rUsesJ,
+    rUsesU,
+    equivalenceFromS,
+  ];
+  let control;
+  for (const order of [rows, rows.with(1, rUsesU).with(4, kUsesU)])
+    for (const body of orders(declarations, order))
+      for (const stream of [false, true]) {
+        const observed = await observe(
+          await read(body, stream),
+          [
+            factory.getOWLObjectPropertyDomainAxiom(
+              property("r", object),
+              namedClass("s"),
+            ),
+          ],
+          8,
+        );
+        control ??= observed;
+        expect(observed).toEqual(control);
+      }
+});
+
+test("split and linked uses wait for the same equivalence supplier", async () => {
+  const rows = [
+    ":k a owl:FunctionalProperty .",
+    ...competing,
+    equivalenceFromS,
+    ":srs owl:onProperty :r; owl:someValuesFrom :s .",
+    rUsesJ,
+    ":k rdfs:domain :s .",
+    independentComponent[0],
+  ];
+  let control;
+  for (const order of [rows, rows.with(2, rUsesJ).with(5, competing[1])])
+    for (const body of orders(declarations, order))
+      for (const stream of [false, true]) {
+        const observed = await observe(
+          await read(body, stream),
+          [
+            functional("k", object),
+            factory.getOWLObjectPropertyDomainAxiom(
+              property("k", object),
+              namedClass("s"),
+            ),
+            factory.getOWLSubObjectPropertyOfAxiom(
+              property("k", object),
+              property("r", object),
+            ),
+          ],
+          8,
+        );
+        control ??= observed;
+        expect(observed).toEqual(control);
+      }
+});
+
+test.each([
+  [
+    "a retained restriction",
+    [
+      ":srv owl:onProperty :r; owl:someValuesFrom :v .",
+      ":p a owl:DatatypeProperty .",
+      ":spv owl:onProperty :p; owl:someValuesFrom :v .",
+    ],
+    ":v a rdfs:Datatype .",
+  ],
+  [
+    "a direct integer",
+    [independentComponent[1]],
+    ":sri owl:onProperty :r; owl:someValuesFrom :i .",
+  ],
+])(
+  "a waiting supplier preserves the priority of %s",
+  async (_name, source, extra) => {
+    const rows = [
+      ...builtinUse,
+      kUsesU,
+      rUsesU,
+      ...source,
+      ":q a owl:FunctionalProperty .",
+      ":squ owl:onProperty :q; owl:someValuesFrom :u .",
+    ];
+    for (const variation of [rows, [...rows, extra]])
+      for (const body of orders(declarations, variation))
+        for (const stream of [false, true])
+          await expect(read(body, stream)).rejects.toMatchObject({
+            code: "OWL_SYNTAX_ERROR",
+            reason: "RDF_AMBIGUOUS_PROPERTY_ROLE",
+            properties: ["urn:roles:q"],
+          });
+  },
+);
+
+test.each([
+  [
+    "domain",
+    ":r rdfs:domain :s .",
+    independentComponent[1],
+    ":r a owl:DatatypeProperty .",
+  ],
+  [
+    "restrictions",
+    ":X rdfs:subClassOf [ owl:onProperty :r; owl:someValuesFrom owl:Thing ] .",
+    ":Y rdfs:subClassOf [ owl:onProperty :r; owl:someValuesFrom :s ] .",
+    ":r a owl:ObjectProperty .",
+  ],
+])(
+  "a grounded %s chain activates the opposing conditional proof",
+  async (_name, first, second, explicit) => {
+    const rows = [...builtinUse, ":s owl:equivalentClass :i .", first, second];
+    for (const variation of [rows, [...rows, explicit]])
+      for (const body of orders(declarations, variation))
+        for (const stream of [false, true])
+          await expect(read(body, stream)).rejects.toMatchObject({
+            code: "OWL_SYNTAX_ERROR",
+            reason: "RDF_AMBIGUOUS_PROPERTY_ROLE",
+            properties: ["urn:roles:k"],
+          });
+  },
+);
+
+test.each([
+  ["reduced", 22, 12],
+  ["full", 31, 18],
+])(
+  "an indirect Boolean supplier preserves the %s data chain",
+  async (size, total, assertions) => {
+    const full = size === "full";
+    const headerRows = full
+      ? declarations
+      : declarations.replace(":j a rdfs:Datatype .", "");
+    const uses = full
+      ? booleanChain.slice(1)
+      : [
+          booleanChain[1], // Preserve the same union list (:f3 :d).
+          booleanChain[3],
+          ...propertyChain(4).slice(3, -1), // p1 through x3, without y3.
+        ];
+    const expected = [
+      functional("q3", data),
+      factory.getOWLSubClassOfAxiom(
+        namedClass("X"),
+        factory.getOWLObjectSomeValuesFrom(
+          property("h", object),
+          factory.getOWLObjectUnionOf([namedClass("f3"), namedClass("d")]),
+        ),
+      ),
+      factory.getOWLSubObjectPropertyOfAxiom(
+        property("hh", object),
+        property("h", object),
+      ),
+      ...(full ? [0, 1, 2, 3] : [1, 2, 3]).map((i) =>
+        factory.getOWLSubDataPropertyOfAxiom(
+          property("p" + i, data),
+          property("q" + i, data),
+        ),
+      ),
+    ];
+    const extra = extraAxioms(0).map((a) => a.structuralKey());
+    let control;
+    for (const grouped of [false, true]) {
+      const group = grouped ? [disjointGroup] : [];
+      const positions = [
+        [...group, ...uses, ...indirectBooleanSupplier],
+        [...group, ...indirectBooleanSupplier, ...uses],
+      ];
+      if (grouped)
+        positions.push([...indirectBooleanSupplier, ...group, ...uses]);
+      for (const rows of positions) {
+        const body = [headerRows, ...rows].join("\n");
+        for (const stream of [false, true]) {
+          const o = await read(body, stream);
+          const observed = await observe(
+            o,
+            expected,
+            assertions + (grouped ? 3 : 0),
+          );
+          expect(observed).toHaveLength(total + (grouped ? 3 : 0));
+          control ??= observed;
+          expect(observed).toEqual(
+            grouped ? [...control, ...extra].sort() : control,
+          );
+        }
+      }
+    }
+  },
+);
 
 function extraAxioms(index) {
   if (index === 0)

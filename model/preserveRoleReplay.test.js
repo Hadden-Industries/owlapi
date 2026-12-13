@@ -23,6 +23,7 @@ import {
   dormant,
   blocked,
   preserveReader,
+  tailBooleanChain,
 } from "../test/fixtures/preserveRoles.js";
 
 const read = preserveReader({
@@ -30,6 +31,112 @@ const read = preserveReader({
   StreamDocumentSource,
   StringDocumentSource,
 });
+
+test("a pending Boolean supplier leaves the positive chain incremental", async () => {
+  const proto = RoleProofIndex.prototype;
+  const has = proto.has;
+  let lookups = 0;
+  const passes = jest.spyOn(proto, "beginPass");
+  // Avoid retaining every lookup argument as a spy call.
+  proto.has = function (fact) {
+    lookups++;
+    return has.call(this, fact);
+  };
+  try {
+    const previous = new Map();
+    for (const width of [32, 64]) {
+      const body = [declarations, ...tailBooleanChain(width)].join("\n");
+      let control;
+      for (const stream of [false, true]) {
+        passes.mockClear();
+        lookups = 0;
+        const o = await read(body, stream);
+        expect(passes.mock.calls.length).toBeLessThanOrEqual(25);
+        if (width === 64) {
+          expect(lookups).toBeLessThanOrEqual(98977);
+          expect(lookups).toBeLessThanOrEqual(previous.get(stream) * 2.3);
+        }
+        previous.set(stream, lookups);
+        expect(o.getAxiomCount()).toBe(5 * width + 11);
+        expect(o.getAxiomsByType("OWLSubDataPropertyOfAxiom").size).toBe(
+          width + 1,
+        );
+        expect(o.getAxiomsByType("OWLFunctionalDataPropertyAxiom").size).toBe(
+          1,
+        );
+        expect(o.getAxiomsByType("OWLObjectPropertyAssertionAxiom").size).toBe(
+          4 * width + 3,
+        );
+        const keys = [...o.getAxioms()].map((a) => a.structuralKey()).sort();
+        control ??= keys;
+        expect(keys).toEqual(control);
+      }
+    }
+  } finally {
+    passes.mockRestore();
+    proto.has = has;
+  }
+});
+
+test.each([
+  ["replaceBatch", "abort"],
+  ["replaceBatch", "deadline"],
+  ["withdrawOutputs", "abort"],
+  ["withdrawOutputs", "deadline"],
+])(
+  "%s observes %s during preserve-mode resolution",
+  async (method, interruption) => {
+    const rows = method === "replaceBatch" ? tailBooleanChain(8) : dormant;
+    const body = [":root a owl:Ontology .", declarations, ...rows].join("\n");
+    const manager = OWLManager.createOWLOntologyManager();
+    const id = manager
+      .getOWLDataFactory()
+      .getOWLOntologyID(IRI.create("urn:roles:root"));
+    const source = new StringDocumentSource(prefixes + "\n" + body, {
+      format: "turtle",
+    });
+    const controller = new AbortController();
+    const reason = new Error("stop preserve-mode resolution");
+    let triggered = false;
+    let elapsed = 0;
+    const now = jest
+      .spyOn(globalThis.performance, "now")
+      .mockImplementation(() => elapsed);
+    const proto = RoleProofIndex.prototype;
+    const original = proto[method];
+    const operation = jest.spyOn(proto, method).mockImplementation(function (
+      entries,
+      ...rest
+    ) {
+      if (!triggered && entries.size) {
+        triggered = true;
+        if (interruption === "abort") controller.abort(reason);
+        else elapsed = 101;
+      }
+      return original.call(this, entries, ...rest);
+    });
+    try {
+      const result = manager.loadOntologyFromOntologyDocument(source, {
+        parsingMode: "preserve",
+        signal: controller.signal,
+        timeoutMs: 100,
+      });
+      if (interruption === "abort") await expect(result).rejects.toBe(reason);
+      else
+        await expect(result).rejects.toMatchObject({
+          code: "RESOURCE_LIMIT_EXCEEDED",
+          resource: "timeoutMs",
+        });
+      expect(triggered).toBe(true);
+      expect(manager.getOntology(id)).toBeUndefined();
+    } finally {
+      operation.mockRestore();
+      now.mockRestore();
+    }
+    const retry = await read(body, false, manager);
+    expect(manager.getOntology(id)).toBe(retry);
+  },
+);
 
 async function expectModel(inputs, kinds) {
   let first;
