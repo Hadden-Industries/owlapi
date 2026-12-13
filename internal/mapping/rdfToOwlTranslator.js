@@ -2148,67 +2148,32 @@ class RdfGraphInterpreter {
         }
       }
     };
-    // Targets of a conditional link can still gain a competing role.
-    // Let stable sources propagate before using those targets as seeds.
-    // An equivalence with no source evidence cannot cast a provisional
-    // vote. Account for all later producers in this pass before ranking
-    // either endpoint, including grouped fillers.
     const conditionalTargets = new Set(),
       equivalentFillers = new Set(),
-      sources = new Set();
-    if (
-      links.some((link) => {
-        this.#execution.checkEach();
-        return link.predicate.value === OWL_VOCABULARY.equivalentClass;
-      })
-    ) {
-      for (const family of [singles, groups])
-        for (const use of family)
-          for (const { object } of use.fillers) {
-            this.#execution.checkEach();
-            sources.add(this.#termIndexKey(object));
-          }
-      for (const { subject, predicate, object } of links) {
-        this.#execution.checkEach();
-        if (
-          predicate.value !== OWL_VOCABULARY.equivalentClass &&
-          this.#roleProofs.has(
-            this.#fact(subject, OWL_VOCABULARY.AnnotationProperty),
-          )
-        )
-          continue;
-        sources.add(this.#termIndexKey(object));
-      }
-    }
+      pendingEquivalences = new Set(),
+      equivalences = [];
     for (const link of links) {
       this.#execution.checkEach();
       const equivalent =
         link.predicate.value === OWL_VOCABULARY.equivalentClass;
-      if (
-        equivalent
-          ? isXsdDatatype(link.subject) ||
-            sources.has(this.#termIndexKey(link.subject)) ||
-            this.#roleProofs.has(this.#fact(link.subject, C)) ||
-            this.#roleProofs.has(this.#fact(link.subject, D))
-          : !independentRoles.has(this.#fact(link.subject, OP)) &&
-            !independentRoles.has(this.#fact(link.subject, DP)) &&
-            !this.#roleProofs.has(
-              this.#fact(link.subject, OWL_VOCABULARY.AnnotationProperty),
-            )
-      ) {
-        // A potential producer can affect scheduling, but only a
-        // grounded source outside the restrictions can cast a vote.
-        if (
-          equivalent &&
-          this.#uniqueFillerRole(link.subject, independentRoles)
-        )
-          equivalentFillers.add(this.#termIndexKey(link.object));
-        conditionalTargets.add(this.#fact(link.object, C));
-        if (link.predicate.value !== RDFS_VOCABULARY.domain)
-          conditionalTargets.add(this.#fact(link.object, D));
-      }
       watch(link, link.subject, equivalent ? [D, C] : [DP, OP]);
+      if (equivalent) {
+        equivalences.push(link);
+        continue;
+      }
+      if (
+        independentRoles.has(this.#fact(link.subject, OP)) ||
+        independentRoles.has(this.#fact(link.subject, DP)) ||
+        this.#roleProofs.has(
+          this.#fact(link.subject, OWL_VOCABULARY.AnnotationProperty),
+        )
+      )
+        continue;
+      conditionalTargets.add(this.#fact(link.object, C));
+      if (link.predicate.value !== RDFS_VOCABULARY.domain)
+        conditionalTargets.add(this.#fact(link.object, D));
     }
+    const groundedUses = new Set();
     const remaining = [],
       components = [];
     for (const group of singles) {
@@ -2220,6 +2185,8 @@ class RdfGraphInterpreter {
         independentRoles.has(this.#fact(prop, OP));
       if (data !== object) {
         if (group.held) continue;
+        if (equivalences.length)
+          groundedUses.add(this.#restrictionRule(prop, group.fillers[0]));
         if (
           prop.termType === "BlankNode" ||
           this.#roleProofs.anchored(this.#fact(prop, data ? DP : OP))
@@ -2242,6 +2209,31 @@ class RdfGraphInterpreter {
       pending.add(group);
     }
     await drain();
+    // Declared and inherited properties have now supplied their fillers.
+    // Keep those proofs in the snapshot used to qualify equivalences.
+    // A merely possible source can delay an unresolved use, but it cannot
+    // remove a direct vote from a contest between independently typed uses.
+    if (equivalences.length) {
+      const suppliers = groundedUses.size
+        ? this.#restrictionEvidence(singles, links, groundedUses)
+        : independentRoles;
+      const potential = new Set();
+      for (const family of [remaining, groups])
+        for (const use of family)
+          for (const { object } of use.fillers) {
+            this.#execution.checkEach();
+            potential.add(this.#termIndexKey(object));
+          }
+      for (const { subject, object } of equivalences) {
+        this.#execution.checkEach();
+        if (this.#uniqueFillerRole(subject, suppliers)) {
+          equivalentFillers.add(this.#termIndexKey(object));
+          conditionalTargets.add(this.#fact(object, C));
+          conditionalTargets.add(this.#fact(object, D));
+        } else if (potential.has(this.#termIndexKey(subject)))
+          pendingEquivalences.add(this.#termIndexKey(object));
+      }
+    }
     const ranked = this.#rankSingletonRestrictions(
       remaining,
       independentRoles,
@@ -2262,7 +2254,12 @@ class RdfGraphInterpreter {
         filler = group.fillers[0].object;
       // Holding a transfer out of replay must not erase the independent
       // conflict which led to that hold. Rank the original uses together.
-      if (group.split && equivalentFillers.has(this.#termIndexKey(filler)))
+      const dual = this.#hasBothPropertyRoles(prop, independentRoles);
+      if (
+        !dual &&
+        group.split &&
+        equivalentFillers.has(this.#termIndexKey(filler))
+      )
         delayedProperties.add(this.#termIndexKey(prop));
       if (group.held) continue;
       // Consumers with both roles already present may never get a positive
@@ -2279,6 +2276,8 @@ class RdfGraphInterpreter {
         // ahead of a still-unsettled alternative on this property.
         group.waiting =
           group.contested ||
+          (!group.split &&
+            pendingEquivalences.has(this.#termIndexKey(filler))) ||
           conditionalTargets.has(this.#fact(filler, role === DP ? C : D));
         if (group.waiting) {
           (group.contested ? fallback : provisional).push(group);
@@ -2286,12 +2285,7 @@ class RdfGraphInterpreter {
           const independent = this.#uniqueFillerRole(filler, independentRoles);
           if (independent === role) pending.add(group);
           else inferred.push(group);
-          // A dual declaration permits a typed use in either position.
-          // That local choice cannot supply a role to another filler.
-          if (
-            !independentRoles.has(this.#fact(prop, DP)) ||
-            !independentRoles.has(this.#fact(prop, OP))
-          )
+          if (!dual)
             recordConsensus(
               independent === role ? choices : inferredChoices,
               this.#termIndexKey(prop),
@@ -2359,7 +2353,6 @@ class RdfGraphInterpreter {
           pending.delete(group);
           ties.add(group);
         } else if (
-          !group.held &&
           disputedFillers.has(this.#termIndexKey(group.fillers[0].object))
         ) {
           // A direct supplier may establish its own role, but its transfer
@@ -2380,7 +2373,6 @@ class RdfGraphInterpreter {
           blocked,
           independentRoles,
           ties,
-          waiting,
         ),
         delayedProperties,
         equivalentFillers,
@@ -2396,10 +2388,25 @@ class RdfGraphInterpreter {
           ? hints.get(component)
           : choices.get(this.#termIndexKey(property));
       };
-      // Reconcile inherited claims before any property types a shared filler.
+      // Read waiting suppliers from their other independently grounded
+      // uses. Inferring a vote back through the disputed filler would let
+      // a transfer invalidate its own premise on the next pass.
+      const suppliers = new Map();
+      if (waiting.size)
+        for (const group of ranked) {
+          this.#execution.checkEach();
+          if (waiting.has(group) || ties.has(group)) continue;
+          const prop = group.properties[0];
+          if (this.#hasBothPropertyRoles(prop, independentRoles)) continue;
+          const role = this.#uniqueFillerRole(
+            group.fillers[0].object,
+            independentRoles,
+          );
+          if (role) recordConsensus(suppliers, this.#termIndexKey(prop), role);
+        }
       for (const group of waiting) {
         this.#execution.checkEach();
-        const role = choices.get(this.#termIndexKey(group.properties[0]));
+        const role = suppliers.get(this.#termIndexKey(group.properties[0]));
         if (role)
           this.#claimFiller(
             claims,
@@ -2445,6 +2452,7 @@ class RdfGraphInterpreter {
       }
       for (const group of waiting) {
         this.#execution.checkEach();
+        if (group.held) continue;
         group.waiting = false;
         pending.add(group);
       }
@@ -2527,6 +2535,15 @@ class RdfGraphInterpreter {
     return claims;
   }
 
+  // A dual declaration permits a category at each use, but neither
+  // category transfers to another property or to an unknown filler.
+  #hasBothPropertyRoles(property, roles) {
+    return (
+      roles.has(this.#fact(property, OWL_VOCABULARY.DatatypeProperty)) &&
+      roles.has(this.#fact(property, OWL_VOCABULARY.ObjectProperty))
+    );
+  }
+
   #propertyComponent(property) {
     if (property.termType === "NamedNode") {
       const component = this.#propertyComponents?.get(property.value);
@@ -2535,14 +2552,14 @@ class RdfGraphInterpreter {
     return this.#termIndexKey(property);
   }
 
-  #singletonEvidence(singles, links, blocked, independentRoles, ties, waiting) {
+  #singletonEvidence(singles, links, blocked, independentRoles, ties) {
     const retained = new Set(),
       excluded = new Set(),
       split = new Set(),
       domains = new Map();
     for (const group of singles) {
       this.#execution.checkEach();
-      if (blocked.has(group) || group.held || waiting?.has(group)) continue;
+      if (blocked.has(group) || group.held) continue;
       const property = group.properties[0],
         quad = group.fillers[0];
       const rule = this.#restrictionRule(property, quad);
@@ -2617,7 +2634,8 @@ class RdfGraphInterpreter {
         }
       }
     }
-    const repeated = new Set();
+    const repeated = new Set(),
+      alternativeTargets = new Set();
     for (const link of links) {
       this.#execution.checkEach();
       if (
@@ -2627,9 +2645,16 @@ class RdfGraphInterpreter {
         continue;
       const component = this.#propertyComponent(link.subject);
       if (!requesters.has(component)) continue;
+      collect(link.subject);
       ranges.push(link);
       const key = this.#termIndexKey(link.object);
-      if (conditional.get(component)?.has(key)) repeated.add(key);
+      if (conditional.get(component)?.has(key)) {
+        repeated.add(key);
+        alternativeTargets.add(this.#fact(link.object, OWL_VOCABULARY.Class));
+        alternativeTargets.add(
+          this.#fact(link.object, RDFS_VOCABULARY.Datatype),
+        );
+      }
     }
     const peers = new Map(),
       excluded = new Set();
@@ -2686,11 +2711,20 @@ class RdfGraphInterpreter {
         }
       }
     }
+    // Both views read the same unmodified graph. Only the repeated
+    // range requires an alternative to its own equivalence.
+    const distinct = excluded.size
+      ? this.#roleProofs.withoutLocalRules(
+          "restriction",
+          alternativeTargets,
+          retained,
+          excluded,
+        )
+      : undefined;
     const outside = this.#roleProofs.withoutLocalRules(
       "restriction",
       targets,
       retained,
-      excluded,
     );
     // A component may have acquired a role while its contested use waited.
     for (const property of properties.values()) {
@@ -2732,14 +2766,15 @@ class RdfGraphInterpreter {
     for (const { subject, object } of ranges) {
       this.#execution.checkEach();
       const property = this.#propertyComponent(subject);
+      if (this.#hasBothPropertyRoles(subject, outside)) continue;
       const key = this.#termIndexKey(object);
       // The equivalence remains usable by a separate range consumer.
       // Only a repeated conditional target needs its own surviving proof.
       if (
         conditional.get(property)?.has(key) &&
         !isXsdDatatype(object) &&
-        !outside.has(this.#fact(object, OWL_VOCABULARY.Class)) &&
-        !outside.has(this.#fact(object, RDFS_VOCABULARY.Datatype))
+        !distinct?.has(this.#fact(object, OWL_VOCABULARY.Class)) &&
+        !distinct?.has(this.#fact(object, RDFS_VOCABULARY.Datatype))
       )
         continue;
       const component = components.get(key);

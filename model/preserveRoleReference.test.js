@@ -632,6 +632,275 @@ test("corroborating a range keeps the independent derivation from another proper
   }
 });
 
+test("a deferred, unopposed datatype use still challenges the shared filler", async () => {
+  const suppliers = [
+    ...builtinUse,
+    kUsesU,
+    ":srj owl:onProperty :r; owl:someValuesFrom :j .",
+    rUsesU,
+  ];
+  let control;
+  for (const body of orders(declarations, suppliers)) {
+    for (const stream of [false, true]) {
+      const o = await read(body, stream);
+      const observed = await observe(o, [functional("k", object)], 10);
+      control ??= observed;
+      expect(observed).toEqual(control);
+      await expect(
+        read(
+          body +
+            "\n:q a owl:FunctionalProperty . :squ owl:onProperty :q; owl:someValuesFrom :u .",
+          stream,
+        ),
+      ).rejects.toMatchObject({
+        code: "OWL_SYNTAX_ERROR",
+        reason: "RDF_AMBIGUOUS_PROPERTY_ROLE",
+        properties: ["urn:roles:q"],
+      });
+    }
+  }
+});
+
+test.each([
+  ["a direct declaration", [":s a owl:Class ."], 4],
+  [
+    "an independently declared property",
+    [
+      ":p a owl:ObjectProperty .",
+      ":sps owl:onProperty :p; owl:someValuesFrom :s .",
+    ],
+    6,
+  ],
+  ["an ungrounded link", [":v owl:equivalentClass :s ."], 4],
+  ["a seedless cycle", [":s owl:equivalentClass :s ."], 4],
+])(
+  "the class range survives %s at the equivalence source",
+  async (_name, extra, assertions) => {
+    const rows = [
+      ":k a owl:FunctionalProperty .",
+      ...competing,
+      ":s owl:equivalentClass :i .",
+      ...extra,
+      ...classRange,
+    ];
+    let control;
+    for (const body of orders(declarations, rows)) {
+      for (const stream of [false, true]) {
+        const observed = await observe(
+          await read(body, stream),
+          [
+            functional("k", object),
+            factory.getOWLObjectPropertyRangeAxiom(
+              property("k", object),
+              namedClass("h"),
+            ),
+          ],
+          assertions,
+        );
+        control ??= observed;
+        expect(observed).toEqual(control);
+      }
+    }
+  },
+);
+
+test("an independently typed restriction supports its filler equivalence", async () => {
+  const rows = [
+    ":k a owl:FunctionalProperty .",
+    ...competing,
+    ":s owl:equivalentClass :j .",
+    ":p a owl:DatatypeProperty .",
+    ":X rdfs:subClassOf [ owl:onProperty :p; owl:someValuesFrom :s ] .",
+    independentRange,
+  ];
+  let control;
+  for (const body of orders(declarations, rows)) {
+    for (const stream of [false, true]) {
+      const observed = await observe(
+        await read(body, stream),
+        [
+          functional("k", data),
+          factory.getOWLDataPropertyRangeAxiom(property("k", data), integer),
+          factory.getOWLSubClassOfAxiom(
+            namedClass("X"),
+            factory.getOWLDataSomeValuesFrom(
+              [property("p", data)],
+              namedDatatype("s"),
+            ),
+          ),
+        ],
+        4,
+      );
+      control ??= observed;
+      expect(observed).toEqual(control);
+    }
+  }
+});
+
+test("a dual property's local uses cannot export an inherited hint", async () => {
+  const restriction = (p, f) =>
+    `:X${p}${f} rdfs:subClassOf [ owl:onProperty :${p}; owl:someValuesFrom :${f} ] .`;
+  const base = [
+    ":i a owl:Class .",
+    ":j a rdfs:Datatype .",
+    ":k a owl:DatatypeProperty .",
+    ":k a owl:ObjectProperty .",
+    "xsd:string owl:equivalentClass :j .",
+    restriction("k", "i"),
+    restriction("k", "j"),
+    restriction("r", "i"),
+    ":k rdfs:subPropertyOf :h .",
+    ":h a owl:DatatypeProperty .",
+  ];
+  const pair = [restriction("k", "u"), restriction("r", "u")];
+  const expected = [
+    factory.getOWLSubDataPropertyOfAxiom(
+      property("k", data),
+      property("h", data),
+    ),
+    factory.getOWLSubClassOfAxiom(
+      namedClass("Xkj"),
+      factory.getOWLDataSomeValuesFrom(
+        [property("k", data)],
+        namedDatatype("j"),
+      ),
+    ),
+    ...[
+      ["k", "i"],
+      ["r", "i"],
+      ["k", "u"],
+      ["r", "u"],
+    ].map(([p, f]) =>
+      factory.getOWLSubClassOfAxiom(
+        namedClass("X" + p + f),
+        factory.getOWLObjectSomeValuesFrom(property(p, object), namedClass(f)),
+      ),
+    ),
+  ];
+  let control;
+  for (const body of orders(base.join("\n"), pair))
+    for (const stream of [false, true]) {
+      const observed = keys(await read(body, stream));
+      expect(observed).toEqual(
+        expect.arrayContaining(expected.map((a) => a.structuralKey())),
+      );
+      control ??= observed;
+      expect(observed).toEqual(control);
+    }
+});
+
+test("a held transfer cannot erase the direct supplier's claim", async () => {
+  const rows = [
+    ...builtinUse,
+    kUsesU,
+    rUsesU,
+    ":q a owl:FunctionalProperty .",
+    ":squ owl:onProperty :q; owl:someValuesFrom :u .",
+    ...classRange,
+    independentComponent[1],
+    ":k rdfs:range :u .",
+  ];
+  for (const group of [
+    [],
+    [":g owl:onProperty :k; owl:someValuesFrom :z,:w ."],
+  ])
+    for (const body of orders(declarations, [...rows, ...group]))
+      for (const stream of [false, true])
+        await expect(read(body, stream)).rejects.toMatchObject({
+          code: "OWL_SYNTAX_ERROR",
+          reason: "RDF_AMBIGUOUS_PROPERTY_ROLE",
+          properties: ["urn:roles:q"],
+        });
+});
+
+test("agreeing claims on a shared filler can settle another property's range", async () => {
+  const rows = [
+    rUsesU,
+    ":sri owl:onProperty :r; owl:someValuesFrom :i .",
+    ":p a owl:FunctionalProperty .",
+    ":spi owl:onProperty :p; owl:someValuesFrom :i .",
+    ":spd owl:onProperty :p; owl:someValuesFrom :d .",
+    ":d a rdfs:Datatype .",
+    ":p rdfs:range :u .",
+  ];
+  for (const extra of [[], [kUsesU]]) {
+    let control;
+    for (const body of orders(declarations, [...builtinUse, ...extra, ...rows]))
+      for (const stream of [false, true]) {
+        const observed = await observe(
+          await read(body, stream),
+          [
+            functional("k", object),
+            functional("p", object),
+            factory.getOWLObjectPropertyRangeAxiom(
+              property("p", object),
+              namedClass("u"),
+            ),
+          ],
+          12 + 2 * extra.length,
+        );
+        control ??= observed;
+        expect(observed).toEqual(control);
+      }
+  }
+});
+
+test("an anonymous proof remains available to a separate range consumer", async () => {
+  const rows = [
+    ":r a owl:FunctionalProperty .",
+    ":sri owl:onProperty :r; owl:someValuesFrom :i .",
+    ":srj owl:onProperty :r; owl:someValuesFrom :j .",
+    ":r rdfs:range :a .",
+    "[owl:complementOf :i] owl:equivalentClass :a .",
+    ":ska owl:onProperty :k; owl:someValuesFrom :a .",
+    competing[1],
+    ":k rdfs:range owl:Thing .",
+  ];
+  const extraRange = factory.getOWLObjectPropertyRangeAxiom(
+    property("k", object),
+    namedClass("a"),
+  );
+  let control;
+  for (const extra of [[], [":k rdfs:range :a ."]])
+    for (const body of orders(declarations, [...rows, ...extra]))
+      for (const stream of [false, true]) {
+        const observed = await observe(
+          await read(body, stream),
+          [
+            functional("r", object),
+            factory.getOWLObjectPropertyRangeAxiom(
+              property("r", object),
+              namedClass("a"),
+            ),
+          ],
+          8,
+        );
+        control ??= observed;
+        expect(observed).toEqual(
+          extra.length
+            ? [...control, extraRange.structuralKey()].sort()
+            : control,
+        );
+      }
+});
+
+test("a dual peer's local range cannot settle a conditional tie", async () => {
+  const rows = [
+    ...builtinUse,
+    competingSupplier,
+    independentComponent[0],
+    ":r a owl:ObjectProperty .",
+    ":r a owl:DatatypeProperty .",
+  ];
+  for (const extra of [[], [":r rdfs:range xsd:integer ."]])
+    for (const body of orders(declarations, [...rows, ...extra]))
+      for (const stream of [false, true])
+        await expect(read(body, stream)).rejects.toMatchObject({
+          code: "OWL_SYNTAX_ERROR",
+          reason: "RDF_AMBIGUOUS_PROPERTY_ROLE",
+        });
+});
+
 function extraAxioms(index) {
   if (index === 0)
     return [
