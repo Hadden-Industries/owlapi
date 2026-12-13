@@ -1,5 +1,14 @@
 # Ontology load qualification evidence
 
+## Preserve-mode follow-up on 13 December 2026
+
+The [latest comparison with the parent and published 0.1.0](preserve-role-comparison.md) covers 16 document and profile combinations on Node 26.15.0.
+The 64-link Boolean case still blocks acceptance on work growth.
+Wine in the Java-compatible profile also exceeded the release by more than 20% in both wall time and peak heap in two busy-host series.
+No increase above 20% against the parent repeated for the same case and metric.
+
+## Earlier qualification campaign
+
 The accepted implementation plan governs these observations.
 The released Java oracle is OWLAPI 5.5.1.
 The local runs use the Node 26.14.0, npm 12.2.3 and Temurin 25.0.5.1+2 selections pinned by the repository.

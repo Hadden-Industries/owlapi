@@ -35,7 +35,7 @@ When the exact outcome of a disputed graph still needs an owner decision, contin
   Its parent `8c0404cb77a59ab033d5645615cea3c5f684d9b7` adds only the plan to `552bb550`.
   Keep the 21 earlier changes.
   Preserve any intervening work.
-  At inspection the two performance overview documents were modified and the [comparison](../performance/preserve-role-comparison.md) and its four CSVs were untracked.
+  Use the [comparison report](../performance/preserve-role-comparison.md) and [consolidated benchmark evidence](../performance/benchmark-evidence/diagnostics/preserve-role-2026-12-13.json).
   Bind these inputs by digest before implementation.
   They are separate from the signed source.
 - **Comparators.**
@@ -283,7 +283,7 @@ A wholesale return to first-filler identity by term changed 12 of those 66.
   Start with the parent's 25 passes as the target.
   An alternative scheduler must count equivalent operations rather than bypass counters.
   Count role visits, proof inputs, batch entries, allocations, output size and abort checks as well.
-- Use the [other 26 controls](../performance/preserve-role-work.csv), including the unresolved 128 × 128 case.
+- Use the 26 additional controls in `workControls`, including the unresolved 128 × 128 case.
   With no supported outputs, adding properties and fillers must not create pairwise proof storage.
   For the five opposed cases with changed models establish correctness first.
   Test anchor removal, cross-import isolation, deadline and cancellation during propagation and retraction.
@@ -410,7 +410,7 @@ If no qualifying campaign exists, leave the last verified report intact and stat
 
 Use the repository-pinned Node 26.15.0 and npm 12.2.3 for source qualification.
 Recheck the live pins and approved consumer matrix on resumption.
-For local reproduction follow the [13 December comparison](../performance/preserve-role-comparison.md) and [individual samples](../performance/preserve-role-samples.csv).
+For local reproduction follow the [13 December comparison](../performance/preserve-role-comparison.md) and the `timingAndHeap` dataset in the consolidated evidence.
 
 - **Cases.**
   Both `normative-v1` and `java-owlapi-5.5.1` run in JavaScript.
