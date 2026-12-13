@@ -1961,6 +1961,7 @@ class RdfGraphInterpreter {
           if (node.grouped) region.grouped = true;
           if (node.linked && node.consumer) region.linked = true;
           if (node.component) region.component = true;
+          if (node.linked || node.rules) region.conditional = true;
           for (const peer of node.members) {
             this.#execution.checkEach();
             pending.add(peer);
@@ -2007,17 +2008,21 @@ class RdfGraphInterpreter {
         suppliers.add(parent);
       }
     }
-    // A positive chain can propagate through a component incrementally.
-    // Leave unrelated conditional links to their own singleton settlement.
+    // Keep positive chains on the incremental worklist. Only a
+    // conditional region needs an affected Boolean dependency or
+    // grouped work to enter replay.
     const uses = [],
       related = [];
     for (const use of singles) {
       this.#execution.checkEach();
-      const { grouped, linked, component, affected } = slot(
+      const { grouped, linked, component, affected, conditional } = slot(
         use.properties[0],
         true,
       ).region;
-      if (grouped || (!linked && component && (groups.length || affected)))
+      if (
+        grouped ||
+        (!linked && component && (groups.length || affected || !conditional))
+      )
         uses.push(use);
       if (grouped) related.push(use);
     }
@@ -2359,11 +2364,31 @@ class RdfGraphInterpreter {
       independentRoles,
       conditionalTargets,
     );
+    // A pending range can supply peers only if the owning component has
+    // a consistent role before those peers or their links run.
+    const rangeRoles = new Map();
+    if (rangeSuppliers.size)
+      for (const use of ranked) {
+        this.#execution.checkEach();
+        const property = use.properties[0];
+        const component = this.#propertyComponent(property);
+        if (
+          !rangedComponents.has(component) ||
+          this.#hasBothPropertyRoles(property, independentRoles)
+        )
+          continue;
+        const role = this.#uniqueFillerRole(
+          use.fillers[0].object,
+          independentRoles,
+        );
+        if (role) recordConsensus(rangeRoles, component, role);
+      }
     // Subscribe every consumer before draining. An independent conclusion
     // can now wake a masked use immediately, even if its own seed has to
     // wait for another property or a competing alternative to settle.
     const choices = new Map(),
       inferredChoices = new Map(),
+      supplied = new Set(),
       delayedProperties = new Set(),
       inferred = [],
       provisional = [],
@@ -2412,7 +2437,7 @@ class RdfGraphInterpreter {
         const groundedRange =
           !group.split &&
           independent === role &&
-          rangeSuppliers.has(fillerKey) &&
+          rangeRoles.get(rangeSuppliers.get(fillerKey)) === role &&
           !domains.has(fillerKey) &&
           !equivalentFillers.has(fillerKey);
         // An additional proof of a provisional seed should not promote it
@@ -2429,7 +2454,11 @@ class RdfGraphInterpreter {
           (group.contested ? fallback : provisional).push(group);
         } else {
           if (independent === role) pending.add(group);
-          else inferred.push(group);
+          else {
+            inferred.push(group);
+            if (claims.get(fillerKey) === role)
+              supplied.add(this.#termIndexKey(prop));
+          }
           if (!dual)
             recordConsensus(
               independent === role ? choices : inferredChoices,
@@ -2471,6 +2500,23 @@ class RdfGraphInterpreter {
       this.#execution.checkEach();
       if (role === null && !claims.has(key)) claims.set(key, null);
     }
+    // Resolve the other side of a shared filler before an inferred
+    // property can publish its role. A direct claim on an untyped
+    // sibling is evidence for its consumer at the same inferred tier.
+    if (shared.size && supplied.size)
+      for (const group of ranked) {
+        this.#execution.checkEach();
+        const key = this.#termIndexKey(group.properties[0]);
+        if (
+          group.held ||
+          choices.has(key) ||
+          !supplied.has(key) ||
+          !inferredChoices.has(key)
+        )
+          continue;
+        const role = shared.get(this.#termIndexKey(group.fillers[0].object));
+        if (role) recordConsensus(inferredChoices, key, role);
+      }
     // An inferred filler cannot turn a direct choice into a tie. Use the
     // inferred votes only where no independent filler chose a role.
     // Apply the same priority to the work queues as to the votes. All
@@ -2551,6 +2597,7 @@ class RdfGraphInterpreter {
           const key = this.#termIndexKey(filler);
           if (
             group.outranked ||
+            domains.get(key) === this.#propertyComponent(group.properties[0]) ||
             !pendingEquivalences.has(key) ||
             equivalentFillers.has(key)
           )
@@ -2845,6 +2892,12 @@ class RdfGraphInterpreter {
     for (const link of links) {
       this.#execution.checkEach();
       if (link.predicate.value !== RDFS_VOCABULARY.domain) continue;
+      if (
+        this.#roleProofs.has(
+          this.#fact(link.subject, OWL_VOCABULARY.AnnotationProperty),
+        )
+      )
+        continue;
       const key = this.#termIndexKey(link.subject);
       if (!mandatory.has(key)) mandatory.set(key, new Set());
       mandatory.get(key).add(this.#termIndexKey(link.object));

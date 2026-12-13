@@ -24,6 +24,7 @@ import {
   dormant,
   blocked,
   preserveReader,
+  propertyChain,
   tailBooleanChain,
 } from "../test/fixtures/preserveRoles.js";
 
@@ -33,51 +34,73 @@ const read = preserveReader({
   StringDocumentSource,
 });
 
-test("a pending Boolean supplier leaves the positive chain incremental", async () => {
-  const proto = RoleProofIndex.prototype;
-  const has = proto.has;
-  let lookups = 0;
-  const passes = jest.spyOn(proto, "beginPass");
-  // Avoid retaining every lookup argument as a spy call.
-  proto.has = function (fact) {
-    lookups++;
-    return has.call(this, fact);
-  };
-  try {
-    const previous = new Map();
-    for (const width of [32, 64]) {
-      const body = [declarations, ...tailBooleanChain(width)].join("\n");
-      let control;
-      for (const stream of [false, true]) {
-        passes.mockClear();
-        lookups = 0;
-        const o = await read(body, stream);
-        expect(passes.mock.calls.length).toBeLessThanOrEqual(25);
-        if (width === 64) {
-          expect(lookups).toBeLessThanOrEqual(98977);
-          expect(lookups).toBeLessThanOrEqual(previous.get(stream) * 2.3);
+const namedUse = (property, filler) =>
+  `:s${property}${filler} owl:onProperty :${property}; owl:someValuesFrom :${filler} .`;
+
+function disconnectedChain(width) {
+  return [
+    ":p0 a owl:DatatypeProperty .",
+    `:p${width} a owl:FunctionalProperty .`,
+    ...propertyChain(width),
+    ":yy a owl:DatatypeProperty .",
+    ":yy rdfs:domain [ owl:unionOf (:v :w) ] .",
+    namedUse("z", "v"),
+    namedUse("z", "w"),
+    ":yy rdfs:subPropertyOf :zz .",
+  ];
+}
+
+test.each([
+  ["tail", tailBooleanChain, 11, 3],
+  ["disconnected", disconnectedChain, 13, 4],
+])(
+  "a %s Boolean supplier leaves the positive chain incremental",
+  async (_name, source, extraAxioms, extraAssertions) => {
+    const proto = RoleProofIndex.prototype;
+    const has = proto.has;
+    let lookups = 0;
+    const passes = jest.spyOn(proto, "beginPass");
+    // Avoid retaining every lookup argument as a spy call.
+    proto.has = function (fact) {
+      lookups++;
+      return has.call(this, fact);
+    };
+    try {
+      const previous = new Map();
+      for (const width of [32, 64]) {
+        const body = [declarations, ...source(width)].join("\n");
+        let control;
+        for (const stream of [false, true]) {
+          passes.mockClear();
+          lookups = 0;
+          const o = await read(body, stream);
+          expect(passes.mock.calls.length).toBeLessThanOrEqual(25);
+          if (width === 64) {
+            expect(lookups).toBeLessThanOrEqual(98977);
+            expect(lookups).toBeLessThanOrEqual(previous.get(stream) * 2.3);
+          }
+          previous.set(stream, lookups);
+          expect(o.getAxiomCount()).toBe(5 * width + extraAxioms);
+          expect(o.getAxiomsByType("OWLSubDataPropertyOfAxiom").size).toBe(
+            width + 1,
+          );
+          expect(o.getAxiomsByType("OWLFunctionalDataPropertyAxiom").size).toBe(
+            1,
+          );
+          expect(
+            o.getAxiomsByType("OWLObjectPropertyAssertionAxiom").size,
+          ).toBe(4 * width + extraAssertions);
+          const keys = [...o.getAxioms()].map((a) => a.structuralKey()).sort();
+          control ??= keys;
+          expect(keys).toEqual(control);
         }
-        previous.set(stream, lookups);
-        expect(o.getAxiomCount()).toBe(5 * width + 11);
-        expect(o.getAxiomsByType("OWLSubDataPropertyOfAxiom").size).toBe(
-          width + 1,
-        );
-        expect(o.getAxiomsByType("OWLFunctionalDataPropertyAxiom").size).toBe(
-          1,
-        );
-        expect(o.getAxiomsByType("OWLObjectPropertyAssertionAxiom").size).toBe(
-          4 * width + 3,
-        );
-        const keys = [...o.getAxioms()].map((a) => a.structuralKey()).sort();
-        control ??= keys;
-        expect(keys).toEqual(control);
       }
+    } finally {
+      passes.mockRestore();
+      proto.has = has;
     }
-  } finally {
-    passes.mockRestore();
-    proto.has = has;
-  }
-});
+  },
+);
 
 test.each([
   ["replaceBatch", "abort"],
@@ -162,8 +185,6 @@ async function expectModel(inputs, kinds) {
 
 // Pair a consumer swap with reversal of the remaining statements. Each
 // named use contributes exactly two assertions.
-const namedUse = (property, filler) =>
-  `:s${property}${filler} owl:onProperty :${property}; owl:someValuesFrom :${filler} .`;
 const sharedUses = [namedUse("k", "u"), namedUse("r", "u")];
 const memberUses = [
   namedUse("m", "f"),
@@ -303,6 +324,81 @@ test("a reflexive edge supplies no new Boolean priority", async () => {
           reason: "RDF_AMBIGUOUS_PROPERTY_ROLE",
           properties: ["urn:roles:m"],
         });
+});
+
+test("independently inferred claims settle with direct claims on a shared filler", async () => {
+  const rows = [
+    ":r a owl:DatatypeProperty .",
+    ":m a owl:FunctionalProperty .",
+    namedUse("k", "i"),
+    namedUse("k", "s"),
+    namedUse("r", "u"),
+    namedUse("m", "s"),
+    namedUse("m", "u"),
+  ];
+  const swapped = rows.with(3, rows[5]).with(5, rows[3]);
+  for (const order of [rows, swapped])
+    for (const body of orders(declarations, order))
+      for (const stream of [false, true])
+        await expect(read(body, stream)).rejects.toMatchObject({
+          code: "OWL_SYNTAX_ERROR",
+          reason: "RDF_AMBIGUOUS_PROPERTY_ROLE",
+          properties: ["urn:roles:m"],
+        });
+});
+
+test("a range owner needs an independent role before it can promote other uses", async () => {
+  const rows = [
+    namedUse("t", "u"),
+    namedUse("r", "j"),
+    namedUse("k", "s"),
+    namedUse("r", "s"),
+    namedUse("k", "j"),
+    ":r rdfs:range :i .",
+    ":k rdfs:domain :u .",
+    ":t rdfs:range :j; rdfs:domain :s .",
+  ];
+  const swapped = rows.with(1, rows[4]).with(4, rows[1]);
+  await expectModel(
+    [rows, swapped].flatMap((order) => orders(declarations, order)),
+    {
+      OWLObjectPropertyRangeAxiom: 2,
+      OWLDataPropertyDomainAxiom: 1,
+      OWLObjectPropertyDomainAxiom: 1,
+      OWLObjectPropertyAssertionAxiom: 10,
+    },
+  );
+});
+
+test("equal annotation domain and range IRIs cannot supply a logical property category", async () => {
+  await expectModel(
+    orders(declarations, [
+      ...competing,
+      ":k a owl:AnnotationProperty; rdfs:domain :s; rdfs:range :s .",
+    ]),
+    {
+      OWLAnnotationPropertyRangeAxiom: 1,
+      OWLAnnotationPropertyDomainAxiom: 1,
+      OWLObjectPropertyAssertionAxiom: 4,
+    },
+  );
+});
+
+test("a live domain hold survives restoration of an unsupported equivalence", async () => {
+  const rows = [
+    ":k a owl:FunctionalProperty .",
+    ...competing,
+    ":k rdfs:domain :j .",
+    ":s owl:equivalentClass :j .",
+    namedUse("k", "s"),
+  ];
+  for (const extra of [[], [":j a owl:Class ."]])
+    await expectModel(orders(declarations, [...rows, ...extra]), {
+      OWLFunctionalObjectPropertyAxiom: 1,
+      OWLObjectPropertyDomainAxiom: 1,
+      OWLEquivalentClassesAxiom: 1,
+      OWLObjectPropertyAssertionAxiom: 6,
+    });
 });
 
 test("a disputed range cannot overturn the independently grounded domain", async () => {
