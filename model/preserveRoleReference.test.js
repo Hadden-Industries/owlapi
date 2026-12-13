@@ -375,6 +375,263 @@ test("a related property cannot use a conclusion from the challenged role as its
   }
 });
 
+// The stronger evidence establishes the two suppliers before either types
+// their shared filler. Recompute from the surviving supplier after withdrawal.
+const sharedFiller = {
+  seeds: [O("class"), D("integer")],
+  tiers: [
+    [
+      ["class witness", O("left"), O("class")],
+      ["integer witness", D("right"), D("integer")],
+    ],
+    [
+      ["left use", O("u"), O("left")],
+      ["right use", D("u"), D("right")],
+    ],
+    [
+      ["consumer", O("q"), O("u")],
+      ["consumer", D("q"), D("u")],
+    ],
+  ],
+};
+
+test("a shared consumer requires consensus from the surviving proofs", () => {
+  const resolved = evaluate(sharedFiller);
+  expect(resolved("u")).toBe("ambiguous");
+  expect(resolved("q")).toBe("ambiguous");
+  expect(evaluate(sharedFiller, ["left use"])("q")).toBe(data);
+  expect(evaluate(sharedFiller, ["right use"])("q")).toBe(object);
+  expect(evaluate(sharedFiller, ["left use", "right use"])("q")).toBe(
+    "unsupported",
+  );
+});
+
+const kUsesU = ":sku owl:onProperty :k; owl:someValuesFrom :u .";
+const rUsesU = ":sru owl:onProperty :r; owl:someValuesFrom :u .";
+const classRange = [":k rdfs:range :h .", ":h a owl:Class ."];
+const namedClass = (name) => factory.getOWLClass(iri(name));
+const namedDatatype = (name) => factory.getOWLDatatype(iri(name));
+const integer = factory.getOWLDatatype(
+  IRI.create("http://www.w3.org/2001/XMLSchema#integer"),
+);
+
+test.each([
+  [
+    "held and grouped",
+    [
+      ":sri owl:onProperty :r; owl:someValuesFrom :i .",
+      ":srj owl:onProperty :r; owl:someValuesFrom :j .",
+      ":g owl:onProperty :k; owl:someValuesFrom :z,:w .",
+      independentRange,
+    ],
+    data,
+    17,
+  ],
+  ["direct and delayed", [...classRange, independentComponent[1]], object, 12],
+])(
+  "%s suppliers reconcile their claims before a shared consumer runs",
+  async (_name, evidence, kRole, assertions) => {
+    const consumer = [
+      ":q a owl:FunctionalProperty .",
+      ":squ owl:onProperty :q; owl:someValuesFrom :u .",
+    ];
+    const expectedRange =
+      kRole === data
+        ? factory.getOWLDataPropertyRangeAxiom(property("k", data), integer)
+        : factory.getOWLObjectPropertyRangeAxiom(
+            property("k", object),
+            namedClass("h"),
+          );
+    const base = [...builtinUse, ...evidence, ...consumer];
+    const roleFromK = kRole === object ? "left use" : "right use";
+    const roleFromR = kRole === object ? "right use" : "left use";
+    for (const [present, absent] of [
+      [[kUsesU], roleFromR],
+      [[rUsesU], roleFromK],
+    ]) {
+      const expected = evaluate(sharedFiller, [absent])("q");
+      await observe(
+        await read([declarations, ...base, ...present].join("\n"), false),
+        [functional("q", expected), functional("k", kRole), expectedRange],
+        assertions - 2,
+      );
+    }
+    const manager = OWLManager.createOWLOntologyManager();
+    const id = factory.getOWLOntologyID(iri("root"));
+    let control;
+    for (const pair of [
+      [rUsesU, kUsesU],
+      [kUsesU, rUsesU],
+    ]) {
+      const rows = [...builtinUse, ...pair, ...evidence, ...consumer];
+      for (const body of orders(declarations, rows)) {
+        for (const stream of [false, true]) {
+          const named = body + "\n:root a owl:Ontology .";
+          await expect(read(named, stream, manager)).rejects.toMatchObject({
+            code: "OWL_SYNTAX_ERROR",
+            reason: "RDF_AMBIGUOUS_PROPERTY_ROLE",
+            properties: ["urn:roles:q"],
+          });
+          expect(manager.getOntology(id)).toBeUndefined();
+          const declared = await read(
+            body + "\n:q a owl:DatatypeProperty .",
+            stream,
+          );
+          const observed = await observe(
+            declared,
+            [functional("k", kRole), expectedRange, functional("q", data)],
+            assertions,
+          );
+          control ??= observed;
+          expect(observed).toEqual(control);
+        }
+      }
+    }
+    const retry = await read(
+      [
+        declarations,
+        ...base,
+        rUsesU,
+        kUsesU,
+        ":root a owl:Ontology . :q a owl:DatatypeProperty .",
+      ].join("\n"),
+      true,
+      manager,
+    );
+    expect(manager.getOntology(id)).toBe(retry);
+    expect(keys(retry)).toEqual(control);
+  },
+);
+
+test.each([
+  [
+    "direct integer",
+    [
+      builtinUse[0],
+      competing[0],
+      ":skxsdinteger owl:onProperty :k; owl:someValuesFrom xsd:integer .",
+      ":k rdfs:range :z .",
+      ":z owl:equivalentClass owl:Thing .",
+    ],
+    [
+      functional("k", data),
+      factory.getOWLDataPropertyRangeAxiom(
+        property("k", data),
+        namedDatatype("z"),
+      ),
+    ],
+  ],
+  ["built-in equivalence", builtinUse, [functional("k", object)]],
+])(
+  "an annotation range cannot supply a class equivalence (%s)",
+  async (_name, uses, expected) => {
+    const rows = [
+      ...uses,
+      ":s owl:equivalentClass :i .",
+      ":ap a owl:AnnotationProperty .",
+    ];
+    const annotation = factory.getOWLAnnotationPropertyRangeAxiom(
+      factory.getOWLAnnotationProperty(iri("ap")),
+      iri("s"),
+    );
+    let control;
+    for (const addition of [[], [":ap rdfs:range :s ."]]) {
+      for (const body of orders(declarations, [...rows, ...addition])) {
+        for (const stream of [false, true]) {
+          const observed = await observe(await read(body, stream), expected, 4);
+          control ??= observed;
+          expect(observed).toEqual(
+            addition.length
+              ? [...control, annotation.structuralKey()].sort()
+              : control,
+          );
+        }
+      }
+    }
+  },
+);
+
+test("a dual superproperty leaves its peer's class range decisive", async () => {
+  const rows = [
+    ...builtinUse,
+    ...classRange,
+    independentComponent[0],
+    ":r a owl:ObjectProperty, owl:DatatypeProperty .",
+  ];
+  let control;
+  for (const body of orders(declarations, rows)) {
+    for (const stream of [false, true]) {
+      const observed = await observe(
+        await read(body, stream),
+        [
+          functional("k", object),
+          factory.getOWLObjectPropertyRangeAxiom(
+            property("k", object),
+            namedClass("h"),
+          ),
+          factory.getOWLSubObjectPropertyOfAxiom(
+            property("k", object),
+            property("r", object),
+          ),
+        ],
+        4,
+      );
+      control ??= observed;
+      expect(observed).toEqual(control);
+    }
+  }
+});
+
+test("corroborating a range keeps the independent derivation from another property", async () => {
+  const rows = [
+    builtinUse[0],
+    ...competing,
+    ":ska owl:onProperty :k; owl:someValuesFrom :a .",
+    ":k rdfs:range :a .",
+    ":p a owl:DatatypeProperty .",
+    ":p rdfs:range :a .",
+  ];
+  const extra = [
+    factory.getOWLDeclarationAxiom(namedDatatype("v")),
+    factory.getOWLDatatypeDefinitionAxiom(
+      namedDatatype("v"),
+      namedDatatype("a"),
+    ),
+  ];
+  let control;
+  for (const addition of [
+    [],
+    [":v a rdfs:Datatype; owl:equivalentClass :a ."],
+  ]) {
+    for (const body of orders(declarations, [...rows, ...addition])) {
+      for (const stream of [false, true]) {
+        const observed = await observe(
+          await read(body, stream),
+          [
+            functional("k", data),
+            ...["k", "p"].map((name) =>
+              factory.getOWLDataPropertyRangeAxiom(
+                property(name, data),
+                namedDatatype("a"),
+              ),
+            ),
+          ],
+          6,
+        );
+        control ??= observed;
+        expect(observed).toEqual(
+          addition.length
+            ? [
+                ...control,
+                ...extra.map((axiom) => axiom.structuralKey()),
+              ].sort()
+            : control,
+        );
+      }
+    }
+  }
+});
+
 function extraAxioms(index) {
   if (index === 0)
     return [

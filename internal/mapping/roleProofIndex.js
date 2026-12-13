@@ -244,11 +244,13 @@ export class RoleProofIndex {
   // Follow only proofs reachable backwards from the requested facts, then
   // reground those proofs from their surviving anchors. Cycles without a
   // seed stay absent. Unrelated imported evidence is never traversed.
-  withoutLocalRules(kind, targets, retained) {
+  withoutLocalRules(kind, targets, retained, challenged) {
     const excluded = this.#prefix + kind + "|";
     return this.withoutRules(
       targets,
-      (rule) => rule.startsWith(excluded) && !retained?.has(rule),
+      (rule) =>
+        challenged?.has(rule) ||
+        (rule.startsWith(excluded) && !retained?.has(rule)),
     );
   }
 
