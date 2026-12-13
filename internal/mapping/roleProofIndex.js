@@ -644,7 +644,11 @@ export class RoleProofIndex {
   replace(rule, inputs, outputs, owner) {
     const next =
       outputs.size && inputs.size ? { inputs, outputs, owner } : undefined;
-    return this.#replace(rule, next);
+    const updates =
+      this.#notify && next && this.#rules.has(rule) ? new Map() : undefined;
+    const changed = this.#replace(rule, next, undefined, updates);
+    if (updates) this.#publish(updates);
+    return changed;
   }
 
   // Revalidate activated uses against a single snapshot. An invalidated
@@ -713,10 +717,11 @@ export class RoleProofIndex {
   // retraction pass. Unchanged edges remain installed.
   replaceBatch(batch, wake) {
     const outputs = new Set();
+    const updates = this.#notify && new Map();
     const changed = wake && new Set();
     for (const [rule, next] of batch) {
       this.#check();
-      if (this.#replace(rule, next, outputs) && changed && next) {
+      if (this.#replace(rule, next, outputs, updates) && changed && next) {
         for (const fact of next.outputs) {
           this.#check();
           changed.add(fact);
@@ -727,8 +732,9 @@ export class RoleProofIndex {
       // Installations during this batch could still see a withdrawn
       // witness. Discard those certificates before regrounding.
       this.#revision++;
-      this.#reground(outputs);
+      this.#reground(outputs, updates);
     }
+    if (updates) this.#publish(updates);
     if (changed)
       for (const fact of changed) {
         this.#check();
@@ -736,7 +742,7 @@ export class RoleProofIndex {
       }
   }
 
-  #replace(rule, next, withdrawn) {
+  #replace(rule, next, withdrawn, updates) {
     const prior = this.#local.rules.get(rule);
     if (sameRule(prior, next, this.#check)) return false;
     const changes = this.#checkpoint?.changes;
@@ -768,7 +774,7 @@ export class RoleProofIndex {
         }
       next.revision = certified ? this.#revision : undefined;
       this.#local.rules.set(rule, next);
-      this.#install(rule, next);
+      this.#install(rule, next, updates);
       return true;
     }
     if (prior) {
@@ -785,7 +791,7 @@ export class RoleProofIndex {
         unlink(this.#incoming, fact, rule);
         withdrawn?.add(fact);
       }
-      if (!withdrawn) this.#reground(prior.outputs);
+      if (!withdrawn) this.#reground(prior.outputs, updates);
     }
     if (next) {
       const { inputs } = next;
@@ -801,12 +807,12 @@ export class RoleProofIndex {
       }
       this.#local.rules.set(rule, next);
       if (next.owner !== undefined) link(this.#byOwner, next.owner, rule);
-      this.#install(rule, next);
+      this.#install(rule, next, updates);
     }
     return true;
   }
 
-  #install(rule, edge) {
+  #install(rule, edge, updates) {
     this.#rules.set(rule, edge);
     for (const input of edge.inputs) {
       this.#check();
@@ -816,7 +822,7 @@ export class RoleProofIndex {
       this.#check();
       link(this.#incoming, output, rule);
     }
-    if (this.#seeded(edge)) this.#grow(edge.outputs);
+    if (this.#seeded(edge)) this.#grow(edge.outputs, updates);
   }
 
   #seeded(edge) {
@@ -827,9 +833,21 @@ export class RoleProofIndex {
     return false;
   }
 
-  #changedFact(fact, live) {
-    if (fact.startsWith(this.#prefix))
-      this.#notify?.(fact.slice(this.#prefix.length), live);
+  // Track the first observed state until all removals and replacements
+  // have been regrounded. A temporary conclusion cannot escape the batch.
+  #changedFact(fact, live, updates, wasLive = !live) {
+    if (!this.#notify || !fact.startsWith(this.#prefix)) return;
+    if (updates) {
+      if (!updates.has(fact)) updates.set(fact, wasLive);
+    } else this.#notify(fact.slice(this.#prefix.length), live);
+  }
+
+  #publish(updates) {
+    for (const [fact, wasLive] of updates) {
+      this.#check();
+      const live = this.has(fact);
+      if (live || wasLive) this.#changedFact(fact, live);
+    }
   }
 
   // A Set iterates newly inserted entries in FIFO order. Each vertex is
@@ -870,18 +888,18 @@ export class RoleProofIndex {
     }
   }
 
-  #grow(initial) {
+  #grow(initial, updates) {
     this.#walk(initial, (fact) => {
       if (this.has(fact)) return false;
       this.#grounded.add(fact);
-      this.#changedFact(fact, true);
+      this.#changedFact(fact, true, updates);
       return true;
     });
   }
 
   // Overdelete the reachable region, then take its least fixed point from
   // anchors and live incoming edges. A cycle without a seed stays absent.
-  #reground(outputs) {
+  #reground(outputs, updates) {
     const affected = this.#walk(
       outputs,
       (fact) => !this.#anchors.has(fact) && this.#grounded.delete(fact),
@@ -908,7 +926,9 @@ export class RoleProofIndex {
     });
     for (const fact of affected) {
       this.#check();
-      if (!this.has(fact)) this.#changedFact(fact, false);
+      // Existing readers may have depended on the withdrawn owner even
+      // when another owner still supplies the same category.
+      this.#changedFact(fact, this.has(fact), updates, true);
     }
   }
 }

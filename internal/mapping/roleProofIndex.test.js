@@ -201,6 +201,84 @@ test("withdrawing one grouped conclusion leaves its sibling and owner intact", (
   expect(graph.has("other")).toBe(false);
 });
 
+test.each(["r", "t"])(
+  "a reader sees the complete update when agreeing owner %s withdraws",
+  (first) => {
+    const work = new RoleRuleWorklist(noCheck);
+    const updates = [];
+    const graph = new RoleProofIndex("doc", noCheck, (key, live) => {
+      work.changed(key);
+      updates.push([key, live, graph.has(graph.fact("published"))]);
+    });
+    const result = graph.fact("data"),
+      dependent = graph.fact("consumer");
+    const rules = { r: "doc|range|r|j", t: "doc|range|t|j" };
+    const second = first === "r" ? "t" : "r";
+    const edge = (from, to, owner) => ({
+      inputs: new Set([from]),
+      outputs: new Set([to]),
+      owner,
+    });
+    const ownerBatch = new Map(
+      Object.keys(rules).map((owner) => [
+        rules[owner],
+        edge("", result, owner),
+      ]),
+    );
+    graph.replaceBatch(ownerBatch);
+    derive(graph, "doc|reader", [result], dependent);
+    function listen() {
+      expect(work.begin("watch", false)).toBe(true);
+      work.read("watch", "consumer");
+      work.finish("watch", false);
+    }
+    listen();
+    updates.length = 0;
+    graph.replaceBatch(
+      new Map([
+        [rules[first], undefined],
+        ["doc|published", edge("", graph.fact("published"), "marker")],
+      ]),
+    );
+    expect(graph.has(result)).toBe(true);
+    expect(graph.has(dependent)).toBe(true);
+    expect(graph.independent(result, rules[second])).toBe(false);
+    expect(graph.evidence().rules.has(rules[first])).toBe(false);
+    expect(graph.evidence().rules.has(rules[second])).toBe(true);
+    expect(updates).toContainEqual(["consumer", true, true]);
+    expect(updates.every(([, , published]) => published)).toBe(true);
+    expect(work.pendingSnapshot()).toEqual(new Set(["watch"]));
+    listen();
+    updates.length = 0;
+    graph.replaceBatch(new Map([[rules[first], undefined]]));
+    expect(work.pendingSnapshot().size).toBe(0);
+    expect(updates).toEqual([]);
+    graph.withdrawOwners([second]);
+    expect(graph.has(result)).toBe(false);
+    expect(graph.has(dependent)).toBe(false);
+    expect(updates).toContainEqual(["consumer", false, true]);
+    expect(work.pendingSnapshot()).toEqual(new Set(["watch"]));
+  },
+);
+
+test("observers see no transient category while a batch retires an old premise", () => {
+  const changes = [];
+  const graph = new RoleProofIndex("doc", noCheck, (key, live) =>
+    changes.push([key, live]),
+  );
+  const old = graph.fact("old"),
+    transient = graph.fact("transient");
+  derive(graph, "doc|old", [""], old);
+  changes.length = 0;
+  graph.replaceBatch(
+    new Map([
+      ["doc|echo", { inputs: new Set([old]), outputs: new Set([transient]) }],
+      ["doc|old", undefined],
+    ]),
+  );
+  expect(changes).toEqual([["old", false]]);
+});
+
 test("wakes changed conclusions once and only after the whole batch settles", () => {
   const graph = new RoleProofIndex("doc", noCheck);
   graph.anchor("seed");

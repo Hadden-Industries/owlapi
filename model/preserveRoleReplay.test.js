@@ -37,11 +37,17 @@ const read = preserveReader({
 const namedUse = (property, filler) =>
   `:s${property}${filler} owl:onProperty :${property}; owl:someValuesFrom :${filler} .`;
 
-function disconnectedChain(width) {
+function positiveChain(width) {
   return [
     ":p0 a owl:DatatypeProperty .",
     `:p${width} a owl:FunctionalProperty .`,
     ...propertyChain(width),
+  ];
+}
+
+function disconnectedChain(width) {
+  return [
+    ...positiveChain(width),
     ":yy a owl:DatatypeProperty .",
     ":yy rdfs:domain [ owl:unionOf (:v :w) ] .",
     namedUse("z", "v"),
@@ -51,11 +57,12 @@ function disconnectedChain(width) {
 }
 
 test.each([
-  ["tail", tailBooleanChain, 11, 3],
-  ["disconnected", disconnectedChain, 13, 4],
+  ["plain", positiveChain, 6, 0, 0],
+  ["tail", tailBooleanChain, 11, 3, 1],
+  ["disconnected", disconnectedChain, 13, 4, 1],
 ])(
-  "a %s Boolean supplier leaves the positive chain incremental",
-  async (_name, source, extraAxioms, extraAssertions) => {
+  "the %s positive chain stays incremental",
+  async (_name, source, extraAxioms, extraAssertions, extraLinks) => {
     const proto = RoleProofIndex.prototype;
     const has = proto.has;
     let lookups = 0;
@@ -82,7 +89,7 @@ test.each([
           previous.set(stream, lookups);
           expect(o.getAxiomCount()).toBe(5 * width + extraAxioms);
           expect(o.getAxiomsByType("OWLSubDataPropertyOfAxiom").size).toBe(
-            width + 1,
+            width + extraLinks,
           );
           expect(o.getAxiomsByType("OWLFunctionalDataPropertyAxiom").size).toBe(
             1,

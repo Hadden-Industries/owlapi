@@ -14,6 +14,7 @@
     "note": "OWL2VOWL converts an OWLAPI OWLOntology into VOWL-JSON, which is the same position VOWLBuilder occupies, so its conversion logic is directly comparable. Nothing derived from it may reach owlapi-js, which knows nothing of VOWL."
   },
   "decisionReferences": {
+    "PRESERVE-ROLE-SELECTION-2026-12-13": "docs/plans/2026-12-13-grounded-preserve-role-snapshot.md",
     "OWLAPI-020-REMEDIATION-2026-12-11": "docs/plans/2026-12-11-post-0.1.0-runtime-and-release-remediation.md",
     "SCOPED-SWRL-STRUCTURAL-PARITY-2026-11-25": "docs/plans/2026-11-25-scoped-swrl-structural-parity.md",
     "RDF-CONSUMER-COMPATIBILITY-2026-10-02": "Owner authorization to implement consumer-required changes within the Java OWLAPI-compatible boundary on 2 October 2026; bounded contract and exclusions in docs/plans/2026-10-02-rdf-consumer-compatibility.md.",
@@ -6230,6 +6231,32 @@
       "legacyDerivedImplementationDisposition": "not-applicable",
       "decisionRef": "OWLAPI-020-REMEDIATION-2026-12-11",
       "recordedOn": "2026-12-12"
+    },
+    {
+      "id": "PRESERVE-ROLE-SELECTION-2026-12-13",
+      "path": "internal/mapping/preserveRoleSelection.js",
+      "phase": 25,
+      "scope": "Select the eligible preserve-mode property and filler roles from grounded suppliers before publishing a decision wave.",
+      "legacyWebVowlSources": [],
+      "provenanceCategory": "A_PROJECT_ORIGINAL",
+      "normativePublicSources": [
+        "https://www.w3.org/TR/owl2-mapping-to-rdf/",
+        "docs/plans/2026-12-13-grounded-preserve-role-snapshot.md"
+      ],
+      "compatibilityReferences": [
+        "docs/compatibility/behavior-profiles.md",
+        "docs/compatibility/java-api-parity-decisions.json"
+      ],
+      "referenceOwlapiRevision": "f760b3a4c107c6d5f90f856e5680c39b18af646f",
+      "focusedEvidence": [
+        "model/preserveRoleSelection.test.js",
+        "model/preserveRoleReplay.test.js",
+        "internal/mapping/roleProofIndex.test.js"
+      ],
+      "thirdPartyDependencies": [],
+      "legacyDerivedImplementationDisposition": "not-applicable",
+      "decisionRef": "PRESERVE-ROLE-SELECTION-2026-12-13",
+      "recordedOn": "2026-12-13"
     },
     {
       "id": "REMEDIATION-2026-12-11-ROLE-PROOF-INDEX",
