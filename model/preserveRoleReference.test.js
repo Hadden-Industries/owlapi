@@ -8,12 +8,17 @@ import {
 } from "../index.js";
 import {
   blocked,
+  builtinUse,
   competing,
+  competingSupplier,
   corrections,
+  declarations,
   domain,
   equivalence,
   groups,
   header,
+  independentComponent,
+  independentRange,
   orders,
   other,
   pairedInputs,
@@ -37,21 +42,30 @@ const O = (name) => fact(name, object);
  * which supplier can derive a conclusion from all the given facts.
  * Rebuild from scratch on every exclusion. A cycle cannot create a seed.
  * Settle an entire strength tier before consulting its weaker alternatives.
+ * A negated premise tests only facts settled in an earlier tier.
  */
 function evaluate({ seeds, tiers }, removed = []) {
   const absent = new Set(removed);
   const known = new Set(seeds);
   for (const tier of tiers) {
-    const eligible = tier.filter(([supplier, conclusion]) => {
+    const eligible = tier.filter(([supplier, conclusion, ...premises]) => {
       const name = conclusion.split("=")[0];
       return (
-        !absent.has(supplier) && !known.has(D(name)) && !known.has(O(name))
+        !absent.has(supplier) &&
+        !known.has(D(name)) &&
+        !known.has(O(name)) &&
+        premises.every(
+          (premise) => !premise.startsWith("!") || !known.has(premise.slice(1)),
+        )
       );
     });
     for (;;) {
       const proposed = new Set();
       for (const [, conclusion, ...premises] of eligible)
-        if (!known.has(conclusion) && premises.every((p) => known.has(p)))
+        if (
+          !known.has(conclusion) &&
+          premises.every((p) => p.startsWith("!") || known.has(p))
+        )
           proposed.add(conclusion);
       if (!proposed.size) break;
       for (const conclusion of proposed) known.add(conclusion);
@@ -128,62 +142,90 @@ const withdrawal = {
     ],
   ],
 };
-// The independently typed class use remains eligible while the datatype
-// use has a conditional equivalent. This is a local compatibility rule.
+// The role declarations remain true when either equivalence is removed.
+// The extra equivalence evidence decides whether a use is conditional.
+const fillerDeclarations = [O("i"), D("j"), D("string")];
+const datatypeEquivalent = [
+  "datatype equivalent",
+  D("equivalent j"),
+  D("string"),
+];
+const classEquivalent = ["class equivalent", O("equivalent i"), O("c")];
+const directClassUse = [
+  "direct class use",
+  O("k"),
+  O("i"),
+  D("equivalent j"),
+  `!${O("equivalent i")}`,
+];
+const fillerChoices = [
+  ["conditional class use", O("k"), O("i"), O("equivalent i")],
+  ["conditional datatype use", D("k"), D("j"), D("equivalent j")],
+];
+const declaredUses = [
+  ["declared class use", O("k"), O("i")],
+  ["declared datatype use", D("k"), D("j")],
+];
 const builtin = {
-  seeds: [O("i"), D("j"), D("string")],
-  tiers: [
-    [
-      ["equivalent", D("equivalent j"), D("string")],
-      ["specific", O("k"), O("i"), D("equivalent j")],
-    ],
-    [["alternative", D("k"), D("j")]],
-  ],
+  seeds: fillerDeclarations,
+  tiers: [[datatypeEquivalent], [directClassUse], fillerChoices, declaredUses],
 };
 const references = [chain, withdrawal, builtin];
 
-// Each equivalence supplies the same category already declared at its target.
-// Neither conditional use can take precedence over the other.
-const fillerChoices = [
-  ["class use", O("k"), O("i")],
-  ["datatype use", D("k"), D("j")],
-];
 const conditionalFillers = {
-  seeds: [O("c"), D("string")],
-  tiers: [
-    [
-      ["class equivalent", O("i"), O("c")],
-      ["datatype equivalent", D("j"), D("string")],
-    ],
-    fillerChoices,
-  ],
+  seeds: [...fillerDeclarations, O("c")],
+  tiers: [[datatypeEquivalent, classEquivalent], ...builtin.tiers.slice(1)],
 };
+const rangeProof = [["range", D("k"), D("integer")]];
+const componentProof = [
+  ["related use", D("r"), D("integer")],
+  ["subproperty", D("k"), D("r")],
+];
+const withIntegerEvidence = (reference, proof) => ({
+  seeds: [...reference.seeds, D("integer")],
+  tiers: [proof, ...reference.tiers],
+});
 
-test("the finite reference finds a tie in both directions and keeps independent data witnesses", () => {
+test("the finite reference keeps declarations when it withdraws a conditional supplier", () => {
   expect(evaluate(conditionalFillers)("k")).toBe("ambiguous");
   expect(
     evaluate({
       ...conditionalFillers,
-      tiers: [conditionalFillers.tiers[0], fillerChoices.toReversed()],
+      tiers: conditionalFillers.tiers.map((tier) => tier.toReversed()),
     })("k"),
   ).toBe("ambiguous");
 
-  const graph = {
-    seeds: [...conditionalFillers.seeds, D("integer")],
-    tiers: [
-      [
-        ["range", D("k"), D("integer")],
-        ["related use", D("r"), D("integer")],
-        ["subproperty", D("k"), D("r")],
-        ["dependent echo", D("r"), D("k")],
-      ],
-      ...conditionalFillers.tiers,
-    ],
-  };
-  expect(evaluate(graph, ["range"])("k")).toBe(data);
-  expect(evaluate(graph, ["related use"])("k")).toBe(data);
-  expect(evaluate(graph, ["range", "related use"])("k")).toBe("ambiguous");
-  expect(evaluate(graph, ["range", "related use"])("r")).toBe("unsupported");
+  const surviving = evaluate(conditionalFillers, ["class equivalent"]);
+  expect(surviving("i")).toBe(object);
+  expect(surviving("j")).toBe(data);
+  expect(surviving("equivalent i")).toBe("unsupported");
+  expect(surviving("k")).toBe(evaluate(builtin)("k"));
+  expect(surviving("k")).toBe(object);
+});
+
+test("the finite reference gives each independent integer witness priority over the built-in control", () => {
+  const bounded = withIntegerEvidence(builtin, rangeProof);
+  expect(evaluate(bounded)("k")).toBe(data);
+  expect(evaluate(bounded, ["range"])("k")).toBe(object);
+
+  const linked = withIntegerEvidence(builtin, componentProof);
+  const supported = evaluate(linked);
+  expect(supported("k")).toBe(data);
+  expect(supported("r")).toBe(data);
+  const unlinked = evaluate(linked, ["subproperty"]);
+  expect(unlinked("k")).toBe(object);
+  expect(unlinked("r")).toBe(data);
+  const noSupplier = evaluate(linked, ["related use"]);
+  expect(noSupplier("k")).toBe(object);
+  expect(noSupplier("r")).toBe("unsupported");
+
+  const cycle = withIntegerEvidence(conditionalFillers, [
+    ...componentProof,
+    ["dependent echo", D("r"), D("k")],
+  ]);
+  expect(evaluate(cycle)("k")).toBe(data);
+  expect(evaluate(cycle, ["related use"])("k")).toBe("ambiguous");
+  expect(evaluate(cycle, ["related use"])("r")).toBe("unsupported");
 });
 
 test("reference keeps a direct Boolean witness, a sibling output and an unconditional datatype", () => {
@@ -221,6 +263,117 @@ const functional = (name, role) =>
     ? factory.getOWLFunctionalDataPropertyAxiom(property(name, role))
     : factory.getOWLFunctionalObjectPropertyAxiom(property(name, role));
 const keys = (o) => [...o.getAxioms()].map((a) => a.structuralKey()).sort();
+
+test("equally supported conditional fillers refuse atomically in either order", async () => {
+  const rows = [...builtinUse, competingSupplier];
+  const swapped = rows.with(1, rows[2]).with(2, rows[1]);
+  const name = iri("root");
+  const id = factory.getOWLOntologyID(name);
+  const supported = evaluate(conditionalFillers)("k");
+  expect(supported).toBe("ambiguous");
+  for (const order of [rows, swapped]) {
+    const body = orders(`${declarations} :root a owl:Ontology .`, order);
+    for (const Turtle of [...body, body[0] + "\n" + order[1]]) {
+      for (const stream of [false, true]) {
+        const manager = OWLManager.createOWLOntologyManager();
+        await expect(read(Turtle, stream, manager)).rejects.toMatchObject({
+          code: "OWL_SYNTAX_ERROR",
+          reason: "RDF_AMBIGUOUS_PROPERTY_ROLE",
+        });
+        expect(manager.getOntology(id)).toBeUndefined();
+        const resolved = await read(
+          Turtle + "\n:k a owl:DatatypeProperty .",
+          stream,
+          manager,
+        );
+        expect(manager.getOntology(id)).toBe(resolved);
+        await observe(resolved, [functional("k", data)], 4);
+      }
+    }
+  }
+});
+
+test.each([
+  [
+    "range",
+    [independentRange],
+    rangeProof,
+    [
+      factory.getOWLDataPropertyRangeAxiom(
+        property("k", data),
+        factory.getOWLDatatype(
+          IRI.create("http://www.w3.org/2001/XMLSchema#integer"),
+        ),
+      ),
+    ],
+    4,
+  ],
+  [
+    "subproperty",
+    independentComponent,
+    componentProof,
+    [
+      factory.getOWLSubDataPropertyOfAxiom(
+        property("k", data),
+        property("r", data),
+      ),
+    ],
+    6,
+  ],
+])(
+  "the independent %s chooses data before a conditional filler is considered",
+  async (_name, extra, proof, expected, assertions) => {
+    const role = evaluate(withIntegerEvidence(builtin, proof))("k");
+    const control = orders(declarations, builtinUse);
+    const changed = orders(declarations, [...builtinUse, ...extra]);
+    let first;
+    for (const [index, body] of changed.entries()) {
+      for (const stream of [false, true]) {
+        await observe(
+          await read(control[index], stream),
+          [functional("k", evaluate(builtin)("k"))],
+          4,
+        );
+        const observed = await observe(
+          await read(body, stream),
+          [functional("k", role), ...expected],
+          assertions,
+        );
+        first ??= observed;
+        expect(observed).toEqual(first);
+      }
+    }
+  },
+);
+
+test("a related property cannot use a conclusion from the challenged role as its supplier", async () => {
+  const cycle = [
+    ...builtinUse,
+    competingSupplier,
+    independentComponent[0],
+    ":k rdfs:range :untyped .",
+    ":rUse owl:onProperty :r; owl:someValuesFrom :untyped .",
+  ];
+  for (const body of orders(declarations, cycle)) {
+    for (const stream of [false, true]) {
+      await expect(read(body, stream)).rejects.toMatchObject({
+        code: "OWL_SYNTAX_ERROR",
+        reason: "RDF_AMBIGUOUS_PROPERTY_ROLE",
+      });
+      await observe(
+        await read(body + "\n" + independentComponent[1], stream),
+        [
+          functional("k", data),
+          factory.getOWLSubDataPropertyOfAxiom(
+            property("k", data),
+            property("r", data),
+          ),
+        ],
+        8,
+      );
+    }
+  }
+});
 
 function extraAxioms(index) {
   if (index === 0)
