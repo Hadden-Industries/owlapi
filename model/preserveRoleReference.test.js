@@ -1012,19 +1012,23 @@ test.each([
     "domain",
     ":r rdfs:domain :s .",
     independentComponent[1],
-    ":r a owl:DatatypeProperty .",
+    [":r a owl:DatatypeProperty ."],
   ],
   [
     "restrictions",
     ":X rdfs:subClassOf [ owl:onProperty :r; owl:someValuesFrom owl:Thing ] .",
     ":Y rdfs:subClassOf [ owl:onProperty :r; owl:someValuesFrom :s ] .",
-    ":r a owl:ObjectProperty .",
+    [":r a owl:ObjectProperty .", ":r rdfs:range owl:Thing ."],
   ],
 ])(
   "a grounded %s chain activates the opposing conditional proof",
-  async (_name, first, second, explicit) => {
+  async (_name, first, second, additions) => {
     const rows = [...builtinUse, ":s owl:equivalentClass :i .", first, second];
-    for (const variation of [rows, [...rows, explicit]])
+    const variants = [
+      rows,
+      ...additions.map((addition) => [...rows, addition]),
+    ];
+    for (const variation of variants)
       for (const body of orders(declarations, variation))
         for (const stream of [false, true])
           await expect(read(body, stream)).rejects.toMatchObject({
@@ -1335,6 +1339,98 @@ test("a queued fallback cannot stand in for a current supplier on the next pass"
       control ??= observed;
       expect(observed).toEqual(control);
     }
+});
+
+test.each([
+  [
+    "a pending domain",
+    [":k rdfs:domain :s .", equivalenceFromS, ":k rdfs:range :i ."],
+    object,
+  ],
+  [
+    "opposed typed ranges",
+    [":k rdfs:range :s, :j .", ":s owl:equivalentClass :i ."],
+    "ambiguous",
+  ],
+  [
+    "an unsupported fallback",
+    [
+      ":s owl:equivalentClass :i .",
+      ":srs owl:onProperty :r; owl:someValuesFrom :s .",
+    ],
+    data,
+  ],
+])(
+  "a split retains the original vote strengths with %s",
+  async (_name, links, expected) => {
+    const uses =
+      expected === data
+        ? [
+            competing[0],
+            ":sint owl:onProperty :k; owl:someValuesFrom xsd:integer .",
+          ]
+        : competing;
+    let control;
+    for (const pair of [uses, uses.toReversed()]) {
+      const rows = [":k a owl:FunctionalProperty .", ...pair, ...links];
+      for (const body of orders(declarations, rows))
+        for (const stream of [false, true]) {
+          if (expected === "ambiguous") {
+            await expect(read(body, stream)).rejects.toMatchObject({
+              code: "OWL_SYNTAX_ERROR",
+              reason: "RDF_AMBIGUOUS_PROPERTY_ROLE",
+              properties: ["urn:roles:k"],
+            });
+            continue;
+          }
+          const observed = await observe(
+            await read(body, stream),
+            [functional("k", expected)],
+            expected === data ? 6 : 4,
+          );
+          control ??= observed;
+          expect(observed).toEqual(control);
+        }
+    }
+  },
+);
+
+test("a Boolean supplier can reach its operands through a subproperty", async () => {
+  const pair = [
+    ":smf owl:onProperty :m; owl:someValuesFrom :f .",
+    ":smg owl:onProperty :m; owl:someValuesFrom :g .",
+  ];
+  const base = [
+    ":hh a owl:ObjectProperty; rdfs:subPropertyOf :h .",
+    ":X rdfs:subClassOf [ owl:onProperty :h; owl:someValuesFrom [ owl:unionOf (:f :d) ] ] .",
+    ":m a owl:FunctionalProperty .",
+    ":p a owl:DatatypeProperty .",
+    ":spg owl:onProperty :p; owl:someValuesFrom :g .",
+    ":spf owl:onProperty :p; owl:someValuesFrom :f .",
+    ":yy a owl:DatatypeProperty .",
+  ];
+  let control;
+  for (const uses of [pair, pair.toReversed()])
+    for (const body of orders(declarations, [
+      ...base.slice(0, 2),
+      ...uses,
+      ...base.slice(2),
+    ]))
+      for (const stream of [false, true]) {
+        const observed = await observe(
+          await read(body, stream),
+          [
+            functional("m", data),
+            factory.getOWLSubObjectPropertyOfAxiom(
+              property("hh", object),
+              property("h", object),
+            ),
+          ],
+          8,
+        );
+        control ??= observed;
+        expect(observed).toEqual(control);
+      }
 });
 
 function extraAxioms(index) {

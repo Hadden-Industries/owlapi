@@ -1901,11 +1901,14 @@ class RdfGraphInterpreter {
     // does not connect its other uses to all the siblings in the list.
     // Index each list cell once, even when several heads share its suffix.
     const parents = new Map(),
+      children = new Map(),
       cells = new Set(),
       competing = new Map();
     const depend = (source, target) => {
       if (!parents.has(target)) parents.set(target, []);
       parents.get(target).push(source);
+      if (!children.has(source)) children.set(source, []);
+      children.get(source).push(target);
     };
     for (const [expression, term] of expressions) {
       this.#execution.checkEach();
@@ -1964,14 +1967,29 @@ class RdfGraphInterpreter {
           }
         }
       }
-    // Follow only the supplier side of an operand in a component that
-    // can transfer a role. A disconnected subproperty creates no priority.
+    // A component may feed the expression or consume its operand.
+    // Follow the list direction from actual component suppliers without
+    // joining siblings or enabling replay from a disconnected component.
+    const supplied = new Set();
+    if (competing.size) {
+      for (const expression of expressions.keys()) {
+        this.#execution.checkEach();
+        if (expression.region.component) supplied.add(expression);
+      }
+      for (const source of supplied) {
+        this.#execution.checkEach();
+        for (const child of children.get(source) ?? []) {
+          this.#execution.checkEach();
+          supplied.add(child);
+        }
+      }
+    }
     const booleans = new Map(),
       operands = new Set(),
       suppliers = new Set();
     for (const [member, term] of competing) {
       this.#execution.checkEach();
-      if (!member.region.component) continue;
+      if (!supplied.has(member)) continue;
       suppliers.add(member);
       operands.add(this.#fact(term, OWL_VOCABULARY.Class));
       operands.add(this.#fact(term, RDFS_VOCABULARY.Datatype));
@@ -2201,6 +2219,7 @@ class RdfGraphInterpreter {
       domains = new Map(),
       domainEquivalences = new Map(),
       rangeSuppliers = new Map(),
+      rangedComponents = new Set(),
       equivalences = [];
     for (const link of links) {
       this.#execution.checkEach();
@@ -2225,6 +2244,7 @@ class RdfGraphInterpreter {
         recordConsensus(domains, key, this.#propertyComponent(link.subject));
       else {
         conditionalTargets.add(this.#fact(link.object, D));
+        rangedComponents.add(this.#propertyComponent(link.subject));
         recordConsensus(
           rangeSuppliers,
           key,
@@ -2351,13 +2371,23 @@ class RdfGraphInterpreter {
       // conflict which led to that hold. Rank the original uses together.
       const dual = this.#hasBothPropertyRoles(prop, independentRoles);
       const fillerKey = this.#termIndexKey(filler);
+      const component = this.#propertyComponent(prop);
       const pendingEquivalent =
         pendingEquivalences.has(fillerKey) &&
-        pendingEquivalences.get(fillerKey) !== this.#propertyComponent(prop);
+        pendingEquivalences.get(fillerKey) !== component;
+      // Waiting on another supplier and having to reconcile typed ranges
+      // are independent decisions. A property can own the supplying link
+      // and still have two ranges with incompatible categories.
+      const needsRangeCheck =
+        rangedComponents.has(component) &&
+        (pendingEquivalences.has(fillerKey) ||
+          domainEquivalences.has(fillerKey));
       if (
         !dual &&
         group.split &&
-        (equivalentFillers.has(this.#termIndexKey(filler)) || pendingEquivalent)
+        (equivalentFillers.has(fillerKey) ||
+          pendingEquivalent ||
+          needsRangeCheck)
       )
         delayedProperties.add(this.#termIndexKey(prop));
       if (group.held) continue;
@@ -2371,6 +2401,15 @@ class RdfGraphInterpreter {
       watch(group, filler, [D, C]);
       const role = this.#uniqueFillerRole(filler);
       if (role) {
+        const independent = this.#uniqueFillerRole(filler, independentRoles);
+        // An independently typed use can establish the very property
+        // whose range is pending. Reconfirm it during the current wave.
+        const suppliesRange =
+          !group.split &&
+          independent === role &&
+          rangeSuppliers.get(fillerKey) === component &&
+          !domains.has(fillerKey) &&
+          !equivalentFillers.has(fillerKey);
         // An additional proof of a provisional seed should not promote it
         // ahead of a still-unsettled alternative on this property.
         group.waiting =
@@ -2378,13 +2417,12 @@ class RdfGraphInterpreter {
           pendingEquivalent ||
           (role === OP &&
             domainEquivalences.has(fillerKey) &&
-            domainEquivalences.get(fillerKey) !==
-              this.#propertyComponent(prop)) ||
-          conditionalTargets.has(this.#fact(filler, role === DP ? C : D));
+            domainEquivalences.get(fillerKey) !== component) ||
+          (!suppliesRange &&
+            conditionalTargets.has(this.#fact(filler, role === DP ? C : D)));
         if (group.waiting) {
           (group.contested ? fallback : provisional).push(group);
         } else {
-          const independent = this.#uniqueFillerRole(filler, independentRoles);
           if (independent === role) pending.add(group);
           else inferred.push(group);
           if (!dual)
@@ -2506,7 +2544,11 @@ class RdfGraphInterpreter {
           this.#execution.checkEach();
           const filler = group.fillers[0].object;
           const key = this.#termIndexKey(filler);
-          if (!pendingEquivalences.has(key) || equivalentFillers.has(key))
+          if (
+            group.contested ||
+            !pendingEquivalences.has(key) ||
+            equivalentFillers.has(key)
+          )
             continue;
           const role = this.#uniqueFillerRole(filler, settled);
           if (role)
