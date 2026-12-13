@@ -940,6 +940,21 @@ export class RoleRuleWorklist {
     return pending;
   }
 
+  // Set iteration includes readers awakened while their suppliers run.
+  // Leave a second change to an already visited reader for the enclosing
+  // fixed point, which owns retraction and cycle detection.
+  *awakened(candidates) {
+    if (!candidates.size) return;
+    const visited = new Set();
+    for (const rule of this.#affected) {
+      this.#check();
+      if (candidates.has(rule) && !visited.has(rule)) {
+        visited.add(rule);
+        yield rule;
+      }
+    }
+  }
+
   samePending(previous) {
     return sameSet(this.#affected, previous, this.#check);
   }

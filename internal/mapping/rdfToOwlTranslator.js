@@ -1676,13 +1676,11 @@ class RdfGraphInterpreter {
         // A specific use can ground a dormant Boolean expression during
         // settlement. Give its operands that proof before a component
         // transfer can supply a weaker alternative.
-        if (region.booleans.size)
-          for (const rule of this.#roleRules.pendingSnapshot()) {
-            const yielded = this.#execution.cooperate();
-            if (yielded) await yielded;
-            const source = region.booleans.get(rule);
-            if (source) await selectBoolean(rule, source);
-          }
+        for (const rule of this.#roleRules.awakened(region.booleans)) {
+          const yielded = this.#execution.cooperate();
+          if (yielded) await yielded;
+          await selectBoolean(rule, region.booleans.get(rule));
+        }
         await this.#propagateGroups(groups, singles, region, claims, mark);
       }
       const changed = this.#roleProofs.changedAfterPass();
@@ -1904,8 +1902,7 @@ class RdfGraphInterpreter {
     // Index each list cell once, even when several heads share its suffix.
     const parents = new Map(),
       cells = new Set(),
-      competing = new Set(),
-      operands = new Set();
+      competing = new Map();
     const depend = (source, target) => {
       if (!parents.has(target)) parents.set(target, []);
       parents.get(target).push(source);
@@ -1927,30 +1924,11 @@ class RdfGraphInterpreter {
             cells.add(cell);
             const member = slot(cell.value, false);
             if (!expressions.has(member)) expressions.set(member, cell.value);
-            if (member.competing) {
-              competing.add(member);
-              operands.add(this.#fact(cell.value, OWL_VOCABULARY.Class));
-              operands.add(this.#fact(cell.value, RDFS_VOCABULARY.Datatype));
-            }
+            if (member.competing) competing.set(member, cell.value);
             depend(cell, member);
             prior = cell;
           }
         }
-      }
-    }
-    // Follow only the supplier side of a competing operand. Other
-    // transfers in its property component can continue incrementally.
-    if (!groups.length && !competing.size) return;
-    const booleans = new Map();
-    for (const node of competing) {
-      this.#execution.checkEach();
-      for (const row of node.rules ?? []) {
-        this.#execution.checkEach();
-        booleans.set(this.#booleanRule(row), row);
-      }
-      for (const parent of parents.get(node) ?? []) {
-        this.#execution.checkEach();
-        competing.add(parent);
       }
     }
     const needed = new Set();
@@ -1986,6 +1964,30 @@ class RdfGraphInterpreter {
           }
         }
       }
+    // Follow only the supplier side of an operand in a component that
+    // can transfer a role. A disconnected subproperty creates no priority.
+    const booleans = new Map(),
+      operands = new Set(),
+      suppliers = new Set();
+    for (const [member, term] of competing) {
+      this.#execution.checkEach();
+      if (!member.region.component) continue;
+      suppliers.add(member);
+      operands.add(this.#fact(term, OWL_VOCABULARY.Class));
+      operands.add(this.#fact(term, RDFS_VOCABULARY.Datatype));
+    }
+    if (!groups.length && !suppliers.size) return;
+    for (const node of suppliers) {
+      this.#execution.checkEach();
+      for (const row of node.rules ?? []) {
+        this.#execution.checkEach();
+        booleans.set(this.#booleanRule(row), row);
+      }
+      for (const parent of parents.get(node) ?? []) {
+        this.#execution.checkEach();
+        suppliers.add(parent);
+      }
+    }
     // A positive chain can propagate through a component incrementally.
     // Leave unrelated conditional links to their own singleton settlement.
     const uses = [],
@@ -2195,7 +2197,10 @@ class RdfGraphInterpreter {
     };
     const conditionalTargets = new Set(),
       equivalentFillers = new Set(),
-      pendingEquivalences = new Set(),
+      pendingEquivalences = new Map(),
+      domains = new Map(),
+      domainEquivalences = new Map(),
+      rangeSuppliers = new Map(),
       equivalences = [];
     for (const link of links) {
       this.#execution.checkEach();
@@ -2215,8 +2220,17 @@ class RdfGraphInterpreter {
       )
         continue;
       conditionalTargets.add(this.#fact(link.object, C));
-      if (link.predicate.value !== RDFS_VOCABULARY.domain)
+      const key = this.#termIndexKey(link.object);
+      if (link.predicate.value === RDFS_VOCABULARY.domain)
+        recordConsensus(domains, key, this.#propertyComponent(link.subject));
+      else {
         conditionalTargets.add(this.#fact(link.object, D));
+        recordConsensus(
+          rangeSuppliers,
+          key,
+          this.#propertyComponent(link.subject),
+        );
+      }
     }
     const groundedUses = new Set();
     const remaining = [],
@@ -2295,12 +2309,24 @@ class RdfGraphInterpreter {
           equivalentFillers.add(this.#termIndexKey(object));
           conditionalTargets.add(this.#fact(object, C));
           conditionalTargets.add(this.#fact(object, D));
-        } else if (
-          potential.has(this.#termIndexKey(subject)) ||
-          conditionalTargets.has(this.#fact(subject, C)) ||
-          conditionalTargets.has(this.#fact(subject, D))
-        )
-          pendingEquivalences.add(this.#termIndexKey(object));
+        } else {
+          const key = this.#termIndexKey(subject);
+          // A domain has the same category under either property reading.
+          // A range must wait for its property, never the other way round.
+          if (domains.has(key)) {
+            conditionalTargets.add(this.#fact(object, C));
+            recordConsensus(
+              domainEquivalences,
+              this.#termIndexKey(object),
+              domains.get(key),
+            );
+          } else if (potential.has(key) || rangeSuppliers.has(key))
+            recordConsensus(
+              pendingEquivalences,
+              this.#termIndexKey(object),
+              potential.has(key) ? null : rangeSuppliers.get(key),
+            );
+        }
       }
     }
     const ranked = this.#rankSingletonRestrictions(
@@ -2324,11 +2350,14 @@ class RdfGraphInterpreter {
       // Holding a transfer out of replay must not erase the independent
       // conflict which led to that hold. Rank the original uses together.
       const dual = this.#hasBothPropertyRoles(prop, independentRoles);
+      const fillerKey = this.#termIndexKey(filler);
+      const pendingEquivalent =
+        pendingEquivalences.has(fillerKey) &&
+        pendingEquivalences.get(fillerKey) !== this.#propertyComponent(prop);
       if (
         !dual &&
         group.split &&
-        (equivalentFillers.has(this.#termIndexKey(filler)) ||
-          pendingEquivalences.has(this.#termIndexKey(filler)))
+        (equivalentFillers.has(this.#termIndexKey(filler)) || pendingEquivalent)
       )
         delayedProperties.add(this.#termIndexKey(prop));
       if (group.held) continue;
@@ -2346,7 +2375,11 @@ class RdfGraphInterpreter {
         // ahead of a still-unsettled alternative on this property.
         group.waiting =
           group.contested ||
-          pendingEquivalences.has(this.#termIndexKey(filler)) ||
+          pendingEquivalent ||
+          (role === OP &&
+            domainEquivalences.has(fillerKey) &&
+            domainEquivalences.get(fillerKey) !==
+              this.#propertyComponent(prop)) ||
           conditionalTargets.has(this.#fact(filler, role === DP ? C : D));
         if (group.waiting) {
           (group.contested ? fallback : provisional).push(group);
@@ -2402,7 +2435,12 @@ class RdfGraphInterpreter {
     for (const group of inferred) {
       this.#execution.checkEach();
       const key = this.#termIndexKey(group.properties[0]);
-      if (choices.has(key)) {
+      // Reconfirm an agreeing consequence of an independent choice
+      // before its users inspect the proof. Only weaker alternatives wait.
+      if (
+        choices.has(key) &&
+        choices.get(key) !== this.#uniqueFillerRole(group.fillers[0].object)
+      ) {
         group.waiting = true;
         provisional.push(group);
       } else pending.add(group);
@@ -2442,6 +2480,7 @@ class RdfGraphInterpreter {
           this.#execution.checkEach();
           if (
             group.held ||
+            group.waiting ||
             ties.has(group) ||
             waiting.has(group) ||
             blocked.has(group)
@@ -2463,7 +2502,6 @@ class RdfGraphInterpreter {
           if (this.#uniqueFillerRole(subject, settled))
             equivalentFillers.add(this.#termIndexKey(object));
         }
-        const direct = new Map();
         for (const group of ties) {
           this.#execution.checkEach();
           const filler = group.fillers[0].object;
@@ -2473,14 +2511,10 @@ class RdfGraphInterpreter {
           const role = this.#uniqueFillerRole(filler, settled);
           if (role)
             recordConsensus(
-              direct,
+              choices,
               this.#termIndexKey(group.properties[0]),
               role,
             );
-        }
-        for (const [key, role] of direct) {
-          this.#execution.checkEach();
-          if (!choices.has(key)) choices.set(key, role);
         }
       }
       const hints = this.#independentRangeRoles(
