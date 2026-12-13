@@ -20,6 +20,7 @@ It replaces the earlier assumption that implementing the selector and batching s
 It preserves the earlier acceptance cases and the stop rule.
 The release stays on hold.
 The owner approved [DEC-134](#compatibility-decisions) for independent range corroboration on 13 December 2026.
+The owner approved DEC-135 and DEC-136 on the same day, and DEC-137 records existing validator behavior.
 The Wine investigation, optional XML work and release qualification have separate owners and decisions.
 
 ### Starting point and authority
@@ -28,6 +29,9 @@ The Wine investigation, optional XML work and release qualification have separat
   Its parent `4639a8cb99aea64abfa2257f742ecbb5f9b7cd20` changed the plan only.
   The parent runtime is `c0a113300d7079332fed99f646710f2f0d10424f`.
   Signed `fdd3c52127110a3bd00ab2de14610f8b4ed1d99d` consolidated the performance evidence and plans on top of `74b729ee` without changing runtime code.
+  Signed `29f6dae63fee2e1d58e581f5c2c4477586c6b5e7` committed the first version of this plan on top of `fdd3c521`, also without runtime changes.
+  Review corrections on top of it change only this plan.
+  The runtime under test is therefore still `74b729ee`.
   Compare the correction with `74b729ee` and the actual implementation parent.
   Use `c0a11330` for the preceding runtime, `05c66702` for earlier observations and `d80e1bb3` for cumulative behavior.
   Keep `d72a5b76` for the selected SLICE-131 controls and `552bb550` for earlier work measurements.
@@ -113,21 +117,32 @@ A generation lasts only while its relevant source facts, proof identities and de
    Evaluate this check against a projection excluding all local restriction rules targeting `f` together rather than single-rule exclusion, so multiple restrictions sharing `f` (such as `k(u)` and `m(u)` in Case C, `C + data k`, or `data k, k(u), m(j), m(u), m domain u`) cannot mutually bootstrap a second fixed point.
    Keep explicit declarations, built-ins and non-restriction `owl:equivalentClass` or anchored proofs intact so genuinely dual terms (such as the earlier blocked-fillers case and `A + :s a rdfs:Datatype`) remain dual.
    Keep conditional `rdfs:range` links owned by non-anchored or disputed properties (such as `k range u` in the finite reference's held-transfer control) at `F1`, equal in strength with competing direct-property transfers, so `q` remains ambiguous.
-3. **Classify each possible conclusion.**
-   Preserve declarations, applicable imported evidence and established independent anchors.
-   Keep the existing priority of unopposed built-ins.
-   An independent specific use outranks a result inferred through another restriction or a fallback.
-   A grounded restriction can supply missing evidence.
-   Its priority cannot increase merely because an independently typed split was absent.
-   Resolve specific uses and independently grounded links before weaker groups.
-   A directional proof for a filler need not authorize the reverse property vote.
-   Annotation-only links supply no logical category.
-   Dual declarations can support a typed use without exporting a unique component category.
+   **Anchored-filler duality.**
+   Joint suppression applies only to restriction transfers.
+   A surviving non-restriction link (`rdfs:range` or directed `owl:equivalentClass`) whose owner is grounded outside the disputed choices can add the opposite category to an `F4` filler at its own tier.
+   The `F4` declaration stays installed and is never withdrawn, but the filler becomes dual.
+   A dual filler supplies no property vote at any tier, so a use of it loses its `P2` status and cannot export a unique category.
+   The owner approved this rule on 13 December 2026.
+   This is the reading the parent runtime applies in Cases A and F, where `t range j` and `k range j` make the declared datatype `j` dual.
+   The finite reference must derive it independently, and the profile checker must still report `CLASS_DATATYPE_COLLISION` on the dual term.
+   If the reference contradicts it, pause before changing Case A or F, because both expected models depend on it.
    **Anchored-component parity.**
-   An unopposed component seeded by an anchored property (`data c, c subPropertyOf d`) records `F2` filler claims (`earlier`) identically to a direct declaration (`data d`), so adding a redundant declaration on `d` cannot alter downstream opposition.
+   An unopposed component seeded by an anchored property (`data c, c subPropertyOf d`) records `F2` filler claims identically to a direct declaration (`data d`), so adding a redundant declaration on `d` cannot alter downstream opposition.
+   Record those claims with an explicit `F2` tier.
+   Do not route them through the current `earlier` map: `selectPreserveRoles` offers every `earlier` entry at its top `anchored` strength, which would rank an `F2` claim above `F3` evidence.
+   Today that map is safe only because `#claimFiller` drops fillers that already have `F4` or `F3` support.
    **Cross-import provenance parity.**
-   Imported explicit declarations (`role.evidence === undefined`) enter at `P5` and `F4`, while imported conditional or restriction proofs (`role.evidence !== undefined` via `scope|import|...`) must retain their restriction-derived tier and must not be silently promoted into `independentRoles` (`P2`/`F4`) merely because `withoutLocalRules("restriction")` filters only the local scope prefix.
-4. **Reconcile the entire priority tier.**
+   An imported role without `evidence` is any unconditional role the exporting document discovered: an explicit declaration or a use forced by OWL syntax.
+   It enters as an anchor at `P5` or `F4`.
+   An imported conditional role carries the exporting document's whole `evidence()` snapshot.
+   `importFact` installs that snapshot's rules under their original `<scope>|<kind>|...` identities plus one local `<local>|import|...` transfer rule.
+   `withoutLocalRules("restriction")` excludes only `<local>|restriction|...`, so an imported restriction proof currently survives the projection and is promoted into `independentRoles` (`P2`/`F4`).
+   Classify each installed rule by the kind segment after its scope, whatever the scope.
+   When classifying independent evidence, treat an imported restriction rule like a local one: it supplies its fact at its derived restriction tier and never as independent `P2`/`F4` evidence.
+   Do not delete or withdraw it, because the importer cannot rederive the exporting document's restriction.
+   An imported non-restriction rule keeps its own tier.
+   The Case B cross-import variant must show the same refusal with and without the split.
+3. **Reconcile the entire priority tier.**
    Select eligible proposals per property, then project the same winners to their components, ranges and shared targets.
    Preserve the provenance of each contributing member.
    A component with genuinely conflicting members has no unique transferable category.
@@ -136,7 +151,7 @@ A generation lasts only while its relevant source facts, proof identities and de
    A losing claim must disappear from every projection that depends on it.
    Encounter order, queue position, arbitrary chain length within the same derivation tier, term spelling, owner count and unrelated work cannot establish priority.
    Only the structural derivation tiers specified below may establish priority differences.
-5. **Keep identity in the proof index.**
+4. **Keep identity in the proof index.**
    Retain view, direction, supplier rule, actual premises, target and owner where applicable.
    A range rule already identifies its predicate, source property and target.
    A restriction rule includes the property and source quad.
@@ -153,7 +168,7 @@ A generation lasts only while its relevant source facts, proof identities and de
 | `P5` · Anchored / explicit                              | Explicit `owl:ObjectProperty` or `owl:DatatypeProperty` declaration, unambiguous OWL property syntax (`inverseOf`, `propertyChainAxiom`, `onClass` / `onDataRange`, `hasValue`, `hasSelf`, `onProperties`), or blank-node inverse property | Outranks every non-anchored inference; dual declarations support local typed uses without exporting a unique transferable component role |
 | `P4` · Unopposed built-in filler                        | Specific restriction on an XSD built-in datatype (such as `xsd:integer`) with no conditional class constraint opposing that datatype                                                                                                       | Outranks declared class fillers (Case B, SLICE-131 Case 6)                                                                               |
 | `P3` · Independent range settlement                     | Unchallenged independent range tie-breaker or qualifying third-property range corroboration under DEC-134                                                                                                                                  | Breaks direct `P2` property ties before any weaker transfer (Case F)                                                                     |
-| `P2` · Direct specific use or anchored/direct component | Specific restriction on an independently anchored filler (`i`, `j`), or `subPropertyOf` / `equivalentProperty` component transfer from a `P5`–`P2` member                                                                                  | Resolves before `P1` grounded-restriction uses and `P0` fallbacks                                                                        |
+| `P2` · Direct specific use or anchored/direct component | Specific restriction on an independently anchored filler (`i`, `j`) that no surviving non-restriction link has made dual, or `subPropertyOf` / `equivalentProperty` component transfer from a `P5`–`P2` member                             | Resolves before `P1` grounded-restriction uses and `P0` fallbacks                                                                        |
 | `P1` · Grounded-restriction or grounded-link use        | Specific restriction whose filler is supplied at `F3`–`F1` (`data r, r(s) -> t(s)`, `object r, r(s) -> t(s)`, `a(i), a sub b, b(f) -> m(f)`)                                                                                               | Resolves before `P0` multi-hop inferred and grouped fallbacks                                                                            |
 | `P0` · Multi-hop inferred or grouped fallback           | Specific restriction whose filler is supplied only at `F0` (`d(h) -> e(h) -> e(g) -> m(g)`, `d(v) -> t(v) -> t(u)`), or a grouped restriction                                                                                              | Cannot override any `P5`–`P1` decision                                                                                                   |
 
@@ -161,7 +176,7 @@ A generation lasts only while its relevant source facts, proof identities and de
 
 | Tier                                                                                        | Source kind                                                                                                                                                                                                                                                                               | Governing rule                                                                                                                                                                 |
 | ------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `F4` · Anchored / explicit                                                                  | Explicit `owl:Class` or `rdfs:Datatype` declaration, built-in XSD datatype, or unambiguous OWL syntax (`disjointWith`, `complementOf`, `onClass`, `onDataRange`)                                                                                                                          | Preserved intact; never erased by holds or weaker transfers                                                                                                                    |
+| `F4` · Anchored / explicit                                                                  | Explicit `owl:Class` or `rdfs:Datatype` declaration, built-in XSD datatype, or unambiguous OWL syntax (`disjointWith`, `complementOf`, `onClass`, `onDataRange`)                                                                                                                          | Never withdrawn by holds or weaker transfers; a grounded non-restriction link can make it dual (see anchored-filler duality)                                                   |
 | `F3` · Mandatory domain, anchored non-restriction link, or anchored Boolean operand         | `rdfs:domain` (always supplies `Class`, preserving provenance so its owner's component cannot decide itself), `rdfs:range` of an explicitly anchored `P5` property, directed `owl:equivalentClass` from an `F4`–`F2` non-restriction source, or Boolean operand grounded by a `P5` anchor | `F4` declarations/built-ins and `F3` mandatory domains suppress opposing restriction-only forward transfers when no non-restriction proof of the restriction's category exists |
 | `F2` · Anchored-property or anchored-component forward transfer                             | Forward transfer from a `P5` property or an unopposed property component seeded by a `P5` anchor (`data r, r(s)`, `data c, c sub d, d(v)`)                                                                                                                                                | Outranks `F1` transfers per SLICE-131 Case 7 and keeps `D1` and `D2` consistent on `t`, while yielding to `F4` declarations and `F3` mandatory domains                         |
 | `F1` · Direct-property forward transfer, conditional range, or non-anchored Boolean operand | Forward transfer from a `P4`–`P2` property (`k(i) -> k(u)`, `y(i) -> y(u)`, `r(integer) -> r(u)`, `a(i), a sub b -> b(f)`), `rdfs:range` of a non-anchored `P4`–`P2` property (such as `k range u`), or Boolean operand grounded by a non-anchored `P2` property                          | Equal in strength on shared fillers (e.g. `k range u` stays opposed to `r(u)` so `q` stays ambiguous); outranks `F0` transfers                                                 |
@@ -197,6 +212,15 @@ Never collapse distinct priority tiers into one flat batch: naive provisional-fa
   Cover every writer and arbitrator in the translation pass, including initial quad-scan `#selectRoleLink` and `selectBoolean`, `#refreshRoleLinks`, `#withdrawCircularUses`, `#independentRangeRoles` (reconciled with the unified selector), `#inferImplicitPropertyCategories` and `#selectPropertyComponent`, and `#propagateGroups`'s `apply` path.
   Stage `#selectPropertyComponent` and `#selectRoleLink` inside `#propagateGroups`'s `apply` batch instead of publishing them directly into `#roleProofs` before `changes` commits.
   Permit direct incremental propagation only when the transfer is independent of an unresolved competing read or write.
+  Also cover the writers outside `#roleProofs` and outside the settle step:
+  - `#selectPropertyComponent` adds each member directly to the named role sets before its proof is published.
+    Remove that write in preserve mode and let the proof index notification add and delete category set members, as `mark` already does for conditional conclusions.
+  - `#rankSingletonRestrictions` withdraws stale restriction selections with its own `replaceBatch` before the selection is computed.
+    Fold those withdrawals into the same staged decision.
+  - The `complete` stage of `discoverSourceRoles` adds default classes for untyped `rdfs:subClassOf` endpoints and `rdf:type` objects, and `#propagateRdfsRoles` runs between stages.
+    Show that these unconditional writes run before the conditional fixed point that reads them, or wake its readers.
+  - `importFact` with a changed import view and `releaseDeferred` reinstall rules.
+    Apply the same admission check to those reinstalled rules.
 - Build replay membership from actual dependencies, including a conditional region with a terminal domain.
   Use group presence as a shortcut only if omitting the shortcut cannot change which dependent claims compete.
   Preserve independent positive chains when another region is disputed.
@@ -206,7 +230,12 @@ Never collapse distinct priority tiers into one flat batch: naive provisional-fa
   Replace obsolete subscriptions when the read set changes.
   Recompute affected decisions on the next generation, including after deferred release or a changed import view.
   Never reuse a stale selection to reinstate a losing proof.
-  Recompute or invalidate `selection` after every wave that mutates `#roleProofs` (`drain`, `ties`, `rangeChallenges`, `provisional`, `fallback`, `blocked`, and before `#propagateGroups`) rather than reusing one stale snapshot across multiple phases.
+  Recompute or invalidate `selection` after every wave that mutates `#roleProofs` rather than reusing one stale snapshot across multiple phases.
+  A mutating wave is one commit to `#roleProofs`: one `replaceBatch`, `refreshSelections` or unbatched `replace` that changes a rule.
+  Inside `#settleSingletons` that means each iteration of the `drain` loop, the tie pass, each of the `rangeChallenges`, `provisional`, `fallback` and `blocked` levels, and the hand-off to `#propagateGroups`.
+  A wave that changes no rule needs no recomputation.
+  Recompute incrementally: invalidate only candidates whose property or filler facts the proof index reported as changed, and reuse the rest.
+  A full re-projection per wave is not acceptable, because it would multiply the projection walks by the number of waves.
   Reset or generation-key in-pass `wake()` deduplication (`activated` in `#settleSingletons`) across retraction and regrounding waves so in-pass consumers also re-evaluate after a proof change when another supplier keeps the category live, matching cross-pass `RoleRuleWorklist` wakeups.
 - For an unresolved functional use, return `OWL_SYNTAX_ERROR` with reason `RDF_AMBIGUOUS_PROPERTY_ROLE`.
   Identify the affected property IRIs.
@@ -264,9 +293,14 @@ Removing the final domain gives the earlier surviving-restriction control.
 
 The selector chooses object for u, but the original order currently lets m supply datatype u before k runs.
 Under DEC-131's joint non-restriction suppression rule, mandatory `m domain s` (`F3`) suppresses `r(s)`'s restriction-only datatype transfer (`F2`) because `s` has no non-restriction datatype proof.
-Then `t(s)` derives `OP(t)`, `t range j` derives `C(j)` (retiring `m(j)`), and `k(u)` selects object for `u` and `m`.
+Then `t(s)` derives `OP(t)` at `P1`, because `s` is supplied at `F3`.
+The surviving non-restriction link `t range j` then adds `C(j)` at `F1`.
+Under anchored-filler duality the declared datatype `j` becomes dual, so `m(j)` stops being a `P2` data use and casts no vote.
+Without that rule `m(j)` would outrank `k(u)` (`P2` against `P1`) and select data m, so the reference must confirm the approved duality rule before this expectation is used.
+`k(u)` then selects object for `u` and `m`.
 Both orders and reversed orders must give the same 20-axiom model.
 Require functional object m, object domain m on s and object range t on j.
+Require `CLASS_DATATYPE_COLLISION` on `urn:roles:j` in the source assessment.
 Assert that the rejected m-to-u datatype transfer never becomes visible.
 Adding `:s a rdfs:Datatype .` introduces a new `F4` anchor not entailed in Case A's settled model (unlike in the no-domain control), leaving `s` dual and requiring `OWL_SYNTAX_ERROR` with `RDF_AMBIGUOUS_PROPERTY_ROLE` on `urn:roles:t` in every order.
 If the independent reference or owner rejects non-restriction suppression of anchored `r(s)`, pause for an explicit owner compatibility decision under the previously-successful-load rule before altering Case A's 20-axiom outcome.
@@ -314,7 +348,7 @@ Finding a peer during range analysis does not authorize the reverse transfer.
 Contrast the earlier blocked-fillers case where a supplies b through `a equivalentClass b`.
 If any independent data proof of u survives the challenge, reconcile it before accepting the model.
 Verify that neither fallback observes the other's partial removal.
-Remove the domain (`m domain u`) and recompute from independent seeds to check that no earlier domain proof survives, requiring the same 23-axiom model in both orders (`functional data q`, `data range k on j`, `OWLDatatypeDefinitionAxiom(u, v)` and `OWLDatatypeDefinitionAxiom(v, i)` against declared `:i a owl:Class`), and showing in the finite reference why `t(v)`, `k(u)` and `m(u)` derive datatype `u` and `v` once the domain is absent.
+Remove the domain (`m domain u`) and recompute from independent seeds to check that no earlier domain proof survives, requiring the same 23-axiom model in both orders (`functional data q`, `data range k on j`, `OWLDatatypeDefinitionAxiom(u, v)` and `OWLDatatypeDefinitionAxiom(v, i)` against declared `:i a owl:Class`, with `CLASS_DATATYPE_COLLISION` on `urn:roles:i` because datatype definition reconstruction, unlike `DataPropertyRange`, does not reject a declared class under DEC-137), and showing in the finite reference why `t(v)`, `k(u)` and `m(u)` derive datatype `u` and `v` once the domain is absent.
 
 ### D · Avoid reinstalling a losing forward claim
 
@@ -326,7 +360,13 @@ An independent class use on y wins over a weaker transfer through t.
 Require functional object y and the data subproperty axiom from c to d.
 The full inputs give 17 and 18 axioms, differing only by the declaration.
 Under DEC-131's anchored-component parity rule, `data c, c subPropertyOf d` (`F2` anchored component) must match redundant `data d` for downstream `t` opposition: adding `functional t` to both `D1` and `D2` must refuse with `OWL_SYNTAX_ERROR` (`RDF_AMBIGUOUS_PROPERTY_ROLE` on `urn:roles:t`), consistent with SLICE-131 Case 7.
-Also test a non-anchored variant replacing `data c` with `c(j)` (`c(j), c subPropertyOf d, d(v), t(v), t(u), y(u), y(i), functional y`) so an admitted `F1` winner (`y(u)`) blocking an outranked `F0` transfer (`t(u)`) without oscillation is verified independently of `F2` `earlier` opposition.
+At the parent runtime `D1 + functional t` loaded as functional data t with 18 axioms, while `74b729ee` refuses it with `RDF_INCOMPATIBLE_PROPERTY_ROLES` and no property.
+The required refusal therefore changes a load that previously succeeded and was approved under DEC-135.
+Also test a non-anchored variant replacing `data c` with `c(j)` (`c(j), c subPropertyOf d, d(v), t(v), t(u), y(u), y(i), functional y`) so an admitted `F1` winner (`y(u)`) blocking an outranked `F0` transfer (`t(u)`) without oscillation is verified independently of `F2` opposition.
+Both the parent runtime and `74b729ee` refuse this variant with `RDF_INCOMPATIBLE_PROPERTY_ROLES` on `urn:roles:c` and `urn:roles:d`.
+The tiers predict functional object y, data c and d, `SubDataPropertyOf(c, d)` and class u.
+Treat the variant as characterization until the finite reference derives the complete model and its axiom count.
+Then record that model here before the variant can gate integration, because a success here replaces a refusal on both baselines.
 Verify that a settled decision produces no repeated installation or withdrawal of the losing datatype u claim.
 Reapply the same evidence and check that it produces no new work for dormant readers.
 
@@ -341,7 +381,7 @@ The domain constrains u, leaving the choice for m unresolved.
 At the parent, the original core produced object m and the reverse produced data m.
 Each accepted core had 22 axioms, rising to 25 with the disjoint assertions.
 The current candidate changes both augmented loads into refusals.
-Apply the existing [shared-filler rule](2026-12-13-grounded-preserve-role-snapshot.md) to all four cases.
+Apply the existing [shared-filler rule](2026-12-13-grounded-preserve-role-snapshot.md) to all four cases under DEC-136.
 Remove each independent source separately and verify that the other determines m.
 On successful controls preserve the extra group's three named assertions.
 Retain the earlier asymmetric bridge because its object path reaches `m` at `P1` (via `F1` from `P2` component `b`) whereas its data path reaches `m` at `P0` (via `P0`/`F0` from `P1` inferred property `e`) under DEC-131's structural derivation tiers, not by graph distance or encounter order.
@@ -364,17 +404,54 @@ Withdraw t(i) and t's range separately and recompute from the remaining evidence
 Verify three DEC-134 boundary controls across orders.
 Replacing `t(i)` with explicit `object t` while keeping `t range i` qualifies under DEC-134 and must yield the 16-axiom model (three object ranges plus `Declaration(ObjectProperty(t))`, without the two `t(i)` assertions).
 Appending `s(j)` and `s range j` introduces equal cross-component opposition and restores `OWL_SYNTAX_ERROR` with `RDF_INCOMPATIBLE_PROPERTY_ROLES`.
-On the exact mirrored data-side case (`k(j), m(i), k range i, m range j, m(u), k(u), t range j, t(j)`), the finite reference must verify symmetric `data` selection while the public loader must fail deterministically in both orders at final `DataPropertyRange` validation (`OWL_SYNTAX_ERROR` with `property: "urn:roles:k"`, `range: "urn:roles:i"`, and message `"An OWL class expression cannot be used as a data property range"`) rather than splitting order-dependently on `t`.
+On the mirrored data-side case (`k(j), m(i), k range i, m range j, m(u), k(u), t range j, t(j)`), the finite reference must verify symmetric `data` selection while the public loader must fail deterministically in both orders at final `DataPropertyRange` validation (`OWL_SYNTAX_ERROR` with `property: "urn:roles:k"`, `range: "urn:roles:i"`, and message `"An OWL class expression cannot be used as a data property range"`) rather than splitting order-dependently on `t`.
+This case swaps the statements but keeps the shared declarations, so it is not an exact mirror.
+
+**Range validator asymmetry.**
+Both graphs end with one property ranging over a term declared with the opposite category.
+The object side keeps `ObjectPropertyRange(k, j)` although `j` is declared `rdfs:Datatype`, because object range reconstruction accepts a named datatype as a class and the profile checker reports `CLASS_DATATYPE_COLLISION` on `urn:roles:j`.
+The data side rejects `DataPropertyRange(k, i)` for the declared class `i`, and that refusal carries no `reason`.
+The difference comes from the existing validators, not from the role decision, and the parent runtime already behaves this way.
+SLICE-132 preserves both validators under the existing parser and diagnostic contract.
+Require the collision code on every accepted F model and the exact message, property and range on every mirrored refusal.
+Record the asymmetry under DEC-137 and do not describe the mirrored outcome as symmetric.
+Also run an exact mirror that swaps the declarations as well (`:i a rdfs:Datatype . :j a owl:Class .` with the original F statements); DEC-134 predicts the data-side reading and the same validator refusal on property `urn:roles:k` and range `urn:roles:j`.
+Confirm that prediction in the finite reference before using it, because it shows the refusal follows the declarations and not the statement order.
 
 ### Compatibility decisions
 
-- **E · Existing equal-support rule.**
+The owner decides material changes to previously successful loads.
+DEC-134 is approved.
+The owner approved DEC-135 and DEC-136 on 13 December 2026, accepting the Case D and E refusals below although they replace parent successes.
+DEC-137 records existing behavior and changes no previously successful load.
+
+- **E · DEC-136 · Existing equal-support rule, approved on 13 December 2026.**
   The two branches supply one shared filler at equal strength.
   The [shared-consumer controls](../../model/preserveRoleReference.test.js) already require consensus.
   Return ambiguity on m with and without the unrelated group and in every order.
-  This deliberately replaces both former order-dependent successes with a typed refusal.
-  Record the compatibility impact with the plan decision, including which orders previously loaded.
+  This deliberately replaces former order-dependent successes with a typed refusal.
+  Previous loads were as follows, identical as text and as seven-byte streams:
+
+  | Input                        | Parent `c0a11330`              | `74b729ee`                     | Required                           |
+  | ---------------------------- | ------------------------------ | ------------------------------ | ---------------------------------- |
+  | Core                         | Functional object m, 22 axioms | Functional object m, 22 axioms | `RDF_AMBIGUOUS_PROPERTY_ROLE` on m |
+  | Core with the group          | Functional object m, 25 axioms | Ambiguity on m                 | `RDF_AMBIGUOUS_PROPERTY_ROLE` on m |
+  | Reversed core                | Functional data m, 22 axioms   | Functional data m, 22 axioms   | `RDF_AMBIGUOUS_PROPERTY_ROLE` on m |
+  | Reversed core with the group | Functional data m, 25 axioms   | Ambiguity on m                 | `RDF_AMBIGUOUS_PROPERTY_ROLE` on m |
+
+  Four parent successes become refusals.
   Reopen this result only if the independent reference finds a real priority difference.
+
+- **D · DEC-135 · Anchored-component parity, approved on 13 December 2026.**
+  `D1 + functional t` loaded at the parent as functional data t with 18 axioms.
+  Anchored-component parity makes it equivalent to `D2 + functional t`, which refuses with ambiguity on t at both revisions.
+  Require `RDF_AMBIGUOUS_PROPERTY_ROLE` on `urn:roles:t` for both, replacing one parent success.
+  The base D1 and D2 loads keep their 17- and 18-axiom models.
+- **A, C and F · DEC-137 · Existing range validator asymmetry.**
+  Keep the accepted object-side models in A and F and the datatype definitions in C, each with `CLASS_DATATYPE_COLLISION` reported on the dual term.
+  Keep the existing `DataPropertyRange` refusal for a declared class in the mirrored F graph.
+  This preserves parent behavior and changes no previously successful load.
+  Making the validators symmetric would change accepted parent models and belongs to a separate decision outside SLICE-132.
 - **F · DEC-134 · Independent range corroboration, approved on 13 December 2026.**
   A third property can settle a mutual range challenge when its independent role and range confirm one side.
   Exclude both disputed derivations and their consequences when establishing the third property's role.
@@ -384,7 +461,8 @@ On the exact mirrored data-side case (`k(j), m(i), k range i, m range j, m(u), k
   If the conditions fail, retain the ordinary conflict rules and preserve any surviving opposition.
   Duplicate assertions, circular support and annotation-only ranges confer no priority.
   Apply the same discovery rule symmetrically to the mirrored data-side graph (`data` selected for `t`, `k` and `m` in both orders) and reconsider it whenever a qualifying proof changes.
-  Because final `DataPropertyRange` reconstruction retains its validation authority and rejects an explicit `owl:Class` (`i`) as a data property range, the exact mirrored graph with declared `:i a owl:Class` must fail deterministically in both orders on `urn:roles:k` and `urn:roles:i` rather than splitting on `t`.
+  Because final `DataPropertyRange` reconstruction retains its validation authority and rejects an explicit `owl:Class` (`i`) as a data property range, the mirrored graph with declared `:i a owl:Class` must fail deterministically in both orders on `urn:roles:k` and `urn:roles:i` rather than splitting on `t`.
+  The accepted object-side model and this refusal differ only because of the range validators recorded under DEC-137.
   If the reference contradicts this decision or an earlier accepted case, pause the affected work.
 - **A–D.**
   The existing positive selection, integer, mandatory domain and survivor rules determine the expected results.
@@ -397,7 +475,18 @@ On the exact mirrored data-side case (`k(j), m(i), k range i, m range j, m(u), k
 **Mapping maintainer · one bounded semantic correction after SLICE-131 and DEC-134.**
 One source change must cover every interacting reader.
 Splitting priority from publication would allow an intermediate version to admit a losing transfer.
-The test-only design check below precedes production edits within this slice.
+The owner approved delivering the slice as two signed checkpoints on 13 December 2026:
+
+1. **SLICE-132a · reference and failing-first tests.**
+   Change only tests, fixtures and the plan.
+   Add the finite reference extensions, the public A–F cases, the cross-import and withdrawal observations and the per-wave work breakdown.
+   Mark expectations that are still wrong at `74b729ee` with the documented failure, not with a skip, so the checkpoint records the exact gap.
+   Review this checkpoint on its own before any production edit.
+2. **SLICE-132b · runtime correction.**
+   Change the selector, interpreter and proof index in one commit, because splitting priority from publication would allow an intermediate version to admit a losing transfer.
+   Turn every documented failure from SLICE-132a into a passing assertion without editing its expected result.
+
+A test expectation may change between the checkpoints only through the conflict procedure in the next section.
 
 | Trace                                       | Hard requirement and adverse condition                                                                   | Proof and consequence                                                                                                                                   |
 | ------------------------------------------- | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -438,15 +527,15 @@ No parallel writes to the shared selection or publication paths.
 
 ### Predicted owners and consumers
 
-| Existing owner                                                                    | Work and boundary to prove                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| --------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [Shared fixtures](../../test/fixtures/preserveRoles.js) and the two finite suites | Reuse the public reader, declarations and transformations. Keep the independent small evaluator and expected axioms outside the shipped package.                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| [Role selection](../../internal/mapping/preserveRoleSelection.js)                 | Reconcile `groundedSelection` and `selectPreserveRoles`. Express DEC-131's explicit `P5`–`P0` and `F4`–`F0` priority lattice, explicit 3-state (`absent` / `opposed` / `selected`) outputs, joint non-restriction filler suppression and component-wide DEC-134 corroboration. Consolidate duplicated ranking and range arbitration across `groundedSelection`, `selectPreserveRoles`, `#rankSingletonRestrictions` and `#independentRangeRoles`.                                                                                                                                                                            |
-| [RDF interpreter](../../internal/mapping/rdfToOwlTranslator.js)                   | Trace `#discoverOwlUseRoles` (including quad-scan `#selectRoleLink` and `selectBoolean`), `#refreshRoleLinks`, `#withdrawCircularUses`, `#rankSingletonRestrictions`, `#settleSingletons`, `#independentRangeRoles`, `#restrictionEvidence`, `#singletonEvidence`, `#selectRestriction`, `#selectRoleLink` and `#finishRoleRule`. Replace the null-only check with the same decision at every writer. Recompute or invalidate `selection` on every mutating wave, reset or generation-key `wake()`'s `activated` set across retraction/regrounding waves, and record `F2` filler claims (`earlier`) for anchored components. |
-| [Replay and links](../../internal/mapping/rdfToOwlTranslator.js)                  | Trace `#replayRegion` (removing the global `groups.length` condition), `#resolveGroupRoles`, `#propagateGroups`, `resolveRoleWaves`, `#inferImplicitPropertyCategories`, `#selectPropertyComponent`, Boolean activation and refresh. Stage `#selectPropertyComponent` and `#selectRoleLink` inside `#propagateGroups`'s `apply` batch instead of publishing them directly before `changes` commits. Reuse local dependency subscriptions and demonstrate the same eligibility and publication contract for every direct write.                                                                                               |
-| [Proof index and worklist](../../internal/mapping/roleProofIndex.js)              | Reuse `withoutRules`, `withoutLocalRules`, `replaceBatch`, `refreshSelections`, owner withdrawal and reader wakeups. Preserve derivation class across `importFact` and `withoutLocalRules("restriction")` projections so imported restriction proofs are not silently promoted into `independentRoles`. Keep link rules keyed by deterministic rule ID (`owner = undefined`) and grouped restrictions keyed by `#byOwner`. Change index behavior only for a demonstrated gap.                                                                                                                                                |
-| [List reader](../../internal/mapping/preserveRoleList.js)                         | Continue sharing suffix discovery, list limits and malformed-list handling. Inspect the existing refusal path with cyclic and over-limit lists.                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| [Manager](../../model/owlOntologyManager.js) and [public entry](../../index.js)   | Verify source discovery, changed imported evidence, cross-import Case B parity, `ImportRoleCycle`, reconstruction, immutable metadata, preflight and session commit or discard. Only the completed load becomes visible. The final category and range checks retain their validation authority.                                                                                                                                                                                                                                                                                                                              |
+| Existing owner                                                                    | Work and boundary to prove                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| --------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Shared fixtures](../../test/fixtures/preserveRoles.js) and the two finite suites | Reuse the public reader, declarations and transformations. Keep the independent small evaluator and expected axioms outside the shipped package.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| [Role selection](../../internal/mapping/preserveRoleSelection.js)                 | Reconcile `groundedSelection` and `selectPreserveRoles`. Replace the current three strengths (`inferred`, `direct`, `anchored`) and the anchored `earlier` channel with DEC-131's explicit `P5`–`P0` and `F4`–`F0` priority lattice. This is a rewrite of the selector, not a parameter change, so the finite reference must cover every tier pair before it lands. Express explicit 3-state (`absent` / `opposed` / `selected`) outputs, joint non-restriction filler suppression and component-wide DEC-134 corroboration. Consolidate duplicated ranking and range arbitration across `groundedSelection`, `selectPreserveRoles`, `#rankSingletonRestrictions` and `#independentRangeRoles`. |
+| [RDF interpreter](../../internal/mapping/rdfToOwlTranslator.js)                   | Trace `#discoverOwlUseRoles` (including quad-scan `#selectRoleLink` and `selectBoolean`), `#refreshRoleLinks`, `#withdrawCircularUses`, `#rankSingletonRestrictions`, `#settleSingletons`, `#independentRangeRoles`, `#restrictionEvidence`, `#singletonEvidence`, `#selectRestriction`, `#selectRoleLink` and `#finishRoleRule`. Replace the null-only check with the same decision at every writer. Recompute or invalidate `selection` on every mutating wave as defined in DEC-132, reset or generation-key `wake()`'s `activated` set across retraction/regrounding waves, and record explicitly tiered `F2` filler claims for anchored components.                                        |
+| [Replay and links](../../internal/mapping/rdfToOwlTranslator.js)                  | Trace `#replayRegion` (removing the global `groups.length` condition), `#resolveGroupRoles`, `#propagateGroups`, `resolveRoleWaves`, `#inferImplicitPropertyCategories`, `#selectPropertyComponent`, Boolean activation and refresh. Stage `#selectPropertyComponent` and `#selectRoleLink` inside `#propagateGroups`'s `apply` batch instead of publishing them directly before `changes` commits. Reuse local dependency subscriptions and demonstrate the same eligibility and publication contract for every direct write.                                                                                                                                                                  |
+| [Proof index and worklist](../../internal/mapping/roleProofIndex.js)              | Reuse `withoutRules`, `withoutLocalRules`, `replaceBatch`, `refreshSelections`, owner withdrawal and reader wakeups. Classify rules by kind across scopes, as DEC-131 step 3 specifies, so imported restriction proofs keep their derived tier and are not promoted into `independentRoles`. Keep link rules keyed by deterministic rule ID (`owner = undefined`) and grouped restrictions keyed by `#byOwner`. Change index behavior only for a demonstrated gap.                                                                                                                                                                                                                              |
+| [List reader](../../internal/mapping/preserveRoleList.js)                         | Continue sharing suffix discovery, list limits and malformed-list handling. Inspect the existing refusal path with cyclic and over-limit lists.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| [Manager](../../model/owlOntologyManager.js) and [public entry](../../index.js)   | Verify source discovery, changed imported evidence, cross-import Case B parity, `ImportRoleCycle`, reconstruction, immutable metadata, preflight and session commit or discard. Only the completed load becomes visible. The final category and range checks retain their validation authority.                                                                                                                                                                                                                                                                                                                                                                                                 |
 
 Reuse the mechanisms in the [prior assessment](2026-12-13-preserve-role-and-wine-performance.md#research-and-reuse-rationale).
 The current proof index already tracks document-scoped rules, projection and regrounding.
@@ -534,6 +623,11 @@ No general linear-time guarantee for conflicting graphs is assumed.
 Each has exactly one functional data property.
 Keep the [chain assertions](../../model/preserveRoleReplay.test.js) at widths 32 and 64 for all three families.
 At 64 links require at most 98,977 lookups, at most 2.3 times the corresponding 32-link count and at most 25 passes.
+The tail family already uses 83,315 of those lookups, leaving about 16% of the ceiling, while the plain and disconnected families leave about 38% and 36%.
+Before production edits, record lookups and projection walks per wave and per settle level for all three families at `74b729ee` in SLICE-132a.
+Then compare the candidate against that breakdown, so a regression can be attributed to the wave that caused it.
+Keep the 98,977 ceiling.
+If the per-wave recomputation in DEC-132 cannot meet it, pause for a recorded owner decision on the gate instead of weakening the recomputation or raising the ceiling inside this slice.
 For the original tail measure 4, 8, 16, 32, 64, 128 and 256 links.
 Require at most 25 passes throughout and a lookup ratio of at most 2.3 on each doubling from 32.
 Keep all 70 chain variations, 16 Boolean controls and 26 work inputs.
@@ -627,7 +721,7 @@ Reconstruct the maintained examples and give regenerated evidence a fresh identi
 
 1. On later authorization to implement, checkpoint the exact accepted plan separately if still uncommitted.
    Verify its signed parent and the scope of each prospective change.
-   After focused checks, sign the single implementation checkpoint before ordinary review.
+   After focused checks, sign SLICE-132a, review it, then sign the single SLICE-132b runtime checkpoint before its ordinary review.
    Create commits only through the installed `committing-to-git` skill's `commit create` workflow.
    Explain each file in detail and verify the signature.
    Keep the index and working tree intact if signing is blocked.
@@ -644,7 +738,7 @@ Reconstruct the maintained examples and give regenerated evidence a fresh identi
    Make no further production change until the affected design decision is settled.
    Preserve the signed state, minimal graph, conflicting derivations, competing outcomes and narrower options.
    Do not start another sequence of case-specific patches.
-4. Close the slice only after all repository mapping checks, independent verification, exact-diff review, and either verified completion of the offline 60,230-load historical replay or a recorded owner waiver or reconstruction pass.
+4. Close the slice only after all repository mapping checks, independent verification, exact-diff review of both checkpoints, and either verified completion of the offline 60,230-load historical replay or a recorded owner waiver or reconstruction pass.
    Hand off the exact candidate to [SLICE-128](2026-12-13-preserve-role-and-wine-performance.md#slice-128--qualify-the-integrated-source-and-installed-package).
    The release maintainer retains the installed, browser, worker and downstream obligations.
    Preflight, rights, performance and any separately authorized native security assessment remain with that owner.
