@@ -633,8 +633,28 @@ DEC-137 preserves the different reconstruction results.
 
 ### Compatibility decisions
 
+**15 December compatibility amendment.**
+The owner resolved two conflicts between the finite priorities and preserved examples.
+
+- **DEC-138 · Repeated uses.**
+  Apply joint suppression to all restriction transfers targeting the same filler, including distinct subjects.
+  With p domain a, a equivalentClass j and p(xsd:string), both one and two p(a) uses give class equivalence.
+  Retain every named assertion, the data domain and the collision on j.
+  The two-use model changes from a datatype definition on a at all three comparison baselines.
+  This changes only the identified outcome in the `duplicated` and `duplicateExtra` historical families.
+  Compare all 606 inputs per family with the new expectation and keep the original receipts.
+  Verify the unrelated group still contributes its three assertions.
+- **DEC-139 · Mandatory domain versus conditional range.**
+  When an independent consumer has two P1 uses, prefer the mandatory domain over an opposing conditional range.
+  In p(xsd:string), p under q, q domain b, q range a, s(b), s(a), functional s, keep functional object s.
+  The domain requires class b for either logical reading of q.
+  Preserve the range on a and the subproperty and data domain axioms.
+  Removing the domain removes this priority.
+  Two restriction-derived P1 votes still tie, as in D.
+  Keep the owner's own domain out of its reverse choice and do not extend the preference to an anchored range.
+
 The owner decides material changes to previously successful loads.
-The following choices were settled on 13 December 2026.
+The following original choices were settled on 13 December 2026.
 DEC-137 records existing validator behavior.
 No owner decision is outstanding for the comparison work.
 
@@ -702,13 +722,13 @@ During 132a also identify the source harness and check its required files agains
 An unavailable historical report leaves local semantic checks available.
 If a current measurement path is missing, continue the independent proof work and hold the performance verdict.
 
-| Trace                                           | Deciding observation                                                                             | Independent check                                                                                                       |
-| ----------------------------------------------- | ------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
-| REQ-123 · AC-123 · QA-123 · DEC-131/132         | 132a establishes A–F and the previous examples. 132b enforces the same result at all writers.    | Compare the permitted proof set, complete public model or exact refusal and source assessment on both forms.            |
-| REQ-123 · AC-123 · QA-123 · DEC-134/135/136/137 | Only the specified compatibility differences are admitted.                                       | Compare D and E against their previous successes. Check third-owner opposition and the actual validators in A, C and F. |
-| REQ-123 · AC-123 · QA-123 · DEC-132             | An import changes, one agreeing proof disappears or a load stops before publication.             | Inspect live proof identity, wakeups, current manager registrations, retained revision and retry.                       |
-| REQ-124 · AC-124 · QA-124 · DEC-132/133         | Positive work grows beside competing claims or repeated withdrawals.                             | Check models before counting work. A repeated losing transfer fails even if the final category is correct.              |
-| REQ-127 · AC-127 · QA-127                       | A different checkout, skipped case or stale artifact could be mistaken for the tested candidate. | Reconcile source, fixture, run and recipient identities and inspect the actual observations before claiming coverage.   |
+| Trace                                               | Deciding observation                                                                             | Independent check                                                                                                       |
+| --------------------------------------------------- | ------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
+| REQ-123 · AC-123 · QA-123 · DEC-131/132             | 132a establishes A–F and the previous examples. 132b enforces the same result at all writers.    | Compare the permitted proof set, complete public model or exact refusal and source assessment on both forms.            |
+| REQ-123 · AC-123 · QA-123 · DEC-134 through DEC-139 | Only the specified compatibility differences are admitted.                                       | Compare D and E against their previous successes. Check third-owner opposition and the actual validators in A, C and F. |
+| REQ-123 · AC-123 · QA-123 · DEC-132                 | An import changes, one agreeing proof disappears or a load stops before publication.             | Inspect live proof identity, wakeups, current manager registrations, retained revision and retry.                       |
+| REQ-124 · AC-124 · QA-124 · DEC-132/133             | Positive work grows beside competing claims or repeated withdrawals.                             | Check models before counting work. A repeated losing transfer fails even if the final category is correct.              |
+| REQ-127 · AC-127 · QA-127                           | A different checkout, skipped case or stale artifact could be mistaken for the tested candidate. | Reconcile source, fixture, run and recipient identities and inspect the actual observations before claiming coverage.   |
 
 ### Independent reference before runtime edits
 

@@ -8,6 +8,7 @@ import {
   declarations,
   orders,
   preserveReader,
+  rangeConsumer,
 } from "../../test/fixtures/preserveRoles.js";
 import { OWL_VOCABULARY, RDFS_VOCABULARY } from "../rdfjs/vocabulary.js";
 import {
@@ -276,7 +277,7 @@ test.each(["r", "t"])(
 const rangeOrders = orders(declarations, [
   ":r a owl:DatatypeProperty ; rdfs:range :v .",
   ":t a owl:DatatypeProperty ; rdfs:range :v .",
-  ":sv owl:onProperty :w; owl:someValuesFrom :v .",
+  rangeConsumer,
   ":w a owl:FunctionalProperty .",
 ]);
 const read = preserveReader({
@@ -348,8 +349,29 @@ test.each(
       expect(view).toBeDefined();
       const { index, v, w } = view;
       const remaining = structuredClone(index.evidence().rules);
+      // Subscribe separate dormant readers so a wakeup for v cannot mask
+      // a missed downstream invalidation for w. Check the pairing below.
+      const last = notifications.mock.calls.findLastIndex(
+        ([fact]) => fact === w,
+      );
+      expect(last).toBeGreaterThanOrEqual(0);
+      const work = notifications.mock.contexts[last];
+      const readers = new Map([
+        ["watch datatype v", v],
+        ["watch property w", w],
+      ]);
+      function consume() {
+        for (const [reader, fact] of readers) {
+          expect(work.begin(reader, false)).toBe(true);
+          work.read(reader, fact);
+          work.finish(reader, false);
+        }
+        expect([...work.awakened(readers)]).toEqual([]);
+      }
+      consume();
       const updates = [];
       notifications.mockImplementation(function (fact) {
+        expect(this).toBe(work);
         updates.push([fact, index.has(v), index.has(w)]);
         return changed.call(this, fact);
       });
@@ -363,16 +385,21 @@ test.each(
         expect(index.has(w)).toBe(live);
         // Each invalidation must see the settled pair, including the first
         // withdrawal where only the supporting proof identity changed.
-        if (repeat) expect(updates).toEqual([]);
-        else {
+        if (repeat) {
+          expect(updates).toEqual([]);
+          expect([...work.awakened(readers)]).toEqual([]);
+        } else {
           expect(updates).toHaveLength(2);
           expect(updates).toContainEqual([v, live, live]);
           expect(updates).toContainEqual([w, live, live]);
+          expect(new Set(work.awakened(readers))).toEqual(
+            new Set(readers.keys()),
+          );
+          consume();
         }
         expect(keys()).toEqual(original);
       }
       withdraw(view[first], true);
-      const work = notifications.mock.contexts.at(-1);
       const pending = work.pendingSnapshot();
       withdraw(view[first], true, true);
       expect(work.samePending(pending)).toBe(true);

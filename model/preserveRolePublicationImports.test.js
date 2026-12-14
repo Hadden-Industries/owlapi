@@ -36,9 +36,9 @@ ${reject ? dispute : ""}
 :stint owl:onProperty :t; owl:someValuesFrom xsd:integer .
 :t a owl:FunctionalProperty .`;
 
-function source(name, body, stream) {
+function source(name, body, stream, documentIRI = doc(name)) {
   const text = prefixes + "\n" + body;
-  const options = { documentIRI: doc(name), format: "turtle" };
+  const options = { documentIRI, format: "turtle" };
   if (!stream) return new StringDocumentSource(text, options);
   return new StreamDocumentSource(function* () {
     const bytes = new TextEncoder().encode(text);
@@ -106,6 +106,32 @@ async function observe(load) {
         evidence.scope + '|restriction|["NamedNode","urn:roles:r"]|',
       );
       expect(rule[0]).toContain("urn:roles:srs");
+      const local = reader.fact(name);
+      const transfer = reader.fact("import|" + source);
+      expect(reader.uses(rule[0])).toBe(true);
+      expect(reader.uses(transfer)).toBe(true);
+      expect(reader.has(source)).toBe(true);
+      expect(reader.has(local)).toBe(true);
+      // Reground from just this supplier. Neither a coincident local
+      // derivation nor a return value from importFact proves this path.
+      const reaches = (...rules) =>
+        reader
+          .withoutRules(new Set([local]), (id) => !rules.includes(id))
+          .has(local);
+      expect(reaches(rule[0], transfer)).toBe(true);
+      expect(reaches(rule[0])).toBe(false);
+      expect(reaches(transfer)).toBe(false);
+      // The independent projection must exclude the imported restriction,
+      // but the same reader must retain it when derived support is admitted.
+      expect(
+        reader
+          .withoutLocalRules(
+            "restriction",
+            new Set([local]),
+            new Set([rule[0]]),
+          )
+          .has(local),
+      ).toBe(true);
       suppliers.add(source);
       recipients.add(reader);
     });
@@ -206,6 +232,61 @@ const refusal = Object.freeze({
   reason: "RDF_AMBIGUOUS_PROPERTY_ROLE",
   properties: Object.freeze(["urn:roles:q"]),
 });
+
+// Document aliases are a separate index from ontology IDs. A new named
+// ontology can claim a discarded document, but cannot take a committed one.
+async function checkRegistration(
+  load,
+  lookup,
+  documentIRI,
+  probe,
+  stream,
+  occupied,
+) {
+  const claim = (id) =>
+    load(source(id, `:${id} a owl:Ontology .`, stream, documentIRI));
+  if (!occupied) {
+    const result = await claim(probe);
+    expect(result.ontology.getOntologyID().ontologyIRI).toEqual(iri(probe));
+    expect(lookup(probe)).toBe(result.ontology);
+    expect(result.documents[0].context.documentIRI).toEqual(documentIRI);
+  }
+  const rival = probe + "Rival";
+  await expect(claim(rival)).rejects.toMatchObject({
+    code: "ONTOLOGY_STATE_INVALID",
+    documentIRI,
+  });
+  expect(lookup(rival)).toBeUndefined();
+}
+
+function checkAssessment(report, name) {
+  const rootMember = name === "root";
+  const source = report.sourceAssessment;
+  expect(source.status).toBe("invalid");
+  expect(source.unverifiedChecks).toEqual([]);
+  const undeclared = {
+    code: "UNDECLARED_ENTITY",
+    iri: iri("t").value,
+    kind: "OWLDataProperty",
+  };
+  expect(source.qualifications).toEqual(
+    rootMember ? [expect.objectContaining(undeclared)] : [],
+  );
+  // The formal profile flags undeclared t. The source assessment qualifies
+  // that inferred property separately from the remaining violations.
+  const codes = (violations) =>
+    [...new Set(violations.map((v) => v.code + "|" + v.iri))].sort();
+  const reserved = [owl + "onProperty", owl + "someValuesFrom"];
+  if (rootMember) reserved.push("http://www.w3.org/2001/XMLSchema#integer");
+  const expected = reserved.map((iri) => "RESERVED_ENTITY_IRI|" + iri);
+  if (rootMember) expected.push("DATATYPE_DEFINITION_COUNT|urn:roles:j");
+  expect(codes(source.violations)).toEqual(expected.toSorted());
+  expect(codes(report.violations)).toEqual(
+    rootMember
+      ? [...expected, "UNDECLARED_ENTITY|urn:roles:t"].sort()
+      : expected.toSorted(),
+  );
+}
 const variants = [false, true].flatMap((stream) =>
   [false, true].flatMap((preloaded) =>
     [false, true].map((support) => ({ stream, preloaded, support })),
@@ -257,14 +338,38 @@ test.each(
       expect(requests).toEqual(authorized);
       expect(rejected.error).toMatchObject(refusal);
       expect(lookup("root")).toBeUndefined();
-      expect(
-        manager.getOntology(factory.getOWLOntologyID(doc("root"))),
-      ).toBeUndefined();
-      if (!prior)
-        expect(
-          manager.getOntology(factory.getOWLOntologyID(doc("leaf"))),
-        ).toBeUndefined();
       expect(lookup("leaf")).toBe(prior);
+      // Reserve the original documents for the corrected retry in its own
+      // case. Probe both requested and actual aliases in the refusal case.
+      if (action === "refuse") {
+        await checkRegistration(
+          load,
+          lookup,
+          doc("root"),
+          "probeRoot",
+          stream,
+          false,
+        );
+        await checkRegistration(
+          load,
+          lookup,
+          doc("leaf"),
+          "probeLeaf",
+          stream,
+          preloaded,
+        );
+        if (!prior)
+          await checkRegistration(
+            load,
+            lookup,
+            iri("leaf"),
+            "probeRequest",
+            stream,
+            false,
+          );
+        expect(lookup("root")).toBeUndefined();
+        expect(lookup("leaf")).toBe(prior);
+      }
       if (retained) {
         expect(lookup("other")).toBe(retained);
         expect(state(manager, retained)).toEqual(before);
@@ -311,10 +416,7 @@ test.each(
         const report = await new OWL2DLProfile().checkOntology(member, {
           sourceAssessment: true,
         });
-        expect(report.sourceAssessment.status).toBe("invalid");
-        expect(report.violations).toContainEqual(
-          expect.objectContaining({ code: "RESERVED_ENTITY_IRI" }),
-        );
+        checkAssessment(report, name);
       }
       expect({
         root: keys(ontology.getAxioms()),

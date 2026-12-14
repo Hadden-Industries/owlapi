@@ -1,6 +1,10 @@
 /** Independent finite reference and public comparisons for DEC-130. */
 import { jest } from "@jest/globals";
-import { RoleRuleWorklist } from "../internal/mapping/roleProofIndex.js";
+import { readSourceEvidence } from "../internal/model/sourceEvidence.js";
+import {
+  RoleProofIndex,
+  RoleRuleWorklist,
+} from "../internal/mapping/roleProofIndex.js";
 import {
   IRI,
   OWLManager,
@@ -16,6 +20,7 @@ import {
   indirectBooleanSupplier,
   orders,
   preserveReader,
+  rangeConsumer,
 } from "../test/fixtures/preserveRoles.js";
 
 const read = preserveReader({
@@ -255,6 +260,10 @@ async function publication(body, stream) {
   expect(report.violations).toContainEqual(
     expect.objectContaining({ code: "RESERVED_ENTITY_IRI" }),
   );
+  expect(readSourceEvidence(o).status).toBe("verified");
+  expect(report.sourceAssessment.violations).toContainEqual(
+    expect.objectContaining({ code: "RESERVED_ENTITY_IRI" }),
+  );
   const collisions = report.sourceAssessment.violations
     .filter((v) => v.code === "CLASS_DATATYPE_COLLISION")
     .map((v) => v.iri)
@@ -385,6 +394,106 @@ const rangesF = [
   objectRange("t", "i"),
 ];
 const winnerF = model("ki mj mu ku ti", rangesF, ["j"]);
+
+// A repeated named assertion is a new axiom, not independent grounding for
+// the opposite of the mandatory domain. Only the equivalence direction changes.
+test.each([1, 2])(
+  "DEC-138 keeps the domain reading with %i supplier subjects",
+  async (count) => {
+    const rows = [
+      ":p rdfs:domain :a .",
+      ":a owl:equivalentClass :j .",
+      ":g2 owl:onProperty :p; owl:someValuesFrom xsd:string .",
+    ];
+    const retained = [
+      dataDomain("p", "a"),
+      assertion("g2", "onProperty", individual("p")),
+      assertion(
+        "g2",
+        "someValuesFrom",
+        factory.getOWLNamedIndividual(
+          IRI.create("http://www.w3.org/2001/XMLSchema#string"),
+        ),
+      ),
+    ];
+    for (let i = 3; i < 3 + count; i++) {
+      rows.push(":g" + i + " owl:onProperty :p; owl:someValuesFrom :a .");
+      retained.push(
+        assertion("g" + i, "onProperty", individual("p")),
+        assertion("g" + i, "someValuesFrom", individual("a")),
+      );
+    }
+    for (const grouped of [false, true]) {
+      const extra = grouped
+        ? [
+            assertion("g5", "onProperty", individual("k")),
+            assertion("g5", "someValuesFrom", individual("e")),
+            assertion("g5", "someValuesFrom", individual("f")),
+          ]
+        : [];
+      const expected = (axiom) =>
+        [...headerAxioms, ...retained, ...extra, axiom]
+          .map((a) => a.structuralKey())
+          .sort();
+      const target = {
+        keys: expected(
+          factory.getOWLEquivalentClassesAxiom([cls("a"), cls("j")]),
+        ),
+        collisions: ["urn:roles:j"],
+      };
+      // SLICE-132a only: both historical two-use variants publish the old definition.
+      const observed =
+        count === 2
+          ? {
+              keys: expected(
+                factory.getOWLDatatypeDefinitionAxiom(
+                  datatype("a"),
+                  datatype("j"),
+                ),
+              ),
+              collisions: ["urn:roles:a"],
+            }
+          : target;
+      for (const body of orders(
+        declarations,
+        grouped
+          ? [...rows, ":g5 owl:onProperty :k; owl:someValuesFrom :e,:f ."]
+          : rows,
+      )) {
+        for (const stream of [false, true])
+          expect(await publication(body, stream)).toEqual(observed);
+      }
+    }
+  },
+);
+
+test.each([false, true])(
+  "A refusal leaves the named root available to its 19-axiom neighbor (stream=%s)",
+  async (stream) => {
+    const manager = OWLManager.createOWLOntologyManager();
+    const root = manager.getOWLDataFactory().getOWLOntologyID(iri("root"));
+    const load = (rows) =>
+      read(
+        [declarations, ":root a owl:Ontology .", ...rows].join("\n"),
+        stream,
+        manager,
+      );
+    expect(manager.getOntology(root)).toBeUndefined();
+    await expect(
+      load([...caseA, domainA, ":s a rdfs:Datatype ."]),
+    ).rejects.toMatchObject(ambiguousUse("t"));
+    expect(manager.getOntology(root)).toBeUndefined();
+    const retry = await load(caseA);
+    expect(manager.getOntology(root)).toBe(retry);
+    expect(keys(retry)).toEqual(
+      model("mj mu ki ku ts rs", [
+        declaration(dp("r")),
+        functional("m", data),
+        range("t"),
+      ]).keys,
+    );
+  },
+);
 
 const cases = [
   ["A", [...caseA, domainA], winnerA],
@@ -645,7 +754,7 @@ for (const owner of ["r", "t", undefined]) {
   const rows = [
     ":r a owl:DatatypeProperty .",
     ":t a owl:DatatypeProperty .",
-    use("w", "v"),
+    rangeConsumer,
     ":w a owl:FunctionalProperty .",
   ];
   if (owner) rows.push(":" + owner + " rdfs:range :v .");
@@ -666,27 +775,61 @@ test.each([
 ])(
   "%s never exposes the losing datatype on u to a reader",
   async (label, rows) => {
-    const notifications = jest.spyOn(RoleRuleWorklist.prototype, "changed");
+    // The manager creates a new index per discovery view. Observe the actual
+    // scoped index at each notification, including retraction and replay.
+    const facts = jest.spyOn(RoleProofIndex.prototype, "fact");
+    const notify = RoleRuleWorklist.prototype.changed;
+    const history = new Map();
+    const changes = jest
+      .spyOn(RoleRuleWorklist.prototype, "changed")
+      .mockImplementation(function (fact) {
+        const index = facts.mock.contexts.at(-1);
+        const suffix = '#Datatype\u0000["NamedNode","urn:roles:u"]';
+        if (fact.endsWith(suffix)) {
+          const { scope, rules } = index.evidence();
+          expect(fact.startsWith(scope + "|")).toBe(true);
+          const live = index.has(fact);
+          const suppliers = [];
+          for (const [id, edge] of rules) {
+            if (!edge.outputs.has(fact)) continue;
+            const source = label === "A" ? "m" : "t";
+            expect(
+              id.startsWith(
+                scope +
+                  '|restriction|["NamedNode","urn:roles:' +
+                  source +
+                  '"]|',
+              ),
+            ).toBe(true);
+            expect(id).toContain("urn:roles:s" + source + "u");
+            suppliers.push(source);
+          }
+          if (!history.has(index)) history.set(index, []);
+          history.get(index).push({ live, suppliers });
+        }
+        return notify.call(this, fact);
+      });
     try {
       const outcome = await publication(
         [declarations, ...rows].join("\n"),
         false,
       );
-      const notified = (type) =>
-        notifications.mock.calls.some(([fact]) =>
-          fact.endsWith("#" + type + '\u0000["NamedNode","urn:roles:u"]'),
-        );
-      expect(notified("Class") || notified("Datatype")).toBe(true);
       const target =
         label === "A"
           ? winnerA
           : model("dv tv tu yu yi", [declaration(dp("c")), ...winnerD]);
-      expect({ datatype: notified("Datatype"), outcome }).toEqual({
-        datatype: true,
-        outcome: predecessor(label, target)[0],
-      });
+      // SLICE-132a only. Reject even a partial change in the failing sequence.
+      const activated = { live: true, suppliers: ["t"] },
+        retired = { live: false, suppliers: [] };
+      expect([...history.values()]).toEqual(
+        label === "A"
+          ? Array.from({ length: 7 }, () => [{ live: true, suppliers: ["m"] }])
+          : [[activated, retired, activated, retired]],
+      );
+      expect(outcome).toEqual(predecessor(label, target)[0]);
     } finally {
-      notifications.mockRestore();
+      changes.mockRestore();
+      facts.mockRestore();
     }
   },
 );
@@ -736,7 +879,12 @@ test.each(cases)(
       expect(await publication(renamed, true)).toEqual(renamedResult(text));
       actual.push(text);
     }
-    expect(actual).toEqual(predecessor(name, target));
+    const expected = predecessor(name, target);
+    expect(actual).toEqual(expected);
+    for (const [index, entry] of expected.entries()) {
+      if (entry !== target) expect(actual[index]).not.toEqual(target);
+      else expect(actual[index]).toEqual(target);
+    }
   },
 );
 

@@ -1,4 +1,4 @@
-/** Finite proof trees for DEC-131–137. Only the directions needed by these
+/** Finite proof trees for DEC-131–139. Only the directions needed by these
  * examples are listed. Rebuild them from seeds, never a previous decision.
  * The public suite separately checks reconstruction and its validators. */
 const data = "data",
@@ -57,6 +57,8 @@ function ballot(...rows) {
 // have an independent derivation (including a declaration on the same IRI).
 function use(rule, filler) {
   if (!unique(filler)) return;
+  // A transfer cannot serve as its own independent reverse premise.
+  if (filler.installed?.every((source) => source === rule)) return;
   const tier = { F4: "P2", F3: "P1", F2: "P1", F1: "P1", F0: "P0" }[
     filler.tier
   ];
@@ -144,13 +146,17 @@ test("the opposed restriction direction is barred while its anchored source rema
 });
 
 // A and B share the same competing restrictions. Derive m's independent
-// vote without u before considering either transfer into u.
-function shared(jReading, extra) {
+// vote without u. In B a declaration can also type u through q(u).
+function shared(jReading, declaration) {
   const k = use("k(i)", i);
   const direct = use("m(j)", jReading);
-  const u = ballot(forward("k(u)", k), direct && forward("m(u)", direct));
+  const u = ballot(
+    forward("k(u)", k),
+    direct && forward("m(u)", direct),
+    declaration && forward("q(u)", declaration),
+  );
   const m = ballot(direct, use("m(u)", u));
-  return { u, m, q: ballot(extra, use("q(u)", u)) };
+  return { u, m };
 }
 
 function mandatory(withDomain, datatype) {
@@ -212,8 +218,20 @@ test("B: the integer wins at both t and its range despite a direct or inferred c
         witnesses: ["k(u)", "m(u)"],
         installed: [],
       });
-      expect(b.q.role).toBe(absent);
-      expect(shared(reading, declared("q", data)).q.role).toBe(data);
+      expect(ballot(use("q(u)", b.u)).role).toBe(absent);
+      const declaration = declared("q", data);
+      const withQ = shared(reading, declaration);
+      expect(withQ.u).toMatchObject({
+        role: data,
+        tier: "F2",
+        installed: ["q(u)"],
+      });
+      expect(use("q(u)", withQ.u)).toBeUndefined();
+      expect(ballot(declaration, use("q(u)", withQ.u))).toMatchObject({
+        role: data,
+        tier: "P5",
+        installed: ["data q"],
+      });
     }
   }
 });
@@ -221,7 +239,7 @@ test("B: the integer wins at both t and its range despite a direct or inferred c
 // For C the owner's view excludes its domain and consequences. The only
 // equivalence out of v is v -> i, never v -> u. The independent consumer
 // and the class/definition reader see u -> v after the domain is restored.
-function dependent(withDomain, extra, small = false) {
+function dependent(withDomain, { extra, small, removed } = {}) {
   const k = small
     ? declared("k", data)
     : ballot(
@@ -231,12 +249,25 @@ function dependent(withDomain, extra, small = false) {
         proof("k range j", j.role, "P3"),
       );
   const fromT = !small && forward("t(v)", declared("t", data));
-  const m = ballot(
-    extra === "m" && declared("m", data),
-    small ? use("m(j)", j) : use("m(v)", fromT),
-  );
+  const declaration = extra === "m" && declared("m", data);
+  const direct = small
+    ? use("m(j)", j)
+    : removed !== "m(v)" && use("m(v)", fromT);
+  const withoutU = ballot(declaration, direct);
   const constraint = withDomain && domain("m", "u");
-  const u = ballot(constraint, forward("k(u)", k), forward("m(u)", m));
+  const hasUse = removed !== "m(u)";
+  const u = ballot(
+    constraint,
+    forward("k(u)", k),
+    hasUse && forward("m(u)", withoutU),
+  );
+  // Reconsider m once u has settled. A surviving k(u) can vote back
+  // through m(u), while m's own domain cannot.
+  const m = ballot(
+    declaration,
+    direct,
+    hasUse && !constraint && use("m(u)", u),
+  );
   const v = !small && ballot(fromT, equivalent("u equivalent v", u));
   // The subject directs reconstruction. A datatype definition at v uses
   // i as its datatype, without losing the explicit class declaration on i.
@@ -247,7 +278,7 @@ function dependent(withDomain, extra, small = false) {
 test("C: neither restriction can sustain the other against a mandatory domain", () => {
   for (const small of [false, true])
     for (const extra of small ? [undefined, "m"] : [undefined, "k", "m"]) {
-      const c = dependent(true, extra, small);
+      const c = dependent(true, { extra, small });
       expect([c.k.role, c.m.role, c.q.role]).toEqual([data, data, object]);
       expect(c.u).toMatchObject({ role: object, installed: ["m domain u"] });
       if (!small) {
@@ -260,7 +291,23 @@ test("C: neither restriction can sustain the other against a mandatory domain", 
     }
   const free = dependent(false);
   expect(free.u).toMatchObject({ role: data, tier: "F1", installed: ["k(u)"] });
-  expect(free.m).toMatchObject({ role: data, tier: "P1", installed: ["m(v)"] });
+  expect(free.m).toMatchObject({
+    role: data,
+    tier: "P1",
+    installed: ["m(u)", "m(v)"],
+  });
+  for (const [removed, surviving] of [
+    ["m(u)", "m(v)"],
+    ["m(v)", "m(u)"],
+  ]) {
+    const reduced = dependent(false, { removed });
+    expect(reduced.m).toMatchObject({
+      role: data,
+      tier: "P1",
+      installed: [surviving],
+    });
+    expect(reduced.u).toEqual(free.u);
+  }
   expect([free.q.role, free.v.role]).toEqual([data, data]);
   expect(free.atI).toMatchObject({
     role: dual,
@@ -272,6 +319,57 @@ test("C: neither restriction can sustain the other against a mandatory domain", 
   const b = ballot(domain("k", "b"), equivalent("a equivalent b", a));
   expect(b.role).toBe(dual);
   expect(use("q(b)", b)).toBeUndefined();
+});
+
+test("DEC-138 repeated restriction-only outputs leave the domain as the sole support", () => {
+  const p = use("p(string)", proof("string", data, "F4", "built-in"));
+  const a = domain("p", "a");
+  const first = forward("first", p),
+    second = forward("second", p);
+  for (const candidates of [[first], [first, second], [second]]) {
+    const selected = ballot(a, ...candidates);
+    expect(selected).toMatchObject({ role: object, installed: ["p domain a"] });
+    expect(ballot(j, equivalent("a equivalent j", selected)).role).toBe(dual);
+    expect(ballot(...candidates).role).toBe(data);
+  }
+});
+
+test("DEC-139 a mandatory domain outranks a conditional range only for another consumer", () => {
+  const p = use("p(string)", proof("string", data, "F4", "built-in"));
+  const q = component("p sub q", p);
+  const b = domain("q", "b");
+  const a = range("q range a", q);
+  function select(consumer, inputs) {
+    const independent = inputs.filter((f) => f !== b || consumer !== "q");
+    const hasDomain = independent.some((f) => f.kind === "domain");
+    return ballot(
+      ...independent
+        .filter(
+          (f) =>
+            !(
+              hasDomain &&
+              f.kind === "range" &&
+              f.tier === "F1" &&
+              f.role === data
+            ),
+        )
+        .map((f) => use(consumer + "/" + f.rule, f)),
+    );
+  }
+  expect(select("s", [b, a])).toMatchObject({ role: object, tier: "P1" });
+  expect(select("s", [a, b]).role).toBe(object);
+  expect(select("s", [a]).role).toBe(data);
+  expect(select("q", [b]).role).toBe(absent);
+  const agreeing = range("r range a", use("r(i)", i));
+  expect(select("s", [b, agreeing])).toMatchObject({
+    role: object,
+    tier: "P1",
+    installed: ["s/q domain b", "s/r range a"],
+  });
+  expect(select("s", [b, range("r range a", declared("r", data))]).role).toBe(
+    opposed,
+  );
+  expect(select("s", [b, forward("p(a)", p)]).role).toBe(opposed);
 });
 
 function bridge(c, declaration) {

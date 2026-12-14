@@ -34,6 +34,7 @@ export const groups = [
 export const declarations = `
   owl:onProperty a owl:ObjectProperty . owl:someValuesFrom a owl:ObjectProperty .
   :i a owl:Class . :j a rdfs:Datatype .`;
+export const rangeConsumer = ":swv owl:onProperty :w; owl:someValuesFrom :v .";
 
 /** Reorder whole Turtle statements. The fixtures keep each collection and blank node intact. */
 export function orders(base, rows) {
