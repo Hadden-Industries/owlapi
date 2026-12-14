@@ -35,6 +35,7 @@ On GitHub, download the raw HTML and open it in a browser.
 
 - [Set up a development checkout](../CONTRIBUTING.md#set-up-the-development-tools), [choose the Java toolchain](development/java-toolchain.md), and [run the Markdown and JSON checks](development/npm-scripts.md#check-and-format-files).
 - [Find the parser regression protocol](performance/performance-report-maintenance.md#run-a-parser-control) or [trace dependencies and select tests](dependency-graph-and-tests.md).
+- [Review the proposed performance measurement lifecycle](designs/performance-measurement-lifecycle/design.md), including the coverage audit and time estimator.
 - [Review package governance](governance.md), [engineering conventions](engineering-conventions.md), or [architecture decisions](adr/README.md).
 - [Transport release artifacts](release/artifact-transport.md), [stage or recover a release](release/staged-operations.md), and [verify registry availability](release/availability-policy.md).
 
