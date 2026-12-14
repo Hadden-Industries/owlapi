@@ -31,6 +31,74 @@ It retains measurements, methods, subjects and independent verdicts, and reprodu
 The October research snapshots have separate byte-level consumers and remain retrievable at their recorded digests.
 [Report implementation](https://github.com/Hadden-Industries/owlapi/commit/896f7e63898481ef7c97e5a05f4b91655185d02e) · [Promotion and replay](https://github.com/Hadden-Industries/owlapi/commit/aac2241726b96f0557c082f5334c3d04aae8279f) · [Independent metric verdicts](https://github.com/Hadden-Industries/owlapi/commit/fff41c250a90ace0c1078c3eb0d6cf6a69de5104) · [Historical evidence restoration](https://github.com/Hadden-Industries/owlapi/commit/b14cc6dcabe129b956b0f8cd2bb743c849a3db5d)
 
+## Cite an evidence edition
+
+For new work, name the repository, immutable commit and selection that a reader should inspect.
+Use `git --no-replace-objects ls-tree -rz <commit> -- <paths>` for the stored inventory and `git --no-replace-objects cat-file blob <commit>:<path>` for the bytes at that commit.
+Record separately why those files were selected, what changed between capture and storage, and who verified the result.
+Keep existing frozen manifests and their readers tied to their historical editions.
+
+### Research dossiers
+
+Record the dossier root, each selected path outside it and each document’s role.
+Keep the length, SHA-256 and custody of each external original, the transformations applied to its copy, and the scope and outcome of validation.
+
+The [October Java dossier](../compatibility/research/java-api-behavior/README.md) at [OwlAPI](https://github.com/Hadden-Industries/owlapi) commit `8240479d55464758a24c6a5d2fad3b1b84574f64` paired the primary and gap-closure reports with their respective probe evidence.
+Its [frozen manifest](../compatibility/research/java-api-behavior/manifest.json) preserves the four Drive originals’ identities and describes the relative links, named host paths and omitted source excerpts and operator records.
+The relocation checks verified the original hashes, repository copies and normalized probe results for portability.
+Runtime qualification remained separate.
+
+The four derived files, the dossier README and the plan outside that directory all match the six recorded entries at that commit.
+At `c9b72fae91c17147725a48306ca5fffb39a58992`, the plan had grown to 183,501 bytes.
+Run this command from the repository root to read the 129,412-byte edition that accompanied the dossier.
+
+```bash
+git --no-replace-objects cat-file blob 8240479d55464758a24c6a5d2fad3b1b84574f64:docs/plans/2026-10-13-java-compatible-api-behavior-implementation-plan.md
+```
+
+### Java oracle qualifications
+
+For the next qualification, identify the measured harness and the independently expected evidence by their own revisions.
+Retain the ordered selection of paths, original-capture identities, comparisons and qualification decisions.
+The caller supplies the bytes under test.
+The validator must obtain its expectations from the retained evidence revision independently of those bytes.
+
+The [Java OWLAPI 5.5.1 qualification](../compatibility/profiles/java-owlapi-5.5.1/README.md) illustrates the distinction.
+Harness commit `31638db1e270d7a5e98cee8a4499e5d4d4b1b829` supplies 34 measured fixture inputs.
+The signed OwlAPI tag `v0.1.0` resolves to `e2850685cc81cd434fc6b1a1bf0e6c47fbf4b9c7`, which reproduces all 23 [selected evidence files](../compatibility/profiles/java-owlapi-5.5.1/evidence-manifest.json).
+Seven have different bytes at the harness revision.
+For example, [the selected parity observations](../compatibility/profiles/java-owlapi-5.5.1/central-selected-parity.json) occupy 2,120,514 bytes at the release and 2,120,434 at the harness revision.
+The 5.5.1 validator continues to use its existing bindings.
+
+1. Freeze the harness and fixture selection, prepare the evidence and independently verify the candidate and its qualification results.
+2. Retain the verified bytes at an immutable, retrievable commit.
+   Record the evidence selection and its original fingerprints before activating the binding to that commit.
+3. Provision both sets of pinned objects before offline validation.
+   In shallow CI, fetch the exact commits from their retaining refs during preparation, verify their IDs and make the required trees and blobs available locally.
+   Fail if an expected object is missing.
+4. Activate the binding and verify the candidate against that edition.
+   A later presentation refresh must preserve original identities and repeat the independent check and retention steps before changing the binding.
+
+### Reconstruction checkpoints
+
+For each retained Git tree, record the repository, full commit and tree IDs, the ref that keeps the commit reachable, the selection and the independent verifier’s result.
+Keep the raw path bytes, mode handling, normalization and comparison rules, exclusions, signature checks and source-to-result lineage needed to reproduce the decision.
+The inventory can be regenerated only while those objects remain obtainable.
+A commit reachable solely through local refs depends on that clone or its backups.
+
+The [Phase 19A checkpoint](../provenance/history-reconstruction/README.md) illustrates why the retaining repository matters.
+The frozen [WebVOWL](https://github.com/Hadden-Industries/webvowl) source tip `8a40694950d4997141fcb039b4ac45bc19a224e3` has 614 paths in tree `41bc8712efd5b3c4bfbfa72e50ff8bf1528b758b`.
+The maintainer’s WebVOWL clone retains it under `refs/tags/provenance/history-reconstruction/phase-19a/input/frozen-webvowl-source`.
+A fresh OwlAPI clone cannot rely on that local tag.
+OwlAPI’s `main` reaches the extracted tip `739e988b6b3196c626247713a6f3d2801a57d210`, with 304 paths in tree `850f1289f254d174ef05080c2378e2e3497c00b6`.
+The [independent verifier](../provenance/history-reconstruction/reconstruction/verification-report.json) passed the tree, lineage and signature checks.
+
+For an off-platform archive, retain the member checksums, Git bundle prerequisites, archive and ciphertext identities, custody and verification status.
+The [accepted archive checksums](../provenance/history-reconstruction/backups/accepted/archive-SHA256SUMS) at `0d756f37d967383b2989beebbb161cc8b465412e` include `reconstruction/owlapi/normalized-tree-manifest.json` as a member in its own right.
+Regenerating a tree listing cannot establish that the archived manifest itself survived.
+The [copy record](../provenance/history-reconstruction/backups/accepted/accepted-off-platform-manifest.json) confirms matching ciphertext digests and records the restoration rehearsal as `NOT_RUN_OUT_OF_SCOPE`.
+Claim standalone recovery only after a successful restoration from the retained materials.
+
 ## Apply the rule to npm acquisition
 
 Ubuntu is the canonical archive-licence producer.
