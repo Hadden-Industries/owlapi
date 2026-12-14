@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "scope": "Development-only installed Windows x64 ScanCode and build graph on Python 3.15.2; metadata declarations are not legal conclusions or owner approval. Platform-specific Linux distributions remain subject to their native qualification and terms.",
-  "lockSha256": "5dbe2ccb8fad56b95811de8d50591c4eb7ab1cc0455ecfe34e59929c661e8578",
+  "scope": "Development-only installed Windows x64 ScanCode and build graph on Python 3.15.3; metadata declarations are not legal conclusions or owner approval. Platform-specific Linux distributions remain subject to their native qualification and terms.",
+  "lockSha256": "0c0a40ee3b50c0c309fb62d0f85a2cc9e1b788c74dbd90a21c84a1e374c40277",
   "components": [
     {
       "name": "attrs",

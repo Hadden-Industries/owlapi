@@ -794,7 +794,7 @@ jobs:
     if: ${{ !inputs.rc3_recovery }}
 
   portability_windows_node_22:
-    name: Release / Windows / Node 22.23.5
+    name: Release / Windows / Node 22.24.0
     needs: [runtime_matrix, candidate]
     runs-on: windows-2025-vs2026
     timeout-minutes: 30
@@ -820,7 +820,7 @@ jobs:
         with:
           recipient_material_checkpoint: ${{ inputs.recipient_material_checkpoint }}
           matrix: ${{ needs.runtime_matrix.outputs.matrix }}
-          node: "22.23.5"
+          node: "22.24.0"
           candidate-id: ${{ needs.candidate.outputs.artifact_id }}
           candidate-digest: sha256:${{ needs.candidate.outputs.artifact_digest }}
       - name: Retain exact standalone portability proof
@@ -834,7 +834,7 @@ jobs:
     if: ${{ !inputs.rc3_recovery }}
 
   portability_windows_node_24:
-    name: Release / Windows / Node 24.22.3
+    name: Release / Windows / Node 24.24.0
     needs: [runtime_matrix, candidate]
     runs-on: windows-2025-vs2026
     timeout-minutes: 30
@@ -860,7 +860,7 @@ jobs:
         with:
           recipient_material_checkpoint: ${{ inputs.recipient_material_checkpoint }}
           matrix: ${{ needs.runtime_matrix.outputs.matrix }}
-          node: "24.22.3"
+          node: "24.24.0"
           candidate-id: ${{ needs.candidate.outputs.artifact_id }}
           candidate-digest: sha256:${{ needs.candidate.outputs.artifact_digest }}
       - name: Retain exact standalone portability proof
@@ -1018,7 +1018,7 @@ jobs:
     if: ${{ !inputs.rc3_recovery }}
 
   portability_macos_node_22:
-    name: Release / macOS / Node 22.23.5
+    name: Release / macOS / Node 22.24.0
     needs: [runtime_matrix, candidate]
     runs-on: macos-15
     timeout-minutes: 30
@@ -1044,7 +1044,7 @@ jobs:
         with:
           recipient_material_checkpoint: ${{ inputs.recipient_material_checkpoint }}
           matrix: ${{ needs.runtime_matrix.outputs.matrix }}
-          node: "22.23.5"
+          node: "22.24.0"
           candidate-id: ${{ needs.candidate.outputs.artifact_id }}
           candidate-digest: sha256:${{ needs.candidate.outputs.artifact_digest }}
       - name: Retain the exceptional recipient material observation
@@ -1065,7 +1065,7 @@ jobs:
     if: ${{ !inputs.rc3_recovery }}
 
   portability_macos_node_24:
-    name: Release / macOS / Node 24.22.3
+    name: Release / macOS / Node 24.24.0
     needs: [runtime_matrix, candidate]
     runs-on: macos-15
     timeout-minutes: 30
@@ -1091,7 +1091,7 @@ jobs:
         with:
           recipient_material_checkpoint: ${{ inputs.recipient_material_checkpoint }}
           matrix: ${{ needs.runtime_matrix.outputs.matrix }}
-          node: "24.22.3"
+          node: "24.24.0"
           candidate-id: ${{ needs.candidate.outputs.artifact_id }}
           candidate-digest: sha256:${{ needs.candidate.outputs.artifact_digest }}
       - name: Retain the exceptional recipient material observation

@@ -3,7 +3,7 @@
 name = "owlapi-scancode-runtime"
 version = "0.0.0"
 # Generated from the repository .python-version by scripts/sync-python-target.mjs --write.
-requires-python = ">=3.15.2"
+requires-python = ">=3.15.3"
 dependencies = ["scancode-toolkit==32.5.0", "beartype==0.23.1"]
 
 # Install this locked group first. Source builds then use these exact packages
