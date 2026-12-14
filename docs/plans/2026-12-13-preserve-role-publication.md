@@ -1,58 +1,83 @@
 # Enforce one preserve-mode role decision before publication
 
-**Implementation plan · OwlAPI 0.2.0 · 13 December 2026 · HISEW methodology, R3**
+**OwlAPI 0.2.0 · Mapping implementation plan · 13 December 2026 · Handoff revised 15 December 2026 · HISEW R3**
 
 ## Decision and scope
 
 A caller loading the same RDF graph must obtain the same OWL property categories or the same precise refusal.
 Reordering, different chunk sizes, redundant evidence and disconnected additions must preserve the result.
-Here redundant evidence means adding a declaration or assertion already entailed in the ontology's settled model, such as `data k` in Case C or `data d` in Case D, as distinct from adding a new explicit declaration on a term that does not hold that role in the settled model.
-Silent changes affect downstream ontology comparisons and consumers of source-preserving loads.
+A new declaration is redundant only when the settled model already entails it.
+Examples include `data k` in C and `data d` in D.
+An explicit datatype declaration on s in A with its domain changes the evidence.
+A silent category change alters the axioms read by ontology comparisons and downstream consumers.
 
-**SLICE-132** aims to enforce [DEC-130](2026-12-13-grounded-preserve-role-snapshot.md) across the mapping path.
-Identify the surviving proofs for each direction.
-Rank them once and enforce that decision at every reader and writer.
-Keep the existing proof index and incremental worklist.
-Reserve local rederivation for evidence of a cycle that survives the complete contract.
+**Start with SLICE-132a.**
+Show how a losing transfer reaches a real caller even when the selector chose the right role.
+Use the [first public comparison](#first-public-comparison) before extending the evaluator.
+Complete DEC-130 by keeping selection and publication together in the single SLICE-132b runtime correction.
+On 13 December the owner approved the two checkpoints, anchored-filler duality and DEC-134 through DEC-136.
+The [compatibility record](#compatibility-decisions) distinguishes those choices from existing validator behavior.
+The independent reference and work measurements still have to establish feasibility.
 
-This plan governs the next mapping change.
-It replaces the earlier assumption that implementing the selector and batching selected queues was sufficient.
-It preserves the earlier acceptance cases and the stop rule.
+**15 December update.**
+The mapping code and six cases are unchanged.
+The performance report now reads archived observations from Git.
+Use the [current inputs](#measuring-the-signed-correction) to measure the candidate.
+Use the [pinned edition](#recovering-the-published-comparison) to check historical claims.
+SLICE-132 still needs fresh measurements on its own signed code.
+
+| Question                    | Current disposition                                                                                                                                                                    |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| What can start technically? | The 132a comparison and test work are ready. The D variant and declaration mirror require bounded discovery there. [132b waits for the reviewed evidence](#checkpoint-entry-and-exit). |
+| Which file counts?          | Update this tracked plan in place. The project checker excludes it. Record [independent validation](#checking-this-plan) against the final bytes in the task handoff.                  |
+| What has authority?         | The approved mapping choices and review order stand. This amendment specifies proof and recovery. Execution requires the accepted revision and applicable work authority.              |
+| What has been demonstrated? | Six failures were reproduced on the starting runtime. Neither checkpoint has delivered the correction. Integration, installed consumers and release remain unqualified.                |
+
+Use the [decision contract](#decision-contract) to derive [cases A–F](#reproducers-and-acceptance).
+Follow the [writer inventory](#predicted-owners-and-consumers) and [checks](#checks-and-evidence-custody).
+On failure use the [recovery rules](#failure-and-recovery-matrix).
+
+The mapping maintainer owns consistent behavior across discovery, reconstruction and publication.
+An independent reviewer checks the actual signed subjects, including the reference assumptions.
+The release maintainer owns the integrated artifact and its qualification.
 The release stays on hold.
-The owner approved [DEC-134](#compatibility-decisions) for independent range corroboration on 13 December 2026.
-The owner approved DEC-135 and DEC-136 on the same day, and DEC-137 records existing validator behavior.
-The Wine investigation, optional XML work and release qualification have separate owners and decisions.
+The separate Wine and optional XML decisions remain with their existing owners.
 
 ### Starting point and authority
 
-- Inspect signed `74b729ee194b7c4dcc6dc4ffc5dc7af4839b021b` on `oh-one-oh-plus`.
-  Its parent `4639a8cb99aea64abfa2257f742ecbb5f9b7cd20` changed the plan only.
-  The parent runtime is `c0a113300d7079332fed99f646710f2f0d10424f`.
-  Signed `fdd3c52127110a3bd00ab2de14610f8b4ed1d99d` consolidated the performance evidence and plans on top of `74b729ee` without changing runtime code.
-  Signed `29f6dae63fee2e1d58e581f5c2c4477586c6b5e7` committed the first version of this plan on top of `fdd3c521`, also without runtime changes.
-  Review corrections on top of it change only this plan.
-  The runtime under test is therefore still `74b729ee`.
-  Compare the correction with `74b729ee` and the actual implementation parent.
-  Use `c0a11330` for the preceding runtime, `05c66702` for earlier observations and `d80e1bb3` for cumulative behavior.
-  Keep `d72a5b76` for the selected SLICE-131 controls and `552bb550` for earlier work measurements.
-  Resolve short names to full Git identities and check the actual files used.
-- Recheck branch, signatures, staging, local edits, applicable instructions and the consumer paths below at resumption.
-  At inspection the index was clean.
-  Preserve the [performance qualification overview](../performance/ontology-load-qualification.md), the [comparison report](../performance/preserve-role-comparison.md) and its [consolidated evidence](../performance/benchmark-evidence/diagnostics/preserve-role-2026-12-13.json).
-  Keep them separate from the plan and mapping checkpoints.
+- This amendment builds on the signed plan at `c40e37a1674f202e9badf5cb94fca6ed812a39c7`.
+  Its Git blob is `3a7b02bc8886e4ff4eba91c8593d496af338a2d4`.
+  The 14 December revision was a working-tree amendment on `c9b72fae91c17147725a48306ca5fffb39a58992`.
+  On 15 December the inspected branch was `oh-one-oh-plus` at signed `0a8430404f6512c56cca7a3e73dd3b54f84d60ca`.
+  Only this plan had local edits and the index was clean.
+  The failing runtime for the six cases remains `74b729ee194b7c4dcc6dc4ffc5dc7af4839b021b`.
+  The mapper, manager, role fixtures, package manifest and lock still match that revision.
+  An XML defaults comment and packaged documentation changed, so re-establish package identity separately.
+  The plan-only parent of `74b729ee` is `4639a8cb99aea64abfa2257f742ecbb5f9b7cd20`.
+  That parent's runtime is `c0a113300d7079332fed99f646710f2f0d10424f`.
+  Signed `fdd3c52127110a3bd00ab2de14610f8b4ed1d99d` consolidated evidence and plans.
+  Signed `29f6dae63fee2e1d58e581f5c2c4477586c6b5e7` introduced this plan.
+- Resolve short references and verify the actual implementation parent, staged content and selected source files.
+  Compare against that parent and `74b729ee` for this change and `c0a11330` for the preceding runtime.
+  Use `05c66702` for earlier observations, `d80e1bb3` for cumulative behavior and `552bb550` for earlier work.
+  Keep `d72a5b76` for the selected SLICE-131 controls.
+  The new [performance results](../performance/performance-results.md) link back to the synthetic work counts here.
+  Preserve the [resource and performance gates](#resource-and-performance-gates) and their heading.
+  Keep the report, selection, historical evidence and optional Wine work outside the mapping checkpoints.
 - The [preserve contract](../compatibility/rdf-parser-metadata.md) governs conflicting source assertions.
   Keep the [consumer boundary](../compatibility/canonical-vowl-prerequisites.md) intact.
   Follow [DEC-122–125](2026-12-12-preserve-role-stabilization.md#decision-contract).
   Retain [REQ-123/124 and DEC-126](2026-12-13-preserve-role-and-wine-performance.md).
   Continue the [grounded supplier requirements](2026-12-13-grounded-preserve-role-snapshot.md).
-  The mapping maintainer owns interpretation and integration.
-  The owner decides material changes to previously successful loads.
-  An independent reviewer assesses the actual signed diff.
-- The HISEW method checkout was at `d72db01c98aa3e342e82e7b6c9cc765aafafbc4d`.
-  Apply the planning gate and engineering principles, including DRY-01, REU-01, RES-01 and VAL-01.
-  Retain the architecture, performance, resource governance and change-specific verification requirements.
-  This is methodology-only planning.
-  Recheck a changed requirement, consumer, input, failure boundary or oracle before carrying evidence forward.
+  Use the current paths below wherever those earlier plans reference the retired performance layout.
+  Consult the [archived overview](https://github.com/Hadden-Industries/owlapi/blob/01ed0fff5e9d190aa9031438a90ef3f23337edb8/docs/performance/ontology-load-qualification.md) only for earlier observations.
+- The original HISEW method revision was `d72db01c98aa3e342e82e7b6c9cc765aafafbc4d`.
+  The 14 December planning guidance comes from workflow commit `6e15fbcb842d297ce55ebee6504336f8673be440`.
+  This amendment applies the methodology directly.
+  It assumes no change to the installed workflow.
+  Keep the R3 trace, independent assurance, DRY-01, REU-01, RES-01 and VAL-01 from the original route.
+  Recheck the affected owner, decision and proof when a real caller or governing contract changes.
+  Retain valid choices and evidence for unchanged subjects.
 
 Keep `parsingMode: "preserve"` opt-in.
 Keep strict and compatible behavior, both behavior profiles and existing import authorization.
@@ -66,14 +91,16 @@ Keep the separate `pendingTie` policy open.
 The six findings reproduced through the public manager with Turtle text and seven-byte streams.
 The comparison covered 20 full examples and controls plus 12 reduced inputs at nine revision identities.
 Both source forms gave 576 loads in total.
-The plan-only parent and its runtime predecessor are the same runtime.
+The two parent identities share one runtime.
 All successful examples had invalid source assessments.
 This is meaningful preserve-mode evidence, separate from OWL 2 DL conformance.
 
 The previous 458 focused passes, 20,469 full Jest passes and 60,230 historical matches did not detect these cases.
 An observer of the signed sources reproduced all 20 full examples and controls in both forms.
-The following table compares the same statements in the same orders.
+In the table, parent runtime means `c0a11330` and its plan-only successor.
 Each arrow follows the transformation defined in the fixture section.
+P1 and P2 in this table describe review severity.
+The P tiers in the decision contract describe evidence strength.
 
 | Case                             | Fixed observations at `d80e1bb3` and `05c66702` | Parent runtime              | `74b729ee`                                 |
 | -------------------------------- | ----------------------------------------------- | --------------------------- | ------------------------------------------ |
@@ -92,12 +119,76 @@ Adding the group to that reverse order now also causes ambiguity.
 An inherited disagreement and a new regression must be reported separately.
 A historical answer alone cannot establish priority.
 
+### First public comparison
+
+Use [the fixture vocabulary and inputs A–F](#reproducers-and-acceptance) with the [public API](../../index.js).
+Start with A in a fresh default manager, with no imported ontology or added declaration.
+Compare its two orders and the version without the domain.
+Construct the expected axiom sets before reading the candidate.
+Each named use contributes two object property assertions, with the original subject and vocabulary IRIs.
+For full A expect five declarations, twelve assertions and the functional, domain and range axioms.
+
+| Observation             | Wrong implementation that would pass a shallow check                                                       | Discriminating result                                                                                                                                                           |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Compare A with its swap | Report the selected object role for u but let the first fallback publish data. Both models have 20 axioms. | The original at `74b729ee` has functional data m. The swap has functional object m. Require all keys to match the independently derived object model after repair.              |
+| Remove only the domain  | Always force object m, or delete r's proof permanently.                                                    | The 19-axiom neighbor keeps functional data m and the data range. It must still work after an earlier failed load.                                                              |
+| Check the last reader   | Report a correct role while dropping statements or clearing a diagnostic.                                  | Inspect the managed ontology and its profile. Full A retains the collision on j. The new datatype anchor on s gives the specified refusal on t, with no failed root registered. |
+
+Repeat with a new seven-byte stream for each load.
+Use a separate named-root variant for registration checks so the basic fixture stays byte-identical.
+Repeat with a fresh manager and with the same manager after a refused named load.
+A successful first order cannot serve as the expected answer for the other.
+If the starting defect cannot be distinguished from its valid neighbor, check the exact inputs and reader first.
+Do not start runtime work on an insensitive comparison.
+
 ## Decision contract
+
+### Path from evidence to a managed ontology
+
+The path below describes the built-in Turtle reader in `normative-v1` preserve mode.
+A role can be correct during discovery and still be replaced during reconstruction.
+The proof update and manager registration are different effects.
+
+```text
+StringDocumentSource or StreamDocumentSource
+  -> OWLOntologyManager.loadOntologyFromOntologyDocument
+  -> loadOntologyGraphFromOntologyDocument and staged import session
+  -> TurtleParser / RdfSyntaxParser / RdfToOwlTranslator.prepare
+  -> per-document source-role discovery <-> imported roles and defaults
+       -> candidates -> tier decisions -> admitted proofs -> affected readers
+  -> prepared.reconstruct -> fresh RdfGraphInterpreter.interpret
+  -> category and range validators -> ParseTransaction and metadata drafts
+  -> manager preflight -> index commit -> ontology state and source evidence
+  -> returned ontology -> structural keys and OWL2DLProfile.checkOntology
+```
+
+- [TurtleParser](../../internal/parsing/turtle/parser.js) extends [RdfSyntaxParser](../../internal/parsing/rdf/rdfSyntaxParser.js).
+  Its prepared path passes declarations, source roles and the reconstruction result through the real transaction.
+  A direct translator call cannot establish manager behavior.
+- In normative preserve mode the [manager](../../model/owlOntologyManager.js) calls `discoverSourceRoles`.
+  Its stages are `explicit`, `owl`, `rdfs` and `complete`.
+  Imports can reactivate dependents, and defaults can require another pass from authored seeds.
+  The interpreter is fresh at reconstruction.
+  Carry decisions by valid evidence, never by retaining the previous interpreter or bypassing final validators.
+- The [profile policy](../../internal/behavior/ontologyBehaviorContext.js) selects normative graph publication.
+  The Java profile uses document publication, including its own import signature and failure boundary.
+  Check the shared mapping change in both profiles.
+  Apply graph-wide rollback assertions only to graph publication.
+  Preserve the Java profile's existing effects on already published members.
+- The [source evidence reader](../../internal/model/sourceEvidence.js) checks trust and ontology revision.
+  Compare [formal and source profile results](../../internal/profiles/owl2dl.js) separately on the same closure.
+  A stale or unverified revision cannot supply a verified result.
+  Do not expose the proof graph in public metadata or turn a profile violation into a parser error.
 
 ### DEC-131 · Classify one directional proof once
 
 Use one immutable decision for a set of dependent claims in one evidence generation of one document and import view.
 A generation lasts only while its relevant source facts, proof identities and dependencies remain unchanged.
+Identity includes the rule, the conclusion being evaluated and its direction.
+A property and a filler with the same IRI are different targets.
+Use DP and OP for data and object properties, and D and C for datatype and class fillers.
+P and F are separate rankings.
+Compare claims on the same target, then use the transfer rules to change direction.
 
 1. **Identify the affected claims.**
    Start with changed rules, shared targets and the rules that read them.
@@ -113,74 +204,125 @@ A generation lasts only while its relevant source facts, proof identities and de
    A domain supplies class evidence under either logical property reading.
    Keep the source of that evidence so the owner's own inference cannot decide itself.
    A hold cannot erase an independent class declaration.
-   A restriction's forward transfer to a filler `f` (`DP(p) -> D(f)` or `OP(p) -> C(f)`) cannot introduce the opposing category on `f` when `f` has an independently surviving `F4` declaration or built-in or an `F3` mandatory `rdfs:domain` of the opposite category and no independently surviving non-restriction proof of the restriction's own category.
-   Evaluate this check against a projection excluding all local restriction rules targeting `f` together rather than single-rule exclusion, so multiple restrictions sharing `f` (such as `k(u)` and `m(u)` in Case C, `C + data k`, or `data k, k(u), m(j), m(u), m domain u`) cannot mutually bootstrap a second fixed point.
-   Keep explicit declarations, built-ins and non-restriction `owl:equivalentClass` or anchored proofs intact so genuinely dual terms (such as the earlier blocked-fillers case and `A + :s a rdfs:Datatype`) remain dual.
-   Keep conditional `rdfs:range` links owned by non-anchored or disputed properties (such as `k range u` in the finite reference's held-transfer control) at `F1`, equal in strength with competing direct-property transfers, so `q` remains ambiguous.
-   **Anchored-filler duality.**
-   Joint suppression applies only to restriction transfers.
-   A surviving non-restriction link (`rdfs:range` or directed `owl:equivalentClass`) whose owner is grounded outside the disputed choices can add the opposite category to an `F4` filler at its own tier.
-   The `F4` declaration stays installed and is never withdrawn, but the filler becomes dual.
-   A dual filler supplies no property vote at any tier, so a use of it loses its `P2` status and cannot export a unique category.
-   The owner approved this rule on 13 December 2026.
-   This is the reading the parent runtime applies in Cases A and F, where `t range j` and `k range j` make the declared datatype `j` dual.
-   The finite reference must derive it independently, and the profile checker must still report `CLASS_DATATYPE_COLLISION` on the dual term.
-   If the reference contradicts it, pause before changing Case A or F, because both expected models depend on it.
-   **Anchored-component parity.**
-   An unopposed component seeded by an anchored property (`data c, c subPropertyOf d`) records `F2` filler claims identically to a direct declaration (`data d`), so adding a redundant declaration on `d` cannot alter downstream opposition.
-   Record those claims with an explicit `F2` tier.
-   Do not route them through the current `earlier` map: `selectPreserveRoles` offers every `earlier` entry at its top `anchored` strength, which would rank an `F2` claim above `F3` evidence.
-   Today that map is safe only because `#claimFiller` drops fillers that already have `F4` or `F3` support.
-   **Cross-import provenance parity.**
-   An imported role without `evidence` is any unconditional role the exporting document discovered: an explicit declaration or a use forced by OWL syntax.
-   It enters as an anchor at `P5` or `F4`.
-   An imported conditional role carries the exporting document's whole `evidence()` snapshot.
-   `importFact` installs that snapshot's rules under their original `<scope>|<kind>|...` identities plus one local `<local>|import|...` transfer rule.
-   `withoutLocalRules("restriction")` excludes only `<local>|restriction|...`, so an imported restriction proof currently survives the projection and is promoted into `independentRoles` (`P2`/`F4`).
-   Classify each installed rule by the kind segment after its scope, whatever the scope.
-   When classifying independent evidence, treat an imported restriction rule like a local one: it supplies its fact at its derived restriction tier and never as independent `P2`/`F4` evidence.
-   Do not delete or withdraw it, because the importer cannot rederive the exporting document's restriction.
-   An imported non-restriction rule keeps its own tier.
-   The Case B cross-import variant must show the same refusal with and without the split.
-3. **Reconcile the entire priority tier.**
+3. **Classify each admissible direction.**
+   Apply the restriction, component and import rules below before comparing priority.
+   Preserve multiple supporting paths without allowing the same path to vote twice.
+   Resolve specific uses and independently grounded links before weaker groups.
+4. **Reconcile the entire priority tier.**
    Select eligible proposals per property, then project the same winners to their components, ranges and shared targets.
    Preserve the provenance of each contributing member.
    A component with genuinely conflicting members has no unique transferable category.
    Distinct owners can agree, and repeated witnesses give no extra voting weight.
    Apply DEC-134 to independent range evidence before admitting any transfer in a mutual challenge.
    A losing claim must disappear from every projection that depends on it.
-   Encounter order, queue position, arbitrary chain length within the same derivation tier, term spelling, owner count and unrelated work cannot establish priority.
-   Only the structural derivation tiers specified below may establish priority differences.
-4. **Keep identity in the proof index.**
+   Never break ties by encounter or queue order, path length within a tier, term spelling or owner count.
+   A weaker claim cannot become eligible because a stronger reader has not yet run.
+5. **Keep identity in the proof index.**
    Retain view, direction, supplier rule, actual premises, target and owner where applicable.
    A range rule already identifies its predicate, source property and target.
    A restriction rule includes the property and source quad.
-   Link rules (`rdfs:range`, `rdfs:domain`, `owl:equivalentClass`) are keyed by deterministic rule identity (`scope|predicate|subject|object` or `scope|equivalent|quad`) with `owner = undefined`, whereas grouped restrictions populate `#byOwner`.
-   Withdrawals and provenance checks on links must address the rule's actual index identity unless link ownership is explicitly recorded.
+   A domain or range rule uses `scope|predicate|subject|object`.
+   An equivalence uses `scope|equivalent|quad`.
+   Links have `owner = undefined`, whereas grouped rules can populate `#byOwner`.
+   Use the real rule key when withdrawing a link.
    Use proof references or an admission query to connect the decision to those rules.
    Avoid duplicating whole proposal lists or relabelling a target as the supplier.
    Private representation and helper names remain open.
 
-**Property-role priority tiers (`P5`–`P0`)**
+#### Eligibility before ranking
 
-| Tier                                                    | Source kind                                                                                                                                                                                                                                | Governing rule                                                                                                                           |
-| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `P5` · Anchored / explicit                              | Explicit `owl:ObjectProperty` or `owl:DatatypeProperty` declaration, unambiguous OWL property syntax (`inverseOf`, `propertyChainAxiom`, `onClass` / `onDataRange`, `hasValue`, `hasSelf`, `onProperties`), or blank-node inverse property | Outranks every non-anchored inference; dual declarations support local typed uses without exporting a unique transferable component role |
-| `P4` · Unopposed built-in filler                        | Specific restriction on an XSD built-in datatype (such as `xsd:integer`) with no conditional class constraint opposing that datatype                                                                                                       | Outranks declared class fillers (Case B, SLICE-131 Case 6)                                                                               |
-| `P3` · Independent range settlement                     | Unchallenged independent range tie-breaker or qualifying third-property range corroboration under DEC-134                                                                                                                                  | Breaks direct `P2` property ties before any weaker transfer (Case F)                                                                     |
-| `P2` · Direct specific use or anchored/direct component | Specific restriction on an independently anchored filler (`i`, `j`) that no surviving non-restriction link has made dual, or `subPropertyOf` / `equivalentProperty` component transfer from a `P5`–`P2` member                             | Resolves before `P1` grounded-restriction uses and `P0` fallbacks                                                                        |
-| `P1` · Grounded-restriction or grounded-link use        | Specific restriction whose filler is supplied at `F3`–`F1` (`data r, r(s) -> t(s)`, `object r, r(s) -> t(s)`, `a(i), a sub b, b(f) -> m(f)`)                                                                                               | Resolves before `P0` multi-hop inferred and grouped fallbacks                                                                            |
-| `P0` · Multi-hop inferred or grouped fallback           | Specific restriction whose filler is supplied only at `F0` (`d(h) -> e(h) -> e(g) -> m(g)`, `d(v) -> t(v) -> t(u)`), or a grouped restriction                                                                                              | Cannot override any `P5`–`P1` decision                                                                                                   |
+**Joint suppression.**
+To decide whether a restriction may supply D(f) or C(f), project out all local restrictions targeting f together.
+Check `DP(p) -> D(f)` and `OP(p) -> C(f)` separately.
+An opposing F4 anchor or F3 mandatory domain blocks a restriction-only transfer.
+Admit a second category only with surviving support from outside restriction transfers.
+For example, the F2 transfer from data r cannot by itself defeat the domain of s in A.
+In C, excluding only k(u) leaves m(u) able to sustain the same disputed D(u) and vice versa.
+The same reasoning applies to C with redundant data k and to the smaller two-fixed-point control.
+Keep the independent non-restriction evidence behind a legitimate second category.
+Preserve the earlier blocked-fillers example and A with its new datatype declaration on s.
 
-**Filler-role priority tiers (`F4`–`F0`)**
+**Anchored-filler duality, approved 13 December.**
+The suppression above applies only to restriction transfers.
+A surviving range or directed equivalence grounded outside the challenge can add a second category at its own tier.
+Keep the F4 declaration and both supported categories.
+A dual filler gives no property vote at any tier, even if it originally supplied P2.
+For A and F, require the reference to derive dual j and the profile checker to report its collision.
+A contradictory derivation requires the conflict procedure before changing either expected model.
 
-| Tier                                                                                        | Source kind                                                                                                                                                                                                                                                                               | Governing rule                                                                                                                                                                 |
-| ------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `F4` · Anchored / explicit                                                                  | Explicit `owl:Class` or `rdfs:Datatype` declaration, built-in XSD datatype, or unambiguous OWL syntax (`disjointWith`, `complementOf`, `onClass`, `onDataRange`)                                                                                                                          | Never withdrawn by holds or weaker transfers; a grounded non-restriction link can make it dual (see anchored-filler duality)                                                   |
-| `F3` · Mandatory domain, anchored non-restriction link, or anchored Boolean operand         | `rdfs:domain` (always supplies `Class`, preserving provenance so its owner's component cannot decide itself), `rdfs:range` of an explicitly anchored `P5` property, directed `owl:equivalentClass` from an `F4`–`F2` non-restriction source, or Boolean operand grounded by a `P5` anchor | `F4` declarations/built-ins and `F3` mandatory domains suppress opposing restriction-only forward transfers when no non-restriction proof of the restriction's category exists |
-| `F2` · Anchored-property or anchored-component forward transfer                             | Forward transfer from a `P5` property or an unopposed property component seeded by a `P5` anchor (`data r, r(s)`, `data c, c sub d, d(v)`)                                                                                                                                                | Outranks `F1` transfers per SLICE-131 Case 7 and keeps `D1` and `D2` consistent on `t`, while yielding to `F4` declarations and `F3` mandatory domains                         |
-| `F1` · Direct-property forward transfer, conditional range, or non-anchored Boolean operand | Forward transfer from a `P4`–`P2` property (`k(i) -> k(u)`, `y(i) -> y(u)`, `r(integer) -> r(u)`, `a(i), a sub b -> b(f)`), `rdfs:range` of a non-anchored `P4`–`P2` property (such as `k range u`), or Boolean operand grounded by a non-anchored `P2` property                          | Equal in strength on shared fillers (e.g. `k range u` stays opposed to `r(u)` so `q` stays ambiguous); outranks `F0` transfers                                                 |
-| `F0` · Inferred-property or grouped forward transfer                                        | Forward transfer from a `P1`–`P0` property (`t(v) -> t(u)`, `e(h) -> e(g)`) or a grouped restriction                                                                                                                                                                                      | Yields to `F4`–`F1` evidence and cannot reinstate an outranked choice                                                                                                          |
+**Anchored-component parity.**
+An unopposed component with a P5 seed supplies F2 just as a directly declared member does.
+In D, adding data d to data c under d cannot change t's opposition.
+Carry that strength explicitly.
+The present `earlier` map promotes every entry to its top strength.
+It is safe today only where `#claimFiller` has already filtered anchored and mandatory targets.
+Sending F2 through that untyped channel would let it override F3.
+
+**Import provenance.**
+Separate the role payloads that reach the interpreter.
+
+| Input                                  | Meaning and required lifetime                                                                                                                        | Mistake to catch                                                                                             |
+| -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| Unconditional discovery role           | A declaration or use forced by syntax arrives without conditional evidence and seeds P5 or F4.                                                       | Treating a mere occurrence or a stale public record as a declaration.                                        |
+| Conditional role from another document | Follow the source rule and its premises in the exporter's `evidence()` snapshot through the local import transfer. Preserve its derived tier.        | Promoting a restriction to P2 or F4 because `withoutLocalRules("restriction")` sees only the current prefix. |
+| Earlier stage in the same scope        | Reinstall eligible local rules against the current imports. Retire obsolete transfers and recheck deferred rules on release.                         | A previous result justifies its own selection or an old view survives a changed import.                      |
+| Previously managed import              | The manager can read verified retained structure rather than a live discovery graph. Establish which facts actually survived before claiming parity. | Reusing an untrusted, stale or bare role as though it carried an independent conditional proof.              |
+
+For a cross-document discovery proof, `importFact` installs the exporting rules with their original identities.
+The local transfer is `<local>|import|<source-scope>|<fact-key>`.
+Follow the source identity past that transfer.
+For `<scope>|<kind>|...`, classify the kind after its own scope, including restriction subtypes.
+Filtering `<local>|restriction|...` alone can accidentally promote imported restrictions into `independentRoles`.
+An imported restriction remains derived when testing independence.
+Keep its fact available at its legitimate tier.
+The importer cannot delete or rederive the exporting rule.
+Preserve the tier of a non-restriction rule.
+A transfer alone cannot make its target a new local supplier.
+Check actual cross-import behavior with B, including the accepting neighbor.
+
+#### Property priorities
+
+| Tier                     | Eligible evidence                                                                                        | Effect                                                                                        |
+| ------------------------ | -------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| P5 · Anchored            | Explicit object/data declarations, unambiguous OWL syntax or blank-node inverse property                 | Highest. Dual declarations permit typed local uses without exporting a unique component role. |
+| P4 · Built-in            | Specific use of an XSD built-in without a competing conditional class constraint                         | Beats a declared class filler in B and SLICE-131 case 6.                                      |
+| P3 · Independent range   | An independent range settlement or qualifying DEC-134 confirmation                                       | Settle before P2 transfers. Test opposition across the whole challenge.                       |
+| P2 · Direct              | Specific use of an independently anchored, non-dual filler, or a component transfer from P5–P2           | Beats grounded restriction and fallback uses. Retain the component's anchor provenance.       |
+| P1 · Grounded use        | Specific use of a filler supplied at F3–F1, including t(s) in A or B and m(f) through a direct component | Beats multi-hop and grouped fallback.                                                         |
+| P0 · Inferred or grouped | A specific use supported only by F0, or a grouped restriction                                            | Cannot displace P5–P1.                                                                        |
+
+Keep the existing syntax rules for `inverseOf`, `propertyChainAxiom`, `onClass` and `onDataRange`.
+Include `hasValue`, `hasSelf` and `onProperties` where the syntax fixes the role.
+Component transfers include `subPropertyOf` and `equivalentProperty`.
+Only a unique logical role can transfer.
+Annotation-only links supply no logical category.
+
+#### Filler priorities
+
+| Tier                                     | Eligible evidence                                                                                                                          | Effect                                                                                              |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------- |
+| F4 · Anchored                            | Explicit OWL class or RDFS datatype, XSD built-in or unambiguous syntax such as `disjointWith`, `complementOf`, `onClass` or `onDataRange` | Always retain the anchor. Apply anchored-filler duality.                                            |
+| F3 · Mandatory or anchored link          | Logical property domain, P5 range, directed equivalence from an independent F4–F2 non-restriction source, or a P5-grounded Boolean operand | Domain always gives class evidence under either reading. Retain its origin to exclude self-support. |
+| F2 · Anchored property transfer          | Forward restriction from P5 or an unopposed P5-seeded component, including d(v) in D                                                       | Beats F1. Yields to F4 and mandatory F3 under joint suppression.                                    |
+| F1 · Direct transfer or conditional link | P4–P2 restriction, conditional non-anchored range or Boolean operand supplied by a non-anchored P2 property                                | Opposing F1 claims stay tied. Includes y(u) in D and b(f) in E.                                     |
+| F0 · Inferred or grouped                 | Restriction from P1–P0 or a grouped transfer                                                                                               | Cannot restore a losing claim. Includes t(u) in D and the earlier e(g) bridge.                      |
+
+Check these transfers at their actual edge, including the supplying tier.
+
+- `data c, c sub d, d(v)` gives F2 on v through an anchored component.
+- `k(i) -> k(u)`, `y(i) -> y(u)`, `r(integer) -> r(u)` and `a(i), a sub b -> b(f)` give F1 transfers.
+- `data r, r(s) -> t(s)` and `object r, r(s) -> t(s)` can yield P1 votes from F2.
+- In `d(v) -> t(v) -> t(u)` and `d(h) -> e(h) -> e(g) -> m(g)`, the inferred forward steps yield F0.
+  They cannot outrank an eligible F1 transfer.
+
+Classify the *edge* as well as the property.
+A's t is P1, but its surviving range is a non-restriction link at F1.
+It can make j dual.
+In the held-transfer control the conditional k range u and the direct transfer r(u) are both F1.
+Keep q ambiguous.
+An unresolved owner can hold a decision without supplying a selected range.
+
+#### Result consumed by every reader
 
 | State at a target | Meaning                                               | Required action before writing any proof                                                                                                                                                |
 | ----------------- | ----------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -192,6 +334,7 @@ Use an exhaustive state check wherever a decision crosses a boundary.
 A truthiness test cannot distinguish opposition from absence.
 A selected role constrains publication even if no earlier claim exists.
 A decision by itself cannot create a grounded premise.
+Two supported categories on a dual term remain real even though that term gives no unique reverse vote.
 Reconcile intermediate opposition before testing for a terminal syntax error.
 
 ### DEC-132 · Publish the complete result before waking a reader
@@ -202,47 +345,48 @@ Include reads shared through a domain or equivalent term, even when only one tas
 An earlier task cannot make an unselected claim visible to a later task.
 A fallback may propose a lower-priority alternative only under DEC-131.
 It has no separate authority to select a winner.
-Staged publication reconciles competing claims within each priority tier and enforces settled winners before lower tiers (`provisional`, `fallback`, grouped uses) propose alternatives.
-Never collapse distinct priority tiers into one flat batch: naive provisional-fallback batching previously changed 1,212 of the 60,230 historical outcomes at `d72a5b76`.
+An experiment at `d72a5b76` that merged provisional and fallback work changed 1,212 historical outcomes.
+Keep tiers separate even if their storage or traversal is shared.
 
-- Enforce admission at initial propagation, direct and deferred uses, and every filler decision.
-  Include range challenges, provisional and fallback queues, blocked and restored claims.
-  Apply it again at linked and grouped replay, Boolean wakeups and refresh.
-  Apply the same rule to a one-entry replacement and to a batch.
-  Cover every writer and arbitrator in the translation pass, including initial quad-scan `#selectRoleLink` and `selectBoolean`, `#refreshRoleLinks`, `#withdrawCircularUses`, `#independentRangeRoles` (reconciled with the unified selector), `#inferImplicitPropertyCategories` and `#selectPropertyComponent`, and `#propagateGroups`'s `apply` path.
-  Stage `#selectPropertyComponent` and `#selectRoleLink` inside `#propagateGroups`'s `apply` batch instead of publishing them directly into `#roleProofs` before `changes` commits.
-  Permit direct incremental propagation only when the transfer is independent of an unresolved competing read or write.
-  Also cover the writers outside `#roleProofs` and outside the settle step:
-  - `#selectPropertyComponent` adds each member directly to the named role sets before its proof is published.
-    Remove that write in preserve mode and let the proof index notification add and delete category set members, as `mark` already does for conditional conclusions.
-  - `#rankSingletonRestrictions` withdraws stale restriction selections with its own `replaceBatch` before the selection is computed.
-    Fold those withdrawals into the same staged decision.
-  - The `complete` stage of `discoverSourceRoles` adds default classes for untyped `rdfs:subClassOf` endpoints and `rdf:type` objects, and `#propagateRdfsRoles` runs between stages.
-    Show that these unconditional writes run before the conditional fixed point that reads them, or wake its readers.
-  - `importFact` with a changed import view and `releaseDeferred` reinstall rules.
-    Apply the same admission check to those reinstalled rules.
-- Build replay membership from actual dependencies, including a conditional region with a terminal domain.
-  Use group presence as a shortcut only if omitting the shortcut cannot change which dependent claims compete.
-  Preserve independent positive chains when another region is disputed.
-- Complete retraction and regrounding before notifying readers.
-  Wake affected readers after a proof change even when another supplier keeps the category live.
-  A repeated identical replacement or withdrawal is silent.
-  Replace obsolete subscriptions when the read set changes.
-  Recompute affected decisions on the next generation, including after deferred release or a changed import view.
-  Never reuse a stale selection to reinstate a losing proof.
-  Recompute or invalidate `selection` after every wave that mutates `#roleProofs` rather than reusing one stale snapshot across multiple phases.
-  A mutating wave is one commit to `#roleProofs`: one `replaceBatch`, `refreshSelections` or unbatched `replace` that changes a rule.
-  Inside `#settleSingletons` that means each iteration of the `drain` loop, the tie pass, each of the `rangeChallenges`, `provisional`, `fallback` and `blocked` levels, and the hand-off to `#propagateGroups`.
-  A wave that changes no rule needs no recomputation.
-  Recompute incrementally: invalidate only candidates whose property or filler facts the proof index reported as changed, and reuse the rest.
-  A full re-projection per wave is not acceptable, because it would multiply the projection walks by the number of waves.
-  Reset or generation-key in-pass `wake()` deduplication (`activated` in `#settleSingletons`) across retraction and regrounding waves so in-pass consumers also re-evaluate after a proof change when another supplier keeps the category live, matching cross-pass `RoleRuleWorklist` wakeups.
-- For an unresolved functional use, return `OWL_SYNTAX_ERROR` with reason `RDF_AMBIGUOUS_PROPERTY_ROLE`.
-  Identify the affected property IRIs.
-  Preserve `RDF_INCOMPATIBLE_PROPERTY_ROLES` for incompatible constraints and the existing incompatible controls.
-  Keep syntax, list, resource, timeout and abort failures at their original owning boundaries.
-  A seedless cycle cannot supply its own grounding.
-  Repeatedly admitting a losing proposal is an implementation failure.
+#### State transitions within one load
+
+| Event                                     | Decision and observable effect                                                                                                              | What may run next                                                                                                             |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| First read or invalidated premise         | Collect competing claims on the same surviving facts. Record positive, negative and ownership dependencies.                                 | No transfer from the disputed set is visible during collection.                                                               |
+| Tier settles                              | Reconcile all eligible claims, challenges, withdrawals and surviving sibling outputs. Apply the state above even to a single runnable task. | Only admitted directional outputs enter the staged difference. Discard a stale proposal if its dependencies changed.          |
+| Changed rule set                          | Install replacements, retire stale proofs and reground the affected region before publishing.                                               | Notify affected readers once for the settled change. Re-evaluate them against the new generation before a lower tier can act. |
+| One of several agreeing proofs disappears | Keep the supported category live and change the proof identity seen by readers.                                                             | Wake the dependent even if the category is unchanged. An identical withdrawal retry produces no wakeup.                       |
+| Last support disappears                   | Remove the unsupported fact and its ungrounded descendants. Preserve a surviving anchor or a different output of the rule.                  | Reclassify affected readers, including dormant and previously deferred uses.                                                  |
+| No change                                 | Same evidence, subscriptions and result give no new change.                                                                                 | Drain any remaining valid work. With nothing pending, the decision is stable.                                                 |
+| Import view, defaults or stage change     | Invalidate the affected view. Replace obsolete reads and reconstruct only from eligible seeds.                                              | Previous votes cannot authorize a new transfer. Other independent regions keep their work.                                    |
+| Failure, cancellation or end of load      | Retire transient selection and worklist state.                                                                                              | No subsequent load inherits it. Follow the [publication boundary](#publication-and-recovery) for manager effects.             |
+
+One rule-changing commit to `#roleProofs` constitutes a mutating wave.
+This includes `replaceBatch`, `refreshSelections` and unbatched `replace`.
+Re-evaluate after each such commit, including inside the `drain` loop and on the handoff to grouped propagation.
+A no-op requires no projection rebuild.
+Cover anchor, import and deferred-rule changes that affect the same observations.
+Invalidate the actual dependents of changed facts or proofs.
+Reset or generation-key `activated` in the in-pass `wake()` so a second real change is not lost.
+Retain finite deduplication within an unchanged wave.
+Match the cross-pass `RoleRuleWorklist` behavior and unsubscribe obsolete reads.
+A category-only cache key misses a change of agreeing supplier.
+A complete document projection on every wave would multiply the cost by the number of transfers.
+
+Stage the difference per tier before calling readers.
+Include the first scan, component seeds and the tie pass.
+In `#settleSingletons` check `rangeChallenges`, `provisional`, `fallback` and `blocked` separately.
+Check the handoff to `#propagateGroups`, grouped refresh, Boolean activation, links and replay after support loss.
+An unrelated group's presence cannot activate a conditional region with a terminal domain.
+Permit direct incremental propagation only for transfers independent of unresolved competing reads and writes.
+The [writer inventory](#predicted-owners-and-consumers) covers paths outside the obvious batch.
+
+For an unresolved functional use require `OWL_SYNTAX_ERROR` with `RDF_AMBIGUOUS_PROPERTY_ROLE`.
+Identify the affected property IRIs.
+For incompatible constraints retain `RDF_INCOMPATIBLE_PROPERTY_ROLES`.
+Do not convert range validation, syntax, list, resource, timeout or abort failures to a role refusal.
+A seedless cycle cannot supply its own grounding.
+Repeatedly admitting a known loser is an implementation failure.
 
 ### DEC-133 · Evidence required for local rederivation
 
@@ -285,6 +429,11 @@ Preserve separate named assertions and the exact order below before introducing 
   Preserve the intended IRIs in expected models under each renaming.
   Record transformed inputs, order and chunking so a failure can be replayed.
 
+Use named inputs for registration and retry checks in addition to the unmodified originals.
+Report the base model separately from import declarations, explicit controls and unrelated additions.
+A full structural comparison includes declarations and the two named assertions per use.
+Where a term is dual, verify the specific IRI on the profile violation.
+
 ### A · Enforce the selected positive filler
 
 **Input.** `functional m, m(j), m(u), k(i), k(u), t range j, t(s), data r, r(s), m domain s`.
@@ -292,19 +441,24 @@ Exchange m(u) with k(u).
 Removing the final domain gives the earlier surviving-restriction control.
 
 The selector chooses object for u, but the original order currently lets m supply datatype u before k runs.
-Under DEC-131's joint non-restriction suppression rule, mandatory `m domain s` (`F3`) suppresses `r(s)`'s restriction-only datatype transfer (`F2`) because `s` has no non-restriction datatype proof.
-Then `t(s)` derives `OP(t)` at `P1`, because `s` is supplied at `F3`.
-The surviving non-restriction link `t range j` then adds `C(j)` at `F1`.
-Under anchored-filler duality the declared datatype `j` becomes dual, so `m(j)` stops being a `P2` data use and casts no vote.
-Without that rule `m(j)` would outrank `k(u)` (`P2` against `P1`) and select data m, so the reference must confirm the approved duality rule before this expectation is used.
-`k(u)` then selects object for `u` and `m`.
-Both orders and reversed orders must give the same 20-axiom model.
-Require functional object m, object domain m on s and object range t on j.
-Require `CLASS_DATATYPE_COLLISION` on `urn:roles:j` in the source assessment.
-Assert that the rejected m-to-u datatype transfer never becomes visible.
-Adding `:s a rdfs:Datatype .` introduces a new `F4` anchor not entailed in Case A's settled model (unlike in the no-domain control), leaving `s` dual and requiring `OWL_SYNTAX_ERROR` with `RDF_AMBIGUOUS_PROPERTY_ROLE` on `urn:roles:t` in every order.
-If the independent reference or owner rejects non-restriction suppression of anchored `r(s)`, pause for an explicit owner compatibility decision under the previously-successful-load rule before altering Case A's 20-axiom outcome.
-Without the final domain retain functional data m and the earlier 19-axiom model.
+Mandatory `m domain s` at F3 suppresses the F2 datatype transfer from r(s).
+There is no independent non-restriction datatype proof of s.
+The F3 class gives t(s) object t at P1.
+The surviving `t range j` then supplies C(j) at F1.
+It leaves the declared datatype j in place.
+Dual j no longer votes for data m through m(j).
+Otherwise its P2 vote would outrank a P1 use through u.
+The independent k(i) permits k(u) to give class u and hence object m.
+
+| Input                                          | Required public observation                                                                                                  | Mistake exposed                                                              |
+| ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| Both orders and reversals                      | Same 20 keys, functional object m, object domain m on s, object range t on j and `CLASS_DATATYPE_COLLISION` on `urn:roles:j` | Selecting object u but publishing the losing m-to-u datatype transfer first. |
+| Remove the final domain                        | The earlier 19-axiom model, functional data m and data range t on j                                                          | Suppressing the grounded restriction when the constraint no longer exists.   |
+| Keep the domain and add `:s a rdfs:Datatype .` | Dual s and `RDF_AMBIGUOUS_PROPERTY_ROLE` on `urn:roles:t` in every order                                                     | Suppressing a new F4 declaration as though it were a restriction.            |
+
+Require the reference to derive these outcomes before using them as the oracle.
+In the no-domain control a redundant datatype declaration on s keeps the functional data reading.
+If the joint suppression or duality rule conflicts with the approved 20-axiom outcome, pause that interpretation.
 
 ### B · Use the winning priority at the range reader
 
@@ -318,9 +472,17 @@ The inferred class of s currently has direct weight at the range reader and infe
 Keep the independent integer winner for t in every projection.
 The competing forward claims leave q ambiguous in both primary inputs and these controls.
 Assert the precise refusal on q and no publication.
-Use a separate accepting control with `object r, r(s), t(s), t range j, t(integer), functional t` (alongside the baseline `t range j, t(integer), functional t` and a declared-`q` variant of the inserted graph) to verify `functional data t` and `data range t on j` while the outranked `t(s)` competitor is present.
-Split `object r, r(s)` into an imported document to verify cross-import parity with the same refusal on `q` and data range on `t`.
 The reduced pair also reproduces without the functional t statement.
+
+Use a separate accepting graph to check the data range.
+A refusal on q cannot supply a published ontology for that assertion.
+
+- Compare `t range j, t(integer), functional t` with `object r, r(s), t(s), t range j, t(integer), functional t`.
+  Verify functional data t and data range t on j in both.
+- Add an explicit data declaration on q to the inserted graph as a separate positive control.
+  Require functional data q, functional data t and the data range of t on j.
+- Move `object r, r(s)` into an imported leaf for the refusal and the accepting control.
+  Check the [live and previously managed paths](#publication-and-recovery) independently.
 
 ### C · Settle shared fallback uses together
 
@@ -336,19 +498,26 @@ Neither use requires a subproperty edge to share u.
 
 The mandatory domain supplies class u to the independent consumer q.
 The same fact cannot choose m's own property category.
-In `#selectRestriction`, `k(u)` and `m(u)` currently form a two-fixed-point cycle that mutually sustains `D(u)` against `m domain u` under single-rule exclusion.
-Under DEC-131's joint suppression rule, exclude all local restriction rules targeting `u` together when checking for non-restriction datatype support so `k(u)` and `m(u)` cannot bootstrap `D(u)`.
-Require the parent's 24-axiom model in both orders.
-Appending redundant `:k a owl:DatatypeProperty .` or `:m a owl:DatatypeProperty .` in both orders must preserve `functional object q` and the 25-axiom model instead of flipping `C1 + data k` to ambiguity.
-Also require `functional object q` and `data domain m on u` in every order for the minimal 7-statement two-fixed-point control (`data k, k(u), m(j), m(u), m domain u, functional q, q(u)`) with and without redundant `:m a owl:DatatypeProperty .` (16 and 15 axioms respectively).
-Check functional object q, data domain m on u, data range k on j and class equivalences v with i and u with v.
+Today `#selectRestriction` can sustain D(u) by removing k(u) and m(u) one at a time.
+Each then relies on the other, producing a second fixed point.
+Exclude every local restriction targeting u together when testing for outside datatype support.
+
+| Variation                                                                        | Required result in either order                                                                                                                                                     |
+| -------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Original                                                                         | Parent's 24 keys. Functional object q, data domain m on u, data range k on j, class equivalences v with i and u with v.                                                             |
+| Append `:k a owl:DatatypeProperty .` or separately `:m a owl:DatatypeProperty .` | 25 axioms with only the corresponding new declaration. Object q remains unambiguous.                                                                                                |
+| `data k, k(u), m(j), m(u), m domain u, functional q, q(u)`                       | 15 axioms, functional object q and data domain m on u. Adding data m gives 16 with the same reading.                                                                                |
+| Remove the domain from the original                                              | 23 axioms, functional data q, data range k on j and `OWLDatatypeDefinitionAxiom(u, v)` and `OWLDatatypeDefinitionAxiom(v, i)`. Require `CLASS_DATATYPE_COLLISION` on `urn:roles:i`. |
+
 The reference must show why data t can type v without independently typing u.
 The discovery rule for `u equivalentClass v` transfers support from u to v.
 Finding a peer during range analysis does not authorize the reverse transfer.
 Contrast the earlier blocked-fillers case where a supplies b through `a equivalentClass b`.
 If any independent data proof of u survives the challenge, reconcile it before accepting the model.
 Verify that neither fallback observes the other's partial removal.
-Remove the domain (`m domain u`) and recompute from independent seeds to check that no earlier domain proof survives, requiring the same 23-axiom model in both orders (`functional data q`, `data range k on j`, `OWLDatatypeDefinitionAxiom(u, v)` and `OWLDatatypeDefinitionAxiom(v, i)` against declared `:i a owl:Class`, with `CLASS_DATATYPE_COLLISION` on `urn:roles:i` because datatype definition reconstruction, unlike `DataPropertyRange`, does not reject a declared class under DEC-137), and showing in the finite reference why `t(v)`, `k(u)` and `m(u)` derive datatype `u` and `v` once the domain is absent.
+For the last row derive datatype v and u through t(v), k(u) and m(u) without any old domain proof.
+A datatype definition can reference the declared class i here.
+The separate data-property range validator still rejects a declared class under DEC-137.
 
 ### D · Avoid reinstalling a losing forward claim
 
@@ -359,14 +528,30 @@ Repeat without the unused j declaration.
 An independent class use on y wins over a weaker transfer through t.
 Require functional object y and the data subproperty axiom from c to d.
 The full inputs give 17 and 18 axioms, differing only by the declaration.
-Under DEC-131's anchored-component parity rule, `data c, c subPropertyOf d` (`F2` anchored component) must match redundant `data d` for downstream `t` opposition: adding `functional t` to both `D1` and `D2` must refuse with `OWL_SYNTAX_ERROR` (`RDF_AMBIGUOUS_PROPERTY_ROLE` on `urn:roles:t`), consistent with SLICE-131 Case 7.
-At the parent runtime `D1 + functional t` loaded as functional data t with 18 axioms, while `74b729ee` refuses it with `RDF_INCOMPATIBLE_PROPERTY_ROLES` and no property.
-The required refusal therefore changes a load that previously succeeded and was approved under DEC-135.
-Also test a non-anchored variant replacing `data c` with `c(j)` (`c(j), c subPropertyOf d, d(v), t(v), t(u), y(u), y(i), functional y`) so an admitted `F1` winner (`y(u)`) blocking an outranked `F0` transfer (`t(u)`) without oscillation is verified independently of `F2` opposition.
-Both the parent runtime and `74b729ee` refuse this variant with `RDF_INCOMPATIBLE_PROPERTY_ROLES` on `urn:roles:c` and `urn:roles:d`.
-The tiers predict functional object y, data c and d, `SubDataPropertyOf(c, d)` and class u.
-Treat the variant as characterization until the finite reference derives the complete model and its axiom count.
-Then record that model here before the variant can gate integration, because a success here replaces a refusal on both baselines.
+Call the base D1 and the version with data d D2.
+An anchored component supplies F2 just as a declaration does.
+Adding `functional t` to each must therefore give `RDF_AMBIGUOUS_PROPERTY_ROLE` on `urn:roles:t`.
+For D1 with functional t, the parent returned functional data t with 18 axioms.
+The starting tip gives `RDF_INCOMPATIBLE_PROPERTY_ROLES` without identifying a property.
+DEC-135 authorizes the new precise refusal.
+Keep both unmodified successes.
+
+**Characterization in 132a.**
+Replace the declaration on c with c(j).
+
+```text
+c(j), c subPropertyOf d, d(v), t(v), t(u), y(u), y(i), functional y
+```
+
+The parent and starting tip both refuse with `RDF_INCOMPATIBLE_PROPERTY_ROLES` on `urn:roles:c` and `urn:roles:d`.
+The tiers predict data c and d, `SubDataPropertyOf(c, d)`, functional object y and class u.
+Verify that y(u) at F1 defeats t(u) at F0 without an F2 anchor.
+The candidate expectation has four declarations, twelve named assertions and two logical axioms.
+This predicts 18 keys, subject to independent derivation and full source accounting.
+Record the derived set and its count here before promoting this variant to an integration check.
+If the derivation fails or a different outcome is necessary, keep the observation separate and resolve the conflict.
+An axiom count alone cannot justify changing a refusal to success.
+
 Verify that a settled decision produces no repeated installation or withdrawal of the losing datatype u claim.
 Reapply the same evidence and check that it produces no new work for dormant readers.
 
@@ -384,7 +569,10 @@ The current candidate changes both augmented loads into refusals.
 Apply the existing [shared-filler rule](2026-12-13-grounded-preserve-role-snapshot.md) to all four cases under DEC-136.
 Remove each independent source separately and verify that the other determines m.
 On successful controls preserve the extra group's three named assertions.
-Retain the earlier asymmetric bridge because its object path reaches `m` at `P1` (via `F1` from `P2` component `b`) whereas its data path reaches `m` at `P0` (via `P0`/`F0` from `P1` inferred property `e`) under DEC-131's structural derivation tiers, not by graph distance or encounter order.
+Retain the earlier asymmetric bridge.
+Its object path reaches m at P1 via F1 from the P2 component b.
+Its data path reaches m at P0 via F0 from inferred e.
+That difference follows the derivation tiers, independently of encounter order or path length.
 
 ### F · Carry opposed range owners through the common challenge
 
@@ -401,36 +589,66 @@ Show that t(i) establishes object t from the declared class i with the disputed 
 The separate range of t then confirms the class reading of i before either disputed transfer runs.
 Remove both t statements and require `OWL_SYNTAX_ERROR` with `RDF_INCOMPATIBLE_PROPERTY_ROLES` in both orders.
 Withdraw t(i) and t's range separately and recompute from the remaining evidence.
-Verify three DEC-134 boundary controls across orders.
-Replacing `t(i)` with explicit `object t` while keeping `t range i` qualifies under DEC-134 and must yield the 16-axiom model (three object ranges plus `Declaration(ObjectProperty(t))`, without the two `t(i)` assertions).
-Appending `s(j)` and `s range j` introduces equal cross-component opposition and restores `OWL_SYNTAX_ERROR` with `RDF_INCOMPATIBLE_PROPERTY_ROLES`.
-On the mirrored data-side case (`k(j), m(i), k range i, m range j, m(u), k(u), t range j, t(j)`), the finite reference must verify symmetric `data` selection while the public loader must fail deterministically in both orders at final `DataPropertyRange` validation (`OWL_SYNTAX_ERROR` with `property: "urn:roles:k"`, `range: "urn:roles:i"`, and message `"An OWL class expression cannot be used as a data property range"`) rather than splitting order-dependently on `t`.
-This case swaps the statements but keeps the shared declarations, so it is not an exact mirror.
+
+| Change to the original                                                                              | Independent observation                                                                                                                                             |
+| --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Replace t(i) with `object t` and keep `t range i`                                                   | DEC-134 still applies. Require 16 axioms, with three object ranges and the new declaration in place of the two t(i) assertions.                                     |
+| Also supply `s(j), s range j` alongside the original t                                              | The independent opponent across the component cancels priority. Require `OWL_SYNTAX_ERROR` with `RDF_INCOMPATIBLE_PROPERTY_ROLES`. Removing s restores the 17 keys. |
+| Swap the use and range statements as shown below, keeping the declarations                          | The finite reference selects data t, k and m in both orders. The final validator rejects k with range i.                                                            |
+| Keep the original F statements and swap the declarations to `:i a rdfs:Datatype . :j a owl:Class .` | The exact declaration mirror predicts data selection and a refusal on k with range j. Confirm the derivation in 132a before making it binding.                      |
+
+For the statement-swapped graph below, exchange m(i) and t(j) for the second order.
+For the declaration mirror, retain the original exchange of m(j) and t(i).
+
+```text
+k(j), m(i), k range i, m range j, m(u), k(u), t range j, t(j)
+```
 
 **Range validator asymmetry.**
-Both graphs end with one property ranging over a term declared with the opposite category.
-The object side keeps `ObjectPropertyRange(k, j)` although `j` is declared `rdfs:Datatype`, because object range reconstruction accepts a named datatype as a class and the profile checker reports `CLASS_DATATYPE_COLLISION` on `urn:roles:j`.
-The data side rejects `DataPropertyRange(k, i)` for the declared class `i`, and that refusal carries no `reason`.
-The difference comes from the existing validators, not from the role decision, and the parent runtime already behaves this way.
-SLICE-132 preserves both validators under the existing parser and diagnostic contract.
-Require the collision code on every accepted F model and the exact message, property and range on every mirrored refusal.
-Record the asymmetry under DEC-137 and do not describe the mirrored outcome as symmetric.
-Also run an exact mirror that swaps the declarations as well (`:i a rdfs:Datatype . :j a owl:Class .` with the original F statements); DEC-134 predicts the data-side reading and the same validator refusal on property `urn:roles:k` and range `urn:roles:j`.
-Confirm that prediction in the finite reference before using it, because it shows the refusal follows the declarations and not the statement order.
+Original F uses `ObjectPropertyRange(k, j)` with a declared datatype j.
+Reconstruction accepts a named class there and the profile reports `CLASS_DATATYPE_COLLISION` on `urn:roles:j`.
+Require this on every accepted F model.
+The statement swap reaches `DataPropertyRange(k, i)` with `:i a owl:Class`.
+Check the corresponding validator on j for the declaration mirror.
+Check the exact public result in both orders.
+
+| Field      | Statement swap                                                    | Declaration mirror, subject to reference confirmation |
+| ---------- | ----------------------------------------------------------------- | ----------------------------------------------------- |
+| `code`     | `OWL_SYNTAX_ERROR`                                                | `OWL_SYNTAX_ERROR`                                    |
+| `property` | `urn:roles:k`                                                     | `urn:roles:k`                                         |
+| `range`    | `urn:roles:i`                                                     | `urn:roles:j`                                         |
+| `reason`   | Absent                                                            | Absent                                                |
+| `message`  | `An OWL class expression cannot be used as a data property range` | Same exact message                                    |
+
+A failure earlier on t or a successful data-range construction fails this check.
+Symmetry applies to the choice of category.
+DEC-137 preserves the different reconstruction results.
 
 ### Compatibility decisions
 
 The owner decides material changes to previously successful loads.
-DEC-134 is approved.
-The owner approved DEC-135 and DEC-136 on 13 December 2026, accepting the Case D and E refusals below although they replace parent successes.
-DEC-137 records existing behavior and changes no previously successful load.
+The following choices were settled on 13 December 2026.
+DEC-137 records existing validator behavior.
+No owner decision is outstanding for the comparison work.
 
-- **E · DEC-136 · Existing equal-support rule, approved on 13 December 2026.**
-  The two branches supply one shared filler at equal strength.
-  The [shared-consumer controls](../../model/preserveRoleReference.test.js) already require consensus.
-  Return ambiguity on m with and without the unrelated group and in every order.
-  This deliberately replaces former order-dependent successes with a typed refusal.
-  Previous loads were as follows, identical as text and as seven-byte streams:
+- **F · DEC-134 · Independent range corroboration.**
+  Exclude both disputed derivations and their consequences when establishing a third property's role.
+  Require a unique transferable logical role at P5–P2 and an independent logical range on a challenged target.
+  The evidence may be explicit, from an anchored or direct component, or from an independent specific use.
+  The role and range must agree, with no equally strong independent opposition in the entire challenge.
+  Confirmation takes priority before either disputed transfer publishes.
+  Opposition at another target in that component also counts.
+  Duplicates, circular proofs, dual roles and annotation-only ranges confer no priority.
+  Otherwise apply ordinary conflict rules and preserve surviving opposition.
+  Recheck on support loss and on both data-side controls.
+- **D · DEC-135 · Anchored-component parity.**
+  D2 with functional t already refuses with ambiguity on t at both revisions.
+  Apply the same refusal to D1 with functional t, replacing one parent success.
+  Keep D1 and D2 unchanged without that additional consumer.
+- **E · DEC-136 · Equal support.**
+  The [shared-consumer controls](../../model/preserveRoleReference.test.js) require consensus.
+  The owner approved replacing four parent successes with the same typed refusal on m.
+  Text and seven-byte streams previously agreed for each row.
 
   | Input                        | Parent `c0a11330`              | `74b729ee`                     | Required                           |
   | ---------------------------- | ------------------------------ | ------------------------------ | ---------------------------------- |
@@ -439,61 +657,51 @@ DEC-137 records existing behavior and changes no previously successful load.
   | Reversed core                | Functional data m, 22 axioms   | Functional data m, 22 axioms   | `RDF_AMBIGUOUS_PROPERTY_ROLE` on m |
   | Reversed core with the group | Functional data m, 25 axioms   | Ambiguity on m                 | `RDF_AMBIGUOUS_PROPERTY_ROLE` on m |
 
-  Four parent successes become refusals.
-  Reopen this result only if the independent reference finds a real priority difference.
+  Reopen E only if the independent reference finds a real priority difference.
 
-- **D · DEC-135 · Anchored-component parity, approved on 13 December 2026.**
-  `D1 + functional t` loaded at the parent as functional data t with 18 axioms.
-  Anchored-component parity makes it equivalent to `D2 + functional t`, which refuses with ambiguity on t at both revisions.
-  Require `RDF_AMBIGUOUS_PROPERTY_ROLE` on `urn:roles:t` for both, replacing one parent success.
-  The base D1 and D2 loads keep their 17- and 18-axiom models.
-- **A, C and F · DEC-137 · Existing range validator asymmetry.**
-  Keep the accepted object-side models in A and F and the datatype definitions in C, each with `CLASS_DATATYPE_COLLISION` reported on the dual term.
-  Keep the existing `DataPropertyRange` refusal for a declared class in the mirrored F graph.
-  This preserves parent behavior and changes no previously successful load.
-  Making the validators symmetric would change accepted parent models and belongs to a separate decision outside SLICE-132.
-- **F · DEC-134 · Independent range corroboration, approved on 13 December 2026.**
-  A third property can settle a mutual range challenge when its independent role and range confirm one side.
-  Exclude both disputed derivations and their consequences when establishing the third property's role.
-  Require a unique transferable logical role at `P5`–`P2` (from an explicit declaration, anchored or direct component, or independent specific use; not dual and not annotation-only), an independent non-annotation `rdfs:range` on a challenged target agreeing with that role, and no equally strong independent opposition across the entire mutual-challenge component.
-  Evaluate opposition component-wide rather than per target alone so an equally strong independent corroborator on the opposite side (`s(j), s range j` alongside `t(i), t range i`) cancels priority and keeps `RDF_INCOMPATIBLE_PROPERTY_ROLES`.
-  Give that confirmation priority before either disputed transfer can publish.
-  If the conditions fail, retain the ordinary conflict rules and preserve any surviving opposition.
-  Duplicate assertions, circular support and annotation-only ranges confer no priority.
-  Apply the same discovery rule symmetrically to the mirrored data-side graph (`data` selected for `t`, `k` and `m` in both orders) and reconsider it whenever a qualifying proof changes.
-  Because final `DataPropertyRange` reconstruction retains its validation authority and rejects an explicit `owl:Class` (`i`) as a data property range, the mirrored graph with declared `:i a owl:Class` must fail deterministically in both orders on `urn:roles:k` and `urn:roles:i` rather than splitting on `t`.
-  The accepted object-side model and this refusal differ only because of the range validators recorded under DEC-137.
-  If the reference contradicts this decision or an earlier accepted case, pause the affected work.
-- **A–D.**
-  The existing positive selection, integer, mandatory domain and survivor rules determine the expected results.
-  The older disagreements in B and C warrant explicit comparisons.
-  Preserve the approved ambiguity for the earlier two equally supported conditional fillers.
-  Do not fold the 606 separate historical `pendingTie` dispositions into this change.
+- **A, C and F · DEC-137 · Existing validators.**
+  Keep the object-side models in A and F and the no-domain datatype definitions in C.
+  Preserve the collision on the dual term, and the mirrored data range refusal.
+  Making the validators symmetric would require a separate compatibility decision.
+
+Retain the earlier ambiguity for two equally supported conditional fillers.
+Keep the 606 `pendingTie` dispositions separate.
+The older disagreements in B and C require explicit comparisons, even where an old result reappears.
 
 ## SLICE-132 · Enforce the decision through a complete public load
 
-**Mapping maintainer · one bounded semantic correction after SLICE-131 and DEC-134.**
-One source change must cover every interacting reader.
-Splitting priority from publication would allow an intermediate version to admit a losing transfer.
-The owner approved delivering the slice as two signed checkpoints on 13 December 2026:
+The mapping maintainer integrates two signed checkpoints in the order approved on 13 December.
+SLICE-132a supplies the independent reference, public failures and cost observations.
+SLICE-132b changes all coupled writers and readers together.
+Neither checkpoint alone authorizes release.
+The [verification commands](#checks-and-evidence-custody) exercise the observations below.
 
-1. **SLICE-132a · reference and failing-first tests.**
-   Change only tests, fixtures and the plan.
-   Add the finite reference extensions, the public A–F cases, the cross-import and withdrawal observations and the per-wave work breakdown.
-   Mark expectations that are still wrong at `74b729ee` with the documented failure, not with a skip, so the checkpoint records the exact gap.
-   Review this checkpoint on its own before any production edit.
-2. **SLICE-132b · runtime correction.**
-   Change the selector, interpreter and proof index in one commit, because splitting priority from publication would allow an intermediate version to admit a losing transfer.
-   Turn every documented failure from SLICE-132a into a passing assertion without editing its expected result.
+### Checkpoint entry and exit
 
-A test expectation may change between the checkpoints only through the conflict procedure in the next section.
+| Work                                           | Entry and first operation                                                                                                                                           | Exit observed by the next reader                                                                                                                                                                 | Hold or recovery                                                                                                           |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------- |
+| **SLICE-132a** · Tests, fixtures and plan only | Accepted basis and authority for this work, identified runtime and usable local fixtures. Start with A and its valid neighbor on the real manager.                  | Independent reference checks, exact failing and passing public observations, withdrawal and import sequences, and baseline per-wave measurements. The signed test diff receives its own verdict. | A missing historical archive affects closure separately. An unknown rule or insensitive test holds dependent runtime work. |
+| **SLICE-132b** · One runtime correction        | Reviewed 132a with a sound oracle, documented discrepancies and a cost baseline. First compare admitted edges and the public A outcomes against that same evidence. | All intended assertions pass directly. Both signed reviews, current model and work checks, resource comparisons and historical replay qualify the exact candidate for handoff.                   | Withhold an incomplete candidate. A recurring decision failure invokes the stop rule.                                      |
+| **SLICE-128** · Separate integration owner     | Receive the verified mapping subject and the other prerequisite dispositions in the integration plan.                                                               | The actual installed, browser, worker and downstream consumers and all applicable release gates provide their own results.                                                                       | Unobserved integration stays open even when the local implementation passes.                                               |
 
-| Trace                                       | Hard requirement and adverse condition                                                                   | Proof and consequence                                                                                                                                   |
-| ------------------------------------------- | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| REQ-123 · AC-123 · QA-123 · DEC-131/132/134 | Same graph across preserve inputs, orders, alternative proofs and disconnected additions                 | A–F, the previous cases and independent derivations agree on all structural keys or exact refusals. Any unexplained category change blocks integration. |
-| REQ-123 · AC-123 · QA-123 · DEC-132         | Import or local evidence changes while the manager prepares a named ontology                             | Withdraw one proof, then the last. Interrupt, retry and change an import. No stale evidence, partial registration or mutation of an earlier result.     |
-| REQ-124 · AC-124 · QA-124 · DEC-132/133     | Positive work grows beside competing claims or a feedback path                                           | Measure through the manager, validate models independently and enforce the chain and work gates below. Escalate a demonstrated remaining cycle.         |
-| REQ-127 · AC-127 · QA-127                   | A different source, tarball, skipped test or stale baseline could be mistaken for the verified candidate | The release maintainer verifies the exact artifacts and evidence. Unavailable proof remains open.                                                       |
+The non-anchored D variant and declaration mirror in F are discovery work *inside 132a*.
+For each, start from the specified rows, compute both orders from the remaining seeds and trace the final reader.
+Record the derived full model or refusal and the starting runtime's actual result separately.
+A justified prediction can become a check when the derivation is recorded.
+If a proof contradicts an accepted outcome, retain both observations and use the conflict procedure below.
+The implementer may continue independent controls, input recovery and work measurement.
+No third implementation checkpoint or concurrent production changes are needed for discovery.
+During 132a also identify the source harness and check its required files against the current pins.
+An unavailable historical report leaves local semantic checks available.
+If a current measurement path is missing, continue the independent proof work and hold the performance verdict.
+
+| Trace                                           | Deciding observation                                                                             | Independent check                                                                                                       |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
+| REQ-123 · AC-123 · QA-123 · DEC-131/132         | 132a establishes A–F and the previous examples. 132b enforces the same result at all writers.    | Compare the permitted proof set, complete public model or exact refusal and source assessment on both forms.            |
+| REQ-123 · AC-123 · QA-123 · DEC-134/135/136/137 | Only the specified compatibility differences are admitted.                                       | Compare D and E against their previous successes. Check third-owner opposition and the actual validators in A, C and F. |
+| REQ-123 · AC-123 · QA-123 · DEC-132             | An import changes, one agreeing proof disappears or a load stops before publication.             | Inspect live proof identity, wakeups, current manager registrations, retained revision and retry.                       |
+| REQ-124 · AC-124 · QA-124 · DEC-132/133         | Positive work grows beside competing claims or repeated withdrawals.                             | Check models before counting work. A repeated losing transfer fails even if the final category is correct.              |
+| REQ-127 · AC-127 · QA-127                       | A different checkout, skipped case or stale artifact could be mistaken for the tested candidate. | Reconcile source, fixture, run and recipient identities and inspect the actual observations before claiming coverage.   |
 
 ### Independent reference before runtime edits
 
@@ -506,98 +714,208 @@ For each tier gather the full eligible set before changing any conclusion.
 Check the witnesses behind each state.
 Show when the property can type the filler and why the same proof cannot justify a reverse vote.
 Derive priorities from the inputs, independently of rule order, queue contents or production decisions.
+The existing `evaluate` checks closure over positive tiers.
+The existing `reference` records winning suppliers in staged examples.
+Neither alone detects a lower claim that bypasses an earlier winner during publication.
+Make the reference return enough information to check *which outputs may be installed* for each challenged set.
+Keep the small reference independent of production projection, ranking, traversal order and queue internals.
 
-Check a single winner, two agreeing suppliers, an opposed pair and an absent supplier.
-Withdraw one agreeing proof, then the last.
-Check a surviving sibling output and a cycle with its last seed removed.
-Add a winning property paired with a losing live transfer and check the permitted output set itself.
-For F prove that the third supplier qualifies without support from either challenged property.
-Verify that duplication alone cannot qualify and that an equally strong independent opponent prevents priority.
-Remove that opponent to restore the qualifying proof, then withdraw the supplier and check the original refusal.
-Recompute with duplicate and reordered assertions, an unrelated component and a changed import.
-Derive the complete expected model or the terminal reason independently of the solver being tested.
+- Check every pair within P5–P0 and separately within F4–F0.
+  Use agreeing and opposed roles at equal priority, opposite unequal priorities and both insertion orders.
+  Withdraw the stronger source and show when the lower one becomes eligible.
+  Give each tier a genuine example of a rule that produces it.
+  Distinguish an ineligible direction from an absent fact, and an opposed transfer from a legitimate dual term.
+- For F, remove both challenged derivations together before testing the third owner.
+  Check a duplicate, a circular owner, a dual owner and an annotation-only range.
+  Introduce the independent opponent, withdraw it and then withdraw the third supplier.
+  Check both mirrored inputs through the validator after determining their discovery roles.
+- Track an independently supported sibling output and a cycle with its last seed removed.
+  Compare full recomputation with each incremental result after a change of state.
+  Seed no role merely because it was in the previous result.
 
-Run A–F against the starting tip before editing production code.
-Confirm the losing transfer in A and D, the priority mismatch in B and sequential fallback in C.
-Observe replay membership changing in E and the missing challenge in F.
-Check the disputed decisions against the reference before assigning success.
-When expectations conflict, isolate the smallest graph and resolve the interpretation before changing any test.
-Independent fixture inventory, provenance checks and preserved controls may proceed.
-No parallel writes to the shared selection or publication paths.
+**Make the failing checkpoint diagnostic.**
+First run the ordinary intended assertions on the unchanged runtime.
+Keep the per-input target and the observed predecessor mismatch separate.
+Use an ordinary Jest assertion against the exact recorded predecessor observation only for each known failing input.
+Keep the target in that same case, and check that the recorded difference is the intended one.
+Keep all valid neighbors and independent reference checks active.
+The checkpoint must fail on an unexpected success, a different refusal, missing input, timeout or harness error.
+A broad `test.failing` can accept any thrown exception in Jest 30.5.2.
+Do not use it as the sole evidence of reproduction.
+No skips, weakening of assertions or production version switches.
+
+In 132b remove the temporary mismatch expectations and run every test against its original target.
+Check the change to the case inventory and expected values against the signed 132a diff.
+The independent reviewer must be able to identify each formerly failing input, its reason and its valid neighbor.
+
+**Conflict procedure.**
+Reduce a disagreement with the reference to the smallest graph that preserves the differing decisions.
+Compare the same order, view and source form at the fixed baselines, implementation parent and candidate.
+Identify which source or assumption is wrong and which approved rule controls it.
+Correct an evidence or harness error with its original observation retained, then repeat the affected proof.
+A different acceptance condition requires an owner decision and an explicit amendment before changing the target.
+Changing a private decomposition with identical results, costs and recovery remains implementation discretion.
 
 ### Predicted owners and consumers
 
-| Existing owner                                                                    | Work and boundary to prove                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| --------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [Shared fixtures](../../test/fixtures/preserveRoles.js) and the two finite suites | Reuse the public reader, declarations and transformations. Keep the independent small evaluator and expected axioms outside the shipped package.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| [Role selection](../../internal/mapping/preserveRoleSelection.js)                 | Reconcile `groundedSelection` and `selectPreserveRoles`. Replace the current three strengths (`inferred`, `direct`, `anchored`) and the anchored `earlier` channel with DEC-131's explicit `P5`–`P0` and `F4`–`F0` priority lattice. This is a rewrite of the selector, not a parameter change, so the finite reference must cover every tier pair before it lands. Express explicit 3-state (`absent` / `opposed` / `selected`) outputs, joint non-restriction filler suppression and component-wide DEC-134 corroboration. Consolidate duplicated ranking and range arbitration across `groundedSelection`, `selectPreserveRoles`, `#rankSingletonRestrictions` and `#independentRangeRoles`. |
-| [RDF interpreter](../../internal/mapping/rdfToOwlTranslator.js)                   | Trace `#discoverOwlUseRoles` (including quad-scan `#selectRoleLink` and `selectBoolean`), `#refreshRoleLinks`, `#withdrawCircularUses`, `#rankSingletonRestrictions`, `#settleSingletons`, `#independentRangeRoles`, `#restrictionEvidence`, `#singletonEvidence`, `#selectRestriction`, `#selectRoleLink` and `#finishRoleRule`. Replace the null-only check with the same decision at every writer. Recompute or invalidate `selection` on every mutating wave as defined in DEC-132, reset or generation-key `wake()`'s `activated` set across retraction/regrounding waves, and record explicitly tiered `F2` filler claims for anchored components.                                        |
-| [Replay and links](../../internal/mapping/rdfToOwlTranslator.js)                  | Trace `#replayRegion` (removing the global `groups.length` condition), `#resolveGroupRoles`, `#propagateGroups`, `resolveRoleWaves`, `#inferImplicitPropertyCategories`, `#selectPropertyComponent`, Boolean activation and refresh. Stage `#selectPropertyComponent` and `#selectRoleLink` inside `#propagateGroups`'s `apply` batch instead of publishing them directly before `changes` commits. Reuse local dependency subscriptions and demonstrate the same eligibility and publication contract for every direct write.                                                                                                                                                                  |
-| [Proof index and worklist](../../internal/mapping/roleProofIndex.js)              | Reuse `withoutRules`, `withoutLocalRules`, `replaceBatch`, `refreshSelections`, owner withdrawal and reader wakeups. Classify rules by kind across scopes, as DEC-131 step 3 specifies, so imported restriction proofs keep their derived tier and are not promoted into `independentRoles`. Keep link rules keyed by deterministic rule ID (`owner = undefined`) and grouped restrictions keyed by `#byOwner`. Change index behavior only for a demonstrated gap.                                                                                                                                                                                                                              |
-| [List reader](../../internal/mapping/preserveRoleList.js)                         | Continue sharing suffix discovery, list limits and malformed-list handling. Inspect the existing refusal path with cyclic and over-limit lists.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| [Manager](../../model/owlOntologyManager.js) and [public entry](../../index.js)   | Verify source discovery, changed imported evidence, cross-import Case B parity, `ImportRoleCycle`, reconstruction, immutable metadata, preflight and session commit or discard. Only the completed load becomes visible. The final category and range checks retain their validation authority.                                                                                                                                                                                                                                                                                                                                                                                                 |
+Use these paths to locate actual callers at the implementation base.
+Keep test evidence and production policy separate.
+Do not expand the edit set merely because a file is listed as a reader.
 
-Reuse the mechanisms in the [prior assessment](2026-12-13-preserve-role-and-wine-performance.md#research-and-reuse-rationale).
-The current proof index already tracks document-scoped rules, projection and regrounding.
-The current worklist owns subscriptions and the current manager owns transaction effects.
-The missing operation is consistent application of this project's preserve policy at their existing boundaries.
-Use one runtime authority and check the independent test interpretation against the public examples.
+| Current owner                                                                 | Transformation and last writer to check                                                                                   | Required change or invariant                                                                                                                                                                      |
+| ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Fixture builder](../../test/fixtures/preserveRoles.js) and the finite suites | `preserveReader`, `orders`, independent proof rows and expected structural keys                                           | Reuse the public inputs. Keep the evaluator outside the runtime.                                                                                                                                  |
+| [Selector](../../internal/mapping/preserveRoleSelection.js)                   | `groundedSelection`, `selectPreserveRoles`, the three existing strengths and `earlier`                                    | Replace competing rank calculations with the P and F tiers. Expose absence, opposition and selection along with binding admission for each direction.                                             |
+| [Interpreter](../../internal/mapping/rdfToOwlTranslator.js)                   | `#discoverOwlUseRoles`, initial quad scan, `selectBoolean`, `#refreshRoleLinks`, `#withdrawCircularUses`                  | Include initial proofs and withdrawals in the same eligibility rules as replay. No unexamined seed path.                                                                                          |
+| Singleton arbitration                                                         | `#rankSingletonRestrictions`, `#settleSingletons`, `#independentRangeRoles`, `#restrictionEvidence`, `#singletonEvidence` | Stage stale-rule withdrawals with the decisions. Reconcile positive claims and vetoes from the same projection. Keep range and restriction priority consistent.                                   |
+| Output publication                                                            | `#selectRestriction`, `#selectRoleLink`, `#finishRoleRule`, `mark` and direct replacements                                | Enforce eligibility before installing either output. Preserve a surviving sibling. Recheck all drain levels and the single-entry path.                                                            |
+| Components and grouped replay                                                 | `#replayRegion`, `#resolveGroupRoles`, `#propagateGroups`, `resolveRoleWaves`                                             | Remove the document-wide `groups.length` eligibility test. In `apply`, stage component and link results with the pending changes before any commit.                                               |
+| Role sets outside the batch                                                   | `#inferImplicitPropertyCategories`, `#selectPropertyComponent`, default classes and `#propagateRdfsRoles`                 | Remove the premature preserve-mode component write to named sets. Use settled proof notifications. Defaults on subclass and type objects must precede the fixed point that reads them or wake it. |
+| [Proof index and worklist](../../internal/mapping/roleProofIndex.js)          | `withoutRules`, `withoutLocalRules`, `replaceBatch`, `refreshSelections`, `importFact` and `releaseDeferred`              | Keep proof identity, projection, support, retraction, subscriptions and regrounding here. Recheck reinstated rules. Change only the capabilities needed to enforce the decision.                  |
+| [Shared list reader](../../internal/mapping/preserveRoleList.js)              | `createPreserveRoleListReader` and Boolean operands                                                                       | Preserve suffix sharing, cycle and length checks. Carry an over-limit list through the caller.                                                                                                    |
+| Manager and validators                                                        | `ImportRoleCycle`, `prepared.reconstruct`, `#preservedUniqueCategory`, range reconstruction and source evidence           | Keep the final readers authoritative. No diagnostic rewrite to disguise a wrong discovery choice.                                                                                                 |
+
+Reuse the [prior assessment](2026-12-13-preserve-role-and-wine-performance.md#research-and-reuse-rationale).
+The current proof index supports document-scoped projection, replacement and retraction.
+The worklist owns subscriptions and the manager owns publication.
+The remaining local change is the consistent application of the project's preserve policy at their boundaries.
+A parameter change to three strengths cannot express the accepted tiers or multi-owner cases.
+Keep one runtime authority with a deliberately independent test interpretation.
 No new package, third-party source, native service, persistent framework, licensing change or public alias is required.
 Reopen software selection, current-version, rights and consumer validation if this changes.
 
+### Handoff sufficiency check
+
+A fresh implementer should be able to reject each of these plausible mistakes using this plan and the checkout.
+
+| Shallow pass                                               | First observation that exposes the failure                                                                                                                | Legitimate behavior to retain                                                      |
+| ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| The selector chose object, so only check that choice.      | A records datatype u reaching a later reader. D records the loser being installed and withdrawn twice. Inspect the admitted edges and the returned model. | A without the domain still selects data. A supported sibling can remain installed. |
+| Submit all consumers in one batch.                         | Run C in both orders, then check the tier-sensitive historical differences. A flat batch can erase priority even if the pair agrees.                      | Independent positive transfers need no global barrier.                             |
+| Update only on a changed category.                         | The first of two owners disappears. A dependent must lose that witness while its category remains live.                                                   | Repeating the same withdrawal is silent.                                           |
+| Give the third owner priority at its own target alone.     | F with the opposite corroborator on the other target must refuse.                                                                                         | An independently declared third owner with an agreeing range qualifies.            |
+| Compare only the first order, counts or an aggregate pass. | Reverse E, add its group and check F through the actual range validator. Compare the full input inventory.                                                | Keep the asymmetric bridge and the valid 17-axiom F load.                          |
+
+If a test passes for both the named defect and its corrected behavior, strengthen the observation first.
+A private representation other than the one anticipated here is valid if it satisfies every observable constraint.
+
 ### Required proof through the shipped path
 
-1. **Public semantics.**
-   Use the real Turtle adapter, manager, translator, proof index and profile checker.
-   Compare sorted structural keys for all axioms, ontology identity, annotations, imports and relevant metadata.
-   Derive expected axiom kinds, subjects, IRIs, declarations and named assertions independently with the data factory.
-   Check source status and violation codes including `RESERVED_ENTITY_IRI` on these named-assertion fixtures.
-   Compare additions against their exact expected contribution.
-   For a refusal assert the code, reason, affected terms where present and absence of a published result.
-   A rejection at a different stage or on a different property fails the test.
-2. **Publication and recovery.**
-   Observe representative admitted edges at the existing internal boundary in addition to public outcomes.
-   Reuse the two-owner [withdrawal tests](../../internal/mapping/roleProofIndex.test.js).
-   Capture the live `RoleProofIndex` instance, actual range rule IDs (`scope|http://www.w3.org/2000/01/rdf-schema#range|...`), and worklist or notification observations via Jest spies on `RoleProofIndex.prototype` during `preserveReader` (before `entry.prepared` is cleared, with zero production hooks) for data r and data t with range v, w(v) and functional w.
-   Withdraw r then t and t then r by exact rule ID via `replaceBatch([[rule, undefined]])` (noting `#selectRoleLink` leaves `owner = undefined`, unlike synthetic unit-test edges in `roleProofIndex.test.js`, unless link ownership is explicitly added).
-   Retry the first withdrawal in three statement orders and both input forms, giving 12 sequences.
-   Check the surviving rule identity and downstream wakeup while the role remains live.
-   Require silence on retry, then loss of datatype v and derived data w after the final withdrawal.
-   Verify cross-import parity by splitting Case B's `object r, r(s)` into an imported document.
-   Recompute after changing an imported member without changing the root.
-   Retain independent proofs and retire obsolete subscriptions.
-   A seedless import cycle cannot supply its own proof.
-   A valid cyclic import with an external supplier must continue to load.
-3. **Atomicity.**
-   Exercise a named root in the [import suite](../../model/owlOntologyManager.importedDeclarations.test.js).
-   Interrupt during projection, propagation, replacement and retraction, including work with little output.
-   Keep the supplied abort reason, timeout and resource diagnostic contracts.
-   Check that the failed root and newly prepared imports are absent.
-   Previously managed state and metadata stay unchanged.
-   Retry with independent support on the same manager and require success.
-   Repeat with a malformed list and existing failing role inputs.
-   Use only external fixture resolvers, deterministic clocks, fault injection and test-local observation as needed.
-   No production telemetry or bypass flags.
-4. **Cumulative controls.**
-   Preserve the [four repairs and three transformations](2026-12-12-preserve-role-stabilization.md).
-   Keep the five [grounded cases](2026-12-13-grounded-preserve-role-snapshot.md#slice-130--publish-the-disputed-choices-together).
-   Retain all seven [SLICE-131 pairs](2026-12-13-grounded-preserve-role-snapshot.md#evidence-and-acceptance).
-   A direct h declaration must give functional object q3.
-   Indirect hh-to-h support must give functional data q3 with 22/25 reduced and 31/34 full axioms.
-   Check 18/21 named assertions in the full pair and ambiguity on h after losing the hh supplier.
-   Retain the direct bridge, dual members, temporarily dual range and annotation-only controls.
-   Keep dormant, grouped, circular-source and independently declared cases.
-5. **Historical replay.**
-   Match the 58 prior public loads, 66 transformations and 74 full and reduced inputs.
-   Replay the 1,920 reordered loads, 66 disjoint supplier comparisons and 54 graphs with 96 permutations each.
-   Compare all 60,230 historical results and 9,728 explicit choices.
-   Retain each input identity, order, profile and source form.
-   Keep the 606 historical `pendingTie` dispositions separate.
-   Triage any historical difference against the `d72a5b76` finding where naive provisional-fallback batching changed 1,212 outcomes, verifying that DEC-132's tier-preserving staging avoids those differences.
-   Record intentional and unexplained differences individually by affected structural key or refusal.
-   Do not refresh expected output from the candidate or assume these overlapping sets are independent.
-   When approved behavior intentionally changes a prior result, bind its exception narrowly to that input and decision.
-   Local repository suites can run without the maintainer's offline `owlapi-evidence/` archive, but SLICE-132 cannot close or hand off to SLICE-128 until the 60,230-load and 9,728-choice replay runs against the SHA-256-verified archive or receives a recorded owner waiver or reconstruction.
+Use the real Turtle adapter, manager, translator, proof index and profile checker.
+In the public suite load through `preserveReader` with the actual `OWLManager` and document sources.
+Call `new OWL2DLProfile().checkOntology(ontology, { sourceAssessment: true })` for the default profile.
+Use a matching checker for each other profile.
+Compare sorted structural keys for all axioms, ontology identity, annotations, imports and relevant metadata.
+Derive expected axiom kinds, subjects, IRIs, declarations and named assertions independently with the data factory.
+Check source status and violation codes including `RESERVED_ENTITY_IRI` on these named-assertion fixtures.
+Compare additions against their exact expected contribution.
+For a refusal assert the code, reason, affected terms where present and absence of a published result.
+A rejection at a different stage or on a different property fails the test.
+Test the observer itself.
+Substitute an expected key with the opposite category at the same count and remove one required diagnostic.
+The comparison must reject each change and still accept an order-only permutation of an equivalent model.
+Do this on test values without altering historical evidence or shipping a faulty variant.
+
+#### Publication and recovery
+
+**Proof changes inside the interpreter.**
+Reuse the [withdrawal controls](../../internal/mapping/roleProofIndex.test.js).
+Load `data r, r range v, data t, t range v, w(v), functional w` through the public reader.
+Use scoped Jest spies on `RoleProofIndex.prototype` to capture the real index before `entry.prepared` is cleared.
+Identify the instance with the two live range rules and the w reader from the same view.
+Read the real keys, including `scope|http://www.w3.org/2000/01/rdf-schema#range|...`.
+Do not assign a synthetic owner to those links.
+Exercise retraction on the captured instance after the load, in isolation.
+The already returned ontology must remain unchanged.
+Restore observers in `finally` and discard the captured objects.
+
+| Action                                                            | Required observation at the index and its reader                                                            |
+| ----------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| First load                                                        | Distinct r and t premises support the same datatype v. The actual restriction grounds data w.               |
+| Remove r by its rule ID using `replaceBatch([[rule, undefined]])` | Only t remains. The downstream reader is invalidated and sees v and w still live after the complete update. |
+| Repeat the removal                                                | No change of rule, live fact or pending reader.                                                             |
+| Remove t                                                          | No remaining range supplier. Datatype v and derived data w disappear together, and the reader wakes.        |
+
+Run both withdrawal orders, three statement orders and both forms, giving 12 sequences.
+Count observable invalidations per transition without prescribing a private queue implementation.
+Separately compare the reference after losing support with a new public load of the reduced input.
+Removing the last proof from an index and parsing a smaller source test different boundaries.
+
+**Imports and repeat loads.**
+Use the [local resolver pattern](../../model/sourcePropertyRoles.test.js) and an explicit root importing a named leaf.
+Keep the [import suite](../../model/owlOntologyManager.importedDeclarations.test.js) as the boundary control.
+For B move only `object r, r(s)` into the leaf and supply the named assertion vocabulary there too.
+Supply distinct document IRIs and authorize just the fixture resolution, with no network fallback.
+Check the requested and actual documents and closure.
+A skipped, missing or unauthorized leaf cannot stand in for the imported case.
+
+1. With an empty manager, load the split rejecting and accepting variants in separate attempts.
+   In discovery verify that imported r(s) survives with its source scope and restriction strength.
+   Require ambiguity on q on the refused root and functional data t with its data range in the accepting variant.
+   Compare each member's intended statements, declarations and import edges separately.
+2. Preload the authorized leaf on another manager and use the same root bytes.
+   Check the resolved member's identity and revision and whether the reader used retained source structure.
+   Repeat the positive and negative observations for B.
+   Preserve the preloaded member on failure.
+   If a required fact loses its provenance on this path, isolate the missing information at the reader.
+   Hold the affected design before treating the bare role as independently established or adding persistent state.
+3. Retain the root bytes and change the leaf between controlled views.
+   Use a fresh manager for changed bytes and the existing import-cycle cases for in-session re-evaluation.
+   An already resolved document may be reused without rereading a changed resolver response.
+   Prove the new view was consumed before claiming invalidation.
+   Keep the grounded cyclic import and remove its external supplier to test loss of support.
+   A disconnected import or a seedless cycle cannot supply a missing proof.
+
+**Normative manager effects.**
+Use a distinct named root, a new import and an unrelated pre-existing ontology.
+Record their IDs, document IRIs, closure, metadata and public state before the attempt.
+Use the [manager integration suite](../../model/owlOntologyManager.integration.test.js).
+Exercise the [registration controls](../../internal/loading/managedOntologyIndex.test.js) at commit time.
+
+| Boundary or competing event                                                | Winner and visible result                                                                                                    | Check after the event                                                                                                                                     |
+| -------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Discovery, retraction, reconstruction or metadata preflight fails          | Discard the pending graph. No new root, import, alias or edge becomes visible.                                               | Look up the IDs, inspect the existing member and retry the corrected source on the same manager.                                                          |
+| Another registration wins the same document IRI before the session commits | The index validates against committed state before applying staged registrations. The conflicting session publishes nothing. | The winner remains. No failed closure edge leaks. Repeat in the other order and keep a non-conflicting control.                                           |
+| All drafts pass preflight and index validation                             | The manager commits the session, applies the staged mutations and publishes the configuration and source evidence.           | Check the returned root, direct imports, closure and evidence. A proof notification alone cannot satisfy this check.                                      |
+| The caller discards the reply after success or aborts later                | The already published ontology remains managed.                                                                              | Query that manager by ID before attempting recovery. Reuse the normal duplicate-ID and alias behavior. Never register a second copy to recover the reply. |
+
+Use the [load session](../../internal/loading/managedOntologyIndex.js) as the registration boundary.
+Keep the existing synchronous publication sequence free of new callbacks or waits.
+An unexpected failure after the index commit requires inspection of the actual effects and a hold on integration.
+A pre-commit discard cannot undo that publication.
+
+Use existing deterministic clocks and cancellation injection at a reached operation.
+Observe projection, propagation, replacement and retraction, including work with little output.
+For a 100 ms timeout advance the test clock beyond 100 after the load starts.
+Check `RESOURCE_LIMIT_EXCEEDED` and `resource: "timeoutMs"`.
+For cancellation check rejection with the exact supplied reason.
+Assert that the injection ran, the manager stayed unchanged before commit and a fresh retry can succeed.
+Repeat with a malformed list and existing failing role inputs.
+Only isolate external fixtures, time or the failure boundary.
+Keep real translation, index semantics and transaction effects, with no production test hooks or telemetry.
+
+#### Cumulative controls
+
+Preserve the [four repairs and three transformations](2026-12-12-preserve-role-stabilization.md).
+Keep the five [SLICE-130 cases](2026-12-13-grounded-preserve-role-snapshot.md#slice-130--publish-the-disputed-choices-together).
+Retain all seven [SLICE-131 pairs](2026-12-13-grounded-preserve-role-snapshot.md#evidence-and-acceptance).
+A direct h declaration must give functional object q3.
+Indirect hh-to-h support must give functional data q3 with 22/25 reduced and 31/34 full axioms.
+Check 18/21 named assertions in the full pair and ambiguity on h after losing the hh supplier.
+Retain the direct bridge, dual members, temporarily dual range and annotation-only controls.
+Keep dormant, grouped, circular-source and independently declared cases.
+
+Match the 58 prior public loads, 66 transformations and 74 full and reduced inputs.
+Replay the 1,920 reordered loads, 66 disjoint supplier comparisons and 54 graphs with 96 permutations each.
+Compare all 60,230 historical results and 9,728 explicit choices.
+Retain each input identity, order, profile and source form.
+Keep the 606 historical `pendingTie` dispositions separate.
+Compare tier-sensitive differences with the 1,212 changes seen under flat batching.
+Record intentional and unexplained differences individually by affected structural key or refusal.
+Do not refresh expected output from the candidate or assume these overlapping sets are independent.
+When approved behavior intentionally changes a prior result, bind its exception narrowly to that input and decision.
+Local tests can run without the offline archive.
+Apply the [replay and closure requirements](#historical-replay-and-evidence-custody) before handoff.
 
 ### Resource and performance gates
 
@@ -623,11 +941,18 @@ No general linear-time guarantee for conflicting graphs is assumed.
 Each has exactly one functional data property.
 Keep the [chain assertions](../../model/preserveRoleReplay.test.js) at widths 32 and 64 for all three families.
 At 64 links require at most 98,977 lookups, at most 2.3 times the corresponding 32-link count and at most 25 passes.
-The tail family already uses 83,315 of those lookups, leaving about 16% of the ceiling, while the plain and disconnected families leave about 38% and 36%.
-Before production edits, record lookups and projection walks per wave and per settle level for all three families at `74b729ee` in SLICE-132a.
-Then compare the candidate against that breakdown, so a regression can be attributed to the wave that caused it.
-Keep the 98,977 ceiling.
-If the per-wave recomputation in DEC-132 cannot meet it, pause for a recorded owner decision on the gate instead of weakening the recomputation or raising the ceiling inside this slice.
+The tail has 15,662 lookups of headroom.
+In 132a establish the `74b729ee` breakdown by wave and settle level on all three families.
+In 132b repeat it with the same counting definitions.
+Count real `RoleProofIndex.has` calls and `beginPass` entries as the current test does.
+Record projection calls and visited edges separately.
+A helper invocation may traverse the full region.
+Where private levels need attribution, observe an isolated, identified copy with test-only counters.
+Reconcile its results with the uninstrumented public read.
+Do not charge a separate trace as timing evidence.
+Identify the first wave whose work diverges.
+If incremental invalidation cannot meet the bound, preserve the measurements for the owner.
+Do not suppress re-evaluation or change the ceiling to pass.
 For the original tail measure 4, 8, 16, 32, 64, 128 and 256 links.
 Require at most 25 passes throughout and a lookup ratio of at most 2.3 on each doubling from 32.
 Keep all 70 chain variations, 16 Boolean controls and 26 work inputs.
@@ -636,34 +961,143 @@ Vary fan-out, agreeing versus opposed owners, unrelated chains, shared suffixes 
 Validate the full models or exact failures before interpreting the counters.
 Preserve comparable instrumentation if the implementation moves work between methods.
 
-Apply the [resource budgets](../performance/resource-budgets.json).
-Keep the [measurement protocol](2026-12-13-preserve-role-and-wine-performance.md#runtime-and-measurement).
-Run the eight pinned workloads in both JavaScript profiles.
-Use one warm-up and five alternating fresh-worker samples per subject with an independent reverse series.
-Match the implementation parent's fixtures, local import permissions, environment and measurement definitions.
-Measure separately from reviews, builds and work instrumentation.
-A confirmed increase above 20% in median wall time or peak heap requires reassessment.
-Keep process working set, sampled heap and post-GC retention distinct.
-The optional speed thresholds for Wine do not determine acceptance of this correctness repair.
+#### Measuring the signed correction
+
+Keep the [earlier protocol](2026-12-13-preserve-role-and-wine-performance.md#runtime-and-measurement).
+Use the following current inputs for 132b and for the later integration handoff.
+
+| Purpose           | Current authority                                                                                                                                              | Required distinction                                                                                                                                         |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Loader behavior   | [Ontology resource limits](../compatibility/ontology-resource-limits.json) and the existing governance tests                                                   | Keep limits and diagnostics unchanged. Timing results cannot alter them.                                                                                     |
+| Source comparison | [Parser benchmark policy](../performance/parser-benchmark-policy.json) and [sampler](../../util/benchmarkSampling.mjs)                                         | Read the top-level policy. The 20% limits apply separately to median wall time and sampled peak JS heap.                                                     |
+| Inputs            | [Ontology benchmark fixtures](../performance/ontology-benchmark-fixtures.json) and [comparison fixtures](../../util/owlapi-reference/comparison-fixtures.json) | Match document IRIs, bytes, lengths, SHA-256, import mapping and expected closure before interpreting costs.                                                 |
+| Matched Java work | [Java and JS memory budgets](../performance/java-js-memory-budgets.json)                                                                                       | The 2.00× JS-to-Java median peak working-set ceiling uses the matched operation and envelope before rounding. Neither JS profile supplies a JVM measurement. |
+
+The split of `resource-budgets.json` preserved the loader limits and parser thresholds.
+The fixture inventory and Java memory budgets have new names and unchanged Git blobs.
+They previously used `benchmark-corpus.json` and `java-comparison-budgets.json`.
+Use each historical subject's own bindings for historical checks.
+The [measurement lifecycle design](../designs/performance-measurement-lifecycle/design.md) remains a proposal.
+Its proposed commands, calibration, statistical tests and file layout do not replace the current gates.
+
+**Prepare the comparison.**
+Use the actual signed runtime correction and its signed implementation parent, normally the reviewed 132a commit.
+Record full commit and tree IDs, source manifests, lock, resolved dependencies and harness hashes.
+Verify each export against its signed tree before and after each series.
+Check which `index.js` each worker actually imports.
+Preserve the accepted baselines separately so repeated parent comparisons cannot reset the gate.
+
+The retained example is under `owlapi-evidence/bench-05c66702-20261213-a7d1/` in the maintainer's Codex home.
+It contains `compare.mjs`, `reverse.mjs` and `worker.mjs`.
+The drivers still expect the retired layout and a third published-package input.
+For the parent and candidate comparison adapt an isolated copy, preserving the original files and capture identities.
+
+- Update both drivers' pin lists and the worker's fixture lookup to the current paths above.
+  Read the parser policy fields directly at the root of `parser-benchmark-policy.json`.
+  The old nested `benchmarkPolicy` lookup would leave the limits undefined.
+  Verify the same limits, sampler, host checks, fixtures and lock for both subjects.
+  Resolve Git objects locally without replacements or lazy fetching.
+- For the two-source check, use only the parent and candidate and reverse the starting order in the second series.
+  Give each series a fresh label.
+  Supply the parent root, candidate root and both full revisions after the label.
+  The old smoke mode exercises only the parent, so verify the candidate separately.
+  Keep a separate published-package comparison wherever the integration plan requires it.
+  Do not silently substitute the candidate for the original published arm.
+- Before a full run, try one preserve load and full OntoViBe on both sources.
+  Require the expected entry point, input fingerprints and closure sizes, including the imported module.
+  A deliberately mismatched fixture digest must stop admission.
+  If the original driver is unavailable, demonstrate these same controls with the existing sampler before proceeding.
+  Label the new harness and keep its trial output outside the checkout.
+
+**Run and decide.**
+Use the same eight pinned workloads in each of `normative-v1` and `java-owlapi-5.5.1`.
+Preserve mode covers the OntoViBe module, MUTO, SKOS and GoodRelations.
+Compatible mode covers SOSA, full OntoViBe with its authorized local import, Wine and GeoNames.
+Resolve full OntoViBe's import only through its pinned local module.
+Require two closure members for full OntoViBe and one for the others, with no network fallback.
+Use `remoteImports: true` and `missingImportHandling: "throw"` only for full OntoViBe.
+Use `remoteImports: false` and `missingImportHandling: "diagnostic"` elsewhere.
+
+- Run on Windows x64 under the pinned Node version with `--expose-gc --max-old-space-size=512`.
+  Each fresh worker warms up once, drops the warm-up result and measures one in-memory load with a fresh manager.
+  Use `sampleEventLoop` with its terminal timer turn and 5 ms sampling.
+  Take five alternating rounds per subject and repeat with the opposite starting order.
+  The pair needs 16 cases × 2 subjects × 2 orders × 5 rounds = 320 measured loads, excluding warm-ups and trials.
+- Before comparison check the roster, exact inputs, format, ontology and import identities, annotations and axioms.
+  Require matching closure digests.
+  Where anonymous identities differ, require independent replay proving a bijection within the correct scope.
+  A faster run that skipped work fails the comparison.
+  Retain failures, missing samples, raw rounds, preflight refusals and observed worker activity.
+- Measure separately from reviews, builds and work instrumentation.
+  Respect the [host guard](../../util/benchmarkEnvironment.mjs).
+  DEC-129 permits labelled busy-host comparisons above 10% CPU.
+  The retained examples continued after preflight refusals.
+  Keep busy runs separate.
+  A claim subject to the guard needs quiet-host confirmation or a separately accepted qualification decision.
+  A signed source, an installed tarball and a Java campaign have separate cost evidence.
+- For each workload, profile, order and metric compare the five-sample medians of `wallMs` and `peakHeapBytes`.
+  Use unrounded values and a positive baseline.
+  A candidate median above 1.20 times the parent median triggers confirmation on that case and metric.
+  Investigate either order crossing the threshold, including a driver exit of 2 requesting a recheck.
+  Disagreement or missing observations are inconclusive.
+  A confirmed breach blocks acceptance pending reassessment.
+  The small-input detection exception does not apply to these ontology loads.
+  Keep process working set, sampled heap and post-GC retention distinct.
+  The optional speed thresholds for Wine do not determine acceptance of this correctness repair.
 
 ### Checks and evidence custody
 
 Use Node 26.15.0 and npm 12.2.3, rechecking the project pins at resumption.
-These proposed commands use the [maintained runners](../../package.json).
-Planning verified their entry points.
-The implementation must supply fresh results for the changed subject.
-Include every added suite explicitly.
+The [maintained runners](../../package.json) and test paths were inspected for this amendment.
+The commands below are proposed verification for implementation.
+Record the actual revision, suite and test names, expected failures, skips, results and exit status.
+Include each added suite explicitly.
+Keep the configured Jest setup and teardown for the comparison host.
+Run independent measurements without competing activity.
 
-**Selection, withdrawals, public mapping, cancellation and work**
+**First comparison, then focused checks at both checkpoints.**
+Place the public A comparison in the existing selection suite.
+Run that file first, then the combined selection, reference, replay, withdrawal and resource coverage.
 
 ```powershell
+npm test -- --runInBand --runTestsByPath model/preserveRoleSelection.test.js
 npm test -- --runInBand --runTestsByPath model/preserveRoleSelection.test.js model/preserveRoleReference.test.js model/preserveRoleReplay.test.js model/sourcePropertyRoles.test.js internal/mapping/roleProofIndex.test.js internal/mapping/rdfToOwlTranslator.resource.test.js
 ```
 
-**Imports, public state, affected profiles and package governance**
+**Imports, transaction effects, source assessment and governance.**
+The document publication test protects the Java path.
+The registration conflict and manager integration tests exercise separate failure boundaries.
 
 ```powershell
 npm test -- --runInBand --runTestsByPath model/owlOntologyManager.importedDeclarations.test.js model/owlOntologyManager.rdf-publication.test.js model/sourcePreservation.test.js model/rdfsSourcePreservation.test.js model/behaviorResources.test.js test/import-closure/public-contract.test.js governance.test.js
+npm test -- --runInBand --runTestsByPath scripts/project-package-version.test.js scripts/release-documentation.test.js
+npm test -- --runInBand --runTestsByPath internal/loading/managedOntologyIndex.test.js model/owlOntologyManager.integration.test.js model/ontologyMembership.test.js
+```
+
+**Source and package checks.**
+Run the applicable checks before signing each checkpoint.
+Stop at a failed command and diagnose it before crediting its dependents.
+Extend the selection for impacted mapping, manager, RDF parser and governance suites.
+Check formatting and lint for every intended file.
+Use the [integration procedure](2026-12-11-post-0.1.0-runtime-and-release-remediation.md#integration-checks-and-denominators) for material source changes.
+Regenerate with `node util/generate-third-party-material.mjs --write` then `node util/refresh-review-facts.mjs --write`.
+Inspect all affected paths, including `docs/provenance/rights-inventory.json`.
+Verify both generators again without arguments.
+Leave human attestations to their owner.
+
+The inspected [rights inventory](../provenance/rights-inventory.json) still counts 261 package files.
+Its package source manifest digest changed since `74b729ee`.
+Recompute it from the candidate even if the count agrees.
+The [governance suite](../../governance.test.js) now reads original-capture exceptions and browser cost from Git.
+Record whether complete history was available.
+Those assertions can return early in a shallow checkout or without Git metadata.
+An apparent pass there cannot establish historical coverage.
+Retain the [browser cost reference](../dependency-governance.json) at its pinned edition.
+Use the [version projection tests](../../scripts/project-package-version.test.js) for the new tagged README links.
+Check the release documentation against the actual candidate, including its report download path.
+Keep the legacy projection when reading historical packages.
+
+```powershell
 npm run check:node
 npm run check:version
 npm run format:source:check
@@ -676,26 +1110,139 @@ npm run lint:package
 npm run verify:npm-evidence
 ```
 
-Extend to all impacted mapping, manager, RDF parser and governance suites.
-Check formatting and lint for every intended file, module boundaries, exports, runtime and JSON identity.
-Note that `.markdown-quality.json` excludes `docs/plans/**`, `.prettierignore` excludes `**/*.md`, and `markdown-quality` rejects `--config` paths outside `--root .`, so `npm run check:markdown` and `npm run format:source:check` omit plan files.
-Validate plan edits directly with an unexcluded `--stdin` `markdown-quality` check and format comparison (verifying zero non-link diagnostics and LF line endings), plus a relative link and anchor check from `docs/plans/`.
-For material sources use the [integration procedure](2026-12-11-post-0.1.0-runtime-and-release-remediation.md#integration-checks-and-denominators).
-Regenerate with `node util/generate-third-party-material.mjs --write` then `node util/refresh-review-facts.mjs --write`.
-Inspect all affected paths, including `docs/provenance/rights-inventory.json`.
-Verify both generators again without arguments.
-Leave human attestations to their owner.
-
 For the signed candidate run full Jest with `npm test -- --maxWorkers=3`.
-Reconcile skips by exact test name against [the pinned Java suites](../../util/owlapi-reference/).
-Use OWLAPI 5.5.1 for the supported parsing, import-closure and writer contracts.
+With the verified OWLAPI 5.5.1 distribution configured, rerun [the Java suites](../../util/owlapi-reference/).
+
+```powershell
+npm test -- --runInBand --runTestsByPath util/owlapi-reference/run-ontology-parsing-contract.test.js util/owlapi-reference/run-import-closure-contract.test.js util/owlapi-reference/run-writer-configuration-contract.test.js
+```
+
+Reconcile skipped tests by file and full test name against actual passes on the same candidate.
+An unconfigured run can skip the oracle and still exit successfully.
+For [Java qualifications](../development/evidence-retention.md#java-oracle-qualifications), pin the harness revision.
+Obtain the expected evidence independently at its own verified revision.
+A new report selection does not replace the pinned OWLAPI 5.5.1 oracle.
 Treat Java behavior on these profile-invalid examples as characterization.
 The prior Java run covered 24 of 26 skips, leaving one POSIX-specific control and one human attestation.
 Report current gaps and warnings.
 Keep separate evidence for source, unpacked archive, clean installation and browser consumers.
+The source boundary and package lint jobs cannot prove which code an installed consumer imports.
+For archive verification, inspect a fresh tarball's actual files and compare the shipped modules with signed sources.
+Resolve the package root in the recipient, record its archive and resolved dependency identities and exercise A and F.
+Reject a control with a mismatched tarball digest before allowing any installed result to count.
+Use [installed qualification](../../scripts/qualify-installed-candidate.mjs) under the integration owner's authority.
+Run `npm run qualify:installed-candidate -- --candidate <directory> --output <report>` on that subject.
+Its npm entry takes `--candidate` for the directory containing the manifest and tarball and `--output` for the report.
+The [existing recipient tests](../../scripts/installed-consumer-fixtures.mjs) cover delivery boundaries.
+Confirm separately that the recipient runs the intended cases through its own public package export.
+Keep source fixtures outside the published package.
+A passing import of the checkout or a cached earlier package at the same version cannot qualify that recipient.
 
-**Evidence recovery.**
+#### Checking this plan
+
+`.markdown-quality.json` excludes `docs/plans/**` from `npm run check:markdown`.
+`.prettierignore` excludes `**/*.md` from `npm run format:source:check`.
+The repository inspection selected zero files for this plan.
+Markdown Quality 4.0.1 selected this physical file alone with the adjacent root's default policy.
+This independent check supersedes the earlier stdin workaround for this layout.
+It preserves the real relative links and fragments.
+
+Recheck the checkout name, ordinary file, lack of redirection and parent policy before using this route.
+Use the installed CLI from the repository root.
+If the layout changes, choose a permitted file-only check with the same link context.
+Keep repository exclusions intact.
+
+```powershell
+$cli = 'node_modules/@hadden-industries/markdown-quality/src/cli.js'
+$plan = 'docs/plans/2026-12-13-preserve-role-publication.md'
+$target = "owlapi/$plan"
+node $cli inspect --root . --json -- $plan
+node $cli inspect --root .. --json -- $target
+node $cli format --dry-run --root .. --json -- $target
+```
+
+Require that only the target is selected independently with no omission.
+Compare the candidate's input SHA-256 with the current file and inspect the proposed change.
+Use `format --write` with that exact independent selection only when the preview and current bytes still agree.
+Check the written paths, predicted output hash, LF endings, examples and decisions.
+Reconcile an intervening edit before any further write.
+
+```powershell
+node $cli check --strict --root .. --json -- $target
+node $cli format --dry-run --root .. --json -- $target
+```
+
+Require completed operations, no warnings or errors and no further byte change.
+Record final path, digest, scope and informational findings outside the file.
+Report an exclusion, unavailable checker, invalid policy and actual content finding separately.
+If automation is unavailable, inspect headings, code, tables, links, authority and decision consistency manually.
+Disclose any coverage gap and retain any mandatory automated check as a hold.
+
+#### Recovering the published comparison
+
+Start with [performance results](../performance/performance-results.md).
+Use [report maintenance](../performance/performance-report-maintenance.md#recover-original-observations) for retrieval.
+The [selection](../performance/comparison-report-selection.json) remains in the checkout.
+It controls the [generated report](../performance/owlapi-performance-and-compatibility.html).
+The former receipt directories were retired in `40e1eb54`.
+Their absence on disk is expected.
+
+At this revision the schema 2 selection pins `baseCommit` to `01ed0fff5e9d190aa9031438a90ef3f23337edb8`.
+It is retained in the history of `oh-one-oh-plus` in `Hadden-Industries/owlapi`.
+The commit's tree is `5d0f0fe39d1e475c190ad4f596aec4ebe81c2201`.
+Resolve the JS edition from `javascriptComparison.commit` when supplied, otherwise from `baseCommit`.
+This selection uses the base.
+Read the [original study](https://github.com/Hadden-Industries/owlapi/blob/01ed0fff5e9d190aa9031438a90ef3f23337edb8/docs/performance/preserve-role-comparison.md) and
+[stored load samples](https://github.com/Hadden-Industries/owlapi/blob/01ed0fff5e9d190aa9031438a90ef3f23337edb8/docs/performance/benchmark-evidence/diagnostics/preserve-role-2026-12-13.json) at that edition.
+For a new selection verify its own paths, subject identities and digests before using it.
+
+To inspect the historical inputs locally from the repository root, use the full edition ID.
+
+```powershell
+$edition = '01ed0fff5e9d190aa9031438a90ef3f23337edb8'
+$bundle = 'docs/performance/benchmark-evidence'
+$receipt = 'diagnostics/preserve-role-2026-12-13.json'
+git --no-replace-objects --no-lazy-fetch ls-tree -rl "${edition}:$bundle" -- campaign diagnostics licenses
+git --no-replace-objects --no-lazy-fetch cat-file blob "${edition}:$bundle/$receipt"
+```
+
+Use raw blob bytes for hashing, before any text decoding or line-ending conversion.
+This edition has 208 payloads across the three directories.
+The load receipt is blob `98aa54b212eedd01c6aaa79cb5e0a68aaabc1306` with 155,374 bytes.
+Its SHA-256 is `be0fd6185c0621044085cf5bccc0d6df87d58312ac99722c9e58bd33e10705b5`.
+Use the immutable tree for inventory and the commit's `original-captures.json` for distinct capture fingerprints.
+The former `manifest.json` is historical.
+Its last edition was `c9b72fae`.
+An absent entry supplies no separate capture fingerprint.
+Keep old manifests with their own editions.
+If objects are unavailable, leave that historical claim open and continue independent local checks.
+
+**What the report proves.**
+The 480 timed loads from 13 December cover npm 0.1.0, parent `8c0404cb` and candidate `05c66702`.
+Each of 16 cases has three subjects, two orders and five distinct rounds per subject and order.
+These were busy-host readings.
+The packed Universal Ontology comparisons use separate subjects and measurements.
+None replaces the proof counts at `74b729ee`, the offline semantic replay or the new parent/candidate measurement.
+
+The following checks exercise the archived inputs and report reader when relying on that comparison.
+
+```powershell
+npm test -- --runInBand --runTestsByPath util/owlapi-reference/comparison-report-versions.test.js util/owlapi-reference/comparison-report-edition.test.js
+npm run report:java-js -- --check
+```
+
+The [version reader](../../util/owlapi-reference/comparison-report-versions.mjs) checks the exact workload roster.
+It also requires distinct rounds, matching inputs and closure evidence.
+Verify rejection of a missing round or mismatched import and acceptance of matching normalized replay.
+The byte check reproduces the selected HTML without measuring the checkout.
+The [campaign guide](../../util/owlapi-reference/README.md) describes `--balanced js-js` for installed packages.
+Its pilot and confirmation target a selected configuration and cannot substitute for the 132b source matrix.
+Keep report selection, regeneration and publication with the later report owner.
+
+#### Historical replay and evidence custody
+
 The six specifications above stand on their own.
+Keep these semantic and work comparisons separate from the Git report edition.
 Reuse the offline comparison material under the maintainer's Codex home.
 The base directory is `owlapi-evidence/owlapi-slice123-20261213/`.
 Check the following SHA-256 identities, then verify the files those records identify before relying on them.
@@ -708,20 +1255,66 @@ Check the following SHA-256 identities, then verify the files those records iden
 | `replay/drivers.json`                             | `f1cb5a3ef8b31343af322fd86d3a0251ae095de8b72cfb9770d86f20d6b19e50` |
 | `../owlapi-slice122-20261212/cases-05c66702.json` | `987ecdffc641a6001a1f0cc54061cec08524e3477b65265682fdecfa1546628e` |
 
-The previous reproduction driver has fixed comparison subjects.
-Add a verified candidate to a fresh comparison run and verify which source each reader loaded.
-A rerun of the old subjects alone cannot qualify new code.
+The 15 December recheck confirmed all five digests.
+The 32 Turtle files and the 43 files indexed by `74b729ee-checks.json` matched their recorded hashes.
+All 15 drivers and their 15 original result files also matched.
+That verifies the presence and identity of selected historical material.
+It establishes no candidate result.
+Recheck every script, input, module path and source binding used at execution.
+Some drivers refer to the original fixture checkout by absolute path.
+Confirm its bytes or use an identified isolated copy with equivalent paths and record the changed harness identity.
+
+Use a new label per attempt and a verified absolute source root containing the intended `index.js`.
+Retain original observations read-only.
+Use a fresh destination for each comparison, including separate labels where two drivers use the same output suffix.
+Do not start a child comparison when its fixture or runtime cannot be identified.
+
+| Required evidence                    | Existing route relative to the evidence base                                                                           | What must be checked                                                                                                                              |
+| ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| New A–F cases                        | `review-74b729ee/result.json` and its Turtle files, plus the maintained tests                                          | Verify the 32 hashes and original order. The predecessor reproducer fixes its subjects. Explicitly include the new runtime and new controls.      |
+| Previous public cases                | `recheck130.mjs`, `../owlapi-slice122-20261212/pairs122.mjs`, `compare131.mjs`                                         | Compare the 58, 66 and 74 observations respectively with their chosen controls, including refusal details.                                        |
+| Permutations and suppliers           | `holdout131.mjs`, `supplier131.mjs`, `supply125.mjs`, `recheck-priority125.mjs`                                        | Verify each input and expected outcome. Use 96 as the third argument for the last two. A single observed answer across orders can still be wrong. |
+| Positive chains and other work       | `focus-waves131.mjs`, `tail-125.mjs`, `index-work131.mjs`, `recheck125.mjs`, `../owlapi-slice122-20261212/work122.mjs` | Verify the instrumentation still covers the active modules. Use the same input hashes and counts as the signed work controls.                     |
+| Historic inputs and explicit choices | `replay/parallel130.mjs` with `replay/drivers.json`                                                                    | Reconcile every emitted row and difference, including successful processes with nonempty differences.                                             |
+
+The comparison scripts taking a candidate use the attempt label or output stem first and the source root second.
+Run from the evidence base for scripts that write relative to the current directory.
+For the work comparison, use a common fresh label for the tail and index runs.
+Use that label plus `-exact` for `recheck125.mjs` and plus `-work` for `work122.mjs`.
+Then run `node compare-work131.mjs <label> 74b729ee` against the verified signed controls.
+Its default comparator is the older `c0a11330`.
+Also compare the independent plain and disconnected chain measurements.
+
+For the historical matrix, use `node replay/parallel130.mjs <label> <candidate-root>` after verifying its inputs.
+Replace both placeholders.
+Use only lowercase letters, digits and hyphens in the new label.
+The runner compares against `matrix-05c66702` and writes `replay/<label>/summary.json` plus per-driver files.
+Verify all 14 historical drivers and the separate choices driver.
+Check `id`, `stream`, `i`, `type`, `inputSha256`, row counts and paired-form agreement.
+Require `loads = 60230`, `correct = 9728` and reconciliation of `matches` and every entry of `cases`.
+The process can exit successfully with historical differences.
+The summary groups by outcome and can omit affected terms.
+Inspect the individual rows and replay changed cases through the manager to recover full keys or precise errors.
+Require zero unexplained differences, missing cases or duplicated credit.
+A control using only old runtimes or a different input digest is ineligible.
+
 Record fresh inputs, order, full revisions, source and archive digests, lock and attempt identity.
-Keep results, errors and verdicts under the [evidence rules](../development/evidence-retention.md).
+Follow the [edition rules](../development/evidence-retention.md#cite-an-evidence-edition) for new Git evidence.
+Record the repository, full commit and tree IDs, retaining ref, selected paths, capture differences and verifier result.
+Keep signed local checkpoints distinct from evidence known to be available in another clone.
+Preserve the [existing custody rules](../development/evidence-retention.md) for the offline material.
 Minimize recorded data to ordinary local fixtures and necessary diagnostics.
 Mark unverified historical claims open.
 Reconstruct the maintained examples and give regenerated evidence a fresh identity.
 
 ## Review, stopping and recovery
 
+### Signed checkpoints and independent assessment
+
 1. On later authorization to implement, checkpoint the exact accepted plan separately if still uncommitted.
    Verify its signed parent and the scope of each prospective change.
-   After focused checks, sign SLICE-132a, review it, then sign the single SLICE-132b runtime checkpoint before its ordinary review.
+   After focused checks, sign SLICE-132a and obtain its independent review before runtime edits.
+   Make the SLICE-132b correction as one commit before its own review.
    Create commits only through the installed `committing-to-git` skill's `commit create` workflow.
    Explain each file in detail and verify the signature.
    Keep the index and working tree intact if signing is blocked.
@@ -731,24 +1324,39 @@ Reconstruct the maintained examples and give regenerated evidence a fresh identi
    Record evidence that the reviewer read the exact diff and returned an explicit verdict.
    An exit status or review of a different subject cannot qualify the checkpoint.
    Recheck the integrated result against the starting tip and cumulative controls.
-3. If any target fails, reduce it and replay identical inputs on the selected baselines and signed candidate.
-   Distinguish a known contract violation or reproducible regression from an unspecified policy choice.
-   Pause after triage if a qualifying defect survives or the priority or publication failure recurs.
-   The same pause applies if a new policy is needed or the DEC-133 condition is reached.
-   Make no further production change until the affected design decision is settled.
-   Preserve the signed state, minimal graph, conflicting derivations, competing outcomes and narrower options.
-   Do not start another sequence of case-specific patches.
-4. Close the slice only after all repository mapping checks, independent verification, exact-diff review of both checkpoints, and either verified completion of the offline 60,230-load historical replay or a recorded owner waiver or reconstruction pass.
-   Hand off the exact candidate to [SLICE-128](2026-12-13-preserve-role-and-wine-performance.md#slice-128--qualify-the-integrated-source-and-installed-package).
-   The release maintainer retains the installed, browser, worker and downstream obligations.
-   Preflight, rights, performance and any separately authorized native security assessment remain with that owner.
-   Neither a green unit suite nor this plan releases a package.
-5. On interruption retain hashes, outstanding checks, partial runs, review state and unrelated edits.
-   Revalidate ownership, baseline and the last completed effect before resuming.
-   For a failed local candidate withhold integration and preserve the signed comparison points.
-   Restoring an earlier commit would restore its documented failures.
-   Any later revert or forward fix requires its own authorized signed change and affected verification.
-   After a separately authorized rollout, monitor the public models and typed diagnostics.
-   Check registration after failure, retry and measured resource behavior.
-   The release maintainer halts promotion on an unexplained difference.
-   Verify compatibility before choosing recovery.
+3. For 132a the reviewer checks the predecessor, finite derivation and the sensitivity of the comparison.
+   The observed bug must fail the intended assertion for the stated reason.
+   Ask whether a different wrong error or a missing imported supplier could pass the fixture.
+   For 132b compare with the signed 132a targets, including removal of every temporary mismatch expectation.
+   Inspect both a refusal and a legitimate neighboring result at the actual consumer.
+   Record the signed subject, deciding observation, review coverage, unresolved differences and remaining holds.
+
+### Failure and recovery matrix
+
+| Observation                                                                                                            | Immediate action                                                                                                          | Resume or reassess                                                                                                                                     |
+| ---------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Different source or reader since planning                                                                              | Identify changed assumptions, consumer or proof. Preserve unrelated work and earlier snapshots.                           | Mapping maintainer refreshes the affected trace and checks. A private implementation choice alone requires no new decision.                            |
+| Failure at the wrong stage or an insensitive oracle                                                                    | Keep the exact input, observed error and neighboring valid control.                                                       | Repair the comparison under the existing contract. A changed requirement goes to the owner.                                                            |
+| A check fails during implementation                                                                                    | Reproduce before altering the hypothesis. Preserve the counterexample and vary order or support.                          | Repair within the approved design and rerun affected checks. Do not retry an unchanged failing approach.                                               |
+| A qualifying defect survives the signed correction, the same priority or publication defect recurs, or DEC-133 applies | Finish triage on the reduced graph, fixed baselines and signed parent. Preserve the selected and losing proofs.           | Pause before another production change. Present competing outcomes and narrower designs to the owner. No sequence of graph-specific patches.           |
+| Archive absent, wrong digest, partial run or failed recipient                                                          | Withhold that comparison. Continue independent local controls and preserve original files.                                | Reverify the recovered inputs or identify a fresh reconstruction. Only the owner can waive missing replay evidence.                                    |
+| Interruption during testing, signing or review                                                                         | Preserve staged work, candidate identity and partial outputs. Inspect Git, actual effects and any existing review record. | Resume the earliest incomplete operation. Verify a completed signature or verdict before repeating an effect. Use a fresh label for an incomplete run. |
+| Regressed resources or behavior after rollout                                                                          | Halt promotion. Preserve the affected package and input.                                                                  | Release maintainer assesses compatibility and repeats the affected consumer checks after an authorized recovery.                                       |
+
+**Closure.**
+Require all repository mapping checks, independent verification, work and resource gates and both exact-diff verdicts.
+Both the 60,230 historical loads and 9,728 explicit choices require verified replay or an owner-recorded disposition.
+Distinguish a verified reconstruction from a scoped waiver.
+An unresolved semantic difference or missing mandatory proof keeps the candidate out of integration.
+Hand the exact subject to [SLICE-128](2026-12-13-preserve-role-and-wine-performance.md#slice-128--qualify-the-integrated-source-and-installed-package).
+The release owner retains installed, browser, worker, downstream, preflight, rights and performance obligations.
+If later authorized under SLICE-129, bind a complete new comparison to a retrievable edition.
+Use the [selection procedure](../performance/performance-report-maintenance.md#refresh-a-selection).
+Keep the manual summary, selected evidence and generated HTML consistent.
+A new mapping checkpoint alone cannot refresh the report or reassign a historical median.
+Any separately authorized native security assessment remains with that owner.
+Keep local rollback and release recovery separate.
+Restoring the starting commit restores its known defects.
+Any later revert or forward fix requires its own authorized signed change and verification.
+After rollout, monitor model changes, typed refusals, failed-load registration, retry and resource use.
+Keep the existing observation and retention paths, with no new background services.
