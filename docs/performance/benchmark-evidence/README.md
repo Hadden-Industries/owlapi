@@ -64,6 +64,200 @@ $encoding = [Text.UTF8Encoding]::new($false)
 [IO.File]::AppendAllText($results, $record + "`n", $encoding)
 ```
 
+## Export and verify a standalone copy
+
+Use this recipe to send one version 2 edition to an offline reader.
+It needs Git only on the sender’s machine and the Python 3.15 standard library on both machines.
+Save the Python block below as `transfer.py` outside the checkout, using a trusted copy of these instructions.
+Choose fresh output names under a private directory where no other process can change the files.
+Use the results only after a successful exit.
+If interrupted, keep the same full commit ID and start again in a new directory.
+
+### Sender
+
+From the repository root, replace `HEAD` with the report revision and adjust the script path.
+In Bash, run the following commands together.
+
+```bash
+set -eo pipefail
+commit=$(git rev-parse --verify 'HEAD^{commit}')
+python3 -I ../transfer.py create ../delivery "$commit"
+sha256sum --binary ../delivery/benchmark-evidence.source.json
+```
+
+PowerShell can use the Windows Python launcher and `Get-FileHash`.
+
+```powershell
+$commit = git rev-parse --verify 'HEAD^{commit}'
+if ($LASTEXITCODE) { throw 'Cannot resolve the report revision' }
+py -3.15 -I ../transfer.py create ../delivery $commit
+if ($LASTEXITCODE) { throw 'Export failed' }
+Get-FileHash -Algorithm SHA256 ../delivery/benchmark-evidence.source.json
+```
+
+Send the three files in `delivery` together.
+The tar contains one `benchmark-evidence/` tree, including `.gitattributes`, `README.md`, `original-captures.json` and every file in the three payload directories.
+The `.sha256` file lists each regular member’s binary SHA-256 and full archive path.
+The `.source.json` file binds the repository URL, commit and bundle path to the archive and checksum list.
+Both sidecars stay outside the tar.
+
+The commit identifies the source edition.
+For authenticated origin, send the printed digest of the source file through an independent authenticated channel or sign that file.
+The recipient must check that digest or signature against a trusted source before relying on the transfer.
+Anyone who replaces all three files can also replace a digest sent alongside them.
+
+### Recipient
+
+Keep the three files alone in `delivery`.
+Check the source file as described above, then verify the transfer in a new directory called `received`.
+The verifier lists and checks all members before extracting, allows directories only as parents and copies only regular file data.
+It compares the entire regenerated list, so an extra file fails just as a missing or altered file does.
+
+```bash
+sha256sum --binary delivery/benchmark-evidence.source.json
+# Compare with the authenticated digest before continuing.
+python3 -I transfer.py verify delivery received
+```
+
+For PowerShell, use the same script and compare the hexadecimal digits regardless of case.
+
+```powershell
+Get-FileHash -Algorithm SHA256 delivery/benchmark-evidence.source.json
+# Compare with the authenticated digest before continuing.
+py -3.15 -I transfer.py verify delivery received
+if ($LASTEXITCODE) { throw 'Verification failed' }
+```
+
+### Transfer recipe
+
+The sender compares [Git archive](https://git-scm.com/docs/git-archive) output with the full tree before writing either sidecar.
+Disabling automatic CRLF conversion for that one command avoids local line-ending preferences.
+[Hashing without filters](https://git-scm.com/docs/git-hash-object) catches remaining byte changes.
+The [tar reader](https://docs.python.org/3/library/tarfile.html#hints-for-further-verification) provides the member names and types.
+The recipe rejects traversal, absolute paths, duplicate names, links, special files and names that cannot travel safely between these platforms.
+
+```python
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import hashlib, json, ntpath, re, shutil, subprocess, sys, tarfile
+
+root = "benchmark-evidence"
+bundle = "docs/performance/" + root
+repo = "https://github.com/Hadden-Industries/owlapi.git"
+action, folder, argument = sys.argv[1:]
+folder = Path(folder)
+archive = folder / (root + ".tar")
+sums = folder / (root + ".sha256")
+source = folder / (root + ".source.json")
+
+
+def require(ok, message):
+    if not ok:
+        raise SystemExit(message)
+
+
+def digest(path):
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def unpack(target):
+    # Inspect the complete list before creating files. Copy only file data.
+    files, directories, seen = {}, set(), set()
+    with tarfile.open(archive, "r:") as tar:
+        members = tar.getmembers()
+        for member in members:
+            name = member.name
+            parts = name.split("/")
+            require(parts[0] == root and not {"", ".", ".."}.intersection(parts)
+                    and "\\" not in name and not ntpath.isreserved(name)
+                    and name.isprintable(), f"unsafe name {name!r}")
+            require(name.casefold() not in seen, f"duplicate {name}")
+            seen.add(name.casefold())
+            if member.isdir():
+                directories.add(name)
+            else:
+                require(member.type in (tarfile.REGTYPE, tarfile.AREGTYPE)
+                        and member.sparse is None and len(parts) > 1, f"bad type {name}")
+                files[name] = member
+        parents = {p.as_posix() for name in files for p in Path(name).parents}
+        require(files and directories <= parents and not files.keys() & parents,
+                "empty archive or unexpected directory")
+        # A tar reader can stop at an incomplete or invalid next header.
+        last = members[-1]
+        end = last.offset_data + ((last.size + 511) // 512) * 512
+        padding = archive.stat().st_size - end
+        with archive.open("rb") as raw:
+            raw.seek(end)
+            require(padding >= 1024 and padding % 512 == 0 and
+                    all(not block.strip(b"\0") for block in iter(lambda: raw.read(65536), b"")),
+                    "missing tar terminator or trailing data")
+        target.mkdir()
+        for name, member in files.items():
+            dest = target / name
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            with tar.extractfile(member) as src, dest.open("xb") as out:
+                shutil.copyfileobj(src, out)
+    actual = {p.relative_to(target).as_posix() for p in target.rglob("*") if p.is_file()}
+    require(actual == files.keys(), "extraction mismatch")
+    return sorted(files)
+
+
+def inventory(target, names):
+    return "".join(f"{digest(target / n)} *{n}\n" for n in names).encode()
+
+
+def provenance(commit):
+    fields = dict(repository=repo, commit=commit, path=bundle,
+                  tarSha256=digest(archive), listSha256=digest(sums))
+    return (json.dumps(fields, indent=2) + "\n").encode()
+
+
+if action == "create":
+    commit = subprocess.check_output(
+        ["git", "rev-parse", "--verify", "--end-of-options", argument + "^{commit}"]
+    ).decode().strip()
+    tree = commit + ":" + bundle
+    expected = {}
+    for entry in subprocess.check_output(["git", "ls-tree", "-rz", tree]).split(b"\0"):
+        if not entry:
+            continue
+        header, path = entry.split(b"\t", 1)
+        mode, kind, oid = header.split()
+        require(kind == b"blob" and mode in (b"100644", b"100755"), "non-file in Git")
+        expected[root + "/" + path.decode()] = oid
+    for required in (".gitattributes", "README.md", "original-captures.json"):
+        require(root + "/" + required in expected, f"missing version 2 file {required}")
+    folder.mkdir()
+    subprocess.run(["git", "-c", "core.autocrlf=false", "archive", "--prefix=" + root + "/",
+                    "--output", archive, tree], check=True)
+    with TemporaryDirectory() as work:
+        target = Path(work) / "check"
+        names = unpack(target)
+        require(names == sorted(expected), "archive membership differs from Git")
+        paths = "".join((target / n).as_posix() + "\n" for n in names).encode()
+        ids = subprocess.check_output(
+            ["git", "hash-object", "--no-filters", "--stdin-paths"], input=paths
+        ).splitlines()
+        require(ids == [expected[n] for n in names], "archive bytes differ from Git")
+        sums.write_bytes(inventory(target, names))
+    source.write_bytes(provenance(commit))
+elif action == "verify":
+    require(set(folder.iterdir()) == {archive, sums, source}, "unexpected transfer contents")
+    for path in (archive, sums, source):
+        require(path.is_file(follow_symlinks=False), f"expected regular file {path}")
+    metadata = source.read_bytes()
+    commit = json.loads(metadata)["commit"]
+    require(re.fullmatch("[0-9a-f]{40}", commit) and metadata == provenance(commit),
+            "source or transfer digest mismatch")
+    target = Path(argument)
+    names = unpack(target)
+    require(inventory(target, names) == sums.read_bytes(), "file list or digest mismatch")
+else:
+    raise SystemExit("use create TRANSFER REVISION or verify TRANSFER DESTINATION")
+print(action, commit, len(names), "files verified")
+```
+
 ## Captured commands
 
 This archive retains the benchmark and test commands and local paths approved by the repository owner.
