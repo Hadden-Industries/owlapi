@@ -130,16 +130,19 @@ test("README links follow the supplied manifest inline and current source must e
   };
   const output = await projectPackageVersion(files, moved);
   expect(output["README.md"].split("\n## Install\n")[0]).toContain(
-    "[Compare Java and JavaScript](#compare-java-and-javascript)",
+    "[Performance](#performance)",
   );
   expect(output["README.md"]).toContain(
-    "[Download the release report](https://github.com/example/moved/blob/v0.1.7/docs/performance/java-js-comparison/index.html?raw=true)",
+    "[performance results at its Git tag](https://github.com/example/moved/blob/v0.1.7/docs/performance/performance-results.md)",
   );
   expect(output["README.md"]).toContain(
-    "[Read the release study](https://github.com/example/moved/blob/v0.1.7/docs/performance/ontology-load-profiling/README.md)",
+    "[Download the release report](https://github.com/example/moved/blob/v0.1.7/docs/performance/owlapi-performance-and-compatibility.html?raw=true)",
   );
   expect(output["README.md"]).toContain(
-    "[Open the checkout report](./docs/performance/java-js-comparison/index.html)",
+    "[Performance results](./docs/performance/performance-results.md)",
+  );
+  expect(output["README.md"]).toContain(
+    "[Open the checkout report](./docs/performance/owlapi-performance-and-compatibility.html)",
   );
   expect(output["README.md"]).toContain(
     "[Upgrade or migrate](#upgrade-or-migrate)",

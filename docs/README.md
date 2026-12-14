@@ -13,27 +13,15 @@ OwlAPI loads OWL documents into a structural model that you can query, edit and 
   The [0.1.0 release notes](../CHANGELOG.md#010) list the changes.
 - [Find published versions and release assets](../README.md#release-status).
 
-## Compare Java and JavaScript
+## Performance
 
-**[Open the shared-harness report](performance/java-js-comparison/index.html)** for structural differences, load behavior, timing and memory.
-Open the HTML in a browser.
-On GitHub, use **Download raw file**.
-From a checkout, the report also links directly to its recorded evidence.
+Start with the **[performance results](performance/performance-results.md)** for changes since npm 0.1.0, Java comparisons, browser bundle size and parser regressions.
 
-| Question                                                     | Where to look                                                                                                                                                                                                                      |
-| ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Does an ontology load and produce the same axioms?           | [Structural differences](performance/java-js-comparison/index.html#structure) and [behavioral differences](performance/java-js-comparison/index.html#behavior) include refusals and differences in imported documents.             |
-| How much time or memory does an operation use?               | [Timing](performance/java-js-comparison/index.html#timing) and [memory](performance/java-js-comparison/index.html#memory) distinguish whole ontology loads from generated API workloads. Each row identifies its measured subject. |
-| What happens on the Universal Ontology or WebVOWL examples?  | [Read the ten-ontology profiling study](performance/ontology-load-profiling/README.md) for per-root measurements, CPU profiles and WebVOWL worker results.                                                                         |
-| Can an application observe a difference between JS profiles? | [Compare the profiles on tested ontologies](compatibility/behavior-profiles.md#profile-differences-on-tested-ontologies) for examples involving property roles, annotations and rules.                                             |
+### Compare Java and JavaScript
 
-The corpus uses one Java performance series per ontology.
-Check the measured JS subject before comparing rows across ontologies.
-A checkout and an installed package have separate source identities.
-API workloads exercise named operations under both JS profiles.
-A qualified speed comparison passed the equivalent-work check.
-Diagnostic rows retain the available measurements and give the reason for their classification.
-[Check coverage and measured builds](performance/java-js-comparison/index.html#methods) · [Reproduce or refresh the report](../util/owlapi-reference/README.md#portable-comparison-report)
+The [detailed report](performance/owlapi-performance-and-compatibility.html) covers ontology structure, load behavior, timing and process memory.
+Use [JavaScript versions](performance/owlapi-performance-and-compatibility.html#versions) for matched builds, or read [how the profiles differ](compatibility/behavior-profiles.md#profile-differences-on-tested-ontologies).
+On GitHub, download the raw HTML and open it in a browser.
 
 ## Work with ontology documents
 
@@ -46,7 +34,7 @@ Diagnostic rows retain the available measurements and give the reason for their 
 ## Develop and verify OwlAPI
 
 - [Set up a development checkout](../CONTRIBUTING.md#set-up-the-development-tools), [choose the Java toolchain](development/java-toolchain.md), and [run the Markdown and JSON checks](development/npm-scripts.md#check-and-format-files).
-- [Find the parser regression protocol](performance/baseline.md) or [trace dependencies and select tests](dependency-graph-and-tests.md).
+- [Find the parser regression protocol](performance/performance-report-maintenance.md#run-a-parser-control) or [trace dependencies and select tests](dependency-graph-and-tests.md).
 - [Review package governance](governance.md), [engineering conventions](engineering-conventions.md), or [architecture decisions](adr/README.md).
 - [Transport release artifacts](release/artifact-transport.md), [stage or recover a release](release/staged-operations.md), and [verify registry availability](release/availability-policy.md).
 
@@ -57,7 +45,8 @@ Diagnostic rows retain the available measurements and give the reason for their 
 | [Capability matrix](compatibility/capabilities.json) and [Java API inventory](compatibility/java-api-surface.md)                                                                                                             | Supported operations, Java counterparts and omissions.                        |
 | [Profile decisions](compatibility/java-api-parity-decisions.json) and [snapshot exceptions](compatibility/expected-differences.json)                                                                                         | Behavior contracts and the exceptions admitted by snapshot tests.             |
 | [Comparison fixtures](../util/owlapi-reference/comparison-fixtures.json)                                                                                                                                                     | Ontology roots, import bindings and pinned inputs used by the shared harness. |
-| [Resource budgets](performance/resource-budgets.json) and [parser fixtures](performance/benchmark-corpus.json)                                                                                                               | Loader defaults and independent JS parser regression controls.                |
+| [Ontology resource limits](compatibility/ontology-resource-limits.json)                                                                                                                                                      | Loader defaults and locality limits.                                          |
+| [Benchmark fixtures](performance/ontology-benchmark-fixtures.json), [parser benchmark policy](performance/parser-benchmark-policy.json) and [Java/JS memory budgets](performance/java-js-memory-budgets.json)                | Benchmark inputs, regression thresholds and process memory limits.            |
 | [Conformance suites](conformance/suites.json), [fixture classifications](conformance/classification-manifests.json), [RDF-to-OWL](conformance/rdf-to-owl-mapping.json) and [OWL-to-RDF](conformance/owl-to-rdf-mapping.json) | Standards coverage and supported mapping rules.                               |
 | [Provenance](provenance/provenance.json) and [dependency governance](dependency-governance.json)                                                                                                                             | Source origins, dependency decisions and licence evidence.                    |
 | [Producer release policy](release/producer-release-policy.json) and [release gates](release/producer-gates.json)                                                                                                             | Required qualification and evidence for an individual release candidate.      |

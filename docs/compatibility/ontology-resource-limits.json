@@ -141,14 +141,5 @@
       "unit": "retries",
       "failure": "DOCUMENT_LOAD_FAILED"
     }
-  },
-  "benchmarkPolicy": {
-    "environment": "Windows x64; Node version recorded with every run; repository lockfile and fixture revisions pinned",
-    "warmupRuns": 1,
-    "measuredRuns": 5,
-    "aggregation": "median",
-    "maximumWallTimeRegressionPercent": 20,
-    "maximumPeakHeapRegressionPercent": 20,
-    "baselineUpdate": "Requires passing Definition of Done, evidence, rationale, and project approval"
   }
 }

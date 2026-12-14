@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { sha256 } from "./comparison-evidence.mjs";
 
 const file = new URL(
-  "../../docs/performance/java-comparison-budgets.json",
+  "../../docs/performance/java-js-memory-budgets.json",
   import.meta.url,
 );
 

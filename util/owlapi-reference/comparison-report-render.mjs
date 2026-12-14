@@ -1,3 +1,4 @@
+import { reportView } from "./comparison-report-connector.mjs";
 import { isDeepStrictEqual } from "node:util";
 import { readFileSync } from "node:fs";
 import { comparisonFixtureRecovery } from "./comparison-fixtures.mjs";
@@ -7,6 +8,11 @@ import {
   profileNames,
 } from "./comparison-report-rows.mjs";
 import { statementCount } from "./comparison-report-source-text.mjs";
+import { editionLink, editionIndex } from "./comparison-report-edition.mjs";
+import {
+  versionSection,
+  versionSummary,
+} from "./comparison-report-version-view.mjs";
 import {
   esc,
   fmt,
@@ -27,7 +33,6 @@ import {
   p,
   summarySection,
   table,
-  detailTable,
   sampleTiming,
   sampleApiTiming,
   memorySamples,
@@ -46,6 +51,7 @@ const client = readFileSync(
 );
 const navigation = [
   ["summary", "Executive summary"],
+  ["versions", "JavaScript versions"],
   ["structure", "Structural differences"],
   ["behavior", "Behavioral differences"],
   ["timing", "Timing"],
@@ -310,6 +316,7 @@ function linkToRows(rows, key) {
 }
 
 function publicMethods(
+  view,
   index,
   roster,
   ont,
@@ -317,12 +324,10 @@ function publicMethods(
   nativeRoots,
   nativeWorkloads,
   sourceTexts,
-  benchmarkHistory,
+  selection,
 ) {
   const active = new Set(
-    [...ont, ...api, ...benchmarkHistory]
-      .map((r) => r.subjectId)
-      .filter(Boolean),
+    [...ont, ...api].map((r) => r.subjectId).filter(Boolean),
   );
   const notes = (index.notes ?? []).filter((note) =>
     note.subjects.some((id) => active.has(id)),
@@ -343,11 +348,15 @@ function publicMethods(
           number(count(api, (r) => r.subjectId === id)),
           htmlCell(
             id,
-            href("evidence/index.json", "Subject record") +
+            href(editionLink(selection, editionIndex), "Subject record") +
               esc(marked) +
               " · " +
               href(
-                "../../../util/owlapi-reference/README.md",
+                selection
+                  ? "../../util/owlapi-reference/README.md"
+                  : "https://github.com/Hadden-Industries/owlapi/blob/" +
+                      index.catalogue.commit +
+                      "/util/owlapi-reference/README.md",
                 "Run and recovery guide",
               ),
           ),
@@ -418,7 +427,7 @@ function publicMethods(
     roots = fixtures.filter((f) => f.role === "root"),
     pinned = roots.filter((f) => f.sha256),
     support = fixtures.filter((f) => f.role !== "root");
-  const coverage = detailTable(
+  const coverage = view.detailTable(
     "catalogue",
     "Catalogue coverage · " + fixtures.length + " records",
     [
@@ -517,7 +526,10 @@ function publicMethods(
           "Source overlay " + m.overlayCommit.slice(0, 12),
         ),
       );
-    if (m.patch) steps.push(href(m.patch, "Measured source patch"));
+    if (m.patch)
+      steps.push(
+        href(editionLink(selection, m.patch), "Measured source patch"),
+      );
     return { v: [textCell(id), number(rows), htmlCell(id, steps.join(" · "))] };
   });
   const distinct = (rows) => {
@@ -660,7 +672,7 @@ function publicMethods(
       (credits ? "<h3>Source attribution</h3>" + credits : "") +
       p(
         href(
-          "evidence/index.json",
+          editionLink(selection, editionIndex),
           "Selection, subjects and measurement protocols",
         ) +
           " · " +
@@ -687,8 +699,10 @@ function publicMethods(
 export function renderComparisonReport(
   snapshot,
   rows = comparisonReportRows(snapshot),
+  { connected = false } = {},
 ) {
-  const { index } = snapshot,
+  const view = reportView(connected ? snapshot : null);
+  const { index, javascriptComparison } = snapshot,
     {
       ont,
       api,
@@ -698,7 +712,6 @@ export function renderComparisonReport(
       peakRows = ont,
       nativeWorkloads,
       roster,
-      benchmarkHistory = [],
     } = rows;
   const compatible = ont.filter((r) => r.mode === "compatible" && r.subject),
     summaryParts = [];
@@ -746,7 +759,13 @@ export function renderComparisonReport(
   );
   const summary =
     '<section class="summary prose" id="summary" aria-labelledby="summary-title"><h2 id="summary-title">Executive summary</h2>' +
-    summaryParts.join("") +
+    (javascriptComparison
+      ? versionSummary(javascriptComparison) +
+        smallInfo(
+          "Java and JavaScript by measured build",
+          summaryParts.join(""),
+        )
+      : summaryParts.join("")) +
     "</section>";
   const strictDiff = ont.filter(
     (r) =>
@@ -805,7 +824,7 @@ export function renderComparisonReport(
               ".",
           )
         : "") +
-      structureTable(ont),
+      structureTable(view, ont),
   );
   const limits = ont.filter(
       (r) => r.js?.effectiveSettings?.maxInputBytes > 32 * M,
@@ -862,11 +881,11 @@ export function renderComparisonReport(
               " roots. Their measurements appear in the ordinary corpus tables.",
           )
         : "") +
-      behaviorTable(ont) +
+      behaviorTable(view, ont) +
       (snapshot.ontologies.some(
         (shard) => shard.nativeObservation && shard.cases.length,
       )
-        ? detailTable(
+        ? view.detailTable(
             "independent-native-observations",
             "Independently verified Java loads",
             [
@@ -906,7 +925,7 @@ export function renderComparisonReport(
           api.length +
           " workload/profile cases returned matching semantic observations. The work classification and its reason accompany each observation.",
       ) +
-      behaviorApi(api),
+      behaviorApi(view, api),
   );
   const timing = summarySection(
     "timing",
@@ -922,18 +941,17 @@ export function renderComparisonReport(
         : "") +
       distributions(ont, true) +
       ontologySummary(ont, true) +
-      ontologyResources(ont, true) +
-      javaOntologyResources(nativeRoots, true) +
-      sourceThroughLoadResources(ont, nativeSourceRoots) +
-      balancedTimingResources(balancedRows) +
-      benchmarkHistoryResources(benchmarkHistory) +
+      ontologyResources(view, ont, true) +
+      javaOntologyResources(view, nativeRoots, true) +
+      sourceThroughLoadResources(view, ont, nativeSourceRoots) +
+      balancedTimingResources(view, balancedRows) +
       "<h3>API execution time</h3>" +
       p(
         "All measured workloads include first use and warm operation times. Diagnostic rows participate in the all-workload summaries. Import-closure providers can return the same members while performing different work.",
       ) +
       apiSummary(api, true) +
-      apiResources(api, true) +
-      javaApiResources(nativeWorkloads, true),
+      apiResources(view, api, true) +
+      javaApiResources(view, nativeWorkloads, true),
   );
   const memory = summarySection(
     "memory",
@@ -943,18 +961,19 @@ export function renderComparisonReport(
     ) +
       distributions(ont, false) +
       ontologySummary(ont, false) +
-      ontologyResources(ont, false) +
-      javaOntologyResources(nativeRoots, false) +
-      peakWorkingSetResources(peakRows) +
+      ontologyResources(view, ont, false) +
+      javaOntologyResources(view, nativeRoots, false) +
+      peakWorkingSetResources(view, peakRows) +
       "<h3>API process memory</h3>" +
       p(
         "API peaks cover first invocation after fixture setup. Peak growth is the change from the pre-invocation high-water mark. Diagnostic rows show the observed footprints, and warm timing-worker heap deltas keep their engine-specific meanings.",
       ) +
       apiSummary(api, false) +
-      apiResources(api, false) +
-      javaApiResources(nativeWorkloads, false),
+      apiResources(view, api, false) +
+      javaApiResources(view, nativeWorkloads, false),
   );
   const methods = publicMethods(
+    view,
     index,
     roster,
     ont,
@@ -962,23 +981,32 @@ export function renderComparisonReport(
     nativeRoots,
     nativeWorkloads,
     snapshot.sourceTexts,
-    benchmarkHistory,
+    snapshot.selection,
   );
   const date = new Intl.DateTimeFormat("en-GB", {
     year: "numeric",
     month: "long",
     day: "numeric",
     timeZone: "Europe/Bucharest",
-  }).format(new Date(index.measuredAt));
+  });
   const nav =
     '<nav aria-label="Report sections">' +
-    navigation.map(([id, label]) => linkTo(id, label)).join("") +
+    navigation
+      .filter(([id]) => id !== "versions" || javascriptComparison)
+      .map(([id, label]) => linkTo(id, label))
+      .join("") +
     "</nav>";
   return (
-    '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>Java vs. JavaScript across the OwlAPI corpus</title><style>' +
+    '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>OwlAPI performance and compatibility</title><style>' +
     css +
-    '</style></head><body><a class="skip" href="#main">Skip to report</a><div class="shell"><header class="hero" id="top"><h1>Java vs. JavaScript across the OwlAPI corpus</h1><p>' +
-    esc(date) +
+    '</style></head><body><a class="skip" href="#main">Skip to report</a><div class="shell"><header class="hero" id="top"><h1>OwlAPI performance and compatibility</h1><p>' +
+    (javascriptComparison
+      ? "JavaScript versions · " +
+        esc(date.format(new Date(javascriptComparison.measuredOn))) +
+        "<br>"
+      : "") +
+    "Java vs. JavaScript through " +
+    esc(date.format(new Date(index.measuredAt))) +
     " · " +
     new Set(ont.map((r) => r.root)).size +
     " ontologies · " +
@@ -986,7 +1014,18 @@ export function renderComparisonReport(
     " API workloads</p>" +
     nav +
     '</header><main id="main">' +
+    (connected
+      ? '<details class="note access-note"><summary id="report-connection">Tables work offline. Individual trials load from GitHub on request.</summary><p>For a copy with all readings included, run <code>npm run report:java-js -- export --output .release/portable-comparison</code> in a full clone. Choose a new output directory for each export.</p></details><noscript>Enable JavaScript for the detailed tables or use the offline export.</noscript>'
+      : "") +
     summary +
+    (javascriptComparison
+      ? versionSection(
+          javascriptComparison,
+          index.javascriptComparison,
+          gitLink,
+          connected,
+        )
+      : "") +
     struct +
     beh +
     timing +
@@ -996,9 +1035,9 @@ export function renderComparisonReport(
     linkTo("top", "Back to top") +
     " · " +
     linkTo("methods", "Methods and coverage") +
-    "</footer></div><script>" +
-    client +
-    "</script></body></html>\n"
+    "</footer></div>" +
+    view.script(client) +
+    "</body></html>\n"
   );
 }
 
@@ -1042,7 +1081,7 @@ function balancedClock(metric, transport) {
   return label + (js ? " · JS " + js.toLowerCase() : "");
 }
 
-function balancedTimingResources(ont) {
+function balancedTimingResources(view, ont) {
   const selected = ont.filter(({ balancedTiming }) => balancedTiming);
   if (!selected.length) return "";
   const complete = count(
@@ -1057,7 +1096,7 @@ function balancedTimingResources(ont) {
         selected.length +
         " current configurations across the selected ontology roots have a complete paired interval. The 2× aim applies to individual eligible source-through-load intervals.",
     ) +
-    detailTable(
+    view.detailTable(
       "ontology-balanced-timing",
       "Paired warm trials",
       [
@@ -1116,38 +1155,7 @@ function balancedTimingResources(ont) {
   );
 }
 
-function benchmarkHistoryResources(history) {
-  if (!history.length) return "";
-  return detailTable(
-    "ontology-benchmark-history",
-    "Earlier verified benchmark attempts · " + history.length,
-    [
-      ...caseColumns,
-      n("Envelope"),
-      n("Timing boundary and transports"),
-      n("Timing position"),
-      n("Memory verdict"),
-      n("Evidence"),
-    ],
-    history.map((r) => ({
-      attrs: {
-        id: "benchmark-history-" + r.id + "-" + r.exec,
-        "data-execution": r.exec,
-      },
-      v: [
-        ...keyCells(r),
-        textCell(r.envelope ?? "Unavailable"),
-        textCell(balancedClock(r.metric, r.transport)),
-        textCell(benchmarkVerdictLabels[r.timing] ?? "Unavailable"),
-        textCell(benchmarkVerdictLabels[r.peak] ?? "Unassessed"),
-        htmlCell(r.exec, source(r, "Original attempt evidence", r.exec)),
-      ],
-    })),
-    "earlier benchmark attempts",
-  );
-}
-
-function peakWorkingSetResources(ont) {
+function peakWorkingSetResources(view, ont) {
   const selected = ont.filter(({ peakWorkingSet }) => peakWorkingSet);
   if (!selected.length) return "";
   const assessed = count(
@@ -1162,7 +1170,7 @@ function peakWorkingSetResources(ont) {
         selected.length +
         " current configurations across the selected ontology roots have a verdict. The ceiling applies to the unrounded ratio of cold-process medians.",
     ) +
-    detailTable(
+    view.detailTable(
       "ontology-peak-working-set-budget",
       "Peak working-set budget by configuration",
       [
@@ -1244,7 +1252,7 @@ function sourceTimingDetails(label, series) {
   );
 }
 
-function sourceThroughLoadResources(ont, nativeRoots) {
+function sourceThroughLoadResources(view, ont, nativeRoots) {
   const selected = ont.filter((r) => r.sourceThroughLoad);
   if (!selected.length && !nativeRoots.length) return "";
   return (
@@ -1253,7 +1261,7 @@ function sourceThroughLoadResources(ont, nativeRoots) {
       "This clock runs from root acquisition through load completion or refusal. Each timed trial also records its own nested manager interval.",
     ) +
     (selected.length
-      ? detailTable(
+      ? view.detailTable(
           "ontology-source-through-load",
           "Ontology source-through-load timing · " +
             selected.length +
@@ -1307,7 +1315,7 @@ function sourceThroughLoadResources(ont, nativeRoots) {
         )
       : "") +
     (nativeRoots.length
-      ? detailTable(
+      ? view.detailTable(
           "ontology-java-source-through-load",
           "Java source-through-load trials · " +
             nativeRoots.length +
@@ -1340,8 +1348,8 @@ function sourceThroughLoadResources(ont, nativeRoots) {
   );
 }
 
-function structureTable(ont) {
-  return detailTable(
+function structureTable(view, ont) {
+  return view.detailTable(
     "ontology-structure",
     "Ontology structures · " + fmt(ont.length) + " configurations",
     [
@@ -1421,8 +1429,8 @@ function structureTable(ont) {
   );
 }
 
-function behaviorTable(ont) {
-  return detailTable(
+function behaviorTable(view, ont) {
+  return view.detailTable(
     "ontology-behavior",
     "Ontology load behavior · " + fmt(ont.length) + " configurations",
     [
@@ -1521,8 +1529,8 @@ function behaviorTable(ont) {
   );
 }
 
-function behaviorApi(api) {
-  return detailTable(
+function behaviorApi(view, api) {
+  return view.detailTable(
     "api-behavior",
     "API behavior · " + api.length + " workload/profile cases",
     [
@@ -1555,7 +1563,7 @@ function behaviorApi(api) {
   );
 }
 
-function ontologyResources(ont, timing) {
+function ontologyResources(view, ont, timing) {
   const section = timing ? "timing" : "memory";
   const cols = timing
     ? [
@@ -1567,7 +1575,7 @@ function ontologyResources(ont, timing) {
         "Warm JS ÷ Java",
       ]
     : ["Java peak, MiB", "JS peak, MiB", "Peak JS ÷ Java"];
-  return detailTable(
+  return view.detailTable(
     "ontology-" + section,
     "Ontology " + section + " · " + ont.length + " configurations",
     [
@@ -1602,9 +1610,9 @@ function ontologyResources(ont, timing) {
           )
         : "";
       const samples = js
-        ? timing
-          ? sampleTiming(js)
-          : memorySamples(js.cold)
+        ? view.samples(r, timing ? "load-time" : "load-memory", () =>
+            timing ? sampleTiming(js) : memorySamples(js.cold),
+          )
         : p("JS measurements unavailable.");
       const links =
         (java
@@ -1643,12 +1651,12 @@ function ontologyResources(ont, timing) {
     "ontology " + section,
   );
 }
-function javaOntologyResources(roots, timing) {
+function javaOntologyResources(view, roots, timing) {
   const key = timing ? "timing" : "memory",
     titles = timing
       ? ["Cold median, ms", "Warm median, ms"]
       : ["Median peak, MiB"];
-  return detailTable(
+  return view.detailTable(
     "ontology-java-" + key,
     "Java " + key + " trials · " + roots.length + " ontology baselines",
     [n("Ontology"), ...titles.map(numeric), n("Trials"), n("Evidence")],
@@ -1665,9 +1673,11 @@ function javaOntologyResources(roots, timing) {
           : [peakCell(r.java.peak)]),
         htmlCell(
           r.java.warmNs,
-          timing
-            ? sampleTiming(r.java)
-            : smallInfo("Trial bytes", memorySamples(r.java.cold)),
+          view.samples(r, timing ? "java-time" : "java-memory", () =>
+            timing
+              ? sampleTiming(r.java)
+              : smallInfo("Trial bytes", memorySamples(r.java.cold)),
+          ),
         ),
         htmlCell(r.series.caseId, source(r, "Java trials")),
       ],
@@ -1688,7 +1698,7 @@ function timingHeap(time, field) {
 }
 const apiJavaAnchor = (section, id) =>
   "api-native-" + section + "-" + encodeURIComponent(id);
-function apiResources(api, timing) {
+function apiResources(view, api, timing) {
   const section = timing ? "timing" : "memory";
   const columns = timing
     ? [
@@ -1705,7 +1715,7 @@ function apiResources(api, timing) {
         "Java peak growth, MiB",
         "JS peak growth, MiB",
       ];
-  return detailTable(
+  return view.detailTable(
     "api-" + section,
     "API " + section + " · " + api.length + " workload/profile cases",
     [
@@ -1732,11 +1742,16 @@ function apiResources(api, timing) {
           ];
       const samples = timing
         ? r.jsTime
-          ? sampleApiTiming(r.jsTime)
+          ? view.samples(r, "api-time", () => sampleApiTiming(r.jsTime))
           : ""
         : r.jsTrials
-          ? memorySamples(r.jsTrials) +
-            timingHeap(r.jsTime, "sampledHeapDeltaBytes")
+          ? view.samples(
+              r,
+              "api-memory",
+              () =>
+                memorySamples(r.jsTrials) +
+                timingHeap(r.jsTime, "sampledHeapDeltaBytes"),
+            )
           : "";
       const reason =
         r.unpairedReason ?? (timing ? r.timingReason : r.memoryReason);
@@ -1778,10 +1793,10 @@ function apiResources(api, timing) {
     "API " + section,
   );
 }
-function javaApiResources(workloads, timing) {
+function javaApiResources(view, workloads, timing) {
   const section = timing ? "timing" : "memory",
     cols = timing ? ["First use, ms", "Warm median, ms"] : ["Median peak, MiB"];
-  return detailTable(
+  return view.detailTable(
     "api-java-" + section,
     "Java " + section + " trials · " + workloads.length + " workloads",
     [n("API workload"), ...cols.map(numeric), n("Trials"), n("Evidence")],
@@ -1796,13 +1811,15 @@ function javaApiResources(workloads, timing) {
           r.group,
           timing
             ? r.time
-              ? sampleApiTiming(r.time)
+              ? view.samples(r, "api-java-time", () => sampleApiTiming(r.time))
               : "—"
             : r.mem
-              ? smallInfo(
-                  "Trial bytes",
-                  memorySamples(r.mem) +
-                    timingHeap(r.time, "retainedHeapDeltaBytes"),
+              ? view.samples(r, "api-java-memory", () =>
+                  smallInfo(
+                    "Trial bytes",
+                    memorySamples(r.mem) +
+                      timingHeap(r.time, "retainedHeapDeltaBytes"),
+                  ),
                 )
               : "—",
         ),

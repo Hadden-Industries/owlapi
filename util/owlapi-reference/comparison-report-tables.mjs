@@ -24,7 +24,7 @@ function scalar(value, html, cls = "") {
   return { value, html, cls };
 }
 const textCell = (v) => scalar(v ?? "", esc(v ?? "—"));
-const htmlCell = (v, h) => scalar(v ?? "", h);
+const htmlCell = (v, h, cls) => scalar(v ?? "", h, cls);
 const number = (v, d = 0) =>
   Number.isFinite(v)
     ? scalar(v, fmt(v, d), "number")
@@ -69,7 +69,7 @@ function table(
   caption,
   columns,
   rows,
-  { search = false, description = "", tall = search } = {},
+  { search = false, description = "", tall = search, collect } = {},
 ) {
   const headings = columns
     .map(
@@ -96,38 +96,42 @@ function table(
       fmt(rows.length) +
       " rows</span></div>"
     : '<span class="sr-only table-status" role="status"></span>';
-  const cells = rows
-    .map(({ v, attrs = {} }) => {
-      assert.equal(v.length, columns.length, id + " column count");
-      const a = Object.entries(attrs)
-        .map(([key, x]) => " " + key + '="' + esc(x) + '"')
+  for (const { v } of rows)
+    assert.equal(v.length, columns.length, id + " column count");
+  if (collect) collect(id, rows);
+  const cells = collect
+    ? ""
+    : rows
+        .map(({ v, attrs = {} }) => {
+          const a = Object.entries(attrs)
+            .map(([key, x]) => " " + key + '="' + esc(x) + '"')
+            .join("");
+          return (
+            "<tr" +
+            a +
+            ">" +
+            v
+              .map((c, i) => {
+                const tag = i ? "td" : "th";
+                return (
+                  "<" +
+                  tag +
+                  (i ? "" : ' scope="row"') +
+                  (c.cls ? ' class="' + c.cls + '"' : "") +
+                  ' data-value="' +
+                  esc(c.value) +
+                  '">' +
+                  c.html +
+                  "</" +
+                  tag +
+                  ">"
+                );
+              })
+              .join("") +
+            "</tr>"
+          );
+        })
         .join("");
-      return (
-        "<tr" +
-        a +
-        ">" +
-        v
-          .map((c, i) => {
-            const tag = i ? "td" : "th";
-            return (
-              "<" +
-              tag +
-              (i ? "" : ' scope="row"') +
-              (c.cls ? ' class="' + c.cls + '"' : "") +
-              ' data-value="' +
-              esc(c.value) +
-              '">' +
-              c.html +
-              "</" +
-              tag +
-              ">"
-            );
-          })
-          .join("") +
-        "</tr>"
-      );
-    })
-    .join("");
   return (
     '<div class="data-table">' +
     tools +
@@ -148,10 +152,14 @@ function table(
     "</tbody></table></div></div>"
   );
 }
-function detailTable(id, title, cols, rows, search) {
+function detailTable(id, title, cols, rows, search, collect) {
   return disclosure(
     title,
-    table(id, title, cols, rows, { search: true, description: search }),
+    table(id, title, cols, rows, {
+      search: true,
+      description: search,
+      collect,
+    }),
     "table-disclosure",
   );
 }

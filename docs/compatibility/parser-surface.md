@@ -10,7 +10,7 @@ For replayable input, including the streaming behavior of each syntax, see [load
 ## Parser and factory reference
 
 The table names the parser and factory classes in the API inventory originally taken at `d7e997a53b470e32700de89cc610d9daf01ea769`.
-The [current differential report](../performance/java-js-comparison/index.html) compares the selected public operations with the released OWLAPI 5.5.1 distribution.
+The [current differential report](../performance/owlapi-performance-and-compatibility.html) compares the selected public operations with the released OWLAPI 5.5.1 distribution.
 
 | OWLAPI identity                                                               | owlapi-js capability         | v1 status                             |
 | ----------------------------------------------------------------------------- | ---------------------------- | ------------------------------------- |

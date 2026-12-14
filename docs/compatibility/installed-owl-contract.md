@@ -2,7 +2,7 @@
 
 The producer installs the candidate tarball and exercises the OwlAPI calls used by Universal Ontology and WebVOWL.
 Use this contract to check package behavior at those interface boundaries.
-For results on the consumers’ actual ontology documents, use the [shared-harness report](../performance/java-js-comparison/index.html) and the [ten-ontology profiling study](../performance/ontology-load-profiling/README.md).
+For results on the consumers’ actual ontology documents, use the [shared-harness report](../performance/owlapi-performance-and-compatibility.html) and the [Universal Ontology and WebVOWL results](../performance/performance-results.md#universal-ontology-and-webvowl).
 
 ## Inventory and independent oracles
 

@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 2,
+  "baseCommit": "01ed0fff5e9d190aa9031438a90ef3f23337edb8",
+  "javascriptComparison": {
+    "loads": {
+      "path": "diagnostics/preserve-role-2026-12-13.json",
+      "measuredOn": "2026-12-13",
+      "conditions": "Windows x64 · Intel Core i9-12900K · Node 26.15.0 · 512 MiB old space. Each fresh process warmed up once and measured one in-memory load. The second series reversed the starting order. Heap sampling every 5 ms can miss short peaks.",
+      "subjects": [
+        {
+          "arm": "published",
+          "version": "0.1.0",
+          "tarballSha256": "a0f5bc5a9f1bace3e56fd2e7d835a34dbb37f57844ee47824a7a4e38ecf58351"
+        },
+        {
+          "arm": "parent",
+          "commit": "8c0404cb77a59ab033d5645615cea3c5f684d9b7"
+        },
+        {
+          "arm": "candidate",
+          "commit": "05c6670294a1553ee45acf4756d5e7f9e7e87f01"
+        }
+      ]
+    },
+    "packed": {
+      "confirmation": "campaign/q4v4-universal-ontology-extended-js-js-confirm-6ecf0f7e4b4b/independent-verification.json",
+      "baselineCommit": "084410e9959a1ff3d51929057b6fa13486c265fa",
+      "optimizedCommit": "998ef9e317ff6261968fefebf0960f66e9ff771a",
+      "replay": "diagnostics/uo-reference-iso11179-3-20261207/paired-replay.json"
+    }
+  }
+}

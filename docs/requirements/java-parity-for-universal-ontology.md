@@ -19,7 +19,7 @@ The relocation preserves the requirement text and identifiers; UO source links n
 See [the 0.1.0 release notes](../../CHANGELOG.md#010) for the producer's APIs and [migrate import-closure composition](../migration/0.1.0-java-api-parity.md#consumer-owned-import-closure-composition) for usage.
 The [0.1.0 roadmap](../plans/2026-10-29-0.1.0-release-reconciliation.md) and [rc.2 plan](../plans/0.1.0-rc.2-java-parity.md) record the earlier scope and requirement decisions.
 The shared harness loads the four versioned Universal Ontology roots and maps their actual imports to pinned documents using the released Java OWLAPI 5.5.1 distribution.
-Use the [current measurements](../performance/ontology-load-profiling/README.md) for structure, behavior, timing and memory and the [installed contract](../compatibility/installed-owl-contract.md) for package-level assertions.
+Use the [current measurements](../performance/performance-results.md#universal-ontology-and-webvowl) for structure, behavior, timing and memory and the [installed contract](../compatibility/installed-owl-contract.md) for package-level assertions.
 Universal Ontology verifies its own generation pipeline before adopting a package.
 OwlAPI qualifies and releases its package independently of that consumer decision.
 

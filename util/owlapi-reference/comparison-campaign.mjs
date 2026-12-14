@@ -31,6 +31,11 @@ import {
 } from "./comparison-evidence.mjs";
 import { comparisonMeasurementHost } from "./comparison-performance.mjs";
 import {
+  archivedReportPath,
+  reportDirectoryPath,
+  reportFiles,
+} from "./comparison-report-git.mjs";
+import {
   publishPinnedBytes,
   verifyPinnedFile,
 } from "./comparison-fixtures.mjs";
@@ -42,7 +47,6 @@ import {
 } from "./comparison-subject.mjs";
 
 const keyPattern = /^[a-f0-9]{40}$/u;
-const reportTreePath = "docs/performance/java-js-comparison";
 const readJson = async (file) => JSON.parse(await readFile(file, "utf8"));
 
 function git(repository, args, opts = {}) {
@@ -59,10 +63,41 @@ function git(repository, args, opts = {}) {
   );
 }
 
-/** Observe the committed report subtree. Its identity covers every selected shard and the HTML. */
-export function currentReportTree(repository) {
-  const row = git(repository, ["ls-tree", "HEAD", "--", reportTreePath]).trim();
-  return row ? row.split(/\s+/u)[2] : null;
+/** Use a reachable tree at the acquisition revision, including pre-migration checkouts. */
+export function currentReportTree(repository, revision = "HEAD") {
+  const row = git(repository, [
+    "ls-tree",
+    revision,
+    "--",
+    reportDirectoryPath,
+  ]).trim();
+  if (!row) return null;
+  const tree = row.split(/\s+/u)[2];
+  const leaves = git(repository, [
+    "ls-tree",
+    "--name-only",
+    "-z",
+    tree,
+    "--",
+    ...reportFiles,
+  ])
+    .split("\0")
+    .filter(Boolean);
+  if (leaves.length) {
+    assert.equal(
+      leaves.length,
+      reportFiles.length,
+      "Incomplete committed comparison report",
+    );
+    return tree;
+  }
+  const previous = git(repository, [
+    "ls-tree",
+    tree,
+    "--",
+    basename(archivedReportPath),
+  ]).trim();
+  return previous ? previous.split(/\s+/u)[2] : null;
 }
 
 /** Resolve the effective Git subject before the native launcher starts. */

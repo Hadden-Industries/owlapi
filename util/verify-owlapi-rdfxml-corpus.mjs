@@ -11,7 +11,10 @@ import { RdfToOwlTranslator } from "../internal/mapping/rdfToOwlTranslator.js";
 
 const benchmarkCorpus = JSON.parse(
   readFileSync(
-    new URL("../docs/performance/benchmark-corpus.json", import.meta.url),
+    new URL(
+      "../docs/performance/ontology-benchmark-fixtures.json",
+      import.meta.url,
+    ),
     "utf8",
   ),
 );
@@ -212,7 +215,7 @@ if (
   process.stdout.write(
     JSON.stringify(
       {
-        corpus: "docs/performance/benchmark-corpus.json",
+        corpus: "docs/performance/ontology-benchmark-fixtures.json",
         measuredOn: new Date().toISOString(),
         results,
         schemaVersion: 1,

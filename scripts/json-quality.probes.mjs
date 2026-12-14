@@ -159,7 +159,7 @@ test("Java and JavaScript comparison receipts require compact JSON and one final
       assert.ok(duplicate.some((e) => e.ruleId === "json/no-duplicate-keys"));
     }
     for (const neighbor of [
-      "docs/performance/java-js-comparison/evidence/index.json",
+      "docs/performance/comparison-report-selection.json",
       ".release/java-js-comparison/smoke-profiles/measurements.json",
       ".release/java-js-comparison/smoke-profiles/unrelated.json",
       ".release/java-js-comparison/smoke/cpu.json",

@@ -1,12 +1,5 @@
 import assert from "node:assert/strict";
-import {
-  link,
-  lstat,
-  mkdir,
-  readFile,
-  realpath,
-  writeFile,
-} from "node:fs/promises";
+import { lstat, mkdir, readFile, realpath, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { readControllerBlob } from "../../scripts/release-controller-blob.mjs";
@@ -17,6 +10,17 @@ import {
   normalizeBackgroundCpuLimit,
 } from "./comparison-measurement.mjs";
 import { comparisonIdentity, sha256 } from "./comparison-evidence.mjs";
+import { readJavaScriptComparison } from "./comparison-report-versions.mjs";
+import { reportGit } from "./comparison-report-git.mjs";
+import {
+  editionIndex,
+  reportDirectoryPath,
+  reportFile,
+  editionRecord,
+  readEdition,
+  selectionFile,
+  writeSelection,
+} from "./comparison-report-edition.mjs";
 import { resolveComparisonCatalogue } from "./comparison-fixtures.mjs";
 import {
   median,
@@ -40,11 +44,23 @@ export const reportRepository = fileURLToPath(
 );
 export const defaultReportDirectory = join(
   reportRepository,
-  "docs/performance/java-js-comparison",
+  reportDirectoryPath,
 );
 const hexDigest = /^[0-9a-f]{64}$/u;
 const gitCommit = /^[0-9a-f]{40}$/u;
-const budgetPath = "docs/performance/java-comparison-budgets.json";
+export function measuredBudgetPath(commit, repository) {
+  assert.match(commit, gitCommit);
+  const path = "docs/performance/java-js-memory-budgets.json";
+  return reportGit(repository, [
+    "ls-tree",
+    "--name-only",
+    commit,
+    "--",
+    path,
+  ]).trim() === path
+    ? path
+    : "docs/performance/java-comparison-budgets.json";
+}
 
 const admittedPerformanceCores = (measurement) =>
   measurement?.processor?.classification === "performance-only" &&
@@ -55,7 +71,11 @@ export function reportPeakBudget(envelope, commit, repository) {
   if (!envelope) return null;
   assert.match(commit, gitCommit);
   const { name, budgetSha256, ...limits } = envelope;
-  const bytes = readControllerBlob(commit, budgetPath, repository);
+  const bytes = readControllerBlob(
+    commit,
+    measuredBudgetPath(commit, repository),
+    repository,
+  );
   assert.equal(
     sha256(bytes),
     budgetSha256,
@@ -1262,7 +1282,35 @@ export async function readComparisonReport(
   directory = defaultReportDirectory,
   repository = reportRepository,
 ) {
-  const index = await readReportFile(directory, "evidence/index.json");
+  const flat = await lstat(join(directory, selectionFile)).then(
+    () => true,
+    (error) => {
+      if (
+        error.code === "ENOENT" &&
+        resolve(directory) !== defaultReportDirectory
+      )
+        return false;
+      throw error;
+    },
+  );
+  const source = await readReportFile(
+    directory,
+    flat ? selectionFile : editionIndex,
+  );
+  if (flat)
+    assert.equal(
+      source.schemaVersion,
+      2,
+      "Expected a compact report selection",
+    );
+  const selection = source.schemaVersion === 2 ? source : undefined;
+  const base = selection && readEdition(repository, selection.baseCommit);
+  const index = base ? editionRecord(base, selection, editionIndex) : source;
+  if (selection?.javascriptComparison)
+    index.javascriptComparison = {
+      commit: selection.baseCommit,
+      ...selection.javascriptComparison,
+    };
   const trialsAttested = reportTrialVerifier(index);
   const policies = reviewedReportSourceTexts(repository);
   assertPublicReportText(index, policies);
@@ -1333,6 +1381,12 @@ export async function readComparisonReport(
   };
   const loaded = {
     index,
+    htmlFile: flat ? reportFile : "index.html",
+    selection,
+    gitRecords: new Map(),
+    javascriptComparison:
+      index.javascriptComparison &&
+      readJavaScriptComparison(index.javascriptComparison, repository),
     catalogue,
     catalogueRevisions,
     ontologies: [],
@@ -1343,7 +1397,10 @@ export async function readComparisonReport(
   for (const method of Object.values(index.methods ?? {})) {
     if (!method.patch || loaded.attachments.has(method.patch)) continue;
     assert.match(method.patch, /^evidence\/methods\/[a-z0-9-]+\.patch$/u);
-    const bytes = await readReportBytes(directory, method.patch);
+    const bytes = base
+      ? base.get(method.patch)
+      : await readReportBytes(directory, method.patch);
+    assert.ok(bytes, "Missing measured source patch");
     assert.equal(
       sha256(bytes),
       method.patchSha256,
@@ -1359,7 +1416,17 @@ export async function readComparisonReport(
       const file = reportShardPath(family, id);
       assert.ok(!names.has(file), "Duplicate report workload");
       names.add(file);
-      const row = await readReportFile(directory, file);
+      const row = base
+        ? editionRecord(base, selection, file)
+        : await readReportFile(directory, file);
+      if (base && !selection.changes?.[file]) {
+        const bytes = base.get(file);
+        loaded.gitRecords.set(file, {
+          id,
+          sha256: sha256(bytes),
+          bytes: bytes.length,
+        });
+      }
       assert.equal(row.id, id);
       assertPublicReportText(row, policies);
       let selectedCatalogue = byId;
@@ -1382,15 +1449,12 @@ export async function readComparisonReport(
       const nativeSeries = new Map();
       if (family === "ontologies") {
         assertReportDefinition(row.definition, id, selectedCatalogue);
-        const runCases = new Set(
-          row.cases.map((c) => c.caseId + "/" + c.executionId),
+        assert.ok(
+          !row.benchmarkHistory,
+          "Superseded attempts belong in Git history",
         );
-        const benchmarkRows = [
-          ...row.cases,
-          ...(row.benchmarkHistory ?? []).map(({ observation }) => observation),
-        ];
         const referenced = new Set(
-          benchmarkRows.flatMap((c) =>
+          row.cases.flatMap((c) =>
             c.peakWorkingSet?.java
               ? [
                   c.peakWorkingSet.java.caseId +
@@ -1415,57 +1479,6 @@ export async function readComparisonReport(
               "Unreferenced retained native benchmark owner",
             );
           nativeSeries.set(key, owner);
-        }
-        for (const {
-          definition,
-          catalogueCommit,
-          observation,
-        } of row.benchmarkHistory ?? []) {
-          const { caseId, executionId, subject, settings, sourceThroughLoad } =
-            observation;
-          assertReportDefinition(definition, id, catalogueAt(catalogueCommit));
-          assert.equal(
-            comparisonIdentity({ ...definition, ...settings }),
-            caseId,
-            "Retained benchmark case pin or settings changed",
-          );
-          const key = caseId + "/" + executionId;
-          assert.ok(
-            !runCases.has(key),
-            "Duplicate retained benchmark observation",
-          );
-          runCases.add(key);
-          const run = index.executions[executionId];
-          assert.ok(
-            run && run.subject === subject && index.subjects[subject],
-            "Unknown retained benchmark subject or execution",
-          );
-          assert.ok(
-            observation.balancedTiming?.verified || observation.peakWorkingSet,
-            "Missing retained benchmark evidence",
-          );
-          if (sourceThroughLoad) {
-            assert.deepEqual(
-              index.protocols[run.protocol]?.sourceThroughLoad,
-              sourceThroughLoad.protocol,
-            );
-            reportSourceLoadSummary(
-              {
-                ...sourceThroughLoad.trials,
-                protocol: sourceThroughLoad.protocol,
-              },
-              { ...definition, ...settings },
-              "js",
-            );
-          }
-          assertPortableBenchmark(
-            index,
-            observation,
-            definition,
-            nativeSeries,
-            trialsAttested,
-          );
-          assertAttestedCase(index, observation);
         }
         if (row.nativeObservation) {
           assert.match(row.nativeObservation.caseId, hexDigest);
@@ -1616,6 +1629,16 @@ export async function readComparisonReport(
       loaded[family].push(row);
     }
   }
+  if (selection?.changes) {
+    const selected = new Set([
+      editionIndex,
+      ...["ontologies", "api"].flatMap((family) =>
+        index[family].map((id) => reportShardPath(family, id)),
+      ),
+    ]);
+    for (const file of Object.keys(selection.changes))
+      assert.ok(selected.has(file), "Unselected evidence in report changes");
+  }
   for (const [id, subject] of Object.entries(index.subjects)) {
     assert.equal(comparisonIdentity(subject), id, "Subject identity changed");
     assert.match(subject.commit, gitCommit);
@@ -1623,11 +1646,38 @@ export async function readComparisonReport(
   return loaded;
 }
 
-/** Write a new selection in an empty staging directory. The index is published after its shards. */
+/** Keep only changes from a full Git edition in the checkout. */
+export async function stageSelectedReport(
+  directory,
+  snapshot,
+  repository = reportRepository,
+) {
+  if (!snapshot.selection)
+    return stageComparisonReport(directory, snapshot, { repository });
+  const { javascriptComparison, ...index } = snapshot.index;
+  const records = new Map([[editionIndex, index]]);
+  for (const family of ["ontologies", "api"]) {
+    assert.deepEqual(
+      index[family],
+      snapshot[family].map((r) => r.id),
+    );
+    for (const row of snapshot[family])
+      records.set(reportShardPath(family, row.id), row);
+  }
+  return writeSelection(
+    directory,
+    repository,
+    snapshot.selection.baseCommit,
+    records,
+    javascriptComparison,
+  );
+}
+
+/** Export a standalone selection with local links. Write the index last. */
 export async function stageComparisonReport(
   directory,
   { index, ontologies, api, attachments = new Map() },
-  { reuse, repository = reportRepository } = {},
+  { repository = reportRepository } = {},
 ) {
   const policies = reviewedReportSourceTexts(repository);
   assertPublicReportText(index, policies);
@@ -1641,16 +1691,8 @@ export async function stageComparisonReport(
       "Selection and shard order differ",
     );
     await mkdir(join(directory, "evidence", family), { recursive: true });
-    const prior = new Map((reuse?.current[family] ?? []).map((s) => [s.id, s]));
     for (const shard of shards) {
       const target = join(directory, reportShardPath(family, shard.id));
-      if (prior.get(shard.id) === shard) {
-        await link(
-          join(reuse.directory, reportShardPath(family, shard.id)),
-          target,
-        );
-        continue;
-      }
       assertPublicReportText(shard, policies);
       await writeFile(target, JSON.stringify(shard, null, 2) + "\n", {
         flag: "wx",
@@ -1664,7 +1706,7 @@ export async function stageComparisonReport(
     await writeFile(destination, bytes, { flag: "wx" });
   }
   await writeFile(
-    join(directory, "evidence/index.json"),
+    join(directory, editionIndex),
     JSON.stringify(index, null, 2) + "\n",
     { flag: "wx" },
   );

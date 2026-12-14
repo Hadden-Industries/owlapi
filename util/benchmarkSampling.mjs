@@ -1,9 +1,12 @@
 import { readFileSync } from "node:fs";
 import { performance } from "node:perf_hooks";
 import process from "node:process";
-const { benchmarkPolicy } = JSON.parse(
+const benchmarkPolicy = JSON.parse(
   readFileSync(
-    new URL("../docs/performance/resource-budgets.json", import.meta.url),
+    new URL(
+      "../docs/performance/parser-benchmark-policy.json",
+      import.meta.url,
+    ),
     "utf8",
   ),
 );

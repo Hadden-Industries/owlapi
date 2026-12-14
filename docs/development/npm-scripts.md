@@ -5,9 +5,11 @@ The [package manifest](../../package.json) defines each command.
 
 ## Read or reproduce Java comparisons
 
-Open the [shared-harness report](../performance/java-js-comparison/index.html) in a browser to filter ontology loads or API workloads by their measured subject and profile.
-Use `npm run report:java-js -- --check` to verify that the committed HTML reproduces from the selected evidence in a full clone.
-Use `npm run report:java-js` to regenerate it.
+Start with the [performance results](../performance/performance-results.md) to compare JavaScript builds or check results against Java.
+See [performance report maintenance](../performance/performance-report-maintenance.md) to recover earlier results or update the selected measurements.
+Use `npm run report:java-js` to regenerate [the HTML report](../performance/owlapi-performance-and-compatibility.html) from [the evidence selection](../performance/comparison-report-selection.json) in a full clone.
+Use `npm run report:java-js -- --check` for a read-only comparison.
+The Markdown summary is maintained by hand.
 
 To collect new observations, use `npm run compare:java-js` with the `prepare`, `run` and `verify` actions in the same checkout.
 The `paired-corpus` suite measures ontology loads.

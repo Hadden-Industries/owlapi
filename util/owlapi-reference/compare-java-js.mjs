@@ -163,7 +163,7 @@ const comparisonInputs = [
   "./comparison-blocks.mjs",
   "./comparison-envelopes.mjs",
   "./comparison-verdicts.mjs",
-  "../../docs/performance/java-comparison-budgets.json",
+  "../../docs/performance/java-js-memory-budgets.json",
   "../../scripts/comparison-host-lock.mjs",
   "./comparison-oracle.mjs",
   "./java-helper-build-cache.mjs",

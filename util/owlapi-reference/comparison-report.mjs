@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { readFile, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
@@ -8,9 +8,8 @@ import { publishComparisonFile, sha256 } from "./comparison-evidence.mjs";
 import {
   defaultReportDirectory,
   readComparisonReport,
-  readReportFile,
   reportRepository,
-  reportShardPath,
+  stageComparisonReport,
 } from "./comparison-report-evidence.mjs";
 import {
   materializeReportStatements,
@@ -25,9 +24,14 @@ export async function comparisonReport({
   check = false,
 } = {}) {
   const snapshot = await readComparisonReport(directory),
-    output = join(directory, "index.html");
+    output = join(directory, snapshot.htmlFile);
   const rows = comparisonReportRows(snapshot);
-  const html = Buffer.from(renderComparisonReport(snapshot, rows), "utf8");
+  const html = Buffer.from(
+    renderComparisonReport(snapshot, rows, {
+      connected: Boolean(snapshot.selection),
+    }),
+    "utf8",
+  );
   if (check) {
     const tracked = await readFile(output);
     if (!tracked.equals(html)) {
@@ -60,7 +64,16 @@ export async function comparisonReport({
   }
   return {
     status: check ? "current" : "rendered",
+    htmlFile: snapshot.htmlFile,
     measuredAt: snapshot.index.measuredAt,
+    ...(snapshot.javascriptComparison && {
+      javascriptComparison: {
+        measuredOn: snapshot.javascriptComparison.measuredOn,
+        builds: snapshot.javascriptComparison.subjects.map((s) => s.label),
+        loadCases: snapshot.javascriptComparison.cases.length,
+        packedCases: snapshot.javascriptComparison.packed.length,
+      },
+    }),
     ontologyConfigurations: snapshot.ontologies.reduce(
       (n, s) => n + s.cases.length,
       0,
@@ -106,6 +119,21 @@ if (
         cache: values.cache,
       });
       process.stdout.write(JSON.stringify(result) + "\n");
+    } else if (process.argv[2] === "export") {
+      const { values } = parseArgs({
+        args: process.argv.slice(3),
+        options: { output: { type: "string" } },
+      });
+      assert.ok(values.output, "Select a new --output directory");
+      const directory = resolve(values.output);
+      const { assertSourceQualificationOutputDirectory } =
+        await import("./comparison-subject.mjs");
+      assertSourceQualificationOutputDirectory(reportRepository, directory);
+      const snapshot = await readComparisonReport();
+      await mkdir(directory);
+      await stageComparisonReport(directory, snapshot);
+      const result = await comparisonReport({ directory });
+      process.stdout.write(JSON.stringify({ ...result, directory }) + "\n");
     } else if (process.argv[2] === "materialize") {
       const { values } = parseArgs({
         args: process.argv.slice(3),
@@ -123,11 +151,9 @@ if (
       const directory = values.directory
         ? resolve(values.directory)
         : defaultReportDirectory;
-      const index = await readReportFile(directory, "evidence/index.json");
-      assert.ok(
-        index.ontologies.includes(values.root),
-        "Unknown report ontology",
-      );
+      const snapshot = await readComparisonReport(directory);
+      const shard = snapshot.ontologies.find((r) => r.id === values.root);
+      assert.ok(shard, "Unknown report ontology");
       const files = new Map(
         values.input.map((v) => {
           const i = v.indexOf("=");
@@ -135,11 +161,7 @@ if (
           return [v.slice(0, i), v.slice(i + 1)];
         }),
       );
-      const shard = await readReportFile(
-          directory,
-          reportShardPath("ontologies", values.root),
-        ),
-        target = resolve(values.output);
+      const target = resolve(values.output);
       const { assertSourceQualificationOutputDirectory } =
         await import("./comparison-subject.mjs");
       assertSourceQualificationOutputDirectory(

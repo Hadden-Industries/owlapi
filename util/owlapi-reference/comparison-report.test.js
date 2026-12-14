@@ -11,6 +11,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  measuredBudgetPath,
   nativeSourceReportBasis,
   projectBalancedReportObservation,
   projectPeakReportObservation,
@@ -284,7 +285,12 @@ describe("portable Java and JavaScript report", () => {
     }).trim();
     const budget = execFileSync(
       "git",
-      ["show", commit + ":docs/performance/java-comparison-budgets.json"],
+      [
+        "--no-replace-objects",
+        "--no-lazy-fetch",
+        "show",
+        commit + ":" + measuredBudgetPath(commit, repository),
+      ],
       { cwd: repository },
     );
     const envelope = {
@@ -738,75 +744,66 @@ describe("portable Java and JavaScript report", () => {
       delete replacementExecution.peakWorkingSetPolicy;
       delete replacementExecution.measurementEvidence;
       shard.cases = [observed];
-      const merged = mergeReportUpdate(
-        snapshot,
-        {
-          executions: { [replacementId]: replacementExecution },
-          subjects: { [replacementSubjectId]: replacementSubject },
-          protocols: { [replacementExecution.protocol]: replacementProtocol },
-          binding: { startedAt },
-          catalogueCommit: snapshot.index.catalogue.commit,
-          ontologies: [
-            {
-              id: shard.id,
-              definition: shard.definition,
-              cases: [replacementCase],
-              javaSourceThroughLoad: replacementNative,
-            },
-          ],
-          api: [],
-        },
-        { repository },
-      );
-      const retained = merged.ontologies[0];
+      const incoming = {
+        executions: { [replacementId]: replacementExecution },
+        subjects: { [replacementSubjectId]: replacementSubject },
+        protocols: { [replacementExecution.protocol]: replacementProtocol },
+        binding: { startedAt },
+        catalogueCommit: snapshot.index.catalogue.commit,
+        ontologies: [
+          {
+            id: shard.id,
+            definition: shard.definition,
+            cases: [],
+            javaSourceThroughLoad: replacementNative,
+          },
+        ],
+        api: [],
+      };
+      // A current JS peak still owns its original Java denominator, even after a native refresh.
+      const nativeRefresh = mergeReportUpdate(snapshot, incoming, {
+        repository,
+      });
+      expect(nativeRefresh.ontologies[0].benchmarkNativeSeries).toEqual([java]);
+      const retained = join(directory, "retained");
+      await stageComparisonReport(retained, nativeRefresh);
+      const refreshed = await readComparisonReport(retained);
       expect(
-        retained.cases.filter(({ caseId }) => caseId === observed.caseId),
-      ).toHaveLength(1);
-      expect(retained.benchmarkHistory).toHaveLength(1);
-      expect(retained.benchmarkHistory[0].observation).toMatchObject({
-        executionId: observed.executionId,
-        peakWorkingSet: { verdict: { ratio: 2.004 } },
-      });
-      expect(retained.benchmarkNativeSeries).toHaveLength(1);
-      const archivedDirectory = join(directory, "retained");
-      await stageComparisonReport(archivedDirectory, merged);
-      const archived = await readComparisonReport(archivedDirectory);
-      const archivedHtml = renderComparisonReport(archived);
-      expect(archivedHtml).toContain("Earlier verified benchmark attempts · 1");
-      expect(archivedHtml).toContain(
-        "0 of 4 current configurations across the selected ontology roots",
-      );
-      expect(comparisonReportRows(archived).peakRows).toHaveLength(4);
-      const archiveLink = `subject-${observed.subject}`;
-      expect(archivedHtml).toContain(`href="#${archiveLink}"`);
-      expect(archivedHtml).toContain(`id="${archiveLink}"`);
-      expect(archivedHtml).not.toContain("#subject-undefined");
-      expect(archivedHtml).toContain(
-        "Source through load · Java file stream · JS eager string",
-      );
-      const archivedIndex = join(archivedDirectory, "evidence", "index.json");
-      const archivedIndexBytes = await readFile(archivedIndex, "utf8");
-      const noSeal = JSON.parse(archivedIndexBytes);
-      delete noSeal.executions[observed.executionId].measurementEvidence;
-      await writeFile(archivedIndex, JSON.stringify(noSeal));
-      const unattestedHistory = comparisonReportRows(
-        await readComparisonReport(archivedDirectory),
-      ).benchmarkHistory[0];
-      expect(unattestedHistory).toMatchObject({
-        timing: "diagnostic",
-        peak: "unassessed",
-      });
-      await writeFile(archivedIndex, archivedIndexBytes);
-      const archivedShard = join(
-        archivedDirectory,
+        refreshed.ontologies[0].cases[0].peakWorkingSet.verdict.ratio,
+      ).toBe(2.004);
+      const retainedPath = join(
+        retained,
         reportShardPath("ontologies", shard.id),
       );
-      const altered = JSON.parse(await readFile(archivedShard, "utf8"));
+      const altered = JSON.parse(await readFile(retainedPath, "utf8"));
       altered.benchmarkNativeSeries[0].cold[0].checkpoints[1].peakRssBytes++;
-      await writeFile(archivedShard, JSON.stringify(altered));
-      await expect(readComparisonReport(archivedDirectory)).rejects.toThrow(
+      await writeFile(retainedPath, JSON.stringify(altered));
+      await expect(readComparisonReport(retained)).rejects.toThrow(
         /differs from its original native series/u,
       );
+
+      // Replacing the final JS reference retires both the verdict and the old owner.
+      incoming.ontologies[0].cases = [replacementCase];
+      for (const base of [snapshot, refreshed]) {
+        const merged = mergeReportUpdate(base, incoming, { repository });
+        const selected = merged.ontologies[0];
+        expect(selected.cases).toHaveLength(1);
+        expect(selected.benchmarkHistory).toBeUndefined();
+        expect(selected.benchmarkNativeSeries).toBeUndefined();
+        const latest = join(
+          directory,
+          base === snapshot ? "direct" : "after-native",
+        );
+        await stageComparisonReport(latest, merged);
+        const current = await readComparisonReport(latest);
+        const rows = comparisonReportRows(current);
+        expect(rows.peakRows).toHaveLength(0);
+        expect(rows.balancedRows).toHaveLength(0);
+        const html = renderComparisonReport(current, rows);
+        expect(html).not.toContain("Earlier verified benchmark attempts");
+        expect(html).not.toContain("subject-" + observed.subject);
+        expect(html).toContain("subject-" + replacementSubjectId);
+      }
     } finally {
       await rm(directory, { recursive: true, force: true });
     }

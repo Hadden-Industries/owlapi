@@ -116,7 +116,8 @@ const evidenceFiles = [
   "../benchmarkParserRegistries.mjs",
   "../benchmarkSampling.mjs",
   "../generate-owlapi-benchmark-fixtures.cjs",
-  "../../docs/performance/resource-budgets.json",
+  "../../docs/performance/parser-benchmark-policy.json",
+  "../../docs/compatibility/ontology-resource-limits.json",
 ];
 const coldReports = new Set([
   "rdfxml",

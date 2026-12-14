@@ -112,7 +112,7 @@ Turtle parsing and OWL reconstruction were already correct.
 
 Several remaining production differences proved to be different historical import closures, not different conversion of one ontology.
 That comparator excluded fixtures with unmatched import closures and recorded qualified cardinality edges and generalized class axioms by dimension.
-The [shared-harness report](../../performance/java-js-comparison/index.html) identifies the pinned documents, mapped imports and measured subjects used for current ontology loads.
+The [shared-harness report](../../performance/owlapi-performance-and-compatibility.html) identifies the pinned documents, mapped imports and measured subjects used for current ontology loads.
 
 ## Dependency and security impact
 

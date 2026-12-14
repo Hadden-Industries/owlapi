@@ -12,4 +12,4 @@ The comparison found 0 added exports, 0 removed exports and 0 changed bindings.
 See the [behavior profiles](behavior-profiles.md) for defaults, errors and host boundaries and the [changelog](../../CHANGELOG.md) for migration guidance.
 
 The package version is the only changed registry field.
-The [0.1.0 member inventory](0.1.0-api-delta.md#complete-member-performance-disposition) lists the shared workloads and functional evidence for these members.
+The [0.1.0 member inventory](https://github.com/Hadden-Industries/owlapi/blob/e2850685cc81cd434fc6b1a1bf0e6c47fbf4b9c7/docs/compatibility/0.1.0-api-delta.md#complete-member-performance-disposition) lists the shared workloads and functional evidence for these members.

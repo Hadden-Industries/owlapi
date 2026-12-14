@@ -8,7 +8,7 @@ The result triggers the third-party selection work under DEC-005.
 [Implementation plan](../plans/2026-12-01-ontology-load-performance-and-benchmark-evidence.md#dec-005--keep-each-optimization-local-extend-into-third-party-code-when-first-party-work-falls-short)
 
 The later follow-on controls used the constrained-host envelope.
-[Guarded follow-on measurements](../performance/ontology-load-qualification.md#guarded-measurements)
+[Guarded follow-on measurements](../performance/ontology-load-optimization-studies.md#guarded-measurements)
 
 Packed V8 diagnostics counted self samples in the RDF/XML parser, saxes and xmlchars, the two IRI libraries, and the parser’s stream implementation.
 Both profiles matched their independent closure controls on each root.
@@ -25,7 +25,7 @@ Upstream, fork and vendored delivery can each carry changes targeting those same
 A fused implementation can also target 88 of 912 samples (9.6%) in the first-party preparation functions `read`, `prepareChunk`, `openElement` and `scanTag`.
 These counts establish which work each route can target.
 An experiment for each route still needs to demonstrate a wall-time gain on independently verified models.
-[Ontology load qualification evidence](../performance/ontology-load-qualification.md)
+[Ontology load qualification evidence](../performance/ontology-load-optimization-studies.md)
 
 ## Delivery options
 
@@ -62,7 +62,7 @@ It matched the existing resolver’s outputs on captured calls from UO Extended,
 The updated packed OwlAPI also produced matching model witnesses on all three Java-compatible loads with the existing resolver and the in-process prototype.
 The median warm-load ratio in the diagnostic replay corresponds to 1.9% lower time on UO Extended and 7.1% lower time on UO Core.
 The Extended range included a slower block.
-[Optimized package and resolver evidence](../performance/ontology-load-qualification.md#iri-resolver-prototype)
+[Optimized package and resolver evidence](../performance/ontology-load-optimization-studies.md#iri-resolver-prototype)
 
 The pinned upstream release remains the proposed route for this patch.
 The owner can assess a scoped fork if a verified gain warrants it and an upstream release cannot meet the desired delivery window.
@@ -75,12 +75,12 @@ The prototype matched stock root and import witnesses on UO Extended, UO Core an
 Eight direct SAX parity cases also passed.
 On the packed diagnostic replay the median warm block ratio was 0.994 for UO Extended and 0.946 for UO Core.
 The Extended range included slower blocks.
-[Saxes model, allocation and timing evidence](../performance/ontology-load-qualification.md#saxes-attribute-processing-prototype)
+[Saxes model, allocation and timing evidence](../performance/ontology-load-optimization-studies.md#saxes-attribute-processing-prototype)
 
 The upstream-source patch applies to saxes v6.0.1 commit `0f36739ccb43a87c50408e1e713382cda09e0b05`.
-The pinned TypeScript 5.1.3 compiler [rebuilt the baseline JavaScript byte for byte](../performance/benchmark-evidence/diagnostics/saxes-upstream-7d272b0c/binding.json) against the installed package, and the patched rebuild passed the [eight direct SAX parity cases](../performance/benchmark-evidence/diagnostics/saxes-upstream-7d272b0c/direct-parity.json).
+The pinned TypeScript 5.1.3 compiler [rebuilt the baseline JavaScript byte for byte](https://github.com/Hadden-Industries/owlapi/blob/01ed0fff5e9d190aa9031438a90ef3f23337edb8/docs/performance/benchmark-evidence/diagnostics/saxes-upstream-7d272b0c/binding.json) against the installed package, and the patched rebuild passed the [eight direct SAX parity cases](https://github.com/Hadden-Industries/owlapi/blob/01ed0fff5e9d190aa9031438a90ef3f23337edb8/docs/performance/benchmark-evidence/diagnostics/saxes-upstream-7d272b0c/direct-parity.json).
 The packed timings above describe the in-process prototype.
-The [benchmark evidence bundle](../performance/benchmark-evidence/README.md) contains [`saxes-6.0.1-single-attribute.patch`](../performance/benchmark-evidence/diagnostics/saxes-upstream-7d272b0c/saxes-6.0.1-single-attribute.patch) at SHA-256 `205b98ee9969ba71398e4caa2607feb651799eca42e5dc7acc94ce11c5504232` and [`verification.json`](../performance/benchmark-evidence/diagnostics/saxes-upstream-7d272b0c/verification.json) at SHA-256 `17f5a37145fff54ea04147366ac745d7807e48c7f5dc02522427f5d8dffc6d06`.
+The [benchmark evidence bundle](../performance/performance-report-maintenance.md) contains [`saxes-6.0.1-single-attribute.patch`](https://github.com/Hadden-Industries/owlapi/blob/01ed0fff5e9d190aa9031438a90ef3f23337edb8/docs/performance/benchmark-evidence/diagnostics/saxes-upstream-7d272b0c/saxes-6.0.1-single-attribute.patch) at SHA-256 `205b98ee9969ba71398e4caa2607feb651799eca42e5dc7acc94ce11c5504232` and [`verification.json`](https://github.com/Hadden-Industries/owlapi/blob/01ed0fff5e9d190aa9031438a90ef3f23337edb8/docs/performance/benchmark-evidence/diagnostics/saxes-upstream-7d272b0c/verification.json) at SHA-256 `17f5a37145fff54ea04147366ac745d7807e48c7f5dc02522427f5d8dffc6d06`.
 [Pinned upstream source](https://github.com/rubensworks/saxes/commit/0f36739ccb43a87c50408e1e713382cda09e0b05)
 
 Both dependency experiments stay at the prototype stage.
@@ -99,4 +99,4 @@ End to end, three location-matched comparisons with two warm-ups found no gain, 
 The changes therefore reduce steady-state work but not the work of the first warm loads that a single-load consumer sees.
 That gain does not warrant a scoped fork or vendored copy, so upstream pull requests remain optional.
 The benchmark evidence bundle holds draft patches against both pinned upstream sources with the comparison receipts.
-[Follow-on diagnostics](../performance/benchmark-evidence/README.md#rdfxml-follow-on-diagnostics)
+[Follow-on diagnostics](../performance/performance-report-maintenance.md#rdfxml-follow-on-diagnostics)

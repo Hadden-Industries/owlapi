@@ -156,6 +156,70 @@ nav a {
 .section .prose h3 {
   margin-top: 0.65rem;
 }
+#version-controls {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 0.9rem;
+}
+#version-controls label {
+  display: grid;
+  gap: 0.25rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+#version-controls select {
+  min-width: 0;
+  min-height: 44px;
+  padding: 0.45rem;
+  border: 1px solid var(--string);
+  border-radius: 5px;
+  font: inherit;
+  font-weight: 400;
+  color: var(--ink);
+  background: var(--paper);
+}
+#version-results > * + * {
+  margin-top: 0.75rem;
+}
+#version-status {
+  color: var(--accent);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+#version-results .note {
+  font-size: 0.8rem;
+}
+#version-results p + p {
+  font-size: 0.92rem;
+  color: var(--muted);
+}
+#version-results .number {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+td.version-change span {
+  display: block;
+  position: relative;
+  min-width: 6rem;
+  height: 0.6rem;
+  margin-top: 0.2rem;
+  border-inline: 1px solid var(--line);
+  background: linear-gradient(
+    to right,
+    transparent calc(50% - 0.5px),
+    var(--muted) calc(50% - 0.5px) calc(50% + 0.5px),
+    transparent calc(50% + 0.5px)
+  );
+  print-color-adjust: exact;
+}
+td.version-change span::before {
+  content: "";
+  position: absolute;
+  inset-block: 0.1rem;
+  left: calc(50% + min(0%, var(--change) * 50% / var(--scale)));
+  right: calc(50% - max(0%, var(--change) * 50% / var(--scale)));
+  background: var(--stream);
+}
 .citations,
 .note,
 figcaption {
@@ -499,6 +563,50 @@ footer {
 .section > .prose {
   max-width: 84ch;
 }
+.access-note {
+  margin-bottom: 1.15rem;
+}
+.git-samples {
+  min-inline-size: 13rem;
+  white-space: normal;
+  margin-block: 0.3rem;
+}
+.git-samples button {
+  color: var(--accent);
+  background: var(--panel);
+  border: 1px solid var(--string);
+  border-radius: 0.35rem;
+  padding: 0.45rem 0.65rem;
+  min-height: 40px;
+  font-weight: 600;
+}
+.git-samples button:hover {
+  border-color: var(--accent);
+}
+.git-samples button:disabled {
+  opacity: 0.7;
+  cursor: progress;
+}
+.git-samples [role="status"]:not(:empty) {
+  display: block;
+  margin-top: 0.4rem;
+  font-size: 0.84rem;
+  color: var(--muted);
+}
+.rounds {
+  margin-top: 0.3rem;
+  padding: 0;
+  border: none;
+  font-size: 0.8rem;
+  white-space: normal;
+}
+.rounds summary {
+  padding: 0.1rem 0;
+}
+.rounds p {
+  max-width: 18rem;
+  margin-top: 0.3rem;
+}
 .section > h3 {
   margin-top: 1.8rem;
 }
@@ -742,6 +850,14 @@ tr:target > * {
   }
 }
 @media (max-width: 540px) {
+  #version-controls {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.65rem;
+  }
+  #version-controls select {
+    font-size: 0.82rem;
+    padding-inline: 0.25rem;
+  }
   .shell {
     padding-inline: 1rem;
   }
@@ -775,8 +891,14 @@ tr:target > * {
     padding-block: 1.65rem;
   }
 }
+@media (max-width: 365px) {
+  #version-controls {
+    grid-template-columns: 1fr;
+  }
+}
 @media print {
   .sort-icon,
+  #version-controls,
   .table-tools,
   .skip {
     display: none !important;

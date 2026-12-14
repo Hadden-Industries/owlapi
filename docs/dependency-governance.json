@@ -8,7 +8,7 @@
   "recordedOn": "2026-12-10",
   "review": {
     "status": "PENDING_HUMAN_REVIEW",
-    "factsSha256": "0f079955fc9b7cc5c2d6f35fca3393ede1ca4282e27295d500a1502849cf8a37",
+    "factsSha256": "5c316acd31d4d71c1f055575e8aded72ee367a826d21039c5984db484f8aad03",
     "reviewer": null,
     "reviewedOn": null,
     "capacity": null,
@@ -105,7 +105,7 @@
       "browserCost": {
         "disposition": "MEASURED_LAZY_CLOSURE",
         "initialStaticClosureIncluded": false,
-        "measurementReference": "2026-12-12 Windows x64, Node 26.15.0, npm 12.2.3, Vite 8.4.0 with Oxc and ES2022, strict public entry. See docs/performance/packed-browser-cost.json for the archived measurement of 5838e07aab7ee7f619c929ec4c1ac0aa7d4647ca23dc8c48d17b212542a2cdb2.",
+        "measurementReference": "2026-12-12 Windows x64, Node 26.15.0, npm 12.2.3, Vite 8.4.0 with Oxc and ES2022, strict public entry. See 01ed0fff5e9d190aa9031438a90ef3f23337edb8:docs/performance/packed-browser-cost.json for the archived measurement of 5838e07aab7ee7f619c929ec4c1ac0aa7d4647ca23dc8c48d17b212542a2cdb2.",
         "minifiedBytes": 116545,
         "gzipBytes": 31900,
         "fileCount": 1,

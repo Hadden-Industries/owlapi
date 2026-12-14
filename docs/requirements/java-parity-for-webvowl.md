@@ -18,7 +18,7 @@ Java functionality therefore determines the candidate set; a consumer preference
 The source citations in this proposal use OWLAPI revision `d7e997a53b470e32700de89cc610d9daf01ea769`.
 Current differential tests run against the [released OWLAPI 5.5.1 reference](../compatibility/profiles/java-owlapi-5.5.1/README.md).
 The [installed OWL contract](../compatibility/installed-owl-contract.md) identifies the reviewed WebVOWL code and package assertions.
-The [chooser study](../performance/ontology-load-profiling/README.md) distinguishes raw ontology loads from opening packaged Canonical VOWL in the application.
+The [chooser study](https://github.com/Hadden-Industries/owlapi/blob/01ed0fff5e9d190aa9031438a90ef3f23337edb8/docs/performance/ontology-load-profiling/README.md) distinguishes raw ontology loads from opening packaged Canonical VOWL in the application.
 Changing the Java authority requires a separate reconciliation decision.
 The OWL2VOWL shaded JAR embeds a different Java OWLAPI version and is not the library parity oracle.
 
@@ -30,7 +30,7 @@ The following existing records constrain this draft:
 - [Compatibility decision ledger](../compatibility/java-api-parity-decisions.json) and [expected differences](../compatibility/expected-differences.json): approved differences, rather than a general exemption from parity.
 - [Ontology lifecycle plan](../ontology-lifecycle-capability-implementation-plan.md): implemented manager, closure, mutation, merger, and storage foundations.
 - [Canonical VOWL prerequisites](../compatibility/canonical-vowl-prerequisites.md) and [RDF parser metadata contract](../compatibility/rdf-parser-metadata.md): existing source assessment and metadata guarantees.
-- [Resource budgets](../performance/resource-budgets.json) and [benchmark corpus](../performance/benchmark-corpus.json): existing limits and regression policy.
+- [Ontology resource limits](../compatibility/ontology-resource-limits.json), [benchmark fixtures](../performance/ontology-benchmark-fixtures.json) and [parser regression policy](../performance/parser-benchmark-policy.json) define the controls.
 - [Reference harness guidance](../../util/owlapi-reference/README.md): independent Java observations and structural comparisons.
 
 The word "shall" identifies a proposed acceptance requirement within a selected increment.

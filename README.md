@@ -5,7 +5,7 @@ OwlAPI uses native JavaScript ES modules and provides a structural object model,
 
 <!-- release-documentation:repository-links -->
 
-[Install the library](#install) · [Load an ontology](#load-an-ontology) · [Compare Java and JavaScript](#compare-java-and-javascript) · [Browse the API](./API.md) · [Upgrade or migrate](#upgrade-or-migrate)
+[Install the library](#install) · [Load an ontology](#load-an-ontology) · [Performance](#performance) · [Browse the API](./API.md) · [Upgrade or migrate](#upgrade-or-migrate)
 
 ## The work behind OwlAPI
 
@@ -77,23 +77,22 @@ console.log(ontology.getAxioms().size);
 The ontology ID contains `https://example.com/my-ontology`.
 The axiom count is `0` because the document declares the ontology but adds no axioms.
 
-## Compare Java and JavaScript
+## Performance
 
-The shared harness compares ontology structure, load behavior, timing and peak memory against released Java OWLAPI 5.5.1.
-The 29 November 2026 report covers 89 ontology roots in four JavaScript configurations and 70 API workloads in both behavior profiles.
+**[Performance results](./docs/performance/performance-results.md)** show what changed since npm 0.1.0, which builds were measured and how to interpret the comparisons.
+For a published npm package, use the [performance results at its Git tag](https://github.com/Hadden-Industries/owlapi/blob/v0.2.0/docs/performance/performance-results.md).
+For a local build, use the checkout that produced it.
 
-| Where you’re reading                  | Comparison report                                                                                                                              | Universal Ontology and WebVOWL                                                                                                       |
-| ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| Source checkout or development branch | [Open the checkout report](./docs/performance/java-js-comparison/index.html)                                                                   | [Read the checkout study](./docs/performance/ontology-load-profiling/README.md)                                                      |
-| Published npm package                 | [Download the release report](https://github.com/Hadden-Industries/owlapi/blob/v0.2.0/docs/performance/java-js-comparison/index.html?raw=true) | [Read the release study](https://github.com/Hadden-Industries/owlapi/blob/v0.2.0/docs/performance/ontology-load-profiling/README.md) |
+[Open the checkout report](./docs/performance/owlapi-performance-and-compatibility.html) · [Download the release report](https://github.com/Hadden-Industries/owlapi/blob/v0.2.0/docs/performance/owlapi-performance-and-compatibility.html?raw=true)
 
-Open the HTML in a browser to use its filters.
-Keep the adjacent `evidence/` directory with it to follow the per-case links offline.
-On GitHub, choose **Download raw file**.
-The package links become available when the corresponding GitHub release tag is published.
-For a local development tarball, use the checkout that produced it.
-Look up an ontology or API name, then check the measured build and qualification reason before comparing speeds.
-Diagnostic rows retain the available measurements for refusals and unequal work.
+On GitHub, choose **Download raw file** and open the HTML in a browser.
+In the detailed report, choose **JavaScript versions** to compare measured builds by load time or sampled heap.
+
+### Compare Java and JavaScript
+
+The same report compares ontology structure, load behavior, time and peak process memory with Java OWLAPI 5.5.1.
+Check the measured build and the reason a row qualifies before comparing speeds.
+
 [How the behavior profiles differ](./docs/compatibility/behavior-profiles.md#profile-differences-on-tested-ontologies)
 
 ## Release status

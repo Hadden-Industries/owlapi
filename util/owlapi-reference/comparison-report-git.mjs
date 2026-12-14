@@ -4,6 +4,12 @@ import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { sha256 } from "./comparison-evidence.mjs";
 
+export const reportDirectoryPath = "docs/performance";
+export const reportFile = "owlapi-performance-and-compatibility.html";
+export const selectionFile = "comparison-report-selection.json";
+export const reportFiles = Object.freeze([reportFile, selectionFile]);
+export const archivedReportPath = "docs/performance/java-js-comparison";
+
 const options = {
   windowsHide: true,
   encoding: "utf8",

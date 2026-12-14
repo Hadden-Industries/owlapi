@@ -5,6 +5,7 @@ import {
   mkdtemp,
   readFile,
   realpath,
+  rename,
   rm,
   writeFile,
 } from "node:fs/promises";
@@ -15,12 +16,23 @@ import {
   comparisonIdentity,
   sha256,
 } from "./comparison-evidence.mjs";
-import { verifySourceAtCommit } from "./comparison-report-git.mjs";
 import {
+  reportFile,
+  reportFiles,
+  verifySourceAtCommit,
+} from "./comparison-report-git.mjs";
+import { currentReportTree } from "./comparison-campaign.mjs";
+import {
+  checkReportPredecessor,
+  selectionFile,
+} from "./comparison-report-edition.mjs";
+import {
+  measuredBudgetPath,
   nativeReportBasis,
   nativeSourceReportBasis,
 } from "./comparison-report-evidence.mjs";
 import {
+  installReportPair,
   mergeReportUpdate,
   reconcileAbandonedPromotion,
 } from "./comparison-report-update.mjs";
@@ -59,6 +71,160 @@ beforeAll(async () => {
 afterAll(async () => {
   if (repository) await rm(repository, { recursive: true, force: true });
 });
+
+test("a compact selection still rejects an intervening replacement of the acquired case", () => {
+  const tree = (changes) =>
+    new Map([
+      [
+        selectionFile,
+        git(
+          ["hash-object", "-w", "--stdin"],
+          JSON.stringify({ schemaVersion: 2, baseCommit: oldCommit, changes }),
+        ),
+      ],
+    ]);
+  const before = tree({});
+  const after = tree({ "case-a": [[["status"], "measured"]] });
+  expect(() =>
+    checkReportPredecessor(repository, before, after, ["case-b"]),
+  ).not.toThrow();
+  expect(() =>
+    checkReportPredecessor(repository, before, after, ["case-a"]),
+  ).toThrow(/workload changed/u);
+});
+
+function gitTree(entries) {
+  return git(
+    ["mktree"],
+    entries
+      .map(
+        ([name, oid, type = "blob"]) =>
+          (type === "tree" ? "040000" : "100644") +
+          " " +
+          type +
+          " " +
+          oid +
+          "\t" +
+          name +
+          "\n",
+      )
+      .join(""),
+  );
+}
+
+test("campaigns find the committed layout and its own budget on either side of the move", () => {
+  const blob = git(["hash-object", "-w", "--stdin"], "measurement");
+  const old = gitTree([["index.html", blob]]);
+  for (const flat of [false, true]) {
+    const budget = flat
+      ? "java-js-memory-budgets.json"
+      : "java-comparison-budgets.json";
+    const performance = gitTree([
+      [budget, blob],
+      ...(flat
+        ? reportFiles.map((f) => [f, blob])
+        : [["java-js-comparison", old, "tree"]]),
+    ]);
+    const docs = gitTree([["performance", performance, "tree"]]);
+    const tree = gitTree([["docs", docs, "tree"]]);
+    const revision = git(
+      [
+        "-c",
+        "user.name=Report test",
+        "-c",
+        "user.email=test@example.invalid",
+        "-c",
+        "commit.gpgsign=false",
+        "commit-tree",
+        tree,
+      ],
+      "test\n",
+    );
+    expect(currentReportTree(repository, revision)).toBe(
+      flat ? performance : old,
+    );
+    expect(measuredBudgetPath(revision, repository)).toBe(
+      "docs/performance/" + budget,
+    );
+  }
+});
+
+test.each(["published", "interrupted", "changed"])(
+  "flat publication preserves sibling files when %s",
+  async (status) => {
+    const root = await mkdtemp(join(repository, "flat-")),
+      directory = join(root, "live"),
+      stage = await mkdtemp(join(root, "selection-")),
+      proposed = join(stage, "proposed"),
+      predecessor = join(stage, "predecessor");
+    for (const folder of [directory, proposed, predecessor])
+      await mkdir(folder);
+    const entries = new Map(),
+      next = {};
+    for (const file of reportFiles) {
+      const old = "old " + file,
+        updated = "new " + file;
+      await writeFile(join(directory, file), old);
+      await writeFile(join(proposed, file), updated);
+      entries.set(file, git(["hash-object", "-w", "--stdin"], old));
+      next[file] = git(["hash-object", "-w", "--stdin"], updated);
+    }
+    const tree = gitTree([
+      ...entries,
+      ["notes.md", git(["hash-object", "-w", "--stdin"], "original")],
+    ]);
+    const record = {
+      version: 2,
+      stage,
+      tree,
+      next,
+      path: directory,
+      token: "test-owner",
+    };
+    await writeFile(join(root, "promotion.json"), JSON.stringify(record));
+    await writeFile(join(directory, "notes.md"), "uncommitted edit");
+    await writeFile(join(directory, "scratch.txt"), "untracked");
+    if (status === "published")
+      await installReportPair(directory, record, entries, "sha1");
+    else {
+      await rename(join(directory, reportFile), join(predecessor, reportFile));
+      await writeFile(
+        join(directory, reportFile),
+        status === "changed" ? "concurrent edit" : "new " + reportFile,
+      );
+      await rename(
+        join(directory, selectionFile),
+        join(predecessor, selectionFile),
+      );
+    }
+    const recovery = reconcileAbandonedPromotion(repository, directory, root);
+    if (status === "changed") {
+      await expect(recovery).rejects.toThrow(/Concurrent edit/u);
+      expect(await readFile(join(directory, reportFile), "utf8")).toBe(
+        "concurrent edit",
+      );
+      expect(await readFile(join(predecessor, reportFile), "utf8")).toBe(
+        "old " + reportFile,
+      );
+      await access(join(root, "promotion.json"));
+    } else {
+      await recovery;
+      for (const file of reportFiles)
+        expect(await readFile(join(directory, file), "utf8")).toBe(
+          (status === "published" ? "new " : "old ") + file,
+        );
+      await expect(access(join(root, "promotion.json"))).rejects.toMatchObject({
+        code: "ENOENT",
+      });
+    }
+    expect(await readFile(join(directory, "notes.md"), "utf8")).toBe(
+      "uncommitted edit",
+    );
+    expect(await readFile(join(directory, "scratch.txt"), "utf8")).toBe(
+      "untracked",
+    );
+  },
+);
 
 test("another promoter preserves a live publication, authenticates a crashed predecessor, and restores it before retry", async () => {
   const root = await mkdtemp(join(repository, "promotion-")),

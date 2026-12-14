@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
 import {
+  link,
   lstat,
   mkdir,
   mkdtemp,
@@ -53,11 +54,15 @@ import {
   reportSourceLoadSummary,
   reportTrialVerifier,
   sourceLoadPairIssue,
-  stageComparisonReport,
+  stageSelectedReport,
 } from "./comparison-report-evidence.mjs";
+import { checkReportPredecessor } from "./comparison-report-edition.mjs";
 import {
   isAncestor,
   reportGit,
+  reportDirectoryPath,
+  reportFile,
+  reportFiles,
   verifySourceAtCommit,
 } from "./comparison-report-git.mjs";
 import {
@@ -669,80 +674,6 @@ function includesBenchmarkEvidence(old, next) {
   );
 }
 
-/** Freeze the facts needed to replay an older benchmark without rebinding its peers. */
-function retainBenchmarkObservation(
-  shard,
-  previous,
-  observation,
-  catalogueCommit,
-) {
-  if (!observation.balancedTiming?.verified && !observation.peakWorkingSet)
-    return;
-  const {
-    caseId,
-    executionId,
-    subject,
-    settings,
-    measures,
-    js,
-    native,
-    balancedTiming,
-    peakWorkingSet,
-  } = observation;
-  const source = observation.sourceThroughLoad;
-  const archived = {
-    caseId,
-    executionId,
-    subject,
-    settings,
-    measures,
-    ...(observation.status !== undefined ? { status: observation.status } : {}),
-    js: {
-      load: {
-        status: js?.load?.status ?? null,
-        axioms: js?.load?.axioms ?? null,
-      },
-    },
-    native: {
-      structure: { status: native?.structure?.status ?? null },
-      javaLoad: {
-        status: native?.javaLoad?.status ?? null,
-        ontology: {
-          counts: {
-            axioms: native?.javaLoad?.ontology?.counts?.axioms ?? null,
-          },
-        },
-      },
-    },
-    ...(source && peakWorkingSet
-      ? {
-          sourceThroughLoad: {
-            protocol: source.protocol,
-            trials: source.trials,
-            work: source.work,
-          },
-        }
-      : {}),
-    ...(balancedTiming ? { balancedTiming } : {}),
-    ...(peakWorkingSet ? { peakWorkingSet } : {}),
-  };
-  const retained = {
-    definition: previous.definition,
-    catalogueCommit,
-    observation: archived,
-  };
-  shard.benchmarkHistory ??= [];
-  const existing = shard.benchmarkHistory.find(
-    ({ observation: prior }) =>
-      prior.caseId === caseId && prior.executionId === executionId,
-  );
-  if (existing)
-    assert.ok(
-      same(existing, retained),
-      "Conflicting retained benchmark observation",
-    );
-  else shard.benchmarkHistory.push(structuredClone(retained));
-}
 function apiBasis(index, methodId, operation) {
   const m = index.apiMethods[methodId],
     p = m.memoryProtocol;
@@ -872,21 +803,6 @@ export function mergeReportUpdate(
     const shard = sameInput
       ? structuredClone(previous)
       : { id: next.id, definition: next.definition, cases: [] };
-    if (previous && !sameInput) {
-      if (previous.benchmarkHistory)
-        shard.benchmarkHistory = structuredClone(previous.benchmarkHistory);
-      if (previous.benchmarkNativeSeries)
-        shard.benchmarkNativeSeries = structuredClone(
-          previous.benchmarkNativeSeries,
-        );
-      for (const prior of previous.cases)
-        retainBenchmarkObservation(
-          shard,
-          previous,
-          prior,
-          previous.catalogueCommit ?? old.catalogue.commit,
-        );
-    }
     if (!sameInput && incoming.catalogueCommit !== old.catalogue.commit)
       shard.catalogueCommit = incoming.catalogueCommit;
     const slots = new Map(
@@ -946,12 +862,6 @@ export function mergeReportUpdate(
             Date.parse(previousTime) <= Date.parse(incoming.binding.startedAt),
             "Delayed acquisition would replace a newer observation",
           );
-        retainBenchmarkObservation(
-          shard,
-          previous,
-          prior,
-          previous.catalogueCommit ?? old.catalogue.commit,
-        );
       }
       slots.set(key, structuredClone(c));
       changed = true;
@@ -984,37 +894,20 @@ export function mergeReportUpdate(
     shard.cases = [...slots.values()].sort((a, b) =>
       a.caseId.localeCompare(b.caseId, "en"),
     );
-    const formerNative = previous?.javaSourceThroughLoad;
-    const currentNative = shard.javaSourceThroughLoad;
-    if (
-      formerNative &&
-      (!currentNative ||
-        currentNative.caseId !== formerNative.caseId ||
-        currentNative.executionId !== formerNative.executionId)
-    ) {
-      const observed = [
-        ...shard.cases,
-        ...(shard.benchmarkHistory ?? []).map(({ observation }) => observation),
-      ];
-      if (
-        observed.some(
-          (c) =>
-            c.peakWorkingSet?.java?.caseId === formerNative.caseId &&
-            c.peakWorkingSet.java.executionId === formerNative.executionId,
-        )
-      ) {
-        shard.benchmarkNativeSeries ??= [];
-        assert.ok(
-          !shard.benchmarkNativeSeries.some(
-            (s) =>
-              s.caseId === formerNative.caseId &&
-              s.executionId === formerNative.executionId,
-          ),
-          "Duplicate retained native benchmark owner",
-        );
-        shard.benchmarkNativeSeries.push(structuredClone(formerNative));
-      }
-    }
+    // A selected peak verdict can still require an older Java denominator.
+    // Once its final JS reference goes away, Git owns both sides of that pair.
+    const owners = [...(shard.benchmarkNativeSeries ?? [])];
+    if (sameInput && previous.javaSourceThroughLoad)
+      owners.push(previous.javaSourceThroughLoad);
+    const matches = (a, b) =>
+      a?.caseId === b.caseId && a.executionId === b.executionId;
+    const required = owners.filter(
+      (owner) =>
+        !matches(shard.javaSourceThroughLoad, owner) &&
+        shard.cases.some((c) => matches(c.peakWorkingSet?.java, owner)),
+    );
+    if (required.length) shard.benchmarkNativeSeries = required;
+    else delete shard.benchmarkNativeSeries;
     for (const c of shard.cases) {
       rebindJava(index, shard, c);
       rebindSourceJava(index, shard, c, trialsAttested);
@@ -1111,10 +1004,8 @@ export function mergeReportUpdate(
       runs.add(c.executionId);
       if (c.subject) subjects.add(c.subject);
     }
-    for (const { observation: c } of root.benchmarkHistory ?? []) {
-      runs.add(c.executionId);
-      if (c.subject) subjects.add(c.subject);
-    }
+    for (const owner of root.benchmarkNativeSeries ?? [])
+      runs.add(owner.executionId);
     if (root.javaSeries) runs.add(root.javaSeries.executionId);
     if (root.javaSourceThroughLoad)
       runs.add(root.javaSourceThroughLoad.executionId);
@@ -1198,8 +1089,16 @@ export function mergeReportUpdate(
   return { ...current, index, ontologies, api, attachments };
 }
 
-function treeFiles(repository, tree) {
-  const rows = reportGit(repository, ["ls-tree", "-r", "-z", tree])
+function treeFiles(repository, tree, files = []) {
+  assert.match(tree, /^[a-f0-9]{40}$/u);
+  const rows = reportGit(repository, [
+    "ls-tree",
+    "-r",
+    "-z",
+    tree,
+    "--",
+    ...files,
+  ])
     .split("\0")
     .filter(Boolean);
   return new Map(
@@ -1214,6 +1113,28 @@ function treeFiles(repository, tree) {
     }),
   );
 }
+async function blobId(file, algorithm) {
+  if (!(await exists(file))) return null;
+  assert.ok((await lstat(file)).isFile(), "Expected a regular report file");
+  const bytes = await readFile(file);
+  return createHash(algorithm)
+    .update("blob " + bytes.length + "\0")
+    .update(bytes)
+    .digest("hex");
+}
+
+function sameReport(repository, before, after) {
+  if (before === after) return true;
+  if (!before || !after) return false;
+  const a = treeFiles(repository, before, reportFiles),
+    b = treeFiles(repository, after, reportFiles);
+  return reportFiles.every(
+    (name) => a.has(name) && a.get(name) === b.get(name),
+  );
+}
+
+// The old journal moved a dedicated directory. Only use this for recovery of
+// an interrupted publication from before the performance directory was shared.
 async function directoryMatches(directory, entries, algorithm) {
   const seen = new Set();
   async function visit(relativePath) {
@@ -1223,21 +1144,21 @@ async function directoryMatches(directory, entries, algorithm) {
       const path = (relativePath ? relativePath + "/" : "") + entry.name;
       if (entry.isDirectory()) {
         if (!(await visit(path))) return false;
-        continue;
+      } else {
+        if (
+          !entry.isFile() ||
+          !entries.has(path) ||
+          (await blobId(join(directory, path), algorithm)) !== entries.get(path)
+        )
+          return false;
+        seen.add(path);
       }
-      if (!entry.isFile() || !entries.has(path)) return false;
-      const bytes = await readFile(join(directory, path)),
-        id = createHash(algorithm)
-          .update("blob " + bytes.length + "\0")
-          .update(bytes)
-          .digest("hex");
-      if (id !== entries.get(path)) return false;
-      seen.add(path);
     }
     return true;
   }
   return (await visit("")) && seen.size === entries.size;
 }
+
 function treeForDirectory(repository, directory) {
   const path = relative(resolve(repository), resolve(directory))
     .split(sep)
@@ -1259,9 +1180,8 @@ function treeForDirectory(repository, directory) {
 }
 function assertUnchanged(repository, directory, expected) {
   const { path, tree } = treeForDirectory(repository, directory);
-  assert.equal(
-    tree,
-    expected,
+  assert.ok(
+    sameReport(repository, expected, tree),
     "The committed report changed; reconcile with the new predecessor",
   );
   assert.equal(
@@ -1271,7 +1191,7 @@ function assertUnchanged(repository, directory, expected) {
       "-z",
       "--untracked-files=all",
       "--",
-      path,
+      ...reportFiles.map((name) => path + "/" + name),
     ]),
     "",
     "Preserve or commit pending report edits before promotion",
@@ -1303,19 +1223,34 @@ async function recoverDisplacedReport(repository, directory, root) {
       basename(record.stage).startsWith("selection-"),
     "Unsafe promotion recovery location",
   );
-  const backup = join(record.stage, "predecessor"),
-    entries = treeFiles(repository, record.tree);
+  const backup = join(record.stage, "predecessor");
+  const algorithm = reportGit(repository, [
+    "rev-parse",
+    "--show-object-format",
+  ]).trim();
+  if (await exists(record.stage))
+    assert.equal(await realpath(record.stage), record.stage);
   if (await exists(backup)) {
     assert.equal(await realpath(backup), backup);
-    assert.ok(
-      await directoryMatches(
-        backup,
-        entries,
-        reportGit(repository, ["rev-parse", "--show-object-format"]).trim(),
-      ),
-      "Interrupted promotion contains a different predecessor; preserve it for reconciliation",
-    );
-    if (!(await exists(directory))) await rename(backup, directory);
+    if (record.version === 2) {
+      await restoreReportPair(
+        directory,
+        record,
+        treeFiles(repository, record.tree, reportFiles),
+        algorithm,
+      );
+    } else {
+      assert.equal(record.version, undefined, "Unknown report journal");
+      assert.ok(
+        await directoryMatches(
+          backup,
+          treeFiles(repository, record.tree),
+          algorithm,
+        ),
+        "Interrupted promotion contains a different predecessor; preserve it for reconciliation",
+      );
+      if (!(await exists(directory))) await rename(backup, directory);
+    }
   }
   assert.ok(await exists(directory), "No recoverable report directory");
   if (await exists(record.stage)) {
@@ -1327,12 +1262,101 @@ async function recoverDisplacedReport(repository, directory, root) {
   await rm(claim);
 }
 
-/** Stage and validate the whole new reader before replacing the checkout's report directory. Git commits the public snapshot. */
+// Replace only the two report leaves. A link fails on an unexpected file
+// created between capture and installation, preserving the concurrent edit.
+export async function installReportPair(directory, record, entries, algorithm) {
+  for (const name of reportFiles) {
+    const target = join(directory, name),
+      backup = join(record.stage, "predecessor", name);
+    assert.ok(entries.has(name), "Missing committed report file");
+    assert.equal(
+      await blobId(target, algorithm),
+      entries.get(name),
+      "Local report content differs from its committed tree",
+    );
+    await rename(target, backup);
+    assert.equal(
+      await blobId(backup, algorithm),
+      entries.get(name),
+      "Concurrent report edit preserved in predecessor",
+    );
+    await link(join(record.stage, "proposed", name), target);
+    assert.equal(
+      await blobId(target, algorithm),
+      record.next[name],
+      "Installed report changed",
+    );
+  }
+}
+
+// A complete pair stays published. If interrupted between files, restore the
+// Git-authenticated originals. Preserve conflicts and their journal for review.
+async function restoreReportPair(directory, record, entries, algorithm) {
+  assert.equal(await realpath(directory), directory);
+  const pair = [];
+  for (const name of reportFiles) {
+    const target = join(directory, name),
+      backup = join(record.stage, "predecessor", name);
+    const original = entries.get(name);
+    assert.ok(original, "Missing original report entry");
+    const saved = await blobId(backup, algorithm);
+    if (saved === null) continue;
+    assert.equal(
+      saved,
+      original,
+      "Concurrent report edit preserved in predecessor",
+    );
+    const current = await blobId(target, algorithm);
+    const replacement = record.next[name];
+    assert.match(replacement, /^[a-f0-9]{40,64}$/u);
+    assert.ok(
+      current === null || current === replacement || current === original,
+      "Concurrent edit to published report; preserve it for reconciliation",
+    );
+    const partial = join(record.stage, "partial-" + name);
+    if (await exists(partial))
+      assert.equal(
+        await blobId(partial, algorithm),
+        replacement,
+        "Concurrent edit preserved during recovery",
+      );
+    pair.push({ target, backup, partial, current, replacement, original });
+  }
+  if (
+    pair.length === reportFiles.length &&
+    pair.every((p) => p.current === p.replacement)
+  )
+    return;
+  for (const {
+    target,
+    backup,
+    partial,
+    current,
+    replacement,
+    original,
+  } of pair) {
+    if (current === original) continue;
+    if (current !== null) {
+      assert.ok(
+        !(await exists(partial)),
+        "Unexpected replacement during recovery",
+      );
+      await rename(target, partial);
+      assert.equal(
+        await blobId(partial, algorithm),
+        replacement,
+        "Concurrent edit preserved during recovery",
+      );
+    }
+    await link(backup, target);
+  }
+}
+
+/** Stage and validate the selected report without taking ownership of sibling files. */
 export async function updateComparisonReport(options) {
   const repository = await realpath(options.repository ?? reportRepository);
   const directory = resolve(
-    options.directory ??
-      join(repository, "docs", "performance", "java-js-comparison"),
+    options.directory ?? join(repository, reportDirectoryPath),
   );
   const stagingRoot = join(
     repository,
@@ -1405,59 +1429,45 @@ async function proposeComparisonReport(
     return { status: "unchanged", measuredAt: current.index.measuredAt };
   const receiptBase = incoming.binding.predecessor;
   const { path, tree } = treeForDirectory(repository, directory);
-  assert.equal(
-    expectedTree ?? receiptBase,
-    tree,
+  assert.ok(
+    expectedTree
+      ? expectedTree === tree
+      : sameReport(repository, receiptBase, tree),
     "Expected report tree differs from the current selection",
   );
-  if (receiptBase && receiptBase !== tree) {
+  if (receiptBase && !sameReport(repository, receiptBase, tree)) {
     const atStart = treeFiles(repository, receiptBase),
       now = treeFiles(repository, tree);
-    for (const [family, rows] of [
-      ["ontologies", incoming.ontologies],
-      ["api", incoming.api],
-    ])
-      for (const shard of rows) {
-        const leaf = reportShardPath(family, shard.id);
-        assert.equal(
-          atStart.get(leaf),
-          now.get(leaf),
-          "A selected workload changed after this acquisition began",
-        );
-      }
+    checkReportPredecessor(
+      repository,
+      atStart,
+      now,
+      ["ontologies", "api"].flatMap((family) =>
+        incoming[family].map((s) => reportShardPath(family, s.id)),
+      ),
+    );
   }
   assertUnchanged(repository, directory, tree);
   const root = stagingRoot,
     stage = await mkdtemp(join(root, "selection-")),
-    proposed = join(stage, "proposed"),
-    displaced = join(stage, "predecessor");
-  const claim = join(root, "promotion.json"),
-    token = randomUUID();
-  let held = false,
-    removed = false,
-    keep = false;
-  const entries = treeFiles(repository, tree),
-    algorithm = reportGit(repository, [
-      "rev-parse",
-      "--show-object-format",
-    ]).trim();
+    proposed = join(stage, "proposed");
+  const entries = treeFiles(repository, tree, reportFiles);
+  const algorithm = reportGit(repository, [
+    "rev-parse",
+    "--show-object-format",
+  ]).trim();
+  let held = false;
   try {
-    const known = new Set([
-      "index.html",
-      "evidence/index.json",
-      ...current.attachments.keys(),
-      ...current.ontologies.map((s) => reportShardPath("ontologies", s.id)),
-      ...current.api.map((s) => reportShardPath("api", s.id)),
-    ]);
-    for (const file of entries.keys())
-      assert.ok(known.has(file), "Unmanaged file in report directory: " + file);
-    await stageComparisonReport(proposed, next, {
-      repository,
-      reuse: { directory, current },
-    });
+    assert.ok(
+      current.selection && entries.size === reportFiles.length,
+      "Commit the flat report before promotion",
+    );
+    await stageSelectedReport(proposed, next, repository);
     const candidate = await readComparisonReport(proposed, repository),
-      html = renderComparisonReport(candidate);
-    await writeFile(join(proposed, "index.html"), html, {
+      html = renderComparisonReport(candidate, undefined, {
+        connected: Boolean(candidate.selection),
+      });
+    await writeFile(join(proposed, reportFile), html, {
       flag: "wx",
       flush: true,
     });
@@ -1468,46 +1478,25 @@ async function proposeComparisonReport(
       apiWorkloads: incoming.api.map((s) => s.id),
     };
     if (preview) return { status: "preview", ...summary };
-    try {
-      await publishComparisonJson(root, "promotion.json", {
-        token,
-        tree,
-        stage,
-        path,
-      });
-      held = true;
-    } catch (e) {
-      if (e.code !== "EEXIST") throw e;
-      throw Error(
-        "A report promotion owns " +
-          claim +
-          "; inspect the existing proposal before retrying",
-        { cause: e },
-      );
-    }
+    await mkdir(join(stage, "predecessor"));
+    const record = {
+      version: 2,
+      token: randomUUID(),
+      tree,
+      stage,
+      path,
+      next: {},
+    };
+    for (const name of reportFiles)
+      record.next[name] = await blobId(join(proposed, name), algorithm);
+    await publishComparisonJson(root, "promotion.json", record);
+    held = true;
     assertUnchanged(repository, directory, tree);
-    assert.ok(
-      await directoryMatches(directory, entries, algorithm),
-      "Local report content differs from its committed tree",
-    );
-    await rename(directory, displaced);
-    removed = true;
-    // Inspect the captured preimage as well: a concurrent file edit must never be discarded.
-    if (!(await directoryMatches(displaced, entries, algorithm)))
-      throw Error("Concurrent report edit preserved in predecessor");
-    await rename(proposed, directory);
-    removed = false;
+    await installReportPair(directory, record, entries, algorithm);
     return { status: "ready-to-commit", ...summary };
   } finally {
-    if (removed) {
-      if (!(await exists(directory))) await rename(displaced, directory);
-      else keep = true;
-    }
-    if (held) {
-      const owner = await json(claim);
-      if (owner.token === token) await rm(claim);
-    }
-    if (!keep && dirname(await realpath(stage)) === root)
+    if (held) await recoverDisplacedReport(repository, directory, root);
+    else if (dirname(await realpath(stage)) === root)
       await rm(stage, { recursive: true, force: true });
   }
 }

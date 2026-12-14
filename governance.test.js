@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { readControllerBlob } from "./scripts/release-controller-blob.mjs";
 
 import Ajv2020 from "ajv/dist/2020.js";
 import addFormats from "ajv-formats";
@@ -1432,7 +1433,9 @@ describe("owlapi governance artifacts", () => {
   });
 
   it("defines every mandatory finite resource limit", () => {
-    const budget = readJson("./docs/performance/resource-budgets.json");
+    const budget = readJson(
+      "./docs/compatibility/ontology-resource-limits.json",
+    );
     const required = [
       "maxInputBytes",
       "maxTokenLength",
@@ -1463,7 +1466,9 @@ describe("owlapi governance artifacts", () => {
   });
 
   it("publishes the loader defaults and distinguishes the detection window from input and XML byte limits", () => {
-    const { limits } = readJson("./docs/performance/resource-budgets.json");
+    const { limits } = readJson(
+      "./docs/compatibility/ontology-resource-limits.json",
+    );
     const configuration = OWLOntologyLoaderConfiguration.defaults();
 
     for (const [name, { value }] of Object.entries(limits)) {
@@ -1776,9 +1781,16 @@ describe("owlapi governance artifacts", () => {
     );
   });
 
-  it("binds original benchmark captures to distinct tracked receipts", () => {
+  it("binds original benchmark captures to distinct receipts in the selected Git edition", () => {
+    const { baseCommit } = readJson(
+      "./docs/performance/comparison-report-selection.json",
+    );
+    expect(baseCommit).toMatch(/^[a-f0-9]{40}$/u);
+    if (completeHistoryUnavailableReason()) return;
     const root = "docs/performance/benchmark-evidence/";
-    const document = readJson(`./${root}original-captures.json`);
+    const document = JSON.parse(
+      readControllerBlob(baseCommit, root + "original-captures.json"),
+    );
     const { originalCaptures } = document;
     expect(document).toStrictEqual({ schemaVersion: 2, originalCaptures });
     expect(originalCaptures).toBeInstanceOf(Object);
@@ -1800,15 +1812,16 @@ describe("owlapi governance artifacts", () => {
       expect(capture.byteLength).toBeGreaterThanOrEqual(0);
     }
 
-    // Source archives have no index. Shallow checkouts still have the full
-    // index, including staged additions and independent of checkout filters.
-    if (!existsSync(new URL("./.git", import.meta.url))) return;
+    // Both sides must come from the same immutable tree, independent of filters.
     const tracked = new Map();
     const records = git(
       "--no-replace-objects",
-      "ls-files",
+      "--no-lazy-fetch",
+      "ls-tree",
+      "-r",
       "-z",
       "--format=%(objectmode) %(objectname) %(objectsize)%x09%(path)",
+      baseCommit,
       "--",
       `${root}campaign/`,
       `${root}diagnostics/`,
@@ -1830,7 +1843,13 @@ describe("owlapi governance artifacts", () => {
       if (receipt.size === capture.byteLength) {
         const bytes = execFileSync(
           "git",
-          ["--no-replace-objects", "cat-file", "blob", receipt.oid],
+          [
+            "--no-replace-objects",
+            "--no-lazy-fetch",
+            "cat-file",
+            "blob",
+            receipt.oid,
+          ],
           { cwd: REPOSITORY_ROOT, maxBuffer: receipt.size + 1 },
         );
         expect({ path, sha256: sha256(bytes) }).not.toEqual({
@@ -3063,7 +3082,24 @@ and neither this NOTICE nor the package licence replaces those terms.
     const cost = governance.bundledComponents.find(
       ({ name }) => name === "jsonld",
     ).browserCost;
-    const measurement = readJson("./docs/performance/packed-browser-cost.json");
+    const archived = cost.measurementReference.match(
+      /([a-f0-9]{40}):docs\/performance\/packed-browser-cost\.json/u,
+    );
+    expect(archived).not.toBeNull();
+    expect(cost).toMatchObject({
+      disposition: "MEASURED_LAZY_CLOSURE",
+      initialStaticClosureIncluded: false,
+      fileCount: 1,
+      gzipBytes: 31900,
+      minifiedBytes: 116545,
+    });
+    if (completeHistoryUnavailableReason()) return;
+    const measurement = JSON.parse(
+      readControllerBlob(
+        archived[1],
+        "docs/performance/packed-browser-cost.json",
+      ),
+    );
     const { candidate } = measurement;
     expect(candidate.coordinate).toBe("@hadden-industries/owlapi@0.2.0");
     expect(cost.measurementReference).toContain(candidate.tarballSha256);
@@ -4121,7 +4157,9 @@ and neither this NOTICE nor the package licence replaces those terms.
   });
 
   it("pins real and generated benchmark corpus identities", () => {
-    const corpus = readJson("./docs/performance/benchmark-corpus.json");
+    const corpus = readJson(
+      "./docs/performance/ontology-benchmark-fixtures.json",
+    );
     const ids = [...corpus.realWorldFixtures, ...corpus.generatedFixtures].map(
       ({ id }) => id,
     );

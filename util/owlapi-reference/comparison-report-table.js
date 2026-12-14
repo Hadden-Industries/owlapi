@@ -1,12 +1,117 @@
 (function enableTables() {
   const { document, HTMLButtonElement, location, window } = globalThis;
+  const controls = document.getElementById("version-controls");
+  if (controls) enableVersions();
+
+  // With scripting disabled both tables still expose every absolute median.
+  function enableVersions() {
+    const [from, to, metric, profile] = controls.querySelectorAll("select");
+    const status = document.getElementById("version-status");
+    const tables = [...metric.options].map(({ value }) => {
+      const table = document.getElementById("version-" + value);
+      const rows = [...table.rows].map((row) => {
+        const arms = [...row.cells].slice(-from.options.length);
+        const changes = ["First change", "Reversed change"].map((label) => {
+          const heading = row.parentElement === table.tHead;
+          const cell = document.createElement(heading ? "th" : "td");
+          cell.className = "number version-change";
+          if (heading) {
+            cell.scope = "col";
+            cell.dataset.type = "number";
+            cell.textContent = label;
+          }
+          row.append(cell);
+          return cell;
+        });
+        return {
+          row,
+          arms,
+          changes,
+          values: row.dataset.medians && JSON.parse(row.dataset.medians),
+        };
+      });
+      return { table, rows };
+    });
+    const show = () => {
+      const current = tables[metric.selectedIndex];
+      for (const t of tables)
+        t.table.closest(".data-table").hidden = t !== current;
+      const { table, rows } = current;
+      const a = from.selectedIndex,
+        b = to.selectedIndex;
+      let lower = 0,
+        higher = 0,
+        shown = 0,
+        scale = 0;
+      for (const h of table.tHead.rows[0].cells) h.removeAttribute("aria-sort");
+      for (const { row, arms, changes, values } of rows) {
+        for (const cell of arms) cell.hidden = true;
+        for (const i of [a, b]) {
+          arms[i].hidden = false;
+          row.insertBefore(arms[i], changes[0]);
+        }
+        if (!values) continue;
+        row.hidden =
+          profile.value !== "" && row.dataset.profile !== profile.value;
+        const deltas = values[b].map((v, i) => (v / values[a][i] - 1) * 100);
+        if (!row.hidden) {
+          shown++;
+          if (deltas.every((v) => v < 0)) lower++;
+          if (deltas.every((v) => v > 0)) higher++;
+        }
+        for (const [i, v] of deltas.entries()) {
+          const cell = changes[i];
+          scale = Math.max(scale, Math.abs(v));
+          cell.dataset.value = String(v);
+          cell.textContent = (v > 0 ? "+" : "") + v.toFixed(1) + "%";
+          const bar = document.createElement("span");
+          bar.setAttribute("aria-hidden", "true");
+          bar.style.setProperty("--change", String(v));
+          cell.append(bar);
+        }
+      }
+      table.style.setProperty("--scale", String(scale || 1));
+      status.textContent =
+        to.selectedOptions[0].text +
+        " vs " +
+        from.selectedOptions[0].text +
+        " · " +
+        shown +
+        " cases · " +
+        lower +
+        " lower in both series · " +
+        higher +
+        " higher in both · " +
+        (shown - lower - higher) +
+        " mixed or tied";
+    };
+    let previous = [from.value, to.value];
+    controls.addEventListener("change", ({ target }) => {
+      // Selecting the opposite build swaps the pair, avoiding self-comparisons.
+      if (from.value === to.value) {
+        if (target === from) to.value = previous[0];
+        else from.value = previous[1];
+      }
+      previous = [from.value, to.value];
+      show();
+    });
+    controls.hidden = false;
+    show();
+  }
   const sorter = new Intl.Collator("en", {
     numeric: true,
     sensitivity: "base",
   });
   for (const block of document.querySelectorAll(".data-table")) {
-    const t = block.querySelector("table[data-sortable]"),
-      body = t.tBodies[0],
+    const t = block.querySelector("table[data-sortable]");
+    if (t.hasAttribute("data-deferred"))
+      t.addEventListener("rows-ready", () => enableTable(block, t), {
+        once: true,
+      });
+    else enableTable(block, t);
+  }
+  function enableTable(block, t) {
+    const body = t.tBodies[0],
       head = t.tHead.rows[0];
     const rows = [...body.rows],
       status = block.querySelector(".table-status"),
@@ -118,9 +223,11 @@
     });
   }
   const reveal = () => {
-    const el = document.getElementById(
-      decodeURIComponent(location.hash.slice(1)),
+    const target = decodeURIComponent(location.hash.slice(1));
+    document.dispatchEvent(
+      new globalThis.CustomEvent("request-row", { detail: target }),
     );
+    const el = document.getElementById(target);
     if (!el) return;
     for (let n = el.parentElement; n; n = n.parentElement)
       if (n.tagName === "DETAILS") n.open = true;

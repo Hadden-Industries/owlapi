@@ -8,16 +8,20 @@ Historical observations below retain their original JDK identities.
 
 ## Portable comparison report
 
-Open the [Java and JavaScript comparison report](../../docs/performance/java-js-comparison/index.html) from a checkout to use its filters, sortable tables and evidence links.
-It includes structural and load observations, all timing and memory groups, and the separate equal-work summaries.
-For the four Universal Ontology roots and six WebVOWL examples, the [profiling study](../../docs/performance/ontology-load-profiling/README.md) explains the costs behind the load and worker timings.
-The [API member inventory](../../docs/compatibility/0.1.0-api-delta.md#complete-member-performance-disposition) maps public symbols to the workload IDs used in the report.
-The selected measurements live beside the HTML.
+Start with the [performance results](../../docs/performance/performance-results.md) or open the [detailed report](../../docs/performance/owlapi-performance-and-compatibility.html).
+The [JavaScript version selectors](../../docs/performance/owlapi-performance-and-compatibility.html#versions) compare builds measured together.
+See [report maintenance](../../docs/performance/performance-report-maintenance.md) for version selection, previous editions and receipt locations.
+The report includes structural and load observations, all timing and memory groups, and the separate equal-work summaries.
+The [Universal Ontology and WebVOWL results](../../docs/performance/performance-results.md#universal-ontology-and-webvowl) include the profiling study of four roots and six chooser examples.
+The [published API member inventory](https://github.com/Hadden-Industries/owlapi/blob/e2850685cc81cd434fc6b1a1bf0e6c47fbf4b9c7/docs/compatibility/0.1.0-api-delta.md#complete-member-performance-disposition) maps public symbols to the workload IDs used in the report.
+The [selection](../../docs/performance/comparison-report-selection.json) identifies the original Git records and any changes needed for the current edition.
 An installed-candidate report records the SHA-256 of the finished npm tarball.
 Keeping the report in the tagged source lets it identify the exact bytes that were measured.
-The HTML contains the tables and filters.
-Keep its `evidence/` directory alongside it for offline access to the underlying observations.
-These commands regenerate and check the report offline in a full clone with the repository tools installed.
+The HTML contains a compact comparison index.
+It loads requested trials from the pinned GitHub revision and checks their SHA-256.
+For local case links, [export a separate copy](../../docs/performance/performance-report-maintenance.md#rebuild-or-export).
+These commands regenerate and check `docs/performance/owlapi-performance-and-compatibility.html` offline in a full clone with the repository tools installed.
+The Markdown results summary is maintained separately.
 
 ```sh
 npm run report:java-js
@@ -99,7 +103,8 @@ For example, `--input util.OWLOntologyImportsClosureSetProvider` collects both p
 The shared verifier writes `independent-verification.json` to the attempt directory.
 A verified refusal or structural difference remains a measured outcome even when the CLI reports that the parity checks did not all pass.
 The updater verifies the raw worker pins, the observation and its source revision, stages the proposed report, and protects concurrent edits.
-Use the predecessor recorded at acquisition, or supply the expected report tree explicitly after inspecting it with `git rev-parse HEAD:docs/performance/java-js-comparison`.
+Use the predecessor recorded at acquisition, or supply the expected performance tree explicitly after inspecting it with `git rev-parse HEAD:docs/performance`.
+The updater publishes only `comparison-report-selection.json` and `owlapi-performance-and-compatibility.html`.
 
 ```sh
 npm run report:java-js -- update --from .release/java-js-comparison/runs/gregorian --preview
@@ -316,7 +321,7 @@ The subject and method columns identify the recorded Java baseline and its relat
 
 Use `--suite paired-corpus --measure structure,behavior,performance` for the catalogue's selected benchmark roots.
 The roster includes 75 OBO roots, four published Universal Ontology roots, four W3C inputs (SKOS, OWL-Time in Turtle and RDF/XML, and Gregorian time), and the six OWL sources behind WebVOWL’s packaged chooser entries.
-The [chooser profiling report](../../docs/performance/ontology-load-profiling/README.md) uses the four Universal Ontology roots and those six WebVOWL sources.
+The [chooser profiling report](https://github.com/Hadden-Industries/owlapi/blob/01ed0fff5e9d190aa9031438a90ef3f23337edb8/docs/performance/ontology-load-profiling/README.md) uses the four Universal Ontology roots and those six WebVOWL sources.
 The default run covers both JS profiles in strict and compatible modes using the same root and mapped import pins.
 Use `--suite paired-corpus --input <root-id>` to run all four configurations for one ontology.
 Split longer campaigns by root so each ontology stays in one attempt.

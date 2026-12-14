@@ -129,14 +129,19 @@ const projectRepositoryLinks = (readme, manifest, required = false) => {
     encodeURIComponent("v" + manifest.version) +
     "/docs";
   const releaseLinks = {
+    "performance results at its Git tag":
+      releaseTree + "/performance/performance-results.md",
     "Download the release report":
-      releaseTree + "/performance/java-js-comparison/index.html?raw=true",
+      releaseTree +
+      (readme.includes("[Read the release study](")
+        ? "/performance/java-js-comparison/index.html?raw=true"
+        : "/performance/owlapi-performance-and-compatibility.html?raw=true"),
     "Read the release study":
       releaseTree + "/performance/ontology-load-profiling/README.md",
     "read the release migration guide":
       releaseTree + "/migration/0.1.0-java-api-parity.md",
   };
-  // Previously published READMEs have no comparison links to project.
+  // Retained package guides may predate the flat layout or comparison links.
   for (const [label, url] of Object.entries(releaseLinks))
     if (readme.includes("[" + label + "](")) links[label] = url;
   let result = readme;

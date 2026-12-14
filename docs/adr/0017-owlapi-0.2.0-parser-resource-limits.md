@@ -32,7 +32,7 @@ Dedicated workers in Windows Chromium 159.0.8154.6 and WebKit 27.2 loaded an ind
 These are constrained Windows observations.
 The target laptops, a hosted Linux job, aggregate WebVOWL worker memory, and real network delivery remain unmeasured.
 Previous raw WebVOWL runs used a 2 GiB Node old-space cap and in-memory input.
-[WebVOWL profiling protocol](../performance/ontology-load-profiling/measurements.json)
+[WebVOWL profiling protocol](../performance/ontology-load-and-webvowl-worker-profiles.json)
 
 ## Observed workload and headroom
 
@@ -43,7 +43,7 @@ Their leading trivia was zero bytes.
 The separately pinned Gregorian time ontology had 87 bytes.
 Among licensed positive and evaluation fixtures, the observed preamble maxima were 107 bytes across 260 Turtle inputs and 104 bytes across 292 TriG inputs.
 No broader production TriG preamble distribution was established.
-[Benchmark corpus](../performance/benchmark-corpus.json) · [Pinned comparison inputs](../../util/owlapi-reference/comparison-fixtures.json)
+[Benchmark corpus](../performance/ontology-benchmark-fixtures.json) · [Pinned comparison inputs](../../util/owlapi-reference/comparison-fixtures.json)
 
 | Open frames | Node incremental heap, file | Node incremental heap, split | Chromium worker incremental heap |
 | ----------: | --------------------------: | ---------------------------: | -------------------------------: |

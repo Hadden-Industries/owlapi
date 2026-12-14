@@ -137,7 +137,7 @@ const main = async () => {
     lines.push(
       "",
       "The package version is the only changed registry field.",
-      "The [0.1.0 member inventory](0.1.0-api-delta.md#complete-member-performance-disposition) lists the shared workloads and functional evidence for these members.",
+      `The [0.1.0 member inventory](https://github.com/Hadden-Industries/owlapi/blob/${PUBLISHED_SOURCE}/docs/compatibility/0.1.0-api-delta.md#complete-member-performance-disposition) lists the shared workloads and functional evidence for these members.`,
     );
   } else {
     lines.push(
@@ -184,7 +184,7 @@ const main = async () => {
       "## Complete member performance disposition",
       "",
       "Look up a member to find the shared-harness workloads that exercise its exact public symbol. Each workload times a complete operation and can call several members. A class-level workload covers only the class symbol listed in its definition. Grouped results cover the measured operation. A timing claim for an individual member or overload requires its own measurement.",
-      "Search for the workload ID in the [Java and JavaScript report](../performance/java-js-comparison/index.html). Its [timing](../performance/java-js-comparison/index.html#timing) and [memory](../performance/java-js-comparison/index.html#memory) tables give the measured build and qualification for each profile. Independent observations of equivalent work qualify each profile separately. A matching checksum alone is insufficient. Members marked functional coverage only have no member-specific timing claim.",
+      "Search for the workload ID in the [Java and JavaScript report](../performance/owlapi-performance-and-compatibility.html). Its [timing](../performance/owlapi-performance-and-compatibility.html#timing) and [memory](../performance/owlapi-performance-and-compatibility.html#memory) tables give the measured build and qualification for each profile. Independent observations of equivalent work qualify each profile separately. A matching checksum alone is insufficient. Members marked functional coverage only have no member-specific timing claim.",
       "",
       "| Binding/member | Exact grouped workloads or disposition | Functional evidence owners |",
       "| --- | --- | --- |",
