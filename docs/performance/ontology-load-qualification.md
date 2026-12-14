@@ -18,7 +18,7 @@ The optimized subject in the reserved comparisons, corpus baseline, repeat UO pr
 Its SHA-256 is `9b87ff7554d7d3558b7650968bbc4e783ebc5a905fdc0e8b495dca01207a5eda`.
 The local consumer checks exercised the same tarball.
 Each attempt also binds its own campaign revision and measurement code.
-The [bundle manifest](benchmark-evidence/manifest.json) links the Git copies and records the original digests for reformatted receipts.
+The [original captures](benchmark-evidence/original-captures.json) record the byte lengths and digests of receipts before reformatting.
 
 ## Previous tuning trials
 

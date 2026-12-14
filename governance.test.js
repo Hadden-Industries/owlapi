@@ -1776,6 +1776,69 @@ describe("owlapi governance artifacts", () => {
     );
   });
 
+  it("binds original benchmark captures to distinct tracked receipts", () => {
+    const root = "docs/performance/benchmark-evidence/";
+    const document = readJson(`./${root}original-captures.json`);
+    const { originalCaptures } = document;
+    expect(document).toStrictEqual({ schemaVersion: 2, originalCaptures });
+    expect(originalCaptures).toBeInstanceOf(Object);
+    expect(Array.isArray(originalCaptures)).toBe(false);
+
+    // UTF-8 byte order follows Unicode code points even beyond the BMP.
+    const paths = Object.keys(originalCaptures);
+    expect(paths).toEqual(
+      paths.toSorted((a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b))),
+    );
+    for (const path of paths) {
+      expect(path).toMatch(/^(campaign|diagnostics|licenses)\//);
+      const capture = originalCaptures[path];
+      expect(capture).toStrictEqual({
+        byteLength: expect.any(Number),
+        sha256: expect.stringMatching(/^[0-9a-f]{64}$/),
+      });
+      expect(Number.isSafeInteger(capture.byteLength)).toBe(true);
+      expect(capture.byteLength).toBeGreaterThanOrEqual(0);
+    }
+
+    // Source archives have no index. Shallow checkouts still have the full
+    // index, including staged additions and independent of checkout filters.
+    if (!existsSync(new URL("./.git", import.meta.url))) return;
+    const tracked = new Map();
+    const records = git(
+      "ls-files",
+      "-z",
+      "--format=%(objectmode) %(objectname) %(objectsize)%x09%(path)",
+      "--",
+      `${root}campaign/`,
+      `${root}diagnostics/`,
+      `${root}licenses/`,
+    );
+    for (const record of records.split("\0")) {
+      if (!record) continue;
+      const tab = record.indexOf("\t");
+      const [mode, oid, size] = record.slice(0, tab).split(" ");
+      if (mode === "100644" || mode === "100755") {
+        tracked.set(record.slice(tab + 1), { oid, size: Number(size) });
+      }
+    }
+    for (const path of paths) {
+      const receipt = tracked.get(root + path);
+      expect({ path, receipt }).toEqual({ path, receipt: expect.anything() });
+      const capture = originalCaptures[path];
+      // Different lengths prove distinct bytes without reading the blob.
+      if (receipt.size === capture.byteLength) {
+        const bytes = execFileSync("git", ["cat-file", "blob", receipt.oid], {
+          cwd: REPOSITORY_ROOT,
+          maxBuffer: receipt.size + 1,
+        });
+        expect({ path, sha256: sha256(bytes) }).not.toEqual({
+          path,
+          sha256: capture.sha256,
+        });
+      }
+    }
+  });
+
   it("pins immutable external and behavioral reference revisions", () => {
     const manifest = readJson("./docs/conformance/suites.json");
 

@@ -1,20 +1,60 @@
 # Ontology load benchmark evidence
 
-[Qualification evidence](../ontology-load-qualification.md) · [Manifest](manifest.json)
-
-The manifest gives each file's bundle-relative path, byte length, and SHA-256.
-A `source` entry records the original byte identity when the stored receipt differs from the capture.
-The Git copies preserve the recorded paths, measurements, outcomes, and workload identities.
-
-Paths inside receipts describe the original capture locations.
-The manifest's file paths resolve from this bundle.
+[Qualification evidence](../ontology-load-qualification.md) · [Original captures](original-captures.json)
 
 The bundle holds receipts, timing samples embedded in the summaries, and the changes tested in the local prototypes.
 Exact packages, ontology inputs, large model witnesses, and native recordings remain identified by their digests in the qualification evidence.
+Paths inside receipts describe the original capture locations.
+
+## Find a stored receipt
+
+Start at the repository root.
+Replace `HEAD` with the revision of the report you are reading and resolve it once.
+Use that full commit ID for the inventory, the receipt and its capture record.
+This Bash example lists all payloads and hashes the stored ISO/IEC 11179-3 guarded pilot.
+
+```bash
+set -eo pipefail
+commit=$(git rev-parse --verify 'HEAD^{commit}')
+bundle=docs/performance/benchmark-evidence
+git ls-tree -r -l "$commit:$bundle" -- campaign diagnostics licenses
+receipt=diagnostics/uo-reference-iso11179-3-20261207/iso11179-3-guarded-pilot.json
+git cat-file blob "$commit:$bundle/$receipt" | sha256sum --binary
+git cat-file blob "$commit:$bundle/original-captures.json"
+```
+
+The inventory shows the mode, object type, Git object ID, byte length and bundle-relative path.
+Programs should add `-z`, split each NUL-terminated record at the first tab and allow space padding in the length column.
+Read the blob as bytes to avoid checkout filters and local edits.
+The Git object ID includes a header in its hash input.
+Use the raw SHA-256 above to compare a copy outside Git.
+To check authorship, verify the commit signature or a signed tag that resolves to that commit against a trusted key.
+
+The stored pilot is 4,195 bytes.
+Its entry in `originalCaptures` describes the 3,116-byte capture before formatting.
+Use that length and SHA-256 to check a recovered original.
+An absent entry means no separate fingerprint was recorded.
+Recovering original bytes requires the original or a verified lossless reconstruction.
+
+The last edition with `manifest.json` is `c9b72fae91c17147725a48306ca5fffb39a58992`.
+The archived [7 December builder](diagnostics/rdfxml-follow-on-20261207/bundle-round4.mjs) reads and writes v1 `files[]` and uses that session’s scratch inputs.
+For that capture, consult the builder and manifest at `6f4c1a72ce5051474125262ba981930c19e80f4d`, the last change to v1.
+The [variant verifier](diagnostics/rdfxml-follow-on-20261207/verify-archive.mjs) uses the measured trees’ own [index](diagnostics/rdfxml-follow-on-20261207/variants/index.json).
 
 ## Capture format
 
 JSON receipts use the repository formatter with LF line endings.
+An exact-path `preserved-bytes` exception keeps a generated layout, as for the [13 December dataset](diagnostics/preserve-role-2026-12-13.json).
+That dataset records its input CSV fingerprints in its own summary.
+
+Before formatting or otherwise transforming a new capture, record its raw byte length and SHA-256.
+If the stored bytes differ, commit the receipt and its entry in `original-captures.json` together.
+Version 2 has `schemaVersion` set to `2` and one `originalCaptures` map.
+Use exact slash-separated paths relative to this bundle under `campaign/`, `diagnostics/` or `licenses/`, in ascending Unicode code-point order.
+Each value has a non-negative integer `byteLength` and a lowercase 64-digit hexadecimal `sha256`.
+Keep the original fingerprint when reformatting a receipt and move its key with the file.
+Omit entries for byte-identical copies.
+
 JSONL transcripts use one compact JSON record per LF-terminated line.
 The [comparison writer](../../../util/owlapi-reference/comparison-evidence.mjs) already emits LF.
 PowerShell capture wrappers should append a literal LF to each record.
@@ -79,4 +119,4 @@ The raw profiles were not kept.
 
 Receipts replace the repository checkout path with `<repo>`, the session scratch path with `<scratch>` and the folder above it with `<session>`; profile URLs begin with `<tree>` for a measured tree’s root.
 No other values were omitted.
-Each changed receipt keeps its captured byte length and SHA-256 as its manifest `source`.
+Each changed receipt keeps its captured byte length and SHA-256 in [original captures](original-captures.json).
