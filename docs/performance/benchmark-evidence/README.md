@@ -11,16 +11,17 @@ Paths inside receipts describe the original capture locations.
 Start at the repository root.
 Replace `HEAD` with the revision of the report you are reading and resolve it once.
 Use that full commit ID for the inventory, the receipt and its capture record.
+Ignore local replacement objects so a substitute tree cannot supply bytes under the recorded commit ID.
 This Bash example lists all payloads and hashes the stored ISO/IEC 11179-3 guarded pilot.
 
 ```bash
 set -eo pipefail
-commit=$(git rev-parse --verify 'HEAD^{commit}')
+commit=$(git --no-replace-objects rev-parse --verify 'HEAD^{commit}')
 bundle=docs/performance/benchmark-evidence
-git ls-tree -r -l "$commit:$bundle" -- campaign diagnostics licenses
+git --no-replace-objects ls-tree -r -l "$commit:$bundle" -- campaign diagnostics licenses
 receipt=diagnostics/uo-reference-iso11179-3-20261207/iso11179-3-guarded-pilot.json
-git cat-file blob "$commit:$bundle/$receipt" | sha256sum --binary
-git cat-file blob "$commit:$bundle/original-captures.json"
+git --no-replace-objects cat-file blob "$commit:$bundle/$receipt" | sha256sum --binary
+git --no-replace-objects cat-file blob "$commit:$bundle/original-captures.json"
 ```
 
 The inventory shows the mode, object type, Git object ID, byte length and bundle-relative path.
@@ -80,7 +81,7 @@ In Bash, run the following commands together.
 
 ```bash
 set -eo pipefail
-commit=$(git rev-parse --verify 'HEAD^{commit}')
+commit=$(git --no-replace-objects rev-parse --verify 'HEAD^{commit}')
 python3 -I ../transfer.py create ../delivery "$commit"
 sha256sum --binary ../delivery/benchmark-evidence.source.json
 ```
@@ -88,11 +89,11 @@ sha256sum --binary ../delivery/benchmark-evidence.source.json
 PowerShell can use the Windows Python launcher and `Get-FileHash`.
 
 ```powershell
-$commit = git rev-parse --verify 'HEAD^{commit}'
+$commit = git --no-replace-objects rev-parse --verify 'HEAD^{commit}'
 if ($LASTEXITCODE) { throw 'Cannot resolve the report revision' }
 py -3.15 -I ../transfer.py create ../delivery $commit
 if ($LASTEXITCODE) { throw 'Export failed' }
-Get-FileHash -Algorithm SHA256 ../delivery/benchmark-evidence.source.json
+(Get-FileHash -Algorithm SHA256 ../delivery/benchmark-evidence.source.json -ErrorAction Stop).Hash
 ```
 
 Send the three files in `delivery` together.
@@ -122,7 +123,7 @@ python3 -I transfer.py verify delivery received
 For PowerShell, use the same script and compare the hexadecimal digits regardless of case.
 
 ```powershell
-Get-FileHash -Algorithm SHA256 delivery/benchmark-evidence.source.json
+(Get-FileHash -Algorithm SHA256 delivery/benchmark-evidence.source.json -ErrorAction Stop).Hash
 # Compare with the authenticated digest before continuing.
 py -3.15 -I transfer.py verify delivery received
 if ($LASTEXITCODE) { throw 'Verification failed' }
@@ -214,12 +215,13 @@ def provenance(commit):
 
 
 if action == "create":
+    git = ["git", "--no-replace-objects"]
     commit = subprocess.check_output(
-        ["git", "rev-parse", "--verify", "--end-of-options", argument + "^{commit}"]
+        [*git, "rev-parse", "--verify", "--end-of-options", argument + "^{commit}"]
     ).decode().strip()
     tree = commit + ":" + bundle
     expected = {}
-    for entry in subprocess.check_output(["git", "ls-tree", "-rz", tree]).split(b"\0"):
+    for entry in subprocess.check_output([*git, "ls-tree", "-rz", tree]).split(b"\0"):
         if not entry:
             continue
         header, path = entry.split(b"\t", 1)
@@ -229,7 +231,7 @@ if action == "create":
     for required in (".gitattributes", "README.md", "original-captures.json"):
         require(root + "/" + required in expected, f"missing version 2 file {required}")
     folder.mkdir()
-    subprocess.run(["git", "-c", "core.autocrlf=false", "archive", "--prefix=" + root + "/",
+    subprocess.run([*git, "-c", "core.autocrlf=false", "archive", "--prefix=" + root + "/",
                     "--output", archive, tree], check=True)
     with TemporaryDirectory() as work:
         target = Path(work) / "check"
@@ -237,7 +239,7 @@ if action == "create":
         require(names == sorted(expected), "archive membership differs from Git")
         paths = "".join((target / n).as_posix() + "\n" for n in names).encode()
         ids = subprocess.check_output(
-            ["git", "hash-object", "--no-filters", "--stdin-paths"], input=paths
+            [*git, "hash-object", "--no-filters", "--stdin-paths"], input=paths
         ).splitlines()
         require(ids == [expected[n] for n in names], "archive bytes differ from Git")
         sums.write_bytes(inventory(target, names))

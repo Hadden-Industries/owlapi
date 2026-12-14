@@ -1805,6 +1805,7 @@ describe("owlapi governance artifacts", () => {
     if (!existsSync(new URL("./.git", import.meta.url))) return;
     const tracked = new Map();
     const records = git(
+      "--no-replace-objects",
       "ls-files",
       "-z",
       "--format=%(objectmode) %(objectname) %(objectsize)%x09%(path)",
@@ -1827,10 +1828,11 @@ describe("owlapi governance artifacts", () => {
       const capture = originalCaptures[path];
       // Different lengths prove distinct bytes without reading the blob.
       if (receipt.size === capture.byteLength) {
-        const bytes = execFileSync("git", ["cat-file", "blob", receipt.oid], {
-          cwd: REPOSITORY_ROOT,
-          maxBuffer: receipt.size + 1,
-        });
+        const bytes = execFileSync(
+          "git",
+          ["--no-replace-objects", "cat-file", "blob", receipt.oid],
+          { cwd: REPOSITORY_ROOT, maxBuffer: receipt.size + 1 },
+        );
         expect({ path, sha256: sha256(bytes) }).not.toEqual({
           path,
           sha256: capture.sha256,
