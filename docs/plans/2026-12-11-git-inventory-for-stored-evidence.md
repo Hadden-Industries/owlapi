@@ -9,9 +9,9 @@ Retain the facts Git cannot reconstruct, including original-capture fingerprints
 The 10 December recommendations at 23:22 and 23:59 (Europe/Bucharest) cover the benchmark bundle, its qualification report, Java research and oracle evidence, and reconstruction checkpoints.
 They inspected OwlAPI at `5a0ff622` and `e11eaf00`.
 They are not stored in the repository, so this plan restates everything an implementer needs from them.
-The four implementation slices cover the benchmark manifest, qualification report, standalone export and evidence-retention guidance.
+The four implementation slices cover the benchmark bundle's provenance record, qualification report, standalone export and evidence-retention guidance.
 Git-backed Java oracle validation starts with the next qualification.
-The 14 December review rechecked the counts at `73ee3ccb` and left two owner decisions open.
+The 14 December review rechecked the counts at `73ee3ccb`, and the owner settled Q2 to Q5 the same day.
 [Owner decisions](#owner-decisions)
 
 ## Baseline and authority
@@ -33,10 +33,10 @@ Future captures can grow the collection.
 On 13 December, `fdd3c521` added `diagnostics/preserve-role-2026-12-13.json` to the bundle without a v1 entry.
 At `73ee3ccb` the bundle therefore has 208 payload files, 195 of them in `diagnostics/`, and 211 members.
 The 155,374-byte dataset consolidates 572 preserve-role observations and records the SHA-256 of each source CSV in its own record.
-Its presentation fails the repository JSON contract, which is the only failure of the complete `npm run check:json` at `73ee3ccb`.
+At `73ee3ccb` its presentation failed the repository JSON contract, the only failure of the complete `npm run check:json`.
 The same commit added a 13 December section to the qualification report without any digests.
 The v1 manifest last changed at `6f4c1a72`.
-Owner decision Q2 settles how SLICE-001 reconciles the dataset.
+Owner decisions Q2 and Q5 keep that compact layout through a pinned JSON Quality exception, which landed at `3245353c`.
 
 OwlAPI already follows the proposed division of responsibility in its Java/JavaScript comparison report.
 The index records cases, subjects, protocols, selected observations and coverage.
@@ -75,7 +75,8 @@ At handoff, record the accepted plan revision and compare its evidence paths and
   An absent key means there is no separately recorded capture fingerprint.
   A fingerprint can verify recovered bytes.
   Recovering the bytes themselves requires the original or a proven lossless reconstruction.
-  The file keeps the name `manifest.json` unless owner decision Q3 renames it.
+  Owner decision Q3 moves version 2 to `original-captures.json`, which replaces `manifest.json`.
+  `schemaVersion` stays 2, so v1 and v2 each name one format.
   No v1 reader or dual-format period is kept, so NSH-01 needs no override, and historical readers use the v1 edition at its commit.
   As the DRY-01 drift control for keys that name Git paths, a governance test enforces these structural rules at every revision.
 - **DEC-003. Detached exports describe what the recipient receives.**
@@ -109,16 +110,17 @@ Re-running ontology benchmarks, changing package dependencies, changing backup c
 
 **REQ-001 / AC-001.**
 A reader can enumerate every stored payload member and recover the original fingerprint of every transformed capture recorded by v1.
-The write scope is [manifest.json](../performance/benchmark-evidence/manifest.json), the [bundle README](../performance/benchmark-evidence/README.md), the evidence introduction in the [qualification report](../performance/ontology-load-qualification.md) and the drift test, predicted in [governance.test.js](../../governance.test.js).
-Q2 can add the 13 December dataset, and Q3 can rename the manifest and update its two links.
+The write scope is [manifest.json](../performance/benchmark-evidence/manifest.json), which `original-captures.json` replaces, the [bundle README](../performance/benchmark-evidence/README.md), the evidence introduction in the [qualification report](../performance/ontology-load-qualification.md) and the drift test, predicted in [governance.test.js](../../governance.test.js).
+SLICE-001 points the README's and the report's links at the new file.
+The dataset's JSON Quality exception landed separately at `3245353c` (owner decision Q5).
 This implements DEC-001 and DEC-002.
 
-1. Read the source manifest from the pre-migration commit, which is the implementation base recorded in the execution record.
+1. Read the v1 manifest from the pre-migration commit, which is the implementation base recorded in the execution record.
    Verify path uniqueness, every recorded size and raw SHA-256, and equality between the recorded paths and the three directory trees before transforming it.
-   At `73ee3ccb`, the only divergence is the tree-only dataset from `fdd3c521`, which SLICE-001 reconciles as Q2 settles.
+   At `73ee3ccb`, the only divergence is the tree-only dataset from `fdd3c521`, reconciled under owner decision Q2.
    For any other mismatch, identify the commit, path and divergent field and reconcile the source.
    Deriving an original fingerprint from formatted bytes would lose evidence.
-   If Q2 formats the dataset, its original capture is the `fdd3c521` blob: 155,374 bytes with SHA-256 `be0fd6185c0621044085cf5bccc0d6df87d58312ac99722c9e58bd33e10705b5`.
+   The dataset keeps its generated `fdd3c521` bytes, 155,374 bytes with SHA-256 `be0fd6185c0621044085cf5bccc0d6df87d58312ac99722c9e58bd33e10705b5`, so it needs no v2 entry; its JSON Quality exception pins that identity.
 2. Copy each existing `source` pair verbatim under its stored path.
    Compare maps by path.
    For example, the ISO/IEC 11179-3 guarded pilot has a 4,195-byte committed receipt and a 3,116-byte original.
@@ -126,6 +128,8 @@ This implements DEC-001 and DEC-002.
    The 95 entries without a `source` are already recoverable through the Git inventory.
 3. Give readers a working command from the repo root, for example `git ls-tree -r -l 91158512:docs/performance/benchmark-evidence -- campaign diagnostics licenses`.
    Explain how to resolve and substitute the report's commit and read a raw blob.
+   Name the pre-migration commit as the last edition of `manifest.json` for v1 readers.
+   Beside the formatter rule, state that an exact-path `preserved-bytes` exception keeps a generated dataset's layout, as for the 13 December dataset.
    For a new capture, record the raw length and SHA-256 before formatting whenever the stored representation changes, and add the entry in the same commit as the stored copy.
    Preserve existing source identities when reformatting or moving a receipt.
    A generated summary can describe several inputs in its own evidence record, as the 13 December dataset does.
@@ -135,7 +139,7 @@ This implements DEC-001 and DEC-002.
    Future captures follow the v2 instructions.
    The separate [variant verifier](../performance/benchmark-evidence/diagnostics/rdfxml-follow-on-20261207/verify-archive.mjs) reads the measured trees' own index.
 5. Add the drift test, following the governance test that guards the frozen research dossier.
-   It reads tracked content rather than untracked working-tree files.
+   It reads `original-captures.json` against tracked content rather than untracked working-tree files.
    It refuses a schema version other than 2, unsorted keys, a key that is not a tracked regular file under the three payload directories, a malformed value and a value equal to the stored file's identity.
    The JSON contract already refuses duplicate keys.
 
@@ -143,7 +147,7 @@ This implements DEC-001 and DEC-002.
 An independent check, sharing no code with the conversion, reads Git blobs.
 It compares all payload paths, modes and object IDs before and after the migration, 207 at the planning revision and 208 at `73ee3ccb`.
 It also compares all 112 old `(path, original length, original digest)` tuples with v2.
-If Q2 formats the dataset, its object ID is the only one that changes, its v2 entry equals the pre-migration blob's raw identity, and both editions parse to the same JSON value.
+No payload object ID changes, the dataset has no v2 entry, and the complete `npm run check:json` passes with its exception.
 Reject a missing tuple, duplicate key, out-of-bundle path or dangling key.
 Exercise a stored-only file, a changed capture and a failed-trial receipt.
 An untracked addition or locally altered tracked file must leave the pinned inventory identical.
@@ -180,7 +184,7 @@ DEC-003 governs the transport format.
 
 Use the resolved commit ID and `git archive` with its default tar format to write the bundle tree, `<commit>:docs/performance/benchmark-evidence`, with `--output` into a fresh destination.
 Give the members one root, for example `--prefix=benchmark-evidence/`, and name the archive, checksum list and source identity after it.
-Include the root README, the provenance manifest and the attributes file in the export inventory alongside the three evidence directories.
+Include the root README, `original-captures.json` and the attributes file in the export inventory alongside the three evidence directories.
 Before sealing the transfer, compare the exported members with `git ls-tree` at that commit by path, regular-file type and content, for example with `git hash-object --no-filters` against each object ID.
 That comparison catches checkout conversions such as `core.autocrlf=true`, which change bytes without changing membership.
 Then hash each delivered regular file as bytes.
@@ -192,7 +196,7 @@ The commit ID records provenance.
 An offline recipient who needs authenticated origin verifies an independently delivered digest of the complete transfer or an authenticated manifest that binds the member hashes to the source revision.
 
 **QA-003.**
-Export the actual slice candidate, including its v2 manifest, from its commit or the staged candidate's `git write-tree` ID, and verify all member paths and hashes from a detached copy.
+Export the actual slice candidate, including `original-captures.json`, from its commit or the staged candidate's `git write-tree` ID, and verify all member paths and hashes from a detached copy.
 The bundle has 210 members at the planning revision and 211 at `73ee3ccb`.
 Test a one-byte modification, one omission, one unexpected member, a `..` member path and a symbolic-link member.
 All five must be reported as failures.
@@ -253,12 +257,12 @@ A newly discovered supported v1 writer or detached verifier reopens its affected
 A change to a timing or release verdict reopens the report comparison.
 The counts in QA-001 and QA-003 follow the actual base.
 
-| Slice     | Trace                               | Write scope                                                                                                                                                                                                              | After     |
-| --------- | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------- |
-| SLICE-001 | REQ-001 · DEC-001, DEC-002 · QA-001 | `docs/performance/benchmark-evidence/manifest.json`, `docs/performance/benchmark-evidence/README.md`, `docs/performance/ontology-load-qualification.md` and `governance.test.js` (predicted), with the Q2 and Q3 effects | —         |
-| SLICE-002 | REQ-002 · DEC-001, DEC-004 · QA-002 | `docs/performance/ontology-load-qualification.md`                                                                                                                                                                        | SLICE-001 |
-| SLICE-003 | REQ-003 · DEC-003 · QA-003          | `docs/performance/benchmark-evidence/README.md`                                                                                                                                                                          | SLICE-001 |
-| SLICE-004 | REQ-004 · DEC-004, DEC-005 · QA-004 | `docs/development/evidence-retention.md`                                                                                                                                                                                 | —         |
+| Slice     | Trace                               | Write scope                                                                                                                                                                                                                                                                | After     |
+| --------- | ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
+| SLICE-001 | REQ-001 · DEC-001, DEC-002 · QA-001 | `docs/performance/benchmark-evidence/manifest.json` (removed), `docs/performance/benchmark-evidence/original-captures.json` (new), `docs/performance/benchmark-evidence/README.md`, `docs/performance/ontology-load-qualification.md` and `governance.test.js` (predicted) | —         |
+| SLICE-002 | REQ-002 · DEC-001, DEC-004 · QA-002 | `docs/performance/ontology-load-qualification.md`                                                                                                                                                                                                                          | SLICE-001 |
+| SLICE-003 | REQ-003 · DEC-003 · QA-003          | `docs/performance/benchmark-evidence/README.md`                                                                                                                                                                                                                            | SLICE-001 |
+| SLICE-004 | REQ-004 · DEC-004, DEC-005 · QA-004 | `docs/development/evidence-retention.md`                                                                                                                                                                                                                                   | —         |
 
 Use the repository's maintained commands.
 For the bundle README, qualification report and retention guide, `npm run check:markdown -- -- <path>` checks presentation, lint and local links.
@@ -279,6 +283,7 @@ Implementation supplies the migration, report, detached-export and historical-ed
 At implementation, checkpoint the accepted plan and each verified slice locally before its review.
 Format and lint the files in the commit scope.
 Use the installed `committing-to-git` skill's `commit create` workflow, detailed per-file messages and signature verification.
+The implementation arrangement records `messageApproval` as `pre-approved` (owner decision Q4).
 The requested Review Agent is GPT-6.3 Astra at Max for each slice.
 The method's default ordinary-review route is now the Codex CLI, so request `codex-review-agent` explicitly with its own grant.
 The final committed change also receives Codex Security at GPT-6.3 Astra Max and the external `agy` review with Gemini 4 Hydrogen at Extra High.
@@ -299,14 +304,24 @@ All 23 stored 5.5.1 files already match the signed OwlAPI `v0.1.0` release.
 SLICE-004 records the guidance now.
 The Java reference-harness maintainer owns the recorder, validator, presentation-refresh and CI work when qualifying the next edition.
 
-**Q2 is open: who reconciles the 13 December dataset?**
-Recommended: SLICE-001 formats it with the repository JSON formatter, records the `fdd3c521` blob as its original capture and proves its JSON value unchanged.
-That follows the bundle's capture format and returns the complete JSON check to green.
-Alternative: SLICE-001 keeps its bytes and records no entry, and this execution dispositions the presentation failure as an unrelated baseline failure owned by the preserve-role work.
+**Q2 was settled on 14 December 2026.**
+The 13 December dataset keeps its compact generated layout rather than being reformatted.
+An exact-path entry in the `exceptions` of `.json-quality.json` admits it with `formatContract` `preserved-bytes`, `allowSourceRewrites` false and an `expected` pin of its `fdd3c521` SHA-256 and byte length, as 38 entries already do for frozen evidence.
+Every semantic rule stays checked, and the formatter can no longer rewrite the file.
+Its stored bytes are its generated original, so it has no v2 entry.
+The review's alternatives, reformatting it with a recorded original or leaving the JSON check red, were not chosen.
 
-**Q3 is open: does the provenance file keep the name `manifest.json`?**
-Recommended: rename it to `original-captures.json`.
-Version 2 no longer lists the bundle's contents, while the research dossier, the Java oracle and BagIt each use a manifest to list their complete scope.
-The old name therefore invites the misreading that DEC-002 must prevent.
-Only the bundle README and the qualification report link it, and SLICE-001 edits both.
-Alternative: keep the name for link stability and describe the file as the bundle's sparse provenance manifest.
+**Q3 was settled on 14 December 2026.**
+Version 2 moves to `original-captures.json`, and SLICE-001 removes `manifest.json` in the same commit.
+Version 2 no longer lists the bundle's contents, while the research dossier, the Java oracle and BagIt each use a manifest to list their complete scope, so NAM-01 requires the new name.
+`schemaVersion` stays 2, so v1 and v2 each name one format.
+Only the bundle README and the qualification report link the file, and SLICE-001 edits both.
+
+**Q4 was settled on 14 December 2026.**
+The implementation arrangement records `messageApproval` as `pre-approved` instead of the default per-message approval.
+Slice commits keep the detailed per-file format and signature verification.
+
+**Q5 was settled on 14 December 2026.**
+The exception landed ahead of this plan as `3245353c4570be43282ad6c14f9b9b34d0d352dd`.
+The complete `npm run check:json` then passed, and `npm run test:json` passed all 30 probes.
+SLICE-001 therefore finds the dataset reconciled, and `.json-quality.json` is outside its scope.
