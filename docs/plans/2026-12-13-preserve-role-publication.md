@@ -544,13 +544,15 @@ c(j), c subPropertyOf d, d(v), t(v), t(u), y(u), y(i), functional y
 ```
 
 The parent and starting tip both refuse with `RDF_INCOMPATIBLE_PROPERTY_ROLES` on `urn:roles:c` and `urn:roles:d`.
-The tiers predict data c and d, `SubDataPropertyOf(c, d)`, functional object y and class u.
-Verify that y(u) at F1 defeats t(u) at F0 without an F2 anchor.
-The candidate expectation has four declarations, twelve named assertions and two logical axioms.
-This predicts 18 keys, subject to independent derivation and full source accounting.
-Record the derived set and its count here before promoting this variant to an integration check.
-If the derivation fails or a different outcome is necessary, keep the observation separate and resolve the conflict.
-An axiom count alone cannot justify changing a refusal to success.
+The [independent derivation](../../model/preserveRolePublicationReference.test.js) in 132a gives 18 keys.
+The use c(j) supplies data c at P2 and its component transfers that reading to d.
+The F1 transfers d(v) and y(u) establish datatype v and class u.
+The inferred transfers from t would be F0 and cannot displace either winner.
+Both readings of t remain opposed at P1, with no functional consumer demanding a unique category on t.
+Keep all four header declarations and both named assertions for each of c(j), d(v), t(v), t(u), y(u) and y(i).
+The two other axioms are `SubDataPropertyOf(c, d)` and functional object y.
+This is the 132b acceptance target.
+The original signed runtime still refuses it.
 
 Verify that a settled decision produces no repeated installation or withdrawal of the losing datatype u claim.
 Reapply the same evidence and check that it produces no new work for dormant readers.
@@ -595,10 +597,15 @@ Withdraw t(i) and t's range separately and recompute from the remaining evidence
 | Replace t(i) with `object t` and keep `t range i`                                                   | DEC-134 still applies. Require 16 axioms, with three object ranges and the new declaration in place of the two t(i) assertions.                                     |
 | Also supply `s(j), s range j` alongside the original t                                              | The independent opponent across the component cancels priority. Require `OWL_SYNTAX_ERROR` with `RDF_INCOMPATIBLE_PROPERTY_ROLES`. Removing s restores the 17 keys. |
 | Swap the use and range statements as shown below, keeping the declarations                          | The finite reference selects data t, k and m in both orders. The final validator rejects k with range i.                                                            |
-| Keep the original F statements and swap the declarations to `:i a rdfs:Datatype . :j a owl:Class .` | The exact declaration mirror predicts data selection and a refusal on k with range j. Confirm the derivation in 132a before making it binding.                      |
+| Keep the original F statements and swap the declarations to `:i a rdfs:Datatype . :j a owl:Class .` | The reference confirms data selection and a refusal on k with range j under DEC-137.                                                                                |
 
 For the statement-swapped graph below, exchange m(i) and t(j) for the second order.
 For the declaration mirror, retain the original exchange of m(j) and t(i).
+In the finite reference, t(i) now supplies data t at P2 outside the m/k challenge.
+The confirming t range i settles m at P3 and k(i) independently supplies data k.
+The range of k makes the declared class j dual, so m(j) cannot reverse the decision.
+The validator below must receive k with j as its data range.
+The signed predecessor stopped too early with ambiguity on t.
 
 ```text
 k(j), m(i), k range i, m range j, m(u), k(u), t range j, t(j)
@@ -612,13 +619,13 @@ The statement swap reaches `DataPropertyRange(k, i)` with `:i a owl:Class`.
 Check the corresponding validator on j for the declaration mirror.
 Check the exact public result in both orders.
 
-| Field      | Statement swap                                                    | Declaration mirror, subject to reference confirmation |
-| ---------- | ----------------------------------------------------------------- | ----------------------------------------------------- |
-| `code`     | `OWL_SYNTAX_ERROR`                                                | `OWL_SYNTAX_ERROR`                                    |
-| `property` | `urn:roles:k`                                                     | `urn:roles:k`                                         |
-| `range`    | `urn:roles:i`                                                     | `urn:roles:j`                                         |
-| `reason`   | Absent                                                            | Absent                                                |
-| `message`  | `An OWL class expression cannot be used as a data property range` | Same exact message                                    |
+| Field      | Statement swap                                                    | Declaration mirror, reference confirmed |
+| ---------- | ----------------------------------------------------------------- | --------------------------------------- |
+| `code`     | `OWL_SYNTAX_ERROR`                                                | `OWL_SYNTAX_ERROR`                      |
+| `property` | `urn:roles:k`                                                     | `urn:roles:k`                           |
+| `range`    | `urn:roles:i`                                                     | `urn:roles:j`                           |
+| `reason`   | Absent                                                            | Absent                                  |
+| `message`  | `An OWL class expression cannot be used as a data property range` | Same exact message                      |
 
 A failure earlier on t or a successful data-range construction fails this check.
 Symmetry applies to the choice of category.
@@ -1061,7 +1068,7 @@ Run that file first, then the combined selection, reference, replay, withdrawal 
 
 ```powershell
 npm test -- --runInBand --runTestsByPath model/preserveRoleSelection.test.js
-npm test -- --runInBand --runTestsByPath model/preserveRoleSelection.test.js model/preserveRoleReference.test.js model/preserveRoleReplay.test.js model/sourcePropertyRoles.test.js internal/mapping/roleProofIndex.test.js internal/mapping/rdfToOwlTranslator.resource.test.js
+npm test -- --runInBand --runTestsByPath model/preserveRoleSelection.test.js model/preserveRoleReference.test.js model/preserveRoleReplay.test.js model/sourcePropertyRoles.test.js internal/mapping/roleProofIndex.test.js internal/mapping/rdfToOwlTranslator.resource.test.js model/preserveRolePublicationReference.test.js model/preserveRolePublicationImports.test.js
 ```
 
 **Imports, transaction effects, source assessment and governance.**

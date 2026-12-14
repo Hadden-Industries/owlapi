@@ -1,4 +1,6 @@
 /** Independent finite reference and public comparisons for DEC-130. */
+import { jest } from "@jest/globals";
+import { RoleRuleWorklist } from "../internal/mapping/roleProofIndex.js";
 import {
   IRI,
   OWLManager,
@@ -165,6 +167,578 @@ const directUses = [use("m", "j"), use("m", "u"), use("k", "i"), use("k", "u")];
 const common = [":m a owl:FunctionalProperty .", ...directUses];
 const r = [":r rdfs:range :j .", use("r", "j")];
 const t = [use("t", "j"), ":t rdfs:range :j ."];
+
+// DEC-131–137. The source rows and the expected OWL axioms are separate:
+// the first successful load is never the oracle for another permutation.
+const cls = (name) => factory.getOWLClass(iri(name));
+const datatype = (name) => factory.getOWLDatatype(iri(name));
+const declaration = (entity) => factory.getOWLDeclarationAxiom(entity);
+const owlProperty = (name) =>
+  factory.getOWLObjectProperty(
+    IRI.create("http://www.w3.org/2002/07/owl#" + name),
+  );
+const individual = (name) => factory.getOWLNamedIndividual(iri(name));
+const objectRange = (p, f) =>
+  factory.getOWLObjectPropertyRangeAxiom(op(p), cls(f));
+const objectDomain = (p, f) =>
+  factory.getOWLObjectPropertyDomainAxiom(op(p), cls(f));
+const dataDomain = (p, f) =>
+  factory.getOWLDataPropertyDomainAxiom(dp(p), cls(f));
+const assertion = (subject, predicate, target) =>
+  factory.getOWLObjectPropertyAssertionAxiom(
+    owlProperty(predicate),
+    individual(subject),
+    target,
+  );
+const integerIRI = IRI.create("http://www.w3.org/2001/XMLSchema#integer");
+const headerAxioms = [
+  declaration(owlProperty("onProperty")),
+  declaration(owlProperty("someValuesFrom")),
+  declaration(cls("i")),
+  declaration(datatype("j")),
+];
+// Each pair names the two retained assertions, including the assertion subject.
+function model(pairs, axioms, collisions = [], header = headerAxioms) {
+  const expected = [...header, ...axioms];
+  for (const pair of pairs.split(" ")) {
+    const [p, f] = pair;
+    const subject = pair.startsWith("t#") ? pair.slice(2) : "s" + pair;
+    expected.push(
+      assertion(subject, "onProperty", individual(p)),
+      assertion(
+        subject,
+        "someValuesFrom",
+        f === "#" ? factory.getOWLNamedIndividual(integerIRI) : individual(f),
+      ),
+    );
+  }
+  return {
+    keys: expected.map((a) => a.structuralKey()).sort(),
+    collisions: collisions.map((x) => iri(x).value),
+  };
+}
+const ambiguousUse = (p) => ({
+  code: "OWL_SYNTAX_ERROR",
+  reason: "RDF_AMBIGUOUS_PROPERTY_ROLE",
+  properties: [iri(p).value],
+});
+const incompatible = {
+  code: "OWL_SYNTAX_ERROR",
+  reason: "RDF_INCOMPATIBLE_PROPERTY_ROLES",
+};
+const badRange = (p, f) => ({
+  code: "OWL_SYNTAX_ERROR",
+  property: iri(p).value,
+  range: iri(f).value,
+  message: "An OWL class expression cannot be used as a data property range",
+});
+async function publication(body, stream) {
+  let o;
+  try {
+    o = await read(body, stream);
+  } catch (error) {
+    if (error.code !== "OWL_SYNTAX_ERROR") throw error;
+    const { code, reason, properties, property, range, message } = error;
+    return {
+      code,
+      reason,
+      properties,
+      property,
+      range,
+      ...(!reason && { message }),
+    };
+  }
+  const report = await new OWL2DLProfile().checkOntology(o, {
+    sourceAssessment: true,
+  });
+  expect(report.sourceAssessment.status).toBe("invalid");
+  expect(report.violations).toContainEqual(
+    expect.objectContaining({ code: "RESERVED_ENTITY_IRI" }),
+  );
+  const collisions = report.sourceAssessment.violations
+    .filter((v) => v.code === "CLASS_DATATYPE_COLLISION")
+    .map((v) => v.iri)
+    .sort();
+  return { keys: keys(o), collisions };
+}
+const swapUses = (rows, i, j) => rows.with(i, rows[j]).with(j, rows[i]);
+const caseA = [
+  ...common,
+  ":t rdfs:range :j .",
+  use("t", "s"),
+  ":r a owl:DatatypeProperty .",
+  use("r", "s"),
+];
+const domainA = ":m rdfs:domain :s .";
+const winnerA = model(
+  "mj mu ki ku ts rs",
+  [
+    declaration(dp("r")),
+    functional("m", object),
+    objectDomain("m", "s"),
+    objectRange("t", "j"),
+  ],
+  ["j"],
+);
+const integerUse = ":stint owl:onProperty :t; owl:someValuesFrom xsd:integer .";
+const consumerB = [
+  ...directUses,
+  ":q a owl:FunctionalProperty .",
+  use("q", "u"),
+  ":t rdfs:range :j .",
+];
+const providerB = [":r a owl:ObjectProperty .", use("r", "s")];
+const useB = use("t", "s");
+const endB = [integerUse, ":t a owl:FunctionalProperty ."];
+const caseB = [...consumerB, ...providerB, useB, ...endB];
+const winnerB = [functional("t", data), range("t")];
+const caseC = [
+  ...competing,
+  use("k", "u"),
+  ":v owl:equivalentClass :i .",
+  ":k rdfs:range :j .",
+  ":t a owl:DatatypeProperty .",
+  use("t", "v"),
+  use("m", "v"),
+  use("m", "u"),
+  ":m rdfs:domain :u .",
+  ":q a owl:FunctionalProperty .",
+  use("q", "u"),
+  ":u owl:equivalentClass :v .",
+];
+const usesC = "ki kj ku tv mv mu qu";
+const winnerC = [
+  declaration(dp("t")),
+  functional("q", object),
+  dataDomain("m", "u"),
+  range("k"),
+  factory.getOWLEquivalentClassesAxiom([cls("v"), cls("i")]),
+  factory.getOWLEquivalentClassesAxiom([cls("u"), cls("v")]),
+];
+const smallC = [
+  ":k a owl:DatatypeProperty .",
+  use("k", "u"),
+  use("m", "j"),
+  use("m", "u"),
+  ...caseC.slice(9, 12),
+];
+const smallAxioms = [
+  declaration(dp("k")),
+  functional("q", object),
+  dataDomain("m", "u"),
+];
+const tailD = [
+  ":c rdfs:subPropertyOf :d .",
+  use("d", "v"),
+  use("t", "v"),
+  use("t", "u"),
+  use("y", "u"),
+  use("y", "i"),
+  ":y a owl:FunctionalProperty .",
+];
+const caseD = [":c a owl:DatatypeProperty .", ...tailD];
+const declaredD = [...caseD, ":d a owl:DatatypeProperty ."];
+const linkD = factory.getOWLSubDataPropertyOfAxiom(dp("c"), dp("d"));
+const winnerD = [functional("y", object), linkD];
+const leftE = [
+  use("a", "i"),
+  ":a rdfs:subPropertyOf :b .",
+  use("b", "f"),
+  use("b", "h"),
+];
+const rightE = [use("c", "j"), tailD[0], use("d", "f"), use("d", "v")];
+const bridgeE = [
+  ":m a owl:FunctionalProperty .",
+  use("m", "f"),
+  ":m rdfs:domain :u .",
+];
+const caseE = [...leftE, ...rightE, ...bridgeE];
+const additionE = ":g9 owl:onProperty :k9; owl:someValuesFrom :a9,:b9 .";
+const linkE = factory.getOWLSubObjectPropertyOfAxiom(op("a"), op("b"));
+const pairF = [
+  use("k", "i"),
+  use("m", "j"),
+  ":k rdfs:range :j .",
+  ":m rdfs:range :i .",
+  use("m", "u"),
+  use("k", "u"),
+];
+const rangeF = ":t rdfs:range :i .";
+const caseF = [...pairF, rangeF, use("t", "i")];
+const mirrorF = [
+  use("k", "j"),
+  use("m", "i"),
+  ":k rdfs:range :i .",
+  ":m rdfs:range :j .",
+  use("m", "u"),
+  use("k", "u"),
+  ":t rdfs:range :j .",
+  use("t", "j"),
+];
+const mirrorDeclarations = declarations.replace(
+  ":i a owl:Class . :j a rdfs:Datatype .",
+  ":i a rdfs:Datatype . :j a owl:Class .",
+);
+const rangesF = [
+  objectRange("k", "j"),
+  objectRange("m", "i"),
+  objectRange("t", "i"),
+];
+const winnerF = model("ki mj mu ku ti", rangesF, ["j"]);
+
+const cases = [
+  ["A", [...caseA, domainA], winnerA],
+  ["A swapped", [...swapUses(caseA, 2, 4), domainA], winnerA],
+  [
+    "A no domain",
+    caseA,
+    model("mj mu ki ku ts rs", [
+      declaration(dp("r")),
+      functional("m", data),
+      range("t"),
+    ]),
+  ],
+  [
+    "A new datatype",
+    [...caseA, domainA, ":s a rdfs:Datatype ."],
+    ambiguousUse("t"),
+  ],
+  ["B no sibling", [...consumerB, ...providerB, ...endB], ambiguousUse("q")],
+  ["B", caseB, ambiguousUse("q")],
+  [
+    "B integer first",
+    [
+      ...consumerB,
+      integerUse.replace("stint", "stINT"),
+      ...providerB,
+      useB,
+      endB[1],
+    ],
+    ambiguousUse("q"),
+  ],
+  ["B declared class", [...caseB, ":s a owl:Class ."], ambiguousUse("q")],
+  [
+    "B declared t",
+    [...caseB, ":t a owl:DatatypeProperty ."],
+    ambiguousUse("q"),
+  ],
+  ["B nonfunctional t", caseB.slice(0, -1), ambiguousUse("q")],
+  [
+    "B nonfunctional without sibling",
+    [...consumerB, ...providerB, integerUse],
+    ambiguousUse("q"),
+  ],
+  [
+    "B declared q",
+    [...caseB, ":q a owl:DatatypeProperty ."],
+    model("mj mu ki ku qu rs ts t#stint", [
+      declaration(op("r")),
+      declaration(dp("q")),
+      functional("q", data),
+      ...winnerB,
+    ]),
+  ],
+  ["B range only", [":t rdfs:range :j .", ...endB], model("t#stint", winnerB)],
+  [
+    "B surviving range",
+    [...providerB, useB, ":t rdfs:range :j .", ...endB],
+    model("rs ts t#stint", [declaration(op("r")), ...winnerB]),
+  ],
+  ["C small", smallC, model("ku mj mu qu", smallAxioms)],
+  [
+    "C small declared",
+    [...smallC, ":m a owl:DatatypeProperty ."],
+    model("ku mj mu qu", [...smallAxioms, declaration(dp("m"))]),
+  ],
+  [
+    "D inferred",
+    [use("c", "j"), ...tailD],
+    model("cj dv tv tu yu yi", winnerD),
+  ],
+  ["E", caseE, ambiguousUse("m")],
+  ["E disconnected", [...caseE, additionE], ambiguousUse("m")],
+  [
+    "E reversed with group",
+    [...caseE.toReversed(), additionE],
+    ambiguousUse("m"),
+  ],
+  ["F", caseF, winnerF],
+  ["F swapped", swapUses(caseF, 1, 7), winnerF],
+  [
+    "F independent declaration",
+    [...pairF, rangeF, ":t a owl:ObjectProperty ."],
+    model("ki mj mu ku", [...rangesF, declaration(op("t"))], ["j"]),
+  ],
+  ["F opposed", [...caseF, use("s", "j"), ":s rdfs:range :j ."], incompatible],
+  ["F two owners", pairF, incompatible],
+  ["F without use", [...pairF, rangeF], incompatible],
+  ["F without range", [...pairF, use("t", "i")], incompatible],
+  ["F mirror", mirrorF, badRange("k", "i")],
+  ["F mirror swapped", swapUses(mirrorF, 1, 7), badRange("k", "i")],
+  ["F reversed declarations", caseF, badRange("k", "j"), mirrorDeclarations],
+  [
+    "F swapped reversed declarations",
+    swapUses(caseF, 1, 7),
+    badRange("k", "j"),
+    mirrorDeclarations,
+  ],
+];
+for (const [name, rows] of [
+  ["C", caseC],
+  ["C swapped", swapUses(caseC, 2, 8)],
+]) {
+  cases.push([name, rows, model(usesC, winnerC)]);
+  for (const p of ["k", "m"])
+    cases.push([
+      name + " declared " + p,
+      [...rows, ":" + p + " a owl:DatatypeProperty ."],
+      model(usesC, [...winnerC, declaration(dp(p))]),
+    ]);
+  cases.push([
+    name + " no domain",
+    rows.filter((r) => r !== caseC[9]),
+    model(
+      usesC,
+      [
+        declaration(dp("t")),
+        functional("q", data),
+        range("k"),
+        factory.getOWLDatatypeDefinitionAxiom(datatype("u"), datatype("v")),
+        factory.getOWLDatatypeDefinitionAxiom(datatype("v"), datatype("i")),
+      ],
+      ["i"],
+    ),
+  ]);
+}
+for (const [name, rows, declared] of [
+  ["D", caseD, []],
+  ["D declared", declaredD, [declaration(dp("d"))]],
+]) {
+  for (const [suffix, base, header] of [
+    ["", declarations, headerAxioms],
+    [
+      " reduced",
+      declarations.replace(":j a rdfs:Datatype .", ""),
+      headerAxioms.slice(0, -1),
+    ],
+  ]) {
+    cases.push([
+      name + suffix,
+      rows,
+      model(
+        "dv tv tu yu yi",
+        [declaration(dp("c")), ...winnerD, ...declared],
+        [],
+        header,
+      ),
+      base,
+    ]);
+  }
+  cases.push([
+    name + " functional t",
+    [...rows, ":t a owl:FunctionalProperty ."],
+    ambiguousUse("t"),
+  ]);
+}
+for (const [role, rows, pairs, axioms] of [
+  [object, leftE, "ai bf bh mf", [linkE, objectDomain("m", "u")]],
+  [data, rightE, "cj df dv mf", [linkD, dataDomain("m", "u")]],
+]) {
+  for (const includeGroup of [false, true]) {
+    const extra = includeGroup
+      ? [
+          assertion("g9", "onProperty", individual("k9")),
+          assertion("g9", "someValuesFrom", individual("a9")),
+          assertion("g9", "someValuesFrom", individual("b9")),
+        ]
+      : [];
+    cases.push([
+      "E " + role + " alone" + (includeGroup ? " with group" : ""),
+      [...rows, ...bridgeE, ...(includeGroup ? [additionE] : [])],
+      model(pairs, [functional("m", role), ...axioms, ...extra]),
+    ]);
+  }
+}
+
+// Temporary SLICE-132a observations. Compare complete models or diagnostic fields,
+// never an arbitrary rejection. Remove this table when the runtime is corrected.
+function predecessor(name, target) {
+  const repeated = (v) => [v, v, v];
+  const first = (v) => [v, target, target],
+    last = (v) => [target, v, v];
+  const staleA = model(
+    "mj mu ki ku ts rs",
+    [
+      declaration(dp("r")),
+      functional("m", data),
+      dataDomain("m", "s"),
+      objectRange("t", "j"),
+    ],
+    ["j"],
+  );
+  const staleB = (subject, withFunctional = true) =>
+    model("mj mu ki ku qu rs ts t#" + subject, [
+      declaration(op("r")),
+      functional("q", object),
+      range("t"),
+      ...(withFunctional ? [functional("t", data)] : []),
+    ]);
+  const staleE = (role) =>
+    model("ai bf bh cj df dv mf", [
+      linkE,
+      linkD,
+      functional("m", role),
+      role === object ? objectDomain("m", "u") : dataDomain("m", "u"),
+    ]);
+  const q = ambiguousUse("q"),
+    t = ambiguousUse("t"),
+    invalid = badRange("m", "i");
+  switch (name) {
+    case "A":
+      return first(staleA);
+    case "A swapped":
+      return last(staleA);
+    case "B":
+      return repeated(staleB("stint"));
+    case "B integer first":
+      return repeated(staleB("stINT"));
+    case "B nonfunctional t":
+      return repeated(staleB("stint", false));
+    case "C":
+      return last(q);
+    case "C swapped":
+      return first(q);
+    case "C small":
+    case "C declared k":
+    case "C swapped declared k":
+      return repeated(q);
+    case "D":
+    case "D reduced":
+    case "D functional t":
+    case "F independent declaration":
+      return repeated(incompatible);
+    case "D inferred":
+      return repeated({
+        ...incompatible,
+        properties: ["urn:roles:c", "urn:roles:d"],
+      });
+    case "E":
+      return [staleE(object), staleE(data), staleE(data)];
+    case "F":
+      return [invalid, t, t];
+    case "F swapped":
+      return [t, invalid, invalid];
+    case "F opposed":
+      return repeated(ambiguousUse("s"));
+    case "F mirror":
+    case "F mirror swapped":
+    case "F reversed declarations":
+    case "F swapped reversed declarations":
+      return repeated(t);
+    default:
+      return repeated(target);
+  }
+}
+
+// Compare fresh source removals with the independent last-supplier example.
+for (const owner of ["r", "t", undefined]) {
+  const rows = [
+    ":r a owl:DatatypeProperty .",
+    ":t a owl:DatatypeProperty .",
+    use("w", "v"),
+    ":w a owl:FunctionalProperty .",
+  ];
+  if (owner) rows.push(":" + owner + " rdfs:range :v .");
+  const result = owner
+    ? model("wv", [
+        declaration(dp("r")),
+        declaration(dp("t")),
+        functional("w", data),
+        factory.getOWLDataPropertyRangeAxiom(dp(owner), datatype("v")),
+      ])
+    : ambiguousUse("w");
+  cases.push(["range after withdrawal " + (owner ?? "none"), rows, result]);
+}
+
+test.each([
+  ["A", [...caseA, domainA]],
+  ["D", caseD],
+])(
+  "%s never exposes the losing datatype on u to a reader",
+  async (label, rows) => {
+    const notifications = jest.spyOn(RoleRuleWorklist.prototype, "changed");
+    try {
+      const outcome = await publication(
+        [declarations, ...rows].join("\n"),
+        false,
+      );
+      const notified = (type) =>
+        notifications.mock.calls.some(([fact]) =>
+          fact.endsWith("#" + type + '\u0000["NamedNode","urn:roles:u"]'),
+        );
+      expect(notified("Class") || notified("Datatype")).toBe(true);
+      const target =
+        label === "A"
+          ? winnerA
+          : model("dv tv tu yu yi", [declaration(dp("c")), ...winnerD]);
+      expect({ datatype: notified("Datatype"), outcome }).toEqual({
+        datatype: true,
+        outcome: predecessor(label, target)[0],
+      });
+    } finally {
+      notifications.mockRestore();
+    }
+  },
+);
+
+// The labels have no structural significance. Rename all local terms, including
+// the named assertion subjects, while leaving the OWL and XSD IRIs unchanged.
+function renamedResult(result) {
+  const rename = (value) => value?.replaceAll("urn:roles:", "urn:roles:other_");
+  if (result.keys)
+    return {
+      keys: result.keys.map(rename).sort(),
+      collisions: result.collisions.map(rename),
+    };
+  return {
+    ...result,
+    properties: result.properties?.map(rename),
+    property: rename(result.property),
+    range: rename(result.range),
+  };
+}
+
+test("the public comparison rejects same-size substitutions and missing diagnostics", () => {
+  const altered = {
+    ...winnerA,
+    keys: winnerA.keys
+      .map((key) =>
+        key === functional("m", object).structuralKey()
+          ? functional("m", data).structuralKey()
+          : key,
+      )
+      .sort(),
+  };
+  expect(altered.keys).toHaveLength(20);
+  expect(altered).not.toEqual(winnerA);
+  expect({ ...winnerA, collisions: [] }).not.toEqual(winnerA);
+});
+
+test.each(cases)(
+  "%s preserves the complete result through publication",
+  async (name, rows, target, base = declarations) => {
+    const actual = [];
+    for (const body of orders(base, rows)) {
+      const text = await publication(body, false);
+      expect(await publication(body, true)).toEqual(text);
+      const renamed = body.replace(/(?<![a-zA-Z0-9_]):(?=[a-z])/gu, ":other_");
+      expect(renamed).not.toBe(body);
+      expect(await publication(renamed, true)).toEqual(renamedResult(text));
+      actual.push(text);
+    }
+    expect(actual).toEqual(predecessor(name, target));
+  },
+);
 
 test("two agreeing owners supply the same range as either surviving owner", async () => {
   for (const [extra, removed, properties] of [

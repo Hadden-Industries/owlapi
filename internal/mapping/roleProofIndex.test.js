@@ -1,3 +1,15 @@
+import { jest } from "@jest/globals";
+import {
+  OWLManager,
+  StreamDocumentSource,
+  StringDocumentSource,
+} from "../../index.js";
+import {
+  declarations,
+  orders,
+  preserveReader,
+} from "../../test/fixtures/preserveRoles.js";
+import { OWL_VOCABULARY, RDFS_VOCABULARY } from "../rdfjs/vocabulary.js";
 import {
   ImportRoleCycle,
   RoleProofIndex,
@@ -258,6 +270,117 @@ test.each(["r", "t"])(
     expect(graph.has(dependent)).toBe(false);
     expect(updates).toContainEqual(["consumer", false, true]);
     expect(work.pendingSnapshot()).toEqual(new Set(["watch"]));
+  },
+);
+
+const rangeOrders = orders(declarations, [
+  ":r a owl:DatatypeProperty ; rdfs:range :v .",
+  ":t a owl:DatatypeProperty ; rdfs:range :v .",
+  ":sv owl:onProperty :w; owl:someValuesFrom :v .",
+  ":w a owl:FunctionalProperty .",
+]);
+const read = preserveReader({
+  OWLManager,
+  StreamDocumentSource,
+  StringDocumentSource,
+});
+
+// Keep the real scoped rule IDs. A range uses its premise as evidence
+// without a synthetic owner, and all three rules must belong to one view.
+function rangeView(index) {
+  const term = (name) => JSON.stringify(["NamedNode", "urn:roles:" + name]);
+  const data = (name) =>
+    index.fact(OWL_VOCABULARY.DatatypeProperty + "\u0000" + term(name));
+  const v = index.fact(RDFS_VOCABULARY.Datatype + "\u0000" + term("v"));
+  const w = data("w");
+  const rules = [...index.evidence().rules];
+  const range = (name) =>
+    rules.find(
+      ([id, edge]) =>
+        id.startsWith(index.fact(RDFS_VOCABULARY.range + "|")) &&
+        edge.inputs.has(data(name)) &&
+        edge.outputs.has(v),
+    );
+  const r = range("r");
+  const t = range("t");
+  const reader = rules.find(
+    ([id, edge]) =>
+      id.startsWith(index.fact("restriction|")) &&
+      edge.inputs.has(v) &&
+      edge.outputs.has(w),
+  );
+  if (!r || !t || !reader || !index.has(v) || !index.has(w)) return;
+  expect(r[0]).not.toBe(t[0]);
+  expect(r[1].inputs).toEqual(new Set([data("r")]));
+  expect(t[1].inputs).toEqual(new Set([data("t")]));
+  expect(reader[1].inputs).toEqual(new Set([v]));
+  return { index, v, w, r: r[0], t: t[0] };
+}
+
+test.each(
+  rangeOrders.flatMap((body, order) =>
+    [false, true].flatMap((stream) =>
+      ["r", "t"].map((first) => ({ body, order, stream, first })),
+    ),
+  ),
+)(
+  "withdraws $first first from the loaded range proofs (order $order, stream $stream)",
+  async ({ body, stream, first }) => {
+    const passes = jest.spyOn(RoleProofIndex.prototype, "beginPass");
+    const changed = RoleRuleWorklist.prototype.changed;
+    const notifications = jest.spyOn(RoleRuleWorklist.prototype, "changed");
+    try {
+      const ontology = await read(body, stream);
+      const keys = () =>
+        [...ontology.getAxioms()].map((a) => a.structuralKey()).sort();
+      const original = keys();
+      expect(original).toHaveLength(11);
+      expect(
+        ontology.getAxiomsByType("OWLFunctionalDataPropertyAxiom").size,
+      ).toBe(1);
+      expect(ontology.getAxiomsByType("OWLDataPropertyRangeAxiom").size).toBe(
+        2,
+      );
+      const view = new Set(passes.mock.contexts.toReversed())
+        .values()
+        .map(rangeView)
+        .find(Boolean);
+      expect(view).toBeDefined();
+      const { index, v, w } = view;
+      const remaining = structuredClone(index.evidence().rules);
+      const updates = [];
+      notifications.mockImplementation(function (fact) {
+        updates.push([fact, index.has(v), index.has(w)]);
+        return changed.call(this, fact);
+      });
+
+      function withdraw(rule, live, repeat = false) {
+        updates.length = 0;
+        expect(remaining.delete(rule)).toBe(!repeat);
+        index.replaceBatch(new Map([[rule, undefined]]));
+        expect(index.evidence().rules).toEqual(remaining);
+        expect(index.has(v)).toBe(live);
+        expect(index.has(w)).toBe(live);
+        // Each invalidation must see the settled pair, including the first
+        // withdrawal where only the supporting proof identity changed.
+        if (repeat) expect(updates).toEqual([]);
+        else {
+          expect(updates).toHaveLength(2);
+          expect(updates).toContainEqual([v, live, live]);
+          expect(updates).toContainEqual([w, live, live]);
+        }
+        expect(keys()).toEqual(original);
+      }
+      withdraw(view[first], true);
+      const work = notifications.mock.contexts.at(-1);
+      const pending = work.pendingSnapshot();
+      withdraw(view[first], true, true);
+      expect(work.samePending(pending)).toBe(true);
+      withdraw(view[first === "r" ? "t" : "r"], false);
+    } finally {
+      notifications.mockRestore();
+      passes.mockRestore();
+    }
   },
 );
 

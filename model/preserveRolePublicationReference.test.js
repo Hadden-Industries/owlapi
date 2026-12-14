@@ -1,0 +1,518 @@
+/** Finite proof trees for DEC-131–137. Only the directions needed by these
+ * examples are listed. Rebuild them from seeds, never a previous decision.
+ * The public suite separately checks reconstruction and its validators. */
+const data = "data",
+  object = "object";
+const absent = "absent",
+  opposed = "opposed",
+  dual = "dual";
+const proof = (rule, role, tier, kind) => ({ rule, role, tier, kind });
+const unique = ({ role }) => role === object || role === data;
+const anchor = (term, role) => proof(term, role, "F4", "anchor");
+const declared = (p, role) => proof(role + " " + p, role, "P5", "anchor");
+const domain = (p, f) => proof(p + " domain " + f, object, "F3", "domain");
+
+// Each ballot is for ONE target. Opposition retains witnesses but authorizes
+// no output. An independently grounded link may coexist with a fixed filler.
+function settle(rows) {
+  const claims = rows.filter(Boolean);
+  if (!claims.length) return { role: absent, witnesses: [], installed: [] };
+  const best = claims
+    .map((c) => c.tier)
+    .sort()
+    .at(-1);
+  const fixed = claims.filter(
+    (c) => c.kind === "anchor" || c.kind === "domain",
+  );
+  const outside = claims.filter((c) =>
+    ["anchor", "domain", "range", "equivalence"].includes(c.kind),
+  );
+  const both = fixed.length && new Set(outside.map((c) => c.role)).size === 2;
+  const winners = both ? outside : claims.filter((c) => c.tier === best);
+  const witnesses = [...new Set(winners.map((c) => c.rule))].sort();
+  const role = both
+    ? dual
+    : new Set(winners.map((c) => c.role)).size > 1
+      ? opposed
+      : winners[0].role;
+  return {
+    role,
+    tier: best,
+    ...(winners.every((c) => c.kind === "restriction") && {
+      kind: "restriction",
+    }),
+    witnesses,
+    installed: role === opposed ? [] : witnesses,
+  };
+}
+
+// Check both supplier orders at every join, including the intermediate ones.
+function ballot(...rows) {
+  const result = settle(rows);
+  if (rows.length > 1) expect(settle(rows.toReversed())).toEqual(result);
+  return result;
+}
+
+// A direction with no usable premise cannot vote. Its sibling may still
+// have an independent derivation (including a declaration on the same IRI).
+function use(rule, filler) {
+  if (!unique(filler)) return;
+  const tier = { F4: "P2", F3: "P1", F2: "P1", F1: "P1", F0: "P0" }[
+    filler.tier
+  ];
+  return proof(rule, filler.role, filler.kind === "built-in" ? "P4" : tier);
+}
+function forward(rule, property) {
+  if (!unique(property)) return;
+  const tier = { P5: "F2", P4: "F1", P3: "F1", P2: "F1", P1: "F0", P0: "F0" }[
+    property.tier
+  ];
+  return proof(
+    rule,
+    property.role,
+    property.kind === "anchored component" ? "F2" : tier,
+    "restriction",
+  );
+}
+function component(rule, source) {
+  if (unique(source) && source.tier >= "P2")
+    return proof(
+      rule,
+      source.role,
+      "P2",
+      source.tier === "P5" ? "anchored component" : "component",
+    );
+}
+function range(rule, owner) {
+  if (unique(owner))
+    return proof(rule, owner.role, owner.tier === "P5" ? "F3" : "F1", "range");
+}
+function equivalent(rule, source) {
+  if (!unique(source)) return;
+  const independent = source.tier >= "F2" && source.kind !== "restriction";
+  return proof(rule, source.role, independent ? "F3" : "F1", "equivalence");
+}
+const i = anchor("i", object),
+  j = anchor("j", data);
+
+// Exercise the ordering independently of which concrete directions can
+// supply each tier (e.g. actual XSD built-ins are always data).
+test.each([["P5 P4 P3 P2 P1 P0"], ["F4 F3 F2 F1 F0"]])(
+  "tier order %s retains identity, opposition and withdrawal",
+  (order) => {
+    const tiers = order.split(" ");
+    for (const [index, tier] of tiers.entries()) {
+      for (const role of [data, object]) {
+        const other = role === data ? object : data;
+        const first = proof("a", role, tier);
+        for (const lower of tiers.slice(index))
+          for (const secondRole of lower === tier ? [role, other] : [other]) {
+            const second = proof("b", secondRole, lower);
+            const tie = tier === lower && role !== secondRole;
+            const winners = tier === lower ? ["a", "b"] : ["a"];
+            expect(ballot(first, second)).toEqual({
+              role: tie ? opposed : role,
+              tier,
+              witnesses: winners,
+              installed: tie ? [] : winners,
+            });
+            expect(ballot(second)).toMatchObject({
+              role: secondRole,
+              tier: lower,
+              installed: ["b"],
+            });
+          }
+      }
+    }
+  },
+);
+
+test("the opposed restriction direction is barred while its anchored source remains usable", () => {
+  for (const [filler, role] of [
+    [i, data],
+    [j, object],
+  ]) {
+    const p = declared("p", role);
+    const rejected = forward("p(f)", p);
+    expect(rejected).toMatchObject({ role, tier: "F2" });
+    expect(ballot(filler, rejected)).toEqual(ballot(filler));
+    const crossed = ballot(filler, range("p range f", p));
+    expect(crossed.role).toBe(dual);
+    expect(use("q(f)", crossed)).toBeUndefined();
+    expect(ballot(p, use("p(f)", filler))).toEqual(ballot(p));
+  }
+});
+
+// A and B share the same competing restrictions. Derive m's independent
+// vote without u before considering either transfer into u.
+function shared(jReading, extra) {
+  const k = use("k(i)", i);
+  const direct = use("m(j)", jReading);
+  const u = ballot(forward("k(u)", k), direct && forward("m(u)", direct));
+  const m = ballot(direct, use("m(u)", u));
+  return { u, m, q: ballot(extra, use("q(u)", u)) };
+}
+
+function mandatory(withDomain, datatype) {
+  const s = ballot(
+    withDomain && domain("m", "s"),
+    datatype && anchor("s", data),
+    forward("r(s)", declared("r", data)),
+  );
+  const t = ballot(use("t(s)", s));
+  const reading = ballot(j, range("t range j", t));
+  return { s, t, j: reading, ...shared(reading) };
+}
+
+test("A: the domain blocks r(s), but cannot erase a datatype declaration", () => {
+  const a = mandatory(true, false);
+  expect(a.s).toMatchObject({
+    role: object,
+    tier: "F3",
+    installed: ["m domain s"],
+  });
+  expect(a.t).toMatchObject({ role: object, tier: "P1" });
+  expect(a.j).toMatchObject({ role: dual, installed: ["j", "t range j"] });
+  expect(a.u).toMatchObject({ role: object, tier: "F1", installed: ["k(u)"] });
+  expect(a.m).toMatchObject({ role: object, tier: "P1", installed: ["m(u)"] });
+  for (const datatype of [false, true]) {
+    const neighbor = mandatory(false, datatype);
+    expect(neighbor.s.role).toBe(data);
+    expect(neighbor.t.role).toBe(data);
+    expect(neighbor.u).toMatchObject({ role: opposed, installed: [] });
+    expect(neighbor.m).toMatchObject({ role: data, installed: ["m(j)"] });
+  }
+  const both = mandatory(true, true);
+  expect(both.s).toMatchObject({ role: dual, installed: ["m domain s", "s"] });
+  expect(both.t.role).toBe(absent);
+});
+
+test("B: the integer wins at both t and its range despite a direct or inferred class", () => {
+  const inferred = forward("r(s)", declared("r", object));
+  for (const rival of [
+    undefined,
+    use("t(s)", inferred),
+    use("t(s)", anchor("s", object)),
+    use("t(i)", i),
+  ]) {
+    const integer = use("t(integer)", proof("integer", data, "F4", "built-in"));
+    const t = ballot(rival, integer);
+    expect(t).toMatchObject({
+      role: data,
+      tier: "P4",
+      installed: ["t(integer)"],
+    });
+    for (const owner of [t, ballot(rival, integer, declared("t", data))]) {
+      const link = range("t range j", owner);
+      expect(link.role).toBe(data);
+      const reading = ballot(j, link);
+      const b = shared(reading);
+      expect(b.u).toMatchObject({
+        role: opposed,
+        witnesses: ["k(u)", "m(u)"],
+        installed: [],
+      });
+      expect(b.q.role).toBe(absent);
+      expect(shared(reading, declared("q", data)).q.role).toBe(data);
+    }
+  }
+});
+
+// For C the owner's view excludes its domain and consequences. The only
+// equivalence out of v is v -> i, never v -> u. The independent consumer
+// and the class/definition reader see u -> v after the domain is restored.
+function dependent(withDomain, extra, small = false) {
+  const k = small
+    ? declared("k", data)
+    : ballot(
+        extra === "k" && declared("k", data),
+        use("k(i)", i),
+        use("k(j)", j),
+        proof("k range j", j.role, "P3"),
+      );
+  const fromT = !small && forward("t(v)", declared("t", data));
+  const m = ballot(
+    extra === "m" && declared("m", data),
+    small ? use("m(j)", j) : use("m(v)", fromT),
+  );
+  const constraint = withDomain && domain("m", "u");
+  const u = ballot(constraint, forward("k(u)", k), forward("m(u)", m));
+  const v = !small && ballot(fromT, equivalent("u equivalent v", u));
+  // The subject directs reconstruction. A datatype definition at v uses
+  // i as its datatype, without losing the explicit class declaration on i.
+  const atI = !small && ballot(i, equivalent("v equivalent i", v));
+  return { k, m, u, v, atI, q: ballot(use("q(u)", u)) };
+}
+
+test("C: neither restriction can sustain the other against a mandatory domain", () => {
+  for (const small of [false, true])
+    for (const extra of small ? [undefined, "m"] : [undefined, "k", "m"]) {
+      const c = dependent(true, extra, small);
+      expect([c.k.role, c.m.role, c.q.role]).toEqual([data, data, object]);
+      expect(c.u).toMatchObject({ role: object, installed: ["m domain u"] });
+      if (!small) {
+        expect(c.v).toMatchObject({
+          role: object,
+          installed: ["u equivalent v"],
+        });
+        expect(c.atI.role).toBe(object);
+      }
+    }
+  const free = dependent(false);
+  expect(free.u).toMatchObject({ role: data, tier: "F1", installed: ["k(u)"] });
+  expect(free.m).toMatchObject({ role: data, tier: "P1", installed: ["m(v)"] });
+  expect([free.q.role, free.v.role]).toEqual([data, data]);
+  expect(free.atI).toMatchObject({
+    role: dual,
+    installed: ["i", "v equivalent i"],
+  });
+  // Unlike v -> i above, this independent equivalence actually targets
+  // the constrained node. A restriction cannot stand in for that link.
+  const a = forward("p(a)", declared("p", data));
+  const b = ballot(domain("k", "b"), equivalent("a equivalent b", a));
+  expect(b.role).toBe(dual);
+  expect(use("q(b)", b)).toBeUndefined();
+});
+
+function bridge(c, declaration) {
+  const linked = component("c sub d", c);
+  const d = declaration ? ballot(linked, declaration) : linked;
+  const y = use("y(i)", i);
+  const fromD = forward("d(v)", d);
+  const fromY = forward("y(u)", y);
+  // Challenge each direction without the very filler it would establish.
+  const viaV = use("t(v)", fromD);
+  const viaU = use("t(u)", fromY);
+  const toU = forward("t(u)", viaV);
+  const toV = forward("t(v)", viaU);
+  const u = ballot(fromY, toU);
+  const v = ballot(fromD, toV);
+  return { c, d, y, u, v, toU, toV, t: ballot(use("t(v)", v), use("t(u)", u)) };
+}
+
+test.each([
+  ["D1", declared("c", data), undefined, "F2"],
+  ["D2", declared("c", data), declared("d", data), "F2"],
+  ["D without the anchor", use("c(j)", j), undefined, "F1"],
+])(
+  "%s: a losing t transfer cannot replace either source",
+  (name, c, d, tier) => {
+    const result = bridge(c, d);
+    expect([result.c.role, result.d.role, result.y.role]).toEqual([
+      data,
+      data,
+      object,
+    ]);
+    expect(result.toU).toMatchObject({ role: data, tier: "F0" });
+    expect(result.toV).toMatchObject({ role: object, tier: "F0" });
+    expect(result.u).toMatchObject({
+      role: object,
+      tier: "F1",
+      installed: ["y(u)"],
+    });
+    expect(result.v).toMatchObject({ role: data, tier, installed: ["d(v)"] });
+    expect(result.t).toMatchObject({
+      role: opposed,
+      tier: "P1",
+      witnesses: ["t(u)", "t(v)"],
+      installed: [],
+    });
+  },
+);
+
+test("D: an independently declared datatype v really does raise the losing transfer to a tie", () => {
+  const y = use("y(i)", i);
+  const t = use("t(v)", anchor("v", data));
+  const u = ballot(forward("t(u)", t), forward("y(u)", y));
+  expect(u).toMatchObject({
+    role: opposed,
+    tier: "F1",
+    witnesses: ["t(u)", "y(u)"],
+    installed: [],
+  });
+});
+
+test("E: direct components tie, while an additional inferred bridge loses", () => {
+  const b = component("a sub b", use("a(i)", i));
+  const d = component("c sub d", use("c(j)", j));
+  const left = forward("b(f)", b),
+    right = forward("d(f)", d);
+  const f = ballot(left, right);
+  expect(f).toMatchObject({
+    role: opposed,
+    tier: "F1",
+    witnesses: ["b(f)", "d(f)"],
+    installed: [],
+  });
+  expect(ballot(use("m(f)", f)).role).toBe(absent);
+  for (const [source, role] of [
+    [left, object],
+    [right, data],
+  ])
+    expect(use("m(f)", ballot(source))).toMatchObject({
+      role,
+      tier: "P1",
+    });
+  const e = use("e(h)", forward("d(h)", d));
+  const g = forward("e(g)", e);
+  const viaG = use("m(g)", g);
+  expect(viaG).toMatchObject({ role: data, tier: "P0" });
+  expect(ballot(use("m(f)", left), viaG)).toMatchObject({
+    role: object,
+    installed: ["m(f)"],
+  });
+});
+
+// In F the two disputed derivations would send opposite categories across
+// the same pair of targets. Project both out before inspecting other owners.
+// In particular, u has no seed: neither disputed use can qualify t(u).
+function challenge(left, right, rows) {
+  const outside = rows.filter(([p]) => p !== "m" && p !== "k");
+  const independent = outside.map(([p, claims, target]) => {
+    const owner = ballot(...claims);
+    if (
+      (target !== left && target !== right) ||
+      !unique(owner) ||
+      owner.tier < "P2" ||
+      owner.role !== target.role
+    )
+      return;
+    return { ...proof(p + " range " + target.rule, owner.role, "P3"), target };
+  });
+  const confirmation = ballot(...independent);
+  // Without a unique confirmation each owner must face the other
+  // anchored reading at the same strength as its own use.
+  function resolve(p, source, target) {
+    const direct = use(p + "(" + source.rule + ")", source);
+    const link = p + " range " + target.rule;
+    if (!unique(confirmation))
+      return ballot(direct, proof(link, target.role, direct.tier));
+    const corroborated =
+      confirmation.role === target.role &&
+      independent.some((vote) => vote?.target === target);
+    return ballot(direct, corroborated && proof(link, target.role, "P3"));
+  }
+  const k = resolve("k", left, right),
+    m = resolve("m", right, left);
+  const u = ballot(forward("k(u)", k), forward("m(u)", m));
+  const atRight = ballot(right, range("k range " + right.rule, k));
+  const atLeft = ballot(left, range("m range " + left.rule, m));
+  return { confirmation, k, m, u, atLeft, atRight };
+}
+
+const third = (f) => ["t", [use("t(" + f.rule + ")", f)], f];
+test.each([
+  ["original", i, j, object],
+  ["statement mirror", j, i, data],
+  ["declaration mirror", anchor("i", data), anchor("j", object), data],
+])(
+  "F %s: corroboration precedes both disputed transfers",
+  (name, left, right, role) => {
+    for (const rows of [
+      [third(left)],
+      [third(left), third(left)],
+      [["t", [declared("t", role)], left]],
+    ]) {
+      const result = challenge(left, right, rows);
+      expect(result.confirmation).toMatchObject({
+        role,
+        installed: ["t range " + left.rule],
+      });
+      expect(result.k).toMatchObject({
+        role,
+        tier: "P2",
+        installed: ["k(" + left.rule + ")"],
+      });
+      expect(result.m).toMatchObject({
+        role,
+        tier: "P3",
+        installed: ["m range " + left.rule],
+      });
+      expect(result.u).toMatchObject({ role, installed: ["k(u)", "m(u)"] });
+      expect(result.atLeft.role).toBe(role);
+      expect(result.atRight).toMatchObject({
+        role: dual,
+        installed: [right.rule, "k range " + right.rule],
+      });
+      expect(use("m(" + right.rule + ")", result.atRight)).toBeUndefined();
+    }
+  },
+);
+
+test("F: equal opposition on the other target holds both sides until withdrawal", () => {
+  const t = third(i),
+    s = ["s", [use("s(j)", j)], j];
+  for (const rows of [
+    [t, s],
+    [s, t],
+  ]) {
+    const both = challenge(i, j, rows);
+    expect(both.confirmation).toMatchObject({
+      role: opposed,
+      witnesses: ["s range j", "t range i"],
+      installed: [],
+    });
+    expect([both.k.role, both.m.role, both.u.role]).toEqual([
+      opposed,
+      opposed,
+      absent,
+    ]);
+    const surviving = rows.filter(([p]) => p !== "s");
+    expect(challenge(i, j, surviving).u.role).toBe(object);
+    expect(
+      challenge(
+        i,
+        j,
+        surviving.filter(([p]) => p !== "t"),
+      ).u.role,
+    ).toBe(absent);
+  }
+});
+
+test.each([
+  ["neither proof", []],
+  ["duplicate disputed owner", [["m", [use("m(j)", j)], i]]],
+  ["only the role", [["t", [use("t(i)", i)]]]],
+  ["only the range", [["t", [], i]]],
+  ["disconnected range", [["t", [declared("t", object)], anchor("z", object)]]],
+  ["circular use", [["t", [use("t(u)", ballot())], i]]],
+  ["dual owner", [["t", [declared("t", data), declared("t", object)], i]]],
+  ["annotation only", [["t", [proof("annotation t", "annotation", "P5")], i]]],
+  [
+    "weak inference",
+    [["t", [use("t(s)", forward("r(s)", declared("r", object)))], i]],
+  ],
+])("F: %s cannot settle the mutual challenge", (name, rows) => {
+  const f = challenge(i, j, rows);
+  expect(f.confirmation.role).toBe(absent);
+  expect(f.k).toMatchObject({ role: opposed, installed: [] });
+  expect(f.m).toMatchObject({ role: opposed, installed: [] });
+  expect(f.u.role).toBe(absent);
+});
+
+test("losing one range preserves the reader but the last loss collapses its cycle", () => {
+  const roots = ["r", "t"].map((p) => range(p + " range v", declared(p, data)));
+  for (const first of [roots, roots.toReversed()]) {
+    for (const remaining of [first, first.slice(1), []]) {
+      const v = ballot(...remaining);
+      const w = ballot(use("w(v)", v));
+      // Re-entry w(v) -> v cannot be an independent source of w(v).
+      const back = forward("w(v)", w);
+      expect(v.installed).toEqual(remaining.map((r) => r.rule).sort());
+      expect(w.role).toBe(remaining.length ? data : absent);
+      expect(ballot(...remaining, back)).toEqual(v);
+    }
+  }
+});
+
+test("a mandatory domain withdraws only one output of a grouped restriction", () => {
+  const q = declared("q", data);
+  const grouped = (f) => proof("q(a,b) -> " + f, q.role, "F0", "restriction");
+  for (const constraint of [undefined, domain("p", "a")]) {
+    const a = ballot(grouped("a"), constraint);
+    const b = ballot(grouped("b"));
+    expect(a.installed).toEqual(constraint ? ["p domain a"] : ["q(a,b) -> a"]);
+    expect(b.installed).toEqual(["q(a,b) -> b"]);
+    expect(use("p(b)", b)).toMatchObject({ role: data, tier: "P0" });
+  }
+});
