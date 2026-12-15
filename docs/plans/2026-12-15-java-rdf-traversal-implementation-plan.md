@@ -1,0 +1,1037 @@
+# Implement Java-compatible RDF traversal
+
+**OwlAPI 0.2.0 · HISEW R3 · All four owner decisions settled · 15 December 2026**
+
+**Make the result of a Java-compatible RDF load depend on the facts available when each Java handler runs.**
+Preserve the broader outcomes selected by the owner.
+Callers rely on the model, imports, annotations, residuals and failure effects together.
+A correct count or one repaired grouping example cannot establish this.
+
+## Current direction and holds
+
+The [revised design](../designs/java-rdf-traversal/design.md) at signed `0ff5ee3775b31d29ced0335990a7ad73c34c5825` controls this plan.
+Read its [research and corrections](../designs/java-rdf-traversal/evidence.md) and [verification contract](../designs/java-rdf-traversal/verification.md) with the plan.
+They travel together in this repository.
+Where the original review or an earlier proposal differs, use the [twelve dispositions](../designs/java-rdf-traversal/evidence.md#external-review-disposition) and the decisions below.
+
+[Decisions](#decisions-for-the-compatibility-owner) · [First comparison](#slice-133--establish-a-trustworthy-failing-comparison) · [Checks](#maintained-checks) · [Recovery](#delivery-recovery-and-closure)
+
+**Runtime amendment.**
+The owner selected Eclipse Temurin **25.0.5.1+2-LTS** for all new comparison and qualification runs.
+This supersedes the design's proposal to qualify on the older JDK.
+[`.java-version`](../../.java-version) already contains `25.0.5+1.2`, the setup-java spelling of this build.
+The [repository toolchain selector](../../scripts/java-toolchain.mjs) admitted the installed Windows x64 JDK and its compiler together.
+Keep the 25.0.4.1+1-LTS qualification, the later characterization and the new qualification as separate editions.
+Never rewrite a historical identity or treat the new selection as a completed qualification.
+
+| Question                    | Disposition                                                                                                                                                                                                                                      |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| What was inspected?         | Clean `oh-one-oh-plus` checkout at the design revision above. Only design documents changed after signed runtime `04c74ee34fabc7aa26cd69a3724b57ecada40119`. Recheck the real implementation parent and any intervening changes before starting. |
+| What can start technically? | SLICE-133 can begin after implementation authorization. Each later slice requires the evidence specified below. SLICE-137 must prove the labelled E6 refusal and both successful neighbors before activation.                                    |
+| What needs the owner?       | No current scope or compatibility question remains open. Escalate new conflicts under the agreed variability and recovery rules.                                                                                                                 |
+| What is the delivery state? | This plan is a documentation checkpoint. Implementation, installations, configuration and release require separate authority. The planning probes establish specific starting behavior. Qualification remains open.                              |
+| What remains independent?   | The [preserve-mode publication hold](2026-12-13-preserve-role-publication.md#review-stopping-and-recovery) survives. A Java repair cannot settle preserve priorities, authorize a second solver or promote the package.                          |
+
+### Decisions for the compatibility owner
+
+The owner answered “Yes” to Q1, Q2, Q3 and Q4.
+These decisions govern the corresponding proposals in the design.
+The decisions settle the acceptance criteria.
+Implementation remains paused.
+
+| Decision                | Direction and consequence                                                                                                                                                                                                                                                     | Effect on delivery                                                                                                                                                                                               |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Q1 · DEC-144 · Accepted | Include Java-compatible syntax sequencing, allocation evidence, compact graph and read-view changes. Permit private manager changes only for demonstrated identity, signature or allocation needs. Keep public interfaces and other modes unchanged.                          | SLICE-134 onward can retain information that a translator-only repair cannot reconstruct.                                                                                                                        |
+| Q2 · DEC-145 · Accepted | Require a complete stable Java result for fixed input, configuration, entry route and allocation history. Where selection varies, use a reproducible fresh explicit result only when every represented route produced that whole result. Keep advanced histories as controls. | SLICE-133 measures each route. SLICE-135 through SLICE-140 cannot accept an unclassified variable result. No majority vote, combination of outputs or random JS answer.                                          |
+| Q3 · DEC-146 · Accepted | Match the labelled E6 refusal in released OWLAPI 5.5.1. Report `OWLSyntaxError` with `OWL_SYNTAX_ERROR` during reconstruction. This changes a previously successful but incomplete JS load into a refusal.                                                                    | SLICE-137 must preserve causal detail and available source position, discard the failed attempt and prevent parser reselection. Verify both successful neighbors and repeat the checks on the installed package. |
+| Q4 · DEC-147 · Accepted | Retain documented JS selection and annotation association for multiple explicit ontology headers. Apply the released Java candidate filter to import-derived identity, including E3, within that contract.                                                                    | SLICE-138 preserves AC-2, diagnostic fields and registrations. Compare the JVM’s different multi-header choices explicitly.                                                                                      |
+
+**Applying Q2.**
+Labelled E7 and E8 support the accepted rule for their measured bytes.
+Generated E8 varied even under explicit Turtle and RDF/XML.
+Bind a cold start, repeat it in new processes and compare automatic routes separately.
+Escalate missing history, conflicting stable outputs or a result absent from any represented route.
+No assumption about provider equivalence follows from the format key.
+
+**Why Q3 matters.**
+The [versioned profile](../compatibility/behavior-profiles.md) covers observable quirks of the pinned Java release.
+The [released handler](https://github.com/owlcs/owlapi/blob/f760b3a4c107c6d5f90f856e5680c39b18af646f/parsers/src/main/java/org/semanticweb/owlapi/rdf/rdfxml/parser/TripleHandlers.java#L2370-L2398) checks the last addition after processing a nonempty payload.
+In the measured labelled case there was no last axiom.
+Java threw `IllegalStateException` and JS returned just the chain.
+That apparent success lost the functional declaration and its label.
+Document the changed outcome for affected callers and test the precise failure phase.
+Keep the Java quirk confined to this profile's compatible RDF path.
+A later upstream change requires a new profile decision.
+
+**Q4 preserves the explicit-header contract.**
+The [existing compatible rule](../compatibility/rdf-parser-metadata.md#interpretation-and-imports), [AC-2](2026-10-02-rdf-consumer-compatibility.md#accepted-outcomes-and-slices) and [both-profile tests](../../internal/mapping/multipleOntologyHeaders.test.js) select an embedded base, then the retrieval IRI, then the documented deterministic tie rules.
+A planning comparison used the released distribution on the selected JDK and the embedded-base test strings.
+With explicit Turtle and TriG the JVM selected `urn:x` without a version.
+With the base header it placed both labels on the ontology.
+JS requires `https://example.org/terms/`, version `urn:base:v1` and only the base label.
+Without the matching base, JS requires the catalog IRI, version and label.
+Preserve those distinctions in the comparison.
+Do not silently discard the secondary subject or treat a literal import as a request to fetch a document.
+
+### Settled engineering choices
+
+- **DEC-148 · One Java authority.**
+  Use the [private interpreter and schedule](../designs/java-rdf-traversal/design.md#one-private-traversal-module).
+  Keep typed construction, validation, execution checks, manager resolution and publication with their present owners.
+  Do not ship a new public switch, alternate parser, service, JVM, generalized hash library or compatibility shim.
+- **DEC-149 · Independent proof.**
+  Use the locked release, real JDK collections and small independent models.
+  Adopt the proposed development-only fast-check route subject to ordinary dependency and rights checks.
+  Its generators supplement fixed public examples.
+  They cannot select expected behavior.
+  See [tooling](#tooling-and-oracle-ownership).
+- **DEC-150 · One activation.**
+  Exercise vertical paths in private test assemblies, then switch Java-compatible discovery and reconstruction together.
+  No automatic legacy fallback, dual production loads, repeated import requests or intermediate public behavior.
+- **DEC-151 · Preserve execution identity.**
+  Apply the owner's JDK amendment above.
+  Keep `java-owlapi-5.5.1`, `normative-v1`, package version, syntax options and public defaults.
+  A new compatibility preference outside an accepted repair needs a separate version and migration assessment.
+
+Use HISEW directly at workflow revision `f825881bc474c397f560999eff4d6cdb3dfe9fc3`.
+Apply the planning guidance, workflow progression and engineering principles.
+Retain the software selection, architecture, performance and resource governance rules.
+Reuse the project's R3 trace and independent assurance.
+The mapping maintainer owns integration.
+The compatibility owner decides disputed public outcomes.
+The manager maintainer owns publication and recovery.
+The release maintainer owns qualification and any later rollout.
+
+## Scope and proof contract
+
+The selector is the **resolved** Java 5.5.1 behavior with compatible RDF mapping, including the Java default.
+The default profile when no profile is supplied remains normative.
+A format hint, parser choice, parsing mode and manager entry point are separate inputs.
+Only the selected route gains this traversal.
+Check string, stream, prepared and direct inputs.
+Carry foreign DatasetCore and data-factory contracts through the existing seams.
+Keep Java strict, preserve and every normative mode unchanged.
+Leave custom parsers, OWL/XML, Functional Syntax, writers and loader authorization intact.
+
+Keep signed `d9de07e995d2baf95f66bfa52878f385d5366176` as the common pre-Java baseline, plus the gains on `5e7f9e38`, `9337c988` and `04c74ee3`.
+Compare each signed candidate with the same input and its actual parent.
+The earlier narrow experiment retained the original examples but surrendered later matches.
+It is not a fallback.
+The active design covers 31 Java comments grouped under [twelve decisions](../designs/java-rdf-traversal/verification.md#matrix-of-outstanding-java-observations).
+E, J, R and C below use those fixed labels.
+Preserve all variations and [earlier controls](../designs/java-rdf-traversal/verification.md#earlier-controls-that-remain-binding).
+
+### Requirements, acceptance and quality scenarios
+
+Each row names the initiating condition and the observable result.
+A slice must demonstrate both the required behavior and an adverse or neighboring control.
+The linked matrix supplies exact input spelling and expected outcomes.
+
+| Trace                     | Requirement and acceptance                                                                                                                                  | Quality scenario and observer                                                                                                                           | Delivery                   |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------- |
+| REQ-128 · AC-128 · QA-128 | Bind an independent public oracle. Refuse a wrong artifact, route or incomplete comparison. Preserve all result fields and differing histories.             | A repeated, identical input changes Java model while counts stay equal. The comparison identifies both complete outcomes and their routes.              | 133, 140 · DEC-145/149/151 |
+| REQ-129 · AC-129 · QA-129 | Recover the selected event sequence, allocation order and source identity without changing graph membership, metadata counting or parser limits.            | A stream splits inside a character or contains a last repeated hit after graph merging. The cursor and reference agree after original graph release.    | 134, 139 · DEC-144/148     |
+| REQ-130 · AC-130 · QA-130 | Make only the actual pending operations affect traversal. Match independent map, slot, set and snapshot histories and J10 output.                           | A duplicate adds no distinct object yet changes the next owner's order. A consumed class statement cannot have that effect.                             | 135, 137 · DEC-145/148     |
+| REQ-131 · AC-131 · QA-131 | Make visit-time evidence govern typed expression and property use. Retain the object-first cases and separate local uses from enduring evidence.            | A class arrives before a range or a minimum follows an existential. Correct type, exact declaration count and caller depth checks survive.              | 135–137 · DEC-148          |
+| REQ-132 · AC-132 · QA-132 | Reproduce reification, list ownership, actual retry and replacement effects. Charge each surviving structural variant correctly.                            | Empty, suppressed, unrelated or absent last additions distinguish a residual, successful retry, removal and typed failure.                              | 137, 139 · DEC-145/146     |
+| REQ-133 · AC-133 · QA-133 | Keep discovery, import visibility and reconstruction distinct. Select identity and annotations together. Preserve authorized callbacks and failure effects. | An occupied provisional ID, diamond, back edge or failed root cannot expose future roles, publish an unfinished root or destroy completed Java imports. | 134, 138 · DEC-144/145/147 |
+| REQ-134 · AC-134 · QA-134 | Preserve limits, cooperative fairness, bounded retained state and isolation across supported inputs.                                                        | At exact limits construction succeeds. One lower refuses at the justified stage. An abort during a no-output scan reaches the caller unchanged.         | 134–140 · DEC-148/150      |
+| REQ-135 · AC-135 · QA-135 | A single qualified reader reaches source, packed and browser consumers with no test dependencies or hidden legacy path.                                     | A stale archive, missed path, changed graph, incomplete verdict or different runtime cannot receive qualification credit.                               | 139–140 · DEC-149/150/151  |
+
+## Tooling and oracle ownership
+
+**Release authority.**
+Use the [release source binding](../designs/java-rdf-traversal/evidence.md#release-source-binding), [ordered lock](../compatibility/profiles/java-owlapi-5.5.1/java-dependencies.lock.json) and [published provenance](../compatibility/profiles/java-owlapi-5.5.1/provenance.json).
+Read the exact release Git objects at `f760b3a4c107c6d5f90f856e5680c39b18af646f`.
+The similarly labelled local Maven source archive contains a later header rule.
+Exclude it and its sibling binary.
+Recheck source-derived claims against the actual distribution.
+Do not copy upstream implementation bodies.
+
+| Check      | Required identity or action                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| JDK        | Pass the absolute JDK directory to `observeSelectedJavaJdk`. Bind both tools, vendor, full runtime and release-file digest. Use its returned executable. Refuse a mismatched executable, PATH default, old pin or JRE-only setup even if a version prefix agrees.                                                                                                                                                                               |
+| Classpath  | Verify all 64 entries in order by path, size and digest. Lock SHA-256 `53caf8d60ad073dc9485df59d67abd250c61a56a35cab7851c9ab1c88ab26374`. Require the distribution first, SHA-256 `747b1a5269fee2992487dcde946f16dfbc14aa458d50854994a0485cf263ce07`. Record actual class origins and `5.5.1.2024-09-07T21:41:32Z`.                                                                                                                             |
+| Launcher   | Use [`runJavaObservation`](../../util/owlapi-reference/run-java-observation.mjs) with explicit `java`, classpath, source and a created fresh output directory per invocation. Use absolute input paths. Check status, signal, error, completeness and limits. Bound batches to the launcher timeout and output buffer. A partial batch is inconclusive.                                                                                         |
+| Driver     | Adapt the [existing consumer probe](../../util/owlapi-reference/RunRdfConsumerContract.java) pattern in a new development driver. Its plain `5.5.1` guard rejects the timestamped artifact. Do not loosen [frozen evidence validation](../../util/owlapi-reference/validate-released-oracle.mjs) or recaption old runs. Capture the selected parser separately from the returned format.                                                        |
+| Comparison | Use the [comparison protocol](../designs/java-rdf-traversal/verification.md#comparison-protocol). Compare complete structural keys or independent typed records with scope-consistent blank bijections. Keep ordered chains, lexical forms, language, datatypes, axiom annotations, ontology annotations, IDs, imports, closure, residuals, warnings, assessment, error phase and manager effects. No simple rendered-string or count equality. |
+
+**Development reuse.**
+The [selection research](../designs/java-rdf-traversal/evidence.md#reuse-and-adaptation-decision) supports a small handwritten scheduler with a checked registry, existing JS typed operations and a JVM oracle.
+Native JS Map and Set are adequate for association and leaf insertion order.
+Their iteration cannot provide Java bucket history.
+No state-machine framework, second full interpreter in tests or generated Java bodies are needed.
+
+During planning the npm registry reported [fast-check 4.11.0](https://www.npmjs.com/package/fast-check/v/4.11.0), depending on [pure-rand](https://www.npmjs.com/package/pure-rand/v/8.4.2) `^8.0.0`.
+The inspected 8.4.2 release has no further runtime dependencies.
+Both integrity-checked archives contained MIT licences.
+The existing lock's pure-rand 7.0.1 does not meet that range.
+No installation was made.
+Recheck stable versions, transitive resolution and the supported Node matrix before adoption.
+Verify notices, rights and minimum-version conventions.
+Use npm to update [development dependencies](../../package.json) and the lock.
+No dependency belongs in the runtime package.
+If adoption fails, keep fixed controls and the independent oracle moving.
+Resolve the specific tooling gap before claiming generated coverage.
+
+Use [fast-check's model-based interface](https://fast-check.dev/docs/guides/model-based-testing/) in Jest.
+Use ordinary generated document properties, `fc.asyncProperty` for transports and `fc.asyncModelRun` for operations.
+Follow the [generation and reduction contract](../designs/java-rdf-traversal/verification.md#generated-differential-tests).
+Compare small membership histories with plain arrays and ordering with actual JDK collections.
+Use the actual released manager for semantic answers.
+Only external access, controllable time, cancellation and injected failures need controlled substitutes.
+Never mock the traversal under test.
+
+## Change ownership and dependencies
+
+The paths below are predictions grounded in the inspected checkout.
+Keep private naming and decomposition open.
+Reinspect the consumer of each result if a file moves.
+Retain the invariant and stop only work that needs a missing authority or unproved mechanism.
+
+| Rule and owner                                                                                   | Consumers and change                                                                                                                                                                                                                                                                | Check against drift                                                                                                                                                    |
+| ------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The [behavior definition](../../internal/behavior/ontologyBehaviorContext.js) selects the route. | [Graph creation](../../internal/parsing/rdf/streamPrimitives.js) and [mapping](../../internal/mapping/rdfToOwlTranslator.js) must resolve the same dedicated policy. Replace reliance on the unrelated literal-type flag.                                                           | Exercise profile × mode × entry combinations. An absent signature callback never means direct translation.                                                             |
+| Syntax owns admission. The graph owns distinct row identity.                                     | Adapters sequence Java callbacks. [CompactRdfGraph](../../internal/rdfjs/compactRdfGraph.js), [graph policy](../../internal/rdfjs/graphPolicy.js) and [read view](../../internal/mapping/rdfReadView.js) own occurrence history, origin and projection.                             | A plain event list checks source positions. Independent DatasetCore queries check set identity. Keep both observations even when they differ.                          |
+| Java traversal owns one visit's evidence and pending effects.                                    | A private sibling under `internal/mapping/` uses the resolved read view, configuration, declaration inputs, execution controller, factory and transaction.                                                                                                                          | Compare effective registration keys, overrides, guard effects and matcher order to release code and actual outcomes. Keep private order machinery out of public terms. |
+| Existing builders own validation and structural equality.                                        | Retain the [factory](../../model/owlDataFactory.js), [axiom semantics](../../internal/model/axiomSemantics.js), transaction and [build buffer](../../internal/model/ontologyBuildBuffer.js). Extract shared operations accepting explicit operands.                                 | Reuse caller limit checks through the last consumer, including foreign factory and cached paths. New code cannot waive a prior rejection by filtering earlier.         |
+| Manager owns authorization, import lookup, registrations and effects.                            | [Preparation](../../internal/parsing/rdf/rdfSyntaxParser.js), [manager](../../model/owlOntologyManager.js), [managed index](../../internal/loading/managedOntologyIndex.js) and [publication](../../internal/parsing/rdf/rdfDocumentPreparation.js) exchange actual admitted state. | Compare callback order, identities, visibility, failures and retry from a fresh and reused manager. No parallel publication path.                                      |
+
+**Sequence.**
+SLICE-133 establishes trusted comparisons.
+SLICE-134 supplies the ordered input.
+SLICE-135 proves the first full private result.
+SLICE-136 adds the remaining typed decisions.
+SLICE-137 couples reification and output admission.
+SLICE-138 proves the prepared manager contract.
+SLICE-139 changes the production route once.
+SLICE-140 qualifies the exact signed package candidate.
+The integration owner is the mapping maintainer through activation and the release maintainer thereafter.
+
+After 133, compare JVM collections, adapter callbacks and manager identity independently in parallel.
+Coordinate shared graph, translator and manager edits under one owner.
+Before activation, use isolated test attempts with fresh state and the real factory.
+Use an unpublished transaction for interpreter checks and a dedicated, disposable manager for publication checks.
+An unimplemented case is an explicit test gap.
+Never route it to the old reader to pass a comparison.
+No intermediate checkpoint is independently shippable as the replacement.
+
+### What each checkpoint can prove
+
+The signed runtime already passes the two original groups.
+A test that accidentally calls it can therefore appear to validate a candidate that was never reached.
+Use different observations at the three stages below.
+
+| Stage   | Actual subject and distinguishing proof                                                                                                                                                                                                                                   |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 133     | Unmodified JS and released JVM, each through its real entry. Preserve the observed predecessor divergence. Do not treat either a passing group or an expected failure as evidence that the repair works.                                                                  |
+| 134–137 | Exercise the private candidate in a fresh test-owned assembly. Use the same admitted input, factory, execution and validation as production. Prove the selected reader consumed the events and produced the typed result. Keep an independent unmodified JS run.          |
+| 138     | Use an isolated copy of the real manager assembly with the candidate bound at the private preparation seam. Preserve built-in parser identity and transfer eligibility. Use independent managers and local fixture resolvers. No second load against live host callbacks. |
+| 139–140 | Run the ordinary public entry without test overrides, then the installed package in each supported consumer. Confirm which module and package bytes loaded. Require the candidate's behavior on the discriminating inputs.                                                |
+
+A test-only binding may substitute a private dependency before constructing the manager.
+It must not replace the manager transaction or publish another runtime selection option.
+Prove the binding by comparing the unmodified reader through the same assembly first.
+If the harness makes a built-in transaction look foreign, the observation does not qualify that path.
+For a negative control bind the predecessor deliberately.
+The class-first and final-hit cases must detect the substitution even when the grouped case still passes.
+Remove the binding before crediting production behavior.
+
+## Implementation slices
+
+### Coverage map
+
+Use the [signed cases](../designs/java-rdf-traversal/verification.md#matrix-of-outstanding-java-observations) with these checkpoints.
+Each owner keeps the exact input and its nearest control.
+SLICE-139 reruns the union through the active reader.
+
+| Checkpoint | Java cases to close                                                                                   | Design review consequences                                                                                                                |
+| ---------- | ----------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| 133        | Establish all 31 observations against the released reader, with variable cases classified separately. | P0-1 binds the source. P0-2 separates fresh, advanced and imported allocation histories.                                                  |
+| 134        | Preserve the inputs behind E9, J5, R4, C8, J10 and R5 through actual syntax and graph selection.      | P1-6 sequences nested callbacks. P2-1 preserves sparse and dense replay through projection.                                               |
+| 135        | E9, J5, R4, C8, J10, R5 and the original grouped controls.                                            | P1-1 distinguishes literal pruning. P1-2 covers slots and keys. P2-2 covers set construction. P2-3 governs aliases and residual identity. |
+| 136        | E1, E2, J1, R1, C1, E4, J2, R3, C2, E5 and J4.                                                        | P1-3 covers eager universals, declaration timing, type matching and paired outputs.                                                       |
+| 137        | E6, J7, R6, C9, E7, J8, E8, J9, C10, J3 and J6.                                                       | P0-3 covers the missing last axiom. P1-3, P1-5 and P2-2 cover payloads, replacement and head sharing. Repeat P0-2 for anonymous owners.   |
+| 138        | E3, E10, E11 and all import, identity and allocation variants.                                        | P1-4 covers manager entry, visibility and deferral. Repeat P0-1 against the actual header filter.                                         |
+
+### SLICE-133 · Establish a trustworthy failing comparison
+
+**Trace** — REQ-128, AC-128, QA-128, DEC-145/149/151.
+The comparison maintainer owns this development-only checkpoint.
+No production edits.
+It can start after authorization to characterize.
+Apply DEC-145 per input and retain unresolved route evidence separately.
+
+**First observation.**
+Load the [grouped fixture](../designs/java-rdf-traversal/verification.md#original-grouped-discrepancy) on the current reader and the exact released manager.
+Vary the extra singleton, body reversal, default or explicit compatible mode and string or seven-byte transport.
+Check the sixteen JS outcomes, separately varying actual parser selection.
+Require the exact five declarations plus an annotation domain on q.
+Only q's functional type remains unparsed.
+Check counts of 14 and 16 and the independent warning switch.
+
+Next, insert the class-first range and reverse the grouped property slot as specified in the fixture.
+The previous checkpoint produced nine axioms and lost the pending type.
+The JVM gives eight, keeping the annotation domain and pending type.
+Also run [J10](../designs/java-rdf-traversal/evidence.md#one-duplicate-changes-a-logical-axiom) with and without the last event.
+The current reader produces twelve in both cases.
+The JVM gains a functional object axiom on the repeat.
+A failing assertion must reach the intended public reader with those bytes, phases and typed differences.
+
+**Proof against shallow success.**
+**Check the comparison itself.**
+Freeze the expected rows from the fixture inventory before the candidate driver runs.
+Use the case and variation, byte digest, document and base IRIs, closure, registration state and entry API.
+Include requested syntax, configuration, source form, counter history, edition and repetition number.
+Record observed parser and returned format separately so a wrong route cannot silently define its own expected key.
+For nondeterministic runs record each complete result against the same fixed protocol.
+
+- Compare expected and observed keys in both directions.
+  Report missing, duplicate and unexpected rows separately.
+- Drop one case and replay its neighbor twice.
+  Equal totals must still fail.
+  Substitute a different classpath or route and require a binding failure.
+- Match document identity and imports before reconciling local models.
+  Use one consistent blank mapping per document across all observables.
+  A second mapping chosen solely to make the residuals match is a failure.
+- Separate a wrong answer from an indeterminate reference.
+  A stable mismatch fails.
+  A truncated launch, unproven history or conflicting stable routes hold only the affected claim.
+  Retain the original bytes and observed failure.
+
+Compare E7's equal-count data and object domains.
+Substitute a wrong property, remove one label or move a residual to a different document.
+Also test the right refusal at preparation instead of reconstruction.
+The comparison must reject each.
+It must accept a consistent within-document blank renaming of a returned model.
+That concession never applies to renaming the input before running Java.
+
+Use the versioned driver, fixed fixtures and development properties.
+Require an unmodified public observation before trusting an instrumented trace.
+A trace should identify the first divergent event without changing the model or the failure.
+Small batches through the existing launcher are sufficient.
+No permanent comparison service.
+If a harness changes the parser or misses a result, isolate the observations.
+Repair the comparison before relying on it.
+
+**Exit.**
+Retain failing-first receipts without making a predecessor bug a passing target for production.
+A dedicated comparison job may record known differences outside normal release success.
+Confirm it fails on drift and refuses an incomplete run.
+Establish all stable reference rows and a route ledger for open cases.
+Discovery is complete only for the covered lanes.
+Remove temporary predecessor expectations as each path turns green.
+Keep its original input and positive expectation in the permanent regression suite.
+
+**Prove the comparison can reach its consumer.**
+The historical driver records a returned format class and sorted renderings.
+That alone cannot prove parser selection, annotation ownership or manager effects.
+First compare one small successful ontology, one residual, one collision and one refusal end to end.
+Confirm the result survives collection, decoding and the final comparison.
+Keep incompatible observations under separate identities.
+If the new driver changes the reference classpath or loads a different parser, resolve that before generating cases.
+
+### SLICE-134 · Preserve what each parser actually admitted
+
+**Trace** — REQ-129/133/134, AC-129/133/134, QA-129/133/134, DEC-144/148.
+After 133 the syntax maintainer delivers real string and stream inputs through the private selected read view.
+Compare the exact trace after graph release.
+Keep the public reader on its prior route.
+
+1. At graph admission assign distinct physical rows in first-admission order.
+   Capture resource and literal occurrences, allocation origins, repeats and the first eligible source location.
+   Keep declaration, slot and type repeats including adjacent ones.
+   Never retain JSON-LD's mutable callback object or claim access to occurrences already removed by expansion.
+2. In [Turtle parsing](../../internal/parsing/rdf/turtleStreamParser.js), defer an enclosing first link until the nested item is complete.
+   Check `([ :p :o ])`, `(( :a ))`, empty lists and generated labels.
+   Capture creation separately from first reference.
+   In [RDF/XML](../../internal/parsing/rdfxml/rdfXmlParser.js), process the collection child start and subject.
+   Allocate its cell and emit first then list type before linking the parent or preceding rest.
+   Keep the reification ID on the parent.
+   Empty collections link to nil.
+   Validate the [exact route differences](../designs/java-rdf-traversal/design.md#capture-once-at-graph-admission) against callback traces.
+3. Keep the physical count and resource checks in the existing [Turtle-family](../../internal/parsing/rdf/n3SyntaxAdapter.js), [RDF/XML](../../internal/parsing/rdfxml/rdfXmlSyntaxAdapter.js) and [JSON-LD](../../internal/parsing/jsonld/jsonLdSyntaxAdapter.js) adapters.
+   Keep real RDF/XML list markers and charges.
+   Prove a synthetic Turtle marker has no pending effect before omitting it.
+   In J10 compare JS source counts 17/18 with Java's 19/20 independently of the twelve/thirteen-axiom decision.
+4. Implement the [bounded occurrence storage](../designs/java-rdf-traversal/design.md#storage-decision).
+   For A B A A C require row sequence 0 1 0 0 2.
+   Encode sparse repeats as pairs of block-relative unique count and full repeated row ID.
+   The example requires two identical pairs (2, 0), even though the duplicate events are adjacent.
+   At the storage crossover switch only the active block to dense row IDs.
+   Replay must preserve a repeat of a row first seen in an earlier block.
+   Test either side of the crossover and the same sequence split at the block edge.
+   Compare sparse pairs and dense blocks with an independent array.
+   Duplicate-free ingestion and selection use no repeat storage.
+   For each sealed block with E events and R repeats target `min(8R, 4E)` payload bytes at 32 bits per word.
+   Account separately for overhead, slack and conversion peak.
+   Accept a simpler encoding if it meets the measured targets.
+   Check offsets, sentinel and count boundaries without allocating billions of rows.
+5. For graph selection and merge, project distinct rows in first-admission order.
+   Keep the existing provider/matched query order independent.
+   Remap the occurrence stream once through checked row IDs.
+   An excluded earlier graph cannot supply a selected location or role.
+   Retain the existing ambiguity policy for genuinely indeterminate source locations.
+   Make long non-identity projections cancellable even when nothing is emitted.
+   Preserve existing synchronous callers.
+   Release the remap promptly and retain the selected view after original release.
+   Do not release borrowed inputs.
+
+**Projection test with exact coordinates.**
+Let A, B and C denote distinct triples.
+Use these seven accepted events, numbered from one, in two named graphs.
+
+| Source event | 1   | 2   | 3   | 4   | 5   | 6   | 7   |
+| ------------ | --- | --- | --- | --- | --- | --- | --- |
+| Triple       | B   | A   | C   | A   | B   | A   | B   |
+| Graph        | g2  | g1  | g2  | g2  | g2  | g1  | g2  |
+
+Selecting g2 must yield source positions 1, 3, 4, 5 and 7.
+First-admission row IDs must replay as `0 1 2 0 0`.
+A's selected origin is 4, never 2.
+Merging both graphs must yield `0 1 2 1 0 1 0` with three distinct triples.
+Both Java reads retain the original count of seven when supplied by the adapter.
+Check the merged location policy separately from the evidence that chose the role.
+Check ordinary graph enumeration against its original contract independently of these private row IDs.
+
+A selected view cannot refer back to a released term dictionary or mutable provider record.
+Abort once while filtering a long excluded prefix and once during dense-block conversion.
+Verify the original abort reason, no callback from a discarded attempt and no retained second history.
+The current synchronous `project` call cannot by itself yield to a due timer.
+If needed, drive a shared remapping operation cooperatively from private Java preparation.
+Keep public graph selection semantics and the existing synchronous caller intact.
+
+**Refusal control.**
+Carry the existing two-quad RDF/XML fixture through the adapter and the public manager with `maxQuads: 1`.
+The second admitted emission must trigger a resource refusal with observed count 2.
+Repeat with the first two equal source triples.
+A conversion to unique rows before validation would miss that second event.
+
+**Exit.**
+Compare adjacent, interleaved, mixed-graph and repeated last hits after selection.
+Repeat typed and untyped list observations, terminal malformed syntax and one-over statement and nesting limits.
+Confirm failure before dispatch and identical abort reason.
+Include maintained comparison providers and foreign DatasetCore with iteration-only history.
+Hold the affected syntax if allocation or event order cannot be recovered.
+The independent map comparison may continue.
+
+### SLICE-135 · Take the first complete result through ordered pending stores
+
+**Trace** — REQ-129/130/131/134, AC-129/130/131/134, QA-129/130/131/134, DEC-144/145/148/150.
+After 134, demonstrate both groups and J10 in an isolated reconstruction.
+This is the first vertical path through the new interpreter.
+Include the actual declaration and pending-type handlers used here, range consumption and object-property chains.
+Include ordered list reads, chain-member effects, domain selection, functional dispatch and residual construction.
+Exercise real shared operations rather than a fixed answer for the chosen terms.
+Leave annotated declaration timing to 136 and interacting list and reifier owners to 137.
+The proof must include actual candidate output through typed constructors and metadata alongside a collection trace.
+
+Use the [eight-phase schedule](../designs/java-rdf-traversal/design.md#schedule).
+Each event can update evidence even on a streaming decline.
+Insert unconsumed events exactly once.
+Finish supported SWRL, then process ranges, general resources and literals, and interleaved axiom-type owners.
+Follow with ordinary resources, ordinary literals, inverses and completion.
+Nested effects take place before the next visit.
+An unresolved statement can survive an eligible pass.
+Do not add a convergence loop.
+
+**Make mutation observable.**
+Apply released aliases to predicates and resource objects only.
+Keep the original subject, literal datatype, spelling and source origin for their own consumers.
+Compare exact consumption, first resource removal and first literal removal separately.
+First literal removal can leave an empty subject in the map.
+A subsequent exact miss cannot prune it.
+Each of the five resource slots tests presence by subject regardless of the requested object.
+After writing A then B, a destructive probe for the superseded value clears the current slot.
+Keep literal roots, resource roots and list cells separate.
+Snapshot subject entries on entry, predicates on reaching each subject and values on reaching each predicate.
+Retain references to copied children across removal and reinsertion.
+
+**Discriminating mutation history.**
+Start a subject pass containing S and T.
+While visiting S, remove T's last predicate and insert a different predicate for T.
+The existing subject snapshot retains the old, now empty child.
+Refetching T by key would incorrectly visit the replacement in this pass.
+At a second predicate, remove a later object after its value snapshot has been taken.
+The copied value must still reach the attempted dispatch.
+Observe consumption separately because the ordinary handler may find the statement absent.
+Compare these visit sequences with the release as well as the final store.
+Identical final membership cannot prove either sequence.
+
+**Prove order from operations.**
+Use real released IRIs and JDK maps and sets as the reference.
+Cover subject and predicate levels, empty literal subjects and value reinsertion.
+Check zero-capacity SWRL and ontology sets and copied header candidates.
+Test 11–14 and 24–26 entries with a last hit and a last miss.
+Cover low-bit and full-hash collisions, early growth, tree transition, split, removal and reinsertion.
+Apply the [ordering rules](../designs/java-rdf-traversal/design.md#java-collection-order) and constructor-specific IRI splitting.
+A one-string blank key remains whole.
+Check two-part construction, Unicode and Java leading whitespace.
+A final-size sort cannot distinguish J10.
+A repeat can change capacity without increasing set cardinality.
+
+**Private identity.**
+Test native Turtle `_:x` as `_:genid-nodeid-_:x` and RDF/XML nodeID x as `_:genid-nodeid-x`.
+Exercise literal `genid` removal, shared labels and Rio's actual supplied IDs.
+Keep document-scoped identity separate from order keys.
+For a fresh native load with no earlier allocation the proposed first generated suffix is 2147483648.
+Keep import offsets provisional until 138 proves them.
+Do not introduce a process-global JS counter.
+Where JVM object identity or a generated prefix affects the order, apply Q2 to that lane.
+
+**Exit.**
+Require the private result and residual to agree with the released public outcomes on every covered input.
+For J10 and R5 use each range target C and i with eleven ranges over f0 through f10.
+Run the no-repeat case, a repeat of f2, an adjacent repeat of f10 and a repeat of q's functional type.
+Without a repeat require twelve axioms and the pending functional type.
+All three final hits require thirteen axioms including functional object q and no residual.
+Assert both source forms in every case.
+These checks distinguish a lookup that changes encounter order from a new graph member.
+Public JS acceptance follows in 139.
+Add identity, characteristic, class assertion and named subclass padding without changing pending membership.
+Reverse colliding subjects independently of an earlier consumed declaration.
+A false first position, wrong empty-child lifetime or unverified ordering operation blocks the affected lane.
+Record the first map transition and retain the passing neighbor.
+
+### SLICE-136 · Resolve restrictions from evidence available at the visit
+
+**Trace** — REQ-131/134, AC-131/134, QA-131/134, DEC-148.
+After 135, the mapping maintainer carries E1, E2, E4, E5 and siblings to exact structural results.
+Use the same stream and pending stores for every reader.
+
+- Keep simultaneous class, datatype and property memberships with origin and effective visit.
+  For inference check class of object, datatype of object, class of subject, datatype of subject, in that order.
+  Retain the inferred target as well as the property evidence.
+  Run E4 with Thing and declared A, the dual equivalent-class variant and the grouped neighbor.
+  The new data role must disappear where only class evidence is justified.
+- Exercise the current `onProperty` slot and earlier `onDataRange`, ranges, equivalent classes, inverse and characteristic inputs.
+  Contrast existential with eager universal translation.
+  Test the restriction node's own object role separately from the property's role.
+  The expression matcher and triple handler have distinct end-of-input conditions.
+  Once translated, a cached eager restriction cannot change when a later slot is overwritten.
+- Test the declaration field trio with no axiom marker and after repeating the last field.
+  Inspect the prior fields before storing the current occurrence.
+  Vary order and declaration kind.
+  Observe the first declaration and the next typed reader's view.
+  Feed the proven declaration behavior into discovery in 138.
+- Preserve the released link asymmetry at source time and superproperty fallback at final dispatch.
+  Use real endpoint evidence including translated disjoint members.
+  A data-only existential supplies a sibling data cardinality.
+  Independent object evidence can instead require an object minimum.
+  Cover literal assertions, qualified and universal siblings, reserved predicates and object/data pairs.
+  Run the three restrictions in E1 over the same undeclared q in the stated order.
+  The qualified minimum, existential and universal must all be data restrictions with zero residuals.
+  Retain the distinct declared-object control where the existential is data and the universal is object.
+  The lax object matcher can inspect the role of the restriction node itself.
+  Moving that test to the property in the slot is observable and incorrect.
+  Include equivalent properties and both orders of the link.
+  An axiom-local data use must not invalidate an independent object chain.
+- Reuse typed children and validators.
+  A dual named filler, inverse, nested complement and cache hit all owe the same relative depth check.
+  Compare direct observations at 1 and nested at 2 against limits 0 and 1 and the accepted neighbors one higher.
+  Do not convert a limit failure into a syntax recovery.
+
+**Exit.**
+Verify every [streaming and typed control](../designs/java-rdf-traversal/verification.md#handler-and-manager-controls) through construction.
+Keep existing declarations and diagnostic vocabulary.
+Check that the selected roles have identical effects with unrelated additions that the JVM proves immaterial.
+Treat an input change as a fresh Java observation, never as an assumption of order invariance.
+
+### SLICE-137 · Settle reification, lists and axiom admission together
+
+**Trace** — REQ-130/132/134, AC-130/132/134, QA-130/132/134, DEC-145/146/148.
+After 136, the mapping and model maintainers demonstrate E6–E8, J3 and J6–J9 on the owned and foreign routes.
+DEC-146 requires the labelled E6 refusal on the Java-compatible RDF path.
+Verify both successful controls in the same run.
+Q2 governs acceptance of variable observations.
+
+Process reified bases and disjoint owners in their actual common pass.
+A reified chain can establish roles before ordinary readers.
+An ordinary chain cannot backdate them.
+A completed reified functional type stays completed.
+An unconsumed direct type can retry at its later ordinary visit.
+No direct source means no invented leftover.
+Reuse detached-target matching and typed construction.
+Keep missing, ambiguous and different targets visible.
+
+Read the first member for the list choice, then apply member effects during translation.
+Consume resource first and rest.
+Read literal first without removing it.
+Keep nil, sharing, arity, depth and cycle rules.
+Revisit unshared heads against surviving state.
+A real shared-head cache hit across translator kinds must not repeat member effects.
+Compare J9's mixed pair, the labelled E7 permutations, labelled E8 and generated E8 in both syntaxes.
+
+Track the attempt's last addition even for a duplicate or withheld annotation axiom.
+Keep the reifier's original payload separate from pending annotations.
+Resource dispatch clears unused payload.
+Follow the literal overload independently.
+Reading a reifier can consume a label without consuming its base.
+A duplicate changes the last addition even when output size stays constant.
+Suppressing annotation output does not undo that addition.
+Exercise each case separately and check the exact removal key.
+Equivalence emits object then data and shares annotations.
+Disjointness emits data then object and functional typing emits object then data, draining separately.
+Record the actual last addition, including the second unannotated output.
+Redispatch may select an unrelated earlier annotated base for removal.
+A matching J3 reified operand can fall through to a declared object assertion even for dual declarations.
+
+Compare the [labelled E6 input](../designs/java-rdf-traversal/evidence.md#reification-header-and-typing-probes) with both neighbors.
+When the labelled reifier checks for a last axiom and none exists, require `OWL_SYNTAX_ERROR` before ordinary retry.
+Removing the label yields the chain and functional object q.
+Prepending class C instead yields those two unlabelled axioms and the class declaration.
+Preserve the JS error category and causal detail without manufacturing a Java stack.
+Keep the original source position when available.
+Force the labelled refusal with a second parser available.
+Require an error from the reconstruction call after parser selection has returned.
+Do not pass E6 by raising the same error during discovery, where a parser error can trigger another attempt.
+A prior axiom from a different document cannot satisfy this load's postcondition.
+No parser reselection, partial publication or leakage of a previous document's last axiom.
+
+**Axiom limits.**
+Track distinct nonempty annotation sets V for each unannotated structural key.
+Also track base presence B and scheduled base removal D.
+Charge `size(V) + (B && !D ? 1 : 0)` at settlement.
+Update all affected families and the single running total atomically for a settlement.
+D can precede B in J6.
+Retain it until completion.
+Keep only the unavoidable lower bound for an unsettled replacement.
+Do not assume a future removal without evidence.
+Reject at the earliest justified admission and verify the exact count before transfer.
+Exercise both replacement orders, unrelated removal, duplicate, two variants, withheld annotation and a surviving base.
+Never construct two full ontologies or publish speculative callbacks.
+
+**Prove admission at the real writer.**
+The translator transaction, the manager's `ParseTransaction` and `OntologyBuildBuffer.add` can all enforce limits.
+The built-in receiver replaces its axiom table on transfer.
+Adding tentative values to a receiver and then transferring another table can lose or double-charge output.
+Keep each unsettled family under one private admission owner until its effect is known.
+Reserve against the same budget as settled values.
+Transfer the final table once, or deliver surviving individual values once on the foreign path.
+Never mix those paths for the same attempt.
+
+| Minimal history for key K                                                    | Settled result                                                     | Test at the boundary                                                                   |
+| ---------------------------------------------------------------------------- | ------------------------------------------------------------------ | -------------------------------------------------------------------------------------- |
+| Base, then annotated variant whose handler schedules base removal            | Only the annotated variant survives.                               | At cap 1, replacing the base must succeed without a transient charge of 2.             |
+| Annotated variant schedules removal before a structurally equal base arrives | Late base stays suppressed.                                        | At cap 1 the result is identical, including the annotation.                            |
+| Identical variant twice, then one distinct annotation set                    | Duplicate has no extra charge. Two variants survive.               | At cap 1 the distinct survivor fails. At cap 2 compare both annotation sets.           |
+| A second unannotated addition prevents the expected removal                  | Count the unsuppressed base as well.                               | Do not grant capacity for a hypothetical later removal.                                |
+| Last addition belongs to another family                                      | Reconcile that family's removal and the current addition together. | Check identities, running total and callback order, even when total size is unchanged. |
+
+Interrupt before settlement and after final admission but before manager acceptance.
+Observe that the receiver never takes an incomplete buffer.
+Verify the exact same public structures and first justified refusal on both construction paths.
+
+**Exit.**
+Match an independent small surviving-set calculation after each operation.
+J6 must return the annotated chain and functional object q at cap 2.
+It currently lacks output, which does not establish a transient overcharge.
+J8 must retain the annotated functional data reading at cap 4.
+Each case must fail one lower for the right reason.
+Check that annotation suppression preserves eligible payload, consumption and the sole pending type where applicable.
+
+### SLICE-138 · Publish the right document through the real manager
+
+**Trace** — REQ-129/133/134, AC-129/133/134, QA-129/133/134, DEC-144/145/147/150.
+After 137, the manager maintainer runs the entire prepared path in an isolated test assembly.
+E3, E10 and E11 must reach registration or the specified refusal.
+No new public caller option.
+
+**First trace.**
+Pre-register root and leaf through the manager's ontology-ID factory.
+Use the exact [E3 input](../designs/java-rdf-traversal/evidence.md#reification-header-and-typing-probes).
+Record attempted IDs at preparation and reconstruction, staged registrations, conflicts and callback order.
+The current occupied-ID failure is observed.
+Its exact failing call requires this trace.
+Use the isolated manager assembly for this checkpoint.
+Repeat the same cases without overrides in 139.
+The expected terminal result is anonymous with the datatype definition and two ontology annotations.
+Neither existing registration changes.
+
+| Point of effect      | Requirement and deciding observation                                                                                                                                                                                                                                                                                                                                                   |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Preparation (CP2)    | One streaming discovery scan over the selected events. Discover effective declarations including annotated declaration timing, normalized imports and provisional headers. Do no deferred sweeps, full pending-order indexing or speculative logical construction. Do not lose a real early validation failure. Demonstrate any additional required premise before expanding the scan. |
+| Identity preflight   | The RDF parser can call `setOntologyID` before imports. Return deferral when candidate filtering or a collision remains unresolved. A known annotation-property test alone misses E3. Preserve certain early failures and genuine final collisions.                                                                                                                                    |
+| Import gap           | Pause and resume the existing reconstruction clock around dependency work. Resolve through the existing authorized manager only. Observe actual new loads versus reuse. Do not execute a second import to learn its allocation history.                                                                                                                                                |
+| Reconstruction (CP3) | Use fresh stores. Pass an explicit private manager/direct distinction. Only direct translation seeds supplied `declarationEntities` before the first event. A manager can have no imports and no signature reader. Do not preseed its closure. Initialize the manager's signature reader once and activate admitted members at their own import events.                                |
+| Header and ID        | Preserve original, version, document and imported identities separately. Apply eligible header attachments consistently to publication and filtering. Preserve existing labels before fallback, exclude structural predicates and retain the documented choices under Q4.                                                                                                              |
+| Commit or discard    | Reuse the manager transaction and private build receiver. Set a certain ID early, preserve annotations and imports, admit the buffer or individual axioms, settle deferred candidates and publish context once. Reconstruction failure cannot initiate syntax fallback. Discard the failed document. Verify already completed Java imports survive.                                    |
+
+**Preserve the two transactions' observable effects.**
+The [syntax parser](../../internal/parsing/rdf/rdfSyntaxParser.js) submits imports during preparation.
+The [manager](../../model/owlOntologyManager.js) constructs another `ParseTransaction` for reconstruction.
+[Publication](../../internal/parsing/rdf/rdfDocumentPreparation.js) submits the completed import set there.
+Each transaction deduplicates locally.
+An already loaded external member can therefore require a fresh authority check without another acquisition.
+
+A planning probe at `0ff5ee37` used an in-memory loader and two explicit Turtle documents.
+Use the prefix `urn:demo:` and set each document IRI equal to its ontology IRI.
+Create the Java-profile manager with an in-memory document loader and no network fallback.
+Use `remoteImports: true`, `missingImportHandling: "throw"` and the default parsing mode.
+The root declares its ontology and imports leaf once.
+The leaf declares its ontology and class X.
+
+| Loader behavior       | Required observable effects for this exact control                                                                 |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| Allow both checks     | Authorize leaf, load leaf, authorize leaf again. One root import declaration and two closure members.              |
+| Deny the second check | Same call sequence. Return `SECURITY_POLICY_VIOLATION`. The root is absent and the loaded leaf remains registered. |
+
+Preserve these outcomes on both source forms.
+Record the resolved document, import event, actual load or reuse outcome and allocation interval for the attempt.
+Use that information for signature timing only.
+Traversal must never initiate acquisition, synthesize a permission grant or suppress the manager's reuse check.
+Repeat with a cached leaf, a missing import, aliases, a diamond and cancellation during the recheck.
+Derive each expected call sequence separately.
+Use that two-check expectation only for the measured control.
+
+**Remove redundant work at its producer.**
+Today `#loadPublishedDocument` walks every imported member's axioms to collect closure declarations before CP3.
+Ignoring that argument downstream still incurs the scan and risks exposing future declarations.
+For the selected manager path bypass that collection once its consumers use the admitted signature reader.
+Keep unrelated callers and direct supplied declarations intact.
+Bind the signature reader once per attempt, with a fresh visited set seeded by the root.
+Compare a premanaged leaf with many axioms but a small signature, then a diamond reaching it twice.
+Count closure declaration enumerations and accepted signature visits independently of manager authorization.
+Require zero eager all-axiom scans for Java reconstruction seeding and no replay per importing edge.
+Recheck that a changed import on a later load cannot reuse the previous attempt's memberships.
+
+**Header decision test.**
+Under Q4 keep the JS explicit-header selector and `RDF_MULTIPLE_ONTOLOGY_HEADERS` fields.
+Preserve secondary-header assertions on their own subjects.
+Keep all IRI imports in scope.
+Include both ends of each relevant import in the Java candidate filter, including the importing subject.
+A sole named candidate can be selected directly.
+With multiple candidates, filter a copy by actual eligible ontology annotation values.
+Prefer the first ontology IRI if it survives, otherwise observe the copy's first remaining entry.
+Empty means anonymous.
+Apply the documented [JS collision policy](../compatibility/behavior-profiles.md#failure-metadata-and-query-contracts) separately.
+Test the occupied original with several survivors and the all-occupied case.
+Test a mixed graph by adding an IRI import on a secondary explicit header to the embedded-base case.
+Keep the selected explicit identity, its version, label and diagnostic under DEC-147.
+Require discovery of the secondary import without transferring its header's label to the selected ontology.
+For E3 the extra candidate comes from an import, so the import-derived filter still applies.
+Do not reopen the explicit-header choice merely because the JVM pools labels.
+Escalate only a demonstrated conflict outside these decided cases.
+Never import the later upstream exemption.
+Preserve Brick, omitted header, secondary literal import and selected malformed import controls.
+
+**Cycle and allocation experiment.**
+Reproduce the [two-file comparison](../designs/java-rdf-traversal/evidence.md#manager-entry-and-cycles).
+Use reciprocal imports, matching document and ontology IRIs, then distinct IRIs and aliases.
+Declare object q in A immediately before and after the import.
+B asserts functional q.
+With either declaration placement, B had no local axioms after `loadOntology(IRI)`.
+It contained functional object q after `loadOntologyFromOntologyDocument(IRI)`.
+A missing backing file changed the result for a string source.
+Treat these as separate observations.
+Establish the corresponding supported JS entry before selecting a target.
+Do not add a new public overload or presume a visible prefix.
+
+Track node creation events across recursive loads, including allocations before first use.
+Vary generated list cells in the leaf, a previously managed import, a diamond and a back edge.
+Account only for allocations actually made on the observed route.
+Keep the root visited and each contribution scoped.
+A load-local counter or recorded offsets are private.
+Public blank-node identities never cross documents.
+If partial visibility is proven necessary use the smallest private read-only signature view.
+If the signature or allocation history is unavailable, keep the affected claim open.
+Continue ordinary noncyclic comparisons.
+
+**Ownership at interruption.**
+The existing owned graph cleanup after reconstruction does not cover every earlier exit.
+Assign a single owner from syntax admission until preparation hands over the selected view.
+Keep disposal reachable across import suspension, including an import failure before reconstruction starts.
+Test a parse failure after projection, an abort while suspended and a deferred-ID rejection after construction.
+Release owned evidence once on each path.
+Preserve the caller's dataset and any other live projected view.
+Keep the same primary failure and do not replay publication to recover lost cleanup state.
+
+**Exit.**
+Check direct, prepared, reused and failed loads through the real manager.
+Verify metadata lifetime, prior registrations, callback order and no new retrieval.
+Exercise collision refusal, failure followed by retry and disposal even if reconstruction never starts.
+Keep annotation collection, import authorization, cancellation and document lifetime under their owners.
+
+### SLICE-139 · Activate one complete reader
+
+**Trace** — REQ-129 through REQ-135 with matching AC and QA numbers, DEC-144 through DEC-151.
+Integrate only after all consumer paths have an agreed target and passed the isolated comparisons.
+Resolve all material evidence gaps and any new compatibility conflicts before activation.
+
+**Switch rehearsal.**
+Before signing, run the matched input set against the last inactive checkout and the activated reader.
+Keep the same factory, parser, byte source, configuration and registered imports.
+Require the inactive public path to retain the predecessor observations.
+Require the active path to improve the known failures and preserve the previously matching outputs.
+Verify a single discovery, a single reconstruction and at most one final receiver handoff per prepared document.
+A direct translation must never run discovery.
+A failed attempt must never route through the old reader to recover an answer.
+If the two paths agree only because neither visits the new module, block activation.
+
+- Switch Java adapter sequencing, event capture, discovery and both reconstruction routes together.
+  Remove parallel eligibility and order predictions when the final consumer moves.
+  Account for all callers of `sourceQuads`, `#replayJavaTypeLinks`, `#replayJavaRangeEvidence`, `#resolveJavaRdfTypeRoles`, `#trackJavaResource`, `#javaChainPrecedes`, property snapshots and reifier heuristics.
+  Retain the parts serving other modes or independent contracts.
+  Do not leave a second selectable Java implementation.
+- Check that SWRL, classes, inverses, keys, assertions, annotations and lists still invoke their typed owners.
+  Verify the effective registry and handler order.
+  A repeated statement can have an effect without a new row.
+  A declined handler can have an effect without a new axiom.
+  A cached result does not justify a new role.
+- Verify frozen metadata and unparsed triples via the returned format and manager lookup.
+  Normalize eligible aliases for the predicate and resource object in residuals.
+  Keep original selected terms and applicable first location for optional diagnostics.
+  Do not invent a position for an ambiguous merge.
+  Retain literal lexical forms, language, datatype and scope.
+  Check `collectWarnings: false`, suppressed annotation axioms and version filtering separately.
+- Update the [metadata documentation](../compatibility/rdf-parser-metadata.md) to state Java's pre-projection source count, constant one-header result and empty guesses.
+  Keep normative selected unique counts and actual header state unchanged.
+  Record the approved exceptions and caller effects in the [behavior profiles](../compatibility/behavior-profiles.md) and current ledger.
+  Preserve the existing release identifier unless an actual new contract is separately approved.
+- Include current provenance and package checks in every change that affects their inputs.
+  Reconcile new files against the relevant exact phase inventory rather than widening an allowlist.
+  Retire only proved-dead test helpers.
+  Keep public regressions, original observations and failing neighbors.
+
+**Exit.**
+The active path alone must produce the private candidate's results.
+Require no production test hooks, added manager callbacks, unqualified ordering paths or other profile changes.
+A failure at this stage holds promotion.
+Return to the smallest inconsistent operation with the last passing signed checkpoint available.
+
+### SLICE-140 · Qualify the integrated source and packaged consumer
+
+**Trace** — REQ-128/134/135, AC-128/134/135, QA-128/134/135, DEC-149/150/151.
+The release maintainer verifies the exact signed candidate.
+Reuse the [integrated qualification procedure](2026-12-13-preserve-role-and-wine-performance.md#slice-128--qualify-the-integrated-source-and-installed-package) and its inputs.
+Keep its ownership and remaining obligations.
+Evidence-only work does not require an empty commit.
+
+Verify entry points and content in the actual pack and installed ESM consumers, browser main thread and workers.
+Exercise all sixteen grouped variants, the class-first neighbor and the full J10/R5 final-hit matrix.
+Require the labelled E6 refusal and both successful E6 neighbors.
+Use the actual installed entry and verify the loaded module identity.
+The same tests against a checkout import cannot give installed-package credit.
+Include E3 with a real collision control, a direct depth refusal and cancellation.
+Check source/installed equivalence by structural result and identity at each supported consumer.
+Confirm no development generator, Java driver, local path, trace or JVM enters the published graph.
+Compare the browser provider projection with [the reviewed map](../../test/consumers/browser/import-map/reference-import-map.json) and [ADR 0014](../adr/0014-browser-provider-integrity.md).
+Private file names alone do not justify provider pin changes.
+
+Use the signed observations, work and runtime checks below.
+Keep all eleven older comparison differences individually dispositioned.
+A prior mismatch cannot excuse a new rejected load, changed limit or lost model.
+If the package differs from the verified source, stop promotion at the failing consumer.
+Keep the performance report and manual release facts unchanged.
+Source tests alone cannot establish publication readiness.
+
+## Verification and evidence
+
+### Maintained checks
+
+These proposed commands use the repository root.
+They were inspected during planning and have not been run as proof.
+Node 26.15.0, npm 12.2.3 and the project Java selector were checked during planning.
+Recheck the checkout, pinned tools, package lock, policy and actual caller before execution.
+Use the existing Jest setup and teardown.
+Keep the version-matched release oracle separate from historical distribution tests.
+
+Start with the exact failing case before running the relevant groups.
+Use each complete file to include renamed cases.
+
+```powershell
+npm test -- --runInBand --runTestsByPath model/rdfJavaRestrictionCompatibility.test.js model/behaviorParserSelection.test.js model/rdfConsumerCompatibility.test.js
+npm test -- --runInBand --runTestsByPath internal/rdfjs/compactRdfGraph.test.js internal/rdfjs/graphPolicy.test.js internal/mapping/rdfReadView.test.js
+npm test -- --runInBand --runTestsByPath internal/parsing/rdf/turtleStreamParser.test.js internal/parsing/rdf/n3SyntaxAdapter.resource.test.js internal/parsing/rdfxml/rdfXmlParser.test.js internal/parsing/rdfxml/rdfXmlSyntaxAdapter.resource.test.js internal/parsing/jsonld/jsonLdSyntaxAdapter.resource.test.js
+npm test -- --runInBand --runTestsByPath internal/mapping/rdfToOwlTranslator.axioms.test.js internal/mapping/rdfToOwlTranslator.resource.test.js internal/mapping/rdfToOwlTranslator.conformance.test.js io/rdfParserMetaData.test.js
+npm test -- --runInBand --runTestsByPath internal/mapping/multipleOntologyHeaders.test.js model/owlOntologyManager.importedDeclarations.test.js model/owlOntologyManager.rdf-publication.test.js internal/loading/managedOntologyIndex.test.js test/import-closure/public-contract.test.js
+npm test -- --runInBand --runTestsByPath model/preserveRoleReplay.test.js model/preserveRoleSelection.test.js model/sourcePreservation.test.js scripts/java-toolchain.test.js governance.test.js
+```
+
+| Group above      | Claim and required additions                                                                                                                                                                                                                                                |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1 · 133 onward   | Check public routing and compatibility. Add a dedicated development comparison driver and a proposed `model/javaRdfTraversal.test.js` for the fixed, generated and cross-route cases.                                                                                       |
+| 2–3 · 134 onward | Check projection, sequence and actual provider admission. Include ordinary and injected provider controls. For the existing RDF/XML two-statement input with `maxQuads: 1`, require `RESOURCE_LIMIT_EXCEEDED` at 2 before mapping. A reordered adapter cannot make it pass. |
+| 4 · 135 onward   | Check structural results, constructor guardrails, annotation and expression behavior, immutable metadata and actual residuals. Add proposed `internal/mapping/javaRdfTraversal.test.js` for stateful histories and first divergence.                                        |
+| 5 · 138 onward   | Check declaration consumption, identity and lifecycle at manager registration. Extend with explicit retries, aliases and generated-node offsets.                                                                                                                            |
+| 6 · 139–140      | Check untouched modes, earlier work bounds, execution identity and governance. Include all affected suites and the full repository run.                                                                                                                                     |
+
+For changes to packed inputs, use the existing material and review-fact generators in that order.
+Review paths and diffs before any write, then verify both without write options.
+Never create an attestation for a human.
+Confirm actual packed membership and maintain [provenance](../provenance/provenance.json), [rights inventory](../provenance/rights-inventory.json) and [governance tests](../../governance.test.js) against the new edition.
+An unchanged file count is insufficient.
+
+```powershell
+node util/generate-third-party-material.mjs --write
+node util/refresh-review-facts.mjs --write
+node util/generate-third-party-material.mjs
+node util/refresh-review-facts.mjs
+npm run check:node
+npm run check:version
+npm run format:source:check
+npm run lint:js
+npm run lint:json-identity
+npm run check:json
+npm run verify:architecture
+npm run test:boundary
+npm run lint:package
+npm run verify:npm-evidence
+npm test -- --maxWorkers=3
+```
+
+Use the repository Markdown runner for affected documentation.
+Validate this excluded plan separately.
+Check whether shallow history or missing host capabilities skipped mandatory assertions.
+Use [the integration checks](2026-12-11-post-0.1.0-runtime-and-release-remediation.md#integration-checks-and-denominators) for installed, browser, worker and downstream work.
+The maintained [browser preparation](../../scripts/prepare-browser-consumers.mjs), [browser runner](../../scripts/run-browser-tests.mjs) and [installed-candidate qualification](../../scripts/qualify-installed-candidate.mjs) require their real inputs.
+An unexecuted or ineligible consumer stays open.
+
+### Independent and generated checks
+
+Before edits, record the claim, predecessor, observer, failing input, passing neighbor and expected status.
+Capture phase, ordinal, owner, lookup and capacity at the first differing visit.
+Include role reads and writes, consumed identities, payload, output and failure.
+Keep this instrumentation development-only.
+If it changes behavior, discard the trace as proof and use the unmodified public observation.
+
+- Generate valid small histories with an independent membership model.
+  Use test doubles that omit a final hit, prune an empty literal subject or turn a snapshot into a live view.
+  Also suppress an earlier unrelated addition to test last-axiom sensitivity.
+  Require discovery outside any hard-coded seed case, plus passing neighbors.
+  Check the real JDK order after each operation.
+- Keep routine runs deterministic and bounded.
+  Record generator, tool and lock versions, seed, size, number of runs, path and command `replayPath` where applicable.
+  Use bounded JVM batches for qualification.
+  Set execution, heap, output and launch budgets before the trial.
+  Measure a representative cold start and repeated comparison first.
+  Reduce batch size on truncation or exhaustion.
+  Do not bless an incomplete comparison.
+- Shrink only while the observed cause and preconditions survive.
+  Re-observe changed inputs under the same protocol or reuse an outcome bound to all material inputs.
+  Include parser, runtime, imports, settings, prior registrations and allocation history in validity.
+  Keep original and reduced bytes, including independent repeat data on variable routes.
+  Promote each confirmed failure to a durable public regression independent of generator version.
+- Require fresh or verifiably reusable [observations](../designs/java-rdf-traversal/verification.md#regression-accounting).
+  Cover the 426 and 270 targeted reads, 169 existing matches among 180 observations, and 90 isolation controls.
+  Avoid double credit for overlapping inputs.
+  Bind the available exact fixtures before planning a long replay.
+  If only a description survives, distinguish a new reconstruction from verification of the original bytes.
+  The earlier totals and stored tests cannot choose a new expected outcome.
+
+### Work and performance gates
+
+Measure admitted events E and distinct rows U separately.
+Record peak pending entries P, allocated capacity, live memberships and cache facts F, and retained output A.
+Account for remap storage, generation and conversion peak, input text, retained empty maps and snapshots.
+Count structural comparisons separately.
+Separate live occupancy from cumulative work.
+A sparse block saves space only when it preserves exact order and avoids repeated conversion or sorting.
+
+Scale all-distinct inputs, early and dense repeats, block transitions and projected duplicates.
+Vary shared lists, reified chains, collisions and imported fan-out independently.
+Count lookups attempted and entries created separately.
+Count actual reader visits, growth moves, snapshot copies, emitted values, callbacks and cancellation checks.
+Require one prepared discovery scan without deferred passes and one full reconstruction.
+A direct load does no manager discovery.
+Preserve fixed pending sweeps with nested work charged separately.
+Reject full-graph replay per member, per import or per duplicate, and unbounded retained views.
+Show where capacity, tree transitions or required output dominate instead of claiming unconditional linear cost.
+
+**Detect hidden rework.**
+Hold the selected output constant while doubling excluded rows, repeated lookups or paths to the same import.
+Compare counts of admissions, raw events, nested visits, copied IDs and distinct emitted structures.
+Measure first construction separately from a second load and a graph released without reconstruction.
+A set can hide repeated insertion attempts.
+A cache can hide an expensive eager scan.
+A doubled independent family that repeatedly revisits an unchanged prefix needs a first-divergence trace.
+Do not infer a wall-time regression from counts or excuse a repeated scan because a timing sample was fast.
+
+Check clocks and cancellation during projection, hashing, growth, suppression and release.
+Include a long no-output run.
+Exercise detached annotation matching without rescanning all chains for every reifier.
+Use the existing cooperative controller and a due timer at the adapter.
+A scheduler-call count alone is insufficient.
+Verify exact abort identity, clean failure, prompt reader disposal and no publication after cancellation.
+Test each exact boundary and one over at its real owner.
+Cover input, term, XML nesting, blank-node, list, depth, time and axiom checks.
+
+Retain the [fixed historical comparisons](2026-12-13-preserve-role-publication.md#historical-replay-and-evidence-custody), [resource gates](2026-12-13-preserve-role-publication.md#resource-and-performance-gates) and [signed measurement protocol](2026-12-13-preserve-role-publication.md#measuring-the-signed-correction).
+Recheck input and driver hashes before execution.
+Reconstruct missing material with a new identity and report the gap.
+Do not relabel old measurements.
+
+**Choose the actual comparison pair.**
+For an inactive candidate, compare the ordinary public path for isolation and report private work separately.
+At activation compare public readers through the same entry point on the signed parent and candidate.
+If the parent already enables part of the reader, also compare the last fully inactive edition.
+Include the signed pre-traversal runtime as an independent control against cumulative drift.
+Retain the original pre-Java and pre-traversal controls even if a test-only checkpoint intervened.
+If the intended correction changes a measured model, record the semantic difference before looking at timing.
+Keep that row in the roster as noncomparable.
+Keep it out of speed claims.
+Do not substitute another model.
+Resolve the missing cost comparison with the release maintainer before claiming the gate passed.
+
+| Gate               | Decision rule                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Semantic replay    | Reconcile the 60,230 historical loads and 9,728 explicit choices, 7,508 smaller comparisons and 5,184 opposite-form loads. Preserve the approved 1,212 DEC-138 and 290 DEC-142 changes separately. Compare the same bytes across forms, including separate opposite-form runs where drivers shuffle before alternating. Zero unexplained differences.                                                                                                             |
+| Preserve isolation | Plain, original tail and disconnected 64-link controls retain 326, 331 and 333 axioms and their exact roles. At most 25 passes, 98,977 lookups and 2.3 times the respective 32-link count. Do not infer preserve sign-off from these bounds. Keep the separate duplicate-family findings visible.                                                                                                                                                                 |
+| Signed measurement | Verify exports against Git before and after, use both profiles and the eight [workload bindings](../performance/ontology-benchmark-fixtures.json) with [comparison fixtures](../../util/owlapi-reference/comparison-fixtures.json). Confirm complete models, formats and imports before costs. Preserve the OntoViBe local import. Retain the common base, prior runtime and immediate parent separately.                                                         |
+| Paired comparison  | Run trials on both subjects. For each admitted pair use 16 cases × two subjects × two starting orders × five rounds, 320 measured loads. Use fresh workers and the maintained sampler. Measure separately from reviews and builds. Recheck a wall or sampled peak-heap median above 1.20 times its paired baseline in either order. Repeat the affected cases in both orders. A confirmed excess blocks promotion. Disagreement or missing proof is inconclusive. |
+| Qualification      | Record busy-host refusals, raw rounds, working set, sampled heap and post-release retention separately. Require a quiet host for guard-dependent claims. Earlier busy runs are diagnostic only. Retain existing absolute release, browser, matched Java and installed package ceilings. A performance gain cannot compensate for a missing statement or changed identity.                                                                                         |
+
+## Delivery, recovery and closure
+
+**Local checkpoints.**
+After acceptance and implementation authorization, bind the exact accepted plan separately if still uncommitted.
+Keep the signed history.
+Use the installed `committing-to-git` skill's `commit create` workflow exclusively, with detailed per-file messages and verified signatures.
+Commit each completed slice after its checks and before review.
+No new branch, worktree, push, external review, persistent environment change or release follows from this plan.
+
+**Independent ordinary assurance.**
+Run native read-only Codex review from the repository root at every signed checkpoint.
+Use GPT-6.3 Astra at Max effort and the full commit SHA.
+On a correction retain the inclusive range from before that slice's first commit.
+Require complete diff reads and explicit verdicts for the [four standing subjects](../designs/java-rdf-traversal/verification.md#how-to-verify-and-stop) on the same signed candidate.
+Preserve the Java base `d9de07e995d2baf95f66bfa52878f385d5366176`, runtime base `01b381ffa77419ed4d8cc1de92855cca984c2276` and cumulative base `ae7ea1055fcaea2e1eb1e49573b131c5a797e2d6`.
+Reuse a matching range once.
+Keep every attempt and witness, including incomplete reads.
+Exit zero alone grants no credit.
+
+Compare actual public effects with the common base and the correct reference before classifying a finding.
+Distinguish an introduced regression from an older difference and a new policy choice.
+Group manifestations by the failed rule.
+A speculative extension is not a new acceptance gate.
+An actual lost match, false pass, caller-limit error or missed current contract remains blocking.
+Existing preserve defects retain their own hold.
+Any separately authorized native security assessment belongs to the designated owner.
+It waits for the final candidate and resolution of ordinary findings.
+No assessment is part of this planning work.
+
+**Evidence and safety of effects.**
+Use the [existing custody rules](../development/evidence-retention.md).
+Bind commit, tree, retaining ref, signature, paths and package and fixture digests to the tested edition.
+Include loaded binaries, environment, commands, results, skips and recovery.
+Preserve independent evidence outside shipped paths.
+Use local fixtures and controlled resolvers.
+No real network fallback or second authorization call to obtain an oracle.
+No new runtime telemetry, raw document logging or published local paths.
+Never alter persistent user or machine settings as part of setup.
+
+| Event                                                                                             | Required action, owner and resume condition                                                                                                                                                                                                                                                                                                   |
+| ------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| New source, runtime or changed contractual assumption                                             | Mapping maintainer compares actual callers and previous proofs. Retain evidence with unchanged material inputs. Reopen only invalidated decisions. Missing release identity blocks claims that depend on it.                                                                                                                                  |
+| Missing allocation evidence, conflicting stable outputs, novel refusal or mixed identity conflict | Comparison maintainer saves exact paired inputs, observed route, nearest passing neighbor and first different visit. The compatibility owner resolves new public behavior before dependent delivery. Continue independent controls.                                                                                                           |
+| Repeated eligibility or ordering failure after a coherent repair                                  | Finish triage against the signed parent and common base. Preserve the smallest reproducer and alternative designs. Pause affected production edits until the causal model changes or the owner resolves a real choice. No graph-specific patch sequence.                                                                                      |
+| Abort, interruption or failed verification                                                        | Preserve the index, checkout, original outputs and pending observations. Inspect the actual published state and signatures. Release owned temporary state only. Resume at the earliest incomplete operation with a fresh label. Never repeat a completed import or commit merely because its receipt was interrupted.                         |
+| Failure at activation or after qualification                                                      | Hold the artifact and retain the current consumer and failure evidence. No automatic parser fallback. The release maintainer assesses an explicitly authorized signed forward fix or a separately verified prior edition. Reverting to either earlier baseline restores known defects. No schema migration or backfill is intended.           |
+| Later authorized rollout                                                                          | The release maintainer compares the installed package against signed results and observes model changes, residuals, IDs, retries, retained imports and resources through existing channels. Halt promotion on unexplained differences. Package rollback cannot undo a prior external request or an application's use of a published ontology. |
+
+**Closure.**
+Require the four recorded decisions, all agreed Java cases and unchanged isolation controls.
+Require affected and full verification, work and resource proof, current verdicts and real consumer qualification.
+Record unresolved differences and external holds separately.
+Match documentation to the adopted behavior.
+This plan does not authorize release, close preserve-mode work or approve uncharacterized variable results.
