@@ -400,7 +400,9 @@ export function observedKey(id, invocation) {
     format,
     mode,
     transport,
-    invocation.baseIRI,
+    invocation.grammarBaseIRI && invocation.grammarBaseIRI !== documentIRI
+      ? invocation.grammarBaseIRI
+      : invocation.baseIRI,
     invocation.chunks,
   ]);
 }
@@ -520,18 +522,12 @@ export async function observeManager(entry, widths = [7]) {
 /** A control can corroborate shared public observables only. Its execution
  * does not assign a phase or prove the measured manager's private state. */
 export function controlAgrees(control, measured) {
-  // An observer cannot explain an issue recorded by the unmodified manager.
-  // Check all of its public state before comparing common output fields.
-  if (
-    !control ||
-    ![control.initialIssues, control.issues, control.callbacks].every(clean)
-  )
-    return false;
-  if (
-    control.failure &&
-    (!clean(control.retryCallbacks) || !retryMatches(control))
-  )
-    return false;
+  for (const row of [control, measured]) {
+    if (!row || ![row.initialIssues, row.issues, row.callbacks].every(clean))
+      return false;
+    if (row.failure && (!clean(row.retryCallbacks) || !retryMatches(row)))
+      return false;
+  }
   function shared(row) {
     const result = { ...row };
     delete result.invocation;

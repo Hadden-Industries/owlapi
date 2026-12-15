@@ -346,6 +346,11 @@ function verifyRoute(trace, id, format) {
       "Incomplete grammar observation",
     );
     assert.equal(trace.grammar, "Turtle");
+    assert.equal(
+      trace.grammarBaseIRI,
+      trace.documentIRI,
+      "Unexpected grammar base",
+    );
     assert.deepEqual(trace.grammarFormats, ["text/turtle"]);
   }
   assert.equal(

@@ -212,10 +212,18 @@ test("a first-call-only TriG substitution is recorded without a second parse", a
   const result = await captureGrammar(measured, invoke);
   expect(result.dataset.size).toBe(1);
   expect(calls).toBe(1);
-  expect(measured).toEqual({ grammar: "TriG", grammarFormats: ["TriG"] });
+  expect(measured).toEqual({
+    grammar: "TriG",
+    grammarFormats: ["TriG"],
+    grammarBaseIRI: "urn:doc",
+  });
   const next = {};
   await captureGrammar(next, invoke);
-  expect(next).toEqual({ grammar: "Turtle", grammarFormats: ["text/turtle"] });
+  expect(next).toEqual({
+    grammar: "Turtle",
+    grammarFormats: ["text/turtle"],
+    grammarBaseIRI: "urn:doc",
+  });
   expect(calls).toBe(2);
 });
 

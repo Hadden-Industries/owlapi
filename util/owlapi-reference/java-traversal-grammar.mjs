@@ -42,6 +42,11 @@ export function observeConstructor(Parser) {
           "format",
         )?.value;
         current.formats.push(typeof format === "string" ? format : null);
+        const base = Object.getOwnPropertyDescriptor(
+          args[0] ?? {},
+          "baseIRI",
+        )?.value;
+        current.baseIRI = typeof base === "string" ? base : null;
       }
       return Reflect.construct(
         target,
@@ -82,6 +87,7 @@ export async function captureGrammar(invocation, parse) {
         ? state.formats[0]
         : null;
     invocation.grammar = format === "text/turtle" ? "Turtle" : format;
+    if (format !== null) invocation.grammarBaseIRI = state.baseIRI;
   }
 }
 

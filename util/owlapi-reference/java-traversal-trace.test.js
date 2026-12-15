@@ -11,7 +11,11 @@ import {
 } from "../../index.js";
 import { OWLParserRegistry } from "../../internal/parsing/parserRegistry.js";
 import { TurtleParser } from "../../internal/parsing/turtle/parser.js";
-import { createTriGSyntaxAdapter } from "../../internal/parsing/rdf/n3SyntaxAdapter.js";
+import { observeDirect } from "./java-traversal-direct.mjs";
+import {
+  N3SyntaxAdapter,
+  createTriGSyntaxAdapter,
+} from "../../internal/parsing/rdf/n3SyntaxAdapter.js";
 import { ManagedOntologyIndex } from "../../internal/loading/managedOntologyIndex.js";
 import { RdfToOwlTranslator } from "../../internal/mapping/rdfToOwlTranslator.js";
 import { assertTraversalCoverage } from "./java-traversal-comparison.mjs";
@@ -349,7 +353,8 @@ test("wrong returned document identity cannot qualify as a matching model", asyn
     expect(row).toMatchObject({
       modelMatch: false,
       sharedMatch: false,
-      status: "difference",
+      status: "open",
+      controlMatch: false,
       actual: { documentIRI: "urn:wrong" },
     });
   } finally {
@@ -439,7 +444,8 @@ test("the public model survives a missing returned root document", async () => {
     expect(row.actual.axioms).toEqual(target.axioms);
     expect(row).toMatchObject({
       modelMatch: true,
-      status: "difference",
+      status: "open",
+      controlMatch: false,
       returnedMetadataMatch: false,
     });
   } finally {
@@ -481,7 +487,8 @@ test("a missing manager metadata record leaves the actual loaded model available
     );
     expect(row).toMatchObject({
       modelMatch: true,
-      status: "difference",
+      status: "open",
+      controlMatch: false,
       returnedMetadataMatch: false,
       outcomeMatch: false,
     });
@@ -563,6 +570,48 @@ test("a changed reconstruction base is visible on the uncredited trace, separate
     adapter.parse = parse;
   }
 });
+
+test.each(["direct", "managed", "retry"])(
+  "a wrong Turtle constructor base is detected on the %s call",
+  async (stage) => {
+    const proto = N3SyntaxAdapter.prototype;
+    const parse = proto.parse;
+    let calls = 0;
+    try {
+      proto.parse = async function (source, ...args) {
+        if (++calls !== (stage === "retry" ? 2 : 1))
+          return parse.call(this, source, ...args);
+        const base =
+          source instanceof StreamDocumentSource
+            ? StreamDocumentSource.prototype
+            : StringDocumentSource.prototype;
+        const original = base.getDocumentIRI;
+        base.getDocumentIRI = () => IRI.create("urn:wrong");
+        try {
+          return await parse.call(this, source, ...args);
+        } finally {
+          base.getDocumentIRI = original;
+        }
+      };
+      for (const entry of traversalInventory([fixture("collision")])) {
+        calls = 0;
+        const error = await (
+          stage === "direct" ? observeDirect(entry) : observeManager(entry)
+        ).catch((e) => e);
+        expect(error.message).toMatch(/Unexpected grammar base/);
+        const evidence =
+          stage === "direct"
+            ? error.evidence.actual.invocation
+            : error.evidence.primary;
+        const read = stage === "retry" ? evidence.retry : evidence;
+        expect(read.grammarBaseIRI).toBe("urn:wrong");
+        expect(read.documentIRI).toBe(entry.request.documentIRI);
+      }
+    } finally {
+      proto.parse = parse;
+    }
+  },
+);
 
 test.each(["primary", "retry"])(
   "a changed public %s IRI cannot establish document reuse",
@@ -746,7 +795,26 @@ test("a divergent traced refusal cannot relabel a public failure", async () => {
         });
       return prepare.apply(this, args);
     };
-    const [row] = await collectComparisons([collision], new Map());
+    const [row] = await collectComparisons(
+      [collision],
+      new Map([
+        [
+          "collision/with-annotations",
+          {
+            failure: {
+              type: "org.semanticweb.owlapi.model.OWLOntologyAlreadyExistsException",
+            },
+            retained: [
+              {
+                ontologyIRI: "urn:roles:root",
+                documentIRI: "urn:roles:root",
+                versionIRI: null,
+              },
+            ],
+          },
+        ],
+      ]),
+    );
     expect(row.control.actual.failure).toMatchObject({
       code: "ONTOLOGY_STATE_INVALID",
       phase: "unobserved",
@@ -754,6 +822,8 @@ test("a divergent traced refusal cannot relabel a public failure", async () => {
     expect(row.actual.failure.message).toBe("Trace only");
     expect(row.actual.invocation.phase).toBe("preparation");
     expect(row.controlMatch).toBe(false);
+    expect(row.managerMatch).toBe(false);
+    expect(row.status).toBe("open");
     expect(row.key).toBeUndefined();
   } finally {
     proto.prepare = prepare;
@@ -772,7 +842,8 @@ test("a wrong warning does not hide a matching model", async () => {
   expect(row).toMatchObject({
     outcomeMatch: true,
     diagnosticsMatch: false,
-    status: "difference",
+    status: "open",
+    controlMatch: false,
   });
 });
 

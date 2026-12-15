@@ -784,9 +784,14 @@ export async function collectComparisons(
           row.outcomeMatch &&
           row.diagnosticsMatch &&
           row.returnedMetadataMatch !== false;
-        if (!row.managerMatch || row.sharedMatch === false)
-          row.status = "difference";
-        else if (row.directKey && row.controlMatch) row.status = "match";
+        // Keep measured differences visible, but only a corroborated
+        // manager result establishes a reader mismatch. Direct coverage
+        // is independent of an already established manager discrepancy.
+        if (row.controlMatch) {
+          if (!row.managerMatch || row.sharedMatch === false)
+            row.status = "difference";
+          else if (row.directKey) row.status = "match";
+        }
       }
     } catch (error) {
       if (error.evidence) {

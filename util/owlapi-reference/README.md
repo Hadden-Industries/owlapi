@@ -49,6 +49,8 @@ Only two successful loads can be compared on the model alone.
 The complete outcome check also covers residuals and manager effects, including the agreed refusals.
 Only an invocation with verified input, parser attempts, effective base and manager effects receives coverage.
 An unverified trace remains separate from the public observation.
+An unconfirmed manager result stays open even when its recorded fields differ from Java.
+Only discrepancies corroborated by the independent control enter the reader totals.
 The coverage report checks verified keys separately from observed keys so a duplicate replay can be identified without crediting its missing neighbor.
 Direct and managed inputs have separate coverage checks.
 Each JVM batch also compares the launch, trace mode, ordinal and request identity returned by Java with its scheduled rows.

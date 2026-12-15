@@ -106,6 +106,11 @@ test("the public collision cannot confirm a clean measurement after its preload 
     expect(changed.issues).toContain("changed preload urn:roles:root");
     expect(changed.retry.issues).toContain("changed preload urn:roles:root");
     expect(controlAgrees(changed, measured)).toBe(false);
+    expect(controlAgrees(ordinary, changed)).toBe(false);
+    expect(controlAgrees(ordinary, { ...changed, issues: [] })).toBe(false);
+    expect(controlAgrees(ordinary, { ...changed, retry: ordinary.retry })).toBe(
+      false,
+    );
     expect(controlAgrees({ ...changed, issues: [] }, measured)).toBe(false);
     expect(controlAgrees({ ...changed, retry: ordinary.retry }, measured)).toBe(
       false,

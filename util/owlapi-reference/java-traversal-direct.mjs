@@ -112,6 +112,11 @@ export async function observeDirect(entry) {
       assert.equal(invocation.xmlReceivers, 1);
     } else {
       assert.equal(invocation.grammar, "Turtle");
+      assert.equal(
+        invocation.grammarBaseIRI,
+        request.documentIRI,
+        "Unexpected grammar base",
+      );
     }
     assert.equal(syntax, format.key);
     assert.ok(invocation.format === "auto" || invocation.format === syntax);
