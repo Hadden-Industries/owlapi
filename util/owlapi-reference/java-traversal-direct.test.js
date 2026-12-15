@@ -59,39 +59,59 @@ test("direct E3 reads the local header and import without registering a root or 
     expect(direct).not.toHaveProperty(field);
 });
 
-test("a genuine manager collision has no completed counterpart", async () => {
+test("the named collision shares the attempted ontology and version even without a completed model", async () => {
   const entry = entryFor("collision");
   const direct = await observeDirect(entry);
   const managed = await observeManager(entry);
   expect(direct.failure).toBeNull();
   expect(managed.failure.code).toBe("ONTOLOGY_STATE_INVALID");
+  expect(managed.failure.collision.attemptedID).toEqual([
+    "OWLOntologyID",
+    ["IRI", "urn:roles:root"],
+    null,
+  ]);
   expect(compareShared(direct, managed)).toBeNull();
+  for (const change of [
+    { ontologyIRI: null },
+    { ontologyIRI: "urn:other" },
+    { versionIRI: "urn:v2" },
+  ]) {
+    expect(compareShared({ ...direct, ...change }, managed)).toBe(false);
+  }
+  const collision = {
+    ...managed.failure.collision,
+    attemptedID: [
+      "OWLOntologyID",
+      ["IRI", "urn:roles:root"],
+      ["IRI", "urn:v1"],
+    ],
+  };
+  expect(
+    compareShared(direct, { failure: { ...managed.failure, collision } }),
+  ).toBe(false);
+  expect(
+    compareShared(
+      { ...direct, profile: { ...direct.profile, owned: false } },
+      managed,
+    ),
+  ).toBe(false);
   expect(
     compareShared(direct, { failure: { ...managed.failure, collision: null } }),
   ).toBe(false);
 });
 
 test("a successful E3 manager supplies the leaf missing from the direct assessment", async () => {
-  // The earlier successful editions returned an anonymous root and an
-  // already registered leaf. Keep both full reports in the observation.
-  const direct = {
-    ...(await observeDirect(entryFor("E3"))),
-    ontologyIRI: null,
-  };
-  const leaf = "urn:roles:leaf";
-  const closure = [
-    { ontologyIRI: null, versionIRI: null, documentIRI: direct.documentIRI },
-    { ontologyIRI: leaf, versionIRI: null, documentIRI: leaf },
-  ];
-  const managed = {
-    ...direct,
-    closure,
-    graphFacts: {
-      context: { merged: direct.merged, selectedGraph: direct.selectedGraph },
-      importsClosure: closure,
-    },
-    profile: { ...direct.profile, unverifiedChecks: [] },
-  };
+  // Keep the leaf available and leave the root free so both real loads
+  // complete and report their own closure members and revisions.
+  const fixture = traversalCases.find((f) => f.id === "E3");
+  const [entry] = traversalInventory([
+    { ...fixture, preload: ["urn:roles:leaf"] },
+  ]);
+  const direct = await observeDirect(entry);
+  const managed = await observeManager(entry);
+  const { closure } = managed;
+  expect(direct.profile.members).toHaveLength(1);
+  expect(managed.profile.members).toHaveLength(2);
   const original = structuredClone([direct.profile, managed.profile]);
   expect(compareShared(direct, managed)).toBe(true);
   expect([direct.profile, managed.profile]).toEqual(original);
@@ -125,13 +145,31 @@ test("a successful E3 manager supplies the leaf missing from the direct assessme
       ...managed,
       profile: { ...managed.profile, unverifiedChecks: [other] },
     }),
-  ).toBe(true);
+  ).toBe(false);
   expect(
     compareShared(direct, {
       ...managed,
       profile: { ...managed.profile, violations: [] },
     }),
   ).toBe(false);
+});
+
+test("the two profile reports must each be complete and current within their own load", async () => {
+  const entry = entryFor("group-0");
+  const direct = await observeDirect(entry);
+  const managed = await observeManager(entry);
+  const original = structuredClone([direct.profile, managed.profile]);
+  const incomplete = (row) => ({
+    ...row,
+    profile: {
+      ...row.profile,
+      status: "unverified",
+      unverifiedChecks: [{ code: "ONTOLOGY_CHANGED_DURING_CHECK" }],
+    },
+  });
+  expect(compareShared(incomplete(direct), incomplete(managed))).toBe(false);
+  expect(compareShared(direct, managed)).toBe(true);
+  expect([direct.profile, managed.profile]).toEqual(original);
 });
 
 test.each([

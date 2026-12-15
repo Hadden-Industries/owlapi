@@ -2,6 +2,7 @@ import { expect, test } from "@jest/globals";
 import {
   AddImport,
   IRI,
+  OWL2DLProfile,
   OWLDocumentFormats,
   OWLManager,
   OWLOntologyStateError,
@@ -143,6 +144,15 @@ test("the comparator requires every recorded retry fact after serialization", as
     (r) => delete r.retry.issues,
     (r) => delete r.retry.failure,
     (r) => delete r.retry.graphFacts,
+    (r) => delete r.retry.profile,
+    (r) => (r.retry.profile.owned = false),
+    (r) => (r.retry.profile.status = "unverified"),
+    (r) =>
+      r.retry.profile.unverifiedChecks.push({
+        code: "ONTOLOGY_CHANGED_DURING_CHECK",
+      }),
+    (r) => r.retry.profile.closure[0].revision++,
+    (r) => (r.retry.profile.closure[0].ontologyIRI = "urn:other"),
     (r) => delete r.retry.graphFacts.loader,
     (r) => (r.retry.graphFacts.context.merged = false),
     (r) => (r.retry.graphFacts.context.prefixes = { x: "urn:extra" }),
@@ -170,6 +180,36 @@ test("the comparator requires every recorded retry fact after serialization", as
     const row = JSON.parse(encoded);
     change(row);
     expect(retryMatches(row)).toBe(false);
+  }
+});
+
+test("the retry must assess its own ontology even when another valid model has the same revision", async () => {
+  const { effects, error } = await collision();
+  const options = { behaviorProfileId: "java-owlapi-5.5.1" };
+  const other = await OWLManager.createOWLOntologyManager(
+    options,
+  ).loadOntologyFromOntologyDocument(
+    new StringDocumentSource(
+      "<urn:retry:C> a <http://www.w3.org/2002/07/owl#Class> .",
+      { documentIRI: request.documentIRI, format: "turtle" },
+    ),
+  );
+  const report = await new OWL2DLProfile(options).checkOntology(other);
+  const check = OWL2DLProfile.prototype.checkOntology;
+  try {
+    OWL2DLProfile.prototype.checkOntology = async () => report;
+    const result = await effects.refusal(error);
+    expect(result.retry.profile).toMatchObject({
+      inProfile: true,
+      status: "valid",
+      owned: false,
+    });
+    expect(result.retry.profile.closure[0].revision).toEqual(
+      result.retry.profile.members[0].revision,
+    );
+    expect(retryMatches(result)).toBe(false);
+  } finally {
+    OWL2DLProfile.prototype.checkOntology = check;
   }
 });
 

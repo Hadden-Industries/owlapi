@@ -21,6 +21,7 @@ import {
 import { selectReference } from "./java-traversal-reference.mjs";
 import { createAllocationVerifier } from "./java-traversal-history.mjs";
 import { diagnosticsAgree } from "./java-traversal-diagnostics.mjs";
+import { completeProfile } from "./java-traversal-profile.mjs";
 import {
   observeDirect,
   compareShared,
@@ -379,11 +380,15 @@ export function candidateResult(row) {
   assert.deepEqual(row.callbacks, []);
   const result = { ...row };
   if (!row.failure) {
-    result.inProfile = row.profile.inProfile;
+    result.inProfile = completeProfile(row.profile)
+      ? row.profile.inProfile
+      : null;
     if (!row.issues.length) delete result.issues;
   }
   if (!row.failure) delete result.invocation;
   delete result.graphFacts;
+  delete result.documentsRead;
+  delete result.publicInput;
   delete result.chunks;
   delete result.reads;
   delete result.hints;
@@ -667,6 +672,7 @@ export async function compareJavaTraversal(
     matches: rows.length - mismatches.length - open.length,
     sharedMatches: rows.filter((r) => r.sharedMatch === true).length,
     sharedDifferences: rows.filter((r) => r.sharedMatch === false).length,
+    directUnverified: rows.filter((r) => !r.directKey).length,
     discrepancies: mismatches.length,
     outcomeMatches: rows.filter((r) => r.outcomeMatch).length,
     modelMatches: rows.filter((r) => r.modelMatch).length,
@@ -760,14 +766,15 @@ export async function collectComparisons(
       row.sharedMatch = row.directKey
         ? compareShared(row.direct, actual)
         : null;
-      if (target !== null && !row.directError)
-        row.status =
+      if (target !== null) {
+        row.managerMatch =
           row.outcomeMatch &&
-          row.sharedMatch !== false &&
           row.diagnosticsMatch &&
-          row.returnedMetadataMatch !== false
-            ? "match"
-            : "difference";
+          row.returnedMetadataMatch !== false;
+        if (!row.managerMatch || row.sharedMatch === false)
+          row.status = "difference";
+        else if (row.directKey) row.status = "match";
+      }
     } catch (error) {
       if (error.evidence) {
         row.actual = error.evidence.actual;
@@ -775,6 +782,8 @@ export async function collectComparisons(
           result: error.evidence.traced,
           invocation: error.evidence.primary,
         };
+        row.publicInput = error.evidence.observations;
+        row.tracedKey = error.evidence.traceKey;
         row.observedKey = error.evidence.observedKey;
       }
       row.error = { name: error.name, message: error.message };

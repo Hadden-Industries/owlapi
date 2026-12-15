@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   OWLManager,
+  IRI,
   StringDocumentSource,
   StreamDocumentSource,
   OWLDocumentFormats,
@@ -535,7 +536,7 @@ test("cold launches bind fixed request bytes and the complete Java edition", () 
   expect(() => checkFixedProtocol(changed, plan)).toThrow();
 });
 
-test("a changed reconstruction base is visible in the uncredited key", async () => {
+test("a changed reconstruction base is visible on the uncredited trace, separate from the caller key", async () => {
   const entry = { ...group, key: group.key };
   const proto = RdfToOwlTranslator.prototype;
   const prepare = proto.prepare;
@@ -550,11 +551,120 @@ test("a changed reconstruction base is visible in the uncredited key", async () 
     };
     const [row] = await collectComparisons([entry], new Map());
     expect(row.error.message).toMatch(/Unexpected reconstruction base/);
-    expect(row.observedKey).toContain("urn:wrong");
+    expect(row.observedKey).toBe(entry.key);
+    expect(row.tracedKey).toContain("urn:wrong");
     expect(row.key).toBeUndefined();
     expect(proto.prepare).toBe(prepare);
   } finally {
     adapter.parse = parse;
+  }
+});
+
+test.each(["primary", "retry"])(
+  "a changed public %s IRI cannot establish document reuse",
+  async (stage) => {
+    const proto = StringDocumentSource.prototype;
+    const get = proto.getDocumentIRI;
+    const instances = new Set();
+    try {
+      proto.getDocumentIRI = function () {
+        if (Object.getPrototypeOf(this) !== proto) instances.add(this);
+        if ([...instances][stage === "primary" ? 0 : 1] === this)
+          return IRI.create("urn:other");
+        return get.call(this);
+      };
+      const error = await observeManager(collision).catch((e) => e);
+      expect(error.evidence.actual.failure.phase).toBe("unobserved");
+      const source =
+        stage === "primary"
+          ? error.evidence.actual
+          : error.evidence.actual.retrySource;
+      expect(source.documentsRead).toContain("urn:other");
+      expect(error.evidence.primary.documentIRI).toBe(
+        collision.request.documentIRI,
+      );
+    } finally {
+      proto.getDocumentIRI = get;
+    }
+  },
+);
+
+test("only the untraced normalized source replays a neighbor", async () => {
+  const proto = StringDocumentSource.prototype;
+  const get = proto.getText;
+  let first;
+  const [neighbor] = traversalInventory([fixture("group-2")]);
+  try {
+    proto.getText = function () {
+      if (Object.getPrototypeOf(this) === proto) first ??= this;
+      return first === this ? neighbor.request.text : get.call(this);
+    };
+    const error = await observeManager(group).catch((e) => e);
+    expect(error.evidence.observedKey).toBe(neighbor.key);
+    expect(error.evidence.traceKey).toBe(group.key);
+  } finally {
+    proto.getText = get;
+  }
+});
+
+test("only a public stream is rechunked without changing its bytes", async () => {
+  const proto = StreamDocumentSource.prototype;
+  const open = proto.openBytes;
+  const [, single] = traversalInventory([fixture("group-0")], [1]);
+  let first;
+  try {
+    proto.openBytes = function (signal) {
+      if (Object.getPrototypeOf(this) !== proto) first ??= this;
+      const bytes = open.call(this, signal);
+      return first === this
+        ? (async function* () {
+            for await (const part of bytes)
+              for (const byte of part) yield Uint8Array.of(byte);
+          })()
+        : bytes;
+    };
+    const error = await observeManager(stream).catch((e) => e);
+    expect(error.evidence.observedKey).toBe(single.key);
+    expect(error.evidence.traceKey).toBe(stream.key);
+  } finally {
+    proto.openBytes = open;
+  }
+});
+
+test("a direct binding failure cannot hide a verified manager discrepancy", async () => {
+  const [entry] = traversalInventory([fixture("E6-label")]);
+  const proto = StringDocumentSource.prototype;
+  const get = proto.getText;
+  let changed = false;
+  try {
+    proto.getText = function () {
+      if (!changed) {
+        changed = true;
+        return fixture("E6-no-label").text;
+      }
+      return get.call(this);
+    };
+    const [row] = await collectComparisons(
+      [entry],
+      new Map([
+        [
+          "E6-label/with-annotations",
+          {
+            failure: {
+              type: "java.lang.IllegalStateException",
+              message: "no axiom added yet by the consumer",
+            },
+            retained: [],
+          },
+        ],
+      ]),
+    );
+    expect(row.directError).toBeDefined();
+    expect(row.key).toBe(entry.key);
+    expect(row.status).toBe("difference");
+    expect(row.managerMatch).toBe(false);
+  } finally {
+    proto.getText = get;
   }
 });
 

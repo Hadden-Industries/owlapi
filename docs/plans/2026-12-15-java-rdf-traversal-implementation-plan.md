@@ -991,12 +991,16 @@ Commit each completed slice after its checks and before review.
 No new branch, worktree, push, external review, persistent environment change or release follows from this plan.
 
 **Independent ordinary assurance.**
-Run native read-only Codex review from the repository root at every signed checkpoint.
-Use GPT-6.3 Astra at Max effort and the full commit SHA.
-On a correction retain the inclusive range from before that slice's first commit.
-Require complete diff reads and explicit verdicts for the [four standing subjects](../designs/java-rdf-traversal/verification.md#how-to-verify-and-stop) on the same signed candidate.
-Preserve the Java base `d9de07e995d2baf95f66bfa52878f385d5366176`, runtime base `01b381ffa77419ed4d8cc1de92855cca984c2276` and cumulative base `ae7ea1055fcaea2e1eb1e49573b131c5a797e2d6`.
-Reuse a matching range once.
+The owner's implementation amendment supersedes the [earlier overlapping review subjects](../designs/java-rdf-traversal/verification.md#how-to-verify-and-stop).
+Run one cumulative native read-only Codex review from the repository root at each signed checkpoint, using GPT-6.3 Astra at Max effort.
+Fix the review base at the parent of the first commit in the current slice.
+Review the entire diff through the signed candidate, including the first commit and every correction.
+Bind the full base and candidate SHAs, verify complete diff reads and require an explicit verdict.
+For SLICE-133 the base is `ce393dd3c6c0c0f8bb50339a49b0252423ff19a9`.
+SLICE-134 starts at the completed SLICE-133 tip.
+Advance the base in the same way after each completed slice.
+Reuse an already running or completed review of the same range.
+Keep the historical comparison baselines, earlier evidence and all genuine findings.
 Keep every attempt and witness, including incomplete reads.
 Exit zero alone grants no credit.
 

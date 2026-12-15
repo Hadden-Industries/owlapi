@@ -10,6 +10,7 @@ import {
 } from "../../index.js";
 import { compareTraversalOutcomes } from "./java-traversal-comparison.mjs";
 import { traversalCases } from "../../test/fixtures/javaRdfTraversal.js";
+import { traversalProfile } from "./java-traversal-profile.mjs";
 import {
   traceRdfLoads,
   verifyReader,
@@ -42,15 +43,6 @@ function partition(text, widths) {
     i += length;
   }
   return chunks;
-}
-
-export function traversalProfile(report) {
-  return {
-    inProfile: report.isInProfile(),
-    status: report.status,
-    unverifiedChecks: report.unverifiedChecks.map((c) => ({ ...c })),
-    violations: report.getViolations().map((v) => ({ ...v })),
-  };
 }
 
 // One immutable request can supply the two JS transports and the equivalent
@@ -146,6 +138,7 @@ export function traversalSource(
   digests,
   chunks = [],
   hints = [],
+  documents = [],
 ) {
   const options = {
     documentIRI: request.documentIRI,
@@ -154,6 +147,11 @@ export function traversalSource(
   const Source =
     transport === "string" ? StringDocumentSource : StreamDocumentSource;
   class ObservedSource extends Source {
+    getDocumentIRI() {
+      const iri = super.getDocumentIRI();
+      documents.push(iri?.value ?? null);
+      return iri;
+    }
     getFormat() {
       const format = super.getFormat();
       hints.push(format?.key ?? format ?? "auto");
@@ -212,7 +210,12 @@ const causeMessage = (e) => e?.cause?.message ?? null;
 
 /** Observe only the public surface. The sealed fixture set has one root
  * and, for E3, already managed named imports. No external document is read. */
-async function loadManager({ request, mode, transport }, widths, trace) {
+async function loadManager(
+  { request, mode, transport },
+  widths,
+  trace,
+  observations,
+) {
   const callbacks = [];
   const manager = OWLManager.createOWLOntologyManager({
     behaviorProfileId,
@@ -245,6 +248,7 @@ async function loadManager({ request, mode, transport }, widths, trace) {
   const reads = [];
   const chunks = [];
   const hints = [];
+  const documentsRead = [];
   const input = traversalSource(
     request,
     transport,
@@ -252,7 +256,19 @@ async function loadManager({ request, mode, transport }, widths, trace) {
     reads,
     chunks,
     hints,
+    documentsRead,
   );
+  if (observations) {
+    observations.preload = preloaded.map(
+      (o) => o.getOntologyID().ontologyIRI?.value ?? null,
+    );
+    observations.explicitOptions = options !== undefined;
+    observations.parsingMode = options?.parsingMode ?? "compatible";
+    observations.collectWarnings = options?.collectWarnings ?? true;
+    observations.loadAnnotationAxioms = options?.loadAnnotationAxioms ?? true;
+    observations.transport =
+      input instanceof StreamDocumentSource ? "stream" : "string";
+  }
   trace?.start(index, preloaded, options);
   let graph;
   try {
@@ -264,7 +280,8 @@ async function loadManager({ request, mode, transport }, widths, trace) {
       error.code === "ONTOLOGY_STATE_INVALID"
         ? collisionIdentity(error, preloaded)
         : undefined;
-    const retrySource = { reads: [], hints: [] };
+    if (observations) observations.retry = [];
+    const retrySource = { reads: [], hints: [], documentsRead: [] };
     const outcome = await effects.refusal(
       error,
       traversalSource(
@@ -278,11 +295,13 @@ async function loadManager({ request, mode, transport }, widths, trace) {
         retrySource.reads,
         [],
         retrySource.hints,
+        retrySource.documentsRead,
       ),
     );
     return {
       reads,
       hints,
+      documentsRead,
       retrySource,
       initialIssues: effects.initialIssues,
       chunks,
@@ -321,6 +340,7 @@ async function loadManager({ request, mode, transport }, widths, trace) {
     ...loaderFacts(format),
     reads,
     hints,
+    documentsRead,
     initialIssues: effects.initialIssues,
     chunks,
     closure: [...manager.getImportsClosure(o)].map((member) =>
@@ -334,7 +354,7 @@ async function loadManager({ request, mode, transport }, widths, trace) {
     imports: [...o.getImportsDeclarations()].map((d) => d.iri.value),
     diagnostics: context?.diagnostics ?? null,
     callbacks,
-    profile: traversalProfile(profile),
+    profile: traversalProfile(profile, o),
   };
 }
 
@@ -386,36 +406,106 @@ export function observedKey(id, invocation) {
   ]);
 }
 
+// The manager normalizes a caller source into a separate document. Observe
+// completed reads on that instance as well, without changing its bytes or
+// intercepting candidate selection, registration or translation. The caller
+// sources are subclasses and already record their own independent reads.
+async function publicLoad(entry, widths) {
+  const observations = { normalized: [] };
+  const strings = StringDocumentSource.prototype;
+  const streams = StreamDocumentSource.prototype;
+  const getText = strings.getText,
+    openBytes = streams.openBytes;
+  try {
+    strings.getText = function () {
+      const text = getText.call(this);
+      if (Object.getPrototypeOf(this) === strings)
+        (observations.retry ?? observations.normalized).push({
+          digest: digest(text),
+          chunks: [],
+        });
+      return text;
+    };
+    streams.openBytes = function (signal) {
+      const bytes = openBytes.call(this, signal);
+      if (Object.getPrototypeOf(this) !== streams) return bytes;
+      const records = observations.retry ?? observations.normalized;
+      return (async function* () {
+        const hash = createHash("sha256"),
+          chunks = [];
+        for await (const chunk of bytes) {
+          hash.update(chunk);
+          chunks.push(chunk.byteLength);
+          yield chunk;
+        }
+        records.push({ digest: hash.digest("hex"), chunks });
+      })();
+    };
+    const actual = await loadManager(entry, widths, undefined, observations);
+    return { actual, observations };
+  } finally {
+    strings.getText = getText;
+    streams.openBytes = openBytes;
+  }
+}
+
+function publicKey(entry, actual, observations) {
+  const { request } = entry;
+  const documentIRI = actual.documentsRead[0];
+  const expected = digest(request.text);
+  const normalized = observations.normalized.find(
+    (read) => read.digest !== expected,
+  );
+  const useNormalized = normalized && actual.reads.every((x) => x === expected);
+  const value = useNormalized ? normalized.digest : actual.reads[0];
+  const chunks = useNormalized ? normalized.chunks : (actual.chunks[0] ?? []);
+  if (!value) return undefined;
+  return observedKey(request.id, {
+    ...observations,
+    profile: behaviorProfileId,
+    format: actual.hints[0],
+    documentIRI,
+    baseIRI: documentIRI,
+    chunks,
+    digests: [value],
+    generatedDigest: expected,
+  });
+}
+
 /** Run serially in the dedicated comparison process. Observe each public
  * load a second time on a fresh manager. Keep the original descriptors and
  * transaction identities. Stop tracing the primary attempt before retry.
  */
 export async function observeManager(entry, widths = [7]) {
-  const actual = await loadManager(entry, widths);
-  let traced, primary, key;
+  const { actual, observations } = await publicLoad(entry, widths);
+  let traced, primary, key, traceKey;
   try {
+    key = publicKey(entry, actual, observations);
     ({ row: traced, primary } = await traceRdfLoads((observer) =>
       loadManager(entry, widths, observer),
     ));
     if (!fixtureNames.has(digest(entry.request.text)))
       primary.generatedDigest = digest(entry.request.text);
-    key = observedKey(entry.request.id, primary);
-    // Keep the invocation and model when the caller supplied neighboring
-    // bytes. Credit requires a complete public read and a verified start.
-    if (
-      actual.reads?.length &&
-      new Set(actual.reads).size === 1 &&
-      (actual.reads[0] !== digest(entry.request.text) ||
-        actual.hints[0] !== entry.request.format)
-    )
-      key = observedKey(entry.request.id, {
-        ...primary,
-        digests: actual.reads,
-        chunks: actual.chunks[0] ?? [],
-        format: actual.hints[0],
-      });
+    traceKey = observedKey(entry.request.id, primary);
+    assert.deepEqual(
+      [...new Set(actual.documentsRead)],
+      [entry.request.documentIRI],
+    );
+    assert.ok(
+      observations.normalized.length,
+      "Missing normalized public input",
+    );
+    for (const read of observations.normalized)
+      assert.equal(read.digest, digest(entry.request.text));
     assert.deepEqual([...new Set(actual.hints)], [entry.request.format]);
     if (actual.failure) {
+      assert.deepEqual(
+        [...new Set(actual.retrySource.documentsRead)],
+        [entry.request.documentIRI],
+      );
+      assert(observations.retry.length);
+      for (const item of observations.retry)
+        assert.deepEqual(item, { digest: digest(retryText), chunks: [] });
       assert.deepEqual([...new Set(actual.retrySource.hints)], ["turtle"]);
       assert.deepEqual(
         [...new Set(actual.retrySource.reads)],
@@ -454,16 +544,25 @@ export async function observeManager(entry, widths = [7]) {
     assert.deepEqual(actual.callbacks, []);
     if (actual.retryCallbacks) assert.deepEqual(actual.retryCallbacks, []);
     assert.equal(key, entry.key);
+    assert.equal(traceKey, entry.key);
   } catch (cause) {
     // Keep an invalid trace as evidence, without attaching its phase,
     // parser or invocation identity to the public result.
     const error = new Error(cause.message, { cause });
-    error.evidence = { actual, traced, primary, observedKey: key };
+    error.evidence = {
+      actual,
+      traced,
+      primary,
+      observedKey: key,
+      observations,
+      traceKey,
+    };
     throw error;
   }
   for (const issue of [...traced.issues, ...(traced.retry?.issues ?? [])])
     if (!actual.issues.includes(issue)) actual.issues.push(issue);
   actual.invocation = primary;
+  actual.publicInput = observations;
   if (!actual.failure && !actual.documentIRI && primary.registered) {
     actual.documentIRI = entry.request.documentIRI;
     for (const member of actual.closure)

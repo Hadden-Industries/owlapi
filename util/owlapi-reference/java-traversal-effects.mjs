@@ -1,12 +1,17 @@
 import { isDeepStrictEqual } from "node:util";
 import {
   IRI,
+  OWL2DLProfile,
   OWLOntology,
   OWLOntologyStateError,
   StringDocumentSource,
 } from "../../index.js";
 import { ManagedOntologyIndex } from "../../internal/loading/managedOntologyIndex.js";
 import { mergeDiagnosticMatches } from "./java-traversal-diagnostics.mjs";
+import {
+  completeProfile,
+  traversalProfile,
+} from "./java-traversal-profile.mjs";
 
 /** Record the attempted named identity separately from the rejected anonymous object.
  * Only an actual preloaded instance can establish the conflicting registration.
@@ -238,6 +243,11 @@ export function retryMatches(actual) {
   };
   return (
     retry.failure === null &&
+    completeProfile(retry.profile) &&
+    retry.profile.inProfile &&
+    retry.profile.members.length === 1 &&
+    retry.profile.members[0].ontologyIRI === root.ontologyIRI &&
+    retry.profile.members[0].versionIRI === root.versionIRI &&
     isDeepStrictEqual(retry.issues, []) &&
     retry.format === "turtle" &&
     Array.isArray(retry.diagnostics) &&
@@ -408,6 +418,10 @@ export function managerEffects(manager, preloaded, request, index) {
       );
       retry.format = format;
       retry.metadata = metadata;
+      const checker = new OWL2DLProfile({
+        behaviorProfileId: "java-owlapi-5.5.1",
+      });
+      retry.profile = traversalProfile(await checker.checkOntology(root), root);
       if (
         (failed && failed.getOntologyID().equals(root.getOntologyID())) ||
         !retryMatches({ ...before, retry })

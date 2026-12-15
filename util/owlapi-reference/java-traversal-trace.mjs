@@ -5,23 +5,17 @@ import { OWLParserRegistry } from "../../internal/parsing/parserRegistry.js";
 import { RdfToOwlTranslator } from "../../internal/mapping/rdfToOwlTranslator.js";
 import { N3SyntaxAdapter } from "../../internal/parsing/rdf/n3SyntaxAdapter.js";
 import { RdfXmlSyntaxAdapter } from "../../internal/parsing/rdfxml/rdfXmlSyntaxAdapter.js";
+import { OWLXMLParser } from "../../internal/parsing/owlxml/parser.js";
+import { OWLFunctionalSyntaxOWLParser } from "../../internal/parsing/functional/parser.js";
 import { turtleParserDescriptor } from "../../internal/parsing/turtle/descriptor.js";
 import { rdfXmlParserDescriptor } from "../../internal/parsing/rdfxml/descriptor.js";
 import { owlXmlParserDescriptor } from "../../internal/parsing/owlxml/descriptor.js";
 import { functionalSyntaxParserDescriptor } from "../../internal/parsing/functional/descriptor.js";
 
-// Each descriptor is frozen. Verify identity before yielding even when
-// the factory will decline this input without ever entering RDF preparation.
-const factories = new Set([
-  rdfXmlParserDescriptor,
-  owlXmlParserDescriptor,
-  functionalSyntaxParserDescriptor,
-  turtleParserDescriptor,
-]);
-
 const key = (hint) => hint?.key ?? hint ?? "auto";
 const digest = (text) => createHash("sha256").update(text).digest("hex");
 const route = () => ({
+  candidates: [],
   attempted: [],
   builtins: [],
   readers: [],
@@ -65,9 +59,17 @@ export async function traceRdfLoads(load) {
   let active = primary,
     attempt,
     input,
+    dataset,
     provisional,
     index;
   const restore = [];
+  function entered(receiver, Type, descriptor) {
+    active.attempted.push(descriptor.id);
+    active.builtins.push(
+      attempt?.descriptor === descriptor &&
+        Object.getPrototypeOf(receiver) === Type.prototype,
+    );
+  }
   function observe(proto, method, wrap) {
     const original = proto[method];
     proto[method] = wrap(original);
@@ -88,8 +90,7 @@ export async function traceRdfLoads(load) {
             for (const candidate of candidates) {
               if (candidate.eligible) {
                 attempt = candidate;
-                current.attempted.push(candidate.descriptor.id);
-                current.builtins.push(factories.has(candidate.descriptor));
+                current.candidates.push(candidate.descriptor.id);
               }
               yield candidate;
             }
@@ -127,7 +128,22 @@ export async function traceRdfLoads(load) {
           })();
         },
     );
-    // Keep the installed descriptor identity independently of its id.
+    // Record entry before the parser can decline. Keep the actual factory,
+    // receiver and manager transaction, including private RDF preparations.
+    for (const [Parser, descriptor] of [
+      [OWLXMLParser, owlXmlParserDescriptor],
+      [OWLFunctionalSyntaxOWLParser, functionalSyntaxParserDescriptor],
+    ]) {
+      observe(
+        Parser.prototype,
+        "parse",
+        (parse) =>
+          function (...args) {
+            entered(this, Parser, descriptor);
+            return parse.apply(this, args);
+          },
+      );
+    }
     for (const [Adapter, descriptor] of [
       [N3SyntaxAdapter, turtleParserDescriptor],
       [RdfXmlSyntaxAdapter, rdfXmlParserDescriptor],
@@ -137,6 +153,7 @@ export async function traceRdfLoads(load) {
         "parse",
         (parse) =>
           async function (source, configuration, ...rest) {
+            entered(this, Adapter, descriptor);
             const current = active;
             const hashes = [];
             input = source;
@@ -150,6 +167,7 @@ export async function traceRdfLoads(load) {
                 configuration,
                 ...rest,
               );
+              dataset = Adapter === N3SyntaxAdapter ? result.dataset : result;
               if (Adapter === N3SyntaxAdapter)
                 current.grammar = await observeGrammar(
                   parse,
@@ -196,6 +214,10 @@ export async function traceRdfLoads(load) {
         async function (...args) {
           const current = active;
           current.phase = "preparation";
+          current.preparedDataset =
+            dataset !== undefined && args[0] === dataset;
+          dataset = undefined;
+          current.transfer = args[2];
           current.baseIRI = args[1].baseIRI;
           current.retrievalIRI = args[1].documentIRI;
           const config = args[1].configuration;
@@ -206,13 +228,17 @@ export async function traceRdfLoads(load) {
             collectWarnings: config.collectWarnings,
           };
           const prepared = await prepare.apply(this, args);
-          const reconstruct = prepared.reconstruct;
-          prepared.reconstruct = async function (...params) {
-            current.phase = "reconstruction";
-            const result = await reconstruct.apply(this, params);
-            current.phase = "publication";
-            return result;
-          };
+          observe(
+            prepared,
+            "reconstruct",
+            (reconstruct) =>
+              async function (...params) {
+                current.phase = "reconstruction";
+                const result = await reconstruct.apply(this, params);
+                current.phase = "publication";
+                return result;
+              },
+          );
           current.phase = "discovery";
           return prepared;
         },
@@ -234,6 +260,8 @@ export async function traceRdfLoads(load) {
             !!provisional && error.ontology === provisional;
         active = primary.retry = route();
         provisional = undefined;
+        attempt = undefined;
+        dataset = undefined;
       },
     });
     return { row, primary };
@@ -257,6 +285,13 @@ export function verifyReader(trace, id, format) {
     trace.attempted.map(() => true),
     "Substituted parser attempt",
   );
+  assert.deepEqual(
+    trace.attempted,
+    trace.candidates,
+    "Unexpected parser execution",
+  );
+  assert.equal(trace.preparedDataset, true, "Unexpected RDF preparation input");
+  assert.equal(trace.transfer, true, "Missing RDF build receiver");
   assert.equal(
     trace.baseIRI,
     trace.documentIRI,

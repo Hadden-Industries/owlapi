@@ -19,13 +19,18 @@ import {
 import { compareTraversalOutcomes as same } from "./java-traversal-comparison.mjs";
 import { traversalCases } from "../../test/fixtures/javaRdfTraversal.js";
 import { loaderFacts } from "./java-traversal-effects.mjs";
+import {
+  completeProfile,
+  ownedProfile,
+  sharedProfile,
+  traversalProfile,
+} from "./java-traversal-profile.mjs";
 import { observeGrammar } from "./java-traversal-trace.mjs";
 import {
   documentBlanks,
   observedKey,
   traversalIdentity,
   traversalInventory,
-  traversalProfile,
   traversalSource,
 } from "./java-traversal-observation.mjs";
 
@@ -186,7 +191,7 @@ async function translate(
     annotations: [...ontology.getAnnotations()].map(tuple),
     imports: [...ontology.getImportsDeclarations()].map((d) => d.iri.value),
     diagnostics: [...syntaxDiagnostics, ...context.diagnostics],
-    profile: traversalProfile(report),
+    profile: traversalProfile(report, ontology),
   };
 }
 
@@ -264,7 +269,8 @@ export function compareShared(direct, actual) {
   const failure = actual.failure;
   if (
     direct.failure === null &&
-    direct.documentIRI !== direct.invocation?.baseIRI
+    (direct.documentIRI !== direct.invocation?.baseIRI ||
+      !ownedProfile(direct.profile))
   )
     return false;
   if (
@@ -274,8 +280,24 @@ export function compareShared(direct, actual) {
     failure.collision?.stateError === true &&
     failure.collision.operation === "loadOntologyDocument" &&
     ["discovery", "publication"].includes(failure.phase)
-  )
+  ) {
+    // E3's candidate identity depends on import filtering. In the fixed
+    // named collision the manager has already observed the complete ID.
+    if (!e3Keys.has(direct.key)) {
+      const { ontologyIRI, versionIRI } = direct;
+      if (
+        !completeProfile(direct.profile) ||
+        typeof ontologyIRI !== "string" ||
+        !same(failure.collision.attemptedID, [
+          "OWLOntologyID",
+          ["IRI", ontologyIRI],
+          versionIRI === null ? null : ["IRI", versionIRI],
+        ])
+      )
+        return false;
+    }
     return null;
+  }
   const rejected = direct.failure !== null;
   if (rejected !== (failure !== null)) return false;
   // Only the Turtle manager publishes the selected graph in its context.
@@ -300,7 +322,16 @@ export function compareShared(direct, actual) {
     return false;
   const select = (row) =>
     Object.fromEntries(fields.map((key) => [key, row[key]]));
-  const shared = select(left);
-  if (!rejected) shared.profile = sharedDirectProfile(direct, actual);
-  return same(documentBlanks(shared), documentBlanks(select(right)));
+  const directFields = select(left);
+  const managedFields = select(right);
+  if (!rejected) {
+    // Load-local revisions can differ. Validate each assessment against its
+    // own measured closure before comparing the shared profile findings.
+    const assessment = sharedDirectProfile(direct, actual);
+    if (!completeProfile(assessment) || !completeProfile(actual.profile))
+      return false;
+    directFields.profile = sharedProfile(assessment);
+    managedFields.profile = sharedProfile(actual.profile);
+  }
+  return same(documentBlanks(directFields), documentBlanks(managedFields));
 }
