@@ -83,6 +83,7 @@ export async function traceRdfLoads(load) {
       if (Type === RdfXmlSyntaxAdapter) {
         current.xmlProvider = evidence.xmlProvider;
         current.xmlReceivers = evidence.xmlReceivers;
+        current.xmlBaseIRI = evidence.xmlBaseIRI;
       }
     }
   }
@@ -394,6 +395,16 @@ function verifyInputs(trace, text, transport, partition) {
         "Unexpected RDF/XML provider",
       );
       assert.equal(attempt.xmlReceivers, 1, "Ambiguous RDF/XML provider");
+      assert.equal(
+        attempt.xmlBaseIRI,
+        trace.documentIRI,
+        "Unexpected RDF/XML parser base",
+      );
+      assert.equal(
+        trace.xmlBaseIRI,
+        attempt.xmlBaseIRI,
+        "Inconsistent RDF/XML parser base",
+      );
       assert.equal(
         trace.xmlProvider,
         attempt.xmlProvider,

@@ -57,10 +57,49 @@ test.each([false, true])(
         else expect((await call).size).toBe(foreign ? 13 : 17);
         expect(invocation.xmlProvider).toBe(foreign ? null : "RdfXmlParser");
         expect(invocation.xmlReceivers).toBe(foreign ? 0 : 1);
+        expect(invocation.xmlBaseIRI).toBe(
+          foreign ? null : "urn:roles:document",
+        );
         expect(RdfXmlParser.prototype.on).toBe(on);
         expect(RdfXmlParser.prototype.writeTokens).toBe(writeTokens);
         expect(RdfXmlParser.prototype.end).toBe(end);
       }
+    }
+  },
+);
+
+test.each([false, true])(
+  "an absent IRI only during XML parsing exposes the constructor's empty base, stream=%s",
+  async (stream) => {
+    for (const id of ["E8-generated-rdfxml", "collision"]) {
+      const source = xmlSource(id, stream);
+      const proto = Object.getPrototypeOf(source);
+      const get = proto.getDocumentIRI;
+      const adapter = xmlAdapter(false);
+      const invocation = {};
+      const parsing = captureXmlProvider(invocation, async () => {
+        proto.getDocumentIRI = function () {
+          return this === source ? undefined : get.call(this);
+        };
+        try {
+          return await adapter.parse(source, xmlConfig, {
+            allowCompatibleRecovery: false,
+          });
+        } finally {
+          proto.getDocumentIRI = get;
+        }
+      });
+      if (id === "collision")
+        await expect(parsing).rejects.toMatchObject({
+          code: "XML_PARSE_ERROR",
+        });
+      else expect((await parsing).size).toBe(17);
+      expect(source.getDocumentIRI().value).toBe("urn:roles:document");
+      expect(invocation).toMatchObject({
+        xmlBaseIRI: "",
+        xmlProvider: "RdfXmlParser",
+        xmlReceivers: 1,
+      });
     }
   },
 );
@@ -86,7 +125,11 @@ test("multiple XML receivers or a missing provider cannot verify a load", async 
     );
   });
   expect(result.size).toBe(17);
-  expect(multiple).toMatchObject({ xmlReceivers: 2, xmlProvider: null });
+  expect(multiple).toMatchObject({
+    xmlReceivers: 2,
+    xmlProvider: null,
+    xmlBaseIRI: null,
+  });
 });
 
 test("a decoding failure identifies the subscribed XML parser before the first token write", async () => {
@@ -110,6 +153,7 @@ test("a decoding failure identifies the subscribed XML parser before the first t
     expect(invocation).toMatchObject({
       xmlReceivers: 1,
       xmlProvider: "RdfXmlParser",
+      xmlBaseIRI: "urn:roles:document",
     });
     expect(RdfXmlParser.prototype.writeTokens).toBe(write);
   } finally {
@@ -175,8 +219,9 @@ const parse = (adapter) => adapter.parse(source);
 test("Node scopes the constructor to each measured call and restores normal imports", () => {
   const program = `
     import assert from "node:assert/strict";
-    import { captureGrammar } from "./util/owlapi-reference/java-traversal-grammar.mjs";
+    import { captureGrammar, captureXmlProvider } from "./util/owlapi-reference/java-traversal-grammar.mjs";
     import { createTurtleSyntaxAdapter, createTriGSyntaxAdapter } from "./internal/parsing/rdf/n3SyntaxAdapter.js";
+    import { RdfXmlSyntaxAdapter } from "./internal/parsing/rdfxml/rdfXmlSyntaxAdapter.js";
     import { StringDocumentSource } from "./index.js";
     const source = new StringDocumentSource("<urn:s> <urn:p> <urn:o> .", { documentIRI: "urn:doc" });
     const read = () => createTurtleSyntaxAdapter().parse(source);
@@ -195,6 +240,16 @@ test("Node scopes the constructor to each measured call and restores normal impo
     assert.deepEqual(warm, cold);
     assert.deepEqual(other.grammarFormats, ["TriG"]);
     assert.equal(await import("./internal/parsing/rdf/turtleFamily.js"), original);
+    const xml=new StringDocumentSource('<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"/>',{documentIRI:"urn:xml"});
+    const loadXml=()=>new RdfXmlSyntaxAdapter().parse(xml);
+    const captured={}, warmed={};
+    await captureXmlProvider(captured,loadXml);
+    assert.equal(captured.xmlBaseIRI,"urn:xml");
+    const bundled=await import("./internal/parsing/rdfxml/rdfXmlParser.js");
+    await loadXml();
+    await captureXmlProvider(warmed,loadXml);
+    assert.deepEqual(captured,warmed);
+    assert.equal(await import("./internal/parsing/rdfxml/rdfXmlParser.js"),bundled);
   `;
   execFileSync(process.execPath, ["--input-type=module", "--eval", program], {
     cwd: new URL("../../", import.meta.url),
@@ -285,12 +340,26 @@ test("the proxy uses the real lexer, instance and subclass receiver", async () =
 
 test("isolated module graphs observe their own adapter", async () => {
   await jest.isolateModulesAsync(async () => {
-    const { captureGrammar: capture } =
+    const { captureGrammar: capture, captureXmlProvider: captureXml } =
       await import("./java-traversal-grammar.mjs");
     const { createTurtleSyntaxAdapter: create } =
       await import("../../internal/parsing/rdf/n3SyntaxAdapter.js");
     const record = {};
     await capture(record, () => create().parse(source));
     expect(record.grammarFormats).toEqual(["text/turtle"]);
+    const { RdfXmlSyntaxAdapter: Xml } =
+      await import("../../internal/parsing/rdfxml/rdfXmlSyntaxAdapter.js");
+    const data = {};
+    const dataset = await captureXml(data, () =>
+      new Xml().parse(xmlSource("E8-generated-rdfxml", false), {
+        behaviorProfileId: "java-owlapi-5.5.1",
+      }),
+    );
+    expect(dataset.size).toBe(17);
+    expect(data).toMatchObject({
+      xmlProvider: "RdfXmlParser",
+      xmlBaseIRI: "urn:roles:document",
+      xmlReceivers: 1,
+    });
   });
 });

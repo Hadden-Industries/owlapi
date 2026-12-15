@@ -391,6 +391,7 @@ export function observedKey(id, invocation) {
       : loadAnnotationAxioms
         ? "quiet"
         : "quietNoAnn";
+  const parserBase = invocation.grammarBaseIRI ?? invocation.xmlBaseIRI;
   return JSON.stringify([
     fixtureNames.get(digests[0]) ??
       (invocation.generatedDigest === digests[0] ? id : "unknown"),
@@ -400,8 +401,8 @@ export function observedKey(id, invocation) {
     format,
     mode,
     transport,
-    invocation.grammarBaseIRI && invocation.grammarBaseIRI !== documentIRI
-      ? invocation.grammarBaseIRI
+    typeof parserBase === "string" && parserBase !== documentIRI
+      ? parserBase
       : invocation.baseIRI,
     invocation.chunks,
   ]);
@@ -448,13 +449,9 @@ export async function observeManager(entry, widths = [7]) {
       primary.generatedDigest = digest(entry.request.text);
     traceKey = observedKey(entry.request.id, primary);
     observations.readerKey = traceKey;
-    if (
-      key === entry.key &&
-      (primary.digests[0] !== actual.reads[0] ||
-        primary.transport !== observations.transport ||
-        !compareTraversalOutcomes(primary.chunks, actual.chunks[0] ?? []))
-    )
-      key = traceKey;
+    // Keep an altered caller identity. If the caller was correct, report
+    // the complete effective reader key, including any configuration change.
+    if (key === entry.key) key = traceKey;
     assert.deepEqual(
       [...new Set(actual.documentsRead)],
       [entry.request.documentIRI],

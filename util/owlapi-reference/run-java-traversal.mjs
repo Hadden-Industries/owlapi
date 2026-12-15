@@ -667,27 +667,32 @@ export async function compareJavaTraversal(
     git("status", "--porcelain", "--untracked-files=all"),
     subject.changes,
   );
-  const mismatches = rows.filter((x) => x.status === "difference");
+  const result = summarizeComparisons(rows, coverageError);
+  write(join(output, "summary.json"), result);
+  return result;
+}
+
+export function summarizeComparisons(rows, coverageError) {
+  const confirmed = rows.filter((r) => r.controlMatch && r.key);
+  const mismatches = confirmed.filter((x) => x.status === "difference");
   const open = rows.filter((x) => x.status === "open");
-  const result = {
+  return {
     total: rows.length,
-    matches: rows.length - mismatches.length - open.length,
-    sharedMatches: rows.filter((r) => r.sharedMatch === true).length,
-    sharedDifferences: rows.filter((r) => r.sharedMatch === false).length,
+    matches: confirmed.filter((r) => r.status === "match").length,
+    sharedMatches: confirmed.filter((r) => r.sharedMatch === true).length,
+    sharedDifferences: confirmed.filter((r) => r.sharedMatch === false).length,
     directUnverified: rows.filter((r) => !r.directKey).length,
     unconfirmedManagers: rows.filter((r) => !r.controlMatch).length,
     discrepancies: mismatches.length,
-    outcomeMatches: rows.filter((r) => r.outcomeMatch).length,
-    modelMatches: rows.filter((r) => r.modelMatch).length,
-    diagnosticDifferences: rows.filter((r) => r.diagnosticsMatch === false)
+    outcomeMatches: confirmed.filter((r) => r.outcomeMatch).length,
+    modelMatches: confirmed.filter((r) => r.modelMatch).length,
+    diagnosticDifferences: confirmed.filter((r) => r.diagnosticsMatch === false)
       .length,
     differentCases: [...new Set(mismatches.map((x) => x.id))],
     unresolved: open.length,
     openCases: [...new Set(open.map((x) => x.id))],
     coverageError,
   };
-  write(join(output, "summary.json"), result);
-  return result;
 }
 
 export function observedCoverage(rows) {

@@ -3,12 +3,18 @@ import { registerHooks } from "node:module";
 import { RdfXmlParser } from "../../internal/parsing/rdfxml/rdfXmlParser.js";
 
 const observations = new AsyncLocalStorage();
-const run = (state, parse) => observations.run(state, parse);
+const run = (state, parse) =>
+  observations.run(state, state.xml ? () => readXml(state, parse) : parse);
 const adapter = new URL(
   "../../internal/parsing/rdf/n3SyntaxAdapter.js",
   import.meta.url,
 ).href;
 const family = new URL("./turtleFamily.js", adapter).href;
+const xmlAdapter = new URL(
+  "../../internal/parsing/rdfxml/rdfXmlSyntaxAdapter.js",
+  import.meta.url,
+).href;
+const xmlParser = new URL("./rdfXmlParser.js", xmlAdapter).href;
 const instrumented = new URL(
   "./java-traversal-grammar-native.mjs",
   import.meta.url,
@@ -20,10 +26,11 @@ function arm() {
   return registerHooks({
     resolve(specifier, context, next) {
       const resolution = next(specifier, context);
+      const current = observations.getStore();
       if (
-        context.parentURL === adapter &&
-        resolution.url === family &&
-        observations.getStore()?.active
+        current?.active &&
+        context.parentURL === (current.xml ? xmlAdapter : adapter) &&
+        resolution.url === (current.xml ? xmlParser : family)
       )
         return { url: instrumented, shortCircuit: true };
       return resolution;
@@ -36,42 +43,47 @@ export function observeConstructor(Parser) {
   const observed = new Proxy(Parser, {
     construct(target, args, newTarget) {
       const current = observations.getStore();
-      if (current?.active) {
-        const format = Object.getOwnPropertyDescriptor(
-          args[0] ?? {},
-          "format",
-        )?.value;
-        current.formats.push(typeof format === "string" ? format : null);
+      if (current?.active && current.xml === (target === RdfXmlParser)) {
+        if (!current.xml) {
+          const format = Object.getOwnPropertyDescriptor(
+            args[0] ?? {},
+            "format",
+          )?.value;
+          current.formats.push(typeof format === "string" ? format : null);
+        }
         const base = Object.getOwnPropertyDescriptor(
           args[0] ?? {},
           "baseIRI",
         )?.value;
         current.baseIRI = typeof base === "string" ? base : null;
       }
-      return Reflect.construct(
+      const receiver = Reflect.construct(
         target,
         args,
         newTarget === observed ? target : newTarget,
       );
+      if (current?.active && current.xml && target === RdfXmlParser) {
+        current.constructions++;
+        current.parser = receiver;
+      }
+      return receiver;
     },
   });
   return observed;
 }
 
-/**
- * Observe the constructor used by one real parse. Return or reject with that
- * parse's own outcome, even if the grammar evidence is missing or ambiguous.
- */
-export async function captureGrammar(invocation, parse) {
-  const state = { active: true, formats: [] };
+// Keep observer failures separate from the real parse result or rejection.
+async function capture(state, parse) {
   let hook;
   try {
     try {
       hook = import.meta.jest
-        ? await (await import("./java-traversal-grammar-jest.mjs")).armJest(run)
+        ? await (
+            await import("./java-traversal-grammar-jest.mjs")
+          ).armJest(run, state.xml)
         : arm();
     } catch (error) {
-      invocation.grammarError = error?.message ?? String(error);
+      state.error = error?.message ?? String(error);
     }
     return await (hook?.run ?? run)(state, parse);
   } finally {
@@ -79,8 +91,18 @@ export async function captureGrammar(invocation, parse) {
     try {
       hook?.deregister();
     } catch (error) {
-      invocation.grammarError = error?.message ?? String(error);
+      state.error = error?.message ?? String(error);
     }
+  }
+}
+
+/** Record the actual grammar and base only for a single observed parse. */
+export async function captureGrammar(invocation, parse) {
+  const state = { active: true, xml: false, formats: [] };
+  try {
+    return await capture(state, parse);
+  } finally {
+    if (state.error !== undefined) invocation.grammarError = state.error;
     invocation.grammarFormats = state.formats;
     const format =
       state.formats.length === 1 && !invocation.grammarError
@@ -91,7 +113,6 @@ export async function captureGrammar(invocation, parse) {
   }
 }
 
-const xmlReads = new AsyncLocalStorage();
 let activeXmlReads = 0;
 const restoreXml = [];
 
@@ -103,8 +124,12 @@ function armXml() {
     const original = proto[method];
     proto[method] = function (...args) {
       const result = original.apply(this, args);
-      const state = xmlReads.getStore();
-      if (state?.active && (method !== "on" || args[0] === "data")) {
+      const state = observations.getStore();
+      if (
+        state?.active &&
+        state.xml &&
+        (method !== "on" || args[0] === "data")
+      ) {
         state.receivers.add(this);
         state[method]++;
       }
@@ -116,14 +141,42 @@ function armXml() {
   }
 }
 
+// Install receiver observers in the module graph that owns the actual
+// constructor, which can differ from an isolated Jest caller's graph.
+async function readXml(state, parse) {
+  try {
+    try {
+      if (activeXmlReads++ === 0) armXml();
+    } catch (error) {
+      state.error = error?.message ?? String(error);
+    }
+    return await parse();
+  } finally {
+    if (--activeXmlReads === 0) {
+      while (restoreXml.length) {
+        try {
+          restoreXml.pop()();
+        } catch (error) {
+          state.error = error?.message ?? String(error);
+        }
+      }
+    }
+    state.native =
+      state.constructions === 1 &&
+      Object.getPrototypeOf(state.parser) === RdfXmlParser.prototype;
+  }
+}
+
 /**
- * Observe one RDF/XML adapter invocation without changing its provider,
- * listeners, tokens or result. A successful read must write and finish on
- * the same native receiver. Early rejection must tear down that receiver.
+ * Bind the XML base to the subscribed receiver before any retrieval fallback.
+ * A successful read must write and finish on that same native receiver.
+ * Early rejection must tear down that receiver.
  */
 export async function captureXmlProvider(invocation, parse) {
   const state = {
     active: true,
+    xml: true,
+    constructions: 0,
     receivers: new Set(),
     on: 0,
     writeTokens: 0,
@@ -131,40 +184,26 @@ export async function captureXmlProvider(invocation, parse) {
   };
   let succeeded = false;
   try {
-    try {
-      if (activeXmlReads++ === 0) armXml();
-    } catch (error) {
-      invocation.xmlProviderError = error?.message ?? String(error);
-    }
-    const result = await xmlReads.run(state, parse);
+    const result = await capture(state, parse);
     succeeded = true;
     return result;
   } finally {
-    state.active = false;
-    if (--activeXmlReads === 0) {
-      while (restoreXml.length) {
-        try {
-          restoreXml.pop()();
-        } catch (error) {
-          invocation.xmlProviderError = error?.message ?? String(error);
-        }
-      }
-    }
+    if (state.error !== undefined) invocation.xmlProviderError = state.error;
     invocation.xmlReceivers = state.receivers.size;
     invocation.xmlProvider = null;
+    invocation.xmlBaseIRI = null;
     if (
       state.receivers.size === 1 &&
       state.on === 1 &&
-      !invocation.xmlProviderError
+      state.error === undefined &&
+      state.native &&
+      state.receivers.has(state.parser) &&
+      (succeeded
+        ? state.writeTokens > 0 && state.end === 1
+        : state.parser.destroyed)
     ) {
-      const [receiver] = state.receivers;
-      if (
-        Object.getPrototypeOf(receiver) === RdfXmlParser.prototype &&
-        (succeeded
-          ? state.writeTokens > 0 && state.end === 1
-          : receiver.destroyed)
-      )
-        invocation.xmlProvider = RdfXmlParser.name;
+      invocation.xmlProvider = RdfXmlParser.name;
+      invocation.xmlBaseIRI = state.baseIRI;
     }
   }
 }

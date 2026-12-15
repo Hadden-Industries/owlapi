@@ -12,6 +12,7 @@ import {
 import { OWLParserRegistry } from "../../internal/parsing/parserRegistry.js";
 import { TurtleParser } from "../../internal/parsing/turtle/parser.js";
 import { observeDirect } from "./java-traversal-direct.mjs";
+import { RdfXmlSyntaxAdapter } from "../../internal/parsing/rdfxml/rdfXmlSyntaxAdapter.js";
 import {
   N3SyntaxAdapter,
   createTriGSyntaxAdapter,
@@ -29,6 +30,7 @@ import {
   collectComparisons,
   observedCoverage,
   coverageProblems,
+  summarizeComparisons,
   javaKeys,
   fixedProtocol,
   checkFixedProtocol,
@@ -562,12 +564,84 @@ test("a changed reconstruction base is visible on the uncredited trace, separate
     };
     const [row] = await collectComparisons([entry], new Map());
     expect(row.error.message).toMatch(/Unexpected reconstruction base/);
-    expect(row.observedKey).toBe(entry.key);
+    expect(row.publicInput.callerKey).toBe(entry.key);
+    expect(row.observedKey).toBe(row.tracedKey);
     expect(row.tracedKey).toContain("urn:wrong");
     expect(row.key).toBeUndefined();
     expect(proto.prepare).toBe(prepare);
   } finally {
     adapter.parse = parse;
+  }
+});
+
+test("the native XML constructor cannot borrow the later retrieval base", async () => {
+  const proto = RdfXmlSyntaxAdapter.prototype;
+  const parse = proto.parse;
+  try {
+    proto.parse = async function (source, ...args) {
+      const base =
+        source instanceof StreamDocumentSource
+          ? StreamDocumentSource.prototype
+          : StringDocumentSource.prototype;
+      const get = base.getDocumentIRI;
+      base.getDocumentIRI = () => undefined;
+      try {
+        return await parse.call(this, source, ...args);
+      } finally {
+        base.getDocumentIRI = get;
+      }
+    };
+    for (const entry of traversalInventory([fixture("E8-generated-rdfxml")])) {
+      for (const read of [observeManager, observeDirect]) {
+        const error = await read(entry).catch((e) => e);
+        expect(error.message).toMatch(/Unexpected RDF\/XML parser base/);
+        const invocation =
+          error.evidence.primary ?? error.evidence.actual.invocation;
+        expect(invocation.xmlBaseIRI).toBe("");
+        expect(invocation.documentIRI).toBe(entry.request.documentIRI);
+        expect(error.evidence.observedKey).not.toBe(entry.key);
+      }
+    }
+    await expect(observeManager(collision)).rejects.toThrow(
+      "Unexpected RDF/XML parser base",
+    );
+  } finally {
+    proto.parse = parse;
+  }
+});
+
+test("a configuration replay records the effective reader and preserves the caller key", async () => {
+  const entries = traversalInventory([fixture("group-0")]).filter(
+    (e) =>
+      e.request.format === "turtle" &&
+      e.transport === "string" &&
+      ["compatible", "noAnn"].includes(e.mode),
+  );
+  const [enabled, disabled] = entries;
+  const manager = Object.getPrototypeOf(OWLManager.createOWLOntologyManager());
+  const load = manager.loadOntologyGraphFromOntologyDocument;
+  try {
+    manager.loadOntologyGraphFromOntologyDocument = function (input, options) {
+      return load.call(this, input, { ...options, loadAnnotationAxioms: true });
+    };
+    const rows = await collectComparisons(
+      entries,
+      new Map([["group-0/with-annotations", null]]),
+    );
+    expect(rows[1].publicInput.callerKey).toBe(disabled.key);
+    expect(rows[1].observedKey).toBe(enabled.key);
+    expect(rows[1].key).toBeUndefined();
+    expect(
+      coverageProblems(
+        entries.map((e) => e.key),
+        rows,
+      ),
+    ).toMatchObject({
+      observed: expect.stringMatching(/missing.*noAnn.*duplicates.*compatible/),
+      verified: expect.stringMatching(/missing.*noAnn/),
+    });
+  } finally {
+    manager.loadOntologyGraphFromOntologyDocument = load;
   }
 });
 
@@ -844,6 +918,18 @@ test("a wrong warning does not hide a matching model", async () => {
     diagnosticsMatch: false,
     status: "open",
     controlMatch: false,
+  });
+  expect(summarizeComparisons([row])).toMatchObject({
+    total: 1,
+    unconfirmedManagers: 1,
+    unresolved: 1,
+    discrepancies: 0,
+    matches: 0,
+    modelMatches: 0,
+    outcomeMatches: 0,
+    sharedMatches: 0,
+    sharedDifferences: 0,
+    diagnosticDifferences: 0,
   });
 });
 

@@ -110,6 +110,11 @@ export async function observeDirect(entry) {
     if (xml) {
       assert.equal(invocation.xmlProvider, "RdfXmlParser");
       assert.equal(invocation.xmlReceivers, 1);
+      assert.equal(
+        invocation.xmlBaseIRI,
+        request.documentIRI,
+        "Unexpected RDF/XML parser base",
+      );
     } else {
       assert.equal(invocation.grammar, "Turtle");
       assert.equal(
