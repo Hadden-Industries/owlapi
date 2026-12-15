@@ -307,6 +307,229 @@ describe("Java-compatible RDF restriction operands and property typing", () => {
       expect(metadata.getUnparsedTriples()).toEqual([]);
     },
   );
+  it("uses the Java class reading of a named datatype in a logical domain", async () => {
+    const { ontology, metadata } = await load([
+      ":j a rdfs:Datatype .",
+      ":s owl:onProperty :q; owl:someValuesFrom :j .",
+      ":q rdfs:domain :j .",
+    ]);
+    expect([
+      ...ontology.getAxiomsByType(K.DATA_PROPERTY_DOMAIN_AXIOM),
+    ]).toMatchObject([{ domain: { iri: { value: "urn:roles:j" } } }]);
+    expect(metadata.getUnparsedTriples()).toEqual([]);
+  });
+  it("retains a data domain recovered from an anonymous datatype range", async () => {
+    const { ontology } = await load([
+      ':q a owl:AnnotationProperty; rdfs:domain :C; rdfs:range [ a rdfs:Datatype; owl:oneOf ("a") ] .',
+    ]);
+    expect(ontology.getAxiomsByType(K.DATA_PROPERTY_DOMAIN_AXIOM).size).toBe(1);
+    expect(ontology.getAxiomsByType(K.DATA_PROPERTY_RANGE_AXIOM).size).toBe(1);
+    expect(ontology.getAxiomCount()).toBe(3);
+  });
+  it.each([
+    ["h", true],
+    ["z", false],
+  ])(
+    "respects the JVM resource traversal for chain owner %s",
+    async (name, early) => {
+      const { ontology, metadata } = await load([
+        domain,
+        functional,
+        ":q rdfs:range xsd:string .",
+        `:${name} owl:propertyChainAxiom (:q :p) .`,
+      ]);
+      expect(
+        ontology.getAxiomsByType(
+          early ? K.OBJECT_PROPERTY_DOMAIN_AXIOM : K.DATA_PROPERTY_DOMAIN_AXIOM,
+        ).size,
+      ).toBe(1);
+      expect(
+        ontology.getAxiomsByType(K.FUNCTIONAL_OBJECT_PROPERTY_AXIOM).size,
+      ).toBe(Number(early));
+      expect(
+        ontology.getAxiomsByType(K.FUNCTIONAL_DATA_PROPERTY_AXIOM).size,
+      ).toBe(1);
+      expect(ontology.getAxiomCount()).toBe(early ? 5 : 4);
+      expect(metadata.getUnparsedTriples()).toEqual([]);
+    },
+  );
+  it.each([
+    ["owl:Thing", false],
+    ["xsd:string", true],
+  ])("reuses the rdf:type range decision for %s", async (range, data) => {
+    const { ontology, metadata } = await load([
+      `<${type}> a owl:FunctionalProperty; rdfs:range ${range} .`,
+    ]);
+    expect(
+      ontology.getAxiomsByType(
+        data
+          ? K.FUNCTIONAL_DATA_PROPERTY_AXIOM
+          : K.FUNCTIONAL_OBJECT_PROPERTY_AXIOM,
+      ).size,
+    ).toBe(1);
+    expect(ontology.getAxiomCount()).toBe(2);
+    expect(metadata.getUnparsedTriples()).toEqual([]);
+  });
+  it("observes an earlier onDataRange when replaying a later existential", async () => {
+    const { ontology, metadata } = await load([
+      ":p rdfs:range xsd:string .",
+      ':C rdfs:subClassOf [ a owl:Restriction; owl:onProperty :q; owl:minQualifiedCardinality "1"^^xsd:nonNegativeInteger; owl:onDataRange :D ] .',
+      ":C rdfs:subClassOf [ a owl:Restriction; owl:onProperty :q; owl:someValuesFrom :D ] .",
+      domain,
+      functional,
+    ]);
+    expect(ontology.getAxiomCount()).toBe(5);
+    expect(ontology.getAxiomsByType(K.DATA_PROPERTY_DOMAIN_AXIOM).size).toBe(1);
+    expect(
+      ontology.getAxiomsByType(K.FUNCTIONAL_DATA_PROPERTY_AXIOM).size,
+    ).toBe(1);
+    expect(metadata.getUnparsedTriples()).toEqual([]);
+  });
+  it("uses a streamed data property for an assertion and its domain", async () => {
+    const { ontology } = await load([
+      ":C rdfs:subClassOf [a owl:Restriction; owl:onProperty :q; owl:someValuesFrom xsd:string] .",
+      ':i :q "foo" .',
+      domain,
+      functional,
+    ]);
+    for (const kind of [
+      K.DATA_PROPERTY_ASSERTION_AXIOM,
+      K.DATA_PROPERTY_DOMAIN_AXIOM,
+      K.FUNCTIONAL_DATA_PROPERTY_AXIOM,
+    ])
+      expect(ontology.getAxiomsByType(kind).size).toBe(1);
+    expect(ontology.getAxiomCount()).toBe(4);
+  });
+  it("tries the object expression first for a dual class and datatype filler", async () => {
+    const { ontology } = await load([
+      ":D a owl:Class, rdfs:Datatype .",
+      ":C rdfs:subClassOf [ a owl:Restriction; owl:onProperty :q; owl:someValuesFrom :D ] .",
+    ]);
+    expect([...ontology.getAxiomsByType(K.SUBCLASS_OF_AXIOM)]).toMatchObject([
+      {
+        superClass: {
+          kind: K.OBJECT_SOME_VALUES_FROM,
+          filler: { iri: { value: "urn:roles:D" } },
+        },
+      },
+    ]);
+  });
+  it("consumes fallback domains when annotation axioms are disabled", async () => {
+    const { ontology, metadata } = await load(
+      [
+        ":C rdfs:subClassOf [ a owl:Restriction; owl:onProperty :q; owl:someValuesFrom :i ] .",
+        domain,
+        functional,
+      ],
+      { config: { loadAnnotationAxioms: false } },
+    );
+    expect(ontology.getAxiomCount()).toBe(1);
+    expect(metadata.getUnparsedTriples()).toEqual([unparsed]);
+  });
+  it.each([
+    [
+      ":a a owl:Class . " + functional,
+      ":q",
+      "<" + type + ">",
+      "owl:FunctionalProperty",
+      [unparsed],
+    ],
+    [
+      "owl:onProperty a owl:ObjectProperty . :s owl:onProperty :q .",
+      ":s",
+      "owl:onProperty",
+      ":q",
+      [],
+    ],
+  ])(
+    "consumes matching reification annotations without emitting %s",
+    async (base, s, p, o, pending) => {
+      const { ontology, metadata } = await load([
+        base,
+        `[] a owl:Axiom; owl:annotatedSource ${s}; owl:annotatedProperty ${p}; owl:annotatedTarget ${o}; rdfs:label "x" .`,
+      ]);
+      expect(ontology.getAxiomCount()).toBe(1);
+      expect(metadata.getUnparsedTriples()).toEqual(pending);
+    },
+  );
+  it.each([true, false])(
+    "retains a streamed data assertion when annotations are %s",
+    async (enabled) => {
+      const { ontology, metadata } = await load(
+        [
+          ":C rdfs:subClassOf [ a owl:Restriction; owl:onProperty :q; owl:someValuesFrom xsd:string ] .",
+          ':x :q "v" .',
+        ],
+        { config: { loadAnnotationAxioms: enabled } },
+      );
+      expect(
+        ontology.getAxiomsByType(K.DATA_PROPERTY_ASSERTION_AXIOM).size,
+      ).toBe(1);
+      expect(metadata.getUnparsedTriples()).toEqual([]);
+    },
+  );
+  it("uses the established streaming role at a later subproperty link", async () => {
+    const { ontology, metadata } = await load([
+      ":C rdfs:subClassOf [ a owl:Restriction; owl:onProperty :q; owl:someValuesFrom xsd:string ] .",
+      ":q rdfs:subPropertyOf :p .",
+      ":p a owl:FunctionalProperty; rdfs:domain :C .",
+    ]);
+    for (const kind of [
+      K.SUB_DATA_PROPERTY_AXIOM,
+      K.FUNCTIONAL_DATA_PROPERTY_AXIOM,
+      K.DATA_PROPERTY_DOMAIN_AXIOM,
+    ])
+      expect(ontology.getAxiomsByType(kind).size).toBe(1);
+    expect(metadata.getUnparsedTriples()).toEqual([]);
+  });
+  it("does not propagate a later existential backwards through a subproperty link", async () => {
+    const { ontology, metadata } = await load([
+      ":q rdfs:subPropertyOf :p .",
+      ":C rdfs:subClassOf [ a owl:Restriction; owl:onProperty :q; owl:someValuesFrom xsd:string ] .",
+      ":p a owl:FunctionalProperty; rdfs:domain :C .",
+    ]);
+    expect(ontology.getAxiomsByType(K.SUB_ANNOTATION_PROPERTY_AXIOM).size).toBe(
+      1,
+    );
+    expect(
+      ontology.getAxiomsByType(K.ANNOTATION_PROPERTY_DOMAIN_AXIOM).size,
+    ).toBe(1);
+    expect(metadata.getUnparsedTriples()).toEqual([
+      { ...unparsed, subject: named("urn:roles:p") },
+    ]);
+  });
+  it("keeps a chain member typed by its earlier range dispatch", async () => {
+    const { ontology } = await load([
+      ":f rdfs:range xsd:string; rdfs:domain :C; a owl:FunctionalProperty .",
+      ":h owl:propertyChainAxiom (:f :p) .",
+    ]);
+    expect(ontology.getAxiomsByType(K.DATA_PROPERTY_DOMAIN_AXIOM).size).toBe(1);
+    expect(
+      ontology.getAxiomsByType(K.FUNCTIONAL_OBJECT_PROPERTY_AXIOM).size,
+    ).toBe(0);
+  });
+  it.each([
+    [11, "rdfs:domain :a", false],
+    [12, "rdfs:domain :a", true],
+    [12, "a owl:Class", false],
+  ])(
+    "counts pending resources for Java chain dispatch (%i %s)",
+    async (n, row, object) => {
+      const { ontology } = await load([
+        domain,
+        functional,
+        ":q rdfs:range xsd:string .",
+        ":z owl:propertyChainAxiom (:q :p) .",
+        ...Array.from({ length: n }, (_, i) => `:f${i} ${row} .`),
+      ]);
+      expect(
+        ontology.getAxiomsByType(K.FUNCTIONAL_OBJECT_PROPERTY_AXIOM).size,
+      ).toBe(Number(object));
+      expect(
+        ontology.getAxiomsByType(K.FUNCTIONAL_DATA_PROPERTY_AXIOM).size,
+      ).toBe(1);
+    },
+  );
   it.each([
     ["normative-v1", "compatible", 13],
     ["normative-v1", "preserve", 14],
