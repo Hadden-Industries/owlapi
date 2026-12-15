@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
 import { describe, expect, jest, test } from "@jest/globals";
 import * as n3 from "n3";
-import { DataFactory } from "../../rdfjs/dataModel.js";
+import { DataFactory, documentBlankNodeName } from "../../rdfjs/dataModel.js";
 import { rdfDataFactory } from "../../rdfjs/environment.js";
 import { chunksOf } from "./streamPrimitives.js";
 import * as turtleFamily from "./turtleFamily.js";
@@ -158,6 +158,165 @@ const differences = async (cases, chunkSizes) => {
   }
   return differing;
 };
+
+// The Java Turtle reader visits a list marker at cell creation. The JS
+// grammar counts only real quads, so record creation separately here.
+function collectionTrace(
+  object,
+  { capture = true, format = TURTLE, limits = {} } = {},
+) {
+  const events = [];
+  function label(term) {
+    if (term.termType !== "BlankNode")
+      return term.value.replace(RDF, "rdf:").replace("urn:roles:", ":");
+    const { generated, name } = documentBlankNodeName(term);
+    return generated ? "g" + name.slice(1) : "_:" + name;
+  }
+  const parser = new TurtleStreamParser({
+    factory: rdfDataFactory,
+    format,
+    ...limits,
+    ...(capture && {
+      onBlankAllocation: (node) => events.push("create " + label(node)),
+    }),
+  });
+  const triple = ":s :items " + object + " .";
+  const text =
+    "@prefix : <urn:roles:> . " +
+    (format === TRIG ? ":graph { " + triple + " }" : triple);
+  return new Promise((resolve, reject) => {
+    parser.on("data", ({ subject, predicate, object, graph }) => {
+      if (format === TRIG && graph.value !== "urn:roles:graph")
+        reject(new Error("Lost named collection graph"));
+      events.push([subject, predicate, object].map(label).join(" "));
+    });
+    parser.on("error", reject);
+    parser.on("end", () => resolve(events));
+    for (const chunk of chunksOf(text, 1)) parser.write(chunk);
+    parser.end();
+  });
+}
+
+describe("private Java collection sequencing", () => {
+  test.each([
+    [
+      "([ :p :o ])",
+      [
+        "create g1",
+        "create g2",
+        "g2 :p :o",
+        "g1 rdf:first g2",
+        "g1 rdf:rest rdf:nil",
+        ":s :items g1",
+      ],
+    ],
+    [
+      "(( :a ))",
+      [
+        "create g1",
+        "create g2",
+        "g2 rdf:first :a",
+        "g2 rdf:rest rdf:nil",
+        "g1 rdf:first g2",
+        "g1 rdf:rest rdf:nil",
+        ":s :items g1",
+      ],
+    ],
+    [
+      "(:a [ :p :o ])",
+      [
+        "create g1",
+        "g1 rdf:first :a",
+        "create g2",
+        "g1 rdf:rest g2",
+        "create g3",
+        "g3 :p :o",
+        "g2 rdf:first g3",
+        "g2 rdf:rest rdf:nil",
+        ":s :items g1",
+      ],
+    ],
+    ["()", [":s :items rdf:nil"]],
+    [
+      "(())",
+      [
+        "create g1",
+        "g1 rdf:first rdf:nil",
+        "g1 rdf:rest rdf:nil",
+        ":s :items g1",
+      ],
+    ],
+    [
+      "([])",
+      [
+        "create g1",
+        "create g2",
+        "g1 rdf:first g2",
+        "g1 rdf:rest rdf:nil",
+        ":s :items g1",
+      ],
+    ],
+    [
+      '("café" _:h)',
+      [
+        "create g1",
+        "g1 rdf:first café",
+        "create g2",
+        "g1 rdf:rest g2",
+        "g2 rdf:first _:h",
+        "g2 rdf:rest rdf:nil",
+        ":s :items g1",
+      ],
+    ],
+  ])(
+    "separates allocation from first reference for %s",
+    async (object, expected) => {
+      for (const format of [TURTLE, TRIG]) {
+        await expect(collectionTrace(object, { format })).resolves.toEqual(
+          expected,
+        );
+      }
+    },
+  );
+
+  test("without capture, preserve the provider's original nested link order", async () => {
+    await expect(
+      collectionTrace("([ :p :o ])", { capture: false }),
+    ).resolves.toEqual([
+      "g1 rdf:first g2",
+      "g2 :p :o",
+      "g1 rdf:rest rdf:nil",
+      ":s :items g1",
+    ]);
+    await expect(
+      collectionTrace("(( :a ))", { capture: false }),
+    ).resolves.toEqual([
+      "g2 rdf:first :a",
+      "g1 rdf:first g2",
+      "g2 rdf:rest rdf:nil",
+      "g1 rdf:rest rdf:nil",
+      ":s :items g1",
+    ]);
+  });
+
+  test.each(["maxTurtleNestingDepth", "maxBlankNodes"])(
+    "checks %s before starting a nested list item",
+    async (resource) => {
+      for (const capture of [false, true]) {
+        await expect(
+          collectionTrace("([ :p :o ])", {
+            capture,
+            limits: { [resource]: 1 },
+          }),
+        ).rejects.toMatchObject({
+          resource,
+          limit: 1,
+          observed: 2,
+        });
+      }
+    },
+  );
+});
 
 describe("TurtleStreamParser", () => {
   test.each(

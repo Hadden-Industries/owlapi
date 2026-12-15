@@ -29,9 +29,14 @@ import {
 } from "../model/swrl.js";
 import { OntologyBuildBuffer } from "../model/ontologyBuildBuffer.js";
 import { requireTwoDistinctBooleanOperands } from "../model/setConstructs.js";
-import { OntologyBehaviorContext } from "../behavior/ontologyBehaviorContext.js";
+import {
+  OntologyBehaviorContext,
+  usesJavaRdfHandlerOrder,
+} from "../behavior/ontologyBehaviorContext.js";
+import { javaTraversalEnabled } from "../behavior/javaRdfTraversal.js";
 import { ncNameSuffix } from "../parsing/xml/xmlNames.js";
 import { readSourceStatementCount } from "../rdfjs/sourceStatementCount.js";
+import { snapshotQuadSourceLocation } from "../rdfjs/statementSourceLocation.js";
 import { documentBlankNodeName } from "../rdfjs/dataModel.js";
 import {
   createRdfDocumentIdentifier,
@@ -46,7 +51,10 @@ import {
   RoleRuleWorklist,
   roleEvidenceKey,
 } from "./roleProofIndex.js";
-import { selectOntologyGraph } from "../rdfjs/graphPolicy.js";
+import {
+  selectOntologyGraph,
+  selectJavaOntologyGraph,
+} from "../rdfjs/graphPolicy.js";
 import { isCompactRdfGraph } from "../rdfjs/compactRdfGraph.js";
 import {
   BUILT_IN_ANNOTATION_PROPERTIES,
@@ -466,11 +474,6 @@ const NON_ASSERTION_TYPES = new Set([
 const OBJECT_TERM_TYPES = new Set(["BlankNode", "Literal", "NamedNode"]);
 import { RDF_GRAPH_TERM_TYPES } from "../rdfjs/termPolicy.js";
 const GRAPH_TERM_TYPES = new Set(RDF_GRAPH_TERM_TYPES);
-const SOURCE_LOCATION_FIELDS = Object.freeze([
-  ["column", 1],
-  ["line", 1],
-  ["offset", 0],
-]);
 import { INTEGER_DATATYPE_BOUNDS } from "../model/integerDatatypeBounds.js";
 const XSD_INTEGER_DATATYPE_BOUNDS = new Map(
   INTEGER_DATATYPE_BOUNDS.map(([name, minimum, maximum]) => [
@@ -611,45 +614,6 @@ const rdfTermDescriptor = (term) => {
     descriptor.language = term.language;
   }
   return Object.freeze(descriptor);
-};
-
-const statementCanEnterConfiguredReconstructionGraph = (
-  quad,
-  configuration,
-) => {
-  if (configuration.rdfDatasetGraphPolicy === "defaultGraphOnly") {
-    return quad.graph.termType === "DefaultGraph";
-  }
-  if (configuration.rdfDatasetGraphPolicy === "selectGraph") {
-    return quad.graph.equals(configuration.selectedGraph);
-  }
-  return true;
-};
-
-const shouldCaptureUnconsumedStatementSourceLocations = (quad, configuration) =>
-  configuration.sourceLocations &&
-  (configuration.parsingMode !== "compatible" ||
-    configuration.collectWarnings) &&
-  statementCanEnterConfiguredReconstructionGraph(quad, configuration);
-
-const snapshotQuadSourceLocation = (quad, configuration) => {
-  if (!shouldCaptureUnconsumedStatementSourceLocations(quad, configuration)) {
-    return undefined;
-  }
-  const sourceLocation = quad.sourceLocation;
-  if (!sourceLocation || typeof sourceLocation !== "object") {
-    return undefined;
-  }
-  const snapshot = {};
-  for (const [field, minimum] of SOURCE_LOCATION_FIELDS) {
-    const value = sourceLocation[field];
-    if (Number.isSafeInteger(value) && value >= minimum) {
-      snapshot[field] = value;
-    }
-  }
-  return Object.keys(snapshot).length === 0
-    ? undefined
-    : Object.freeze(snapshot);
 };
 
 const reconstructionInputSourceLocations = async (
@@ -11301,8 +11265,7 @@ const validateDataset = async (dataset, configuration, execution) => {
   const sourceLocatedStatements = [];
   let observed = 0;
   if (isCompactRdfGraph(dataset)) {
-    // Compact rows hold dense term IDs, and their quads carry no source
-    // locations. A term that passed the checks in one position passes them
+    // Compact rows hold dense term IDs. A term that passed checks in one position passes them
     // again, so a row is checked only while it holds an unchecked term, in the
     // quad check's order, which keeps the first failure. Per-position flags and
     // a blank-node flag per term cost a few bytes per term.
@@ -11328,6 +11291,19 @@ const validateDataset = async (dataset, configuration, execution) => {
       const predicate = dataset.rowTermId(row, 1);
       const object = dataset.rowTermId(row, 2);
       const graph = dataset.rowTermId(row, 3);
+      if (configuration.sourceLocations && dataset.hasSourceLocations) {
+        const sourceLocation = dataset.sourceLocationAt(row);
+        if (sourceLocation)
+          sourceLocatedStatements.push({
+            graphKey: termKey(dataset.termById(graph)),
+            sourceLocation,
+            tripleKey: tripleKey(
+              dataset.termById(subject),
+              dataset.termById(predicate),
+              dataset.termById(object),
+            ),
+          });
+      }
       if (
         checkedSubjects[subject] === 0 ||
         checkedPredicates[predicate] === 0 ||
@@ -11430,10 +11406,21 @@ export class RdfToOwlTranslator {
       normalizedConfiguration,
       execution,
     );
-    const graphSelection = selectOntologyGraph(
-      dataset,
-      normalizedConfiguration,
-    );
+    const useJavaEvents =
+      javaTraversalEnabled(normalizedConfiguration) &&
+      usesJavaRdfHandlerOrder(
+        OWLOntologyLoaderConfiguration.prototype.getBehaviorProfileId.call(
+          normalizedConfiguration,
+        ),
+        normalizedConfiguration.parsingMode,
+      );
+    const graphSelection = useJavaEvents
+      ? await selectJavaOntologyGraph(
+          dataset,
+          normalizedConfiguration,
+          execution,
+        )
+      : selectOntologyGraph(dataset, normalizedConfiguration);
     execution.check();
     const diagnostics = [...graphSelection.diagnostics];
     const sourceLocationsByTriple = await reconstructionInputSourceLocations(

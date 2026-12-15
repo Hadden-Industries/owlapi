@@ -63,7 +63,8 @@
     "TURTLE-FIRST-PARTY-WRITER-2026-12-09": "Owner instruction on 9 December 2026 to continue replacing n3 with first-party code after the Turtle-family parser, under DEC-024 of docs/plans/2026-12-08-fewer-runtime-dependencies.md.",
     "RDFJS-FIRST-PARTY-FACTORIES-2026-12-09": "Owner instruction on 9 December 2026 to replace the remaining runtime dependencies, starting with the RDF/JS term and dataset factories, under DEC-025 of docs/plans/2026-12-08-fewer-runtime-dependencies.md.",
     "IRI-SYNTAX-FIRST-PARTY-2026-12-09": "Owner instruction on 9 December 2026 to continue replacing the remaining runtime dependencies with @hyperjump/uri, under DEC-026 of docs/plans/2026-12-08-fewer-runtime-dependencies.md.",
-    "FIRST-PARTY-XML-2026-12-10": "Owner authorization to implement the first-party XML parsing plan at docs/plans/2026-12-09-first-party-xml-parsing.md. SLICE-026 applies DEC-027, DEC-028 and DEC-030 through DEC-033 to XML literals, the shared reader and the Java-profile literal resource limits."
+    "FIRST-PARTY-XML-2026-12-10": "Owner authorization to implement the first-party XML parsing plan at docs/plans/2026-12-09-first-party-xml-parsing.md. SLICE-026 applies DEC-027, DEC-028 and DEC-030 through DEC-033 to XML literals, the shared reader and the Java-profile literal resource limits.",
+    "JAVA-RDF-TRAVERSAL-2026-12-15": "Owner authorization to implement the released Java RDF traversal plan in docs/plans/2026-12-15-java-rdf-traversal-implementation-plan.md. DEC-144 through DEC-151 govern syntax observations, handler order, variability, integration and qualification."
   },
   "provenanceCategories": {
     "A_PROJECT_ORIGINAL": "Project-authored implementation with no identified upstream-derived semantic implementation",
@@ -7919,6 +7920,91 @@
       "decisionRef": "IRI-SYNTAX-FIRST-PARTY-2026-12-09",
       "recordedOn": "2026-12-09",
       "origin": "Adapted from @hyperjump/uri 1.4.1 (MIT), whose grammar expressions, error messages and component groups it keeps; the notice is retained in internal/licenses/hyperjump-uri-1.4.1-LICENSE."
+    },
+    {
+      "id": "JAVA-RDF-TRAVERSAL-POLICY",
+      "path": "internal/behavior/javaRdfTraversal.js",
+      "phase": 25,
+      "scope": "Bind the private Java-compatible traversal assembly independently of the profile and parsing mode checks.",
+      "legacyWebVowlSources": [],
+      "provenanceCategory": "A_PROJECT_ORIGINAL",
+      "normativePublicSources": [
+        "https://www.w3.org/TR/owl2-mapping-to-rdf/",
+        "https://rdf.js.org/dataset-spec/",
+        "https://rdf.js.org/data-model-spec/"
+      ],
+      "compatibilityReferences": [
+        "docs/compatibility/behavior-profiles.md",
+        "docs/designs/java-rdf-traversal/design.md",
+        "docs/plans/2026-12-15-java-rdf-traversal-implementation-plan.md"
+      ],
+      "referenceOwlapiRevision": "f760b3a4c107c6d5f90f856e5680c39b18af646f",
+      "focusedEvidence": [
+        "internal/mapping/javaRdfCapture.test.js",
+        "model/javaRdfCaptureLimits.test.js"
+      ],
+      "thirdPartyDependencies": [],
+      "legacyDerivedImplementationDisposition": "not-applicable",
+      "decisionRef": "JAVA-RDF-TRAVERSAL-2026-12-15",
+      "recordedOn": "2026-12-16",
+      "origin": "Project-owned integration seam. The ordinary parser continues to use the previous reader until the replacement is qualified for activation."
+    },
+    {
+      "id": "JAVA-RDF-OCCURRENCES",
+      "path": "internal/rdfjs/javaRdfOccurrences.js",
+      "phase": 25,
+      "scope": "Preserve admitted RDF statement positions and row IDs with bounded sparse and dense repeat blocks, indexed first occurrences and explicit release.",
+      "legacyWebVowlSources": [],
+      "provenanceCategory": "A_PROJECT_ORIGINAL",
+      "normativePublicSources": [
+        "https://www.w3.org/TR/owl2-mapping-to-rdf/",
+        "https://rdf.js.org/dataset-spec/",
+        "https://rdf.js.org/data-model-spec/"
+      ],
+      "compatibilityReferences": [
+        "docs/compatibility/behavior-profiles.md",
+        "docs/designs/java-rdf-traversal/design.md",
+        "docs/plans/2026-12-15-java-rdf-traversal-implementation-plan.md"
+      ],
+      "referenceOwlapiRevision": "f760b3a4c107c6d5f90f856e5680c39b18af646f",
+      "focusedEvidence": [
+        "internal/rdfjs/javaRdfOccurrences.test.js",
+        "internal/rdfjs/javaRdfProjection.test.js",
+        "internal/mapping/javaRdfCapture.test.js"
+      ],
+      "thirdPartyDependencies": [],
+      "legacyDerivedImplementationDisposition": "not-applicable",
+      "decisionRef": "JAVA-RDF-TRAVERSAL-2026-12-15",
+      "recordedOn": "2026-12-16",
+      "origin": "Original compact encoding for the existing graph dictionary. Released OWLAPI 5.5.1 observations establish the need to retain duplicate calls."
+    },
+    {
+      "id": "RDF-STATEMENT-SOURCE-LOCATION",
+      "path": "internal/rdfjs/statementSourceLocation.js",
+      "phase": 25,
+      "scope": "Snapshot eligible line, column and offset fields of a statement for use after parser and graph release.",
+      "legacyWebVowlSources": [],
+      "provenanceCategory": "A_PROJECT_ORIGINAL",
+      "normativePublicSources": [
+        "https://www.w3.org/TR/owl2-mapping-to-rdf/",
+        "https://rdf.js.org/dataset-spec/",
+        "https://rdf.js.org/data-model-spec/"
+      ],
+      "compatibilityReferences": [
+        "docs/compatibility/behavior-profiles.md",
+        "docs/designs/java-rdf-traversal/design.md",
+        "docs/plans/2026-12-15-java-rdf-traversal-implementation-plan.md"
+      ],
+      "referenceOwlapiRevision": "f760b3a4c107c6d5f90f856e5680c39b18af646f",
+      "focusedEvidence": [
+        "internal/rdfjs/javaRdfProjection.test.js",
+        "internal/mapping/rdfToOwlTranslator.strictComplete.test.js"
+      ],
+      "thirdPartyDependencies": [],
+      "legacyDerivedImplementationDisposition": "not-applicable",
+      "decisionRef": "JAVA-RDF-TRAVERSAL-2026-12-15",
+      "recordedOn": "2026-12-16",
+      "origin": "Extracted from the existing RDF translator to apply the same diagnostic selection policy at parser admission."
     },
     {
       "id": "INTERNAL-PARSING-LANGUAGE-TAG",

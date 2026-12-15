@@ -94,7 +94,8 @@ class Stop extends Error {}
  * A streaming RDF/XML parser implementing the grammar of the RDF 1.1 XML
  * Syntax recommendation, section 7, over a first-party XML event reader.
  * The adapter can pass its reader limits and observe the authored root before
- * the grammar emits any quads. Input must already have its DTD/entities prepared.
+ * the grammar emits any quads. The private Java allocation hook also selects
+ * the released collection callback order. Input must already have its DTD/entities prepared.
  */
 export class RdfXmlParser {
   #factory;
@@ -107,6 +108,7 @@ export class RdfXmlParser {
   #recoverAttributes;
   #onDiagnostic;
   #onRoot;
+  #onBlankAllocation;
   #validatingDiscarded = false;
   #maxTokenLength;
   #reader;
@@ -142,6 +144,7 @@ export class RdfXmlParser {
     onDiagnostic,
     xmlOptions,
     onRoot,
+    onBlankAllocation,
     maxTokenLength = Infinity,
     cacheLimits,
   } = {}) {
@@ -156,6 +159,7 @@ export class RdfXmlParser {
     this.#recoverAttributes = recoverAttributes;
     this.#onDiagnostic = onDiagnostic;
     this.#onRoot = onRoot;
+    this.#onBlankAllocation = onBlankAllocation;
     this.#maxTokenLength = maxTokenLength;
     // Internal limits can tighten the fixed memoization ceilings.
     this.#maxCacheEntries = Math.min(
@@ -422,7 +426,13 @@ export class RdfXmlParser {
     // Authored NCNames cannot start with a digit. Keep generated IDs out of
     // that space without changing the labels of authored, valid node IDs.
     const name = `0${++this.#generatedBlankNodes}`;
-    return withDocumentBlankNodeName(this.#factory.blankNode(name), name, true);
+    const node = withDocumentBlankNodeName(
+      this.#factory.blankNode(name),
+      name,
+      true,
+    );
+    if (!this.#validatingDiscarded) this.#onBlankAllocation?.(node);
+    return node;
   }
 
   #authoredNode(value) {
@@ -694,6 +704,16 @@ export class RdfXmlParser {
       );
   }
 
+  #collectionCell(parent, subject) {
+    const cell = this.#anonymousNode();
+    if (!this.#onBlankAllocation) this.#collectionLink(parent, cell);
+    this.#emit(cell, this.#rdfFirst, subject);
+    if (this.#usesJavaBehavior)
+      this.#emit(cell, this.#rdfType, this.#namedNode(`${RDF}List`));
+    if (this.#onBlankAllocation) this.#collectionLink(parent, cell);
+    parent.collectionTail = cell;
+  }
+
   #nodeElement(element, frame, parent) {
     let typed = true;
     if (element.uri === RDF) {
@@ -779,12 +799,7 @@ export class RdfXmlParser {
     if (typed) this.#emit(subject, this.#rdfType, this.#term(element.resolved));
     if (parent.predicate) {
       if (parent.collection) {
-        const link = this.#anonymousNode();
-        this.#collectionLink(parent, link);
-        this.#emit(link, this.#rdfFirst, subject);
-        if (this.#usesJavaBehavior)
-          this.#emit(link, this.#rdfType, this.#namedNode(`${RDF}List`));
-        parent.collectionTail = link;
+        if (!this.#onBlankAllocation) this.#collectionCell(parent, subject);
       } else if (this.#usesJavaBehavior) {
         parent.lastResourceChild = subject;
       } else {
@@ -811,6 +826,10 @@ export class RdfXmlParser {
         this.#rdfType,
         this.#resolve(explicitType, frame.baseIRI),
       );
+    // The released reader completes the child's start tag before creating
+    // its cell. Nested property elements still arrive after the cell link.
+    if (parent.collection && this.#onBlankAllocation)
+      this.#collectionCell(parent, subject);
   }
 
   #propertyElement(element, frame, parent) {

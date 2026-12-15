@@ -60,6 +60,7 @@ const definitions = new Map([
         preservesUnparsedOrphanDatatypeUnions: false,
         retainsLiteralVersionAsAnnotation: false,
         retainsLiteralTypeAsAnnotation: false,
+        usesJavaRdfHandlerOrder: false,
         prefersAnnotationForDataPropertyPunning: false,
         usesJavaResourcePropertyTyping: false,
         recoversUnusedSelfRestrictions: false,
@@ -192,6 +193,7 @@ const definitions = new Map([
         preservesUnparsedOrphanDatatypeUnions: true,
         retainsLiteralVersionAsAnnotation: true,
         retainsLiteralTypeAsAnnotation: true,
+        usesJavaRdfHandlerOrder: true,
         prefersAnnotationForDataPropertyPunning: true,
         usesJavaResourcePropertyTyping: true,
         recoversUnusedSelfRestrictions: true,
@@ -374,4 +376,13 @@ export class OntologyBehaviorContext {
   get behaviorProfileDefinition() {
     return this.#behaviorProfileDefinition;
   }
+}
+
+/** Both syntax admission and preparation resolve the same profile and mode. */
+export function usesJavaRdfHandlerOrder(profileId, parsingMode) {
+  return (
+    parsingMode === "compatible" &&
+    resolveOntologyBehaviorDefinition(profileId).rdfReconstructionPolicy
+      .usesJavaRdfHandlerOrder
+  );
 }

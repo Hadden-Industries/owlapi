@@ -20,11 +20,92 @@ import {
   traversalInventory,
 } from "./java-traversal-observation.mjs";
 import { traceRdfLoads, verifyReader } from "./java-traversal-trace.mjs";
+import { observeDirect } from "./java-traversal-direct.mjs";
 
 const collision = traversalCases.find((fixture) => fixture.id === "collision");
 const automatic = ["rdf-xml", "owl-xml", "owl-functional", "turtle"];
 const [group] = traversalInventory(
   traversalCases.filter((f) => f.id === "group-0"),
+);
+
+test("J10 must use the compatible graph policy on both reads", async () => {
+  const entries = traversalInventory(
+    traversalCases.filter((f) => f.id === "J10-f2"),
+  );
+  const proto = N3SyntaxAdapter.prototype;
+  const parse = proto.parse;
+  try {
+    proto.parse = function (source, config, ...rest) {
+      return parse.call(
+        this,
+        source,
+        config.withParsingMode("strict"),
+        ...rest,
+      );
+    };
+    const credited = [];
+    for (const entry of entries) {
+      for (const read of [observeManager, observeDirect]) {
+        try {
+          await read(entry);
+          credited.push([
+            read.name,
+            entry.mode,
+            entry.transport,
+            entry.request.format,
+          ]);
+        } catch (error) {
+          expect(error.message).toMatch(/graph policy/);
+        }
+      }
+    }
+    expect(credited).toEqual([]);
+  } finally {
+    proto.parse = parse;
+  }
+});
+
+test.each([OWLXMLParser, OWLFunctionalSyntaxOWLParser])(
+  "a different document on a declined %p attempt is not the scheduled input",
+  async (Parser) => {
+    const entries = traversalInventory([collision]).filter(
+      (e) => e.request.format === "auto",
+    );
+    const parse = Parser.prototype.parse;
+    const sources = [
+      StreamDocumentSource.prototype,
+      StringDocumentSource.prototype,
+    ];
+    const get = sources.map((p) => p.getDocumentIRI);
+    let active = false;
+    try {
+      Parser.prototype.parse = async function (...args) {
+        active = true;
+        try {
+          return await parse.apply(this, args);
+        } finally {
+          active = false;
+        }
+      };
+      for (const [i, p] of sources.entries())
+        p.getDocumentIRI = function () {
+          return active ? IRI.create("urn:wrong") : get[i].call(this);
+        };
+      const credited = [];
+      for (const entry of entries) {
+        try {
+          await observeManager(entry);
+          credited.push([entry.mode, entry.transport]);
+        } catch (error) {
+          expect(error.message).toMatch(/attempt document/);
+        }
+      }
+      expect(credited).toEqual([]);
+    } finally {
+      Parser.prototype.parse = parse;
+      for (const [i, p] of sources.entries()) p.getDocumentIRI = get[i];
+    }
+  },
 );
 
 test("the winning Turtle read cannot certify substituted text in the three declined parsers", async () => {

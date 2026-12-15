@@ -5,6 +5,16 @@ import {
   termToId,
 } from "./datasetCore.js";
 import { OWL_VOCABULARY, RDFS_VOCABULARY } from "./vocabulary.js";
+import {
+  JavaRdfOccurrences,
+  checkedOccurrenceRow,
+  excludedOccurrenceRow,
+} from "./javaRdfOccurrences.js";
+import {
+  readSourceStatementCount,
+  recordSourceStatementCount,
+} from "./sourceStatementCount.js";
+import { snapshotQuadSourceLocation } from "./statementSourceLocation.js";
 
 // Complete all fallible datatype and quoted-term checks before allocating a
 // row's first term ID. Reuse the prepared value in the insertion path.
@@ -22,6 +32,79 @@ const maxDenseMatchTerms =
 const defaultGraph = rdfDataFactory.defaultGraph();
 const graphs = new WeakSet();
 const emptyRows = new Uint32Array(0);
+const checkpointRows = 512;
+
+// The same steps serve synchronous dataset queries and cooperative Java
+// preparation. No promise or host turn is introduced into synchronous callers.
+function complete(steps) {
+  let step = steps.next();
+  while (!step.done) step = steps.next();
+  return step.value;
+}
+
+async function cooperate(steps, execution) {
+  try {
+    for (let step = steps.next(); ; step = steps.next()) {
+      execution.check();
+      if (step.done) return step.value;
+      const pending = execution.cooperateBatch
+        ? execution.cooperateBatch()
+        : execution.cooperate();
+      if (pending) await pending;
+      execution.check();
+    }
+  } finally {
+    steps.return();
+  }
+}
+
+// A filtered projection needs coordinates in the original event sequence.
+// Only nonempty 1024-event spans allocate a mask. Neither merging nor an
+// identity projection needs a second row-ID sequence.
+class SelectedPositions {
+  #spans = [];
+  #count = 0;
+  add(index) {
+    const span = Math.floor(index / 1024);
+    let active = this.#spans.at(-1);
+    if (active?.span !== span) {
+      active = { span, first: this.#count, mask: new Uint32Array(32) };
+      this.#spans.push(active);
+    }
+    const local = index % 1024;
+    // eslint-disable-next-line no-bitwise -- Each bit identifies one position in this Uint32 word.
+    active.mask[Math.floor(local / 32)] |= 1 << (local % 32);
+    this.#count++;
+  }
+  *positions(start = 0) {
+    for (let i = start; i < this.#spans.length; i++) {
+      const { span, mask } = this.#spans[i];
+      for (let word = 0; word < mask.length; word++) {
+        let bits = mask[word];
+        while (bits) {
+          // eslint-disable-next-line no-bitwise -- Isolate the least significant occupied position.
+          const bit = 31 - Math.clz32(bits & -bits);
+          yield span * 1024 + word * 32 + bit + 1;
+          // eslint-disable-next-line no-bitwise -- Clear just the position already emitted.
+          bits &= bits - 1;
+        }
+      }
+    }
+  }
+  sourceIndex(index) {
+    let lo = 0,
+      hi = this.#spans.length;
+    while (lo + 1 < hi) {
+      const mid = lo + Math.floor((hi - lo) / 2);
+      if (this.#spans[mid].first <= index) lo = mid;
+      else hi = mid;
+    }
+    let selected = this.#spans[lo].first;
+    for (const position of this.positions(lo))
+      if (selected++ === index) return position - 1;
+    throw new RangeError("Unassigned selection ordinal");
+  }
+}
 const indexColumns = [
   [0, 1, 2],
   [1, 2, 0],
@@ -75,6 +158,11 @@ export class CompactRdfGraph {
   #graphRanges;
   #sourceOrdinals;
   #trackRoleEvidence;
+  #occurrences;
+  #allocations;
+  #positions;
+  #sourceConfiguration;
+  #locations;
   #evidenceRepeats;
   #lastEvidenceRow = -1;
   #repeatOrder = 0;
@@ -88,9 +176,64 @@ export class CompactRdfGraph {
   #matchTerms;
   #subjectTuples;
 
-  constructor({ trackRoleEvidence = false } = {}) {
+  constructor({
+    trackRoleEvidence = false,
+    captureJavaOccurrences = false,
+    sourceConfiguration,
+  } = {}) {
     this.#trackRoleEvidence = trackRoleEvidence;
+    if (captureJavaOccurrences) {
+      this.#occurrences = new JavaRdfOccurrences();
+      this.#sourceConfiguration = sourceConfiguration;
+    }
     graphs.add(this);
+  }
+
+  get capturesJavaOccurrences() {
+    return !!this.#occurrences;
+  }
+
+  get usesJavaRdfHandlerOrder() {
+    return this.#trackRoleEvidence || this.capturesJavaOccurrences;
+  }
+
+  recordBlankAllocation(term) {
+    if (!this.#occurrences || this.#orders)
+      throw new TypeError("Expected an open Java occurrence graph");
+    const allocations = (this.#allocations ??= []);
+    allocations.push({
+      term,
+      after: this.#occurrences.events,
+      ordinal: allocations.length + 1,
+    });
+  }
+
+  *javaBlankAllocations() {
+    if (!this.#allocations) return;
+    for (const { term, after, ordinal } of this.#allocations) {
+      const id = this.#blankNodeIds.get(term.value);
+      yield { term: id === undefined ? term : this.#terms[id], after, ordinal };
+    }
+  }
+
+  *javaEvents() {
+    if (!this.#occurrences)
+      throw new TypeError("RDF occurrence capture was not selected");
+    const positions = this.#positions?.positions();
+    let next = 0;
+    for (const row of this.#occurrences.rows()) {
+      const position = positions ? positions.next().value : ++next;
+      yield {
+        row,
+        position,
+        quad: this.statementAt(row),
+        sourceLocation: this.sourceLocationAt(row),
+      };
+    }
+  }
+
+  javaOccurrenceMetrics() {
+    return this.#occurrences?.metrics();
   }
 
   #insertTerm(index, key, term) {
@@ -215,8 +358,28 @@ export class CompactRdfGraph {
     }
   }
 
-  add(quad) {
-    return this.#insert(quad);
+  get hasSourceLocations() {
+    return !!this.#locations?.size;
+  }
+
+  sourceLocationAt(row) {
+    return this.#locations?.get(row);
+  }
+
+  add(quad, source = quad) {
+    const row = this.#insert(quad);
+    if (this.#occurrences) {
+      if (!this.#locations?.has(row)) {
+        const location = snapshotQuadSourceLocation(
+          quad,
+          this.#sourceConfiguration,
+          source,
+        );
+        if (location) (this.#locations ??= new Map()).set(row, location);
+      }
+      this.#occurrences.append(row);
+    }
+    return this;
   }
 
   // Only these two handlers can acquire new premises between equal
@@ -276,7 +439,7 @@ export class CompactRdfGraph {
           sourceOrdinal,
         );
       }
-      return this;
+      return row;
     }
     if (this.#rowCount >= buckets.length * 0.75) {
       buckets = this.#growBuckets();
@@ -325,7 +488,7 @@ export class CompactRdfGraph {
     if (this.#trackRoleEvidence) this.#lastEvidenceRow = this.#rowCount;
     this.#rowCount += 1;
     buckets[bucket] = this.#rowCount;
-    return this;
+    return this.#rowCount - 1;
   }
 
   #term(row, column) {
@@ -349,22 +512,32 @@ export class CompactRdfGraph {
   // Stable counting passes sort by each numeric column without materializing
   // statement objects. Only the subject index is needed until another is queried.
   #sort(rows, columns, ranks) {
+    return complete(this.#sortSteps(rows, columns, ranks));
+  }
+
+  *#sortSteps(rows, columns, ranks) {
     if (rows.length < 2) return rows;
     const offsets = new Uint32Array(this.#terms.length);
     let active = rows;
     let next = new Uint32Array(rows.length);
     for (let pass = columns.length - 1; pass >= 0; pass -= 1) {
       const column = columns[pass];
-      for (const row of active) offsets[this.#key(row, column, ranks)] += 1;
+      for (let i = 0; i < active.length; i++) {
+        offsets[this.#key(active[i], column, ranks)]++;
+        if ((i + 1) % checkpointRows === 0) yield;
+      }
       let end = 0;
       for (let term = 0; term < offsets.length; term += 1) {
         const count = offsets[term];
         offsets[term] = end;
         end += count;
+        if ((term + 1) % checkpointRows === 0) yield;
       }
-      for (const row of active) {
+      for (let i = 0; i < active.length; i++) {
+        const row = active[i];
         const key = this.#key(row, column, ranks);
         next[offsets[key]++] = row;
+        if ((i + 1) % checkpointRows === 0) yield;
       }
       if (pass > 0) {
         const previous = active;
@@ -376,8 +549,9 @@ export class CompactRdfGraph {
     return next;
   }
 
-  seal() {
-    if (this.#orders) return this;
+  #finishInput() {
+    this.#sourceConfiguration = undefined;
+    this.#occurrences?.seal();
     // Source occurrence counts belong to the adapter. Only the first distinct
     // SPOG owns a physical row and mark. Drop the ingestion index and any
     // spare capacity in the final block before building the read indexes.
@@ -391,6 +565,11 @@ export class CompactRdfGraph {
           this.#graphBlocks[last] = this.#graphBlocks[last].slice(0, tail);
       }
     }
+  }
+
+  seal() {
+    if (this.#orders) return this;
+    this.#finishInput();
     const rows = new Uint32Array(this.#rowCount);
     for (let row = 0; row < rows.length; row += 1) rows[row] = row;
     if (this.#graphBlocks) {
@@ -440,6 +619,11 @@ export class CompactRdfGraph {
    * references to shared blocks, while this graph relinquishes every index.
    */
   release() {
+    this.#sourceConfiguration = undefined;
+    this.#locations = undefined;
+    this.#positions = undefined;
+    this.#occurrences = undefined;
+    this.#allocations = undefined;
     this.#sourceOrdinals = undefined;
     this.#evidenceRepeats = undefined;
     this.#buckets = undefined;
@@ -461,23 +645,39 @@ export class CompactRdfGraph {
   }
 
   #projectRanks(rows) {
+    return complete(this.#rankSteps(rows));
+  }
+
+  *#rankSteps(rows, remap) {
     const ranks = new Uint32Array(this.#terms.length);
     let nextRank = 1;
-    for (const row of rows) {
+    for (let i = 0; i < rows.length; i++) {
+      const row = remap ? remap[rows[i]] : rows[i];
       for (let column = 0; column < width; column += 1) {
         const term = this.#term(row, column);
         if (!ranks[term]) ranks[term] = nextRank++;
       }
+      if ((i + 1) % checkpointRows === 0) yield;
     }
     return ranks;
   }
 
   /** Graph counts are unique quad counts; syntax adapters track source occurrences. */
   graphCounts() {
+    return complete(this.#countGraphs());
+  }
+
+  graphCountsJava(execution) {
+    execution.check();
+    return cooperate(this.#countGraphs(), execution);
+  }
+
+  *#countGraphs() {
     const namedGraphs = new Map();
     let defaultQuadCount = this.size;
     if (this.#graphRanges) {
       defaultQuadCount = 0;
+      let visited = 0;
       for (const [id, [start, end]] of this.#graphRanges) {
         if (id === 0) defaultQuadCount = end - start;
         else {
@@ -487,13 +687,140 @@ export class CompactRdfGraph {
             quadCount: end - start,
           });
         }
+        if (++visited % checkpointRows === 0) yield;
       }
     }
     return { defaultQuadCount, namedGraphs };
   }
 
+  // Distinct row membership, syntax occurrence order and provider order are
+  // independent. Reuse the provider's ranking rules without sorting events.
+  *#projectJavaSteps(selectedGraph, check) {
+    const result = new CompactRdfGraph();
+    const count = readSourceStatementCount(this);
+    if (count !== undefined) recordSourceStatementCount(result, count);
+    if (!this.#graphBlocks) {
+      if (
+        selectedGraph !== undefined &&
+        selectedGraph.termType !== "DefaultGraph"
+      ) {
+        result.#occurrences = new JavaRdfOccurrences();
+        return result.seal();
+      }
+      this.#shareRows(result);
+      result.#occurrences = this.#occurrences;
+      result.#positions = this.#positions;
+      result.#allocations = this.#allocations;
+      let provider = this.#orders[0];
+      if (selectedGraph !== undefined) {
+        if (this.#replay) provider = this.#replay;
+        else {
+          const ranks = this.#replayRanks ?? (yield* this.#rankSteps(provider));
+          provider = yield* this.#sortSteps(provider, indexColumns[0], ranks);
+        }
+      }
+      result.#ranks = yield* result.#rankSteps(provider);
+      result.#orders = [
+        yield* result.#sortSteps(provider, indexColumns[0], result.#ranks),
+      ];
+      return result;
+    }
+
+    const distinct = yield* this.#remapJavaRows(result, selectedGraph, check);
+    if (this.#allocations) {
+      result.#allocations = [];
+      let scanned = 0;
+      for (const allocation of this.#allocations) {
+        if (result.#blankNodeIds.has(allocation.term.value))
+          result.#allocations.push(allocation);
+        if (++scanned % checkpointRows === 0) yield;
+      }
+    }
+    result.#finishInput();
+    result.#orders = [
+      yield* result.#sortSteps(distinct, indexColumns[0], result.#ranks),
+    ];
+    return result;
+  }
+
+  // Keep the source-sized remap and temporary provider ranks only until the
+  // final admission. Sorting the result works entirely on selected rows.
+  *#remapJavaRows(result, selectedGraph, check) {
+    const selected =
+      selectedGraph === undefined
+        ? undefined
+        : (this.termId(selectedGraph) ?? -1);
+    const remap = new Uint32Array(this.#rowCount);
+    for (let row = 0; row < this.#rowCount; row++) {
+      if (selected !== undefined && this.#term(row, 3) !== selected)
+        remap[row] = excludedOccurrenceRow;
+      else {
+        const before = result.#rowCount;
+        const mapped = checkedOccurrenceRow(
+          result.#insert(
+            rdfDataFactory.quad(
+              this.#terms[this.#term(row, 0)],
+              this.#terms[this.#term(row, 1)],
+              this.#terms[this.#term(row, 2)],
+            ),
+          ),
+        );
+        remap[row] = mapped;
+        // A second selected physical row is a merge across distinct
+        // graphs. Its location is ambiguous even if just one row had one.
+        if (mapped !== before) result.#locations?.delete(mapped);
+        else if (this.#locations?.has(row))
+          (result.#locations ??= new Map()).set(
+            mapped,
+            this.#locations.get(row),
+          );
+      }
+      if ((row + 1) % checkpointRows === 0) yield;
+    }
+    // The historical insertion order is the whole provider enumeration
+    // for a merge, or its re-ranked graph match for a named selection.
+    let provider = this.#orders[0];
+    if (selected !== undefined) {
+      const range = this.#graphRanges.get(selected);
+      const slice = range ? provider.subarray(range[0], range[1]) : emptyRows;
+      if (slice.length < this.#rowCount)
+        result.#positions = new SelectedPositions();
+      const ranks = yield* this.#rankSteps(slice);
+      provider = yield* this.#sortSteps(slice, indexColumns[0], ranks);
+    }
+    result.#ranks = yield* result.#rankSteps(provider, remap);
+    result.#occurrences = new JavaRdfOccurrences(check);
+    const distinct = new Uint32Array(result.#rowCount);
+    let first = 0,
+      index = 0;
+    for (const row of this.#occurrences.rows()) {
+      const mapped = remap[row];
+      if (mapped !== excludedOccurrenceRow) {
+        if (mapped === first) {
+          distinct[first] = first;
+          first++;
+        }
+        result.#positions?.add(index);
+        result.#occurrences.append(mapped);
+      }
+      if (++index % checkpointRows === 0) yield;
+    }
+    return distinct;
+  }
+
+  async projectJava(selectedGraph, execution) {
+    execution.check();
+    if (!this.#occurrences) return this.project(selectedGraph);
+    const steps = this.#projectJavaSteps(selectedGraph, () =>
+      execution.check(),
+    );
+    return cooperate(steps, execution);
+  }
+
   /** Select one graph, or merge all graphs when selectedGraph is undefined. */
   project(selectedGraph) {
+    if (this.#occurrences)
+      return complete(this.#projectJavaSteps(selectedGraph));
     const result = new CompactRdfGraph({
       trackRoleEvidence: this.#trackRoleEvidence,
     });
@@ -535,6 +862,15 @@ export class CompactRdfGraph {
       return result.seal();
     // A default projection shares immutable packed rows and terms. Its ranks
     // belong to this view, so other projections can still read the source.
+    this.#shareRows(result);
+    const matched =
+      selectedGraph === undefined ? this.#orders[0] : this.#replayedRows();
+    result.#ranks = this.#projectRanks(matched);
+    result.#orders = [this.#sort(matched, indexColumns[0], result.#ranks)];
+    return result;
+  }
+
+  #shareRows(result) {
     result.#terms = this.#terms;
     result.#termIds = this.#termIds;
     result.#namedNodeIds = this.#namedNodeIds;
@@ -542,13 +878,9 @@ export class CompactRdfGraph {
     result.#literalIds = this.#literalIds;
     result.#blocks = this.#blocks;
     result.#sourceOrdinals = this.#sourceOrdinals;
+    result.#locations = this.#locations;
     result.#evidenceRepeats = this.#evidenceRepeats;
     result.#rowCount = this.#rowCount;
-    const matched =
-      selectedGraph === undefined ? this.#orders[0] : this.#replayedRows();
-    result.#ranks = this.#projectRanks(matched);
-    result.#orders = [this.#sort(matched, indexColumns[0], result.#ranks)];
-    return result;
   }
 
   #quad(row) {
@@ -581,6 +913,10 @@ export class CompactRdfGraph {
 
   /** Position of this physical row's first occurrence in the parsed graph. */
   sourceOrdinalAt(row) {
+    if (this.#occurrences && row !== undefined) {
+      const index = this.#occurrences.firstEventIndex(row);
+      return this.#positions?.sourceIndex(index) ?? index;
+    }
     return this.#sourceOrdinals?.[row] ?? row;
   }
 

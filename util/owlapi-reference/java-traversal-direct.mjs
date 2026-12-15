@@ -107,6 +107,7 @@ export async function observeDirect(entry) {
       .update(request.text)
       .digest("hex");
     observed = observedKey(request.id, invocation);
+    assert.equal(invocation.javaGraph, true, "Unexpected RDF graph policy");
     if (xml) {
       assert.equal(invocation.xmlProvider, "RdfXmlParser");
       assert.equal(invocation.xmlReceivers, 1);
@@ -154,6 +155,7 @@ async function translate(
       ? await captureXmlProvider(invocation, read)
       : await captureGrammar(invocation, read);
     dataset = xml ? parsed : parsed.dataset;
+    invocation.javaGraph = dataset?.usesJavaRdfHandlerOrder;
     syntaxDiagnostics = xml ? readRdfXmlDiagnostics(dataset) : [];
     invocation.baseIRI =
       (xml ? readRdfXmlDocumentBase(dataset) : parsed.baseIRI) ?? documentIRI;

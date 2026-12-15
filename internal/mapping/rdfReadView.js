@@ -1,5 +1,6 @@
 import { rdfDataFactory, rdfDatasetFactory } from "../rdfjs/environment.js";
 import { isCompactRdfGraph } from "../rdfjs/compactRdfGraph.js";
+import { readForeignJavaEvents } from "../rdfjs/graphPolicy.js";
 import { RDF_VOCABULARY } from "../rdfjs/vocabulary.js";
 
 const empty = Object.freeze([]);
@@ -315,6 +316,22 @@ export function createRdfReadView(
       dataset.statementAt(dataset.providerRowAt(position));
     return Object.freeze({
       quads: { [Symbol.iterator]: () => dataset.statements() },
+      javaEventSource: dataset.capturesJavaOccurrences ? "parser" : "iteration",
+      *javaEvents() {
+        if (dataset.capturesJavaOccurrences) {
+          for (const event of dataset.javaEvents()) {
+            checkRow();
+            yield event;
+          }
+        } else {
+          let position = 0;
+          for (const quad of dataset.statements()) {
+            checkRow();
+            yield { position: ++position, quad, row: dataset.rowOf(quad) };
+          }
+        }
+      },
+      javaBlankAllocations: () => dataset.javaBlankAllocations(),
       matchedQuads: () => dataset.statements(true),
       /**
        * Filter in provider order, or in whole-graph match order when requested.
@@ -513,6 +530,23 @@ export function createRdfReadView(
   let matched, matchedDispatch;
   const view = Object.freeze({
     quads,
+    javaEventSource: "iteration",
+    *javaEvents() {
+      const selected = readForeignJavaEvents(dataset);
+      if (selected) {
+        for (const event of selected) {
+          checkRow();
+          yield event;
+        }
+      } else {
+        let position = 0;
+        for (const quad of quads) {
+          checkRow();
+          yield { position: ++position, quad };
+        }
+      }
+    },
+    javaBlankAllocations: () => empty.values(),
     // A caller-supplied DatasetCore supplies its own iteration order and
     // carries no additional parser-owned occurrence information.
     sourceQuads: (selection) => view.indexedQuads(selection),

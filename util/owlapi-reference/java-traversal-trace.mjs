@@ -64,11 +64,17 @@ export async function traceRdfLoads(load) {
     const evidence = {
       parser: descriptor.id,
       transport: source instanceof StreamDocumentSource ? "stream" : "string",
+      documents: [],
       reads: [],
     };
     current.attemptInputs.push(evidence);
     const streams = [];
-    input = { source, reads: evidence.reads, streams };
+    input = {
+      source,
+      reads: evidence.reads,
+      documents: evidence.documents,
+      streams,
+    };
     try {
       if (Type === RdfXmlSyntaxAdapter)
         return await captureXmlProvider(evidence, invoke);
@@ -116,6 +122,19 @@ export async function traceRdfLoads(load) {
           })();
         },
     );
+    for (const Source of [StringDocumentSource, StreamDocumentSource]) {
+      observe(
+        Source.prototype,
+        "getDocumentIRI",
+        (get) =>
+          function () {
+            const iri = get.call(this);
+            if (this === input?.source)
+              input.documents.push(iri?.value ?? null);
+            return iri;
+          },
+      );
+    }
     observe(
       StringDocumentSource.prototype,
       "getText",
@@ -192,6 +211,7 @@ export async function traceRdfLoads(load) {
             current.digests = reads.map((read) => read.digest);
             current.chunks = reads[0]?.chunks ?? [];
             dataset = Adapter === N3SyntaxAdapter ? result.dataset : result;
+            current.javaGraph = dataset?.usesJavaRdfHandlerOrder;
             current.readers.push(descriptor.id);
             record(current, () =>
               Object.assign(current, {
@@ -320,6 +340,7 @@ function verifyRoute(trace, id, format) {
     "Unexpected parser execution",
   );
   assert.equal(trace.preparedDataset, true, "Unexpected RDF preparation input");
+  assert.equal(trace.javaGraph, true, "Unexpected RDF graph policy");
   assert.equal(trace.provisional, true, "Missing provisional ontology");
   assert.equal(trace.digests.length, 1, "Expected one complete adapter read");
   assert.equal(trace.transfer, true, "Missing RDF build receiver");
@@ -416,6 +437,11 @@ function verifyInputs(trace, text, transport, partition) {
         "Inconsistent RDF/XML receiver count",
       );
     }
+    assert.deepEqual(
+      [...new Set(attempt.documents)],
+      [trace.documentIRI],
+      "Unexpected attempt document for " + parser,
+    );
     assert.ok(reads.length, reason);
     for (const read of reads) {
       assert.ok(

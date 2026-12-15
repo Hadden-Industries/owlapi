@@ -519,15 +519,19 @@ export class N3SyntaxAdapter {
     const nativeParser = implementation.StreamParser === bundled.StreamParser;
     const nativeBlankSpelling =
       nativeParser && implementation.Lexer === bundled.Lexer;
-    const grammarLimits = nativeParser
+    const dataset = createParserGraph(normalizedConfiguration);
+    const grammarOptions = nativeParser
       ? {
           maxBlankNodes: normalizedConfiguration.maxBlankNodes,
           maxTokenLength: normalizedConfiguration.maxTokenLength,
           maxTurtleNestingDepth: normalizedConfiguration.maxTurtleNestingDepth,
+          ...(dataset.capturesJavaOccurrences && {
+            onBlankAllocation: (term) => dataset.recordBlankAllocation(term),
+          }),
         }
       : {};
     const parser = new implementation.StreamParser({
-      ...grammarLimits,
+      ...grammarOptions,
       baseIRI: source.getDocumentIRI()?.value || "",
       factory: rdfDataFactory,
       format: this.#implementationFormat,
@@ -550,7 +554,6 @@ export class N3SyntaxAdapter {
       );
     }
 
-    const dataset = createParserGraph(normalizedConfiguration);
     const prefixes = Object.create(null);
     const blankNodes =
       !nativeParser && normalizedConfiguration.maxBlankNodes !== Infinity
@@ -653,7 +656,7 @@ export class N3SyntaxAdapter {
                 blankNodes.size,
               );
           }
-          dataset.add(normalizedQuad);
+          dataset.add(normalizedQuad, quad);
         } catch (error) {
           adapterFailure = error;
           parser.destroy(error);

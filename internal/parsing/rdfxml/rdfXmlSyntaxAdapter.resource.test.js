@@ -31,6 +31,138 @@ const document = (body = "") => `
   </rdf:RDF>
 `;
 
+test("private XML capture preserves generated origins, provider order and physical limits", async () => {
+  const policy = "../../behavior/javaRdfTraversal.js";
+  jest.unstable_mockModule(policy, () => ({
+    javaTraversalEnabled: () => true,
+  }));
+  try {
+    await jest.isolateModulesAsync(async () => {
+      const { RdfXmlSyntaxAdapter: Adapter } =
+        await import("./rdfXmlSyntaxAdapter.js");
+      const {
+        StringDocumentSource: Source,
+        StreamDocumentSource: Stream,
+        OWLOntologyLoaderConfiguration: Configuration,
+      } = await import("../../../index.js");
+      const { documentBlankNodeName } =
+        await import("../../rdfjs/dataModel.js");
+      const { readSourceStatementCount } =
+        await import("../../rdfjs/sourceStatementCount.js");
+      const config = (limits = {}) =>
+        new Configuration({
+          behaviorProfileId: "java-owlapi-5.5.1",
+          parsingMode: "compatible",
+          ...limits,
+        });
+      const xml = new Source(
+        document(
+          '<rdf:Description rdf:about="urn:s" xml:lang="fr"><ex:items rdf:parseType="Collection">' +
+            '<rdf:Description ex:key="é"/><rdf:Description rdf:nodeID="label"/></ex:items></rdf:Description>',
+        ),
+      );
+      const native = new Adapter({ chunkSize: 1 });
+      const graph = await native.parse(
+        xml,
+        config({ maxQuads: 8, maxBlankNodes: 4, maxXmlNestingDepth: 4 }),
+      );
+      expect(graph.capturesJavaOccurrences).toBe(true);
+      expect(readSourceStatementCount(graph)).toBe(8);
+      const allocations = [...graph.javaBlankAllocations()];
+      expect(allocations.map(({ after }) => after)).toEqual([0, 1, 4]);
+      const label = [...graph].find(
+        (quad) => quad.predicate.value === "urn:test:key",
+      );
+      expect(label.object.language).toBe("fr");
+      expect(allocations[0].term).toBe(label.subject);
+      expect(documentBlankNodeName(label.subject).generated).toBe(true);
+      for (const [resource, limit] of [
+        ["maxQuads", 7],
+        ["maxBlankNodes", 3],
+        ["maxXmlNestingDepth", 3],
+      ]) {
+        await expect(
+          native.parse(xml, config({ [resource]: limit })),
+        ).rejects.toMatchObject({
+          code: "RESOURCE_LIMIT_EXCEEDED",
+          resource,
+          limit,
+          observed: limit + 1,
+        });
+      }
+
+      // Stop after both children but before the collection's final rest.
+      const prefix = xml.getText().split("</ex:items>")[0];
+      await expect(
+        native.parse(new Source(prefix), config()),
+      ).rejects.toMatchObject({
+        code: "XML_PARSE_ERROR",
+      });
+      const controller = new AbortController();
+      const reason = new Error("cancel collection");
+      const partial = new Stream(function* () {
+        yield new TextEncoder().encode(prefix);
+        controller.abort(reason);
+      });
+      await expect(
+        native.parse(partial, config({ signal: controller.signal })),
+      ).rejects.toBe(reason);
+
+      const { RdfXmlParser: Stock } = await import("rdfxml-streaming-parser");
+      let options;
+      class Provider extends Stock {
+        constructor(value) {
+          super(value);
+          options = value;
+        }
+      }
+      const foreign = new Adapter({
+        loadImplementation: () => ({ RdfXmlParser: Provider }),
+      });
+      const injected = await foreign.parse(xml, config({ maxQuads: 6 }));
+      expect(options).not.toHaveProperty("onBlankAllocation");
+      expect(readSourceStatementCount(injected)).toBe(6);
+      expect([...injected.javaBlankAllocations()]).toEqual([]);
+      // These six unique physical rows retain the comparison provider's order.
+      expect(
+        Array.from(
+          { length: injected.size },
+          (_, i) => injected.termById(injected.rowTermId(i, 1)).value,
+        ),
+      ).toEqual([
+        "urn:test:items",
+        RDF_NAMESPACE + "first",
+        "urn:test:key",
+        RDF_NAMESPACE + "rest",
+        RDF_NAMESPACE + "first",
+        RDF_NAMESPACE + "rest",
+      ]);
+      for (const adapter of [native, foreign]) {
+        for (const second of ["one", "two"]) {
+          const pair = new Source(
+            document(
+              `<rdf:Description rdf:about="urn:s"><ex:p>one</ex:p><ex:p>${second}</ex:p></rdf:Description>`,
+            ),
+          );
+          const control = await adapter.parse(pair, config({ maxQuads: 2 }));
+          expect(readSourceStatementCount(control)).toBe(2);
+          expect(control.size).toBe(second === "one" ? 1 : 2);
+          await expect(
+            adapter.parse(pair, config({ maxQuads: 1 })),
+          ).rejects.toMatchObject({
+            code: "RESOURCE_LIMIT_EXCEEDED",
+            resource: "maxQuads",
+            limit: 1,
+            observed: 2,
+          });
+        }
+      }
+    });
+  } finally {
+    jest.unstable_unmockModule(policy);
+  }
+});
+
 describe("RdfXmlSyntaxAdapter security and finite resources", () => {
   it.each(["ascii", "éΩ", "😀"])(
     "preserves exact UTF-8 input admission for %s",

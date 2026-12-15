@@ -15,9 +15,11 @@ const head =
 const document = (body) => `${head}${body}</rdf:RDF>`;
 
 test("the discarded RDF suffix validates grammar without publishing its statements", () => {
+  const allocated = [];
   const parser = new RdfXmlParser({
     dataFactory: rdfDataFactory,
     usesJavaBehavior: true,
+    onBlankAllocation: (term) => allocated.push(term),
   });
   const quads = [],
     errors = [];
@@ -39,14 +41,14 @@ test("the discarded RDF suffix validates grammar without publishing its statemen
     ),
   );
   expect(quads.map(({ object }) => object.value)).toEqual(["published"]);
+  expect(allocated).toEqual([quads[0].subject]);
   expect(errors[0].message).toContain(
     "Illegal property element name: Description",
   );
 });
 
-const parse = (Parser, text, options = {}) =>
+const parse = (Parser, text, options = {}, quads = []) =>
   new Promise((resolve, reject) => {
-    const quads = [];
     const parser = new Parser({
       dataFactory: rdfDataFactory,
       baseIRI: "http://example.org/base",
@@ -61,6 +63,123 @@ const parse = (Parser, text, options = {}) =>
     // The stock parser is a stream and must be read for "end" to fire.
     parser.resume?.();
   });
+
+// Native Java callbacks, projected onto syntax allocations only. A typed
+// child can also allocate an OWL individual later in the consumer.
+async function collectionTrace(
+  children,
+  { identified = false, capture = true } = {},
+) {
+  const quads = [];
+  const allocations = new Map();
+  const baseIRI = "https://example.test/document";
+  const xml =
+    `<rdf:RDF xmlns:rdf="${RDF}" xmlns:ex="urn:roles:"><rdf:Description rdf:about="urn:roles:s">` +
+    `<ex:items rdf:parseType="Collection"${identified ? ' rdf:ID="link"' : ""}>${children}</ex:items>` +
+    "</rdf:Description></rdf:RDF>";
+  await parse(
+    RdfXmlParser,
+    xml,
+    {
+      baseIRI,
+      usesJavaBehavior: true,
+      ...(capture && {
+        onBlankAllocation(term) {
+          allocations.set(term, {
+            name: "g" + (allocations.size + 1),
+            after: quads.length,
+          });
+        },
+      }),
+    },
+    quads,
+  );
+  const name = (term) =>
+    allocations.get(term)?.name ??
+    term.value
+      .replace(RDF, "rdf:")
+      .replace("urn:roles:", ":")
+      .replace(baseIRI, "");
+  return {
+    after: [...allocations.values()].map((item) => item.after),
+    events: quads.map(({ subject, predicate, object }) =>
+      [subject, predicate, object].map(name).join(" "),
+    ),
+  };
+}
+
+test("collection capture creates the anonymous child before its first cell reference", async () => {
+  const member =
+    '<rdf:Description><ex:p rdf:resource="urn:roles:o"/></rdf:Description>';
+  expect(await collectionTrace(member)).toEqual({
+    after: [0, 0],
+    events: [
+      "g2 rdf:first g1",
+      "g2 rdf:type rdf:List",
+      ":s :items g2",
+      "g1 :p :o",
+      "g2 rdf:rest rdf:nil",
+    ],
+  });
+  const ordinary = await collectionTrace(member, { capture: false });
+  expect(ordinary.events.map((row) => row.split(" ")[1])).toEqual([
+    ":items",
+    "rdf:first",
+    "rdf:type",
+    ":p",
+    "rdf:rest",
+  ]);
+});
+
+test("collection capture finishes the typed child start and attributes before the cell", async () => {
+  const member =
+    '<ex:T ex:key="value"><ex:p rdf:resource="urn:roles:o"/></ex:T>';
+  expect(await collectionTrace(member)).toEqual({
+    after: [0, 2],
+    events: [
+      "g1 rdf:type :T",
+      "g1 :key value",
+      "g2 rdf:first g1",
+      "g2 rdf:type rdf:List",
+      ":s :items g2",
+      "g1 :p :o",
+      "g2 rdf:rest rdf:nil",
+    ],
+  });
+});
+
+test("collection capture links the previous rest after the new cell and reifies only the parent", async () => {
+  const children =
+    '<rdf:Description rdf:about="urn:roles:a"/><ex:T><ex:p rdf:resource="urn:roles:o"/></ex:T>';
+  expect(await collectionTrace(children, { identified: true })).toEqual({
+    after: [0, 7, 8],
+    events: [
+      "g1 rdf:first :a",
+      "g1 rdf:type rdf:List",
+      ":s :items g1",
+      "#link rdf:type rdf:statement",
+      "#link rdf:subject :s",
+      "#link rdf:predicate :items",
+      "#link rdf:object g1",
+      "g2 rdf:type :T",
+      "g3 rdf:first g2",
+      "g3 rdf:type rdf:List",
+      "g1 rdf:rest g3",
+      "g2 :p :o",
+      "g3 rdf:rest rdf:nil",
+    ],
+  });
+  expect(await collectionTrace("", { identified: true })).toEqual({
+    after: [],
+    events: [
+      ":s :items rdf:nil",
+      "#link rdf:type rdf:statement",
+      "#link rdf:subject :s",
+      "#link rdf:predicate :items",
+      "#link rdf:object rdf:nil",
+    ],
+  });
+});
 
 test.each([false, true])(
   "keeps authored and anonymous people separate (authored first: %s)",

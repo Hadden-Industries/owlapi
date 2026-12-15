@@ -360,6 +360,7 @@ export class RdfXmlSyntaxAdapter {
     const streamAbort = new AbortController();
     const classifications = [];
     let classificationIndex = 0;
+    const dataset = createParserGraph(configuration);
     const parser = new Parser({
       allowDuplicateRdfIds: false,
       baseIRI: documentIRI,
@@ -371,6 +372,9 @@ export class RdfXmlSyntaxAdapter {
         configuration.sourceLocations || (foreign && sourceText === undefined),
       validateUri: true,
       ...(!foreign && {
+        ...(dataset.capturesJavaOccurrences && {
+          onBlankAllocation: (term) => dataset.recordBlankAllocation(term),
+        }),
         usesJavaBehavior:
           OWLOntologyLoaderConfiguration.prototype.getBehaviorProfileId.call(
             configuration,
@@ -419,7 +423,6 @@ export class RdfXmlSyntaxAdapter {
     const acknowledgesWrites =
       foreign && implementation.acknowledgesWrites === true;
 
-    const dataset = createParserGraph(configuration);
     const blankNodes = new Set();
     const signal = configuration.signal;
     let emittedQuads = 0;
@@ -614,7 +617,7 @@ export class RdfXmlSyntaxAdapter {
               blankNodes.size,
             );
           }
-          dataset.add(normalizedQuad);
+          dataset.add(normalizedQuad, quad);
         } catch (error) {
           adapterFailure = error;
           rejectParserWork(error);

@@ -4,9 +4,14 @@ import {
 } from "../../io/errors.js";
 import { rdfDataFactory, rdfDatasetFactory } from "./environment.js";
 import { isCompactRdfGraph } from "./compactRdfGraph.js";
-
+import { termToId } from "./datasetCore.js";
+import {
+  readSourceStatementCount,
+  recordSourceStatementCount,
+} from "./sourceStatementCount.js";
 import { RDF_GRAPH_TERM_TYPES } from "./termPolicy.js";
 const GRAPH_TERM_TYPES = new Set(RDF_GRAPH_TERM_TYPES);
+const foreignEvents = new WeakMap();
 
 const termKey = (term) => {
   if (!term || !GRAPH_TERM_TYPES.has(term.termType)) {
@@ -30,55 +35,27 @@ const requireDataset = (dataset) => {
   }
 };
 
-const analyzeGraphs = (dataset) => {
-  if (isCompactRdfGraph(dataset)) return dataset.graphCounts();
-  let defaultQuadCount = 0;
-  const namedGraphs = new Map();
-  for (const currentQuad of dataset) {
-    if (currentQuad.graph.termType === "DefaultGraph") {
-      defaultQuadCount += 1;
-    } else {
-      const key = termKey(currentQuad.graph);
-      const entry = namedGraphs.get(key) || {
-        quadCount: 0,
-        term: currentQuad.graph,
-      };
-      entry.quadCount += 1;
-      namedGraphs.set(key, entry);
-    }
-  }
-  return { defaultQuadCount, namedGraphs };
-};
+const emptyCounts = () => ({
+  defaultQuadCount: 0,
+  namedGraphs: new Map(),
+  namedQuadCount: 0,
+});
 
-const projectGraph = (dataset, selectedGraph) => {
-  if (isCompactRdfGraph(dataset)) return dataset.project(selectedGraph);
-  const projected = rdfDatasetFactory.dataset();
-  for (const currentQuad of dataset.match(null, null, null, selectedGraph)) {
-    projected.add(
-      rdfDataFactory.quad(
-        currentQuad.subject,
-        currentQuad.predicate,
-        currentQuad.object,
-      ),
-    );
+function countGraph(counts, graph, copy = false) {
+  if (graph.termType === "DefaultGraph") {
+    counts.defaultQuadCount++;
+    return;
   }
-  return projected;
-};
+  const key = termKey(graph);
+  if (!counts.namedGraphs.has(key))
+    counts.namedGraphs.set(key, {
+      term: copy ? rdfDataFactory.fromTerm(graph) : graph,
+    });
+  counts.namedQuadCount++;
+}
 
-const mergeGraphs = (dataset) => {
-  if (isCompactRdfGraph(dataset)) return dataset.project();
-  const merged = rdfDatasetFactory.dataset();
-  for (const currentQuad of dataset) {
-    merged.add(
-      rdfDataFactory.quad(
-        currentQuad.subject,
-        currentQuad.predicate,
-        currentQuad.object,
-      ),
-    );
-  }
-  return merged;
-};
+const demote = ({ subject, predicate, object }) =>
+  rdfDataFactory.quad(subject, predicate, object);
 
 const diagnostic = (code, message, details = {}) =>
   Object.freeze({ code, message, severity: "warning", ...details });
@@ -91,7 +68,7 @@ const result = ({ dataset, diagnostics = [], merged = false, selectedGraph }) =>
     selectedGraph,
   });
 
-export const selectOntologyGraph = (dataset, configuration) => {
+function requireSelection(dataset, configuration) {
   requireDataset(dataset);
   if (
     !configuration ||
@@ -99,9 +76,13 @@ export const selectOntologyGraph = (dataset, configuration) => {
   ) {
     throw new TypeError("configuration must define rdfDatasetGraphPolicy");
   }
+}
 
+function selection(
+  configuration,
+  { defaultQuadCount, namedGraphs, namedQuadCount },
+) {
   const defaultGraph = rdfDataFactory.defaultGraph();
-  const { defaultQuadCount, namedGraphs } = analyzeGraphs(dataset);
   switch (configuration.rdfDatasetGraphPolicy) {
     case "requireSingleGraph": {
       if (defaultQuadCount > 0 && namedGraphs.size > 0) {
@@ -120,10 +101,7 @@ export const selectOntologyGraph = (dataset, configuration) => {
         namedGraphs.size === 1
           ? namedGraphs.values().next().value.term
           : defaultGraph;
-      return result({
-        dataset: projectGraph(dataset, selectedGraph),
-        selectedGraph,
-      });
+      return { selectedGraph };
     }
     case "defaultGraphOnly": {
       const diagnostics = [];
@@ -134,23 +112,15 @@ export const selectOntologyGraph = (dataset, configuration) => {
             "Named-graph content was ignored by the defaultGraphOnly policy",
             {
               ignoredGraphCount: namedGraphs.size,
-              ignoredQuadCount: [...namedGraphs.values()].reduce(
-                (total, entry) => total + entry.quadCount,
-                0,
-              ),
+              ignoredQuadCount: namedQuadCount,
             },
           ),
         );
       }
-      return result({
-        dataset: projectGraph(dataset, defaultGraph),
-        diagnostics,
-        selectedGraph: defaultGraph,
-      });
+      return { diagnostics, selectedGraph: defaultGraph };
     }
     case "selectGraph": {
       const selectedGraph = configuration.selectedGraph;
-      termKey(selectedGraph);
       const selectedKey = termKey(selectedGraph);
       const graphExists =
         selectedGraph.termType === "DefaultGraph" ||
@@ -161,14 +131,10 @@ export const selectOntologyGraph = (dataset, configuration) => {
           { selectedGraph },
         );
       }
-      return result({
-        dataset: projectGraph(dataset, selectedGraph),
-        selectedGraph,
-      });
+      return { selectedGraph };
     }
     case "merge":
-      return result({
-        dataset: mergeGraphs(dataset),
+      return {
         diagnostics: [
           diagnostic(
             "RDF_DATASET_GRAPHS_MERGED",
@@ -181,10 +147,132 @@ export const selectOntologyGraph = (dataset, configuration) => {
         ],
         merged: true,
         selectedGraph: defaultGraph,
-      });
+      };
     default:
       throw new RangeError(
         `Unknown rdfDatasetGraphPolicy: ${configuration.rdfDatasetGraphPolicy}`,
       );
   }
-};
+}
+
+function compactSelection(
+  dataset,
+  configuration,
+  counts = dataset.graphCounts(),
+) {
+  return selection(configuration, {
+    ...counts,
+    namedQuadCount: dataset.size - counts.defaultQuadCount,
+  });
+}
+
+const target = (choice) => (choice.merged ? undefined : choice.selectedGraph);
+
+export function selectOntologyGraph(dataset, configuration) {
+  requireSelection(dataset, configuration);
+  if (isCompactRdfGraph(dataset)) {
+    const choice = compactSelection(dataset, configuration);
+    return result({ ...choice, dataset: dataset.project(target(choice)) });
+  }
+  const counts = emptyCounts();
+  for (const quad of dataset) countGraph(counts, quad.graph);
+  const choice = selection(configuration, counts);
+  const projected = rdfDatasetFactory.dataset();
+  const quads = choice.merged
+    ? dataset
+    : dataset.match(null, null, null, choice.selectedGraph);
+  for (const quad of quads) projected.add(demote(quad));
+  return result({ ...choice, dataset: projected });
+}
+
+/** Return the selected events in original iteration order, with gaps for
+ * excluded graphs. Neither ordinary projections nor caller datasets acquire
+ * a synthetic occurrence history. */
+export function readForeignJavaEvents(projectedDataset) {
+  return foreignEvents.get(projectedDataset)?.values();
+}
+
+/** Preserve a foreign dataset's iteration evidence separately from its
+ * match order. A merge can have more admitted events than distinct triples.
+ */
+export async function selectJavaOntologyGraph(
+  dataset,
+  configuration,
+  execution,
+) {
+  requireSelection(dataset, configuration);
+  execution.check();
+  if (isCompactRdfGraph(dataset)) {
+    const choice = compactSelection(
+      dataset,
+      configuration,
+      await dataset.graphCountsJava(execution),
+    );
+    const projected = await dataset.projectJava(target(choice), execution);
+    execution.check();
+    return result({ ...choice, dataset: projected });
+  }
+
+  const policy = configuration.rdfDatasetGraphPolicy;
+  const filter =
+    policy === "selectGraph"
+      ? termKey(configuration.selectedGraph)
+      : policy === "defaultGraphOnly"
+        ? termKey(rdfDataFactory.defaultGraph())
+        : undefined;
+  const counts = emptyCounts(),
+    events = [],
+    snapshots = new Map();
+  const projected = rdfDatasetFactory.dataset();
+  let position = 0;
+  // Capture during the original count pass. A second iteration is not
+  // guaranteed to repeat the order. The temporary dictionary shares one
+  // detached triple across graph names, events and the matched projection.
+  for (const quad of dataset) {
+    position++;
+    const graph = quad.graph;
+    countGraph(counts, graph, true);
+    if (filter === undefined || filter === termKey(graph)) {
+      const triple = demote(quad);
+      const key = termToId(triple);
+      let copy = snapshots.get(key);
+      if (!copy) {
+        copy = rdfDataFactory.fromQuad(triple);
+        snapshots.set(key, copy);
+      }
+      events.push(Object.freeze({ position, quad: copy }));
+      if (policy === "merge") projected.add(copy);
+    }
+    const pause = execution.cooperate();
+    if (pause) {
+      await pause;
+      execution.check();
+    }
+  }
+  execution.check();
+  const choice = selection(configuration, counts);
+  if (!choice.merged) {
+    // Enumerating the selected graph through its provider is observable
+    // through ordinary queries, independently of the Java cursor above.
+    for (const quad of dataset.match(null, null, null, choice.selectedGraph)) {
+      const triple = demote(quad);
+      projected.add(
+        snapshots.get(termToId(triple)) ?? rdfDataFactory.fromQuad(triple),
+      );
+      const pause = execution.cooperate();
+      if (pause) {
+        await pause;
+        execution.check();
+      }
+    }
+    execution.check();
+  }
+  const count = readSourceStatementCount(dataset);
+  if (count !== undefined) recordSourceStatementCount(projected, count);
+  foreignEvents.set(projected, events);
+  return result({
+    ...choice,
+    selectedGraph: rdfDataFactory.fromTerm(choice.selectedGraph),
+    dataset: projected,
+  });
+}

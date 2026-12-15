@@ -1,18 +1,24 @@
 import { OWLOntologyLoaderConfiguration } from "../../../model/owlOntologyLoaderConfiguration.js";
-import { resolveOntologyBehaviorDefinition } from "../../behavior/ontologyBehaviorContext.js";
+import { usesJavaRdfHandlerOrder } from "../../behavior/ontologyBehaviorContext.js";
+import { javaTraversalEnabled } from "../../behavior/javaRdfTraversal.js";
 import { CompactRdfGraph } from "../../rdfjs/compactRdfGraph.js";
 
 /** Repeated role tests are needed only by the compatible Java RDF consumer.
  * Other readers still record the independent statement occurrence count. */
 export function createParserGraph(configuration) {
-  const trackRoleEvidence =
-    configuration.parsingMode === "compatible" &&
-    resolveOntologyBehaviorDefinition(
-      OWLOntologyLoaderConfiguration.prototype.getBehaviorProfileId.call(
-        configuration,
-      ),
-    ).rdfReconstructionPolicy.retainsLiteralTypeAsAnnotation;
-  return new CompactRdfGraph({ trackRoleEvidence });
+  const compatible = usesJavaRdfHandlerOrder(
+    OWLOntologyLoaderConfiguration.prototype.getBehaviorProfileId.call(
+      configuration,
+    ),
+    configuration.parsingMode,
+  );
+  const captureJavaOccurrences =
+    compatible && javaTraversalEnabled(configuration);
+  return new CompactRdfGraph({
+    trackRoleEvidence: compatible && !captureJavaOccurrences,
+    captureJavaOccurrences,
+    sourceConfiguration: configuration,
+  });
 }
 
 /** Surrogate-safe chunks and RDF stream events; execution controllers stay format-specific. */

@@ -637,7 +637,7 @@ export class JsonLdSyntaxAdapter {
         quad.graph === undefined
           ? defaultGraph
           : cachedNormalizeTerm(quad.graph);
-      dataset.add(quadRecord);
+      dataset.add(quadRecord, quad);
     }
     const contexts = Object.hasOwn(document, "@context")
       ? [freezeJson(document["@context"])]

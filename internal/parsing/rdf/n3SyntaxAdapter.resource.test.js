@@ -37,6 +37,95 @@ const cases = [
   [createNQuadsSyntaxAdapter, shortSpelling, (triple) => `${triple} <urn:g> .`],
 ];
 
+test("private Java capture records native allocations at creation without charging synthetic list markers", async () => {
+  const policy = "../../behavior/javaRdfTraversal.js";
+  jest.unstable_mockModule(policy, () => ({
+    javaTraversalEnabled: () => true,
+  }));
+  try {
+    await jest.isolateModulesAsync(async () => {
+      const { createTurtleSyntaxAdapter: create } =
+        await import("./n3SyntaxAdapter.js");
+      const {
+        StringDocumentSource: Source,
+        OWLOntologyLoaderConfiguration: Configuration,
+      } = await import("../../../index.js");
+      const { documentBlankNodeName } =
+        await import("../../rdfjs/dataModel.js");
+      const { readSourceStatementCount } =
+        await import("../../rdfjs/sourceStatementCount.js");
+      const input = new Source(
+        "<urn:s> <urn:items> (_:a [ <urn:p> <urn:o> ]) .",
+      );
+      const config = (maxQuads) =>
+        new Configuration({
+          behaviorProfileId: "java-owlapi-5.5.1",
+          parsingMode: "compatible",
+          maxTurtleNestingDepth: 2,
+          maxBlankNodes: 4,
+          maxQuads,
+        });
+      const native = create({ chunkSize: 1 });
+      // The authored list markers count twice. Both generated terms are
+      // allocated next, before the inner property can emit its first row.
+      const list = "<http://www.w3.org/1999/02/22-rdf-syntax-ns#List>";
+      const early = await native.parse(
+        new Source(
+          `_:h a ${list}, ${list} . <urn:s> <urn:items> ([ <urn:p> <urn:o> ]) .`,
+        ),
+        config(6),
+      );
+      expect(readSourceStatementCount(early.dataset)).toBe(6);
+      expect(
+        [...early.dataset.javaBlankAllocations()].map(({ after }) => after),
+      ).toEqual([2, 2]);
+      const { dataset } = await native.parse(input, config(6));
+      expect(readSourceStatementCount(dataset)).toBe(6);
+      expect(
+        [...dataset.javaBlankAllocations()].map(({ term, after }) => [
+          documentBlankNodeName(term).name,
+          after,
+        ]),
+      ).toEqual([
+        ["01", 0],
+        ["02", 1],
+        ["03", 2],
+      ]);
+      await expect(native.parse(input, config(5))).rejects.toMatchObject({
+        resource: "maxQuads",
+        limit: 5,
+        observed: 6,
+      });
+      await expect(
+        native.parse(
+          new Source("<urn:s> <urn:items> ([ <urn:p> <urn:o>"),
+          config(6),
+        ),
+      ).rejects.toMatchObject({ code: "OWL_SYNTAX_ERROR" });
+
+      const n3 = await import("n3");
+      let options;
+      class Provider extends n3.StreamParser {
+        constructor(value) {
+          super(value);
+          options = value;
+        }
+      }
+      const foreign = create({
+        loadImplementation: async () => ({
+          Lexer: n3.Lexer,
+          StreamParser: Provider,
+        }),
+      });
+      const parsed = await foreign.parse(input, config(6));
+      expect(options).not.toHaveProperty("onBlankAllocation");
+      expect(readSourceStatementCount(parsed.dataset)).toBe(6);
+    });
+  } finally {
+    jest.unstable_unmockModule(policy);
+  }
+});
+
 describe("N3SyntaxAdapter security and finite resources", () => {
   it.each([createNTriplesSyntaxAdapter, createNQuadsSyntaxAdapter])(
     "admits native quoted frames and repeated blank labels once through a supplied loader (%#)",

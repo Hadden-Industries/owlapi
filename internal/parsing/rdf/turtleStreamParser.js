@@ -145,6 +145,9 @@ export class TurtleStreamParser {
   #prefixes = new Map();
   #blankPrefix;
   #authoredBlankNodes;
+  // Only the private Java traversal records generated nodes at creation.
+  // Its collection reader finishes a nested operand before linking it.
+  #onBlankAllocation;
   #generatedBlankNodes = 0;
   #maxBlankNodes;
   #maxNestingDepth;
@@ -186,6 +189,7 @@ export class TurtleStreamParser {
     maxBlankNodes = Infinity,
     maxTokenLength = Infinity,
     maxTurtleNestingDepth = Infinity,
+    onBlankAllocation,
   } = {}) {
     if (!factory) throw new TypeError("An RDF/JS data factory is required");
     const family = formatFamily(format);
@@ -193,6 +197,7 @@ export class TurtleStreamParser {
     this.#lineMode = family === "ntriples" || family === "nquads";
     this.#quads = family === "nquads";
     this.#maxBlankNodes = maxBlankNodes;
+    this.#onBlankAllocation = onBlankAllocation;
     if (maxBlankNodes !== Infinity) this.#authoredBlankNodes = new Map();
     this.#maxNestingDepth = maxTurtleNestingDepth;
     this.#maxTokenLength = maxTokenLength;
@@ -857,6 +862,9 @@ export class TurtleStreamParser {
         this.#afterObject();
         return;
       default:
+        // The enclosing list cannot advance its tail while this item is open.
+        if (this.#onBlankAllocation)
+          this.#emit(this.#top.tail, this.#rdfFirst, frame.node);
         this.#state = LIST_ITEM;
     }
   }
@@ -935,7 +943,7 @@ export class TurtleStreamParser {
         const frame = this.#push(BLANK, AS_ITEM);
         const node = this.#startItem(list);
         const blank = this.#fresh();
-        this.#emit(node, this.#rdfFirst, blank);
+        if (!this.#onBlankAllocation) this.#emit(node, this.#rdfFirst, blank);
         frame.node = this.#subject = blank;
         this.#predicate = null;
         this.#state = BLANK_HEAD;
@@ -973,8 +981,9 @@ export class TurtleStreamParser {
   #closeList() {
     const frame = this.#pop();
     const value = frame.head ?? this.#rdfNil;
-    // A collection in a collection is linked before its own tail is closed.
-    if (frame.role === AS_ITEM) this.#emit(frame.node, this.#rdfFirst, value);
+    // The ordinary N3 order links a nested list before closing its tail.
+    if (frame.role === AS_ITEM && !this.#onBlankAllocation)
+      this.#emit(frame.node, this.#rdfFirst, value);
     if (frame.tail !== null)
       this.#emit(frame.tail, this.#rdfRest, this.#rdfNil);
     switch (frame.role) {
@@ -988,6 +997,8 @@ export class TurtleStreamParser {
         this.#afterObject();
         return;
       default:
+        if (this.#onBlankAllocation)
+          this.#emit(frame.node, this.#rdfFirst, value);
         this.#state = LIST_ITEM;
     }
   }
@@ -1234,7 +1245,9 @@ export class TurtleStreamParser {
   #fresh() {
     this.#admitBlank();
     const ordinal = ++this.#generatedBlankNodes;
-    return this.#scopedBlank(`g_${ordinal}`, `0${ordinal}`, true);
+    const node = this.#scopedBlank(`g_${ordinal}`, `0${ordinal}`, true);
+    this.#onBlankAllocation?.(node);
+    return node;
   }
 
   #scopedBlank(localName, documentName, generated = false) {
