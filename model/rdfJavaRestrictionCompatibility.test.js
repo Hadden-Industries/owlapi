@@ -10,6 +10,7 @@ const java = "java-owlapi-5.5.1";
 const owl = "http://www.w3.org/2002/07/owl#";
 const type = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
 const prefixes = `@prefix : <urn:roles:> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
 @prefix owl: <${owl}> .
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
 @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .`;
@@ -530,6 +531,278 @@ describe("Java-compatible RDF restriction operands and property typing", () => {
       ).toBe(1);
     },
   );
+  const streamed = ":s owl:onProperty :q; owl:someValuesFrom xsd:string .";
+  const some =
+    ":C rdfs:subClassOf [ owl:onProperty :q; owl:someValuesFrom xsd:string ] .";
+  const chain = ":h owl:propertyChainAxiom (:q :p) .";
+  it.each([0, 1])(
+    "checks the named operands inside a dual filler at depth %i",
+    async (depth) => {
+      const restriction =
+        "[ a owl:Restriction; owl:onProperty :q; owl:someValuesFrom :D ]";
+      const rows = [
+        ":D a owl:Class, rdfs:Datatype .",
+        `:C rdfs:subClassOf ${depth === 0 ? restriction : "[ a owl:Class; owl:complementOf " + restriction + " ]"} .`,
+      ];
+      await expect(
+        load(rows, { config: { maxExpressionDepth: depth } }),
+      ).rejects.toMatchObject({
+        code: "RESOURCE_LIMIT_EXCEEDED",
+        resource: "maxExpressionDepth",
+      });
+      expect(
+        (
+          await load(rows, { config: { maxExpressionDepth: depth + 1 } })
+        ).ontology.getAxiomCount(),
+      ).toBe(3);
+    },
+  );
+  it("uses the datatype established by the range handler", async () => {
+    const { ontology } = await load([
+      ":r rdfs:range xsd:string, xsd:dayTimeDuration .",
+      some,
+      some.replace("xsd:string", "xsd:dayTimeDuration"),
+    ]);
+    expect(
+      [...ontology.getAxiomsByType(K.SUBCLASS_OF_AXIOM)].map(
+        (a) => a.superClass.kind,
+      ),
+    ).toEqual([K.DATA_SOME_VALUES_FROM, K.DATA_SOME_VALUES_FROM]);
+  });
+  it("uses the streamed property in later expression and equivalence readers", async () => {
+    const { ontology } = await load([
+      some,
+      ":C rdfs:subClassOf [ owl:onProperty :q; owl:minCardinality 1 ] .",
+      ":q owl:equivalentProperty :p . :p a owl:DatatypeProperty .",
+    ]);
+    expect(
+      [...ontology.getAxiomsByType(K.SUBCLASS_OF_AXIOM)]
+        .map((a) => a.superClass.kind)
+        .sort(),
+    ).toEqual([K.DATA_MIN_CARDINALITY, K.DATA_SOME_VALUES_FROM]);
+    expect(
+      ontology.getAxiomsByType(K.EQUIVALENT_DATA_PROPERTIES_AXIOM).size,
+    ).toBe(1);
+  });
+  it.each([true, false])(
+    "retains a resource-valued header annotation, annotations %s",
+    async (enabled) => {
+      const { ontology, metadata } = await load(
+        [streamed, ":root a owl:Ontology; :q :x ."],
+        { config: { loadAnnotationAxioms: enabled } },
+      );
+      expect(ontology.getAxiomCount()).toBe(0);
+      expect([...ontology.getAnnotations()]).toMatchObject([
+        {
+          property: { iri: { value: "urn:roles:q" } },
+          value: { value: "urn:roles:x" },
+        },
+      ]);
+      expect(metadata.getUnparsedTriples()).toEqual([]);
+    },
+  );
+  it.each([
+    "owl:AnnotationProperty",
+    "<http://www.w3.org/1999/02/22-rdf-syntax-ns#Property>",
+  ])("keeps a streaming data domain alongside %s", async (role) => {
+    const { ontology } = await load([
+      some,
+      `:q a ${role}, owl:FunctionalProperty .`,
+      domain,
+    ]);
+    expect(ontology.getAxiomsByType(K.DATA_PROPERTY_DOMAIN_AXIOM).size).toBe(1);
+  });
+  it.each([
+    ":q a owl:AsymmetricProperty .",
+    ":p owl:inverseOf :q .",
+    ":p a owl:ObjectProperty . :q rdfs:subPropertyOf :p .",
+  ])("retains the independent object role from %s", async (evidence) => {
+    const { ontology, metadata } = await load([
+      ":q a owl:AnnotationProperty .",
+      functional,
+      evidence,
+    ]);
+    expect(
+      ontology.getAxiomsByType(K.FUNCTIONAL_OBJECT_PROPERTY_AXIOM).size,
+    ).toBe(1);
+    expect(metadata.getUnparsedTriples()).toEqual([]);
+  });
+  it("keeps the annotation-only functional type when the object declaration follows the link", async () => {
+    const { metadata } = await load([
+      ":q a owl:AnnotationProperty .",
+      functional,
+      ":q rdfs:subPropertyOf :p . :p a owl:ObjectProperty .",
+    ]);
+    expect(metadata.getUnparsedTriples()).toEqual([unparsed]);
+  });
+  it("retains a data existential over rdf:type during functional dispatch", async () => {
+    const { ontology, metadata } = await load([
+      some.replace(":q", "<" + type + ">"),
+      `<${type}> a owl:FunctionalProperty; rdfs:domain :C .`,
+    ]);
+    expect(ontology.getAxiomCount()).toBe(3);
+    expect(
+      ontology.getAxiomsByType(K.FUNCTIONAL_DATA_PROPERTY_AXIOM).size,
+    ).toBe(1);
+    expect(metadata.getUnparsedTriples()).toEqual([]);
+  });
+  it("keeps the streaming link when rdf:type also has an annotation role", async () => {
+    const { ontology } = await load([
+      `<${type}> a owl:AnnotationProperty .`,
+      some,
+      ":q rdfs:subPropertyOf :p . :p a owl:FunctionalProperty; rdfs:domain :C .",
+    ]);
+    expect(
+      ontology.getAxiomsByType(K.FUNCTIONAL_DATA_PROPERTY_AXIOM).size,
+    ).toBe(1);
+    expect(ontology.getAxiomsByType(K.SUB_DATA_PROPERTY_AXIOM).size).toBe(1);
+  });
+  it("keeps disjoint data uses local when translating an object chain", async () => {
+    const { ontology } = await load([
+      streamed,
+      ":q owl:propertyDisjointWith :r . :r a owl:DatatypeProperty .",
+      chain,
+    ]);
+    expect(
+      ontology.getAxiomsByType(K.DISJOINT_DATA_PROPERTIES_AXIOM).size,
+    ).toBe(1);
+    expect(ontology.getAxiomsByType(K.SUB_PROPERTY_CHAIN_AXIOM).size).toBe(1);
+  });
+  it.each([
+    [":r :q :p", K.SUB_OBJECT_PROPERTY_AXIOM],
+    [":r :q", K.SUB_ANNOTATION_PROPERTY_AXIOM],
+  ])(
+    "uses only the roles of the actual list members %s",
+    async (members, kind) => {
+      const { ontology } = await load([
+        ...(kind === K.SUB_OBJECT_PROPERTY_AXIOM ? [streamed] : []),
+        ":r a owl:ObjectProperty .",
+        `[] a owl:AllDisjointProperties; owl:members (${members}) .`,
+        ":q rdfs:subPropertyOf :p .",
+      ]);
+      expect(ontology.getAxiomsByType(kind).size).toBe(1);
+    },
+  );
+  it.each(["a :C", "rdfs:subClassOf :C"])(
+    "keeps streaming %s statements out of pending resource sizing",
+    async (tail) => {
+      const { ontology } = await load([
+        domain,
+        functional,
+        ":q rdfs:range xsd:string .",
+        ":z owl:propertyChainAxiom (:q :p) .",
+        ...Array.from({ length: 12 }, (_, i) => `:f${i} ${tail} .`),
+      ]);
+      expect(
+        ontology.getAxiomsByType(K.FUNCTIONAL_OBJECT_PROPERTY_AXIOM).size,
+      ).toBe(0);
+    },
+  );
+  it.each([false, true])(
+    "orders colliding subjects by their first pending source triple, owner first %s",
+    async (first) => {
+      const owner = ":a owl:propertyChainAxiom (:q :p) .";
+      const property = ":q rdfs:range xsd:string; a owl:FunctionalProperty .";
+      const { ontology } = await load(
+        first
+          ? [owner, property]
+          : [":a a owl:ObjectProperty .", property, owner],
+      );
+      expect(
+        ontology.getAxiomsByType(K.FUNCTIONAL_OBJECT_PROPERTY_AXIOM).size,
+      ).toBe(Number(!first));
+    },
+  );
+  it.each([true, false])(
+    "uses a reified chain before ordinary property handlers, annotations %s",
+    async (enabled) => {
+      const { ontology } = await load(
+        [
+          "_:list rdf:first :q; rdf:rest (:p) .",
+          ":z owl:propertyChainAxiom _:list .",
+          domain,
+          functional,
+          '[] a owl:Axiom; owl:annotatedSource :z; owl:annotatedProperty owl:propertyChainAxiom; owl:annotatedTarget _:list; rdfs:label "test" .',
+        ],
+        { config: { loadAnnotationAxioms: enabled } },
+      );
+      expect(
+        [...ontology.getAxiomsByType(K.SUB_PROPERTY_CHAIN_AXIOM)][0]
+          .annotations,
+      ).toHaveLength(1);
+      expect(
+        ontology.getAxiomsByType(K.FUNCTIONAL_OBJECT_PROPERTY_AXIOM).size,
+      ).toBe(1);
+    },
+  );
+  it.each([true, false])(
+    "does not apply an ordinary chain to an already reified property type, annotations %s",
+    async (enabled) => {
+      const { ontology } = await load(
+        [
+          ":q rdfs:range xsd:string .",
+          functional,
+          chain,
+          `[] a owl:Axiom; owl:annotatedSource :q; owl:annotatedProperty <${type}>; owl:annotatedTarget owl:FunctionalProperty; rdfs:label "hi" .`,
+        ],
+        { config: { loadAnnotationAxioms: enabled } },
+      );
+      expect(
+        ontology.getAxiomsByType(K.FUNCTIONAL_OBJECT_PROPERTY_AXIOM).size,
+      ).toBe(0);
+      expect(
+        [...ontology.getAxiomsByType(K.FUNCTIONAL_DATA_PROPERTY_AXIOM)][0]
+          .annotations,
+      ).toHaveLength(1);
+    },
+  );
+  it.each(["onClass", "onDataRange"])(
+    "retains a reified owl:%s assertion",
+    async (predicate) => {
+      const { ontology } = await load([
+        `owl:${predicate} a owl:ObjectProperty . :s owl:${predicate} :a . [] a owl:Axiom; owl:annotatedSource :s; owl:annotatedProperty owl:${predicate}; owl:annotatedTarget :a; rdfs:label "test" .`,
+      ]);
+      expect(
+        [...ontology.getAxiomsByType(K.OBJECT_PROPERTY_ASSERTION_AXIOM)][0]
+          ?.annotations,
+      ).toHaveLength(1);
+    },
+  );
+  it.each([":q", "<" + type + ">"])(
+    "keeps the data property %s across an earlier literal use",
+    async (prop) => {
+      const { ontology, metadata } = await load([
+        ":p rdfs:range xsd:string .",
+        `:C rdfs:subClassOf [ a owl:Restriction; owl:onProperty ${prop}; owl:hasValue "foo" ] .`,
+        ...(prop === ":q" ? [":D owl:equivalentClass xsd:string ."] : []),
+        `:C rdfs:subClassOf [ a owl:Restriction; owl:onProperty ${prop}; owl:someValuesFrom ${prop === ":q" ? ":D" : "xsd:string"} ] .`,
+        `${prop} a owl:FunctionalProperty; rdfs:domain :C .`,
+      ]);
+      expect(
+        ontology.getAxiomsByType(K.FUNCTIONAL_DATA_PROPERTY_AXIOM).size,
+      ).toBe(1);
+      expect(ontology.getAxiomsByType(K.DATA_PROPERTY_DOMAIN_AXIOM).size).toBe(
+        1,
+      );
+      expect(metadata.getUnparsedTriples()).toEqual([]);
+    },
+  );
+  it("retains the reified domain payload without standalone annotations", async () => {
+    const { ontology, metadata } = await load(
+      [
+        ":q rdfs:range xsd:string .",
+        domain,
+        chain,
+        '[] a owl:Axiom; owl:annotatedSource :q; owl:annotatedProperty rdfs:domain; owl:annotatedTarget :a; rdfs:label "hi" .',
+      ],
+      { config: { loadAnnotationAxioms: false } },
+    );
+    expect(
+      [...ontology.getAxiomsByType(K.DATA_PROPERTY_DOMAIN_AXIOM)][0]
+        .annotations,
+    ).toHaveLength(1);
+    expect(metadata.getUnparsedTriples()).toEqual([]);
+  });
   it.each([
     ["normative-v1", "compatible", 13],
     ["normative-v1", "preserve", 14],
