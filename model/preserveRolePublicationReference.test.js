@@ -1,4 +1,4 @@
-/** Finite proof trees for DEC-131–141, restricted to the listed A–F
+/** Finite proof trees for DEC-131–142, restricted to the listed A–F and pendingTie
  * examples. Each ballot concerns one target. Inputs are explicit seeds
  * and acyclic paths, with the two crossed ranges in F evaluated together.
  * The public suite separately checks reconstruction and its validators. */
@@ -112,11 +112,13 @@ function support(source) {
 function anchoredProperty(source) {
   // An agreeing component can establish provenance even when a stronger
   // independent use supplies the winning vote. Never inherit its opposite.
+  if (source.tier === "P5") return true;
+  const members = (source.alternatives ?? [source]).filter(
+    (c) => c.direction === "component" && c.role !== absent,
+  );
   return (
-    source.tier === "P5" ||
-    (source.alternatives ?? [source]).some(
-      (c) => c.role === source.role && c.kind === "anchored component",
-    )
+    members.some((c) => c.kind === "anchored component") &&
+    members.every((c) => c.role === source.role)
   );
 }
 
@@ -161,6 +163,8 @@ function derive(direction, rule, original, reader) {
         vote.basis = "conditional range";
       return vote;
     }
+    case "group":
+      return admit("F0", "restriction");
     case "forward":
       return admit(
         anchoredProperty(premise) ? "F2" : premise.tier >= "P2" ? "F1" : "F0",
@@ -691,6 +695,28 @@ test.each([
   },
 );
 
+test("D: a conflicting component cannot lend its anchor to a built-in winner", () => {
+  const vote = use("d(integer)", proof("integer", data, "F4", "built-in"));
+  const c = declared("c", data),
+    b = declared("b", object);
+  const links = [component("c sub d", c), component("b sub d", b)];
+  const other = forward("y(v)", use("y(i)", i));
+  for (const order of [links, links.toReversed()]) {
+    const d = ballot(vote, ...order);
+    expect(d).toMatchObject({
+      role: data,
+      tier: "P4",
+      installed: ["d(integer)"],
+    });
+    const v = forward("d(v)", d);
+    expect(v.tier).toBe("F1");
+    expect(ballot(v, other).role).toBe(opposed);
+    expect(project(v, [b]).tier).toBe("F2");
+    expect(project(v, [c]).tier).toBe("F1");
+    expect(project(v, [vote]).role).toBe(absent);
+  }
+});
+
 test("D: an independently declared datatype v really does raise the losing transfer to a tie", () => {
   const y = use("y(i)", i);
   const t = use("t(v)", anchor("v", data));
@@ -832,7 +858,8 @@ function challenge(
     if (c.inputs) return { inputs: c.inputs.map(authored) };
     if (c.direction)
       return { direction: c.direction, rule: c.rule, input: authored(c.input) };
-    if (c.kind === "anchor" || c.role === "annotation") return c;
+    if (c.kind === "anchor" || c.kind === "built-in" || c.role === "annotation")
+      return c;
     throw new Error("F expects a declaration or an authored path");
   }
   const sources = rows.map(([p, paths, target]) => [
@@ -886,7 +913,7 @@ function challenge(
         t ? excludes({ direction: "range", rule: p + " range " + t.rule }) : [],
       );
       const omit = [...excluded, ...own];
-      const readings = prior ? fillers(prior, p) : new Map();
+      const readings = prior ? fillers(prior, p, true) : new Map();
       result.set(
         p,
         ballot(
@@ -899,15 +926,14 @@ function challenge(
     return result;
   }
   // Both ordinary and crossed ranges read the same owner snapshot.
-  function fillers(snapshot, qualifying) {
+  function fillers(snapshot, omitOwner, qualifying = false) {
     return new Map(
       targets.map((target) => {
         const claims = [];
         for (const link of links.values()) {
           if (
-            qualifying &&
-            (link.p === qualifying ||
-              crossed.some((c) => identity(c) === identity(link)))
+            link.p === omitOwner ||
+            (qualifying && crossed.some((c) => identity(c) === identity(link)))
           )
             continue;
           const owner = snapshot.get(link.p);
@@ -918,9 +944,25 @@ function challenge(
       }),
     );
   }
-  // These finite external paths have one layer of independent ranges.
-  // Establish their ordinary effects before asking for corroboration.
-  const outside = owners(owners());
+  // Only the finite roles, strengths and named witnesses can affect the
+  // next reading. Recompute from the original rows until all agree.
+  // A repeated non-final state would make this example inconclusive.
+  function stable(initialState, recompute) {
+    const signature = (state) =>
+      JSON.stringify([...state].map(([term, c]) => [term, outcome(c)]));
+    const seen = new Set();
+    let state = initialState,
+      key = signature(state);
+    while (!seen.has(key)) {
+      seen.add(key);
+      state = recompute(state);
+      const next = signature(state);
+      if (next === key) return state;
+      key = next;
+    }
+    throw new Error("F has a non-settling range dependency: " + key);
+  }
+  const outside = stable(owners(), owners);
   const initial = fillers(outside);
   const independent = [];
   for (const { p, target, rule } of links.values()) {
@@ -941,11 +983,12 @@ function challenge(
   const mutual =
     ![local("m"), local("k")].some((c) => unique(c) && c.tier === "P5") &&
     targets.every((t) => unique(initial.get(t.rule)));
-  function resolve(p, source, target, readings, firstPass = false) {
+  function resolve(p, source, target, readings, previousOwners, firstPass) {
     const direct = use(p + "(" + source.rule + ")", readings.get(source.rule));
     const base = ballot(local(p), present(direct) && direct);
     const link = p + " range " + target.rule;
-    const atTarget = initial.get(target.rule);
+    // A range may alter the other owner's evidence, never its own basis.
+    const atTarget = fillers(previousOwners, p).get(target.rule);
     if (!links.has(link) || !unique(atTarget)) return base;
     let candidate;
     if (
@@ -966,31 +1009,45 @@ function challenge(
   function snapshot(k, m) {
     return new Map([...outside, ["k", k], ["m", m]]);
   }
-  // Only after both crossed owners have been considered may their
-  // ordinary ranges alter a direct vote or either side supply u.
-  const readings = fillers(
-    snapshot(
-      resolve("k", left, right, initial, true),
-      resolve("m", right, left, initial, true),
-    ),
+  // Both readers see the same ranges. Recheck even a delayed fallback,
+  // since its ordinary output can remove the other side's direct vote.
+  function reconsider(previousOwners, firstPass = false) {
+    const readings = fillers(previousOwners);
+    const firstK = resolve(
+      "k",
+      left,
+      right,
+      readings,
+      previousOwners,
+      firstPass,
+    );
+    const firstM = resolve(
+      "m",
+      right,
+      left,
+      readings,
+      previousOwners,
+      firstPass,
+    );
+    const retained = (edge) => present(edge) && edge;
+    const fromK = retained(forward("k(u)", firstK)),
+      fromM = retained(forward("m(u)", firstM));
+    const u = ballot(fromK, fromM);
+    const k = ballot(firstK, retained(use("k(u)", ballot(fromM))));
+    const m = ballot(firstM, retained(use("m(u)", ballot(fromK))));
+    const final = fillers(snapshot(k, m));
+    return new Map([
+      ["k", k],
+      ["m", m],
+      ["u", u],
+      ["atLeft", final.get(left.rule)],
+      ["atRight", final.get(right.rule)],
+    ]);
+  }
+  const settled = stable(reconsider(outside, true), (prior) =>
+    reconsider(snapshot(prior.get("k"), prior.get("m"))),
   );
-  const firstK = resolve("k", left, right, readings);
-  const firstM = resolve("m", right, left, readings);
-  const retained = (edge) => present(edge) && edge;
-  const fromK = retained(forward("k(u)", firstK)),
-    fromM = retained(forward("m(u)", firstM));
-  const u = ballot(fromK, fromM);
-  const k = ballot(firstK, retained(use("k(u)", ballot(fromM))));
-  const m = ballot(firstM, retained(use("m(u)", ballot(fromK))));
-  const final = fillers(snapshot(k, m));
-  const decisions = {
-    confirmation,
-    k,
-    m,
-    u,
-    atLeft: final.get(left.rule),
-    atRight: final.get(right.rule),
-  };
+  const decisions = { confirmation, ...Object.fromEntries(settled) };
   for (const [key, decision] of Object.entries(decisions))
     decision.dispute = { left, right, rows: sources, core, key };
   return { ...decisions, independent };
@@ -1107,6 +1164,90 @@ test("F: the removed settlement cannot be generated again", () => {
   });
   expect(project(reduced, [use("m(u)", f.u)]).role).toBe(absent);
 });
+test("F: a delayed fallback makes the opposite use ineligible before u settles", () => {
+  const rows = [third(i)];
+  const f = challenge(i, j, rows);
+  const [settlement] = support(f.m);
+  const link = range("k range j", f.k);
+  const fresh = challenge(
+    i,
+    j,
+    rows,
+    [settlement],
+    crossedEdges(i, j).filter((c) => c.rule !== link.rule),
+  );
+  expect(fresh.m).toMatchObject({
+    role: data,
+    tier: "P2",
+    installed: ["m(j)"],
+  });
+  expect(fresh.atLeft.role).toBe(dual);
+  expect(fresh.k).toMatchObject({
+    role: data,
+    tier: "P1",
+    installed: ["k(u)"],
+  });
+  expect(support(fresh.k)[0].premise.installed).toEqual(["m(u)"]);
+  expect(fresh.u).toMatchObject({
+    role: data,
+    tier: "F1",
+    installed: ["m(u)"],
+  });
+  compareWithdrawals(f, settlement, link, fresh);
+});
+
+test("F: an extra settled range invalidates a settlement on its newly dual target", () => {
+  const direct = use("k(i)", i);
+  for (const rows of [
+    [third(i), ["m", [], j]],
+    [["m", [], j], third(i)],
+  ]) {
+    const f = challenge(i, j, rows);
+    const fresh = challenge(
+      i,
+      j,
+      rows,
+      [],
+      crossedEdges(i, j).filter((c) => identity(c) !== identity(direct)),
+    );
+    expect(fresh.atRight.role).toBe(dual);
+    expect(fresh.k).toMatchObject({
+      role: object,
+      tier: "P1",
+      installed: ["k(u)"],
+    });
+    expect(support(fresh.k)[0].premise.installed).toEqual(["m(u)"]);
+    expect(fresh.u).toMatchObject({
+      role: object,
+      tier: "F1",
+      installed: ["m(u)"],
+    });
+    expect(fDecisions(f, [direct])).toEqual(fDecisions(fresh));
+    const noDirect = challenge(i, j, [third(i)], [direct]);
+    compareWithdrawals(f, direct, range("m range j", f.m), noDirect);
+  }
+});
+
+test("F: the integer use qualifies at P4 and its removal leaves the range unconfirmed", () => {
+  const integer = proof("integer", data, "F4", "built-in");
+  const direct = use("t(integer)", integer);
+  const f = challenge(i, j, [["t", [direct], j]]);
+  expect(f.independent[0].owner).toMatchObject({
+    role: data,
+    tier: "P4",
+    installed: ["t(integer)"],
+  });
+  expect(f.confirmation).toMatchObject({
+    role: data,
+    installed: ["t range j"],
+  });
+  expect(f.u.role).toBe(data);
+  const fresh = challenge(i, j, [["t", [], j]]);
+  expect(fresh.u.role).toBe(absent);
+  expect(fDecisions(f, [direct])).toEqual(fDecisions(fresh));
+  expect(fDecisions(f, [integer])).toEqual(fDecisions(fresh));
+});
+
 test("F: confirmation depends on logical terms even when declarations are rebuilt", () => {
   const t = third(anchor("i", object));
   expect(challenge(i, j, [t]).confirmation.role).toBe(object);
@@ -1595,14 +1736,56 @@ test("losing one range preserves the reader but the last loss collapses its cycl
   }
 });
 
+test("DEC-142: opposing grouped suppliers withhold both transfers until either is withdrawn", () => {
+  // W5–W9. Each grouped use supplies P0 to its member, so both
+  // single-property transfers to a compete at F0.
+  const p = proof("ps(string)", data, "P0", "grouped use");
+  const r = proof("rt(Thing)", object, "P0", "grouped use");
+  const fromP = forward("p(a)", p);
+  const fromR = forward("r(a)", r);
+  for (const [first, second] of [
+    [fromP, fromR],
+    [fromR, fromP],
+  ]) {
+    const a = ballot(first, second);
+    expect(outcome(ballot(first, second, first))).toEqual(outcome(a));
+    expect(outcome(a)).toEqual({
+      role: opposed,
+      tier: "F0",
+      witnesses: ["p(a)", "r(a)"],
+      installed: [],
+    });
+    const w = ballot(use("w(a)", a));
+    expect(outcome(w)).toEqual(outcome(ballot()));
+    expect(ballot(equivalent("a=b", a)).role).toBe(absent);
+    const surviving = project(w, [first.input]);
+    expect(surviving).toMatchObject({
+      role: second.input.role,
+      tier: "P0",
+      installed: ["w(a)"],
+    });
+    expect(outcome(project(a, [first.input]))).toEqual(outcome(ballot(second)));
+    expect(outcome(project(surviving, [second.input]))).toEqual(
+      outcome(ballot()),
+    );
+    const fixed = anchor("a", first.input.role);
+    expect(outcome(ballot(a, fixed))).toEqual(outcome(ballot(fixed)));
+  }
+});
+
 test("a mandatory domain withdraws only one output of a grouped restriction", () => {
   const q = declared("q", data);
-  const grouped = (f) => proof("q(a,b) -> " + f, q.role, "F0", "restriction");
+  const grouped = (f) => derive("group", "q(a,b) -> " + f, q);
   for (const constraint of [undefined, domain("p", "a")]) {
     const a = ballot(grouped("a"), constraint);
     const b = ballot(grouped("b"));
     expect(a.installed).toEqual(constraint ? ["p domain a"] : ["q(a,b) -> a"]);
     expect(b.installed).toEqual(["q(a,b) -> b"]);
-    expect(use("p(b)", b)).toMatchObject({ role: data, tier: "P0" });
+    const reader = use("p(b)", b);
+    expect(reader).toMatchObject({ role: data, tier: "P0" });
+    expect(project(reader, [q]).role).toBe(absent);
+    expect(outcome(project(a, [q]))).toEqual(outcome(ballot(constraint)));
+    expect(outcome(project(b, [q]))).toEqual(outcome(ballot()));
+    expect(outcome(project(b, [grouped("a")]))).toEqual(outcome(b));
   }
 });

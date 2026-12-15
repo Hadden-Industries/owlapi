@@ -406,12 +406,15 @@ function assessStandalone(axioms, report, source) {
   const violations = [],
     qualifications = [],
     collisions = [];
+  // Entity kind is a fixed OWL identifier. Separate it from the named
+  // IRI without relying on any object property order.
+  const entityKey = ([kind, [, name]]) => kind + "\u0000" + name;
   function collect(tuple) {
     if (!Array.isArray(tuple)) return;
     const [kind, node] = tuple;
     if (typeof kind === "string" && Object.hasOwn(roleTypes, kind)) {
       const iri = node[1];
-      roles.set(JSON.stringify(tuple), { kind, iri });
+      roles.set(entityKey(tuple), { kind, iri });
       if (kind === "OWLClass") classes.add(iri);
       // Each vocabulary declaration and named assertion has its own
       // occurrence. An XSD filler in a named assertion is an individual.
@@ -423,8 +426,7 @@ function assessStandalone(axioms, report, source) {
   }
   for (const key of axioms) {
     const tuple = JSON.parse(key);
-    if (tuple[0] === "OWLDeclarationAxiom")
-      declared.add(JSON.stringify(tuple[1]));
+    if (tuple[0] === "OWLDeclarationAxiom") declared.add(entityKey(tuple[1]));
     if (tuple[0] === "OWLDatatypeDefinitionAxiom")
       definitions.add(tuple[1][1][1]);
     collect(tuple);
@@ -650,19 +652,6 @@ test.each([1, 2])(
           collisions: ["urn:roles:j"],
         });
       }
-      // SLICE-132a only: both historical two-use variants publish the old definition.
-      const observed =
-        count === 2
-          ? {
-              keys: expected(
-                factory.getOWLDatatypeDefinitionAxiom(
-                  datatype("a"),
-                  datatype("j"),
-                ),
-              ),
-              collisions: ["urn:roles:a"],
-            }
-          : target;
       for (const body of orders(
         declarations,
         grouped
@@ -670,7 +659,7 @@ test.each([1, 2])(
           : rows,
       )) {
         for (const stream of [false, true])
-          expect(await publication(body, stream)).toEqual(observed);
+          expect(await publication(body, stream)).toStrictEqual(target);
       }
     }
   },
@@ -750,16 +739,9 @@ test.each([false, true])(
     const target = anchored
       ? ambiguousUse("s")
       : complete([functional("s", object)]);
-    // SLICE-132a only. DEC-140 replaces the successful anchored reading with a tie.
-    const predecessorResult = anchored
-      ? complete([declaration(dp("r")), functional("s", data)])
-      : target;
-    if (anchored) expect(predecessorResult).not.toEqual(target);
     for (const body of orders(declarations, rows))
       for (const stream of [false, true])
-        expect(await publication(body, stream)).toStrictEqual(
-          predecessorResult,
-        );
+        expect(await publication(body, stream)).toStrictEqual(target);
   },
 );
 
@@ -822,6 +804,29 @@ const cases = [
     model("rs ts t#stint", [declaration(op("r")), ...winnerB]),
   ],
   ["C small", smallC, model("ku mj mu qu", smallAxioms)],
+  [
+    "C both domain owners",
+    [...smallC, use("s", "j"), ":s rdfs:domain :u ."],
+    model("ku mj mu qu sj", [...smallAxioms, dataDomain("s", "u")]),
+  ],
+  [
+    "C second owner alone",
+    [
+      ...smallC.filter((row) => row !== ":m rdfs:domain :u ."),
+      use("s", "j"),
+      ":s rdfs:domain :u .",
+    ],
+    model("ku mj mu qu sj", [
+      declaration(dp("k")),
+      functional("q", object),
+      dataDomain("s", "u"),
+    ]),
+  ],
+  [
+    "C neither domain owner",
+    [...smallC.filter((row) => row !== ":m rdfs:domain :u ."), use("s", "j")],
+    model("ku mj mu qu sj", [declaration(dp("k")), functional("q", data)]),
+  ],
   [
     "C small declared",
     [...smallC, ":m a owl:DatatypeProperty ."],
@@ -1053,118 +1058,6 @@ for (const [role, rows, pairs, axioms] of [
   }
 }
 
-// Temporary SLICE-132a observations. Compare complete models or diagnostic fields,
-// never an arbitrary rejection. Remove this table when the runtime is corrected.
-function predecessor(name, target) {
-  const repeated = (v) => [v, v, v];
-  const first = (v) => [v, target, target],
-    last = (v) => [target, v, v];
-  const staleA = model(
-    "mj mu ki ku ts rs",
-    [
-      declaration(dp("r")),
-      functional("m", data),
-      dataDomain("m", "s"),
-      objectRange("t", "j"),
-    ],
-    ["j"],
-  );
-  const staleB = (subject, withFunctional = true) =>
-    model("mj mu ki ku qu rs ts t#" + subject, [
-      declaration(op("r")),
-      functional("q", object),
-      range("t"),
-      ...(withFunctional ? [functional("t", data)] : []),
-    ]);
-  const staleE = (role) =>
-    model("ai bf bh cj df dv mf", [
-      linkE,
-      linkD,
-      functional("m", role),
-      role === object ? objectDomain("m", "u") : dataDomain("m", "u"),
-    ]);
-  const q = ambiguousUse("q"),
-    t = ambiguousUse("t", allCategories),
-    invalid = badRange("m", "i");
-  switch (name) {
-    case "A":
-      return first(staleA);
-    case "A swapped":
-      return last(staleA);
-    case "B":
-      return repeated(staleB("stint"));
-    case "B integer first":
-      return repeated(staleB("stINT"));
-    case "B nonfunctional t":
-      return repeated(staleB("stint", false));
-    case "C":
-      return last(q);
-    case "C swapped":
-      return first(q);
-    case "C without declared j":
-      return repeated(
-        model(
-          usesC,
-          [
-            declaration(dp("t")),
-            functional("q", object),
-            objectDomain("m", "u"),
-            objectRange("k", "j"),
-            ...winnerC.slice(-2),
-          ],
-          [],
-          reducedHeader,
-        ),
-      );
-    case "C small":
-    case "C declared k":
-    case "C swapped declared k":
-      return repeated(q);
-    case "D":
-    case "D reduced":
-    case "D functional t":
-    case "F independent declaration":
-      return repeated(incompatible);
-    case "D inferred":
-      return repeated({
-        ...incompatible,
-        message: categoryMessage,
-        propertyCategories: [],
-        properties: ["urn:roles:c", "urn:roles:d"],
-      });
-    case "E":
-      return [staleE(object), staleE(data), staleE(data)];
-    case "F":
-      return [invalid, t, t];
-    case "F swapped":
-      return [t, invalid, invalid];
-    case "F component relying on m":
-      return repeated(
-        model(
-          "ki mj mu ku",
-          [
-            objectRange("k", "j"),
-            objectRange("m", "i"),
-            objectRange("t", "j"),
-            factory.getOWLSubObjectPropertyOfAxiom(op("m"), op("t")),
-          ],
-          ["j"],
-        ),
-      );
-    case "F component relying on k":
-      return repeated(badRange("t", "i"));
-    case "F opposed":
-      return repeated(ambiguousUse("s", allCategories));
-    case "F mirror":
-    case "F mirror swapped":
-    case "F reversed declarations":
-    case "F reversed declarations swapped":
-      return repeated(t);
-    default:
-      return repeated(target);
-  }
-}
-
 // Compare fresh source removals with the independent last-supplier example.
 for (const owner of ["r", "t", undefined]) {
   const rows = [
@@ -1195,77 +1088,85 @@ test.each([
     // scoped index at each notification, including retraction and replay.
     const facts = jest.spyOn(RoleProofIndex.prototype, "fact");
     const notify = RoleRuleWorklist.prototype.changed;
-    const history = new Map();
-    const selections = new Map();
+    const source = label === "A" ? "k" : "y";
+    const owl = "http://www.w3.org/2002/07/owl#";
+    const named = (value) => JSON.stringify(["NamedNode", value]);
+    const u = named(iri("u").value);
+    const property = named(iri(source).value);
+    // The scoped rule's last field is an ordered RDF quad of term keys.
+    const quad = JSON.stringify([
+      named(iri("s" + source + "u").value),
+      named(owl + "someValuesFrom"),
+      u,
+      JSON.stringify(["DefaultGraph", ""]),
+    ]);
+    const rule = ["restriction", property, quad].join("|");
+    const selections = new Map(),
+      replaying = new Map();
+    const selectedRules = new Set(),
+      replayedRules = new Set();
     const begin = RoleProofIndex.prototype.beginPass;
     const passes = jest
       .spyOn(RoleProofIndex.prototype, "beginPass")
       .mockImplementation(function (...args) {
-        // A stale decision is not evidence that the current pass ran.
         selections.delete(this);
         return begin.apply(this, args);
       });
     const install = RoleProofIndex.prototype.importFact;
-    const replaying = new Set();
     const replay = jest
       .spyOn(RoleProofIndex.prototype, "importFact")
-      .mockImplementation(function (...args) {
-        replaying.add(this);
+      .mockImplementation(function (evidence, ...args) {
+        replaying.set(this, evidence);
         try {
-          return install.apply(this, args);
+          return install.call(this, evidence, ...args);
         } finally {
           replaying.delete(this);
         }
       });
     observeSelection = (candidates, result) => {
-      const u = candidates.find(
-        (c) => c.group.fillers[0].object.value === "urn:roles:u",
-      );
       const index = passes.mock.contexts.at(-1);
+      const use = candidates.find(
+        (c) => c.group.fillers[0].object.value === iri("u").value,
+      );
       selections.delete(index);
-      if (!u) return;
-      const choice = result.filler(u.filler);
-      selections.set(index, choice?.split("#").at(-1) ?? choice);
+      if (use) selections.set(index, result.filler(use.filler));
     };
     const changes = jest
       .spyOn(RoleRuleWorklist.prototype, "changed")
       .mockImplementation(function (fact) {
+        // The manager calls index.fact(key) immediately before notifying this
+        // worklist. Inspect the complete live state even on sibling notifications.
         const index = facts.mock.contexts.at(-1);
-        const suffix = '#Datatype\u0000["NamedNode","urn:roles:u"]';
-        if (fact.endsWith(suffix)) {
-          if (!replaying.has(index)) expect(selections.has(index)).toBe(true);
-          const { scope, rules } = index.evidence();
-          expect(fact.startsWith(scope + "|")).toBe(true);
-          const live = index.has(fact);
-          const suppliers = [];
-          for (const [id, edge] of rules) {
-            if (!edge.outputs.has(fact)) continue;
-            const source = label === "A" ? "m" : "t";
-            expect(
-              id.startsWith(
-                scope +
-                  '|restriction|["NamedNode","urn:roles:' +
-                  source +
-                  '"]|',
-              ),
-            ).toBe(true);
-            expect(id).toContain("urn:roles:s" + source + "u");
-            const property =
-              scope +
-              '|http://www.w3.org/2002/07/owl#DatatypeProperty\u0000["NamedNode","urn:roles:' +
-              source +
-              '"]';
-            expect(edge.inputs).toEqual(new Set([property]));
-            expect(edge.outputs).toEqual(new Set([property, fact]));
-            expect(index.has(property)).toBe(true);
-            suppliers.push(source);
+        const { scope, rules } = index.evidence();
+        const prefix = scope + "|";
+        expect(fact.startsWith(prefix)).toBe(true);
+        const losing =
+          prefix + "http://www.w3.org/2000/01/rdf-schema#Datatype\u0000" + u;
+        expect(index.has(losing)).toBe(false);
+        expect(fact).not.toBe(losing);
+        const winner = prefix + owl + "Class\u0000" + u;
+        if (fact === winner && index.has(winner)) {
+          const id = prefix + rule;
+          const premise = prefix + owl + "ObjectProperty\u0000" + property;
+          const edge = rules.get(id);
+          expect(index.uses(id)).toBe(true);
+          expect(edge.inputs).toEqual(new Set([premise]));
+          expect(edge.outputs).toEqual(new Set([premise, winner]));
+          expect(index.has(premise)).toBe(true);
+          expect(index.anchored(winner)).toBe(false);
+          const evidence = replaying.get(index);
+          if (evidence) {
+            // Reinstall only a proof already witnessed at its actual selection.
+            expect(evidence.scope).toBe(scope);
+            expect(selectedRules.has(id)).toBe(true);
+            const prior = evidence.rules.get(id);
+            expect(prior.inputs).toEqual(edge.inputs);
+            expect(prior.outputs).toEqual(edge.outputs);
+            replayedRules.add(id);
+          } else {
+            expect(selections.get(index)).toBe(owl + "ObjectProperty");
+            selectedRules.add(id);
           }
-          if (!history.has(index)) history.set(index, []);
-          history.get(index).push({
-            live,
-            suppliers,
-            winner: replaying.has(index) ? "replay" : selections.get(index),
-          });
         }
         return notify.call(this, fact);
       });
@@ -1278,25 +1179,9 @@ test.each([
         label === "A"
           ? winnerA
           : model("dv tv tu yu yi", [declaration(dp("c")), ...winnerD]);
-      // SLICE-132a only. Reject even a partial change in the failing sequence.
-      const activated = {
-          live: true,
-          suppliers: ["t"],
-          winner: "ObjectProperty",
-        },
-        retired = { live: false, suppliers: [], winner: "ObjectProperty" };
-      expect([...history.values()]).toEqual(
-        label === "A"
-          ? Array.from({ length: 7 }, (_, i) => [
-              {
-                live: true,
-                suppliers: ["m"],
-                winner: i === 6 ? "replay" : "ObjectProperty",
-              },
-            ])
-          : [[activated, retired, activated, retired]],
-      );
-      expect(outcome).toStrictEqual(predecessor(label, target)[0]);
+      expect(selectedRules.size).toBeGreaterThan(0);
+      expect(replayedRules.size).toBeGreaterThan(0);
+      expect(outcome).toStrictEqual(target);
     } finally {
       observeSelection = undefined;
       passes.mockRestore();
@@ -1344,6 +1229,94 @@ test("the public comparison rejects same-size substitutions and missing diagnost
   expect({ ...winnerA, collisions: [] }).not.toEqual(winnerA);
 });
 
+// DEC-142. These property roles come only from the two grouped uses.
+// Withdrawing a transfer leaves its group and the other reader intact.
+for (const linked of [false, true]) {
+  const carrier = linked ? "q" : "p";
+  const name = "pendingTie " + (linked ? "linked" : "direct");
+  const groups = [
+    ...(linked ? [":p rdfs:subPropertyOf :q ."] : []),
+    ":g1 owl:onProperty :p,:s; owl:someValuesFrom xsd:string .",
+    ":g2 owl:onProperty :r,:t; owl:someValuesFrom owl:Thing .",
+  ];
+  const retained = [
+    ...(linked ? [factory.getOWLSubDataPropertyOfAxiom(dp("p"), dp("q"))] : []),
+    assertion("g1", "onProperty", individual("p")),
+    assertion("g1", "onProperty", individual("s")),
+    assertion("g2", "onProperty", individual("r")),
+    assertion("g2", "onProperty", individual("t")),
+    assertion(
+      "g1",
+      "someValuesFrom",
+      factory.getOWLNamedIndividual(
+        IRI.create("http://www.w3.org/2001/XMLSchema#string"),
+      ),
+    ),
+    assertion(
+      "g2",
+      "someValuesFrom",
+      factory.getOWLNamedIndividual(
+        IRI.create("http://www.w3.org/2002/07/owl#Thing"),
+      ),
+    ),
+  ];
+  const dataUse = use(carrier, "a"),
+    objectUse = use("r", "a");
+  const consumer = [use("w", "a"), ":w a owl:FunctionalProperty ."];
+  const equivalent = factory.getOWLEquivalentClassesAxiom([cls("a"), cls("b")]);
+  for (const [order, pair] of [
+    ["data first", [dataUse, objectUse]],
+    ["object first", [objectUse, dataUse]],
+  ]) {
+    cases.push(
+      [
+        name + " " + order + " equivalence",
+        [...groups, ...pair, ":a owl:equivalentClass :b ."],
+        model(carrier + "a ra", [...retained, equivalent]),
+      ],
+      [
+        name + " " + order + " functional",
+        [...groups, ...pair, ...consumer],
+        ambiguousUse("w"),
+      ],
+      [
+        name + " " + order + " disconnected",
+        [...groups, ...pair, ...consumer, additionE],
+        ambiguousUse("w"),
+      ],
+    );
+  }
+  cases.push(
+    [
+      name + " data survives",
+      [...groups, dataUse, ...consumer],
+      model(carrier + "a wa", [...retained, functional("w", data)]),
+    ],
+    [
+      name + " object survives",
+      [...groups, objectUse, ...consumer],
+      model("ra wa", [...retained, functional("w", object)]),
+    ],
+    [name + " neither survives", [...groups, ...consumer], ambiguousUse("w")],
+    [
+      name + " independent consumer",
+      [
+        ...groups,
+        dataUse,
+        objectUse,
+        ":a owl:equivalentClass :b .",
+        use("l", "i"),
+        ":l a owl:FunctionalProperty .",
+      ],
+      model(carrier + "a ra li", [
+        ...retained,
+        equivalent,
+        functional("l", object),
+      ]),
+    ],
+  );
+}
+
 test.each(cases)(
   "%s preserves the complete result through publication",
   async (name, rows, target, base = declarations) => {
@@ -1358,12 +1331,7 @@ test.each(cases)(
       );
       actual.push(text);
     }
-    const expected = predecessor(name, target);
-    expect(actual).toStrictEqual(expected);
-    for (const [index, entry] of expected.entries()) {
-      if (entry !== target) expect(actual[index]).not.toEqual(target);
-      else expect(actual[index]).toEqual(target);
-    }
+    expect(actual).toStrictEqual([target, target, target]);
   },
 );
 

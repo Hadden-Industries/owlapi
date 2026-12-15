@@ -893,14 +893,6 @@ test.each(
     const intended = Object.freeze(
       observations.map(() => Object.freeze(liveRestriction ? [false] : [])),
     );
-    // SLICE-132a only. The reader excludes only local restrictions, so the
-    // imported rule incorrectly survives the independent projection.
-    if (liveRestriction) {
-      const predecessor = action === "retry" ? [[true], [true]] : [[true]];
-      expect(projections).toEqual(predecessor);
-      expect(projections).not.toEqual(intended);
-      return;
-    }
     expect(projections).toEqual(intended);
   },
 );

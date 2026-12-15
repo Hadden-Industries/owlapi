@@ -1596,7 +1596,7 @@ test.each([
     },
   ],
   [
-    "duplicate uses of one property retain the original definition",
+    "duplicate uses preserve the mandatory domain and class equivalence",
     [
       ":p rdfs:domain :a .",
       ":a owl:equivalentClass :j .",
@@ -1604,10 +1604,14 @@ test.each([
       ":g3 owl:onProperty :p; owl:someValuesFrom :a .",
       ":g4 owl:onProperty :p; owl:someValuesFrom :a .",
     ],
-    { OWLDataPropertyDomainAxiom: 1, OWLDatatypeDefinitionAxiom: 1 },
+    {
+      OWLDataPropertyDomainAxiom: 1,
+      OWLEquivalentClassesAxiom: 1,
+      OWLDatatypeDefinitionAxiom: 0,
+    },
   ],
   [
-    "an unrelated group cannot change an independent definition",
+    "an unrelated group preserves the same domain and class equivalence",
     [
       ":p rdfs:domain :a .",
       ":a owl:equivalentClass :j .",
@@ -1616,7 +1620,11 @@ test.each([
       ":g4 owl:onProperty :p; owl:someValuesFrom :a .",
       ":g5 owl:onProperty :k; owl:someValuesFrom :e,:f .",
     ],
-    { OWLDataPropertyDomainAxiom: 1, OWLDatatypeDefinitionAxiom: 1 },
+    {
+      OWLDataPropertyDomainAxiom: 1,
+      OWLEquivalentClassesAxiom: 1,
+      OWLDatatypeDefinitionAxiom: 0,
+    },
   ],
   [
     "dependent link consumers settle on surviving domain proofs",

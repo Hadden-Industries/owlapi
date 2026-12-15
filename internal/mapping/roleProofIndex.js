@@ -245,12 +245,19 @@ export class RoleProofIndex {
   // reground those proofs from their surviving anchors. Cycles without a
   // seed stay absent. Unrelated imported evidence is never traversed.
   withoutLocalRules(kind, targets, retained, challenged) {
+    // A transfer preserves the exporter's role provenance. When testing
+    // independence, follow through import edges and exclude restrictions
+    // in the source scope as well. A retained projection instead names
+    // the local choices to keep, without retiring the exporter's rules.
     const excluded = this.#prefix + kind + "|";
+    const independent =
+      kind === "restriction" && !retained && this.#imports.size;
     return this.withoutRules(
       targets,
       (rule) =>
         challenged?.has(rule) ||
-        (rule.startsWith(excluded) && !retained?.has(rule)),
+        (rule.startsWith(excluded) && !retained?.has(rule)) ||
+        (independent && rule.startsWith("|restriction|", rule.indexOf("|"))),
     );
   }
 
@@ -562,6 +569,10 @@ export class RoleProofIndex {
     this.#local.rules.set(rule, edge);
     this.#install(rule, edge);
     return source;
+  }
+
+  get hasExternalProofs() {
+    return this.#imports.size > Number(this.#imports.has(this.#local.scope));
   }
 
   /** A transferred fact alone cannot be re-exported as local evidence. */

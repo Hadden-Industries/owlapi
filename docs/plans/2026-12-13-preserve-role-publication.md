@@ -84,7 +84,7 @@ Keep strict and compatible behavior, both behavior profiles and existing import 
 Preserve the parsers, limits, diagnostic vocabulary, metadata, exports and package version.
 Preserve authored dual roles and unconsumed-statement checks.
 No dependency, mode, compatibility shim, runtime switch, durable cache, schema change, migration or backfill is planned.
-Keep the separate `pendingTie` policy open.
+Apply the owner's DEC-142 resolution of the previously deferred `pendingTie` policy.
 
 ## What failed at the signed checkpoint
 
@@ -685,6 +685,31 @@ Check complete fresh and projected decisions against the approved model.
 Removing the domain as well yields 22 axioms, functional data q, data range k and the datatype definitions on u and v.
 The profile reports a class and datatype collision on i in that domain-free variant.
 
+**DEC-142 · Withhold opposing grouped transfers, approved 15 December.**
+The owner resolved the earlier `pendingTie` question for this implementation.
+Use the named assertion vocabulary and declarations from A–F.
+Take a grouped use of p and s with xsd:string and another of r and t with owl:Thing.
+Add `p subPropertyOf q`, q(a), r(a) and `a equivalentClass b`.
+Also exercise p(a) directly in place of the subproperty and q(a).
+The two uses offer opposite roles for a from grouped evidence only.
+When both are eligible at F0, hold both transfers before publishing either.
+An earlier visit, a duplicate or a disconnected group supplies no extra weight.
+An independent stronger selection still controls the corresponding target.
+
+With no independent datatype evidence, keep the ordinary class equivalence between a and b.
+The linked graph retains its data subproperty axiom, four declarations and ten named assertions, for 16 keys.
+When a functional w uses a, require `OWL_SYNTAX_ERROR` with `RDF_AMBIGUOUS_PROPERTY_ROLE` on w during reconstruction.
+Removing one transfer leaves functional data w or functional object w according to the surviving supplier.
+Remove both to check the absence of support.
+Check both orders, string and seven-byte input, disconnected additions and the independent consumer.
+
+At `d80e1bb3`, `05c66702`, `c0a11330` and `74b729ee` reversing the competing uses exchanged the two readings.
+Of the 606 archived `pendingTie` observations, 290 datatype definitions change to class equivalence.
+The remaining 316 class equivalences stay unchanged.
+Match every original input and compare the complete expected model independently.
+Keep these counts separate from the 1,212 DEC-138 changes.
+No other differences in the 60,230 historical loads or 9,728 explicit choices are authorized.
+
 The owner decides material changes to previously successful loads.
 The following original choices were settled on 13 December 2026.
 DEC-137 records existing validator behavior.
@@ -733,7 +758,7 @@ The four decisions from 15 December settle the known domain and range comparison
   Making the validators symmetric would require a separate compatibility decision.
 
 Retain the earlier ambiguity for two equally supported conditional fillers.
-Keep the 606 `pendingTie` dispositions separate.
+Account for the 606 `pendingTie` dispositions separately under DEC-142.
 The older disagreements in B and C require explicit comparisons, even where an old result reappears.
 
 ## SLICE-132 · Enforce the decision through a complete public load
@@ -766,7 +791,7 @@ If a current measurement path is missing, continue the independent proof work an
 | Trace                                               | Deciding observation                                                                             | Independent check                                                                                                       |
 | --------------------------------------------------- | ------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
 | REQ-123 · AC-123 · QA-123 · DEC-131/132             | 132a establishes A–F and the previous examples. 132b enforces the same result at all writers.    | Compare the permitted proof set, complete public model or exact refusal and source assessment on both forms.            |
-| REQ-123 · AC-123 · QA-123 · DEC-134 through DEC-141 | Only the specified compatibility differences are admitted.                                       | Compare D and E against their previous successes. Check third-owner opposition and the actual validators in A, C and F. |
+| REQ-123 · AC-123 · QA-123 · DEC-134 through DEC-142 | Only the specified compatibility differences are admitted.                                       | Compare D and E against their previous successes. Check third-owner opposition and the actual validators in A, C and F. |
 | REQ-123 · AC-123 · QA-123 · DEC-132                 | An import changes, one agreeing proof disappears or a load stops before publication.             | Inspect live proof identity, wakeups, current manager registrations, retained revision and retry.                       |
 | REQ-124 · AC-124 · QA-124 · DEC-132/133             | Positive work grows beside competing claims or repeated withdrawals.                             | Check models before counting work. A repeated losing transfer fails even if the final category is correct.              |
 | REQ-127 · AC-127 · QA-127                           | A different checkout, skipped case or stale artifact could be mistaken for the tested candidate. | Reconcile source, fixture, run and recipient identities and inspect the actual observations before claiming coverage.   |
@@ -977,7 +1002,7 @@ Match the 58 prior public loads, 66 transformations and 74 full and reduced inpu
 Replay the 1,920 reordered loads, 66 disjoint supplier comparisons and 54 graphs with 96 permutations each.
 Compare all 60,230 historical results and 9,728 explicit choices.
 Retain each input identity, order, profile and source form.
-Keep the 606 historical `pendingTie` dispositions separate.
+Verify the 290 changed and 316 unchanged historical `pendingTie` dispositions under DEC-142.
 Compare tier-sensitive differences with the 1,212 changes seen under flat batching.
 Record intentional and unexplained differences individually by affected structural key or refusal.
 Do not refresh expected output from the candidate or assume these overlapping sets are independent.
