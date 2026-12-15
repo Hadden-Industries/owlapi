@@ -1,5 +1,6 @@
 /** Independent finite reference and public comparisons for DEC-130. */
 import { jest } from "@jest/globals";
+import { ManagedOntologyIndex } from "../internal/loading/managedOntologyIndex.js";
 import { readSourceEvidence } from "../internal/model/sourceEvidence.js";
 import {
   RoleProofIndex,
@@ -260,11 +261,22 @@ const badRange = (p, f) => ({
   message: "An OWL class expression cannot be used as a data property range",
 });
 async function publication(body, stream) {
-  let o;
+  const manager = OWLManager.createOWLOntologyManager();
+  // Anonymous registrations are keyed by identity. A fresh empty ID could
+  // miss a leaked draft, so inspect the index that accepted this load.
+  const sessions = jest.spyOn(
+    ManagedOntologyIndex.prototype,
+    "beginLoadSession",
+  );
+  let o, index;
   try {
-    o = await read(body, stream);
+    o = await read(body, stream, manager);
+    [index] = sessions.mock.contexts;
   } catch (error) {
     if (error.code !== "OWL_SYNTAX_ERROR") throw error;
+    [index] = sessions.mock.contexts;
+    expect(index.ontologies()).toEqual([]);
+    expect(index.revision).toBe(0);
     const {
       code,
       reason,
@@ -283,6 +295,8 @@ async function publication(body, stream) {
       propertyCategories,
       message,
     };
+  } finally {
+    sessions.mockRestore();
   }
   const report = await new OWL2DLProfile().checkOntology(o, {
     sourceAssessment: true,
@@ -293,6 +307,50 @@ async function publication(body, stream) {
   );
   const source = readSourceEvidence(o);
   expect(source.status).toBe("verified");
+  // The fixtures have no ontology header, document IRI or imports. Inspect
+  // the registered instance and its source view separately from the axioms.
+  expect(o.getOntologyID()).toEqual(factory.getOWLOntologyID());
+  const registered = index.ontologies();
+  expect(registered).toHaveLength(1);
+  expect(registered[0]).toBe(o);
+  expect(manager.getOntology(o.getOntologyID())).toBe(o);
+  expect([...o.getAnnotations()]).toEqual([]);
+  expect([...o.getImportsDeclarations()]).toEqual([]);
+  const closure = manager.importsClosure(o);
+  expect(closure).toHaveLength(1);
+  expect(closure[0]).toBe(o);
+  expect(manager.getOntologyFormat(o).key).toBe("turtle");
+  const metadata = source.snapshot.documentMetadata;
+  expect(metadata.documentIRI).toBeUndefined();
+  expect(metadata.diagnostics).toEqual([]);
+  expect(metadata.format.key).toBe("turtle");
+  expect(metadata.merged).toBe(false);
+  expect(metadata.selectedGraph.termType).toBe("DefaultGraph");
+  expect(metadata.selectedGraph.value).toBe("");
+  expect(metadata.prefixes).toEqual({
+    "": "urn:roles:",
+    owl: "http://www.w3.org/2002/07/owl#",
+    rdfs: "http://www.w3.org/2000/01/rdf-schema#",
+    xsd: "http://www.w3.org/2001/XMLSchema#",
+  });
+  expect(source.structure).toMatchObject({
+    policy: "preserve",
+    statements: [],
+    expressions: [],
+  });
+  const arity = [...o.getAxiomsByType("OWLEquivalentClassesAxiom")].map(
+    (a) => ({
+      structuralKey: a.structuralKey(),
+      kind: "OWLEquivalentClassesAxiom",
+      field: "classExpressions",
+      minimum: 2,
+      originalCount: 2,
+    }),
+  );
+  expect(source.structure.arityWitnesses).toHaveLength(arity.length);
+  expect(source.structure.arityWitnesses).toEqual(
+    expect.arrayContaining(arity),
+  );
   expect(report.unverifiedChecks).toEqual([]);
   expect(report.sourceAssessment.unverifiedChecks).toEqual([]);
   // The actual public model is checked against the independent axiom set.

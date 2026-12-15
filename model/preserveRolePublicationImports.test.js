@@ -136,10 +136,38 @@ function checkTransfer(reader, evidence, name, returned) {
 const classS = (role) =>
   role.iri === iri("s").value && role.type === owl + "Class";
 
+// In this graph the root's discovery seeds use the predicate vocabulary,
+// while the retained leaf declares it. Local seeds can independently ground
+// the same predicates, so check the incoming records before checking facts.
+function checkPreloadedPass(pass, reader, retainedRoles) {
+  const inputs = pass.roles.filter(
+    (role) =>
+      role.origin === "declaration" || role.type === owl + "NamedIndividual",
+  );
+  checkRows(inputs, retainedRoles);
+  const factFor = (type, iri) =>
+    reader.fact(type + "\u0000" + JSON.stringify(["NamedNode", iri]));
+  for (const role of retainedRoles) {
+    const fact = factFor(role.type, role.iri);
+    expect(pass.anchors.has(fact)).toBe(true);
+    expect(reader.anchored(fact)).toBe(true);
+    expect(reader.has(fact)).toBe(true);
+  }
+  // Neither shared predicates nor an earlier stage can supply a missing srs.
+  const individual = owl + "NamedIndividual";
+  const srs = iri("srs").value;
+  const expected = retainedRoles.some(
+    (role) => role.iri === srs && role.type === individual,
+  );
+  const fact = factFor(individual, srs);
+  expect(reader.anchored(fact)).toBe(expected);
+  expect(reader.has(fact)).toBe(expected);
+}
+
 // Capture each actual root invocation before it can drop a supplier. The
 // preceding leaf result determines what is available, independent of the
 // manager's input to this reader and the calls it makes to importFact.
-async function observe(load, liveRestriction) {
+async function observe(load, liveRestriction, retainedRoles) {
   const key = owl + 'Class\u0000["NamedNode","urn:roles:s"]';
   const passes = [];
   let supplier;
@@ -171,6 +199,9 @@ async function observe(load, liveRestriction) {
     } finally {
       // The root has local declarations even when no imported role arrives.
       pass.readers = new Set(anchors.mock.contexts.slice(start));
+      pass.anchors = new Set(
+        anchors.mock.calls.slice(start).map(([fact]) => fact),
+      );
       pass.transfers = [];
       for (let i = transferStart; i < transfers.mock.calls.length; i++) {
         const [evidence, name] = transfers.mock.calls[i];
@@ -238,6 +269,7 @@ async function observe(load, liveRestriction) {
     for (const pass of passes) {
       expect(pass.readers.size).toBe(1);
       const [reader] = pass.readers;
+      if (retainedRoles) checkPreloadedPass(pass, reader, retainedRoles);
       const available = pass.supplier;
       // A local proof may also be replayed at reconstruction. Only the
       // external role can satisfy the import obligation.
@@ -261,23 +293,13 @@ async function observe(load, liveRestriction) {
       expect(pass.independent).toEqual(final.independent);
       if (pass !== final) projectedStages.add(pass.stage);
     }
+    if (retainedRoles)
+      expect(new Set(passes.map((pass) => pass.stage))).toEqual(
+        new Set(["explicit", "owl", "rdfs", "complete", "reconstruct"]),
+      );
     const [finalReader] = final.readers;
-    const finalRoles = final.roles;
-    const retained = finalReader.fact(
-      owl + 'NamedIndividual\u0000["NamedNode","urn:roles:srs"]',
-    );
-    const retainedUse = finalReader.anchored(retained);
-    // A previous discovery pass may have copied the same anchor. Check the
-    // retained input at reconstruction as well as the final grounded fact.
-    const retainedInputs = finalRoles.filter(
-      (role) =>
-        role.iri === iri("srs").value && role.type === owl + "NamedIndividual",
-    );
-    expect(finalReader.has(retained)).toBe(retainedUse);
     return {
       ...result,
-      retainedUse,
-      retainedInputs,
       finalSupplier: Boolean(final.supplier),
       classAnchor: finalReader.anchored(finalReader.fact(key)),
       projectedStages,
@@ -561,6 +583,7 @@ test.each(
       observe(
         () => load(source("root", root(reject && integer, integer), stream)),
         liveRestriction,
+        priorState?.structure.roles,
       );
     const observations = [];
     if (action !== "accept") {
@@ -676,16 +699,6 @@ test.each(
       );
       expect(observed.finalSupplier).toBe(liveRestriction);
       expect(observed.classAnchor).toBe(false);
-      if (preloaded) {
-        expect(observed.retainedUse).toBe(support);
-        expect(observed.retainedInputs).toEqual(
-          priorState.structure.roles.filter(
-            (role) =>
-              role.iri === iri("srs").value &&
-              role.type === owl + "NamedIndividual",
-          ),
-        );
-      }
     }
     const projections = observations.map((o) => o.independent);
     const intended = Object.freeze(
