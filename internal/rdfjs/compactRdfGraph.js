@@ -34,6 +34,21 @@ const graphs = new WeakSet();
 const emptyRows = new Uint32Array(0);
 const checkpointRows = 512;
 
+// Triple terms are opaque dictionary entries. Their children can still
+// own syntax allocations. Traverse each shared term once without recursion.
+function* embeddedBlanks(root) {
+  const pending = [root],
+    visited = new Set();
+  while (pending.length) {
+    const term = pending.pop();
+    if (term.termType === "BlankNode") yield term;
+    else if (term.termType === "Quad" && !visited.has(term)) {
+      visited.add(term);
+      pending.push(term.graph, term.object, term.predicate, term.subject);
+    }
+  }
+}
+
 // The same steps serve synchronous dataset queries and cooperative Java
 // preparation. No promise or host turn is introduced into synchronous callers.
 function complete(steps) {
@@ -330,6 +345,11 @@ export class CompactRdfGraph {
     const known = index?.get(value);
     if (known !== undefined || !insert) return known;
     if (!index) this.#termIds.set(termType, (index = new Map()));
+    if (termType === "Quad" && this.#unadmitted) {
+      // The native adapter reconstructs triple terms but keeps the actual
+      // blank nodes, so use their identities before any graph demotion.
+      for (const blank of embeddedBlanks(term)) this.#admitBlank(blank, blank);
+    }
     return this.#insertTerm(index, value, term);
   }
 
@@ -786,6 +806,17 @@ export class CompactRdfGraph {
     if (this.#allocations) {
       result.#allocations = [];
       let scanned = 0;
+      const quoted = result.#termIds.get("Quad");
+      const nested = quoted ? new Set() : undefined;
+      if (quoted) {
+        for (const id of quoted.values()) {
+          for (const term of embeddedBlanks(result.#terms[id])) {
+            nested.add(term.value);
+            if (++scanned % checkpointRows === 0) yield;
+          }
+          if (++scanned % checkpointRows === 0) yield;
+        }
+      }
       for (const { after, count, members } of this.#allocations) {
         const run = { after, count };
         result.#allocations.push(run);
@@ -794,6 +825,7 @@ export class CompactRdfGraph {
             const { term } = entry;
             if (
               result.#blankNodeIds.has(term.value) ||
+              nested?.has(term.value) ||
               (selectedGraph === undefined
                 ? this.#graphRanges.has(this.termId(term))
                 : term.equals(selectedGraph))

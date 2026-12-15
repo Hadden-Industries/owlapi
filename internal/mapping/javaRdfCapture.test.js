@@ -28,6 +28,7 @@ async function withCapture(check) {
         await import("../rdfjs/sourceStatementCount.js");
       const { documentBlankNodeName } = await import("../rdfjs/dataModel.js");
       const turtle = createTurtleSyntaxAdapter(),
+        trig = createTriGSyntaxAdapter(),
         xml = new RdfXmlSyntaxAdapter();
       async function parse({ format, text }, step, settings = java) {
         const source = step
@@ -41,7 +42,8 @@ async function withCapture(check) {
         const graph =
           format === "rdfxml"
             ? await xml.parse(source, config)
-            : (await turtle.parse(source, config)).dataset;
+            : (await (format === "trig" ? trig : turtle).parse(source, config))
+                .dataset;
         return { graph, config };
       }
       async function select(document, step) {
@@ -281,6 +283,59 @@ test("a selected generated graph keeps only its own creation but retains origina
       expect([...selected.javaEvents()].map((e) => e.position)).toEqual([2]);
     },
   );
+});
+
+test("generated blanks inside admitted triple terms survive projection in creation order", async () => {
+  await withCapture(async ({ parse, project, Configuration }) => {
+    for (const step of [0, 1, 7]) {
+      for (const nested of [false, true]) {
+        const body = nested
+          ? "<<( [] <urn:q> <<( [] <urn:r> [] )>> )>>"
+          : "<<( [] <urn:q> [] )>>";
+        const statement = "<urn:s> <urn:p> " + body + " .";
+        for (const format of ["turtle", "trig"]) {
+          const named = format === "trig";
+          const text = named
+            ? "GRAPH <urn:excluded> { <urn:s> <urn:p> <<( [] <urn:q> [] )>> . } GRAPH <urn:g> { " +
+              statement +
+              " }"
+            : statement;
+          const { graph, config } = await parse({ text, format }, step);
+          const events = [...graph.javaEvents()];
+          const term = events.at(-1).quad.object;
+          const members = nested
+            ? [term.subject, term.object.subject, term.object.object]
+            : [term.subject, term.object];
+          const expected = members.map((term, i) => ({
+            term,
+            ordinal: i + (named ? 3 : 1),
+            after: named ? 1 : 0,
+          }));
+          const merged = await graph.projectJava(undefined, execution);
+          const selected = await project(
+            graph,
+            named
+              ? new Configuration({
+                  ...java,
+                  rdfDatasetGraphPolicy: "selectGraph",
+                  selectedGraph: events.at(-1).quad.graph,
+                })
+              : config,
+          );
+          expect([...selected.javaBlankAllocations()]).toEqual(expected);
+          expect(
+            [...merged.javaBlankAllocations()].slice(named ? 2 : 0),
+          ).toEqual(expected);
+          expect([...merged.javaBlankAllocations()]).toHaveLength(
+            expected.length + (named ? 2 : 0),
+          );
+          expect([...selected.javaEvents()].map((e) => e.position)).toEqual([
+            named ? 2 : 1,
+          ]);
+        }
+      }
+    }
+  });
 });
 
 test("strict, preserve and normative compatible readers do not allocate Java histories", async () => {
