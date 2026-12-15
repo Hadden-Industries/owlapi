@@ -10,12 +10,13 @@ import { runJavaObservation } from "./run-java-observation.mjs";
 import { traversalCases } from "../../test/fixtures/javaRdfTraversal.js";
 import { assertTraversalCoverage } from "./java-traversal-comparison.mjs";
 import { selectReference } from "./java-traversal-reference.mjs";
+import { verifyAllocationHistory } from "./java-traversal-history.mjs";
+import { diagnosticsAgree } from "./java-traversal-diagnostics.mjs";
 import {
   compareOutcome,
   documentBlanks,
   observeManager,
   observedKey,
-  groupedDiagnosticsAgree,
   traversalInventory,
   verifyRequest,
 } from "./java-traversal-observation.mjs";
@@ -50,6 +51,7 @@ export function verifyBatch(batch, requests, jdk, release, traced, launchName) {
   const distribution = realpathSync(release.jars[0]);
   for (const name of [
     "org.semanticweb.owlapi.apibinding.OWLManager",
+    "org.semanticweb.owlapi.model.NodeID",
     "org.semanticweb.owlapi.rdf.rdfxml.parser.OWLRDFConsumer",
   ]) {
     assert(Object.hasOwn(batch.origins, name), name);
@@ -61,6 +63,12 @@ export function verifyBatch(batch, requests, jdk, release, traced, launchName) {
     const request = requests[index];
     verifyHistory(row, launchName, traced, index);
     verifyRequest(request, row, cases.get(request.id).format, traced);
+    verifyAllocationHistory(
+      row,
+      batch.rows[index - 1],
+      cases.get(request.id).format,
+      traced,
+    );
     if (traced) assert(Object.hasOwn(batch.origins, row.parser));
     if (row.parser === "org.semanticweb.owlapi.rio.RioParserImpl") {
       const jar = release.identity.jars.findIndex((j) =>
@@ -92,11 +100,18 @@ export function verifyHistory(row, launchName, traced, ordinal) {
   }
 }
 
-function launch(directory, requests, jdk, release, traced) {
+export function launch(
+  directory,
+  requests,
+  jdk,
+  release,
+  traced,
+  run = runJavaObservation,
+) {
   mkdirSync(directory);
   const input = join(directory, "requests.json");
   write(input, requests);
-  const result = runJavaObservation({
+  const result = run({
     java: jdk.javaPath,
     javaHeapMiB: 512,
     classpath: release.jars.join(delimiter),
@@ -110,13 +125,25 @@ function launch(directory, requests, jdk, release, traced) {
     error: result.error?.message,
     stderr: result.stderr,
   });
-  if (result.error) throw result.error;
-  assert.equal(result.signal, null);
-  assert.equal(result.status, 0, result.stderr);
-  const batch = JSON.parse(result.stdout);
-  write(join(directory, "observations.json"), batch);
-  verifyBatch(batch, requests, jdk, release, traced, basename(directory));
-  return batch.rows;
+  // Keep the original launcher response even when it cannot be decoded.
+  writeFileSync(join(directory, "response.txt"), result.stdout ?? "", {
+    flag: "wx",
+  });
+  try {
+    if (result.error) throw result.error;
+    assert.equal(result.signal, null);
+    assert.equal(result.status, 0, result.stderr);
+    const batch = JSON.parse(result.stdout);
+    write(join(directory, "observations.json"), batch);
+    verifyBatch(batch, requests, jdk, release, traced, basename(directory));
+    return batch.rows;
+  } catch (error) {
+    write(join(directory, "inconclusive.json"), {
+      name: error.name,
+      message: error.message,
+    });
+    return requests.map(() => null);
+  }
 }
 
 // Compare semantic content only after verifying the process/route envelope.
@@ -125,6 +152,8 @@ function publicJavaResult(row) {
   delete result.launch;
   delete result.traced;
   delete result.ordinal;
+  delete result.nodeIdBefore;
+  delete result.nodeIdAfter;
   delete result.rioFormat;
   delete result.rioParser;
   delete result.rioOrigin;
@@ -198,7 +227,8 @@ export function candidateResult(row) {
     result.inProfile = row.profile.inProfile;
     if (!row.issues.length) delete result.issues;
   }
-  delete result.invocation;
+  if (!row.failure) delete result.invocation;
+  delete result.graphFacts;
   delete result.callbacks;
   delete result.diagnostics;
   delete result.profile;
@@ -242,6 +272,7 @@ function references(output, batches, jdk, release) {
     });
   }
   function project(row) {
+    if (!row) return null;
     const result = releasedResult(row, cases.get(row.id));
     return {
       full: documentBlanks(publicJavaResult(row)),
@@ -255,18 +286,26 @@ function references(output, batches, jdk, release) {
       jdk,
       release,
       false,
-    ).map(project);
+    );
     const trace = launch(
       join(output, label + "-trace"),
       inputs,
       jdk,
       release,
       true,
-    ).map(project);
-    if (route) record(inputs[0], raw, trace);
+    );
+    const publicRows = raw.map(project);
+    const traceRows = trace.map((row, i) =>
+      row &&
+      row.nodeIdBefore === raw[i]?.nodeIdBefore &&
+      row.nodeIdAfter === raw[i]?.nodeIdAfter
+        ? project(row)
+        : null,
+    );
+    if (route) record(inputs[0], publicRows, traceRows);
     else
       for (const [i, req] of inputs.entries())
-        record(req, [raw[i]], [trace[i]]);
+        record(req, [publicRows[i]], [traceRows[i]]);
   }
   const native = new Map();
   for (const [key, { fixture, histories }] of records)
@@ -331,28 +370,17 @@ export async function compareJavaTraversal(javaHome, classpathFile, output) {
   });
   const native = references(output, batches, jdk, release);
   write(join(output, "reference.json"), Object.fromEntries(native));
-  const rows = [];
-  for (const entry of inventory) {
-    const actual = await observeManager(entry);
-    const target = native.get(referenceKey(entry.request));
-    assert.notEqual(target, undefined);
-    const key = observedKey(entry.request.id, actual.invocation);
-    assert.equal(key, entry.key);
-    rows.push({
-      key,
-      id: entry.request.id,
-      actual,
-      status:
-        target === null
-          ? "open"
-          : groupedDiagnosticsAgree(entry, actual) &&
-              compareOutcome(target, candidateResult(actual))
-            ? "match"
-            : "difference",
-    });
-  }
+  const rows = await collectComparisons(inventory, native);
   write(join(output, "js.json"), rows);
-  assertTraversalCoverage(expected, rows);
+  let coverageError;
+  try {
+    assertTraversalCoverage(
+      expected,
+      rows.filter((r) => r.key),
+    );
+  } catch (error) {
+    coverageError = error.message;
+  }
   assert.equal(git("rev-parse", "HEAD"), subject.head);
   assert.equal(
     git("status", "--porcelain", "--untracked-files=all"),
@@ -367,9 +395,43 @@ export async function compareJavaTraversal(javaHome, classpathFile, output) {
     differentCases: [...new Set(mismatches.map((x) => x.id))],
     unresolved: open.length,
     openCases: [...new Set(open.map((x) => x.id))],
+    coverageError,
   };
   write(join(output, "summary.json"), result);
   return result;
+}
+
+// Never turn the requested key into evidence of an unobserved invocation.
+// Retain the defective row and continue with a fresh independent manager.
+export async function collectComparisons(
+  inventory,
+  native,
+  observe = observeManager,
+) {
+  const rows = [];
+  for (const entry of inventory) {
+    const id = entry.request.id;
+    const row = { id, requestedKey: entry.key, status: "open" };
+    rows.push(row);
+    try {
+      const actual = await observe(entry);
+      row.actual = actual;
+      row.key = observedKey(id, actual.invocation);
+      assert.equal(row.key, entry.key);
+      const target = native.get(referenceKey(entry.request));
+      assert.notEqual(target, undefined);
+      row.diagnosticsMatch = diagnosticsAgree(entry, actual);
+      if (target !== null)
+        row.status =
+          row.diagnosticsMatch &&
+          compareOutcome(target, candidateResult(actual))
+            ? "match"
+            : "difference";
+    } catch (error) {
+      row.error = { name: error.name, message: error.message };
+    }
+  }
+  return rows;
 }
 
 if (
@@ -387,5 +449,6 @@ if (
     resolve(output),
   );
   process.stdout.write(JSON.stringify(result) + "\n");
-  if (result.unresolved || result.discrepancies) process.exitCode = 1;
+  if (result.unresolved || result.discrepancies || result.coverageError)
+    process.exitCode = 1;
 }

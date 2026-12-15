@@ -3,11 +3,13 @@ import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.MapperFeature;
 import com.fasterxml.jackson.databind.json.JsonMapper;
 import java.io.Reader;
+import java.lang.invoke.MethodHandles;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.util.*;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Stream;
 import org.eclipse.rdf4j.rio.RDFFormat;
 import org.eclipse.rdf4j.rio.RDFParser;
@@ -69,6 +71,7 @@ public final class RunJavaRdfTraversal {
         origin(VersionInfo.class);
         origin(OWLRDFConsumer.class);
         origin(IRI.class);
+        origin(NodeID.class);
         var distribution = OWLManager.class.getProtectionDomain().getCodeSource().getLocation();
         String digest = sha256(Files.readAllBytes(Path.of(distribution.toURI())));
         if (!version.equals("5.5.1.2024-09-07T21:41:32Z")
@@ -81,9 +84,17 @@ public final class RunJavaRdfTraversal {
         if (inputs.length == 0) {
             throw new IllegalArgumentException("An empty comparison has no observations");
         }
+        // The pinned release exposes allocation but no public counter read. Never
+        // allocate a sentinel node or reset the process history to measure it.
+        var counter = MethodHandles.privateLookupIn(NodeID.class, MethodHandles.lookup())
+            .findStaticVarHandle(NodeID.class, "COUNTER", AtomicLong.class);
         List<Object> rows = new ArrayList<>();
         for (int ordinal = 0; ordinal < inputs.length; ordinal++) {
-            rows.add(observe(inputs[ordinal], launch, args.length == 1, ordinal));
+            long before = ((AtomicLong) counter.get()).get();
+            var row = observe(inputs[ordinal], launch, args.length == 1, ordinal);
+            row.put("nodeIdAfter", ((AtomicLong) counter.get()).get());
+            row.put("nodeIdBefore", before);
+            rows.add(row);
         }
         if (!ORIGINS.values().stream().allMatch(distribution.toString()::equals)) {
             throw new IllegalStateException("Mixed OWLAPI origins " + ORIGINS);

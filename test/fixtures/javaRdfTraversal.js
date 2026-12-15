@@ -214,6 +214,21 @@ export const traversalCases = [
     { preload: ["urn:roles:leaf", "urn:roles:root"] },
   ),
   turtle(
+    "E10-typed",
+    ["E10"],
+    `:q a owl:DatatypeProperty . ${some} :root a owl:Ontology; :q :x; rdfs:label "hi" .`,
+  ),
+  turtle(
+    "E11-typed",
+    ["E11"],
+    "rdfs:subClassOf a owl:DatatypeProperty . :C rdfs:subClassOf [ a owl:Restriction; owl:onProperty rdfs:subClassOf; owl:someValuesFrom xsd:string ] . :root a owl:Ontology; rdfs:subClassOf :x .",
+  ),
+  turtle(
+    "E4-typed",
+    ["E4"],
+    ":r rdfs:range xsd:string, owl:Thing . :q a owl:ObjectProperty, owl:FunctionalProperty . :C rdfs:subClassOf [ a owl:Restriction; owl:onProperty :q; owl:someValuesFrom owl:Thing ] .",
+  ),
+  turtle(
     "E10",
     ["E10"],
     `:q a owl:DatatypeProperty . ${untypedSome} :root a owl:Ontology; :q :x; rdfs:label "hi" .`,

@@ -9,6 +9,7 @@ import { traversalCases } from "../../test/fixtures/javaRdfTraversal.js";
 import {
   collisionIdentity,
   managerEffects,
+  retryMatches,
   traceManagerIndex,
 } from "./java-traversal-effects.mjs";
 
@@ -26,7 +27,7 @@ const expected = {
   rejectedAnonymous: true,
 };
 
-async function collision(trace = false) {
+async function collision(trace = false, beforeSnapshot) {
   const manager = OWLManager.createOWLOntologyManager({
     behaviorProfileId: "java-owlapi-5.5.1",
   });
@@ -35,6 +36,7 @@ async function collision(trace = false) {
   const root = manager.createOntology(
     factory.getOWLOntologyID(IRI.create(rootIRI)),
   );
+  beforeSnapshot?.({ manager, factory, root, index });
   const effects = managerEffects(manager, [root], request, index);
   try {
     await manager.loadOntologyGraphFromOntologyDocument(
@@ -55,6 +57,7 @@ test("a fresh trace agrees with the public refusal and exact anonymous retry", a
   for (const trace of [false, true]) {
     const { effects, error } = await collision(trace);
     const result = await effects.refusal(error);
+    expect(retryMatches(result)).toBe(true);
     expect(result.issues).toEqual([]);
     expect(result.retained).toEqual([
       { ontologyIRI: rootIRI, versionIRI: null, documentIRI: rootIRI },
@@ -84,6 +87,53 @@ test("a fresh trace agrees with the public refusal and exact anonymous retry", a
   expect(results[0]).toStrictEqual(results[1]);
 });
 
+test("the comparator requires every recorded retry fact after serialization", async () => {
+  const { effects, error } = await collision();
+  const encoded = JSON.stringify(await effects.refusal(error));
+  expect(retryMatches(JSON.parse(encoded))).toBe(true);
+  for (const change of [
+    (r) => delete r.retry,
+    (r) => delete r.retry.issues,
+    (r) => delete r.retry.failure,
+    (r) => delete r.retry.graphFacts,
+    (r) => r.retry.graphFacts.importsClosure.pop(),
+    (r) => r.retry.graphFacts.documents.push(r.retry.root),
+    (r) => r.retry.retained.shift(),
+    (r) => r.retry.retained.push(r.retry.root),
+    (r) => (r.retry.root.documentIRI = "urn:another"),
+    (r) => (r.retry.root.ontologyIRI = "urn:named"),
+    (r) => (r.retry.model.axioms[0][1][1][1] = "urn:other"),
+    (r) => r.retry.model.annotations.push(["label"]),
+    (r) => (r.retry.format = "trig"),
+    (r) => delete r.retry.metadata,
+    (r) => (r.retry.metadata.tripleCount = 2),
+    (r) => (r.retry.metadata.headerState = "PARSED_ZERO_HEADERS"),
+    (r) => r.retry.metadata.unparsed.push({}),
+    (r) => r.retry.metadata.guessedDeclarations.push({}),
+  ]) {
+    const row = JSON.parse(encoded);
+    change(row);
+    expect(retryMatches(row)).toBe(false);
+  }
+});
+
+test("a doubled TriG retry fails despite the same declaration", async () => {
+  const { manager, effects, error } = await collision();
+  const load = manager.loadOntologyGraphFromOntologyDocument.bind(manager);
+  manager.loadOntologyGraphFromOntologyDocument = () =>
+    load(
+      new StringDocumentSource(
+        "<urn:retry:C> a <http://www.w3.org/2002/07/owl#Class> .\n".repeat(2),
+        { documentIRI: request.documentIRI, format: "trig" },
+      ),
+    );
+  const result = await effects.refusal(error);
+  expect(result.retry.model.axioms).toHaveLength(1);
+  expect(result.retry.format).toBe("trig");
+  expect(result.retry.metadata.tripleCount).toBe(2);
+  expect(retryMatches(result)).toBe(false);
+});
+
 test("a same-ID substitute, missing rejected object or lookalike category cannot verify the collision", async () => {
   const { root, error } = await collision();
   const other = await collision();
@@ -109,6 +159,112 @@ test("a mutated original registration fails even when the object and ID survive"
   const result = await effects.refusal(error);
   expect(result.issues).toContain("changed preload " + rootIRI);
   expect(result.retry.issues).toContain("changed preload " + rootIRI);
+});
+
+test.each([false, true])(
+  "the initial preload must already be empty, repaired later %s",
+  async (repair) => {
+    let declaration;
+    const { manager, root, effects, error } = await collision(
+      false,
+      ({ manager, factory, root }) => {
+        declaration = factory.getOWLDeclarationAxiom(
+          factory.getOWLClass(IRI.create("urn:extra")),
+        );
+        manager.addAxiom(root, declaration);
+      },
+    );
+    if (repair) manager.removeAxiom(root, declaration);
+    const result = await effects.refusal(error);
+    expect(result.issues).toContain("initial changed preload " + rootIRI);
+  },
+);
+
+test("trace checks preload document registration before the first load", async () => {
+  const { index, root, effects, error } = await collision(
+    true,
+    ({ index, root }) => {
+      index.unregisterOntology(root);
+      index.registerOntology(root);
+    },
+  );
+  index.unregisterOntology(root);
+  index.registerOntology(root, { documentIRI: IRI.create(rootIRI) });
+  expect((await effects.refusal(error)).issues).toContain(
+    "initial preload registration " + rootIRI,
+  );
+});
+
+test("the returned document inventory and closure must identify the same single managed root", async () => {
+  const manager = OWLManager.createOWLOntologyManager({
+    behaviorProfileId: "java-owlapi-5.5.1",
+  });
+  const index = traceManagerIndex(manager);
+  const fixture = traversalCases.find((f) => f.id === "group-0");
+  const effects = managerEffects(
+    manager,
+    [],
+    { ...fixture, preload: [], documentIRI: request.documentIRI },
+    index,
+  );
+  const graph = await manager.loadOntologyGraphFromOntologyDocument(
+    new StringDocumentSource(fixture.text, {
+      format: "turtle",
+      documentIRI: request.documentIRI,
+    }),
+  );
+  const root = graph.ontology;
+  const check = (patch) =>
+    effects.observe({ root, graph: { ...graph, ...patch } });
+  const clean = check({});
+  expect(clean.issues).toEqual([]);
+  expect(clean.graphFacts).toEqual({
+    documents: clean.retained,
+    importsClosure: clean.retained,
+  });
+  const other = OWLManager.createOWLOntologyManager().createOntology();
+  for (const patch of [
+    { ontology: other },
+    { documents: [] },
+    { documents: [...graph.documents, ...graph.documents] },
+    { documents: [{ ...graph.documents[0], ontology: other }] },
+    { importsClosure: [] },
+    { importsClosure: [root, root] },
+    { importsClosure: [other] },
+  ])
+    expect(check(patch).issues.length).toBeGreaterThan(0);
+});
+
+test("only the imported preload belongs to closure, neither preload is a loaded document", async () => {
+  const manager = OWLManager.createOWLOntologyManager({
+    behaviorProfileId: "java-owlapi-5.5.1",
+  });
+  const fixture = traversalCases.find((f) => f.id === "E3");
+  const preloaded = fixture.preload.map((iri) =>
+    manager.createOntology(
+      manager.getOWLDataFactory().getOWLOntologyID(IRI.create(iri)),
+    ),
+  );
+  const effects = managerEffects(manager, preloaded, {
+    ...fixture,
+    documentIRI: request.documentIRI,
+  });
+  const graph = await manager.loadOntologyGraphFromOntologyDocument(
+    new StringDocumentSource(
+      "<urn:other> a <http://www.w3.org/2002/07/owl#Ontology>; <http://www.w3.org/2002/07/owl#imports> <urn:roles:leaf> .",
+      { documentIRI: request.documentIRI, format: "turtle" },
+    ),
+  );
+  const root = graph.ontology;
+  const clean = effects.observe({ root, graph });
+  expect(clean.issues).toEqual([]);
+  expect(clean.graphFacts.documents).toHaveLength(1);
+  expect(clean.graphFacts.importsClosure).toHaveLength(2);
+  const forged = effects.observe({
+    root,
+    graph: { ...graph, importsClosure: [root, preloaded[1]] },
+  });
+  expect(forged.issues).toContain("graph imports closure");
 });
 
 test.each([false, true])(

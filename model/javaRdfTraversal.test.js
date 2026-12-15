@@ -14,11 +14,12 @@ import {
   observeManager,
   traversalInventory,
   observedKey,
-  groupedDiagnosticsAgree,
+  matchesReconstructionRefusal,
   verifyRequest,
   compareOutcome,
 } from "../util/owlapi-reference/java-traversal-observation.mjs";
 
+import { diagnosticsAgree } from "../util/owlapi-reference/java-traversal-diagnostics.mjs";
 const fixture = (id) => traversalCases.find((x) => x.id === id);
 const digest = (x) => createHash("sha256").update(x).digest("hex");
 const group = fixture("group-0");
@@ -32,14 +33,14 @@ test("refuses a substituted classpath before starting a JVM", async () => {
 });
 
 test("binds the signed inputs independently of the observed rows", () => {
-  expect(traversalCases).toHaveLength(69);
-  expect(new Set(traversalCases.map((c) => c.id)).size).toBe(69);
+  expect(traversalCases).toHaveLength(72);
+  expect(new Set(traversalCases.map((c) => c.id)).size).toBe(72);
   expect(new Set(traversalCases.flatMap((c) => c.findings)).size).toBe(31);
   expect(digest(JSON.stringify(traversalCases))).toBe(
-    "1d152e8b4d25559160586360c7de3f91b8ac9c8da0508b7dd3d324b1af2dfcaa",
+    "ac1c3dcbce0e7ac8fdb610656229853954ed3693479a66c07ce1e5b1295764de",
   );
   const inventory = traversalInventory(traversalCases);
-  expect(inventory).toHaveLength(69 * 2 * 3 * 2 + 4 * 2 * 2 * 2);
+  expect(inventory).toHaveLength(72 * 2 * 3 * 2 + 4 * 2 * 2 * 2);
   expect(new Set(inventory.map((r) => r.key)).size).toBe(inventory.length);
   expect(inventory.filter((x) => x.request.id === "group-0")).toHaveLength(20);
 });
@@ -145,7 +146,7 @@ test("a TriG parser cannot supply an automatic or explicit Turtle collision", as
       (e) => e.mode === "default",
     ))
       await expect(observeManager(entry)).rejects.toThrow(
-        "Unexpected RDF reader",
+        /Unexpected RDF reader|Substituted RDF factory/,
       );
   } finally {
     registry.resolveCandidates = resolve;
@@ -161,13 +162,14 @@ test("only the agreed Java refusal can satisfy the reconstruction contract", () 
   const actual = {
     failure: {
       syntaxError: true,
+      name: "OWLSyntaxError",
       code: "OWL_SYNTAX_ERROR",
       phase: "reconstruction",
       cause: "no axiom added yet by the consumer",
     },
     retained: [],
   };
-  expect(compareOutcome(expected, actual)).toBe(true);
+  expect(matchesReconstructionRefusal(expected, actual)).toBe(true);
   for (const delta of [
     { syntaxError: false },
     { code: "UNSUPPORTED_CONSTRUCT" },
@@ -175,17 +177,17 @@ test("only the agreed Java refusal can satisfy the reconstruction contract", () 
     { cause: null },
   ]) {
     expect(
-      compareOutcome(expected, {
+      matchesReconstructionRefusal(expected, {
         ...actual,
         failure: { ...actual.failure, ...delta },
       }),
     ).toBe(false);
   }
-  expect(compareOutcome(expected, { ...actual, retained: ["root"] })).toBe(
-    false,
-  );
   expect(
-    compareOutcome(
+    matchesReconstructionRefusal(expected, { ...actual, retained: ["root"] }),
+  ).toBe(false);
+  expect(
+    matchesReconstructionRefusal(
       { ...expected, failure: { ...failure, message: "wrong" } },
       actual,
     ),
@@ -268,7 +270,7 @@ test("the public Java manager preserves the exact grouped result across generate
             e.mode === entry.mode && e.request.format === entry.request.format,
         );
         const source = await observeManager(variant);
-        expect(groupedDiagnosticsAgree(variant, source)).toBe(true);
+        expect(diagnosticsAgree(variant, source)).toBe(true);
         expect(source.failure).toBeNull();
         expect(source.axioms).toHaveLength(
           entry.request.loadAnnotationAxioms ? 6 : 5,
@@ -293,12 +295,18 @@ test("the public Java manager preserves the exact grouped result across generate
   );
 });
 
-test.each(["E5", "J4"])(
+test.each([
+  ["E5", 5],
+  ["J4", 5],
+  ["E4", 7],
+  ["E10", 7],
+  ["E11", 6],
+])(
   "preserves the typed and untyped %s event histories",
-  async (id) => {
+  async (id, initial) => {
     for (const [suffix, count] of [
-      ["", 5],
-      ["-typed", 6],
+      ["", initial],
+      ["-typed", initial + 1],
     ]) {
       const [entry] = traversalInventory([fixture(id + suffix)]);
       expect((await observeManager(entry)).tripleCount).toBe(count);
@@ -312,17 +320,13 @@ test("the grouped warning switch preserves the exact pending triple independentl
   );
   for (const entry of entries) {
     const actual = await observeManager(entry);
-    expect(groupedDiagnosticsAgree(entry, actual)).toBe(true);
-    expect(groupedDiagnosticsAgree(entry, { ...actual, diagnostics: [] })).toBe(
-      false,
-    );
-    expect(groupedDiagnosticsAgree(entry, { ...actual, unparsed: [] })).toBe(
-      false,
-    );
+    expect(diagnosticsAgree(entry, actual)).toBe(true);
+    expect(diagnosticsAgree(entry, { ...actual, diagnostics: [] })).toBe(false);
+    expect(diagnosticsAgree(entry, { ...actual, unparsed: [] })).toBe(false);
     const diagnostic = actual.diagnostics[1];
     if (diagnostic)
       expect(
-        groupedDiagnosticsAgree(entry, {
+        diagnosticsAgree(entry, {
           ...actual,
           diagnostics: [
             actual.diagnostics[0],

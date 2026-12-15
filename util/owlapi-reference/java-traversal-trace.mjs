@@ -1,0 +1,234 @@
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { StringDocumentSource, StreamDocumentSource } from "../../index.js";
+import { OWLParserRegistry } from "../../internal/parsing/parserRegistry.js";
+import { RdfToOwlTranslator } from "../../internal/mapping/rdfToOwlTranslator.js";
+import { N3SyntaxAdapter } from "../../internal/parsing/rdf/n3SyntaxAdapter.js";
+import { RdfXmlSyntaxAdapter } from "../../internal/parsing/rdfxml/rdfXmlSyntaxAdapter.js";
+import { turtleParserDescriptor } from "../../internal/parsing/turtle/descriptor.js";
+import { rdfXmlParserDescriptor } from "../../internal/parsing/rdfxml/descriptor.js";
+
+const key = (hint) => hint?.key ?? hint ?? "auto";
+const digest = (text) => createHash("sha256").update(text).digest("hex");
+const route = () => ({
+  attempted: [],
+  readers: [],
+  digests: [],
+  phase: "selection",
+});
+
+// Turtle and TriG share the same adapter class. On this disposable trace
+// only, ask that exact adapter to parse a TriG-only statement. The Turtle
+// grammar must decline it with its own syntax diagnostic.
+async function observeGrammar(parse, adapter) {
+  const control = new StringDocumentSource(
+    "GRAPH <urn:g> { <urn:a> <urn:b> <urn:c> . }",
+  );
+  try {
+    await parse.call(adapter, control);
+    return "accepted named graph";
+  } catch (error) {
+    if (error.code !== "OWL_SYNTAX_ERROR") throw error;
+    return error.syntax;
+  }
+}
+
+// Observe the normalized source at the real syntax adapter. Keep the same
+// receiver, methods and transaction. Only the traced manager runs here.
+export async function traceRdfLoads(load) {
+  const primary = route();
+  let active = primary,
+    attempt,
+    input,
+    provisional,
+    index;
+  const restore = [];
+  function observe(proto, method, wrap) {
+    const original = proto[method];
+    proto[method] = wrap(original);
+    restore.push(() => {
+      proto[method] = original;
+    });
+  }
+  try {
+    observe(
+      OWLParserRegistry.prototype,
+      "resolveCandidates",
+      (resolve) =>
+        function (source, config, ...rest) {
+          const candidates = resolve.call(this, source, config, ...rest);
+          const current = active;
+          current.format = key(source.getFormat() ?? config.format);
+          return (function* () {
+            for (const candidate of candidates) {
+              if (candidate.eligible) {
+                attempt = candidate;
+                current.attempted.push(candidate.descriptor.id);
+              }
+              yield candidate;
+            }
+          })();
+        },
+    );
+    observe(
+      StringDocumentSource.prototype,
+      "getText",
+      (read) =>
+        function () {
+          const text = read.call(this);
+          if (this === input) active.digests.push(digest(text));
+          return text;
+        },
+    );
+    observe(
+      StreamDocumentSource.prototype,
+      "openBytes",
+      (read) =>
+        function (signal) {
+          const bytes = read.call(this, signal);
+          if (this !== input) return bytes;
+          const current = active;
+          return (async function* () {
+            const hash = createHash("sha256");
+            for await (const chunk of bytes) {
+              hash.update(chunk);
+              yield chunk;
+            }
+            current.digests.push(hash.digest("hex"));
+          })();
+        },
+    );
+    // Keep the installed descriptor identity independently of its id.
+    for (const [Adapter, descriptor] of [
+      [N3SyntaxAdapter, turtleParserDescriptor],
+      [RdfXmlSyntaxAdapter, rdfXmlParserDescriptor],
+    ]) {
+      observe(
+        Adapter.prototype,
+        "parse",
+        (parse) =>
+          async function (source, configuration, ...rest) {
+            const current = active;
+            const hashes = [];
+            input = source;
+            const before = current.digests;
+            current.digests = hashes;
+            try {
+              const result = await parse.call(
+                this,
+                source,
+                configuration,
+                ...rest,
+              );
+              if (Adapter === N3SyntaxAdapter)
+                current.grammar = await observeGrammar(parse, this);
+              Object.assign(current, {
+                builtin:
+                  attempt?.descriptor === descriptor &&
+                  this.constructor === Adapter,
+                explicit: attempt?.ordering?.explicit,
+                detection: attempt?.detection?.reasonCode,
+                adapter: Adapter.name,
+                transport:
+                  source instanceof StreamDocumentSource ? "stream" : "string",
+                documentIRI: source.getDocumentIRI().value,
+                effectiveFormat: key(
+                  source.getFormat() ?? configuration.format,
+                ),
+                profile: configuration.getBehaviorProfileId(),
+                parsingMode: configuration.parsingMode,
+                loadAnnotationAxioms: configuration.loadAnnotationAxioms,
+                collectWarnings: configuration.collectWarnings,
+              });
+              provisional = index.getOntologyByDocumentIRI(
+                source.getDocumentIRI(),
+              );
+              current.readers.push(descriptor.id);
+              return result;
+            } catch (error) {
+              current.digests = before;
+              throw error;
+            } finally {
+              input = undefined;
+            }
+          },
+      );
+    }
+    observe(
+      RdfToOwlTranslator.prototype,
+      "prepare",
+      (prepare) =>
+        async function (...args) {
+          const current = active;
+          current.phase = "preparation";
+          const prepared = await prepare.apply(this, args);
+          const reconstruct = prepared.reconstruct;
+          prepared.reconstruct = async function (...params) {
+            current.phase = "reconstruction";
+            const result = await reconstruct.apply(this, params);
+            current.phase = "publication";
+            return result;
+          };
+          current.phase = "discovery";
+          return prepared;
+        },
+    );
+    const row = await load({
+      start(managerIndex, preloaded, options) {
+        index = managerIndex;
+        primary.preload = preloaded.map(
+          (o) => o.getOntologyID().ontologyIRI.value,
+        );
+        primary.explicitOptions = options !== undefined;
+      },
+      refusal(error) {
+        if (error.ontology)
+          primary.rejectedAttempt =
+            !!provisional && error.ontology === provisional;
+        active = primary.retry = route();
+        provisional = undefined;
+      },
+    });
+    return { row, primary };
+  } finally {
+    for (const undo of restore.reverse()) undo();
+  }
+}
+
+export function verifyReader(trace, id, format) {
+  const explicit = format !== "auto";
+  assert.deepEqual(trace.readers, [id], "Unexpected RDF reader");
+  assert.equal(trace.builtin, true, "Substituted RDF factory");
+  if (id === "turtle") assert.equal(trace.grammar, "Turtle");
+  assert.equal(
+    trace.adapter,
+    id === "rdf-xml" ? RdfXmlSyntaxAdapter.name : N3SyntaxAdapter.name,
+  );
+  assert.equal(trace.format, format);
+  assert.equal(trace.effectiveFormat, format);
+  assert.equal(trace.explicit, explicit);
+  assert.equal(
+    trace.detection,
+    explicit ? "EXPLICIT_FORMAT" : "JAVA_FACTORY_ORDER",
+  );
+  assert.deepEqual(
+    trace.attempted,
+    explicit || id === "rdf-xml"
+      ? [id]
+      : ["rdf-xml", "owl-xml", "owl-functional", "turtle"],
+  );
+}
+
+export function verifyRetry(trace, documentIRI) {
+  verifyReader(trace, "turtle", "turtle");
+  assert.equal(trace.documentIRI, documentIRI);
+  assert.equal(trace.transport, "string");
+  assert.equal(trace.phase, "publication");
+  assert.equal(trace.profile, "java-owlapi-5.5.1");
+  assert.equal(trace.parsingMode, "compatible");
+  assert.equal(trace.collectWarnings, true);
+  assert.equal(trace.loadAnnotationAxioms, true);
+  assert.deepEqual(trace.digests, [
+    digest("<urn:retry:C> a <http://www.w3.org/2002/07/owl#Class> ."),
+  ]);
+}

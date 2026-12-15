@@ -9,11 +9,15 @@ import {
   StreamDocumentSource,
 } from "../../index.js";
 import { compareTraversalOutcomes } from "./java-traversal-comparison.mjs";
-import { RdfToOwlTranslator } from "../../internal/mapping/rdfToOwlTranslator.js";
-import { OWLParserRegistry } from "../../internal/parsing/parserRegistry.js";
+import {
+  traceRdfLoads,
+  verifyReader,
+  verifyRetry,
+} from "./java-traversal-trace.mjs";
 import {
   collisionIdentity,
   managerEffects,
+  retryMatches,
   traceManagerIndex,
 } from "./java-traversal-effects.mjs";
 
@@ -184,20 +188,15 @@ async function loadManager({ request, mode, transport }, widths, trace) {
           loadAnnotationAxioms: request.loadAnnotationAxioms,
           ...(mode.startsWith("quiet") && { collectWarnings: false }),
         };
-  const reads = trace?.digests ?? [];
+  const reads = [];
   const input = source(request, transport, widths, reads);
-  if (trace) {
-    trace.transport =
-      input instanceof StreamDocumentSource ? "stream" : "string";
-    trace.explicitOptions = options !== undefined;
-    trace.preload = preloaded.map((o) => o.getOntologyID().ontologyIRI.value);
-  }
+  trace?.start(index, preloaded, options);
   let graph;
   try {
     graph = await manager.loadOntologyGraphFromOntologyDocument(input, options);
   } catch (error) {
     if (!error.code || callbacks.length) throw error;
-    if (trace) trace.finished = true;
+    trace?.refusal(error);
     const primary = callbacks.slice();
     const collision =
       error.code === "ONTOLOGY_STATE_INVALID"
@@ -251,7 +250,7 @@ async function loadManager({ request, mode, transport }, widths, trace) {
         ? root
         : identity(member, member.getOntologyID().ontologyIRI.value),
     ),
-    ...effects.observe({ root: o }),
+    ...effects.observe({ root: o, graph }),
     axioms: [...o.getAxioms()].map(tuple),
     annotations: [...o.getAnnotations()].map(tuple),
     imports: [...o.getImportsDeclarations()].map((d) => d.iri.value),
@@ -322,78 +321,40 @@ export function observedKey(id, invocation) {
  */
 export async function observeManager(entry, widths = [7]) {
   const actual = await loadManager(entry, widths);
-  const proto = RdfToOwlTranslator.prototype;
-  const prepare = proto.prepare;
-  const registry = OWLParserRegistry.prototype;
-  const resolve = registry.resolveCandidates;
-  const trace = { digests: [], attempted: [], readers: [] };
-  let phase = "selection",
-    failed;
-  try {
-    registry.resolveCandidates = function (source, config, ...rest) {
-      const candidates = resolve.call(this, source, config, ...rest);
-      if (trace.finished) return candidates;
-      const hint = source.getFormat();
-      Object.assign(trace, {
-        profile: config.getBehaviorProfileId(),
-        parsingMode: config.parsingMode,
-        loadAnnotationAxioms: config.loadAnnotationAxioms,
-        collectWarnings: config.collectWarnings,
-        format: hint?.key ?? hint ?? "auto",
-        documentIRI: source.getDocumentIRI().value,
-      });
-      return (function* () {
-        for (const candidate of candidates) {
-          if (candidate.eligible) trace.attempted.push(candidate.descriptor.id);
-          yield candidate;
-        }
-      })();
-    };
-    proto.prepare = async function (...args) {
-      if (trace.finished) return prepare.apply(this, args);
-      trace.readers.push(trace.attempted.at(-1));
-      phase = "preparation";
-      try {
-        const prepared = await prepare.apply(this, args);
-        const reconstruct = prepared.reconstruct;
-        prepared.reconstruct = async function (...params) {
-          phase = "reconstruction";
-          try {
-            const result = await reconstruct.apply(this, params);
-            phase = "publication";
-            return result;
-          } catch (error) {
-            failed ??= phase;
-            throw error;
-          }
-        };
-        phase = "discovery";
-        return prepared;
-      } catch (error) {
-        failed ??= phase;
-        throw error;
-      }
-    };
-    const traced = await loadManager(entry, widths, trace);
-    assert(
-      compareTraversalOutcomes(documentBlanks(traced), documentBlanks(actual)),
-      "Tracing changed the manager result",
-    );
-    const parser = entry.syntax === "rdfxml" ? "rdf-xml" : "turtle";
-    assert.deepEqual(trace.readers, [parser], "Unexpected RDF reader");
-    assert.equal(
-      trace.attempted.at(-1),
-      parser,
-      "Parser changed after reconstruction",
-    );
-    assert.equal(observedKey(entry.request.id, trace), entry.key);
-    if (actual.failure) actual.failure.phase = failed ?? phase;
-    actual.invocation = trace;
-    return actual;
-  } finally {
-    proto.prepare = prepare;
-    registry.resolveCandidates = resolve;
+  const { row: traced, primary } = await traceRdfLoads((observer) =>
+    loadManager(entry, widths, observer),
+  );
+  // Registration enumeration is exclusive to the traced manager. Keep that
+  // evidence even when the shared public fields also expose the defect.
+  const comparable = (row) => {
+    const shared = { ...row, issues: [] };
+    if (row.retry) shared.retry = { ...row.retry, issues: [] };
+    return documentBlanks(shared);
+  };
+  if (!compareTraversalOutcomes(comparable(traced), comparable(actual))) {
+    actual.issues.push("Tracing changed the manager result");
+    actual.traced = traced;
   }
+  for (const issue of [...traced.issues, ...(traced.retry?.issues ?? [])])
+    if (!actual.issues.includes(issue)) actual.issues.push(issue);
+  actual.invocation = primary;
+  if (actual.failure) {
+    actual.failure.phase = primary.phase;
+    if (actual.failure.collision && !primary.rejectedAttempt)
+      actual.issues.push("Wrong provisional ontology on collision");
+    try {
+      verifyRetry(primary.retry, entry.request.documentIRI);
+    } catch (error) {
+      actual.issues.push("Retry observation: " + error.message);
+    }
+  }
+  verifyReader(
+    primary,
+    entry.syntax === "rdfxml" ? "rdf-xml" : "turtle",
+    entry.request.format,
+  );
+  assert.equal(observedKey(entry.request.id, primary), entry.key);
+  return actual;
 }
 
 // Each current observation contains one root model. A JS anonymous
@@ -434,38 +395,11 @@ export function documentBlanks(row) {
   return result;
 }
 
-// The Java consumer leaves one functional type pending. The JavaScript
-// manager additionally reports its graph policy, independently of warnings.
-export function groupedDiagnosticsAgree(entry, actual) {
-  if (!entry.request.id.startsWith("group")) return true;
-  const { diagnostics, unparsed } = actual;
-  if (actual.failure || unparsed.length !== 1) return false;
-  const [merge, warning] = diagnostics;
-  if (
-    merge?.code !== "RDF_DATASET_GRAPHS_MERGED" ||
-    merge.severity !== "warning" ||
-    merge.sourceGraphCount !== 1
-  )
-    return false;
-  if (entry.mode.startsWith("quiet")) return diagnostics.length === 1;
-  const [pending] = unparsed;
-  return (
-    diagnostics.length === 2 &&
-    warning.code === "RDF_UNCONSUMED_OWL_TRIPLE" &&
-    warning.severity === "warning" &&
-    warning.graph === "" &&
-    ["subject", "predicate", "object"].every(
-      (k) =>
-        warning[k] === pending[k].value &&
-        compareTraversalOutcomes(warning.quad?.[k], pending[k]),
-    ) &&
-    warning.quad?.graph?.termType === "DefaultGraph" &&
-    warning.quad.graph.value === ""
-  );
-}
-
 export function compareOutcome(expected, actual) {
   if (
+    expected === null ||
+    expected === undefined ||
+    expected.blankIdentityIndeterminate ||
     actual.issues?.length ||
     actual.retryCallbacks?.length ||
     actual.retry?.failure ||
@@ -474,11 +408,23 @@ export function compareOutcome(expected, actual) {
     return false;
   if (expected.failure) {
     if (
+      !actual.failure ||
+      !retryMatches(actual) ||
+      !Array.isArray(actual.retryCallbacks)
+    )
+      return false;
+    try {
+      verifyRetry(actual.invocation.retry, documentIRI);
+    } catch {
+      return false;
+    }
+    if (
       expected.failure.type ===
       "org.semanticweb.owlapi.model.OWLOntologyAlreadyExistsException"
     ) {
       const root = expected.retained[0]?.ontologyIRI;
       return (
+        actual.invocation.rejectedAttempt === true &&
         actual.failure?.name === "OWLOntologyStateError" &&
         compareTraversalOutcomes(actual.failure.collision, {
           stateError: true,
@@ -494,18 +440,23 @@ export function compareOutcome(expected, actual) {
         compareTraversalOutcomes(expected.retained, actual.retained)
       );
     }
-    return (
-      expected.failure.type === "java.lang.IllegalStateException" &&
-      expected.failure.message === "no axiom added yet by the consumer" &&
-      actual.failure?.syntaxError === true &&
-      actual.failure?.code === "OWL_SYNTAX_ERROR" &&
-      actual.failure.phase === "reconstruction" &&
-      actual.failure.cause === expected.failure.message &&
-      compareTraversalOutcomes(expected.retained, actual.retained)
-    );
+    return matchesReconstructionRefusal(expected, actual);
   }
   return compareTraversalOutcomes(
     documentBlanks(expected),
     documentBlanks(actual),
+  );
+}
+
+export function matchesReconstructionRefusal(expected, actual) {
+  return (
+    expected.failure.type === "java.lang.IllegalStateException" &&
+    expected.failure.message === "no axiom added yet by the consumer" &&
+    actual.failure?.syntaxError === true &&
+    actual.failure.name === "OWLSyntaxError" &&
+    actual.failure.code === "OWL_SYNTAX_ERROR" &&
+    actual.failure.phase === "reconstruction" &&
+    actual.failure.cause === expected.failure.message &&
+    compareTraversalOutcomes(expected.retained, actual.retained)
   );
 }

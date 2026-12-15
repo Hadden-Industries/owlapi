@@ -84,27 +84,111 @@ function isolated(manager, ontology) {
   return closure.length === 1 && closure[0] === ontology;
 }
 
+// E3 imports the pre-existing leaf. Only the root was read in this attempt.
+// Compare the actual objects before reducing them to serializable identities.
+function returnedGraph(manager, graph, root, document, imported, issues) {
+  const { documents, importsClosure } = graph;
+  const entry = documents[0];
+  if (
+    graph.ontology !== root ||
+    documents.length !== 1 ||
+    entry.ontology !== root ||
+    entry.context.documentIRI?.value !== document.value ||
+    entry.context.format?.key !== manager.getOntologyFormat(root).key
+  )
+    issues.push("graph documents");
+  const closure = manager.getImportsClosure(root);
+  const members = new Set(importsClosure);
+  const expected = new Set([root, ...imported]);
+  if (
+    importsClosure.length !== expected.size ||
+    members.size !== expected.size ||
+    closure.size !== expected.size ||
+    [...expected].some((o) => !members.has(o) || !closure.has(o))
+  )
+    issues.push("graph imports closure");
+  return {
+    documents: documents.map((d) =>
+      identity(d.ontology, d.context.documentIRI?.value ?? null),
+    ),
+    importsClosure: importsClosure.map((o) =>
+      identity(
+        o,
+        o === root
+          ? document.value
+          : (o.getOntologyID().ontologyIRI?.value ?? null),
+      ),
+    ),
+  };
+}
+
+// Recheck the recorded evidence independently of the observer's success
+// flags. Every retry in this sealed corpus is the same one-statement document.
+export function retryMatches(actual) {
+  const retry = actual?.retry;
+  if (
+    !retry ||
+    !Array.isArray(actual.retained) ||
+    !isDeepStrictEqual(actual.issues, [])
+  )
+    return false;
+  const root = {
+    ontologyIRI: null,
+    versionIRI: null,
+    documentIRI: "urn:roles:document",
+  };
+  return (
+    retry.failure === null &&
+    isDeepStrictEqual(retry.issues, []) &&
+    retry.format === "turtle" &&
+    isDeepStrictEqual(retry.root, root) &&
+    isDeepStrictEqual(retry.model, {
+      axioms: [
+        ["OWLDeclarationAxiom", ["OWLClass", ["IRI", "urn:retry:C"]], []],
+      ],
+      annotations: [],
+      imports: [],
+    }) &&
+    isDeepStrictEqual(retry.metadata, {
+      tripleCount: 1,
+      headerState: "PARSED_ONE_HEADER",
+      unparsed: [],
+      guessedDeclarations: [],
+    }) &&
+    isDeepStrictEqual(retry.graphFacts, {
+      documents: [root],
+      importsClosure: [root],
+    }) &&
+    isDeepStrictEqual(retry.retained, [...actual.retained, root])
+  );
+}
+
 // For the sealed traversal fixtures only. Each existing ontology is a named
 // empty registration. No root adds a separately loaded document.
 // Keep pre-retry registrations distinct from the retry result. A secondary
 // refusal must never replace the original error in the traversal ledger.
 export function managerEffects(manager, preloaded, request, index) {
-  const factory = manager.getOWLDataFactory();
   const document = IRI.create(request.documentIRI);
   const original = preloaded.map((o, n) => ({
     o,
     id: o.getOntologyID(),
     documentIRI: request.preload[n],
-    model: contents(o),
   }));
+  const empty = { axioms: [], annotations: [], imports: [] };
+  const initialIssues = [];
+  // Validate before the load, even if a later mutation restores a missing
+  // registration or clears an unexpected declaration.
+  for (const issue of observe().issues)
+    initialIssues.push(typeof issue === "string" ? "initial " + issue : issue);
 
-  function observe({ root, failed } = {}) {
-    const issues = [];
+  function observe({ root, failed, graph, retry = false } = {}) {
+    const issues = [...initialIssues];
     const retained = [];
+    let graphFacts;
     try {
       if (original.length !== request.preload.length)
         issues.push("preload count");
-      for (const { o, id, documentIRI, model } of original) {
+      for (const { o, id, documentIRI } of original) {
         if (manager.getOntology(id) !== o) {
           issues.push("preload identity " + documentIRI);
           continue;
@@ -114,7 +198,7 @@ export function managerEffects(manager, preloaded, request, index) {
           o.getOntologyID() !== id ||
           id.ontologyIRI?.value !== documentIRI ||
           id.versionIRI ||
-          !isDeepStrictEqual(contents(o), model) ||
+          !isDeepStrictEqual(contents(o), empty) ||
           !isolated(manager, o)
         )
           issues.push("changed preload " + documentIRI);
@@ -141,9 +225,26 @@ export function managerEffects(manager, preloaded, request, index) {
         if (
           root === failed ||
           preloaded.includes(root) ||
-          manager.getOntology(root.getOntologyID()) !== root
+          manager.getOntology(root.getOntologyID()) !== root ||
+          (index && index.getOntologyByID(root.getOntologyID()) !== root)
         )
           issues.push("root identity");
+        const imports = !retry && request.id === "E3" ? ["urn:roles:leaf"] : [];
+        if (
+          !isDeepStrictEqual(
+            [...root.getImportsDeclarations()].map((d) => d.iri.value),
+            imports,
+          )
+        )
+          issues.push("unexpected root imports");
+        graphFacts = returnedGraph(
+          manager,
+          graph,
+          root,
+          document,
+          imports.map((iri) => original.find((o) => o.documentIRI === iri)?.o),
+          issues,
+        );
       }
       if (index) {
         const expected = new Set(preloaded);
@@ -160,7 +261,7 @@ export function managerEffects(manager, preloaded, request, index) {
     } catch (error) {
       issues.push(describe(error));
     }
-    return { retained, issues };
+    return { retained, issues, ...(graphFacts && { graphFacts }) };
   }
 
   async function refusal(error) {
@@ -181,32 +282,28 @@ export function managerEffects(manager, preloaded, request, index) {
       };
     }
     const root = graph?.ontology;
-    const retry = { failure: null, ...observe({ root, failed }) };
+    const retry = {
+      failure: null,
+      ...observe({ root, failed, graph, retry: true }),
+    };
     try {
       const actualIRI =
         graph.documents.find((d) => d.ontology === root)?.context.documentIRI
           ?.value ?? null;
       retry.root = identity(root, actualIRI);
       retry.model = contents(root);
-      const declaration = factory.getOWLDeclarationAxiom(
-        factory.getOWLClass(IRI.create("urn:retry:C")),
-      );
+      const format = manager.getOntologyFormat(root);
+      retry.format = format.key;
+      const metadata = format.getOntologyLoaderMetaData();
+      retry.metadata = {
+        tripleCount: metadata.getTripleCount(),
+        headerState: metadata.getHeaderState(),
+        unparsed: metadata.getUnparsedTriples(),
+        guessedDeclarations: metadata.getGuessedDeclarations(),
+      };
       if (
-        graph.documents.length !== 1 ||
-        actualIRI !== document.value ||
-        retry.root.ontologyIRI !== null ||
-        retry.root.versionIRI !== null ||
         (failed && failed.getOntologyID().equals(root.getOntologyID())) ||
-        !isDeepStrictEqual(retry.model, {
-          axioms: [declaration.toStructuralTuple()],
-          annotations: [],
-          imports: [],
-        }) ||
-        !isolated(manager, root) ||
-        manager
-          .getOntologyFormat(root)
-          .getOntologyLoaderMetaData()
-          .getUnparsedTriples().length
+        !retryMatches({ ...before, retry })
       )
         retry.issues.push("unexpected retry identity or model");
     } catch (observationError) {
