@@ -15,6 +15,11 @@ import { TurtleLexer } from "./turtleLexer.js";
 import { createRdfDocumentIdentifier } from "../../rdfjs/environment.js";
 import { withDocumentBlankNodeName } from "../../rdfjs/dataModel.js";
 
+// A synchronous listener can reject a quad while its grammar production
+// still owns the current token. Unwind just that production, preserving
+// the listener's original error and preventing lookahead or allocations.
+const stopCurrentToken = new Error("RDF parser stopped during emission");
+
 const RDF = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
 const RDF_LANG_STRING = `${RDF}langString`;
 const RDF_DIR_LANG_STRING = `${RDF}dirLangString`;
@@ -248,7 +253,7 @@ export class TurtleStreamParser {
           this.#read(token);
           this.#previousToken = token;
         } catch (cause) {
-          this.destroy(cause);
+          if (cause !== stopCurrentToken) this.destroy(cause);
         }
       },
     );
@@ -923,7 +928,6 @@ export class TurtleStreamParser {
       }
       case "literal": {
         const node = this.#startItem(list);
-        if (this.destroyed) return;
         if (token.prefix !== "") {
           this.#emit(
             node,
@@ -943,7 +947,6 @@ export class TurtleStreamParser {
       case "[": {
         const frame = this.#push(BLANK, AS_ITEM);
         const node = this.#startItem(list);
-        if (this.destroyed) return;
         const blank = this.#fresh();
         if (!this.#onBlankAllocation) this.#emit(node, this.#rdfFirst, blank);
         frame.node = this.#subject = blank;
@@ -971,8 +974,7 @@ export class TurtleStreamParser {
     }
   }
 
-  /** Emitting the preceding rest can synchronously destroy the parser.
-   * Check before constructing the item itself, including generated blanks. */
+  /** Add a list node for the next item of a collection. */
   #startItem(list) {
     const node = this.#fresh();
     if (list.tail === null) list.head = node;
@@ -1309,6 +1311,7 @@ export class TurtleStreamParser {
     if (listeners === undefined) return;
     const quad = this.#factory.quad(subject, predicate, object, graph);
     for (const listener of listeners) listener(quad);
+    if (this.destroyed) throw stopCurrentToken;
   }
 
   #finish() {

@@ -1,4 +1,4 @@
-import { expect, test } from "@jest/globals";
+import { expect, jest, test } from "@jest/globals";
 import fc from "fast-check";
 import { rdfDataFactory as data } from "./environment.js";
 import { CompactRdfGraph } from "./compactRdfGraph.js";
@@ -237,6 +237,44 @@ test("projection preserves independent direct and matched orders on generated me
     ),
     { seed: 134, numRuns: 65 },
   );
+});
+
+test("projection yields within a growing bucket table before admitting another row", async () => {
+  const source = build(Array.from({ length: 4096 }, (_, i) => [String(i), 2]));
+  const make = jest.spyOn(data, "quad");
+  const reason = new Error("stop rehash");
+  let stop = false,
+    timer,
+    at = 0;
+  try {
+    await expect(
+      source.projectJava(undefined, {
+        check() {
+          if (stop) throw reason;
+        },
+        cooperate() {
+          const calls = make.mock.calls.length;
+          if (calls === 1536 && !timer) {
+            // Capacity 2,048 is now three quarters full. Arrange a due timer at
+            // this exact boundary and give it the next cooperative host turn.
+            timer = setTimeout(() => {
+              stop = true;
+            }, 0);
+          } else if (timer) {
+            at = calls;
+            return new Promise((resolve) => setTimeout(resolve, 0));
+          }
+        },
+      }),
+    ).rejects.toBe(reason);
+    expect(at).toBeGreaterThanOrEqual(1536);
+    expect(at).toBeLessThanOrEqual(1537);
+  } finally {
+    clearTimeout(timer);
+    make.mockRestore();
+  }
+  expect(source.size).toBe(4096);
+  expect((await source.projectJava(undefined, run)).size).toBe(4096);
 });
 
 test("cancelling dense conversion leaves the borrowed source reusable", async () => {

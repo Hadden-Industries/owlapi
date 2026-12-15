@@ -198,7 +198,7 @@ function collectionTrace(
 }
 
 describe("private Java collection sequencing", () => {
-  test("a refused rdf:rest stops allocation before the next nested item", async () => {
+  test("a refused list emission stops allocation before the next nested item", async () => {
     const policy = "../../behavior/javaRdfTraversal.js";
     jest.unstable_mockModule(policy, () => ({
       javaTraversalEnabled: () => true,
@@ -209,6 +209,8 @@ describe("private Java collection sequencing", () => {
           await import("./n3SyntaxAdapter.js");
         const { StringDocumentSource } =
           await import("../../../io/stringDocumentSource.js");
+        const { StreamDocumentSource } =
+          await import("../../../io/streamDocumentSource.js");
         const { CompactRdfGraph } =
           await import("../../rdfjs/compactRdfGraph.js");
         const { documentBlankNodeName: origin } =
@@ -218,26 +220,39 @@ describe("private Java collection sequencing", () => {
           "recordBlankAllocation",
         );
         try {
-          for (const item of ["[ <urn:p> <urn:o> ]", "[]", "(<urn:b>)"]) {
-            allocations.mockClear();
-            const source = new StringDocumentSource(
-              `<urn:s> <urn:items> (<urn:a> ${item}) .`,
-            );
-            await expect(
-              createTurtleSyntaxAdapter().parse(source, {
-                behaviorProfileId: "java-owlapi-5.5.1",
-                parsingMode: "compatible",
-                maxQuads: 1,
+          for (const [item, limit] of [
+            ["[ <urn:p> <urn:o> ]", 1],
+            ["[]", 1],
+            ["(<urn:b>)", 1],
+            ['"a" []', 2],
+            ['"a"@en []', 2],
+            ['"a"^^<urn:type> []', 2],
+          ]) {
+            const text = `<urn:s> <urn:p> (<urn:b> ${item}) .`;
+            for (const source of [
+              new StringDocumentSource(text),
+              new StreamDocumentSource(function* () {
+                for (const byte of new TextEncoder().encode(text))
+                  yield Uint8Array.of(byte);
               }),
-            ).rejects.toMatchObject({
-              code: "RESOURCE_LIMIT_EXCEEDED",
-              resource: "maxQuads",
-              limit: 1,
-              observed: 2,
-            });
-            expect(
-              allocations.mock.calls.map(([node]) => origin(node).name),
-            ).toEqual(["01", "02"]);
+            ]) {
+              allocations.mockClear();
+              await expect(
+                createTurtleSyntaxAdapter().parse(source, {
+                  behaviorProfileId: "java-owlapi-5.5.1",
+                  parsingMode: "compatible",
+                  maxQuads: limit,
+                }),
+              ).rejects.toMatchObject({
+                code: "RESOURCE_LIMIT_EXCEEDED",
+                resource: "maxQuads",
+                limit,
+                observed: limit + 1,
+              });
+              expect(
+                allocations.mock.calls.map(([node]) => origin(node).name),
+              ).toEqual(["01", "02"]);
+            }
           }
         } finally {
           allocations.mockRestore();

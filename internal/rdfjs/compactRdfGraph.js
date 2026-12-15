@@ -370,7 +370,7 @@ export class CompactRdfGraph {
     return slot;
   }
 
-  #growBuckets() {
+  *#growBuckets() {
     const grown = new Uint32Array(this.#buckets.length * 2);
     for (let row = 0; row < this.#rowCount; row++) {
       const slot = this.#findBucket(
@@ -381,6 +381,7 @@ export class CompactRdfGraph {
         this.#term(row, 3),
       );
       grown[slot] = row + 1;
+      if ((row + 1) % checkpointRows === 0) yield;
     }
     return (this.#buckets = grown);
   }
@@ -437,7 +438,7 @@ export class CompactRdfGraph {
 
   // Only projection needs an explicit ordinal. Ordinary ingestion already
   // assigns physical row IDs in first-occurrence order.
-  #insert(quad, sourceOrdinal, repeats) {
+  #insert(quad, sourceOrdinal, repeats, deferGrowth = false) {
     if (this.#orders) throw new TypeError("The parsed RDF graph is sealed");
     const { subject, predicate, object, graph } = quad;
     const subjectKey = checkedCoordinate(subject);
@@ -485,7 +486,10 @@ export class CompactRdfGraph {
       return row;
     }
     if (this.#rowCount >= buckets.length * 0.75) {
-      buckets = this.#growBuckets();
+      // On a miss only, allow a cooperative caller to drive the growth
+      // before publication. No row or occurrence has been admitted yet.
+      if (deferGrowth) return undefined;
+      buckets = complete(this.#growBuckets());
       bucket = this.#findBucket(buckets, s, p, o, g);
     }
     const blockIndex = Math.floor(this.#rowCount / rowsPerBlock);
@@ -823,16 +827,17 @@ export class CompactRdfGraph {
         remap[row] = excludedOccurrenceRow;
       else {
         const before = result.#rowCount;
-        const mapped = checkedOccurrenceRow(
-          result.#insert(
-            rdfDataFactory.quad(
-              this.#terms[this.#term(row, 0)],
-              this.#terms[this.#term(row, 1)],
-              this.#terms[this.#term(row, 2)],
-            ),
-          ),
+        const triple = rdfDataFactory.quad(
+          this.#terms[this.#term(row, 0)],
+          this.#terms[this.#term(row, 1)],
+          this.#terms[this.#term(row, 2)],
         );
-        remap[row] = mapped;
+        let mapped = result.#insert(triple, undefined, undefined, true);
+        if (mapped === undefined) {
+          yield* result.#growBuckets();
+          mapped = result.#insert(triple);
+        }
+        remap[row] = checkedOccurrenceRow(mapped);
         // A second selected physical row is a merge across distinct
         // graphs. Its location is ambiguous even if just one row had one.
         if (mapped !== before) result.#locations?.delete(mapped);
