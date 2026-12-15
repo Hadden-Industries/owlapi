@@ -239,13 +239,17 @@ function model(pairs, axioms, collisions = [], header = headerAxioms) {
 }
 const logicalCategories = ["data", "object"];
 const allCategories = ["annotation", ...logicalCategories];
+const categoryMessage =
+  "The RDF statement does not identify one OWL property role";
 const ambiguousUse = (p, propertyCategories = logicalCategories) => ({
+  message: categoryMessage,
   propertyCategories,
   code: "OWL_SYNTAX_ERROR",
   reason: "RDF_AMBIGUOUS_PROPERTY_ROLE",
   properties: [iri(p).value],
 });
 const incompatible = {
+  message: "The RDF property roles require incompatible conditional selections",
   code: "OWL_SYNTAX_ERROR",
   reason: "RDF_INCOMPATIBLE_PROPERTY_ROLES",
 };
@@ -277,7 +281,7 @@ async function publication(body, stream) {
       property,
       range,
       propertyCategories,
-      ...(!reason && { message }),
+      message,
     };
   }
   const report = await new OWL2DLProfile().checkOntology(o, {
@@ -854,6 +858,7 @@ function predecessor(name, target) {
     case "D inferred":
       return repeated({
         ...incompatible,
+        message: categoryMessage,
         propertyCategories: [],
         properties: ["urn:roles:c", "urn:roles:d"],
       });

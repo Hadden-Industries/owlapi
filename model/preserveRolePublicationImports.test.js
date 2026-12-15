@@ -79,58 +79,151 @@ ${support ? ":r a owl:ObjectProperty . :srs owl:onProperty :r; owl:someValuesFro
   return { manager, factory, requests, lookup, load, leaf };
 }
 
-// Observe actual discovery, including the scope that supplied the class.
-// A previously managed leaf supplies verified model roles instead of its
-// earlier inference graph. The named assertions alone do not declare s.
-async function observe(load) {
-  const transfers = jest.spyOn(RoleProofIndex.prototype, "importFact");
+function checkTransfer(reader, evidence, name, returned) {
+  const source = evidence.scope + "|" + name;
+  expect(returned).toBe(source);
+  expect(reader.fact(name)).not.toBe(source);
+  const rule = [...evidence.rules].find(([, edge]) => edge.outputs.has(source));
+  expect(rule?.[0]).toContain(
+    evidence.scope + '|restriction|["NamedNode","urn:roles:r"]|',
+  );
+  expect(rule[0]).toContain("urn:roles:srs");
+  const premise =
+    evidence.scope +
+    "|" +
+    owl +
+    'ObjectProperty\u0000["NamedNode","urn:roles:r"]';
+  expect(rule[1].inputs).toEqual(new Set([premise]));
+  // The named restriction republishes the property alongside its filler.
+  // The declaration, outside that rule, must ground the premise itself.
+  expect(rule[1].outputs).toEqual(new Set([premise, source]));
+  expect(evidence.anchors.has(premise)).toBe(true);
+  expect(reader.anchored(premise)).toBe(true);
+  expect(reader.has(premise)).toBe(true);
+  const local = reader.fact(name);
+  const transfer = reader.fact("import|" + source);
+  expect(reader.uses(rule[0])).toBe(true);
+  expect(reader.uses(transfer)).toBe(true);
+  expect(reader.has(source)).toBe(true);
+  expect(reader.has(local)).toBe(true);
+  const incidence = new Set([local]);
+  const derived = reader.withoutRules(
+    incidence,
+    (id) => id !== rule[0] && id !== transfer,
+  );
+  expect(incidence).toEqual(new Set([premise, source, local]));
+  expect(derived).toEqual(incidence);
+  // Reground from just this supplier. Neither a coincident local
+  // derivation nor a return value from importFact proves this path.
+  const reaches = (...rules) =>
+    reader
+      .withoutRules(new Set([local]), (id) => !rules.includes(id))
+      .has(local);
+  expect(reaches(rule[0], transfer)).toBe(true);
+  expect(reaches(rule[0])).toBe(false);
+  expect(reaches(transfer)).toBe(false);
+  // The independent projection must exclude the imported restriction,
+  // but the same reader must retain it when derived support is admitted.
+  expect(
+    reader
+      .withoutLocalRules("restriction", new Set([local]), new Set([rule[0]]))
+      .has(local),
+  ).toBe(true);
+
+  expect(reader.anchored(local)).toBe(false);
+}
+
+const classS = (role) =>
+  role.iri === iri("s").value && role.type === owl + "Class";
+
+// Capture each actual root invocation before it can drop a supplier. The
+// preceding leaf result determines what is available, independent of the
+// manager's input to this reader and the calls it makes to importFact.
+async function observe(load, liveRestriction) {
   const key = owl + 'Class\u0000["NamedNode","urn:roles:s"]';
-  // The projection expands targets in place while tracing dependencies. Capture
-  // the original query so a later visit to s cannot mask a missing request.
+  const passes = [];
+  let supplier;
+  const anchors = jest.spyOn(RoleProofIndex.prototype, "anchor");
+  const transfers = jest.spyOn(RoleProofIndex.prototype, "importFact");
   const projected = new Set();
   const project = RoleProofIndex.prototype.withoutLocalRules;
   const projections = jest
     .spyOn(RoleProofIndex.prototype, "withoutLocalRules")
     .mockImplementation(function (...args) {
       const [kind, targets, retained] = args;
+      // Targets expand in place as dependencies are visited. Check the original query.
       if (kind === "restriction" && !retained && targets.has(this.fact(key)))
         projected.add(projections.mock.calls.length - 1);
       return project.apply(this, args);
     });
-  // Identify reconstruction by the actual prepared root, independently of
-  // whether its caller supplied any roles. Discovery uses separate indexes.
+
+  async function observePass(stage, roles, run) {
+    // Each new explicit stage starts from authored seeds, never a proof
+    // left over from the previous complete stage.
+    if (stage === "explicit") supplier = undefined;
+    const pass = { stage, supplier, roles: [...roles], independent: new Set() };
+    passes.push(pass);
+    const start = anchors.mock.calls.length;
+    const transferStart = transfers.mock.calls.length;
+    const projectionStart = projections.mock.calls.length;
+    try {
+      return await run();
+    } finally {
+      // The root has local declarations even when no imported role arrives.
+      pass.readers = new Set(anchors.mock.contexts.slice(start));
+      pass.transfers = [];
+      for (let i = transferStart; i < transfers.mock.calls.length; i++) {
+        const [evidence, name] = transfers.mock.calls[i];
+        if (name === key)
+          pass.transfers.push({
+            reader: transfers.mock.contexts[i],
+            evidence,
+            returned: transfers.mock.results[i].value,
+          });
+      }
+      for (let i = projectionStart; i < projections.mock.calls.length; i++) {
+        if (!projected.has(i)) continue;
+        const reader = projections.mock.contexts[i];
+        pass.readers.add(reader);
+        pass.independent.add(
+          projections.mock.results[i].value.has(reader.fact(key)),
+        );
+      }
+    }
+  }
+
   const prepare = RdfToOwlTranslator.prototype.prepare;
-  const finalReaders = new Set();
-  const stages = new Map();
-  let finalRoles;
   const preparation = jest
     .spyOn(RdfToOwlTranslator.prototype, "prepare")
     .mockImplementation(async function (...args) {
       const prepared = await prepare.apply(this, args);
-      if (
-        prepared.ontology.getOntologyID().ontologyIRI?.value !==
-        iri("root").value
-      )
-        return prepared;
+      const docName = prepared.ontology.getOntologyID().ontologyIRI?.value;
+      if (docName === iri("leaf").value)
+        return {
+          ...prepared,
+          discoverSourceRoles: async (...inputs) => {
+            const discovered = await prepared.discoverSourceRoles(...inputs);
+            const exported = discovered.roles.filter(classS);
+            expect(exported).toHaveLength(
+              Number(liveRestriction && inputs[2] !== "explicit"),
+            );
+            [supplier] = exported;
+            if (supplier)
+              expect(supplier.evidence?.scope).toEqual(expect.any(String));
+            return discovered;
+          },
+        };
+      if (docName !== iri("root").value) return prepared;
       return {
         ...prepared,
-        discoverSourceRoles: async (...inputs) => {
-          const start = transfers.mock.calls.length;
-          const discovered = await prepared.discoverSourceRoles(...inputs);
-          for (const reader of transfers.mock.contexts.slice(start))
-            stages.set(reader, inputs[2]);
-          return discovered;
-        },
-        reconstruct: async (...inputs) => {
-          const start = projections.mock.calls.length;
-          finalRoles = inputs[1];
-          try {
-            return await prepared.reconstruct(...inputs);
-          } finally {
-            for (const reader of projections.mock.contexts.slice(start))
-              finalReaders.add(reader);
-          }
-        },
+        discoverSourceRoles: (...inputs) =>
+          observePass(inputs[2], inputs[1], () =>
+            prepared.discoverSourceRoles(...inputs),
+          ),
+        reconstruct: (...inputs) =>
+          observePass("reconstruct", inputs[1], () =>
+            prepared.reconstruct(...inputs),
+          ),
       };
     });
   try {
@@ -138,82 +231,38 @@ async function observe(load) {
       (graph) => ({ graph }),
       (error) => ({ error }),
     );
-    expect(finalReaders.size).toBe(1);
-    const [finalReader] = finalReaders;
-    const recipients = new Map();
-    transfers.mock.calls.forEach(([evidence, name], i) => {
-      if (name !== key) return;
-      const source = evidence.scope + "|" + name;
-      expect(transfers.mock.results[i].value).toBe(source);
-      const reader = transfers.mock.contexts[i];
-      expect(reader.fact(name)).not.toBe(source);
-      const rule = [...evidence.rules].find(([, edge]) =>
-        edge.outputs.has(source),
+    const finals = passes.filter((pass) => pass.stage === "reconstruct");
+    expect(finals).toHaveLength(1);
+    const [final] = finals;
+    const projectedStages = new Set();
+    for (const pass of passes) {
+      expect(pass.readers.size).toBe(1);
+      const [reader] = pass.readers;
+      const available = pass.supplier;
+      // A local proof may also be replayed at reconstruction. Only the
+      // external role can satisfy the import obligation.
+      const imported = pass.roles.filter(
+        (role) =>
+          classS(role) && role.evidence?.scope + "|" !== reader.fact(""),
       );
-      expect(rule?.[0]).toContain(
-        evidence.scope + '|restriction|["NamedNode","urn:roles:r"]|',
-      );
-      expect(rule[0]).toContain("urn:roles:srs");
-      const premise =
-        evidence.scope +
-        "|" +
-        owl +
-        'ObjectProperty\u0000["NamedNode","urn:roles:r"]';
-      expect(rule[1].inputs).toEqual(new Set([premise]));
-      // The named restriction republishes the property alongside its filler.
-      // The declaration, outside that rule, must ground the premise itself.
-      expect(rule[1].outputs).toEqual(new Set([premise, source]));
-      expect(evidence.anchors.has(premise)).toBe(true);
-      expect(reader.anchored(premise)).toBe(true);
-      expect(reader.has(premise)).toBe(true);
-      const local = reader.fact(name);
-      const transfer = reader.fact("import|" + source);
-      expect(reader.uses(rule[0])).toBe(true);
-      expect(reader.uses(transfer)).toBe(true);
-      expect(reader.has(source)).toBe(true);
-      expect(reader.has(local)).toBe(true);
-      const incidence = new Set([local]);
-      const derived = reader.withoutRules(
-        incidence,
-        (id) => id !== rule[0] && id !== transfer,
-      );
-      expect(incidence).toEqual(new Set([premise, source, local]));
-      expect(derived).toEqual(incidence);
-      // Reground from just this supplier. Neither a coincident local
-      // derivation nor a return value from importFact proves this path.
-      const reaches = (...rules) =>
-        reader
-          .withoutRules(new Set([local]), (id) => !rules.includes(id))
-          .has(local);
-      expect(reaches(rule[0], transfer)).toBe(true);
-      expect(reaches(rule[0])).toBe(false);
-      expect(reaches(transfer)).toBe(false);
-      // The independent projection must exclude the imported restriction,
-      // but the same reader must retain it when derived support is admitted.
-      expect(
-        reader
-          .withoutLocalRules(
-            "restriction",
-            new Set([local]),
-            new Set([rule[0]]),
-          )
-          .has(local),
-      ).toBe(true);
-      if (!recipients.has(reader))
-        recipients.set(reader, { source, independent: new Set() });
-      expect(recipients.get(reader).source).toBe(source);
-      expect(reader.anchored(local)).toBe(false);
-    });
-    // Sample the real independent projection, before the reader explicitly
-    // retains grounded restrictions for the next tier.
-    for (const i of projected) {
-      const reader = projections.mock.contexts[i];
-      recipients
-        .get(reader)
-        ?.independent.add(
-          projections.mock.results[i].value.has(reader.fact(key)),
-        );
+      expect(imported).toEqual(available ? [available] : []);
+      if (!available) {
+        expect(pass.transfers).toEqual([]);
+        expect(reader.has(reader.fact(key))).toBe(false);
+        expect(pass.independent.has(true)).toBe(false);
+        continue;
+      }
+      expect(pass.transfers).toHaveLength(1);
+      const transfer = pass.transfers[0];
+      expect(transfer.reader).toBe(reader);
+      expect(transfer.evidence).toEqual(available.evidence);
+      checkTransfer(reader, transfer.evidence, key, transfer.returned);
+      expect(pass.independent.size).toBe(1);
+      expect(pass.independent).toEqual(final.independent);
+      if (pass !== final) projectedStages.add(pass.stage);
     }
+    const [finalReader] = final.readers;
+    const finalRoles = final.roles;
     const retained = finalReader.fact(
       owl + 'NamedIndividual\u0000["NamedNode","urn:roles:srs"]',
     );
@@ -225,31 +274,17 @@ async function observe(load) {
         role.iri === iri("srs").value && role.type === owl + "NamedIndividual",
     );
     expect(finalReader.has(retained)).toBe(retainedUse);
-    const final = recipients.get(finalReader);
-    // Keep discovery and reconstruction distinct. A proof observed in one
-    // interpreter cannot substitute for an omitted input to the other.
-    const projectedStages = new Set();
-    for (const [reader, observation] of recipients) {
-      if (reader === finalReader) continue;
-      expect(observation.source).toBe(final?.source);
-      // Explicit discovery reads declarations only. Every later discovery
-      // stage receiving this supplier must actually project Class(s).
-      const stage = stages.get(reader);
-      if (stage === "explicit") continue;
-      expect(observation.independent.size).toBe(1);
-      expect(observation.independent).toEqual(final.independent);
-      projectedStages.add(stage);
-    }
     return {
       ...result,
       retainedUse,
       retainedInputs,
-      finalSupplier: Boolean(final),
+      finalSupplier: Boolean(final.supplier),
       classAnchor: finalReader.anchored(finalReader.fact(key)),
       projectedStages,
-      independent: [...(final?.independent ?? [])],
+      independent: final.supplier ? [...final.independent] : [],
     };
   } finally {
+    anchors.mockRestore();
     projections.mockRestore();
     transfers.mockRestore();
     preparation.mockRestore();
@@ -521,9 +556,11 @@ test.each(
       checkRetainedRoles(priorState.structure, "leaf", support, integer);
     }
     const authorized = preloaded ? [] : ["urn:roles:leaf", "urn:document:leaf"];
+    const liveRestriction = support && !preloaded;
     const attempt = (reject) =>
-      observe(() =>
-        load(source("root", root(reject && integer, integer), stream)),
+      observe(
+        () => load(source("root", root(reject && integer, integer), stream)),
+        liveRestriction,
       );
     const observations = [];
     if (action !== "accept") {
@@ -633,7 +670,6 @@ test.each(
         expect(state(manager, prior)).toEqual(priorState);
       }
     }
-    const liveRestriction = support && !preloaded;
     for (const observed of observations) {
       expect(observed.projectedStages).toEqual(
         new Set(liveRestriction ? ["owl", "rdfs", "complete"] : []),
