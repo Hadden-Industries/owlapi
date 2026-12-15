@@ -264,6 +264,46 @@ const badRange = (p, f) => ({
   range: iri(f).value,
   message: "An OWL class expression cannot be used as a data property range",
 });
+const { RdfToOwlTranslator } =
+  await import("../internal/mapping/rdfToOwlTranslator.js");
+
+// Only the real rejecting call can establish the phase. In particular,
+// discovery of incompatible conditional selections and reconstruction
+// of an incompatible property use have the same diagnostic reason.
+async function readAtPhase(body, stream, manager) {
+  const prepare = RdfToOwlTranslator.prototype.prepare;
+  const rejected = new Map();
+  const observer = jest
+    .spyOn(RdfToOwlTranslator.prototype, "prepare")
+    .mockImplementation(async function (...args) {
+      const prepared = await prepare.apply(this, args);
+      async function invoke(method, phase, inputs) {
+        try {
+          return await prepared[method](...inputs);
+        } catch (error) {
+          rejected.set(error, phase);
+          throw error;
+        }
+      }
+      return {
+        ...prepared,
+        discoverSourceRoles: (...args) =>
+          invoke("discoverSourceRoles", args[2], args),
+        reconstruct: (...args) => invoke("reconstruct", "reconstruct", args),
+      };
+    });
+  try {
+    return await read(body, stream, manager);
+  } catch (error) {
+    expect(rejected.get(error)).toBe(
+      error.message === incompatible.message ? "owl" : "reconstruct",
+    );
+    throw error;
+  } finally {
+    observer.mockRestore();
+  }
+}
+
 async function publication(body, stream) {
   const manager = OWLManager.createOWLOntologyManager();
   // Anonymous registrations are keyed by identity. A fresh empty ID could
@@ -274,7 +314,7 @@ async function publication(body, stream) {
   );
   let o, index;
   try {
-    o = await read(body, stream, manager);
+    o = await readAtPhase(body, stream, manager);
     [index] = sessions.mock.contexts;
   } catch (error) {
     if (error.code !== "OWL_SYNTAX_ERROR") throw error;
@@ -588,6 +628,28 @@ test.each([1, 2])(
         ),
         collisions: ["urn:roles:j"],
       };
+      // The second subject contributes precisely two assertions to
+      // the one-use reading, independently of the predecessor capture.
+      if (count === 2) {
+        const single = await publication(
+          [
+            declarations,
+            ...rows.slice(0, -1),
+            ...(grouped
+              ? [":g5 owl:onProperty :k; owl:someValuesFrom :e,:f ."]
+              : []),
+          ].join("\n"),
+          false,
+        );
+        expect(target).toStrictEqual({
+          keys: [
+            ...single.keys,
+            assertion("g4", "onProperty", individual("p")).structuralKey(),
+            assertion("g4", "someValuesFrom", individual("a")).structuralKey(),
+          ].sort(),
+          collisions: ["urn:roles:j"],
+        });
+      }
       // SLICE-132a only: both historical two-use variants publish the old definition.
       const observed =
         count === 2
@@ -620,7 +682,7 @@ test.each([false, true])(
     const manager = OWLManager.createOWLOntologyManager();
     const root = manager.getOWLDataFactory().getOWLOntologyID(iri("root"));
     const load = (rows) =>
-      read(
+      readAtPhase(
         [declarations, ":root a owl:Ontology .", ...rows].join("\n"),
         stream,
         manager,
@@ -788,6 +850,16 @@ const cases = [
   ["F two owners", pairF, incompatible],
   ["F without use", [...pairF, rangeF], incompatible],
   ["F without range", [...pairF, use("t", "i")], incompatible],
+  [
+    "F component relying on m",
+    [...pairF, ":t rdfs:range :j .", ":m rdfs:subPropertyOf :t ."],
+    incompatible,
+  ],
+  [
+    "F component relying on k",
+    [...pairF, rangeF, ":k rdfs:subPropertyOf :t ."],
+    incompatible,
+  ],
   [
     "F component without independent corroboration",
     [...pairF, rangeF, ":m rdfs:subPropertyOf :t ."],
@@ -1066,6 +1138,21 @@ function predecessor(name, target) {
       return [invalid, t, t];
     case "F swapped":
       return [t, invalid, invalid];
+    case "F component relying on m":
+      return repeated(
+        model(
+          "ki mj mu ku",
+          [
+            objectRange("k", "j"),
+            objectRange("m", "i"),
+            objectRange("t", "j"),
+            factory.getOWLSubObjectPropertyOfAxiom(op("m"), op("t")),
+          ],
+          ["j"],
+        ),
+      );
+    case "F component relying on k":
+      return repeated(badRange("t", "i"));
     case "F opposed":
       return repeated(ambiguousUse("s", allCategories));
     case "F mirror":

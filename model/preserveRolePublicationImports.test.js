@@ -1,15 +1,16 @@
 /** DEC-132. Publish the entire new graph atomically and preserve existing members. */
 import { jest } from "@jest/globals";
 import { selectPreserveRoles } from "../internal/mapping/preserveRoleSelection.js";
-// Observe the exact arguments received by the real selector. Snapshot the
-// evidence before later discovery passes can change the underlying graph.
+// Snapshot the real selector's input and returned decisions before later
+// discovery passes can change the underlying graph.
 let observeCandidates;
 jest.unstable_mockModule(
   "../internal/mapping/preserveRoleSelection.js",
   () => ({
     selectPreserveRoles(...args) {
-      observeCandidates?.(args[0]);
-      return selectPreserveRoles(...args);
+      const decision = selectPreserveRoles(...args);
+      observeCandidates?.(args[0], decision);
+      return decision;
     },
   }),
 );
@@ -31,6 +32,7 @@ import {
 } from "../test/fixtures/preserveRoles.js";
 
 const owl = "http://www.w3.org/2002/07/owl#";
+const integerIRI = "http://www.w3.org/2001/XMLSchema#integer";
 const predicates = [owl + "onProperty", owl + "someValuesFrom"];
 const iri = (name) => IRI.create("urn:roles:" + name);
 const doc = (name) => IRI.create("urn:document:" + name);
@@ -239,17 +241,24 @@ function checkPreloadedPass(pass, reader, retainedRoles) {
   expect(reader.has(fact)).toBe(expected);
 }
 
-function checkCandidates(pass, reader) {
+function checkCandidates(pass, reader, integer) {
   if (pass.stage === "explicit") {
     expect(pass.candidates).toHaveLength(0);
     return;
   }
   expect(pass.candidates.length).toBeGreaterThan(0);
   const object = owl + "ObjectProperty";
+  const data = owl + "DatatypeProperty";
+  // The P4 built-in outranks the P1 use of the leaf's F2 transfer. With
+  // neither source there is no selection, distinct from an opposed vote.
+  const winner = integer ? data : pass.supplier ? object : undefined;
   for (const rows of pass.candidates) {
     expect(rows).toHaveLength(1);
     const [use] = rows;
     expect(use.reader).toBe(reader);
+    expect(use.integerRoles).toEqual(integer ? [data] : []);
+    expect(use.selected).toBe(winner);
+    expect(use.supplier).toBe(winner);
     expect(use.liveClass).toBe(Boolean(pass.supplier));
     if (pass.supplier) {
       expect(use.role).toBe(object);
@@ -276,7 +285,7 @@ function checkCandidates(pass, reader) {
 // Capture each actual root invocation before it can drop a supplier. The
 // preceding leaf result determines what is available, independent of the
 // manager's input to this reader and the calls it makes to importFact.
-async function observe(load, support, retainedRoles) {
+async function observe(load, support, retainedRoles, integer) {
   const liveRestriction = support && !retainedRoles;
   const key = owl + 'Class\u0000["NamedNode","urn:roles:s"]';
   const passes = [];
@@ -321,16 +330,32 @@ async function observe(load, support, retainedRoles) {
     const start = anchors.mock.calls.length;
     const transferStart = transfers.mock.calls.length;
     const projectionStart = projections.mock.calls.length;
-    observeCandidates = (candidates) => {
+    observeCandidates = (candidates, decision) => {
       const reader = anchors.mock.contexts.at(-1);
       const rows = [];
-      for (const { group, role, independent, grounded, typed } of candidates) {
+      for (const {
+        group,
+        property,
+        role,
+        independent,
+        grounded,
+        typed,
+      } of candidates) {
         if (
           group.properties[0].value !== iri("t").value ||
           group.fillers[0].object.value !== iri("s").value
         )
           continue;
         rows.push({
+          integerRoles: candidates
+            .filter(
+              (c) =>
+                c.property === property &&
+                c.group.fillers[0].object.value === integerIRI,
+            )
+            .map((c) => c.role),
+          selected: decision.property(property),
+          supplier: decision.supplier(property),
           reader,
           role,
           independent,
@@ -432,7 +457,7 @@ async function observe(load, support, retainedRoles) {
       if (retainedRoles) checkPreloadedPass(pass, reader, retainedRoles);
       else checkLivePass(pass, reader, support);
       const available = pass.supplier;
-      checkCandidates(pass, reader);
+      checkCandidates(pass, reader, integer);
       // A local proof may also be replayed at reconstruction. Only the
       // external role can satisfy the import obligation.
       const imported = pass.roles.filter(
@@ -543,8 +568,6 @@ function state(manager, ontology) {
     closure: manager.importsClosure(ontology).map((o) => o.getOntologyID()),
   };
 }
-
-const integerIRI = "http://www.w3.org/2001/XMLSchema#integer";
 
 // Compare complete multisets. A role or diagnostic repeated in another
 // scope, or repeated twice in this one, must not disappear during sorting.
@@ -747,6 +770,7 @@ test.each(
         () => load(source("root", root(reject && integer, integer), stream)),
         support,
         priorState?.structure.roles,
+        integer,
       );
     const observations = [];
     if (action !== "accept") {

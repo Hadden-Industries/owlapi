@@ -927,8 +927,8 @@ function challenge(
     const owner = outside.get(p);
     if (p === "m" || p === "k" || !owner || !unique(owner) || owner.tier < "P2")
       continue;
-    const anchor = targets.find((t) => t.rule === target.rule);
-    if (owner.role !== anchor.role) continue;
+    const reading = initial.get(target.rule);
+    if (!unique(reading) || owner.role !== reading.role) continue;
     const vote = {
       ...proof(rule, owner.role, "P3", "corroboration"),
       target,
@@ -1026,6 +1026,47 @@ test("F: an ordinary range makes a possible corroborating use ineligible", () =>
   expect(f.atLeft.installed).not.toContain("t range i");
   expect(project(f.confirmation, [r]).installed).toEqual(["t range i"]);
 });
+test.each([
+  ["i", i, j, object, data, "atLeft"],
+  ["j", j, i, data, object, "atRight"],
+])(
+  "F: two declared ranges on dual %s cannot confirm either reading",
+  (term, target, other, matching, opposing, key) => {
+    const t = declared("t", matching),
+      r = declared("r", opposing);
+    const first = ["t", [t], target],
+      second = ["r", [r], target];
+    const single = challenge(i, j, [first]);
+    expect(single.confirmation).toMatchObject({
+      role: matching,
+      tier: "P3",
+      installed: ["t range " + term],
+    });
+    for (const rows of [
+      [first, second],
+      [second, first],
+    ]) {
+      const f = challenge(i, j, rows);
+      expect(f[key].role).toBe(dual);
+      expect(f[key].installed).toEqual(
+        expect.arrayContaining(["t range " + term, "r range " + term]),
+      );
+      expect(outcome(f.confirmation)).toEqual(outcome(ballot()));
+      expect(fDecisions(f, [r])).toEqual(fDecisions(single));
+      expect(fDecisions(f, [range("r range " + term, r)])).toEqual(
+        fDecisions(single),
+      );
+    }
+    // On distinct, independently unique targets, each confirmation votes.
+    const split = challenge(i, j, [first, ["r", [r], other]]);
+    expect(split.confirmation).toMatchObject({
+      role: opposed,
+      witnesses: ["r range " + other.rule, "t range " + term],
+      installed: [],
+    });
+    expect(fDecisions(split, [r])).toEqual(fDecisions(single));
+  },
+);
 test("F: a range settlement cannot corroborate itself", () => {
   const self = derive("range settlement", "t range i", i);
   const control = challenge(i, j, [["t", [], i]]);

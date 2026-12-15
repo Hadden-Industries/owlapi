@@ -700,6 +700,15 @@ The four decisions from 15 December settle the known domain and range comparison
   Duplicates, circular proofs, dual roles and annotation-only ranges confer no priority.
   Otherwise apply ordinary conflict rules and preserve surviving opposition.
   Recheck on support loss and on both data-side controls.
+  **Circular component controls, approved 15 December.**
+  Add only `m subPropertyOf t, t range j` or only `k subPropertyOf t, t range i` to the two-owner F control.
+  In each case the component carrying t's apparent vote depends on the very use under challenge.
+  Excluding both disputed owners leaves no supplier for t.
+  Apply DEC-134 and require `RDF_INCOMPATIBLE_PROPERTY_ROLES` during OWL discovery in all three orders and both forms.
+  At `74b729ee` and `1a23671b` the first graph accepted 16 axioms and the second reached the data-range validator on t with i.
+  At `d80e1bb3`, `05c66702` and `c0a11330` both graphs accepted the first order and failed range validation in the other two.
+  Retain the distinct `m subPropertyOf t, t range i` control and the genuinely independent third-owner success.
+
 - **D · DEC-135 · Anchored-component parity.**
   D2 with functional t already refuses with ambiguity on t at both revisions.
   Apply the same refusal to D1 with functional t, replacing one parent success.
