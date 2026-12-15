@@ -24,7 +24,7 @@ They are not qualification of a new implementation.
 | Version string from that JAR                                                                            | `5.5.1.2024-09-07T21:41:32Z`                                                                                                                                                                                     |
 | Runtime measured here                                                                                   | Temurin `25.0.5.1+2-LTS`, source revision `1513e3f76ff3` recorded by the installation                                                                                                                            |
 | Runtime in the [qualification manifest](../../compatibility/profiles/java-owlapi-5.5.1/provenance.json) | Temurin `25.0.4.1+1-LTS`. No equivalence to the measured update is assumed.                                                                                                                                      |
-| Local parser source JAR used to check handler methods                                                   | `owlapi-parsers-5.5.1-sources.jar`, SHA-256 `6c57e6da5ccd0d0f1281a970af1f452562d12cc166fb89daeac419db80be1087`                                                                                                   |
+| Locked parser binary                                                                                    | `owlapi-parsers-5.5.1.jar`, SHA-256 `59dd6c8c8f594add489ffb80b037a2e893d33c6d09be9bdfd3fe9c85d9f118a1`. See [release source binding](#release-source-binding) for the corresponding Git objects.                 |
 | Local JDK source used to check map behavior                                                             | `java.base/java/util/HashMap.java` in the measured installation's source archive, SHA-256 `f3f1d144fdd482730280697ebd94971cfff0480e6016dd5c7e46c47f4b9e3d44`                                                     |
 
 An exact string check for `5.5.1` alone rejected this distribution.
@@ -32,6 +32,30 @@ Both the class origin and artifact digest were verified before using the timesta
 Keep the existing [comparison driver](../../../util/owlapi-reference/RunRdfConsumerContract.java) and frozen historical evidence intact.
 Reuse its observation pattern in a fresh edition with the complete version, digest and actual loaded classes.
 Do not weaken the existing verifier to a prefix match.
+
+### Release source binding
+
+Use the distribution first on the ordered classpath.
+Check every entry's length and SHA-256 against the lock and record the actual loaded class origin.
+Read source from the release commit above, independent of the current branch in the Java checkout.
+These are Git blob IDs from that tree, not JAR checksums.
+
+| Released file                                                                                                                                                                                        | Git blob                                   |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
+| [OWLRDFConsumer](https://github.com/owlcs/owlapi/blob/f760b3a4c107c6d5f90f856e5680c39b18af646f/parsers/src/main/java/org/semanticweb/owlapi/rdf/rdfxml/parser/OWLRDFConsumer.java)                   | `563ff763e47578a86d1c4d4102b4c6cb047ec407` |
+| [TripleHandlers](https://github.com/owlcs/owlapi/blob/f760b3a4c107c6d5f90f856e5680c39b18af646f/parsers/src/main/java/org/semanticweb/owlapi/rdf/rdfxml/parser/TripleHandlers.java)                   | `f039df7f6c04fd5cccd3b9556c9067c254abd392` |
+| [Translators](https://github.com/owlcs/owlapi/blob/f760b3a4c107c6d5f90f856e5680c39b18af646f/parsers/src/main/java/org/semanticweb/owlapi/rdf/rdfxml/parser/Translators.java)                         | `2af3315aed186e4dfe60edd72e9c764b959315fa` |
+| [OptimisedListTranslator](https://github.com/owlcs/owlapi/blob/f760b3a4c107c6d5f90f856e5680c39b18af646f/parsers/src/main/java/org/semanticweb/owlapi/rdf/rdfxml/parser/OptimisedListTranslator.java) | `f4b949efdad178252d7238bd8798d6510c36d39c` |
+
+**Exclude the previously cited local Maven sources.**
+The local parser source archive with SHA-256 `6c57e6da5ccd0d0f1281a970af1f452562d12cc166fb89daeac419db80be1087` contains an `OWLRDFConsumer` matching `b61ebe2da` after line-ending normalization.
+Its sibling binary hashes to `959af1ac9a1f794c28a658f0084a6e0ce152147699ecc6c54ef6a35f9f1c4a76`.
+The matching version label does not establish release identity.
+The [later header change](https://github.com/owlcs/owlapi/commit/b1768cdf6) exempts import subjects from annotation filtering.
+[Released selection](https://github.com/owlcs/owlapi/blob/f760b3a4c107c6d5f90f856e5680c39b18af646f/parsers/src/main/java/org/semanticweb/owlapi/rdf/rdfxml/parser/OWLRDFConsumer.java#L1450-L1488) has no such exemption.
+Retain E3, Brick and the released [`G_MONTH_DAY` spelling](https://github.com/owlcs/owlapi/blob/f760b3a4c107c6d5f90f856e5680c39b18af646f/api/src/main/java/org/semanticweb/owlapi/vocab/XSDVocabulary.java#L72) as controls.
+This correction concerns source interpretation.
+The earlier measurements used the locked distribution.
 
 ## Automatic and explicit Turtle take different routes
 
@@ -132,6 +156,96 @@ Renaming nodes before traversal would change the very observation under study.
 Compare blanks by a consistent scope-preserving bijection after constructing the result.
 A data domain and an object domain remain different even if all blank nodes correspond.
 
+### Generated nodes on explicit routes
+
+The earlier E8 row uses authored labels.
+Replacing those owners with two generated nodes changes the experiment.
+The follow-up rechecked all 64 execution artifacts on the measured JDK.
+Each explicit format ran six consecutive loads with independent managers in a fresh process.
+A second process per format repeated the sequence.
+The returned classes were `TurtleDocumentFormat` and `RDFXMLDocumentFormat`.
+In both formats, q/r always yielded object disjointness.
+For p/q the six readings in each run were **object, data, object, object, data, object**.
+The r declaration remained present.
+These are observations of variation, never a prescribed sequence or a majority rule.
+
+For Turtle use the common prefixes and LF convention above, with this single body line.
+Its SHA-256 is `90ac73ff650db1acacef02a24705d8d0fbd6586829b12c02fb33c9db0e5ff46c`.
+
+```turtle
+:r a owl:ObjectProperty . [ a owl:AllDisjointProperties; owl:members (:r :q) ] . [ a owl:AllDisjointProperties; owl:members (:q :p) ] .
+```
+
+For RDF/XML concatenate these lines without whitespace between elements or a final newline.
+The UTF-8 SHA-256 is `a761779a3a6f98477a90dfac5d03f33bb949b681002b609efc6cdec94b5fa809`.
+
+```xml
+<rdf:RDF xmlns:rdf='http://www.w3.org/1999/02/22-rdf-syntax-ns#' xmlns:owl='http://www.w3.org/2002/07/owl#'>
+<owl:ObjectProperty rdf:about='urn:roles:r'/>
+<owl:AllDisjointProperties><owl:members rdf:parseType='Collection'><rdf:Description rdf:about='urn:roles:r'/><rdf:Description rdf:about='urn:roles:q'/></owl:members></owl:AllDisjointProperties>
+<owl:AllDisjointProperties><owl:members rdf:parseType='Collection'><rdf:Description rdf:about='urn:roles:q'/><rdf:Description rdf:about='urn:roles:p'/></owl:members></owl:AllDisjointProperties>
+</rdf:RDF>
+```
+
+[NodeID](https://github.com/owlcs/owlapi/blob/f760b3a4c107c6d5f90f856e5680c39b18af646f/api/src/main/java/org/semanticweb/owlapi/model/NodeID.java#L32-L91) uses a static counter.
+The [native Turtle parser](https://github.com/owlcs/owlapi/blob/f760b3a4c107c6d5f90f856e5680c39b18af646f/parsers/src/main/java/org/semanticweb/owlapi/rdf/turtle/parser/TurtleParser.java#L79-L95) and [RDF/XML reader](https://github.com/owlcs/owlapi/blob/f760b3a4c107c6d5f90f856e5680c39b18af646f/parsers/src/main/java/org/semanticweb/owlapi/rdf/rdfxml/parser/StartRDF.java#L364-L380) use it for generated nodes.
+A [synchronous import](https://github.com/owlcs/owlapi/blob/f760b3a4c107c6d5f90f856e5680c39b18af646f/parsers/src/main/java/org/semanticweb/owlapi/rdf/rdfxml/parser/TripleHandlers.java#L1547-L1558) can interleave allocations if the imported path uses that counter.
+This mechanism does not prove a specific offset or outcome for every import.
+Record actual allocations, provider IDs and reuse before adopting a numbering rule.
+
+### Reification, header and typing probes
+
+Use the common prefixes, a single body line per document and a final LF.
+The following explicit Turtle inputs use the measured distribution and fresh managers.
+For E3 pre-register `:root` and `:leaf`.
+The JS comparison used the repository's Java-compatible manager with explicit Turtle on the same strings.
+
+```turtle
+:q a owl:FunctionalProperty . :h owl:propertyChainAxiom (:q :p) . :a a owl:Axiom; owl:annotatedSource :q; owl:annotatedProperty rdf:type; owl:annotatedTarget owl:FunctionalProperty; rdfs:label "hi" .
+:D owl:equivalentClass xsd:string . :s owl:onProperty :q; owl:someValuesFrom :D . :root a owl:Ontology; owl:imports :leaf; :q :root, :leaf .
+:q a owl:FunctionalProperty . :z owl:propertyChainAxiom (:q :p) . :a a owl:Axiom; owl:annotatedSource :z; owl:annotatedProperty owl:propertyChainAxiom; owl:annotatedTarget (:q :p); rdfs:label "hi" .
+```
+
+| Probe and SHA-256                                                               | Released Java                                                                                                                                                                                                                       | JS at the current runtime checkpoint                                                                                                                                       |
+| ------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Labelled E6, `3352c2a8699aaca552771c29db67b30e2a734f6b166864f780c0c74e9070c8f8` | `IllegalStateException` with `no axiom added yet by the consumer`. Removing the label yields the chain and functional object q. Prepending `:C a owl:Class .` instead yields those two unlabelled axioms and the class declaration. | The labelled input succeeded with only the chain.                                                                                                                          |
+| E3, `59929d714ccf81ab6c9d769b7e4b30cfee0d0dbc546b553b23d39b0f9fd811cb`          | Anonymous ontology, datatype definition and both ontology annotations.                                                                                                                                                              | Refused with `ONTOLOGY_STATE_INVALID` and an occupied ID. The exact failing call needs a trace.                                                                            |
+| J6, `87b38a065af4c472c78705e1cbd1cbe5977145184045cbba37560320079230e5`          | Annotated chain and functional object q.                                                                                                                                                                                            | Only a chain at default limits and at limits one and two. This demonstrates missing output. It does not establish a transient quota failure in the current implementation. |
+
+[The consumer](https://github.com/owlcs/owlapi/blob/f760b3a4c107c6d5f90f856e5680c39b18af646f/parsers/src/main/java/org/semanticweb/owlapi/rdf/rdfxml/parser/OWLRDFConsumer.java#L728-L747) records the last addition even when an annotation axiom is withheld.
+[TypeAxiomHandler](https://github.com/owlcs/owlapi/blob/f760b3a4c107c6d5f90f856e5680c39b18af646f/parsers/src/main/java/org/semanticweb/owlapi/rdf/rdfxml/parser/TripleHandlers.java#L2370-L2398) consults it after a nonempty payload.
+A prior unrelated annotated axiom can therefore schedule removal of its own base.
+This is a source-derived control distinct from the measured null case.
+
+Three other explicit Turtle comparisons checked handler ordering.
+
+- The three reification fields for q's object-property declaration without `a owl:Axiom` produced no declaration.
+  Repeating the target produced one.
+  [The eligibility check](https://github.com/owlcs/owlapi/blob/f760b3a4c107c6d5f90f856e5680c39b18af646f/parsers/src/main/java/org/semanticweb/owlapi/rdf/rdfxml/parser/TripleHandlers.java#L1172-L1225) runs before [the current field is stored](https://github.com/owlcs/owlapi/blob/f760b3a4c107c6d5f90f856e5680c39b18af646f/parsers/src/main/java/org/semanticweb/owlapi/rdf/rdfxml/parser/TripleHandlers.java#L346-L385).
+- With object q declared, separate untyped restrictions on q with `xsd:string` yielded a data existential and an object universal.
+  Compare [eager universal translation](https://github.com/owlcs/owlapi/blob/f760b3a4c107c6d5f90f856e5680c39b18af646f/parsers/src/main/java/org/semanticweb/owlapi/rdf/rdfxml/parser/TripleHandlers.java#L1142-L1168) and the [existential matcher](https://github.com/owlcs/owlapi/blob/f760b3a4c107c6d5f90f856e5680c39b18af646f/parsers/src/main/java/org/semanticweb/owlapi/rdf/rdfxml/parser/Translators.java#L1587-L1603).
+- With both properties declared object and data, reifying equivalence labelled both results.
+  Pairwise disjointness labelled only data, functional typing only object.
+  The final emitted axiom and the label recipient can differ.
+
+### Manager entry and cycles
+
+A local two-file Turtle probe used the file IRIs as both document and ontology IRIs, with reciprocal imports.
+A declared q as an object property immediately before or after its import of B.
+B imported A and asserted functional q.
+Each load used a fresh manager and both formats resolved to `RioTurtleDocumentFormat`.
+
+| Root entry                              | q declared before import  | q declared after import   |
+| --------------------------------------- | ------------------------- | ------------------------- |
+| `loadOntology(IRI)`                     | B had no local axioms     | B had no local axioms     |
+| `loadOntologyFromOntologyDocument(IRI)` | B had functional object q | B had functional object q |
+
+When A was instead an in-memory string with an absent backing file, the back edge attempted to load the file and failed.
+A document IRI alone does not establish that the unfinished root is visible.
+The results rule out a universal prefix-only snapshot for cycles.
+Trace [manager lookup and registration](https://github.com/owlcs/owlapi/blob/f760b3a4c107c6d5f90f856e5680c39b18af646f/impl/src/main/java/uk/ac/manchester/cs/owl/owlapi/OWLOntologyManagerImpl.java) and [closure changes](https://github.com/owlcs/owlapi/blob/f760b3a4c107c6d5f90f856e5680c39b18af646f/parsers/src/main/java/org/semanticweb/owlapi/rdf/rdfxml/parser/OWLRDFConsumer.java#L671-L685) before adding any private visibility mechanism.
+Do not infer the result for a different entry API or alias from this probe.
+
 ## One duplicate changes a logical axiom
 
 The following example isolates J10.
@@ -179,6 +293,28 @@ The measured installation's source confirms the same ordinary growth and head-in
 Removing the ranges in Java's first sweep can still leave q and z in a different relative order.
 A graph-size check or final sort cannot recover that history.
 
+## External review disposition
+
+The supplied `review-antigravity.md` examined design `94b642e0` and runtime `04c74ee3`.
+Its input SHA-256 was `4d1c80f6894b65076ff92350df89ac067ed2bc79c60b5636b204c248c475c9bd`.
+These dispositions cover all twelve groups.
+They describe evidence and design changes, with implementation and qualification still open.
+
+| Finding | What the check supports                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | Design or test consequence                                                                                                                                                                          |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| P0-1    | [Source mismatch confirmed](#release-source-binding). The local artifact's installation history is unnecessary to establish the mismatch.                                                                                                                                                                                                                                                                                                                                                   | Bind observations to the release and reject the later import-subject exemption.                                                                                                                     |
+| P0-2    | [Explicit readers vary](#generated-nodes-on-explicit-routes). [Rio](https://github.com/owlcs/owlapi/blob/f760b3a4c107c6d5f90f856e5680c39b18af646f/rio/src/main/java/org/semanticweb/owlapi/rio/RioOWLRDFConsumerAdapter.java#L103-L122) uses the supplied blank value.                                                                                                                                                                                                                      | Separate key construction, fresh baselines and import history. Preserve whole outcomes by route.                                                                                                    |
+| P0-3    | [Labelled refusal reproduced](#reification-header-and-typing-probes).                                                                                                                                                                                                                                                                                                                                                                                                                       | Check the attempt-wide last axiom, including stale, unannotated and absent values.                                                                                                                  |
+| P1-1    | [Literal first removal](https://github.com/owlcs/owlapi/blob/f760b3a4c107c6d5f90f856e5680c39b18af646f/parsers/src/main/java/org/semanticweb/owlapi/rdf/rdfxml/parser/OWLRDFConsumer.java#L1995-L2009) leaves the subject, unlike [exact removal](https://github.com/owlcs/owlapi/blob/f760b3a4c107c6d5f90f856e5680c39b18af646f/parsers/src/main/java/org/semanticweb/owlapi/rdf/rdfxml/parser/OWLRDFConsumer.java#L2094-L2109).                                                             | Check retained children, later insertion and capacity.                                                                                                                                              |
+| P1-2    | [Slot presence](https://github.com/owlcs/owlapi/blob/f760b3a4c107c6d5f90f856e5680c39b18af646f/parsers/src/main/java/org/semanticweb/owlapi/rdf/rdfxml/parser/OWLRDFConsumer.java#L2048-L2055) ignores object equality. [Blank keys](https://github.com/owlcs/owlapi/blob/f760b3a4c107c6d5f90f856e5680c39b18af646f/api/src/main/java/org/semanticweb/owlapi/io/XMLUtils.java#L220-L235) remain whole. JS `ncNameSuffix("_:genid-nodeid-x")` returned `genid-nodeid-x`, not the review's `x`. | Check stale operands and actual [IRI construction](https://github.com/owlcs/owlapi/blob/f760b3a4c107c6d5f90f856e5680c39b18af646f/api/src/main/java/org/semanticweb/owlapi/model/IRI.java#L88-L130). |
+| P1-3    | [Streaming, matching and annotation observations](#reification-header-and-typing-probes) confirm the asymmetries but correct the declaration timing.                                                                                                                                                                                                                                                                                                                                        | Test an initial trio separately from an additional occurrence.                                                                                                                                      |
+| P1-4    | E3 collision reproduced. [Cycle visibility](#manager-entry-and-cycles) varies by API. [A missing signature reader](../../../model/owlOntologyManager.js) also occurs without imports.                                                                                                                                                                                                                                                                                                       | Separate caller mode, bounded discovery and final identity. Measure CP2 work before claiming any savings.                                                                                           |
+| P1-5    | J6 has two surviving outputs. The transient overcharge is a design risk.                                                                                                                                                                                                                                                                                                                                                                                                                    | Check both output orders and apply removal and addition atomically before charging a replacement.                                                                                                   |
+| P1-6    | [Native Turtle](https://github.com/owlcs/owlapi/blob/f760b3a4c107c6d5f90f856e5680c39b18af646f/parsers/src/main/java/org/semanticweb/owlapi/rdf/turtle/parser/TurtleParser.java#L521-L530) and [RDF/XML](https://github.com/owlcs/owlapi/blob/f760b3a4c107c6d5f90f856e5680c39b18af646f/parsers/src/main/java/org/semanticweb/owlapi/rdf/rdfxml/parser/StartRDF.java#L470-L499) precede the enclosing link with different events from the current JS adapters.                                | Sequence at the adapter and prove the marker's effect before omitting a dispatch.                                                                                                                   |
+| P2-1    | [Projection](../../../internal/rdfjs/compactRdfGraph.js) uses grouped indexes. This can change row order but need not do so on every graph.                                                                                                                                                                                                                                                                                                                                                 | Preserve first occurrence and benchmark sparse and dense blocks including temporary storage.                                                                                                        |
+| P2-2    | [Set creation](https://github.com/owlcs/owlapi/blob/f760b3a4c107c6d5f90f856e5680c39b18af646f/api/src/main/java/org/semanticweb/owlapi/util/CollectionFactory.java) differs for fresh and copied sets. [List translation](https://github.com/owlcs/owlapi/blob/f760b3a4c107c6d5f90f856e5680c39b18af646f/parsers/src/main/java/org/semanticweb/owlapi/rdf/rdfxml/parser/OptimisedListTranslator.java#L43-L92) uses a sharing check and reads literal first without removal.                   | Verify real set histories, native and Rio sharing, and cross-translator cache reuse.                                                                                                                |
+| P2-3    | [Compatible aliases](https://github.com/owlcs/owlapi/blob/f760b3a4c107c6d5f90f856e5680c39b18af646f/parsers/src/main/java/org/semanticweb/owlapi/rdf/rdfxml/parser/OWLRDFConsumer.java#L1529-L1569) affect residuals. Strict `getSynonym` bypasses even the initialized `valuesFrom` mapping. [Current map generation](../../../scripts/reference-import-map.mjs) projects external providers only.                                                                                          | Keep diagnostic originals and strict behaviour. Verify provenance, rights, phase coverage and staged browser output. Private modules alone do not require new SHA-384 pins.                         |
+
 ## Reuse and adaptation decision
 
 The search followed the consumer backward from the Java-compatible property and annotation handlers.
@@ -194,6 +330,9 @@ They were not installed, benchmarked or cleared for adoption.
 | [Horned-OWL](https://github.com/phillord/horned-owl) and [Oxigraph JS](https://github.com/oxigraph/oxigraph/tree/main/js)                         | Independent OWL/RDF tools, useful for syntax or structural cross-checks within their supported models                                         | The inspected interfaces do not provide OWLAPI 5.5.1's handler sequence, application callbacks and residual metadata. Replacing the whole mapper would still require the compatibility layer.                                                                                                                                                          |
 | [TeaVM](https://teavm.org/docs/intro/overview.html) or [J2CL](https://github.com/google/j2cl/blob/master/jre/java/java/util/AbstractHashMap.java) | Possible experiments to reuse portions of a Java implementation                                                                               | Java-to-JS compilation does not bind OpenJDK collection behavior. [TeaVM's own map](https://github.com/konsoletyper/teavm/blob/master/classlib/src/main/java/org/teavm/classlib/java/util/THashMap.java) and J2CL's maps have their own implementations. Reflection, service loading, resources, package size and foreign effects still require proof. |
 | Native JS Map and Set, or direct JDK implementation reuse                                                                                         | JS lookup and leaf insertion order are useful. A real JDK map makes a strong independent verifier.                                            | [ECMAScript keyed collections](https://tc39.es/ecma262/multipage/keyed-collections.html) do not supply the JVM's bucket order. Keep the order-specific work in one private implementation. Do not copy JDK source as a shortcut.                                                                                                                       |
+| [fast-check](https://github.com/dubzzz/fast-check)                                                                                                | Stateful commands, generated inputs, shrinking and reproducible failures within Jest                                                          | Proposed development-only tool. Keep the model simpler than the interpreter and use independent JVM observations for Java-specific ordering.                                                                                                                                                                                                           |
+| [XState](https://stately.ai/docs/guards) and [graph utilities](https://stately.ai/docs/graph)                                                     | Pure guards and path enumeration for finite lifecycle models                                                                                  | Retain the explicit scheduler. Reconsider graph generation only if lifecycle branching leaves demonstrated coverage gaps.                                                                                                                                                                                                                              |
+| [Microsoft PICT](https://github.com/microsoft/pict)                                                                                               | Constrained pairwise or higher-order configuration coverage                                                                                   | Optional offline aid if the matrix becomes expensive. A covering array cannot certify ordered mutation sequences. No adoption proposed.                                                                                                                                                                                                                |
 
 ### Which interface to choose
 
@@ -212,8 +351,8 @@ They were not installed, benchmarked or cleared for adoption.
 ### Source and rights constraints
 
 Read the exact implementation methods in [TripleHandlers](https://github.com/owlcs/owlapi/blob/f760b3a4c107c6d5f90f856e5680c39b18af646f/parsers/src/main/java/org/semanticweb/owlapi/rdf/rdfxml/parser/TripleHandlers.java), [OWLRDFConsumer](https://github.com/owlcs/owlapi/blob/f760b3a4c107c6d5f90f856e5680c39b18af646f/parsers/src/main/java/org/semanticweb/owlapi/rdf/rdfxml/parser/OWLRDFConsumer.java), [Translators](https://github.com/owlcs/owlapi/blob/f760b3a4c107c6d5f90f856e5680c39b18af646f/parsers/src/main/java/org/semanticweb/owlapi/rdf/rdfxml/parser/Translators.java) and [OptimisedListTranslator](https://github.com/owlcs/owlapi/blob/f760b3a4c107c6d5f90f856e5680c39b18af646f/parsers/src/main/java/org/semanticweb/owlapi/rdf/rdfxml/parser/OptimisedListTranslator.java).
-The Maven source JAR and repository tag need not have identical line offsets.
-Use the actual released artifacts as the comparison authority.
+Use the [bound release objects](#release-source-binding) and the actual released artifacts as the comparison authority.
+Recheck any earlier method inference that came from the excluded local archive.
 
 | Question                                                    | Inspect in the released reader                                                                                                           |
 | ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |

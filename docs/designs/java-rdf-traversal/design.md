@@ -1,6 +1,6 @@
 # Java-compatible RDF traversal
 
-**Proposed design · 15 December 2026 · Awaiting review**
+**Revised proposal · 15 December 2026 · Awaiting scope and compatibility decisions**
 
 **Give one document-local interpreter ownership of Java handler order, evidence and consumption.**
 Keep the compact RDF graph for lookup.
@@ -11,8 +11,9 @@ The manager continues to own imports and publication.
 
 This design retains the broader Java expectations selected by the owner.
 It supersedes the idea of settling the grouped example in isolation.
-It proposes no new behavior profile, public option, runtime JVM or package dependency.
-No implementation or change of expected results is authorized by this document.
+Keep the same public options, behavior profiles and runtime dependencies.
+Use [fast-check in development](verification.md#generated-differential-tests) to find and reduce discrepancies against released Java.
+This proposal authorizes neither implementation nor changes to expected results.
 
 [Evidence and reuse research](evidence.md) · [Acceptance cases and verification](verification.md) · [Decisions for review](#decisions-for-review)
 
@@ -20,6 +21,7 @@ No implementation or change of expected results is authorized by this document.
 Start with the [duplicate that changes a logical axiom](evidence.md#one-duplicate-changes-a-logical-axiom) for the smallest reason to preserve encounter order.
 The [dispatch schedule](#schedule) gives the proposed semantics.
 The [migration table](#migration-by-responsibility) identifies which existing code to keep and which decisions move.
+The [review evidence](evidence.md#external-review-disposition) distinguishes reproduced results, source checks and remaining decisions.
 
 ## What needs to change
 
@@ -60,7 +62,7 @@ A successful load with no reported leftovers does not establish losslessness.
 
 | Route                                                                       | Selection and guarantee                                                                                                                                                                                                |
 | --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `java-owlapi-5.5.1`, default or explicit `compatible`, built-in RDF mapping | Use the new traversal for declaration and import discovery and for reconstruction, with independent mutable state for each. Decide eligibility once from the resolved configuration. No change to syntax detection.    |
+| `java-owlapi-5.5.1`, default or explicit `compatible`, built-in RDF mapping | Use one discovery scan and a fresh full reconstruction. Decide eligibility once from the resolved configuration. No change to syntax detection.                                                                        |
 | Java strict and preserve, all `normative-v1` modes                          | Use their existing paths. No additional event retention, traversal rules, role priorities or metadata policy. Keep the [preserve publication decisions](../../plans/2026-12-13-preserve-role-publication.md) separate. |
 | Prepared and direct RDF translation                                         | Use the same reconstruction interface. A direct call can lack discovery, imported signatures or source history. Use the caller's available evidence only.                                                              |
 | Public custom parsers and foreign factories                                 | Preserve current interfaces, identity, admission checks and transaction effects. A foreign dataset supplies its own iteration, with no promise to recover original syntax order or duplicates.                         |
@@ -102,6 +104,7 @@ Illustrative names below are proposed.
 ```js
 await interpretJavaRdf({
   phase,                  // discover or reconstruct
+  caller,                 // manager or direct, independent of import count
   read,                   // selected graph, ordered occurrences and origins
   configuration,
   importedSignature,     // reconstruction only, or absent
@@ -113,8 +116,9 @@ await interpretJavaRdf({
 });
 ```
 
-Discovery supplies local declarations, authored imports, a provisional header and the identity-deferral decision.
-It cannot consume the reconstruction input or publish a completed ontology.
+Discovery supplies local declarations, authored imports and provisional headers.
+It decides whether the manager must defer identity.
+It cannot consume reconstruction input, run the deferred sweeps or publish a completed ontology.
 Reconstruction uses the existing private transaction and supplies header candidates, metadata and diagnostics.
 The caller never sorts handlers, injects a guessed role or retries a failed statement on its own.
 
@@ -155,8 +159,8 @@ Therefore a single `handled` flag is insufficient.
    Distinguish an operation-local typed use from an enduring membership.
    A visit can emit zero, one or several axioms.
 4. Continue only after these effects are visible.
-   A normal decline leaves the appropriate residual or pending state.
-   A syntax error, resource error or abort ends this attempt through the original error path.
+   Distinguish a normal decline from a failed postcondition such as [a missing last axiom](#reification-lists-and-retries).
+   A mapping failure, syntax error, resource error or abort ends this attempt through the appropriate error path.
    There is no catch-and-reinterpret step.
 
 Use a bounded explicit stack for nested translations and reifier dispatch to avoid unbounded JavaScript recursion.
@@ -179,10 +183,21 @@ It does not own another quad, source string or parser callback object.
 - [JSON-LD adapter](../../../internal/parsing/jsonld/jsonLdSyntaxAdapter.js) can reuse a mutable record.
   Store only admitted IDs.
   If expansion already deduplicated output, the earlier occurrences are unknowable here.
-- The order is initially the order of statements emitted by each provider.
-  Compare with the Java reader for lists, nested resources, base resolution, literals and generated nodes.
-  If a necessary distinction is lost before insertion, preserve that specific signal at the adapter.
-  Do not assume order of tokens, stream chunks and completed RDF statements coincides.
+- Use the selected provider's callbacks as the starting order.
+  If Java finishes an operand first, defer its link in the existing bounded syntax frame.
+  Apply the Java-only sequencing before assigning occurrence positions.
+  Capture allocation at creation even when the first link comes later.
+  Keep validation, locations, cancellation and charging at the original parser boundaries.
+
+**Collection order requires adapter work.**
+The graph cannot infer when a nested parser returned.
+Compare the [Turtle stream parser](../../../internal/parsing/rdf/turtleStreamParser.js) and [RDF/XML reader](../../../internal/parsing/rdfxml/rdfXmlParser.js) with their released callbacks.
+
+| Route                   | Order for Java-compatible dispatch                                                                                                                                                                                                                                           |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Native Turtle           | Allocate each cell, link the preceding rest if present, account for the list marker, then parse the item. Finish the property list in `([ :p :o ])` or the nested tail in `(( :a ))` before the enclosing first link. Finish the outer rest before returning the collection. |
+| Native RDF/XML          | For `rdf:parseType="Collection"`, process the child start and subject, allocate the cell, emit first and the list type, then link the parent or previous rest. Retain the reification ID on the parent link. Empty collections link directly to nil.                         |
+| Rio and other providers | Trace the actual route, including any synthesized list marker. Relate each callback to an admitted row or record why no corresponding row exists. Never infer a provider's allocation history from a sorted graph.                                                           |
 
 ### Storage decision
 
@@ -190,42 +205,40 @@ Extend [`CompactRdfGraph`](../../../internal/rdfjs/compactRdfGraph.js).
 The distinct graph and provider indexes remain authoritative for ordinary queries.
 First occurrences at ingestion already use consecutive physical rows.
 Keep this identity sequence implicit.
-On the first repeat, start a chunked sequence of row IDs for that event and **every** subsequent event.
-Save the implicit prefix length.
-A cursor yields `0…prefix−1` followed by the stored suffix.
-The insertion result already identifies the correct row on a hit or miss.
+For a repeat, record the number of unique rows seen so far and the repeated row ID.
+A cursor emits the intervening range of new rows, the repeat, then any final range.
+For `A B A A C`, two pairs `(2, 0)` and `(2, 0)` recover `0 1 0 0 2`.
+A single early duplicate costs one pair even if millions of distinct statements follow.
 
-For `A B A A C`, the distinct rows are `A=0, B=1, C=2`.
-The prefix is 2 and the suffix is `0 0 2`.
-A row returning after a different occurrence does not move its first position.
-Consecutive duplicates still execute two lookups.
-Keep a checked occurrence counter separate from the packed row representation.
-Reuse the graph's supported row ID width and guard conversions.
+Use bounded blocks so a dense run cannot force a second full history during conversion.
+Within each block keep the unique count relative to its starting row.
+Store a full block of row IDs when pairs would cost at least as much, and represent duplicate-free runs implicitly.
+Keep the final partial block bounded and include its slack and conversion peak in measurements.
+For E events with R repeats, a sealed block targets `min(8R, 4E)` bytes at 32 bits per word.
+Report indexing and allocation overhead separately.
+Validate both sparse and dense paths against a plain event array in tests.
+If a single encoding meets the same measured space and work goals, prefer the simpler implementation.
+
+Keep a checked occurrence counter separate from packed row IDs.
+Guard width conversions, block offsets and the excluded sentinel.
 Chunk indexing must not wrap at a 32-bit occurrence count.
 Preserve existing representation and resource failures.
-
-This choice needs no sorting and no extra sequence for duplicate-free graphs.
-With 32-bit row IDs the suffix payload is four bytes per stored event plus chunk allocation overhead.
-An early duplicate followed by many unique rows is its worst overhead relative to sparse duplicate pairs.
-Benchmark that case.
-An alternative stores a pair of unique-row count and repeat row ID per repeat.
-Prefer it only if measured memory savings warrant the extra encoding and the high-duplicate case remains bounded.
 Never retain both encodings as permanent parallel histories.
 
 ### Project and release safely
 
 [Graph policy](../../../internal/rdfjs/graphPolicy.js) continues to select or merge before interpretation.
 Share sealed data on an identity projection.
-For a real projection, build an input-row to selected-row mapping while projecting each distinct quad.
-Reserve an explicit excluded marker, with checked encoding.
-Replay the original occurrence sequence once through that mapping to build a view-owned cursor.
-Two graphs may collapse to one selected triple but still contribute two events.
-Excluded rows cannot produce handler evidence.
-Preserve original coordinates for diagnostics separately from the dense selected event index.
-
-Projection can assign row IDs in a different order.
-Use the implicit prefix only while the selected sequence agrees with physical row IDs.
-Otherwise materialize the suffix starting at the first discrepancy, even if the selected graph has no duplicate.
+For a Java projection, visit distinct input rows in first-admission order.
+Filter by graph ID before interning each selected triple.
+The current named-graph index groups rows by graph and subject, so its iteration can change first encounters.
+Keep that index for queries.
+Build a temporary input-row to selected-row map with an explicit excluded marker.
+Replay the original occurrence sequence once through it into a view-owned cursor.
+Two graphs can collapse to one selected triple and still contribute two events.
+Excluded rows cannot contribute evidence or supply a selected triple's source location.
+Keep the original coordinates separate from the dense selected index.
+A duplicate-free selection must retain consecutive IDs without an event array.
 A selected view must survive release of the original owned dataset.
 Release the temporary mapping immediately and the cursor when the preparation is relinquished.
 Never release a foreign caller's dataset.
@@ -246,8 +259,13 @@ Keep three distinct quantities throughout the load.
 
 The Java profile uses `PARSED_ONE_HEADER` and reports no guessed declarations, as specified by [the active profile](../../../internal/behavior/ontologyBehaviorContext.js).
 The general [RDF metadata table](../../compatibility/rdf-parser-metadata.md) needs its Java exception made explicit when implementing.
-Independently validate syntax-generated list markers.
-A virtual dispatch event cannot change the public count or consume an additional unit of the caller's statement budget.
+Keep the current real list-type emissions in JS RDF/XML and their existing statement charges.
+JS Turtle does not emit the corresponding markers.
+The released streaming `TypeListHandler` consumes the matching type without publishing a role or axiom.
+Account for the callback and its count difference in the comparison trace.
+Omit synthetic runtime events where the consume has no pending effect.
+Prove that condition on the actual route, including authored markers and repeats, before eliding a visit.
+Never inflate caller counts or budgets to make the two traces look equal.
 
 ## Dispatch and consumption
 
@@ -256,7 +274,10 @@ Keep ordered lists of general handlers and expression matchers.
 Compare effective keys, overwrite behavior, guards and order against the release registrations during development.
 Keep operations handwritten and testable.
 A method named `canHandleStreaming` may mutate state.
-A generated boolean table cannot represent those effects.
+Keep the eight phases in the explicit scheduler.
+[XState guards](https://stately.ai/docs/guards) are pure synchronous decisions.
+Using separate actions would still leave the interpreter in charge of order, destructive reads and construction.
+Avoid a second runtime state model.
 
 ### Schedule
 
@@ -286,7 +307,8 @@ Do not iterate the entire graph until no role changes.
 
 All keys are document-scoped.
 Keep original term and source coordinates alongside the private consumer identity.
-Apply Java's supported vocabulary aliases to the same positions and at the same time as the released reader.
+Apply the released compatible-mode synonym table to predicates and resource objects before dispatch and storage.
+Subjects and literal datatypes bypass that substitution.
 Keep literal identity and resource identity distinct.
 The Java IRI used for ordering must never become the public blank-node ID or escape to another document.
 
@@ -298,11 +320,16 @@ The Java IRI used for ordering must never become the public blank-node ID or esc
 | List cells                   | First resource, first literal and rest, keyed by list node                                                                                    | A peek for classification differs from translation. Preserve shared heads, typed item effects and destructive reads.                                                    |
 | Auxiliary state              | Role memberships, imports, reifier operands, active payload stack, SWRL, class and expression caches, candidate IDs and output                | Each has its own lifetime. Pending membership cannot be inferred from output or from the graph's consumed marks.                                                        |
 
-Model the actual operations separately.
-A read of a slot, first-object removal, exact-value consumption and a membership check have different effects.
-For ordinary stores, remove the last object's predicate entry and, when its map becomes empty, the subject entry.
-Re-insertion creates a fresh entry.
-The five slots have their own removal semantics.
+Choose the mutation by **operation**, including when lookup fails.
+
+| Operation                                                  | Effect of consumption                                                                                                                                                                                                  |
+| ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| One of the five resource slots                             | Presence tests only whether the subject has a value under this predicate. Ignore the proposed object. A destructive read or presence test clears the current value even if the request named a superseded value.       |
+| First ordinary resource or exact resource or literal match | Remove the selected value, prune its empty predicate and then its empty subject. Reinsertion after pruning creates a fresh child. An exact miss changes nothing.                                                       |
+| First ordinary literal via `getLiteralObject`              | Remove the first literal and prune the empty predicate. Retain the subject and its empty map, including the bucket position. A subsequent exact consume of the removed literal misses and does not prune that subject. |
+| Peek                                                       | Leave membership intact. Record actual insert-or-find calls separately because they can change iteration order even on hits.                                                                                           |
+
+An empty retained map participates in size and future growth but contributes no residual statement.
 Keep the graph immutable for ordinary lookup and public diagnostics.
 
 **Snapshot at each level, at the time Java does.**
@@ -313,7 +340,7 @@ Process that snapshot, including entries already copied if another callback subs
 Do not refetch a replacement child by key.
 The handler itself may check present membership.
 A new child in a parent already snapshotted waits for an eligible later pass.
-Apply the same rule to literals.
+Apply the same snapshot timing to literals, with their own removal rules.
 Release each temporary view when exhausted.
 A single up-front array of triples gets later removals wrong, and a live JS iterator can introduce new visits.
 
@@ -333,10 +360,22 @@ For each such map store size, allocation state, capacity, threshold, and the ord
 Each entry holds its full key, spread hash and child reference.
 Support lookup, lookup-or-create, remove, snapshot and release.
 A slot overwrite uses its own operation.
-Do not treat every collection as a `computeIfAbsent` map.
+Distinguish the following collection histories.
 
-1. For a named IRI reproduce the exact `IRI.create` overload's namespace and remainder split.
-   Reuse [`ncNameSuffix`](../../../internal/parsing/xml/xmlNames.js) where differential tests establish equivalence to Java XMLUtils.
+- Ordinary pending subject and predicate maps use `computeIfAbsent` as described below.
+- The released SWRL rule and ontology IRI sets start as `HashSet(0)`.
+  In the measured JDK the first insertion allocates one bucket then grows to two.
+  Ordinary collisions append at the tail and growth checks follow a successful insertion.
+  Test duplicate insertions and tree transitions separately.
+- Header selection builds a new set from the ontology set, with the copy constructor's own sizing and insertion order.
+  Remove filtered candidates from that copy and observe its iteration.
+  Preserve the separately recorded first ontology IRI.
+
+1. Reproduce the actual `IRI.create` overload's namespace and remainder split.
+   For a one-string key beginning with `_:`, keep the entire string as namespace and an empty remainder.
+   The two-argument fast path can retain a supplied namespace and separate valid suffix even for `_:foo` and `bar`.
+   Match the constructor's `XMLUtils.getNCNamePrefix` handling of leading Java whitespace.
+   Reuse [`ncNameSuffix`](../../../internal/parsing/xml/xmlNames.js) only for proven equivalent named cases.
    Test no suffix, Unicode, leading digits, separators, explicit namespace construction and reserved vocabulary.
    Java String hashing uses UTF-16 code units and 32-bit overflow.
    Add the two Java string hashes modulo 2³².
@@ -386,16 +425,24 @@ Separate the key for matching statements from the key used to compute encounter 
 The first is the existing document-scoped term identity.
 The second is a private rendering for the reference reader.
 Use [the data model's blank-node origin](../../../internal/rdfjs/dataModel.js) before public scope decoration.
-For explicit Turtle labels reproduce the released Turtle parser's NodeID conversion on the source label.
-Do not hash the JavaScript document nonce or use a label from a different import.
+Use the key construction of the **actual parser**.
 
-For generated nodes use a document-local allocation sequence driven by the reference syntax events.
-Allocate once at node creation, including intermediate collection cells, and reuse the key on subsequent references.
-Compare this deterministic numbering to the explicit reader with controlled counter starts.
-If the available origin cannot distinguish allocation from first use, retain the allocation event at the adapter.
-Never derive it from a later subject sort.
-Classify changes driven by a JVM-wide counter or a Rio-generated prefix as a variability question.
-Do not reproduce process-global state in a JS singleton.
+| Reader                                     | Private key and sharing                                                                                                                                                                                                                      |
+| ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Native Turtle                              | A `NODEID` token retains its inner `_:`. Thus `_:x` becomes `_:genid-nodeid-_:x`. Preserve recognized shared IDs. For other tokens remove all literal `genid` substrings before prefixing. Keep the legacy QName branch distinct if reached. |
+| Native RDF/XML                             | Pass the nodeID attribute value without `_:`. The ordinary label `x` becomes `_:genid-nodeid-x`. Apply the same NodeID conversion, including its already-prefixed exception.                                                                 |
+| Native generated nodes                     | `_:genid` followed by the incremented JVM counter, initially 2147483647 before the first allocation. Native sharing uses the shared-ID marker. Ordinary generated list cells lack it.                                                        |
+| Rio, including Rio-backed explicit formats | Prefix the RDF4J blank node's actual string value with `_:genid-nodeid-` without stripping `genid`. Record the parser's ID-preservation setting and prefix behaviour. Rio's checker treats these blanks as shared.                           |
+
+Do not hash public JS scope decorations.
+Allocate once at creation, including intermediate cells, and reuse the private key for references.
+The proposed deterministic reference starts at 2147483648 for a fresh native load with no preceding allocations.
+Retain allocation positions relative to imports, including allocations before first use.
+An imported reader can advance the same Java counter before the root resumes.
+Tie each proven allocation offset to its import event in the manager's private load context.
+Count actual allocations only, including the distinction between a new load and reuse.
+Do not reset numbering blindly at each document, share semantic identities or introduce a JS process-global counter.
+When replay lacks the necessary allocation trace, apply the [variability decision](#decisions-for-review) and leave missing evidence open.
 
 The ordering module must expose the same operations in tests for named and anonymous keys.
 Verify that two documents can reuse `_:x` without sharing a semantic node.
@@ -415,11 +462,10 @@ The table describes the alternative visits under a common initial range result.
 | Ordinary resources     | No pending domain remains to retype.                                | No pending domain remains to retype.                                 |
 | Completion             | Data range, data domain and chain.                                  | Data range, object domain and chain.                                 |
 
-Change the domain to an unresolved functional type and remove the range.
-If its reifier visits first, there is no role to emit and the direct type remains pending.
-An eligible intervening chain can establish object q before the ordinary visit.
-That visit can now emit the functional axiom, with the old payload already cleared.
-This is the distinction between E7 and the retry required by E6.
+For E6 replace the domain with a functional type, omit the range and initially omit the label.
+An unresolved reifier can leave the direct type pending until a chain establishes object q.
+Ordinary dispatch can then emit the functional axiom.
+With a label, the [last-axiom check](#reification-lists-and-retries) can end the attempt before that retry.
 
 ## One source of evidence for every reader
 
@@ -453,6 +499,18 @@ The Java path has no preserve proof scores, grouped ballots or whole-document fi
   The same property use with a class filler does not symmetrically declare an object property.
   Keep `rdf:type`'s literal, resource and header handling distinct.
   Its logical roles remain visible to the ordinary domain and functional readers.
+- `allValuesFrom` first marks the subject as a restriction.
+  Check for an object-only property and a named or already translated filler.
+  When both conditions hold, add class evidence for the filler, store the operand and translate the subject now.
+  This can type even `xsd:string` as a class.
+  Cache the result and retain the actual matcher's consumption of the restriction marker and slots.
+  A later overwrite cannot retroactively change the cached expression.
+- Each resource-valued annotated source, property or target records its reverse link.
+  Check the **previously stored** three fields before inserting the current occurrence.
+  A first complete trio alone need not fire.
+  A subsequent occurrence can trigger ordinary dispatch for a stored `rdf:type` declaration even before an axiom marker.
+  Test class, object, data and annotation property, datatype and named individual targets.
+  Preserve the fields for later reification and expose the declaration only at the visit that actually produced it.
 - Reproduce the [released subproperty handler](https://github.com/owlcs/owlapi/blob/f760b3a4c107c6d5f90f856e5680c39b18af646f/parsers/src/main/java/org/semanticweb/owlapi/rdf/rdfxml/parser/TripleHandlers.java) in two stages.
   At a link consider the superproperty's object, data and annotation evidence first.
   The released data-superproperty branch reaffirms the superproperty.
@@ -470,6 +528,17 @@ The first compatible object matcher may win on a dual filler or mixed-role cardi
 A data existential can coexist with an object minimum over a property with independent object evidence.
 With only data support, sibling cardinalities and universal restrictions can use that data role.
 A disjoint data axiom must not globally forbid an object list member.
+
+The lax object existential and universal matchers accept either of two combinations.
+
+- The filler is class-compatible and an `onProperty` resource is present.
+  Class compatibility means known class evidence or, after input ends, absence of data-range evidence.
+- The **restriction node itself** has an object-property role and the corresponding filler resource is present.
+
+Do not redirect the latter test to the property in the slot.
+An object declaration for q alone does not force an object existential with a string filler.
+The expression translator's lax data-range check requires end of input.
+The triple handler's `isDrLax` can observe the datatype earlier.
 
 Check depth before each child access, including named shortcuts, inverse expressions, cached values and reified paths.
 A completed cache hit must prove the same remaining depth as replaying that use.
@@ -491,28 +560,39 @@ An eligibility cache must still reflect the current evidence.
    The other three resource slots have their own handlers.
    Keep the original slots out of the root sweep.
    Do not lose genuine assertion annotations by testing just the winning category.
-3. Associate the pending payload with this invocation.
-   Consume it according to the actual handler.
-   Clear the frame on exit, including a decline.
-   When an annotated result warrants suppression, identify its unannotated structural counterpart and stage removal.
-   Do not suppress a base simply because a reifier exists.
-   Preserve unrelated annotation groups on the same logical structure.
-4. A functional type checks object and data membership independently in that order.
-   Both can emit.
-   The first eligible reading takes the current payload.
-   If neither is eligible, leave a direct pending type available to ordinary dispatch.
-   A later successful retry cannot inherit the earlier unused label.
-   An unsuccessful invocation with no direct source does not invent a residual row.
-5. Keep disjoint list owners and reifiers in the same annotated pass.
-   Select the list translator using the first member visible **then**.
-   Translating actual members establishes the corresponding roles at that point.
-   A chain contributes at its own dispatch.
-   This can happen early through reification or at the ordinary visit.
-   No retroactive role publication.
-6. Reuse list validation with an operation-specific cursor.
-   Preserve first-resource versus first-literal lookup, rest consumption, `rdf:nil`, shared-head reuse and cycle detection.
-   Never repeatedly walk a shared tail just to discover its category.
-   Respect the existing orphan `hasSelf`, detached annotation and late inverse contracts.
+3. Track `lastAddedAxiom` for the whole attempt.
+   Update it on every consumer axiom addition, even a duplicate or an annotation axiom withheld from publication.
+   Keep the reifier's original annotation set separate from the pending payload that handlers drain.
+   Resource dispatch clears unused pending annotations on return.
+   Follow the literal overload's own consumption behaviour.
+4. With a valid source, property and nonempty original payload, consult the last axiom after redispatch.
+   Do this even if the current call emitted nothing.
+   If absent, reproduce the released refusal through the existing typed reconstruction error path at this visit.
+   Preserve the cause and source position, discard the attempt and forbid a fallback parse.
+   If annotated, schedule removal of **its** unannotated base, even if unrelated to this target.
+   An unannotated last axiom schedules nothing.
+   Preserve distinct annotated variants.
+   An intentional recovery would require a recorded compatibility decision.
+5. Apply both eligible readings in the handler's own order.
+   Equivalent properties capture annotations once and reuse them for object then data.
+   Pairwise disjointness drains them separately, data then object.
+   Functional typing drains them separately, object then data.
+   Each actual output updates the last axiom, including the unannotated second result.
+   If neither reading applies and the postcondition succeeds, leave the direct type available for retry.
+   That retry cannot inherit an unused label.
+   A missing direct source does not create a residual.
+6. Keep disjoint list owners and reifiers in the same annotated pass.
+   Select the translator using the first member visible **then**.
+   A chain establishes member roles when it actually translates the list, including during reification.
+7. Peek for classification.
+   Translation removes a resource first if present.
+   Otherwise it reads the first literal without removing it.
+   It then consumes rest.
+   Use [the released sharing check](evidence.md#external-review-disposition) on the head.
+   A shared head can reuse a cached list across translator kinds without repeating item typing effects.
+   Ordinary named heads and native generated cells reread surviving state.
+   Never cache all named or anonymous heads indiscriminately.
+   Keep cycle, depth, arity, `rdf:nil`, orphan `hasSelf`, detached annotation and late inverse checks.
 
 ### Header, metadata and publication
 
@@ -527,11 +607,20 @@ Do not convert a structural predicate such as `rdfs:subClassOf` into a header an
 Recognizing and consuming a statement, emitting an axiom and retaining an annotation payload are independent actions.
 When annotation axioms are disabled, consume an eligible fallback annotation domain without publishing it.
 Preserve payloads on retained logical axioms according to their handlers.
-Keep unmatched triples in immutable loader metadata even when warnings are disabled.
-Emit optional diagnostics once with the original selected term identities and positions.
-Never substitute a count for comparing the actual residuals.
+Build immutable `getUnparsedTriples()` from surviving consumer entries with the normalized predicate and resource object.
+Preserve the JS metadata contract for literal lexemes and document-scoped blanks.
+Emit optional diagnostics once with the original selected terms and first applicable source position.
+Disabling warnings leaves metadata intact.
+Check aliases that collapse to the same entry.
 
-Resolve header candidates against the same final payload and import context.
+Use the released [header rule](evidence.md#release-source-binding).
+Both ends of an import are ontology candidates.
+A sole named candidate can be selected directly.
+For multiple candidates, start with a copy of the candidate set.
+Remove the IRI of each matching ontology annotation value, even when that IRI declared imports.
+Prefer the first ontology IRI if it survives, otherwise take the copy's first remaining entry.
+An empty set leaves the ontology anonymous.
+Apply the released anonymous-node check and version selection before publication.
 Keep provisional identity, final ontology ID, document IRI and imported identity distinct.
 Only the [manager](../../../model/owlOntologyManager.js) handles ID collisions, authorization, import lookup and registration.
 Reuse [`publishRdfTranslation`](../../../internal/parsing/rdf/rdfDocumentPreparation.js) for established ordering, build transfer and deferred identity.
@@ -541,44 +630,68 @@ Never reopen external access from a handler.
 
 ### Discovery and reconstruction
 
-| Stage                 | Permitted work and ownership                                                                                                                                                                                                                                                                                               |
-| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Preparation (CP2)     | Select the graph, build immutable evidence, discover local declarations and authored imports, and decide whether identity must be deferred. Retain the current parser fallback and preparation error timing. Do not select logical winners here.                                                                           |
-| Import gap            | Pause the existing reconstruction clock as today. The manager resolves authorized dependencies, preserves successful Java imports and handles cycles. No Java cursor, consumed set or speculative axiom is shared between attempts.                                                                                        |
-| Reconstruction (CP3)  | Resume the same spent budget. Create fresh mutable stores. Instantiate the manager's `#javaImportSignature` reader once for the attempt. At each import event, incorporate the admitted signature of each reachable member once. The root is already visited. A later import cannot leak through a diamond or a back edge. |
-| Completion or failure | Freeze the result once, or discard the current document's unfinished state. Keep already completed Java imports. Release prepared graphs, origin mappings, temporary keys, pending stores, stacks and derived caches on success, error or cancellation. No subsequent document inherits them.                              |
+| Stage                 | Permitted work and ownership                                                                                                                                                                                                                                                                                                           |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Preparation (CP2)     | Perform one streaming discovery scan over the selected events. Collect local declarations including effective annotated declarations, normalized authored imports and provisional headers. Retain preparation error timing and fallback eligibility. Skip phases 2–8, full pending order indexes and speculative logical construction. |
+| Import gap            | Pause the existing reconstruction clock as today. The manager resolves authorized dependencies, preserves successful Java imports and handles cycles. No Java cursor, consumed set or speculative axiom is shared between attempts.                                                                                                    |
+| Reconstruction (CP3)  | Resume the same spent budget. Create fresh mutable stores. Instantiate the manager's `#javaImportSignature` reader once for the attempt. At each import event, incorporate the admitted signature of each reachable member once. The root is already visited. A later import cannot leak through a diamond or a back edge.             |
+| Completion or failure | Freeze the result once, or discard the current document's unfinished state. Keep already completed Java imports. Release prepared graphs, origin mappings, temporary keys, pending stores, stacks and derived caches on success, error or cancellation. No subsequent document inherits them.                                          |
 
-Separate complete declaration membership used by the existing manager from evidence available for streaming decisions.
-Keep current treatment of previously managed imports and resolved signatures.
-A lookup is not permission to load another document.
-Reconstruction failure does not restart parser selection.
-A direct translation uses the available declarations and the existing direct-call contract.
-It does not simulate manager callbacks.
+**Identity.** [The parser](../../../internal/parsing/rdf/rdfSyntaxParser.js) can call `setOntologyID` immediately after discovery.
+Defer an unsettled identity.
+Multiple candidates from imports, possible header filtering or an unresolved collision can all require deferral.
+An annotation-property test at discovery is insufficient for E3.
+Do not claim an occupied provisional ID or suppress a genuine final collision.
+When identity is certain retain the established early checks and failure order.
+
+**Entry route.**
+Only direct translation seeds the caller's `declarationEntities` before the first visit.
+A manager reconstruction starts with local streaming evidence and activates imports at the relevant events.
+An absent signature reader can mean zero imports, so use the explicit caller distinction.
+Keep complete discovery membership separate from visit-time evidence.
+If a discovery shortcut cannot reproduce the required facts, demonstrate the missing premise before adding work.
+
+**Cycles.**
+Resolve only through the manager.
+Record the entry API, document and ontology IRIs, active loads, registrations and closure at each edge.
+The [cycle experiment](evidence.md#manager-entry-and-cycles) rules out assuming every back edge sees exactly the parent's pre-import declarations.
+Use the manager's admitted snapshot for that route.
+If a released route sees partial state, expose only the proven signature at that edge via a private read-only view.
+Keep unfinished ontologies and future declarations private.
+Keep the root visited, avoid duplicate loads and do not infer a new import from a signature lookup.
+A reconstruction failure cannot restart parser selection.
 
 ### Staging and budgets
 
 Retain `OntologyTransaction`, [`OntologyBuildBuffer`](../../../internal/model/ontologyBuildBuffer.js) and structural equality.
 They currently reject a new distinct axiom at the cap.
-A provisional unannotated base followed by its annotated replacement must not consume two final slots.
-Conversely, suppressing a real later axiom to stay under the cap would be a semantic failure.
+For each unannotated structural key K retain the set V of distinct nonempty annotation sets.
+Track whether the base exists (B) and whether its removal is scheduled (D).
+Use exact structural equality, including ordered chains.
+After a settled transition the family's surviving count is
 
-- Admit irrevocable values through the normal checked path.
-  For a structural family with a possible replacement, reserve one slot for the first qualifying output.
-  Track surviving annotated variants by their exact keys, the unannotated key and any removal obligation.
-  A replacement can use the reservation.
-  A second distinct retained variant requires its own reservation.
-  Deduplicate structural equals before charging.
-  A payload-free or unsuccessful reifier cannot reserve output by itself.
-- Keep unresolved candidates and header conversions local until the appropriate handler settles them.
-  Track the lower bound on final distinct axioms.
-  Reject when the contract requires and check exact final admission before transfer.
-  Use the same quota for reservations and ordinary admissions.
-  Reserve output order with a sequence number where the public contract observes order.
-  Do not send speculative callbacks to custom factories or transactions twice.
-- Validate the scheme against the actual admission order and error precedence on owned and foreign paths.
-  A fully buffered second ontology or an unbounded queue of provisional variants is unacceptable.
-  If the current buffer cannot hold a reservation, justify a private extension with measurements.
-  Never increase `maxAxioms` internally or defer all limit checks until return.
+```text
+charge(K) = size(V) + (B and not D ? 1 : 0)
+```
+
+- Stage additions and the corresponding removal decision together before checking the change in charge.
+  A removal can precede the base (J6), follow it or target another family.
+  Retain the removal flag through completion.
+  A duplicate consumes no new slot.
+  Two distinct annotated variants consume two, and a surviving unannotated base consumes one more.
+  A failed or empty reifier alone cannot reserve output.
+- Keep one running total across ordinary admissions and reservations.
+  For an unsettled replacement reserve the unavoidable surviving count without charging the transient pair.
+  Reconcile each affected family when the last-axiom check resolves.
+  Include the case where a second unannotated output prevents removal.
+  Check the lower bound on each admission, the exact change at each settlement and the final total before transfer.
+  Respect earlier refusal, abort and callback ordering on owned and foreign paths.
+  Do not hide a genuine excess by assuming future suppression.
+- Keep unresolved header conversions local.
+  Preserve observable sequence positions and publish only once.
+  Bound pending work and release discarded payloads.
+  Measure any required private buffer extension.
+  Never build a second ontology, increase the cap internally or defer all limit checks until return.
 - Preserve the units for `maxQuads`, input, literal, list, blank-node, expression, annotation and import limits.
   Preserve timeout and abort checks.
   Check both selection and construction.
@@ -598,10 +711,10 @@ Output and import closure work are not constant.
 | Operation                   | Target and required observation                                                                                                                                                                                                                                                |
 | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Ingestion and projection    | One pass over incoming events. At most one extra occurrence remap for a non-identity projection, plus the existing graph indexes. Account for the temporary U-entry mapping and the peak overlap of input and output storage.                                                  |
-| Streaming                   | One visit per selected event per necessary phase. Count attempted map lookups, new entries, role writes and typed actions separately. No global recomputation per link, property, duplicate or reader.                                                                         |
+| Streaming                   | One discovery scan for prepared documents and one full reconstruction. Count lookup attempts, entries, role writes and typed actions separately. No global recomputation per link, property, duplicate or reader.                                                              |
 | Pending passes              | A fixed number of traversals. Charge scanned bucket capacity plus live entries and copied IDs, including partly emptied maps. Count growth and collision operations separately. Do not claim worst-case linear time for arbitrary hashes.                                      |
 | Expressions and annotations | Charge actual nested visits, structural equality, list length, payload work and constructed output. Reuse shared translations only under the released sharing rules. Index detached targets once, with exact equality on a match. Avoid scanning every chain for each reifier. |
-| Storage                     | Aim for the existing distinct graph plus the event suffix, O(P + F + A) working records, variable-size payloads, bucket capacity and live nested snapshots. Measure bytes and peak retention. Java has no finite default JS ceiling for several of these resources.            |
+| Storage                     | Aim for the existing distinct graph plus the occurrence blocks, O(P + F + A) working records, variable-size payloads, bucket capacity and live nested snapshots. Include retained empty literal maps and staged removals. Measure bytes and peak retention.                    |
 
 These are estimated costs.
 Require operation counts at increasing widths and controlled comparisons on real loads.
@@ -609,15 +722,21 @@ A result with fewer axioms, missing pending statements or different imports is i
 
 ### Migration by responsibility
 
-| Existing owner                                                                                                                                                                         | Keep and adapt                                                                                                                                                                        | Retire after parity                                                                                                                                                                                      |
-| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [Graph capture](../../../internal/parsing/rdf/streamPrimitives.js), [compact graph](../../../internal/rdfjs/compactRdfGraph.js), [read view](../../../internal/mapping/rdfReadView.js) | Typed rows, dictionary, indexes, graph selection, occurrence counter, source locations and single release                                                                             | Selective four-predicate repeat history and repeated sort of ad hoc evidence subsets once their last reader moves                                                                                        |
-| [Java policy](../../../internal/behavior/ontologyBehaviorContext.js) and [translator](../../../internal/mapping/rdfToOwlTranslator.js)                                                 | Resolved policy, declaration/import discovery, typed operations and normal error paths                                                                                                | Independently authoritative `#resolveJavaRdfTypeRoles`, `#replayJavaTypeLinks`, `#replayJavaRangeEvidence` and inferred snapshots. Move needed observations into the same dispatch.                      |
-| Property and annotation readers                                                                                                                                                        | Exact and detached reifier matching, typed operands, list validation, header resolution and structural equality                                                                       | `#trackJavaResource`, `#javaChainPrecedes`, retroactive list roles, blanket reifier exclusion and parallel property-role decisions. Replace them together when the new schedule owns all affected reads. |
-| Manager and publication                                                                                                                                                                | Existing manager resolution, failure behavior, diagnostics and single-transfer buffer                                                                                                 | No extra public parser, flags, callbacks or second commit path                                                                                                                                           |
-| [Java comparison harness](../../../util/owlapi-reference/RunRdfConsumerContract.java)                                                                                                  | Adapt the driver pattern in a new observation edition. Keep the [existing evidence verifier](../../../util/owlapi-reference/validate-released-oracle.mjs) and pinned receipts intact. | Test-only traces and temporary side-by-side execution in shipped paths. Retain public regressions.                                                                                                       |
+| Existing owner                                                                                                                                                                         | Keep and adapt                                                                                                                                                                                      | Retire after parity                                                                                                                                                                                      |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Graph capture](../../../internal/parsing/rdf/streamPrimitives.js), [compact graph](../../../internal/rdfjs/compactRdfGraph.js), [read view](../../../internal/mapping/rdfReadView.js) | Typed rows, dictionary, indexes, graph selection, occurrence counter, source locations and single release                                                                                           | Selective four-predicate repeat history and repeated sort of ad hoc evidence subsets once their last reader moves                                                                                        |
+| [Java policy](../../../internal/behavior/ontologyBehaviorContext.js) and [translator](../../../internal/mapping/rdfToOwlTranslator.js)                                                 | Resolved policy, declaration/import discovery, typed operations and normal error paths                                                                                                              | Independently authoritative `#resolveJavaRdfTypeRoles`, `#replayJavaTypeLinks`, `#replayJavaRangeEvidence` and inferred snapshots. Move needed observations into the same dispatch.                      |
+| Property and annotation readers                                                                                                                                                        | Exact and detached reifier matching, typed operands, list validation, header resolution and structural equality                                                                                     | `#trackJavaResource`, `#javaChainPrecedes`, retroactive list roles, blanket reifier exclusion and parallel property-role decisions. Replace them together when the new schedule owns all affected reads. |
+| Manager and publication                                                                                                                                                                | Existing manager resolution, failure behavior, diagnostics and single-transfer buffer                                                                                                               | No extra public parser, flags, callbacks or second commit path                                                                                                                                           |
+| [Java comparison harness](../../../util/owlapi-reference/RunRdfConsumerContract.java)                                                                                                  | Adapt the driver pattern in a new observation edition. Keep the [existing evidence verifier](../../../util/owlapi-reference/validate-released-oracle.mjs) and pinned receipts intact.               | Test-only traces and temporary side-by-side execution in shipped paths. Retain public regressions.                                                                                                       |
+| Syntax adapters                                                                                                                                                                        | Sequence nested links and allocation evidence inside the Java-compatible gate. Preserve independent count and limit handling.                                                                       | Guesses about callback chronology from completed graph rows                                                                                                                                              |
+| [Generated tests](verification.md#generated-differential-tests)                                                                                                                        | Add fast-check to the Jest development harness and lock its resolution during implementation. Retain exact fixtures, Java observations and public controls.                                         | Temporary generator traces in production or shipped test dependencies                                                                                                                                    |
+| [Provenance](../../provenance/provenance.json), [rights inventory](../../provenance/rights-inventory.json) and [governance tests](../../../governance.test.js)                         | Record new and changed modules with current research and rights evidence. Update the appropriate exact phase list and recompute package facts from the actual pack scope. Preserve prior decisions. | Stale manifests or inherited approvals                                                                                                                                                                   |
+| [Browser reference map](../../../test/consumers/browser/import-map/reference-import-map.json) and [provider policy](../../adr/0014-browser-provider-integrity.md)                      | Verify the staged package, browser graph and provider-only integrity projection. Update reviewed pins only for actual approved provider changes.                                                    | Assumptions that each new private file requires a provider pin                                                                                                                                           |
 
 Prove capture and the independent phase oracle first.
+Demonstrate that generated checks rediscover known discrepancies before relying on them.
+Keep the deterministic matrix, historical comparisons and cumulative reviews mandatory.
 Next, run isolated attempts without publishing to the real manager or performing a second import.
 Compare the first differing visit and the final public contract.
 Switch the Java-compatible reader as one coherent unit only after all consuming paths use the same authority.
@@ -626,32 +745,37 @@ Keep rollback an explicitly authorized return to a signed edition with its known
 
 ## Decisions for review
 
-**Recommended policy for JVM variability.**
-Compare complete outcomes for a fixed input, parser route, runtime and settings.
-A stable released outcome requires exact parity.
-For a variable automatic route, seek a deterministic result within its observed set.
-Use the pinned explicit reader for that syntax as the proposed reference.
-Keep each explicit reader's own stable observations as exact controls.
-For E7 and E8 the explicit result was also observed under automatic selection.
-Require that relationship for each exact input.
-Do not choose an axiom-by-axiom union, majority vote, universal object preference or random imitation.
-Do not generalize a finite sample into a blanket waiver.
+**Proposed policy for JVM variability.**
+Bind each comparison to the exact input, import closure, prior registrations and manager entry API.
+Record the requested and actual parser, runtime, configuration and allocation history.
+Test automatic and explicit routes independently, both in fresh processes and across successive managers.
+An explicit format does not guarantee a stable result.
 
-The JS default and explicit-compatible modes should remain reproducible across source forms and machines.
-Parser choice, explicit format and parsing mode are different dimensions.
-No new caller option is proposed.
-Escalate stable route disagreement or a missing stable reference to the compatibility owner.
-Do the same if the explicit result lies outside the observed automatic set.
-Record which observable, format, version and guarantee would change before making it normative.
-Lack of evidence stays inconclusive.
+1. Require exact agreement on a stable reference, including refusal and manager effects.
+   Use the complete reproducible fresh native outcome as the target, including demonstrated import offsets.
+   Keep different counter histories as separate controls.
+2. Where a route varies, retain whole observed outcomes and the circumstances of each.
+   Use the stable fresh explicit result only if each represented route produced it for the same input.
+   The labelled E7 and E8 observations support this choice for those bytes only.
+   Generated-node E8 needs independent qualification.
+3. Escalate conflicting stable routes, unstable fresh results or missing observations for compatibility review.
+   Include any unknown import history that affects the comparison.
+   A finite sample cannot authorize a union, vote, arbitrary member or randomized behaviour.
+   Record the observable, format, edition and guarantee before changing a target.
 
-| Decision                | Recommendation                                                                                                                                                           | Status                                                       |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------ |
-| Breadth                 | Retain the broader Java controls, ordinary valid inputs, historical matches and caller limits. No narrowing to named slots.                                              | Selected by owner                                            |
-| Variable reader results | Use the deterministic representative rule above, only for characterized inputs. Maintain the full per-route evidence.                                                    | Proposed for compatibility review                            |
-| Runtime edition         | Use the profile's pinned edition for qualification. Keep the measured later JDK separate until their relevant behavior is compared.                                      | Existing pin governs. Cross-edition proof open.              |
-| Implementation reach    | Permit Java-only occurrence evidence and projection changes in the shared graph/read modules. Keep all other routes unchanged.                                           | Proposed expansion of the earlier translator-only repair     |
-| Reuse and rights        | Independently implement the observed semantics over existing JS primitives. Use the JVM for development verification. No distribution of upstream implementation bodies. | Proposed. New source incorporation needs its own assessment. |
+Require reproducible JS results across equivalent source forms and machines.
+Keep parser choice, explicit format and parsing mode independent.
+Keep the proposal internal to the selected profile.
+
+| Decision                | Recommendation                                                                                                                                                                  | Status                                                       |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| Breadth                 | Retain the broader Java controls, ordinary valid inputs, historical matches and caller limits. No narrowing to named slots.                                                     | Selected by owner                                            |
+| Variable reader results | Use the deterministic whole-result rule for characterized explicit and automatic routes, including counter history and imports.                                                 | Proposed for compatibility review                            |
+| Reification refusal     | Preserve the released missing-last-axiom failure on the Java-compatible path.                                                                                                   | Proposed mapping to the existing JS error surface            |
+| Verification tooling    | Use fast-check in Jest only. Keep the shipped dependency graph unchanged.                                                                                                       | Proposed development dependency                              |
+| Runtime edition         | Use the profile's pinned edition for qualification. Keep the measured later JDK separate until their relevant behavior is compared.                                             | Existing pin governs. Cross-edition proof open.              |
+| Implementation reach    | Permit Java-only sequencing, occurrence and projection work in adapters and graph/read modules. Limit manager changes to demonstrated identity, allocation and signature needs. | Proposed expansion of the earlier translator-only repair     |
+| Reuse and rights        | Independently implement the observed semantics over existing JS primitives. Use the JVM for development verification. No distribution of upstream implementation bodies.        | Proposed. New source incorporation needs its own assessment. |
 
 **Implementation planning** requires owner acceptance of scope and variability policy.
 Each order-sensitive operation also needs a discriminating oracle.
