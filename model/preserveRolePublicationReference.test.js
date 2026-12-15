@@ -78,12 +78,15 @@ function forward(rule, property) {
 }
 function component(rule, source) {
   if (unique(source) && source.tier >= "P2")
-    return proof(
-      rule,
-      source.role,
-      "P2",
-      source.tier === "P5" ? "anchored component" : "component",
-    );
+    return {
+      ...proof(
+        rule,
+        source.role,
+        "P2",
+        source.tier === "P5" ? "anchored component" : "component",
+      ),
+      premise: source,
+    };
 }
 function range(rule, owner) {
   if (unique(owner))
@@ -465,9 +468,20 @@ test("E: direct components tie, while an additional inferred bridge loses", () =
 // the same pair of targets. Project both out before inspecting other owners.
 // In particular, u has no seed: neither disputed use can qualify t(u).
 function challenge(left, right, rows) {
+  const excluded = new Set(["k(" + left.rule + ")", "m(" + right.rule + ")"]);
+  // Each component path starts with one use or declaration. Rebuild the
+  // path from its seed before pooling the owner's surviving alternatives.
+  function project(claim) {
+    if (!claim || excluded.has(claim.rule)) return;
+    if (!claim.rule)
+      throw new Error("Supply individual proof paths before settlement");
+    if (!claim.premise) return claim;
+    const source = project(claim.premise);
+    return source && component(claim.rule, source);
+  }
   const outside = rows.filter(([p]) => p !== "m" && p !== "k");
   const independent = outside.map(([p, claims, target]) => {
-    const owner = ballot(...claims);
+    const owner = ballot(...claims.map(project));
     if (
       (target !== left && target !== right) ||
       !unique(owner) ||
@@ -475,7 +489,11 @@ function challenge(left, right, rows) {
       owner.role !== target.role
     )
       return;
-    return { ...proof(p + " range " + target.rule, owner.role, "P3"), target };
+    return {
+      ...proof(p + " range " + target.rule, owner.role, "P3"),
+      target,
+      owner,
+    };
   });
   const confirmation = ballot(...independent);
   // Without a unique confirmation each owner must face the other
@@ -495,7 +513,15 @@ function challenge(left, right, rows) {
   const u = ballot(forward("k(u)", k), forward("m(u)", m));
   const atRight = ballot(right, range("k range " + right.rule, k));
   const atLeft = ballot(left, range("m range " + left.rule, m));
-  return { confirmation, k, m, u, atLeft, atRight };
+  return {
+    confirmation,
+    k,
+    m,
+    u,
+    atLeft,
+    atRight,
+    independent: independent.filter(Boolean),
+  };
 }
 
 const third = (f) => ["t", [use("t(" + f.rule + ")", f)], f];
@@ -568,8 +594,34 @@ test("F: equal opposition on the other target holds both sides until withdrawal"
 });
 
 test.each([
+  ["m", i, object, data],
+  ["k", j, data, object],
+])(
+  "F: isolate the owner and agreement checks for %s's range",
+  (disputed, target, matching, mismatch) => {
+    function confirm(p, role) {
+      return challenge(i, j, [[p, [declared(p, role)], target]]).confirmation;
+    }
+    expect(confirm("t", matching)).toMatchObject({
+      role: matching,
+      installed: ["t range " + target.rule],
+    });
+    expect(confirm(disputed, matching).role).toBe(absent);
+    expect(confirm("t", mismatch).role).toBe(absent);
+  },
+);
+
+test.each([
   ["neither proof", []],
   ["duplicate disputed owner", [["m", [use("m(j)", j)], i]]],
+  [
+    "component relying on m",
+    [["t", [component("m sub t", use("m(j)", j))], j]],
+  ],
+  [
+    "component relying on k",
+    [["t", [component("k sub t", use("k(i)", i))], i]],
+  ],
   ["only the role", [["t", [use("t(i)", i)]]]],
   ["only the range", [["t", [], i]]],
   ["disconnected range", [["t", [declared("t", object)], anchor("z", object)]]],
@@ -586,6 +638,36 @@ test.each([
   expect(f.k).toMatchObject({ role: opposed, installed: [] });
   expect(f.m).toMatchObject({ role: opposed, installed: [] });
   expect(f.u.role).toBe(absent);
+});
+
+test("F: project both disputed roots out before settling a third owner's alternatives", () => {
+  const fromM = component("m sub t", use("m(j)", j));
+  const fromK = component("h sub t", component("k sub h", use("k(i)", i)));
+  const direct = use("t(i)", i);
+  const linked = component("r sub t", use("r(i)", i));
+  for (const alternatives of [
+    [direct, linked],
+    [linked, direct],
+  ]) {
+    for (const survivors of [alternatives, alternatives.slice(1), []]) {
+      const claims = [fromM, fromK, ...survivors];
+      expect(ballot(...claims).role).toBe(opposed);
+      const f = challenge(i, j, [["t", claims, i]]);
+      if (survivors.length) {
+        expect(f.independent.map((c) => c.owner.installed)).toEqual([
+          survivors.map((c) => c.rule).sort(),
+        ]);
+        expect(f.confirmation).toMatchObject({
+          role: object,
+          installed: ["t range i"],
+        });
+        expect(f.u.role).toBe(object);
+      } else {
+        expect(f.confirmation.role).toBe(absent);
+        expect(f.u.role).toBe(absent);
+      }
+    }
+  }
 });
 
 test("losing one range preserves the reader but the last loss collapses its cycle", () => {

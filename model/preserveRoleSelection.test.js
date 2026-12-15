@@ -5,13 +5,28 @@ import {
   RoleProofIndex,
   RoleRuleWorklist,
 } from "../internal/mapping/roleProofIndex.js";
-import {
+import { selectPreserveRoles } from "../internal/mapping/preserveRoleSelection.js";
+
+// Observe the actual selection before the interpreter reads it and pass the
+// unmodified object on. Only the two publication traces attach a listener.
+let observeSelection;
+jest.unstable_mockModule(
+  "../internal/mapping/preserveRoleSelection.js",
+  () => ({
+    selectPreserveRoles(...args) {
+      const result = selectPreserveRoles(...args);
+      observeSelection?.(args[0], result);
+      return result;
+    },
+  }),
+);
+const {
   IRI,
   OWLManager,
   OWL2DLProfile,
   StreamDocumentSource,
   StringDocumentSource,
-} from "../index.js";
+} = await import("../index.js");
 import {
   booleanChain,
   competing,
@@ -222,7 +237,10 @@ function model(pairs, axioms, collisions = [], header = headerAxioms) {
     collisions: collisions.map((x) => iri(x).value),
   };
 }
-const ambiguousUse = (p) => ({
+const logicalCategories = ["data", "object"];
+const allCategories = ["annotation", ...logicalCategories];
+const ambiguousUse = (p, propertyCategories = logicalCategories) => ({
+  propertyCategories,
   code: "OWL_SYNTAX_ERROR",
   reason: "RDF_AMBIGUOUS_PROPERTY_ROLE",
   properties: [iri(p).value],
@@ -243,13 +261,22 @@ async function publication(body, stream) {
     o = await read(body, stream);
   } catch (error) {
     if (error.code !== "OWL_SYNTAX_ERROR") throw error;
-    const { code, reason, properties, property, range, message } = error;
+    const {
+      code,
+      reason,
+      properties,
+      property,
+      range,
+      message,
+      propertyCategories,
+    } = error;
     return {
       code,
       reason,
       properties,
       property,
       range,
+      propertyCategories,
       ...(!reason && { message }),
     };
   }
@@ -260,7 +287,35 @@ async function publication(body, stream) {
   expect(report.violations).toContainEqual(
     expect.objectContaining({ code: "RESERVED_ENTITY_IRI" }),
   );
-  expect(readSourceEvidence(o).status).toBe("verified");
+  const source = readSourceEvidence(o);
+  expect(source.status).toBe("verified");
+  expect(report.unverifiedChecks).toEqual([]);
+  expect(report.sourceAssessment.unverifiedChecks).toEqual([]);
+  // The actual public model is checked against the independent axiom set.
+  // Its reusable evidence must separately preserve the same logical roles.
+  const declared = new Set(
+    [...o.getAxiomsByType("OWLDeclarationAxiom")].map((a) =>
+      a.entity.structuralKey(),
+    ),
+  );
+  const properties = [
+    ...o.getObjectPropertiesInSignature(),
+    ...o.getDataPropertiesInSignature(),
+  ];
+  const expected = properties.map((p) => ({
+    iri: p.iri.value,
+    type:
+      "http://www.w3.org/2002/07/owl#" +
+      (p.kind === "OWLObjectProperty" ? "ObjectProperty" : "DatatypeProperty"),
+    origin: declared.has(p.structuralKey()) ? "declaration" : "use",
+  }));
+  const retained = source.structure.roles.filter(
+    (r) =>
+      r.type.endsWith("#ObjectProperty") ||
+      r.type.endsWith("#DatatypeProperty"),
+  );
+  expect(retained).toHaveLength(expected.length);
+  expect(retained).toEqual(expect.arrayContaining(expected));
   expect(report.sourceAssessment.violations).toContainEqual(
     expect.objectContaining({ code: "RESERVED_ENTITY_IRI" }),
   );
@@ -268,6 +323,11 @@ async function publication(body, stream) {
     .filter((v) => v.code === "CLASS_DATATYPE_COLLISION")
     .map((v) => v.iri)
     .sort();
+  const formal = report.violations
+    .filter((v) => v.code === "CLASS_DATATYPE_COLLISION")
+    .map((v) => v.iri)
+    .sort();
+  expect(formal).toEqual(collisions);
   return { keys: keys(o), collisions };
 }
 const swapUses = (rows, i, j) => rows.with(i, rows[j]).with(j, rows[i]);
@@ -481,7 +541,7 @@ test.each([false, true])(
     expect(manager.getOntology(root)).toBeUndefined();
     await expect(
       load([...caseA, domainA, ":s a rdfs:Datatype ."]),
-    ).rejects.toMatchObject(ambiguousUse("t"));
+    ).rejects.toMatchObject(ambiguousUse("t", ["annotation", "data"]));
     expect(manager.getOntology(root)).toBeUndefined();
     const retry = await load(caseA);
     expect(manager.getOntology(root)).toBe(retry);
@@ -492,6 +552,62 @@ test.each([false, true])(
         range("t"),
       ]).keys,
     );
+  },
+);
+
+// Compare two distinct suppliers for the same range target. The domain
+// stays mandatory in each graph. Only the range's origin changes.
+test.each([false, true])(
+  "DEC-139 preserves range provenance (anchored=%s)",
+  async (anchored) => {
+    const rows = [
+      ":p rdfs:subPropertyOf :q .",
+      ":q rdfs:domain :b .",
+      ...(anchored
+        ? [":r a owl:DatatypeProperty .", ":r rdfs:range :a ."]
+        : [":q rdfs:range :a ."]),
+      ":s a owl:FunctionalProperty .",
+      ":g4 owl:onProperty :p; owl:someValuesFrom xsd:string .",
+      ":g5 owl:onProperty :s; owl:someValuesFrom :b .",
+      ":g6 owl:onProperty :s; owl:someValuesFrom :a .",
+    ];
+    const axioms = [
+      ...headerAxioms,
+      factory.getOWLSubDataPropertyOfAxiom(dp("p"), dp("q")),
+      dataDomain("q", "b"),
+      factory.getOWLDataPropertyRangeAxiom(
+        dp(anchored ? "r" : "q"),
+        datatype("a"),
+      ),
+      assertion("g4", "onProperty", individual("p")),
+      assertion(
+        "g4",
+        "someValuesFrom",
+        factory.getOWLNamedIndividual(
+          IRI.create("http://www.w3.org/2001/XMLSchema#string"),
+        ),
+      ),
+      assertion("g5", "onProperty", individual("s")),
+      assertion("g5", "someValuesFrom", individual("b")),
+      assertion("g6", "onProperty", individual("s")),
+      assertion("g6", "someValuesFrom", individual("a")),
+    ];
+    const complete = (extra) => ({
+      keys: [...axioms, ...extra].map((a) => a.structuralKey()).sort(),
+      collisions: [],
+    });
+    const target = anchored
+      ? ambiguousUse("s")
+      : complete([functional("s", object)]);
+    // SLICE-132a characterization: the reference tie and public result differ.
+    // Keep both observations until the owner settles this successful-load change.
+    const predecessorResult = anchored
+      ? complete([declaration(dp("r")), functional("s", data)])
+      : target;
+    if (anchored) expect(predecessorResult).not.toEqual(target);
+    for (const body of orders(declarations, rows))
+      for (const stream of [false, true])
+        expect(await publication(body, stream)).toEqual(predecessorResult);
   },
 );
 
@@ -510,7 +626,7 @@ const cases = [
   [
     "A new datatype",
     [...caseA, domainA, ":s a rdfs:Datatype ."],
-    ambiguousUse("t"),
+    ambiguousUse("t", ["annotation", "data"]),
   ],
   ["B no sibling", [...consumerB, ...providerB, ...endB], ambiguousUse("q")],
   ["B", caseB, ambiguousUse("q")],
@@ -564,12 +680,12 @@ const cases = [
     [use("c", "j"), ...tailD],
     model("cj dv tv tu yu yi", winnerD),
   ],
-  ["E", caseE, ambiguousUse("m")],
-  ["E disconnected", [...caseE, additionE], ambiguousUse("m")],
+  ["E", caseE, ambiguousUse("m", allCategories)],
+  ["E disconnected", [...caseE, additionE], ambiguousUse("m", allCategories)],
   [
     "E reversed with group",
     [...caseE.toReversed(), additionE],
-    ambiguousUse("m"),
+    ambiguousUse("m", allCategories),
   ],
   ["F", caseF, winnerF],
   ["F swapped", swapUses(caseF, 1, 7), winnerF],
@@ -700,7 +816,7 @@ function predecessor(name, target) {
       role === object ? objectDomain("m", "u") : dataDomain("m", "u"),
     ]);
   const q = ambiguousUse("q"),
-    t = ambiguousUse("t"),
+    t = ambiguousUse("t", allCategories),
     invalid = badRange("m", "i");
   switch (name) {
     case "A":
@@ -729,6 +845,7 @@ function predecessor(name, target) {
     case "D inferred":
       return repeated({
         ...incompatible,
+        propertyCategories: [],
         properties: ["urn:roles:c", "urn:roles:d"],
       });
     case "E":
@@ -738,7 +855,7 @@ function predecessor(name, target) {
     case "F swapped":
       return [t, invalid, invalid];
     case "F opposed":
-      return repeated(ambiguousUse("s"));
+      return repeated(ambiguousUse("s", allCategories));
     case "F mirror":
     case "F mirror swapped":
     case "F reversed declarations":
@@ -780,6 +897,28 @@ test.each([
     const facts = jest.spyOn(RoleProofIndex.prototype, "fact");
     const notify = RoleRuleWorklist.prototype.changed;
     const history = new Map();
+    const selections = new Map();
+    const install = RoleProofIndex.prototype.importFact;
+    const replaying = new Set();
+    const replay = jest
+      .spyOn(RoleProofIndex.prototype, "importFact")
+      .mockImplementation(function (...args) {
+        replaying.add(this);
+        try {
+          return install.apply(this, args);
+        } finally {
+          replaying.delete(this);
+        }
+      });
+    observeSelection = (candidates, result) => {
+      const u = candidates.find(
+        (c) => c.group.fillers[0].object.value === "urn:roles:u",
+      );
+      if (!u) return;
+      const index = facts.mock.contexts.at(-1);
+      const choice = result.filler(u.filler);
+      selections.set(index, choice?.split("#").at(-1) ?? choice);
+    };
     const changes = jest
       .spyOn(RoleRuleWorklist.prototype, "changed")
       .mockImplementation(function (fact) {
@@ -805,7 +944,11 @@ test.each([
             suppliers.push(source);
           }
           if (!history.has(index)) history.set(index, []);
-          history.get(index).push({ live, suppliers });
+          history.get(index).push({
+            live,
+            suppliers,
+            winner: replaying.has(index) ? "replay" : selections.get(index),
+          });
         }
         return notify.call(this, fact);
       });
@@ -819,15 +962,27 @@ test.each([
           ? winnerA
           : model("dv tv tu yu yi", [declaration(dp("c")), ...winnerD]);
       // SLICE-132a only. Reject even a partial change in the failing sequence.
-      const activated = { live: true, suppliers: ["t"] },
-        retired = { live: false, suppliers: [] };
+      const activated = {
+          live: true,
+          suppliers: ["t"],
+          winner: "ObjectProperty",
+        },
+        retired = { live: false, suppliers: [], winner: "ObjectProperty" };
       expect([...history.values()]).toEqual(
         label === "A"
-          ? Array.from({ length: 7 }, () => [{ live: true, suppliers: ["m"] }])
+          ? Array.from({ length: 7 }, (_, i) => [
+              {
+                live: true,
+                suppliers: ["m"],
+                winner: i === 6 ? "replay" : "ObjectProperty",
+              },
+            ])
           : [[activated, retired, activated, retired]],
       );
       expect(outcome).toEqual(predecessor(label, target)[0]);
     } finally {
+      observeSelection = undefined;
+      replay.mockRestore();
       changes.mockRestore();
       facts.mockRestore();
     }

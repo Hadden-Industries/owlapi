@@ -653,10 +653,21 @@ The owner resolved two conflicts between the finite priorities and preserved exa
   Two restriction-derived P1 votes still tie, as in D.
   Keep the owner's own domain out of its reverse choice and do not extend the preference to an anchored range.
 
+**Anchored-range control under review.**
+Replace q range a with data r and r range a, leaving the rest of the DEC-139 example unchanged.
+The conditional-range preference no longer applies.
+Both r's anchored range and the mandatory domain provide F3 evidence, giving two P1 uses of s.
+The independent reference predicts ambiguity on s.
+The public loader returns the same 15-axiom data model in all three orders and both forms at
+`d80e1bb3`, `05c66702`, `c0a11330` and `74b729ee`.
+Record the successful model and the opposing reference result separately in 132a.
+Before changing this successful load, obtain an owner decision between the inferred tie and a data-range preference.
+The documented preference for a mandatory domain over a conditional range remains fixed.
+
 The owner decides material changes to previously successful loads.
 The following original choices were settled on 13 December 2026.
 DEC-137 records existing validator behavior.
-No owner decision is outstanding for the comparison work.
+The comparison can proceed independently of the anchored-range acceptance choice above.
 
 - **F · DEC-134 · Independent range corroboration.**
   Exclude both disputed derivations and their consequences when establishing a third property's role.

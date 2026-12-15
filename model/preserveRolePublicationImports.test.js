@@ -8,6 +8,7 @@ import {
   StringDocumentSource,
 } from "../index.js";
 import { RoleProofIndex } from "../internal/mapping/roleProofIndex.js";
+import { RdfToOwlTranslator } from "../internal/mapping/rdfToOwlTranslator.js";
 import { readSourceEvidence } from "../internal/model/sourceEvidence.js";
 import { declarations, prefixes } from "../test/fixtures/preserveRoles.js";
 
@@ -82,17 +83,45 @@ ${support ? ":r a owl:ObjectProperty . :srs owl:onProperty :r; owl:someValuesFro
 // A previously managed leaf supplies verified model roles instead of its
 // earlier inference graph. The named assertions alone do not declare s.
 async function observe(load) {
-  const anchors = jest.spyOn(RoleProofIndex.prototype, "anchor");
   const transfers = jest.spyOn(RoleProofIndex.prototype, "importFact");
   const projections = jest.spyOn(RoleProofIndex.prototype, "withoutLocalRules");
+  // Identify reconstruction by the actual prepared root, independently of
+  // whether its caller supplied any roles. Discovery uses separate indexes.
+  const prepare = RdfToOwlTranslator.prototype.prepare;
+  const finalReaders = new Set();
+  let finalRoles;
+  const preparation = jest
+    .spyOn(RdfToOwlTranslator.prototype, "prepare")
+    .mockImplementation(async function (...args) {
+      const prepared = await prepare.apply(this, args);
+      if (
+        prepared.ontology.getOntologyID().ontologyIRI?.value !==
+        iri("root").value
+      )
+        return prepared;
+      return {
+        ...prepared,
+        reconstruct: async (...inputs) => {
+          const start = projections.mock.calls.length;
+          finalRoles = inputs[1];
+          try {
+            return await prepared.reconstruct(...inputs);
+          } finally {
+            for (const reader of projections.mock.contexts.slice(start))
+              finalReaders.add(reader);
+          }
+        },
+      };
+    });
   try {
     const result = await load().then(
       (graph) => ({ graph }),
       (error) => ({ error }),
     );
     const key = owl + 'Class\u0000["NamedNode","urn:roles:s"]';
-    const suppliers = new Set();
-    const recipients = new Set();
+    expect(finalReaders.size).toBe(1);
+    const [finalReader] = finalReaders;
+    const recipients = new Map();
     transfers.mock.calls.forEach(([evidence, name], i) => {
       if (name !== key) return;
       const source = evidence.scope + "|" + name;
@@ -106,12 +135,31 @@ async function observe(load) {
         evidence.scope + '|restriction|["NamedNode","urn:roles:r"]|',
       );
       expect(rule[0]).toContain("urn:roles:srs");
+      const premise =
+        evidence.scope +
+        "|" +
+        owl +
+        'ObjectProperty\u0000["NamedNode","urn:roles:r"]';
+      expect(rule[1].inputs).toEqual(new Set([premise]));
+      // The named restriction republishes the property alongside its filler.
+      // The declaration, outside that rule, must ground the premise itself.
+      expect(rule[1].outputs).toEqual(new Set([premise, source]));
+      expect(evidence.anchors.has(premise)).toBe(true);
+      expect(reader.anchored(premise)).toBe(true);
+      expect(reader.has(premise)).toBe(true);
       const local = reader.fact(name);
       const transfer = reader.fact("import|" + source);
       expect(reader.uses(rule[0])).toBe(true);
       expect(reader.uses(transfer)).toBe(true);
       expect(reader.has(source)).toBe(true);
       expect(reader.has(local)).toBe(true);
+      const incidence = new Set([local]);
+      const derived = reader.withoutRules(
+        incidence,
+        (id) => id !== rule[0] && id !== transfer,
+      );
+      expect(incidence).toEqual(new Set([premise, source, local]));
+      expect(derived).toEqual(incidence);
       // Reground from just this supplier. Neither a coincident local
       // derivation nor a return value from importFact proves this path.
       const reaches = (...rules) =>
@@ -132,12 +180,13 @@ async function observe(load) {
           )
           .has(local),
       ).toBe(true);
-      suppliers.add(source);
-      recipients.add(reader);
+      if (!recipients.has(reader))
+        recipients.set(reader, { source, independent: new Set() });
+      expect(recipients.get(reader).source).toBe(source);
+      expect(reader.anchored(local)).toBe(false);
     });
     // Sample the real independent projection, before the reader explicitly
     // retains grounded restrictions for the next tier.
-    const independent = new Set();
     projections.mock.calls.forEach(([kind, targets, retained], i) => {
       const reader = projections.mock.contexts[i];
       const fact = reader.fact(key);
@@ -147,25 +196,46 @@ async function observe(load) {
         !retained &&
         targets.has(fact)
       ) {
-        independent.add(projections.mock.results[i].value.has(fact));
+        recipients
+          .get(reader)
+          .independent.add(projections.mock.results[i].value.has(fact));
       }
     });
-    const retainedUse = anchors.mock.calls.some(([fact]) =>
-      fact.endsWith(owl + 'NamedIndividual\u0000["NamedNode","urn:roles:srs"]'),
+    const retained = finalReader.fact(
+      owl + 'NamedIndividual\u0000["NamedNode","urn:roles:srs"]',
     );
+    const retainedUse = finalReader.anchored(retained);
+    // A previous discovery pass may have copied the same anchor. Check the
+    // retained input at reconstruction as well as the final grounded fact.
+    const retainedInputs = finalRoles.filter(
+      (role) =>
+        role.iri === iri("srs").value && role.type === owl + "NamedIndividual",
+    );
+    expect(finalReader.has(retained)).toBe(retainedUse);
+    const final = recipients.get(finalReader);
+    // Keep discovery and reconstruction distinct. A proof observed in one
+    // interpreter cannot substitute for an omitted input to the other.
+    for (const [reader, observation] of recipients) {
+      if (reader === finalReader) continue;
+      expect(observation.source).toBe(final?.source);
+      if (observation.independent.size)
+        expect(observation.independent).toEqual(final.independent);
+    }
     return {
       ...result,
       retainedUse,
-      classAnchor: anchors.mock.calls.some(([fact]) =>
-        fact.endsWith("|" + key),
+      retainedInputs,
+      finalSupplier: Boolean(final),
+      classAnchor: finalReader.anchored(finalReader.fact(key)),
+      discoverySupplier: [...recipients.keys()].some(
+        (reader) => reader !== finalReader,
       ),
-      suppliers: suppliers.size,
-      independent: [...independent],
+      independent: [...(final?.independent ?? [])],
     };
   } finally {
     projections.mockRestore();
     transfers.mockRestore();
-    anchors.mockRestore();
+    preparation.mockRestore();
   }
 }
 
@@ -231,6 +301,7 @@ const refusal = Object.freeze({
   code: "OWL_SYNTAX_ERROR",
   reason: "RDF_AMBIGUOUS_PROPERTY_ROLE",
   properties: Object.freeze(["urn:roles:q"]),
+  propertyCategories: Object.freeze(["data", "object"]),
 });
 
 // Document aliases are a separate index from ontology IDs. A new named
@@ -262,6 +333,8 @@ async function checkRegistration(
 function checkAssessment(report, name) {
   const rootMember = name === "root";
   const source = report.sourceAssessment;
+  expect(report.status).toBe("invalid");
+  expect(report.unverifiedChecks).toEqual([]);
   expect(source.status).toBe("invalid");
   expect(source.unverifiedChecks).toEqual([]);
   const undeclared = {
@@ -433,9 +506,19 @@ test.each(
     }
     const liveRestriction = support && !preloaded;
     for (const observed of observations) {
-      expect(observed.suppliers).toBe(Number(liveRestriction));
+      expect(observed.discoverySupplier).toBe(liveRestriction);
+      expect(observed.finalSupplier).toBe(liveRestriction);
       expect(observed.classAnchor).toBe(false);
-      if (preloaded) expect(observed.retainedUse).toBe(support);
+      if (preloaded) {
+        expect(observed.retainedUse).toBe(support);
+        expect(observed.retainedInputs).toEqual(
+          priorState.structure.roles.filter(
+            (role) =>
+              role.iri === iri("srs").value &&
+              role.type === owl + "NamedIndividual",
+          ),
+        );
+      }
     }
     const projections = observations.map((o) => o.independent);
     const intended = Object.freeze(
