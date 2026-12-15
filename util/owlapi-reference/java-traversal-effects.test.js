@@ -1,6 +1,7 @@
 import { expect, test } from "@jest/globals";
 import {
   IRI,
+  OWLDocumentFormats,
   OWLManager,
   OWLOntologyStateError,
   StringDocumentSource,
@@ -9,6 +10,7 @@ import { traversalCases } from "../../test/fixtures/javaRdfTraversal.js";
 import {
   collisionIdentity,
   managerEffects,
+  returnedMetadataMatches,
   retryMatches,
   traceManagerIndex,
 } from "./java-traversal-effects.mjs";
@@ -96,6 +98,11 @@ test("the comparator requires every recorded retry fact after serialization", as
     (r) => delete r.retry.issues,
     (r) => delete r.retry.failure,
     (r) => delete r.retry.graphFacts,
+    (r) => delete r.retry.graphFacts.loader,
+    (r) => (r.retry.graphFacts.loader.tripleCount = 2),
+    (r) => delete r.retry.diagnostics,
+    (r) => r.retry.diagnostics.pop(),
+    (r) => (r.retry.diagnostics[0].sourceGraphCount = 2),
     (r) => r.retry.graphFacts.importsClosure.pop(),
     (r) => r.retry.graphFacts.documents.push(r.retry.root),
     (r) => r.retry.retained.shift(),
@@ -115,6 +122,25 @@ test("the comparator requires every recorded retry fact after serialization", as
     change(row);
     expect(retryMatches(row)).toBe(false);
   }
+});
+
+test.each([
+  ["the merge diagnostic", { diagnostics: [] }],
+  ["the loader metadata", { format: OWLDocumentFormats.TURTLE }],
+])("the successful retry cannot lose %s", async (_, patch) => {
+  const { manager, effects, error } = await collision();
+  const load = manager.loadOntologyGraphFromOntologyDocument.bind(manager);
+  manager.loadOntologyGraphFromOntologyDocument = async (...args) => {
+    const graph = await load(...args);
+    const [doc] = graph.documents;
+    return {
+      ...graph,
+      documents: [{ ...doc, context: { ...doc.context, ...patch } }],
+    };
+  };
+  const result = await effects.refusal(error);
+  expect(result.retry.failure).toBeNull();
+  expect(retryMatches(result)).toBe(false);
 });
 
 test("a doubled TriG retry fails despite the same declaration", async () => {
@@ -195,7 +221,7 @@ test("trace checks preload document registration before the first load", async (
   );
 });
 
-test("the returned document inventory and closure must identify the same single managed root", async () => {
+async function groupedLoad() {
   const manager = OWLManager.createOWLOntologyManager({
     behaviorProfileId: "java-owlapi-5.5.1",
   });
@@ -213,12 +239,26 @@ test("the returned document inventory and closure must identify the same single 
       documentIRI: request.documentIRI,
     }),
   );
-  const root = graph.ontology;
+  return { manager, effects, graph, root: graph.ontology };
+}
+
+test("the returned document inventory and closure must identify the same single managed root", async () => {
+  const { effects, graph, root } = await groupedLoad();
   const check = (patch) =>
     effects.observe({ root, graph: { ...graph, ...patch } });
   const clean = check({});
   expect(clean.issues).toEqual([]);
-  expect(clean.graphFacts).toEqual({
+  const [doc] = graph.documents;
+  const withoutMetadata = check({
+    documents: [
+      {
+        ...doc,
+        context: { ...doc.context, format: OWLDocumentFormats.TURTLE },
+      },
+    ],
+  });
+  expect(withoutMetadata.issues).toContain("graph loader metadata");
+  expect(clean.graphFacts).toMatchObject({
     documents: clean.retained,
     importsClosure: clean.retained,
   });
@@ -233,6 +273,39 @@ test("the returned document inventory and closure must identify the same single 
     { importsClosure: [other] },
   ])
     expect(check(patch).issues.length).toBeGreaterThan(0);
+});
+
+test("the receipt binds the entire returned loader metadata to the manager lookup", async () => {
+  const { manager, effects, graph, root } = await groupedLoad();
+  const format = manager.getOntologyFormat(root);
+  const metadata = format.getOntologyLoaderMetaData();
+  const encoded = JSON.stringify({
+    ...effects.observe({ root, graph }),
+    format: format.key,
+    headerState: metadata.getHeaderState(),
+    tripleCount: metadata.getTripleCount(),
+    unparsed: metadata.getUnparsedTriples(),
+    guessedDeclarations: metadata.getGuessedDeclarations(),
+  });
+  const clean = JSON.parse(encoded);
+  expect(clean.tripleCount).toBe(14);
+  expect(clean.unparsed).toHaveLength(1);
+  expect(returnedMetadataMatches(clean)).toBe(true);
+  for (const change of [
+    (loader) => (loader.format = "trig"),
+    (loader) => loader.tripleCount--,
+    (loader) => (loader.headerState = "PARSED_ZERO_HEADERS"),
+    (loader) => (loader.unparsed[0].subject.value = "urn:roles:other"),
+    (loader) =>
+      loader.guessedDeclarations.push({
+        iri: "urn:roles:q",
+        entityType: "OWLClass",
+      }),
+  ]) {
+    const row = JSON.parse(encoded);
+    change(row.graphFacts.loader);
+    expect(returnedMetadataMatches(row)).toBe(false);
+  }
 });
 
 test("only the imported preload belongs to closure, neither preload is a loaded document", async () => {

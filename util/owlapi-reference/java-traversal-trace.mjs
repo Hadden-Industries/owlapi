@@ -7,11 +7,23 @@ import { N3SyntaxAdapter } from "../../internal/parsing/rdf/n3SyntaxAdapter.js";
 import { RdfXmlSyntaxAdapter } from "../../internal/parsing/rdfxml/rdfXmlSyntaxAdapter.js";
 import { turtleParserDescriptor } from "../../internal/parsing/turtle/descriptor.js";
 import { rdfXmlParserDescriptor } from "../../internal/parsing/rdfxml/descriptor.js";
+import { owlXmlParserDescriptor } from "../../internal/parsing/owlxml/descriptor.js";
+import { functionalSyntaxParserDescriptor } from "../../internal/parsing/functional/descriptor.js";
+
+// Each descriptor is frozen. Verify identity before yielding even when
+// the factory will decline this input without ever entering RDF preparation.
+const factories = new Set([
+  rdfXmlParserDescriptor,
+  owlXmlParserDescriptor,
+  functionalSyntaxParserDescriptor,
+  turtleParserDescriptor,
+]);
 
 const key = (hint) => hint?.key ?? hint ?? "auto";
 const digest = (text) => createHash("sha256").update(text).digest("hex");
 const route = () => ({
   attempted: [],
+  builtins: [],
   readers: [],
   digests: [],
   phase: "selection",
@@ -64,6 +76,7 @@ export async function traceRdfLoads(load) {
               if (candidate.eligible) {
                 attempt = candidate;
                 current.attempted.push(candidate.descriptor.id);
+                current.builtins.push(factories.has(candidate.descriptor));
               }
               yield candidate;
             }
@@ -161,6 +174,8 @@ export async function traceRdfLoads(load) {
         async function (...args) {
           const current = active;
           current.phase = "preparation";
+          current.baseIRI = args[1].baseIRI;
+          current.retrievalIRI = args[1].documentIRI;
           const prepared = await prepare.apply(this, args);
           const reconstruct = prepared.reconstruct;
           prepared.reconstruct = async function (...params) {
@@ -199,6 +214,21 @@ export function verifyReader(trace, id, format) {
   const explicit = format !== "auto";
   assert.deepEqual(trace.readers, [id], "Unexpected RDF reader");
   assert.equal(trace.builtin, true, "Substituted RDF factory");
+  assert.deepEqual(
+    trace.builtins,
+    trace.attempted.map(() => true),
+    "Substituted parser attempt",
+  );
+  assert.equal(
+    trace.baseIRI,
+    trace.documentIRI,
+    "Unexpected reconstruction base",
+  );
+  assert.equal(
+    trace.retrievalIRI,
+    trace.documentIRI,
+    "Unexpected reconstruction document",
+  );
   if (id === "turtle") assert.equal(trace.grammar, "Turtle");
   assert.equal(
     trace.adapter,

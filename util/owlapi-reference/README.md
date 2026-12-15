@@ -17,10 +17,13 @@ The comparison works offline after the classpath and development dependencies ar
 node util/owlapi-reference/run-java-traversal.mjs $jdkHome $classpathFile $newOutputDirectory
 ```
 
-The [72 inputs](../../test/fixtures/javaRdfTraversal.js) exercise 31 reported observations and their neighbors.
+The [73 inputs](../../test/fixtures/javaRdfTraversal.js) exercise 31 reported observations and their neighbors.
 The driver writes the expected JS rows and JVM launch order in `inventory.json` before collecting results.
 Each sequence runs in two separate JVMs, first through the public reader and then with a parser trace.
 The launch directory, trace mode and manager ordinal distinguish repeated requests for identical bytes.
+After a refusal, the same released manager attempts a one-declaration Turtle document under the failed document IRI.
+A retry has its own parser and result evidence.
+On traced Rio reads the comparison also records provider blank identifiers and the ID-preservation setting.
 The driver records the released `NodeID` counter on entry and exit.
 The history check accounts for each generated owner and list cell in the fixed examples and verifies earlier parser attempts on the traced routes.
 The trace records which RDF4J parser Rio used even when a refusal leaves no returned format.
@@ -33,11 +36,16 @@ This includes incompatible public and traced evidence, conflicting stable result
 Keep every run, including those that disagree.
 
 Read `js.json` alongside the original launch directories for full models, metadata, diagnostics, failures and profile observations.
+Compare `modelMatch`, `outcomeMatch`, `diagnosticsMatch` and `returnedMetadataMatch` separately to distinguish a lost Java model from a different warning or a missing returned metadata record.
+Only two successful loads can be compared on the model alone.
+The complete outcome check also covers residuals and manager effects, including the agreed refusals.
+Only an invocation with verified input, parser attempts, effective base and manager effects receives coverage.
+An unverified trace remains separate from the public observation.
 The comparison checks profile membership and retains each implementation's violation details separately.
 It adjusts Java's synthetic list-marker count for the recorded parser route.
 The JS manager receives strings and seven-byte UTF-8 streams with automatic and explicit syntax, each under default, compatible and annotation-disabled loading.
 The four original grouped inputs additionally run with warnings disabled at both annotation settings.
-These 896 JS observations include actual parser attempts and a separate retry after a refusal.
+These 908 JS observations include actual parser attempts and a separate retry after a refusal.
 Each trace checks the normalized input at the syntax adapter, the selected built-in factory, the returned graph and the document diagnostics.
 The retry checks document reuse, the returned declaration and the retained manager entries.
 The [manager tests](../../model/javaRdfTraversal.test.js) additionally exercise different stream splits and malformed comparison evidence.

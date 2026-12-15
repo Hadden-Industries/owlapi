@@ -6,6 +6,7 @@ import {
   StringDocumentSource,
 } from "../../index.js";
 import { ManagedOntologyIndex } from "../../internal/loading/managedOntologyIndex.js";
+import { mergeDiagnosticMatches } from "./java-traversal-diagnostics.mjs";
 
 /** Record the attempted named identity separately from the rejected anonymous object.
  * Only an actual preloaded instance can establish the conflicting registration.
@@ -84,6 +85,44 @@ function isolated(manager, ontology) {
   return closure.length === 1 && closure[0] === ontology;
 }
 
+function loaderFacts(format) {
+  const metadata = format?.getOntologyLoaderMetaData?.();
+  return {
+    format: format?.key ?? null,
+    tripleCount: metadata?.getTripleCount() ?? null,
+    headerState: metadata?.getHeaderState() ?? null,
+    unparsed: metadata?.getUnparsedTriples() ?? null,
+    guessedDeclarations: metadata?.getGuessedDeclarations() ?? null,
+  };
+}
+
+/** Recheck the returned document against the manager's separate receipt.
+ * The two observations share a blank-node scope, so compare exact terms.
+ */
+export function returnedMetadataMatches(actual) {
+  return sameLoader(actual.graphFacts?.loader, actual);
+}
+
+function sameLoader(
+  loader,
+  { format, tripleCount, headerState, unparsed, guessedDeclarations },
+) {
+  return (
+    typeof format === "string" &&
+    Number.isSafeInteger(tripleCount) &&
+    typeof headerState === "string" &&
+    Array.isArray(unparsed) &&
+    Array.isArray(guessedDeclarations) &&
+    isDeepStrictEqual(loader, {
+      format,
+      tripleCount,
+      headerState,
+      unparsed,
+      guessedDeclarations,
+    })
+  );
+}
+
 // E3 imports the pre-existing leaf. Only the root was read in this attempt.
 // Compare the actual objects before reducing them to serializable identities.
 function returnedGraph(manager, graph, root, document, imported, issues) {
@@ -93,10 +132,12 @@ function returnedGraph(manager, graph, root, document, imported, issues) {
     graph.ontology !== root ||
     documents.length !== 1 ||
     entry.ontology !== root ||
-    entry.context.documentIRI?.value !== document.value ||
-    entry.context.format?.key !== manager.getOntologyFormat(root).key
+    entry.context.documentIRI?.value !== document.value
   )
     issues.push("graph documents");
+  const loader = loaderFacts(entry?.context.format);
+  if (!sameLoader(loader, loaderFacts(manager.getOntologyFormat(root))))
+    issues.push("graph loader metadata");
   const closure = manager.getImportsClosure(root);
   const members = new Set(importsClosure);
   const expected = new Set([root, ...imported]);
@@ -108,6 +149,7 @@ function returnedGraph(manager, graph, root, document, imported, issues) {
   )
     issues.push("graph imports closure");
   return {
+    loader,
     documents: documents.map((d) =>
       identity(d.ontology, d.context.documentIRI?.value ?? null),
     ),
@@ -141,6 +183,9 @@ export function retryMatches(actual) {
     retry.failure === null &&
     isDeepStrictEqual(retry.issues, []) &&
     retry.format === "turtle" &&
+    Array.isArray(retry.diagnostics) &&
+    retry.diagnostics.length === 1 &&
+    mergeDiagnosticMatches(retry.diagnostics[0]) &&
     isDeepStrictEqual(retry.root, root) &&
     isDeepStrictEqual(retry.model, {
       axioms: [
@@ -156,6 +201,7 @@ export function retryMatches(actual) {
       guessedDeclarations: [],
     }) &&
     isDeepStrictEqual(retry.graphFacts, {
+      loader: { format: retry.format, ...retry.metadata },
       documents: [root],
       importsClosure: [root],
     }) &&
@@ -287,20 +333,15 @@ export function managerEffects(manager, preloaded, request, index) {
       ...observe({ root, failed, graph, retry: true }),
     };
     try {
-      const actualIRI =
-        graph.documents.find((d) => d.ontology === root)?.context.documentIRI
-          ?.value ?? null;
-      retry.root = identity(root, actualIRI);
+      const context = graph.documents.find((d) => d.ontology === root)?.context;
+      retry.diagnostics = context?.diagnostics ?? null;
+      retry.root = identity(root, context?.documentIRI?.value ?? null);
       retry.model = contents(root);
-      const format = manager.getOntologyFormat(root);
-      retry.format = format.key;
-      const metadata = format.getOntologyLoaderMetaData();
-      retry.metadata = {
-        tripleCount: metadata.getTripleCount(),
-        headerState: metadata.getHeaderState(),
-        unparsed: metadata.getUnparsedTriples(),
-        guessedDeclarations: metadata.getGuessedDeclarations(),
-      };
+      const { format, ...metadata } = loaderFacts(
+        manager.getOntologyFormat(root),
+      );
+      retry.format = format;
+      retry.metadata = metadata;
       if (
         (failed && failed.getOntologyID().equals(root.getOntologyID())) ||
         !retryMatches({ ...before, retry })

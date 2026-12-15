@@ -8,10 +8,14 @@ import { observeSelectedJavaJdk } from "../../scripts/java-toolchain.mjs";
 import { admitReleasedClasspath, oracleVersion } from "./comparison-oracle.mjs";
 import { runJavaObservation } from "./run-java-observation.mjs";
 import { traversalCases } from "../../test/fixtures/javaRdfTraversal.js";
-import { assertTraversalCoverage } from "./java-traversal-comparison.mjs";
+import {
+  assertTraversalCoverage,
+  compareTraversalOutcomes,
+} from "./java-traversal-comparison.mjs";
 import { selectReference } from "./java-traversal-reference.mjs";
 import { verifyAllocationHistory } from "./java-traversal-history.mjs";
 import { diagnosticsAgree } from "./java-traversal-diagnostics.mjs";
+import { returnedMetadataMatches } from "./java-traversal-effects.mjs";
 import {
   compareOutcome,
   documentBlanks,
@@ -69,6 +73,7 @@ export function verifyBatch(batch, requests, jdk, release, traced, launchName) {
       cases.get(request.id).format,
       traced,
     );
+    verifyResultFields(row);
     if (traced) assert(Object.hasOwn(batch.origins, row.parser));
     if (row.parser === "org.semanticweb.owlapi.rio.RioParserImpl") {
       const jar = release.identity.jars.findIndex((j) =>
@@ -82,6 +87,42 @@ export function verifyBatch(batch, requests, jdk, release, traced, launchName) {
     }
     if (!row.failure) assert(Object.hasOwn(batch.origins, row.format));
   }
+}
+
+// Never infer a successful empty result from an incomplete wire response.
+// Check the fields that projection, blank matching and history selection read.
+export function verifyResultFields(row) {
+  assert(Array.isArray(row.retained));
+  if (row.failure !== null) {
+    assert.equal(typeof row.failure.type, "string");
+    assert.equal(typeof row.failure.message, "string");
+    assert(Array.isArray(row.failure.causes));
+    assert(row.retry);
+    assert.equal(row.retry.failure, null);
+    verifyResultFields(row.retry);
+    return;
+  }
+  for (const key of ["ontologyIRI", "versionIRI"])
+    assert(row[key] === null || typeof row[key] === "string", key);
+  for (const key of ["format", "formatKey", "headerState", "documentIRI"])
+    assert.equal(typeof row[key], "string", key);
+  for (const key of [
+    "axioms",
+    "annotations",
+    "closure",
+    "imports",
+    "guessedDeclarations",
+    "unparsed",
+  ])
+    assert(Array.isArray(row[key]), key);
+  assert(Number.isSafeInteger(row.tripleCount) && row.tripleCount >= 0);
+  assert.equal(typeof row.profile?.inProfile, "boolean");
+  assert(Array.isArray(row.profile.violations));
+  assert(
+    row.axioms.every(Array.isArray) && row.annotations.every(Array.isArray),
+  );
+  // Force the complete projection here, inside the launch recovery boundary.
+  documentBlanks(row);
 }
 
 export function verifyHistory(row, launchName, traced, ordinal) {
@@ -157,6 +198,8 @@ function publicJavaResult(row) {
   delete result.rioFormat;
   delete result.rioParser;
   delete result.rioOrigin;
+  delete result.rioHistory;
+  if (row.retry) result.retry = publicJavaResult(row.retry);
   delete result.parser;
   delete result.attemptedParsers;
   delete result.enteredParser;
@@ -235,6 +278,29 @@ export function candidateResult(row) {
   return result;
 }
 
+// Record prior model matches even if another observable (such as an
+// application warning) differs. Only the complete outcome can earn a pass.
+function rootModel(row) {
+  const {
+    ontologyIRI,
+    versionIRI,
+    documentIRI,
+    imports,
+    closure,
+    axioms,
+    annotations,
+  } = documentBlanks(row);
+  return {
+    ontologyIRI,
+    versionIRI,
+    documentIRI,
+    imports,
+    closure,
+    axioms,
+    annotations,
+  };
+}
+
 // Freeze the process boundary, requested route and earlier loads before
 // launching anything. Even byte-identical manager loads have distinct slots.
 export function referenceBatches(requests) {
@@ -309,7 +375,18 @@ function references(output, batches, jdk, release) {
   }
   const native = new Map();
   for (const [key, { fixture, histories }] of records)
-    native.set(key, selectReference(fixture, histories));
+    try {
+      native.set(key, selectReference(fixture, histories));
+    } catch (error) {
+      write(
+        join(
+          output,
+          fixture.id + "-" + key.split("/")[1] + "-inconclusive.json",
+        ),
+        { name: error.name, message: error.message },
+      );
+      native.set(key, null);
+    }
   return native;
 }
 
@@ -374,10 +451,7 @@ export async function compareJavaTraversal(javaHome, classpathFile, output) {
   write(join(output, "js.json"), rows);
   let coverageError;
   try {
-    assertTraversalCoverage(
-      expected,
-      rows.filter((r) => r.key),
-    );
+    assertTraversalCoverage(expected, observedCoverage(rows));
   } catch (error) {
     coverageError = error.message;
   }
@@ -392,6 +466,10 @@ export async function compareJavaTraversal(javaHome, classpathFile, output) {
     total: rows.length,
     matches: rows.length - mismatches.length - open.length,
     discrepancies: mismatches.length,
+    outcomeMatches: rows.filter((r) => r.outcomeMatch).length,
+    modelMatches: rows.filter((r) => r.modelMatch).length,
+    diagnosticDifferences: rows.filter((r) => r.diagnosticsMatch === false)
+      .length,
     differentCases: [...new Set(mismatches.map((x) => x.id))],
     unresolved: open.length,
     openCases: [...new Set(open.map((x) => x.id))],
@@ -399,6 +477,10 @@ export async function compareJavaTraversal(javaHome, classpathFile, output) {
   };
   write(join(output, "summary.json"), result);
   return result;
+}
+
+export function observedCoverage(rows) {
+  return rows.filter((r) => r.observedKey).map((r) => ({ key: r.observedKey }));
 }
 
 // Never turn the requested key into evidence of an unobserved invocation.
@@ -416,18 +498,39 @@ export async function collectComparisons(
     try {
       const actual = await observe(entry);
       row.actual = actual;
-      row.key = observedKey(id, actual.invocation);
-      assert.equal(row.key, entry.key);
+      row.observedKey = observedKey(id, actual.invocation);
+      assert.equal(row.observedKey, entry.key);
+      row.key = row.observedKey;
       const target = native.get(referenceKey(entry.request));
       assert.notEqual(target, undefined);
+      row.modelMatch =
+        target === null || target.failure || actual.failure
+          ? null
+          : compareTraversalOutcomes(rootModel(target), rootModel(actual));
+      row.outcomeMatch =
+        target === null
+          ? null
+          : compareOutcome(target, candidateResult(actual));
+      row.returnedMetadataMatch = actual.failure
+        ? null
+        : returnedMetadataMatches(actual);
       row.diagnosticsMatch = diagnosticsAgree(entry, actual);
       if (target !== null)
         row.status =
+          row.outcomeMatch &&
           row.diagnosticsMatch &&
-          compareOutcome(target, candidateResult(actual))
+          row.returnedMetadataMatch !== false
             ? "match"
             : "difference";
     } catch (error) {
+      if (error.evidence) {
+        row.actual = error.evidence.actual;
+        row.unverifiedTrace = {
+          result: error.evidence.traced,
+          invocation: error.evidence.primary,
+        };
+        row.observedKey = error.evidence.observedKey;
+      }
       row.error = { name: error.name, message: error.message };
     }
   }

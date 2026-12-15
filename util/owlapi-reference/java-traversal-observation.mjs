@@ -51,6 +51,7 @@ export function traversalInventory(fixtures) {
             format,
             mode,
             transport,
+            documentIRI, // All fixed inputs use the retrieval IRI as their base.
           ]);
           entries.push({
             request,
@@ -216,6 +217,7 @@ async function loadManager({ request, mode, transport }, widths, trace) {
         line: error.line ?? null,
         column: error.column ?? null,
         reason: error.reason ?? null,
+        iri: error.iri?.value ?? error.iri ?? null,
         message: error.message,
         cause: causeMessage(error),
         phase: "unobserved",
@@ -312,6 +314,7 @@ export function observedKey(id, invocation) {
     format,
     mode,
     transport,
+    invocation.baseIRI,
   ]);
 }
 
@@ -321,19 +324,35 @@ export function observedKey(id, invocation) {
  */
 export async function observeManager(entry, widths = [7]) {
   const actual = await loadManager(entry, widths);
-  const { row: traced, primary } = await traceRdfLoads((observer) =>
-    loadManager(entry, widths, observer),
-  );
-  // Registration enumeration is exclusive to the traced manager. Keep that
-  // evidence even when the shared public fields also expose the defect.
-  const comparable = (row) => {
-    const shared = { ...row, issues: [] };
-    if (row.retry) shared.retry = { ...row.retry, issues: [] };
-    return documentBlanks(shared);
-  };
-  if (!compareTraversalOutcomes(comparable(traced), comparable(actual))) {
-    actual.issues.push("Tracing changed the manager result");
-    actual.traced = traced;
+  let traced, primary, key;
+  try {
+    ({ row: traced, primary } = await traceRdfLoads((observer) =>
+      loadManager(entry, widths, observer),
+    ));
+    key = observedKey(entry.request.id, primary);
+    // Registration enumeration is exclusive to the traced manager. Keep that
+    // evidence even when the shared public fields also expose the defect.
+    const comparable = (row) => {
+      const shared = { ...row, issues: [] };
+      if (row.retry) shared.retry = { ...row.retry, issues: [] };
+      return documentBlanks(shared);
+    };
+    assert(
+      compareTraversalOutcomes(comparable(traced), comparable(actual)),
+      "Tracing changed the manager result",
+    );
+    verifyReader(
+      primary,
+      entry.syntax === "rdfxml" ? "rdf-xml" : "turtle",
+      entry.request.format,
+    );
+    assert.equal(key, entry.key);
+  } catch (cause) {
+    // Keep an invalid trace as evidence, without attaching its phase,
+    // parser or invocation identity to the public result.
+    const error = new Error(cause.message, { cause });
+    error.evidence = { actual, traced, primary, observedKey: key };
+    throw error;
   }
   for (const issue of [...traced.issues, ...(traced.retry?.issues ?? [])])
     if (!actual.issues.includes(issue)) actual.issues.push(issue);
@@ -348,12 +367,6 @@ export async function observeManager(entry, widths = [7]) {
       actual.issues.push("Retry observation: " + error.message);
     }
   }
-  verifyReader(
-    primary,
-    entry.syntax === "rdfxml" ? "rdf-xml" : "turtle",
-    entry.request.format,
-  );
-  assert.equal(observedKey(entry.request.id, primary), entry.key);
   return actual;
 }
 
@@ -383,6 +396,14 @@ export function documentBlanks(row) {
     annotations: row.annotations.map(tuple),
     unparsed: row.unparsed.map(statement),
   };
+  if (row.graphFacts?.loader?.unparsed)
+    result.graphFacts = {
+      ...row.graphFacts,
+      loader: {
+        ...row.graphFacts.loader,
+        unparsed: row.graphFacts.loader.unparsed.map(statement),
+      },
+    };
   if (row.diagnostics)
     result.diagnostics = row.diagnostics.map((d) => {
       if (!d.quad) return d;

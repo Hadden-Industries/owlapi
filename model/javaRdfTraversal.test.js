@@ -33,14 +33,14 @@ test("refuses a substituted classpath before starting a JVM", async () => {
 });
 
 test("binds the signed inputs independently of the observed rows", () => {
-  expect(traversalCases).toHaveLength(72);
-  expect(new Set(traversalCases.map((c) => c.id)).size).toBe(72);
+  expect(traversalCases).toHaveLength(73);
+  expect(new Set(traversalCases.map((c) => c.id)).size).toBe(73);
   expect(new Set(traversalCases.flatMap((c) => c.findings)).size).toBe(31);
   expect(digest(JSON.stringify(traversalCases))).toBe(
-    "ac1c3dcbce0e7ac8fdb610656229853954ed3693479a66c07ce1e5b1295764de",
+    "a20d3f220a624b57d2eb1562a71402edf27f952b8a98f25481bb825d2afc10bc",
   );
   const inventory = traversalInventory(traversalCases);
-  expect(inventory).toHaveLength(72 * 2 * 3 * 2 + 4 * 2 * 2 * 2);
+  expect(inventory).toHaveLength(73 * 2 * 3 * 2 + 4 * 2 * 2 * 2);
   expect(new Set(inventory.map((r) => r.key)).size).toBe(inventory.length);
   expect(inventory.filter((x) => x.request.id === "group-0")).toHaveLength(20);
 });

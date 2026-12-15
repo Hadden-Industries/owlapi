@@ -16,6 +16,8 @@ const merge = {
   sourceGraphCount: 1,
 };
 
+export const mergeDiagnosticMatches = (diagnostic) => same(diagnostic, merge);
+
 function pendingWarning({ subject, predicate, object }) {
   const significant =
     predicate.value.startsWith(owl) ||
@@ -33,8 +35,9 @@ function pendingWarning({ subject, predicate, object }) {
 
 // The signed dual declarations have no deciding range, characteristic or
 // related property. A later object assertion does not change precedence.
-// The disjoint list is a separate reuse site. Local expression and range
-// choices need not change a property's declared category.
+// In the disjoint lists an object use establishes a role unless it is
+// itself a recovery over declared data. Data members are local uses. Collect
+// the object evidence before checking data, independent of axiom order.
 function* categoryWarnings(axioms) {
   const data = new Set(),
     objects = new Set();
@@ -53,16 +56,29 @@ function* categoryWarnings(axioms) {
         resolvedCategory: "data",
       };
   }
+  const reuse = (iri, existing, requestedCategory) => ({
+    code: "RDF_PROPERTY_CATEGORY_REUSE",
+    existingCategories: [existing],
+    iri,
+    requestedCategory,
+  });
   for (const [kind, operands] of axioms) {
     if (kind !== "OWLDisjointObjectPropertiesAxiom") continue;
     for (const [type, term] of operands) {
-      if (type === "OWLObjectProperty" && data.has(term[1]))
-        yield {
-          code: "RDF_PROPERTY_CATEGORY_REUSE",
-          existingCategories: ["data"],
-          iri: term[1],
-          requestedCategory: "object",
-        };
+      if (type !== "OWLObjectProperty") continue;
+      if (data.has(term[1])) yield reuse(term[1], "data", "object");
+      else objects.add(term[1]);
+    }
+  }
+  for (const [kind, operands] of axioms) {
+    if (kind !== "OWLDisjointDataPropertiesAxiom") continue;
+    for (const [type, term] of operands) {
+      if (
+        type === "OWLDataProperty" &&
+        objects.has(term[1]) &&
+        !data.has(term[1])
+      )
+        yield reuse(term[1], "object", "data");
     }
   }
 }
@@ -77,7 +93,7 @@ export function diagnosticsAgree(entry, actual) {
   if (actual.failure) return !grouped && diagnostics === undefined;
   if (
     !Array.isArray(diagnostics) ||
-    !same(diagnostics[0], merge) ||
+    !mergeDiagnosticMatches(diagnostics[0]) ||
     !Array.isArray(unparsed) ||
     !Array.isArray(axioms)
   )

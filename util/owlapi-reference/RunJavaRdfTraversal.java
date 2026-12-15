@@ -11,10 +11,15 @@ import java.security.MessageDigest;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Stream;
+import org.eclipse.rdf4j.model.BNode;
+import org.eclipse.rdf4j.model.Statement;
+import org.eclipse.rdf4j.model.Value;
 import org.eclipse.rdf4j.rio.RDFFormat;
 import org.eclipse.rdf4j.rio.RDFParser;
 import org.eclipse.rdf4j.rio.RDFParserFactory;
 import org.eclipse.rdf4j.rio.RDFParserRegistry;
+import org.eclipse.rdf4j.rio.helpers.AbstractRDFParser;
+import org.eclipse.rdf4j.rio.helpers.RDFHandlerWrapper;
 import org.semanticweb.owlapi.apibinding.OWLManager;
 import org.semanticweb.owlapi.formats.RDFXMLDocumentFormat;
 import org.semanticweb.owlapi.formats.TurtleDocumentFormat;
@@ -90,11 +95,7 @@ public final class RunJavaRdfTraversal {
             .findStaticVarHandle(NodeID.class, "COUNTER", AtomicLong.class);
         List<Object> rows = new ArrayList<>();
         for (int ordinal = 0; ordinal < inputs.length; ordinal++) {
-            long before = ((AtomicLong) counter.get()).get();
-            var row = observe(inputs[ordinal], launch, args.length == 1, ordinal);
-            row.put("nodeIdAfter", ((AtomicLong) counter.get()).get());
-            row.put("nodeIdBefore", before);
-            rows.add(row);
+            rows.add(observe(inputs[ordinal], launch, args.length == 1, ordinal, (AtomicLong) counter.get()));
         }
         if (!ORIGINS.values().stream().allMatch(distribution.toString()::equals)) {
             throw new IllegalStateException("Mixed OWLAPI origins " + ORIGINS);
@@ -104,13 +105,40 @@ public final class RunJavaRdfTraversal {
     }
 
     /** A refusal has no returned format. RioParserImpl alone does not identify its RDF syntax. */
-    private record RioSelection(String parser, String origin, String format) {}
+    private record RioSelection(String parser, String origin, String format, RDFParser reader) {}
+
+    /**
+     * Capture actual provider labels before the OWL consumer remaps them. This records
+     * first use and subsequent references, not allocations that never reach a statement.
+     * Each entry is [subject blank ID or null, predicate IRI, object blank ID or null].
+     */
+    private record RioHistory(boolean preserveBNodeIDs, List<List<String>> statements) {
+        static RioHistory observe(RDFParser reader) {
+            if (!(reader instanceof AbstractRDFParser parser) || parser.getRDFHandler() == null) {
+                return null;
+            }
+            var history = new RioHistory(parser.preserveBNodeIDs(), new ArrayList<>());
+            parser.setRDFHandler(new RDFHandlerWrapper(parser.getRDFHandler()) {
+                @Override public void handleStatement(Statement statement) {
+                    history.statements.add(Arrays.asList(label(statement.getSubject()),
+                        statement.getPredicate().stringValue(), label(statement.getObject())));
+                    super.handleStatement(statement);
+                }
+            });
+            return history;
+        }
+
+        private static String label(Value term) {
+            return term instanceof BNode node ? node.getID() : null;
+        }
+    }
 
     /** Observe the reader's caller without changing the OWL manager's parser set or order. */
     private static final class ObservedSource extends StringDocumentSource {
         private final List<String> readers = new ArrayList<>();
         private RioSelection created;
         private RioSelection selected;
+        private RioHistory history;
 
         ObservedSource(String text, IRI document, OWLDocumentFormat format) {
             super(text, document, format, null);
@@ -135,7 +163,7 @@ public final class RunJavaRdfTraversal {
                         var type = parser.getClass();
                         created = new RioSelection(type.getName(),
                             type.getProtectionDomain().getCodeSource().getLocation().toString(),
-                            parser.getRDFFormat().getName());
+                            parser.getRDFFormat().getName(), parser);
                         return parser;
                     }
                 });
@@ -155,6 +183,7 @@ public final class RunJavaRdfTraversal {
                     // Rio creates the syntax reader immediately before requesting the source.
                     // A retry must never inherit an earlier reader's selection.
                     selected = parser == RioParserImpl.class ? created : null;
+                    history = selected == null ? null : RioHistory.observe(selected.reader());
                     created = null;
                 });
             return super.getReader();
@@ -174,9 +203,10 @@ public final class RunJavaRdfTraversal {
         }
     }
 
-    /** A probe failure (including an unplanned import) must never count as a parser refusal. */
-    private static Map<String, Object> observe(Input input, String launch, boolean trace, int ordinal)
-        throws Exception {
+    /** Preserve the primary attempt before retrying on the same manager and document IRI. */
+    private static Map<String, Object> observe(Input input, String launch, boolean trace, int ordinal,
+        AtomicLong counter) throws Exception {
+        long before = counter.get();
         var manager = OWLManager.createOWLOntologyManager();
         origin(manager.getClass());
         List<Preload> preloads = new ArrayList<>();
@@ -185,10 +215,33 @@ public final class RunJavaRdfTraversal {
             preloads.add(new Preload(iri, manager.createOntology(iri)));
         }
         manager.getIRIMappers().add(iri -> { throw new AssertionError("Unexpected import " + iri); });
+        var defaults = manager.getOntologyLoaderConfiguration();
         if (!input.loadAnnotationAxioms()) {
-            manager.setOntologyLoaderConfiguration(manager.getOntologyLoaderConfiguration()
-                .setLoadAnnotationAxioms(false));
+            manager.setOntologyLoaderConfiguration(defaults.setLoadAnnotationAxioms(false));
         }
+        var row = load(input, launch, trace, ordinal, manager, preloads);
+        row.put("nodeIdBefore", before);
+        row.put("nodeIdAfter", counter.get());
+        row.put("retry", null);
+        if (row.get("failure") != null) {
+            long retryBefore = counter.get();
+            manager.setOntologyLoaderConfiguration(defaults);
+            var prior = sorted(manager.ontologies().map(RunJavaRdfTraversal::identity));
+            var next = new Input(input.id() + "/retry",
+                "<urn:retry:C> a <http://www.w3.org/2002/07/owl#Class> .", "turtle",
+                input.documentIRI(), true, input.preload());
+            var retry = load(next, launch, trace, ordinal, manager, preloads);
+            retry.put("nodeIdBefore", retryBefore);
+            retry.put("nodeIdAfter", counter.get());
+            retry.put("prior", prior);
+            row.put("retry", retry);
+        }
+        return row;
+    }
+
+    /** A probe failure (including an unplanned import) must never count as a parser refusal. */
+    private static Map<String, Object> load(Input input, String launch, boolean trace, int ordinal,
+        OWLOntologyManager manager, List<Preload> preloads) throws Exception {
         var config = manager.getOntologyLoaderConfiguration();
         if (config.isStrict() || config.isLoadAnnotationAxioms() != input.loadAnnotationAxioms()) {
             throw new IllegalStateException("Unexpected manager configuration for " + input.id());
@@ -236,6 +289,7 @@ public final class RunJavaRdfTraversal {
         row.put("rioParser", rio == null ? null : rio.parser());
         row.put("rioOrigin", rio == null ? null : rio.origin());
         row.put("rioFormat", rio == null ? null : rio.format());
+        row.put("rioHistory", observed == null ? null : observed.history);
         row.put("blankIdentityIndeterminate", false);
         row.put("attemptedParsers", readers);
         row.put("enteredParser", trace ? !readers.isEmpty() : null);
@@ -246,6 +300,9 @@ public final class RunJavaRdfTraversal {
         }
         if (trace && readers.isEmpty()) {
             throw new IllegalStateException("No parser observed for " + input.id());
+        }
+        if (manager.getOntology(ontology.getOntologyID()) != ontology) {
+            throw new IllegalStateException("Returned ontology is not registered for " + input.id());
         }
         var format = manager.getOntologyFormat(ontology);
         row.put("format", origin(format.getClass()));

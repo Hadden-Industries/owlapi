@@ -136,3 +136,57 @@ test("J8 reports the disjoint list's object use of a declared data property", as
     false,
   );
 });
+
+test.each([
+  ["E8", "p", "q"],
+  ["J9", "q", "s"],
+])(
+  "%s identifies the shared disjointness member independently of axiom enumeration",
+  async (id, first, second) => {
+    const { entry, actual } = await observe(id);
+    const [merge] = actual.diagnostics;
+    const property = (kind, name) => [
+      "OWL" + kind + "Property",
+      ["IRI", "urn:roles:" + name],
+    ];
+    const declaration = ["OWLDeclarationAxiom", property("Object", "r"), []];
+    const objects = [
+      "OWLDisjointObjectPropertiesAxiom",
+      [property("Object", "q"), property("Object", "r")],
+      [],
+    ];
+    const data = [
+      "OWLDisjointDataPropertiesAxiom",
+      [property("Data", first), property("Data", second)],
+      [],
+    ];
+    const warning = {
+      code: "RDF_PROPERTY_CATEGORY_REUSE",
+      severity: "warning",
+      message:
+        "A property was reused in another OWL property category for this axiom",
+      existingCategories: ["object"],
+      requestedCategory: "data",
+      iri: "urn:roles:q",
+    };
+    const check = (axioms, ...warnings) =>
+      diagnosticsAgree(entry, {
+        ...actual,
+        axioms,
+        diagnostics: [merge, ...warnings],
+      });
+    const mixed = [declaration, objects, data];
+    expect(check(mixed, warning)).toBe(true);
+    expect(check([...mixed].reverse(), warning)).toBe(true);
+    expect(check(mixed)).toBe(false);
+    expect(check(mixed, warning, warning)).toBe(false);
+    expect(check(mixed, { ...warning, iri: "urn:roles:r" })).toBe(false);
+    expect(check(mixed, { ...warning, existingCategories: ["data"] })).toBe(
+      false,
+    );
+    expect(check(mixed, { ...warning, requestedCategory: "object" })).toBe(
+      false,
+    );
+    expect(check([declaration, objects], warning)).toBe(false);
+  },
+);

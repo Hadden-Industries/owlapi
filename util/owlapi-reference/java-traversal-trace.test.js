@@ -7,6 +7,8 @@ import { OWLParserRegistry } from "../../internal/parsing/parserRegistry.js";
 import { TurtleParser } from "../../internal/parsing/turtle/parser.js";
 import { createTriGSyntaxAdapter } from "../../internal/parsing/rdf/n3SyntaxAdapter.js";
 import { ManagedOntologyIndex } from "../../internal/loading/managedOntologyIndex.js";
+import { RdfToOwlTranslator } from "../../internal/mapping/rdfToOwlTranslator.js";
+import { assertTraversalCoverage } from "./java-traversal-comparison.mjs";
 import { traversalCases } from "../../test/fixtures/javaRdfTraversal.js";
 import {
   observeManager,
@@ -15,6 +17,8 @@ import {
 } from "./java-traversal-observation.mjs";
 import {
   collectComparisons,
+  observedCoverage,
+  verifyResultFields,
   launch,
   candidateResult,
 } from "./run-java-traversal.mjs";
@@ -131,7 +135,138 @@ test("an invalid source binding cannot hide a valid adjacent observation", async
   );
   expect(rows[0].error).toBeDefined();
   expect(rows[0].key).toBeUndefined();
+  expect(rows[0].observedKey).toBe(stream.key);
+  expect(() =>
+    assertTraversalCoverage([group.key, stream.key], observedCoverage(rows)),
+  ).toThrow(/missing.*string.*duplicates.*stream/);
   expect(rows[1]).toMatchObject({ key: stream.key, status: "match" });
+});
+
+test("a declined factory with an unchanged label cannot verify the public collision", async () => {
+  const proto = OWLParserRegistry.prototype;
+  const resolve = proto.resolveCandidates;
+  try {
+    proto.resolveCandidates = function (...args) {
+      const candidates = resolve.apply(this, args);
+      const functional = this.getDescriptors().find(
+        (d) => d.id === "owl-functional",
+      );
+      return candidates.map((c) =>
+        c.descriptor.id === "owl-xml"
+          ? {
+              ...c,
+              descriptor: {
+                ...c.descriptor,
+                createParser: functional.createParser,
+              },
+            }
+          : c,
+      );
+    };
+    const [row] = await collectComparisons([collision], new Map());
+    expect(row.error.message).toMatch(/Substituted parser attempt/);
+    expect(row.actual.failure).toMatchObject({
+      code: "ONTOLOGY_STATE_INVALID",
+      phase: "unobserved",
+    });
+    expect(row.unverifiedTrace.invocation.builtins).toEqual([
+      true,
+      false,
+      true,
+      true,
+    ]);
+    expect(row.key).toBeUndefined();
+  } finally {
+    proto.resolveCandidates = resolve;
+  }
+});
+
+test("a changed reconstruction base is visible in the uncredited key", async () => {
+  const entry = { ...group, key: group.key };
+  const proto = RdfToOwlTranslator.prototype;
+  const prepare = proto.prepare;
+  // Change the adapter's result before the actual preparation call.
+  const adapter = (
+    await import("../../internal/parsing/rdf/n3SyntaxAdapter.js")
+  ).N3SyntaxAdapter.prototype;
+  const parse = adapter.parse;
+  try {
+    adapter.parse = async function (...args) {
+      return { ...(await parse.apply(this, args)), baseIRI: "urn:wrong" };
+    };
+    const [row] = await collectComparisons([entry], new Map());
+    expect(row.error.message).toMatch(/Unexpected reconstruction base/);
+    expect(row.observedKey).toContain("urn:wrong");
+    expect(row.key).toBeUndefined();
+    expect(proto.prepare).toBe(prepare);
+  } finally {
+    adapter.parse = parse;
+  }
+});
+
+test("a divergent traced refusal cannot relabel a public failure", async () => {
+  const proto = RdfToOwlTranslator.prototype;
+  const prepare = proto.prepare;
+  let calls = 0;
+  try {
+    proto.prepare = async function (...args) {
+      if (++calls === 3)
+        throw Object.assign(new Error("Trace only"), {
+          code: "OWL_SYNTAX_ERROR",
+        });
+      return prepare.apply(this, args);
+    };
+    const [row] = await collectComparisons([collision], new Map());
+    expect(row.actual.failure).toMatchObject({
+      code: "ONTOLOGY_STATE_INVALID",
+      phase: "unobserved",
+    });
+    expect(row.unverifiedTrace.result.failure.message).toBe("Trace only");
+    expect(row.unverifiedTrace.invocation.phase).toBe("preparation");
+    expect(row.key).toBeUndefined();
+  } finally {
+    proto.prepare = prepare;
+  }
+});
+
+test("a wrong warning does not hide a matching model", async () => {
+  const actual = await observeManager(group);
+  const native = new Map([
+    ["group-0/with-annotations", candidateResult(actual)],
+  ]);
+  const [row] = await collectComparisons([group], native, async () => ({
+    ...actual,
+    diagnostics: [],
+  }));
+  expect(row).toMatchObject({
+    outcomeMatch: true,
+    diagnosticsMatch: false,
+    status: "difference",
+  });
+});
+
+test("valid JSON cannot conceal an incomplete JVM result", () => {
+  const wire = {
+    failure: null,
+    retained: [],
+    ontologyIRI: null,
+    versionIRI: null,
+    format: "Turtle",
+    formatKey: "Turtle Syntax",
+    headerState: "PARSED_ONE_HEADER",
+    documentIRI: "urn:doc",
+    axioms: [],
+    annotations: [],
+    closure: [],
+    imports: [],
+    guessedDeclarations: [],
+    unparsed: [],
+    tripleCount: 0,
+    profile: { inProfile: true, violations: [] },
+  };
+  expect(() => verifyResultFields(wire)).not.toThrow();
+  for (const key of Object.keys(wire))
+    expect(() => verifyResultFields({ ...wire, [key]: undefined })).toThrow();
 });
 
 test.each([
