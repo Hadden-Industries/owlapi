@@ -25,6 +25,7 @@ const route = () => ({
   attempted: [],
   builtins: [],
   readers: [],
+  chunks: [],
   digests: [],
   phase: "selection",
 });
@@ -103,11 +104,14 @@ export async function traceRdfLoads(load) {
           const current = active;
           return (async function* () {
             const hash = createHash("sha256");
+            const sizes = [];
             for await (const chunk of bytes) {
               hash.update(chunk);
+              sizes.push(chunk.byteLength);
               yield chunk;
             }
             current.digests.push(hash.digest("hex"));
+            current.chunks = sizes;
           })();
         },
     );
@@ -126,6 +130,7 @@ export async function traceRdfLoads(load) {
             input = source;
             const before = current.digests;
             current.digests = hashes;
+            current.chunks = [];
             try {
               const result = await parse.call(
                 this,

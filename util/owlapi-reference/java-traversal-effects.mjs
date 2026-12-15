@@ -21,6 +21,7 @@ export function collisionIdentity(error, preloaded) {
     operation: error.operation ?? null,
     attemptedID: error.ontologyID?.toStructuralTuple?.() ?? null,
     conflictingIRI: conflict?.getOntologyID().ontologyIRI?.value ?? null,
+    rejectedContents: id ? contents(rejected) : null,
     rejectedAnonymous:
       id !== null &&
       !id.ontologyIRI &&
@@ -85,7 +86,8 @@ function isolated(manager, ontology) {
   return closure.length === 1 && closure[0] === ontology;
 }
 
-function loaderFacts(format) {
+/** Keep missing manager metadata distinguishable from a successful empty graph. */
+export function loaderFacts(format) {
   const metadata = format?.getOntologyLoaderMetaData?.();
   return {
     format: format?.key ?? null,
@@ -96,11 +98,56 @@ function loaderFacts(format) {
   };
 }
 
+// The fixed Turtle inputs have four or five prefix lines, the retry has
+// none. Only the XML fixture uses namespace keys with trailing colons and
+// has no dataset selection. Derive these expectations from the input.
+function expectedContext({ documentIRI, text }) {
+  const xml = text.startsWith("<rdf:RDF ");
+  const declarations = xml
+    ? /xmlns:(\w+)='([^']+)'/g
+    : /^@prefix (\w*): <([^>]+)> \./gm;
+  const prefixes = Object.fromEntries(
+    Array.from(text.matchAll(declarations), ([, name, iri]) => [
+      xml ? name + ":" : name,
+      iri,
+    ]),
+  );
+  return {
+    documentIRI,
+    prefixes,
+    ...(!xml && {
+      merged: true,
+      selectedGraph: { termType: "DefaultGraph", value: "" },
+    }),
+  };
+}
+
+function documentContext(context) {
+  const graph = context?.selectedGraph;
+  return {
+    documentIRI:
+      context?.documentIRI instanceof IRI ? context.documentIRI.value : null,
+    prefixes: context?.prefixes ? { ...context.prefixes } : null,
+    ...(context && "merged" in context && { merged: context.merged }),
+    ...(context &&
+      "selectedGraph" in context && {
+        selectedGraph: graph && {
+          termType: graph.termType,
+          value: graph.value,
+        },
+      }),
+  };
+}
+
 /** Recheck the returned document against the manager's separate receipt.
  * The two observations share a blank-node scope, so compare exact terms.
  */
-export function returnedMetadataMatches(actual) {
-  return sameLoader(actual.graphFacts?.loader, actual);
+export function returnedMetadataMatches(actual, request) {
+  return (
+    actual.documentIRI === request.documentIRI &&
+    isDeepStrictEqual(actual.graphFacts?.context, expectedContext(request)) &&
+    sameLoader(actual.graphFacts?.loader, actual)
+  );
 }
 
 function sameLoader(
@@ -125,17 +172,20 @@ function sameLoader(
 
 // E3 imports the pre-existing leaf. Only the root was read in this attempt.
 // Compare the actual objects before reducing them to serializable identities.
-function returnedGraph(manager, graph, root, document, imported, issues) {
+function returnedGraph(manager, graph, root, request, imported, issues) {
   const { documents, importsClosure } = graph;
   const entry = documents[0];
   if (
     graph.ontology !== root ||
     documents.length !== 1 ||
     entry.ontology !== root ||
-    entry.context.documentIRI?.value !== document.value
+    entry.context?.documentIRI?.value !== request.documentIRI
   )
     issues.push("graph documents");
-  const loader = loaderFacts(entry?.context.format);
+  const context = documentContext(entry?.context);
+  if (!isDeepStrictEqual(context, expectedContext(request)))
+    issues.push("graph context");
+  const loader = loaderFacts(entry?.context?.format);
   if (!sameLoader(loader, loaderFacts(manager.getOntologyFormat(root))))
     issues.push("graph loader metadata");
   const closure = manager.getImportsClosure(root);
@@ -149,20 +199,23 @@ function returnedGraph(manager, graph, root, document, imported, issues) {
   )
     issues.push("graph imports closure");
   return {
+    context,
     loader,
     documents: documents.map((d) =>
-      identity(d.ontology, d.context.documentIRI?.value ?? null),
+      identity(d.ontology, d.context?.documentIRI?.value ?? null),
     ),
     importsClosure: importsClosure.map((o) =>
       identity(
         o,
         o === root
-          ? document.value
+          ? request.documentIRI
           : (o.getOntologyID().ontologyIRI?.value ?? null),
       ),
     ),
   };
 }
+
+const retryText = "<urn:retry:C> a <http://www.w3.org/2002/07/owl#Class> .";
 
 // Recheck the recorded evidence independently of the observer's success
 // flags. Every retry in this sealed corpus is the same one-statement document.
@@ -201,6 +254,10 @@ export function retryMatches(actual) {
       guessedDeclarations: [],
     }) &&
     isDeepStrictEqual(retry.graphFacts, {
+      context: expectedContext({
+        documentIRI: root.documentIRI,
+        text: retryText,
+      }),
       loader: { format: retry.format, ...retry.metadata },
       documents: [root],
       importsClosure: [root],
@@ -287,7 +344,7 @@ export function managerEffects(manager, preloaded, request, index) {
           manager,
           graph,
           root,
-          document,
+          retry ? { documentIRI: document.value, text: retryText } : request,
           imports.map((iri) => original.find((o) => o.documentIRI === iri)?.o),
           issues,
         );
@@ -316,10 +373,10 @@ export function managerEffects(manager, preloaded, request, index) {
     let graph;
     try {
       graph = await manager.loadOntologyGraphFromOntologyDocument(
-        new StringDocumentSource(
-          "<urn:retry:C> a <http://www.w3.org/2002/07/owl#Class> .",
-          { documentIRI: document.value, format: "turtle" },
-        ),
+        new StringDocumentSource(retryText, {
+          documentIRI: document.value,
+          format: "turtle",
+        }),
       );
     } catch (retryError) {
       return {

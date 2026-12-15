@@ -1,14 +1,19 @@
 import { expect, test } from "@jest/globals";
 import {
+  AddImport,
   IRI,
   OWLDocumentFormats,
   OWLManager,
   OWLOntologyStateError,
   StringDocumentSource,
 } from "../../index.js";
-import { traversalCases } from "../../test/fixtures/javaRdfTraversal.js";
+import {
+  prefixes,
+  traversalCases,
+} from "../../test/fixtures/javaRdfTraversal.js";
 import {
   collisionIdentity,
+  loaderFacts,
   managerEffects,
   returnedMetadataMatches,
   retryMatches,
@@ -27,9 +32,10 @@ const expected = {
   attemptedID: ["OWLOntologyID", ["IRI", rootIRI], null],
   conflictingIRI: rootIRI,
   rejectedAnonymous: true,
+  rejectedContents: { axioms: [], annotations: [], imports: [] },
 };
 
-async function collision(trace = false, beforeSnapshot) {
+async function collision(trace = false, beforeSnapshot, identity = expected) {
   const manager = OWLManager.createOWLOntologyManager({
     behaviorProfileId: "java-owlapi-5.5.1",
   });
@@ -48,11 +54,50 @@ async function collision(trace = false, beforeSnapshot) {
       }),
     );
   } catch (error) {
-    expect(collisionIdentity(error, [root])).toStrictEqual(expected);
+    expect(collisionIdentity(error, [root])).toStrictEqual(identity);
     return { manager, index, factory, root, effects, error };
   }
   throw new Error("Missing identity collision");
 }
+
+test("a declaration and import applied before withdrawal remain visible on the rejected ontology", async () => {
+  const identity = {
+    ...expected,
+    rejectedContents: {
+      ...expected.rejectedContents,
+      imports: ["urn:roles:leaf"],
+      axioms: [
+        ["OWLDeclarationAxiom", ["OWLClass", ["IRI", "urn:roles:C"]], []],
+      ],
+    },
+  };
+  const { error, root, effects } = await collision(
+    true,
+    ({ manager, index, factory }) => {
+      const withdraw = index.unregisterOntology.bind(index);
+      index.unregisterOntology = (o) => {
+        manager.addAxiom(
+          o,
+          factory.getOWLDeclarationAxiom(
+            factory.getOWLClass(IRI.create("urn:roles:C")),
+          ),
+        );
+        manager.applyChange(
+          new AddImport(
+            o,
+            factory.getOWLImportsDeclaration(IRI.create("urn:roles:leaf")),
+          ),
+        );
+        withdraw(o);
+      };
+    },
+    identity,
+  );
+  const observed = collisionIdentity(error, [root]);
+  expect(observed).not.toEqual(expected);
+  await effects.refusal(error);
+  expect(observed).toEqual(identity);
+});
 
 test("a fresh trace agrees with the public refusal and exact anonymous retry", async () => {
   const results = [];
@@ -99,6 +144,10 @@ test("the comparator requires every recorded retry fact after serialization", as
     (r) => delete r.retry.failure,
     (r) => delete r.retry.graphFacts,
     (r) => delete r.retry.graphFacts.loader,
+    (r) => (r.retry.graphFacts.context.merged = false),
+    (r) => (r.retry.graphFacts.context.prefixes = { x: "urn:extra" }),
+    (r) => (r.retry.graphFacts.context.selectedGraph.termType = "NamedNode"),
+    (r) => (r.retry.graphFacts.context.documentIRI = "urn:other"),
     (r) => (r.retry.graphFacts.loader.tripleCount = 2),
     (r) => delete r.retry.diagnostics,
     (r) => r.retry.diagnostics.pop(),
@@ -127,6 +176,12 @@ test("the comparator requires every recorded retry fact after serialization", as
 test.each([
   ["the merge diagnostic", { diagnostics: [] }],
   ["the loader metadata", { format: OWLDocumentFormats.TURTLE }],
+  ["the merge flag", { merged: false }],
+  [
+    "the default graph",
+    { selectedGraph: { termType: "NamedNode", value: "urn:wrong" } },
+  ],
+  ["the empty prefix map", { prefixes: { x: "urn:wrong" } }],
 ])("the successful retry cannot lose %s", async (_, patch) => {
   const { manager, effects, error } = await collision();
   const load = manager.loadOntologyGraphFromOntologyDocument.bind(manager);
@@ -239,7 +294,13 @@ async function groupedLoad() {
       documentIRI: request.documentIRI,
     }),
   );
-  return { manager, effects, graph, root: graph.ontology };
+  return {
+    manager,
+    effects,
+    graph,
+    root: graph.ontology,
+    fixture: { ...fixture, documentIRI: request.documentIRI },
+  };
 }
 
 test("the returned document inventory and closure must identify the same single managed root", async () => {
@@ -258,6 +319,16 @@ test("the returned document inventory and closure must identify the same single 
     ],
   });
   expect(withoutMetadata.issues).toContain("graph loader metadata");
+  for (const delta of [
+    { merged: false },
+    { selectedGraph: { termType: "NamedNode", value: "urn:other" } },
+    { prefixes: {} },
+  ]) {
+    const result = check({
+      documents: [{ ...doc, context: { ...doc.context, ...delta } }],
+    });
+    expect(result.issues).toContain("graph context");
+  }
   expect(clean.graphFacts).toMatchObject({
     documents: clean.retained,
     importsClosure: clean.retained,
@@ -275,12 +346,30 @@ test("the returned document inventory and closure must identify the same single 
     expect(check(patch).issues.length).toBeGreaterThan(0);
 });
 
+test("missing manager metadata preserves the successful model and returned metadata", async () => {
+  const { manager, effects, graph, root, fixture } = await groupedLoad();
+  manager.getOntologyFormat = () => OWLDocumentFormats.TURTLE;
+  const row = {
+    ...effects.observe({ root, graph }),
+    ...loaderFacts(manager.getOntologyFormat(root)),
+    documentIRI: fixture.documentIRI,
+    axioms: [...root.getAxioms()],
+  };
+  expect(row.axioms).toHaveLength(6);
+  expect(row.tripleCount).toBeNull();
+  expect(row.graphFacts.loader.tripleCount).toBe(14);
+  expect(row.graphFacts.loader.unparsed).toHaveLength(1);
+  expect(row.issues).toContain("graph loader metadata");
+  expect(returnedMetadataMatches(row, fixture)).toBe(false);
+});
+
 test("the receipt binds the entire returned loader metadata to the manager lookup", async () => {
-  const { manager, effects, graph, root } = await groupedLoad();
+  const { manager, effects, graph, root, fixture } = await groupedLoad();
   const format = manager.getOntologyFormat(root);
   const metadata = format.getOntologyLoaderMetaData();
   const encoded = JSON.stringify({
     ...effects.observe({ root, graph }),
+    documentIRI: request.documentIRI,
     format: format.key,
     headerState: metadata.getHeaderState(),
     tripleCount: metadata.getTripleCount(),
@@ -290,7 +379,17 @@ test("the receipt binds the entire returned loader metadata to the manager looku
   const clean = JSON.parse(encoded);
   expect(clean.tripleCount).toBe(14);
   expect(clean.unparsed).toHaveLength(1);
-  expect(returnedMetadataMatches(clean)).toBe(true);
+  expect(returnedMetadataMatches(clean, fixture)).toBe(true);
+  for (const delta of [
+    { merged: false },
+    { selectedGraph: { termType: "NamedNode", value: "urn:other" } },
+    { prefixes: {} },
+    { documentIRI: "urn:other" },
+  ]) {
+    const row = JSON.parse(encoded);
+    Object.assign(row.graphFacts.context, delta);
+    expect(returnedMetadataMatches(row, fixture)).toBe(false);
+  }
   for (const change of [
     (loader) => (loader.format = "trig"),
     (loader) => loader.tripleCount--,
@@ -304,7 +403,7 @@ test("the receipt binds the entire returned loader metadata to the manager looku
   ]) {
     const row = JSON.parse(encoded);
     change(row.graphFacts.loader);
-    expect(returnedMetadataMatches(row)).toBe(false);
+    expect(returnedMetadataMatches(row, fixture)).toBe(false);
   }
 });
 
@@ -324,7 +423,7 @@ test("only the imported preload belongs to closure, neither preload is a loaded 
   });
   const graph = await manager.loadOntologyGraphFromOntologyDocument(
     new StringDocumentSource(
-      "<urn:other> a <http://www.w3.org/2002/07/owl#Ontology>; <http://www.w3.org/2002/07/owl#imports> <urn:roles:leaf> .",
+      prefixes + "<urn:other> a owl:Ontology; owl:imports :leaf .",
       { documentIRI: request.documentIRI, format: "turtle" },
     ),
   );

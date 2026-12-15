@@ -260,12 +260,15 @@ test("the public Java manager preserves the exact grouped result across generate
         maxLength: 12,
       }),
       async (entry, widths) => {
-        const [variant, stream] = traversalInventory([
-          {
-            ...fixture(entry.request.id),
-            text: "# Î🦉\n" + entry.request.text,
-          },
-        ]).filter(
+        const [variant, stream] = traversalInventory(
+          [
+            {
+              ...fixture(entry.request.id),
+              text: "# Î🦉\n" + entry.request.text,
+            },
+          ],
+          widths,
+        ).filter(
           (e) =>
             e.mode === entry.mode && e.request.format === entry.request.format,
         );

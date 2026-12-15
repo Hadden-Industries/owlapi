@@ -2,6 +2,7 @@ import { expect, test } from "@jest/globals";
 import { verifyAllocationHistory } from "./java-traversal-history.mjs";
 
 const start = 2147483647;
+const rdf = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
 const xml = "org.semanticweb.owlapi.rdf.rdfxml.parser.RDFXMLParser";
 const turtle = "org.semanticweb.owlapi.rdf.turtle.parser.TurtleOntologyParser";
 const automatic = [
@@ -66,8 +67,15 @@ test.each([
       nodeIdAfter: start + allocated,
       rioHistory:
         requestedFormat === "auto" && syntax === "turtle"
-          ? { preserveBNodeIDs: false, statements: [] }
+          ? {
+              preserveBNodeIDs: false,
+              statements: [
+                [null, rdf + "type", null],
+                [null, rdf + "type", null],
+              ],
+            }
           : null,
+      tripleCount: 2,
     };
     const verify = (changes) =>
       verifyAllocationHistory({ ...row, ...changes }, undefined, syntax, true);
@@ -105,7 +113,6 @@ test.each([
   },
 );
 
-const rdf = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
 const owl = "http://www.w3.org/2002/07/owl#";
 const generated = "61594ce909de47fd93cbfbec5322d08f";
 const labelled = "genid-abe80633a07d452da5527bc5ef10e170";
@@ -134,6 +141,83 @@ function rioRow(id, statements) {
     rioHistory: { preserveBNodeIDs: false, statements },
   };
 }
+
+// The final repeated type is a real callback. Rio supplies 18 statements
+// and the OWL consumer adds two list markers to its reported count.
+function repeatedType(offset = 0, prefix = generated) {
+  const head = prefix + (offset + 1);
+  const tail = prefix + (offset + 2);
+  const type = [null, rdf + "type", null];
+  return {
+    ...rioRow("J10-q", [
+      type,
+      [null, owl + "propertyChainAxiom", head],
+      [head, rdf + "first", null],
+      [head, rdf + "rest", tail],
+      [tail, rdf + "first", null],
+      [tail, rdf + "rest", null],
+      ...Array(11).fill([
+        null,
+        "http://www.w3.org/2000/01/rdf-schema#range",
+        null,
+      ]),
+      type,
+    ]),
+    tripleCount: 20,
+  };
+}
+
+test("fixed Rio histories require the exact repeat, list references and callback count", () => {
+  const row = repeatedType();
+  const verify = (statements, tripleCount = 20) =>
+    verifyAllocationHistory(
+      { ...row, tripleCount, rioHistory: { ...row.rioHistory, statements } },
+      undefined,
+      "turtle",
+      true,
+    );
+  const { statements } = row.rioHistory;
+  verify(statements);
+  expect(() => verify([])).toThrow();
+  expect(() => verify(statements.slice(0, -1), 19)).toThrow();
+  expect(() => verify(statements, 18)).toThrow();
+  expect(() => verify(statements.toReversed())).toThrow();
+  expect(() => verify(statements.with(-1, statements.at(-2)))).toThrow();
+  expect(() =>
+    verify(statements.with(1, [null, owl + "propertyChainAxiom", null])),
+  ).toThrow();
+  expect(() =>
+    verify(statements.with(3, [generated + 1, rdf + "rest", generated + 1])),
+  ).toThrow();
+  expect(() => verify(repeatedType(2).rioHistory.statements)).toThrow();
+});
+
+test("fixed Rio IDs continue from the actual preceding rows, including native reads", () => {
+  const firstHit = repeatedType();
+  const secondHit = { ...repeatedType(2), ordinal: 1 };
+  const native = {
+    ...firstHit,
+    requestedFormat: "turtle",
+    attemptedParsers: [turtle],
+    rioHistory: null,
+    nodeIdAfter: start + 2,
+    ordinal: 2,
+  };
+  const verify = (r, prev) => verifyAllocationHistory(r, prev, "turtle", true);
+  verify(firstHit);
+  verify(secondHit, firstHit);
+  verify(native, secondHit);
+  const next = (n, prefix) => ({
+    ...repeatedType(n, prefix),
+    ordinal: 3,
+    nodeIdBefore: start + 2,
+    nodeIdAfter: start + 2,
+  });
+  verify(next(4), native);
+  expect(() => verify(next(2), native)).toThrow();
+  expect(() => verify(next(4, "a".repeat(32)), native)).toThrow();
+  expect(() => verify(next(4), { ...native })).toThrow();
+});
 
 test("Rio records both prefixes, actual references and generated cell order independently of NodeID", () => {
   const statements = [

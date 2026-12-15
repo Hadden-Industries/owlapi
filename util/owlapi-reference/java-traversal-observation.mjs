@@ -9,6 +9,7 @@ import {
   StreamDocumentSource,
 } from "../../index.js";
 import { compareTraversalOutcomes } from "./java-traversal-comparison.mjs";
+import { traversalCases } from "../../test/fixtures/javaRdfTraversal.js";
 import {
   traceRdfLoads,
   verifyReader,
@@ -17,6 +18,7 @@ import {
 import {
   collisionIdentity,
   managerEffects,
+  loaderFacts,
   retryMatches,
   traceManagerIndex,
 } from "./java-traversal-effects.mjs";
@@ -24,10 +26,33 @@ import {
 const behaviorProfileId = "java-owlapi-5.5.1";
 const documentIRI = "urn:roles:document";
 const digest = (text) => createHash("sha256").update(text).digest("hex");
+const fixtureNames = new Map(traversalCases.map((f) => [digest(f.text), f.id]));
+assert.equal(fixtureNames.size, traversalCases.length);
+
+function partition(text, widths) {
+  const size = Buffer.byteLength(text);
+  const chunks = [];
+  assert(
+    widths.length && widths.every((w) => Number.isSafeInteger(w) && w > 0),
+  );
+  for (let i = 0; i < size;) {
+    const length = Math.min(size - i, widths[chunks.length % widths.length]);
+    chunks.push(length);
+    i += length;
+  }
+  return chunks;
+}
+
+export function traversalProfile(report) {
+  return {
+    inProfile: report.isInProfile(),
+    violations: report.getViolations().map((v) => ({ ...v })),
+  };
+}
 
 // One immutable request can supply the two JS transports and the equivalent
 // default / explicit compatible configurations. Do not derive keys from results.
-export function traversalInventory(fixtures) {
+export function traversalInventory(fixtures, widths = [7]) {
   const entries = [];
   for (const fixture of fixtures) {
     for (const format of ["auto", fixture.format]) {
@@ -52,6 +77,7 @@ export function traversalInventory(fixtures) {
             mode,
             transport,
             documentIRI, // All fixed inputs use the retrieval IRI as their base.
+            transport === "stream" ? partition(request.text, widths) : [],
           ]);
           entries.push({
             request,
@@ -105,7 +131,13 @@ export function verifyRequest(
 
 // Observe the values returned to each manager through the public source
 // contract. Auto selection can read just a prefix on a declined attempt.
-function source(request, transport, widths, digests) {
+export function traversalSource(
+  request,
+  transport,
+  widths,
+  digests,
+  chunks = [],
+) {
   const options = {
     documentIRI: request.documentIRI,
     ...(request.format !== "auto" && { format: request.format }),
@@ -136,16 +168,19 @@ function source(request, transport, widths, digests) {
   return new (class extends StreamDocumentSource {
     async *openBytes(signal) {
       const hash = createHash("sha256");
+      const sizes = [];
       for await (const chunk of super.openBytes(signal)) {
         hash.update(chunk);
+        sizes.push(chunk.byteLength);
         yield chunk;
       }
       digests.push(hash.digest("hex"));
+      chunks.push(sizes);
     }
   })(open, options);
 }
 
-function identity(o, document) {
+export function traversalIdentity(o, document) {
   const id = o.getOntologyID();
   return {
     ontologyIRI: id.ontologyIRI?.value ?? null,
@@ -190,13 +225,13 @@ async function loadManager({ request, mode, transport }, widths, trace) {
           ...(mode.startsWith("quiet") && { collectWarnings: false }),
         };
   const reads = [];
-  const input = source(request, transport, widths, reads);
+  const chunks = [];
+  const input = traversalSource(request, transport, widths, reads, chunks);
   trace?.start(index, preloaded, options);
   let graph;
   try {
     graph = await manager.loadOntologyGraphFromOntologyDocument(input, options);
   } catch (error) {
-    if (!error.code || callbacks.length) throw error;
     trace?.refusal(error);
     const primary = callbacks.slice();
     const collision =
@@ -209,6 +244,7 @@ async function loadManager({ request, mode, transport }, widths, trace) {
       "Source mismatch on refusal",
     );
     return {
+      chunks,
       failure: {
         collision,
         syntaxError: error instanceof OWLSyntaxError,
@@ -231,50 +267,39 @@ async function loadManager({ request, mode, transport }, widths, trace) {
     reads.length && reads.every((x) => x === digest(request.text)),
     "Source mismatch on success",
   );
-  assert.deepEqual(callbacks, []);
   const { ontology: o, documents } = graph;
   const context = documents.find((d) => d.ontology === o).context;
   const format = manager.getOntologyFormat(o);
-  const metadata = format.getOntologyLoaderMetaData();
   const document = context.documentIRI.value;
   assert.equal(document, request.documentIRI);
   assert.equal(manager.getOntology(o.getOntologyID()), o);
   const profile = await new OWL2DLProfile({ behaviorProfileId }).checkOntology(
     o,
   );
-  const root = identity(o, document);
+  const root = traversalIdentity(o, document);
   return {
     failure: null,
     ...root,
-    format: format.key,
+    ...loaderFacts(format),
+    chunks,
     closure: [...manager.getImportsClosure(o)].map((member) =>
       member === o
         ? root
-        : identity(member, member.getOntologyID().ontologyIRI.value),
+        : traversalIdentity(member, member.getOntologyID().ontologyIRI.value),
     ),
     ...effects.observe({ root: o, graph }),
     axioms: [...o.getAxioms()].map(tuple),
     annotations: [...o.getAnnotations()].map(tuple),
     imports: [...o.getImportsDeclarations()].map((d) => d.iri.value),
-    unparsed: metadata.getUnparsedTriples(),
-    tripleCount: metadata.getTripleCount(),
-    headerState: metadata.getHeaderState(),
-    guessedDeclarations: metadata.getGuessedDeclarations(),
     diagnostics: context.diagnostics,
     callbacks,
-    profile: {
-      inProfile: profile.isInProfile(),
-      violations: profile
-        .getViolations()
-        .map((v) => v.code)
-        .sort(),
-    },
+    profile: traversalProfile(profile),
   };
 }
 
 // Rebuild the comparison key from source reads, the effective configuration
-// and the registrations on the traced attempt. Only the fixture label comes
-// from the request. The inventory is fixed before creating a manager.
+// and the registrations on the traced attempt. Resolve a replay to its
+// actual frozen fixture even when the expected label was different.
 export function observedKey(id, invocation) {
   const {
     digests,
@@ -307,7 +332,8 @@ export function observedKey(id, invocation) {
         ? "quiet"
         : "quietNoAnn";
   return JSON.stringify([
-    id,
+    fixtureNames.get(digests[0]) ??
+      (invocation.generatedDigest === digests[0] ? id : "unknown"),
     digests[0],
     documentIRI,
     preload,
@@ -315,6 +341,7 @@ export function observedKey(id, invocation) {
     mode,
     transport,
     invocation.baseIRI,
+    invocation.chunks,
   ]);
 }
 
@@ -329,6 +356,8 @@ export async function observeManager(entry, widths = [7]) {
     ({ row: traced, primary } = await traceRdfLoads((observer) =>
       loadManager(entry, widths, observer),
     ));
+    if (!fixtureNames.has(digest(entry.request.text)))
+      primary.generatedDigest = digest(entry.request.text);
     key = observedKey(entry.request.id, primary);
     // Registration enumeration is exclusive to the traced manager. Keep that
     // evidence even when the shared public fields also expose the defect.
@@ -346,6 +375,14 @@ export async function observeManager(entry, widths = [7]) {
       entry.syntax === "rdfxml" ? "rdf-xml" : "turtle",
       entry.request.format,
     );
+    if (actual.failure) verifyRetry(primary.retry, entry.request.documentIRI);
+    if (primary.transport === "stream") {
+      assert(actual.chunks.length, "No complete caller stream");
+      for (const sizes of actual.chunks)
+        assert.deepEqual(sizes, primary.chunks);
+    }
+    assert.deepEqual(actual.callbacks, []);
+    if (actual.retryCallbacks) assert.deepEqual(actual.retryCallbacks, []);
     assert.equal(key, entry.key);
   } catch (cause) {
     // Keep an invalid trace as evidence, without attaching its phase,
@@ -361,11 +398,6 @@ export async function observeManager(entry, widths = [7]) {
     actual.failure.phase = primary.phase;
     if (actual.failure.collision && !primary.rejectedAttempt)
       actual.issues.push("Wrong provisional ontology on collision");
-    try {
-      verifyRetry(primary.retry, entry.request.documentIRI);
-    } catch (error) {
-      actual.issues.push("Retry observation: " + error.message);
-    }
   }
   return actual;
 }
@@ -394,7 +426,7 @@ export function documentBlanks(row) {
     ...row,
     axioms: row.axioms.map(tuple),
     annotations: row.annotations.map(tuple),
-    unparsed: row.unparsed.map(statement),
+    unparsed: row.unparsed?.map(statement) ?? null,
   };
   if (row.graphFacts?.loader?.unparsed)
     result.graphFacts = {
@@ -454,6 +486,7 @@ export function compareOutcome(expected, actual) {
           attemptedID: ["OWLOntologyID", ["IRI", root], null],
           conflictingIRI: root,
           rejectedAnonymous: true,
+          rejectedContents: { axioms: [], annotations: [], imports: [] },
         }) &&
         actual.failure?.code === "ONTOLOGY_STATE_INVALID" &&
         actual.failure.phase === "discovery" &&

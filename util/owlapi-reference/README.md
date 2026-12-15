@@ -17,6 +17,14 @@ The comparison works offline after the classpath and development dependencies ar
 node util/owlapi-reference/run-java-traversal.mjs $jdkHome $classpathFile $newOutputDirectory
 ```
 
+The first run also makes two independent public starts and one traced start per fixed Java request.
+Those 816 JVM launches supplement a mixed batch that uses successive managers.
+They can take substantially longer than the JS checks.
+To repeat the JS comparison against the same fixed edition, pass the previous run's `cold` directory as a fourth argument.
+This option checks the input roster, JDK, locked classpath, driver digest, execution status and original response for every cold start.
+The new run retains its own copy of that evidence.
+Mixed and variable runs always launch again.
+
 The [73 inputs](../../test/fixtures/javaRdfTraversal.js) exercise 31 reported observations and their neighbors.
 The driver writes the expected JS rows and JVM launch order in `inventory.json` before collecting results.
 Each sequence runs in two separate JVMs, first through the public reader and then with a parser trace.
@@ -41,11 +49,16 @@ Only two successful loads can be compared on the model alone.
 The complete outcome check also covers residuals and manager effects, including the agreed refusals.
 Only an invocation with verified input, parser attempts, effective base and manager effects receives coverage.
 An unverified trace remains separate from the public observation.
+The coverage report checks verified keys separately from observed keys so a duplicate replay can be identified without crediting its missing neighbor.
 The comparison checks profile membership and retains each implementation's violation details separately.
 It adjusts Java's synthetic list-marker count for the recorded parser route.
 The JS manager receives strings and seven-byte UTF-8 streams with automatic and explicit syntax, each under default, compatible and annotation-disabled loading.
 The four original grouped inputs additionally run with warnings disabled at both annotation settings.
 These 908 JS observations include actual parser attempts and a separate retry after a refusal.
+Each request also gets an independent syntax read through the direct translator.
+`sharedMatch` compares the two JS entry points on their shared fields.
+It is null when a manager-only identity conflict prevents a model comparison.
+The direct translator never registers the manager's preloaded ontologies or retries a failed registration.
 Each trace checks the normalized input at the syntax adapter, the selected built-in factory, the returned graph and the document diagnostics.
 The retry checks document reuse, the returned declaration and the retained manager entries.
 The [manager tests](../../model/javaRdfTraversal.test.js) additionally exercise different stream splits and malformed comparison evidence.

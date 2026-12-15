@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  writeFileSync,
+  cpSync,
+} from "node:fs";
 import { basename, delimiter, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { observeSelectedJavaJdk } from "../../scripts/java-toolchain.mjs";
@@ -15,6 +21,7 @@ import {
 import { selectReference } from "./java-traversal-reference.mjs";
 import { verifyAllocationHistory } from "./java-traversal-history.mjs";
 import { diagnosticsAgree } from "./java-traversal-diagnostics.mjs";
+import { observeDirect, compareShared } from "./java-traversal-direct.mjs";
 import { returnedMetadataMatches } from "./java-traversal-effects.mjs";
 import {
   compareOutcome,
@@ -45,7 +52,15 @@ const jarDigest =
   "747b1a5269fee2992487dcde946f16dfbc14aa458d50854994a0485cf263ce07";
 
 /** A successful launcher exit alone does not establish a usable reference. */
-export function verifyBatch(batch, requests, jdk, release, traced, launchName) {
+export function verifyBatch(
+  batch,
+  requests,
+  jdk,
+  release,
+  traced,
+  launchName,
+  invalid,
+) {
   assert.equal(batch.version, oracleVersion);
   assert.equal(batch.runtime, jdk.identity.runtime);
   assert.equal(batch.distributionSha256, jarDigest);
@@ -65,27 +80,37 @@ export function verifyBatch(batch, requests, jdk, release, traced, launchName) {
   assert.equal(batch.rows.length, requests.length);
   for (const [index, row] of batch.rows.entries()) {
     const request = requests[index];
-    verifyHistory(row, launchName, traced, index);
-    verifyRequest(request, row, cases.get(request.id).format, traced);
-    verifyAllocationHistory(
-      row,
-      batch.rows[index - 1],
-      cases.get(request.id).format,
-      traced,
-    );
-    verifyResultFields(row);
-    if (traced) assert(Object.hasOwn(batch.origins, row.parser));
-    if (row.parser === "org.semanticweb.owlapi.rio.RioParserImpl") {
-      const jar = release.identity.jars.findIndex((j) =>
-        j.repositoryPath.includes("/rdf4j-rio-turtle/"),
+    try {
+      verifyHistory(row, launchName, traced, index);
+      verifyRequest(request, row, cases.get(request.id).format, traced);
+      verifyAllocationHistory(
+        row,
+        batch.rows[index - 1],
+        cases.get(request.id).format,
+        traced,
       );
-      assert(jar > 0);
-      assert.equal(
-        realpathSync(fileURLToPath(row.rioOrigin)),
-        realpathSync(release.jars[jar]),
-      );
+      verifyResultFields(row);
+      if (traced) assert(Object.hasOwn(batch.origins, row.parser));
+      if (row.parser === "org.semanticweb.owlapi.rio.RioParserImpl") {
+        const jar = release.identity.jars.findIndex((j) =>
+          j.repositoryPath.includes("/rdf4j-rio-turtle/"),
+        );
+        assert(jar > 0);
+        assert.equal(
+          realpathSync(fileURLToPath(row.rioOrigin)),
+          realpathSync(release.jars[jar]),
+        );
+      }
+      if (!row.failure) assert(Object.hasOwn(batch.origins, row.format));
+    } catch (error) {
+      if (!invalid) throw error;
+      invalid.set(index, {
+        id: request.id,
+        index,
+        name: error.name,
+        message: error.message,
+      });
     }
-    if (!row.failure) assert(Object.hasOwn(batch.origins, row.format));
   }
 }
 
@@ -176,8 +201,21 @@ export function launch(
     assert.equal(result.status, 0, result.stderr);
     const batch = JSON.parse(result.stdout);
     write(join(directory, "observations.json"), batch);
-    verifyBatch(batch, requests, jdk, release, traced, basename(directory));
-    return batch.rows;
+    const invalid = new Map();
+    verifyBatch(
+      batch,
+      requests,
+      jdk,
+      release,
+      traced,
+      basename(directory),
+      invalid,
+    );
+    if (invalid.size)
+      write(join(directory, "inconclusive.json"), {
+        invalid: [...invalid.values()],
+      });
+    return batch.rows.map((row, i) => (invalid.has(i) ? null : row));
   } catch (error) {
     write(join(directory, "inconclusive.json"), {
       name: error.name,
@@ -272,6 +310,7 @@ export function candidateResult(row) {
   }
   if (!row.failure) delete result.invocation;
   delete result.graphFacts;
+  delete result.chunks;
   delete result.callbacks;
   delete result.diagnostics;
   delete result.profile;
@@ -324,8 +363,63 @@ export function referenceBatches(requests) {
   return batches;
 }
 
+const freshModes = ["public-1", "public-2", "trace"];
+
+// Each fixed request starts two independent managers in separate fresh JVMs,
+// plus a third JVM that records the actual parser and allocation evidence.
+// Reuse is restricted to that Java experiment. Always run the current JS.
+export function fixedProtocol(subject, inputs) {
+  return {
+    subject,
+    modes: freshModes,
+    planned: inputs.map((request, i) => ({
+      i,
+      request,
+      dir: "cold-" + String(i).padStart(3),
+    })),
+  };
+}
+
+export function checkFixedProtocol(previous, current) {
+  assert.deepEqual(previous.planned, current.planned);
+  assert.deepEqual(previous.modes, current.modes);
+  for (const field of ["release", "jdk", "probeSha256", "inputs"])
+    assert.deepEqual(previous.subject[field], current.subject[field], field);
+}
+
+function coldEvidence(directory, prior, request, jdk, release, trace) {
+  if (!prior) return launch(directory, [request], jdk, release, trace)[0];
+  const name = basename(directory);
+  const origin = join(prior, name);
+  mkdirSync(directory);
+  try {
+    for (const file of ["execution.json", "response.txt", "requests.json"])
+      cpSync(join(origin, file), join(directory, file), {
+        force: false,
+        errorOnExist: true,
+      });
+    const read = (file) =>
+      JSON.parse(readFileSync(join(directory, file), "utf8"));
+    const execution = read("execution.json");
+    assert.equal(execution.error, undefined);
+    assert.equal(execution.signal, null);
+    assert.equal(execution.status, 0);
+    assert.deepEqual(read("requests.json"), [request]);
+    const batch = read("response.txt");
+    verifyBatch(batch, [request], jdk, release, trace, name);
+    write(join(directory, "observations.json"), batch);
+    return batch.rows[0];
+  } catch (error) {
+    write(join(directory, "inconclusive.json"), {
+      name: error.name,
+      message: error.message,
+    });
+    return null;
+  }
+}
+
 /** Compare deterministic outcomes separately from fresh and advanced allocation histories. */
-function references(output, batches, jdk, release) {
+function references(output, batches, jdk, release, protocol, prior) {
   const records = new Map();
   function record(req, publicRows, traceRows) {
     const key = referenceKey(req);
@@ -373,6 +467,22 @@ function references(output, batches, jdk, release) {
       for (const [i, req] of inputs.entries())
         record(req, [publicRows[i]], [traceRows[i]]);
   }
+  for (const { request, dir } of protocol.planned) {
+    const [first, second, trace] = freshModes.map((mode) =>
+      project(
+        coldEvidence(
+          join(output, "cold", dir + "-" + mode),
+          prior,
+          request,
+          jdk,
+          release,
+          mode === "trace",
+        ),
+      ),
+    );
+    record(request, [first], [trace]);
+    record(request, [second], [trace]);
+  }
   const native = new Map();
   for (const [key, { fixture, histories }] of records)
     try {
@@ -400,7 +510,12 @@ function referenceKey({ id, loadAnnotationAxioms }) {
 
 // Preserve JS-specific diagnostics and profile violations in raw results.
 // A comparison is never green on an incomplete or unclassified observation.
-export async function compareJavaTraversal(javaHome, classpathFile, output) {
+export async function compareJavaTraversal(
+  javaHome,
+  classpathFile,
+  output,
+  prior,
+) {
   const jdk = observeSelectedJavaJdk(javaHome);
   const release = await admitReleasedClasspath({ classpathFile });
   assert.equal(release.identity.lockSha256, lockDigest);
@@ -430,11 +545,22 @@ export async function compareJavaTraversal(javaHome, classpathFile, output) {
   mkdirSync(output);
   const expected = inventory.map((e) => e.key);
   const batches = referenceBatches(requests);
+  const protocol = fixedProtocol(subject, batches[0].inputs);
+  const cold = join(output, "cold");
+  mkdirSync(cold);
+  if (prior)
+    checkFixedProtocol(
+      JSON.parse(readFileSync(join(prior, "protocol.json"), "utf8")),
+      protocol,
+    );
+  write(join(cold, "protocol.json"), { ...protocol, previous: prior });
   write(join(output, "inventory.json"), {
     subject,
     expected,
     requests,
     managerEntry: "loadOntologyGraphFromOntologyDocument",
+    directEntry: "RdfToOwlTranslator.translate",
+    freshFixed: "cold/protocol.json",
     base: "documentIRI",
     streamChunkBytes: 7,
     launches: batches.flatMap(({ label, inputs }) =>
@@ -445,16 +571,11 @@ export async function compareJavaTraversal(javaHome, classpathFile, output) {
       })),
     ),
   });
-  const native = references(output, batches, jdk, release);
+  const native = references(output, batches, jdk, release, protocol, prior);
   write(join(output, "reference.json"), Object.fromEntries(native));
   const rows = await collectComparisons(inventory, native);
   write(join(output, "js.json"), rows);
-  let coverageError;
-  try {
-    assertTraversalCoverage(expected, observedCoverage(rows));
-  } catch (error) {
-    coverageError = error.message;
-  }
+  const coverageError = coverageProblems(expected, rows);
   assert.equal(git("rev-parse", "HEAD"), subject.head);
   assert.equal(
     git("status", "--porcelain", "--untracked-files=all"),
@@ -465,6 +586,8 @@ export async function compareJavaTraversal(javaHome, classpathFile, output) {
   const result = {
     total: rows.length,
     matches: rows.length - mismatches.length - open.length,
+    sharedMatches: rows.filter((r) => r.sharedMatch === true).length,
+    sharedDifferences: rows.filter((r) => r.sharedMatch === false).length,
     discrepancies: mismatches.length,
     outcomeMatches: rows.filter((r) => r.outcomeMatch).length,
     modelMatches: rows.filter((r) => r.modelMatch).length,
@@ -483,6 +606,21 @@ export function observedCoverage(rows) {
   return rows.filter((r) => r.observedKey).map((r) => ({ key: r.observedKey }));
 }
 
+export function coverageProblems(expected, rows) {
+  const errors = {};
+  for (const [kind, selection] of [
+    ["observed", observedCoverage(rows)],
+    ["verified", rows.filter((r) => r.key)],
+  ]) {
+    try {
+      assertTraversalCoverage(expected, selection);
+    } catch (error) {
+      errors[kind] = error.message;
+    }
+  }
+  return Object.keys(errors).length ? errors : undefined;
+}
+
 // Never turn the requested key into evidence of an unobserved invocation.
 // Retain the defective row and continue with a fresh independent manager.
 export async function collectComparisons(
@@ -495,6 +633,11 @@ export async function collectComparisons(
     const id = entry.request.id;
     const row = { id, requestedKey: entry.key, status: "open" };
     rows.push(row);
+    try {
+      row.direct = await observeDirect(entry);
+    } catch (error) {
+      row.directError = { name: error.name, message: error.message };
+    }
     try {
       const actual = await observe(entry);
       row.actual = actual;
@@ -513,11 +656,13 @@ export async function collectComparisons(
           : compareOutcome(target, candidateResult(actual));
       row.returnedMetadataMatch = actual.failure
         ? null
-        : returnedMetadataMatches(actual);
+        : returnedMetadataMatches(actual, entry.request);
       row.diagnosticsMatch = diagnosticsAgree(entry, actual);
-      if (target !== null)
+      row.sharedMatch = row.direct ? compareShared(row.direct, actual) : null;
+      if (target !== null && !row.directError)
         row.status =
           row.outcomeMatch &&
+          row.sharedMatch !== false &&
           row.diagnosticsMatch &&
           row.returnedMetadataMatch !== false
             ? "match"
@@ -541,15 +686,16 @@ if (
   process.argv[1] &&
   pathToFileURL(resolve(process.argv[1])).href === import.meta.url
 ) {
-  const [javaHome, classpathFile, output] = process.argv.slice(2);
-  if (process.argv.length !== 5)
+  const [javaHome, classpathFile, output, prior] = process.argv.slice(2);
+  if (![5, 6].includes(process.argv.length))
     throw new TypeError(
-      "Expected JDK home, locked classpath file and a new output directory",
+      "Expected JDK home, locked classpath file, new output directory and optional cold directory",
     );
   const result = await compareJavaTraversal(
     javaHome,
     classpathFile,
     resolve(output),
+    prior && resolve(prior),
   );
   process.stdout.write(JSON.stringify(result) + "\n");
   if (result.unresolved || result.discrepancies || result.coverageError)

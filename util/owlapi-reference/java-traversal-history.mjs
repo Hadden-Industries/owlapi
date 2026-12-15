@@ -31,6 +31,125 @@ const rdf = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
 const owl = "http://www.w3.org/2002/07/owl#";
 const rdfs = "http://www.w3.org/2000/01/rdf-schema#";
 
+// SHA-256 (base64url) of the ordered RDF4J callback tuples for each fixed
+// input, checked independently against the frozen and signed ac16a22f raw
+// traces in both annotation modes. The driver reports blank references and
+// predicates, not named subjects/objects. Equal projections share a digest.
+const fixedRioDigests = new Map([
+  ["group-0", "IHZk05UfPai5_1naqUp6Nw_axASbvS1OGctD8kWpdBU"],
+  ["group-2", "c-Bv8GivI6Nq8onHGxLT-rErvoMxYLWXbpVf2RFKNJQ"],
+  ["groupZ-0", "eOPCauJ55Y_mgWN13RyKzLFV0H6SnouabEDqvJa-L_8"],
+  ["groupZ-2", "C9ITYtUh_dtn0XYGcQLs3rwGusWs8QL9moGK13kQHio"],
+  ["collision", "D_p-z2dLmu3E8UdQWT-5f6YyiiIjDFq7LhnlTG4PxmM"],
+  ["E4-group", "ebi4G2uX0rchwJ0yr5wqt-U4OvomiZVMZsJu0ZOi9Ag"],
+  ["declaredDuplicates", "AJmw5M3NVZpeBY6MTVL8Pc2yxqIr0snL7BET0Syl7vc"],
+  ["E1", "pjj7Ln-sGT-TxIcRLXIberPnPhIaQJlmHVFLHRCwRtw"],
+  ["E1-object", "AGu8ioeOJZrPwv1Hw81Z0-2RkoI-h_2wL1XEqktEhE8"],
+  ["E2-J1", "cq5qgTCn6TdrjMiGdBFOKw01KhzKLcA9_eF34zmzjqs"],
+  ["E2-J1-nested", "EjJh1rSTWIBQh8egAkBjLbMBwDNQF_9_8PNJERuAE3U"],
+  ["E2-data", "SynpbQal-oidAZkNOIkjD-pKqkDd0537kGJLsqR1CCc"],
+  ["R1", "cq5qgTCn6TdrjMiGdBFOKw01KhzKLcA9_eF34zmzjqs"],
+  ["R1-named", "ZEC7T9qPRp1JCvXTypuJB4KH0YcuqS8BA1jV6MgOiEQ"],
+  ["C1", "tgBJoUIWZZd5kFNBNX7RY6OtGGMUsrlRg2NlcadVYsA"],
+  ["C1-named", "cvllM8SOolatXNnUQoWYt6X8kDV_Q8QIj716EjrKFYE"],
+  ["E3", "Y77I0TMa59Ynb7oCbF8E5j-jIpfSigxbzin4FS9MHHE"],
+  ["E10-typed", "JPB3XK3ya54vXtQKuS4lCHJL070Osg9acJ_WRDfayvM"],
+  ["E11-typed", "pWyfYPXKAsiBp3wcsbV5HQd90nF0qto5DL5tbkQYeuo"],
+  ["E4-typed", "CFKiuTzlU3f_ii12_QGyp7jQjoud0Srx8ocHd_yBxnk"],
+  ["E10", "BTyC_OjgV27VBTCNWG97Kce73dtlpLVqV_w6yl8rL9M"],
+  ["E11", "OMzYhw4iOwt_BzvWw4TlAhHgs3-ORQskri4RZD5IHnc"],
+  ["E4", "7L8E-llVIcWeHDmY7nrH5k24VzL5VlxdcE2NkBqLFsM"],
+  ["J2-functional-first", "8Ck-JBoilJ87JztrukQIkZ0mTikOeYycw8zLKoHIrZE"],
+  ["J2", "B41eeHbY174qyX8n5ijv7HQPPzeC8m7a7gcdEBPVJQM"],
+  ["R3", "4bs-JzobzU1sMUwKOMtDx_i5Mc7e0C7sP0SV3EJ3Z8Y"],
+  ["C2", "CFKiuTzlU3f_ii12_QGyp7jQjoud0Srx8ocHd_yBxnk"],
+  ["E5-typed", "GJyUgx3pS6y6iZol5xnp48A9ZCmKXQGQ7FkRtsQTUeI"],
+  ["J4-typed", "zLzLLP0P_EWDAcPBI0wejyRgCQqZqJ0lFb3koV_kv5A"],
+  ["E5", "dbnjon3bCI4obALNtGGqYx50PCzV3Y3CKPsIGlsCdrg"],
+  ["J4", "FKdMw8DywxTA0hHAALl1X-34kjGAM7iDLVC_XXpHIyo"],
+  ["E6-no-label", "sy6_fNgdIqLr5h4QVsgk0oVNQ0gdSd4yqxsnd-OwSkE"],
+  ["E6-label", "xvMprW2KDqdffisqRLkbzzwIlG7DOnBnP6bJ1Hf4Tcs"],
+  ["E6-prior-no-label", "BJhBnhAFHLmlJ8tW1E_bsyyL90EupFeMqR0jHQ91tH8"],
+  ["E6-prior-label", "4I9aFOfxWErlCReBaWECIW5HZhJu7FVs5gdjh30hJ6c"],
+  ["E6-no-label-reversed", "UmTpqV8aidYsJVA_LOCp4dXh6MK-0RmjNKJ2zKcEOMU"],
+  ["E6-label-reversed", "L5Nfj4sr-Xi69Toj2m7wh_wfu5PCPbuEKJky-RehMXk"],
+  ["E6-prior-no-label-reversed", "rR_Gp1tT54yo9qObKrmogFL1LCOscy6q9Oob6EP7a8A"],
+  ["E6-prior-label-reversed", "injDg-vZOJgidxySAXcbSf1JSQWkttBMxbgD3HeiLuY"],
+  ["E6", "G4ZwkQYac3OmmsqqjDJ8FZL8UksvQ9usF3_eRBMhgp8"],
+  ["C9", "iuXXfE3zeDl2t3Rq-X-pvr-L2sXdJhcyCKsAHnfGWfU"],
+  ["R6", "nw_6W02hUxGBO-WMW5QUCqULYJwFSIOwcuGBGjdmvMc"],
+  ["J7", "jacrbtd7NwlOLhIz94EvcEE2yHVBLWYoqyyQ6cCvqtA"],
+  ["J7-label", "9QVditYeYpGmNcbLpXkh5hKFGoVswiXHbL8APmLSA48"],
+  ["J8", "VEkoWVrx8ToUyTRt7rxK2ROthuy6R2QwPbqy1MkHhuk"],
+  ["J9", "z-HUltisPxNMFo0rywKYJetfwLkEoaTlupmPsqQy694"],
+  ["E9-sameAs", "thQ7b6E3snePgo7ZxgdYYElGa08-ipTKJrhcNwhrASs"],
+  ["E9-differentFrom", "wj7H7SvSLqOm4g17-USuZ-8b9JyK5W8QV_PJVmFVThM"],
+  ["J5-transitive", "dTdRKWgeJyUMpOhxYqcvc2GPB5KUM2dmZUmOylVWUTM"],
+  ["J5-sameAs", "XqWUOHdK4YIEGZPeQRPmkaC9mKiVXbcNvRYzyotj7wg"],
+  ["J3-onClass", "LjQVR6z_5jty-reQl3Tsx_jqr0YP9nIE1AK_V4nU6Ck"],
+  ["J3-onDataRange", "Qa9WpTKn2Ysh5exyhGQavh3Mhi7lIsOqQr6pPj1ZSeA"],
+  ["J3-onProperty", "X0XhVOPeWCfGODlaeQDaan-jVw-e3gvucE_XIJCoXEk"],
+  ["J3-someValuesFrom", "DIixyzdbx_x7keinx7ETHaBBw_A8zx-KIEf1vQVgzy0"],
+  ["J3-allValuesFrom", "hivPu7DwBaQM8C-Gvkd6bMOwDUe0-YvIBU7yiy1J3m0"],
+  ["J6", "ZN-_NYkSX07-LRiZ9rYhDiI0Oyw7LVzkHCfA4O4qQ3I"],
+  ["J6-reversed", "R7OM0gHcAQGaZz_t-UhK235G-w9QBY9rX6oSL0hNzlI"],
+  ["J6-anonymous", "CiKEGAsLQ-g70yhOG9si_sEeJpmwgDjcA0GAxIuHzVU"],
+  ["declaration-single", "jBi9niqSjoHKhZDAn0St_VNHv0gcUmpXwr_5a7Dmq8Q"],
+  ["declaration-repeat", "JB7djfRN-EVYtkLy2ShfivpPE9RGR8z_pFGAtP-31xg"],
+  ["J10-none", "OS2BPEkI7Hq4DMDtQ3ybeGPg-iHwbHi0mfKUPVfIg38"],
+  ["J10-f2", "FTX9ORCYWW88TLWYfAvpeYL45gIlKUALfd34Ksv0krk"],
+  ["J10-f10", "FTX9ORCYWW88TLWYfAvpeYL45gIlKUALfd34Ksv0krk"],
+  ["J10-q", "dnLcPqylsyv0QejM7BpxRO6the3DSTDiRE7wO5vji9M"],
+  ["R5-none", "OS2BPEkI7Hq4DMDtQ3ybeGPg-iHwbHi0mfKUPVfIg38"],
+  ["R5-f2", "FTX9ORCYWW88TLWYfAvpeYL45gIlKUALfd34Ksv0krk"],
+  ["R5-f10", "FTX9ORCYWW88TLWYfAvpeYL45gIlKUALfd34Ksv0krk"],
+  ["R5-q", "dnLcPqylsyv0QejM7BpxRO6the3DSTDiRE7wO5vji9M"],
+]);
+
+// Keep only the verified process prefix and count, carried across native
+// reads by the previous raw row. A new launch has no preceding row.
+const fixedOffsets = new WeakMap();
+
+function fixedRioOffset(row, previousRow) {
+  const prior = previousRow ? fixedOffsets.get(previousRow) : { count: 0 };
+  assert.ok(prior, "Unverified previous allocation history");
+  if (row.rioHistory === null) return prior;
+  const { statements } = row.rioHistory;
+  let { prefix } = prior;
+  const local = new Map();
+  // Every blank in this fixed roster is generated. Validate the absolute
+  // suffix before numbering locally so a cold singleton and a later replay
+  // can share a digest without crediting a shifted first allocation.
+  function reference(id) {
+    if (id === null) return null;
+    assert.equal(typeof id, "string");
+    if (!local.has(id)) {
+      prefix ??= id.slice(0, 32);
+      assert.match(prefix, /^[0-9a-f]{32}$/u);
+      const position = local.size + 1;
+      assert.equal(id, prefix + (prior.count + position));
+      local.set(id, position);
+    }
+    return local.get(id);
+  }
+  const tuples = statements.map((statement) => {
+    assert.ok(Array.isArray(statement) && statement.length === 3);
+    const [subject, predicate, object] = statement;
+    assert.equal(typeof predicate, "string");
+    return [reference(subject), predicate, reference(object)];
+  });
+  // json-identity-contract: ordered-tuple; owner: fixed Rio traversal; reason: Typed provider callbacks preserve positions and repeated references.
+  const digest = createHash("sha256")
+    .update(JSON.stringify(tuples))
+    .digest("base64url");
+  assert.equal(
+    digest,
+    fixedRioDigests.get(row.id),
+    "Unexpected Rio callbacks for " + row.id,
+  );
+  return { prefix, count: prior.count + local.size };
+}
+
 // RDF4J 5.0.2 uses separate per-JVM prefixes for authored labels and
 // generated nodes. Derive each from the observed provider events, never
 // from the chosen OWL axioms or the manager's later anonymous individuals.
@@ -51,6 +170,13 @@ function verifyRio(row, previousRow, fixture) {
   const { preserveBNodeIDs, statements } = row.rioHistory;
   assert.equal(preserveBNodeIDs, false);
   assert.ok(Array.isArray(statements));
+  // A refusal returns no metadata. Its callback history is still required.
+  if (row.failure === null) {
+    assert.equal(
+      row.tripleCount,
+      statements.length + (fixture.rioListMarkers ?? fixture.listMarkers ?? 0),
+    );
+  }
   if (!fixture.variable) return;
   const ids = prefixes(statements);
   if (previousRow)
@@ -107,10 +233,6 @@ function verifyRio(row, previousRow, fixture) {
       ...members("x"),
     ]);
   }
-  assert.equal(
-    row.tripleCount,
-    statements.length + (fixture.rioListMarkers ?? fixture.listMarkers),
-  );
 }
 
 // A retry has no blank nodes or imports. Its complete, separately observed
@@ -173,7 +295,8 @@ function verifyRetry(row) {
 
 /**
  * Check every raw observation in launch order before projecting its result.
- * The caller independently binds request bytes, launch name and array index.
+ * Pass the preceding verified row object, not a copy. The caller independently
+ * binds request bytes, launch name and array index.
  */
 export function verifyAllocationHistory(row, previousRow, syntax, traced) {
   const fixture = fixtures.get(row.id);
@@ -191,7 +314,6 @@ export function verifyAllocationHistory(row, previousRow, syntax, traced) {
   if (traced && attempts === automaticTurtle)
     verifyRio(row, previousRow, fixture);
   else assert.equal(row.rioHistory, null);
-  verifyRetry(row);
 
   assert.ok(
     Number.isSafeInteger(row.nodeIdBefore) &&
@@ -213,5 +335,10 @@ export function verifyAllocationHistory(row, previousRow, syntax, traced) {
   // of the previous row and never prescribe the resulting property categories.
   if (fixture.variable) {
     assert.equal(row.nodeIdBefore, initialCounter + row.ordinal * count);
+  } else if (traced) {
+    fixedOffsets.set(row, fixedRioOffset(row, previousRow));
   }
+  // An incorrect retry model invalidates this result. It cannot change
+  // the primary counter or erase an independently observed Rio prefix.
+  verifyRetry(row);
 }
