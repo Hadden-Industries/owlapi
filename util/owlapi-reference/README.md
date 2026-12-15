@@ -6,6 +6,36 @@ New Java work reads the single [`.java-version`](../../.java-version) selection 
 That selection governs CI and records the shared executable policy.
 Historical observations below retain their original JDK identities.
 
+## Java-compatible RDF traversal
+
+Run the [development comparison](run-java-traversal.mjs) from the repository root.
+Use the selected Temurin JDK home and a file containing the absolute paths of the 64 [locked runtime JARs](../../docs/compatibility/profiles/java-owlapi-5.5.1/java-dependencies.lock.json) in execution order, joined with the platform classpath separator.
+Give each invocation a new directory outside the checkout with an existing parent.
+The comparison works offline after the classpath and development dependencies are available.
+
+```powershell
+node util/owlapi-reference/run-java-traversal.mjs $jdkHome $classpathFile $newOutputDirectory
+```
+
+The [fixed inputs](../../test/fixtures/javaRdfTraversal.js) exercise 31 reported observations and their neighbors.
+The driver writes the expected JS rows and JVM launch order in `inventory.json` before collecting results.
+Each JVM gets a public run and a separate parser trace on the same request sequence.
+For variable cases, compare the first manager in each fresh process separately from the next five.
+Use the [approved selection rule](../../docs/plans/2026-12-15-java-rdf-traversal-implementation-plan.md#decisions-for-the-compatibility-owner) for a complete result observed on both routes.
+An unresolved choice appears as `null` in `reference.json`.
+Keep every run, including those that disagree.
+
+Read `js.json` alongside the original launch directories for full models, metadata, diagnostics, failures and profile observations.
+The comparison checks profile membership and retains each implementation's violation details separately.
+It adjusts Java's synthetic list-marker count for the recorded parser route.
+The JS manager receives strings and seven-byte UTF-8 streams with automatic and explicit syntax, each under default, compatible and annotation-disabled loading.
+The [manager tests](../../model/javaRdfTraversal.test.js) additionally exercise different stream splits and malformed comparison evidence.
+
+A completed run writes `summary.json` and exits with status 1 if any comparison differs or remains open.
+A missing summary means the run did not complete.
+Retain the first mismatches as evidence of the original behavior.
+Only a clean signed subject with complete observations can support qualification.
+
 ## Portable comparison report
 
 Start with the [performance results](../../docs/performance/performance-results.md) or open the [detailed report](../../docs/performance/owlapi-performance-and-compatibility.html).

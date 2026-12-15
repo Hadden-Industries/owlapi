@@ -1,0 +1,536 @@
+{
+  "artifactId": "d2c3df2e4ea153cbf30a70ca253632c9e3020fe7eff3885cd4d86a20a65d8bb9",
+  "evidence": {
+    "archiveRoot": "package",
+    "compressedBytes": 15060,
+    "duplicateEntries": [],
+    "entries": [
+      {
+        "path": "package/LICENSE",
+        "sha256": "e9d6a94ab01c6c9ab68c099d3ba8dd9f8aca60f2e2250c2302275405fca9e806",
+        "size": 1071,
+        "type": "FILE"
+      },
+      {
+        "path": "package/README.md",
+        "sha256": "45811ef390e04c9a07ddec9944a7bcffb52b6c91a94246a013db86924a2450bd",
+        "size": 9680,
+        "type": "FILE"
+      },
+      {
+        "path": "package/lib/RandomGenerator-DcXj09Ch.d.ts",
+        "sha256": "80f829c59dfb2ac33d6b02467d78bc88790963fc168ac5e3003880f6a414414b",
+        "size": 487,
+        "type": "FILE"
+      },
+      {
+        "path": "package/lib/distribution/uniformBigInt.d.ts",
+        "sha256": "4f07ab182cd515ddb60d805dd9852a134d3dda4953618cf19f53085fff145b7c",
+        "size": 528,
+        "type": "FILE"
+      },
+      {
+        "path": "package/lib/distribution/uniformBigInt.js",
+        "sha256": "253acbb51f140fe7355430061f6569ea0249487c33ddef8f122dd336f1c5b764",
+        "size": 1283,
+        "type": "FILE"
+      },
+      {
+        "path": "package/lib/distribution/uniformFloat32.d.ts",
+        "sha256": "5039098ed9177045c381726f9b3281f85989ebd8732912f92acae7d0bc7be313",
+        "size": 498,
+        "type": "FILE"
+      },
+      {
+        "path": "package/lib/distribution/uniformFloat32.js",
+        "sha256": "dd50a4a9a62c80e836f6e6cbdf5b817d3885c2f40d12c75fdf9eceae5abfe8f3",
+        "size": 578,
+        "type": "FILE"
+      },
+      {
+        "path": "package/lib/distribution/uniformFloat64.d.ts",
+        "sha256": "75146c1aafe3680fb32f9ef24e1231a97785f78cf3993a16ae69a6395ea05438",
+        "size": 498,
+        "type": "FILE"
+      },
+      {
+        "path": "package/lib/distribution/uniformFloat64.js",
+        "sha256": "9f37b4ff97efc8f91ad83251f7c5bf17246bfcb1f0d3c6f6caa7779c03fe0d6a",
+        "size": 726,
+        "type": "FILE"
+      },
+      {
+        "path": "package/lib/distribution/uniformInt.d.ts",
+        "sha256": "3fef4900edf209a80ea962107b415b7edf3bc56438a0210e07d3d93974f5ad2e",
+        "size": 520,
+        "type": "FILE"
+      },
+      {
+        "path": "package/lib/distribution/uniformInt.js",
+        "sha256": "c886193a2db5349687d8ee816d73bc0695e778317416df9ae6b2ea919ea897ba",
+        "size": 3983,
+        "type": "FILE"
+      },
+      {
+        "path": "package/lib/esm/RandomGenerator-DcXj09Ch.d.ts",
+        "sha256": "80f829c59dfb2ac33d6b02467d78bc88790963fc168ac5e3003880f6a414414b",
+        "size": 487,
+        "type": "FILE"
+      },
+      {
+        "path": "package/lib/esm/distribution/uniformBigInt.d.ts",
+        "sha256": "4f07ab182cd515ddb60d805dd9852a134d3dda4953618cf19f53085fff145b7c",
+        "size": 528,
+        "type": "FILE"
+      },
+      {
+        "path": "package/lib/esm/distribution/uniformBigInt.js",
+        "sha256": "a04008014caa5458b0978514e9dd2d571c1e13401c0ad2d3095635bc49e1e073",
+        "size": 1197,
+        "type": "FILE"
+      },
+      {
+        "path": "package/lib/esm/distribution/uniformFloat32.d.ts",
+        "sha256": "5039098ed9177045c381726f9b3281f85989ebd8732912f92acae7d0bc7be313",
+        "size": 498,
+        "type": "FILE"
+      },
+      {
+        "path": "package/lib/esm/distribution/uniformFloat32.js",
+        "sha256": "18e0cb4cd97aa76aedad0359a905ee7bf43cfcf3d92f3c65a1d0f8c360154401",
+        "size": 491,
+        "type": "FILE"
+      },
+      {
+        "path": "package/lib/esm/distribution/uniformFloat64.d.ts",
+        "sha256": "75146c1aafe3680fb32f9ef24e1231a97785f78cf3993a16ae69a6395ea05438",
+        "size": 498,
+        "type": "FILE"
+      },
+      {
+        "path": "package/lib/esm/distribution/uniformFloat64.js",
+        "sha256": "6d99b67bb1b51b40ef318b1d9efe99de4a38ce6d5f3f93e92ba84ef519cf2629",
+        "size": 639,
+        "type": "FILE"
+      },
+      {
+        "path": "package/lib/esm/distribution/uniformInt.d.ts",
+        "sha256": "3fef4900edf209a80ea962107b415b7edf3bc56438a0210e07d3d93974f5ad2e",
+        "size": 520,
+        "type": "FILE"
+      },
+      {
+        "path": "package/lib/esm/distribution/uniformInt.js",
+        "sha256": "a58a6dca60ae1e91d5b769d71faecd6369fe90efd3fc89ca04f730516a7cafea",
+        "size": 3900,
+        "type": "FILE"
+      },
+      {
+        "path": "package/lib/esm/generator/congruential32.d.ts",
+        "sha256": "f9663a988388ef0752b32658e585377bf0364fb36ca4c7b433b24ba4531987a6",
+        "size": 353,
+        "type": "FILE"
+      },
+      {
+        "path": "package/lib/esm/generator/congruential32.js",
+        "sha256": "c9b8d1b495321b5907f8b9691d6a57d15c71b5e4e97be827b5aab8804f96cb7e",
+        "size": 1337,
+        "type": "FILE"
+      },
+      {
+        "path": "package/lib/esm/generator/mersenne.d.ts",
+        "sha256": "552ba13ce1b9caa418a2df94b7410806b56e54b8ed92b95bd4655cbf27612da1",
+        "size": 323,
+        "type": "FILE"
+      },
+      {
+        "path": "package/lib/esm/generator/mersenne.js",
+        "sha256": "9a1a57a8868ed9925d068dbb17e65f33e72eeefa0b188a7b5b4939845fed8ee2",
+        "size": 6191,
+        "type": "FILE"
+      },
+      {
+        "path": "package/lib/esm/generator/xoroshiro128plus.d.ts",
+        "sha256": "72a49ddf3468f94699ab9d3bfbc86edae7948d853d6ad920d9ed35d1ce00e639",
+        "size": 363,
+        "type": "FILE"
+      },
+      {
+        "path": "package/lib/esm/generator/xoroshiro128plus.js",
+        "sha256": "953f1a2e8c0af054300979118e7eefd193114f59733414d11dd0c88b3e2d7b4b",
+        "size": 1929,
+        "type": "FILE"
+      },
+      {
+        "path": "package/lib/esm/generator/xorshift128plus.d.ts",
+        "sha256": "f078c3d892d24d9bcd6fcc449cb23f8a0d2a5469509de175b671d6a84971e078",
+        "size": 358,
+        "type": "FILE"
+      },
+      {
+        "path": "package/lib/esm/generator/xorshift128plus.js",
+        "sha256": "61dabd46663eccd14c8d2a76acefcb7689f0db9a52a3d23c60899038252a2d70",
+        "size": 1864,
+        "type": "FILE"
+      },
+      {
+        "path": "package/lib/esm/package.json",
+        "sha256": "3ca9d4afd21425087cf31893b8f9f63c81b0b8408db5e343ca76e5f8aa26ab9a",
+        "size": 23,
+        "type": "FILE"
+      },
+      {
+        "path": "package/lib/esm/types/JumpableRandomGenerator.d.ts",
+        "sha256": "55791f5056b5679cbcb7664f42b08673071dc1f844e55063b299a983e5bb3fe7",
+        "size": 583,
+        "type": "FILE"
+      },
+      {
+        "path": "package/lib/esm/types/JumpableRandomGenerator.js",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "size": 0,
+        "type": "FILE"
+      },
+      {
+        "path": "package/lib/esm/types/RandomGenerator.d.ts",
+        "sha256": "a18a366ba605b91d04cd5ea8d13acb5ea19ca5308209ffab29e0744a6ddbf039",
+        "size": 98,
+        "type": "FILE"
+      },
+      {
+        "path": "package/lib/esm/types/RandomGenerator.js",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "size": 0,
+        "type": "FILE"
+      },
+      {
+        "path": "package/lib/esm/utils/generateN.d.ts",
+        "sha256": "95aab110252375bfe04126768068b5b016de380bf646d05c13d73f04fd21dbbf",
+        "size": 214,
+        "type": "FILE"
+      },
+      {
+        "path": "package/lib/esm/utils/generateN.js",
+        "sha256": "a55017b13a2d6be86a51535555e386ac5e9735578bc59f34a4ccafd934412c4c",
+        "size": 192,
+        "type": "FILE"
+      },
+      {
+        "path": "package/lib/esm/utils/purify.d.ts",
+        "sha256": "43ba2d3579be1e5331a93be3b9d91238ae3fcc27e9717284f57ac252d462fbf4",
+        "size": 748,
+        "type": "FILE"
+      },
+      {
+        "path": "package/lib/esm/utils/purify.js",
+        "sha256": "b3b035a675113c08bbd37a66651d7a4e4eac82722e04500fb1b8c93b0ff26e66",
+        "size": 205,
+        "type": "FILE"
+      },
+      {
+        "path": "package/lib/esm/utils/skipN.d.ts",
+        "sha256": "0884068d69aff60cbcdc6854c5b7f7c65a9658017b5bd3fd3efba923ad4ac036",
+        "size": 198,
+        "type": "FILE"
+      },
+      {
+        "path": "package/lib/esm/utils/skipN.js",
+        "sha256": "733f50dc3ace19d93efe2907720845bcaa60f3e485752f5620c9ca26e19c0151",
+        "size": 140,
+        "type": "FILE"
+      },
+      {
+        "path": "package/lib/generator/congruential32.d.ts",
+        "sha256": "f9663a988388ef0752b32658e585377bf0364fb36ca4c7b433b24ba4531987a6",
+        "size": 353,
+        "type": "FILE"
+      },
+      {
+        "path": "package/lib/generator/congruential32.js",
+        "sha256": "42997699ac5600b7c6a4bd0690c954fe385b3d0c93494187e4cff22d15148932",
+        "size": 1458,
+        "type": "FILE"
+      },
+      {
+        "path": "package/lib/generator/mersenne.d.ts",
+        "sha256": "552ba13ce1b9caa418a2df94b7410806b56e54b8ed92b95bd4655cbf27612da1",
+        "size": 323,
+        "type": "FILE"
+      },
+      {
+        "path": "package/lib/generator/mersenne.js",
+        "sha256": "9cdd49f848629b773e5b8c74666b356c149a6d4d4046d40bf5fa788a91d1fd32",
+        "size": 6300,
+        "type": "FILE"
+      },
+      {
+        "path": "package/lib/generator/xoroshiro128plus.d.ts",
+        "sha256": "72a49ddf3468f94699ab9d3bfbc86edae7948d853d6ad920d9ed35d1ce00e639",
+        "size": 363,
+        "type": "FILE"
+      },
+      {
+        "path": "package/lib/generator/xoroshiro128plus.js",
+        "sha256": "4e7598f81147d147539bea6cd9c7e42fecda09880d5425146436e7b07bb229be",
+        "size": 2054,
+        "type": "FILE"
+      },
+      {
+        "path": "package/lib/generator/xorshift128plus.d.ts",
+        "sha256": "f078c3d892d24d9bcd6fcc449cb23f8a0d2a5469509de175b671d6a84971e078",
+        "size": 358,
+        "type": "FILE"
+      },
+      {
+        "path": "package/lib/generator/xorshift128plus.js",
+        "sha256": "955071404f32dec56db22c6a154c90c749adfb245119d7fe623e5e59c5cfbcb8",
+        "size": 1987,
+        "type": "FILE"
+      },
+      {
+        "path": "package/lib/types/JumpableRandomGenerator.d.ts",
+        "sha256": "55791f5056b5679cbcb7664f42b08673071dc1f844e55063b299a983e5bb3fe7",
+        "size": 583,
+        "type": "FILE"
+      },
+      {
+        "path": "package/lib/types/JumpableRandomGenerator.js",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "size": 0,
+        "type": "FILE"
+      },
+      {
+        "path": "package/lib/types/RandomGenerator.d.ts",
+        "sha256": "a18a366ba605b91d04cd5ea8d13acb5ea19ca5308209ffab29e0744a6ddbf039",
+        "size": 98,
+        "type": "FILE"
+      },
+      {
+        "path": "package/lib/types/RandomGenerator.js",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "size": 0,
+        "type": "FILE"
+      },
+      {
+        "path": "package/lib/utils/generateN.d.ts",
+        "sha256": "95aab110252375bfe04126768068b5b016de380bf646d05c13d73f04fd21dbbf",
+        "size": 214,
+        "type": "FILE"
+      },
+      {
+        "path": "package/lib/utils/generateN.js",
+        "sha256": "c9a21579b08ed8f2733c87495d79b0f1ba60dbb55f6f2d3a71a5f2e6b7ebf0d5",
+        "size": 274,
+        "type": "FILE"
+      },
+      {
+        "path": "package/lib/utils/purify.d.ts",
+        "sha256": "43ba2d3579be1e5331a93be3b9d91238ae3fcc27e9717284f57ac252d462fbf4",
+        "size": 748,
+        "type": "FILE"
+      },
+      {
+        "path": "package/lib/utils/purify.js",
+        "sha256": "4bb3bff38abec383cb3e6c53b82d9c37a4d05f7ba0bbb3a96128f61fc4af5c11",
+        "size": 284,
+        "type": "FILE"
+      },
+      {
+        "path": "package/lib/utils/skipN.d.ts",
+        "sha256": "0884068d69aff60cbcdc6854c5b7f7c65a9658017b5bd3fd3efba923ad4ac036",
+        "size": 198,
+        "type": "FILE"
+      },
+      {
+        "path": "package/lib/utils/skipN.js",
+        "sha256": "86302ca23aa3368b9e4b0730300adc18dd4fb6fe26e818f2ccdec151b48199e5",
+        "size": 218,
+        "type": "FILE"
+      },
+      {
+        "path": "package/package.json",
+        "sha256": "92d48e1a04c185a37e48c785e4f6c533a027d047e282c61f2ebc9c36f08f072f",
+        "size": 4580,
+        "type": "FILE"
+      }
+    ],
+    "evidenceFiles": [
+      {
+        "blob": {
+          "bytes": 1071,
+          "kind": "PACKAGE_EVIDENCE_FILE",
+          "path": "blobs/sha256/e9/e9d6a94ab01c6c9ab68c099d3ba8dd9f8aca60f2e2250c2302275405fca9e806",
+          "sha256": "e9d6a94ab01c6c9ab68c099d3ba8dd9f8aca60f2e2250c2302275405fca9e806"
+        },
+        "kind": "LICENCE",
+        "path": "package/LICENSE",
+        "sha256": "e9d6a94ab01c6c9ab68c099d3ba8dd9f8aca60f2e2250c2302275405fca9e806",
+        "size": 1071
+      },
+      {
+        "blob": {
+          "bytes": 9680,
+          "kind": "PACKAGE_EVIDENCE_FILE",
+          "path": "blobs/sha256/45/45811ef390e04c9a07ddec9944a7bcffb52b6c91a94246a013db86924a2450bd",
+          "sha256": "45811ef390e04c9a07ddec9944a7bcffb52b6c91a94246a013db86924a2450bd"
+        },
+        "kind": "README_ATTRIBUTION",
+        "path": "package/README.md",
+        "sha256": "45811ef390e04c9a07ddec9944a7bcffb52b6c91a94246a013db86924a2450bd",
+        "size": 9680
+      }
+    ],
+    "expandedBytes": 64122,
+    "packageIdentity": {
+      "author": "Nicolas DUBIEN <github@dubien.org>",
+      "homepage": "https://github.com/dubzzz/pure-rand#readme",
+      "license": "MIT",
+      "name": "pure-rand",
+      "repository": {
+        "type": "git",
+        "url": "git+https://github.com/dubzzz/pure-rand.git"
+      },
+      "version": "8.4.2"
+    },
+    "packageMetadata": {
+      "author": "Nicolas DUBIEN <github@dubien.org>",
+      "bugs": {
+        "url": "https://github.com/dubzzz/pure-rand/issues"
+      },
+      "description": " Pure random number generator written in TypeScript",
+      "devDependencies": {
+        "@fast-check/packaged": "^0.7.0",
+        "@vitest/coverage-v8": "4.1.9",
+        "fast-check": "^4.8.0",
+        "oxfmt": "^0.56.0",
+        "pkg-pr-new": "^0.0.75",
+        "publint": "0.3.21",
+        "rolldown": "1.1.3",
+        "rolldown-plugin-dts": "^0.26.0",
+        "typescript": "^6.0.3",
+        "vitest": "^4.1.9"
+      },
+      "devEngines": {
+        "packageManager": {
+          "name": "pnpm",
+          "onFail": "download",
+          "version": "11.8.0"
+        },
+        "runtime": {
+          "name": "node",
+          "onFail": "warn"
+        }
+      },
+      "exports": {
+        "./distribution/uniformBigInt": {
+          "import": "./lib/esm/distribution/uniformBigInt.js",
+          "require": "./lib/distribution/uniformBigInt.js"
+        },
+        "./distribution/uniformFloat32": {
+          "import": "./lib/esm/distribution/uniformFloat32.js",
+          "require": "./lib/distribution/uniformFloat32.js"
+        },
+        "./distribution/uniformFloat64": {
+          "import": "./lib/esm/distribution/uniformFloat64.js",
+          "require": "./lib/distribution/uniformFloat64.js"
+        },
+        "./distribution/uniformInt": {
+          "import": "./lib/esm/distribution/uniformInt.js",
+          "require": "./lib/distribution/uniformInt.js"
+        },
+        "./generator/congruential32": {
+          "import": "./lib/esm/generator/congruential32.js",
+          "require": "./lib/generator/congruential32.js"
+        },
+        "./generator/mersenne": {
+          "import": "./lib/esm/generator/mersenne.js",
+          "require": "./lib/generator/mersenne.js"
+        },
+        "./generator/xoroshiro128plus": {
+          "import": "./lib/esm/generator/xoroshiro128plus.js",
+          "require": "./lib/generator/xoroshiro128plus.js"
+        },
+        "./generator/xorshift128plus": {
+          "import": "./lib/esm/generator/xorshift128plus.js",
+          "require": "./lib/generator/xorshift128plus.js"
+        },
+        "./package.json": "./package.json",
+        "./types/JumpableRandomGenerator": {
+          "import": "./lib/esm/types/JumpableRandomGenerator.js",
+          "require": "./lib/types/JumpableRandomGenerator.js"
+        },
+        "./types/RandomGenerator": {
+          "import": "./lib/esm/types/RandomGenerator.js",
+          "require": "./lib/types/RandomGenerator.js"
+        },
+        "./utils/generateN": {
+          "import": "./lib/esm/utils/generateN.js",
+          "require": "./lib/utils/generateN.js"
+        },
+        "./utils/purify": {
+          "import": "./lib/esm/utils/purify.js",
+          "require": "./lib/utils/purify.js"
+        },
+        "./utils/skipN": {
+          "import": "./lib/esm/utils/skipN.js",
+          "require": "./lib/utils/skipN.js"
+        }
+      },
+      "files": [
+        "lib"
+      ],
+      "funding": [
+        {
+          "type": "individual",
+          "url": "https://github.com/sponsors/dubzzz"
+        },
+        {
+          "type": "opencollective",
+          "url": "https://opencollective.com/fast-check"
+        }
+      ],
+      "homepage": "https://github.com/dubzzz/pure-rand#readme",
+      "keywords": [
+        "seed",
+        "random",
+        "prng",
+        "generator",
+        "pure",
+        "rand",
+        "mersenne",
+        "random number generator",
+        "fastest",
+        "fast"
+      ],
+      "license": "MIT",
+      "name": "pure-rand",
+      "repository": {
+        "type": "git",
+        "url": "git+https://github.com/dubzzz/pure-rand.git"
+      },
+      "scripts": {
+        "bench": "vitest bench",
+        "bench:ci": "vitest bench --outputJson benchmark.json --compare benchmark.json",
+        "bench:compare": "vitest bench --compare benchmark.json",
+        "bench:snap": "vitest bench --outputJson benchmark.json",
+        "build": "rolldown -c && cd lib/esm/ && find . -type f -name '*.d.ts' -exec cp --parents {} ../ \\; && cp ../../package.esm-template.json package.json && cd ../..",
+        "format": "oxfmt",
+        "format:check": "oxfmt --list-different",
+        "test": "vitest",
+        "test-bundle": "echo \"node: $(${NODE_BIN:-node} --version)\" && rm -rf test-bundle/*.mjs && for f in test-bundle/*.cjs; do if [ -f \"$f\" ]; then echo \"Creating ${f%.cjs}.mjs\" &&  mjs=\"${f%.cjs}.mjs\" && sed -E \"s/^const (\\{[^}]*\\}) = require\\(([^)]+)\\);$/import \\1 from \\2;/; s/^const ([a-zA-Z_][a-zA-Z0-9_]*) = require\\(([^)]+)\\);$/import \\1 from \\2;/; s/^'use strict';$//\" \"$f\" > \"$mjs\"; fi; done && for f in test-bundle/*.cjs test-bundle/*.mjs; do if [ -f \"$f\" ]; then echo \"Running ${f##*/}\" && ${NODE_BIN:-node} \"$f\" || exit 1; fi; done",
+        "test-legacy-bundle": "nvs add 12.17.0 && NODE_BIN=$(nvs which 12.17.0) pnpm test-bundle",
+        "typecheck": "tsc --noEmit"
+      },
+      "sideEffects": false,
+      "type": "commonjs",
+      "version": "8.4.2"
+    },
+    "physicalEntryCount": 58,
+    "tarball": {
+      "bytes": 15060,
+      "sha256": "3ce449c758cb2ea0db7ff30a1b378d381d9e74681acec74e1e2591ea6aa381ca"
+    }
+  },
+  "kind": "ARCHIVE_INVENTORY",
+  "schemaVersion": 1
+}

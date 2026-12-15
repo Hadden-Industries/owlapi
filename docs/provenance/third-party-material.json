@@ -16,35 +16,35 @@
     "version": "0.2.0",
     "lockfile": "package-lock.json",
     "lockfileVersion": 4,
-    "lockfileSha256": "fabba5b3b080ee758b855219497651f4ae9d67210cb5abecfde208ad4370a713",
+    "lockfileSha256": "267822d03e131f64f7d9560a27042df1b0ffd0ff528bebbbfddb3b2771ff258d",
     "evidenceManifest": "docs/provenance/npm-package-evidence.json",
-    "evidenceManifestSha256": "90be58ac6aa633410132bf4389579ec23eeb767d54d8b449446af8674dee8b61",
-    "evidenceCorpusRoot": "01688e51fb7ce0fbbee7880afe19e36102d57d3da8a1b47685539043dc062a7a",
+    "evidenceManifestSha256": "4e77ca6942698795a82f06d6f3d978028a15edd174e1a7cdc176b1be84669b66",
+    "evidenceCorpusRoot": "7234fd6dc1ddd8f6fc0c23b617afbc6f81db4f42345000198af674c9447a187e",
     "tarballDependenciesBundled": false
   },
   "review": {
     "status": "PENDING_HUMAN_REVIEW",
     "digestAlgorithm": "sha256-sorted-json-v1",
-    "factsSha256": "c7188f4b6d4b510088d645102ac704356025ea48d9b156303f15c566bcf483f2",
+    "factsSha256": "c8e185a11afc0f9e69f2308b948dd7612d199ccc3f1b8aea28303367f44a9d4b",
     "reviewer": null,
     "reviewedOn": null,
     "capacity": null,
     "conclusion": null
   },
   "summary": {
-    "componentCount": 693,
-    "artifactCount": 668,
+    "componentCount": 695,
+    "artifactCount": 670,
     "productionComponentCount": 0,
-    "developmentComponentCount": 693,
-    "authenticatedTarballArtifactCount": 668,
-    "registrySignatureVerifiedArtifactCount": 668,
-    "provenanceVerifiedArtifactCount": 201,
+    "developmentComponentCount": 695,
+    "authenticatedTarballArtifactCount": 670,
+    "registrySignatureVerifiedArtifactCount": 670,
+    "provenanceVerifiedArtifactCount": 203,
     "provenanceNotPublishedArtifactCount": 467,
-    "scanVerifiedArtifactCount": 668,
-    "evidenceBlobCount": 3293,
-    "evidenceRetainedBytes": 74143453,
-    "inspectedLicenceFileCount": 654,
-    "inspectedNoticeFileCount": 338,
+    "scanVerifiedArtifactCount": 670,
+    "evidenceBlobCount": 3304,
+    "evidenceRetainedBytes": 74407288,
+    "inspectedLicenceFileCount": 656,
+    "inspectedNoticeFileCount": 340,
     "productionInspectedLicenceFileCount": 0,
     "productionInspectedNoticeFileCount": 0,
     "productionComponentsWithoutInspectedLicence": [],
@@ -63,7 +63,7 @@
       "CC-BY-4.0": 1,
       "CC0-1.0": 4,
       "ISC": 69,
-      "MIT": 513,
+      "MIT": 515,
       "MPL-2.0": 12,
       "PSF-2.0": 1
     },
@@ -80,7 +80,7 @@
       "CC-BY-4.0": 1,
       "CC0-1.0": 4,
       "ISC": 69,
-      "MIT": 513,
+      "MIT": 515,
       "MPL-2.0": 12,
       "PSF-2.0": 1
     },
@@ -19807,6 +19807,132 @@
       "sourceReference": "https://github.com/justmoon/node-extend.git",
       "sourceUrl": "https://github.com/justmoon/node-extend",
       "packageAuthor": "Stefan Thomas <justmoon@members.fsf.org> (http://www.justmoon.net)",
+      "packageTarballScope": false,
+      "noticeDisposition": "DEVELOPMENT_ONLY_RECORDED_NOT_PACKED",
+      "rationale": "This authenticated component belongs to the repository test, evidence, documentation, or release toolchain and is excluded from the owlapi tarball.",
+      "optional": false,
+      "platformSelectors": {
+        "cpu": [],
+        "libc": [],
+        "os": []
+      }
+    },
+    {
+      "dependencyPath": "node_modules/fast-check",
+      "artifactId": "4feeff5aaaa76fb9331900742e1c25ea8efd76fd03ec49fab4fcc4bf795522b6",
+      "name": "fast-check",
+      "version": "4.11.0",
+      "relationship": "DEVELOPMENT_ONLY",
+      "lockfileDeclaredLicenseExpressions": [
+        "MIT"
+      ],
+      "tarballDeclaredLicenseExpression": "MIT",
+      "scanObservedLicenseExpressions": [
+        "MIT"
+      ],
+      "declaredLicenseExpression": "MIT",
+      "concludedLicenseExpression": "MIT",
+      "licenseQualification": "LOCKFILE_TARBALL_DECLARATIONS_CONSISTENT",
+      "licenseConclusionRationale": "The concluded SPDX expression preserves an equivalent prior recorded conclusion when present; otherwise it selects the first SPDX-valid lockfile declaration, then authenticated package.json declaration, and only then ScanCode evidence. The distribution disposition likewise preserves an equivalent prior decision when present; otherwise it follows development/runtime scope and the concluded-licence policy. The lockfile and authenticated package.json declarations are consistent where present. ScanCode's additional file-level observations remain separately recorded and do not silently redefine the package declaration.",
+      "distributionDisposition": "DEVELOPMENT_ONLY_NOT_DISTRIBUTED",
+      "inspectionBasis": "LOCKED_REGISTRY_TARBALL",
+      "licenseFilePresence": "PRESENT",
+      "inspectedFiles": [
+        {
+          "path": "package/LICENSE",
+          "kind": "LICENCE",
+          "sha256": "b2bd24f5c975f659433271170b17e0a769b12ef8065bbca6dcd5511d57e94ce0",
+          "blobSha256": "b2bd24f5c975f659433271170b17e0a769b12ef8065bbca6dcd5511d57e94ce0",
+          "blobPath": "blobs/sha256/b2/b2bd24f5c975f659433271170b17e0a769b12ef8065bbca6dcd5511d57e94ce0"
+        },
+        {
+          "path": "package/README.md",
+          "kind": "README_ATTRIBUTION",
+          "sha256": "e01f17ccbd06f7e29a47ae40f9f81d9e96a093926e905212f38771498a2125b5",
+          "blobSha256": "e01f17ccbd06f7e29a47ae40f9f81d9e96a093926e905212f38771498a2125b5",
+          "blobPath": "blobs/sha256/e0/e01f17ccbd06f7e29a47ae40f9f81d9e96a093926e905212f38771498a2125b5"
+        }
+      ],
+      "externalLicenseEvidence": [],
+      "authentication": {
+        "registrySignature": "VERIFIED",
+        "provenance": "VERIFIED",
+        "archive": "VERIFIED",
+        "scan": "VERIFIED"
+      },
+      "artifactEvidence": {
+        "archiveSha256": "02c61f22ebb2a29761970c58c953eef17b7e989f8a1dbff4fab72c9b562df160",
+        "provenanceSha256": "324766848532f20d2a5f42dfcf475edc51032f3cf1438dbdb35648c77450261d",
+        "registrySignatureSha256": "2bb12ea564402836e9abe4d325bb3b4ebc4edf227fd5702d9e9f2ac72d6477df",
+        "scanSha256": "f38c8ee42f2944aae442ff91457c606edf4fa89c11328e4801d206d4f62bd30f"
+      },
+      "registryUrl": "https://registry.npmjs.org/fast-check/-/fast-check-4.11.0.tgz",
+      "sourceReference": "git+https://github.com/dubzzz/fast-check.git",
+      "sourceUrl": "https://github.com/dubzzz/fast-check",
+      "packageAuthor": "Nicolas DUBIEN <github@dubien.org>",
+      "packageTarballScope": false,
+      "noticeDisposition": "DEVELOPMENT_ONLY_RECORDED_NOT_PACKED",
+      "rationale": "This authenticated component belongs to the repository test, evidence, documentation, or release toolchain and is excluded from the owlapi tarball.",
+      "optional": false,
+      "platformSelectors": {
+        "cpu": [],
+        "libc": [],
+        "os": []
+      }
+    },
+    {
+      "dependencyPath": "node_modules/fast-check/node_modules/pure-rand",
+      "artifactId": "d2c3df2e4ea153cbf30a70ca253632c9e3020fe7eff3885cd4d86a20a65d8bb9",
+      "name": "pure-rand",
+      "version": "8.4.2",
+      "relationship": "DEVELOPMENT_ONLY",
+      "lockfileDeclaredLicenseExpressions": [
+        "MIT"
+      ],
+      "tarballDeclaredLicenseExpression": "MIT",
+      "scanObservedLicenseExpressions": [
+        "MIT"
+      ],
+      "declaredLicenseExpression": "MIT",
+      "concludedLicenseExpression": "MIT",
+      "licenseQualification": "LOCKFILE_TARBALL_DECLARATIONS_CONSISTENT",
+      "licenseConclusionRationale": "The concluded SPDX expression preserves an equivalent prior recorded conclusion when present; otherwise it selects the first SPDX-valid lockfile declaration, then authenticated package.json declaration, and only then ScanCode evidence. The distribution disposition likewise preserves an equivalent prior decision when present; otherwise it follows development/runtime scope and the concluded-licence policy. The lockfile and authenticated package.json declarations are consistent where present. ScanCode's additional file-level observations remain separately recorded and do not silently redefine the package declaration.",
+      "distributionDisposition": "DEVELOPMENT_ONLY_NOT_DISTRIBUTED",
+      "inspectionBasis": "LOCKED_REGISTRY_TARBALL",
+      "licenseFilePresence": "PRESENT",
+      "inspectedFiles": [
+        {
+          "path": "package/LICENSE",
+          "kind": "LICENCE",
+          "sha256": "e9d6a94ab01c6c9ab68c099d3ba8dd9f8aca60f2e2250c2302275405fca9e806",
+          "blobSha256": "e9d6a94ab01c6c9ab68c099d3ba8dd9f8aca60f2e2250c2302275405fca9e806",
+          "blobPath": "blobs/sha256/e9/e9d6a94ab01c6c9ab68c099d3ba8dd9f8aca60f2e2250c2302275405fca9e806"
+        },
+        {
+          "path": "package/README.md",
+          "kind": "README_ATTRIBUTION",
+          "sha256": "45811ef390e04c9a07ddec9944a7bcffb52b6c91a94246a013db86924a2450bd",
+          "blobSha256": "45811ef390e04c9a07ddec9944a7bcffb52b6c91a94246a013db86924a2450bd",
+          "blobPath": "blobs/sha256/45/45811ef390e04c9a07ddec9944a7bcffb52b6c91a94246a013db86924a2450bd"
+        }
+      ],
+      "externalLicenseEvidence": [],
+      "authentication": {
+        "registrySignature": "VERIFIED",
+        "provenance": "VERIFIED",
+        "archive": "VERIFIED",
+        "scan": "VERIFIED"
+      },
+      "artifactEvidence": {
+        "archiveSha256": "957136387c1e1cc33931c8ffb428513c852974546dc6c9eb61e60fdfb1a2d93c",
+        "provenanceSha256": "755a7005cf34e7c4b084b62bb127cb5f85c37e3d642420b2c0dd56a33d3824cf",
+        "registrySignatureSha256": "b9a564ac1720fda51b5afb877f05e048c28fd33a23bb60e8eeeb3e9dae5a691e",
+        "scanSha256": "844aada049fd9090f747590045141dcbc08ebb58832c11981f97676f51813611"
+      },
+      "registryUrl": "https://registry.npmjs.org/pure-rand/-/pure-rand-8.4.2.tgz",
+      "sourceReference": "git+https://github.com/dubzzz/pure-rand.git",
+      "sourceUrl": "https://github.com/dubzzz/pure-rand",
+      "packageAuthor": "Nicolas DUBIEN <github@dubien.org>",
       "packageTarballScope": false,
       "noticeDisposition": "DEVELOPMENT_ONLY_RECORDED_NOT_PACKED",
       "rationale": "This authenticated component belongs to the repository test, evidence, documentation, or release toolchain and is excluded from the owlapi tarball.",
@@ -43478,11 +43604,11 @@
         },
         {
           "path": "package.json",
-          "sha256": "2592235b4bc3266f051cd574e3e8bfd6f071292e04a149a616e137893d0d27b7"
+          "sha256": "2a39cc177c5b8dd9cc182ecdae996c352f16ec385673cb080cbd77639b0778d5"
         },
         {
           "path": "package-lock.json",
-          "sha256": "fabba5b3b080ee758b855219497651f4ae9d67210cb5abecfde208ad4370a713"
+          "sha256": "267822d03e131f64f7d9560a27042df1b0ffd0ff528bebbbfddb3b2771ff258d"
         }
       ],
       "treeEvidence": null,

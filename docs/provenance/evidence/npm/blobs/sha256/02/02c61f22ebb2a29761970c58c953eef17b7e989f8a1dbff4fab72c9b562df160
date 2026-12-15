@@ -1,0 +1,216 @@
+{
+  "artifactId": "4feeff5aaaa76fb9331900742e1c25ea8efd76fd03ec49fab4fcc4bf795522b6",
+  "evidence": {
+    "archiveRoot": "package",
+    "compressedBytes": 340006,
+    "duplicateEntries": [],
+    "entries": [
+      {
+        "path": "package/LICENSE",
+        "sha256": "b2bd24f5c975f659433271170b17e0a769b12ef8065bbca6dcd5511d57e94ce0",
+        "size": 1071,
+        "type": "FILE"
+      },
+      {
+        "path": "package/README.md",
+        "sha256": "e01f17ccbd06f7e29a47ae40f9f81d9e96a093926e905212f38771498a2125b5",
+        "size": 42422,
+        "type": "FILE"
+      },
+      {
+        "path": "package/lib/cjs/fast-check.d.ts",
+        "sha256": "6bc1ccc84d10140dcb6852a6841ad7a563526578dfc458198afa0fb345615b7a",
+        "size": 177115,
+        "type": "FILE"
+      },
+      {
+        "path": "package/lib/cjs/fast-check.js",
+        "sha256": "9376e900c7fabef2ab2f0299640172fab430ce704011a355a0b9a592099b7002",
+        "size": 394537,
+        "type": "FILE"
+      },
+      {
+        "path": "package/lib/cjs/package.json",
+        "sha256": "8005a3491db7d92f36ac66369861589f9c47123d3a7c71e643fc2c06168cd45a",
+        "size": 25,
+        "type": "FILE"
+      },
+      {
+        "path": "package/lib/cjs/types57/fast-check.d.ts",
+        "sha256": "c27b9a0e710fbd3174085e1229884f54110ebb7e2623afbab2b364c029cfbca3",
+        "size": 176972,
+        "type": "FILE"
+      },
+      {
+        "path": "package/lib/fast-check.d.ts",
+        "sha256": "6bc1ccc84d10140dcb6852a6841ad7a563526578dfc458198afa0fb345615b7a",
+        "size": 177115,
+        "type": "FILE"
+      },
+      {
+        "path": "package/lib/fast-check.js",
+        "sha256": "daf16727417a6794d69e3b68d70c84adfefb3c722458817baa3481e18289cbd8",
+        "size": 391110,
+        "type": "FILE"
+      },
+      {
+        "path": "package/lib/rolldown-runtime-D7D4PA-g.js",
+        "sha256": "16a983b80655888fa521be8504570aef2fc3713d1a723ff439beddac3a2428c3",
+        "size": 360,
+        "type": "FILE"
+      },
+      {
+        "path": "package/lib/types57/fast-check.d.ts",
+        "sha256": "c27b9a0e710fbd3174085e1229884f54110ebb7e2623afbab2b364c029cfbca3",
+        "size": 176972,
+        "type": "FILE"
+      },
+      {
+        "path": "package/package.json",
+        "sha256": "2298c91b6ec94b299a3ab2011385d4a87bc3654c7a21bafeb9a62af845383d27",
+        "size": 3028,
+        "type": "FILE"
+      }
+    ],
+    "evidenceFiles": [
+      {
+        "blob": {
+          "bytes": 1071,
+          "kind": "PACKAGE_EVIDENCE_FILE",
+          "path": "blobs/sha256/b2/b2bd24f5c975f659433271170b17e0a769b12ef8065bbca6dcd5511d57e94ce0",
+          "sha256": "b2bd24f5c975f659433271170b17e0a769b12ef8065bbca6dcd5511d57e94ce0"
+        },
+        "kind": "LICENCE",
+        "path": "package/LICENSE",
+        "sha256": "b2bd24f5c975f659433271170b17e0a769b12ef8065bbca6dcd5511d57e94ce0",
+        "size": 1071
+      },
+      {
+        "blob": {
+          "bytes": 42422,
+          "kind": "PACKAGE_EVIDENCE_FILE",
+          "path": "blobs/sha256/e0/e01f17ccbd06f7e29a47ae40f9f81d9e96a093926e905212f38771498a2125b5",
+          "sha256": "e01f17ccbd06f7e29a47ae40f9f81d9e96a093926e905212f38771498a2125b5"
+        },
+        "kind": "README_ATTRIBUTION",
+        "path": "package/README.md",
+        "sha256": "e01f17ccbd06f7e29a47ae40f9f81d9e96a093926e905212f38771498a2125b5",
+        "size": 42422
+      }
+    ],
+    "expandedBytes": 1540727,
+    "packageIdentity": {
+      "author": "Nicolas DUBIEN <github@dubien.org>",
+      "homepage": "https://fast-check.dev/",
+      "license": "MIT",
+      "name": "fast-check",
+      "repository": {
+        "directory": "packages/fast-check",
+        "type": "git",
+        "url": "git+https://github.com/dubzzz/fast-check.git"
+      },
+      "version": "4.11.0"
+    },
+    "packageMetadata": {
+      "author": "Nicolas DUBIEN <github@dubien.org>",
+      "bugs": {
+        "url": "https://github.com/dubzzz/fast-check/issues"
+      },
+      "dependencies": {
+        "pure-rand": "^8.0.0"
+      },
+      "description": "Property based testing framework for JavaScript (like QuickCheck)",
+      "devDependencies": {
+        "@fast-check/poisoning": "0.3.1",
+        "@microsoft/api-extractor": "^7.59.1",
+        "@types/node": "^24.13.4",
+        "fast-check": "4.11.0",
+        "not-node-buffer": "npm:buffer@^6.0.3",
+        "regexp-tree": "^0.1.27",
+        "typescript": "~6.0.3",
+        "vitest": "^4.1.10"
+      },
+      "engines": {
+        "node": ">=12.17.0"
+      },
+      "exports": {
+        ".": {
+          "import": {
+            "default": "./lib/fast-check.js",
+            "types": "./lib/fast-check.d.ts",
+            "types@<5.7": "./lib/types57/fast-check.d.ts"
+          },
+          "require": {
+            "default": "./lib/cjs/fast-check.js",
+            "types": "./lib/cjs/fast-check.d.ts",
+            "types@<5.7": "./lib/cjs/types57/fast-check.d.ts"
+          }
+        },
+        "./package.json": "./package.json"
+      },
+      "files": [
+        "lib"
+      ],
+      "funding": [
+        {
+          "type": "individual",
+          "url": "https://github.com/sponsors/dubzzz"
+        },
+        {
+          "type": "opencollective",
+          "url": "https://opencollective.com/fast-check"
+        }
+      ],
+      "homepage": "https://fast-check.dev/",
+      "keywords": [
+        "property-based testing",
+        "end-to-end testing",
+        "unit testing",
+        "testing",
+        "quickcheck",
+        "faker",
+        "fuzzer",
+        "fuzz",
+        "jest",
+        "vitest",
+        "random"
+      ],
+      "license": "MIT",
+      "main": "lib/fast-check.js",
+      "module": "lib/fast-check.js",
+      "name": "fast-check",
+      "repository": {
+        "directory": "packages/fast-check",
+        "type": "git",
+        "url": "git+https://github.com/dubzzz/fast-check.git"
+      },
+      "scripts": {
+        "api-extractor": "api-extractor run --local",
+        "build": "rolldown -c && pnpm run build:post-build",
+        "build-ci": "rolldown -c && pnpm run build:post-build",
+        "build:post-build": "sed -i 's/^declare namespace fast_check_default_d_exports {/\\/\\*\\* @public \\*\\/ declare namespace fast_check_default_d_exports {/' lib/fast-check.d.ts && sed -i 's/fast_check_default_d_exports/fc/' lib/fast-check.d.ts && mkdir -p lib/types57 && cp lib/*.d.ts lib/types57/ && for f in lib/types57/*.d.ts; do [ -f \"$f\" ] && sed -i 's/Array<ArrayBuffer>>/Array>/g' \"$f\"; done && cp lib/*.d.ts lib/cjs/ && cp -r lib/types57 lib/cjs/ && cp package.cjs-template.json lib/cjs/package.json",
+        "test-bundle": "for f in test-bundle/*.mjs test-bundle/*.cjs; do [ -f \"$f\" ] && echo \"Running ${f##*/}\" && node \"$f\" || exit 1; done",
+        "test-legacy-bundle": "nvs add 12.17.0 && for f in test-bundle/*.cjs; do [ -f \"$f\" ] && echo \"Running ${f##*/}\" && $(nvs which 12.17.0) \"$f\" || exit 1; done",
+        "typecheck": "tsc --noEmit"
+      },
+      "sideEffects": false,
+      "type": "module",
+      "types": "lib/fast-check.d.ts",
+      "typesVersions": {
+        "<5.7": {
+          "lib/fast-check.d.ts": [
+            "lib/types57/fast-check.d.ts"
+          ]
+        }
+      },
+      "version": "4.11.0"
+    },
+    "physicalEntryCount": 11,
+    "tarball": {
+      "bytes": 340006,
+      "sha256": "bf5721ede5fd693682a44ebf5e34c74b33de5ca8bb5586dc557b7d9c76e9d5bc"
+    }
+  },
+  "kind": "ARCHIVE_INVENTORY",
+  "schemaVersion": 1
+}
