@@ -1,5 +1,6 @@
 import dataFactory from "@rdfjs/data-model";
 import datasetFactory from "@rdfjs/dataset";
+import { BlankNode as N3BlankNode } from "n3";
 
 import {
   AmbiguousRdfDatasetError,
@@ -12,6 +13,10 @@ import {
   selectOntologyGraph,
 } from "./graphPolicy.js";
 import { CompactRdfGraph } from "./compactRdfGraph.js";
+import {
+  documentBlankNodeName,
+  withDocumentBlankNodeName,
+} from "./dataModel.js";
 import { createRdfReadView } from "../mapping/rdfReadView.js";
 import {
   readSourceStatementCount,
@@ -84,6 +89,67 @@ test.each(["selectGraph", "merge"])(
     expect(readSourceStatementCount(java.dataset)).toBeUndefined();
     expect(readForeignJavaEvents(dataset)).toBeUndefined();
     expect(readForeignJavaEvents(ordinary.dataset)).toBeUndefined();
+  },
+);
+
+test.each(["requireSingleGraph", "selectGraph", "merge"])(
+  "Java %s detaches empty blank labels without allocating new identities",
+  async (policy) => {
+    const empty = withDocumentBlankNodeName(
+      new N3BlankNode(""),
+      "local",
+      false,
+      "local",
+    );
+    const other = withDocumentBlankNodeName(new N3BlankNode("b1"), "01", true);
+    const predicate = ex("p");
+    const source = datasetFactory.dataset([
+      dataFactory.quad(empty, predicate, empty, empty),
+      dataFactory.quad(empty, predicate, other, empty),
+    ]);
+    if (policy === "merge") {
+      source.add(
+        dataFactory.quad(
+          new N3BlankNode(""),
+          predicate,
+          new N3BlankNode(""),
+          ex("also"),
+        ),
+      );
+    }
+    const config = { rdfDatasetGraphPolicy: policy, selectedGraph: empty };
+    const ordinary = selectOntologyGraph(source, config);
+    expect(ordinary.dataset.size).toBe(2);
+    const selected = await selectJavaOntologyGraph(source, config, execution);
+    expect(selected.dataset.size).toBe(2);
+    const [loop] = selected.dataset.match(empty, predicate, empty);
+    expect(loop?.subject.value).toBe("");
+    expect(loop.subject.equals(loop.object)).toBe(true);
+    expect(loop.subject).not.toBe(empty);
+    expect(loop.object).not.toBe(empty);
+    expect(documentBlankNodeName(loop.subject)).toEqual(
+      documentBlankNodeName(empty),
+    );
+    expect(documentBlankNodeName(loop.object)).toEqual(
+      documentBlankNodeName(empty),
+    );
+    const [edge] = selected.dataset.match(empty, predicate, other);
+    expect(edge.subject.equals(edge.object)).toBe(false);
+    expect(documentBlankNodeName(edge.object)).toEqual(
+      documentBlankNodeName(other),
+    );
+    if (policy !== "merge") {
+      expect(selected.selectedGraph.equals(empty)).toBe(true);
+      expect(selected.selectedGraph).not.toBe(empty);
+      expect(documentBlankNodeName(selected.selectedGraph)).toEqual(
+        documentBlankNodeName(empty),
+      );
+    }
+    const events = [...readForeignJavaEvents(selected.dataset)];
+    expect(events).toHaveLength(source.size);
+    expect(
+      events.filter(({ quad: q }) => q.subject.equals(q.object)),
+    ).toHaveLength(policy === "merge" ? 2 : 1);
   },
 );
 

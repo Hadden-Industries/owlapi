@@ -17,7 +17,7 @@ async function withCapture(check) {
         StringDocumentSource,
         StreamDocumentSource,
       } = await import("../../index.js");
-      const { createTurtleSyntaxAdapter } =
+      const { createTurtleSyntaxAdapter, createTriGSyntaxAdapter } =
         await import("../parsing/rdf/n3SyntaxAdapter.js");
       const { RdfXmlSyntaxAdapter } =
         await import("../parsing/rdfxml/rdfXmlSyntaxAdapter.js");
@@ -80,7 +80,23 @@ async function withCapture(check) {
           metrics: dataset.javaOccurrenceMetrics(),
         };
       }
-      await check({ parse, select });
+      async function project(graph, config) {
+        const { dataset } = await selectJavaOntologyGraph(
+          graph,
+          config,
+          execution,
+        );
+        graph.release();
+        return createRdfReadView(dataset, execution, true, new Set());
+      }
+      await check({
+        parse,
+        select,
+        project,
+        Configuration,
+        createTriGSyntaxAdapter,
+        StringDocumentSource,
+      });
     });
   } finally {
     jest.unstable_unmockModule(seam);
@@ -166,6 +182,105 @@ test("RDF/XML keeps real list types and both routes retain generated and repeate
       ).toEqual(["urn:roles:q", "urn:roles:t", "urn:roles:i"]);
     }
   });
+});
+
+test("unused anonymous descriptions advance allocation history without retaining terms", async () => {
+  await withCapture(async ({ parse, project }) => {
+    const root =
+      '<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:p="urn:roles:">';
+    const empty = "<rdf:Description/>".repeat(8192);
+    for (const used of [0, 1]) {
+      const text =
+        root +
+        empty +
+        (used ? '<rdf:Description p:name="one"/>' + empty : "") +
+        "</rdf:RDF>";
+      const { graph, config } = await parse({ text, format: "rdfxml" }, 0, {
+        ...java,
+        maxQuads: used,
+        maxBlankNodes: used,
+      });
+      expect(graph.size).toBe(used);
+      const read = await project(graph, config);
+      const retained = [...read.javaBlankAllocations()];
+      expect(retained.length).toBe(used);
+      if (used) {
+        expect(retained[0]).toMatchObject({ after: 0, ordinal: 8193 });
+        expect(retained[0].term).toBe([...read.javaEvents()][0].quad.subject);
+      }
+      expect([...read.javaAllocationRuns()]).toEqual(
+        used
+          ? [
+              { after: 0, count: 8193 },
+              { after: 1, count: 8192 },
+            ]
+          : [{ after: 0, count: 8192 }],
+      );
+    }
+  });
+});
+
+test("a demoted generated TriG graph name retains its allocation", async () => {
+  await withCapture(
+    async ({
+      createTriGSyntaxAdapter,
+      Configuration,
+      project,
+      StringDocumentSource,
+    }) => {
+      for (const policy of ["merge", "requireSingleGraph"]) {
+        const config = new Configuration({
+          ...java,
+          rdfDatasetGraphPolicy: policy,
+        });
+        const { dataset } = await createTriGSyntaxAdapter().parse(
+          new StringDocumentSource("GRAPH [] { <urn:s> <urn:p> <urn:o> }"),
+          config,
+        );
+        const graphName = [...dataset][0].graph;
+        const selected = await project(dataset, config);
+        expect([...selected.javaBlankAllocations()]).toEqual([
+          { after: 0, ordinal: 1, term: graphName },
+        ]);
+        expect([...selected.javaEvents()][0].quad.graph.termType).toBe(
+          "DefaultGraph",
+        );
+      }
+    },
+  );
+});
+
+test("a selected generated graph keeps only its own creation but retains original offsets", async () => {
+  await withCapture(
+    async ({
+      createTriGSyntaxAdapter,
+      Configuration,
+      project,
+      StringDocumentSource,
+    }) => {
+      const { dataset } = await createTriGSyntaxAdapter().parse(
+        new StringDocumentSource(
+          "GRAPH [] { <urn:s> <urn:p> <urn:o> } GRAPH [] { <urn:a> <urn:p> <urn:o> }",
+        ),
+        new Configuration(java),
+      );
+      const selectedGraph = [...dataset.javaEvents()][1].quad.graph;
+      const config = new Configuration({
+        ...java,
+        rdfDatasetGraphPolicy: "selectGraph",
+        selectedGraph,
+      });
+      const selected = await project(dataset, config);
+      expect([...selected.javaBlankAllocations()]).toEqual([
+        { after: 1, ordinal: 2, term: selectedGraph },
+      ]);
+      expect([...selected.javaAllocationRuns()]).toEqual([
+        { after: 0, count: 1 },
+        { after: 1, count: 1 },
+      ]);
+      expect([...selected.javaEvents()].map((e) => e.position)).toEqual([2]);
+    },
+  );
 });
 
 test("strict, preserve and normative compatible readers do not allocate Java histories", async () => {

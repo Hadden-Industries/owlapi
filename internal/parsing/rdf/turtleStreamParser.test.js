@@ -198,6 +198,56 @@ function collectionTrace(
 }
 
 describe("private Java collection sequencing", () => {
+  test("a refused rdf:rest stops allocation before the next nested item", async () => {
+    const policy = "../../behavior/javaRdfTraversal.js";
+    jest.unstable_mockModule(policy, () => ({
+      javaTraversalEnabled: () => true,
+    }));
+    try {
+      await jest.isolateModulesAsync(async () => {
+        const { createTurtleSyntaxAdapter } =
+          await import("./n3SyntaxAdapter.js");
+        const { StringDocumentSource } =
+          await import("../../../io/stringDocumentSource.js");
+        const { CompactRdfGraph } =
+          await import("../../rdfjs/compactRdfGraph.js");
+        const { documentBlankNodeName: origin } =
+          await import("../../rdfjs/dataModel.js");
+        const allocations = jest.spyOn(
+          CompactRdfGraph.prototype,
+          "recordBlankAllocation",
+        );
+        try {
+          for (const item of ["[ <urn:p> <urn:o> ]", "[]", "(<urn:b>)"]) {
+            allocations.mockClear();
+            const source = new StringDocumentSource(
+              `<urn:s> <urn:items> (<urn:a> ${item}) .`,
+            );
+            await expect(
+              createTurtleSyntaxAdapter().parse(source, {
+                behaviorProfileId: "java-owlapi-5.5.1",
+                parsingMode: "compatible",
+                maxQuads: 1,
+              }),
+            ).rejects.toMatchObject({
+              code: "RESOURCE_LIMIT_EXCEEDED",
+              resource: "maxQuads",
+              limit: 1,
+              observed: 2,
+            });
+            expect(
+              allocations.mock.calls.map(([node]) => origin(node).name),
+            ).toEqual(["01", "02"]);
+          }
+        } finally {
+          allocations.mockRestore();
+        }
+      });
+    } finally {
+      jest.unstable_unmockModule(policy);
+    }
+  });
+
   test.each([
     [
       "([ :p :o ])",

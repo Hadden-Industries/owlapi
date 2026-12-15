@@ -728,6 +728,7 @@ export class RdfXmlParser {
     let subjectBlank = false;
     let claimSubject = false;
     let explicitType = null;
+    let typeIndex = -1;
     let predicates;
     let objects;
     for (const attribute of element.attributes) {
@@ -761,6 +762,12 @@ export class RdfXmlParser {
             case "li":
               throw this.#error("rdf:li on node elements are not supported.");
             case "type":
+              // The released reader visits rdf:type in property-attribute
+              // order. Keep its position but resolve after reading xml:base.
+              if (this.#onBlankAllocation) {
+                typeIndex = predicates?.length ?? 0;
+                break;
+              }
               explicitType = value;
               continue;
             case "resource":
@@ -818,7 +825,9 @@ export class RdfXmlParser {
         this.#emit(
           subject,
           predicates[i],
-          this.#literalTerm(objects[i], frame),
+          i === typeIndex
+            ? this.#resolve(objects[i], frame.baseIRI)
+            : this.#literalTerm(objects[i], frame),
         );
     if (explicitType !== null)
       this.#emit(

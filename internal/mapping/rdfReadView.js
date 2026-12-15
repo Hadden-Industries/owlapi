@@ -318,7 +318,7 @@ export function createRdfReadView(
       quads: { [Symbol.iterator]: () => dataset.statements() },
       javaEventSource: dataset.capturesJavaOccurrences ? "parser" : "iteration",
       *javaEvents() {
-        if (dataset.capturesJavaOccurrences) {
+        if (dataset.hasJavaEvents) {
           for (const event of dataset.javaEvents()) {
             checkRow();
             yield event;
@@ -332,6 +332,7 @@ export function createRdfReadView(
         }
       },
       javaBlankAllocations: () => dataset.javaBlankAllocations(),
+      javaAllocationRuns: () => dataset.javaAllocationRuns(),
       matchedQuads: () => dataset.statements(true),
       /**
        * Filter in provider order, or in whole-graph match order when requested.
@@ -547,6 +548,7 @@ export function createRdfReadView(
       }
     },
     javaBlankAllocations: () => empty.values(),
+    javaAllocationRuns: () => empty.values(),
     // A caller-supplied DatasetCore supplies its own iteration order and
     // carries no additional parser-owned occurrence information.
     sourceQuads: (selection) => view.indexedQuads(selection),

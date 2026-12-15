@@ -4,6 +4,7 @@ import {
 } from "../../io/errors.js";
 import { rdfDataFactory, rdfDatasetFactory } from "./environment.js";
 import { isCompactRdfGraph } from "./compactRdfGraph.js";
+import { BlankNode, DataFactory } from "./dataModel.js";
 import { termToId } from "./datasetCore.js";
 import {
   readSourceStatementCount,
@@ -12,6 +13,19 @@ import {
 import { RDF_GRAPH_TERM_TYPES } from "./termPolicy.js";
 const GRAPH_TERM_TYPES = new Set(RDF_GRAPH_TERM_TYPES);
 const foreignEvents = new WeakMap();
+
+// An empty label from another provider is already an identity. Keep the
+// factory's recursive copying and blank provenance, but bypass allocation
+// of a fresh label and share the native default graph used by read views.
+class ProjectionFactory extends DataFactory {
+  blankNode(value) {
+    return new BlankNode(value);
+  }
+  defaultGraph() {
+    return rdfDataFactory.defaultGraph();
+  }
+}
+const snapshot = new ProjectionFactory();
 
 const termKey = (term) => {
   if (!term || !GRAPH_TERM_TYPES.has(term.termType)) {
@@ -49,7 +63,7 @@ function countGraph(counts, graph, copy = false) {
   const key = termKey(graph);
   if (!counts.namedGraphs.has(key))
     counts.namedGraphs.set(key, {
-      term: copy ? rdfDataFactory.fromTerm(graph) : graph,
+      term: copy ? snapshot.fromTerm(graph) : graph,
     });
   counts.namedQuadCount++;
 }
@@ -237,7 +251,7 @@ export async function selectJavaOntologyGraph(
       const key = termToId(triple);
       let copy = snapshots.get(key);
       if (!copy) {
-        copy = rdfDataFactory.fromQuad(triple);
+        copy = snapshot.fromQuad(triple);
         snapshots.set(key, copy);
       }
       events.push(Object.freeze({ position, quad: copy }));
@@ -257,7 +271,7 @@ export async function selectJavaOntologyGraph(
     for (const quad of dataset.match(null, null, null, choice.selectedGraph)) {
       const triple = demote(quad);
       projected.add(
-        snapshots.get(termToId(triple)) ?? rdfDataFactory.fromQuad(triple),
+        snapshots.get(termToId(triple)) ?? snapshot.fromQuad(triple),
       );
       const pause = execution.cooperate();
       if (pause) {
@@ -272,7 +286,7 @@ export async function selectJavaOntologyGraph(
   foreignEvents.set(projected, events);
   return result({
     ...choice,
-    selectedGraph: rdfDataFactory.fromTerm(choice.selectedGraph),
+    selectedGraph: snapshot.fromTerm(choice.selectedGraph),
     dataset: projected,
   });
 }

@@ -159,7 +159,10 @@ export class CompactRdfGraph {
   #sourceOrdinals;
   #trackRoleEvidence;
   #occurrences;
+  #iterationOnly = false;
   #allocations;
+  #unadmitted;
+  #allocationCount = 0;
   #positions;
   #sourceConfiguration;
   #locations;
@@ -190,6 +193,10 @@ export class CompactRdfGraph {
   }
 
   get capturesJavaOccurrences() {
+    return !!this.#occurrences && !this.#iterationOnly;
+  }
+
+  get hasJavaEvents() {
     return !!this.#occurrences;
   }
 
@@ -200,19 +207,50 @@ export class CompactRdfGraph {
   recordBlankAllocation(term) {
     if (!this.#occurrences || this.#orders)
       throw new TypeError("Expected an open Java occurrence graph");
-    const allocations = (this.#allocations ??= []);
-    allocations.push({
-      term,
-      after: this.#occurrences.events,
-      ordinal: allocations.length + 1,
+    // Empty descriptions allocate Java IDs without consuming any RDF
+    // budget. Keep a count per event gap, never a strong reference to an
+    // unused term. An emitted subject, object or graph adopts its origin.
+    const runs = (this.#allocations ??= []);
+    const after = this.#occurrences.events;
+    let run = runs.at(-1);
+    if (run?.after !== after) {
+      run = { after, count: 0 };
+      runs.push(run);
+    }
+    run.count++;
+    (this.#unadmitted ??= new WeakMap()).set(term, {
+      run,
+      ordinal: ++this.#allocationCount,
     });
+  }
+
+  #admitBlank(original, term) {
+    if (term.termType !== "BlankNode") return;
+    const key = original ?? term;
+    const origin = this.#unadmitted.get(key);
+    if (!origin) return;
+    this.#unadmitted.delete(key);
+    const { run, ordinal } = origin;
+    (run.members ??= []).push({ term, ordinal });
+  }
+
+  *javaAllocationRuns() {
+    if (!this.#allocations) return;
+    for (const { after, count } of this.#allocations) yield { after, count };
   }
 
   *javaBlankAllocations() {
     if (!this.#allocations) return;
-    for (const { term, after, ordinal } of this.#allocations) {
-      const id = this.#blankNodeIds.get(term.value);
-      yield { term: id === undefined ? term : this.#terms[id], after, ordinal };
+    for (const { after, members } of this.#allocations) {
+      if (!members) continue;
+      for (const { term, ordinal } of members) {
+        const id = this.#blankNodeIds.get(term.value);
+        yield {
+          term: id === undefined ? term : this.#terms[id],
+          after,
+          ordinal,
+        };
+      }
     }
   }
 
@@ -369,6 +407,11 @@ export class CompactRdfGraph {
   add(quad, source = quad) {
     const row = this.#insert(quad);
     if (this.#occurrences) {
+      if (this.#unadmitted) {
+        this.#admitBlank(source.subject, quad.subject);
+        this.#admitBlank(source.object, quad.object);
+        this.#admitBlank(source.graph, quad.graph);
+      }
       if (!this.#locations?.has(row)) {
         const location = snapshotQuadSourceLocation(
           quad,
@@ -550,6 +593,13 @@ export class CompactRdfGraph {
   }
 
   #finishInput() {
+    if (this.#unadmitted) {
+      this.#unadmitted = undefined;
+      // A nested item can be referenced before its enclosing cell. Only
+      // admitted terms in the same gap need creation order restored.
+      for (const { members } of this.#allocations)
+        if (members?.length > 1) members.sort((a, b) => a.ordinal - b.ordinal);
+    }
     this.#sourceConfiguration = undefined;
     this.#occurrences?.seal();
     // Source occurrence counts belong to the adapter. Only the first distinct
@@ -619,6 +669,7 @@ export class CompactRdfGraph {
    * references to shared blocks, while this graph relinquishes every index.
    */
   release() {
+    this.#unadmitted = undefined;
     this.#sourceConfiguration = undefined;
     this.#locations = undefined;
     this.#positions = undefined;
@@ -697,9 +748,10 @@ export class CompactRdfGraph {
   // independent. Reuse the provider's ranking rules without sorting events.
   *#projectJavaSteps(selectedGraph, check) {
     const result = new CompactRdfGraph();
+    result.#iterationOnly = !this.capturesJavaOccurrences;
     const count = readSourceStatementCount(this);
     if (count !== undefined) recordSourceStatementCount(result, count);
-    if (!this.#graphBlocks) {
+    if (!this.#graphBlocks && this.#occurrences) {
       if (
         selectedGraph !== undefined &&
         selectedGraph.termType !== "DefaultGraph"
@@ -730,9 +782,21 @@ export class CompactRdfGraph {
     if (this.#allocations) {
       result.#allocations = [];
       let scanned = 0;
-      for (const allocation of this.#allocations) {
-        if (result.#blankNodeIds.has(allocation.term.value))
-          result.#allocations.push(allocation);
+      for (const { after, count, members } of this.#allocations) {
+        const run = { after, count };
+        result.#allocations.push(run);
+        if (members)
+          for (const entry of members) {
+            const { term } = entry;
+            if (
+              result.#blankNodeIds.has(term.value) ||
+              (selectedGraph === undefined
+                ? this.#graphRanges.has(this.termId(term))
+                : term.equals(selectedGraph))
+            )
+              (run.members ??= []).push(entry);
+            if (++scanned % checkpointRows === 0) yield;
+          }
         if (++scanned % checkpointRows === 0) yield;
       }
     }
@@ -751,7 +815,10 @@ export class CompactRdfGraph {
         ? undefined
         : (this.termId(selectedGraph) ?? -1);
     const remap = new Uint32Array(this.#rowCount);
-    for (let row = 0; row < this.#rowCount; row++) {
+    // A compact DatasetCore supplied directly may have no syntax cursor.
+    // Its only available history is its iteration before graph demotion.
+    for (let index = 0; index < this.#rowCount; index++) {
+      const row = this.#occurrences ? index : this.#orders[0][index];
       if (selected !== undefined && this.#term(row, 3) !== selected)
         remap[row] = excludedOccurrenceRow;
       else {
@@ -775,13 +842,17 @@ export class CompactRdfGraph {
             this.#locations.get(row),
           );
       }
-      if ((row + 1) % checkpointRows === 0) yield;
+      if ((index + 1) % checkpointRows === 0) yield;
     }
     // The historical insertion order is the whole provider enumeration
     // for a merge, or its re-ranked graph match for a named selection.
     let provider = this.#orders[0];
     if (selected !== undefined) {
-      const range = this.#graphRanges.get(selected);
+      const range = this.#graphRanges
+        ? this.#graphRanges.get(selected)
+        : selected === 0
+          ? [0, this.#rowCount]
+          : undefined;
       const slice = range ? provider.subarray(range[0], range[1]) : emptyRows;
       if (slice.length < this.#rowCount)
         result.#positions = new SelectedPositions();
@@ -793,7 +864,7 @@ export class CompactRdfGraph {
     const distinct = new Uint32Array(result.#rowCount);
     let first = 0,
       index = 0;
-    for (const row of this.#occurrences.rows()) {
+    for (const row of this.#occurrences?.rows() ?? this.#orders[0]) {
       const mapped = remap[row];
       if (mapped !== excludedOccurrenceRow) {
         if (mapped === first) {
@@ -810,7 +881,6 @@ export class CompactRdfGraph {
 
   async projectJava(selectedGraph, execution) {
     execution.check();
-    if (!this.#occurrences) return this.project(selectedGraph);
     const steps = this.#projectJavaSteps(selectedGraph, () =>
       execution.check(),
     );

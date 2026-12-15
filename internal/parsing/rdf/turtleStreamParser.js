@@ -923,6 +923,7 @@ export class TurtleStreamParser {
       }
       case "literal": {
         const node = this.#startItem(list);
+        if (this.destroyed) return;
         if (token.prefix !== "") {
           this.#emit(
             node,
@@ -942,6 +943,7 @@ export class TurtleStreamParser {
       case "[": {
         const frame = this.#push(BLANK, AS_ITEM);
         const node = this.#startItem(list);
+        if (this.destroyed) return;
         const blank = this.#fresh();
         if (!this.#onBlankAllocation) this.#emit(node, this.#rdfFirst, blank);
         frame.node = this.#subject = blank;
@@ -969,7 +971,8 @@ export class TurtleStreamParser {
     }
   }
 
-  /** Add a list node for the next item of a collection. */
+  /** Emitting the preceding rest can synchronously destroy the parser.
+   * Check before constructing the item itself, including generated blanks. */
   #startItem(list) {
     const node = this.#fresh();
     if (list.tail === null) list.head = node;

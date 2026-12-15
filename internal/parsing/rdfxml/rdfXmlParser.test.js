@@ -148,6 +148,56 @@ test("collection capture finishes the typed child start and attributes before th
   });
 });
 
+test.each([
+  ['rdf:type="urn:roles:T" ex:key="v"', ["g1 rdf:type :T", "g1 :key v"]],
+  ['ex:key="v" rdf:type="urn:roles:T"', ["g1 :key v", "g1 rdf:type :T"]],
+  [
+    'ex:left="a" rdf:type="urn:roles:T" ex:right="b"',
+    ["g1 :left a", "g1 rdf:type :T", "g1 :right b"],
+  ],
+])(
+  "private XML capture visits %s in attribute order before allocating the cell",
+  async (attributes, properties) => {
+    const member = `<ex:T ${attributes}/>`;
+    expect(await collectionTrace(member, { identified: true })).toEqual({
+      after: [0, 1 + properties.length],
+      events: [
+        "g1 rdf:type :T",
+        ...properties,
+        "g2 rdf:first g1",
+        "g2 rdf:type rdf:List",
+        ":s :items g2",
+        "#link rdf:type rdf:statement",
+        "#link rdf:subject :s",
+        "#link rdf:predicate :items",
+        "#link rdf:object g2",
+        "g2 rdf:rest rdf:nil",
+      ],
+    });
+  },
+);
+
+test("private node attributes resolve a relative type against the complete XML scope", async () => {
+  const text = document(
+    '<rdf:Description ex:left="A" rdf:type="T" xml:base="https://example.test/other/" ex:right="B"/>',
+  );
+  const quads = await parse(RdfXmlParser, text, {
+    usesJavaBehavior: true,
+    onBlankAllocation: () => {},
+  });
+  expect(quads.map(({ object }) => [object.termType, object.value])).toEqual([
+    ["Literal", "A"],
+    ["NamedNode", "https://example.test/other/T"],
+    ["Literal", "B"],
+  ]);
+  const ordinary = await parse(RdfXmlParser, text, { usesJavaBehavior: true });
+  expect(ordinary.map(({ object }) => object.value)).toEqual([
+    "A",
+    "B",
+    "https://example.test/other/T",
+  ]);
+});
+
 test("collection capture links the previous rest after the new cell and reifies only the parent", async () => {
   const children =
     '<rdf:Description rdf:about="urn:roles:a"/><ex:T><ex:p rdf:resource="urn:roles:o"/></ex:T>';
