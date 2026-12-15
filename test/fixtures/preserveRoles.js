@@ -36,6 +36,16 @@ export const declarations = `
   :i a owl:Class . :j a rdfs:Datatype .`;
 export const rangeConsumer = ":swv owl:onProperty :w; owl:someValuesFrom :v .";
 
+// Preserve the distinction between an absent field and an own property
+// set to undefined. Only the engine's call stack varies between readers.
+export function roleRefusal(error) {
+  return Object.fromEntries(
+    Object.getOwnPropertyNames(error)
+      .filter((field) => field !== "stack")
+      .map((field) => [field, error[field]]),
+  );
+}
+
 /** Reorder whole Turtle statements. The fixtures keep each collection and blank node intact. */
 export function orders(base, rows) {
   const full = [base, ...rows].join("\n");

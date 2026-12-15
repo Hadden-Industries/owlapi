@@ -37,6 +37,7 @@ import {
   orders,
   preserveReader,
   rangeConsumer,
+  roleRefusal,
 } from "../test/fixtures/preserveRoles.js";
 
 const read = preserveReader({
@@ -243,6 +244,7 @@ const allCategories = ["annotation", ...logicalCategories];
 const categoryMessage =
   "The RDF statement does not identify one OWL property role";
 const ambiguousUse = (p, propertyCategories = logicalCategories) => ({
+  name: "OWLSyntaxError",
   message: categoryMessage,
   propertyCategories,
   code: "OWL_SYNTAX_ERROR",
@@ -250,11 +252,13 @@ const ambiguousUse = (p, propertyCategories = logicalCategories) => ({
   properties: [iri(p).value],
 });
 const incompatible = {
+  name: "OWLSyntaxError",
   message: "The RDF property roles require incompatible conditional selections",
   code: "OWL_SYNTAX_ERROR",
   reason: "RDF_INCOMPATIBLE_PROPERTY_ROLES",
 };
 const badRange = (p, f) => ({
+  name: "OWLSyntaxError",
   code: "OWL_SYNTAX_ERROR",
   property: iri(p).value,
   range: iri(f).value,
@@ -277,24 +281,7 @@ async function publication(body, stream) {
     [index] = sessions.mock.contexts;
     expect(index.ontologies()).toEqual([]);
     expect(index.revision).toBe(0);
-    const {
-      code,
-      reason,
-      properties,
-      property,
-      range,
-      message,
-      propertyCategories,
-    } = error;
-    return {
-      code,
-      reason,
-      properties,
-      property,
-      range,
-      propertyCategories,
-      message,
-    };
+    return roleRefusal(error);
   } finally {
     sessions.mockRestore();
   }
@@ -706,7 +693,9 @@ test.each([false, true])(
     if (anchored) expect(predecessorResult).not.toEqual(target);
     for (const body of orders(declarations, rows))
       for (const stream of [false, true])
-        expect(await publication(body, stream)).toEqual(predecessorResult);
+        expect(await publication(body, stream)).toStrictEqual(
+          predecessorResult,
+        );
   },
 );
 
@@ -845,7 +834,7 @@ cases.push(
       [
         declaration(dp("t")),
         functional("q", object),
-        objectDomain("m", "u"),
+        dataDomain("m", "u"),
         objectRange("k", "j"),
         ...winnerC.slice(-2),
       ],
@@ -1038,6 +1027,21 @@ function predecessor(name, target) {
       return last(q);
     case "C swapped":
       return first(q);
+    case "C without declared j":
+      return repeated(
+        model(
+          usesC,
+          [
+            declaration(dp("t")),
+            functional("q", object),
+            objectDomain("m", "u"),
+            objectRange("k", "j"),
+            ...winnerC.slice(-2),
+          ],
+          [],
+          reducedHeader,
+        ),
+      );
     case "C small":
     case "C declared k":
     case "C swapped declared k":
@@ -1195,7 +1199,7 @@ test.each([
             ])
           : [[activated, retired, activated, retired]],
       );
-      expect(outcome).toEqual(predecessor(label, target)[0]);
+      expect(outcome).toStrictEqual(predecessor(label, target)[0]);
     } finally {
       observeSelection = undefined;
       passes.mockRestore();
@@ -1217,9 +1221,13 @@ function renamedResult(result) {
     };
   return {
     ...result,
-    properties: result.properties?.map(rename),
-    property: rename(result.property),
-    range: rename(result.range),
+    ...(Object.hasOwn(result, "properties") && {
+      properties: result.properties.map(rename),
+    }),
+    ...(Object.hasOwn(result, "property") && {
+      property: rename(result.property),
+    }),
+    ...(Object.hasOwn(result, "range") && { range: rename(result.range) }),
   };
 }
 
@@ -1245,14 +1253,16 @@ test.each(cases)(
     const actual = [];
     for (const body of orders(base, rows)) {
       const text = await publication(body, false);
-      expect(await publication(body, true)).toEqual(text);
+      expect(await publication(body, true)).toStrictEqual(text);
       const renamed = body.replace(/(?<![a-zA-Z0-9_]):(?=[a-z])/gu, ":other_");
       expect(renamed).not.toBe(body);
-      expect(await publication(renamed, true)).toEqual(renamedResult(text));
+      expect(await publication(renamed, true)).toStrictEqual(
+        renamedResult(text),
+      );
       actual.push(text);
     }
     const expected = predecessor(name, target);
-    expect(actual).toEqual(expected);
+    expect(actual).toStrictEqual(expected);
     for (const [index, entry] of expected.entries()) {
       if (entry !== target) expect(actual[index]).not.toEqual(target);
       else expect(actual[index]).toEqual(target);

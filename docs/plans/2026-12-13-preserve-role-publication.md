@@ -668,10 +668,27 @@ uses the same functional-property triple for both categories.
 The project retains ambiguity for unresolved uses beyond the canonical mapping.
 An independent declaration on r establishes r's role but cannot by itself choose s's role.
 
+**DEC-141 · Project the domain owner's entire dependency path, approved 15 December.**
+In C remove only `:j a rdfs:Datatype .` and retain all seven named uses.
+For m's own reading, exclude its domain before following u to v, v to i, k(i) and k(u).
+Without that domain, t(v) establishes datatype v and the directed equivalence makes i dual.
+Neither k(i) nor its consequence k(u) supplies an independent object vote to m.
+The remaining m(v) supplies data at P1.
+Removing the declarations on i, j and t leaves m without independent support.
+A domain cannot become its owner's only proof through an intermediate property.
+
+For the other readers the mandatory domain still gives class u, class v through the equivalence and object q.
+Keep the object range of k on j, both class equivalences and all fourteen named assertions.
+The 23-axiom result changes only the object domain of m on u to a data domain.
+The old object domain was observed at `d80e1bb3`, `05c66702`, `c0a11330` and `74b729ee` in three orders and both forms.
+Check complete fresh and projected decisions against the approved model.
+Removing the domain as well yields 22 axioms, functional data q, data range k and the datatype definitions on u and v.
+The profile reports a class and datatype collision on i in that domain-free variant.
+
 The owner decides material changes to previously successful loads.
 The following original choices were settled on 13 December 2026.
 DEC-137 records existing validator behavior.
-The three decisions from 15 December settle the known domain and range comparisons.
+The four decisions from 15 December settle the known domain and range comparisons.
 
 - **F · DEC-134 · Independent range corroboration.**
   Exclude both disputed derivations and their consequences when establishing a third property's role.
@@ -740,7 +757,7 @@ If a current measurement path is missing, continue the independent proof work an
 | Trace                                               | Deciding observation                                                                             | Independent check                                                                                                       |
 | --------------------------------------------------- | ------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
 | REQ-123 · AC-123 · QA-123 · DEC-131/132             | 132a establishes A–F and the previous examples. 132b enforces the same result at all writers.    | Compare the permitted proof set, complete public model or exact refusal and source assessment on both forms.            |
-| REQ-123 · AC-123 · QA-123 · DEC-134 through DEC-140 | Only the specified compatibility differences are admitted.                                       | Compare D and E against their previous successes. Check third-owner opposition and the actual validators in A, C and F. |
+| REQ-123 · AC-123 · QA-123 · DEC-134 through DEC-141 | Only the specified compatibility differences are admitted.                                       | Compare D and E against their previous successes. Check third-owner opposition and the actual validators in A, C and F. |
 | REQ-123 · AC-123 · QA-123 · DEC-132                 | An import changes, one agreeing proof disappears or a load stops before publication.             | Inspect live proof identity, wakeups, current manager registrations, retained revision and retry.                       |
 | REQ-124 · AC-124 · QA-124 · DEC-132/133             | Positive work grows beside competing claims or repeated withdrawals.                             | Check models before counting work. A repeated losing transfer fails even if the final category is correct.              |
 | REQ-127 · AC-127 · QA-127                           | A different checkout, skipped case or stale artifact could be mistaken for the tested candidate. | Reconcile source, fixture, run and recipient identities and inspect the actual observations before claiming coverage.   |

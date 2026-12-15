@@ -1,4 +1,4 @@
-/** Finite proof trees for DEC-131–140, restricted to the listed A–F
+/** Finite proof trees for DEC-131–141, restricted to the listed A–F
  * examples. Each ballot concerns one target. Inputs are explicit seeds
  * and acyclic paths, with the two crossed ranges in F evaluated together.
  * The public suite separately checks reconstruction and its validators. */
@@ -425,8 +425,14 @@ function dependent(withDomain, options = {}, withdrawn = []) {
   const u = ballot(constraint, fromK, fromM);
   // Each receiver sees the other property's independent transfer, never
   // its own round trip through u or a dependent equivalence.
-  const forK = ballot(constraint, fromM),
-    forM = ballot(constraint, fromK);
+  const forK = ballot(constraint, fromM);
+  // Rebuild k's premises before m reads them. Removing only the final
+  // domain edge would leave its path through v, i and k(u) intact.
+  // A domain still excludes the opposite restriction-only transfer.
+  const independentK = constraint
+    ? keep(forward("k(u)", kFrom(atV(ballot()))))
+    : fromK;
+  const forM = ballot(constraint, independentK);
   const k = ballot(kFrom(atV(forK)), keep(use("k(u)", forK)));
   const m = ballot(mFrom(atV(forM, "m")), keep(use("m(u)", forM)));
   const v = atV(u);
@@ -448,14 +454,46 @@ test("C: the independent datatype definition makes i dual before k(i) can vote",
     expect(outcome(project(full[name], [j]))).toEqual(outcome(c[name]));
 });
 
+test("C: no chain through an owner's own domain survives loss of all independent seeds", () => {
+  const full = dependent(true);
+  const t = declared("t", data);
+  for (const order of [
+    [i, j, t],
+    [t, j, i],
+    [j, t, i],
+  ]) {
+    const reduced = order.reduce(
+      (decision, seed) => project(decision, [seed]),
+      full.m,
+    );
+    expect(outcome(reduced)).toEqual(outcome(ballot()));
+    expect(outcome(project(full.m, order))).toEqual(outcome(ballot()));
+  }
+});
+
 test("C: removing the datatype declaration also withdraws the range priority", () => {
-  const fresh = dependent(true, { datatype: false }).k;
-  expect(fresh).toMatchObject({
+  const reduced = dependent(true, { datatype: false });
+  // DEC-141. Only m's own projection loses the domain. The other
+  // readers retain the class constraint and the two class equivalences.
+  expect(reduced.m).toMatchObject({
+    role: data,
+    tier: "P1",
+    installed: ["m(v)"],
+  });
+  expect([
+    reduced.u.role,
+    reduced.v.role,
+    reduced.atI.role,
+    reduced.q.role,
+  ]).toEqual([object, object, object, object]);
+  const full = dependent(true);
+  for (const key of ["k", "m", "u", "v", "atI", "q"])
+    expect(outcome(project(full[key], [j]))).toEqual(outcome(reduced[key]));
+  expect(reduced.k).toMatchObject({
     role: object,
     tier: "P2",
     installed: ["k(i)"],
   });
-  expect(outcome(project(dependent(true).k, [j]))).toEqual(outcome(fresh));
   expect(project(dependent(true).k, [i, j])).toMatchObject({
     role: object,
     tier: "P1",
@@ -786,56 +824,85 @@ function challenge(
         ]
       : [edge],
   );
-  const outside = rows.filter(([p]) => p !== "m" && p !== "k");
-  const byOwner = Map.groupBy(outside, ([p]) => p);
-  const independent = [...byOwner].flatMap(([p, entries]) => {
+  const owners = new Map();
+  const ordinary = [];
+  const independent = [];
+  for (const [p, entries] of Map.groupBy(rows, ([p]) => p)) {
     const claims = entries.flatMap(([, paths]) => paths);
     const owner = project(ballot(...claims), excluded);
-    if (!unique(owner) || owner.tier < "P2") return [];
+    owners.set(p, owner);
+    if (!unique(owner)) continue;
     const targets = new Set(entries.map(([, , target]) => target?.rule));
-    return [left, right]
-      .filter(
-        (target) => targets.has(target.rule) && owner.role === target.role,
+    for (const target of [left, right]) {
+      if (!targets.has(target.rule)) continue;
+      const link = p + " range " + target.rule;
+      // The crossed links are read once below, after settling their owners.
+      if (
+        (p === "m" && target.rule === left.rule) ||
+        (p === "k" && target.rule === right.rule)
       )
-      .map((target) => ({
-        ...proof(p + " range " + target.rule, owner.role, "P3"),
-        target,
-        owner,
-      }));
-  });
+        continue;
+      ordinary.push({ target, edge: range(link, owner) });
+      if (
+        p !== "m" &&
+        p !== "k" &&
+        owner.tier >= "P2" &&
+        owner.role === target.role
+      )
+        independent.push({ ...proof(link, owner.role, "P3"), target, owner });
+    }
+  }
   const confirmation = ballot(...independent);
-  // Without a unique confirmation each owner must face the other
-  // anchored reading at the same strength as its own use.
-  function resolve(p, source, target, reading = source) {
+  const local = (p) => owners.get(p) ?? ballot();
+  const through = (p, target, owner) => {
+    const edge = range(p + " range " + target.rule, owner);
+    const other = ordinary
+      .filter((r) => r.target.rule === target.rule)
+      .map((r) => r.edge);
+    return ballot(target, ...other, present(edge) && edge);
+  };
+  const initialLeft = through("m", left, local("m"));
+  const initialRight = through("k", right, local("k"));
+  // Only an unresolved pair of opposing transfers requires joint holding.
+  // A declared owner votes locally and never counts as a third owner.
+  const mutual =
+    ![local("m"), local("k")].some((c) => unique(c) && c.tier === "P5") &&
+    unique(initialLeft) &&
+    unique(initialRight);
+  function resolve(p, source, target, reading, atTarget) {
     const direct = use(p + "(" + source.rule + ")", reading);
     const link = p + " range " + target.rule;
-    if (!present({ direction: "range", rule: link }))
-      return ballot(present(direct) && direct);
+    const base = ballot(local(p), present(direct) && direct);
+    if (!present({ direction: "range", rule: link }) || !unique(atTarget))
+      return base;
     const corroborated =
       confirmation.role === target.role &&
       independent.some((vote) => vote.target.rule === target.rule);
     if (corroborated)
-      return ballot(
-        present(direct) && direct,
-        derive("range settlement", link, confirmation),
-      );
+      return ballot(base, derive("range settlement", link, confirmation));
     if (!present(direct) || !unique(direct))
-      return ballot(derive("range settlement", link, target));
+      return ballot(base, derive("range settlement", link, atTarget));
     return ballot(
-      direct,
-      !unique(confirmation) && derive("disputed range", link, target),
+      base,
+      mutual &&
+        !unique(confirmation) &&
+        derive("disputed range", link, atTarget),
     );
   }
-  const through = (p, target, owner) => {
-    const edge = range(p + " range " + target.rule, owner);
-    return ballot(target, present(edge) && edge);
-  };
   // First establish the independent ranges. Each direct vote then reads
   // its filler's two possible categories before either side can supply u.
-  const leftReading = through("m", left, resolve("m", right, left));
-  const rightReading = through("k", right, resolve("k", left, right));
-  const firstK = resolve("k", left, right, leftReading);
-  const firstM = resolve("m", right, left, rightReading);
+  const leftReading = through(
+    "m",
+    left,
+    resolve("m", right, left, initialRight, initialLeft),
+  );
+  const rightReading = through(
+    "k",
+    right,
+    resolve("k", left, right, initialLeft, initialRight),
+  );
+  const firstK = resolve("k", left, right, leftReading, initialRight);
+  const firstM = resolve("m", right, left, rightReading, initialLeft);
   const retained = (edge) => present(edge) && edge;
   const fromK = retained(forward("k(u)", firstK)),
     fromM = retained(forward("m(u)", firstM));
@@ -1060,6 +1127,67 @@ test.each([
     });
     expect(confirm(disputed, matching).role).toBe(absent);
     expect(confirm("t", mismatch).role).toBe(absent);
+  },
+);
+
+test.each([
+  ["m", i, "k"],
+  ["k", j, "m"],
+])(
+  "F: %s keeps its own declaration independently of corroboration",
+  (p, target, peer) => {
+    for (const role of [object, data]) {
+      const seed = declared(p, role);
+      const f = challenge(i, j, [[p, [seed], target]]);
+      expect(f.confirmation.role).toBe(absent);
+      expect(f[p]).toMatchObject({ role, tier: "P5", installed: [seed.rule] });
+      expect(f[peer].role).toBe(role);
+      expect(f.u).toMatchObject({ role, tier: "F2", installed: [p + "(u)"] });
+      expect(f.atLeft.role).toBe(role === object ? object : dual);
+      expect(f.atRight.role).toBe(role === data ? data : dual);
+      expect(project(f[p], [seed]).role).toBe(opposed);
+      expect(project(f.u, [seed]).role).toBe(absent);
+    }
+  },
+);
+
+test.each([
+  ["class i", i, data, "k", "m", "atLeft"],
+  ["datatype j", j, object, "m", "k", "atRight"],
+])(
+  "F: an independent mismatched range makes the declared %s dual",
+  (declaration, target, role, reader, peer, atTarget) => {
+    const inferred = use("t(s)", forward("r(s)", declared("r", role)));
+    for (const seed of [declared("t", role), inferred]) {
+      const f = challenge(i, j, [["t", [seed], target]]);
+      expect(f.confirmation.role).toBe(absent);
+      expect(f[atTarget].role).toBe(dual);
+      expect(f[atTarget].installed).toEqual([
+        declaration,
+        peer + " range " + target.rule,
+        "t range " + target.rule,
+      ]);
+      const other = target.rule === "i" ? "j" : "i";
+      expect(f[reader]).toMatchObject({
+        role,
+        tier: "P3",
+        installed: [reader + " range " + other],
+      });
+      expect(f[peer]).toMatchObject({
+        role,
+        tier: "P2",
+        installed: [peer + "(" + other + ")"],
+      });
+      expect(f.u).toMatchObject({
+        role,
+        tier: "F1",
+        installed: ["k(u)", "m(u)"],
+      });
+      expect(project(f[atTarget], [seed]).role).toBe(target.role);
+      expect(project(f.u, [range("t range " + target.rule, seed)]).role).toBe(
+        absent,
+      );
+    }
   },
 );
 

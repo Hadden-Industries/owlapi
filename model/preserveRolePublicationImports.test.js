@@ -10,7 +10,11 @@ import {
 import { RoleProofIndex } from "../internal/mapping/roleProofIndex.js";
 import { RdfToOwlTranslator } from "../internal/mapping/rdfToOwlTranslator.js";
 import { readSourceEvidence } from "../internal/model/sourceEvidence.js";
-import { declarations, prefixes } from "../test/fixtures/preserveRoles.js";
+import {
+  declarations,
+  prefixes,
+  roleRefusal,
+} from "../test/fixtures/preserveRoles.js";
 
 const owl = "http://www.w3.org/2002/07/owl#";
 const predicates = [owl + "onProperty", owl + "someValuesFrom"];
@@ -123,6 +127,12 @@ function checkTransfer(reader, evidence, name, returned) {
   expect(reaches(rule[0], transfer)).toBe(true);
   expect(reaches(rule[0])).toBe(false);
   expect(reaches(transfer)).toBe(false);
+  // Keep every competing path live. Neither half of the imported proof
+  // may be bypassed by a separate local derivation of Class(s).
+  const without = (excluded) =>
+    reader.withoutRules(new Set([local]), (id) => id === excluded);
+  expect(without(rule[0]).has(local)).toBe(false);
+  expect(without(transfer).has(local)).toBe(false);
   // The independent projection must exclude the imported restriction,
   // but the same reader must retain it when derived support is admitted.
   expect(
@@ -667,14 +677,9 @@ test.each(
       const rejected = await attempt(true);
       observations.push(rejected);
       expect(requests).toEqual(authorized);
-      // Include the non-enumerable message and reject unrelated diagnostics
-      // such as property/range fields from a different validation phase.
-      const diagnostic = Object.fromEntries(
-        Object.getOwnPropertyNames(rejected.error)
-          .filter((field) => field !== "stack")
-          .map((field) => [field, rejected.error[field]]),
+      expect(roleRefusal(rejected.error)).toStrictEqual(
+        integer ? refusal : rangeRefusal,
       );
-      expect(diagnostic).toStrictEqual(integer ? refusal : rangeRefusal);
       expect(lookup("root")).toBeUndefined();
       expect(lookup("leaf")).toBe(prior);
       // Reserve the original documents for the corrected retry in its own
