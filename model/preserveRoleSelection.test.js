@@ -626,9 +626,11 @@ test.each([false, true])(
         manager,
       );
     expect(manager.getOntology(root)).toBeUndefined();
-    await expect(
-      load([...caseA, domainA, ":s a rdfs:Datatype ."]),
-    ).rejects.toMatchObject(ambiguousUse("t", ["annotation", "data"]));
+    const result = await load([...caseA, domainA, ":s a rdfs:Datatype ."]).then(
+      (ontology) => ({ ontology }),
+      (error) => roleRefusal(error),
+    );
+    expect(result).toStrictEqual(ambiguousUse("t", ["annotation", "data"]));
     expect(manager.getOntology(root)).toBeUndefined();
     const retry = await load(caseA);
     expect(manager.getOntology(root)).toBe(retry);
@@ -1161,6 +1163,14 @@ test.each([
               ),
             ).toBe(true);
             expect(id).toContain("urn:roles:s" + source + "u");
+            const property =
+              scope +
+              '|http://www.w3.org/2002/07/owl#DatatypeProperty\u0000["NamedNode","urn:roles:' +
+              source +
+              '"]';
+            expect(edge.inputs).toEqual(new Set([property]));
+            expect(edge.outputs).toEqual(new Set([property, fact]));
+            expect(index.has(property)).toBe(true);
             suppliers.push(source);
           }
           if (!history.has(index)) history.set(index, []);

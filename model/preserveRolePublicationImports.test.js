@@ -1,14 +1,28 @@
 /** DEC-132. Publish the entire new graph atomically and preserve existing members. */
 import { jest } from "@jest/globals";
-import {
+import { selectPreserveRoles } from "../internal/mapping/preserveRoleSelection.js";
+// Observe the exact arguments received by the real selector. Snapshot the
+// evidence before later discovery passes can change the underlying graph.
+let observeCandidates;
+jest.unstable_mockModule(
+  "../internal/mapping/preserveRoleSelection.js",
+  () => ({
+    selectPreserveRoles(...args) {
+      observeCandidates?.(args[0]);
+      return selectPreserveRoles(...args);
+    },
+  }),
+);
+const {
   IRI,
   OWLManager,
   OWL2DLProfile,
   StreamDocumentSource,
   StringDocumentSource,
-} from "../index.js";
+} = await import("../index.js");
 import { RoleProofIndex } from "../internal/mapping/roleProofIndex.js";
-import { RdfToOwlTranslator } from "../internal/mapping/rdfToOwlTranslator.js";
+const { RdfToOwlTranslator } =
+  await import("../internal/mapping/rdfToOwlTranslator.js");
 import { readSourceEvidence } from "../internal/model/sourceEvidence.js";
 import {
   declarations,
@@ -225,6 +239,40 @@ function checkPreloadedPass(pass, reader, retainedRoles) {
   expect(reader.has(fact)).toBe(expected);
 }
 
+function checkCandidates(pass, reader) {
+  if (pass.stage === "explicit") {
+    expect(pass.candidates).toHaveLength(0);
+    return;
+  }
+  expect(pass.candidates.length).toBeGreaterThan(0);
+  const object = owl + "ObjectProperty";
+  for (const rows of pass.candidates) {
+    expect(rows).toHaveLength(1);
+    const [use] = rows;
+    expect(use.reader).toBe(reader);
+    expect(use.liveClass).toBe(Boolean(pass.supplier));
+    if (pass.supplier) {
+      expect(use.role).toBe(object);
+      // The projection and selector must agree. The checkpoint below pins
+      // whether this derived restriction was incorrectly made independent.
+      const independent = pass.independent.has(true);
+      expect(use.independent).toBe(independent ? object : undefined);
+      expect(use.typed).toBe(independent);
+      // Grounded is a separate projection. An admitted F2 proof can supply
+      // the object vote without becoming independent evidence.
+      expect(use.grounded).toBe(object);
+    } else {
+      // A local integer sibling can already have supplied datatype s.
+      expect(use.role).toBe(
+        use.liveDatatype ? owl + "DatatypeProperty" : undefined,
+      );
+      expect(use.independent).toBeUndefined();
+      expect(use.grounded).toBeUndefined();
+      expect(use.typed).toBe(false);
+    }
+  }
+}
+
 // Capture each actual root invocation before it can drop a supplier. The
 // preceding leaf result determines what is available, independent of the
 // manager's input to this reader and the calls it makes to importFact.
@@ -267,17 +315,44 @@ async function observe(load, support, retainedRoles) {
       leafRoles: leafRoles ?? [],
       roles: [...roles],
       independent: new Set(),
+      candidates: [],
     };
     passes.push(pass);
     const start = anchors.mock.calls.length;
     const transferStart = transfers.mock.calls.length;
     const projectionStart = projections.mock.calls.length;
+    observeCandidates = (candidates) => {
+      const reader = anchors.mock.contexts.at(-1);
+      const rows = [];
+      for (const { group, role, independent, grounded, typed } of candidates) {
+        if (
+          group.properties[0].value !== iri("t").value ||
+          group.fillers[0].object.value !== iri("s").value
+        )
+          continue;
+        rows.push({
+          reader,
+          role,
+          independent,
+          grounded,
+          typed,
+          liveClass: reader.has(reader.fact(key)),
+          liveDatatype: reader.has(
+            reader.fact(
+              'http://www.w3.org/2000/01/rdf-schema#Datatype\u0000["NamedNode","urn:roles:s"]',
+            ),
+          ),
+        });
+      }
+      pass.candidates.push(rows);
+    };
     try {
       return await run();
     } catch (error) {
       pass.error = error;
       throw error;
     } finally {
+      observeCandidates = undefined;
       // The root has local declarations even when no imported role arrives.
       pass.readers = new Set(anchors.mock.contexts.slice(start));
       pass.anchors = new Set(
@@ -357,6 +432,7 @@ async function observe(load, support, retainedRoles) {
       if (retainedRoles) checkPreloadedPass(pass, reader, retainedRoles);
       else checkLivePass(pass, reader, support);
       const available = pass.supplier;
+      checkCandidates(pass, reader);
       // A local proof may also be replayed at reconstruction. Only the
       // external role can satisfy the import obligation.
       const imported = pass.roles.filter(

@@ -792,132 +792,280 @@ function crossedEdges(left, right) {
 function challenge(
   left,
   right,
-  inputs,
+  rows,
   removed = [],
-  edges = crossedEdges(left, right),
+  previous = crossedEdges(left, right),
 ) {
-  // F is a joint decision. Rebuild all sides from the surviving rows,
-  // including previously losing alternatives, before reconsidering priority.
-  const rows = inputs.map(([p, paths, target]) => {
-    const claims = paths.map((c) => project(c, removed)).filter(Boolean);
-    const withdrawn =
-      target &&
-      removed.some(
-        (r) =>
-          r.direction === "range" && r.rule === p + " range " + target.rule,
-      );
-    return [p, claims, withdrawn ? undefined : target];
-  });
-  const core = edges.filter(
-    (edge) => !removed.some((r) => identity(r) === identity(edge)),
-  );
-  const present = (claim) =>
-    core.some((edge) => identity(edge) === identity(claim));
-  // An owner must still qualify without either side of the challenge,
-  // including its range, its restriction directions and their consequences.
-  const excluded = crossedEdges(left, right).flatMap((edge) =>
-    edge.direction === "range"
-      ? [
-          edge,
-          { ...edge, direction: "range settlement" },
-          { ...edge, direction: "disputed range" },
-        ]
-      : [edge],
-  );
-  const owners = new Map();
-  const ordinary = [];
-  const independent = [];
-  for (const [p, entries] of Map.groupBy(rows, ([p]) => p)) {
-    const claims = entries.flatMap(([, paths]) => paths);
-    const owner = project(ballot(...claims), excluded);
-    owners.set(p, owner);
-    if (!unique(owner)) continue;
-    const targets = new Set(entries.map(([, , target]) => target?.rule));
-    for (const target of [left, right]) {
-      if (!targets.has(target.rule)) continue;
-      const link = p + " range " + target.rule;
-      // The crossed links are read once below, after settling their owners.
-      if (
-        (p === "m" && target.rule === left.rule) ||
-        (p === "k" && target.rule === right.rule)
-      )
-        continue;
-      ordinary.push({ target, edge: range(link, owner) });
-      if (
-        p !== "m" &&
-        p !== "k" &&
-        owner.tier >= "P2" &&
-        owner.role === target.role
-      )
-        independent.push({ ...proof(link, owner.role, "P3"), target, owner });
-    }
-  }
-  const confirmation = ballot(...independent);
-  const local = (p) => owners.get(p) ?? ballot();
-  const through = (p, target, owner) => {
-    const edge = range(p + " range " + target.rule, owner);
-    const other = ordinary
-      .filter((r) => r.target.rule === target.rule)
-      .map((r) => r.edge);
-    return ballot(target, ...other, present(edge) && edge);
+  // The rows are [owner, authored paths, optional range target]. Retain
+  // those inputs across projections, never the last owner or range result.
+  // F fixes its two named targets and admits only the listed proof trees.
+  const core = {
+    edges: previous.edges ?? previous,
+    removed: [...(previous.removed ?? []), ...removed].map(
+      ({ direction, rule, role, tier, kind }) => ({
+        direction,
+        rule,
+        role,
+        tier,
+        kind,
+      }),
+    ),
   };
-  const initialLeft = through("m", left, local("m"));
-  const initialRight = through("k", right, local("k"));
-  // Only an unresolved pair of opposing transfers requires joint holding.
-  // A declared owner votes locally and never counts as a third owner.
-  const mutual =
-    ![local("m"), local("k")].some((c) => unique(c) && c.tier === "P5") &&
-    unique(initialLeft) &&
-    unique(initialRight);
-  function resolve(p, source, target, reading, atTarget) {
-    const direct = use(p + "(" + source.rule + ")", reading);
-    const link = p + " range " + target.rule;
-    const base = ballot(local(p), present(direct) && direct);
-    if (!present({ direction: "range", rule: link }) || !unique(atTarget))
-      return base;
-    const corroborated =
-      confirmation.role === target.role &&
-      independent.some((vote) => vote.target.rule === target.rule);
-    if (corroborated)
-      return ballot(base, derive("range settlement", link, confirmation));
-    if (!present(direct) || !unique(direct))
-      return ballot(base, derive("range settlement", link, atTarget));
-    return ballot(
-      base,
-      mutual &&
-        !unique(confirmation) &&
-        derive("disputed range", link, atTarget),
+  const lost = new Set(core.removed.map(identity));
+  const live = (c) => !lost.has(identity(c));
+  const present = (c) =>
+    live(c) && core.edges.some((edge) => identity(edge) === identity(c));
+  const crossed = crossedEdges(left, right);
+  const excludes = (rangeRow) => [
+    rangeRow,
+    { ...rangeRow, direction: "range settlement" },
+    { ...rangeRow, direction: "disputed range" },
+  ];
+  const excluded = [
+    ...core.removed,
+    ...crossed.flatMap((c) => (c.direction === "range" ? excludes(c) : [c])),
+  ];
+  // Keep the finite fixture's instructions, not calculated winners,
+  // including when a component carries a previously settled proof tree.
+  function authored(c) {
+    if (c.dispute) return { dispute: c.dispute };
+    if (c.inputs) return { inputs: c.inputs.map(authored) };
+    if (c.direction)
+      return { direction: c.direction, rule: c.rule, input: authored(c.input) };
+    if (c.kind === "anchor" || c.role === "annotation") return c;
+    throw new Error("F expects a declaration or an authored path");
+  }
+  const sources = rows.map(([p, paths, target]) => [
+    p,
+    paths.map(authored),
+    target,
+  ]);
+  const groups = Map.groupBy(sources, ([p]) => p);
+  const targets = [left, right];
+  const links = new Map();
+  function add(p, target) {
+    const edge = { direction: "range", rule: p + " range " + target.rule };
+    if (live(edge)) links.set(edge.rule, { ...edge, p, target });
+  }
+  for (const [p, target] of [
+    ["k", right],
+    ["m", left],
+  ])
+    if (present({ direction: "range", rule: p + " range " + target.rule }))
+      add(p, target);
+  for (const [p, , target] of sources) {
+    if (!target || !targets.some((t) => t.rule === target.rule)) continue;
+    if (
+      (p === "k" && target.rule === right.rule) ||
+      (p === "m" && target.rule === left.rule)
+    )
+      continue;
+    add(p, target);
+  }
+  // Re-evaluate the authored paths, including uses under component links.
+  // A range under consideration cannot supply its own role in either direction.
+  function readPath(c, readings, omit) {
+    if (!c || omit.some((r) => identity(r) === identity(c))) return;
+    if (c.dispute) return project(c, omit);
+    if (c.inputs)
+      return ballot(...c.inputs.map((x) => readPath(x, readings, omit)));
+    if (!c.direction) return c;
+    const input = readPath(c.input, readings, omit) ?? ballot();
+    const term = targets.find((t) => c.rule.endsWith("(" + t.rule + ")"));
+    const reading = c.direction === "use" && term && readings.get(term.rule);
+    return derive(
+      c.direction,
+      c.rule,
+      reading ? ballot(input, reading) : input,
     );
   }
-  // First establish the independent ranges. Each direct vote then reads
-  // its filler's two possible categories before either side can supply u.
-  const leftReading = through(
-    "m",
-    left,
-    resolve("m", right, left, initialRight, initialLeft),
+  function owners(prior) {
+    const result = new Map();
+    for (const [p, entries] of groups) {
+      const own = entries.flatMap(([, , t]) =>
+        t ? excludes({ direction: "range", rule: p + " range " + t.rule }) : [],
+      );
+      const omit = [...excluded, ...own];
+      const readings = prior ? fillers(prior, p) : new Map();
+      result.set(
+        p,
+        ballot(
+          ...entries.flatMap(([, paths]) =>
+            paths.map((c) => readPath(c, readings, omit)),
+          ),
+        ),
+      );
+    }
+    return result;
+  }
+  // Both ordinary and crossed ranges read the same owner snapshot.
+  function fillers(snapshot, qualifying) {
+    return new Map(
+      targets.map((target) => {
+        const claims = [];
+        for (const link of links.values()) {
+          if (
+            qualifying &&
+            (link.p === qualifying ||
+              crossed.some((c) => identity(c) === identity(link)))
+          )
+            continue;
+          const owner = snapshot.get(link.p);
+          if (owner && link.target.rule === target.rule)
+            claims.push(range(link.rule, owner));
+        }
+        return [target.rule, ballot(target, ...claims)];
+      }),
+    );
+  }
+  // These finite external paths have one layer of independent ranges.
+  // Establish their ordinary effects before asking for corroboration.
+  const outside = owners(owners());
+  const initial = fillers(outside);
+  const independent = [];
+  for (const { p, target, rule } of links.values()) {
+    const owner = outside.get(p);
+    if (p === "m" || p === "k" || !owner || !unique(owner) || owner.tier < "P2")
+      continue;
+    const anchor = targets.find((t) => t.rule === target.rule);
+    if (owner.role !== anchor.role) continue;
+    const vote = {
+      ...proof(rule, owner.role, "P3", "corroboration"),
+      target,
+      owner,
+    };
+    if (live(vote)) independent.push(vote);
+  }
+  const confirmation = ballot(...independent);
+  const local = (p) => outside.get(p) ?? ballot();
+  const mutual =
+    ![local("m"), local("k")].some((c) => unique(c) && c.tier === "P5") &&
+    targets.every((t) => unique(initial.get(t.rule)));
+  function resolve(p, source, target, readings, firstPass = false) {
+    const direct = use(p + "(" + source.rule + ")", readings.get(source.rule));
+    const base = ballot(local(p), present(direct) && direct);
+    const link = p + " range " + target.rule;
+    const atTarget = initial.get(target.rule);
+    if (!links.has(link) || !unique(atTarget)) return base;
+    let candidate;
+    if (
+      confirmation.role === target.role &&
+      independent.some((v) => v.target.rule === target.rule)
+    ) {
+      candidate = derive("range settlement", link, confirmation);
+      // The confirmed tier precedes any competing direct fallback. If
+      // its proof is withdrawn, wait for the other range's effect on
+      // the direct premise before letting that fallback supply anything.
+      if (firstPass && !live(candidate)) return local(p);
+    } else if (!present(direct) || !unique(direct))
+      candidate = derive("range settlement", link, atTarget);
+    else if (mutual && !unique(confirmation))
+      candidate = derive("disputed range", link, atTarget);
+    return ballot(base, candidate && live(candidate) && candidate);
+  }
+  function snapshot(k, m) {
+    return new Map([...outside, ["k", k], ["m", m]]);
+  }
+  // Only after both crossed owners have been considered may their
+  // ordinary ranges alter a direct vote or either side supply u.
+  const readings = fillers(
+    snapshot(
+      resolve("k", left, right, initial, true),
+      resolve("m", right, left, initial, true),
+    ),
   );
-  const rightReading = through(
-    "k",
-    right,
-    resolve("k", left, right, initialLeft, initialRight),
-  );
-  const firstK = resolve("k", left, right, leftReading, initialRight);
-  const firstM = resolve("m", right, left, rightReading, initialLeft);
+  const firstK = resolve("k", left, right, readings);
+  const firstM = resolve("m", right, left, readings);
   const retained = (edge) => present(edge) && edge;
   const fromK = retained(forward("k(u)", firstK)),
     fromM = retained(forward("m(u)", firstM));
   const u = ballot(fromK, fromM);
   const k = ballot(firstK, retained(use("k(u)", ballot(fromM))));
   const m = ballot(firstM, retained(use("m(u)", ballot(fromK))));
-  const atRight = through("k", right, k);
-  const atLeft = through("m", left, m);
-  const decisions = { confirmation, k, m, u, atLeft, atRight };
+  const final = fillers(snapshot(k, m));
+  const decisions = {
+    confirmation,
+    k,
+    m,
+    u,
+    atLeft: final.get(left.rule),
+    atRight: final.get(right.rule),
+  };
   for (const [key, decision] of Object.entries(decisions))
-    decision.dispute = { left, right, rows, core, key };
+    decision.dispute = { left, right, rows: sources, core, key };
   return { ...decisions, independent };
 }
-
-const third = (f) => ["t", [use("t(" + f.rule + ")", f)], f];
+const third = (f) => [
+  "t",
+  [{ direction: "use", rule: "t(" + f.rule + ")", input: f }],
+  f,
+];
+function fDecisions(f, ...withdrawals) {
+  const keys = ["confirmation", "k", "m", "u", "atLeft", "atRight"];
+  return Object.fromEntries(
+    keys.map((key) => {
+      const decision = withdrawals.reduce(
+        (d, removed) => project(d, removed),
+        f[key],
+      );
+      return [key, outcome(decision)];
+    }),
+  );
+}
+function compareWithdrawals(f, first, second, fresh) {
+  const expected = fDecisions(fresh);
+  expect(fDecisions(f, [first], [second])).toEqual(expected);
+  expect(fDecisions(f, [second], [first])).toEqual(expected);
+  expect(fDecisions(f, [first, second])).toEqual(expected);
+}
+test("F: an ordinary range makes a possible corroborating use ineligible", () => {
+  const r = declared("r", data);
+  const f = challenge(i, j, [third(i), ["r", [r], i]]);
+  expect(f.atLeft.role).toBe(dual);
+  expect(f.confirmation.role).toBe(absent);
+  expect(f.atLeft.installed).not.toContain("t range i");
+  expect(project(f.confirmation, [r]).installed).toEqual(["t range i"]);
+});
+test("F: a range settlement cannot corroborate itself", () => {
+  const self = derive("range settlement", "t range i", i);
+  const control = challenge(i, j, [["t", [], i]]);
+  const f = challenge(i, j, [["t", [self], i]]);
+  expect(fDecisions(f)).toEqual(fDecisions(control));
+  const indirect = component("r sub t", component("t sub r", self));
+  expect(fDecisions(challenge(i, j, [["t", [indirect], i]]))).toEqual(
+    fDecisions(control),
+  );
+});
+test("F: the resolved owner still supplies its other ordinary range", () => {
+  const edges = crossedEdges(i, j).filter((c) => c.rule !== "k range j");
+  const seed = declared("m", object);
+  const f = challenge(i, j, [third(i), ["m", [seed], j]], [], edges);
+  expect(f.atRight.role).toBe(dual);
+  expect(project(f.m, [seed])).toMatchObject({ role: object, tier: "P3" });
+  expect(project(f.atRight, [seed])).toMatchObject({
+    role: dual,
+    installed: ["datatype j", "m range j"],
+  });
+  expect(fDecisions(f, [seed])).toEqual(
+    fDecisions(challenge(i, j, [third(i), ["m", [], j]], [], edges)),
+  );
+  compareWithdrawals(
+    f,
+    seed,
+    range("m range j", seed),
+    challenge(i, j, [third(i)], [], edges),
+  );
+});
+test("F: the removed settlement cannot be generated again", () => {
+  const f = challenge(i, j, [third(i)]);
+  const reduced = project(f.m, support(f.m));
+  expect(reduced).toMatchObject({
+    role: object,
+    tier: "P1",
+    installed: ["m(u)"],
+  });
+  expect(project(reduced, [use("m(u)", f.u)]).role).toBe(absent);
+});
 test("F: confirmation depends on logical terms even when declarations are rebuilt", () => {
   const t = third(anchor("i", object));
   expect(challenge(i, j, [t]).confirmation.role).toBe(object);
@@ -1004,7 +1152,9 @@ test("F: withdrawing the confirming use reopens the entire dispute", () => {
   const rangeOnly = challenge(i, j, [["t", [], i]]);
   const useOnly = challenge(i, j, [["t", [use("t(i)", i)]]]);
   for (const key of ["confirmation", "k", "m", "u", "atLeft", "atRight"]) {
-    expect(project(f[key], [use("t(i)", i)])).toEqual(rangeOnly[key]);
+    expect(outcome(project(f[key], [use("t(i)", i)]))).toEqual(
+      outcome(rangeOnly[key]),
+    );
     expect(outcome(project(ballot(f[key]), [use("t(i)", i)]))).toEqual(
       outcome(rangeOnly[key]),
     );
@@ -1077,6 +1227,45 @@ test.each([
         absent,
       );
     }
+    // Both statement and declaration mirrors must reduce to the same
+    // six decisions whether evidence disappears jointly or in stages.
+    const source = third(left);
+    const f = challenge(left, right, [source]);
+    const direct = use("t(" + left.rule + ")", left);
+    compareWithdrawals(
+      f,
+      direct,
+      range("t range " + left.rule, direct),
+      challenge(left, right, []),
+    );
+    const opposing = declared("r", right.role);
+    const augmented = challenge(left, right, [source, ["r", [opposing], left]]);
+    expect(augmented.confirmation.role).toBe(absent);
+    expect(augmented.atLeft.role).toBe(dual);
+    expect(fDecisions(augmented, [opposing])).toEqual(fDecisions(f));
+    compareWithdrawals(
+      augmented,
+      opposing,
+      range("r range " + left.rule, opposing),
+      f,
+    );
+    const [settlement] = support(f.m);
+    const shared = use("m(u)", f.u);
+    const reduced = challenge(left, right, [source], [settlement, shared]);
+    expect(reduced.m.role).toBe(absent);
+    compareWithdrawals(f, settlement, shared, reduced);
+    const noThird = challenge(left, right, []);
+    const contested = noThird.m.alternatives.find(
+      (c) => c.direction === "disputed range",
+    );
+    const unopposed = project(noThird.m, [contested]);
+    expect(unopposed.installed).not.toContain(contested.rule);
+    compareWithdrawals(
+      noThird,
+      contested,
+      shared,
+      challenge(left, right, [], [contested, shared]),
+    );
   },
 );
 
