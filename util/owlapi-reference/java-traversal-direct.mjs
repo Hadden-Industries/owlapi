@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import {
   OWL2DLProfile,
   OWLAPIError,
@@ -17,6 +18,7 @@ import {
 } from "../../internal/parsing/rdfxml/rdfXmlSyntaxAdapter.js";
 import { compareTraversalOutcomes as same } from "./java-traversal-comparison.mjs";
 import { loaderFacts } from "./java-traversal-effects.mjs";
+import { observeGrammar } from "./java-traversal-trace.mjs";
 import {
   documentBlanks,
   observedKey,
@@ -28,15 +30,23 @@ import {
 const behaviorProfileId = "java-owlapi-5.5.1";
 const tuple = (item) => item.toStructuralTuple();
 
+/** A direct request uses the frozen input without the manager registrations. */
+export function directKey({ key }) {
+  const expected = JSON.parse(key);
+  expected[3] = [];
+  return JSON.stringify(expected);
+}
+
 /** A fresh syntax read and a direct translation without a manager, discovery,
  * preloaded registrations, import resolution or an imported signature. Auto
  * is a source hint here. The corpus selects the actual adapter explicitly.
  */
-export async function observeDirect({ request, syntax, mode, transport, key }) {
+export async function observeDirect(entry) {
+  const { request, syntax, mode, transport } = entry;
   const xml = syntax === "rdfxml";
   const format = xml ? OWLDocumentFormats.RDF_XML : OWLDocumentFormats.TURTLE;
-  assert.equal(syntax, format.key);
   const adapter = xml ? new RdfXmlSyntaxAdapter() : createTurtleSyntaxAdapter();
+  const parse = adapter.parse;
   const configuration = new OWLOntologyLoaderConfiguration({
     behaviorProfileId,
     ...(mode !== "default" && {
@@ -56,7 +66,7 @@ export async function observeDirect({ request, syntax, mode, transport, key }) {
     format: hint?.key ?? hint ?? "auto",
     transport: source instanceof StreamDocumentSource ? "stream" : "string",
     digests,
-    chunks,
+    preload: [],
     documentIRI,
     profile: configuration.getBehaviorProfileId(),
     parsingMode: configuration.parsingMode,
@@ -64,28 +74,65 @@ export async function observeDirect({ request, syntax, mode, transport, key }) {
     collectWarnings: configuration.collectWarnings,
     explicitOptions: mode !== "default",
   };
-  assert.ok(invocation.format === "auto" || invocation.format === syntax);
+  const actual = { invocation, chunks };
+  let observed;
+  try {
+    // Keep the direct result even if the replay belongs to a different
+    // request. Only an independently verified read receives a coverage key.
+    Object.assign(
+      actual,
+      await translate(
+        adapter,
+        parse,
+        source,
+        configuration,
+        format,
+        invocation,
+      ),
+    );
+    invocation.chunks = chunks[0] ?? [];
+    // Frozen fixture names come from the digest of the bytes actually read.
+    // Generated controls can use the supplied name only for their own bytes.
+    invocation.generatedDigest = createHash("sha256")
+      .update(request.text)
+      .digest("hex");
+    observed = observedKey(request.id, invocation);
+    if (!xml) {
+      invocation.grammar = await observeGrammar(parse, adapter);
+      assert.equal(invocation.grammar, "Turtle");
+    }
+    assert.equal(syntax, format.key);
+    assert.ok(invocation.format === "auto" || invocation.format === syntax);
+    assert.equal(digests.length, 1);
+    assert.equal(chunks.length, invocation.transport === "stream" ? 1 : 0);
+    assert.equal(observed, directKey(entry));
+    if (!actual.failure) assert.equal(actual.documentIRI, invocation.baseIRI);
+    return { ...actual, observedKey: observed, key: observed };
+  } catch (cause) {
+    const error = new Error(cause.message, { cause });
+    error.evidence = { actual, observedKey: observed };
+    throw error;
+  }
+}
+
+async function translate(
+  adapter,
+  parse,
+  source,
+  configuration,
+  format,
+  invocation,
+) {
+  const { documentIRI } = invocation;
+  const xml = format === OWLDocumentFormats.RDF_XML;
   let dataset, translated, syntaxDiagnostics;
   let phase = "syntax";
   try {
-    const parsed = await adapter.parse(source, configuration);
+    const parsed = await parse.call(adapter, source, configuration);
     dataset = xml ? parsed : parsed.dataset;
     syntaxDiagnostics = xml ? readRdfXmlDiagnostics(dataset) : [];
     invocation.baseIRI =
       (xml ? readRdfXmlDocumentBase(dataset) : parsed.baseIRI) ?? documentIRI;
-    // Reuse the frozen source contract, excluding manager registrations.
-    // The digest in the inventory also binds any generated test inputs.
-    const expected = JSON.parse(key);
-    expected[3] = [];
-    assert.equal(digests.length, 1);
-    assert.equal(chunks.length, transport === "stream" ? 1 : 0);
-    const observed = observedKey(request.id, {
-      ...invocation,
-      preload: [],
-      chunks: chunks[0] ?? [],
-      generatedDigest: expected[1],
-    });
-    assert.deepEqual(JSON.parse(observed), expected);
     const dataFactory = new OWLDataFactory({ behaviorProfileId });
     phase = "reconstruction";
     translated = await new RdfToOwlTranslator({ dataFactory }).translate(
@@ -99,7 +146,6 @@ export async function observeDirect({ request, syntax, mode, transport, key }) {
   } catch (error) {
     if (!(error instanceof OWLAPIError)) throw error;
     return {
-      invocation,
       failure: {
         ...error,
         syntaxError: error instanceof OWLSyntaxError,
@@ -118,14 +164,17 @@ export async function observeDirect({ request, syntax, mode, transport, key }) {
     dataset?.release();
   }
   const { ontology, context } = translated;
-  assert.equal(context.documentIRI.value, invocation.baseIRI);
   const report = await new OWL2DLProfile({ behaviorProfileId }).checkOntology(
     ontology,
   );
   return {
-    invocation,
     failure: null,
-    ...traversalIdentity(ontology, documentIRI),
+    ...traversalIdentity(ontology, context.documentIRI?.value ?? null),
+    merged: context.merged,
+    selectedGraph: context.selectedGraph && {
+      termType: context.selectedGraph.termType,
+      value: context.selectedGraph.value,
+    },
     ...loaderFacts(format.withOntologyLoaderMetaData(context.loaderMetaData)),
     axioms: [...ontology.getAxioms()].map(tuple),
     annotations: [...ontology.getAnnotations()].map(tuple),
@@ -179,6 +228,17 @@ export function compareShared(direct, actual) {
     return null;
   const rejected = direct.failure !== null;
   if (rejected !== (failure !== null)) return false;
+  // Only the Turtle manager publishes the selected graph in its context.
+  if (!rejected && direct.format === "turtle") {
+    const context = actual.graphFacts?.context;
+    if (
+      typeof direct.merged !== "boolean" ||
+      !direct.selectedGraph ||
+      direct.merged !== context?.merged ||
+      !same(direct.selectedGraph, context.selectedGraph)
+    )
+      return false;
+  }
   const fields = rejected ? failureFields : modelFields;
   const left = rejected ? direct.failure : direct;
   const right = rejected ? failure : actual;

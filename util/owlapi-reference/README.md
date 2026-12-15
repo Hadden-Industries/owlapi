@@ -50,6 +50,10 @@ The complete outcome check also covers residuals and manager effects, including 
 Only an invocation with verified input, parser attempts, effective base and manager effects receives coverage.
 An unverified trace remains separate from the public observation.
 The coverage report checks verified keys separately from observed keys so a duplicate replay can be identified without crediting its missing neighbor.
+Direct and managed inputs have separate coverage checks.
+Each JVM batch also compares the launch, trace mode, ordinal and request identity returned by Java with its scheduled rows.
+An unverified Rio input affects later reads that depend on the missing blank allocations.
+An incorrect result field affects its own row once the allocation history has been established.
 The comparison checks profile membership and retains each implementation's violation details separately.
 It adjusts Java's synthetic list-marker count for the recorded parser route.
 The JS manager receives strings and seven-byte UTF-8 streams with automatic and explicit syntax, each under default, compatible and annotation-disabled loading.
@@ -59,6 +63,8 @@ Each request also gets an independent syntax read through the direct translator.
 `sharedMatch` compares the two JS entry points on their shared fields.
 It is null when a manager-only identity conflict prevents a model comparison.
 The direct translator never registers the manager's preloaded ontologies or retries a failed registration.
+Inspect the profile status, individual findings and unverified checks on each route.
+For example, the direct E3 assessment lacks an imports closure that only the manager could supply.
 Each trace checks the normalized input at the syntax adapter, the selected built-in factory, the returned graph and the document diagnostics.
 The retry checks document reuse, the returned declaration and the retained manager entries.
 The [manager tests](../../model/javaRdfTraversal.test.js) additionally exercise different stream splits and malformed comparison evidence.

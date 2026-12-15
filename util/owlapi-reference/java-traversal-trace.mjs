@@ -33,7 +33,7 @@ const route = () => ({
 // Turtle and TriG share the same adapter class. On this disposable trace
 // only, ask that exact adapter to parse a TriG-only statement. The Turtle
 // grammar must decline it with its own syntax diagnostic.
-async function observeGrammar(parse, adapter) {
+export async function observeGrammar(parse, adapter) {
   const control = new StringDocumentSource(
     "GRAPH <urn:g> { <urn:a> <urn:b> <urn:c> . }",
   );

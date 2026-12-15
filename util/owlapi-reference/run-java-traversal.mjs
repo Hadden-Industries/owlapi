@@ -19,9 +19,13 @@ import {
   compareTraversalOutcomes,
 } from "./java-traversal-comparison.mjs";
 import { selectReference } from "./java-traversal-reference.mjs";
-import { verifyAllocationHistory } from "./java-traversal-history.mjs";
+import { createAllocationVerifier } from "./java-traversal-history.mjs";
 import { diagnosticsAgree } from "./java-traversal-diagnostics.mjs";
-import { observeDirect, compareShared } from "./java-traversal-direct.mjs";
+import {
+  observeDirect,
+  compareShared,
+  directKey,
+} from "./java-traversal-direct.mjs";
 import { returnedMetadataMatches } from "./java-traversal-effects.mjs";
 import {
   compareOutcome,
@@ -30,6 +34,7 @@ import {
   observedKey,
   traversalInventory,
   verifyRequest,
+  verifyReturnedFormat,
 } from "./java-traversal-observation.mjs";
 
 const sourcePath = fileURLToPath(
@@ -50,6 +55,38 @@ const lockDigest =
   "53caf8d60ad073dc9485df59d67abd250c61a56a35cab7851c9ab1c88ab26374";
 const jarDigest =
   "747b1a5269fee2992487dcde946f16dfbc14aa458d50854994a0485cf263ce07";
+
+// Distinguish the requested slot from the response's own launch and ordinal.
+// Reconcile these keys before any positional or history checks.
+export function javaKeys(requests, rows, launch, traced) {
+  const expected = requests.map((request, index) =>
+    JSON.stringify([
+      launch,
+      index,
+      traced,
+      request.id,
+      hash(request.text),
+      request.documentIRI,
+      request.format,
+      request.loadAnnotationAxioms,
+      request.preload,
+    ]),
+  );
+  const observed = rows.map((row) => ({
+    key: JSON.stringify([
+      row?.launch,
+      row?.ordinal,
+      row?.traced,
+      row?.id,
+      row?.inputSha256,
+      row?.requestedDocumentIRI,
+      row?.requestedFormat,
+      row?.loadAnnotationAxioms,
+      row?.preload,
+    ]),
+  }));
+  return { expected, observed };
+}
 
 /** A successful launcher exit alone does not establish a usable reference. */
 export function verifyBatch(
@@ -77,30 +114,41 @@ export function verifyBatch(
   }
   for (const url of Object.values(batch.origins))
     assert.equal(realpathSync(fileURLToPath(url)), distribution);
-  assert.equal(batch.rows.length, requests.length);
+  const { expected, observed } = javaKeys(
+    requests,
+    batch.rows,
+    launchName,
+    traced,
+  );
+  try {
+    assertTraversalCoverage(expected, observed);
+  } catch (error) {
+    if (!invalid || batch.rows.length !== requests.length) throw error;
+    invalid.set("coverage", { scope: "observed", message: error.message });
+  }
+  const verifyAllocation = createAllocationVerifier(requests, traced);
   for (const [index, row] of batch.rows.entries()) {
     const request = requests[index];
     try {
-      verifyHistory(row, launchName, traced, index);
-      verifyRequest(request, row, cases.get(request.id).format, traced);
-      verifyAllocationHistory(
-        row,
-        batch.rows[index - 1],
-        cases.get(request.id).format,
-        traced,
-      );
+      const syntax = cases.get(request.id).format;
+      verifyAllocation(index, row, () => {
+        verifyHistory(row, launchName, traced, index);
+        verifyRequest(request, row, syntax, traced, false);
+        if (traced) assert(Object.hasOwn(batch.origins, row.parser));
+        if (row.parser === "org.semanticweb.owlapi.rio.RioParserImpl") {
+          const jar = release.identity.jars.findIndex((j) =>
+            j.repositoryPath.includes("/rdf4j-rio-turtle/"),
+          );
+          assert(jar > 0);
+          assert.equal(
+            realpathSync(fileURLToPath(row.rioOrigin)),
+            realpathSync(release.jars[jar]),
+          );
+        }
+      });
+      verifyReturnedFormat(request, row, syntax);
+      assert.equal(typeof row.blankIdentityIndeterminate, "boolean");
       verifyResultFields(row);
-      if (traced) assert(Object.hasOwn(batch.origins, row.parser));
-      if (row.parser === "org.semanticweb.owlapi.rio.RioParserImpl") {
-        const jar = release.identity.jars.findIndex((j) =>
-          j.repositoryPath.includes("/rdf4j-rio-turtle/"),
-        );
-        assert(jar > 0);
-        assert.equal(
-          realpathSync(fileURLToPath(row.rioOrigin)),
-          realpathSync(release.jars[jar]),
-        );
-      }
       if (!row.failure) assert(Object.hasOwn(batch.origins, row.format));
     } catch (error) {
       if (!invalid) throw error;
@@ -110,6 +158,16 @@ export function verifyBatch(
         name: error.name,
         message: error.message,
       });
+    }
+  }
+  if (invalid?.size) {
+    try {
+      assertTraversalCoverage(
+        expected,
+        observed.filter((_, i) => !invalid.has(i)),
+      );
+    } catch (error) {
+      invalid.set("verified", { scope: "verified", message: error.message });
     }
   }
 }
@@ -154,7 +212,6 @@ export function verifyHistory(row, launchName, traced, ordinal) {
   assert.equal(row.launch, launchName);
   assert.equal(row.traced, traced);
   assert.equal(row.ordinal, ordinal);
-  assert.equal(typeof row.blankIdentityIndeterminate, "boolean");
   if (traced && row.parser === "org.semanticweb.owlapi.rio.RioParserImpl") {
     assert.equal(row.rioFormat, "Turtle");
     assert.equal(row.rioParser, "org.eclipse.rdf4j.rio.turtle.TurtleParser");
@@ -311,6 +368,8 @@ export function candidateResult(row) {
   if (!row.failure) delete result.invocation;
   delete result.graphFacts;
   delete result.chunks;
+  delete result.reads;
+  delete result.initialIssues;
   delete result.callbacks;
   delete result.diagnostics;
   delete result.profile;
@@ -557,6 +616,7 @@ export async function compareJavaTraversal(
   write(join(output, "inventory.json"), {
     subject,
     expected,
+    directExpected: inventory.map(directKey),
     requests,
     managerEntry: "loadOntologyGraphFromOntologyDocument",
     directEntry: "RdfToOwlTranslator.translate",
@@ -608,12 +668,25 @@ export function observedCoverage(rows) {
 
 export function coverageProblems(expected, rows) {
   const errors = {};
-  for (const [kind, selection] of [
-    ["observed", observedCoverage(rows)],
-    ["verified", rows.filter((r) => r.key)],
+  const directExpected = expected.map((key) => directKey({ key }));
+  for (const [kind, keys, selection] of [
+    ["observed", expected, observedCoverage(rows)],
+    ["verified", expected, rows.filter((r) => r.key)],
+    [
+      "directObserved",
+      directExpected,
+      rows
+        .filter((r) => r.directObservedKey)
+        .map((r) => ({ key: r.directObservedKey })),
+    ],
+    [
+      "directVerified",
+      directExpected,
+      rows.filter((r) => r.directKey).map((r) => ({ key: r.directKey })),
+    ],
   ]) {
     try {
-      assertTraversalCoverage(expected, selection);
+      assertTraversalCoverage(keys, selection);
     } catch (error) {
       errors[kind] = error.message;
     }
@@ -635,7 +708,14 @@ export async function collectComparisons(
     rows.push(row);
     try {
       row.direct = await observeDirect(entry);
+      row.directObservedKey = row.direct.observedKey;
+      assert.equal(row.direct.key, directKey(entry));
+      row.directKey = row.direct.key;
     } catch (error) {
+      if (error.evidence) {
+        row.direct = error.evidence.actual;
+        row.directObservedKey = error.evidence.observedKey;
+      }
       row.directError = { name: error.name, message: error.message };
     }
     try {
@@ -658,7 +738,9 @@ export async function collectComparisons(
         ? null
         : returnedMetadataMatches(actual, entry.request);
       row.diagnosticsMatch = diagnosticsAgree(entry, actual);
-      row.sharedMatch = row.direct ? compareShared(row.direct, actual) : null;
+      row.sharedMatch = row.directKey
+        ? compareShared(row.direct, actual)
+        : null;
       if (target !== null && !row.directError)
         row.status =
           row.outcomeMatch &&

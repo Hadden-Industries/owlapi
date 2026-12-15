@@ -106,16 +106,8 @@ const fixedRioDigests = new Map([
   ["R5-q", "dnLcPqylsyv0QejM7BpxRO6the3DSTDiRE7wO5vji9M"],
 ]);
 
-// Keep only the verified process prefix and count, carried across native
-// reads by the previous raw row. A new launch has no preceding row.
-const fixedOffsets = new WeakMap();
-
-function fixedRioOffset(row, previousRow) {
-  const prior = previousRow ? fixedOffsets.get(previousRow) : { count: 0 };
-  assert.ok(prior, "Unverified previous allocation history");
-  if (row.rioHistory === null) return prior;
+function verifyFixedRio(row, offset, prefix) {
   const { statements } = row.rioHistory;
-  let { prefix } = prior;
   const local = new Map();
   // Every blank in this fixed roster is generated. Validate the absolute
   // suffix before numbering locally so a cold singleton and a later replay
@@ -127,7 +119,7 @@ function fixedRioOffset(row, previousRow) {
       prefix ??= id.slice(0, 32);
       assert.match(prefix, /^[0-9a-f]{32}$/u);
       const position = local.size + 1;
-      assert.equal(id, prefix + (prior.count + position));
+      assert.equal(id, prefix + (offset + position));
       local.set(id, position);
     }
     return local.get(id);
@@ -147,7 +139,7 @@ function fixedRioOffset(row, previousRow) {
     fixedRioDigests.get(row.id),
     "Unexpected Rio callbacks for " + row.id,
   );
-  return { prefix, count: prior.count + local.size };
+  return prefix;
 }
 
 // RDF4J 5.0.2 uses separate per-JVM prefixes for authored labels and
@@ -166,21 +158,10 @@ function prefixes(statements) {
 // These finite controls have no hidden nodes. Their first-use order at
 // the provider coincides with creation order. Check every later reference
 // as well, including E7's shared head and the two independent E8 lists.
-function verifyRio(row, previousRow, fixture) {
-  const { preserveBNodeIDs, statements } = row.rioHistory;
-  assert.equal(preserveBNodeIDs, false);
-  assert.ok(Array.isArray(statements));
-  // A refusal returns no metadata. Its callback history is still required.
-  if (row.failure === null) {
-    assert.equal(
-      row.tripleCount,
-      statements.length + (fixture.rioListMarkers ?? fixture.listMarkers ?? 0),
-    );
-  }
-  if (!fixture.variable) return;
+function verifyVariableRio(row, previousPrefixes, offset) {
+  const { statements } = row.rioHistory;
   const ids = prefixes(statements);
-  if (previousRow)
-    assert.deepEqual(ids, prefixes(previousRow.rioHistory.statements));
+  if (previousPrefixes) assert.deepEqual(ids, previousPrefixes);
   assert.match(ids.generated, /^[0-9a-f]{32}$/u);
   const generated = row.id === "E8-generated-turtle";
   if (!generated) assert.match(ids.authored, /^[0-9a-f]{32}$/u);
@@ -188,7 +169,7 @@ function verifyRio(row, previousRow, fixture) {
   // SimpleValueFactory independently numbers each unnamed cell or owner.
   const label = (name) =>
     "genid-" + ids.authored + (2 + 3 * row.ordinal) + "-" + name;
-  let next = allocations(fixture, "turtle") * row.ordinal;
+  let next = offset;
   const allocate = () => ids.generated + ++next;
   const cell = (node, rest) => [
     [node, rdf + "first", null],
@@ -233,6 +214,7 @@ function verifyRio(row, previousRow, fixture) {
       ...members("x"),
     ]);
   }
+  return ids;
 }
 
 // A retry has no blank nodes or imports. Its complete, separately observed
@@ -294,51 +276,80 @@ function verifyRetry(row) {
 }
 
 /**
- * Check every raw observation in launch order before projecting its result.
- * Pass the preceding verified row object, not a copy. The caller independently
- * binds request bytes, launch name and array index.
+ * One verifier per JVM launch. Call once per planned slot, in order, even
+ * when binding fails. verifyInput checks only the input, position and route.
+ * The two allocators have separate histories. Java reports absolute NodeID
+ * boundaries on every row. Public Rio rows rely on the same input sequence
+ * as their traced counterparts because their generated IDs are not exposed.
  */
-export function verifyAllocationHistory(row, previousRow, syntax, traced) {
-  const fixture = fixtures.get(row.id);
-  assert.ok(fixture, "Unknown traversal fixture");
-  assert.equal(syntax, fixture.format);
-  assert.ok(row.requestedFormat === syntax || row.requestedFormat === "auto");
-  const attempts =
-    syntax === "rdfxml"
-      ? [xml]
-      : row.requestedFormat === "auto"
-        ? automaticTurtle
-        : [turtle];
-  assert.equal(row.traced, traced);
-  assert.deepEqual(row.attemptedParsers, traced ? attempts : []);
-  if (traced && attempts === automaticTurtle)
-    verifyRio(row, previousRow, fixture);
-  else assert.equal(row.rioHistory, null);
+export function createAllocationVerifier(requests, traced) {
+  let ordinal = 0;
+  let nativeNext = initialCounter;
+  let rioNext = 0;
+  let rioGap = false;
+  let fixedPrefix;
+  let variablePrefixes;
+  return (index, row, verifyInput) => {
+    assert.equal(index, ordinal);
+    ordinal++;
+    const { id, format } = requests[index];
+    const fixture = fixtures.get(id);
+    assert.ok(fixture, "Unknown traversal fixture");
+    const attempts =
+      fixture.format === "rdfxml"
+        ? [xml]
+        : format === "auto"
+          ? automaticTurtle
+          : [turtle];
+    const rio = attempts === automaticTurtle;
+    // Advance the plan from sealed inputs alone. A changed or missing row
+    // cannot shift the next expected offset to fit its replacement.
+    const nativeBefore = nativeNext;
+    const rioBefore = rioNext;
+    nativeNext += allocations(fixture, format);
+    if (rio) rioNext += allocations(fixture, "turtle");
+    try {
+      verifyInput();
+      assert.equal(row.id, id);
+      assert.equal(row.requestedFormat, format);
+      assert.equal(row.traced, traced);
+      assert.equal(row.ordinal, index);
+      assert.deepEqual(row.attemptedParsers, traced ? attempts : []);
+      if (rio && traced) {
+        assert.equal(row.rioHistory.preserveBNodeIDs, false);
+        assert.ok(Array.isArray(row.rioHistory.statements));
+        if (fixture.variable) {
+          variablePrefixes = verifyVariableRio(
+            row,
+            variablePrefixes,
+            rioBefore,
+          );
+        } else {
+          fixedPrefix = verifyFixedRio(row, rioBefore, fixedPrefix);
+        }
+      } else {
+        assert.equal(row.rioHistory, null);
+      }
+    } catch (error) {
+      // An unknown or substituted route could also have spent Rio IDs.
+      // A verified native boundary remains usable independently below.
+      rioGap = true;
+      throw error;
+    }
 
-  assert.ok(
-    Number.isSafeInteger(row.nodeIdBefore) &&
-      row.nodeIdBefore >= initialCounter,
-  );
-  assert.ok(Number.isSafeInteger(row.nodeIdAfter));
-  if (previousRow === undefined || previousRow === null) {
-    assert.equal(row.ordinal, 0);
-    assert.equal(row.nodeIdBefore, initialCounter);
-  } else {
-    assert.equal(row.launch, previousRow.launch);
-    assert.equal(row.traced, previousRow.traced);
-    assert.equal(row.ordinal, previousRow.ordinal + 1);
-    assert.equal(row.nodeIdBefore, previousRow.nodeIdAfter);
-  }
-  const count = allocations(fixture, row.requestedFormat);
-  assert.equal(row.nodeIdAfter - row.nodeIdBefore, count);
-  // Variable batches repeat one input per JVM. Bind the offset independently
-  // of the previous row and never prescribe the resulting property categories.
-  if (fixture.variable) {
-    assert.equal(row.nodeIdBefore, initialCounter + row.ordinal * count);
-  } else if (traced) {
-    fixedOffsets.set(row, fixedRioOffset(row, previousRow));
-  }
-  // An incorrect retry model invalidates this result. It cannot change
-  // the primary counter or erase an independently observed Rio prefix.
-  verifyRetry(row);
+    assert.equal(row.nodeIdBefore, nativeBefore);
+    assert.equal(row.nodeIdAfter, nativeNext);
+    if (rioNext !== rioBefore)
+      assert.ok(!rioGap, "Unverified earlier Rio allocations");
+
+    // Metadata and the same-document retry describe this result only.
+    if (rio && traced && row.failure === null) {
+      assert.equal(
+        row.tripleCount,
+        row.rioHistory.statements.length +
+          (fixture.rioListMarkers ?? fixture.listMarkers ?? 0),
+      );
+    }
+    verifyRetry(row);
+  };
 }

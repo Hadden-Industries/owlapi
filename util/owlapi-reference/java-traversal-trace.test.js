@@ -23,6 +23,7 @@ import {
   collectComparisons,
   observedCoverage,
   coverageProblems,
+  javaKeys,
   fixedProtocol,
   checkFixedProtocol,
   verifyResultFields,
@@ -204,7 +205,138 @@ test("the observed digest identifies a replayed neighbor even with the requested
   expect(coverageProblems([group.key, neighbor.key], rows)).toMatchObject({
     observed: expect.stringMatching(/missing.*group-0.*duplicates.*group-2/),
     verified: expect.stringMatching(/missing.*group-0/),
+    directObserved: expect.stringMatching(
+      /missing.*group-0.*duplicates.*group-2/,
+    ),
+    directVerified: expect.stringMatching(/missing.*group-0/),
   });
+});
+
+test("a caller replay leaves both physical observations available on both JS routes", async () => {
+  const [neighbor] = traversalInventory([fixture("group-2")]);
+  const proto = StringDocumentSource.prototype;
+  const read = proto.getText;
+  try {
+    proto.getText = function () {
+      const text = read.call(this);
+      return text === group.request.text ? neighbor.request.text : text;
+    };
+    const rows = await collectComparisons(
+      [group, neighbor],
+      new Map([["group-2/with-annotations", null]]),
+    );
+    const issues = coverageProblems([group.key, neighbor.key], rows);
+    for (const key of ["observed", "directObserved"])
+      expect(issues[key]).toMatch(/missing.*group-0.*duplicates.*group-2/);
+    expect(rows[0].actual.axioms).toHaveLength(6);
+    expect(rows[0].direct.axioms).toHaveLength(6);
+    expect(rows[0].key).toBeUndefined();
+    expect(rows[0].directKey).toBeUndefined();
+  } finally {
+    proto.getText = read;
+  }
+});
+
+test("raw JVM responses expose missing, repeated and unexpected invocation slots", () => {
+  const requests = [group.request, collision.request];
+  const launch = "fixed-public";
+  const rows = requests.map((request, ordinal) => ({
+    launch,
+    ordinal,
+    traced: false,
+    id: request.id,
+    inputSha256: JSON.parse([group, collision][ordinal].key)[1],
+    requestedDocumentIRI: request.documentIRI,
+    requestedFormat: request.format,
+    loadAnnotationAxioms: request.loadAnnotationAxioms,
+    preload: request.preload,
+  }));
+  const check = (observations) => {
+    const { expected, observed } = javaKeys(
+      requests,
+      observations,
+      launch,
+      false,
+    );
+    assertTraversalCoverage(expected, observed);
+  };
+  expect(() => check(rows)).not.toThrow();
+  expect(() => check([rows[1], rows[1]])).toThrow(
+    /missing.*group-0.*duplicates.*collision/,
+  );
+  for (const delta of [
+    { launch: "wrong" },
+    { traced: true },
+    { ordinal: 2 },
+    { requestedFormat: "turtle" },
+  ])
+    expect(() => check([{ ...rows[0], ...delta }, rows[1]])).toThrow(
+      /missing.*group-0.*unexpected.*group-0/,
+    );
+});
+
+test("an invalid initial registration is observed but cannot receive manager coverage", async () => {
+  const proto = Object.getPrototypeOf(OWLManager.createOWLOntologyManager());
+  const get = proto.getOntologyFormat;
+  const sampled = new WeakSet();
+  try {
+    proto.getOntologyFormat = function (ontology) {
+      if (
+        !sampled.has(this) &&
+        ontology.getOntologyID().ontologyIRI?.value === "urn:roles:root"
+      ) {
+        sampled.add(this);
+        return OWLDocumentFormats.TURTLE;
+      }
+      return get.call(this, ontology);
+    };
+    const [row] = await collectComparisons([collision], new Map());
+    expect(row.actual.initialIssues).toContain(
+      "initial preload format urn:roles:root",
+    );
+    expect(row.observedKey).toBe(collision.key);
+    expect(row.key).toBeUndefined();
+    expect(coverageProblems([collision.key], [row])).toEqual({
+      verified: expect.stringMatching(/missing.*collision/),
+    });
+  } finally {
+    proto.getOntologyFormat = get;
+  }
+});
+
+test("the public model survives a missing returned root document", async () => {
+  const proto = Object.getPrototypeOf(OWLManager.createOWLOntologyManager());
+  const load = proto.loadOntologyGraphFromOntologyDocument;
+  const target = candidateResult(await observeManager(group));
+  try {
+    proto.loadOntologyGraphFromOntologyDocument = async function (...args) {
+      return { ...(await load.apply(this, args)), documents: [] };
+    };
+    const [row] = await collectComparisons(
+      [group],
+      new Map([["group-0/with-annotations", target]]),
+    );
+    expect(row.actual.axioms).toEqual(target.axioms);
+    expect(row).toMatchObject({
+      modelMatch: true,
+      status: "difference",
+      returnedMetadataMatch: false,
+    });
+  } finally {
+    proto.loadOntologyGraphFromOntologyDocument = load;
+  }
+});
+
+test("equal-count profile findings retain the affected IRI and verification status", async () => {
+  const [a, b] = ["J10-none", "R5-none"].map(
+    (id) => traversalInventory([fixture(id)])[0],
+  );
+  const one = await observeManager(a);
+  const two = await observeManager(b);
+  expect(one.profile.status).toBe("invalid");
+  expect(one.profile.unverifiedChecks).toEqual([]);
+  expect(one.profile.violations).toHaveLength(two.profile.violations.length);
+  expect(one.profile.violations).not.toEqual(two.profile.violations);
 });
 
 test("different partitions of identical bytes are distinct input controls", async () => {

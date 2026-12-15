@@ -46,6 +46,8 @@ function partition(text, widths) {
 export function traversalProfile(report) {
   return {
     inProfile: report.isInProfile(),
+    status: report.status,
+    unverifiedChecks: report.unverifiedChecks.map((c) => ({ ...c })),
     violations: report.getViolations().map((v) => ({ ...v })),
   };
 }
@@ -106,6 +108,7 @@ export function verifyRequest(
   row,
   syntax = request.format,
   traced = true,
+  includeFormat = true,
 ) {
   assert.equal(row.id, request.id);
   assert.equal(row.requestedDocumentIRI, request.documentIRI);
@@ -113,8 +116,7 @@ export function verifyRequest(
   assert.equal(row.inputSha256, digest(request.text));
   assert.deepEqual(row.preload, request.preload);
   assert.equal(row.loadAnnotationAxioms, request.loadAnnotationAxioms);
-  const [parser, format] =
-    parsers[syntax === "rdfxml" ? syntax : request.format];
+  const [parser] = parsers[syntax === "rdfxml" ? syntax : request.format];
   if (traced) {
     assert.equal(row.enteredParser, true);
     assert.equal(row.parser, "org.semanticweb.owlapi." + parser);
@@ -124,6 +126,11 @@ export function verifyRequest(
     assert.equal(row.parser, null);
     assert.deepEqual(row.attemptedParsers, []);
   }
+  if (includeFormat) verifyReturnedFormat(request, row, syntax);
+}
+
+export function verifyReturnedFormat(request, row, syntax = request.format) {
+  const [, format] = parsers[syntax === "rdfxml" ? syntax : request.format];
   if (row.failure === null)
     assert.equal(row.format, "org.semanticweb.owlapi.formats." + format);
   else assert.equal(row.format, null);
@@ -239,11 +246,9 @@ async function loadManager({ request, mode, transport }, widths, trace) {
         ? collisionIdentity(error, preloaded)
         : undefined;
     const outcome = await effects.refusal(error);
-    assert.ok(
-      reads.length && reads.every((x) => x === digest(request.text)),
-      "Source mismatch on refusal",
-    );
     return {
+      reads,
+      initialIssues: effects.initialIssues,
       chunks,
       failure: {
         collision,
@@ -263,24 +268,19 @@ async function loadManager({ request, mode, transport }, widths, trace) {
       retryCallbacks: callbacks.slice(primary.length),
     };
   }
-  assert.ok(
-    reads.length && reads.every((x) => x === digest(request.text)),
-    "Source mismatch on success",
-  );
   const { ontology: o, documents } = graph;
-  const context = documents.find((d) => d.ontology === o).context;
+  const context = documents?.find((d) => d.ontology === o)?.context;
   const format = manager.getOntologyFormat(o);
-  const document = context.documentIRI.value;
-  assert.equal(document, request.documentIRI);
-  assert.equal(manager.getOntology(o.getOntologyID()), o);
   const profile = await new OWL2DLProfile({ behaviorProfileId }).checkOntology(
     o,
   );
-  const root = traversalIdentity(o, document);
+  const root = traversalIdentity(o, request.documentIRI);
   return {
     failure: null,
     ...root,
     ...loaderFacts(format),
+    reads,
+    initialIssues: effects.initialIssues,
     chunks,
     closure: [...manager.getImportsClosure(o)].map((member) =>
       member === o
@@ -291,7 +291,7 @@ async function loadManager({ request, mode, transport }, widths, trace) {
     axioms: [...o.getAxioms()].map(tuple),
     annotations: [...o.getAnnotations()].map(tuple),
     imports: [...o.getImportsDeclarations()].map((d) => d.iri.value),
-    diagnostics: context.diagnostics,
+    diagnostics: context?.diagnostics ?? null,
     callbacks,
     profile: traversalProfile(profile),
   };
@@ -359,6 +359,24 @@ export async function observeManager(entry, widths = [7]) {
     if (!fixtureNames.has(digest(entry.request.text)))
       primary.generatedDigest = digest(entry.request.text);
     key = observedKey(entry.request.id, primary);
+    // Keep the invocation and model when the caller supplied neighboring
+    // bytes. Credit requires a complete public read and a verified start.
+    if (
+      actual.reads?.length &&
+      new Set(actual.reads).size === 1 &&
+      actual.reads[0] !== digest(entry.request.text)
+    )
+      key = observedKey(entry.request.id, {
+        ...primary,
+        digests: actual.reads,
+      });
+    assert.ok(
+      actual.reads.length &&
+        actual.reads.every((value) => value === digest(entry.request.text)),
+      "Caller source mismatch",
+    );
+    assert.deepEqual(actual.initialIssues, []);
+    assert.deepEqual(traced.initialIssues, []);
     // Registration enumeration is exclusive to the traced manager. Keep that
     // evidence even when the shared public fields also expose the defect.
     const comparable = (row) => {

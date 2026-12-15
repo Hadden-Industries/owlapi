@@ -257,7 +257,40 @@ test.each([false, true])(
     );
     if (repair) manager.removeAxiom(root, declaration);
     const result = await effects.refusal(error);
+    expect(effects.initialIssues).toEqual([
+      "initial changed preload " + rootIRI,
+    ]);
     expect(result.issues).toContain("initial changed preload " + rootIRI);
+  },
+);
+
+test.each(["initial", "refusal", "retry"])(
+  "a programmatic preload exposing a format only at %s invalidates the run",
+  async (stage) => {
+    let phase = "initial";
+    const { manager, effects, error } = await collision(
+      false,
+      ({ manager, root }) => {
+        const lookup = manager.getOntologyFormat.bind(manager);
+        manager.getOntologyFormat = (o) =>
+          o === root && phase === stage ? OWLDocumentFormats.TURTLE : lookup(o);
+      },
+    );
+    phase = "refusal";
+    const load = manager.loadOntologyGraphFromOntologyDocument.bind(manager);
+    manager.loadOntologyGraphFromOntologyDocument = (...args) => {
+      phase = "retry";
+      return load(...args);
+    };
+    const result = await effects.refusal(error);
+    const issue = "preload format " + rootIRI;
+    expect(Object.isFrozen(effects.initialIssues)).toBe(true);
+    expect(effects.initialIssues).toEqual(
+      stage === "initial" ? ["initial " + issue] : [],
+    );
+    expect(result.issues.includes(issue)).toBe(stage === "refusal");
+    expect(result.retry.issues.includes(issue)).toBe(stage === "retry");
+    expect(retryMatches(result)).toBe(false);
   },
 );
 
@@ -361,6 +394,33 @@ test("missing manager metadata preserves the successful model and returned metad
   expect(row.graphFacts.loader.unparsed).toHaveLength(1);
   expect(row.issues).toContain("graph loader metadata");
   expect(returnedMetadataMatches(row, fixture)).toBe(false);
+});
+
+test("a missing or misidentified root document preserves the manager and graph evidence", async () => {
+  const { manager, effects, graph, root } = await groupedLoad();
+  const [doc] = graph.documents;
+  const other = OWLManager.createOWLOntologyManager().createOntology();
+  const wrong = {
+    ...doc,
+    context: { ...doc.context, documentIRI: IRI.create("urn:wrong") },
+  };
+  const foreign = { ...doc, ontology: other };
+  for (const [documents, actualIRI] of [
+    [undefined, null],
+    [[], null],
+    [[foreign], null],
+    [[foreign, doc], request.documentIRI],
+    [[wrong], "urn:wrong"],
+  ]) {
+    const result = effects.observe({ root, graph: { ...graph, documents } });
+    expect(result.issues).toContain("graph documents");
+    expect(result.graphFacts.context.documentIRI).toBe(actualIRI);
+    expect(result.graphFacts.documents).toHaveLength(documents?.length ?? 0);
+    expect(result.graphFacts.loader.tripleCount).toBe(actualIRI ? 14 : null);
+    expect(result.graphFacts.importsClosure).toEqual(result.retained);
+    expect(manager.getOntology(root.getOntologyID())).toBe(root);
+    expect(root.getAxiomCount()).toBe(6);
+  }
 });
 
 test("the receipt binds the entire returned loader metadata to the manager lookup", async () => {

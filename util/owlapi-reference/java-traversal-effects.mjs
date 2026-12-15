@@ -173,13 +173,14 @@ function sameLoader(
 // E3 imports the pre-existing leaf. Only the root was read in this attempt.
 // Compare the actual objects before reducing them to serializable identities.
 function returnedGraph(manager, graph, root, request, imported, issues) {
-  const { documents, importsClosure } = graph;
-  const entry = documents[0];
+  const { importsClosure } = graph;
+  const documents = Array.isArray(graph.documents) ? graph.documents : [];
+  // An unrelated document cannot supply the returned root's metadata.
+  const entry = documents.find((d) => d?.ontology === root);
   if (
     graph.ontology !== root ||
     documents.length !== 1 ||
-    entry.ontology !== root ||
-    entry.context?.documentIRI?.value !== request.documentIRI
+    entry?.context?.documentIRI?.value !== request.documentIRI
   )
     issues.push("graph documents");
   const context = documentContext(entry?.context);
@@ -202,7 +203,9 @@ function returnedGraph(manager, graph, root, request, imported, issues) {
     context,
     loader,
     documents: documents.map((d) =>
-      identity(d.ontology, d.context?.documentIRI?.value ?? null),
+      d?.ontology
+        ? identity(d.ontology, d.context?.documentIRI?.value ?? null)
+        : null,
     ),
     importsClosure: importsClosure.map((o) =>
       identity(
@@ -297,6 +300,8 @@ export function managerEffects(manager, preloaded, request, index) {
           continue;
         }
         retained.push(identity(o, documentIRI));
+        if (manager.getOntologyFormat(o) !== undefined)
+          issues.push("preload format " + documentIRI);
         if (
           o.getOntologyID() !== id ||
           id.ontologyIRI?.value !== documentIRI ||
@@ -390,7 +395,9 @@ export function managerEffects(manager, preloaded, request, index) {
       ...observe({ root, failed, graph, retry: true }),
     };
     try {
-      const context = graph.documents.find((d) => d.ontology === root)?.context;
+      const context = graph.documents?.find(
+        (d) => d?.ontology === root,
+      )?.context;
       retry.diagnostics = context?.diagnostics ?? null;
       retry.root = identity(root, context?.documentIRI?.value ?? null);
       retry.model = contents(root);
@@ -409,5 +416,5 @@ export function managerEffects(manager, preloaded, request, index) {
     }
     return { ...before, retry };
   }
-  return { observe, refusal };
+  return { initialIssues: Object.freeze(initialIssues), observe, refusal };
 }

@@ -1,5 +1,5 @@
 import { expect, test } from "@jest/globals";
-import { verifyAllocationHistory } from "./java-traversal-history.mjs";
+import { createAllocationVerifier } from "./java-traversal-history.mjs";
 
 const start = 2147483647;
 const rdf = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
@@ -11,6 +11,17 @@ const automatic = [
   "org.semanticweb.owlapi.functional.parser.OWLFunctionalSyntaxOWLParser",
   "org.semanticweb.owlapi.rio.RioParserImpl",
 ];
+const request = ({ id, requestedFormat }) => ({ id, format: requestedFormat });
+
+function verifyRows(...rows) {
+  const verify = createAllocationVerifier(rows.map(request), rows[0].traced);
+  rows.forEach((row, i) =>
+    verify(i, row, () => {
+      expect(row.launch).toBe(rows[0].launch);
+    }),
+  );
+}
+
 const first = {
   id: "E8-generated-turtle",
   launch: "E8-generated-turtle-explicit-true-0-trace",
@@ -33,7 +44,7 @@ test("the first generated observation cannot be a warm result relabelled as cold
     nodeIdAfter: start + 12,
   };
   const check = (row, previous) =>
-    verifyAllocationHistory(row, previous, "turtle", true);
+    previous ? verifyRows(previous, row) : verifyRows(row);
   check(first);
   check(second, first);
   expect(() => check({ ...second, ordinal: 0 })).toThrow();
@@ -77,8 +88,7 @@ test.each([
           : null,
       tripleCount: 2,
     };
-    const verify = (changes) =>
-      verifyAllocationHistory({ ...row, ...changes }, undefined, syntax, true);
+    const verify = (changes) => verifyRows({ ...row, ...changes });
     verify({});
     expect(() =>
       verify({ attemptedParsers: attemptedParsers.slice(1) }),
@@ -93,23 +103,9 @@ test.each([
       attemptedParsers: [],
       rioHistory: null,
     };
-    verifyAllocationHistory(raw, undefined, syntax, false);
-    expect(() =>
-      verifyAllocationHistory(
-        { ...raw, attemptedParsers },
-        undefined,
-        syntax,
-        false,
-      ),
-    ).toThrow();
-    expect(() =>
-      verifyAllocationHistory(
-        { ...raw, nodeIdBefore: start + 1 },
-        undefined,
-        syntax,
-        false,
-      ),
-    ).toThrow();
+    verifyRows(raw);
+    expect(() => verifyRows({ ...raw, attemptedParsers })).toThrow();
+    expect(() => verifyRows({ ...raw, nodeIdBefore: start + 1 })).toThrow();
   },
 );
 
@@ -170,12 +166,11 @@ function repeatedType(offset = 0, prefix = generated) {
 test("fixed Rio histories require the exact repeat, list references and callback count", () => {
   const row = repeatedType();
   const verify = (statements, tripleCount = 20) =>
-    verifyAllocationHistory(
-      { ...row, tripleCount, rioHistory: { ...row.rioHistory, statements } },
-      undefined,
-      "turtle",
-      true,
-    );
+    verifyRows({
+      ...row,
+      tripleCount,
+      rioHistory: { ...row.rioHistory, statements },
+    });
   const { statements } = row.rioHistory;
   verify(statements);
   expect(() => verify([])).toThrow();
@@ -203,20 +198,113 @@ test("fixed Rio IDs continue from the actual preceding rows, including native re
     nodeIdAfter: start + 2,
     ordinal: 2,
   };
-  const verify = (r, prev) => verifyAllocationHistory(r, prev, "turtle", true);
-  verify(firstHit);
-  verify(secondHit, firstHit);
-  verify(native, secondHit);
+  const verify = (row) => verifyRows(firstHit, secondHit, native, row);
   const next = (n, prefix) => ({
     ...repeatedType(n, prefix),
     ordinal: 3,
     nodeIdBefore: start + 2,
     nodeIdAfter: start + 2,
   });
-  verify(next(4), native);
-  expect(() => verify(next(2), native)).toThrow();
-  expect(() => verify(next(4, "a".repeat(32)), native)).toThrow();
-  expect(() => verify(next(4), { ...native })).toThrow();
+  verify(next(4));
+  expect(() => verify(next(2))).toThrow();
+  expect(() => verify(next(4, "a".repeat(32)))).toThrow();
+  expect(() => verifyRows(firstHit, secondHit, next(4))).toThrow();
+});
+
+test("a result-only error cannot discard verified offsets or advance the next JVM", () => {
+  const firstHit = repeatedType();
+  const secondHit = { ...repeatedType(2), ordinal: 1 };
+  const planned = [firstHit, secondHit].map(request);
+  for (const change of [
+    { tripleCount: 19 },
+    { tripleCount: undefined },
+    { retry: {} },
+  ]) {
+    const verify = createAllocationVerifier(planned, true);
+    expect(() => verify(0, { ...firstHit, ...change }, () => {})).toThrow();
+    verify(1, secondHit, () => {});
+  }
+  verifyRows(firstHit);
+});
+
+test("a public input substitution invalidates later Rio allocations, despite unchanged NodeIDs", () => {
+  const automaticRead = {
+    ...repeatedType(),
+    traced: false,
+    attemptedParsers: [],
+    rioHistory: null,
+  };
+  const duplicates = { ...automaticRead, id: "declaredDuplicates" };
+  const noBlanks = { ...automaticRead, id: "group-0" };
+  const native = {
+    ...automaticRead,
+    requestedFormat: "turtle",
+    nodeIdAfter: start + 2,
+  };
+  const verify = createAllocationVerifier(
+    [duplicates, duplicates, noBlanks, native].map(request),
+    false,
+  );
+  expect(() =>
+    verify(0, noBlanks, () => {
+      throw new Error("Unbound input");
+    }),
+  ).toThrow("Unbound input");
+  expect(() => verify(1, { ...duplicates, ordinal: 1 }, () => {})).toThrow(
+    "Unverified earlier Rio",
+  );
+  verify(2, { ...noBlanks, ordinal: 2 }, () => {});
+  verify(3, { ...native, ordinal: 3 }, () => {});
+});
+
+test("unproven provider callbacks do not taint independently verified native counters", () => {
+  const auto = repeatedType();
+  const native = {
+    ...auto,
+    ordinal: 1,
+    requestedFormat: "turtle",
+    attemptedParsers: [turtle],
+    rioHistory: null,
+    nodeIdAfter: start + 2,
+  };
+  const later = {
+    ...repeatedType(2),
+    ordinal: 2,
+    nodeIdBefore: start + 2,
+    nodeIdAfter: start + 2,
+  };
+  const verify = createAllocationVerifier(
+    [auto, native, later].map(request),
+    true,
+  );
+  expect(() => verify(0, { ...auto, rioHistory: null }, () => {})).toThrow();
+  verify(1, native, () => {});
+  expect(() => verify(2, later, () => {})).toThrow("Unverified earlier Rio");
+});
+
+test("a native row is checked against the plan even after a missing earlier attempt", () => {
+  const plan = [first, first].map(request);
+  for (const delta of [0, 6]) {
+    const verify = createAllocationVerifier(plan, true);
+    expect(() =>
+      verify(0, null, () => {
+        throw new Error("missing slot");
+      }),
+    ).toThrow("missing slot");
+    const next = () =>
+      verify(
+        1,
+        {
+          ...first,
+          ordinal: 1,
+          nodeIdBefore: start + delta,
+          nodeIdAfter: start + delta + 6,
+        },
+        () => {},
+      );
+    if (delta === 0) expect(next).toThrow();
+    else next();
+  }
 });
 
 test("Rio records both prefixes, actual references and generated cell order independently of NodeID", () => {
@@ -226,13 +314,7 @@ test("Rio records both prefixes, actual references and generated cell order inde
     ...members(labelled + "2-x", generated + 3, generated + 4),
   ];
   const row = rioRow("E8", statements);
-  const verify = (history) =>
-    verifyAllocationHistory(
-      { ...row, rioHistory: history },
-      undefined,
-      "turtle",
-      true,
-    );
+  const verify = (history) => verifyRows({ ...row, rioHistory: history });
   verify(row.rioHistory);
   expect(() => verify(null)).toThrow();
   expect(() => verify({ ...row.rioHistory, preserveBNodeIDs: true })).toThrow();
@@ -268,9 +350,8 @@ test("Rio generated E8 cannot replay a cold history as the next manager", () => 
       ),
     ]);
   const cold = run(0);
-  const verify = (n) =>
-    verifyAllocationHistory({ ...run(n), ordinal: 1 }, cold, "turtle", true);
-  verifyAllocationHistory(cold, undefined, "turtle", true);
+  const verify = (n) => verifyRows(cold, { ...run(n), ordinal: 1 });
+  verifyRows(cold);
   verify(6);
   expect(() => verify(0)).toThrow();
   expect(() => verify(7)).toThrow();
@@ -334,13 +415,7 @@ test("a refusal requires the matching same-manager retry and the original regist
     nodeIdAfter: start,
     prior: retained,
   };
-  const check = (r) =>
-    verifyAllocationHistory(
-      { ...initial, retry: r },
-      undefined,
-      "turtle",
-      true,
-    );
+  const check = (r) => verifyRows({ ...initial, retry: r });
   check(retry);
   expect(() => check(null)).toThrow();
   for (const changes of [
