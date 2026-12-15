@@ -1514,6 +1514,7 @@ class RdfGraphInterpreter {
     for (let first = true; ; first = false) {
       if (reset) withdrawnOutputs = undefined;
       this.#roleProofs.beginPass(reset);
+      this.#roleRules.beginPass();
       reset = false;
       const restrictionGroups = new Map();
       const singles = [],
@@ -2185,26 +2186,217 @@ class RdfGraphInterpreter {
   // rules together. Otherwise the siblings alternate between each other's
   // property and filler premises, despite unchanged outside evidence.
   #restrictionWaveEvidence(wave, withdrawals) {
-    let targets, replaced;
+    let requests;
     for (const use of wave) {
       this.#execution.checkEach();
       const group = use.use ?? use;
       if (!withdrawals && !group.shared) continue;
-      targets ??= new Set();
-      replaced ??= new Set();
+      const key = group.shared ?? group;
+      if (requests?.has(key)) continue;
+      requests ??= new Map();
       const p = group.properties[0],
         quad = group.fillers[0];
-      replaced.add(this.#restrictionRule(p, quad));
-      targets.add(this.#fact(p, OWL_VOCABULARY.DatatypeProperty));
-      targets.add(this.#fact(p, OWL_VOCABULARY.ObjectProperty));
-      targets.add(this.#fact(quad.object, RDFS_VOCABULARY.Datatype));
-      targets.add(this.#fact(quad.object, OWL_VOCABULARY.Class));
+      const exclude = group.shared ?? new Set([this.#restrictionRule(p, quad)]);
+      const targets = new Set([
+        this.#fact(p, OWL_VOCABULARY.DatatypeProperty),
+        this.#fact(p, OWL_VOCABULARY.ObjectProperty),
+        this.#fact(quad.object, RDFS_VOCABULARY.Datatype),
+        this.#fact(quad.object, OWL_VOCABULARY.Class),
+      ]);
+      requests.set(key, { exclude, targets });
     }
-    if (!targets) return;
-    return this.#roleProofs.withoutRules(
-      targets,
-      (rule) => withdrawals?.has(rule) || replaced.has(rule),
-    );
+    if (requests)
+      return this.#roleProofs.projectChallenges(requests, withdrawals);
+  }
+
+  // This is a reachability query, never a choice between object and data.
+  // A logical domain requires a class under either reading. Retain the
+  // component for owner exclusion without installing a provisional fact.
+  #collectRequiredDomains(
+    singles,
+    groups,
+    independentRoles,
+    domains,
+    domainClaims,
+    requiredDomains,
+  ) {
+    if (!domains.size) return;
+    const DP = OWL_VOCABULARY.DatatypeProperty,
+      OP = OWL_VOCABULARY.ObjectProperty;
+    const logical = new Set(),
+      inheritedFillers = new Map();
+    const specificRoles = new Map();
+    for (const group of singles) {
+      this.#execution.checkEach();
+      const p = group.properties[0],
+        term = group.fillers[0].object,
+        component = this.#propertyComponent(p);
+      const independent = this.#uniqueFillerRole(term, independentRoles);
+      if (independent && domains.get(this.#termIndexKey(term)) !== component) {
+        logical.add(component);
+        recordConsensus(specificRoles, component, independent);
+      }
+      const data = independentRoles.has(this.#fact(p, DP));
+      const object =
+        p.termType === "BlankNode" || independentRoles.has(this.#fact(p, OP));
+      if (data !== object)
+        recordConsensus(
+          inheritedFillers,
+          this.#termIndexKey(term),
+          data ? DP : OP,
+        );
+    }
+    // A grounded specific use can also establish a direct filler for a
+    // second property. Reserve its domain before a weaker reading of
+    // the same target becomes visible, without seeding a property fact.
+    const directFillers = new Map();
+    for (const use of singles) {
+      this.#execution.checkEach();
+      const role = specificRoles.get(
+        this.#propertyComponent(use.properties[0]),
+      );
+      const key = this.#termIndexKey(use.fillers[0].object);
+      if (role && !use.held && !inheritedFillers.has(key))
+        recordConsensus(directFillers, key, role);
+    }
+    // A group with fully grounded, agreeing fillers can establish that
+    // its properties are logical even before the group itself publishes.
+    for (const group of groups) {
+      let agreed;
+      for (const { object } of group.fillers) {
+        this.#execution.checkEach();
+        const role = this.#uniqueFillerRole(object, independentRoles);
+        if (!role || (agreed && agreed !== role)) {
+          agreed = undefined;
+          break;
+        }
+        agreed = role;
+      }
+      if (!agreed) continue;
+      for (const p of group.properties) {
+        this.#execution.checkEach();
+        logical.add(this.#propertyComponent(p));
+      }
+    }
+    // Only eligible specific uses can carry logical grounding further.
+    // A domain's own target must not be used to select the owner. Do
+    // not infer a category by distance or turn this reachability check
+    // into an installed premise. Follow each incidence once.
+    const consumers = new Map(),
+      outputs = new Map(),
+      ready = new Set(),
+      disputedOwners = new Set();
+    for (const group of singles) {
+      this.#execution.checkEach();
+      const owner = this.#propertyComponent(group.properties[0]);
+      const key = this.#termIndexKey(group.fillers[0].object);
+      if (group.held) continue;
+      if (!consumers.has(key)) consumers.set(key, []);
+      consumers.get(key).push(owner);
+      if (domains.has(key)) {
+        // A prospective domain cannot suppress the very independent
+        // alternative its owner must read to resolve the dispute. Wait
+        // for non-domain support before following another domain into it.
+        if (
+          domains.get(key) === owner &&
+          (inheritedFillers.get(key) ?? directFillers.get(key)) === DP
+        )
+          disputedOwners.add(owner);
+        continue;
+      }
+      if (inheritedFillers.get(key) || directFillers.get(key)) ready.add(key);
+      if (
+        inheritedFillers.has(key) ||
+        directFillers.has(key) ||
+        this.#uniqueFillerRole(group.fillers[0].object, independentRoles)
+      )
+        continue;
+      if (!outputs.has(owner)) outputs.set(owner, []);
+      outputs.get(owner).push(key);
+    }
+    for (const { key, owner } of domainClaims) {
+      this.#execution.checkEach();
+      if (logical.has(owner)) ready.add(key);
+      else {
+        if (!outputs.has(owner)) outputs.set(owner, []);
+        outputs.get(owner).push(key);
+      }
+    }
+    for (const key of ready)
+      for (const owner of consumers.get(key) ?? []) {
+        this.#execution.checkEach();
+        if (
+          logical.has(owner) ||
+          (domains.has(key) && disputedOwners.has(owner))
+        )
+          continue;
+        logical.add(owner);
+        for (const target of outputs.get(owner) ?? []) {
+          this.#execution.checkEach();
+          ready.add(target);
+        }
+      }
+    // Different owners agree on the class even though none is its
+    // sole origin. Filter eligibility before folding their identities.
+    for (const { key, owner } of domainClaims) {
+      this.#execution.checkEach();
+      if (logical.has(owner)) recordConsensus(requiredDomains, key, owner);
+    }
+  }
+
+  // At most two changes per target: first owner, then multiple owners.
+  // Reachability flows from the equivalence subject to its object.
+  #domainConsequences(requiredDomains, equivalences) {
+    const domainPaths = new Map();
+    // Trace directed consequences to closure. Keep each owner distinct
+    // from other sources of the same consequence, including on cycles.
+    if (equivalences.length && requiredDomains.size) {
+      const next = new Map(),
+        queue = [];
+      for (const link of equivalences) {
+        this.#execution.checkEach();
+        const source = this.#termIndexKey(link.subject);
+        if (!next.has(source)) next.set(source, []);
+        next.get(source).push(this.#termIndexKey(link.object));
+      }
+      for (const [key, owner] of requiredDomains) {
+        this.#execution.checkEach();
+        queue.push([key, owner]);
+      }
+      for (const [key, owner] of queue)
+        for (const child of next.get(key) ?? []) {
+          this.#execution.checkEach();
+          const previous = domainPaths.get(child);
+          if (previous === owner || previous === null) continue;
+          recordConsensus(domainPaths, child, owner);
+          queue.push([child, domainPaths.get(child)]);
+        }
+    }
+
+    return domainPaths;
+  }
+
+  // Keep the result of each owner query local to that owner. The index
+  // shares common live proofs and rechecks only unresolved memberships.
+  #independentDomainViews(ranked, ownerDomains) {
+    const C = OWL_VOCABULARY.Class,
+      D = RDFS_VOCABULARY.Datatype;
+    const ownerRequests = new Map();
+    if (ownerDomains.size) {
+      for (const group of ranked) {
+        this.#execution.checkEach();
+        const owner = this.#propertyComponent(group.properties[0]);
+        const exclude = ownerDomains.get(owner);
+        if (!exclude) continue;
+        if (!ownerRequests.has(owner))
+          ownerRequests.set(owner, { exclude, targets: new Set() });
+        const target = group.fillers[0].object,
+          view = ownerRequests.get(owner).targets;
+        view.add(this.#fact(target, C));
+        view.add(this.#fact(target, D));
+      }
+    }
+    return this.#roleProofs.projectChallenges(ownerRequests);
   }
 
   // A positive propagation wave visits just the consumers of newly supported
@@ -2231,8 +2423,15 @@ class RdfGraphInterpreter {
       if (!pairs.has(p)) pairs.set(p, new Map());
       const peers = pairs.get(p);
       const previous = peers.get(f);
-      if (previous) previous.shared = use.shared = true;
-      else peers.set(f, use);
+      if (previous) {
+        previous.shared ??= new Set([
+          this.#restrictionRule(previous.properties[0], previous.fillers[0]),
+        ]);
+        previous.shared.add(
+          this.#restrictionRule(use.properties[0], use.fillers[0]),
+        );
+        use.shared = previous.shared;
+      } else peers.set(f, use);
     }
     const domains = new Map(),
       domainClaims = [],
@@ -2295,15 +2494,24 @@ class RdfGraphInterpreter {
       }
     };
     let pending = new Set();
-    // Sets deduplicate one frontier only. The same fact can change again
-    // in the next committed wave, even when its category stays live.
+    // The local queue propagates category additions. Proof notifications
+    // still reach subscribers on every identity change. Revisit an already
+    // delivered input in the next pass so alternatives cannot monopolize
+    // this drain or repeatedly scan an unchanged positive fan-out.
+    const delivered = new Set();
     const wake = (fact) => {
+      if (delivered.has(fact)) {
+        this.#roleRules.revisit(fact);
+        return;
+      }
+      delivered.add(fact);
       for (const task of consumers.get(fact) ?? []) {
         this.#execution.checkEach();
         if (!task.waiting) (task.fillers ? pending : pendingLinks).add(task);
       }
     };
     const drain = async ({ simultaneous = false, withdrawals } = {}) => {
+      delivered.clear();
       // Share a grounded property with its other restrictions before
       // its conditional range or domain can mask their common filler.
       while (pending.size || pendingLinks.size || withdrawals?.size) {
@@ -2315,7 +2523,6 @@ class RdfGraphInterpreter {
         // A challenged decision retires prior claims together with the
         // new selections. Readers cannot observe a withdrawal-only gap.
         const projection = this.#restrictionWaveEvidence(wave, withdrawals);
-        const joint = Boolean(withdrawals);
         const batch = withdrawals ?? new Map();
         withdrawals = undefined;
         for (const task of wave) {
@@ -2328,7 +2535,7 @@ class RdfGraphInterpreter {
           }
           this.#selectRestriction(task.properties[0], quad, mark, {
             batch,
-            projection: joint || task.shared ? projection : undefined,
+            projection: projection?.get(task.shared ?? task),
             admission,
           });
         }
@@ -2349,6 +2556,7 @@ class RdfGraphInterpreter {
       pendingEquivalences = new Map(),
       domainEquivalences = new Map(),
       rangeSuppliers = new Map(),
+      rangeMembers = new Map(),
       rangedComponents = new Set(),
       equivalences = [];
     for (const link of links) {
@@ -2391,53 +2599,24 @@ class RdfGraphInterpreter {
         rangedComponents.add(component);
         if (!rangeSuppliers.has(key)) rangeSuppliers.set(key, new Set());
         rangeSuppliers.get(key).add(component);
+        if (Array.isArray(component)) {
+          if (!rangeMembers.has(component))
+            rangeMembers.set(component, new Map());
+          const targets = rangeMembers.get(component);
+          if (!targets.has(key)) targets.set(key, new Set());
+          targets.get(key).add(this.#termIndexKey(link.subject));
+        }
       }
     }
-    // A logical domain fixes the class under either choice. Keep its
-    // component identity for owner exclusion without seeding a fact.
-    const logical = new Set(),
-      inheritedFillers = new Map();
-    const reached = new Set();
-    if (domains.size) {
-      for (const group of singles) {
-        this.#execution.checkEach();
-        const p = group.properties[0],
-          term = group.fillers[0].object,
-          component = this.#propertyComponent(p);
-        if (
-          this.#uniqueFillerRole(term, independentRoles) &&
-          domains.get(this.#termIndexKey(term)) !== component
-        )
-          logical.add(component);
-        const data = independentRoles.has(this.#fact(p, DP));
-        const object =
-          p.termType === "BlankNode" || independentRoles.has(this.#fact(p, OP));
-        if (data !== object)
-          recordConsensus(
-            inheritedFillers,
-            this.#termIndexKey(term),
-            data ? DP : OP,
-          );
-      }
-      for (const group of singles) {
-        this.#execution.checkEach();
-        const p = group.properties[0],
-          key = this.#termIndexKey(group.fillers[0].object);
-        if (!domains.has(key) && inheritedFillers.get(key))
-          logical.add(this.#propertyComponent(p));
-      }
-      // Different owners agree on the class even though none is its
-      // sole origin. Filter eligibility before folding their identities.
-      for (const { key, owner } of domainClaims) {
-        this.#execution.checkEach();
-        if (logical.has(owner)) recordConsensus(requiredDomains, key, owner);
-      }
-      for (const link of equivalences) {
-        this.#execution.checkEach();
-        if (requiredDomains.has(this.#termIndexKey(link.subject)))
-          reached.add(this.#termIndexKey(link.object));
-      }
-    }
+    this.#collectRequiredDomains(
+      singles,
+      groups,
+      independentRoles,
+      domains,
+      domainClaims,
+      requiredDomains,
+    );
+    const domainPaths = this.#domainConsequences(requiredDomains, equivalences);
     const groundedUses = new Set();
     const remaining = [],
       components = [];
@@ -2464,7 +2643,7 @@ class RdfGraphInterpreter {
           continue;
         }
         const term = group.fillers[0].object;
-        if (reached.has(this.#termIndexKey(term)))
+        if (domainPaths.has(this.#termIndexKey(term)))
           projectedFillers.set(group.fillers[0], independentRoles);
         this.#claimFiller(claims, term, data ? DP : OP, independentRoles);
       } else remaining.push(group);
@@ -2577,27 +2756,7 @@ class RdfGraphInterpreter {
     // Capture all facts before publishing another restriction. Every
     // consumer reads the same eligibility, including ranges owned by
     // different components and forward claims on a shared filler.
-    const ownerViews = new Map();
-    if (ownerDomains.size) {
-      for (const group of ranked) {
-        this.#execution.checkEach();
-        const owner = this.#propertyComponent(group.properties[0]);
-        if (!ownerDomains.has(owner)) continue;
-        if (!ownerViews.has(owner)) ownerViews.set(owner, new Set());
-        const target = group.fillers[0].object,
-          view = ownerViews.get(owner);
-        view.add(this.#fact(target, C));
-        view.add(this.#fact(target, D));
-      }
-      for (const [owner, targets] of ownerViews) {
-        this.#execution.checkEach();
-        const excluded = ownerDomains.get(owner);
-        ownerViews.set(
-          owner,
-          this.#roleProofs.withoutRules(targets, (rule) => excluded.has(rule)),
-        );
-      }
-    }
+    const ownerViews = this.#independentDomainViews(ranked, ownerDomains);
     const candidates = [];
     for (const group of ranked) {
       this.#execution.checkEach();
@@ -2607,16 +2766,30 @@ class RdfGraphInterpreter {
       const property = this.#termIndexKey(prop),
         component = this.#propertyComponent(prop);
       const filler = this.#termIndexKey(term);
-      const outside =
-        domainEquivalences.get(filler) === component && claims.has(filler);
-      const projected = outside ? groundedRoles : ownerViews.get(component);
-      if (outside) projectedFillers.set(quad, groundedRoles);
-      const role = this.#uniqueFillerRole(term, projected);
       const independent = this.#uniqueFillerRole(term, independentRoles);
+      const outside =
+        (domainEquivalences.get(filler) === component ||
+          domainPaths.get(filler) === component) &&
+        claims.has(filler);
+      const projected = outside ? groundedRoles : ownerViews.get(component);
+      const role = this.#uniqueFillerRole(term, projected);
+      if (outside) projectedFillers.set(quad, groundedRoles);
+      else if (projected && role && role === independent)
+        projectedFillers.set(quad, independentRoles);
       const grounded =
         groundedRoles === independentRoles
           ? independent
           : this.#uniqueFillerRole(term, groundedRoles);
+      if (
+        grounded &&
+        !independent &&
+        !requiredDomains.has(filler) &&
+        this.#roleProofs.importedAnchoredTransfer(
+          this.#fact(term, grounded === DP ? D : C),
+        )
+      ) {
+        recordConsensus(claims, filler, grounded);
+      }
       const dual = this.#hasBothPropertyRoles(prop, independentRoles);
       const pendingEquivalent =
         pendingEquivalences.has(filler) &&
@@ -2647,8 +2820,18 @@ class RdfGraphInterpreter {
         grounded,
         dual,
         typed,
+        dualFiller:
+          !role &&
+          (isXsdDatatype(term) ||
+            (projected ?? this.#roleProofs).has(this.#fact(term, D))) &&
+          (projected ?? this.#roleProofs).has(this.#fact(term, C)),
+        equivalence:
+          equivalentFillers.has(filler) &&
+          independent === role &&
+          !domains.has(filler),
         builtin: isXsdDatatype(term),
         linked:
+          (role && operands?.has(this.#fact(term, role === DP ? D : C))) ||
           domains.has(filler) ||
           rangeSuppliers.has(filler) ||
           equivalentFillers.has(filler),
@@ -2676,14 +2859,23 @@ class RdfGraphInterpreter {
           equivalentFillers.has(filler) || pendingEquivalent || needsRangeCheck,
       });
     }
-    const selection = selectPreserveRoles(
-      candidates,
-      rangeSuppliers,
-      claims,
-      regionSeeds,
-      () => this.#execution.checkEach(),
-      { domains: requiredDomains, anchoredRanges, objectRole: OP },
-    );
+    const seeds = new Map(claims);
+    const choose = (resolved) =>
+      selectPreserveRoles(
+        candidates,
+        rangeSuppliers,
+        seeds,
+        regionSeeds,
+        () => this.#execution.checkEach(),
+        {
+          domains: requiredDomains,
+          anchoredRanges,
+          rangeMembers,
+          objectRole: OP,
+          resolved,
+        },
+      );
+    let selection = choose();
     admission.selection = selection;
     const delayedProperties = new Set(),
       disputedFillers = new Set();
@@ -2703,6 +2895,12 @@ class RdfGraphInterpreter {
       if (selection.filler(filler) === null) claims.set(filler, null);
       const prop = group.properties[0],
         term = group.fillers[0].object;
+      if (
+        selection.property(property) === null &&
+        !independent &&
+        !seeds.has(filler)
+      )
+        disputedFillers.add(filler);
       if (use.delayed) {
         delayedProperties.add(property);
         if (!independent) disputedFillers.add(filler);
@@ -2727,7 +2925,20 @@ class RdfGraphInterpreter {
         fallback.push(group);
     }
     const ties = new Set(),
-      waiting = new Set();
+      waiting = new Set(),
+      waitingConsumers = new Set();
+    // A lower-tier reader of a disputed filler also has to hold its
+    // siblings. A later P3 decision can invalidate the property itself.
+    if (disputedFillers.size)
+      for (const { property, filler, held } of candidates) {
+        this.#execution.checkEach();
+        if (
+          !held &&
+          disputedFillers.has(filler) &&
+          selection.specific(property) === undefined
+        )
+          waitingConsumers.add(property);
+      }
     for (const group of ranked) {
       this.#execution.checkEach();
       const key = this.#termIndexKey(group.properties[0]);
@@ -2736,6 +2947,7 @@ class RdfGraphInterpreter {
         pending.delete(group);
         ties.add(group);
       } else if (
+        waitingConsumers.has(key) ||
         disputedFillers.has(this.#termIndexKey(group.fillers[0].object))
       ) {
         // A direct supplier may establish its own role, but its transfer
@@ -2829,6 +3041,39 @@ class RdfGraphInterpreter {
         const key = this.#termIndexKey(property);
         return restored.has(key) ? restored.get(key) : selection.property(key);
       };
+      // An independently resolved property changes the strength and
+      // eligibility of every transfer that reads it. Compare its siblings
+      // again before releasing the held candidates into the same batch.
+      const resolved = new Map();
+      for (const group of ties) {
+        this.#execution.checkEach();
+        const property = group.properties[0],
+          key = this.#termIndexKey(property);
+        const decision = roleFor(group);
+        settledProperties.set(key, decision ?? null);
+        if (decision && decision !== selection.property(key))
+          resolved.set(key, decision);
+      }
+      if (resolved.size) {
+        selection = choose(resolved);
+        admission.selection = selection;
+        for (const { group, filler, property } of candidates) {
+          this.#execution.checkEach();
+          if (selection.filler(filler) === null) claims.set(filler, null);
+          else if (!seeds.has(filler)) {
+            claims.delete(filler);
+            if (!group.held && blocked.delete(group)) waiting.add(group);
+          }
+          if (
+            waitingConsumers.has(property) &&
+            selection.property(property) === null
+          ) {
+            settledProperties.set(property, null);
+            waiting.delete(group);
+            ties.add(group);
+          }
+        }
+      }
       // A settled use can supply a stronger fact in the next generation.
       // Otherwise retain the winning category of the original evidence.
       for (const group of waiting) {
@@ -2842,7 +3087,10 @@ class RdfGraphInterpreter {
           : object
             ? OP
             : selection.supplier(this.#termIndexKey(property));
-        if (role)
+        const winner = selection.filler(
+          this.#termIndexKey(group.fillers[0].object),
+        );
+        if (role && admits(winner, role))
           this.#claimFiller(
             claims,
             group.fillers[0].object,
@@ -2852,12 +3100,17 @@ class RdfGraphInterpreter {
       }
       for (const group of ties) {
         this.#execution.checkEach();
-        const role = roleFor(group);
-        settledProperties.set(
+        const role = settledProperties.get(
           this.#termIndexKey(group.properties[0]),
-          role ?? null,
         );
-        if (role)
+        // A held member did not cast its transfer in the provisional
+        // ballot. Include it alongside the other waiting proposals now,
+        // unless an independent higher tier already owns this filler.
+        const target = this.#termIndexKey(group.fillers[0].object);
+        const held =
+          delayedProperties.has(this.#termIndexKey(group.properties[0])) &&
+          !seeds.has(target);
+        if (role && (held || admits(selection.filler(target), role)))
           this.#claimFiller(
             claims,
             group.fillers[0].object,
@@ -2871,7 +3124,7 @@ class RdfGraphInterpreter {
         if (group.held) continue;
         const property = group.properties[0],
           quad = group.fillers[0];
-        const role = roleFor(group);
+        const role = settledProperties.get(this.#termIndexKey(property));
         // The tie pass owns these selections. Neither replay nor the
         // provisional queue may reinstall a withdrawn reverse vote.
         blocked.delete(group);
@@ -3720,7 +3973,7 @@ class RdfGraphInterpreter {
                 batch: changes,
                 disqualified,
                 admission,
-                projection: use.shared ? outside : undefined,
+                projection: outside?.get(use.shared),
               },
             );
           else

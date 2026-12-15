@@ -940,6 +940,299 @@ cases.push(
     withoutJ,
   ],
 );
+// The correction at f5822989 still exposed different choices at the
+// selector and the final reader. Pin both the deciding use and its peers.
+const componentInputs = [
+  ":p a owl:ObjectProperty .",
+  use("p", "b"),
+  use("r", "j"),
+  use("t", "a"),
+  use("s", "b"),
+  use("s", "a"),
+  use("w", "a"),
+  ":r rdfs:subPropertyOf :t .",
+  ":w a owl:FunctionalProperty .",
+];
+const componentAxioms = [
+  declaration(op("p")),
+  factory.getOWLSubDataPropertyOfAxiom(dp("r"), dp("t")),
+  functional("w", data),
+];
+const tieInputs = [
+  use("k", "i"),
+  use("k", "j"),
+  ":k rdfs:range :i .",
+  use("k", "a"),
+  use("m", "b"),
+  use("m", "a"),
+  use("q", "a"),
+  ":q a owl:FunctionalProperty .",
+  ":r a owl:DatatypeProperty .",
+  use("r", "b"),
+];
+const tieAxioms = [
+  objectRange("k", "i"),
+  functional("q", object),
+  declaration(dp("r")),
+];
+const dualInputs = [
+  ":t a owl:DatatypeProperty .",
+  use("t", "v"),
+  use("m", "i"),
+  ":m rdfs:domain :u .",
+  ":q a owl:FunctionalProperty .",
+  use("q", "u"),
+  ":u owl:equivalentClass :v .",
+];
+const dualAxioms = [
+  declaration(dp("t")),
+  objectDomain("m", "u"),
+  functional("q", object),
+  factory.getOWLEquivalentClassesAxiom([cls("u"), cls("v")]),
+];
+const tiedS = [use("s", "b"), use("s", "a"), ":s a owl:FunctionalProperty ."];
+const independentRange = [
+  ":p rdfs:subPropertyOf :q .",
+  ":q rdfs:domain :b .",
+  ":spx owl:onProperty :p; owl:someValuesFrom xsd:string .",
+  ":r a owl:DatatypeProperty .",
+  use("r", "a"),
+  ...tiedS,
+];
+const viaH = [
+  ...pairF,
+  ":k rdfs:subPropertyOf :h .",
+  ":h rdfs:subPropertyOf :t .",
+  rangeF,
+];
+cases.push(
+  [
+    "DEC-143 independent range target",
+    [
+      ...tieInputs.filter((row) => row !== ":k rdfs:range :i ."),
+      ":k rdfs:range :x .",
+      ":x a owl:Class .",
+    ],
+    model("ki kj ka mb ma qa rb", [
+      declaration(dp("r")),
+      declaration(cls("x")),
+      objectRange("k", "x"),
+      functional("q", object),
+    ]),
+  ],
+  [
+    "DEC-143 longer domain path",
+    [
+      use("k", "i"),
+      use("k", "u"),
+      use("n", "u"),
+      use("n", "v"),
+      use("m", "v"),
+      ":t rdfs:range :j .",
+      use("t", "s"),
+      ":r a owl:DatatypeProperty .",
+      use("r", "s"),
+      domainA,
+    ],
+    model(
+      "ki ku nu nv mv ts rs",
+      [declaration(dp("r")), objectDomain("m", "s"), objectRange("t", "j")],
+      ["j"],
+    ),
+  ],
+  [
+    "DEC-143 component",
+    componentInputs,
+    model("pb rj ta sb sa wa", componentAxioms),
+  ],
+  [
+    "DEC-143 component redundant use",
+    [...componentInputs, use("t", "j")],
+    model("pb rj ta sb sa wa tj", componentAxioms),
+  ],
+  [
+    "DEC-143 inferred D consumer",
+    [use("c", "j"), ...tailD, ":t a owl:FunctionalProperty ."],
+    ambiguousUse("t"),
+  ],
+  ["DEC-143 late range", tieInputs, model("ki kj ka mb ma qa rb", tieAxioms)],
+  [
+    "DEC-143 competing consumer after range settlement",
+    [...tieInputs, ":m a owl:FunctionalProperty ."],
+    ambiguousUse("m"),
+  ],
+  [
+    "DEC-143 unopposed range",
+    tieInputs.filter((row) => row !== use("k", "j")),
+    model("ki ka mb ma qa rb", tieAxioms),
+  ],
+  [
+    "DEC-143 indirect A",
+    [...caseA.filter((row) => row !== use("m", "j")), domainA],
+    model(
+      "mu ki ku ts rs",
+      [
+        declaration(dp("r")),
+        functional("m", object),
+        objectDomain("m", "s"),
+        objectRange("t", "j"),
+      ],
+      ["j"],
+    ),
+  ],
+  [
+    "DEC-143 indirect C",
+    [
+      ":k a owl:DatatypeProperty .",
+      use("k", "u"),
+      ":m rdfs:domain :u .",
+      use("t", "j"),
+      use("t", "v"),
+      use("m", "v"),
+      ":q a owl:FunctionalProperty .",
+      use("q", "u"),
+    ],
+    model("ku tj tv mv qu", smallAxioms),
+  ],
+  [
+    "DEC-143 indirect owner",
+    [
+      use("p", "j"),
+      use("p", "a"),
+      use("p", "b"),
+      use("q", "b"),
+      ":q rdfs:domain :a .",
+      use("w", "a"),
+      ":w a owl:FunctionalProperty .",
+    ],
+    model("pj pa pb qb wa", [dataDomain("q", "a"), functional("w", object)]),
+  ],
+  [
+    "DEC-143 grounded equivalence",
+    [
+      ":r a owl:DatatypeProperty .",
+      ":r rdfs:range :a .",
+      ":i owl:equivalentClass :b .",
+      ...tiedS,
+    ],
+    ambiguousUse("s"),
+  ],
+  [
+    "DEC-143 outside range",
+    [...pairF, ...providerB, useB, ":t rdfs:range :j ."],
+    model(
+      "ki mj mu ku rs ts",
+      [
+        declaration(op("r")),
+        objectRange("k", "j"),
+        objectRange("m", "i"),
+        objectRange("t", "j"),
+      ],
+      ["j"],
+    ),
+  ],
+  [
+    "DEC-143 dual sibling",
+    [...dualInputs, use("q", "v")],
+    model("tv mi qu qv", dualAxioms),
+  ],
+  ["DEC-143 no dual sibling", dualInputs, model("tv mi qu", dualAxioms)],
+  [
+    "DEC-143 surviving corroborator",
+    [...viaH, use("h", "i")],
+    model(
+      "ki mj mu ku hi",
+      [
+        ...rangesF,
+        factory.getOWLSubObjectPropertyOfAxiom(op("k"), op("h")),
+        factory.getOWLSubObjectPropertyOfAxiom(op("h"), op("t")),
+      ],
+      ["j"],
+    ),
+  ],
+  ["DEC-143 withdrawn corroborator", viaH, incompatible],
+  [
+    "DEC-143 directed chain",
+    [
+      ...caseC.slice(0, -1),
+      ":u owl:equivalentClass :x .",
+      ":x owl:equivalentClass :v .",
+    ],
+    model(
+      usesC,
+      [
+        declaration(dp("t")),
+        functional("q", object),
+        dataDomain("m", "u"),
+        objectRange("k", "j"),
+        ...["ux", "xv", "vi"].map(([l, r]) =>
+          factory.getOWLEquivalentClassesAxiom([cls(l), cls(r)]),
+        ),
+      ],
+      [],
+      reducedHeader,
+    ),
+    withoutJ,
+  ],
+  ["DEC-143 independent support", independentRange, ambiguousUse("s")],
+  [
+    "DEC-143 redundant conditional range",
+    [...independentRange, ":q rdfs:range :a ."],
+    ambiguousUse("s"),
+  ],
+);
+
+test.each([
+  ["component", componentInputs, "Class", "Datatype"],
+  ["late range", tieInputs, "Datatype", "Class"],
+])(
+  "DEC-143 %s withholds the weaker transfer on a before notifying readers",
+  async (_, rows, loser, winner) => {
+    const changes = RoleRuleWorklist.prototype.changed;
+    const facts = jest.spyOn(RoleProofIndex.prototype, "fact");
+    const admitted = new Set();
+    const key = (type) =>
+      (type === "Class"
+        ? "http://www.w3.org/2002/07/owl#"
+        : "http://www.w3.org/2000/01/rdf-schema#") +
+      type +
+      '\u0000["NamedNode","urn:roles:a"]';
+    const notify = jest
+      .spyOn(RoleRuleWorklist.prototype, "changed")
+      .mockImplementation(function (fact) {
+        const index = facts.mock.contexts.at(-1);
+        expect(index.has(index.fact(key(loser)))).toBe(false);
+        if (rows === tieInputs) {
+          // The two equally supported uses of m are unresolved until k's
+          // range wins. Neither role can be published for m itself.
+          for (const kind of ["ObjectProperty", "DatatypeProperty"]) {
+            const m = index.fact(
+              "http://www.w3.org/2002/07/owl#" +
+                kind +
+                '\u0000["NamedNode","urn:roles:m"]',
+            );
+            expect(index.has(m)).toBe(false);
+          }
+        }
+        if (fact === index.fact(key(winner)) && index.has(fact))
+          admitted.add(index);
+        return changes.call(this, fact);
+      });
+    try {
+      for (const body of orders(declarations, rows)) {
+        for (const stream of [false, true]) {
+          admitted.clear();
+          await read(body, stream);
+          expect(admitted.size).toBeGreaterThan(0);
+        }
+      }
+    } finally {
+      notify.mockRestore();
+      facts.mockRestore();
+    }
+  },
+);
+
 // On the predecessor the mirrors stop at t. An explicit data k reaches the
 // actual validator. Reuse each target verbatim, including its property,
 // range, message and absence of a reason.

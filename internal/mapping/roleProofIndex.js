@@ -296,6 +296,58 @@ export class RoleProofIndex {
     );
   }
 
+  /**
+   * Resolve independent challenges against one generation. A path surviving
+   * the union of exclusions is a positive witness for every smaller query.
+   * For live misses, recover the actual alternatives under that query's own
+   * exclusions. Only requested memberships escape the projection.
+   */
+  projectChallenges(requests, withdrawn) {
+    const views = new Map();
+    if (!requests.size) return views;
+    const excluded = new Set(),
+      targets = new Set();
+    for (const request of requests.values()) {
+      this.#check();
+      for (const rule of request.exclude) {
+        this.#check();
+        excluded.add(rule);
+      }
+      for (const fact of request.targets) {
+        this.#check();
+        targets.add(fact);
+      }
+    }
+    const shared = this.withoutRules(
+      targets,
+      (rule) => excluded.has(rule) || withdrawn?.has(rule),
+    );
+    for (const [id, request] of requests) {
+      this.#check();
+      const result = new Set();
+      let missing;
+      for (const fact of request.targets) {
+        this.#check();
+        if (shared.has(fact)) result.add(fact);
+        else if (requests.size > 1 && this.has(fact))
+          (missing ??= new Set()).add(fact);
+      }
+      if (missing) {
+        const precise = this.withoutRules(
+          missing,
+          (rule) => request.exclude.has(rule) || withdrawn?.has(rule),
+          shared,
+        );
+        for (const fact of request.targets) {
+          this.#check();
+          if (precise.has(fact)) result.add(fact);
+        }
+      }
+      views.set(id, result);
+    }
+    return views;
+  }
+
   /** Competing selections wait until independent premises reach closure. */
   deferred(rule) {
     return this.#deferred?.has(rule);
@@ -575,6 +627,49 @@ export class RoleProofIndex {
     return this.#imports.size > Number(this.#imports.has(this.#local.scope));
   }
 
+  // Follow the actual exporter and restriction premises. A transfer of a
+  // fact does not promote it to a declaration. A positively grounded
+  // property component can carry the same anchor as a direct declaration.
+  importedAnchoredTransfer(fact) {
+    if (!this.hasExternalProofs || !this.has(fact)) return false;
+    const pending = new Set([fact]);
+    for (const source of pending) {
+      this.#check();
+      for (const id of this.#incoming.get(source) ?? []) {
+        this.#check();
+        const edge = this.#rules.get(id);
+        if (edge.transfer) {
+          for (const input of edge.inputs) {
+            this.#check();
+            if (this.has(input)) pending.add(input);
+          }
+          continue;
+        }
+        if (
+          source === fact ||
+          edge.owner !== undefined ||
+          !id.startsWith("|restriction|", id.indexOf("|"))
+        )
+          continue;
+        for (const property of edge.inputs) {
+          this.#check();
+          if (property === source || !this.has(property)) continue;
+          if (this.anchored(property)) return true;
+          for (const link of this.#incoming.get(property) ?? []) {
+            this.#check();
+            if (!link.startsWith("|property-component|", link.indexOf("|")))
+              continue;
+            for (const input of this.#rules.get(link).inputs) {
+              this.#check();
+              if (this.anchored(input)) return true;
+            }
+          }
+        }
+      }
+    }
+    return false;
+  }
+
   /** A transferred fact alone cannot be re-exported as local evidence. */
   derivedHere(fact) {
     if (!this.has(fact)) return false;
@@ -655,8 +750,7 @@ export class RoleProofIndex {
   replace(rule, inputs, outputs, owner) {
     const next =
       outputs.size && inputs.size ? { inputs, outputs, owner } : undefined;
-    const updates =
-      this.#notify && next && this.#rules.has(rule) ? new Map() : undefined;
+    const updates = this.#notify && next ? new Map() : undefined;
     const changed = this.#replace(rule, next, undefined, updates);
     if (updates) this.#publish(updates);
     return changed;
@@ -901,7 +995,13 @@ export class RoleProofIndex {
 
   #grow(initial, updates) {
     this.#walk(initial, (fact) => {
-      if (this.has(fact)) return false;
+      if (this.has(fact)) {
+        // A newly installed alternative changes the witness seen by
+        // readers of this fact. Keep positive closure incremental and
+        // leave already reachable descendants alone.
+        if (updates) this.#changedFact(fact, true, updates, true);
+        return false;
+      }
       this.#grounded.add(fact);
       this.#changedFact(fact, true, updates);
       return true;
@@ -953,11 +1053,21 @@ export class RoleRuleWorklist {
   #factsByRule = new Map();
   #rulesByFact = new Map();
   #affected = new Set();
+  #nextPass = new Set();
   #evaluation;
   #check;
 
   constructor(check) {
     this.#check = check;
+  }
+
+  // The next discovery scan rebuilds all restriction readers. Keep their
+  // pending inputs in the enclosing cycle comparison until that scan starts.
+  revisit(fact) {
+    this.#nextPass.add(fact);
+  }
+  beginPass() {
+    this.#nextPass.clear();
   }
 
   /** Dormant rules have fixed read sets. Only pending wakeups affect the
@@ -967,6 +1077,10 @@ export class RoleRuleWorklist {
     for (const rule of this.#affected) {
       this.#check();
       pending.add(rule);
+    }
+    for (const fact of this.#nextPass) {
+      this.#check();
+      pending.add(fact);
     }
     return pending;
   }
@@ -987,7 +1101,11 @@ export class RoleRuleWorklist {
   }
 
   samePending(previous) {
-    return sameSet(this.#affected, previous, this.#check);
+    return sameSet(
+      this.#nextPass.size ? this.pendingSnapshot() : this.#affected,
+      previous,
+      this.#check,
+    );
   }
 
   begin(rule, hasLiveProofs) {

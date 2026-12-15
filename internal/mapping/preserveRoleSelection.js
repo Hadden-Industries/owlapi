@@ -30,7 +30,14 @@ function priority(use, role) {
 // the opposed uses and ranges, never a document-wide component. Alternating
 // sources and targets keep property and filler identities distinct. Drop
 // sources that do not both supply and depend on a disputed term.
-function rangeChallenges(uses, owners, anchors, components, check) {
+function rangeChallenges(
+  uses,
+  owners,
+  anchors,
+  components,
+  check,
+  rangeMembers,
+) {
   const decisions = new Map();
   if (owners.size < 2) return decisions;
   const targets = new Map();
@@ -44,12 +51,23 @@ function rangeChallenges(uses, owners, anchors, components, check) {
         readers: new Set(),
       });
   }
-  const sources = new Map();
+  const sources = new Map(),
+    disputedMembers = new Set();
   for (const [key, target] of targets) {
     check();
     for (const owner of owners.get(key)) {
       check();
       const choice = components.get(owner);
+      // A grounded conditional range still supplies ordinary evidence.
+      // Its owner's inferred vote cannot corroborate a mutual challenge,
+      // but its opposite reading makes this declared target dual.
+      if (
+        choice?.role &&
+        choice.role !== target.role &&
+        choice.strength === inferred
+      ) {
+        target.dual = true;
+      }
       if (
         !choice?.role ||
         choice.role === target.role ||
@@ -58,12 +76,17 @@ function rangeChallenges(uses, owners, anchors, components, check) {
         continue;
       if (!sources.has(owner))
         sources.set(owner, { writes: new Set(), reads: new Set() });
+      for (const member of rangeMembers.get(owner)?.get(key) ?? []) {
+        check();
+        disputedMembers.add(member);
+      }
       target.sources.add(owner);
       sources.get(owner).writes.add(key);
     }
   }
   if (sources.size < 2) return decisions;
-  const outside = new Set();
+  const outside = new Set(),
+    surviving = new Map();
   for (const use of uses) {
     check();
     const source = sources.get(use.component);
@@ -75,8 +98,11 @@ function rangeChallenges(uses, owners, anchors, components, check) {
     )
       continue;
     const target = targets.get(use.filler);
+    if (target?.dual) continue;
     if (!target?.sources.size) outside.add(use.component);
     else {
+      if (rangeMembers.has(use.component) && !disputedMembers.has(use.property))
+        offer(surviving, use.component, use.grounded, direct);
       target.readers.add(use.component);
       source.reads.add(use.filler);
     }
@@ -139,8 +165,7 @@ function rangeChallenges(uses, owners, anchors, components, check) {
       if (anchors.get(key) === role) offer(votes, pending, role, confirmed);
       for (const id of owners.get(key)) {
         check();
-        if (pending.has(id)) continue;
-        const choice = components.get(id);
+        const choice = pending.has(id) ? surviving.get(id) : components.get(id);
         if (choice?.role === role && choice.strength >= direct)
           offer(votes, pending, role, confirmed);
       }
@@ -154,7 +179,14 @@ function rangeChallenges(uses, owners, anchors, components, check) {
   return decisions;
 }
 
-function groundedSelection(uses, rangeOwners, regionSeeds, anchors, check) {
+function groundedSelection(
+  uses,
+  rangeOwners,
+  regionSeeds,
+  anchors,
+  check,
+  rangeMembers,
+) {
   const properties = new Map(),
     components = new Map(),
     ranges = new Map(),
@@ -194,6 +226,7 @@ function groundedSelection(uses, rangeOwners, regionSeeds, anchors, check) {
     anchors,
     components,
     check,
+    rangeMembers,
   );
   for (const [target, owners] of rangeOwners) {
     check();
@@ -218,7 +251,7 @@ export function selectPreserveRoles(
   earlier,
   regionSeeds,
   check,
-  { domains, anchoredRanges, objectRole },
+  { domains, anchoredRanges, objectRole, rangeMembers, resolved },
 ) {
   const grounded = groundedSelection(
     candidates,
@@ -226,6 +259,7 @@ export function selectPreserveRoles(
     regionSeeds,
     anchoredRanges,
     check,
+    rangeMembers,
   );
   const properties = new Map(),
     fillers = new Map(),
@@ -269,10 +303,22 @@ export function selectPreserveRoles(
       rangeOwners.get(filler)?.size === 1 &&
       rangeOwners.get(filler).has(component) &&
       !grounded.challenges.has(component);
+    const independentLink =
+      role &&
+      !use.split &&
+      (use.equivalence ||
+        (rangeOwners.has(filler) && earlier.get(filler) === role));
     const waiting =
       use.pending ||
-      (!ownRange && (use.contested || (!ready && use.conditional)));
-    if (!use.dual && use.split && use.requiresArbitration)
+      (!independentLink &&
+        !ownRange &&
+        (use.contested || (!ready && use.conditional)));
+    if (
+      !use.dual &&
+      use.split &&
+      use.requiresArbitration &&
+      !resolved?.has(property)
+    )
       delayed.add(property);
     decisions.set(use.group, { waiting, range });
     if (use.dual || use.held) continue;
@@ -283,6 +329,8 @@ export function selectPreserveRoles(
         grounded.challenges.get(component),
         confirmed,
       );
+    if (resolved?.has(property))
+      offer(properties, property, resolved.get(property), confirmed);
     if (use.self || waiting || !role) continue;
     if (
       domainVotes.has(property) &&
@@ -331,13 +379,38 @@ export function selectPreserveRoles(
     check();
     if (choice.role === null) offer(fillers, key, null, specific);
   }
+  // Competing specific siblings at F1/F2 must be compared before the
+  // weaker inferred direction can be installed. A reserved component
+  // is a reason to hold the decision, never the missing positive premise.
+  const backed = new Set();
+  for (const use of candidates) {
+    check();
+    const proof = fillers.get(use.filler);
+    if (
+      !use.held &&
+      !use.dualFiller &&
+      proof?.role &&
+      proof.strength >= specific &&
+      proof.strength < mandatory
+    )
+      backed.add(use.property);
+  }
   // An inferred use must see all stronger proposals on its siblings.
   // This is a priority comparison only. The reader must still establish
   // an actual independent premise before publishing either direction.
   for (const use of candidates) {
     check();
-    const sibling = fillers.get(use.filler);
-    if (use.held || use.dual || use.typed || !sibling?.role || use.self)
+    const sibling =
+      fillers.get(use.filler) ??
+      (backed.has(use.property) ? proposed.get(use.filler) : undefined);
+    if (
+      use.held ||
+      use.dual ||
+      use.typed ||
+      use.dualFiller ||
+      !sibling?.role ||
+      use.self
+    )
       continue;
     if (
       sibling.strength >= specific &&
@@ -346,6 +419,12 @@ export function selectPreserveRoles(
       !use.conditional
     )
       offer(properties, use.property, sibling.role, inferred);
+  }
+  // A component proposal has no reverse authority until grounded, but
+  // its F1 reservation must already exclude a competing F0 transfer.
+  for (const [key, choice] of proposed) {
+    check();
+    if (choice.role) offer(fillers, key, choice.role, specific);
   }
   for (const use of candidates) {
     check();

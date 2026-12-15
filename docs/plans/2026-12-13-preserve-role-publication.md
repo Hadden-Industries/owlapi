@@ -20,7 +20,8 @@ The [compatibility record](#compatibility-decisions) distinguishes those choices
 The independent reference and work measurements still have to establish feasibility.
 
 **15 December update.**
-The mapping code and six cases are unchanged.
+The first runtime correction is signed.
+DEC-143 records the approved follow-up and supersedes the starting status.
 The performance report now reads archived observations from Git.
 Use the [current inputs](#measuring-the-signed-correction) to measure the candidate.
 Use the [pinned edition](#recovering-the-published-comparison) to check historical claims.
@@ -31,7 +32,7 @@ SLICE-132 still needs fresh measurements on its own signed code.
 | What can start technically? | The 132a comparison and test work are ready. The D variant and declaration mirror require bounded discovery there. [132b waits for the reviewed evidence](#checkpoint-entry-and-exit). |
 | Which file counts?          | Update this tracked plan in place. The project checker excludes it. Record [independent validation](#checking-this-plan) against the final bytes in the task handoff.                  |
 | What has authority?         | The approved mapping choices and review order stand. This amendment specifies proof and recovery. Execution requires the accepted revision and applicable work authority.              |
-| What has been demonstrated? | Six failures were reproduced on the starting runtime. Neither checkpoint has delivered the correction. Integration, installed consumers and release remain unqualified.                |
+| What has been demonstrated? | Six failures were reproduced on the starting runtime. The signed correction requires DEC-143. Integration, installed consumers and release remain unqualified.                         |
 
 Use the [decision contract](#decision-contract) to derive [cases A–F](#reproducers-and-acceptance).
 Follow the [writer inventory](#predicted-owners-and-consumers) and [checks](#checks-and-evidence-custody).
@@ -140,6 +141,77 @@ Repeat with a fresh manager and with the same manager after a refused named load
 A successful first order cannot serve as the expected answer for the other.
 If the starting defect cannot be distinguished from its valid neighbor, check the exact inputs and reader first.
 Do not start runtime work on an insensitive comparison.
+
+## DEC-143 · Reconcile the affected evidence before publication
+
+The owner selected Option 1 for the signed correction following `f58229896eb534ed042c53074c5ee39fc2956dd4`.
+This section supersedes the earlier entry status and extends the same SLICE-132b contract.
+Keep DEC-131 through DEC-142, including the two circular component controls and the two approved replay exceptions.
+Retain the original signed subjects, evidence and decision boundaries.
+
+The first review attempt read eight of nine patches and supplied seven findings (P).
+The complete exact review supplied nine (E) and the cumulative review another nine (C).
+All 25 observations contribute to the following 14 distinct checks.
+The incomplete attempt cannot qualify a review.
+Use the named assertions defined under [reproducers and acceptance](#reproducers-and-acceptance) unless indicated.
+
+| Findings   | Discriminating evidence and required result                                                                                                                                                                                                 |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| P1, C1     | Keep the 19- and 14-axiom drain controls below. A reader must never exchange the same two proofs indefinitely.                                                                                                                              |
+| P2, E1, C2 | Four separate subclass restrictions, two p(i) and two p(a), retain four subclass axioms. Repeat with owl:Thing or xsd:string as the seed, Turtle and RDF/XML and both profiles. Keep three after removing any one.                          |
+| P3, E2, C3 | With object p, p(b), r(j), r under t, t(a), s(b), s(a), w(a), functional w, reserve data a at F1 before the F0 alternative. Require data w with or without t(j). In inferred D adding functional t must refuse ambiguity on t.              |
+| P4         | k(i), k(j), k range i, k(a), m(b), m(a), q(a), functional q, data r, r(b) give object k and object q. Dropping k(j) preserves both.                                                                                                         |
+| P5, E5, C5 | An imported declared r supplying its filler via a restriction retains F2 against a local F1. Exercise both categories, inline and live split, the built-in rival and ordinary direct rival. Keep the separately characterized Java split.   |
+| P6, E4, C4 | Removing only m(j) from A preserves object m and t. With data k, k(u), m domain u, t(j), t(v), m(v), functional q, q(u) require object q even without data t. With p(j), p(a), p(b), q(b), q domain a, w(a), functional w require object w. |
+| P7, E8, C9 | For N owners with disjoint terminal domains and a common filler, share its proof when supplied by one equivalence, N ranges or one range. Preserve the model and avoid quadratic lookup and retained projection growth.                     |
+| E3         | Data r, r range a, i equivalent to b, s(b), s(a), functional s give P1 opposition on s. Both directions of the one-use reduction must still succeed.                                                                                        |
+| E6         | F's two owners plus object r, r(s), t(s), t range j yield three object ranges. The ordinary range makes j dual even though t lacks corroborating strength.                                                                                  |
+| E7         | Data t, t(v), m(i), m domain u, functional q, q(u), u equivalent to v, q(v) give object q. A dual or superseded reading of v cannot supply a data vote against q(u).                                                                        |
+| E9         | Seed p0(i), range each pN over z and fN, add pN+1(fN) and N qN(z) readers. Agreeing additions cannot force a full fan-out each time.                                                                                                        |
+| C6         | In F add k under h, h under t, h(i), t range i to the two-owner control. Preserve the independent h(i) after excluding k(i). Removing h(i) restores incompatibility.                                                                        |
+| C7         | In DEC-141 replace u equivalent to v with u equivalent to x and x equivalent to v. Keep data m and object q, including the new equivalence.                                                                                                 |
+| C8         | With data r, r(a) in DEC-139, s must remain ambiguous with or without q range a. The conditional preference cannot suppress the surviving independent restriction.                                                                          |
+
+**First comparisons.**
+Start with the independent reference, then the real public reader on both drain inputs in both orders and source forms.
+
+1. Use p(a), q(b), q(a), r(b), p(xsd:string), a grouped q,t use of xsd:string, q domain b and r domain a.
+   Retain the data domain of q and object domain of r.
+2. Use p(j), p under r, r domain b, q(j), w(b), w domain j and r under q.
+   Preserve the data subproperty readings and the independent class and datatype evidence on j.
+
+For both, compare complete keys with the signed controls and capture the first observable changes.
+A diagnostic-only observer can bound a failed test.
+No iteration limit may decide the result in production.
+
+**One correction.**
+Share a positive view that excludes the union of challenged proofs within a generation.
+A surviving proof suffices for positive membership under a smaller exclusion.
+Recheck a live miss with the exact owner's exclusions and retain only requested memberships.
+A shared miss cannot decide absence, uniqueness, priority or the identity of a supplier.
+Separate duplicate families by property and filler while withholding all disputed transfers into a shared filler.
+Keep independent outputs, owner, direction, rank and actual dependencies across import and withdrawal.
+Settle qualifying links, domain consequences and component proposals before permitting weaker transfers.
+A reservation constrains admission and cannot create evidence on its own.
+
+Reuse the proof index, its positive regrounding, batch publication and dormant-reader subscriptions.
+Carry a second disputed invalidation to the enclosing detector with its pending identity.
+Allow positive chains to advance without document rescans.
+An agreeing addition can reuse a validated positive answer for a category-only reader.
+Recheck proof-sensitive readers on changes to ownership, eligibility, priority, opposition or support loss.
+Consolidate no-op changes without disguising an alternating state.
+Reserve local rederivation for the evidence and decision gate in DEC-133.
+
+Use the existing development-only N3 reasoner for independent positive reachability after admission.
+The finite reference continues to own the priorities and the refusal expectations.
+No additional runtime dependency is authorized.
+Check scaling at 128 and 256 owners or links, retain the shared-range 512-owner comparison and all previous work gates.
+Require identical models before interpreting cost.
+Repeat all original and transformed fixtures, signed replays, release checks and paired measurements.
+Review the exact signed correction and the runtime slice from `01b381ffa77419ed4d8cc1de92855cca984c2276`.
+Review the cumulative range from `ae7ea1055fcaea2e1eb1e49573b131c5a797e2d6` on that same HEAD.
+Require complete patch reads and explicit verdicts.
+The existing stopping rule applies if a qualifying defect survives this correction.
 
 ## Decision contract
 

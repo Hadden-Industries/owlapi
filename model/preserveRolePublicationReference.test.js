@@ -1,4 +1,4 @@
-/** Finite proof trees for DEC-131–142, restricted to the listed A–F and pendingTie
+/** Finite proof trees for DEC-131–143, restricted to the listed publication
  * examples. Each ballot concerns one target. Inputs are explicit seeds
  * and acyclic paths, with the two crossed ranges in F evaluated together.
  * The public suite separately checks reconstruction and its validators. */
@@ -165,6 +165,12 @@ function derive(direction, rule, original, reader) {
     }
     case "group":
       return admit("F0", "restriction");
+    case "domain": {
+      // Unlike an already settled domain, retain the property proof so
+      // an upstream owner exclusion also withdraws its consequences.
+      const [owner, term] = rule.split(" domain ");
+      return { ...held, premise, ...domain(owner, term) };
+    }
     case "forward":
       return admit(
         anchoredProperty(premise) ? "F2" : premise.tier >= "P2" ? "F1" : "F0",
@@ -406,8 +412,18 @@ function dependent(withDomain, options = {}, withdrawn = []) {
   const constraint = withDomain && keep(domain("m", "u"));
   const fromT =
     !small && dataT && keep(forward("t(v)", ballot(keep(declared("t", data)))));
+  const atX = (u, reader) =>
+    ballot(keep(equivalent("u equivalent x", u, reader)));
   const atV = (u, reader) =>
-    ballot(fromT, !small && keep(equivalent("u equivalent v", u, reader)));
+    ballot(
+      fromT,
+      !small &&
+        keep(
+          options.chained
+            ? equivalent("x equivalent v", atX(u, reader))
+            : equivalent("u equivalent v", u, reader),
+        ),
+    );
   const atIFrom = (v) =>
     ballot(keep(i), !small && keep(equivalent("v equivalent i", v)));
   const kFrom = (v) =>
@@ -441,6 +457,7 @@ function dependent(withDomain, options = {}, withdrawn = []) {
   const m = ballot(mFrom(atV(forM, "m")), keep(use("m(u)", forM)));
   const v = atV(u);
   const decisions = { k, m, u, q: ballot(keep(use("q(u)", u))) };
+  if (options.chained) decisions.x = atX(u);
   if (!small) Object.assign(decisions, { v, atI: atIFrom(v) });
   for (const [key, decision] of Object.entries(decisions))
     decision.reduction = { withDomain, options, withdrawn, key };
@@ -508,6 +525,35 @@ test("C: removing the datatype declaration also withdraws the range priority", (
     tier: "P3",
     installed: ["k range j"],
   });
+});
+
+test("C7: the owner's domain is excluded across both directed links", () => {
+  const options = { datatype: false, chained: true };
+  const chain = dependent(true, options);
+  const direct = dependent(true, { datatype: false });
+  for (const key of ["k", "m", "u", "q", "atI"])
+    expect(outcome(chain[key])).toEqual(outcome(direct[key]));
+  expect(chain.x).toMatchObject({
+    role: object,
+    installed: ["u equivalent x"],
+  });
+  expect(chain.v).toMatchObject({
+    role: object,
+    installed: ["x equivalent v"],
+  });
+  expect(chain.m).toMatchObject({ role: data, installed: ["m(v)"] });
+  expect(chain.q.role).toBe(object);
+  for (const removed of ["u equivalent x", "x equivalent v"]) {
+    const fresh = dependent(true, { ...options, removed });
+    const lost = removed === "u equivalent x" ? chain.x : chain.v;
+    const link = lost.alternatives.find((c) => c.rule === removed);
+    for (const key of Object.keys(chain))
+      expect(outcome(project(chain[key], [link]))).toEqual(outcome(fresh[key]));
+    expect(fresh.v.role).toBe(data);
+    expect(fresh.atI.role).toBe(dual);
+    expect(fresh.m.role).toBe(data);
+    expect(fresh.q.role).toBe(object);
+  }
 });
 
 test("C: without m(u), the independent equivalence still supplies m(v) after t loses its declaration", () => {
@@ -647,6 +693,137 @@ test("DEC-139 a mandatory domain outranks a conditional range only for another c
     installed: [],
   });
   expect(select("s", { b, a: forward("p(a)", p) }).role).toBe(opposed);
+  // C8: the conditional range and an independent restriction agree.
+  // Only withdrawal of the latter can restore the domain preference.
+  const independent = forward("r(a)", declared("r", data));
+  const combined = select("s", { b, a: ballot(a, independent) });
+  expect(combined).toMatchObject({
+    role: opposed,
+    tier: "P1",
+    witnesses: ["s(a)", "s(b)"],
+    installed: [],
+  });
+  expect(outcome(project(combined, [a]))).toEqual(
+    outcome(select("s", { b, a: independent })),
+  );
+  expect(project(combined, [a]).role).toBe(opposed);
+  expect(outcome(project(combined, [independent]))).toEqual(outcome(both));
+  expect(project(combined, [b]).role).toBe(data);
+});
+
+test("P1: q cannot read its own domain back through r(b) and r domain a", () => {
+  const string = proof("string", data, "F4", "built-in");
+  const p = use("p(string)", string);
+  const group = proof("qt(string)", data, "P0", "grouped use");
+  const b = derive("domain", "q domain b", group);
+  const r = ballot(use("r(b)", b));
+  const constraint = derive("domain", "r domain a", r);
+  const a = ballot(forward("p(a)", p), constraint);
+  const independent = project(a, [b]);
+  const q = ballot(group, use("q(b)", ballot(b)), use("q(a)", independent));
+  expect(independent).toMatchObject({ role: data, installed: ["p(a)"] });
+  expect(project(r, [b]).role).toBe(absent);
+  expect(q).toMatchObject({ role: data, installed: ["q(a)"] });
+  expect(project(q, [p])).toMatchObject({
+    role: data,
+    installed: ["qt(string)"],
+  });
+  expect(r).toMatchObject({ role: object, installed: ["r(b)"] });
+  // Restore both domains together. Neither restriction can replace the
+  // mandatory class of a in the final, unprojected view.
+  const published = ballot(a, forward("q(a)", q));
+  expect(published).toMatchObject({ role: object, installed: ["r domain a"] });
+  expect(ballot(p, use("p(a)", published)).role).toBe(data);
+  expect(project(published, [b])).toMatchObject({
+    role: data,
+    installed: ["p(a)"],
+  });
+});
+
+test("C1: the component cannot read its own domain back through w(b)", () => {
+  const componentProof = (source) =>
+    ballot(
+      component("p sub r", use("p(j)", source)),
+      component("r sub q", use("q(j)", source)),
+    );
+  const b = derive("domain", "r domain b", componentProof(j));
+  const w = ballot(use("w(b)", b));
+  const atJ = ballot(j, derive("domain", "w domain j", w));
+  expect(w).toMatchObject({ role: object, installed: ["w(b)"] });
+  expect(atJ).toMatchObject({
+    role: dual,
+    installed: ["datatype j", "w domain j"],
+  });
+  expect(use("external(j)", atJ).role).toBe(absent);
+  const independent = project(atJ, [b]);
+  expect(outcome(independent)).toEqual(outcome(ballot(j)));
+  const r = componentProof(independent);
+  expect(r).toMatchObject({ role: data, installed: ["p sub r", "r sub q"] });
+  const [left, right] = r.alternatives;
+  for (const lost of [left, right]) {
+    expect(project(r, [lost]).role).toBe(data);
+    expect(project(w, [lost]).role).toBe(object);
+  }
+  expect(project(w, [left, right]).role).toBe(absent);
+  expect(outcome(project(atJ, [left, right]))).toEqual(outcome(independent));
+});
+
+test("E7: a superseded t(v) transfer cannot cast a sibling vote against q(u)", () => {
+  const u = derive("domain", "m domain u", use("m(i)", i));
+  const link = equivalent("u equivalent v", u);
+  const fromT = forward("t(v)", declared("t", data));
+  const v = ballot(fromT, link);
+  const sibling = use("q(v)", v);
+  const direct = use("q(u)", u);
+  const q = ballot(direct, sibling);
+  expect(v).toMatchObject({ role: object, installed: ["u equivalent v"] });
+  expect(q.role).toBe(object);
+  expect(outcome(project(q, [sibling]))).toEqual(outcome(ballot(direct)));
+  expect(project(q, [link]).role).toBe(opposed);
+  expect(project(q, [u])).toMatchObject({ role: data, installed: ["q(v)"] });
+});
+
+test("E3: both grounded links vote before the functional property is read", () => {
+  const a = range("r range a", declared("r", data));
+  const b = equivalent("i equivalent b", i);
+  expect([a.tier, b.tier]).toEqual(["F3", "F3"]);
+  const left = use("s(a)", a);
+  const right = use("s(b)", b);
+  const s = ballot(left, right);
+  expect(s).toMatchObject({
+    role: opposed,
+    tier: "P1",
+    witnesses: ["s(a)", "s(b)"],
+    installed: [],
+  });
+  expect(outcome(project(s, [left]))).toEqual(outcome(ballot(right)));
+  expect(outcome(project(s, [right]))).toEqual(outcome(ballot(left)));
+  expect([left.role, right.role]).toEqual([data, object]);
+});
+
+test("P4: range settlement replaces an inferred transfer before q reads a", () => {
+  const left = use("k(i)", i);
+  const right = use("k(j)", j);
+  const settlement = derive("range settlement", "k range i", i);
+  const k = ballot(left, right, settlement);
+  const m = use("m(b)", forward("r(b)", declared("r", data)));
+  const fromM = forward("m(a)", m);
+  const fromK = forward("k(a)", k);
+  const a = ballot(fromM, fromK);
+  const q = ballot(use("q(a)", a));
+  expect(k).toMatchObject({
+    role: object,
+    tier: "P3",
+    installed: ["k range i"],
+  });
+  expect([fromK.tier, fromM.tier]).toEqual(["F1", "F0"]);
+  expect(a).toMatchObject({ role: object, installed: ["k(a)"] });
+  expect(q).toMatchObject({ role: object, tier: "P1" });
+  for (const decision of [k, a, q])
+    expect(outcome(project(decision, [right]))).toEqual(outcome(decision));
+  expect(project(k, [settlement]).role).toBe(opposed);
+  expect(outcome(project(a, [settlement]))).toEqual(outcome(ballot(fromM)));
+  expect(project(q, [settlement])).toMatchObject({ role: data, tier: "P0" });
 });
 
 function bridge(c, declaration) {
