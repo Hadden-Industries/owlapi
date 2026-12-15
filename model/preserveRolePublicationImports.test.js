@@ -84,11 +84,24 @@ ${support ? ":r a owl:ObjectProperty . :srs owl:onProperty :r; owl:someValuesFro
 // earlier inference graph. The named assertions alone do not declare s.
 async function observe(load) {
   const transfers = jest.spyOn(RoleProofIndex.prototype, "importFact");
-  const projections = jest.spyOn(RoleProofIndex.prototype, "withoutLocalRules");
+  const key = owl + 'Class\u0000["NamedNode","urn:roles:s"]';
+  // The projection expands targets in place while tracing dependencies. Capture
+  // the original query so a later visit to s cannot mask a missing request.
+  const projected = new Set();
+  const project = RoleProofIndex.prototype.withoutLocalRules;
+  const projections = jest
+    .spyOn(RoleProofIndex.prototype, "withoutLocalRules")
+    .mockImplementation(function (...args) {
+      const [kind, targets, retained] = args;
+      if (kind === "restriction" && !retained && targets.has(this.fact(key)))
+        projected.add(projections.mock.calls.length - 1);
+      return project.apply(this, args);
+    });
   // Identify reconstruction by the actual prepared root, independently of
   // whether its caller supplied any roles. Discovery uses separate indexes.
   const prepare = RdfToOwlTranslator.prototype.prepare;
   const finalReaders = new Set();
+  const stages = new Map();
   let finalRoles;
   const preparation = jest
     .spyOn(RdfToOwlTranslator.prototype, "prepare")
@@ -101,6 +114,13 @@ async function observe(load) {
         return prepared;
       return {
         ...prepared,
+        discoverSourceRoles: async (...inputs) => {
+          const start = transfers.mock.calls.length;
+          const discovered = await prepared.discoverSourceRoles(...inputs);
+          for (const reader of transfers.mock.contexts.slice(start))
+            stages.set(reader, inputs[2]);
+          return discovered;
+        },
         reconstruct: async (...inputs) => {
           const start = projections.mock.calls.length;
           finalRoles = inputs[1];
@@ -118,7 +138,6 @@ async function observe(load) {
       (graph) => ({ graph }),
       (error) => ({ error }),
     );
-    const key = owl + 'Class\u0000["NamedNode","urn:roles:s"]';
     expect(finalReaders.size).toBe(1);
     const [finalReader] = finalReaders;
     const recipients = new Map();
@@ -187,20 +206,14 @@ async function observe(load) {
     });
     // Sample the real independent projection, before the reader explicitly
     // retains grounded restrictions for the next tier.
-    projections.mock.calls.forEach(([kind, targets, retained], i) => {
+    for (const i of projected) {
       const reader = projections.mock.contexts[i];
-      const fact = reader.fact(key);
-      if (
-        recipients.has(reader) &&
-        kind === "restriction" &&
-        !retained &&
-        targets.has(fact)
-      ) {
-        recipients
-          .get(reader)
-          .independent.add(projections.mock.results[i].value.has(fact));
-      }
-    });
+      recipients
+        .get(reader)
+        ?.independent.add(
+          projections.mock.results[i].value.has(reader.fact(key)),
+        );
+    }
     const retained = finalReader.fact(
       owl + 'NamedIndividual\u0000["NamedNode","urn:roles:srs"]',
     );
@@ -215,11 +228,17 @@ async function observe(load) {
     const final = recipients.get(finalReader);
     // Keep discovery and reconstruction distinct. A proof observed in one
     // interpreter cannot substitute for an omitted input to the other.
+    const projectedStages = new Set();
     for (const [reader, observation] of recipients) {
       if (reader === finalReader) continue;
       expect(observation.source).toBe(final?.source);
-      if (observation.independent.size)
-        expect(observation.independent).toEqual(final.independent);
+      // Explicit discovery reads declarations only. Every later discovery
+      // stage receiving this supplier must actually project Class(s).
+      const stage = stages.get(reader);
+      if (stage === "explicit") continue;
+      expect(observation.independent.size).toBe(1);
+      expect(observation.independent).toEqual(final.independent);
+      projectedStages.add(stage);
     }
     return {
       ...result,
@@ -227,9 +246,7 @@ async function observe(load) {
       retainedInputs,
       finalSupplier: Boolean(final),
       classAnchor: finalReader.anchored(finalReader.fact(key)),
-      discoverySupplier: [...recipients.keys()].some(
-        (reader) => reader !== finalReader,
-      ),
+      projectedStages,
       independent: [...(final?.independent ?? [])],
     };
   } finally {
@@ -308,35 +325,51 @@ function state(manager, ontology) {
   };
 }
 
-// Named uses also survive as individual assertions. Verify those separately
-// from the inferred role used to construct the range and functional axioms.
+const predicates = [owl + "onProperty", owl + "someValuesFrom"];
+const integerIRI = "http://www.w3.org/2001/XMLSchema#integer";
+
+// Compare complete multisets. A role or diagnostic repeated in another
+// scope, or repeated twice in this one, must not disappear during sorting.
+function checkRows(actual, expected) {
+  const key = (row) => JSON.stringify(row, Object.keys(row).sort());
+  const ordered = (rows) =>
+    rows.toSorted((a, b) => key(a).localeCompare(key(b)));
+  expect(ordered(actual)).toEqual(ordered(expected));
+}
+
+// Only the local declarations and named assertions contribute retained
+// roles. The leaf's inferred Class(s) must not leak into a later importer.
 function checkRetainedRoles(structure, name, support, integer) {
-  const check = (term, expected) => {
-    const roles = structure.roles.filter(
-      (role) => role.iri === iri(term).value,
-    );
-    expect(roles).toHaveLength(expected.length);
-    for (const [type, origin] of expected)
-      expect(roles).toContainEqual({ iri: iri(term).value, type, origin });
-  };
-  const individual = [owl + "NamedIndividual", "use"];
+  const declared = (iri, type) => ({ iri, type, origin: "declaration" });
+  const used = (iri, type = owl + "NamedIndividual") => ({
+    iri,
+    type,
+    origin: "use",
+  });
+  const individuals = (...names) => names.map((name) => used(iri(name).value));
+  const roles = predicates.map((predicate) =>
+    declared(predicate, owl + "ObjectProperty"),
+  );
   if (name === "leaf") {
-    check(
-      "r",
-      support ? [individual, [owl + "ObjectProperty", "declaration"]] : [],
-    );
-    check("srs", support ? [individual] : []);
-    check("s", support ? [individual] : []);
+    if (support)
+      roles.push(
+        declared(iri("r").value, owl + "ObjectProperty"),
+        ...individuals("r", "srs", "s"),
+      );
   } else {
-    check("t", [
-      individual,
-      [owl + (integer ? "DatatypeProperty" : "ObjectProperty"), "use"],
-    ]);
-    check("j", [
-      ["http://www.w3.org/2000/01/rdf-schema#Datatype", "declaration"],
-      ...(integer ? [] : [[owl + "Class", "use"]]),
-    ]);
+    roles.push(
+      declared(iri("i").value, owl + "Class"),
+      declared(iri("j").value, "http://www.w3.org/2000/01/rdf-schema#Datatype"),
+      ...individuals("t", "sts", "s"),
+      used(
+        iri("t").value,
+        owl + (integer ? "DatatypeProperty" : "ObjectProperty"),
+      ),
+    );
+    if (integer) roles.push(...individuals("stint"), used(integerIRI));
+    else roles.push(used(iri("j").value, owl + "Class"));
   }
+  checkRows(structure.roles, roles);
 }
 
 const refusal = Object.freeze({
@@ -379,7 +412,13 @@ async function checkRegistration(
   expect(lookup(rival)).toBeUndefined();
 }
 
-function checkAssessment(report, name, integer) {
+function checkAssessment(report, name, integer, support, members) {
+  const closure = members.map((member, scope) => ({
+    scope,
+    revision: readSourceEvidence(member).snapshot.revision,
+    ontologyIRI: member.getOntologyID().ontologyIRI.value,
+  }));
+  expect(report.closure).toEqual(closure);
   const rootMember = name === "root";
   const source = report.sourceAssessment;
   expect(report.status).toBe("invalid");
@@ -397,24 +436,40 @@ function checkAssessment(report, name, integer) {
     : integer
       ? [undeclared("t", "OWLDataProperty")]
       : [undeclared("t", "OWLObjectProperty"), undeclared("j", "OWLClass")];
-  expect(source.qualifications).toHaveLength(qualifications.length);
-  for (const qualification of qualifications)
-    expect(source.qualifications).toContainEqual(qualification);
-  // The formal profile flags undeclared t. The source assessment qualifies
-  // that inferred property separately from the remaining violations.
-  const codes = (violations) =>
-    [...new Set(violations.map((v) => v.code + "|" + v.iri))].sort();
-  const reserved = [owl + "onProperty", owl + "someValuesFrom"];
-  if (rootMember && integer)
-    reserved.push("http://www.w3.org/2001/XMLSchema#integer");
-  const expected = reserved.map((iri) => "RESERVED_ENTITY_IRI|" + iri);
-  if (rootMember) expected.push("DATATYPE_DEFINITION_COUNT|urn:roles:j");
-  if (rootMember && !integer)
-    expected.push("CLASS_DATATYPE_COLLISION|urn:roles:j");
-  expect(codes(source.violations)).toEqual(expected.toSorted());
-  expect(codes(report.violations)).toEqual(
-    [...expected, ...codes(qualifications)].sort(),
-  );
+  checkRows(source.qualifications, qualifications);
+  // One diagnostic per declaration and per named predicate assertion.
+  // The same vocabulary in the leaf contributes again at its own scope.
+  const expected = [];
+  for (const { scope, ontologyIRI } of closure) {
+    const uses =
+      ontologyIRI === iri("root").value ? (integer ? 2 : 1) : Number(support);
+    for (let n = 0; n <= uses; n++)
+      for (const iri of predicates)
+        expected.push({
+          code: "RESERVED_ENTITY_IRI",
+          scope,
+          iri,
+          kind: "OWLObjectProperty",
+        });
+  }
+  if (rootMember) {
+    if (integer)
+      expected.push({
+        code: "RESERVED_ENTITY_IRI",
+        scope: 0,
+        iri: integerIRI,
+        kind: "OWLNamedIndividual",
+      });
+    else
+      expected.push({ code: "CLASS_DATATYPE_COLLISION", iri: iri("j").value });
+    expected.push({
+      code: "DATATYPE_DEFINITION_COUNT",
+      iri: iri("j").value,
+      count: 0,
+    });
+  }
+  checkRows(source.violations, expected);
+  checkRows(report.violations, [...expected, ...qualifications]);
 }
 const variants = [false, true].flatMap((stream) =>
   [false, true].flatMap((preloaded) =>
@@ -557,7 +612,13 @@ test.each(
         const report = await new OWL2DLProfile().checkOntology(member, {
           sourceAssessment: true,
         });
-        checkAssessment(report, name, integer);
+        checkAssessment(
+          report,
+          name,
+          integer,
+          support,
+          name === "root" ? [ontology, imported] : [imported],
+        );
       }
       expect({
         root: keys(ontology.getAxioms()),
@@ -574,7 +635,9 @@ test.each(
     }
     const liveRestriction = support && !preloaded;
     for (const observed of observations) {
-      expect(observed.discoverySupplier).toBe(liveRestriction);
+      expect(observed.projectedStages).toEqual(
+        new Set(liveRestriction ? ["owl", "rdfs", "complete"] : []),
+      );
       expect(observed.finalSupplier).toBe(liveRestriction);
       expect(observed.classAnchor).toBe(false);
       if (preloaded) {

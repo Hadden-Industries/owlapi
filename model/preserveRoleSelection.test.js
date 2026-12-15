@@ -907,6 +907,14 @@ test.each([
     const notify = RoleRuleWorklist.prototype.changed;
     const history = new Map();
     const selections = new Map();
+    const begin = RoleProofIndex.prototype.beginPass;
+    const passes = jest
+      .spyOn(RoleProofIndex.prototype, "beginPass")
+      .mockImplementation(function (...args) {
+        // A stale decision is not evidence that the current pass ran.
+        selections.delete(this);
+        return begin.apply(this, args);
+      });
     const install = RoleProofIndex.prototype.importFact;
     const replaying = new Set();
     const replay = jest
@@ -923,8 +931,9 @@ test.each([
       const u = candidates.find(
         (c) => c.group.fillers[0].object.value === "urn:roles:u",
       );
+      const index = passes.mock.contexts.at(-1);
+      selections.delete(index);
       if (!u) return;
-      const index = facts.mock.contexts.at(-1);
       const choice = result.filler(u.filler);
       selections.set(index, choice?.split("#").at(-1) ?? choice);
     };
@@ -934,6 +943,7 @@ test.each([
         const index = facts.mock.contexts.at(-1);
         const suffix = '#Datatype\u0000["NamedNode","urn:roles:u"]';
         if (fact.endsWith(suffix)) {
+          if (!replaying.has(index)) expect(selections.has(index)).toBe(true);
           const { scope, rules } = index.evidence();
           expect(fact.startsWith(scope + "|")).toBe(true);
           const live = index.has(fact);
@@ -991,6 +1001,7 @@ test.each([
       expect(outcome).toEqual(predecessor(label, target)[0]);
     } finally {
       observeSelection = undefined;
+      passes.mockRestore();
       replay.mockRestore();
       changes.mockRestore();
       facts.mockRestore();
