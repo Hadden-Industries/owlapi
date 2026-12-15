@@ -9,6 +9,10 @@ import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.util.*;
 import java.util.stream.Stream;
+import org.eclipse.rdf4j.rio.RDFFormat;
+import org.eclipse.rdf4j.rio.RDFParser;
+import org.eclipse.rdf4j.rio.RDFParserFactory;
+import org.eclipse.rdf4j.rio.RDFParserRegistry;
 import org.semanticweb.owlapi.apibinding.OWLManager;
 import org.semanticweb.owlapi.formats.RDFXMLDocumentFormat;
 import org.semanticweb.owlapi.formats.TurtleDocumentFormat;
@@ -16,6 +20,7 @@ import org.semanticweb.owlapi.io.*;
 import org.semanticweb.owlapi.model.*;
 import org.semanticweb.owlapi.profiles.OWL2DLProfile;
 import org.semanticweb.owlapi.rdf.rdfxml.parser.OWLRDFConsumer;
+import org.semanticweb.owlapi.rio.RioParserImpl;
 import org.semanticweb.owlapi.util.VersionInfo;
 
 /** Offline, development-only observations of the released Java RDF manager. */
@@ -70,13 +75,15 @@ public final class RunJavaRdfTraversal {
             || !digest.equals("747b1a5269fee2992487dcde946f16dfbc14aa458d50854994a0485cf263ce07")) {
             throw new IllegalStateException("Unexpected released OWLAPI " + version + " " + digest);
         }
-        var inputs = JSON.readValue(Path.of(args[0]).toFile(), Input[].class);
+        Path requestFile = Path.of(args[0]).toRealPath();
+        String launch = requestFile.getParent().getFileName().toString();
+        var inputs = JSON.readValue(requestFile.toFile(), Input[].class);
         if (inputs.length == 0) {
             throw new IllegalArgumentException("An empty comparison has no observations");
         }
         List<Object> rows = new ArrayList<>();
-        for (Input input : inputs) {
-            rows.add(observe(input, args.length == 1));
+        for (int ordinal = 0; ordinal < inputs.length; ordinal++) {
+            rows.add(observe(inputs[ordinal], launch, args.length == 1, ordinal));
         }
         if (!ORIGINS.values().stream().allMatch(distribution.toString()::equals)) {
             throw new IllegalStateException("Mixed OWLAPI origins " + ORIGINS);
@@ -85,12 +92,44 @@ public final class RunJavaRdfTraversal {
             "runtime", Runtime.version().toString(), "distributionSha256", digest, "rows", rows));
     }
 
-    /** Observe the reader's caller without changing the registered parsers or their order. */
+    /** A refusal has no returned format. RioParserImpl alone does not identify its RDF syntax. */
+    private record RioSelection(String parser, String origin, String format) {}
+
+    /** Observe the reader's caller without changing the OWL manager's parser set or order. */
     private static final class ObservedSource extends StringDocumentSource {
         private final List<String> readers = new ArrayList<>();
+        private RioSelection created;
+        private RioSelection selected;
 
         ObservedSource(String text, IRI document, OWLDocumentFormat format) {
             super(text, document, format, null);
+        }
+
+        /**
+         * In this serial trace JVM only, delegate each RDF4J factory call to the original.
+         * The concrete instance matters because TriG inherits Turtle's parse method.
+         * Restore the process registry even when the released manager refuses the document.
+         */
+        AutoCloseable observeRio() {
+            var registry = RDFParserRegistry.getInstance();
+            var originals = List.copyOf(registry.getAll());
+            for (var original : originals) {
+                registry.add(new RDFParserFactory() {
+                    @Override public RDFFormat getRDFFormat() {
+                        return original.getRDFFormat();
+                    }
+
+                    @Override public RDFParser getParser() {
+                        var parser = original.getParser();
+                        var type = parser.getClass();
+                        created = new RioSelection(type.getName(),
+                            type.getProtectionDomain().getCodeSource().getLocation().toString(),
+                            parser.getRDFFormat().getName());
+                        return parser;
+                    }
+                });
+            }
+            return () -> originals.forEach(registry::add);
         }
 
         @Override public Optional<Reader> getReader() {
@@ -100,17 +139,39 @@ public final class RunJavaRdfTraversal {
                 frames.filter(frame -> frame.getMethodName().equals("parse"))
                     .map(StackWalker.StackFrame::getDeclaringClass)
                     .filter(OWLParser.class::isAssignableFrom).findFirst())
-                .ifPresent(parser -> readers.add(origin(parser)));
+                .ifPresent(parser -> {
+                    readers.add(origin(parser));
+                    // Rio creates the syntax reader immediately before requesting the source.
+                    // A retry must never inherit an earlier reader's selection.
+                    selected = parser == RioParserImpl.class ? created : null;
+                    created = null;
+                });
             return super.getReader();
         }
     }
 
+    /** Fixtures preload empty, unversioned ontologies with their own IRI as document IRI. */
+    private record Preload(IRI iri, OWLOntology ontology) {
+        void verify(OWLOntologyManager manager) {
+            var id = ontology.getOntologyID();
+            if (manager.getOntology(iri) != ontology || id.getOntologyIRI().filter(iri::equals).isEmpty()
+                || id.getVersionIRI().isPresent() || !manager.getOntologyDocumentIRI(ontology).equals(iri)
+                || ontology.getAxiomCount() != 0 || ontology.annotations().findAny().isPresent()
+                || ontology.importsDeclarations().findAny().isPresent()) {
+                throw new IllegalStateException("Changed preloaded ontology " + iri);
+            }
+        }
+    }
+
     /** A probe failure (including an unplanned import) must never count as a parser refusal. */
-    private static Map<String, Object> observe(Input input, boolean trace) throws Exception {
+    private static Map<String, Object> observe(Input input, String launch, boolean trace, int ordinal)
+        throws Exception {
         var manager = OWLManager.createOWLOntologyManager();
         origin(manager.getClass());
-        for (String iri : input.preload()) {
-            manager.createOntology(IRI.create(iri));
+        List<Preload> preloads = new ArrayList<>();
+        for (String name : input.preload()) {
+            IRI iri = IRI.create(name);
+            preloads.add(new Preload(iri, manager.createOntology(iri)));
         }
         manager.getIRIMappers().add(iri -> { throw new AssertionError("Unexpected import " + iri); });
         if (!input.loadAnnotationAxioms()) {
@@ -131,6 +192,9 @@ public final class RunJavaRdfTraversal {
         StringDocumentSource source = trace ? new ObservedSource(input.text(), document, hint)
             : new StringDocumentSource(input.text(), document, hint, null);
         Map<String, Object> row = new LinkedHashMap<>();
+        row.put("launch", launch);
+        row.put("traced", trace);
+        row.put("ordinal", ordinal);
         row.put("id", input.id());
         row.put("inputSha256", sha256(input.text().getBytes(StandardCharsets.UTF_8)));
         row.put("requestedFormat", input.format());
@@ -140,18 +204,28 @@ public final class RunJavaRdfTraversal {
         row.put("failure", null);
         row.put("format", null);
         OWLOntology ontology = null;
-        try {
-            ontology = manager.loadOntologyFromOntologyDocument(source);
-        } catch (OWLOntologyCreationException | RuntimeException error) {
-            Map<String, Object> failure = describe(error);
-            List<Object> causes = new ArrayList<>();
-            for (Throwable cause = error.getCause(); cause != null; cause = cause.getCause()) {
-                causes.add(describe(cause));
+        preloads.forEach(preload -> preload.verify(manager));
+        ObservedSource observed = source instanceof ObservedSource value ? value : null;
+        try (var observation = observed == null ? null : observed.observeRio()) {
+            try {
+                ontology = manager.loadOntologyFromOntologyDocument(source);
+            } catch (OWLOntologyCreationException | RuntimeException error) {
+                Map<String, Object> failure = describe(error);
+                List<Object> causes = new ArrayList<>();
+                for (Throwable cause = error.getCause(); cause != null; cause = cause.getCause()) {
+                    causes.add(describe(cause));
+                }
+                failure.put("causes", causes);
+                row.put("failure", failure);
             }
-            failure.put("causes", causes);
-            row.put("failure", failure);
         }
-        List<String> readers = source instanceof ObservedSource observed ? observed.readers : List.of();
+        preloads.forEach(preload -> preload.verify(manager));
+        List<String> readers = observed == null ? List.of() : observed.readers;
+        var rio = observed == null ? null : observed.selected;
+        row.put("rioParser", rio == null ? null : rio.parser());
+        row.put("rioOrigin", rio == null ? null : rio.origin());
+        row.put("rioFormat", rio == null ? null : rio.format());
+        row.put("blankIdentityIndeterminate", false);
         row.put("attemptedParsers", readers);
         row.put("enteredParser", trace ? !readers.isEmpty() : null);
         row.put("parser", readers.isEmpty() ? null : readers.getLast());
@@ -175,6 +249,13 @@ public final class RunJavaRdfTraversal {
         row.put("headerState", metadata.getHeaderState().name());
         row.put("tripleCount", metadata.getTripleCount());
         row.put("unparsed", sorted(metadata.getUnparsedTriples().map(RunJavaRdfTraversal::triple)));
+        // The default manager renames anonymous individuals but retains source labels in
+        // pending triples. Its public result exposes no crosswalk between those namespaces.
+        if (metadata.getUnparsedTriples().anyMatch(t -> t.getSubject().isAnonymous()
+                || t.getObject().isAnonymous())) {
+            row.put("blankIdentityIndeterminate", Stream.concat(ontology.axioms(), ontology.annotations())
+                .anyMatch(value -> value.anonymousIndividuals().findAny().isPresent()));
+        }
         row.put("guessedDeclarations", sorted(metadata.getGuessedDeclarations().entries().stream()
             .map(e -> new GuessedDeclaration(e.getKey().toString(), e.getValue().getSimpleName()))));
         var report = new OWL2DLProfile().checkOntology(ontology);

@@ -2,21 +2,20 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
-import { delimiter, join, resolve } from "node:path";
+import { basename, delimiter, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { observeSelectedJavaJdk } from "../../scripts/java-toolchain.mjs";
 import { admitReleasedClasspath, oracleVersion } from "./comparison-oracle.mjs";
 import { runJavaObservation } from "./run-java-observation.mjs";
 import { traversalCases } from "../../test/fixtures/javaRdfTraversal.js";
-import {
-  assertTraversalCoverage,
-  compareTraversalOutcomes,
-} from "./java-traversal-comparison.mjs";
+import { assertTraversalCoverage } from "./java-traversal-comparison.mjs";
+import { selectReference } from "./java-traversal-reference.mjs";
 import {
   compareOutcome,
   documentBlanks,
   observeManager,
-  referenceDecision,
+  observedKey,
+  groupedDiagnosticsAgree,
   traversalInventory,
   verifyRequest,
 } from "./java-traversal-observation.mjs";
@@ -41,7 +40,7 @@ const jarDigest =
   "747b1a5269fee2992487dcde946f16dfbc14aa458d50854994a0485cf263ce07";
 
 /** A successful launcher exit alone does not establish a usable reference. */
-export function verifyBatch(batch, requests, jdk, release, traced) {
+export function verifyBatch(batch, requests, jdk, release, traced, launchName) {
   assert.equal(batch.version, oracleVersion);
   assert.equal(batch.runtime, jdk.identity.runtime);
   assert.equal(batch.distributionSha256, jarDigest);
@@ -60,9 +59,36 @@ export function verifyBatch(batch, requests, jdk, release, traced) {
   assert.equal(batch.rows.length, requests.length);
   for (const [index, row] of batch.rows.entries()) {
     const request = requests[index];
+    verifyHistory(row, launchName, traced, index);
     verifyRequest(request, row, cases.get(request.id).format, traced);
     if (traced) assert(Object.hasOwn(batch.origins, row.parser));
+    if (row.parser === "org.semanticweb.owlapi.rio.RioParserImpl") {
+      const jar = release.identity.jars.findIndex((j) =>
+        j.repositoryPath.includes("/rdf4j-rio-turtle/"),
+      );
+      assert(jar > 0);
+      assert.equal(
+        realpathSync(fileURLToPath(row.rioOrigin)),
+        realpathSync(release.jars[jar]),
+      );
+    }
     if (!row.failure) assert(Object.hasOwn(batch.origins, row.format));
+  }
+}
+
+export function verifyHistory(row, launchName, traced, ordinal) {
+  assert.equal(row.launch, launchName);
+  assert.equal(row.traced, traced);
+  assert.equal(row.ordinal, ordinal);
+  assert.equal(typeof row.blankIdentityIndeterminate, "boolean");
+  if (traced && row.parser === "org.semanticweb.owlapi.rio.RioParserImpl") {
+    assert.equal(row.rioFormat, "Turtle");
+    assert.equal(row.rioParser, "org.eclipse.rdf4j.rio.turtle.TurtleParser");
+    assert.ok(row.rioOrigin);
+  } else {
+    assert.equal(row.rioFormat, null);
+    assert.equal(row.rioParser, null);
+    assert.equal(row.rioOrigin, null);
   }
 }
 
@@ -89,37 +115,46 @@ function launch(directory, requests, jdk, release, traced) {
   assert.equal(result.status, 0, result.stderr);
   const batch = JSON.parse(result.stdout);
   write(join(directory, "observations.json"), batch);
-  verifyBatch(batch, requests, jdk, release, traced);
+  verifyBatch(batch, requests, jdk, release, traced, basename(directory));
   return batch.rows;
 }
 
-// The three extra tracing fields have no uninstrumented counterpart.
+// Compare semantic content only after verifying the process/route envelope.
 function publicJavaResult(row) {
   const result = { ...row };
+  delete result.launch;
+  delete result.traced;
+  delete result.ordinal;
+  delete result.rioFormat;
+  delete result.rioParser;
+  delete result.rioOrigin;
   delete result.parser;
   delete result.attemptedParsers;
   delete result.enteredParser;
   return result;
 }
 
-function releasedResult(row, fixture) {
+export function releasedResult(row, fixture) {
+  if (row.blankIdentityIndeterminate) return null;
   if (fixture.id === "collision") {
-    assert.equal(
-      row.failure?.type,
-      "org.semanticweb.owlapi.model.OWLOntologyAlreadyExistsException",
-    );
+    if (
+      row.failure?.type !==
+        "org.semanticweb.owlapi.model.OWLOntologyAlreadyExistsException" ||
+      !row.failure.message.includes("OntologyIRI(<" + fixture.preload[0] + ">)")
+    )
+      return null;
     return { failure: { type: row.failure.type }, retained: row.retained };
   }
   if (row.failure) {
-    assert(
-      ["E6-label", "E6-label-reversed"].includes(fixture.id),
-      JSON.stringify(row.failure),
-    );
-    assert.equal(row.failure.type, "java.lang.IllegalStateException");
-    assert.equal(row.failure.message, "no axiom added yet by the consumer");
+    if (
+      !["E6-label", "E6-label-reversed"].includes(fixture.id) ||
+      row.failure.type !== "java.lang.IllegalStateException" ||
+      row.failure.message !== "no axiom added yet by the consumer"
+    )
+      return null;
     return { failure: row.failure, retained: row.retained };
   }
-  assert(!["E6-label", "E6-label-reversed"].includes(fixture.id));
+  if (["E6-label", "E6-label-reversed"].includes(fixture.id)) return null;
   const {
     ontologyIRI,
     versionIRI,
@@ -156,10 +191,14 @@ function releasedResult(row, fixture) {
   };
 }
 
-function candidateResult(row) {
+export function candidateResult(row) {
   assert.deepEqual(row.callbacks, []);
   const result = { ...row };
-  if (!row.failure) result.inProfile = row.profile.inProfile;
+  if (!row.failure) {
+    result.inProfile = row.profile.inProfile;
+    if (!row.issues.length) delete result.issues;
+  }
+  delete result.invocation;
   delete result.callbacks;
   delete result.diagnostics;
   delete result.profile;
@@ -177,7 +216,7 @@ export function referenceBatches(requests) {
   ];
   for (const req of requests.filter((r) => cases.get(r.id).variable)) {
     const route = req.format === "auto" ? "auto" : "explicit";
-    for (let i = 0; i < (route === "auto" ? 4 : 2); i++) {
+    for (let i = 0; i < (route === "auto" ? 8 : 2); i++) {
       batches.push({
         label: [req.id, route, req.loadAnnotationAxioms, i].join("-"),
         route,
@@ -191,62 +230,47 @@ export function referenceBatches(requests) {
 
 /** Compare deterministic outcomes separately from fresh and advanced allocation histories. */
 function references(output, batches, jdk, release) {
-  const native = new Map();
-  const pair = (label, inputs) => {
+  const records = new Map();
+  function record(req, publicRows, traceRows) {
+    const key = referenceKey(req);
+    if (!records.has(key))
+      records.set(key, { fixture: cases.get(req.id), histories: [] });
+    records.get(key).histories.push({
+      route: req.format === "auto" ? "auto" : "explicit",
+      publicRows,
+      traceRows,
+    });
+  }
+  function project(row) {
+    const result = releasedResult(row, cases.get(row.id));
+    return {
+      full: documentBlanks(publicJavaResult(row)),
+      result: result && documentBlanks(result),
+    };
+  }
+  for (const { label, inputs, route } of batches) {
     const raw = launch(
       join(output, label + "-public"),
       inputs,
       jdk,
       release,
       false,
-    );
-    const traced = launch(
+    ).map(project);
+    const trace = launch(
       join(output, label + "-trace"),
       inputs,
       jdk,
       release,
       true,
-    );
-    return raw.map((row, i) => {
-      const fixture = cases.get(row.id);
-      const same = compareTraversalOutcomes(
-        documentBlanks(publicJavaResult(row)),
-        documentBlanks(publicJavaResult(traced[i])),
-      );
-      const variableRoute =
-        fixture.variable &&
-        (row.requestedFormat === "auto" || row.id.startsWith("E8-generated"));
-      if (!variableRoute)
-        assert(same, "Observer changed " + label + " " + row.id);
-      return documentBlanks(releasedResult(row, fixture));
-    });
-  };
-  const stable = batches[0].inputs;
-  const results = pair("fixed", stable);
-  for (const [index, req] of stable.entries()) {
-    const key = referenceKey(req);
-    if (native.has(key))
-      assert(
-        compareTraversalOutcomes(native.get(key), results[index]),
-        "Stable routes disagree on " + key,
-      );
-    native.set(key, results[index]);
+    ).map(project);
+    if (route) record(inputs[0], raw, trace);
+    else
+      for (const [i, req] of inputs.entries())
+        record(req, [raw[i]], [trace[i]]);
   }
-  const fresh = new Map();
-  for (const { label, route, inputs } of batches.slice(1)) {
-    const key = referenceKey(inputs[0]);
-    if (!fresh.has(key)) fresh.set(key, { auto: [], explicit: [] });
-    const history = pair(label, inputs);
-    fresh.get(key)[route].push(history[0]);
-    // Only authored labels on the native explicit route are stable
-    // across advanced counters. Keep every advanced result in the logs.
-    if (route === "explicit" && !inputs[0].id.startsWith("E8-generated")) {
-      assert(history.every((x) => compareTraversalOutcomes(x, history[0])));
-    }
-  }
-  for (const [key, observations] of fresh) {
-    native.set(key, referenceDecision(observations));
-  }
+  const native = new Map();
+  for (const [key, { fixture, histories }] of records)
+    native.set(key, selectReference(fixture, histories));
   return native;
 }
 
@@ -268,7 +292,9 @@ export async function compareJavaTraversal(javaHome, classpathFile, output) {
   const inventory = traversalInventory(traversalCases);
   const requests = inventory
     .filter(
-      (entry) => entry.transport === "string" && entry.mode !== "compatible",
+      (entry) =>
+        entry.transport === "string" &&
+        ["default", "noAnn"].includes(entry.mode),
     )
     .map((entry) => entry.request);
   const subject = {
@@ -310,14 +336,17 @@ export async function compareJavaTraversal(javaHome, classpathFile, output) {
     const actual = await observeManager(entry);
     const target = native.get(referenceKey(entry.request));
     assert.notEqual(target, undefined);
+    const key = observedKey(entry.request.id, actual.invocation);
+    assert.equal(key, entry.key);
     rows.push({
-      key: entry.key,
+      key,
       id: entry.request.id,
       actual,
       status:
         target === null
           ? "open"
-          : compareOutcome(target, candidateResult(actual))
+          : groupedDiagnosticsAgree(entry, actual) &&
+              compareOutcome(target, candidateResult(actual))
             ? "match"
             : "difference",
     });

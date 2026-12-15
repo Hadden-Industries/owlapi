@@ -17,18 +17,26 @@ The comparison works offline after the classpath and development dependencies ar
 node util/owlapi-reference/run-java-traversal.mjs $jdkHome $classpathFile $newOutputDirectory
 ```
 
-The [fixed inputs](../../test/fixtures/javaRdfTraversal.js) exercise 31 reported observations and their neighbors.
+The [69 inputs](../../test/fixtures/javaRdfTraversal.js) exercise 31 reported observations and their neighbors.
 The driver writes the expected JS rows and JVM launch order in `inventory.json` before collecting results.
-Each JVM gets a public run and a separate parser trace on the same request sequence.
+Each sequence runs in two separate JVMs, first through the public reader and then with a parser trace.
+The launch directory, trace mode and manager ordinal distinguish repeated requests for identical bytes.
+The trace records which RDF4J parser Rio used even when a refusal leaves no returned format.
 For variable cases, compare the first manager in each fresh process separately from the next five.
+Each annotation setting has eight automatic and two explicit process pairs.
 Use the [approved selection rule](../../docs/plans/2026-12-15-java-rdf-traversal-implementation-plan.md#decisions-for-the-compatibility-owner) for a complete result observed on both routes.
+The selected cold result also needs a matching cold trace on each route.
 An unresolved choice appears as `null` in `reference.json`.
+This includes incompatible public and traced evidence, conflicting stable results, and blank identities shared between returned individuals and residuals when Java exposes no correspondence.
 Keep every run, including those that disagree.
 
 Read `js.json` alongside the original launch directories for full models, metadata, diagnostics, failures and profile observations.
 The comparison checks profile membership and retains each implementation's violation details separately.
 It adjusts Java's synthetic list-marker count for the recorded parser route.
 The JS manager receives strings and seven-byte UTF-8 streams with automatic and explicit syntax, each under default, compatible and annotation-disabled loading.
+The four original grouped inputs additionally run with warnings disabled at both annotation settings.
+These 860 JS observations include actual parser attempts and a separate retry after a refusal.
+The retry checks document reuse, the returned declaration and the retained manager entries.
 The [manager tests](../../model/javaRdfTraversal.test.js) additionally exercise different stream splits and malformed comparison evidence.
 
 A completed run writes `summary.json` and exits with status 1 if any comparison differs or remains open.

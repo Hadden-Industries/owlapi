@@ -244,6 +244,16 @@ export const traversalCases = [
     ":p rdfs:range xsd:string, owl:Thing . :q a owl:ObjectProperty, owl:FunctionalProperty . :X rdfs:subClassOf [ a owl:Restriction; owl:onProperty :q; owl:someValuesFrom owl:Thing ] .",
   ),
   turtle(
+    "E5-typed",
+    ["E5"],
+    ":q a owl:DatatypeProperty . :D rdfs:range xsd:string . :C rdfs:subClassOf [ a owl:Restriction; owl:onProperty :q; owl:someValuesFrom :D ] .",
+  ),
+  turtle(
+    "J4-typed",
+    ["J4"],
+    ":A rdfs:range xsd:string . :q a owl:DatatypeProperty . :C rdfs:subClassOf [ a owl:Restriction; owl:onProperty :q; owl:someValuesFrom :A ] .",
+  ),
+  turtle(
     "E5",
     ["E5"],
     ":q a owl:DatatypeProperty . :D rdfs:range xsd:string . :C rdfs:subClassOf [ owl:onProperty :q; owl:someValuesFrom :D ] .",
