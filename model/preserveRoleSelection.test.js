@@ -353,42 +353,82 @@ async function publication(body, stream) {
   );
   expect(report.unverifiedChecks).toEqual([]);
   expect(report.sourceAssessment.unverifiedChecks).toEqual([]);
-  // The actual public model is checked against the independent axiom set.
-  // Its reusable evidence must separately preserve the same logical roles.
-  const declared = new Set(
-    [...o.getAxiomsByType("OWLDeclarationAxiom")].map((a) =>
-      a.entity.structuralKey(),
-    ),
-  );
+  expect(report.status).toBe("invalid");
+  expect(report.closure).toEqual([
+    { scope: 0, revision: source.snapshot.revision },
+  ]);
+  const axioms = keys(o);
+  return { keys: axioms, collisions: assessStandalone(axioms, report, source) };
+}
+
+// The complete list of structural keys is compared separately with the
+// hand-built model. Read its named terms directly, independently of the
+// signature, retained evidence and both profile traversals.
+function assessStandalone(axioms, report, source) {
   const roleTypes = {
     OWLClass: "http://www.w3.org/2002/07/owl#Class",
     OWLDatatype: "http://www.w3.org/2000/01/rdf-schema#Datatype",
     OWLObjectProperty: "http://www.w3.org/2002/07/owl#ObjectProperty",
     OWLDataProperty: "http://www.w3.org/2002/07/owl#DatatypeProperty",
     OWLNamedIndividual: "http://www.w3.org/2002/07/owl#NamedIndividual",
-    OWLAnnotationProperty: "http://www.w3.org/2002/07/owl#AnnotationProperty",
   };
-  const expected = [...o.getSignature()].map((entity) => ({
-    iri: entity.iri.value,
-    type: roleTypes[entity.kind],
-    origin: declared.has(entity.structuralKey()) ? "declaration" : "use",
-  }));
-  const retained = source.structure.roles;
-  expect(retained).toHaveLength(expected.length);
-  expect(retained).toEqual(expect.arrayContaining(expected));
-  expect(report.sourceAssessment.violations).toContainEqual(
-    expect.objectContaining({ code: "RESERVED_ENTITY_IRI" }),
+  const roles = new Map(),
+    definitions = new Set(),
+    classes = new Set(),
+    declared = new Set();
+  const violations = [],
+    qualifications = [],
+    collisions = [];
+  function collect(tuple) {
+    if (!Array.isArray(tuple)) return;
+    const [kind, node] = tuple;
+    if (typeof kind === "string" && Object.hasOwn(roleTypes, kind)) {
+      const iri = node[1];
+      roles.set(JSON.stringify(tuple), { kind, iri });
+      if (kind === "OWLClass") classes.add(iri);
+      // Each vocabulary declaration and named assertion has its own
+      // occurrence. An XSD filler in a named assertion is an individual.
+      if (!iri.startsWith("urn:roles:"))
+        violations.push({ code: "RESERVED_ENTITY_IRI", scope: 0, iri, kind });
+      return;
+    }
+    for (const child of tuple) collect(child);
+  }
+  for (const key of axioms) {
+    const tuple = JSON.parse(key);
+    if (tuple[0] === "OWLDeclarationAxiom")
+      declared.add(JSON.stringify(tuple[1]));
+    if (tuple[0] === "OWLDatatypeDefinitionAxiom")
+      definitions.add(tuple[1][1][1]);
+    collect(tuple);
+  }
+  const retained = [];
+  for (const [key, { kind, iri }] of roles) {
+    const origin = declared.has(key) ? "declaration" : "use";
+    retained.push({ iri, type: roleTypes[kind], origin });
+    if (origin === "use" && kind !== "OWLNamedIndividual")
+      qualifications.push({ code: "UNDECLARED_ENTITY", scope: 0, iri, kind });
+    if (kind !== "OWLDatatype") continue;
+    if (classes.has(iri)) {
+      collisions.push(iri);
+      violations.push({ code: "CLASS_DATATYPE_COLLISION", iri });
+    }
+    if (!definitions.has(iri))
+      violations.push({ code: "DATATYPE_DEFINITION_COUNT", iri, count: 0 });
+  }
+  const sorted = (rows) =>
+    rows.map((row) => JSON.stringify(row, Object.keys(row).sort())).sort();
+  expect(sorted(source.structure.roles)).toEqual(sorted(retained));
+  expect(sorted(report.sourceAssessment.qualifications)).toEqual(
+    sorted(qualifications),
   );
-  const collisions = report.sourceAssessment.violations
-    .filter((v) => v.code === "CLASS_DATATYPE_COLLISION")
-    .map((v) => v.iri)
-    .sort();
-  const formal = report.violations
-    .filter((v) => v.code === "CLASS_DATATYPE_COLLISION")
-    .map((v) => v.iri)
-    .sort();
-  expect(formal).toEqual(collisions);
-  return { keys: keys(o), collisions };
+  expect(sorted(report.sourceAssessment.violations)).toEqual(
+    sorted(violations),
+  );
+  expect(sorted(report.violations)).toEqual(
+    sorted([...violations, ...qualifications]),
+  );
+  return collisions.sort();
 }
 const swapUses = (rows, i, j) => rows.with(i, rows[j]).with(j, rows[i]);
 const caseA = [
@@ -757,7 +797,81 @@ const cases = [
   ["F two owners", pairF, incompatible],
   ["F without use", [...pairF, rangeF], incompatible],
   ["F without range", [...pairF, use("t", "i")], incompatible],
+  [
+    "F component without independent corroboration",
+    [...pairF, rangeF, ":m rdfs:subPropertyOf :t ."],
+    incompatible,
+  ],
+  ...[false, true].map((removeUse) => [
+    "F without m range" + (removeUse ? " or m(j)" : ""),
+    [
+      ...caseF.filter(
+        (row) => row !== pairF[3] && (!removeUse || row !== pairF[1]),
+      ),
+      ":m a owl:FunctionalProperty .",
+    ],
+    model(
+      removeUse ? "ki mu ku ti" : "ki mj mu ku ti",
+      [objectRange("k", "j"), objectRange("t", "i"), functional("m", object)],
+      ["j"],
+    ),
+  ]),
+  [
+    "independent class beside the owner's domain",
+    [
+      ":q rdfs:domain :b .",
+      ":r a owl:ObjectProperty .",
+      use("r", "b"),
+      use("q", "b"),
+      ":q a owl:FunctionalProperty .",
+    ],
+    model("rb qb", [
+      declaration(op("r")),
+      objectDomain("q", "b"),
+      functional("q", object),
+    ]),
+  ],
 ];
+// With j removed, the incoming equivalence to i now decides whether
+// k(i) retains an independent class. Keep all seven named uses.
+const withoutJ = declarations.replace(":j a rdfs:Datatype .", "");
+const reducedHeader = headerAxioms.slice(0, -1);
+cases.push(
+  [
+    "C without declared j",
+    caseC,
+    model(
+      usesC,
+      [
+        declaration(dp("t")),
+        functional("q", object),
+        objectDomain("m", "u"),
+        objectRange("k", "j"),
+        ...winnerC.slice(-2),
+      ],
+      [],
+      reducedHeader,
+    ),
+    withoutJ,
+  ],
+  [
+    "C without domain or declared j",
+    caseC.filter((row) => row !== caseC[9]),
+    model(
+      usesC,
+      [
+        declaration(dp("t")),
+        functional("q", data),
+        range("k"),
+        factory.getOWLDatatypeDefinitionAxiom(datatype("u"), datatype("v")),
+        factory.getOWLDatatypeDefinitionAxiom(datatype("v"), datatype("i")),
+      ],
+      ["i"],
+      reducedHeader,
+    ),
+    withoutJ,
+  ],
+);
 // On the predecessor the mirrors stop at t. An explicit data k reaches the
 // actual validator. Reuse each target verbatim, including its property,
 // range, message and absence of a reason.
@@ -852,6 +966,26 @@ for (const [role, rows, pairs, axioms] of [
       "E " + role + " alone" + (includeGroup ? " with group" : ""),
       [...rows, ...bridgeE, ...(includeGroup ? [additionE] : [])],
       model(pairs, [functional("m", role), ...axioms, ...extra]),
+    ]);
+    // Withhold just one P2 source. The other component and its two
+    // specific uses are still present and must receive the surviving role.
+    const retain =
+      role === object
+        ? caseE.filter((row) => row !== rightE[0])
+        : caseE.filter((row) => row !== leftE[0]);
+    const peer =
+      role === object
+        ? factory.getOWLSubObjectPropertyOfAxiom(op("c"), op("d"))
+        : factory.getOWLSubDataPropertyOfAxiom(dp("a"), dp("b"));
+    cases.push([
+      "E " + role + " supplier survives" + (includeGroup ? " with group" : ""),
+      [...retain, ...(includeGroup ? [additionE] : [])],
+      model(role === object ? "ai bf bh df dv mf" : "bf bh cj df dv mf", [
+        functional("m", role),
+        ...axioms,
+        peer,
+        ...extra,
+      ]),
     ]);
   }
 }

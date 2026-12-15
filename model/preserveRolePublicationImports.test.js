@@ -13,6 +13,7 @@ import { readSourceEvidence } from "../internal/model/sourceEvidence.js";
 import { declarations, prefixes } from "../test/fixtures/preserveRoles.js";
 
 const owl = "http://www.w3.org/2002/07/owl#";
+const predicates = [owl + "onProperty", owl + "someValuesFrom"];
 const iri = (name) => IRI.create("urn:roles:" + name);
 const doc = (name) => IRI.create("urn:document:" + name);
 const configuration = {
@@ -136,6 +137,56 @@ function checkTransfer(reader, evidence, name, returned) {
 const classS = (role) =>
   role.iri === iri("s").value && role.type === owl + "Class";
 
+// AllDecl supplies the root's own anchors even before discovery in the
+// leaf. A scoped foreign restriction cannot replace any local declaration.
+function checkLeafDeclarations(pass, reader, support) {
+  const expected = [...predicates, ...(support ? [iri("r").value] : [])];
+  checkRows(
+    pass.entities.map((entity) => [entity.kind, entity.iri.value]),
+    expected.map((value) => ["OWLObjectProperty", value]),
+  );
+  for (const name of [...predicates, iri("r").value]) {
+    const fact = reader.fact(
+      owl + "ObjectProperty\u0000" + JSON.stringify(["NamedNode", name]),
+    );
+    const present = expected.includes(name);
+    expect(pass.anchors.has(fact)).toBe(present);
+    expect(reader.anchored(fact)).toBe(present);
+    expect(reader.has(fact)).toBe(present);
+  }
+}
+
+function checkLivePass(pass, reader, support) {
+  // After explicit discovery the root also seeds its own vocabulary.
+  // Count both occurrences so a local use cannot hide a missing import.
+  const property = (iri) => ({
+    iri,
+    type: owl + "ObjectProperty",
+    origin: "use",
+  });
+  const vocabulary = predicates.map(property);
+  const uses = support
+    ? [
+        property(iri("r").value),
+        { iri: iri("srs").value, type: owl + "Class", origin: "use" },
+      ]
+    : [];
+  const leaf = pass.leafDiscovered ? [...vocabulary, ...uses] : [];
+  const relevant = (role) =>
+    predicates.includes(role.iri) ||
+    [iri("r").value, iri("srs").value].includes(role.iri);
+  checkRows(pass.leafRoles.filter(relevant), leaf);
+  checkRows(pass.roles.filter(relevant), [
+    ...leaf,
+    ...(pass.stage === "explicit" ? [] : vocabulary),
+  ]);
+  const srs = reader.fact(owl + 'Class\u0000["NamedNode","urn:roles:srs"]');
+  const present = pass.leafDiscovered && support;
+  expect(pass.anchors.has(srs)).toBe(present);
+  expect(reader.anchored(srs)).toBe(present);
+  expect(reader.has(srs)).toBe(present);
+}
+
 // In this graph the root's discovery seeds use the predicate vocabulary,
 // while the retained leaf declares it. Local seeds can independently ground
 // the same predicates, so check the incoming records before checking facts.
@@ -167,10 +218,19 @@ function checkPreloadedPass(pass, reader, retainedRoles) {
 // Capture each actual root invocation before it can drop a supplier. The
 // preceding leaf result determines what is available, independent of the
 // manager's input to this reader and the calls it makes to importFact.
-async function observe(load, liveRestriction, retainedRoles) {
+async function observe(load, support, retainedRoles) {
+  const liveRestriction = support && !retainedRoles;
   const key = owl + 'Class\u0000["NamedNode","urn:roles:s"]';
   const passes = [];
   let supplier;
+  let latestStage, leafRoles;
+  function enterStage(stage) {
+    if (stage === "explicit" && latestStage !== stage) {
+      supplier = undefined;
+      leafRoles = undefined;
+    }
+    latestStage = stage;
+  }
   const anchors = jest.spyOn(RoleProofIndex.prototype, "anchor");
   const transfers = jest.spyOn(RoleProofIndex.prototype, "importFact");
   const projected = new Set();
@@ -185,17 +245,28 @@ async function observe(load, liveRestriction, retainedRoles) {
       return project.apply(this, args);
     });
 
-  async function observePass(stage, roles, run) {
+  async function observePass(stage, [entities, roles], run) {
     // Each new explicit stage starts from authored seeds, never a proof
     // left over from the previous complete stage.
-    if (stage === "explicit") supplier = undefined;
-    const pass = { stage, supplier, roles: [...roles], independent: new Set() };
+    enterStage(stage);
+    const pass = {
+      stage,
+      supplier,
+      entities: [...entities],
+      leafDiscovered: !!leafRoles,
+      leafRoles: leafRoles ?? [],
+      roles: [...roles],
+      independent: new Set(),
+    };
     passes.push(pass);
     const start = anchors.mock.calls.length;
     const transferStart = transfers.mock.calls.length;
     const projectionStart = projections.mock.calls.length;
     try {
       return await run();
+    } catch (error) {
+      pass.error = error;
+      throw error;
     } finally {
       // The root has local declarations even when no imported role arrives.
       pass.readers = new Set(anchors.mock.contexts.slice(start));
@@ -233,7 +304,9 @@ async function observe(load, liveRestriction, retainedRoles) {
         return {
           ...prepared,
           discoverSourceRoles: async (...inputs) => {
+            enterStage(inputs[2]);
             const discovered = await prepared.discoverSourceRoles(...inputs);
+            leafRoles = [...discovered.roles];
             const exported = discovered.roles.filter(classS);
             expect(exported).toHaveLength(
               Number(liveRestriction && inputs[2] !== "explicit"),
@@ -248,11 +321,11 @@ async function observe(load, liveRestriction, retainedRoles) {
       return {
         ...prepared,
         discoverSourceRoles: (...inputs) =>
-          observePass(inputs[2], inputs[1], () =>
+          observePass(inputs[2], inputs, () =>
             prepared.discoverSourceRoles(...inputs),
           ),
         reconstruct: (...inputs) =>
-          observePass("reconstruct", inputs[1], () =>
+          observePass("reconstruct", inputs, () =>
             prepared.reconstruct(...inputs),
           ),
       };
@@ -265,11 +338,14 @@ async function observe(load, liveRestriction, retainedRoles) {
     const finals = passes.filter((pass) => pass.stage === "reconstruct");
     expect(finals).toHaveLength(1);
     const [final] = finals;
+    expect(final.error).toBe(result.error);
     const projectedStages = new Set();
     for (const pass of passes) {
       expect(pass.readers.size).toBe(1);
       const [reader] = pass.readers;
+      checkLeafDeclarations(pass, reader, support);
       if (retainedRoles) checkPreloadedPass(pass, reader, retainedRoles);
+      else checkLivePass(pass, reader, support);
       const available = pass.supplier;
       // A local proof may also be replayed at reconstruction. Only the
       // external role can satisfy the import obligation.
@@ -382,7 +458,6 @@ function state(manager, ontology) {
   };
 }
 
-const predicates = [owl + "onProperty", owl + "someValuesFrom"];
 const integerIRI = "http://www.w3.org/2001/XMLSchema#integer";
 
 // Compare complete multisets. A role or diagnostic repeated in another
@@ -430,6 +505,8 @@ function checkRetainedRoles(structure, name, support, integer) {
 }
 
 const refusal = Object.freeze({
+  name: "OWLSyntaxError",
+  message: "The RDF statement does not identify one OWL property role",
   code: "OWL_SYNTAX_ERROR",
   reason: "RDF_AMBIGUOUS_PROPERTY_ROLE",
   properties: Object.freeze(["urn:roles:q"]),
@@ -582,7 +659,7 @@ test.each(
     const attempt = (reject) =>
       observe(
         () => load(source("root", root(reject && integer, integer), stream)),
-        liveRestriction,
+        support,
         priorState?.structure.roles,
       );
     const observations = [];
@@ -590,7 +667,14 @@ test.each(
       const rejected = await attempt(true);
       observations.push(rejected);
       expect(requests).toEqual(authorized);
-      expect(rejected.error).toMatchObject(integer ? refusal : rangeRefusal);
+      // Include the non-enumerable message and reject unrelated diagnostics
+      // such as property/range fields from a different validation phase.
+      const diagnostic = Object.fromEntries(
+        Object.getOwnPropertyNames(rejected.error)
+          .filter((field) => field !== "stack")
+          .map((field) => [field, rejected.error[field]]),
+      );
+      expect(diagnostic).toStrictEqual(integer ? refusal : rangeRefusal);
       expect(lookup("root")).toBeUndefined();
       expect(lookup("leaf")).toBe(prior);
       // Reserve the original documents for the corrected retry in its own

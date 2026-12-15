@@ -334,28 +334,37 @@ function rangeView(index) {
     index.fact(OWL_VOCABULARY.DatatypeProperty + "\u0000" + term(name));
   const v = index.fact(RDFS_VOCABULARY.Datatype + "\u0000" + term("v"));
   const w = data("w");
-  const rules = [...index.evidence().rules];
+  const { rules } = index.evidence();
   const range = (name) =>
-    rules.find(
-      ([id, edge]) =>
-        id.startsWith(index.fact(RDFS_VOCABULARY.range + "|")) &&
-        edge.inputs.has(data(name)) &&
-        edge.outputs.has(v),
-    );
+    index.fact([RDFS_VOCABULARY.range, term(name), term("v")].join("|"));
   const r = range("r");
   const t = range("t");
-  const reader = rules.find(
-    ([id, edge]) =>
-      id.startsWith(index.fact("restriction|")) &&
-      edge.inputs.has(v) &&
-      edge.outputs.has(w),
+  const reader = [...rules.keys()].find((id) =>
+    id.startsWith(index.fact("restriction|" + term("w") + "|")),
   );
-  if (!r || !t || !reader || !index.has(v) || !index.has(w)) return;
-  expect(r[0]).not.toBe(t[0]);
-  expect(r[1].inputs).toEqual(new Set([data("r")]));
-  expect(t[1].inputs).toEqual(new Set([data("t")]));
-  expect(reader[1].inputs).toEqual(new Set([v]));
-  return { index, v, w, r: r[0], t: t[0] };
+  if (!rules.has(r) || !rules.has(t) || !reader) return;
+
+  function expectRanges(...survivors) {
+    const current = index.evidence().rules;
+    for (const name of ["r", "t"]) {
+      const id = range(name);
+      if (!survivors.includes(name)) {
+        expect(current.has(id)).toBe(false);
+        continue;
+      }
+      const edge = current.get(id);
+      expect(edge).toBeDefined();
+      expect(edge.inputs).toEqual(new Set([data(name)]));
+      expect(edge.outputs).toEqual(new Set([v]));
+      expect(edge.owner).toBeUndefined();
+    }
+  }
+  expectRanges("r", "t");
+  expect(rules.get(reader).inputs).toEqual(new Set([v]));
+  expect(rules.get(reader).outputs).toContain(w);
+  expect(index.has(v)).toBe(true);
+  expect(index.has(w)).toBe(true);
+  return { index, v, w, r, t, expectRanges };
 }
 
 test.each(
@@ -414,6 +423,8 @@ test.each(
         updates.length = 0;
         expect(remaining.delete(rule)).toBe(!repeat);
         index.replaceBatch(new Map([[rule, undefined]]));
+        if (live) view.expectRanges(second);
+        else view.expectRanges();
         expect(index.evidence().rules).toEqual(remaining);
         expect(index.has(v)).toBe(live);
         expect(index.has(w)).toBe(live);
