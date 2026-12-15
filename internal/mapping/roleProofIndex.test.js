@@ -1,5 +1,6 @@
 import { jest } from "@jest/globals";
 import {
+  IRI,
   OWLManager,
   StreamDocumentSource,
   StringDocumentSource,
@@ -274,17 +275,56 @@ test.each(["r", "t"])(
   },
 );
 
-const rangeOrders = orders(declarations, [
-  ":r a owl:DatatypeProperty ; rdfs:range :v .",
-  ":t a owl:DatatypeProperty ; rdfs:range :v .",
-  rangeConsumer,
-  ":w a owl:FunctionalProperty .",
-]);
+function rangeOrders(...owners) {
+  return orders(declarations, [
+    ...["r", "t"].map(
+      (name) =>
+        ":" +
+        name +
+        " a owl:DatatypeProperty" +
+        (owners.includes(name) ? " ; rdfs:range :v ." : " ."),
+    ),
+    rangeConsumer,
+    ":w a owl:FunctionalProperty .",
+  ]);
+}
 const read = preserveReader({
   OWLManager,
   StreamDocumentSource,
   StringDocumentSource,
 });
+
+const axiomKeys = (axioms) => [...axioms].map((a) => a.structuralKey()).sort();
+
+// Removing a range from the source retains its property declaration.
+// Either remaining range types v, hence w is a functional data property.
+function rangeModel(...owners) {
+  const f = OWLManager.createOWLOntologyManager().getOWLDataFactory();
+  const iri = (name) => IRI.create("urn:roles:" + name);
+  const data = (name) => f.getOWLDataProperty(iri(name));
+  const individual = (name) => f.getOWLNamedIndividual(iri(name));
+  const on = f.getOWLObjectProperty(IRI.create(OWL_VOCABULARY.onProperty));
+  const some = f.getOWLObjectProperty(
+    IRI.create(OWL_VOCABULARY.someValuesFrom),
+  );
+  const subject = individual("swv");
+  return axiomKeys([
+    ...[
+      on,
+      some,
+      f.getOWLClass(iri("i")),
+      f.getOWLDatatype(iri("j")),
+      data("r"),
+      data("t"),
+    ].map((entity) => f.getOWLDeclarationAxiom(entity)),
+    f.getOWLObjectPropertyAssertionAxiom(on, subject, individual("w")),
+    f.getOWLObjectPropertyAssertionAxiom(some, subject, individual("v")),
+    f.getOWLFunctionalDataPropertyAxiom(data("w")),
+    ...owners.map((owner) =>
+      f.getOWLDataPropertyRangeAxiom(data(owner), f.getOWLDatatype(iri("v"))),
+    ),
+  ]);
+}
 
 // Keep the real scoped rule IDs. A range uses its premise as evidence
 // without a synthetic owner, and all three rules must belong to one view.
@@ -319,29 +359,23 @@ function rangeView(index) {
 }
 
 test.each(
-  rangeOrders.flatMap((body, order) =>
+  rangeOrders("r", "t").flatMap((body, order) =>
     [false, true].flatMap((stream) =>
       ["r", "t"].map((first) => ({ body, order, stream, first })),
     ),
   ),
 )(
   "withdraws $first first from the loaded range proofs (order $order, stream $stream)",
-  async ({ body, stream, first }) => {
+  async ({ body, order, stream, first }) => {
+    const second = first === "r" ? "t" : "r";
+    const original = rangeModel("r", "t");
     const passes = jest.spyOn(RoleProofIndex.prototype, "beginPass");
     const changed = RoleRuleWorklist.prototype.changed;
     const notifications = jest.spyOn(RoleRuleWorklist.prototype, "changed");
     try {
       const ontology = await read(body, stream);
-      const keys = () =>
-        [...ontology.getAxioms()].map((a) => a.structuralKey()).sort();
-      const original = keys();
       expect(original).toHaveLength(11);
-      expect(
-        ontology.getAxiomsByType("OWLFunctionalDataPropertyAxiom").size,
-      ).toBe(1);
-      expect(ontology.getAxiomsByType("OWLDataPropertyRangeAxiom").size).toBe(
-        2,
-      );
+      expect(axiomKeys(ontology.getAxioms())).toEqual(original);
       const view = new Set(passes.mock.contexts.toReversed())
         .values()
         .map(rangeView)
@@ -397,17 +431,26 @@ test.each(
           );
           consume();
         }
-        expect(keys()).toEqual(original);
+        expect(axiomKeys(ontology.getAxioms())).toEqual(original);
       }
       withdraw(view[first], true);
       const pending = work.pendingSnapshot();
       withdraw(view[first], true, true);
       expect(work.samePending(pending)).toBe(true);
-      withdraw(view[first === "r" ? "t" : "r"], false);
+      withdraw(view[second], false);
     } finally {
       notifications.mockRestore();
       passes.mockRestore();
     }
+    // Reparse the same order with just the withdrawn triples removed.
+    const reduced = await read(rangeOrders(second)[order], stream);
+    expect(axiomKeys(reduced.getAxioms())).toEqual(rangeModel(second));
+    await expect(read(rangeOrders()[order], stream)).rejects.toMatchObject({
+      code: "OWL_SYNTAX_ERROR",
+      reason: "RDF_AMBIGUOUS_PROPERTY_ROLE",
+      properties: ["urn:roles:w"],
+      propertyCategories: ["data", "object"],
+    });
   },
 );
 

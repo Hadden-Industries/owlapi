@@ -29,12 +29,12 @@ const dispute = `
 :sku owl:onProperty :k; owl:someValuesFrom :u .
 :q a owl:FunctionalProperty .
 :squ owl:onProperty :q; owl:someValuesFrom :u .`;
-const root = (reject) => `:root a owl:Ontology; owl:imports :leaf .
+const root = (reject, integer) => `:root a owl:Ontology; owl:imports :leaf .
 ${declarations}
 ${reject ? dispute : ""}
 :t rdfs:range :j .
 :sts owl:onProperty :t; owl:someValuesFrom :s .
-:stint owl:onProperty :t; owl:someValuesFrom xsd:integer .
+${integer ? ":stint owl:onProperty :t; owl:someValuesFrom xsd:integer ." : ""}
 :t a owl:FunctionalProperty .`;
 
 function source(name, body, stream, documentIRI = doc(name)) {
@@ -239,7 +239,7 @@ async function observe(load) {
   }
 }
 
-function expected(factory, support) {
+function expected(factory, support, integer) {
   const declaration = (entity) => factory.getOWLDeclarationAxiom(entity);
   const on = factory.getOWLObjectProperty(IRI.create(owl + "onProperty"));
   const some = factory.getOWLObjectProperty(IRI.create(owl + "someValuesFrom"));
@@ -254,21 +254,32 @@ function expected(factory, support) {
   };
   const t = factory.getOWLDataProperty(iri("t"));
   const j = factory.getOWLDatatype(iri("j"));
+  const objectT = factory.getOWLObjectProperty(iri("t"));
   return {
     root: keys([
       ...common,
       declaration(factory.getOWLClass(iri("i"))),
       declaration(j),
       ...use("t", "s"),
-      ...use(
-        "t",
-        "int",
-        factory.getOWLNamedIndividual(
-          IRI.create("http://www.w3.org/2001/XMLSchema#integer"),
-        ),
-      ),
-      factory.getOWLFunctionalDataPropertyAxiom(t),
-      factory.getOWLDataPropertyRangeAxiom(t, j),
+      ...(integer
+        ? [
+            ...use(
+              "t",
+              "int",
+              factory.getOWLNamedIndividual(
+                IRI.create("http://www.w3.org/2001/XMLSchema#integer"),
+              ),
+            ),
+            factory.getOWLFunctionalDataPropertyAxiom(t),
+            factory.getOWLDataPropertyRangeAxiom(t, j),
+          ]
+        : [
+            factory.getOWLFunctionalObjectPropertyAxiom(objectT),
+            factory.getOWLObjectPropertyRangeAxiom(
+              objectT,
+              factory.getOWLClass(iri("j")),
+            ),
+          ]),
     ]),
     leaf: keys([
       ...common,
@@ -297,11 +308,49 @@ function state(manager, ontology) {
   };
 }
 
+// Named uses also survive as individual assertions. Verify those separately
+// from the inferred role used to construct the range and functional axioms.
+function checkRetainedRoles(structure, name, support, integer) {
+  const check = (term, expected) => {
+    const roles = structure.roles.filter(
+      (role) => role.iri === iri(term).value,
+    );
+    expect(roles).toHaveLength(expected.length);
+    for (const [type, origin] of expected)
+      expect(roles).toContainEqual({ iri: iri(term).value, type, origin });
+  };
+  const individual = [owl + "NamedIndividual", "use"];
+  if (name === "leaf") {
+    check(
+      "r",
+      support ? [individual, [owl + "ObjectProperty", "declaration"]] : [],
+    );
+    check("srs", support ? [individual] : []);
+    check("s", support ? [individual] : []);
+  } else {
+    check("t", [
+      individual,
+      [owl + (integer ? "DatatypeProperty" : "ObjectProperty"), "use"],
+    ]);
+    check("j", [
+      ["http://www.w3.org/2000/01/rdf-schema#Datatype", "declaration"],
+      ...(integer ? [] : [[owl + "Class", "use"]]),
+    ]);
+  }
+}
+
 const refusal = Object.freeze({
   code: "OWL_SYNTAX_ERROR",
   reason: "RDF_AMBIGUOUS_PROPERTY_ROLE",
   properties: Object.freeze(["urn:roles:q"]),
   propertyCategories: Object.freeze(["data", "object"]),
+});
+// The unresolved range comes before the functional statement. The named
+// datatype j allows annotation or data ranges when Class(s) is missing.
+const rangeRefusal = Object.freeze({
+  ...refusal,
+  properties: Object.freeze(["urn:roles:t"]),
+  propertyCategories: Object.freeze(["annotation", "data"]),
 });
 
 // Document aliases are a separate index from ontology IDs. A new named
@@ -330,34 +379,41 @@ async function checkRegistration(
   expect(lookup(rival)).toBeUndefined();
 }
 
-function checkAssessment(report, name) {
+function checkAssessment(report, name, integer) {
   const rootMember = name === "root";
   const source = report.sourceAssessment;
   expect(report.status).toBe("invalid");
   expect(report.unverifiedChecks).toEqual([]);
   expect(source.status).toBe("invalid");
   expect(source.unverifiedChecks).toEqual([]);
-  const undeclared = {
+  const undeclared = (term, kind) => ({
     code: "UNDECLARED_ENTITY",
-    iri: iri("t").value,
-    kind: "OWLDataProperty",
-  };
-  expect(source.qualifications).toEqual(
-    rootMember ? [expect.objectContaining(undeclared)] : [],
-  );
+    iri: iri(term).value,
+    kind,
+    scope: 0,
+  });
+  const qualifications = !rootMember
+    ? []
+    : integer
+      ? [undeclared("t", "OWLDataProperty")]
+      : [undeclared("t", "OWLObjectProperty"), undeclared("j", "OWLClass")];
+  expect(source.qualifications).toHaveLength(qualifications.length);
+  for (const qualification of qualifications)
+    expect(source.qualifications).toContainEqual(qualification);
   // The formal profile flags undeclared t. The source assessment qualifies
   // that inferred property separately from the remaining violations.
   const codes = (violations) =>
     [...new Set(violations.map((v) => v.code + "|" + v.iri))].sort();
   const reserved = [owl + "onProperty", owl + "someValuesFrom"];
-  if (rootMember) reserved.push("http://www.w3.org/2001/XMLSchema#integer");
+  if (rootMember && integer)
+    reserved.push("http://www.w3.org/2001/XMLSchema#integer");
   const expected = reserved.map((iri) => "RESERVED_ENTITY_IRI|" + iri);
   if (rootMember) expected.push("DATATYPE_DEFINITION_COUNT|urn:roles:j");
+  if (rootMember && !integer)
+    expected.push("CLASS_DATATYPE_COLLISION|urn:roles:j");
   expect(codes(source.violations)).toEqual(expected.toSorted());
   expect(codes(report.violations)).toEqual(
-    rootMember
-      ? [...expected, "UNDECLARED_ENTITY|urn:roles:t"].sort()
-      : expected.toSorted(),
+    [...expected, ...codes(qualifications)].sort(),
   );
 }
 const variants = [false, true].flatMap((stream) =>
@@ -367,12 +423,23 @@ const variants = [false, true].flatMap((stream) =>
 );
 
 test.each(
-  variants.flatMap((v) =>
-    ["accept", "refuse", "retry"].map((action) => ({ ...v, action })),
-  ),
+  variants.flatMap((v) => [
+    ...["accept", "refuse", "retry"].map((action) => ({
+      ...v,
+      action,
+      integer: true,
+    })),
+    // Without t(integer), t(s) needs the live r(s) proof. Merely retaining
+    // named assertions in a preloaded leaf does not supply that inference.
+    {
+      ...v,
+      action: v.support && !v.preloaded ? "accept" : "refuse",
+      integer: false,
+    },
+  ]),
 )(
-  "B import $action (stream=$stream preloaded=$preloaded support=$support)",
-  async ({ stream, preloaded, support, action }) => {
+  "B import $action (stream=$stream preloaded=$preloaded support=$support integer=$integer)",
+  async ({ stream, preloaded, support, action, integer }) => {
     const { manager, factory, load, leaf, lookup, requests } = view(
       stream,
       support,
@@ -392,24 +459,23 @@ test.each(
     const prior = preloaded ? (await load(leaf())).ontology : undefined;
     const priorState = prior && state(manager, prior);
     if (prior) {
-      expect(priorState.axioms).toEqual(expected(factory, support).leaf);
+      expect(priorState.axioms).toEqual(
+        expected(factory, support, integer).leaf,
+      );
       expect(priorState.metadata.documentIRI).toEqual(doc("leaf"));
-      if (support)
-        expect(priorState.structure.roles).toContainEqual({
-          iri: iri("srs").value,
-          type: owl + "NamedIndividual",
-          origin: "use",
-        });
+      checkRetainedRoles(priorState.structure, "leaf", support, integer);
     }
     const authorized = preloaded ? [] : ["urn:roles:leaf", "urn:document:leaf"];
     const attempt = (reject) =>
-      observe(() => load(source("root", root(reject), stream)));
+      observe(() =>
+        load(source("root", root(reject && integer, integer), stream)),
+      );
     const observations = [];
     if (action !== "accept") {
       const rejected = await attempt(true);
       observations.push(rejected);
       expect(requests).toEqual(authorized);
-      expect(rejected.error).toMatchObject(refusal);
+      expect(rejected.error).toMatchObject(integer ? refusal : rangeRefusal);
       expect(lookup("root")).toBeUndefined();
       expect(lookup("leaf")).toBe(prior);
       // Reserve the original documents for the corrected retry in its own
@@ -483,18 +549,20 @@ test.each(
         [ontology, "root"],
         [imported, "leaf"],
       ]) {
-        expect(state(manager, member).metadata.documentIRI).toEqual(doc(name));
+        const { metadata, structure } = state(manager, member);
+        expect(metadata.documentIRI).toEqual(doc(name));
+        checkRetainedRoles(structure, name, support, integer);
         expect(keys(member.getAnnotations())).toEqual([]);
         expect(manager.getOntologyFormat(member).key).toBe("turtle");
         const report = await new OWL2DLProfile().checkOntology(member, {
           sourceAssessment: true,
         });
-        checkAssessment(report, name);
+        checkAssessment(report, name, integer);
       }
       expect({
         root: keys(ontology.getAxioms()),
         leaf: keys(imported.getAxioms()),
-      }).toEqual(expected(factory, support));
+      }).toEqual(expected(factory, support, integer));
       if (retained) {
         expect(lookup("other")).toBe(retained);
         expect(state(manager, retained)).toEqual(before);

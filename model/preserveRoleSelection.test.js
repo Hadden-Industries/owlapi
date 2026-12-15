@@ -298,22 +298,20 @@ async function publication(body, stream) {
       a.entity.structuralKey(),
     ),
   );
-  const properties = [
-    ...o.getObjectPropertiesInSignature(),
-    ...o.getDataPropertiesInSignature(),
-  ];
-  const expected = properties.map((p) => ({
-    iri: p.iri.value,
-    type:
-      "http://www.w3.org/2002/07/owl#" +
-      (p.kind === "OWLObjectProperty" ? "ObjectProperty" : "DatatypeProperty"),
-    origin: declared.has(p.structuralKey()) ? "declaration" : "use",
+  const roleTypes = {
+    OWLClass: "http://www.w3.org/2002/07/owl#Class",
+    OWLDatatype: "http://www.w3.org/2000/01/rdf-schema#Datatype",
+    OWLObjectProperty: "http://www.w3.org/2002/07/owl#ObjectProperty",
+    OWLDataProperty: "http://www.w3.org/2002/07/owl#DatatypeProperty",
+    OWLNamedIndividual: "http://www.w3.org/2002/07/owl#NamedIndividual",
+    OWLAnnotationProperty: "http://www.w3.org/2002/07/owl#AnnotationProperty",
+  };
+  const expected = [...o.getSignature()].map((entity) => ({
+    iri: entity.iri.value,
+    type: roleTypes[entity.kind],
+    origin: declared.has(entity.structuralKey()) ? "declaration" : "use",
   }));
-  const retained = source.structure.roles.filter(
-    (r) =>
-      r.type.endsWith("#ObjectProperty") ||
-      r.type.endsWith("#DatatypeProperty"),
-  );
+  const retained = source.structure.roles;
   expect(retained).toHaveLength(expected.length);
   expect(retained).toEqual(expect.arrayContaining(expected));
   expect(report.sourceAssessment.violations).toContainEqual(
@@ -599,8 +597,7 @@ test.each([false, true])(
     const target = anchored
       ? ambiguousUse("s")
       : complete([functional("s", object)]);
-    // SLICE-132a characterization: the reference tie and public result differ.
-    // Keep both observations until the owner settles this successful-load change.
+    // SLICE-132a only. DEC-140 replaces the successful anchored reading with a tie.
     const predecessorResult = anchored
       ? complete([declaration(dp("r")), functional("s", data)])
       : target;
@@ -698,16 +695,28 @@ const cases = [
   ["F two owners", pairF, incompatible],
   ["F without use", [...pairF, rangeF], incompatible],
   ["F without range", [...pairF, use("t", "i")], incompatible],
-  ["F mirror", mirrorF, badRange("k", "i")],
-  ["F mirror swapped", swapUses(mirrorF, 1, 7), badRange("k", "i")],
-  ["F reversed declarations", caseF, badRange("k", "j"), mirrorDeclarations],
-  [
-    "F swapped reversed declarations",
-    swapUses(caseF, 1, 7),
-    badRange("k", "j"),
-    mirrorDeclarations,
-  ],
 ];
+// On the predecessor the mirrors stop at t. An explicit data k reaches the
+// actual validator. Reuse each target verbatim, including its property,
+// range, message and absence of a reason.
+for (const [name, rows, term, base] of [
+  ["F mirror", mirrorF, "i", declarations],
+  ["F reversed declarations", caseF, "j", mirrorDeclarations],
+]) {
+  const target = badRange("k", term);
+  for (const [suffix, body] of [
+    ["", rows],
+    [" swapped", swapUses(rows, 1, 7)],
+  ]) {
+    cases.push([name + suffix, body, target, base]);
+    cases.push([
+      name + suffix + " with declared k",
+      [...body, ":k a owl:DatatypeProperty ."],
+      target,
+      base,
+    ]);
+  }
+}
 for (const [name, rows] of [
   ["C", caseC],
   ["C swapped", swapUses(caseC, 2, 8)],
@@ -859,7 +868,7 @@ function predecessor(name, target) {
     case "F mirror":
     case "F mirror swapped":
     case "F reversed declarations":
-    case "F swapped reversed declarations":
+    case "F reversed declarations swapped":
       return repeated(t);
     default:
       return repeated(target);

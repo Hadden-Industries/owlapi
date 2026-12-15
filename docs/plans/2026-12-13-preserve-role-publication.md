@@ -653,21 +653,25 @@ The owner resolved two conflicts between the finite priorities and preserved exa
   Two restriction-derived P1 votes still tie, as in D.
   Keep the owner's own domain out of its reverse choice and do not extend the preference to an anchored range.
 
-**Anchored-range control under review.**
+**DEC-140 · Independently anchored range, approved 15 December.**
 Replace q range a with data r and r range a, leaving the rest of the DEC-139 example unchanged.
 The conditional-range preference no longer applies.
 Both r's anchored range and the mandatory domain provide F3 evidence, giving two P1 uses of s.
-The independent reference predicts ambiguity on s.
-The public loader returns the same 15-axiom data model in all three orders and both forms at
-`d80e1bb3`, `05c66702`, `c0a11330` and `74b729ee`.
-Record the successful model and the opposing reference result separately in 132a.
-Before changing this successful load, obtain an owner decision between the inferred tie and a data-range preference.
-The documented preference for a mandatory domain over a conditional range remains fixed.
+Require `OWL_SYNTAX_ERROR` with `RDF_AMBIGUOUS_PROPERTY_ROLE` on `urn:roles:s` in both orders.
+The object and data candidates both survive.
+No result is published.
+This replaces a 15-axiom data model in all three orders and both forms.
+The checked revisions were `d80e1bb3`, `05c66702`, `c0a11330` and `74b729ee`.
+The [OWL 2 mapping](https://www.w3.org/TR/owl2-mapping-to-rdf/#Mapping_from_RDF_Graphs_to_the_Structural_Specification)
+uses the same functional-property triple for both categories.
+[OWL 2 DL typing](https://www.w3.org/TR/owl2-syntax/#Typing_Constraints) distinguishes the two.
+The project retains ambiguity for unresolved uses beyond the canonical mapping.
+An independent declaration on r establishes r's role but cannot by itself choose s's role.
 
 The owner decides material changes to previously successful loads.
 The following original choices were settled on 13 December 2026.
 DEC-137 records existing validator behavior.
-The comparison can proceed independently of the anchored-range acceptance choice above.
+The three decisions from 15 December settle the known domain and range comparisons.
 
 - **F · DEC-134 · Independent range corroboration.**
   Exclude both disputed derivations and their consequences when establishing a third property's role.
@@ -736,7 +740,7 @@ If a current measurement path is missing, continue the independent proof work an
 | Trace                                               | Deciding observation                                                                             | Independent check                                                                                                       |
 | --------------------------------------------------- | ------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
 | REQ-123 · AC-123 · QA-123 · DEC-131/132             | 132a establishes A–F and the previous examples. 132b enforces the same result at all writers.    | Compare the permitted proof set, complete public model or exact refusal and source assessment on both forms.            |
-| REQ-123 · AC-123 · QA-123 · DEC-134 through DEC-139 | Only the specified compatibility differences are admitted.                                       | Compare D and E against their previous successes. Check third-owner opposition and the actual validators in A, C and F. |
+| REQ-123 · AC-123 · QA-123 · DEC-134 through DEC-140 | Only the specified compatibility differences are admitted.                                       | Compare D and E against their previous successes. Check third-owner opposition and the actual validators in A, C and F. |
 | REQ-123 · AC-123 · QA-123 · DEC-132                 | An import changes, one agreeing proof disappears or a load stops before publication.             | Inspect live proof identity, wakeups, current manager registrations, retained revision and retry.                       |
 | REQ-124 · AC-124 · QA-124 · DEC-132/133             | Positive work grows beside competing claims or repeated withdrawals.                             | Check models before counting work. A repeated losing transfer fails even if the final category is correct.              |
 | REQ-127 · AC-127 · QA-127                           | A different checkout, skipped case or stale artifact could be mistaken for the tested candidate. | Reconcile source, fixture, run and recipient identities and inspect the actual observations before claiming coverage.   |

@@ -1,4 +1,4 @@
-/** Finite proof trees for DEC-131–139. Only the directions needed by these
+/** Finite proof trees for DEC-131–140. Only the directions needed by these
  * examples are listed. Rebuild them from seeds, never a previous decision.
  * The public suite separately checks reconstruction and its validators. */
 const data = "data",
@@ -21,11 +21,11 @@ function settle(rows) {
     .map((c) => c.tier)
     .sort()
     .at(-1);
-  const fixed = claims.filter(
-    (c) => c.kind === "anchor" || c.kind === "domain",
+  const fixed = claims.filter((c) =>
+    ["anchor", "built-in", "domain"].includes(c.kind),
   );
   const outside = claims.filter((c) =>
-    ["anchor", "domain", "range", "equivalence"].includes(c.kind),
+    ["anchor", "built-in", "domain", "range", "equivalence"].includes(c.kind),
   );
   const both = fixed.length && new Set(outside.map((c) => c.role)).size === 2;
   const winners = both ? outside : claims.filter((c) => c.tier === best);
@@ -38,19 +38,37 @@ function settle(rows) {
   return {
     role,
     tier: best,
-    ...(winners.every((c) => c.kind === "restriction") && {
-      kind: "restriction",
-    }),
     witnesses,
     installed: role === opposed ? [] : witnesses,
   };
 }
 
-// Check both supplier orders at every join, including the intermediate ones.
+// Retain the original alternatives for recomputation. Only the installed
+// proofs can supply a subsequent transfer in the current reading.
 function ballot(...rows) {
-  const result = settle(rows);
-  if (rows.length > 1) expect(settle(rows.toReversed())).toEqual(result);
+  const alternatives = rows
+    .filter(Boolean)
+    .flatMap((row) => row.alternatives ?? [row]);
+  const result = settle(alternatives);
+  if (alternatives.length > 1)
+    expect(settle(alternatives.toReversed())).toEqual(result);
+  return { ...result, alternatives };
+}
+function outcome({ alternatives, ...result }) {
   return result;
+}
+function support(source) {
+  return (
+    source.alternatives?.filter(
+      (c) => source.installed.includes(c.rule) && c.tier === source.tier,
+    ) ?? [source]
+  );
+}
+function anchoredProperty(source) {
+  return (
+    source.tier === "P5" ||
+    support(source).some((c) => c.kind === "anchored component")
+  );
 }
 
 // A direction with no usable premise cannot vote. Its sibling may still
@@ -58,21 +76,26 @@ function ballot(...rows) {
 function use(rule, filler) {
   if (!unique(filler)) return;
   // A transfer cannot serve as its own independent reverse premise.
-  if (filler.installed?.every((source) => source === rule)) return;
+  const independent = support(filler).filter((c) => c.rule !== rule);
+  if (!independent.length) return;
   const tier = { F4: "P2", F3: "P1", F2: "P1", F1: "P1", F0: "P0" }[
     filler.tier
   ];
-  return proof(rule, filler.role, filler.kind === "built-in" ? "P4" : tier);
+  return proof(
+    rule,
+    filler.role,
+    independent.some((c) => c.kind === "built-in") ? "P4" : tier,
+  );
 }
 function forward(rule, property) {
   if (!unique(property)) return;
-  const tier = { P5: "F2", P4: "F1", P3: "F1", P2: "F1", P1: "F0", P0: "F0" }[
+  const tier = { P4: "F1", P3: "F1", P2: "F1", P1: "F0", P0: "F0" }[
     property.tier
   ];
   return proof(
     rule,
     property.role,
-    property.kind === "anchored component" ? "F2" : tier,
+    anchoredProperty(property) ? "F2" : tier,
     "restriction",
   );
 }
@@ -83,7 +106,7 @@ function component(rule, source) {
         rule,
         source.role,
         "P2",
-        source.tier === "P5" ? "anchored component" : "component",
+        anchoredProperty(source) ? "anchored component" : "component",
       ),
       premise: source,
     };
@@ -94,7 +117,9 @@ function range(rule, owner) {
 }
 function equivalent(rule, source) {
   if (!unique(source)) return;
-  const independent = source.tier >= "F2" && source.kind !== "restriction";
+  const independent =
+    source.tier >= "F2" &&
+    support(source).some((c) => c.kind !== "restriction");
   return proof(rule, source.role, independent ? "F3" : "F1", "equivalence");
 }
 const i = anchor("i", object),
@@ -115,7 +140,7 @@ test.each([["P5 P4 P3 P2 P1 P0"], ["F4 F3 F2 F1 F0"]])(
             const second = proof("b", secondRole, lower);
             const tie = tier === lower && role !== secondRole;
             const winners = tier === lower ? ["a", "b"] : ["a"];
-            expect(ballot(first, second)).toEqual({
+            expect(outcome(ballot(first, second))).toEqual({
               role: tie ? opposed : role,
               tier,
               witnesses: winners,
@@ -140,11 +165,11 @@ test("the opposed restriction direction is barred while its anchored source rema
     const p = declared("p", role);
     const rejected = forward("p(f)", p);
     expect(rejected).toMatchObject({ role, tier: "F2" });
-    expect(ballot(filler, rejected)).toEqual(ballot(filler));
+    expect(outcome(ballot(filler, rejected))).toEqual(outcome(ballot(filler)));
     const crossed = ballot(filler, range("p range f", p));
     expect(crossed.role).toBe(dual);
     expect(use("q(f)", crossed)).toBeUndefined();
-    expect(ballot(p, use("p(f)", filler))).toEqual(ballot(p));
+    expect(outcome(ballot(p, use("p(f)", filler)))).toEqual(outcome(ballot(p)));
   }
 });
 
@@ -198,13 +223,17 @@ test("A: the domain blocks r(s), but cannot erase a datatype declaration", () =>
 
 test("B: the integer wins at both t and its range despite a direct or inferred class", () => {
   const inferred = forward("r(s)", declared("r", object));
+  const builtin = proof("integer", data, "F4", "built-in");
+  const explicit = anchor("declared integer", data);
+  const integer = use("t(integer)", ballot(builtin));
+  expect(use("t(integer)", ballot(ballot(explicit), builtin))).toEqual(integer);
+  expect(use("t(j)", ballot(j)).tier).toBe("P2");
   for (const rival of [
     undefined,
     use("t(s)", inferred),
     use("t(s)", anchor("s", object)),
     use("t(i)", i),
   ]) {
-    const integer = use("t(integer)", proof("integer", data, "F4", "built-in"));
     const t = ballot(rival, integer);
     expect(t).toMatchObject({
       role: data,
@@ -309,7 +338,7 @@ test("C: neither restriction can sustain the other against a mandatory domain", 
       tier: "P1",
       installed: [surviving],
     });
-    expect(reduced.u).toEqual(free.u);
+    expect(outcome(reduced.u)).toEqual(outcome(free.u));
   }
   expect([free.q.role, free.v.role]).toEqual([data, data]);
   expect(free.atI).toMatchObject({
@@ -343,7 +372,10 @@ test("DEC-139 a mandatory domain outranks a conditional range only for another c
   const b = domain("q", "b");
   const a = range("q range a", q);
   function select(consumer, inputs) {
-    const independent = inputs.filter((f) => f !== b || consumer !== "q");
+    const independent = inputs
+      .filter(unique)
+      .flatMap(support)
+      .filter((f) => f !== b || consumer !== "q");
     const hasDomain = independent.some((f) => f.kind === "domain");
     return ballot(
       ...independent
@@ -359,25 +391,33 @@ test("DEC-139 a mandatory domain outranks a conditional range only for another c
         .map((f) => use(consumer + "/" + f.rule, f)),
     );
   }
-  expect(select("s", [b, a])).toMatchObject({ role: object, tier: "P1" });
+  expect(select("s", [ballot(b), ballot(a)])).toMatchObject({
+    role: object,
+    tier: "P1",
+  });
   expect(select("s", [a, b]).role).toBe(object);
   expect(select("s", [a]).role).toBe(data);
-  expect(select("q", [b]).role).toBe(absent);
+  expect(select("q", [ballot(b)]).role).toBe(absent);
   const agreeing = range("r range a", use("r(i)", i));
   expect(select("s", [b, agreeing])).toMatchObject({
     role: object,
     tier: "P1",
     installed: ["s/q domain b", "s/r range a"],
   });
-  expect(select("s", [b, range("r range a", declared("r", data))]).role).toBe(
-    opposed,
-  );
+  // DEC-140: an independently anchored range is not conditional.
+  const anchored = range("r range a", ballot(declared("r", data)));
+  expect(select("s", [ballot(b), ballot(anchored)])).toMatchObject({
+    role: opposed,
+    tier: "P1",
+    witnesses: ["s/q domain b", "s/r range a"],
+    installed: [],
+  });
   expect(select("s", [b, forward("p(a)", p)]).role).toBe(opposed);
 });
 
 function bridge(c, declaration) {
-  const linked = component("c sub d", c);
-  const d = declaration ? ballot(linked, declaration) : linked;
+  const linked = component("c sub d", ballot(c));
+  const d = ballot(linked, declaration);
   const y = use("y(i)", i);
   const fromD = forward("d(v)", d);
   const fromY = forward("y(u)", y);
@@ -433,6 +473,28 @@ test("D: an independently declared datatype v really does raise the losing trans
   });
 });
 
+test("D: withdrawing an agreeing component changes the downstream tier only on loss of its last anchor", () => {
+  const direct = use("d(j)", j);
+  const first = component("c sub d", ballot(declared("c", data)));
+  const second = component("b sub d", ballot(declared("b", data)));
+  for (const [one, two] of [
+    [first, second],
+    [second, first],
+  ]) {
+    for (const surviving of [[one, two], [two], []]) {
+      const d = ballot(ballot(direct, ...surviving));
+      expect(d.installed).toEqual(
+        [direct, ...surviving].map((c) => c.rule).sort(),
+      );
+      const e = ballot(component("d sub e", d));
+      expect(forward("e(v)", e)).toMatchObject({
+        role: data,
+        tier: surviving.length ? "F2" : "F1",
+      });
+    }
+  }
+});
+
 test("E: direct components tie, while an additional inferred bridge loses", () => {
   const b = component("a sub b", use("a(i)", i));
   const d = component("c sub d", use("c(j)", j));
@@ -473,8 +535,7 @@ function challenge(left, right, rows) {
   // path from its seed before pooling the owner's surviving alternatives.
   function project(claim) {
     if (!claim || excluded.has(claim.rule)) return;
-    if (!claim.rule)
-      throw new Error("Supply individual proof paths before settlement");
+    if (claim.alternatives) return ballot(...claim.alternatives.map(project));
     if (!claim.premise) return claim;
     const source = project(claim.premise);
     return source && component(claim.rule, source);
@@ -642,7 +703,15 @@ test.each([
 
 test("F: project both disputed roots out before settling a third owner's alternatives", () => {
   const fromM = component("m sub t", use("m(j)", j));
-  const fromK = component("h sub t", component("k sub h", use("k(i)", i)));
+  const disputed = component("k sub h", ballot(use("k(i)", i)));
+  const fromK = component("h sub t", ballot(disputed));
+  // Excluding k(i) must leave an agreeing premise of the same link intact.
+  const grounded = component("h sub t", ballot(disputed, use("h(i)", i)));
+  const remaining = challenge(i, j, [["t", [grounded], i]]);
+  expect(remaining.confirmation.role).toBe(object);
+  expect(support(remaining.independent[0].owner)[0].premise.installed).toEqual([
+    "h(i)",
+  ]);
   const direct = use("t(i)", i);
   const linked = component("r sub t", use("r(i)", i));
   for (const alternatives of [
@@ -652,7 +721,7 @@ test("F: project both disputed roots out before settling a third owner's alterna
     for (const survivors of [alternatives, alternatives.slice(1), []]) {
       const claims = [fromM, fromK, ...survivors];
       expect(ballot(...claims).role).toBe(opposed);
-      const f = challenge(i, j, [["t", claims, i]]);
+      const f = challenge(i, j, [["t", [ballot(...claims)], i]]);
       if (survivors.length) {
         expect(f.independent.map((c) => c.owner.installed)).toEqual([
           survivors.map((c) => c.rule).sort(),
@@ -680,7 +749,7 @@ test("losing one range preserves the reader but the last loss collapses its cycl
       const back = forward("w(v)", w);
       expect(v.installed).toEqual(remaining.map((r) => r.rule).sort());
       expect(w.role).toBe(remaining.length ? data : absent);
-      expect(ballot(...remaining, back)).toEqual(v);
+      expect(outcome(ballot(...remaining, back))).toEqual(outcome(v));
     }
   }
 });
