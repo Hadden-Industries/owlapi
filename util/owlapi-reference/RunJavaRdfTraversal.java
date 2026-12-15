@@ -26,6 +26,7 @@ import org.semanticweb.owlapi.formats.TurtleDocumentFormat;
 import org.semanticweb.owlapi.io.*;
 import org.semanticweb.owlapi.model.*;
 import org.semanticweb.owlapi.profiles.OWL2DLProfile;
+import org.semanticweb.owlapi.profiles.OWLProfileViolation;
 import org.semanticweb.owlapi.rdf.rdfxml.parser.OWLRDFConsumer;
 import org.semanticweb.owlapi.rio.RioParserImpl;
 import org.semanticweb.owlapi.util.VersionInfo;
@@ -329,7 +330,32 @@ public final class RunJavaRdfTraversal {
         var report = new OWL2DLProfile().checkOntology(ontology);
         row.put("profile", Map.of("inProfile", report.isInProfile(), "violations",
             report.getViolations().stream().map(v -> v.getClass().getName()).sorted().toList()));
+        row.put("profileFindings", sorted(report.getViolations().stream().map(ProfileFinding::from)));
         return row;
+    }
+
+    /** Keep each finding intact, including repeated findings and the declaring document's blank scope. */
+    private record ProfileFinding(String type, List<?> expression, List<?> axiom, Map<String, String> ontology) {
+        static ProfileFinding from(OWLProfileViolation violation) {
+            var owner = identity(violation.getOntology());
+            var tuples = new Tuples(owner.get("documentIRI"));
+            if (!(violation.getExpression() instanceof OWLObject expression)) {
+                throw new IllegalArgumentException("Unsupported profile expression for " + violation.getClass().getName());
+            }
+            OWLAxiom axiom;
+            try {
+                axiom = violation.getAxiom();
+            } catch (IllegalStateException absent) {
+                // In 5.5.1 getAxiom() applies verifyNotNull to the nullable association.
+                // An ontology-level violation need not have an originating axiom.
+                if (!"value cannot be null at this stage".equals(absent.getMessage())) {
+                    throw absent;
+                }
+                axiom = null;
+            }
+            return new ProfileFinding(violation.getClass().getName(), tuples.value(expression),
+                axiom == null ? null : tuples.axiom(axiom), owner);
+        }
     }
 
     private static Map<String, Object> describe(Throwable error) {

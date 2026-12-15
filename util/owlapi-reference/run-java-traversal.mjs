@@ -34,7 +34,7 @@ import {
   observedKey,
   traversalInventory,
   verifyRequest,
-  verifyReturnedFormat,
+  verifyResultBinding,
 } from "./java-traversal-observation.mjs";
 
 const sourcePath = fileURLToPath(
@@ -146,7 +146,7 @@ export function verifyBatch(
           );
         }
       });
-      verifyReturnedFormat(request, row, syntax);
+      verifyResultBinding(request, row, syntax);
       assert.equal(typeof row.blankIdentityIndeterminate, "boolean");
       verifyResultFields(row);
       if (!row.failure) assert(Object.hasOwn(batch.origins, row.format));
@@ -201,6 +201,23 @@ export function verifyResultFields(row) {
   assert(Number.isSafeInteger(row.tripleCount) && row.tripleCount >= 0);
   assert.equal(typeof row.profile?.inProfile, "boolean");
   assert(Array.isArray(row.profile.violations));
+  assert(Array.isArray(row.profileFindings));
+  assert.deepEqual(
+    row.profileFindings.map((f) => f.type).sort(),
+    row.profile.violations,
+  );
+  for (const finding of row.profileFindings) {
+    assert(Array.isArray(finding.expression));
+    assert.deepEqual(finding.ontology, {
+      ontologyIRI: row.ontologyIRI,
+      versionIRI: row.versionIRI,
+      documentIRI: row.documentIRI,
+    });
+    if (finding.axiom !== null)
+      assert(
+        row.axioms.some((a) => compareTraversalOutcomes(a, finding.axiom)),
+      );
+  }
   assert(
     row.axioms.every(Array.isArray) && row.annotations.every(Array.isArray),
   );
@@ -369,6 +386,8 @@ export function candidateResult(row) {
   delete result.graphFacts;
   delete result.chunks;
   delete result.reads;
+  delete result.hints;
+  delete result.retrySource;
   delete result.initialIssues;
   delete result.callbacks;
   delete result.diagnostics;

@@ -20,6 +20,7 @@ import {
   managerEffects,
   loaderFacts,
   retryMatches,
+  retryText,
   traceManagerIndex,
 } from "./java-traversal-effects.mjs";
 
@@ -108,14 +109,12 @@ export function verifyRequest(
   row,
   syntax = request.format,
   traced = true,
-  includeFormat = true,
+  includeSettings = true,
 ) {
   assert.equal(row.id, request.id);
   assert.equal(row.requestedDocumentIRI, request.documentIRI);
   assert.equal(row.requestedFormat, request.format);
   assert.equal(row.inputSha256, digest(request.text));
-  assert.deepEqual(row.preload, request.preload);
-  assert.equal(row.loadAnnotationAxioms, request.loadAnnotationAxioms);
   const [parser] = parsers[syntax === "rdfxml" ? syntax : request.format];
   if (traced) {
     assert.equal(row.enteredParser, true);
@@ -126,10 +125,12 @@ export function verifyRequest(
     assert.equal(row.parser, null);
     assert.deepEqual(row.attemptedParsers, []);
   }
-  if (includeFormat) verifyReturnedFormat(request, row, syntax);
+  if (includeSettings) verifyResultBinding(request, row, syntax);
 }
 
-export function verifyReturnedFormat(request, row, syntax = request.format) {
+export function verifyResultBinding(request, row, syntax = request.format) {
+  assert.deepEqual(row.preload, request.preload);
+  assert.equal(row.loadAnnotationAxioms, request.loadAnnotationAxioms);
   const [, format] = parsers[syntax === "rdfxml" ? syntax : request.format];
   if (row.failure === null)
     assert.equal(row.format, "org.semanticweb.owlapi.formats." + format);
@@ -144,13 +145,23 @@ export function traversalSource(
   widths,
   digests,
   chunks = [],
+  hints = [],
 ) {
   const options = {
     documentIRI: request.documentIRI,
     ...(request.format !== "auto" && { format: request.format }),
   };
+  const Source =
+    transport === "string" ? StringDocumentSource : StreamDocumentSource;
+  class ObservedSource extends Source {
+    getFormat() {
+      const format = super.getFormat();
+      hints.push(format?.key ?? format ?? "auto");
+      return format;
+    }
+  }
   if (transport === "string") {
-    return new (class extends StringDocumentSource {
+    return new (class extends ObservedSource {
       getText() {
         const text = super.getText();
         digests.push(digest(text));
@@ -172,7 +183,7 @@ export function traversalSource(
       start = end;
     }
   }
-  return new (class extends StreamDocumentSource {
+  return new (class extends ObservedSource {
     async *openBytes(signal) {
       const hash = createHash("sha256");
       const sizes = [];
@@ -233,7 +244,15 @@ async function loadManager({ request, mode, transport }, widths, trace) {
         };
   const reads = [];
   const chunks = [];
-  const input = traversalSource(request, transport, widths, reads, chunks);
+  const hints = [];
+  const input = traversalSource(
+    request,
+    transport,
+    widths,
+    reads,
+    chunks,
+    hints,
+  );
   trace?.start(index, preloaded, options);
   let graph;
   try {
@@ -245,9 +264,26 @@ async function loadManager({ request, mode, transport }, widths, trace) {
       error.code === "ONTOLOGY_STATE_INVALID"
         ? collisionIdentity(error, preloaded)
         : undefined;
-    const outcome = await effects.refusal(error);
+    const retrySource = { reads: [], hints: [] };
+    const outcome = await effects.refusal(
+      error,
+      traversalSource(
+        {
+          text: retryText,
+          documentIRI: request.documentIRI,
+          format: "turtle",
+        },
+        "string",
+        [7],
+        retrySource.reads,
+        [],
+        retrySource.hints,
+      ),
+    );
     return {
       reads,
+      hints,
+      retrySource,
       initialIssues: effects.initialIssues,
       chunks,
       failure: {
@@ -274,12 +310,17 @@ async function loadManager({ request, mode, transport }, widths, trace) {
   const profile = await new OWL2DLProfile({ behaviorProfileId }).checkOntology(
     o,
   );
-  const root = traversalIdentity(o, request.documentIRI);
+  const root = traversalIdentity(o, context?.documentIRI?.value ?? null);
+  if (index)
+    trace.registered(
+      index.getOntologyByDocumentIRI(IRI.create(request.documentIRI)) === o,
+    );
   return {
     failure: null,
     ...root,
     ...loaderFacts(format),
     reads,
+    hints,
     initialIssues: effects.initialIssues,
     chunks,
     closure: [...manager.getImportsClosure(o)].map((member) =>
@@ -364,12 +405,23 @@ export async function observeManager(entry, widths = [7]) {
     if (
       actual.reads?.length &&
       new Set(actual.reads).size === 1 &&
-      actual.reads[0] !== digest(entry.request.text)
+      (actual.reads[0] !== digest(entry.request.text) ||
+        actual.hints[0] !== entry.request.format)
     )
       key = observedKey(entry.request.id, {
         ...primary,
         digests: actual.reads,
+        chunks: actual.chunks[0] ?? [],
+        format: actual.hints[0],
       });
+    assert.deepEqual([...new Set(actual.hints)], [entry.request.format]);
+    if (actual.failure) {
+      assert.deepEqual([...new Set(actual.retrySource.hints)], ["turtle"]);
+      assert.deepEqual(
+        [...new Set(actual.retrySource.reads)],
+        [digest(retryText)],
+      );
+    }
     assert.ok(
       actual.reads.length &&
         actual.reads.every((value) => value === digest(entry.request.text)),
@@ -412,6 +464,11 @@ export async function observeManager(entry, widths = [7]) {
   for (const issue of [...traced.issues, ...(traced.retry?.issues ?? [])])
     if (!actual.issues.includes(issue)) actual.issues.push(issue);
   actual.invocation = primary;
+  if (!actual.failure && !actual.documentIRI && primary.registered) {
+    actual.documentIRI = entry.request.documentIRI;
+    for (const member of actual.closure)
+      if (member.documentIRI === null) member.documentIRI = actual.documentIRI;
+  }
   if (actual.failure) {
     actual.failure.phase = primary.phase;
     if (actual.failure.collision && !primary.rejectedAttempt)

@@ -59,6 +59,24 @@ function histories() {
   ];
 }
 
+test("model variation cannot excuse a reassigned Java profile finding", () => {
+  const runs = histories();
+  for (const entry of runs)
+    for (const row of [...entry.publicRows, ...entry.traceRows]) {
+      const axiom = row.full.axioms[1];
+      row.full.profileFindings = [
+        {
+          type: row.full.profile.violations[0],
+          axiom,
+          expression: axiom[1][0],
+        },
+      ];
+    }
+  expect(selectReference(generated, runs)).toBe(runs[0].publicRows[0].result);
+  runs.at(-1).traceRows[1].full.profileFindings[0].expression = iri("wrong");
+  expect(selectReference(generated, runs)).toBeNull();
+});
+
 test("the automatic trace must witness the fresh result at the cold ordinal", () => {
   const runs = histories();
   expect(selectReference(generated, runs)).toBe(runs[0].publicRows[0].result);

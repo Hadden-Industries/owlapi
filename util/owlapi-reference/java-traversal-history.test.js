@@ -1,5 +1,10 @@
 import { expect, test } from "@jest/globals";
 import { createAllocationVerifier } from "./java-traversal-history.mjs";
+import {
+  verifyRequest,
+  verifyResultBinding,
+} from "./java-traversal-observation.mjs";
+import { traversalCases } from "../../test/fixtures/javaRdfTraversal.js";
 
 const start = 2147483647;
 const rdf = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
@@ -257,6 +262,63 @@ test("a public input substitution invalidates later Rio allocations, despite unc
   verify(3, { ...native, ordinal: 3 }, () => {});
 });
 
+test.each(["turtle", "auto"])(
+  "a changed annotation setting on %s rejects the read without losing later Rio evidence",
+  (format) => {
+    const planned = {
+      id: "group-0",
+      text: traversalCases.find((fixture) => fixture.id === "group-0").text,
+      documentIRI: "urn:roles:document",
+      format,
+      preload: [],
+      loadAnnotationAxioms: true,
+    };
+    const row = {
+      ...first,
+      id: planned.id,
+      traced: false,
+      requestedFormat: format,
+      requestedDocumentIRI: planned.documentIRI,
+      inputSha256:
+        "4f4b7be0dd63e1ad780707a3fc2289b611fb57ab612d933a9bfb3134eca77ebe",
+      loadAnnotationAxioms: false,
+      preload: [],
+      attemptedParsers: [],
+      enteredParser: null,
+      parser: null,
+      format:
+        "org.semanticweb.owlapi.formats." +
+        (format === "auto"
+          ? "RioTurtleDocumentFormat"
+          : "TurtleDocumentFormat"),
+      nodeIdAfter: start,
+    };
+    const next = {
+      ...planned,
+      id: "declaredDuplicates",
+      text: traversalCases.find(
+        (fixture) => fixture.id === "declaredDuplicates",
+      ).text,
+      format: "auto",
+    };
+    const later = {
+      ...row,
+      id: next.id,
+      requestedFormat: "auto",
+      format: "org.semanticweb.owlapi.formats.RioTurtleDocumentFormat",
+      inputSha256:
+        "ba50587850824d24b9cb2a85a1d17ea675f9795d65e3dc6fef201bb00acf6713",
+      loadAnnotationAxioms: true,
+      ordinal: 1,
+    };
+    const verify = createAllocationVerifier([planned, next], false);
+    verify(0, row, () => verifyRequest(planned, row, "turtle", false, false));
+    expect(() => verifyResultBinding(planned, row, "turtle")).toThrow();
+    verify(1, later, () => verifyRequest(next, later, "turtle", false, false));
+    verifyResultBinding(next, later, "turtle");
+  },
+);
+
 test("unproven provider callbacks do not taint independently verified native counters", () => {
   const auto = repeatedType();
   const native = {
@@ -357,7 +419,7 @@ test("Rio generated E8 cannot replay a cold history as the next manager", () => 
   expect(() => verify(7)).toThrow();
 });
 
-test("a refusal requires the matching same-manager retry and the original registration", () => {
+function collisionRecord() {
   const documentIRI = "urn:roles:document";
   const root = { ontologyIRI: null, versionIRI: null, documentIRI };
   const retained = [
@@ -411,10 +473,17 @@ test("a refusal requires the matching same-manager retry and the original regist
     unparsed: [],
     guessedDeclarations: [],
     profile: { inProfile: true, violations: [] },
+    profileFindings: [],
     nodeIdBefore: start,
     nodeIdAfter: start,
     prior: retained,
   };
+  return { initial, retry };
+}
+
+test("a refusal requires the matching same-manager retry and the original registration", () => {
+  const { initial, retry } = collisionRecord();
+  const [root] = retry.closure;
   const check = (r) => verifyRows({ ...initial, retry: r });
   check(retry);
   expect(() => check(null)).toThrow();
@@ -429,9 +498,68 @@ test("a refusal requires the matching same-manager retry and the original regist
     { attemptedParsers: [xml, turtle] },
     { formatKey: "Turtle" },
     { loadAnnotationAxioms: false },
+    { profileFindings: undefined },
     { inputSha256: "wrong" },
     { failure: {} },
   ]) {
     expect(() => check({ ...retry, ...changes })).toThrow();
   }
 });
+
+test.each([true, false])(
+  "retry input and route substitutions invalidate only dependent Rio reads, traced=%s",
+  (traced) => {
+    const { initial, retry } = collisionRecord();
+    const route = traced
+      ? {}
+      : {
+          traced: false,
+          attemptedParsers: [],
+          enteredParser: null,
+          parser: null,
+          rioHistory: null,
+        };
+    const collision = { ...initial, ...route };
+    const expectedRetry = { ...retry, ...route };
+    const later = { ...repeatedType(), ordinal: 1, ...route };
+    const native = {
+      ...initial,
+      ...route,
+      ordinal: 2,
+      id: "J10-q",
+      failure: null,
+      nodeIdAfter: start + 2,
+    };
+    const plan = [collision, later, native].map(request);
+    function check(observed, affectsRio) {
+      const verify = createAllocationVerifier(plan, traced);
+      expect(() =>
+        verify(0, { ...collision, retry: observed }, () => {}),
+      ).toThrow();
+      const next = () => verify(1, later, () => {});
+      if (affectsRio) expect(next).toThrow("Unverified earlier Rio");
+      else next();
+      verify(2, native, () => {});
+    }
+    // Same native counters as the requested retry, but a different allocator.
+    check({ ...later, id: "declaredDuplicates", ordinal: 0 }, true);
+    for (const change of [
+      { inputSha256: "substituted" },
+      { requestedFormat: "auto" },
+      { parser: automatic.at(-1) },
+      { attemptedParsers: automatic },
+      { rioHistory: { preserveBNodeIDs: false, statements: [] } },
+    ])
+      check({ ...expectedRetry, ...change }, true);
+    for (const change of [
+      { loadAnnotationAxioms: false },
+      { tripleCount: 2 },
+      { axioms: [] },
+      { retained: [] },
+      { nodeIdAfter: start + 1 },
+    ])
+      check({ ...expectedRetry, ...change }, false);
+    check(null, false);
+    check(undefined, false);
+  },
+);

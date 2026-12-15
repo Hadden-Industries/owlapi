@@ -33,12 +33,24 @@ const route = () => ({
 // Turtle and TriG share the same adapter class. On this disposable trace
 // only, ask that exact adapter to parse a TriG-only statement. The Turtle
 // grammar must decline it with its own syntax diagnostic.
-export async function observeGrammar(parse, adapter) {
-  const control = new StringDocumentSource(
-    "GRAPH <urn:g> { <urn:a> <urn:b> <urn:c> . }",
-  );
+export async function observeGrammar(parse, adapter, source, configuration) {
+  const text = "GRAPH <urn:g> { <urn:a> <urn:b> <urn:c> . }";
+  const metadata = {
+    documentIRI: source.getDocumentIRI(),
+    format: source.getFormat(),
+    contentType: source.getContentType(),
+    fileName: source.getFileName(),
+  };
+  const control =
+    source instanceof StreamDocumentSource
+      ? new StreamDocumentSource(function* () {
+          const bytes = new TextEncoder().encode(text);
+          for (let i = 0; i < bytes.length; i += 7)
+            yield bytes.subarray(i, i + 7);
+        }, metadata)
+      : new StringDocumentSource(text, metadata);
   try {
-    await parse.call(adapter, control);
+    await parse.call(adapter, control, configuration);
     return "accepted named graph";
   } catch (error) {
     if (error.code !== "OWL_SYNTAX_ERROR") throw error;
@@ -139,7 +151,12 @@ export async function traceRdfLoads(load) {
                 ...rest,
               );
               if (Adapter === N3SyntaxAdapter)
-                current.grammar = await observeGrammar(parse, this);
+                current.grammar = await observeGrammar(
+                  parse,
+                  this,
+                  source,
+                  configuration,
+                );
               Object.assign(current, {
                 builtin:
                   attempt?.descriptor === descriptor &&
@@ -181,6 +198,13 @@ export async function traceRdfLoads(load) {
           current.phase = "preparation";
           current.baseIRI = args[1].baseIRI;
           current.retrievalIRI = args[1].documentIRI;
+          const config = args[1].configuration;
+          current.reconstruction = {
+            profile: config.getBehaviorProfileId(),
+            parsingMode: config.parsingMode,
+            loadAnnotationAxioms: config.loadAnnotationAxioms,
+            collectWarnings: config.collectWarnings,
+          };
           const prepared = await prepare.apply(this, args);
           const reconstruct = prepared.reconstruct;
           prepared.reconstruct = async function (...params) {
@@ -194,6 +218,9 @@ export async function traceRdfLoads(load) {
         },
     );
     const row = await load({
+      registered(value) {
+        primary.registered = value;
+      },
       start(managerIndex, preloaded, options) {
         index = managerIndex;
         primary.preload = preloaded.map(
@@ -219,6 +246,12 @@ export function verifyReader(trace, id, format) {
   const explicit = format !== "auto";
   assert.deepEqual(trace.readers, [id], "Unexpected RDF reader");
   assert.equal(trace.builtin, true, "Substituted RDF factory");
+  assert.deepEqual(trace.reconstruction, {
+    profile: trace.profile,
+    parsingMode: trace.parsingMode,
+    loadAnnotationAxioms: trace.loadAnnotationAxioms,
+    collectWarnings: trace.collectWarnings,
+  });
   assert.deepEqual(
     trace.builtins,
     trace.attempted.map(() => true),

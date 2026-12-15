@@ -1,5 +1,10 @@
 import { expect, test } from "@jest/globals";
-import { StreamDocumentSource, StringDocumentSource } from "../../index.js";
+import {
+  IRI,
+  StreamDocumentSource,
+  StringDocumentSource,
+} from "../../index.js";
+import { RdfToOwlTranslator } from "../../internal/mapping/rdfToOwlTranslator.js";
 import {
   N3SyntaxAdapter,
   createTriGSyntaxAdapter,
@@ -66,6 +71,69 @@ test("a genuine manager collision has no completed counterpart", async () => {
   ).toBe(false);
 });
 
+test("a successful E3 manager supplies the leaf missing from the direct assessment", async () => {
+  // The earlier successful editions returned an anonymous root and an
+  // already registered leaf. Keep both full reports in the observation.
+  const direct = {
+    ...(await observeDirect(entryFor("E3"))),
+    ontologyIRI: null,
+  };
+  const leaf = "urn:roles:leaf";
+  const closure = [
+    { ontologyIRI: null, versionIRI: null, documentIRI: direct.documentIRI },
+    { ontologyIRI: leaf, versionIRI: null, documentIRI: leaf },
+  ];
+  const managed = {
+    ...direct,
+    closure,
+    graphFacts: {
+      context: { merged: direct.merged, selectedGraph: direct.selectedGraph },
+      importsClosure: closure,
+    },
+    profile: { ...direct.profile, unverifiedChecks: [] },
+  };
+  const original = structuredClone([direct.profile, managed.profile]);
+  expect(compareShared(direct, managed)).toBe(true);
+  expect([direct.profile, managed.profile]).toEqual(original);
+  expect(
+    compareShared(direct, { ...managed, closure: closure.slice(0, 1) }),
+  ).toBe(false);
+  expect(
+    compareShared(direct, {
+      ...managed,
+      graphFacts: {
+        ...managed.graphFacts,
+        importsClosure: closure.slice(0, 1),
+      },
+    }),
+  ).toBe(false);
+  expect(compareShared(direct, { ...managed, imports: [] })).toBe(false);
+  expect(
+    compareShared({ ...direct, key: directKey(entryFor("group-0")) }, managed),
+  ).toBe(false);
+  const other = { code: "ONTOLOGY_CHANGED_DURING_CHECK" };
+  const extra = {
+    ...direct,
+    profile: {
+      ...direct.profile,
+      unverifiedChecks: [...direct.profile.unverifiedChecks, other],
+    },
+  };
+  expect(compareShared(extra, managed)).toBe(false);
+  expect(
+    compareShared(extra, {
+      ...managed,
+      profile: { ...managed.profile, unverifiedChecks: [other] },
+    }),
+  ).toBe(true);
+  expect(
+    compareShared(direct, {
+      ...managed,
+      profile: { ...managed.profile, violations: [] },
+    }),
+  ).toBe(false);
+});
+
 test.each([
   ["group-0", "quietNoAnn", "turtle", "N3SyntaxAdapter"],
   ["E8-generated-rdfxml", "compatible", "rdfxml", "RdfXmlSyntaxAdapter"],
@@ -123,6 +191,30 @@ test("direct Turtle graph selection agrees with the returned document context", 
   expect(compareShared(direct, changed)).toBe(false);
 });
 
+test("a wrong returned document IRI changes the result while preserving invocation coverage", async () => {
+  const entry = entryFor("group-0");
+  const manager = await observeManager(entry);
+  const prototype = RdfToOwlTranslator.prototype;
+  const translate = prototype.translate;
+  try {
+    prototype.translate = async function (...args) {
+      const { ontology, context } = await translate.apply(this, args);
+      return {
+        ontology,
+        context: { ...context, documentIRI: IRI.create("urn:other") },
+      };
+    };
+    const direct = await observeDirect(entry);
+    expect(direct.documentIRI).toBe("urn:other");
+    expect(direct.invocation.documentIRI).toBe(entry.request.documentIRI);
+    expect(direct.key).toBe(directKey(entry));
+    expect(direct.observedKey).toBe(direct.key);
+    expect(compareShared(direct, manager)).toBe(false);
+  } finally {
+    prototype.translate = translate;
+  }
+});
+
 test("the observed key includes the actual byte partition even when the input digest matches", async () => {
   const entry = entryFor("group-0", "default", "stream");
   const fixture = traversalCases.find((f) => f.id === "group-0");
@@ -171,31 +263,45 @@ test("a replayed source retains the substituted key and complete unverified mode
   });
 });
 
-test("a TriG grammar cannot certify direct Turtle reads with the same model", async () => {
-  const prototype = N3SyntaxAdapter.prototype;
-  const parse = prototype.parse;
-  const trig = createTriGSyntaxAdapter();
-  try {
-    prototype.parse = function (...args) {
-      return parse.apply(trig, args);
-    };
-    for (const transport of ["string", "stream"])
-      for (const format of ["auto", "turtle"]) {
-        const entry = entryFor("J10-none", "default", transport, format);
-        await expect(observeDirect(entry)).rejects.toMatchObject({
-          evidence: {
-            observedKey: entry.key,
-            actual: {
-              failure: null,
-              invocation: { grammar: "accepted named graph" },
+test.each([
+  ["all", () => true],
+  ["stream-only", (source) => source instanceof StreamDocumentSource],
+  [
+    "Java-profile-only",
+    (_source, config) => config?.getBehaviorProfileId() === "java-owlapi-5.5.1",
+  ],
+])(
+  "a TriG grammar cannot certify direct Turtle reads with the same model (%s)",
+  async (kind, redirect) => {
+    const prototype = N3SyntaxAdapter.prototype;
+    const parse = prototype.parse;
+    const trig = createTriGSyntaxAdapter();
+    try {
+      prototype.parse = function (...args) {
+        return parse.apply(redirect(...args) ? trig : this, args);
+      };
+      for (const transport of ["string", "stream"])
+        for (const format of ["auto", "turtle"]) {
+          const entry = entryFor("J10-none", "default", transport, format);
+          if (kind === "stream-only" && transport === "string") {
+            expect((await observeDirect(entry)).key).toBe(directKey(entry));
+            continue;
+          }
+          await expect(observeDirect(entry)).rejects.toMatchObject({
+            evidence: {
+              observedKey: entry.key,
+              actual: {
+                failure: null,
+                invocation: { grammar: "accepted named graph" },
+              },
             },
-          },
-        });
-      }
-  } finally {
-    prototype.parse = parse;
-  }
-});
+          });
+        }
+    } finally {
+      prototype.parse = parse;
+    }
+  },
+);
 
 test("an anonymous assertion and pending warning need one consistent renaming", async () => {
   const [entry] = traversalInventory([

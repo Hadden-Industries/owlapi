@@ -55,6 +55,9 @@ Each JVM batch also compares the launch, trace mode, ordinal and request identit
 An unverified Rio input affects later reads that depend on the missing blank allocations.
 An incorrect result field affects its own row once the allocation history has been established.
 The comparison checks profile membership and retains each implementation's violation details separately.
+The Java record includes the affected expression, associated axiom when one exists and owning ontology.
+Public and traced Java observations must agree on those details for the same model.
+The syntax control uses the same transport, profile, format hint and loader settings as the selected adapter.
 It adjusts Java's synthetic list-marker count for the recorded parser route.
 The JS manager receives strings and seven-byte UTF-8 streams with automatic and explicit syntax, each under default, compatible and annotation-disabled loading.
 The four original grouped inputs additionally run with warnings disabled at both annotation settings.

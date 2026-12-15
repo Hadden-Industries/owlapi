@@ -63,7 +63,12 @@ function invariant({ full, result }, domain) {
       a === slot ? ["variable", ...a.slice(2)] : a,
     );
     return {
-      full: { ...full, axioms, profile: { ...full.profile, violations: [] } },
+      full: {
+        ...full,
+        axioms,
+        profileFindings: [],
+        profile: { ...full.profile, violations: [] },
+      },
       result: { ...result, axioms },
     };
   }
@@ -100,6 +105,18 @@ export function selectReference(fixture, histories) {
     return null;
 
   const cold = explicit[0].publicRows[0];
+  // The detailed Java findings can change with the selected model. Require
+  // identical affected expressions, axioms and scopes for each whole model
+  // before masking the demonstrated differences between alternative roles.
+  const models = [];
+  for (const { publicRows, traceRows } of histories) {
+    for (const row of [...publicRows, ...traceRows]) {
+      const previous = models.find((x) => same(x.result, row.result));
+      if (!previous) models.push(row);
+      else if (!same(previous.full.profileFindings, row.full.profileFindings))
+        return null;
+    }
+  }
   if (!fixture.variable) {
     for (const { route, publicRows, traceRows } of histories) {
       const first = route === "explicit" ? cold : auto[0].publicRows[0];

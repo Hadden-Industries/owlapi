@@ -17,12 +17,14 @@ import {
   readRdfXmlDocumentBase,
 } from "../../internal/parsing/rdfxml/rdfXmlSyntaxAdapter.js";
 import { compareTraversalOutcomes as same } from "./java-traversal-comparison.mjs";
+import { traversalCases } from "../../test/fixtures/javaRdfTraversal.js";
 import { loaderFacts } from "./java-traversal-effects.mjs";
 import { observeGrammar } from "./java-traversal-trace.mjs";
 import {
   documentBlanks,
   observedKey,
   traversalIdentity,
+  traversalInventory,
   traversalProfile,
   traversalSource,
 } from "./java-traversal-observation.mjs";
@@ -98,7 +100,12 @@ export async function observeDirect(entry) {
       .digest("hex");
     observed = observedKey(request.id, invocation);
     if (!xml) {
-      invocation.grammar = await observeGrammar(parse, adapter);
+      invocation.grammar = await observeGrammar(
+        parse,
+        adapter,
+        source,
+        configuration,
+      );
       assert.equal(invocation.grammar, "Turtle");
     }
     assert.equal(syntax, format.key);
@@ -106,7 +113,6 @@ export async function observeDirect(entry) {
     assert.equal(digests.length, 1);
     assert.equal(chunks.length, invocation.transport === "stream" ? 1 : 0);
     assert.equal(observed, directKey(entry));
-    if (!actual.failure) assert.equal(actual.documentIRI, invocation.baseIRI);
     return { ...actual, observedKey: observed, key: observed };
   } catch (cause) {
     const error = new Error(cause.message, { cause });
@@ -212,11 +218,55 @@ const failureFields = [
   "cause",
 ];
 
+const e3Keys = new Set(
+  traversalInventory(
+    traversalCases.filter((fixture) => fixture.id === "E3"),
+  ).map(directKey),
+);
+
+// Only E3 imports the preloaded, empty leaf. The direct translator has no
+// resolver. Exclude its one expected closure check from the comparison copy
+// only when both manager observations confirm that exact import was resolved.
+function sharedDirectProfile(direct, actual) {
+  const { profile } = direct;
+  const leaf = "urn:roles:leaf";
+  if (
+    !e3Keys.has(direct.key) ||
+    !same(direct.imports, [leaf]) ||
+    !same(actual.imports, [leaf])
+  )
+    return profile;
+  const { ontologyIRI, versionIRI, documentIRI } = actual;
+  const expected = {
+    closure: [
+      { ontologyIRI, versionIRI, documentIRI },
+      { ontologyIRI: leaf, versionIRI: null, documentIRI: leaf },
+    ],
+  };
+  if (
+    !same({ closure: actual.closure }, expected) ||
+    !same({ closure: actual.graphFacts?.importsClosure }, expected)
+  )
+    return profile;
+  const checks = profile?.unverifiedChecks;
+  const index = checks?.findIndex((check) =>
+    same(check, { code: "IMPORT_CLOSURE_INCOMPLETE" }),
+  );
+  return index >= 0
+    ? { ...profile, unverifiedChecks: checks.toSpliced(index, 1) }
+    : profile;
+}
+
 /** Compare the document model, metadata, diagnostics and profile together.
  * A manager-only identity conflict leaves no completed model to compare.
  */
 export function compareShared(direct, actual) {
   const failure = actual.failure;
+  if (
+    direct.failure === null &&
+    direct.documentIRI !== direct.invocation?.baseIRI
+  )
+    return false;
   if (
     direct.failure === null &&
     failure?.code === "ONTOLOGY_STATE_INVALID" &&
@@ -250,5 +300,7 @@ export function compareShared(direct, actual) {
     return false;
   const select = (row) =>
     Object.fromEntries(fields.map((key) => [key, row[key]]));
-  return same(documentBlanks(select(left)), documentBlanks(select(right)));
+  const shared = select(left);
+  if (!rejected) shared.profile = sharedDirectProfile(direct, actual);
+  return same(documentBlanks(shared), documentBlanks(select(right)));
 }

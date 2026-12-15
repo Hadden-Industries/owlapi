@@ -218,7 +218,8 @@ function returnedGraph(manager, graph, root, request, imported, issues) {
   };
 }
 
-const retryText = "<urn:retry:C> a <http://www.w3.org/2002/07/owl#Class> .";
+export const retryText =
+  "<urn:retry:C> a <http://www.w3.org/2002/07/owl#Class> .";
 
 // Recheck the recorded evidence independently of the observer's success
 // flags. Every retry in this sealed corpus is the same one-statement document.
@@ -372,16 +373,17 @@ export function managerEffects(manager, preloaded, request, index) {
     return { retained, issues, ...(graphFacts && { graphFacts }) };
   }
 
-  async function refusal(error) {
+  async function refusal(error, source) {
     const failed = error.ontology;
     const before = observe({ failed });
     let graph;
     try {
       graph = await manager.loadOntologyGraphFromOntologyDocument(
-        new StringDocumentSource(retryText, {
-          documentIRI: document.value,
-          format: "turtle",
-        }),
+        source ??
+          new StringDocumentSource(retryText, {
+            documentIRI: document.value,
+            format: "turtle",
+          }),
       );
     } catch (retryError) {
       return {

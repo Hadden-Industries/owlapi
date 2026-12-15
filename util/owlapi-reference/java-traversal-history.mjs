@@ -217,9 +217,43 @@ function verifyVariableRio(row, previousPrefixes, offset) {
   return ids;
 }
 
-// A retry has no blank nodes or imports. Its complete, separately observed
-// result must account for the original registrations and no new allocation.
-function verifyRetry(row) {
+const retryDigest = createHash("sha256")
+  .update("<urn:retry:C> a <http://www.w3.org/2002/07/owl#Class> .")
+  .digest("hex");
+
+// The only planned retry is a native read of one named declaration. An
+// observed replacement could spend Rio IDs without moving Java's counter.
+function retryBinding(row) {
+  return {
+    launch: row.launch,
+    ordinal: row.ordinal,
+    traced: row.traced,
+    id: row.id + "/retry",
+    inputSha256: retryDigest,
+    requestedFormat: "turtle",
+    rioFormat: null,
+    rioOrigin: null,
+    rioParser: null,
+    rioHistory: null,
+    attemptedParsers: row.traced ? [turtle] : [],
+    enteredParser: row.traced ? true : null,
+    parser: row.traced ? turtle : null,
+  };
+}
+
+function verifyRetryInput(row) {
+  const { retry } = row;
+  // A missing receipt fails the result check. When there is evidence of
+  // an invocation, require its entire binding before crediting later reads.
+  if (retry === null || retry === undefined) return;
+  const binding = retryBinding(row);
+  const keys = Object.keys(binding);
+  if (!keys.some((key) => Object.hasOwn(retry, key))) return;
+  for (const key of keys) assert.deepEqual(retry[key], binding[key], key);
+}
+
+// Keep registration, settings and outcome checks local to this result.
+function verifyRetryResult(row) {
   if (row.failure === null) {
     assert.equal(row.retry, null);
     return;
@@ -236,27 +270,13 @@ function verifyRetry(row) {
   };
   assert.deepEqual(row.retained, prior);
   assert.deepEqual(row.retry, {
-    launch: row.launch,
-    ordinal: row.ordinal,
-    traced: row.traced,
-    id: row.id + "/retry",
-    inputSha256: createHash("sha256")
-      .update("<urn:retry:C> a <http://www.w3.org/2002/07/owl#Class> .")
-      .digest("hex"),
+    ...retryBinding(row),
     requestedDocumentIRI: row.requestedDocumentIRI,
-    requestedFormat: "turtle",
     preload: row.preload,
     loadAnnotationAxioms: true,
     failure: null,
     format: "org.semanticweb.owlapi.formats.TurtleDocumentFormat",
-    rioFormat: null,
-    rioOrigin: null,
-    rioParser: null,
-    rioHistory: null,
     blankIdentityIndeterminate: false,
-    attemptedParsers: row.traced ? [turtle] : [],
-    enteredParser: row.traced ? true : null,
-    parser: row.traced ? turtle : null,
     prior,
     retained: [...prior, root],
     formatKey: "Turtle Syntax",
@@ -270,6 +290,7 @@ function verifyRetry(row) {
     unparsed: [],
     guessedDeclarations: [],
     profile: { inProfile: true, violations: [] },
+    profileFindings: [],
     nodeIdBefore: row.nodeIdAfter,
     nodeIdAfter: row.nodeIdAfter,
   });
@@ -277,10 +298,11 @@ function verifyRetry(row) {
 
 /**
  * One verifier per JVM launch. Call once per planned slot, in order, even
- * when binding fails. verifyInput checks only the input, position and route.
- * The two allocators have separate histories. Java reports absolute NodeID
- * boundaries on every row. Public Rio rows rely on the same input sequence
- * as their traced counterparts because their generated IDs are not exposed.
+ * when binding fails. verifyInput authenticates only the primary bytes,
+ * position and parser route. Apply that same boundary to any retry. A gap
+ * in either invocation withholds later reads that depend on Rio allocations.
+ * Java reports absolute NodeID boundaries independently on every row.
+ * Settings, metadata and results are checked outside that boundary.
  */
 export function createAllocationVerifier(requests, traced) {
   let ordinal = 0;
@@ -330,6 +352,7 @@ export function createAllocationVerifier(requests, traced) {
       } else {
         assert.equal(row.rioHistory, null);
       }
+      verifyRetryInput(row);
     } catch (error) {
       // An unknown or substituted route could also have spent Rio IDs.
       // A verified native boundary remains usable independently below.
@@ -350,6 +373,6 @@ export function createAllocationVerifier(requests, traced) {
           (fixture.rioListMarkers ?? fixture.listMarkers ?? 0),
       );
     }
-    verifyRetry(row);
+    verifyRetryResult(row);
   };
 }

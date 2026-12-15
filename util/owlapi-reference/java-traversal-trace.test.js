@@ -5,6 +5,7 @@ import { join } from "node:path";
 import {
   OWLManager,
   StringDocumentSource,
+  StreamDocumentSource,
   OWLDocumentFormats,
 } from "../../index.js";
 import { OWLParserRegistry } from "../../internal/parsing/parserRegistry.js";
@@ -234,6 +235,120 @@ test("a caller replay leaves both physical observations available on both JS rou
     expect(rows[0].directKey).toBeUndefined();
   } finally {
     proto.getText = read;
+  }
+});
+
+test("a replay on only the public stream retains that stream's actual boundaries", async () => {
+  const [, neighbor] = traversalInventory([fixture("group-2")]);
+  const proto = StreamDocumentSource.prototype;
+  const read = proto.openBytes;
+  const selected = new Set();
+  const bytes = new TextEncoder().encode(neighbor.request.text);
+  try {
+    proto.openBytes = function (signal) {
+      // The first caller source belongs to the public manager. Leave its
+      // fresh traced counterpart and every normalized reader unchanged.
+      if (Object.getPrototypeOf(this) !== proto) selected.add(this);
+      if (this !== selected.values().next().value)
+        return read.call(this, signal);
+      return (function* () {
+        for (let i = 0; i < bytes.length; i += 7)
+          yield bytes.subarray(i, i + 7);
+      })();
+    };
+    const error = await observeManager(stream).catch((e) => e);
+    expect(error.evidence.observedKey).toBe(neighbor.key);
+    expect(error.evidence.actual.chunks[0].reduce((x, y) => x + y, 0)).toBe(
+      bytes.length,
+    );
+    expect(error.evidence.primary.digests).toEqual([JSON.parse(stream.key)[1]]);
+  } finally {
+    proto.openBytes = read;
+  }
+});
+
+test.each(["primary", "retry"])(
+  "a missing format hint only on the public %s cannot use the independent trace",
+  async (stage) => {
+    const proto = StringDocumentSource.prototype;
+    const get = proto.getFormat;
+    const entry = traversalInventory([fixture("collision")]).find(
+      (e) => e.transport === "string" && e.request.format === "turtle",
+    );
+    let observed = 0;
+    try {
+      proto.getFormat = function () {
+        if (
+          Object.getPrototypeOf(this) !== proto &&
+          ++observed === (stage === "primary" ? 1 : 2)
+        )
+          return undefined;
+        return get.call(this);
+      };
+      const error = await observeManager(entry).catch((e) => e);
+      expect(error.evidence.actual.failure.phase).toBe("unobserved");
+      const source =
+        stage === "primary"
+          ? error.evidence.actual
+          : error.evidence.actual.retrySource;
+      expect(source.hints).toContain("auto");
+    } finally {
+      proto.getFormat = get;
+    }
+  },
+);
+
+test("the reconstruction configuration must agree with the syntax adapter", async () => {
+  const { verifyReader } = await import("./java-traversal-trace.mjs");
+  const entry = traversalInventory([fixture("declaredDuplicates")])[0];
+  const { invocation } = await observeManager(entry);
+  expect(invocation.reconstruction.parsingMode).toBe("compatible");
+  for (const delta of [
+    { parsingMode: "strict" },
+    { profile: "normative-v1" },
+    { loadAnnotationAxioms: false },
+    { collectWarnings: false },
+  ]) {
+    expect(() =>
+      verifyReader(
+        {
+          ...invocation,
+          reconstruction: { ...invocation.reconstruction, ...delta },
+        },
+        "turtle",
+        "auto",
+      ),
+    ).toThrow();
+  }
+});
+
+test("wrong returned document identity cannot qualify as a matching model", async () => {
+  const proto = Object.getPrototypeOf(OWLManager.createOWLOntologyManager());
+  const load = proto.loadOntologyGraphFromOntologyDocument;
+  const target = candidateResult(await observeManager(group));
+  try {
+    proto.loadOntologyGraphFromOntologyDocument = async function (...args) {
+      const graph = await load.apply(this, args);
+      return {
+        ...graph,
+        documents: graph.documents.map((d) => ({
+          ...d,
+          context: { ...d.context, documentIRI: { value: "urn:wrong" } },
+        })),
+      };
+    };
+    const [row] = await collectComparisons(
+      [group],
+      new Map([["group-0/with-annotations", target]]),
+    );
+    expect(row).toMatchObject({
+      modelMatch: false,
+      sharedMatch: false,
+      status: "difference",
+      actual: { documentIRI: "urn:wrong" },
+    });
+  } finally {
+    proto.loadOntologyGraphFromOntologyDocument = load;
   }
 });
 
@@ -502,6 +617,7 @@ test("valid JSON cannot conceal an incomplete JVM result", () => {
     unparsed: [],
     tripleCount: 0,
     profile: { inProfile: true, violations: [] },
+    profileFindings: [],
   };
   expect(() => verifyResultFields(wire)).not.toThrow();
   for (const key of Object.keys(wire))
