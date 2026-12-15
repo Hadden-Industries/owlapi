@@ -5,6 +5,7 @@ import {
   StringDocumentSource,
 } from "../../index.js";
 import { RdfToOwlTranslator } from "../../internal/mapping/rdfToOwlTranslator.js";
+import { RdfXmlSyntaxAdapter } from "../../internal/parsing/rdfxml/rdfXmlSyntaxAdapter.js";
 import {
   N3SyntaxAdapter,
   createTriGSyntaxAdapter,
@@ -29,6 +30,41 @@ function entryFor(id, mode = "default", transport = "string", format = "auto") {
       entry.request.format === format,
   );
 }
+
+test.each(["stream", "string"])(
+  "the comparison provider cannot supply direct native XML coverage over %s",
+  async (transport) => {
+    const entry = entryFor(
+      "E8-generated-rdfxml",
+      "default",
+      transport,
+      "rdfxml",
+    );
+    const native = await observeDirect(entry);
+    expect(native.invocation).toMatchObject({
+      xmlProvider: "RdfXmlParser",
+      xmlReceivers: 1,
+    });
+    const comparison = new RdfXmlSyntaxAdapter({
+      loadImplementation: () => import("rdfxml-streaming-parser"),
+    });
+    const proto = RdfXmlSyntaxAdapter.prototype;
+    const parse = proto.parse;
+    try {
+      proto.parse = function (...args) {
+        return parse.apply(comparison, args);
+      };
+      await expect(observeDirect(entry)).rejects.toMatchObject({
+        evidence: {
+          observedKey: directKey(entry),
+          actual: { invocation: { xmlProvider: null, xmlReceivers: 0 } },
+        },
+      });
+    } finally {
+      proto.parse = parse;
+    }
+  },
+);
 
 test("direct E3 reads the local header and import without registering a root or resolving the leaf", async () => {
   const entry = entryFor("E3");

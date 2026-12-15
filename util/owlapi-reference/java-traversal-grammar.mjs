@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { registerHooks } from "node:module";
+import { RdfXmlParser } from "../../internal/parsing/rdfxml/rdfXmlParser.js";
 
 const observations = new AsyncLocalStorage();
 const run = (state, parse) => observations.run(state, parse);
@@ -81,5 +82,83 @@ export async function captureGrammar(invocation, parse) {
         ? state.formats[0]
         : null;
     invocation.grammar = format === "text/turtle" ? "Turtle" : format;
+  }
+}
+
+const xmlReads = new AsyncLocalStorage();
+let activeXmlReads = 0;
+const restoreXml = [];
+
+// XML decoding can fail before the parser receives a single token.
+// The data subscription still identifies the actual parser in that case.
+function armXml() {
+  const proto = RdfXmlParser.prototype;
+  for (const method of ["on", "writeTokens", "end"]) {
+    const original = proto[method];
+    proto[method] = function (...args) {
+      const result = original.apply(this, args);
+      const state = xmlReads.getStore();
+      if (state?.active && (method !== "on" || args[0] === "data")) {
+        state.receivers.add(this);
+        state[method]++;
+      }
+      return result;
+    };
+    restoreXml.push(() => {
+      proto[method] = original;
+    });
+  }
+}
+
+/**
+ * Observe one RDF/XML adapter invocation without changing its provider,
+ * listeners, tokens or result. A successful read must write and finish on
+ * the same native receiver. Early rejection must tear down that receiver.
+ */
+export async function captureXmlProvider(invocation, parse) {
+  const state = {
+    active: true,
+    receivers: new Set(),
+    on: 0,
+    writeTokens: 0,
+    end: 0,
+  };
+  let succeeded = false;
+  try {
+    try {
+      if (activeXmlReads++ === 0) armXml();
+    } catch (error) {
+      invocation.xmlProviderError = error?.message ?? String(error);
+    }
+    const result = await xmlReads.run(state, parse);
+    succeeded = true;
+    return result;
+  } finally {
+    state.active = false;
+    if (--activeXmlReads === 0) {
+      while (restoreXml.length) {
+        try {
+          restoreXml.pop()();
+        } catch (error) {
+          invocation.xmlProviderError = error?.message ?? String(error);
+        }
+      }
+    }
+    invocation.xmlReceivers = state.receivers.size;
+    invocation.xmlProvider = null;
+    if (
+      state.receivers.size === 1 &&
+      state.on === 1 &&
+      !invocation.xmlProviderError
+    ) {
+      const [receiver] = state.receivers;
+      if (
+        Object.getPrototypeOf(receiver) === RdfXmlParser.prototype &&
+        (succeeded
+          ? state.writeTokens > 0 && state.end === 1
+          : receiver.destroyed)
+      )
+        invocation.xmlProvider = RdfXmlParser.name;
+    }
   }
 }

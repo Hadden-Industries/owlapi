@@ -306,6 +306,7 @@ test("the reconstruction configuration must agree with the syntax adapter", asyn
   const entry = traversalInventory([fixture("declaredDuplicates")])[0];
   const { invocation } = await observeManager(entry);
   expect(invocation.reconstruction.parsingMode).toBe("compatible");
+  expect(() => verifyReader(invocation, "turtle", "auto", entry)).not.toThrow();
   for (const delta of [
     { parsingMode: "strict" },
     { profile: "normative-v1" },
@@ -320,6 +321,7 @@ test("the reconstruction configuration must agree with the syntax adapter", asyn
         },
         "turtle",
         "auto",
+        entry,
       ),
     ).toThrow();
   }

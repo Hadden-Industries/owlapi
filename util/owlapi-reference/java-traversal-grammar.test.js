@@ -1,6 +1,10 @@
 import { expect, jest, test } from "@jest/globals";
 import { execFileSync } from "node:child_process";
-import { StringDocumentSource } from "../../index.js";
+import {
+  OWLOntologyLoaderConfiguration,
+  StreamDocumentSource,
+  StringDocumentSource,
+} from "../../index.js";
 import {
   createTriGSyntaxAdapter,
   createTurtleSyntaxAdapter,
@@ -8,7 +12,158 @@ import {
 import { TurtleStreamParser } from "../../internal/parsing/rdf/turtleStreamParser.js";
 import { TurtleLexer } from "../../internal/parsing/rdf/turtleLexer.js";
 import { rdfDataFactory } from "../../internal/rdfjs/environment.js";
-import { captureGrammar } from "./java-traversal-grammar.mjs";
+import {
+  captureGrammar,
+  captureXmlProvider,
+} from "./java-traversal-grammar.mjs";
+import { RdfXmlParser } from "../../internal/parsing/rdfxml/rdfXmlParser.js";
+import { RdfXmlSyntaxAdapter } from "../../internal/parsing/rdfxml/rdfXmlSyntaxAdapter.js";
+import { traversalCases } from "../../test/fixtures/javaRdfTraversal.js";
+
+const xmlConfig = new OWLOntologyLoaderConfiguration({
+  behaviorProfileId: "java-owlapi-5.5.1",
+});
+const xmlSource = (id, stream) => {
+  const { text } = traversalCases.find((fixture) => fixture.id === id);
+  const options = { documentIRI: "urn:roles:document" };
+  if (!stream) return new StringDocumentSource(text, options);
+  const bytes = new TextEncoder().encode(text);
+  return new StreamDocumentSource(function* () {
+    for (let i = 0; i < bytes.length; i += 7) yield bytes.subarray(i, i + 7);
+  }, options);
+};
+const xmlAdapter = (foreign) =>
+  new RdfXmlSyntaxAdapter(
+    foreign
+      ? { loadImplementation: () => import("rdfxml-streaming-parser") }
+      : {},
+  );
+
+test.each([false, true])(
+  "RDF/XML binds the actual provider on a valid collection and an early decline, stream=%s",
+  async (stream) => {
+    for (const foreign of [false, true]) {
+      const adapter = xmlAdapter(foreign);
+      for (const id of ["E8-generated-rdfxml", "collision"]) {
+        const { on, writeTokens, end } = RdfXmlParser.prototype;
+        const invocation = {};
+        const call = captureXmlProvider(invocation, () =>
+          adapter.parse(xmlSource(id, stream), xmlConfig, {
+            allowCompatibleRecovery: false,
+          }),
+        );
+        if (id === "collision")
+          await expect(call).rejects.toMatchObject({ code: "XML_PARSE_ERROR" });
+        else expect((await call).size).toBe(foreign ? 13 : 17);
+        expect(invocation.xmlProvider).toBe(foreign ? null : "RdfXmlParser");
+        expect(invocation.xmlReceivers).toBe(foreign ? 0 : 1);
+        expect(RdfXmlParser.prototype.on).toBe(on);
+        expect(RdfXmlParser.prototype.writeTokens).toBe(writeTokens);
+        expect(RdfXmlParser.prototype.end).toBe(end);
+      }
+    }
+  },
+);
+
+test("multiple XML receivers or a missing provider cannot verify a load", async () => {
+  const missing = {},
+    multiple = {};
+  const reason = new Error("interrupted");
+  await expect(
+    captureXmlProvider(missing, () => {
+      throw reason;
+    }),
+  ).rejects.toBe(reason);
+  expect(missing).toMatchObject({ xmlReceivers: 0, xmlProvider: null });
+  const result = await captureXmlProvider(multiple, async () => {
+    await xmlAdapter(false).parse(
+      xmlSource("E8-generated-rdfxml", false),
+      xmlConfig,
+    );
+    return xmlAdapter(false).parse(
+      xmlSource("E8-generated-rdfxml", true),
+      xmlConfig,
+    );
+  });
+  expect(result.size).toBe(17);
+  expect(multiple).toMatchObject({ xmlReceivers: 2, xmlProvider: null });
+});
+
+test("a decoding failure identifies the subscribed XML parser before the first token write", async () => {
+  const write = jest.spyOn(RdfXmlParser.prototype, "writeTokens");
+  const invalid = new StreamDocumentSource(
+    function* () {
+      yield Uint8Array.of(0xff);
+    },
+    { documentIRI: "urn:roles:document" },
+  );
+  const invocation = {};
+  try {
+    await expect(
+      captureXmlProvider(invocation, () =>
+        xmlAdapter(false).parse(invalid, xmlConfig, {
+          allowCompatibleRecovery: false,
+        }),
+      ),
+    ).rejects.toMatchObject({ code: "XML_PARSE_ERROR" });
+    expect(write).not.toHaveBeenCalled();
+    expect(invocation).toMatchObject({
+      xmlReceivers: 1,
+      xmlProvider: "RdfXmlParser",
+    });
+    expect(RdfXmlParser.prototype.writeTokens).toBe(write);
+  } finally {
+    write.mockRestore();
+  }
+});
+
+test("an unavailable XML observer preserves the real result and removes partial hooks", async () => {
+  const proto = RdfXmlParser.prototype;
+  const on = proto.on;
+  const descriptor = Object.getOwnPropertyDescriptor(proto, "writeTokens");
+  const observation = {};
+  try {
+    Object.defineProperty(proto, "writeTokens", {
+      ...descriptor,
+      writable: false,
+    });
+    const dataset = await captureXmlProvider(observation, () =>
+      xmlAdapter(false).parse(
+        xmlSource("E8-generated-rdfxml", false),
+        xmlConfig,
+      ),
+    );
+    expect(dataset.size).toBe(17);
+    expect(observation.xmlProvider).toBeNull();
+    expect(observation.xmlProviderError).toBeDefined();
+    expect(proto.on).toBe(on);
+  } finally {
+    Object.defineProperty(proto, "writeTokens", descriptor);
+  }
+});
+
+test("concurrent native and comparison XML calls cannot claim each other's receivers", async () => {
+  const inputs = [false, true, false];
+  const records = inputs.map(() => ({}));
+  const original = RdfXmlParser.prototype.on;
+  await Promise.all(
+    inputs.map((foreign, i) =>
+      captureXmlProvider(records[i], () =>
+        xmlAdapter(foreign).parse(
+          xmlSource("E8-generated-rdfxml", true),
+          xmlConfig,
+        ),
+      ),
+    ),
+  );
+  expect(records.map((r) => r.xmlReceivers)).toEqual([1, 0, 1]);
+  expect(records.map((r) => r.xmlProvider)).toEqual([
+    "RdfXmlParser",
+    null,
+    "RdfXmlParser",
+  ]);
+  expect(RdfXmlParser.prototype.on).toBe(original);
+});
 
 const source = new StringDocumentSource("<urn:s> <urn:p> <urn:o> .", {
   documentIRI: "urn:doc",

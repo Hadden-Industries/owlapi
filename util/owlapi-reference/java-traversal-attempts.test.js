@@ -1,5 +1,11 @@
 import { expect, jest, test } from "@jest/globals";
-import { IRI, OWLManager } from "../../index.js";
+import { createHash } from "node:crypto";
+import {
+  IRI,
+  OWLManager,
+  StreamDocumentSource,
+  StringDocumentSource,
+} from "../../index.js";
 import { OWLXMLParser } from "../../internal/parsing/owlxml/parser.js";
 import { OWLFunctionalSyntaxOWLParser } from "../../internal/parsing/functional/parser.js";
 import {
@@ -20,6 +26,110 @@ const automatic = ["rdf-xml", "owl-xml", "owl-functional", "turtle"];
 const [group] = traversalInventory(
   traversalCases.filter((f) => f.id === "group-0"),
 );
+
+test("the winning Turtle read cannot certify substituted text in the three declined parsers", async () => {
+  const [entry] = traversalInventory([collision]);
+  const proto = StringDocumentSource.prototype;
+  const getText = proto.getText;
+  const declines = [
+    RdfXmlSyntaxAdapter,
+    OWLXMLParser,
+    OWLFunctionalSyntaxOWLParser,
+  ].map(({ prototype }) => [prototype, prototype.parse]);
+  let reading;
+  let changed = 0;
+  try {
+    // Exclude the manager's size check on the same normalized source.
+    for (const [parser, parse] of declines)
+      parser.parse = async function (source, ...args) {
+        reading = source;
+        try {
+          return await parse.call(this, source, ...args);
+        } finally {
+          reading = undefined;
+        }
+      };
+    proto.getText = function () {
+      const text = getText.call(this);
+      if (this === reading && text === collision.text) {
+        changed++;
+        return group.request.text;
+      }
+      return text;
+    };
+    const error = await observeManager(entry).catch((reason) => reason);
+    expect(changed).toBe(3);
+    expect(error).toBeInstanceOf(Error);
+    const { actual, primary, observedKey } = error.evidence;
+    expect(observedKey).toBe(entry.key);
+    expect(actual.failure.code).toBe("ONTOLOGY_STATE_INVALID");
+    expect(actual.retry.failure).toBeNull();
+    expect(primary.attemptInputs.map((x) => x.reads[0].digest)).toEqual([
+      ...Array(3).fill(JSON.parse(group.key)[1]),
+      JSON.parse(entry.key)[1],
+    ]);
+  } finally {
+    proto.getText = getText;
+    for (const [parser, parse] of declines) parser.parse = parse;
+  }
+});
+
+test.each([0, 1, 2])(
+  "a changed stream prefix on decline %i invalidates only that observation",
+  async (index) => {
+    const [, entry] = traversalInventory([collision]);
+    const proto = StreamDocumentSource.prototype;
+    const open = proto.openBytes;
+    let count = 0;
+    try {
+      proto.openBytes = function (signal) {
+        const bytes = open.call(this, signal);
+        if (Object.getPrototypeOf(this) !== proto || count++ !== index)
+          return bytes;
+        return (async function* () {
+          let first = true;
+          for await (const chunk of bytes) {
+            const copy = chunk.slice();
+            if (first) copy[0] = 33;
+            first = false;
+            yield copy;
+          }
+        })();
+      };
+      const error = await observeManager(entry).catch((reason) => reason);
+      expect(error).toBeInstanceOf(Error);
+      expect(error.message).toContain(automatic[index]);
+      expect(error.evidence.primary.digests).toEqual([
+        JSON.parse(entry.key)[1],
+      ]);
+      expect(error.evidence.actual.retry.failure).toBeNull();
+    } finally {
+      proto.openBytes = open;
+    }
+  },
+);
+
+test("a declined foreign RDF/XML implementation cannot certify the eventual Turtle collision", async () => {
+  const [entry] = traversalInventory([collision]);
+  const proto = RdfXmlSyntaxAdapter.prototype;
+  const parse = proto.parse;
+  const foreign = new RdfXmlSyntaxAdapter({
+    loadImplementation: () => import("rdfxml-streaming-parser"),
+  });
+  try {
+    proto.parse = function (...args) {
+      return parse.apply(foreign, args);
+    };
+    const error = await observeManager(entry).catch((reason) => reason);
+    expect(error).toBeInstanceOf(Error);
+    expect(error.message).toMatch(/RDF\/XML provider/);
+    expect(error.evidence.primary.xmlProvider).toBeNull();
+    expect(error.evidence.actual.failure.code).toBe("ONTOLOGY_STATE_INVALID");
+    expect(error.evidence.observedKey).toBe(entry.key);
+  } finally {
+    proto.parse = parse;
+  }
+});
 
 test("the credited manager records its own publication collision", async () => {
   const proto = RdfToOwlTranslator.prototype;
@@ -187,14 +297,25 @@ test("the native XML adapter prepares the same dataset on both source forms", as
     expect(invocation.attempted).toEqual(["rdf-xml"]);
     expect(invocation.candidates).toEqual(["rdf-xml"]);
     expect(invocation.preparedDataset).toBe(true);
+    expect(invocation.xmlProvider).toBe("RdfXmlParser");
+    expect(invocation.xmlReceivers).toBe(1);
     expect(invocation.transfer).toBe(true);
     expect(invocation.reconstructionTransfer).toBe(true);
     expect(invocation.provisional).toBe(true);
+    expect(() =>
+      verifyReader(invocation, "rdf-xml", entry.request.format, entry),
+    ).not.toThrow();
+    const changed = JSON.parse(JSON.stringify(invocation));
+    changed.attemptInputs[0].xmlProvider = null;
+    expect(() =>
+      verifyReader(changed, "rdf-xml", entry.request.format, entry),
+    ).toThrow(/RDF\/XML provider/);
     expect(() =>
       verifyReader(
         { ...invocation, reconstructionTransfer: false },
         "rdf-xml",
         entry.request.format,
+        entry,
       ),
     ).toThrow(/reconstruction build receiver/);
   }
@@ -216,8 +337,41 @@ test("declined entries and the successful retry are recorded separately", async 
     expect(invocation.retry.provisional).toBe(true);
     expect(invocation.grammarFormats).toEqual(["text/turtle"]);
     expect(invocation.retry.grammarFormats).toEqual(["text/turtle"]);
+    expect(invocation.attemptInputs.map((x) => x.parser)).toEqual(automatic);
+    expect(invocation.attemptInputs[0]).toMatchObject({
+      xmlProvider: "RdfXmlParser",
+      xmlReceivers: 1,
+    });
+    expect(invocation.retry.attemptInputs).toHaveLength(1);
+    expect(invocation.retry.attemptInputs[0].reads).toMatchObject([
+      { complete: true, chunks: [], digest: invocation.retry.digests[0] },
+    ]);
+    const bytes = Buffer.from(collision.text);
+    for (const { reads } of invocation.attemptInputs.slice(0, 3)) {
+      const [read] = reads;
+      expect(read.digest).toBe(
+        createHash("sha256")
+          .update(bytes.subarray(0, read.bytes))
+          .digest("hex"),
+      );
+      if (entry.transport === "stream") {
+        expect(read.complete).toBe(false);
+        expect(read.bytes).toBeLessThan(bytes.length);
+        expect(read.chunks).toEqual(Array(read.bytes / 7).fill(7));
+      } else expect(read.bytes).toBe(bytes.length);
+    }
     expect(invocation.digests).toEqual([JSON.parse(entry.key)[1]]);
     expect(invocation.chunks).toEqual(JSON.parse(entry.key).at(-1));
+    expect(() =>
+      verifyReader(invocation, "turtle", "auto", entry),
+    ).not.toThrow();
+    if (entry.transport === "stream") {
+      const changed = JSON.parse(JSON.stringify(invocation));
+      changed.attemptInputs[1].reads[0].chunks.splice(0, 1, 1, 6);
+      expect(() => verifyReader(changed, "turtle", "auto", entry)).toThrow(
+        /owl-xml/,
+      );
+    }
     for (const delta of [
       { attempted: automatic.slice(1) },
       { candidates: automatic.slice(1) },
@@ -227,7 +381,7 @@ test("declined entries and the successful retry are recorded separately", async 
       { grammarFormats: ["TriG"] },
     ])
       expect(() =>
-        verifyReader({ ...invocation, ...delta }, "turtle", "auto"),
+        verifyReader({ ...invocation, ...delta }, "turtle", "auto", entry),
       ).toThrow();
   }
 });
@@ -241,6 +395,8 @@ test("serial observers restore all concrete entries after interruption", async (
   ];
   const methods = readers.map((type) => type.prototype.parse);
   const prepare = RdfToOwlTranslator.prototype.prepare;
+  const getText = StringDocumentSource.prototype.getText;
+  const openBytes = StreamDocumentSource.prototype.openBytes;
   const reason = new Error("stop observation");
   await expect(
     traceRdfLoads(async () => {
@@ -254,4 +410,6 @@ test("serial observers restore all concrete entries after interruption", async (
     expect(type.prototype.parse).toBe(methods[index]),
   );
   expect(RdfToOwlTranslator.prototype.prepare).toBe(prepare);
+  expect(StringDocumentSource.prototype.getText).toBe(getText);
+  expect(StreamDocumentSource.prototype.openBytes).toBe(openBytes);
 });

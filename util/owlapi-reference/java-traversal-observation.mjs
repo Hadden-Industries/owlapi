@@ -468,6 +468,7 @@ export async function observeManager(entry, widths = [7]) {
       primary,
       entry.syntax === "rdfxml" ? "rdf-xml" : "turtle",
       entry.request.format,
+      entry,
     );
     if (actual.failure) {
       assert.deepEqual(
@@ -519,6 +520,18 @@ export async function observeManager(entry, widths = [7]) {
 /** A control can corroborate shared public observables only. Its execution
  * does not assign a phase or prove the measured manager's private state. */
 export function controlAgrees(control, measured) {
+  // An observer cannot explain an issue recorded by the unmodified manager.
+  // Check all of its public state before comparing common output fields.
+  if (
+    !control ||
+    ![control.initialIssues, control.issues, control.callbacks].every(clean)
+  )
+    return false;
+  if (
+    control.failure &&
+    (!clean(control.retryCallbacks) || !retryMatches(control))
+  )
+    return false;
   function shared(row) {
     const result = { ...row };
     delete result.invocation;
@@ -531,9 +544,11 @@ export function controlAgrees(control, measured) {
     if (row.failure) result.failure = { ...row.failure, phase: "unobserved" };
     return documentBlanks(result);
   }
-  return (
-    !!control && compareTraversalOutcomes(shared(control), shared(measured))
-  );
+  return compareTraversalOutcomes(shared(control), shared(measured));
+}
+
+function clean(entries) {
+  return Array.isArray(entries) && entries.length === 0;
 }
 
 // Each current observation contains one root model. A JS anonymous

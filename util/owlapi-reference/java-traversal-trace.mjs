@@ -11,13 +11,18 @@ import { turtleParserDescriptor } from "../../internal/parsing/turtle/descriptor
 import { rdfXmlParserDescriptor } from "../../internal/parsing/rdfxml/descriptor.js";
 import { owlXmlParserDescriptor } from "../../internal/parsing/owlxml/descriptor.js";
 import { functionalSyntaxParserDescriptor } from "../../internal/parsing/functional/descriptor.js";
-import { captureGrammar } from "./java-traversal-grammar.mjs";
+import {
+  captureGrammar,
+  captureXmlProvider,
+} from "./java-traversal-grammar.mjs";
+import { retryText } from "./java-traversal-effects.mjs";
 
 const key = (hint) => hint?.key ?? hint ?? "auto";
 const digest = (text) => createHash("sha256").update(text).digest("hex");
 const route = () => ({
   candidates: [],
   attempted: [],
+  attemptInputs: [],
   builtins: [],
   readers: [],
   chunks: [],
@@ -49,12 +54,37 @@ export async function traceRdfLoads(load) {
     provisional,
     index;
   const restore = [];
-  function entered(receiver, Type, descriptor) {
-    active.attempted.push(descriptor.id);
-    active.builtins.push(
+  async function measure(receiver, Type, descriptor, source, invoke) {
+    const current = active;
+    current.attempted.push(descriptor.id);
+    current.builtins.push(
       attempt?.descriptor === descriptor &&
         Object.getPrototypeOf(receiver) === Type.prototype,
     );
+    const evidence = {
+      parser: descriptor.id,
+      transport: source instanceof StreamDocumentSource ? "stream" : "string",
+      reads: [],
+    };
+    current.attemptInputs.push(evidence);
+    const streams = [];
+    input = { source, reads: evidence.reads, streams };
+    try {
+      if (Type === RdfXmlSyntaxAdapter)
+        return await captureXmlProvider(evidence, invoke);
+      if (Type === N3SyntaxAdapter)
+        return await captureGrammar(current, invoke);
+      return await invoke();
+    } finally {
+      input = undefined;
+      // Some readers can decline before EOF without polling the iterator
+      // again. Finalize the consumed prefix at the end of the actual call.
+      for (const [read, hash] of streams) read.digest = hash.digest("hex");
+      if (Type === RdfXmlSyntaxAdapter) {
+        current.xmlProvider = evidence.xmlProvider;
+        current.xmlReceivers = evidence.xmlReceivers;
+      }
+    }
   }
   function observe(proto, method, wrap) {
     const original = proto[method];
@@ -91,7 +121,13 @@ export async function traceRdfLoads(load) {
       (read) =>
         function () {
           const text = read.call(this);
-          if (this === input) active.digests.push(digest(text));
+          if (this === input?.source)
+            input.reads.push({
+              digest: digest(text),
+              bytes: Buffer.byteLength(text),
+              chunks: [],
+              complete: true,
+            });
           return text;
         },
     );
@@ -101,18 +137,19 @@ export async function traceRdfLoads(load) {
       (read) =>
         function (signal) {
           const bytes = read.call(this, signal);
-          if (this !== input) return bytes;
-          const current = active;
+          if (this !== input?.source) return bytes;
+          const hash = createHash("sha256");
+          const evidence = { bytes: 0, chunks: [], complete: false };
+          input.reads.push(evidence);
+          input.streams.push([evidence, hash]);
           return (async function* () {
-            const hash = createHash("sha256");
-            const sizes = [];
             for await (const chunk of bytes) {
               hash.update(chunk);
-              sizes.push(chunk.byteLength);
+              evidence.bytes += chunk.byteLength;
+              evidence.chunks.push(chunk.byteLength);
               yield chunk;
             }
-            current.digests.push(hash.digest("hex"));
-            current.chunks = sizes;
+            evidence.complete = true;
           })();
         },
     );
@@ -127,8 +164,9 @@ export async function traceRdfLoads(load) {
         "parse",
         (parse) =>
           function (...args) {
-            entered(this, Parser, descriptor);
-            return parse.apply(this, args);
+            return measure(this, Parser, descriptor, args[0], () =>
+              parse.apply(this, args),
+            );
           },
       );
     }
@@ -141,57 +179,47 @@ export async function traceRdfLoads(load) {
         "parse",
         (parse) =>
           async function (source, configuration, ...rest) {
-            entered(this, Adapter, descriptor);
             const current = active;
-            input = source;
-            const before = current.digests;
-            current.digests = [];
-            current.chunks = [];
-            try {
-              const invoke = () =>
-                parse.call(this, source, configuration, ...rest);
-              const result =
-                Adapter === N3SyntaxAdapter
-                  ? await captureGrammar(current, invoke)
-                  : await invoke();
-              dataset = Adapter === N3SyntaxAdapter ? result.dataset : result;
-              current.readers.push(descriptor.id);
-              record(current, () =>
-                Object.assign(current, {
-                  builtin:
-                    attempt?.descriptor === descriptor &&
-                    this.constructor === Adapter,
-                  explicit: attempt?.ordering?.explicit,
-                  detection: attempt?.detection?.reasonCode,
-                  adapter: Adapter.name,
-                  transport:
-                    source instanceof StreamDocumentSource
-                      ? "stream"
-                      : "string",
-                  documentIRI: source.getDocumentIRI().value,
-                  effectiveFormat: key(
-                    source.getFormat() ?? configuration.format,
-                  ),
-                  profile: configuration.getBehaviorProfileId(),
-                  parsingMode: configuration.parsingMode,
-                  loadAnnotationAxioms: configuration.loadAnnotationAxioms,
-                  collectWarnings: configuration.collectWarnings,
-                }),
+            const result = await measure(
+              this,
+              Adapter,
+              descriptor,
+              source,
+              () => parse.call(this, source, configuration, ...rest),
+            );
+            const { reads } = current.attemptInputs.at(-1);
+            current.digests = reads.map((read) => read.digest);
+            current.chunks = reads[0]?.chunks ?? [];
+            dataset = Adapter === N3SyntaxAdapter ? result.dataset : result;
+            current.readers.push(descriptor.id);
+            record(current, () =>
+              Object.assign(current, {
+                builtin:
+                  attempt?.descriptor === descriptor &&
+                  this.constructor === Adapter,
+                explicit: attempt?.ordering?.explicit,
+                detection: attempt?.detection?.reasonCode,
+                adapter: Adapter.name,
+                transport:
+                  source instanceof StreamDocumentSource ? "stream" : "string",
+                documentIRI: source.getDocumentIRI().value,
+                effectiveFormat: key(
+                  source.getFormat() ?? configuration.format,
+                ),
+                profile: configuration.getBehaviorProfileId(),
+                parsingMode: configuration.parsingMode,
+                loadAnnotationAxioms: configuration.loadAnnotationAxioms,
+                collectWarnings: configuration.collectWarnings,
+              }),
+            );
+            record(current, () => {
+              provisional = index.getOntologyByDocumentIRI(
+                source.getDocumentIRI(),
               );
-              record(current, () => {
-                provisional = index.getOntologyByDocumentIRI(
-                  source.getDocumentIRI(),
-                );
-                current.provisional =
-                  !!provisional && index.hasOntology(provisional);
-              });
-              return result;
-            } catch (error) {
-              current.digests = before;
-              throw error;
-            } finally {
-              input = undefined;
-            }
+              current.provisional =
+                !!provisional && index.hasOntology(provisional);
+            });
+            return result;
           },
       );
     }
@@ -265,7 +293,7 @@ export async function traceRdfLoads(load) {
   }
 }
 
-export function verifyReader(trace, id, format) {
+function verifyRoute(trace, id, format) {
   const explicit = format !== "auto";
   assert.deepEqual(
     trace.observationErrors ?? [],
@@ -339,8 +367,81 @@ export function verifyReader(trace, id, format) {
   );
 }
 
+function verifyInputs(trace, text, transport, partition) {
+  const expected = Buffer.from(text);
+  assert.deepEqual(
+    trace.attemptInputs.map((x) => x.parser),
+    trace.attempted,
+  );
+  for (const [index, attempt] of trace.attemptInputs.entries()) {
+    const { parser, reads } = attempt;
+    const reason = "Unexpected normalized input for " + parser;
+    assert.equal(attempt.transport, transport, reason);
+    if (parser === "rdf-xml") {
+      assert.equal(
+        attempt.xmlProviderError,
+        undefined,
+        "Incomplete RDF/XML provider observation",
+      );
+      assert.equal(
+        attempt.xmlProvider,
+        "RdfXmlParser",
+        "Unexpected RDF/XML provider",
+      );
+      assert.equal(attempt.xmlReceivers, 1, "Ambiguous RDF/XML provider");
+      assert.equal(
+        trace.xmlProvider,
+        attempt.xmlProvider,
+        "Inconsistent RDF/XML provider",
+      );
+      assert.equal(
+        trace.xmlReceivers,
+        attempt.xmlReceivers,
+        "Inconsistent RDF/XML receiver count",
+      );
+    }
+    assert.ok(reads.length, reason);
+    for (const read of reads) {
+      assert.ok(
+        Number.isSafeInteger(read.bytes) &&
+          read.bytes > 0 &&
+          read.bytes <= expected.length,
+        reason,
+      );
+      assert.equal(typeof read.complete, "boolean", reason);
+      if (index === trace.attemptInputs.length - 1 || transport === "string")
+        assert.equal(read.complete, true, reason);
+      if (read.complete) assert.equal(read.bytes, expected.length, reason);
+      assert.equal(
+        read.digest,
+        digest(expected.subarray(0, read.bytes)),
+        reason,
+      );
+      assert.deepEqual(
+        read.chunks,
+        partition.slice(0, read.chunks.length),
+        reason,
+      );
+      if (transport === "stream")
+        assert.equal(
+          read.chunks.reduce((sum, n) => sum + n, 0),
+          read.bytes,
+          reason,
+        );
+    }
+  }
+}
+
+export function verifyReader(trace, id, format, entry) {
+  verifyRoute(trace, id, format);
+  const [, sha, , , , , transport, , partition] = JSON.parse(entry.key);
+  assert.equal(digest(entry.request.text), sha, "Unexpected fixture bytes");
+  verifyInputs(trace, entry.request.text, transport, partition);
+}
+
 export function verifyRetry(trace, documentIRI) {
-  verifyReader(trace, "turtle", "turtle");
+  verifyRoute(trace, "turtle", "turtle");
+  verifyInputs(trace, retryText, "string", []);
   assert.equal(trace.documentIRI, documentIRI);
   assert.equal(trace.transport, "string");
   assert.equal(trace.phase, "publication");
@@ -348,7 +449,5 @@ export function verifyRetry(trace, documentIRI) {
   assert.equal(trace.parsingMode, "compatible");
   assert.equal(trace.collectWarnings, true);
   assert.equal(trace.loadAnnotationAxioms, true);
-  assert.deepEqual(trace.digests, [
-    digest("<urn:retry:C> a <http://www.w3.org/2002/07/owl#Class> ."),
-  ]);
+  assert.deepEqual(trace.digests, [digest(retryText)]);
 }
