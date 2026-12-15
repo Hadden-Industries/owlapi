@@ -119,6 +119,11 @@ test("the automatic RDF/XML reader shares the native per-ordinal checks", () => 
   expect(selectReference(fixture, runs)).toBe(runs[0].publicRows[0].result);
   runs[3].traceRows.reverse();
   expect(selectReference(fixture, runs)).toBeNull();
+  // Both automatic starts and their traces agree with one another, but
+  // disagree with the explicit native reader at the second counter offset.
+  runs[2] = pair("auto", ["Object", "Object"]);
+  runs[3] = pair("auto", ["Object", "Object"]);
+  expect(selectReference(fixture, runs)).toBeNull();
 });
 
 test.each([

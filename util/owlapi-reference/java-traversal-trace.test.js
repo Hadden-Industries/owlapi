@@ -631,6 +631,67 @@ test("only a public stream is rechunked without changing its bytes", async () =>
   }
 });
 
+test.each(["primary", "retry"])(
+  "a parser swap confined to the public %s cannot use the fresh manager's receipt",
+  async (stage) => {
+    const proto = OWLParserRegistry.prototype;
+    const resolve = proto.resolveCandidates;
+    let calls = 0;
+    try {
+      proto.resolveCandidates = function (...args) {
+        const candidates = resolve.apply(this, args);
+        if (++calls !== (stage === "primary" ? 1 : 2)) return candidates;
+        const descriptor = this.getDescriptors().find((d) => d.id === "trig");
+        return [{ ...candidates[0], descriptor }];
+      };
+      const request = traversalInventory([fixture("collision")]).find(
+        (e) => e.mode === "default" && e.request.format === "turtle",
+      );
+      const [row] = await collectComparisons([request], new Map());
+      expect(row.key).toBeUndefined();
+      expect(row.error.message).toMatch(
+        stage === "primary"
+          ? /Substituted RDF factory/
+          : /Tracing changed the manager result/,
+      );
+      const reader = row.publicInput.reader;
+      expect((stage === "primary" ? reader : reader.retry).candidates).toEqual([
+        "trig",
+      ]);
+      expect(row.unverifiedTrace.invocation.candidates).toEqual(["turtle"]);
+      expect(row.actual.failure.phase).toBe("unobserved");
+    } finally {
+      proto.resolveCandidates = resolve;
+    }
+  },
+);
+
+test("the normalized public stream cannot silently change the seven-byte partition", async () => {
+  const proto = StreamDocumentSource.prototype;
+  const open = proto.openBytes;
+  const [, single] = traversalInventory([fixture("group-0")], [1]);
+  let first;
+  try {
+    proto.openBytes = function (signal) {
+      if (Object.getPrototypeOf(this) === proto) first ??= this;
+      const bytes = open.call(this, signal);
+      if (first !== this) return bytes;
+      return (async function* () {
+        for await (const part of bytes)
+          for (const byte of part) yield Uint8Array.of(byte);
+      })();
+    };
+    const error = await observeManager(stream).catch((e) => e);
+    expect(error.evidence.observations.callerKey).toBe(stream.key);
+    expect(error.evidence.observations.readerKey).toBe(single.key);
+    expect(error.evidence.observedKey).toBe(single.key);
+    expect(error.evidence.traceKey).toBe(stream.key);
+    expect(error.evidence.actual.invocation).toBeUndefined();
+  } finally {
+    proto.openBytes = open;
+  }
+});
+
 test("a direct binding failure cannot hide a verified manager discrepancy", async () => {
   const [entry] = traversalInventory([fixture("E6-label")]);
   const proto = StringDocumentSource.prototype;

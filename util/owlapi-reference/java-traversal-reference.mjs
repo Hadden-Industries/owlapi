@@ -147,6 +147,13 @@ export function selectReference(fixture, histories) {
       if (route === "explicit" || fixture.id === "E8-generated-rdfxml") {
         const native = route === "explicit" ? explicit : auto;
         const reference = generated ? native[0].publicRows[ordinal] : cold;
+        // Automatic RDF/XML and explicit RDF/XML both use the same native
+        // reader. Unlike Rio, both expose identical, verified counter offsets.
+        if (
+          fixture.id === "E8-generated-rdfxml" &&
+          !same(row.result, explicit[0].publicRows[ordinal].result)
+        )
+          return null;
         if (
           !same(row, reference) ||
           !same(row, trace) ||

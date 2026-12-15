@@ -230,7 +230,7 @@ async function loadManager(
       },
     },
   });
-  const index = trace && traceManagerIndex(manager);
+  const index = trace?.effects ? traceManagerIndex(manager) : undefined;
   const preloaded = request.preload.map((iri) =>
     manager.createOntology(
       manager.getOWLDataFactory().getOWLOntologyID(IRI.create(iri)),
@@ -280,7 +280,6 @@ async function loadManager(
       error.code === "ONTOLOGY_STATE_INVALID"
         ? collisionIdentity(error, preloaded)
         : undefined;
-    if (observations) observations.retry = [];
     const retrySource = { reads: [], hints: [], documentsRead: [] };
     const outcome = await effects.refusal(
       error,
@@ -406,59 +405,22 @@ export function observedKey(id, invocation) {
   ]);
 }
 
-// The manager normalizes a caller source into a separate document. Observe
-// completed reads on that instance as well, without changing its bytes or
-// intercepting candidate selection, registration or translation. The caller
-// sources are subclasses and already record their own independent reads.
+// Bind the public caller and its actual selected reader independently. The
+// second manager also inspects registrations and reconstruction phases.
 async function publicLoad(entry, widths) {
-  const observations = { normalized: [] };
-  const strings = StringDocumentSource.prototype;
-  const streams = StreamDocumentSource.prototype;
-  const getText = strings.getText,
-    openBytes = streams.openBytes;
-  try {
-    strings.getText = function () {
-      const text = getText.call(this);
-      if (Object.getPrototypeOf(this) === strings)
-        (observations.retry ?? observations.normalized).push({
-          digest: digest(text),
-          chunks: [],
-        });
-      return text;
-    };
-    streams.openBytes = function (signal) {
-      const bytes = openBytes.call(this, signal);
-      if (Object.getPrototypeOf(this) !== streams) return bytes;
-      const records = observations.retry ?? observations.normalized;
-      return (async function* () {
-        const hash = createHash("sha256"),
-          chunks = [];
-        for await (const chunk of bytes) {
-          hash.update(chunk);
-          chunks.push(chunk.byteLength);
-          yield chunk;
-        }
-        records.push({ digest: hash.digest("hex"), chunks });
-      })();
-    };
-    const actual = await loadManager(entry, widths, undefined, observations);
-    return { actual, observations };
-  } finally {
-    strings.getText = getText;
-    streams.openBytes = openBytes;
-  }
+  const observations = {};
+  const { row: actual, primary } = await traceRdfLoads(
+    (observer) => loadManager(entry, widths, observer, observations),
+    { effects: false },
+  );
+  observations.reader = primary;
+  return { actual, observations };
 }
 
 function publicKey(entry, actual, observations) {
   const { request } = entry;
   const documentIRI = actual.documentsRead[0];
-  const expected = digest(request.text);
-  const normalized = observations.normalized.find(
-    (read) => read.digest !== expected,
-  );
-  const useNormalized = normalized && actual.reads.every((x) => x === expected);
-  const value = useNormalized ? normalized.digest : actual.reads[0];
-  const chunks = useNormalized ? normalized.chunks : (actual.chunks[0] ?? []);
+  const value = actual.reads[0];
   if (!value) return undefined;
   return observedKey(request.id, {
     ...observations,
@@ -466,9 +428,9 @@ function publicKey(entry, actual, observations) {
     format: actual.hints[0],
     documentIRI,
     baseIRI: documentIRI,
-    chunks,
+    chunks: actual.chunks[0] ?? [],
     digests: [value],
-    generatedDigest: expected,
+    generatedDigest: digest(request.text),
   });
 }
 
@@ -484,28 +446,31 @@ export async function observeManager(entry, widths = [7]) {
     ({ row: traced, primary } = await traceRdfLoads((observer) =>
       loadManager(entry, widths, observer),
     ));
-    if (!fixtureNames.has(digest(entry.request.text)))
+    const reader = observations.reader;
+    if (!fixtureNames.has(digest(entry.request.text))) {
       primary.generatedDigest = digest(entry.request.text);
+      reader.generatedDigest = primary.generatedDigest;
+    }
     traceKey = observedKey(entry.request.id, primary);
+    observations.callerKey = key;
+    observations.readerKey = observedKey(entry.request.id, reader);
+    if (
+      key === entry.key &&
+      (reader.digests[0] !== actual.reads[0] ||
+        reader.transport !== observations.transport ||
+        !compareTraversalOutcomes(reader.chunks, actual.chunks[0] ?? []))
+    )
+      key = observations.readerKey;
     assert.deepEqual(
       [...new Set(actual.documentsRead)],
       [entry.request.documentIRI],
     );
-    assert.ok(
-      observations.normalized.length,
-      "Missing normalized public input",
-    );
-    for (const read of observations.normalized)
-      assert.equal(read.digest, digest(entry.request.text));
     assert.deepEqual([...new Set(actual.hints)], [entry.request.format]);
     if (actual.failure) {
       assert.deepEqual(
         [...new Set(actual.retrySource.documentsRead)],
         [entry.request.documentIRI],
       );
-      assert(observations.retry.length);
-      for (const item of observations.retry)
-        assert.deepEqual(item, { digest: digest(retryText), chunks: [] });
       assert.deepEqual([...new Set(actual.retrySource.hints)], ["turtle"]);
       assert.deepEqual(
         [...new Set(actual.retrySource.reads)],
@@ -530,20 +495,28 @@ export async function observeManager(entry, widths = [7]) {
       compareTraversalOutcomes(comparable(traced), comparable(actual)),
       "Tracing changed the manager result",
     );
-    verifyReader(
-      primary,
-      entry.syntax === "rdfxml" ? "rdf-xml" : "turtle",
-      entry.request.format,
-    );
-    if (actual.failure) verifyRetry(primary.retry, entry.request.documentIRI);
+    for (const attempt of [reader, primary]) {
+      verifyReader(
+        attempt,
+        entry.syntax === "rdfxml" ? "rdf-xml" : "turtle",
+        entry.request.format,
+      );
+      if (actual.failure)
+        verifyRetry(attempt.retry, entry.request.documentIRI, {
+          effects: attempt === primary,
+        });
+    }
     if (primary.transport === "stream") {
       assert(actual.chunks.length, "No complete caller stream");
-      for (const sizes of actual.chunks)
+      for (const sizes of actual.chunks) {
+        assert.deepEqual(sizes, reader.chunks);
         assert.deepEqual(sizes, primary.chunks);
+      }
     }
     assert.deepEqual(actual.callbacks, []);
     if (actual.retryCallbacks) assert.deepEqual(actual.retryCallbacks, []);
     assert.equal(key, entry.key);
+    assert.equal(observations.readerKey, entry.key);
     assert.equal(traceKey, entry.key);
   } catch (cause) {
     // Keep an invalid trace as evidence, without attaching its phase,

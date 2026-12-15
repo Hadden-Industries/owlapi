@@ -53,8 +53,10 @@ export async function observeGrammar(parse, adapter, source, configuration) {
 }
 
 // Observe the normalized source at the real syntax adapter. Keep the same
-// receiver, methods and transaction. Only the traced manager runs here.
-export async function traceRdfLoads(load) {
+// receiver, methods and transaction. The first call observes inputs only.
+// The independent trace additionally inspects registrations and wraps the
+// private reconstruction boundary to locate a refusal.
+export async function traceRdfLoads(load, { effects = true } = {}) {
   const primary = route();
   let active = primary,
     attempt,
@@ -63,6 +65,7 @@ export async function traceRdfLoads(load) {
     provisional,
     index;
   const restore = [];
+  const grammarChecks = [];
   function entered(receiver, Type, descriptor) {
     active.attempted.push(descriptor.id);
     active.builtins.push(
@@ -169,12 +172,14 @@ export async function traceRdfLoads(load) {
               );
               dataset = Adapter === N3SyntaxAdapter ? result.dataset : result;
               if (Adapter === N3SyntaxAdapter)
-                current.grammar = await observeGrammar(
-                  parse,
-                  this,
-                  source,
-                  configuration,
-                );
+                grammarChecks.push(async () => {
+                  current.grammar = await observeGrammar(
+                    parse,
+                    this,
+                    source,
+                    configuration,
+                  );
+                });
               Object.assign(current, {
                 builtin:
                   attempt?.descriptor === descriptor &&
@@ -193,7 +198,7 @@ export async function traceRdfLoads(load) {
                 loadAnnotationAxioms: configuration.loadAnnotationAxioms,
                 collectWarnings: configuration.collectWarnings,
               });
-              provisional = index.getOntologyByDocumentIRI(
+              provisional = index?.getOntologyByDocumentIRI(
                 source.getDocumentIRI(),
               );
               current.readers.push(descriptor.id);
@@ -227,6 +232,7 @@ export async function traceRdfLoads(load) {
             loadAnnotationAxioms: config.loadAnnotationAxioms,
             collectWarnings: config.collectWarnings,
           };
+          if (!effects) return prepare.apply(this, args);
           const prepared = await prepare.apply(this, args);
           observe(
             prepared,
@@ -244,6 +250,7 @@ export async function traceRdfLoads(load) {
         },
     );
     const row = await load({
+      effects,
       registered(value) {
         primary.registered = value;
       },
@@ -255,7 +262,7 @@ export async function traceRdfLoads(load) {
         primary.explicitOptions = options !== undefined;
       },
       refusal(error) {
-        if (error.ontology)
+        if (effects && error.ontology)
           primary.rejectedAttempt =
             !!provisional && error.ontology === provisional;
         active = primary.retry = route();
@@ -264,6 +271,9 @@ export async function traceRdfLoads(load) {
         dataset = undefined;
       },
     });
+    // Do not probe a grammar until the corresponding load and any retry
+    // have returned. It cannot change the measured input or manager result.
+    for (const check of grammarChecks) await check();
     return { row, primary };
   } finally {
     for (const undo of restore.reverse()) undo();
@@ -322,11 +332,11 @@ export function verifyReader(trace, id, format) {
   );
 }
 
-export function verifyRetry(trace, documentIRI) {
+export function verifyRetry(trace, documentIRI, { effects = true } = {}) {
   verifyReader(trace, "turtle", "turtle");
   assert.equal(trace.documentIRI, documentIRI);
   assert.equal(trace.transport, "string");
-  assert.equal(trace.phase, "publication");
+  if (effects) assert.equal(trace.phase, "publication");
   assert.equal(trace.profile, "java-owlapi-5.5.1");
   assert.equal(trace.parsingMode, "compatible");
   assert.equal(trace.collectWarnings, true);
