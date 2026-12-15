@@ -247,8 +247,8 @@ test("a replay on only the public stream retains that stream's actual boundaries
   const bytes = new TextEncoder().encode(neighbor.request.text);
   try {
     proto.openBytes = function (signal) {
-      // The first caller source belongs to the public manager. Leave its
-      // fresh traced counterpart and every normalized reader unchanged.
+      // Alter the caller source only. Its normalized reader must record
+      // the actual replayed bytes under the neighbor's own digest.
       if (Object.getPrototypeOf(this) !== proto) selected.add(this);
       if (this !== selected.values().next().value)
         return read.call(this, signal);
@@ -262,7 +262,9 @@ test("a replay on only the public stream retains that stream's actual boundaries
     expect(error.evidence.actual.chunks[0].reduce((x, y) => x + y, 0)).toBe(
       bytes.length,
     );
-    expect(error.evidence.primary.digests).toEqual([JSON.parse(stream.key)[1]]);
+    expect(error.evidence.primary.digests).toEqual([
+      JSON.parse(neighbor.key)[1],
+    ]);
   } finally {
     proto.openBytes = read;
   }
@@ -580,16 +582,18 @@ test.each(["primary", "retry"])(
           ? error.evidence.actual
           : error.evidence.actual.retrySource;
       expect(source.documentsRead).toContain("urn:other");
-      expect(error.evidence.primary.documentIRI).toBe(
-        collision.request.documentIRI,
-      );
+      const read =
+        stage === "primary"
+          ? error.evidence.primary
+          : error.evidence.primary.retry;
+      expect(read.documentIRI).toBe("urn:other");
     } finally {
       proto.getDocumentIRI = get;
     }
   },
 );
 
-test("only the untraced normalized source replays a neighbor", async () => {
+test("the normalized source replays a neighbor with the original caller bytes", async () => {
   const proto = StringDocumentSource.prototype;
   const get = proto.getText;
   let first;
@@ -601,7 +605,8 @@ test("only the untraced normalized source replays a neighbor", async () => {
     };
     const error = await observeManager(group).catch((e) => e);
     expect(error.evidence.observedKey).toBe(neighbor.key);
-    expect(error.evidence.traceKey).toBe(group.key);
+    expect(error.evidence.observations.callerKey).toBe(group.key);
+    expect(error.evidence.traceKey).toBe(neighbor.key);
   } finally {
     proto.getText = get;
   }
@@ -625,7 +630,7 @@ test("only a public stream is rechunked without changing its bytes", async () =>
     };
     const error = await observeManager(stream).catch((e) => e);
     expect(error.evidence.observedKey).toBe(single.key);
-    expect(error.evidence.traceKey).toBe(stream.key);
+    expect(error.evidence.traceKey).toBe(single.key);
   } finally {
     proto.openBytes = open;
   }
@@ -649,16 +654,14 @@ test.each(["primary", "retry"])(
       );
       const [row] = await collectComparisons([request], new Map());
       expect(row.key).toBeUndefined();
-      expect(row.error.message).toMatch(
-        stage === "primary"
-          ? /Substituted RDF factory/
-          : /Tracing changed the manager result/,
-      );
+      expect(row.error.message).toMatch(/Substituted RDF factory/);
       const reader = row.publicInput.reader;
       expect((stage === "primary" ? reader : reader.retry).candidates).toEqual([
         "trig",
       ]);
-      expect(row.unverifiedTrace.invocation.candidates).toEqual(["turtle"]);
+      expect(row.control.key).toBe(request.key);
+      expect(row.control.actual.failure.code).toBe("ONTOLOGY_STATE_INVALID");
+      expect(row.control.actual.retry.format).toBe("turtle");
       expect(row.actual.failure.phase).toBe("unobserved");
     } finally {
       proto.resolveCandidates = resolve;
@@ -685,7 +688,7 @@ test("the normalized public stream cannot silently change the seven-byte partiti
     expect(error.evidence.observations.callerKey).toBe(stream.key);
     expect(error.evidence.observations.readerKey).toBe(single.key);
     expect(error.evidence.observedKey).toBe(single.key);
-    expect(error.evidence.traceKey).toBe(stream.key);
+    expect(error.evidence.traceKey).toBe(single.key);
     expect(error.evidence.actual.invocation).toBeUndefined();
   } finally {
     proto.openBytes = open;
@@ -735,19 +738,20 @@ test("a divergent traced refusal cannot relabel a public failure", async () => {
   let calls = 0;
   try {
     proto.prepare = async function (...args) {
-      if (++calls === 3)
+      if (++calls === 1)
         throw Object.assign(new Error("Trace only"), {
           code: "OWL_SYNTAX_ERROR",
         });
       return prepare.apply(this, args);
     };
     const [row] = await collectComparisons([collision], new Map());
-    expect(row.actual.failure).toMatchObject({
+    expect(row.control.actual.failure).toMatchObject({
       code: "ONTOLOGY_STATE_INVALID",
       phase: "unobserved",
     });
-    expect(row.unverifiedTrace.result.failure.message).toBe("Trace only");
-    expect(row.unverifiedTrace.invocation.phase).toBe("preparation");
+    expect(row.actual.failure.message).toBe("Trace only");
+    expect(row.actual.invocation.phase).toBe("preparation");
+    expect(row.controlMatch).toBe(false);
     expect(row.key).toBeUndefined();
   } finally {
     proto.prepare = prepare;

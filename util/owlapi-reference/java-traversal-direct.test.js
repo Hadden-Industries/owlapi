@@ -330,7 +330,7 @@ test.each([
               observedKey: entry.key,
               actual: {
                 failure: null,
-                invocation: { grammar: "accepted named graph" },
+                invocation: { grammar: "TriG", grammarFormats: ["TriG"] },
               },
             },
           });

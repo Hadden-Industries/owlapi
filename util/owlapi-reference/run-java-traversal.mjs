@@ -21,6 +21,7 @@ import {
 import { selectReference } from "./java-traversal-reference.mjs";
 import { createAllocationVerifier } from "./java-traversal-history.mjs";
 import { diagnosticsAgree } from "./java-traversal-diagnostics.mjs";
+import { publicControls } from "./java-traversal-control.mjs";
 import { completeProfile } from "./java-traversal-profile.mjs";
 import {
   observeDirect,
@@ -30,6 +31,7 @@ import {
 import { returnedMetadataMatches } from "./java-traversal-effects.mjs";
 import {
   compareOutcome,
+  controlAgrees,
   documentBlanks,
   observeManager,
   observedKey,
@@ -673,6 +675,7 @@ export async function compareJavaTraversal(
     sharedMatches: rows.filter((r) => r.sharedMatch === true).length,
     sharedDifferences: rows.filter((r) => r.sharedMatch === false).length,
     directUnverified: rows.filter((r) => !r.directKey).length,
+    unconfirmedManagers: rows.filter((r) => !r.controlMatch).length,
     discrepancies: mismatches.length,
     outcomeMatches: rows.filter((r) => r.outcomeMatch).length,
     modelMatches: rows.filter((r) => r.modelMatch).length,
@@ -726,10 +729,18 @@ export async function collectComparisons(
   native,
   observe = observeManager,
 ) {
+  // Complete the plain public batch before measuring any instrumented call.
+  const controls = await publicControls(inventory).catch((error) =>
+    inventory.map(() => ({
+      key: null,
+      error: { name: error.name, message: error.message },
+    })),
+  );
   const rows = [];
-  for (const entry of inventory) {
+  for (const [index, entry] of inventory.entries()) {
     const id = entry.request.id;
-    const row = { id, requestedKey: entry.key, status: "open" };
+    const control = controls[index];
+    const row = { id, requestedKey: entry.key, status: "open", control };
     rows.push(row);
     try {
       row.direct = await observeDirect(entry);
@@ -748,7 +759,9 @@ export async function collectComparisons(
       row.actual = actual;
       row.observedKey = observedKey(id, actual.invocation);
       assert.equal(row.observedKey, entry.key);
-      row.key = row.observedKey;
+      row.controlMatch =
+        control.key === entry.key && controlAgrees(control.actual, actual);
+      if (row.controlMatch) row.key = row.observedKey;
       const target = native.get(referenceKey(entry.request));
       assert.notEqual(target, undefined);
       row.modelMatch =
@@ -773,13 +786,13 @@ export async function collectComparisons(
           row.returnedMetadataMatch !== false;
         if (!row.managerMatch || row.sharedMatch === false)
           row.status = "difference";
-        else if (row.directKey) row.status = "match";
+        else if (row.directKey && row.controlMatch) row.status = "match";
       }
     } catch (error) {
       if (error.evidence) {
         row.actual = error.evidence.actual;
         row.unverifiedTrace = {
-          result: error.evidence.traced,
+          result: error.evidence.actual,
           invocation: error.evidence.primary,
         };
         row.publicInput = error.evidence.observations;

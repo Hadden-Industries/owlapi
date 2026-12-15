@@ -230,7 +230,7 @@ async function loadManager(
       },
     },
   });
-  const index = trace?.effects ? traceManagerIndex(manager) : undefined;
+  const index = trace ? traceManagerIndex(manager) : undefined;
   const preloaded = request.preload.map((iri) =>
     manager.createOntology(
       manager.getOWLDataFactory().getOWLOntologyID(IRI.create(iri)),
@@ -405,16 +405,11 @@ export function observedKey(id, invocation) {
   ]);
 }
 
-// Bind the public caller and its actual selected reader independently. The
-// second manager also inspects registrations and reconstruction phases.
-async function publicLoad(entry, widths) {
-  const observations = {};
-  const { row: actual, primary } = await traceRdfLoads(
-    (observer) => loadManager(entry, widths, observer, observations),
-    { effects: false },
-  );
-  observations.reader = primary;
-  return { actual, observations };
+// The control worker runs an ordinary manager without installing hooks.
+// Its result is compared with the measured call but cannot supply that
+// call's phase, grammar or registrations.
+export function loadManagerControl(entry, widths = [7]) {
+  return loadManager(entry, widths);
 }
 
 function publicKey(entry, actual, observations) {
@@ -434,38 +429,46 @@ function publicKey(entry, actual, observations) {
   });
 }
 
-/** Run serially in the dedicated comparison process. Observe each public
- * load a second time on a fresh manager. Keep the original descriptors and
- * transaction identities. Stop tracing the primary attempt before retry.
+/** Observe the actual manager whose result will be judged. Its own parser
+ * attempts, registrations, error phase and reader input are inseparable.
  */
 export async function observeManager(entry, widths = [7]) {
-  const { actual, observations } = await publicLoad(entry, widths);
-  let traced, primary, key, traceKey;
+  const observations = {};
+  const { row: actual, primary } = await traceRdfLoads((observer) =>
+    loadManager(entry, widths, observer, observations),
+  );
+  observations.reader = primary;
+  let key, traceKey;
   try {
     key = publicKey(entry, actual, observations);
-    ({ row: traced, primary } = await traceRdfLoads((observer) =>
-      loadManager(entry, widths, observer),
-    ));
-    const reader = observations.reader;
-    if (!fixtureNames.has(digest(entry.request.text))) {
-      primary.generatedDigest = digest(entry.request.text);
-      reader.generatedDigest = primary.generatedDigest;
-    }
-    traceKey = observedKey(entry.request.id, primary);
     observations.callerKey = key;
-    observations.readerKey = observedKey(entry.request.id, reader);
+    if (!fixtureNames.has(digest(entry.request.text)))
+      primary.generatedDigest = digest(entry.request.text);
+    traceKey = observedKey(entry.request.id, primary);
+    observations.readerKey = traceKey;
     if (
       key === entry.key &&
-      (reader.digests[0] !== actual.reads[0] ||
-        reader.transport !== observations.transport ||
-        !compareTraversalOutcomes(reader.chunks, actual.chunks[0] ?? []))
+      (primary.digests[0] !== actual.reads[0] ||
+        primary.transport !== observations.transport ||
+        !compareTraversalOutcomes(primary.chunks, actual.chunks[0] ?? []))
     )
-      key = observations.readerKey;
+      key = traceKey;
     assert.deepEqual(
       [...new Set(actual.documentsRead)],
       [entry.request.documentIRI],
     );
     assert.deepEqual([...new Set(actual.hints)], [entry.request.format]);
+    assert.ok(
+      actual.reads.length &&
+        actual.reads.every((value) => value === digest(entry.request.text)),
+      "Caller source mismatch",
+    );
+    assert.deepEqual(actual.initialIssues, []);
+    verifyReader(
+      primary,
+      entry.syntax === "rdfxml" ? "rdf-xml" : "turtle",
+      entry.request.format,
+    );
     if (actual.failure) {
       assert.deepEqual(
         [...new Set(actual.retrySource.documentsRead)],
@@ -476,55 +479,21 @@ export async function observeManager(entry, widths = [7]) {
         [...new Set(actual.retrySource.reads)],
         [digest(retryText)],
       );
-    }
-    assert.ok(
-      actual.reads.length &&
-        actual.reads.every((value) => value === digest(entry.request.text)),
-      "Caller source mismatch",
-    );
-    assert.deepEqual(actual.initialIssues, []);
-    assert.deepEqual(traced.initialIssues, []);
-    // Registration enumeration is exclusive to the traced manager. Keep that
-    // evidence even when the shared public fields also expose the defect.
-    const comparable = (row) => {
-      const shared = { ...row, issues: [] };
-      if (row.retry) shared.retry = { ...row.retry, issues: [] };
-      return documentBlanks(shared);
-    };
-    assert(
-      compareTraversalOutcomes(comparable(traced), comparable(actual)),
-      "Tracing changed the manager result",
-    );
-    for (const attempt of [reader, primary]) {
-      verifyReader(
-        attempt,
-        entry.syntax === "rdfxml" ? "rdf-xml" : "turtle",
-        entry.request.format,
-      );
-      if (actual.failure)
-        verifyRetry(attempt.retry, entry.request.documentIRI, {
-          effects: attempt === primary,
-        });
+      verifyRetry(primary.retry, entry.request.documentIRI);
     }
     if (primary.transport === "stream") {
       assert(actual.chunks.length, "No complete caller stream");
-      for (const sizes of actual.chunks) {
-        assert.deepEqual(sizes, reader.chunks);
+      for (const sizes of actual.chunks)
         assert.deepEqual(sizes, primary.chunks);
-      }
     }
     assert.deepEqual(actual.callbacks, []);
     if (actual.retryCallbacks) assert.deepEqual(actual.retryCallbacks, []);
     assert.equal(key, entry.key);
-    assert.equal(observations.readerKey, entry.key);
     assert.equal(traceKey, entry.key);
   } catch (cause) {
-    // Keep an invalid trace as evidence, without attaching its phase,
-    // parser or invocation identity to the public result.
     const error = new Error(cause.message, { cause });
     error.evidence = {
       actual,
-      traced,
       primary,
       observedKey: key,
       observations,
@@ -532,8 +501,6 @@ export async function observeManager(entry, widths = [7]) {
     };
     throw error;
   }
-  for (const issue of [...traced.issues, ...(traced.retry?.issues ?? [])])
-    if (!actual.issues.includes(issue)) actual.issues.push(issue);
   actual.invocation = primary;
   actual.publicInput = observations;
   if (!actual.failure && !actual.documentIRI && primary.registered) {
@@ -547,6 +514,26 @@ export async function observeManager(entry, widths = [7]) {
       actual.issues.push("Wrong provisional ontology on collision");
   }
   return actual;
+}
+
+/** A control can corroborate shared public observables only. Its execution
+ * does not assign a phase or prove the measured manager's private state. */
+export function controlAgrees(control, measured) {
+  function shared(row) {
+    const result = { ...row };
+    delete result.invocation;
+    delete result.publicInput;
+    delete result.issues;
+    if (row.retry) {
+      result.retry = { ...row.retry };
+      delete result.retry.issues;
+    }
+    if (row.failure) result.failure = { ...row.failure, phase: "unobserved" };
+    return documentBlanks(result);
+  }
+  return (
+    !!control && compareTraversalOutcomes(shared(control), shared(measured))
+  );
 }
 
 // Each current observation contains one root model. A JS anonymous

@@ -57,7 +57,8 @@ An incorrect result field affects its own row once the allocation history has be
 The comparison checks profile membership and retains each implementation's violation details separately.
 The Java record includes the affected expression, associated axiom when one exists and owning ontology.
 Public and traced Java observations must agree on those details for the same model.
-The syntax control uses the same transport, profile, format hint and loader settings as the selected adapter.
+The syntax observer records the format passed to the actual stream parser constructor during each adapter invocation.
+No extra grammar input is parsed.
 It adjusts Java's synthetic list-marker count for the recorded parser route.
 The JS manager receives strings and seven-byte UTF-8 streams with automatic and explicit syntax, each under default, compatible and annotation-disabled loading.
 The four original grouped inputs additionally run with warnings disabled at both annotation settings.
@@ -68,7 +69,10 @@ It is null when a manager-only identity conflict prevents a model comparison.
 The direct translator never registers the manager's preloaded ontologies or retries a failed registration.
 Inspect the profile status, individual findings and unverified checks on each route.
 For example, the direct E3 assessment lacks an imports closure that only the manager could supply.
-Each trace checks the normalized input at the syntax adapter, the selected built-in factory, the returned graph and the document diagnostics.
+Before installing any measurement hooks, the runner collects a public control batch in a separate Node process with the unmodified reader.
+The measured manager must confirm its own parser entries, input partitions, registrations, error phase and retry.
+Compare its shared public observations with the independent control in each JS row.
+The control cannot supply missing facts for a measured load.
 The retry checks document reuse, the returned declaration and the retained manager entries.
 The [manager tests](../../model/javaRdfTraversal.test.js) additionally exercise different stream splits and malformed comparison evidence.
 

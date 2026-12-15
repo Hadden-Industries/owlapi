@@ -11,6 +11,7 @@ import { turtleParserDescriptor } from "../../internal/parsing/turtle/descriptor
 import { rdfXmlParserDescriptor } from "../../internal/parsing/rdfxml/descriptor.js";
 import { owlXmlParserDescriptor } from "../../internal/parsing/owlxml/descriptor.js";
 import { functionalSyntaxParserDescriptor } from "../../internal/parsing/functional/descriptor.js";
+import { captureGrammar } from "./java-traversal-grammar.mjs";
 
 const key = (hint) => hint?.key ?? hint ?? "auto";
 const digest = (text) => createHash("sha256").update(text).digest("hex");
@@ -24,39 +25,22 @@ const route = () => ({
   phase: "selection",
 });
 
-// Turtle and TriG share the same adapter class. On this disposable trace
-// only, ask that exact adapter to parse a TriG-only statement. The Turtle
-// grammar must decline it with its own syntax diagnostic.
-export async function observeGrammar(parse, adapter, source, configuration) {
-  const text = "GRAPH <urn:g> { <urn:a> <urn:b> <urn:c> . }";
-  const metadata = {
-    documentIRI: source.getDocumentIRI(),
-    format: source.getFormat(),
-    contentType: source.getContentType(),
-    fileName: source.getFileName(),
-  };
-  const control =
-    source instanceof StreamDocumentSource
-      ? new StreamDocumentSource(function* () {
-          const bytes = new TextEncoder().encode(text);
-          for (let i = 0; i < bytes.length; i += 7)
-            yield bytes.subarray(i, i + 7);
-        }, metadata)
-      : new StringDocumentSource(text, metadata);
+// A failed observation invalidates the trace. It must not replace the real
+// manager outcome or cause the manager to retry an otherwise successful load.
+function record(current, observe) {
   try {
-    await parse.call(adapter, control, configuration);
-    return "accepted named graph";
+    observe();
   } catch (error) {
-    if (error.code !== "OWL_SYNTAX_ERROR") throw error;
-    return error.syntax;
+    (current.observationErrors ??= []).push({
+      name: error?.name,
+      message: error?.message ?? String(error),
+    });
   }
 }
 
-// Observe the normalized source at the real syntax adapter. Keep the same
-// receiver, methods and transaction. The first call observes inputs only.
-// The independent trace additionally inspects registrations and wraps the
-// private reconstruction boundary to locate a refusal.
-export async function traceRdfLoads(load, { effects = true } = {}) {
+// Observe one manager and its retry, with the original receivers, parser
+// transactions and inputs. The uninstrumented control runs separately.
+export async function traceRdfLoads(load) {
   const primary = route();
   let active = primary,
     attempt,
@@ -65,7 +49,6 @@ export async function traceRdfLoads(load, { effects = true } = {}) {
     provisional,
     index;
   const restore = [];
-  const grammarChecks = [];
   function entered(receiver, Type, descriptor) {
     active.attempted.push(descriptor.id);
     active.builtins.push(
@@ -88,7 +71,9 @@ export async function traceRdfLoads(load, { effects = true } = {}) {
         function (source, config, ...rest) {
           const candidates = resolve.call(this, source, config, ...rest);
           const current = active;
-          current.format = key(source.getFormat() ?? config.format);
+          record(current, () => {
+            current.format = key(source.getFormat() ?? config.format);
+          });
           return (function* () {
             for (const candidate of candidates) {
               if (candidate.eligible) {
@@ -158,50 +143,48 @@ export async function traceRdfLoads(load, { effects = true } = {}) {
           async function (source, configuration, ...rest) {
             entered(this, Adapter, descriptor);
             const current = active;
-            const hashes = [];
             input = source;
             const before = current.digests;
-            current.digests = hashes;
+            current.digests = [];
             current.chunks = [];
             try {
-              const result = await parse.call(
-                this,
-                source,
-                configuration,
-                ...rest,
-              );
+              const invoke = () =>
+                parse.call(this, source, configuration, ...rest);
+              const result =
+                Adapter === N3SyntaxAdapter
+                  ? await captureGrammar(current, invoke)
+                  : await invoke();
               dataset = Adapter === N3SyntaxAdapter ? result.dataset : result;
-              if (Adapter === N3SyntaxAdapter)
-                grammarChecks.push(async () => {
-                  current.grammar = await observeGrammar(
-                    parse,
-                    this,
-                    source,
-                    configuration,
-                  );
-                });
-              Object.assign(current, {
-                builtin:
-                  attempt?.descriptor === descriptor &&
-                  this.constructor === Adapter,
-                explicit: attempt?.ordering?.explicit,
-                detection: attempt?.detection?.reasonCode,
-                adapter: Adapter.name,
-                transport:
-                  source instanceof StreamDocumentSource ? "stream" : "string",
-                documentIRI: source.getDocumentIRI().value,
-                effectiveFormat: key(
-                  source.getFormat() ?? configuration.format,
-                ),
-                profile: configuration.getBehaviorProfileId(),
-                parsingMode: configuration.parsingMode,
-                loadAnnotationAxioms: configuration.loadAnnotationAxioms,
-                collectWarnings: configuration.collectWarnings,
-              });
-              provisional = index?.getOntologyByDocumentIRI(
-                source.getDocumentIRI(),
-              );
               current.readers.push(descriptor.id);
+              record(current, () =>
+                Object.assign(current, {
+                  builtin:
+                    attempt?.descriptor === descriptor &&
+                    this.constructor === Adapter,
+                  explicit: attempt?.ordering?.explicit,
+                  detection: attempt?.detection?.reasonCode,
+                  adapter: Adapter.name,
+                  transport:
+                    source instanceof StreamDocumentSource
+                      ? "stream"
+                      : "string",
+                  documentIRI: source.getDocumentIRI().value,
+                  effectiveFormat: key(
+                    source.getFormat() ?? configuration.format,
+                  ),
+                  profile: configuration.getBehaviorProfileId(),
+                  parsingMode: configuration.parsingMode,
+                  loadAnnotationAxioms: configuration.loadAnnotationAxioms,
+                  collectWarnings: configuration.collectWarnings,
+                }),
+              );
+              record(current, () => {
+                provisional = index.getOntologyByDocumentIRI(
+                  source.getDocumentIRI(),
+                );
+                current.provisional =
+                  !!provisional && index.hasOntology(provisional);
+              });
               return result;
             } catch (error) {
               current.digests = before;
@@ -223,46 +206,51 @@ export async function traceRdfLoads(load, { effects = true } = {}) {
             dataset !== undefined && args[0] === dataset;
           dataset = undefined;
           current.transfer = args[2];
-          current.baseIRI = args[1].baseIRI;
-          current.retrievalIRI = args[1].documentIRI;
-          const config = args[1].configuration;
-          current.reconstruction = {
-            profile: config.getBehaviorProfileId(),
-            parsingMode: config.parsingMode,
-            loadAnnotationAxioms: config.loadAnnotationAxioms,
-            collectWarnings: config.collectWarnings,
-          };
-          if (!effects) return prepare.apply(this, args);
+          record(current, () => {
+            current.baseIRI = args[1].baseIRI;
+            current.retrievalIRI = args[1].documentIRI;
+            const config = args[1].configuration;
+            current.reconstruction = {
+              profile: config.getBehaviorProfileId(),
+              parsingMode: config.parsingMode,
+              loadAnnotationAxioms: config.loadAnnotationAxioms,
+              collectWarnings: config.collectWarnings,
+            };
+          });
           const prepared = await prepare.apply(this, args);
-          observe(
-            prepared,
-            "reconstruct",
-            (reconstruct) =>
-              async function (...params) {
-                current.phase = "reconstruction";
-                const result = await reconstruct.apply(this, params);
-                current.phase = "publication";
-                return result;
-              },
+          record(current, () =>
+            observe(
+              prepared,
+              "reconstruct",
+              (reconstruct) =>
+                async function (...params) {
+                  current.phase = "reconstruction";
+                  current.reconstructionTransfer = params[2];
+                  const result = await reconstruct.apply(this, params);
+                  current.phase = "publication";
+                  return result;
+                },
+            ),
           );
           current.phase = "discovery";
           return prepared;
         },
     );
     const row = await load({
-      effects,
       registered(value) {
         primary.registered = value;
       },
       start(managerIndex, preloaded, options) {
         index = managerIndex;
-        primary.preload = preloaded.map(
-          (o) => o.getOntologyID().ontologyIRI.value,
-        );
+        record(primary, () => {
+          primary.preload = preloaded.map(
+            (o) => o.getOntologyID().ontologyIRI?.value ?? null,
+          );
+        });
         primary.explicitOptions = options !== undefined;
       },
       refusal(error) {
-        if (effects && error.ontology)
+        if (error.ontology)
           primary.rejectedAttempt =
             !!provisional && error.ontology === provisional;
         active = primary.retry = route();
@@ -271,17 +259,19 @@ export async function traceRdfLoads(load, { effects = true } = {}) {
         dataset = undefined;
       },
     });
-    // Do not probe a grammar until the corresponding load and any retry
-    // have returned. It cannot change the measured input or manager result.
-    for (const check of grammarChecks) await check();
     return { row, primary };
   } finally {
-    for (const undo of restore.reverse()) undo();
+    for (const undo of restore.reverse()) record(primary, undo);
   }
 }
 
 export function verifyReader(trace, id, format) {
   const explicit = format !== "auto";
+  assert.deepEqual(
+    trace.observationErrors ?? [],
+    [],
+    "Incomplete manager observation",
+  );
   assert.deepEqual(trace.readers, [id], "Unexpected RDF reader");
   assert.equal(trace.builtin, true, "Substituted RDF factory");
   assert.deepEqual(trace.reconstruction, {
@@ -301,7 +291,16 @@ export function verifyReader(trace, id, format) {
     "Unexpected parser execution",
   );
   assert.equal(trace.preparedDataset, true, "Unexpected RDF preparation input");
+  assert.equal(trace.provisional, true, "Missing provisional ontology");
+  assert.equal(trace.digests.length, 1, "Expected one complete adapter read");
   assert.equal(trace.transfer, true, "Missing RDF build receiver");
+  if (trace.registered !== undefined) assert.equal(trace.phase, "publication");
+  if (trace.phase === "publication" || trace.phase === "reconstruction")
+    assert.equal(
+      trace.reconstructionTransfer,
+      true,
+      "Missing reconstruction build receiver",
+    );
   assert.equal(
     trace.baseIRI,
     trace.documentIRI,
@@ -312,7 +311,15 @@ export function verifyReader(trace, id, format) {
     trace.documentIRI,
     "Unexpected reconstruction document",
   );
-  if (id === "turtle") assert.equal(trace.grammar, "Turtle");
+  if (id === "turtle") {
+    assert.equal(
+      trace.grammarError,
+      undefined,
+      "Incomplete grammar observation",
+    );
+    assert.equal(trace.grammar, "Turtle");
+    assert.deepEqual(trace.grammarFormats, ["text/turtle"]);
+  }
   assert.equal(
     trace.adapter,
     id === "rdf-xml" ? RdfXmlSyntaxAdapter.name : N3SyntaxAdapter.name,
@@ -332,11 +339,11 @@ export function verifyReader(trace, id, format) {
   );
 }
 
-export function verifyRetry(trace, documentIRI, { effects = true } = {}) {
+export function verifyRetry(trace, documentIRI) {
   verifyReader(trace, "turtle", "turtle");
   assert.equal(trace.documentIRI, documentIRI);
   assert.equal(trace.transport, "string");
-  if (effects) assert.equal(trace.phase, "publication");
+  assert.equal(trace.phase, "publication");
   assert.equal(trace.profile, "java-owlapi-5.5.1");
   assert.equal(trace.parsingMode, "compatible");
   assert.equal(trace.collectWarnings, true);

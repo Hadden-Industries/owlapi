@@ -25,7 +25,7 @@ import {
   sharedProfile,
   traversalProfile,
 } from "./java-traversal-profile.mjs";
-import { observeGrammar } from "./java-traversal-trace.mjs";
+import { captureGrammar } from "./java-traversal-grammar.mjs";
 import {
   documentBlanks,
   observedKey,
@@ -105,12 +105,6 @@ export async function observeDirect(entry) {
       .digest("hex");
     observed = observedKey(request.id, invocation);
     if (!xml) {
-      invocation.grammar = await observeGrammar(
-        parse,
-        adapter,
-        source,
-        configuration,
-      );
       assert.equal(invocation.grammar, "Turtle");
     }
     assert.equal(syntax, format.key);
@@ -139,7 +133,8 @@ async function translate(
   let dataset, translated, syntaxDiagnostics;
   let phase = "syntax";
   try {
-    const parsed = await parse.call(adapter, source, configuration);
+    const read = () => parse.call(adapter, source, configuration);
+    const parsed = xml ? await read() : await captureGrammar(invocation, read);
     dataset = xml ? parsed : parsed.dataset;
     syntaxDiagnostics = xml ? readRdfXmlDiagnostics(dataset) : [];
     invocation.baseIRI =
