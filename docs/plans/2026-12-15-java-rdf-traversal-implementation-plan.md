@@ -569,6 +569,46 @@ Keep the observation and claim design and change the lifetime of those operation
   Feed normalized evidence and first authored locations into the appropriate warning policies.
   Check annotation suppression separately from consumption and verify that the two reader entries agree.
 
+**Follow-up at `41f951fc`.**
+Keep registration, depth and diagnostic evidence independent of earlier visits.
+A registered axiom type remains in its owner family when a range test also classifies it as a class.
+Check the full cost of every reused structural predicate at its current depth.
+Share inverse access between rule predicates and later chains.
+Apply the current typed use to a punned property without deleting either logical role.
+Preserve the complete supported class and data expression grammar.
+For diagnostics, distinguish a direct sibling datatype witness from a transient range observation.
+Settle property-level recoveries before anonymous fallbacks.
+
+**DEC-153 · Scoped blank-node evidence.**
+The owner accepted an independently verified mapping with unmodified public controls for one named-rule Turtle witness.
+The [development fixture and verifier](../../util/owlapi-reference/java-traversal-named-rule.mjs) bind the exact UTF-8 bytes with SHA-256 `c629b03183ec0053e661f6eabc8e8a0544f7af5a1274184077cce330271b1eb0`.
+The ordinary manager exposes remapped individuals and source labels but does not publish their association.
+Keep the normal comparison selector unchanged.
+For this document require the original public controls and a corroborated, bijective association from each actual native and Rio consumer.
+The complete model, residuals and profile findings must agree under one mapping.
+An independent renaming of residual blanks, an altered link, a different document or a missing control invalidates the proof.
+
+With annotations enabled the two named Turtle owners produce one empty rule, six annotation assertions and two unparsed complement links.
+The rule and two links remain with annotation axioms disabled.
+Changing only the owner spelling to labelled blanks produces two populated rules.
+The named RDF/XML control also retains both bodies.
+Keep the original depth-one refusal as a separate JavaScript caller-limit check.
+These observations do not choose a result for a different input or settle a conflict between providers.
+
+**DEC-154 · Match the Java route that actually ran.**
+The owner confirmed that the Java profile follows released OWLAPI 5.5.1.
+When the provider is known, compare each route with its own verified result.
+Keep conflicting results out of the shared-result count and retain DEC-145 for unresolved identities or instability within the same route.
+Direct Turtle and explicitly formatted manager reads use the native result.
+Automatic Turtle manager reads use the Rio result.
+
+Twelve fresh launches established the split for the type-first named rule in the [route controls](../../internal/mapping/javaRdfRuleRoutes.test.js).
+The native reader emits an empty rule and a separate label assertion when annotation axioms are enabled.
+Rio redirects subsequent literals to the remapped owner, so the label remains on the rule even with annotation axioms disabled.
+A label before the type and resource-valued links stay with the original subject on both routes.
+Check both transports, both annotation settings, populated blank-owner neighbours and complete loader metadata.
+Keep owner identity document-local and interleave native parser and consumer allocations by event position.
+
 ### SLICE-136 · Resolve restrictions from evidence available at the visit
 
 **Trace** — REQ-131/134, AC-131/134, QA-131/134, DEC-148.

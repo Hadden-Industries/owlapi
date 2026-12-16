@@ -12,6 +12,7 @@ import {
 } from "./javaRdfOccurrences.js";
 import {
   readSourceStatementCount,
+  readSourceSyntax,
   recordSourceStatementCount,
 } from "./sourceStatementCount.js";
 import { snapshotQuadSourceLocation } from "./statementSourceLocation.js";
@@ -774,7 +775,8 @@ export class CompactRdfGraph {
     const result = new CompactRdfGraph();
     result.#iterationOnly = !this.capturesJavaOccurrences;
     const count = readSourceStatementCount(this);
-    if (count !== undefined) recordSourceStatementCount(result, count);
+    if (count !== undefined)
+      recordSourceStatementCount(result, count, readSourceSyntax(this));
     if (!this.#graphBlocks && this.#occurrences) {
       if (
         selectedGraph !== undefined &&

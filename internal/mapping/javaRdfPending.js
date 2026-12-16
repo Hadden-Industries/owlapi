@@ -173,14 +173,14 @@ export class JavaRdfPending {
     return this.#visit(this.#resources, interval);
   }
 
-  literals(interval = 0) {
-    return this.#visit(this.#literals, interval);
+  literals(interval = 0, subject) {
+    return this.#visit(this.#literals, interval, subject);
   }
 
   // Snapshot at pass entry (first advance), then at each child visit. Keep
   // the copied children themselves so replacements cannot enter this pass.
   // Undefined checkpoints permit a host turn, never a dispatch or mutation.
-  *#visit(root, interval) {
+  *#visit(root, interval, subject) {
     const stride = interval || 512;
     let remaining = stride;
     const checkpoint = () => {
@@ -191,13 +191,17 @@ export class JavaRdfPending {
     };
     this.#check?.();
     const subjects = [];
-    for (const entry of root.entries(interval)) {
-      if (entry === undefined) yield undefined;
-      else {
-        subjects.push(entry[1]);
-        if (checkpoint()) yield undefined;
+    if (subject) {
+      const child = root.get(subject);
+      if (child) subjects.push(child);
+    } else
+      for (const entry of root.entries(interval)) {
+        if (entry === undefined) yield undefined;
+        else {
+          subjects.push(entry[1]);
+          if (checkpoint()) yield undefined;
+        }
       }
-    }
     const predicates = [],
       values = [];
     for (const child of subjects) {

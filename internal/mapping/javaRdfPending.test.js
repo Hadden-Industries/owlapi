@@ -52,6 +52,22 @@ test.each([
   },
 );
 
+test("a rule claims its own literals without scanning or consuming a sibling", () => {
+  const store = new JavaRdfPending();
+  const earlier = event(s, p, text, 1),
+    payload = event(t, p, text, 3),
+    second = event(t, p, literal("y"), 4);
+  for (const row of [earlier, payload, second, event(t, p, text, 5)])
+    store.add(row);
+  const claimed = [];
+  for (const row of store.literals(1, t)) {
+    if (row) claimed.push(store.exact(t, row.predicate, row.object, true));
+  }
+  expect(claimed).toEqual([payload, second]);
+  expect([...store.literals(0, t)]).toEqual([]);
+  expect([...store.literals()]).toEqual([earlier]);
+});
+
 test("ordinary roots preserve the first occurrence and have independent lifetimes", () => {
   const store = new JavaRdfPending();
   const first = event(s, p, x, 8, 11),

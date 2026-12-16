@@ -96,6 +96,50 @@ async function longKey(text, execution) {
 
 const sharedPrefix = "_:genid-nodeid-";
 
+// Native Turtle and the consumer draw from the same Java counter. A
+// parser allocation can precede its first RDF use by several statements.
+// Merge the two histories by allocation time, including unused cells.
+export class JavaConsumerBlanks {
+  #runs;
+  #next;
+  #count = 0;
+  #before = [];
+  #offset = 0;
+
+  constructor(read, rio) {
+    // RDF4J assigns its own identifiers outside the consumer counter.
+    if (!rio) this.#runs = read.javaAllocationRuns()[Symbol.iterator]();
+  }
+
+  async allocate(position, execution) {
+    if (this.#runs) {
+      this.#next ??= this.#runs.next();
+      while (!this.#next.done && this.#next.value.after < position) {
+        const turn = execution.cooperate();
+        if (turn) await turn;
+        this.#count += this.#next.value.count;
+        this.#next = this.#runs.next();
+      }
+    }
+    this.#before.push(this.#count);
+    return "_:genid" + (2147483647 + this.#count + this.#before.length);
+  }
+
+  // javaBlankLabels visits retained parser allocations in ordinal order.
+  offset(ordinal) {
+    // Bound a single lookup even after a long run of named rules.
+    if (this.#before[this.#offset] < ordinal) {
+      let end = this.#before.length;
+      while (this.#offset < end) {
+        const mid = Math.floor((this.#offset + end) / 2);
+        if (this.#before[mid] < ordinal) this.#offset = mid + 1;
+        else end = mid;
+      }
+    }
+    return this.#offset;
+  }
+}
+
 /** One document's ordering labels. Keep RDF identity in the read view.
  * The default is the fresh native history only. A witnessed advanced
  * counter is explicit. Interleaved import offsets require separate evidence.
@@ -103,7 +147,7 @@ const sharedPrefix = "_:genid-nodeid-";
  */
 export function javaBlankLabels(
   read,
-  { route, counterBefore = 2147483647, suppliedId, check },
+  { route, counterBefore = 2147483647, suppliedId, check, offset },
 ) {
   if (!["turtle", "rdfxml", "rio"].includes(route))
     throw new TypeError("Unknown Java blank-node route");
@@ -138,7 +182,8 @@ export function javaBlankLabels(
           )
             throw new RangeError("Invalid Java allocation ordinal");
           check?.();
-          labels.set(allocated, "_:genid" + (counterBefore + ordinal));
+          const number = counterBefore + ordinal + (offset?.(ordinal) ?? 0);
+          labels.set(allocated, "_:genid" + number);
         }
       } else {
         const id = route === "rdfxml" ? origin.nodeID : "_:" + origin.name;

@@ -1,6 +1,10 @@
 import { expect, test } from "@jest/globals";
 import { DataFactory, withDocumentBlankNodeName } from "../rdfjs/dataModel.js";
-import { javaBlankLabels, javaIriKey } from "./javaRdfKeys.js";
+import {
+  JavaConsumerBlanks,
+  javaBlankLabels,
+  javaIriKey,
+} from "./javaRdfKeys.js";
 
 // Values observed with the released OWLAPI 5.5.1 IRI factory and OpenJDK 25.
 test.each([
@@ -113,6 +117,40 @@ test.each(["turtle", "rdfxml"])(
     ).toBe("_:genid2147483650");
   },
 );
+
+test("consumer IDs interleave with native allocations before first use", async () => {
+  const first = generated("a", 1),
+    last = generated("a", 4);
+  const read = {
+    *javaAllocationRuns() {
+      yield { after: 0, count: 1 };
+      yield { after: 2, count: 3 };
+    },
+    *javaBlankAllocations() {
+      yield { term: first, ordinal: 1, after: 0 };
+      yield { term: last, ordinal: 4, after: 2 };
+    },
+  };
+  const consumer = new JavaConsumerBlanks(read, false);
+  let visits = 0;
+  const execution = {
+    cooperate() {
+      visits++;
+    },
+  };
+  const label = javaBlankLabels(read, {
+    route: "turtle",
+    offset: (ordinal) => consumer.offset(ordinal),
+  });
+  expect(await consumer.allocate(1, execution)).toBe("_:genid2147483649");
+  expect(await consumer.allocate(2, execution)).toBe("_:genid2147483650");
+  expect(await consumer.allocate(3, execution)).toBe("_:genid2147483654");
+  expect(label(last)).toBe("_:genid2147483653");
+  expect(label(first)).toBe("_:genid2147483648");
+  const rio = new JavaConsumerBlanks(read, true);
+  expect(await rio.allocate(3, execution)).toBe("_:genid2147483648");
+  expect(visits).toBe(2);
+});
 
 test("Rio requires actual supplied IDs, including generated prefixes", () => {
   const term = authored("genid1");

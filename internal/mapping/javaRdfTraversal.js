@@ -24,7 +24,12 @@ import { JavaRdfPending } from "./javaRdfPending.js";
 import { JavaRdfLists } from "./javaRdfLists.js";
 import { JavaRdfPunning } from "./propertyCategoryPunning.js";
 import { JavaRdfOrder } from "./javaRdfOrder.js";
-import { javaIriKeyCooperative, javaBlankLabels } from "./javaRdfKeys.js";
+import {
+  javaIriKey,
+  javaIriKeyCooperative,
+  javaBlankLabels,
+  JavaConsumerBlanks,
+} from "./javaRdfKeys.js";
 import { javaDataRange, javaSynonym } from "./javaRdfVocabulary.js";
 
 // Distinct memberships survive punning. A role observed on an earlier
@@ -50,6 +55,16 @@ const characteristics = new Map([
   [O.IrreflexiveProperty, ["getOWLIrreflexiveObjectPropertyAxiom", false]],
 ]);
 const named = (key) => key.term.termType === "NamedNode";
+// Registration belongs to the vocabulary. A later membership inferred
+// while visiting another handler cannot reclassify an axiom marker.
+const axiomTypes = new Set([
+  O.AllDifferent,
+  O.AllDisjointClasses,
+  O.AllDisjointProperties,
+  O.NegativePropertyAssertion,
+  O.Axiom,
+]);
+const axiomMarker = (key) => named(key) && axiomTypes.has(key.term.value);
 const swrlTypes = new Set([
   SWRL.Imp,
   SWRL.Variable,
@@ -89,6 +104,7 @@ class DocumentKeys {
   #literalTerms = new WeakMap();
   #literalValue;
   #native;
+  #consumer;
   #xml;
   #supplied;
   #execution;
@@ -96,14 +112,37 @@ class DocumentKeys {
     this.#literalValue = literalValue;
     this.#execution = execution;
     const check = () => execution.checkEach();
-    this.#native = javaBlankLabels(read, { route: "turtle", check });
+    this.#native = javaBlankLabels(read, {
+      route: "turtle",
+      check,
+      offset: (ordinal) => this.#consumer?.offset(ordinal),
+    });
     this.#xml = javaBlankLabels(read, { route: "rdfxml", check });
     this.#supplied = read.javaEventSource === "iteration";
+  }
+  async ruleOwner({ read, rioTurtle }, position) {
+    this.#consumer ??= new JavaConsumerBlanks(read, rioTurtle);
+    const label = await this.#consumer.allocate(position, this.#execution);
+    // Keep this consumer identity separate from parser-provided labels.
+    const term = rdfDataFactory.blankNode("rule_" + label.slice(2));
+    const { spread, namespace } = javaIriKey(label);
+    return { term, spread, namespace };
   }
   vocabulary(value) {
     return (
       this.#resources.get(value) ?? this.#key(rdfDataFactory.namedNode(value))
     );
+  }
+  // Structural readers consult terms already admitted by this document.
+  // Their inputs are normalized. Looking up an alias a second time could
+  // select a different row or start another asynchronous hash.
+  resource(term) {
+    const table =
+      term.termType === "NamedNode" ? this.#resources : this.#blanks;
+    const key = table.get(term.value);
+    if (!key || key.term.termType !== term.termType)
+      throw new OWLSyntaxError("Expected an admitted RDF resource");
+    return key;
   }
   #intern(table, term, label) {
     const key = javaIriKeyCooperative(label, this.#execution);
@@ -190,6 +229,7 @@ export class JavaRdfTraversal {
   #lists;
   #punning;
   #rules;
+  #remapped;
   #ruleMarkers;
   #inverseCache = new Map();
   #residual = [];
@@ -199,10 +239,8 @@ export class JavaRdfTraversal {
     this.#execution = input.execution;
     this.#keys = new DocumentKeys(input);
     this.#lists = new JavaRdfLists(input);
-    this.#punning = new JavaRdfPunning(
-      input,
-      (role, key) => this.#has(role, key),
-      (quad) => this.#keys.event({ quad }),
+    this.#punning = new JavaRdfPunning(input, (quad) =>
+      this.#keys.event({ quad }),
     );
     this.#df = input.dataFactory;
     this.#pending = new JavaRdfPending({
@@ -274,6 +312,29 @@ export class JavaRdfTraversal {
       );
     this.#roles[role].add(subject);
   }
+  async #registerRule(event) {
+    const { subject } = event;
+    let owner = subject;
+    if (this.#input.sourceSyntax === "text/turtle" && named(subject)) {
+      this.#remapped ??= new Map();
+      owner = this.#remapped.get(subject);
+      if (!owner) {
+        owner = await this.#keys.ruleOwner(this.#input, event.position);
+        this.#remapped.set(subject, owner);
+      }
+    }
+    this.#rules ??= new JavaRdfOrder({
+      set: true,
+      check: () => this.#execution.checkEach(),
+    });
+    await this.#rules.ensure(
+      owner,
+      owner.spread,
+      () => normalizedQuad(event),
+      this.#execution,
+    );
+    return true;
+  }
   #streamType(event) {
     const { subject: s, object: o } = event;
     // A blank identifier has no vocabulary meaning, even when its spelling
@@ -284,27 +345,18 @@ export class JavaRdfTraversal {
       return false;
     }
     const type = o.term.value;
+    if (axiomMarker(o)) {
+      this.#payloadOwners.add(s);
+      return false;
+    }
     if (swrlTypes.has(type)) {
-      if (type === SWRL.Imp) {
-        this.#rules ??= new JavaRdfOrder({
-          set: true,
-          check: () => this.#execution.checkEach(),
-        });
-        const order = this.#rules.ensure(
-          s,
-          s.spread,
-          () => normalizedQuad(event),
-          this.#execution,
-        );
-        if (order instanceof Promise) return order.then(() => true);
-      } else {
-        // Completion of the streaming handler is separate from the rule
-        // reader claiming this subject as a variable, atom or list cell.
-        const markers = (this.#ruleMarkers ??= new Map());
-        let subjects = markers.get(o);
-        if (!subjects) markers.set(o, (subjects = new Map()));
-        if (!subjects.has(s)) subjects.set(s, event.quad);
-      }
+      if (type === SWRL.Imp) return this.#registerRule(event);
+      // Completion of the streaming handler is separate from the rule
+      // reader claiming this subject as a variable, atom or list cell.
+      const markers = (this.#ruleMarkers ??= new Map());
+      let subjects = markers.get(o);
+      if (!subjects) markers.set(o, (subjects = new Map()));
+      if (!subjects.has(s)) subjects.set(s, event.quad);
       // These type handlers complete at the streaming visit. Inserting a
       // marker only to remove it at end of input can resize a pending map.
       return true;
@@ -340,13 +392,6 @@ export class JavaRdfTraversal {
         );
         return true;
       case O.FunctionalProperty:
-        return false;
-      case O.AllDifferent:
-      case O.AllDisjointClasses:
-      case O.AllDisjointProperties:
-      case O.NegativePropertyAssertion:
-      case O.Axiom:
-        this.#payloadOwners.add(s);
         return false;
       case O.Annotation:
         this.#payloadOwners.add(s);
@@ -543,6 +588,7 @@ export class JavaRdfTraversal {
         this.#property(e.object, 0).value,
       ),
     );
+    this.#punning.inverseUse(e);
     this.#consume(e);
   }
   #range(e) {
@@ -609,7 +655,7 @@ export class JavaRdfTraversal {
       this.#consume(e);
     }
   }
-  #property(key, depth) {
+  #property(key, depth, consume = true) {
     const { configuration, limits } = this.#input;
     limits.checkExpressionDepth(configuration, depth);
     if (named(key))
@@ -624,7 +670,7 @@ export class JavaRdfTraversal {
     const inverse = this.#pending.firstResource(
       key,
       this.#keys.vocabulary(O.inverseOf),
-      true,
+      consume,
     )?.object;
     if (!inverse || !named(inverse))
       throw new OWLSyntaxError(
@@ -634,7 +680,7 @@ export class JavaRdfTraversal {
       value: this.#df.getOWLObjectInverseOf(this.#op(inverse)),
       height: 1,
     };
-    this.#inverseCache.set(key, result);
+    if (consume) this.#inverseCache.set(key, result);
     return result;
   }
   async #chain(e) {
@@ -653,6 +699,7 @@ export class JavaRdfTraversal {
   #ordinary(e) {
     switch (e.predicate.term.value) {
       case R.type:
+        if (axiomMarker(e.object)) return;
         if (named(e.object) && e.object.term.value === O.FunctionalProperty)
           this.#functional(e);
         else if (named(e.object) && characteristics.has(e.object.term.value))
@@ -676,6 +723,7 @@ export class JavaRdfTraversal {
   }
   async #finishRules() {
     if (this.#rules) await this.#readRules();
+    this.#remapped = undefined;
     if (!this.#ruleMarkers) return;
     // Unclaimed markers still denote ordinary assertions, including those
     // about anonymous individuals. They never resize the pending root.
@@ -688,6 +736,29 @@ export class JavaRdfTraversal {
     }
     this.#ruleMarkers = undefined;
   }
+  async #ruleAnnotations(subject) {
+    const annotations = [];
+    if (!this.#input.rioTurtle) return annotations;
+    const owner = this.#remapped.get(this.#keys.resource(subject));
+    for (const event of this.#pending.literals(512, owner)) {
+      const turn = event
+        ? this.#execution.cooperate()
+        : this.#execution.cooperateBatch();
+      if (turn) await turn;
+      if (!event) continue;
+      const p = event.predicate;
+      if (
+        !this.#has("annotation", p) &&
+        (reserved(p) || this.#has("object", p) || this.#has("data", p))
+      )
+        continue;
+      annotations.push(
+        this.#df.getOWLAnnotation(this.#ap(p), event.object.value),
+      );
+      this.#consume(event);
+    }
+    return annotations;
+  }
   async #readRules() {
     const rules = [];
     for (const entry of this.#rules.entries(512)) {
@@ -697,13 +768,28 @@ export class JavaRdfTraversal {
         if (turn) await turn;
       }
     }
+    const variables = [];
+    const bindings = this.#ruleMarkers?.get(
+      this.#keys.vocabulary(SWRL.Variable),
+    );
+    if (bindings)
+      for (const [key, quad] of bindings) {
+        const turn = this.#execution.cooperate();
+        if (turn) await turn;
+        if (named(key)) {
+          variables.push(quad);
+          bindings.delete(key);
+        }
+      }
     await this.#input.readScopedSwrl({
       rules,
-      variables:
-        this.#ruleMarkers
-          ?.get(this.#keys.vocabulary(SWRL.Variable))
-          ?.values() ?? [],
+      variables,
+      isRemapped: (term) => this.#remapped?.has(this.#keys.resource(term)),
+      ruleAnnotations: (term) => this.#ruleAnnotations(term),
       canonical: (quad) => this.#keys.event({ quad }),
+      objectProperty: (term, depth, consume) =>
+        this.#property(this.#keys.resource(term), depth, consume),
+      hasRole: (role, term) => this.#has(role, this.#keys.resource(term)),
       ruleCategory: (iri) => this.#punning.ruleCategory(iri),
       roles: this.#roles,
       reifiers: this.#payloadOwners.keys(),
@@ -755,11 +841,21 @@ export class JavaRdfTraversal {
         if (pause) await pause;
         const keys = this.#keys.event(source);
         const event = keys instanceof Promise ? await keys : keys;
+        // Only Rio's string literal callback consults remaps already
+        // registered by the consumer. Keep the physical quad for diagnostics.
+        if (
+          this.#input.rioTurtle &&
+          this.#remapped &&
+          event.object.term.termType === "Literal"
+        )
+          event.subject = this.#remapped.get(event.subject) ?? event.subject;
         this.#punning.observe(event);
         const streamed = this.#stream(event);
         if (!(streamed instanceof Promise ? await streamed : streamed)) {
-          const added = pending.add(event, this.#execution);
-          if (added instanceof Promise) await added;
+          let added = pending.add(event, this.#execution);
+          if (added instanceof Promise) added = await added;
+          if (added === event && event.predicate.term.value === O.inverseOf)
+            this.#punning.inverseCandidate(event);
         }
       }
       this.#execution.check();
@@ -771,6 +867,7 @@ export class JavaRdfTraversal {
       await this.#visit(pending.resources(512), this.#ordinary);
       await this.#visit(pending.literals(512), this.#assertion);
       await this.#visit(pending.resources(512), this.#inverseVisit);
+      await this.#punning.settle();
       await this.#visit(pending.resources(512), this.#unparsed);
       await this.#visit(pending.literals(512), this.#unparsed);
     } finally {

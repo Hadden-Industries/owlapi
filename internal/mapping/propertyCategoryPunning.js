@@ -334,16 +334,96 @@ export function recoverableAnnotation(
   );
 }
 
-function rangeCategory(iri, index, execution, permitted) {
+// The graph reader can also use its imported declarations and replay.
+// The diagnostic reader supplies only authored facts. Never use a shared
+// target as a fresh seed for a second property.
+export function* collectRangeSiblings(index, execution, evidence, policy) {
+  const { definitions, properties, objects, shared } = evidence;
+  let visits = 0;
+  for (const [value, entry] of index.NamedNode) {
+    if (++visits % 512 === 0) yield;
+    execution.checkEach();
+    if (entry.equivalent && policy.data({ termType: "NamedNode", value }))
+      definitions.add(value);
+  }
+  for (const iri of definitions) {
+    for (const value of index.NamedNode.get(iri).equivalent) {
+      if (++visits % 512 === 0) yield;
+      execution.checkEach();
+      if (!policy.classOnly({ termType: "NamedNode", value }))
+        definitions.add(value);
+    }
+  }
+  for (const [iri, { ranges }] of index.NamedNode) {
+    if (++visits % 512 === 0) yield;
+    execution.checkEach();
+    if (iri === R.type) continue;
+    for (const range of ranges) {
+      if (++visits % 512 === 0) yield;
+      execution.checkEach();
+      if (!objects.has(iri) && policy.cls(range)) objects.add(iri);
+      if (!properties.has(iri) && policy.data(range)) properties.add(iri);
+      if (objects.has(iri) && properties.has(iri)) break;
+    }
+  }
+  if (properties.size) policy.replay?.();
+  for (const iri of properties) {
+    if (++visits % 512 === 0) yield;
+    execution.checkEach();
+    if (objects.has(iri)) continue;
+    for (const range of index.NamedNode.get(iri).ranges) {
+      if (++visits % 512 === 0) yield;
+      execution.checkEach();
+      if (range.termType === "NamedNode") shared.add(range.value);
+    }
+  }
+}
+
+export function rangeEvidence() {
+  return {
+    definitions: new Set(),
+    properties: new Set(),
+    objects: new Set(),
+    shared: new Set(),
+  };
+}
+
+async function diagnosticRanges(index, execution) {
+  const evidence = rangeEvidence();
+  const entry = (term) => index[term.termType].get(term.value);
+  const data = (term) =>
+    entry(term)?.isDatatype ||
+    entry(term)?.declaredDatatype ||
+    (term.termType === "NamedNode" &&
+      (javaDataRange(term.value) || evidence.definitions.has(term.value)));
+  const cls = (term) =>
+    entry(term)?.isClass ||
+    entry(term)?.declaredClass ||
+    entry(term)?.restriction ||
+    (term.termType === "NamedNode" &&
+      (term.value === O.Thing ||
+        term.value === O.Nothing ||
+        (term.value === RDFS_NAMESPACE + "Resource" && !data(term))));
+  const steps = collectRangeSiblings(index, execution, evidence, {
+    data,
+    cls,
+    classOnly: (term) => cls(term) && !data(term),
+  });
+  while (!steps.next().done) {
+    const turn = execution.cooperateBatch();
+    if (turn) await turn;
+  }
+  return { data, cls, shared: evidence.shared };
+}
+
+function rangeCategory(iri, index, ranges, execution, permitted) {
   let role;
   for (const range of index.NamedNode.get(iri)?.ranges ?? []) {
     execution.checkEach();
-    const entry = index[range.termType].get(range.value);
-    const cls = entry?.isClass || entry?.declaredClass;
+    const cls = ranges.cls(range);
     const data =
-      entry?.isDatatype ||
-      entry?.declaredDatatype ||
-      (range.termType === "NamedNode" && javaDataRange(range.value));
+      ranges.data(range) ||
+      (range.termType === "NamedNode" && ranges.shared.has(range.value));
     if (range.termType === "BlankNode" && !!data === !!cls) continue;
     if (data && !cls) {
       if (!permitted || permitted.has("data")) return "data";
@@ -369,7 +449,9 @@ export class JavaRdfPunning {
   #legacyProperties = new Map();
   #implicit = new WeakSet();
   #uses = new Map();
-  #has;
+  #typed = new WeakSet();
+  #fallback = [];
+  #inverses = new Map();
   #canonical;
   #aliases;
   #legacyAnnotations = new Set();
@@ -377,9 +459,8 @@ export class JavaRdfPunning {
   #carriers = new Set();
   #recovered = new Set();
 
-  constructor(input, has, canonical) {
+  constructor(input, canonical) {
     this.#input = input;
-    this.#has = has;
     this.#canonical = canonical;
   }
   observe({ subject, predicate, object, quad }) {
@@ -414,6 +495,13 @@ export class JavaRdfPunning {
       return;
     const type = object.term.value;
     const named = subject.term.termType === "NamedNode";
+    if (this.#input.configuration.collectWarnings) {
+      if (this.#input.isAssertionType(type)) {
+        this.#typed.add(subject);
+        this.#typed.add(object);
+      } else if (type === O.NamedIndividual || type === O.Restriction)
+        this.#typed.add(subject);
+    }
     if (
       type === O.Ontology ||
       (!named && (type === O.Axiom || type === O.Annotation))
@@ -461,16 +549,27 @@ export class JavaRdfPunning {
   }
 
   significant({ subject, predicate, object }) {
+    // A failed range probe can transfer a role to another subject. Only
+    // authored evidence and accepted property recoveries count here.
+    const name = subject.term.value;
+    const property = (key) =>
+      this.#declared(key.term.value) ||
+      this.#implicit.has(key) ||
+      this.#legacyAnnotations.has(key.term.value) ||
+      this.#recovered.has(key.term.value);
     return owlSignificant(
       subject.term,
       predicate.term.value,
       object.term,
-      ["object", "data", "annotation"].some((role) =>
-        this.#has(role, predicate),
-      ),
-      ["class", "datatype", "individual", "object", "data", "annotation"].some(
-        (role) => this.#has(role, subject),
-      ),
+      property(predicate),
+      property(subject) ||
+        this.#typed.has(subject) ||
+        this.#classes.has(name) ||
+        this.#legacyClasses.has(name) ||
+        this.#datatypes.has(name) ||
+        name === O.Thing ||
+        name === O.Nothing ||
+        javaDataRange(name),
     );
   }
 
@@ -501,6 +600,27 @@ export class JavaRdfPunning {
     types.add(object.term.value);
   }
 
+  #objectUse(iri, count = 1) {
+    const category = this.ruleCategory(iri);
+    if (category && category !== "object")
+      for (let i = 0; i < count; i++)
+        warnCategoryReuse(this.#input.diagnostics, iri, [category], "object");
+  }
+
+  // Admission keeps one reference per distinct link in authored order.
+  // Only an axiom constructor can confirm a use, in Java visit order.
+  inverseCandidate(event) {
+    if (
+      this.#input.configuration.collectWarnings &&
+      event.object.term.termType !== "Literal"
+    )
+      this.#inverses.set(event, false);
+  }
+
+  inverseUse(event) {
+    if (this.#inverses.has(event)) this.#inverses.set(event, true);
+  }
+
   annotationWarning({ subject, predicate, object, quad }) {
     const { configuration, diagnostics } = this.#input;
     const iri = predicate.term.value;
@@ -519,11 +639,11 @@ export class JavaRdfPunning {
       !this.#carriers.has(subject)
     ) {
       if (configuration.loadAnnotationAxioms)
-        warnAnnotationFallback(
-          diagnostics,
-          quad.predicate.value,
-          quad.subject.value,
-        );
+        this.#fallback.push({
+          iri,
+          predicate: quad.predicate.value,
+          subject: quad.subject.value,
+        });
       return;
     }
     const vocabularySubject =
@@ -546,15 +666,32 @@ export class JavaRdfPunning {
     this.#recovered.add(iri);
     warnUndeclaredAnnotation(diagnostics, quad.predicate.value);
   }
+
+  // Only successful ordinary assertions reach this queue. A property-wide
+  // recovery supersedes every fallback, independent of pending bucket order.
+  async settle() {
+    for (const [{ subject, object }, accepted] of this.#inverses) {
+      const pause = this.#input.execution.cooperate();
+      if (pause) await pause;
+      if (!accepted) continue;
+      for (const key of [subject, object])
+        if (key.term.termType === "NamedNode") this.#objectUse(key.term.value);
+    }
+    this.#inverses.clear();
+    for (const { iri, predicate, subject } of this.#fallback) {
+      const pause = this.#input.execution.cooperate();
+      if (pause) await pause;
+      if (!this.#recovered.has(iri))
+        warnAnnotationFallback(this.#input.diagnostics, predicate, subject);
+    }
+    this.#fallback.length = 0;
+  }
   async report() {
     await this.#resolve();
     for (const [iri, types] of this.#uses) {
       const pause = this.#input.execution.cooperate();
       if (pause) await pause;
-      const category = this.ruleCategory(iri);
-      if (category && category !== "object")
-        for (let i = 0; i < types.size; i++)
-          warnCategoryReuse(this.#input.diagnostics, iri, [category], "object");
+      this.#objectUse(iri, types.size);
     }
     this.#uses.clear();
   }
@@ -577,12 +714,13 @@ export class JavaRdfPunning {
       this.#aliases,
       this.#canonical,
     );
+    const ranges = await diagnosticRanges(index, execution);
     if (configuration.collectWarnings) {
       for (const [iri, malformed] of this.#legacyProperties) {
         const pause = execution.cooperate();
         if (pause) await pause;
         if (this.#declared(iri)) continue;
-        const role = rangeCategory(iri, index, execution);
+        const role = rangeCategory(iri, index, ranges, execution);
         if (role) warnRecoveredProperty(diagnostics, iri, role, malformed);
         else if (!malformed) {
           // A bare rdf:Property can itself carry annotations, but does not
@@ -606,7 +744,7 @@ export class JavaRdfPunning {
       getIndex: () => index,
       apply: (iri, _, category) => this.#resolved.set(iri, category),
       categoryFromRanges(iri, index, permitted) {
-        return rangeCategory(iri, index, execution, permitted);
+        return rangeCategory(iri, index, ranges, execution, permitted);
       },
     });
   }

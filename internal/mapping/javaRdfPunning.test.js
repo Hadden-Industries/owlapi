@@ -290,19 +290,19 @@ test.each([
   },
 );
 
-async function observeRecovery(body, check) {
+async function observeRecovery(body, check, format = "turtle") {
   await candidate(async () => {
     const { observeDirect } =
       await import("../../util/owlapi-reference/java-traversal-direct.mjs");
     const { OWLManager, StringDocumentSource } = await import("../../index.js");
-    const text = prefixes + body;
+    const text = format === "turtle" ? prefixes + body : body;
     // The grouped inventory includes both independent warning switches.
     const entries = traversalInventory([
-      { id: "group-recovery", format: "turtle", text },
+      { id: "group-recovery", format, text },
     ]);
     for (const entry of entries.filter(
       (e) =>
-        e.request.format === "turtle" &&
+        e.request.format === format &&
         e.mode !== "default" &&
         e.transport === "stream",
     )) {
@@ -315,7 +315,7 @@ async function observeRecovery(body, check) {
       const { ontology, documents } =
         await manager.loadOntologyGraphFromOntologyDocument(
           new StringDocumentSource(text, {
-            format: "turtle",
+            format,
             documentIRI: entry.request.documentIRI,
           }),
           {
@@ -390,3 +390,188 @@ test.each([
     });
   },
 );
+
+const iri = (name) => "urn:roles:" + name;
+const qData = { ...punning("data"), iri: iri("q") };
+const qObject = { ...punning("object"), iri: iri("q") };
+const qRecovery = { ...propertyRecovery("data"), iri: iri("q") };
+const qReuse = { ...reuse, iri: iri("q") };
+const pAnnotation = { ...annotationRecovery, iri: iri("p") };
+const qRange =
+  ":q a owl:ObjectProperty, owl:DatatypeProperty; rdfs:range :A . ";
+const sibling = ":p rdfs:range xsd:string, :A .";
+const link = ":p owl:inverseOf :q . ";
+const qType = ":q a owl:DatatypeProperty .";
+const dataRange = (row) =>
+  expect(
+    row.axioms.filter((a) => a[0] === "OWLDataPropertyRangeAxiom"),
+  ).toHaveLength(3);
+const inverse = (row) =>
+  expect(row.axioms).toContainEqual([
+    "OWLInverseObjectPropertiesAxiom",
+    ["p", "q"].map((n) => ["OWLObjectProperty", ["IRI", iri(n)]]),
+    [],
+  ]);
+const ordinary = "RDF_UNCONSUMED_TRIPLE";
+const significant = "RDF_UNCONSUMED_OWL_TRIPLE";
+const anonymous = (row) =>
+  row.axioms
+    .filter((a) => a[2]?.[0] === "OWLAnonymousIndividual")
+    .map((a) => ({
+      ...pAnnotation,
+      subject: a[2][2],
+      message:
+        "An assertion used an undeclared property and was kept as an annotation",
+    }));
+const rdf = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
+const owl = "http://www.w3.org/2002/07/owl#";
+const string = "http://www.w3.org/2001/XMLSchema#string";
+const xml = (children) =>
+  `<rdf:RDF xmlns:rdf="${rdf}" xmlns:rdfs="http://www.w3.org/2000/01/rdf-schema#" xmlns:owl="${owl}" xmlns:r="urn:roles:">${children}</rdf:RDF>`;
+const node = (name, fields) =>
+  `<rdf:Description rdf:about="${iri(name)}">${fields}</rdf:Description>`;
+const resource = (p, o) => `<${p} rdf:resource="${o}"/>`;
+const qDataType = resource("rdf:type", owl + "DatatypeProperty");
+const rangeA = resource("rdfs:range", iri("A"));
+
+test.each([
+  ["range-shared", qRange + sibling, [qData], dataRange],
+  [
+    "range-marker",
+    ":q a rdf:Property; rdfs:range :A . " + sibling,
+    [qRecovery],
+    dataRange,
+  ],
+  [
+    "range-reverse",
+    qRange + ":p rdfs:range :A, xsd:string .",
+    [qData],
+    dataRange,
+  ],
+  ["range-missing", qRange + ":p rdfs:range :A .", [qObject]],
+  ["range-disjoint", qRange + ":p rdfs:range xsd:string, :B .", [qObject]],
+  ["range-class", qRange + sibling + " :A a owl:Class .", [qObject]],
+  [
+    "range-probe",
+    ":q a rdf:Property ; :f xsd:string; rdfs:range :A .",
+    [{ ...qRecovery, resolvedCategory: "object" }],
+  ],
+  [
+    "range-xml",
+    xml(
+      node(
+        "q",
+        resource("rdf:type", owl + "ObjectProperty") + qDataType + rangeA,
+      ) + node("p", resource("rdfs:range", string) + rangeA),
+    ),
+    [qData],
+    dataRange,
+  ],
+  ["inverse-target", link + qType, [qReuse], inverse],
+  [
+    "inverse-source-order",
+    link + ":r owl:inverseOf :s . " + qType + " :s a owl:DatatypeProperty .",
+    [qReuse, { ...reuse, iri: iri("s") }],
+    inverse,
+  ],
+  ["inverse-early", qType + " " + link.trimEnd(), [qReuse], inverse],
+  [
+    "inverse-annotation",
+    link + ":q a owl:AnnotationProperty .",
+    [{ ...qReuse, existingCategories: ["annotation"] }],
+    inverse,
+  ],
+  ["inverse-compatible", link + ":q a owl:ObjectProperty .", [], inverse],
+  ["inverse-duplicate", ":p owl:inverseOf :q,:q . " + qType, [qReuse], inverse],
+  [
+    "inverse-siblings",
+    link + ":r owl:inverseOf :q . " + qType,
+    [qReuse, qReuse],
+    inverse,
+  ],
+  [
+    "inverse-punned",
+    link +
+      ":q a owl:DatatypeProperty, owl:ObjectProperty; rdfs:range xsd:string .",
+    [qData, qReuse],
+    inverse,
+  ],
+  // Java also publishes the inverse when the data operand is the subject.
+  ["inverse-source", link + ":p a owl:DatatypeProperty .", [reuse], inverse],
+  [
+    "inverse-both",
+    link + qType + " :p a owl:DatatypeProperty .",
+    [reuse, qReuse],
+    inverse,
+  ],
+  ["inverse-reverse", ":q owl:inverseOf :p . " + qType, [qReuse], inverse],
+  [
+    "inverse-xml",
+    xml(node("p", resource("owl:inverseOf", iri("q"))) + node("q", qDataType)),
+    [qReuse],
+    inverse,
+  ],
+  ["residual-string", ":s rdf:value xsd:string .", ordinary],
+  ["residual-thing", ":s rdf:value owl:Thing .", ordinary],
+  ["residual-range", ":s rdf:value :v; rdfs:range :C .", ordinary],
+  ["residual-type", ":s a owl:Class; rdf:value xsd:string .", significant],
+  ["residual-individual", ":s rdf:value :v; a :C .", significant],
+  ["residual-marker", ":s rdf:value :v; a rdf:Property .", significant],
+  ["residual-xml", xml(node("s", resource("rdf:value", string))), ordinary],
+  ["annotation-mixed", '_:x :p "a" . :z :p "b" .', [pAnnotation], 2],
+  ["annotation-reverse", ':z :p "b" . _:x :p "a" .', [pAnnotation], 2],
+  ["annotation-other-order", ':f :p "b" . _:x :p "a" .', [pAnnotation], 2],
+  [
+    "annotation-independent",
+    '_:x :p "a" . :z :other "b" .',
+    (row) => [{ ...pAnnotation, iri: iri("other") }, ...anonymous(row)],
+    2,
+  ],
+  [
+    "annotation-eligible",
+    '_:x :p "a" . :z a owl:Class; :p :b .',
+    [pAnnotation],
+    2,
+  ],
+  ["annotation-ineligible", '_:x :p "a" . :z :p :b .', anonymous, 2],
+  ["annotation-two", '_:x :p "a","b" .', anonymous, 2],
+  [
+    "annotation-xml",
+    xml(
+      '<rdf:Description rdf:nodeID="x"><r:p>a</r:p></rdf:Description>' +
+        node("z", "<r:p>b</r:p>"),
+    ),
+    [pAnnotation],
+    2,
+  ],
+])("document diagnostics %s", async (id, body, expected, control = null) => {
+  await observeRecovery(
+    body,
+    (row) => {
+      if (typeof control === "function") control(row);
+      if (typeof control === "number")
+        expect(
+          row.axioms.filter((a) => a[0] === "OWLAnnotationAssertionAxiom"),
+        ).toHaveLength(row.annotations ? control : 0);
+      if (typeof expected === "string") {
+        expect(row.unparsed).toHaveLength(1);
+        expect(row.unparsed[0].predicate.value).toBe(rdf + "value");
+        expect(row.diagnostics).toMatchObject(
+          row.quiet
+            ? []
+            : [{ code: expected, severity: "warning", quad: row.unparsed[0] }],
+        );
+      } else {
+        expect(row.unparsed).toEqual([]);
+        expect(row.diagnostics).toEqual(
+          row.quiet
+            ? []
+            : typeof expected === "function"
+              ? expected(row)
+              : expected,
+        );
+      }
+    },
+    id.endsWith("-xml") ? "rdfxml" : "turtle",
+  );
+});

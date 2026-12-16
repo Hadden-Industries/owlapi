@@ -38,7 +38,10 @@ import { createJavaSubjectView } from "./javaRdfSubjectView.js";
 import { recoverListTerminator, requireSingleTriple } from "./javaRdfLists.js";
 import { javaTraversalEnabled } from "../behavior/javaRdfTraversal.js";
 import { ncNameSuffix } from "../parsing/xml/xmlNames.js";
-import { readSourceStatementCount } from "../rdfjs/sourceStatementCount.js";
+import {
+  readSourceStatementCount,
+  readSourceSyntax,
+} from "../rdfjs/sourceStatementCount.js";
 import { snapshotQuadSourceLocation } from "../rdfjs/statementSourceLocation.js";
 import { documentBlankNodeName } from "../rdfjs/dataModel.js";
 import {
@@ -371,6 +374,8 @@ import {
   LEGACY_RDFS_PROPERTY,
   OBJECT_ONLY_CHARACTERISTICS,
   PropertyEvidence,
+  collectRangeSiblings,
+  rangeEvidence,
   owlSignificant,
   warnAnnotationFallback,
   warnClassRange,
@@ -1011,6 +1016,7 @@ class RdfGraphInterpreter {
   #rdfReconstructionPolicy;
   #supportsScopedSwrl;
   #swrlConsume;
+  #scopedExpressions;
   #retainsSingletonObjectBooleans;
   #sourceStatementCount;
   #unparsedTriples = [];
@@ -8861,6 +8867,8 @@ class RdfGraphInterpreter {
       );
     }
     if (this.#classExpressionCache.has(key)) {
+      if (this.#scopedExpressions)
+        this.#checkCachedDepth(depth, this.#scopedExpressions.classes.get(key));
       if (this.#javaClassInverses) this.#usePreloadedInverses(key);
       return this.#classExpressionCache.get(key);
     }
@@ -8868,6 +8876,7 @@ class RdfGraphInterpreter {
       throw new OWLSyntaxError("Cyclic RDF class-expression structure");
     }
     this.#classExpressionStack.add(key);
+    const savedDepth = this.#beginScopedExpression(depth);
     const parent = this.#javaPreload;
     if (parent) this.#javaPreload = [];
     try {
@@ -8966,6 +8975,13 @@ class RdfGraphInterpreter {
           parent.push(group);
         }
       }
+      if (this.#scopedExpressions)
+        this.#endScopedExpression(
+          this.#scopedExpressions.classes,
+          key,
+          depth,
+          savedDepth,
+        );
       this.#classExpressionStack.delete(key);
     }
   }
@@ -9263,12 +9279,15 @@ class RdfGraphInterpreter {
       );
     }
     if (this.#dataRangeCache.has(key)) {
+      if (this.#scopedExpressions)
+        this.#checkCachedDepth(depth, this.#scopedExpressions.ranges.get(key));
       return this.#dataRangeCache.get(key);
     }
     if (this.#dataRangeStack.has(key)) {
       throw new OWLSyntaxError("Cyclic RDF data-range structure");
     }
     this.#dataRangeStack.add(key);
+    const savedDepth = this.#beginScopedExpression(depth);
     try {
       const intersection = this.#exactlyZeroOrOne(
         term,
@@ -9352,6 +9371,13 @@ class RdfGraphInterpreter {
       this.#dataRangeCache.set(key, dataRange);
       return dataRange;
     } finally {
+      if (this.#scopedExpressions)
+        this.#endScopedExpression(
+          this.#scopedExpressions.ranges,
+          key,
+          depth,
+          savedDepth,
+        );
       this.#dataRangeStack.delete(key);
     }
   }
@@ -9423,6 +9449,18 @@ class RdfGraphInterpreter {
   }
 
   async #objectPropertyExpression(term, depth, definitionOnly = false) {
+    if (this.#scopedExpressions) {
+      // The traversal owns both the destructive inverse read and its cache.
+      const { value, height } = this.#scopedExpressions.objectProperty(
+        term,
+        depth,
+      );
+      this.#scopedExpressions.deepest = Math.max(
+        this.#scopedExpressions.deepest,
+        depth + height,
+      );
+      return value;
+    }
     this.#checkExpressionDepth(depth);
     if (term.termType === "NamedNode") {
       if (this.#hasJavaLogicalPair(term) || this.#hasLocalJavaRange(term))
@@ -9503,7 +9541,11 @@ class RdfGraphInterpreter {
       term,
       "OWL data property expressions require an IRI",
     );
-    if (this.#hasJavaLogicalPair(named) || this.#hasLocalJavaRange(named))
+    if (
+      this.#scopedExpressions?.hasRole("data", named) ||
+      this.#hasJavaLogicalPair(named) ||
+      this.#hasLocalJavaRange(named)
+    )
       return this.#dataFactory.getOWLDataProperty(
         this.#iri.create(named.value),
       );
@@ -9727,7 +9769,25 @@ class RdfGraphInterpreter {
 
   // The Java traversal supplies its post-stream roles and owns all publication
   // and consumption. Only the rule subgraphs enter the structural readers here.
-  async readScopedSwrl({ rules, variables, roles, reifiers, ruleCategory }) {
+  async scopedRuleVisitor(
+    {
+      variables,
+      roles,
+      reifiers,
+      ruleCategory,
+      objectProperty,
+      hasRole,
+      ruleAnnotations,
+    },
+    remapped,
+  ) {
+    this.#scopedExpressions = {
+      objectProperty: (term, depth) => objectProperty(term, depth, !remapped),
+      hasRole,
+      classes: new Map(),
+      ranges: new Map(),
+      deepest: 0,
+    };
     for (const [role, iris, anonymous] of [
       [roles.class, this.#classIris, this.#anonymousClassNodes],
       [roles.datatype, this.#datatypeIris, this.#anonymousDataRangeNodes],
@@ -9746,7 +9806,6 @@ class RdfGraphInterpreter {
     for (const type of variables) {
       if (type.subject.termType === "NamedNode") {
         bindings.set(type.subject.value, undefined);
-        this.#consume(type);
       }
       const turn = this.#execution.cooperate();
       if (turn) await turn;
@@ -9779,14 +9838,24 @@ class RdfGraphInterpreter {
           ),
         );
     }
-    await this.#readSwrlRules(rules, bindings, nested, ruleCategory);
+    return this.#ruleVisitor(
+      bindings,
+      nested,
+      ruleCategory,
+      remapped && ruleAnnotations,
+    );
   }
 
-  async #readSwrlRules(
-    ruleTypes,
+  async #readSwrlRules(ruleTypes, variables) {
+    const visit = this.#ruleVisitor(variables);
+    for (const type of ruleTypes) await visit(type);
+  }
+
+  #ruleVisitor(
     variables,
     nested = this.#annotationReifications,
     ruleCategory,
+    remappedAnnotations,
   ) {
     const lists = new Map();
     const atoms = new Map();
@@ -9798,12 +9867,14 @@ class RdfGraphInterpreter {
       if (visited % CHECK_INTERVAL === 0)
         return this.#execution.cooperateBatch();
     };
-    for (const type of ruleTypes) {
+    return async (type) => {
       const subject = type.subject;
       // The Java streaming handler already completed the rule type.
       const claimed = this.#swrlConsume ? [] : [type];
-      const annotations = [];
-      for (const row of this.#outgoing(subject)) {
+      const annotations = remappedAnnotations
+        ? await remappedAnnotations(subject)
+        : [];
+      for (const row of remappedAnnotations ? [] : this.#outgoing(subject)) {
         const yielded = checkpoint();
         if (yielded) await yielded;
         const predicate = row.predicate.value;
@@ -9897,7 +9968,12 @@ class RdfGraphInterpreter {
       const body = await side(SWRL.body);
       const head = await side(SWRL.head);
       this.#execution.check();
-      const rule = buildRule(body, head, annotations);
+      // Turtle's named rule has a fresh consumer owner. Its source links
+      // remain ordinary statements. Validate the authored operands and
+      // limits without transferring those links into the remapped rule.
+      const rule = remappedAnnotations
+        ? buildRule(empty, empty, annotations)
+        : buildRule(body, head, annotations);
       this.#swrlRuleSides.add(rule.body);
       this.#swrlRuleSides.add(rule.head);
       for (const row of claimed) {
@@ -9909,7 +9985,7 @@ class RdfGraphInterpreter {
       this.#transaction.addAxiom(rule);
       const pause = this.#execution.cooperate();
       if (pause) await pause;
-    }
+    };
   }
 
   async #readSwrlAtom(atom, claimed, variables, checkpoint) {
@@ -9997,9 +10073,11 @@ class RdfGraphInterpreter {
     const second = variable(SWRL.argument2);
     if (isProperty)
       return swrlObjectPropertyAtom(
-        this.#dataFactory.getOWLObjectProperty(
-          this.#iri.create(predicate.value),
-        ),
+        this.#scopedExpressions
+          ? this.#scopedExpressions.objectProperty(predicate, 0).value
+          : this.#dataFactory.getOWLObjectProperty(
+              this.#iri.create(predicate.value),
+            ),
         first,
         second,
       );
@@ -10092,7 +10170,35 @@ class RdfGraphInterpreter {
   }
 
   #checkExpressionDepth(depth) {
-    return checkExpressionDepth(this.#configuration, depth);
+    checkExpressionDepth(this.#configuration, depth);
+    if (this.#scopedExpressions)
+      this.#scopedExpressions.deepest = Math.max(
+        this.#scopedExpressions.deepest,
+        depth,
+      );
+  }
+
+  // Measure the actual syntax path, including cached children and inverses.
+  // Normalization can fold an expression, so the resulting OWL value alone
+  // cannot establish the remaining depth required at another occurrence.
+  #beginScopedExpression(depth) {
+    const scope = this.#scopedExpressions;
+    if (!scope) return;
+    const previous = scope.deepest;
+    scope.deepest = depth;
+    return previous;
+  }
+
+  #endScopedExpression(heights, key, depth, previous) {
+    const scope = this.#scopedExpressions;
+    heights.set(key, scope.deepest - depth);
+    scope.deepest = Math.max(previous, scope.deepest);
+  }
+
+  #checkCachedDepth(depth, height) {
+    this.#checkExpressionDepth(
+      Math.min(depth + height, this.#configuration.maxExpressionDepth + 1),
+    );
   }
 
   #checkAnnotationDepth(depth) {
@@ -10706,66 +10812,20 @@ class RdfGraphInterpreter {
   // inferred classes and datatypes later, but cannot change this evidence.
   #collectJavaRangeEvidence() {
     const index = this.#propertyEvidenceIndex();
-    const shared = new Set();
-    const properties = new Set();
-    const objects = new Set(),
-      definitions = new Set();
-    // Keep the authored index immutable across interpreters. Seed only
-    // datatype-equivalence components with an independent datatype use.
-    for (const [iri, entry] of index.NamedNode) {
-      this.#execution.checkEach();
-      if (
-        entry.equivalent &&
-        (entry.isDatatype ||
-          this.#isJavaRdfTypeDatatype({ termType: "NamedNode", value: iri }))
-      )
-        definitions.add(iri);
-    }
-    for (const iri of definitions) {
-      for (const other of index.NamedNode.get(iri).equivalent) {
-        this.#execution.checkEach();
-        if (
-          !this.#javaClassOnlyOperand({ termType: "NamedNode", value: other })
-        )
-          definitions.add(other);
-      }
-    }
-    this.#javaRangeEvidence = { shared, properties, objects, definitions };
-    // A data-property declaration alone does not make an unknown target a
-    // datatype. A real datatype witness can type sibling ranges, even on a
-    // generic or undeclared property. Never use another inferred range as
-    // the witness; that would make this pass depend on graph enumeration.
-    for (const [iri, { ranges }] of index.NamedNode) {
-      this.#execution.checkEach();
-      if (!ranges.length || iri === RDF_VOCABULARY.type) continue;
-      if (
-        ranges.some((range) => {
-          this.#execution.checkEach();
-          return this.#javaClassRange(range);
-        })
-      )
-        objects.add(iri);
-      if (
-        !ranges.some((range) => {
-          this.#execution.checkEach();
-          return this.#javaDirectDataRange(range);
-        })
-      )
-        continue;
-      properties.add(iri);
-    }
-    if (properties.size) this.#replayJavaRangeEvidence();
-    // At final dispatch, a contributor with no competing class evidence
-    // can still supply a datatype to earlier siblings. Keep this fallback
-    // separate from the streaming evidence seen by rdf:type.
-    for (const iri of properties) {
-      this.#execution.checkEach();
-      if (objects.has(iri)) continue;
-      for (const range of index.NamedNode.get(iri).ranges) {
-        this.#execution.checkEach();
-        if (range.termType === "NamedNode") shared.add(range.value);
-      }
-    }
+    this.#javaRangeEvidence = rangeEvidence();
+    const { shared, properties, objects } = this.#javaRangeEvidence;
+    const steps = collectRangeSiblings(
+      index,
+      this.#execution,
+      this.#javaRangeEvidence,
+      {
+        data: (term) => this.#javaDirectDataRange(term),
+        cls: (term) => this.#javaClassRange(term),
+        classOnly: (term) => this.#javaClassOnlyOperand(term),
+        replay: () => this.#replayJavaRangeEvidence(),
+      },
+    );
+    while (!steps.next().done) this.#execution.check();
     // A named range with no datatype evidence is an object range. Delay
     // that fallback until all independent datatype siblings are known.
     const resolvedData = new Set(),
@@ -11398,6 +11458,7 @@ export class RdfToOwlTranslator {
       configuration: normalizedConfiguration,
       owned,
       useJavaEvents,
+      sourceSyntax: useJavaEvents ? readSourceSyntax(dataset) : undefined,
       sourceStatementCount: readSourceStatementCount(dataset),
       dataFactory:
         normalizedConfiguration.parsingMode === "preserve"
@@ -11436,6 +11497,11 @@ export class RdfToOwlTranslator {
   /** Prepare a document once; the manager supplies AllDecl after resolving imports. */
   async prepare(dataset, options = {}, transfer = false) {
     let input = await this.#prepareReconstructionInput(dataset, options);
+    // The manager has folded a source format into the configuration.
+    // Direct translation never runs the automatic Java parser selection.
+    input.rioTurtle =
+      input.sourceSyntax === "text/turtle" &&
+      input.configuration.format === undefined;
     if (transfer && input.owned && dataset !== input.dataset) dataset.release();
     // The input owns a projected graph and the source evidence still needed.
     // eslint-disable-next-line no-useless-assignment -- Release the original graph before discovering declarations in the copy.
@@ -11561,6 +11627,7 @@ export class RdfToOwlTranslator {
     const interpreter = new Interpreter({
       ...input,
       ...(input.useJavaEvents && {
+        isAssertionType,
         readPropertyEvidence: (aliases, canonical) =>
           javaPropertyEvidence(input, aliases, canonical),
         readScopedSwrl: async (scope) => {
@@ -11570,13 +11637,27 @@ export class RdfToOwlTranslator {
             input.execution,
           );
           try {
-            await new RdfGraphInterpreter({
-              ...input,
-              diagnostics,
-              read,
-              swrlConsume: (row) => scope.consume(read.origin(row)),
-              transaction: { addAxiom: scope.emit },
-            }).readScopedSwrl(scope);
+            // Both visitors share the selected subject index. Keep separate
+            // expression caches for validation and destructive reads so an
+            // earlier unclaimed use cannot hide a later real consumption.
+            const visitor = (remapped) =>
+              new RdfGraphInterpreter({
+                ...input,
+                diagnostics,
+                read,
+                swrlConsume: (row) => {
+                  if (!remapped || row.predicate.value === RDF_VOCABULARY.type)
+                    return scope.consume(read.origin(row));
+                },
+                transaction: { addAxiom: scope.emit },
+              }).scopedRuleVisitor(scope, remapped);
+            let ordinary, remapped;
+            for (const type of scope.rules) {
+              const visit = scope.isRemapped(type.subject)
+                ? (remapped ??= await visitor(true))
+                : (ordinary ??= await visitor(false));
+              await visit(type);
+            }
           } finally {
             read.release();
           }

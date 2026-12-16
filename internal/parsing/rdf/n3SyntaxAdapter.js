@@ -761,7 +761,11 @@ export class N3SyntaxAdapter {
       await completion;
       execution.check();
       dataset.seal();
-      recordSourceStatementCount(dataset, emittedQuads);
+      recordSourceStatementCount(
+        dataset,
+        emittedQuads,
+        dataset.capturesJavaOccurrences ? this.#mediaType : undefined,
+      );
       return Object.freeze({
         dataset,
         ...(nativeParser &&
