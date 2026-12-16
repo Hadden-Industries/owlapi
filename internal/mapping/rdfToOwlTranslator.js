@@ -33,6 +33,7 @@ import {
   OntologyBehaviorContext,
   usesJavaRdfHandlerOrder,
 } from "../behavior/ontologyBehaviorContext.js";
+import { JavaRdfTraversal } from "./javaRdfTraversal.js";
 import { javaTraversalEnabled } from "../behavior/javaRdfTraversal.js";
 import { ncNameSuffix } from "../parsing/xml/xmlNames.js";
 import { readSourceStatementCount } from "../rdfjs/sourceStatementCount.js";
@@ -721,6 +722,87 @@ const requireNamedNode = (term, message, details = {}) => {
 };
 
 const freezeDiagnostic = (diagnostic) => Object.freeze({ ...diagnostic });
+
+function statementDetails(
+  selectedGraph,
+  locations,
+  currentQuad,
+  source = currentQuad,
+) {
+  const sourceLocation = locations.get(
+    tripleKey(source.subject, source.predicate, source.object),
+  );
+  return {
+    graph: selectedGraph.value,
+    object: currentQuad.object.value,
+    predicate: currentQuad.predicate.value,
+    quad: Object.freeze({
+      graph: rdfTermDescriptor(selectedGraph),
+      object: rdfTermDescriptor(currentQuad.object),
+      predicate: rdfTermDescriptor(currentQuad.predicate),
+      subject: rdfTermDescriptor(currentQuad.subject),
+    }),
+    ...(sourceLocation ?? {}),
+    subject: currentQuad.subject.value,
+  };
+}
+
+function literalValue(dataFactory, iriFactory, term) {
+  if (term.termType !== "Literal") {
+    throw new OWLSyntaxError("An OWL literal requires an RDF literal term");
+  }
+  return term.language
+    ? dataFactory.getOWLLiteral(term.value, term.language)
+    : dataFactory.getOWLLiteral(
+        term.value,
+        iriFactory.create(term.datatype.value),
+      );
+}
+
+function requireListArity(values, minimum, predicate) {
+  if (values.length < minimum) {
+    throw new OWLSyntaxError(
+      `The RDF list for ${predicate} requires at least ${minimum} item(s)`,
+      { observed: values.length, predicate },
+    );
+  }
+}
+
+function checkRdfListLength(configuration, observed) {
+  const limit = configuration.maxRdfListLength;
+  if (observed > limit)
+    throw new ResourceLimitError("The RDF list length limit was exceeded", {
+      limit,
+      observed: limit + 1,
+      resource: "maxRdfListLength",
+    });
+}
+
+function checkExpressionDepth(configuration, depth) {
+  if (depth > configuration.maxExpressionDepth) {
+    throw new ResourceLimitError(
+      "The OWL expression nesting depth limit was exceeded",
+      {
+        limit: configuration.maxExpressionDepth,
+        observed: depth,
+        resource: "maxExpressionDepth",
+      },
+    );
+  }
+}
+
+function checkAnnotationDepth(configuration, depth) {
+  if (depth > configuration.maxAnnotationDepth) {
+    throw new ResourceLimitError(
+      "The OWL annotation nesting depth limit was exceeded",
+      {
+        limit: configuration.maxAnnotationDepth,
+        observed: depth,
+        resource: "maxAnnotationDepth",
+      },
+    );
+  }
+}
 
 class ExecutionController {
   #checkCountdown = 0;
@@ -8638,22 +8720,11 @@ class RdfGraphInterpreter {
   }
 
   #unconsumedStatementDetails(currentQuad) {
-    const sourceLocation = this.#sourceLocationsByTriple.get(
-      tripleKey(currentQuad.subject, currentQuad.predicate, currentQuad.object),
+    return statementDetails(
+      this.#selectedGraph,
+      this.#sourceLocationsByTriple,
+      currentQuad,
     );
-    return {
-      graph: this.#selectedGraph.value,
-      object: currentQuad.object.value,
-      predicate: currentQuad.predicate.value,
-      quad: Object.freeze({
-        graph: rdfTermDescriptor(this.#selectedGraph),
-        object: rdfTermDescriptor(currentQuad.object),
-        predicate: rdfTermDescriptor(currentQuad.predicate),
-        subject: rdfTermDescriptor(currentQuad.subject),
-      }),
-      ...(sourceLocation ?? {}),
-      subject: currentQuad.subject.value,
-    };
   }
 
   #isOwlSignificant(currentQuad) {
@@ -9775,15 +9846,7 @@ class RdfGraphInterpreter {
   }
 
   #literal(term) {
-    if (term.termType !== "Literal") {
-      throw new OWLSyntaxError("An OWL literal requires an RDF literal term");
-    }
-    return term.language
-      ? this.#dataFactory.getOWLLiteral(term.value, term.language)
-      : this.#dataFactory.getOWLLiteral(
-          term.value,
-          this.#iri.create(term.datatype.value),
-        );
+    return literalValue(this.#dataFactory, this.#iri, term);
   }
 
   #unsupportedRuleMember(construct, subject) {
@@ -10094,48 +10157,19 @@ class RdfGraphInterpreter {
   }
 
   #requireListArity(values, minimum, predicate) {
-    if (values.length < minimum) {
-      throw new OWLSyntaxError(
-        `The RDF list for ${predicate} requires at least ${minimum} item(s)`,
-        { observed: values.length, predicate },
-      );
-    }
+    return requireListArity(values, minimum, predicate);
   }
 
   #checkRdfListLength(observed) {
-    const limit = this.#configuration.maxRdfListLength;
-    if (observed > limit)
-      throw new ResourceLimitError("The RDF list length limit was exceeded", {
-        limit,
-        observed: limit + 1,
-        resource: "maxRdfListLength",
-      });
+    return checkRdfListLength(this.#configuration, observed);
   }
 
   #checkExpressionDepth(depth) {
-    if (depth > this.#configuration.maxExpressionDepth) {
-      throw new ResourceLimitError(
-        "The OWL expression nesting depth limit was exceeded",
-        {
-          limit: this.#configuration.maxExpressionDepth,
-          observed: depth,
-          resource: "maxExpressionDepth",
-        },
-      );
-    }
+    return checkExpressionDepth(this.#configuration, depth);
   }
 
   #checkAnnotationDepth(depth) {
-    if (depth > this.#configuration.maxAnnotationDepth) {
-      throw new ResourceLimitError(
-        "The OWL annotation nesting depth limit was exceeded",
-        {
-          limit: this.#configuration.maxAnnotationDepth,
-          observed: depth,
-          resource: "maxAnnotationDepth",
-        },
-      );
-    }
+    return checkAnnotationDepth(this.#configuration, depth);
   }
 
   #cardinality(term) {
@@ -11437,6 +11471,7 @@ export class RdfToOwlTranslator {
     return {
       configuration: normalizedConfiguration,
       owned,
+      useJavaEvents,
       sourceStatementCount: readSourceStatementCount(dataset),
       dataFactory:
         normalizedConfiguration.parsingMode === "preserve"
@@ -11594,8 +11629,28 @@ export class RdfToOwlTranslator {
     );
     if (ontologyID) transaction.setOntologyID(ontologyID);
     const diagnostics = [...input.diagnostics];
-    const interpreter = new RdfGraphInterpreter({
+    const Interpreter = input.useJavaEvents
+      ? JavaRdfTraversal
+      : RdfGraphInterpreter;
+    const interpreter = new Interpreter({
       ...input,
+      ...(input.useJavaEvents && {
+        limits: {
+          requireListArity,
+          checkRdfListLength,
+          checkExpressionDepth,
+          checkAnnotationDepth,
+        },
+        literalValue: (term) =>
+          literalValue(input.dataFactory, input.iriFactory, term),
+        unconsumedDetails: (quad, source) =>
+          statementDetails(
+            input.selectedGraph,
+            input.sourceLocationsByTriple,
+            quad,
+            source,
+          ),
+      }),
       declarationEntities,
       sourceRoles,
       javaImportedSignature,

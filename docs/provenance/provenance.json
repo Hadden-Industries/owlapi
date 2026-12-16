@@ -8007,6 +8007,157 @@
       "origin": "Extracted from the existing RDF translator to apply the same diagnostic selection policy at parser admission."
     },
     {
+      "id": "JAVA-RDF-ORDER",
+      "path": "internal/mapping/javaRdfOrder.js",
+      "phase": 25,
+      "scope": "Maintain the encounter order of pending subject and predicate lookups and enumerated sets, including bucket growth, deletion, split and collision transitions.",
+      "legacyWebVowlSources": [],
+      "provenanceCategory": "A_PROJECT_ORIGINAL",
+      "normativePublicSources": [
+        "https://www.w3.org/TR/owl2-mapping-to-rdf/",
+        "https://rdf.js.org/dataset-spec/",
+        "https://rdf.js.org/data-model-spec/"
+      ],
+      "compatibilityReferences": [
+        "docs/compatibility/behavior-profiles.md",
+        "docs/designs/java-rdf-traversal/design.md",
+        "docs/plans/2026-12-15-java-rdf-traversal-implementation-plan.md",
+        "docs/compatibility/profiles/java-owlapi-5.5.1/provenance.json"
+      ],
+      "referenceOwlapiRevision": "f760b3a4c107c6d5f90f856e5680c39b18af646f",
+      "focusedEvidence": [
+        "internal/mapping/javaRdfOrder.test.js",
+        "internal/mapping/javaRdfGrowth.test.js",
+        "internal/mapping/javaRdfPending.test.js",
+        "internal/mapping/javaRdfTraversal.test.js"
+      ],
+      "thirdPartyDependencies": [],
+      "legacyDerivedImplementationDisposition": "not-applicable",
+      "decisionRef": "JAVA-RDF-TRAVERSAL-2026-12-15",
+      "recordedOn": "2026-12-16",
+      "origin": "Project-authored traversal index over native membership. Checked against observed released IRI keys and JDK 25 iteration histories. JVM identity-dependent observations are qualified separately."
+    },
+    {
+      "id": "JAVA-RDF-KEYS",
+      "path": "internal/mapping/javaRdfKeys.js",
+      "phase": 25,
+      "scope": "Construct per-document ordering labels and 32-bit IRI hashes using parser origin and allocation order separately from RDF identity.",
+      "legacyWebVowlSources": [],
+      "provenanceCategory": "A_PROJECT_ORIGINAL",
+      "normativePublicSources": [
+        "https://www.w3.org/TR/owl2-mapping-to-rdf/",
+        "https://rdf.js.org/dataset-spec/",
+        "https://rdf.js.org/data-model-spec/"
+      ],
+      "compatibilityReferences": [
+        "docs/compatibility/behavior-profiles.md",
+        "docs/designs/java-rdf-traversal/design.md",
+        "docs/plans/2026-12-15-java-rdf-traversal-implementation-plan.md",
+        "docs/compatibility/profiles/java-owlapi-5.5.1/provenance.json"
+      ],
+      "referenceOwlapiRevision": "f760b3a4c107c6d5f90f856e5680c39b18af646f",
+      "focusedEvidence": [
+        "internal/mapping/javaRdfKeys.test.js",
+        "internal/mapping/javaRdfHash.test.js",
+        "internal/mapping/javaRdfCapture.test.js",
+        "internal/mapping/javaRdfTraversal.test.js"
+      ],
+      "thirdPartyDependencies": [],
+      "legacyDerivedImplementationDisposition": "not-applicable",
+      "decisionRef": "JAVA-RDF-TRAVERSAL-2026-12-15",
+      "recordedOn": "2026-12-16",
+      "origin": "Project code using the existing XML name utilities and blank origins, compared with released OWLAPI IRI and NodeID construction."
+    },
+    {
+      "id": "JAVA-RDF-PENDING",
+      "path": "internal/mapping/javaRdfPending.js",
+      "phase": 25,
+      "scope": "Preserve pending resources, literal values and single-valued operands with independently ordered snapshots and destructive reads.",
+      "legacyWebVowlSources": [],
+      "provenanceCategory": "A_PROJECT_ORIGINAL",
+      "normativePublicSources": [
+        "https://www.w3.org/TR/owl2-mapping-to-rdf/",
+        "https://rdf.js.org/dataset-spec/",
+        "https://rdf.js.org/data-model-spec/"
+      ],
+      "compatibilityReferences": [
+        "docs/compatibility/behavior-profiles.md",
+        "docs/designs/java-rdf-traversal/design.md",
+        "docs/plans/2026-12-15-java-rdf-traversal-implementation-plan.md",
+        "docs/compatibility/profiles/java-owlapi-5.5.1/provenance.json"
+      ],
+      "referenceOwlapiRevision": "f760b3a4c107c6d5f90f856e5680c39b18af646f",
+      "focusedEvidence": [
+        "internal/mapping/javaRdfPending.test.js",
+        "internal/mapping/javaRdfGrowth.test.js",
+        "internal/mapping/javaRdfTraversal.test.js"
+      ],
+      "thirdPartyDependencies": [],
+      "legacyDerivedImplementationDisposition": "not-applicable",
+      "decisionRef": "JAVA-RDF-TRAVERSAL-2026-12-15",
+      "recordedOn": "2026-12-16",
+      "origin": "Original operating model checked against released consumer visits, slot overwrites and pruning after each form of removal."
+    },
+    {
+      "id": "JAVA-RDF-VOCABULARY",
+      "path": "internal/mapping/javaRdfVocabulary.js",
+      "phase": 25,
+      "scope": "Normalize resource objects and predicates once and expose the datatype vocabulary initially known to the Java-compatible reader.",
+      "legacyWebVowlSources": [],
+      "provenanceCategory": "A_PROJECT_ORIGINAL",
+      "normativePublicSources": [
+        "https://www.w3.org/TR/owl2-mapping-to-rdf/",
+        "https://rdf.js.org/dataset-spec/",
+        "https://rdf.js.org/data-model-spec/"
+      ],
+      "compatibilityReferences": [
+        "docs/compatibility/behavior-profiles.md",
+        "docs/designs/java-rdf-traversal/design.md",
+        "docs/plans/2026-12-15-java-rdf-traversal-implementation-plan.md",
+        "docs/compatibility/profiles/java-owlapi-5.5.1/provenance.json"
+      ],
+      "referenceOwlapiRevision": "f760b3a4c107c6d5f90f856e5680c39b18af646f",
+      "focusedEvidence": [
+        "internal/mapping/javaRdfVocabulary.test.js",
+        "internal/mapping/javaRdfTraversal.test.js"
+      ],
+      "thirdPartyDependencies": [],
+      "legacyDerivedImplementationDisposition": "not-applicable",
+      "decisionRef": "JAVA-RDF-TRAVERSAL-2026-12-15",
+      "recordedOn": "2026-12-16",
+      "origin": "Original mapping of public vocabulary names and historical aliases checked against the compatible 5.5.1 consumer."
+    },
+    {
+      "id": "JAVA-RDF-INTERPRETER",
+      "path": "internal/mapping/javaRdfTraversal.js",
+      "phase": 25,
+      "scope": "Interpret ordered RDF events using per-document evidence, pending stores, typed constructors and the existing reconstruction transaction.",
+      "legacyWebVowlSources": [],
+      "provenanceCategory": "A_PROJECT_ORIGINAL",
+      "normativePublicSources": [
+        "https://www.w3.org/TR/owl2-mapping-to-rdf/",
+        "https://rdf.js.org/dataset-spec/",
+        "https://rdf.js.org/data-model-spec/"
+      ],
+      "compatibilityReferences": [
+        "docs/compatibility/behavior-profiles.md",
+        "docs/designs/java-rdf-traversal/design.md",
+        "docs/plans/2026-12-15-java-rdf-traversal-implementation-plan.md",
+        "docs/compatibility/profiles/java-owlapi-5.5.1/provenance.json"
+      ],
+      "referenceOwlapiRevision": "f760b3a4c107c6d5f90f856e5680c39b18af646f",
+      "focusedEvidence": [
+        "internal/mapping/javaRdfTraversal.test.js",
+        "internal/mapping/javaRdfCapture.test.js",
+        "model/javaRdfCaptureLimits.test.js"
+      ],
+      "thirdPartyDependencies": [],
+      "legacyDerivedImplementationDisposition": "not-applicable",
+      "decisionRef": "JAVA-RDF-TRAVERSAL-2026-12-15",
+      "recordedOn": "2026-12-16",
+      "origin": "Private reconstruction implementation developed against released ordered observations. It uses the project factory and shares resource checks and diagnostic coordinates with the existing translator."
+    },
+    {
       "id": "INTERNAL-PARSING-LANGUAGE-TAG",
       "path": "internal/parsing/languageTag.js",
       "phase": 25,

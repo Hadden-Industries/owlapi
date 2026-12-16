@@ -1,0 +1,156 @@
+import {
+  isNcName,
+  isNcNameCodePoint,
+  isNcNameStartCodePoint,
+  ncNameSuffix,
+} from "../parsing/xml/xmlNames.js";
+import { documentBlankNodeName } from "../rdfjs/dataModel.js";
+
+/* eslint-disable no-bitwise -- Java IRI hashes and OpenJDK spread are signed 32-bit operations. */
+// Java String hashes UTF-16 code units, including both halves of a pair.
+function stringHash(value, hash = 0) {
+  for (let i = 0; i < value.length; i++)
+    hash = (Math.imul(31, hash) + value.charCodeAt(i)) | 0;
+  return hash;
+}
+
+function key(namespace, remainder, hash) {
+  return { namespace, remainder, hash, spread: hash ^ (hash >>> 16) };
+}
+
+// Character.isWhitespace includes the record separators and excludes
+// nonbreaking spaces. Leading whitespace is discarded from the namespace
+// only after resolving the constructor's NCName boundary.
+const initialWhitespace =
+  // eslint-disable-next-line no-control-regex -- The pinned reader trims U+001C through U+001F as Java whitespace.
+  /^[\u0009-\u000d\u001c-\u0020\u1680\u2000-\u2006\u2008-\u200a\u2028\u2029\u205f\u3000]+/u;
+const suffix = (text) =>
+  text.startsWith("_:") ? undefined : ncNameSuffix(text);
+
+/** Private OWLAPI 5.5.1 IRI ordering coordinates. Identity requires both
+ * components; the same printed text may have two different splits. */
+export function javaIriKey(text, optionalRemainder) {
+  let namespace = text,
+    remainder = optionalRemainder;
+  if (
+    remainder === undefined ||
+    suffix(text) !== undefined ||
+    !isNcName(remainder)
+  ) {
+    const whole = text + (remainder ?? "");
+    remainder = suffix(whole) ?? "";
+    namespace = whole.slice(0, whole.length - remainder.length);
+  }
+  namespace = namespace.replace(initialWhitespace, "");
+  const hash = (stringHash(namespace) + stringHash(remainder)) | 0;
+  return key(namespace, remainder, hash);
+}
+
+const stride = 512;
+
+/** Only the one-string path can receive an unbounded spelling from RDF.
+ * Short keys need neither a continuation nor an extra execution check. */
+export function javaIriKeyCooperative(text, execution) {
+  if (text.length <= stride) return javaIriKey(text);
+  return longKey(text, execution);
+}
+
+async function longKey(text, execution) {
+  let first = 0,
+    split = -1;
+  // Track the current NCName run by code point. A separator discards it.
+  // Test the blank prefix before trimming, as in the one-string constructor.
+  if (!text.startsWith("_:")) {
+    for (let i = 0, next = 0; i < text.length;) {
+      if (i >= next) {
+        const turn = execution.cooperateBatch();
+        if (turn) await turn;
+        next = i + stride;
+      }
+      const cp = text.codePointAt(i);
+      if (first === i && initialWhitespace.test(text[i])) first++;
+      if (split < 0) {
+        if (isNcNameStartCodePoint(cp)) split = i;
+      } else if (!isNcNameCodePoint(cp)) split = -1;
+      i += cp > 0xffff ? 2 : 1;
+    }
+  }
+  if (split < 0) split = text.length;
+  const namespace = text.slice(first, split),
+    remainder = text.slice(split);
+  let hash = 0;
+  for (const part of [namespace, remainder]) {
+    let partial = 0;
+    // Hash UTF-16 units. Even a pair split across two batches is counted once.
+    for (let i = 0; i < part.length; i += stride) {
+      const turn = execution.cooperateBatch();
+      if (turn) await turn;
+      partial = stringHash(part.slice(i, i + stride), partial);
+    }
+    hash = (hash + partial) | 0;
+  }
+  return key(namespace, remainder, hash);
+}
+
+/* eslint-enable no-bitwise */
+
+const sharedPrefix = "_:genid-nodeid-";
+
+/** One document's ordering labels. Keep RDF identity in the read view.
+ * The default is the fresh native history only. A witnessed advanced
+ * counter is explicit. Interleaved import offsets require separate evidence.
+ * Rio callers must supply the actual RDF4J stringValue for each node.
+ */
+export function javaBlankLabels(
+  read,
+  { route, counterBefore = 2147483647, suppliedId, check },
+) {
+  if (!["turtle", "rdfxml", "rio"].includes(route))
+    throw new TypeError("Unknown Java blank-node route");
+  if (!Number.isSafeInteger(counterBefore) || counterBefore < 0)
+    throw new RangeError("Invalid Java allocation counter");
+  const labels = new WeakMap();
+  let allocations;
+  return (term) => {
+    if (term?.termType !== "BlankNode")
+      throw new TypeError("Expected a blank node");
+    if (labels.has(term)) return labels.get(term);
+    if (route === "rio") {
+      const id = suppliedId?.(term);
+      if (typeof id !== "string" || !id)
+        throw new TypeError("Missing observed Rio blank ID");
+      labels.set(term, sharedPrefix + id);
+    } else {
+      const origin = documentBlankNodeName(term);
+      if (!origin) throw new TypeError("Missing native blank-node origin");
+      if (origin.generated) {
+        // A cell can be allocated before its nested item but referenced
+        // afterwards. Projection can also leave gaps in the original ordinals.
+        allocations ??= read.javaBlankAllocations()[Symbol.iterator]();
+        while (!labels.has(term)) {
+          const { done, value } = allocations.next();
+          if (done) throw new TypeError("Missing native blank-node allocation");
+          const { term: allocated, ordinal } = value;
+          if (
+            !Number.isSafeInteger(ordinal) ||
+            ordinal < 1 ||
+            !Number.isSafeInteger(counterBefore + ordinal)
+          )
+            throw new RangeError("Invalid Java allocation ordinal");
+          check?.();
+          labels.set(allocated, "_:genid" + (counterBefore + ordinal));
+        }
+      } else {
+        const id = route === "rdfxml" ? origin.nodeID : "_:" + origin.name;
+        if (!id) throw new TypeError("Missing native nodeID");
+        labels.set(
+          term,
+          id.startsWith(sharedPrefix)
+            ? id
+            : sharedPrefix + id.replaceAll("genid", ""),
+        );
+      }
+    }
+    return labels.get(term);
+  };
+}
