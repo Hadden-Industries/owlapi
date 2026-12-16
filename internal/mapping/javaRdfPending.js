@@ -162,6 +162,24 @@ export class JavaRdfPending {
     return this.#read(subject, predicate, undefined, true, consume);
   }
 
+  // An ordinary rule side can have entries in both roots. Read its full
+  // cardinality before taking any value, without copying a wide bucket.
+  ordinaryCount(subject, predicate) {
+    let count = 0;
+    for (const root of [this.#resources, this.#literals]) {
+      const leaf = root.get(subject)?.get(predicate);
+      if (leaf?.first) count += 1 + (leaf.rest?.size ?? 0);
+    }
+    return count;
+  }
+
+  *slotValues(subject) {
+    for (const owners of this.#slots.values()) {
+      const event = owners.get(subject);
+      if (event) yield event;
+    }
+  }
+
   restrictionOperand(subject, predicate) {
     if (slots.has(predicate.term.value))
       return this.firstResource(subject, predicate);

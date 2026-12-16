@@ -51,7 +51,9 @@ class Links {
   add({ subject, object, row, quad }) {
     const table =
       object.term.termType === "Literal" ? this.literals : this.resources;
-    const identity = row ?? termToId(quad.object);
+    // Foreign links are already grouped by subject. Both original terms
+    // have self-delimiting RDF/JS encodings, before alias conversion.
+    const identity = row ?? termToId(quad.predicate) + termToId(quad.object);
     const link = table.get(subject);
     if (!link) table.set(subject, { identity, object });
     else if (link.identity !== identity)

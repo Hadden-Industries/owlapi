@@ -223,6 +223,18 @@ test.each([
   [":C a rdfs:Class, owl:Class .", []],
   [":C a rdfs:Class, rdfs:Datatype .", []],
   [":C a rdfs:Class, rdfs:Datatype; :note :a .", []],
+  ["rdfs:Literal a rdfs:Class; :note :a .", []],
+  ["rdf:langString a rdfs:Class; :note :a .", []],
+  ["rdf:XMLLiteral a rdfs:Class; :note :a .", []],
+  ["rdfs:Literal a rdfs:Datatype, rdfs:Class; :note :a .", []],
+  ["rdfs:Literal a owl:Class; :note :a .", [annotationRecovery]],
+  [
+    "xsd:string a rdfs:Class; :note :a .",
+    [
+      { ...classRecovery, iri: "http://www.w3.org/2001/XMLSchema#string" },
+      annotationRecovery,
+    ],
+  ],
   [":p a rdf:Property .", []],
   [":p a rdf:Property; :note :a .", [annotationRecovery]],
   [":p a rdf:Property . :C a owl:Class; :p :a .", []],

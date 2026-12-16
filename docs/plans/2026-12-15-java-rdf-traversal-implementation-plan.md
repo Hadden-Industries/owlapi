@@ -662,6 +662,15 @@ Preserve the distinction between an asserted marker, a consumed typed operand an
 Automatic Turtle deprecation can expose an unstable generated IRI and a changing functional result within one route.
 Keep that history separate under DEC-145 until resolved.
 
+**Receiver completeness after `e0655490`.**
+Validate side cardinality across literal and resource roots on each side of the XML receiver change.
+Use current slot values for rule annotation eligibility while leaving them outside ordinary map order.
+Keep generated statements on the already selected receiver.
+Allocate semantic owner IDs independently of Java order labels and exclude every admitted source ID.
+Retain the original native callback IRI for the legacy declaration and deprecation constructors.
+Count foreign list links by both authored predicate and object.
+Apply the three initial diagnostic datatype memberships to all recovery checks.
+
 ### SLICE-136 · Resolve restrictions from evidence available at the visit
 
 **Trace** — REQ-131/134, AC-131/134, QA-131/134, DEC-148.

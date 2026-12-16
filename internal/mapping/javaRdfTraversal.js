@@ -113,20 +113,15 @@ class DocumentKeys {
   #literalValue;
   #native;
   #consumer;
-  #xml;
+  #nextOwner = 0;
   #supplied;
   #execution;
-  constructor({ read, execution, literalValue }) {
+  constructor({ read, execution, literalValue, sourceSyntax }) {
     this.#literalValue = literalValue;
     this.#execution = execution;
     const check = () => execution.checkEach();
     this.#native = javaBlankLabels(read, {
-      route: "turtle",
-      check,
-      offset: (ordinal) => this.#consumer?.offset(ordinal),
-    });
-    this.#xml = javaBlankLabels(read, {
-      route: "rdfxml",
+      route: sourceSyntax === "application/rdf+xml" ? "rdfxml" : "turtle",
       check,
       offset: (ordinal) => this.#consumer?.offset(ordinal),
     });
@@ -138,15 +133,22 @@ class DocumentKeys {
   }
   async ruleOwner(input, position) {
     const label = await this.allocate(input, position);
-    // Keep this consumer identity separate from parser-provided labels.
-    const term = rdfDataFactory.blankNode("rule_" + label.slice(2));
+    // Ordering and semantic identity are independent. Check the entire
+    // admitted input, including authored nodes later in the event stream.
+    // The cursor advances once per attempted ID across all rule owners.
+    let term;
+    do {
+      const turn = this.#execution.cooperate();
+      if (turn) await turn;
+      term = rdfDataFactory.blankNode("rule_" + ++this.#nextOwner);
+    } while (
+      input.read.termId?.(term) !== undefined ||
+      this.#blanks.has(term.value)
+    );
     const { spread, namespace } = javaIriKey(label);
-    return { term, spread, namespace, consumerIRI: label };
-  }
-  nativeSubject(term, syntax) {
-    // The deprecated-entity handler publishes the parser's IRI verbatim.
-    // It does not request an individual from the anonymous ID provider.
-    return syntax === "text/turtle" ? this.#native(term) : this.#xml(term);
+    const owner = { term, spread, namespace, consumerIRI: label };
+    this.#blanks.set(term.value, owner);
+    return owner;
   }
   vocabulary(value) {
     return (
@@ -167,11 +169,12 @@ class DocumentKeys {
   #intern(table, term, label) {
     const key = javaIriKeyCooperative(label, this.#execution);
     if (key instanceof Promise)
-      return key.then((value) => this.#record(table, term, value));
-    return this.#record(table, term, key);
+      return key.then((value) => this.#record(table, term, value, label));
+    return this.#record(table, term, key, label);
   }
-  #record(table, term, { spread, namespace }) {
+  #record(table, term, { spread, namespace }, label) {
     const entry = { term, spread, namespace };
+    if (table === this.#blanks) entry.callbackIRI = label;
     table.set(term.value, entry);
     return entry;
   }
@@ -194,9 +197,7 @@ class DocumentKeys {
       const label =
         !source || this.#supplied
           ? "_:genid-nodeid-" + (source?.name ?? term.value)
-          : source.nodeID !== undefined
-            ? this.#xml(term)
-            : this.#native(term);
+          : this.#native(term);
       return this.#intern(this.#blanks, term, label);
     }
     const value = alias ? javaSynonym(term.value) : term.value;
@@ -209,15 +210,15 @@ class DocumentKeys {
       )
     );
   }
-  event(source) {
+  event(source, receiver) {
     // Finish each first hash before considering another position which
     // might use the same term. A resumed lookup now hits the document map.
-    const subject = this.#key(source.quad.subject);
+    const subject = receiver ?? this.#key(source.quad.subject);
     if (subject instanceof Promise)
-      return subject.then(() => this.event(source));
+      return subject.then(() => this.event(source, receiver));
     const predicate = this.#key(source.quad.predicate, true);
     if (predicate instanceof Promise)
-      return predicate.then(() => this.event(source));
+      return predicate.then(() => this.event(source, receiver));
     const object = this.#key(source.quad.object, true);
     if (object instanceof Promise)
       return object.then((value) => ({
@@ -336,15 +337,12 @@ export class JavaRdfTraversal {
     }
     return this.#pending.exact(e.subject, e.predicate, e.object, true);
   }
-  #emitDeclaration(subject, type) {
+  #emitDeclaration(iri, type) {
     const [make] = declarations.get(type);
-    if (named(subject))
-      this.#emit(
-        this.#df.getOWLDeclarationAxiom(this.#df[make](this.#iri(subject))),
-      );
+    if (iri) this.#emit(this.#df.getOWLDeclarationAxiom(this.#df[make](iri)));
   }
   #declare(subject, type) {
-    this.#emitDeclaration(subject, type);
+    if (named(subject)) this.#emitDeclaration(this.#iri(subject), type);
     const [, role] = declarations.get(type);
     this.#roles[role].add(subject);
   }
@@ -386,7 +384,7 @@ export class JavaRdfTraversal {
       value,
       event.quad.graph,
     );
-    const literal = this.#keys.event({ ...event, quad });
+    const literal = this.#keys.event({ ...event, quad }, event.subject);
     // This is a consumer insertion. It must not change the source count.
     await this.#pending.add(literal, this.#execution);
     return true;
@@ -441,7 +439,7 @@ export class JavaRdfTraversal {
             this.#df.getOWLAnnotationProperty(
               this.#input.iriFactory.create(O.deprecated),
             ),
-            this.#deprecatedSubject(s),
+            this.#callbackIRI(s) ?? this.#annotationValue(s),
             this.#df.getOWLLiteral(
               "true",
               this.#input.iriFactory.create(XSD_NAMESPACE + "boolean"),
@@ -468,17 +466,15 @@ export class JavaRdfTraversal {
         return true;
     }
   }
-  #deprecatedSubject(key) {
+  #callbackIRI(key) {
     if (named(key)) return this.#iri(key);
     if (key.consumerIRI) return this.#input.iriFactory.create(key.consumerIRI);
     if (
       this.#xml ||
       (this.#input.sourceSyntax === "text/turtle" && !this.#input.rioTurtle)
     )
-      return this.#input.iriFactory.create(
-        this.#keys.nativeSubject(key.term, this.#input.sourceSyntax),
-      );
-    return this.#annotationValue(key);
+      return this.#input.iriFactory.create(key.callbackIRI);
+    return undefined;
   }
   #classAssertion({ subject, object }) {
     this.#emit(
@@ -521,7 +517,7 @@ export class JavaRdfTraversal {
         return this.#streamType(e);
       case OWL_NAMESPACE + "declaredAs": {
         const type = named(o) && legacyDeclarations.get(o.term.value);
-        if (type) this.#emitDeclaration(s, type);
+        if (type) this.#emitDeclaration(this.#callbackIRI(s), type);
         // Even a declined constructor completes this resource callback.
         return true;
       }
@@ -860,6 +856,8 @@ export class JavaRdfTraversal {
   }
   *#rulePayload(subject) {
     const owner = this.#ruleOwner(subject);
+    for (const event of this.#pending.slotValues(owner))
+      yield normalizedQuad(event);
     for (const event of this.#pending.resources(512, owner))
       yield event && normalizedQuad(event);
     for (const event of this.#pending.literals(512, owner))
@@ -869,11 +867,18 @@ export class JavaRdfTraversal {
     const key = detached
       ? this.#keys.resource(subject)
       : this.#ruleOwner(subject);
-    const edge = this.#pending.firstResource(
-      key,
-      this.#keys.vocabulary(predicate),
-      !detached,
-    );
+    const field = this.#keys.vocabulary(predicate);
+    const observed = this.#pending.ordinaryCount(key, field);
+    if (observed > 1)
+      throw new OWLSyntaxError(
+        `Expected at most one RDF triple for ${predicate}`,
+        { observed, predicate },
+      );
+    // A literal is present but is not a valid RDF list. Preserve it for
+    // the same structural validator as every other rule side.
+    const edge =
+      this.#pending.firstLiteral(key, field) ??
+      this.#pending.firstResource(key, field, !detached);
     return edge && normalizedQuad(edge);
   }
   #claimRuleLiteral(owner, predicate) {

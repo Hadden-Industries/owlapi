@@ -11,7 +11,8 @@ const { createTurtleSyntaxAdapter } =
   await import("../parsing/rdf/n3SyntaxAdapter.js");
 const { RdfToOwlTranslator } = await import("./rdfToOwlTranslator.js");
 const { JavaRdfLists } = await import("./javaRdfLists.js");
-const { rdfDataFactory: factory } = await import("../rdfjs/environment.js");
+const { rdfDataFactory: factory, rdfDatasetFactory } =
+  await import("../rdfjs/environment.js");
 const java = { behaviorProfileId: "java-owlapi-5.5.1" };
 
 test("resource probes leave literals available and consume only their own link", () => {
@@ -25,7 +26,7 @@ test("resource probes leave literals available and consume only their own link",
       subject: cell,
       predicate: { term: factory.namedNode(predicate) },
       object,
-      quad: { object: object.term },
+      quad: factory.quad(cell.term, factory.namedNode(predicate), object.term),
     });
   }
   add(rdf.first, member);
@@ -43,7 +44,7 @@ test("resource probes leave literals available and consume only their own link",
   expect(index.firstLiteral(cell)).toBe(literal);
 });
 
-async function load(body, options = {}) {
+async function load(body, options = {}, foreign = false) {
   const configuration = new OWLOntologyLoaderConfiguration({
     ...java,
     parsingMode: "compatible",
@@ -60,7 +61,8 @@ async function load(body, options = {}) {
   try {
     expect(dataset.capturesJavaOccurrences).toBe(true);
     const dataFactory = new OWLDataFactory(java);
-    return await new RdfToOwlTranslator({ dataFactory }).translate(dataset, {
+    const graph = foreign ? rdfDatasetFactory.dataset([...dataset]) : dataset;
+    return await new RdfToOwlTranslator({ dataFactory }).translate(graph, {
       configuration,
     });
   } finally {
@@ -69,6 +71,38 @@ async function load(body, options = {}) {
 }
 
 const pair = (tail) => `[rdf:first :q; rdf:rest [${tail}]] .`;
+const draft = "http://www.w3.org/2006/12/owl2#";
+for (const foreign of [false, true]) {
+  const graph = foreign ? "DatasetCore" : "compact";
+  test.each([
+    [`rdf:first :p; <${draft}first> :p; rdf:rest rdf:nil`, rdf.first, 2],
+    [`rdf:first :p; <${draft}rest> rdf:nil; rdf:rest rdf:nil`, rdf.rest, 2],
+    [`rdf:first :p; <${draft}first> :p,:r; rdf:rest rdf:nil`, rdf.first, 3],
+    [
+      `rdf:first "same"; <${draft}first> "same"; rdf:rest rdf:nil`,
+      rdf.first,
+      2,
+    ],
+  ])(
+    graph + " counts original predicates and objects for %s",
+    async (tail, predicate, observed) => {
+      await expect(load(pair(tail), {}, foreign)).rejects.toMatchObject({
+        code: "OWL_SYNTAX_ERROR",
+        predicate,
+        observed,
+      });
+    },
+  );
+  test(graph + " accepts repeated identical draft links", async () => {
+    const { ontology, context } = await load(
+      pair(`<${draft}first> :p,:p; <${draft}rest> rdf:nil,rdf:nil`),
+      {},
+      foreign,
+    );
+    expect(ontology.getAxiomsByType("OWLSubPropertyChainOfAxiom").size).toBe(1);
+    expect(context.loaderMetaData.getUnparsedTriples()).toEqual([]);
+  });
+}
 test.each([
   ["rdf:first :p", rdf.rest, 0],
   ["rdf:rest rdf:nil", rdf.first, 0],

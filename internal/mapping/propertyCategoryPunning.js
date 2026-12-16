@@ -458,7 +458,9 @@ export class JavaRdfPunning {
   #conflict = false;
   #resolved = new Map();
   #classes = new Set();
-  #datatypes = new Set();
+  // The graph reader seeds only these diagnostic datatypes. Java's wider
+  // datatype vocabulary is reserved for dispatch and range evidence.
+  #datatypes = new Set([R.langString, R.xmlLiteral, S.Literal]);
   #legacyClasses = new Set();
   #legacyProperties = new Map();
   #implicit = new WeakSet();
@@ -611,12 +613,7 @@ export class JavaRdfPunning {
           this.#legacyClasses.has(name) ||
           this.#datatypes.has(name) ||
           name === O.Thing ||
-          name === O.Nothing ||
-          // The legacy diagnostic seeds are narrower than Java's datatype
-          // dispatch vocabulary. Other IRIs need a declaration or actual use.
-          name === R.langString ||
-          name === R.xmlLiteral ||
-          name === S.Literal),
+          name === O.Nothing),
     );
   }
 
