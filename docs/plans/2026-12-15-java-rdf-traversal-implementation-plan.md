@@ -620,6 +620,16 @@ Validate redirected literal payloads through the same structural checks as other
 Consume each accepted annotation with first-literal removal, retaining an empty subject for later visits.
 Check the entire model, residuals and profile findings together under DEC-153.
 
+**Constructor eligibility after `d46d5d5b`.**
+Keep observation, choice and construction separate.
+Complement predicates establish both endpoint roles even when they leave the statement pending.
+Use the post-stream Java memberships to choose a quantified rule predicate from its filler.
+A named class use, literal value or qualified operand supplies its own typed position.
+Do not require a second declaration or consult a future range sweep.
+Only named resources identify list type markers.
+Count accepted structural uses for residual warnings separately from provisional membership.
+Blank labels never name declarations in diagnostic lookups.
+
 ### SLICE-136 · Resolve restrictions from evidence available at the visit
 
 **Trace** — REQ-131/134, AC-131/134, QA-131/134, DEC-148.

@@ -548,28 +548,40 @@ export class JavaRdfPunning {
     return undefined;
   }
 
+  // Only accepted structural reads contribute, never provisional roles
+  // observed by a range probe. Keep the document's interned term identity.
+  structuralUse(key) {
+    if (
+      this.#input.configuration.collectWarnings &&
+      key.term.termType === "NamedNode"
+    )
+      this.#typed.add(key);
+  }
+
   significant({ subject, predicate, object }) {
     // A failed range probe can transfer a role to another subject. Only
     // authored evidence and accepted property recoveries count here.
     const name = subject.term.value;
     const property = (key) =>
-      this.#declared(key.term.value) ||
-      this.#implicit.has(key) ||
-      this.#legacyAnnotations.has(key.term.value) ||
-      this.#recovered.has(key.term.value);
+      key.term.termType === "NamedNode" &&
+      (this.#declared(key.term.value) ||
+        this.#implicit.has(key) ||
+        this.#legacyAnnotations.has(key.term.value) ||
+        this.#recovered.has(key.term.value));
     return owlSignificant(
       subject.term,
       predicate.term.value,
       object.term,
       property(predicate),
-      property(subject) ||
-        this.#typed.has(subject) ||
-        this.#classes.has(name) ||
-        this.#legacyClasses.has(name) ||
-        this.#datatypes.has(name) ||
-        name === O.Thing ||
-        name === O.Nothing ||
-        javaDataRange(name),
+      subject.term.termType === "NamedNode" &&
+        (property(subject) ||
+          this.#typed.has(subject) ||
+          this.#classes.has(name) ||
+          this.#legacyClasses.has(name) ||
+          this.#datatypes.has(name) ||
+          name === O.Thing ||
+          name === O.Nothing ||
+          javaDataRange(name)),
     );
   }
 
@@ -577,6 +589,7 @@ export class JavaRdfPunning {
     if (
       role === "object" &&
       this.#input.configuration.collectWarnings &&
+      event.subject.term.termType === "NamedNode" &&
       this.ruleCategory(event.subject.term.value) === "data"
     ) {
       warnClassRange(this.#input.diagnostics, {
@@ -600,11 +613,21 @@ export class JavaRdfPunning {
     types.add(object.term.value);
   }
 
-  #objectUse(iri, count = 1) {
-    const category = this.ruleCategory(iri);
+  #objectUse(iri, count = 1, category = this.ruleCategory(iri)) {
     if (category && category !== "object")
       for (let i = 0; i < count; i++)
         warnCategoryReuse(this.#input.diagnostics, iri, [category], "object");
+  }
+
+  // Only a consuming rule reader can supply this missing category. A
+  // second use cannot re-report an already explained characteristic.
+  ruleDataUse(key) {
+    if (key.term.termType !== "NamedNode") return;
+    const iri = key.term.value;
+    const types = this.#uses.get(iri);
+    if (!types) return;
+    this.#uses.delete(iri);
+    this.#objectUse(iri, types.size, "data");
   }
 
   // Admission keeps one reference per distinct link in authored order.
@@ -647,13 +670,14 @@ export class JavaRdfPunning {
       return;
     }
     const vocabularySubject =
-      name === O.Thing ||
-      name === O.Nothing ||
-      this.#implicit.has(subject) ||
-      this.#declared(name) ||
-      this.#classes.has(name) ||
-      (this.#legacyClasses.has(name) && !this.#datatypes.has(name)) ||
-      this.#legacyAnnotations.has(name);
+      subject.term.termType === "NamedNode" &&
+      (name === O.Thing ||
+        name === O.Nothing ||
+        this.#implicit.has(subject) ||
+        this.#declared(name) ||
+        this.#classes.has(name) ||
+        (this.#legacyClasses.has(name) && !this.#datatypes.has(name)) ||
+        this.#legacyAnnotations.has(name));
     if (
       !recoverableAnnotation(
         subject.term,
@@ -670,6 +694,7 @@ export class JavaRdfPunning {
   // Only successful ordinary assertions reach this queue. A property-wide
   // recovery supersedes every fallback, independent of pending bucket order.
   async settle() {
+    this.#uses.clear();
     for (const [{ subject, object }, accepted] of this.#inverses) {
       const pause = this.#input.execution.cooperate();
       if (pause) await pause;
@@ -691,9 +716,12 @@ export class JavaRdfPunning {
     for (const [iri, types] of this.#uses) {
       const pause = this.#input.execution.cooperate();
       if (pause) await pause;
-      this.#objectUse(iri, types.size);
+      const category = this.ruleCategory(iri);
+      if (category) {
+        this.#objectUse(iri, types.size, category);
+        this.#uses.delete(iri);
+      }
     }
-    this.#uses.clear();
   }
   async #resolve() {
     const { execution, configuration, diagnostics } = this.#input;

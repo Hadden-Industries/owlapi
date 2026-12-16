@@ -517,6 +517,31 @@ test.each([
   ["residual-type", ":s a owl:Class; rdf:value xsd:string .", significant],
   ["residual-individual", ":s rdf:value :v; a :C .", significant],
   ["residual-marker", ":s rdf:value :v; a rdf:Property .", significant],
+  ["subclass-target", ":A rdfs:subClassOf :B . :B rdf:value :v .", significant],
+  ["subclass-source", ":A rdf:value :v . :A rdfs:subClassOf :B .", significant],
+  [
+    "chain-member",
+    ":z owl:propertyChainAxiom (:p :q) . :p rdf:value :v .",
+    significant,
+  ],
+  [
+    "chain-head",
+    ":z owl:propertyChainAxiom (:p :q) . :z rdf:value :v .",
+    significant,
+  ],
+  [
+    "logical-domain",
+    ":p a owl:ObjectProperty; rdfs:domain :B . :B rdf:value :v .",
+    significant,
+  ],
+  ["same-individual", ":a owl:sameAs :b . :b rdf:value :v .", significant],
+  [
+    "asserted-individual",
+    ":p a owl:ObjectProperty . :a :p :b . :b rdf:value :v .",
+    significant,
+  ],
+  ["range-target", ":p rdfs:range :B . :B rdf:value :v .", ordinary],
+  ["unrelated-class", ":A rdfs:subClassOf :B . :C rdf:value :v .", ordinary],
   ["residual-xml", xml(node("s", resource("rdf:value", string))), ordinary],
   ["annotation-mixed", '_:x :p "a" . :z :p "b" .', [pAnnotation], 2],
   ["annotation-reverse", ':z :p "b" . _:x :p "a" .', [pAnnotation], 2],
@@ -574,4 +599,81 @@ test.each([
     },
     id.endsWith("-xml") ? "rdfxml" : "turtle",
   );
+});
+
+test.each([
+  ["owl:ReflexiveProperty", [reuse]],
+  ["owl:ReflexiveProperty, owl:DatatypeProperty", [reuse]],
+  ["owl:ReflexiveProperty, owl:IrreflexiveProperty", [reuse, reuse]],
+])(
+  "repeated scoped data uses explain each characteristic once for %s",
+  async (types, expected) => {
+    const rule = (
+      value,
+    ) => `_:${value} a swrl:Imp; swrl:body ([a swrl:ClassAtom;
+    swrl:classPredicate [a owl:Restriction; owl:onProperty :p; owl:hasValue "${value}"];
+    swrl:argument1 :v]).`;
+    await observeRecovery(
+      `@prefix swrl: <http://www.w3.org/2003/11/swrl#>.
+    :v a swrl:Variable . :p a ${types} . ${rule("first")} ${rule("second")}`,
+      ({ axioms, diagnostics, quiet, unparsed }) => {
+        expect(unparsed).toEqual([]);
+        expect(axioms.filter((a) => a[0] === "SWRLRule")).toHaveLength(2);
+        expect(diagnostics).toEqual(quiet ? [] : expected);
+      },
+    );
+  },
+);
+
+test("foreign blank range owners never borrow a same-spelled named category", async () => {
+  await candidate(async () => {
+    const { OWLDataFactory, OWLOntologyLoaderConfiguration } =
+      await import("../../index.js");
+    const { rdfDataFactory: df, rdfDatasetFactory } =
+      await import("../rdfjs/environment.js");
+    const { RdfToOwlTranslator } = await import("./rdfToOwlTranslator.js");
+    const java = { behaviorProfileId: "java-owlapi-5.5.1" };
+    const dataFactory = new OWLDataFactory(java);
+    const named = (value) => df.namedNode(value);
+    for (const label of ["other", "urn:p"]) {
+      const owner = df.blankNode(label);
+      const dataset = rdfDatasetFactory.dataset([
+        df.quad(
+          named("urn:p"),
+          named(rdf + "type"),
+          named(owl + "DatatypeProperty"),
+        ),
+        df.quad(owner, named(owl + "inverseOf"), named("urn:q")),
+        df.quad(
+          owner,
+          named("http://www.w3.org/2000/01/rdf-schema#range"),
+          named("urn:C"),
+        ),
+      ]);
+      const { ontology, context } = await new RdfToOwlTranslator({
+        dataFactory,
+      }).translate(dataset, {
+        configuration: new OWLOntologyLoaderConfiguration({
+          ...java,
+          parsingMode: "compatible",
+        }),
+        documentIRI: "urn:roles:document",
+      });
+      expect(
+        [...ontology.getAxioms()].map((a) => a.toStructuralTuple()),
+      ).toEqual([
+        ["OWLDeclarationAxiom", ["OWLDataProperty", ["IRI", "urn:p"]], []],
+        [
+          "OWLObjectPropertyRangeAxiom",
+          ["OWLObjectInverseOf", ["OWLObjectProperty", ["IRI", "urn:q"]]],
+          ["OWLClass", ["IRI", "urn:C"]],
+          [],
+        ],
+      ]);
+      expect(context.loaderMetaData.getUnparsedTriples()).toEqual([]);
+      expect(context.diagnostics.map((d) => d.code)).toEqual([
+        "RDF_DATASET_GRAPHS_MERGED",
+      ]);
+    }
+  });
 });

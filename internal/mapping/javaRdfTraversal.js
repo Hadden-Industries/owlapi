@@ -282,6 +282,7 @@ export class JavaRdfTraversal {
     return this.#df.getOWLAnnotationProperty(this.#iri(key));
   }
   #individual(key) {
+    if (named(key)) this.#punning.structuralUse(key);
     return named(key)
       ? this.#df.getOWLNamedIndividual(this.#iri(key))
       : this.#df.getOWLAnonymousIndividual(
@@ -459,6 +460,14 @@ export class JavaRdfTraversal {
       case S.range:
         this.#inferTypes(s, o);
         break;
+      case O.complementOf:
+        this.#roles.class.add(s);
+        this.#roles.class.add(o);
+        break;
+      case O.datatypeComplementOf:
+        this.#roles.datatype.add(s);
+        this.#roles.datatype.add(o);
+        break;
       case O.onClass:
         this.#roles.class.add(o);
         break;
@@ -466,9 +475,24 @@ export class JavaRdfTraversal {
         this.#roles.datatype.add(o);
         break;
       case O.onProperty:
-      case O.allValuesFrom:
         this.#roles.restriction.add(s);
         break;
+      case O.allValuesFrom: {
+        this.#roles.restriction.add(s);
+        const property = this.#pending.firstResource(
+          s,
+          this.#keys.vocabulary(O.onProperty),
+        )?.object;
+        if (
+          property &&
+          named(o) &&
+          this.#has("object", property) &&
+          !this.#has("data", property) &&
+          !this.#has("annotation", property)
+        )
+          this.#roles.class.add(o);
+        break;
+      }
       case O.someValuesFrom: {
         this.#roles.restriction.add(s);
         if (this.#has("datatype", o)) {
@@ -500,6 +524,8 @@ export class JavaRdfTraversal {
             this.#df.getOWLClass(this.#iri(o)),
           ),
         );
+        this.#punning.structuralUse(s);
+        this.#punning.structuralUse(o);
         return true;
     }
     return false;
@@ -634,6 +660,7 @@ export class JavaRdfTraversal {
     if (this.#has("object", s) || this.#has("data", s)) {
       this.#roles.class.add(o);
       const domain = this.#df.getOWLClass(this.#iri(o));
+      this.#punning.structuralUse(o);
       this.#emit(
         this.#has("object", s)
           ? this.#df.getOWLObjectPropertyDomainAxiom(this.#op(s), domain)
@@ -689,7 +716,9 @@ export class JavaRdfTraversal {
   async #chain(e) {
     const properties = await this.#lists.readChain(e.object, (item) => {
       this.#roles.object.add(item);
-      return this.#property(item, 1).value;
+      const property = this.#property(item, 1).value;
+      this.#punning.structuralUse(item);
+      return property;
     });
     this.#consume(e);
     this.#emit(
@@ -698,6 +727,7 @@ export class JavaRdfTraversal {
         this.#property(e.subject, 0).value,
       ),
     );
+    this.#punning.structuralUse(e.subject);
   }
   #ordinary(e) {
     switch (e.predicate.term.value) {
@@ -753,6 +783,27 @@ export class JavaRdfTraversal {
     // the subject in the root. Exact removal can reorder a crowded bucket.
     this.#pending.firstLiteral(owner, this.#keys.resource(predicate), true);
   }
+  #restrictionRole(node, property, filler) {
+    // At endModel the lax object quantifier runs first. An available
+    // property suffices with a class filler, and a known datatype filler
+    // suffices for the data quantifier. Neither choice changes membership.
+    if (filler) {
+      if (filler.termType === "Literal") return "object";
+      const key = this.#keys.resource(filler);
+      if (
+        this.#has("class", key) ||
+        !this.#has("datatype", key) ||
+        this.#has("object", this.#keys.resource(node))
+      )
+        return "object";
+      return "data";
+    }
+    // Only an unqualified cardinality needs the property's own category.
+    const key = this.#keys.resource(property);
+    return this.#has("data", key) && !this.#has("object", key)
+      ? "data"
+      : "object";
+  }
   async #readRules() {
     const rules = [];
     for (const entry of this.#rules.entries(512)) {
@@ -795,9 +846,16 @@ export class JavaRdfTraversal {
       canonical: (quad) => this.#keys.event({ quad }),
       objectProperty: (term, depth, consume) =>
         this.#property(this.#keys.resource(term), depth, consume),
+      dataProperty: (term, consume) => {
+        const key = this.#keys.resource(term);
+        const value = this.#dp(key);
+        if (consume) this.#punning.ruleDataUse(key);
+        return value;
+      },
+      restrictionRole: (node, property, filler) =>
+        this.#restrictionRole(node, property, filler),
       hasRole: (role, term) => this.#has(role, this.#keys.resource(term)),
       ruleCategory: (iri) => this.#punning.ruleCategory(iri),
-      roles: this.#roles,
       reifiers: this.#payloadOwners,
       emit: (axiom) => this.#emit(axiom),
       consume: (quad) => {

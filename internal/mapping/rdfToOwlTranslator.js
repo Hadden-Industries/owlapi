@@ -8838,6 +8838,7 @@ class RdfGraphInterpreter {
     this.#checkExpressionDepth(depth);
     if (term.termType === "NamedNode") {
       if (
+        !this.#scopedExpressions &&
         this.#isDataRangeTerm(term) &&
         !(
           this.#configuration.parsingMode === "preserve" &&
@@ -9154,12 +9155,12 @@ class RdfGraphInterpreter {
           await this.#dataRange(fillerQuad.object, depth + 1),
         );
       }
-      const scopedRole = this.#scopedRestrictionRole(
-        propertyTerm,
-        fillerQuad.object,
-      );
       const selectedCategory =
-        scopedRole ??
+        this.#scopedExpressions?.restrictionRole(
+          term,
+          propertyTerm,
+          fillerQuad.object,
+        ) ??
         ((this.#hasJavaLogicalPair(propertyTerm) ||
           this.#hasLocalJavaRange(propertyTerm)) &&
         SUBJECT_TERM_TYPES.has(fillerQuad.object.termType)
@@ -9185,8 +9186,7 @@ class RdfGraphInterpreter {
       );
       const filler =
         selectedCategory === "object" &&
-        (scopedRole ||
-          this.#hasJavaLogicalPair(propertyTerm) ||
+        (this.#hasJavaLogicalPair(propertyTerm) ||
           this.#hasLocalJavaRange(propertyTerm)) &&
         fillerQuad.object.termType === "NamedNode"
           ? this.#dataFactory.getOWLClass(
@@ -9220,12 +9220,16 @@ class RdfGraphInterpreter {
         "An unqualified cardinality cannot use owl:onClass or owl:onDataRange",
       );
     }
-    const selectedCategory =
-      this.#scopedRestrictionRole(propertyTerm) ??
-      this.#preservedUniqueCategory(
-        [propertyTerm],
-        onDataRange ? ["data"] : onClass ? ["object"] : ["data", "object"],
-      );
+    const selectedCategory = this.#scopedExpressions
+      ? onClass
+        ? "object"
+        : onDataRange
+          ? "data"
+          : this.#scopedExpressions.restrictionRole(term, propertyTerm)
+      : this.#preservedUniqueCategory(
+          [propertyTerm],
+          onDataRange ? ["data"] : onClass ? ["object"] : ["data", "object"],
+        );
     if (
       onDataRange ||
       (!qualified &&
@@ -9351,7 +9355,8 @@ class RdfGraphInterpreter {
         );
         if (
           values.length === 0 &&
-          this.#owl1DataRangeNodes.has(key) &&
+          (this.#owl1DataRangeNodes.has(key) ||
+            this.#scopedExpressions?.hasRole("legacyDataRange", term)) &&
           this.#configuration.parsingMode !== "preserve"
         ) {
           dataRange = this.#dataFactory.getOWLDataComplementOf(
@@ -9549,11 +9554,9 @@ class RdfGraphInterpreter {
       term,
       "OWL data property expressions require an IRI",
     );
-    if (
-      this.#scopedExpressions?.hasRole("data", named) ||
-      this.#hasJavaLogicalPair(named) ||
-      this.#hasLocalJavaRange(named)
-    )
+    if (this.#scopedExpressions)
+      return this.#scopedExpressions.dataProperty(named);
+    if (this.#hasJavaLogicalPair(named) || this.#hasLocalJavaRange(named))
       return this.#dataFactory.getOWLDataProperty(
         this.#iri.create(named.value),
       );
@@ -9778,35 +9781,20 @@ class RdfGraphInterpreter {
   // The Java traversal supplies its post-stream roles and owns all publication
   // and consumption. Only the rule subgraphs enter the structural readers here.
   async scopedRuleVisitor(scope, remapped) {
-    const { variables, roles, reifiers, objectProperty, hasRole } = scope;
+    const { variables, reifiers, objectProperty, hasRole } = scope;
     this.#listOwners = scope.listOwners;
+    // The Java memberships are positive observations. Copying them into
+    // exclusive category sets makes a second role veto a valid typed use.
     this.#scopedExpressions = {
       objectProperty: (term, depth) => objectProperty(term, depth, !remapped),
+      dataProperty: (term) => scope.dataProperty(term, !remapped),
+      restrictionRole: scope.restrictionRole,
       hasRole,
       checkCell: scope.checkCell,
       classes: new Map(),
       ranges: new Map(),
       deepest: 0,
     };
-    for (const [role, iris, anonymous] of [
-      [roles.class, this.#classIris, this.#anonymousClassNodes],
-      [roles.datatype, this.#datatypeIris, this.#anonymousDataRangeNodes],
-      [roles.object, this.#objectPropertyIris],
-      [roles.data, this.#dataPropertyIris],
-      [roles.annotation, this.#annotationPropertyIris],
-    ]) {
-      for (const { term } of role.keys()) {
-        if (term.termType === "NamedNode") iris.add(term.value);
-        else if (anonymous) {
-          const key = termKey(term);
-          anonymous.add(key);
-          if (role === roles.datatype && hasRole("legacyDataRange", term))
-            this.#owl1DataRangeNodes.add(key);
-        }
-        const turn = this.#execution.cooperate();
-        if (turn) await turn;
-      }
-    }
     const bindings = new Map();
     for (const type of variables) {
       if (type.subject.termType === "NamedNode") {
@@ -9910,8 +9898,11 @@ class RdfGraphInterpreter {
         if (
           category !== undefined
             ? category !== "annotation"
-            : this.#objectPropertyIris.has(predicate) ||
-              this.#dataPropertyIris.has(predicate)
+            : scope
+              ? scope.hasRole("object", row.predicate) ||
+                scope.hasRole("data", row.predicate)
+              : this.#objectPropertyIris.has(predicate) ||
+                this.#dataPropertyIris.has(predicate)
         )
           continue;
         const key = this.#reificationKey(subject, row.predicate, row.object);
@@ -9962,8 +9953,9 @@ class RdfGraphInterpreter {
                 const yielded = checkpoint();
                 if (yielded) await yielded;
                 if (
-                  row.object.value === SWRL.AtomList ||
-                  row.object.value === RDF_NAMESPACE + "List"
+                  row.object.termType === "NamedNode" &&
+                  (row.object.value === SWRL.AtomList ||
+                    row.object.value === RDF_NAMESPACE + "List")
                 )
                   claimed.push(row);
               }
@@ -10256,28 +10248,6 @@ class RdfGraphInterpreter {
       (term.value === "true" || term.value === "1") &&
       term.datatype.value === `${XSD_NAMESPACE}boolean`
     );
-  }
-
-  #scopedRestrictionRole(property, filler) {
-    const scope = this.#scopedExpressions;
-    if (
-      !scope ||
-      property.termType !== "NamedNode" ||
-      !scope.hasRole("object", property) ||
-      !scope.hasRole("data", property)
-    )
-      return undefined;
-    // Both memberships survive. Java tries the object matcher first for a
-    // class or an unclassified resource. Only a datatype alone selects data.
-    // A qualified cardinality selects its own onDataRange or onClass below.
-    if (
-      filler &&
-      SUBJECT_TERM_TYPES.has(filler.termType) &&
-      scope.hasRole("datatype", filler) &&
-      !scope.hasRole("class", filler)
-    )
-      return "data";
-    return "object";
   }
 
   #isDataPropertyTerm(term, selectedCategory) {
