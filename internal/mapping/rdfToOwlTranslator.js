@@ -8853,6 +8853,7 @@ class RdfGraphInterpreter {
         );
       }
       this.#classIris.add(term.value);
+      this.#scopedExpressions?.structuralUse?.(term);
       return this.#dataFactory.getOWLClass(this.#iri.create(term.value));
     }
     if (term.termType !== "BlankNode") {
@@ -9112,6 +9113,20 @@ class RdfGraphInterpreter {
     if (someValuesFrom || allValuesFrom) {
       const fillerQuad = someValuesFrom || allValuesFrom;
       this.#consume(fillerQuad);
+      // The scoped matcher owns this entire decision, including rdf:type.
+      // Legacy streaming shortcuts apply only to the original interpreter.
+      if (this.#scopedExpressions)
+        return this.#quantifiedExpression(
+          propertyTerm,
+          fillerQuad.object,
+          this.#scopedExpressions.restrictionRole(
+            term,
+            propertyTerm,
+            fillerQuad.object,
+          ),
+          someValuesFrom,
+          depth,
+        );
       const streamed =
         someValuesFrom &&
         propertyTerm.termType === "NamedNode" &&
@@ -9156,12 +9171,7 @@ class RdfGraphInterpreter {
         );
       }
       const selectedCategory =
-        this.#scopedExpressions?.restrictionRole(
-          term,
-          propertyTerm,
-          fillerQuad.object,
-        ) ??
-        ((this.#hasJavaLogicalPair(propertyTerm) ||
+        (this.#hasJavaLogicalPair(propertyTerm) ||
           this.#hasLocalJavaRange(propertyTerm)) &&
         SUBJECT_TERM_TYPES.has(fillerQuad.object.termType)
           ? this.#categoryForRange(
@@ -9172,30 +9182,14 @@ class RdfGraphInterpreter {
           : this.#preservedUniqueCategory(
               [propertyTerm],
               this.#preservedRangeCategories(fillerQuad.object, false),
-            ));
-      if (this.#isDataPropertyTerm(propertyTerm, selectedCategory)) {
-        const property = this.#dataProperty(propertyTerm);
-        const filler = await this.#dataRange(fillerQuad.object, depth + 1);
-        return someValuesFrom
-          ? this.#dataFactory.getOWLDataSomeValuesFrom([property], filler)
-          : this.#dataFactory.getOWLDataAllValuesFrom([property], filler);
-      }
-      const property = await this.#objectPropertyExpression(
+            );
+      return this.#quantifiedExpression(
         propertyTerm,
-        depth + 1,
+        fillerQuad.object,
+        selectedCategory,
+        someValuesFrom,
+        depth,
       );
-      const filler =
-        selectedCategory === "object" &&
-        (this.#hasJavaLogicalPair(propertyTerm) ||
-          this.#hasLocalJavaRange(propertyTerm)) &&
-        fillerQuad.object.termType === "NamedNode"
-          ? this.#dataFactory.getOWLClass(
-              this.#iri.create(fillerQuad.object.value),
-            )
-          : await this.#classExpression(fillerQuad.object, depth + 1);
-      return someValuesFrom
-        ? this.#dataFactory.getOWLObjectSomeValuesFrom(property, filler)
-        : this.#dataFactory.getOWLObjectAllValuesFrom(property, filler);
     }
 
     const [{ cardinalityKind, quad: cardinalityQuad, qualified }] =
@@ -9273,10 +9267,45 @@ class RdfGraphInterpreter {
     return this.#dataFactory[method](cardinality, property, filler);
   }
 
+  async #quantifiedExpression(
+    propertyTerm,
+    operand,
+    selectedCategory,
+    someValuesFrom,
+    depth,
+  ) {
+    if (this.#isDataPropertyTerm(propertyTerm, selectedCategory)) {
+      const property = this.#dataProperty(
+        propertyTerm,
+        Boolean(someValuesFrom),
+      );
+      const filler = await this.#dataRange(operand, depth + 1);
+      return someValuesFrom
+        ? this.#dataFactory.getOWLDataSomeValuesFrom([property], filler)
+        : this.#dataFactory.getOWLDataAllValuesFrom([property], filler);
+    }
+    const property = await this.#objectPropertyExpression(
+      propertyTerm,
+      depth + 1,
+    );
+    const filler =
+      !this.#scopedExpressions &&
+      selectedCategory === "object" &&
+      (this.#hasJavaLogicalPair(propertyTerm) ||
+        this.#hasLocalJavaRange(propertyTerm)) &&
+      operand.termType === "NamedNode"
+        ? this.#dataFactory.getOWLClass(this.#iri.create(operand.value))
+        : await this.#classExpression(operand, depth + 1);
+    return someValuesFrom
+      ? this.#dataFactory.getOWLObjectSomeValuesFrom(property, filler)
+      : this.#dataFactory.getOWLObjectAllValuesFrom(property, filler);
+  }
+
   async #dataRange(term, depth) {
     this.#checkExpressionDepth(depth);
     if (term.termType === "NamedNode") {
       this.#datatypeIris.add(term.value);
+      this.#scopedExpressions?.structuralUse?.(term);
       return this.#dataFactory.getOWLDatatype(this.#iri.create(term.value));
     }
     if (term.termType !== "BlankNode") {
@@ -9468,6 +9497,7 @@ class RdfGraphInterpreter {
         term,
         depth,
       );
+      this.#scopedExpressions.structuralUse?.(term);
       this.#scopedExpressions.deepest = Math.max(
         this.#scopedExpressions.deepest,
         depth + height,
@@ -9549,13 +9579,19 @@ class RdfGraphInterpreter {
     return this.#objectPropertyExpression(term, depth);
   }
 
-  #dataProperty(term) {
+  #dataProperty(term, existential = false) {
     const named = requireNamedNode(
       term,
       "OWL data property expressions require an IRI",
     );
-    if (this.#scopedExpressions)
+    if (this.#scopedExpressions) {
+      // Reusing a streaming existential's inferred property does not
+      // supply independent evidence for a residual warning. A separate
+      // literal or qualified use still establishes that evidence.
+      if (!existential || !this.#scopedExpressions.hasRole("data", named))
+        this.#scopedExpressions.structuralUse?.(named);
       return this.#scopedExpressions.dataProperty(named);
+    }
     if (this.#hasJavaLogicalPair(named) || this.#hasLocalJavaRange(named))
       return this.#dataFactory.getOWLDataProperty(
         this.#iri.create(named.value),
@@ -9739,6 +9775,7 @@ class RdfGraphInterpreter {
   #individual(term) {
     if (term.termType === "NamedNode") {
       this.#individualIris.add(term.value);
+      this.#scopedExpressions?.structuralUse?.(term);
       return this.#dataFactory.getOWLNamedIndividual(
         this.#iri.create(term.value),
       );
@@ -9789,6 +9826,7 @@ class RdfGraphInterpreter {
       objectProperty: (term, depth) => objectProperty(term, depth, !remapped),
       dataProperty: (term) => scope.dataProperty(term, !remapped),
       restrictionRole: scope.restrictionRole,
+      structuralUse: remapped ? undefined : scope.structuralUse,
       hasRole,
       checkCell: scope.checkCell,
       classes: new Map(),
@@ -11629,7 +11667,6 @@ export class RdfToOwlTranslator {
     const interpreter = new Interpreter({
       ...input,
       ...(input.useJavaEvents && {
-        isAssertionType,
         readPropertyEvidence: (aliases, canonical) =>
           javaPropertyEvidence(input, aliases, canonical),
         readScopedSwrl: async (scope) => {

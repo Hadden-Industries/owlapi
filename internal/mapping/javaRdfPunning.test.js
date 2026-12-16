@@ -601,6 +601,103 @@ test.each([
   );
 });
 
+const swrl =
+  "@prefix swrl: <http://www.w3.org/2003/11/swrl#>. :v a swrl:Variable . ";
+const scoped = (expression, owner = "_:r") =>
+  `${owner} a swrl:Imp; swrl:body ([a swrl:ClassAtom; swrl:classPredicate ${expression}; swrl:argument1 :v]). `;
+const restriction = (field) =>
+  `[a owl:Restriction; owl:onProperty :p; ${field}]`;
+const valueUse = scoped(restriction('owl:hasValue "x"'));
+const complement = "[a owl:Class; owl:complementOf :C]";
+const someClass = restriction("owl:someValuesFrom :C");
+const dataComplement = restriction(
+  "owl:allValuesFrom [a rdfs:Datatype; owl:datatypeComplementOf :D]",
+);
+
+test.each([
+  [scoped(complement), ["C"]],
+  [scoped(":C"), []],
+  [scoped(complement) + ":v a :T .", ["v", "C"]],
+  ["", ["v"]],
+  [scoped(someClass), ["p", "C"]],
+  [scoped(someClass, ":r"), []],
+  [valueUse, ["p"]],
+  // The streamed existential can select data from its datatype filler
+  // alone. Unlike a literal hasValue, it supplies no independent p use.
+  [
+    ":D a rdfs:Datatype . " + scoped(restriction("owl:someValuesFrom :D")),
+    ["D"],
+  ],
+  [scoped(restriction("owl:hasValue :i")), ["p", "i"]],
+  [":p a owl:DatatypeProperty . " + scoped(dataComplement), ["p", "D"]],
+  [":p a owl:DatatypeProperty . " + scoped(dataComplement, ":r"), ["p"]],
+  [
+    ":p a owl:DatatypeProperty . " +
+      scoped(restriction("owl:someValuesFrom :D")),
+    ["p", "D"],
+  ],
+  [
+    ":p a owl:DatatypeProperty . " +
+      scoped(restriction("owl:someValuesFrom :D"), ":r"),
+    ["p"],
+  ],
+])(
+  "only accepted scoped operands affect residuals for %s",
+  async (body, names) => {
+    const subjects = ["v", "C", "D", "p", "i"];
+    const values = subjects.map((s) => `:${s} rdf:value :x .`).join(" ");
+    await observeRecovery(
+      swrl + values + " " + body,
+      ({ diagnostics, quiet, unparsed }) => {
+        const valuesOnly = (q) => q.predicate.value === rdf + "value";
+        const residuals = unparsed.filter(valuesOnly);
+        expect(residuals.map((q) => q.subject.value).sort()).toEqual(
+          subjects.map(iri).sort(),
+        );
+        const significantIris = names.map(iri);
+        expect(diagnostics).toMatchObject(
+          quiet
+            ? []
+            : unparsed.map((quad) => ({
+                code:
+                  quad.predicate.value === owl + "datatypeComplementOf" ||
+                  significantIris.includes(quad.subject.value)
+                    ? significant
+                    : ordinary,
+                quad,
+              })),
+        );
+      },
+    );
+  },
+);
+
+const inverseTarget = ":q owl:inverseOf :p . ";
+test.each([
+  [inverseTarget + valueUse, [reuse]],
+  [link + valueUse, [reuse]],
+  [valueUse + inverseTarget, [reuse]],
+  [inverseTarget + inverseTarget + valueUse, [reuse]],
+  [
+    inverseTarget +
+      valueUse +
+      scoped(restriction('owl:hasValue "y"'), "_:second"),
+    [reuse],
+  ],
+  [inverseTarget + ":p a owl:ReflexiveProperty . " + valueUse, [reuse, reuse]],
+  [inverseTarget + ":p a owl:DatatypeProperty . " + valueUse, [reuse]],
+  [inverseTarget + scoped(restriction('owl:hasValue "x"'), ":r"), []],
+])(
+  "scoped data evidence survives to accepted inverse uses for %s",
+  async (body, expected) => {
+    await observeRecovery(swrl + body, (row) => {
+      inverse(row);
+      expect(row.unparsed).toEqual([]);
+      expect(row.diagnostics).toEqual(row.quiet ? [] : expected);
+    });
+  },
+);
+
 test.each([
   ["owl:ReflexiveProperty", [reuse]],
   ["owl:ReflexiveProperty, owl:DatatypeProperty", [reuse]],
@@ -608,14 +705,10 @@ test.each([
 ])(
   "repeated scoped data uses explain each characteristic once for %s",
   async (types, expected) => {
-    const rule = (
-      value,
-    ) => `_:${value} a swrl:Imp; swrl:body ([a swrl:ClassAtom;
-    swrl:classPredicate [a owl:Restriction; owl:onProperty :p; owl:hasValue "${value}"];
-    swrl:argument1 :v]).`;
+    const rule = (value) =>
+      scoped(restriction(`owl:hasValue "${value}"`), `_:${value}`);
     await observeRecovery(
-      `@prefix swrl: <http://www.w3.org/2003/11/swrl#>.
-    :v a swrl:Variable . :p a ${types} . ${rule("first")} ${rule("second")}`,
+      `${swrl}:p a ${types} . ${rule("first")} ${rule("second")}`,
       ({ axioms, diagnostics, quiet, unparsed }) => {
         expect(unparsed).toEqual([]);
         expect(axioms.filter((a) => a[0] === "SWRLRule")).toHaveLength(2);

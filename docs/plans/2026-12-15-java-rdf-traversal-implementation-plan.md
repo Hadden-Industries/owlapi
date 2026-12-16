@@ -630,6 +630,17 @@ Only named resources identify list type markers.
 Count accepted structural uses for residual warnings separately from provisional membership.
 Blank labels never name declarations in diagnostic lookups.
 
+**Ownership boundaries after `3cc931f9`.**
+Enter the scoped quantifier matcher before all legacy shortcuts, including the `rdf:type` property case.
+Use destructive first-literal reads for consumed value, self and cardinality operands as well as rule labels.
+Preserve the pending store during validation-only reads.
+Use the deprecated `owl:declaredAs` resource handler at the streaming visit.
+Only `owl:Class`, `owl:ObjectProperty`, `owl:DatatypeProperty` and `owl:Datatype` emit declarations.
+This handler never adds ordinary type memberships and never handles literals.
+Record actual class assertions and consumed operands for residual warnings.
+A claimed variable or reuse of a data role inferred by the same existential supplies no independent evidence.
+Keep consuming data-use evidence through the inverse pass without changing dispatch.
+
 ### SLICE-136 · Resolve restrictions from evidence available at the visit
 
 **Trace** — REQ-131/134, AC-131/134, QA-131/134, DEC-148.

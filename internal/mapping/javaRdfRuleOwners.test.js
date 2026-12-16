@@ -113,20 +113,37 @@ test.each([
   }
 });
 
-test("consuming a rule label keeps the empty subject in the literal visit order", async () => {
-  jest.unstable_mockModule(seam, () => ({ javaTraversalEnabled: () => true }));
+const uses = [
+  ['rdfs:label "hi"', null],
+  ['owl:hasValue "hi"', "OWLDataHasValue"],
+  ["owl:hasSelf true", "OWLObjectHasSelf"],
+  ['owl:minCardinality "1"^^xsd:nonNegativeInteger', "OWLObjectMinCardinality"],
+  ['owl:hasValue "hi"', "validation only"],
+];
+test.each(uses)("%s literal visit order (%s)", async (field, kind) => {
+  jest.unstable_mockModule(seam, () => ({
+    javaTraversalEnabled: () => true,
+  }));
   try {
     await jest.isolateModulesAsync(async () => {
       const { OWLManager, StringDocumentSource } =
         await import("../../index.js");
       const { JavaRdfPending } = await import("./javaRdfPending.js");
-      const observed = [];
+      const validation = kind === "validation only";
+      const visits = [];
       const read = JavaRdfPending.prototype.literals;
       const spy = jest
         .spyOn(JavaRdfPending.prototype, "literals")
         .mockImplementation(function* (interval, owner) {
+          const pass = [];
+          if (!owner) visits.push(pass);
           for (const event of read.call(this, interval, owner)) {
-            if (event && !owner) observed.push(event.subject.term.value);
+            if (event && !owner)
+              pass.push(
+                event.subject.term.termType === "BlankNode"
+                  ? "_:a"
+                  : event.subject.term.value,
+              );
             yield event;
           }
         });
@@ -145,33 +162,45 @@ test("consuming a rule label keeps the empty subject in the literal visit order"
         ];
         const text =
           prefix +
-          "_:a a swrl:Imp .\n" +
+          (kind
+            ? "_:a a owl:Restriction; owl:onProperty :p .\n"
+            : "_:a a swrl:Imp .\n") +
           ids
-            .map((s) => (s === "_:a" ? s : ":" + s) + ' rdfs:label "hi" .')
-            .join("\n");
+            .map((s) =>
+              s === "_:a"
+                ? "_:a " + field + " ."
+                : ":" + s + ' rdfs:label "hi" .',
+            )
+            .join("\n") +
+          (kind
+            ? `\n:v a swrl:Variable. ${validation ? ":r" : "_:r"} a swrl:Imp; swrl:body ([a swrl:ClassAtom; swrl:classPredicate _:a; swrl:argument1 :v]).`
+            : "");
         const manager = OWLManager.createOWLOntologyManager({
           behaviorProfileId: "java-owlapi-5.5.1",
         });
         const ontology = await manager.loadOntologyFromOntologyDocument(
           new StringDocumentSource(text, { format: "turtle" }),
         );
-        expect(
-          [...ontology.getAxiomsByType("SWRLRule")][0].annotations,
-        ).toHaveLength(1);
-        // Actual released consumer visit after getLiteralObject with consume=true.
-        expect(observed).toEqual(
-          [
-            "c1870",
-            "c1793",
-            "c1771",
-            "c1694",
-            "c1672",
-            "c1650",
-            "c1595",
-            "c1573",
-            "c1551",
-          ].map((s) => "urn:roles:" + s),
-        );
+        const [rule] = ontology.getAxiomsByType("SWRLRule");
+        if (validation) expect(rule.body).toEqual([]);
+        else if (kind) expect(rule.body[0].predicate.kind).toBe(kind);
+        else expect(rule.annotations).toHaveLength(1);
+        // A destructive first-literal read leaves the empty subject in
+        // the JDK bucket. Validation alone leaves its operand visible too.
+        const order = [
+          "c1870",
+          "c1793",
+          "c1771",
+          "c1694",
+          "c1672",
+          "c1650",
+          "c1595",
+          "c1573",
+          "c1551",
+        ].map((s) => "urn:roles:" + s);
+        if (validation) order.splice(2, 0, "_:a");
+        expect(visits[0]).toEqual(order);
+        if (!validation) expect(visits.slice(1).flat()).toEqual([]);
       } finally {
         spy.mockRestore();
       }

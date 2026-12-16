@@ -43,6 +43,14 @@ const declarations = new Map([
   [O.AnnotationProperty, ["getOWLAnnotationProperty", "annotation"]],
   [O.NamedIndividual, ["getOWLNamedIndividual", "individual"]],
 ]);
+// The historical owl:declaredAs resource handler emits declarations
+// without registering ordinary rdf:type memberships in the consumer.
+const legacyDeclarations = new Map([
+  [O.Class, O.Class],
+  [O.ObjectProperty, O.ObjectProperty],
+  [O.DatatypeProperty, O.DatatypeProperty],
+  [OWL_NAMESPACE + "Datatype", S.Datatype],
+]);
 const characteristics = new Map([
   [O.TransitiveProperty, ["getOWLTransitiveObjectPropertyAxiom", true]],
   [
@@ -306,12 +314,16 @@ export class JavaRdfTraversal {
     }
     return this.#pending.exact(e.subject, e.predicate, e.object, true);
   }
-  #declare(subject, type) {
-    const [make, role] = declarations.get(type);
+  #emitDeclaration(subject, type) {
+    const [make] = declarations.get(type);
     if (named(subject))
       this.#emit(
         this.#df.getOWLDeclarationAxiom(this.#df[make](this.#iri(subject))),
       );
+  }
+  #declare(subject, type) {
+    this.#emitDeclaration(subject, type);
+    const [, role] = declarations.get(type);
     this.#roles[role].add(subject);
   }
   async #registerRule(event) {
@@ -419,6 +431,7 @@ export class JavaRdfTraversal {
         this.#individual(subject),
       ),
     );
+    this.#punning.structuralUse(object);
   }
   #characteristic(e, streaming) {
     const [make, declaration] = characteristics.get(e.object.term.value);
@@ -450,6 +463,12 @@ export class JavaRdfTraversal {
     switch (p.term.value) {
       case R.type:
         return this.#streamType(e);
+      case OWL_NAMESPACE + "declaredAs": {
+        const type = named(o) && legacyDeclarations.get(o.term.value);
+        if (type) this.#emitDeclaration(s, type);
+        // Even a declined constructor completes this resource callback.
+        return true;
+      }
       case O.propertyChainAxiom:
         this.#roles.object.add(o);
         break;
@@ -776,12 +795,10 @@ export class JavaRdfTraversal {
       yield event && normalizedQuad(event);
     }
   }
-  #claimRuleLiteral(term, predicate) {
-    const subject = this.#keys.resource(term);
-    const owner = this.#remapped?.get(subject) ?? subject;
+  #claimRuleLiteral(owner, predicate) {
     // getLiteralObject removes a value and its last predicate, but leaves
     // the subject in the root. Exact removal can reorder a crowded bucket.
-    this.#pending.firstLiteral(owner, this.#keys.resource(predicate), true);
+    return this.#pending.firstLiteral(owner, predicate, true);
   }
   #restrictionRole(node, property, filler) {
     // At endModel the lax object quantifier runs first. An available
@@ -840,8 +857,15 @@ export class JavaRdfTraversal {
             !this.#has("data", key))
         );
       },
-      claimLiteral: (term, predicate) =>
-        this.#claimRuleLiteral(term, predicate),
+      claimLiteral: (term, predicate) => {
+        const subject = this.#keys.resource(term);
+        return this.#claimRuleLiteral(
+          this.#remapped?.get(subject) ?? subject,
+          this.#keys.resource(predicate),
+        );
+      },
+      structuralUse: (term) =>
+        this.#punning.structuralUse(this.#keys.resource(term)),
       checkCell: (term) => this.#lists.checkCell(this.#keys.resource(term)),
       canonical: (quad) => this.#keys.event({ quad }),
       objectProperty: (term, depth, consume) =>
@@ -862,6 +886,8 @@ export class JavaRdfTraversal {
         // These are claims on previously admitted rows. Every key was
         // interned before streaming dispatch, including list links.
         const event = this.#keys.event({ quad });
+        if (event.object.term.termType === "Literal")
+          return this.#claimRuleLiteral(event.subject, event.predicate);
         return this.#consume(event);
       },
     });

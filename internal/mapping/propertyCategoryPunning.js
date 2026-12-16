@@ -450,6 +450,7 @@ export class JavaRdfPunning {
   #implicit = new WeakSet();
   #uses = new Map();
   #typed = new WeakSet();
+  #ruleData = new WeakSet();
   #fallback = [];
   #inverses = new Map();
   #canonical;
@@ -495,13 +496,10 @@ export class JavaRdfPunning {
       return;
     const type = object.term.value;
     const named = subject.term.termType === "NamedNode";
-    if (this.#input.configuration.collectWarnings) {
-      if (this.#input.isAssertionType(type)) {
-        this.#typed.add(subject);
-        this.#typed.add(object);
-      } else if (type === O.NamedIndividual || type === O.Restriction)
-        this.#typed.add(subject);
-    }
+    // Other type markers may still be claimed by a rule. The assertion
+    // constructor records the endpoints only if it actually runs.
+    if (type === O.NamedIndividual || type === O.Restriction)
+      this.structuralUse(subject);
     if (
       type === O.Ontology ||
       (!named && (type === O.Axiom || type === O.Annotation))
@@ -613,21 +611,26 @@ export class JavaRdfPunning {
     types.add(object.term.value);
   }
 
-  #objectUse(iri, count = 1, category = this.ruleCategory(iri)) {
+  #objectUse(iri, category, count = 1) {
     if (category && category !== "object")
       for (let i = 0; i < count; i++)
         warnCategoryReuse(this.#input.diagnostics, iri, [category], "object");
   }
 
-  // Only a consuming rule reader can supply this missing category. A
-  // second use cannot re-report an already explained characteristic.
+  // Keep the consuming reader's diagnostic evidence through the inverse
+  // pass without publishing it as a visit-time role or rule declaration.
   ruleDataUse(key) {
-    if (key.term.termType !== "NamedNode") return;
+    if (
+      !this.#input.configuration.collectWarnings ||
+      key.term.termType !== "NamedNode"
+    )
+      return;
+    this.#ruleData.add(key);
     const iri = key.term.value;
     const types = this.#uses.get(iri);
     if (!types) return;
     this.#uses.delete(iri);
-    this.#objectUse(iri, types.size, "data");
+    this.#objectUse(iri, "data", types.size);
   }
 
   // Admission keeps one reference per distinct link in authored order.
@@ -699,8 +702,15 @@ export class JavaRdfPunning {
       const pause = this.#input.execution.cooperate();
       if (pause) await pause;
       if (!accepted) continue;
-      for (const key of [subject, object])
-        if (key.term.termType === "NamedNode") this.#objectUse(key.term.value);
+      for (const key of [subject, object]) {
+        if (key.term.termType !== "NamedNode") continue;
+        const iri = key.term.value;
+        this.#objectUse(
+          iri,
+          this.ruleCategory(iri) ??
+            (this.#ruleData.has(key) ? "data" : undefined),
+        );
+      }
     }
     this.#inverses.clear();
     for (const { iri, predicate, subject } of this.#fallback) {
@@ -718,7 +728,7 @@ export class JavaRdfPunning {
       if (pause) await pause;
       const category = this.ruleCategory(iri);
       if (category) {
-        this.#objectUse(iri, types.size, category);
+        this.#objectUse(iri, category, types.size);
         this.#uses.delete(iri);
       }
     }

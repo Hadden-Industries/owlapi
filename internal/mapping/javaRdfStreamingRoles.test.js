@@ -140,6 +140,144 @@ test.each([
   }),
 );
 
+// TPDeclaredAsHandler (5.5.1, TripleHandlers.java 1280–1294) accepts every
+// resource. Even an unknown target must stay out of the range sweep.
+const owl = "http://www.w3.org/2002/07/owl#";
+const draft = "<http://www.w3.org/2006/12/owl2#declaredAs>";
+test.each(["", "; owl:declaredAs xsd:string", "; " + draft + " xsd:string"])(
+  "range :A keeps its object role with %s",
+  (suffix) =>
+    withReader(async (load) => {
+      for (const route of ["direct", "manager"]) {
+        const row = await load(":q rdfs:range :A" + suffix + " .", route);
+        expect(row.axioms).toEqual([
+          [
+            "OWLObjectPropertyRangeAxiom",
+            entity("ObjectProperty", "q"),
+            entity("Class", "A"),
+            [],
+          ],
+        ]);
+        expect(row.pending).toEqual([]);
+        expect(row.count).toBe(suffix ? 2 : 1);
+      }
+    }),
+);
+test.each([
+  ["owl:declaredAs owl:Class", "Class"],
+  ["owl:declaredAs owl:ObjectProperty", "ObjectProperty"],
+  ["owl:declaredAs owl:DatatypeProperty", "DataProperty"],
+  ["owl:declaredAs owl:Datatype", "Datatype"],
+  ["owl:declaredAs daml:Class", "Class"],
+  [draft + " owl:DatatypeProperty", "DataProperty"],
+  [
+    "<http://www.w3.org/2006/12/owl11#declaredAs> owl:ObjectProperty",
+    "ObjectProperty",
+  ],
+  ...[
+    "owl:AnnotationProperty",
+    "owl:NamedIndividual",
+    "rdfs:Datatype",
+    "owl:DataRange",
+    ":Unknown",
+    "_:x",
+  ].map((t) => ["owl:declaredAs " + t, null]),
+])("streaming declaration dispatch for %s", (predicateAndType, kind) =>
+  withReader(async (load) => {
+    for (const route of ["direct", "manager"]) {
+      const row = await load(":q " + predicateAndType + " .", route);
+      expect(row.axioms).toEqual(kind ? [declaration(entity(kind, "q"))] : []);
+      expect(row.pending).toEqual([]);
+    }
+  }),
+);
+test.each([
+  ["ObjectProperty", "Object"],
+  ["DatatypeProperty", "Data"],
+])("only ordinary rdf:type seeds the functional %s role", (typeName, kind) =>
+  withReader(async (load) => {
+    const property = entity(kind + "Property", "q");
+    for (const route of ["direct", "manager"]) {
+      const ordinary = await load(
+        ":q a owl:" + typeName + ", owl:FunctionalProperty .",
+        route,
+      );
+      expect(ordinary.axioms).toEqual(
+        expect.arrayContaining([
+          declaration(property),
+          ["OWLFunctional" + kind + "PropertyAxiom", property, []],
+        ]),
+      );
+      expect(ordinary.axioms).toHaveLength(2);
+      expect(ordinary.pending).toEqual([]);
+      const alias = await load(
+        ":q owl:declaredAs owl:" + typeName + "; a owl:FunctionalProperty .",
+        route,
+      );
+      expect(alias.axioms).toEqual([declaration(property)]);
+      expect(alias.pending).toEqual([
+        {
+          subject: named("urn:roles:q"),
+          predicate: named(rdf + "type"),
+          object: named(owl + "FunctionalProperty"),
+        },
+      ]);
+    }
+  }),
+);
+test("literal declaredAs uses ordinary literal dispatch", () =>
+  withReader(async (load) => {
+    const predicate = owl + "declaredAs";
+    const literal = (value) => [
+      "OWLLiteral",
+      value,
+      "",
+      entity("Datatype", "http://www.w3.org/2001/XMLSchema#string"),
+    ];
+    for (const route of ["direct", "manager"])
+      for (const loadAnnotationAxioms of [true, false]) {
+        const annotation = await load(
+          ':q owl:declaredAs "' + owl + 'Class" .',
+          route,
+          { loadAnnotationAxioms },
+        );
+        expect(annotation.axioms).toEqual(
+          loadAnnotationAxioms
+            ? [
+                [
+                  "OWLAnnotationAssertionAxiom",
+                  entity("AnnotationProperty", predicate),
+                  iri("q"),
+                  literal(owl + "Class"),
+                  [],
+                ],
+              ]
+            : [],
+        );
+        expect(annotation.pending).toEqual([]);
+        const data = await load(
+          'owl:declaredAs a owl:DatatypeProperty . :q owl:declaredAs "x" .',
+          route,
+          { loadAnnotationAxioms },
+        );
+        const property = entity("DataProperty", predicate);
+        expect(data.axioms).toHaveLength(2);
+        expect(data.axioms).toEqual(
+          expect.arrayContaining([
+            declaration(property),
+            [
+              "OWLDataPropertyAssertionAxiom",
+              property,
+              entity("NamedIndividual", "q"),
+              literal("x"),
+              [],
+            ],
+          ]),
+        );
+        expect(data.pending).toEqual([]);
+      }
+  }));
+
 const rule = (term) =>
   "rdf:type a owl:DatatypeProperty . :v a swrl:Variable . [] a swrl:Imp; swrl:body [ rdf:first [a swrl:ClassAtom;swrl:classPredicate :C;swrl:argument1 :v];rdf:rest rdf:nil; daml:type " +
   term +

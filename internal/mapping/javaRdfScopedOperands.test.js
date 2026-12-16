@@ -11,9 +11,17 @@ async function withRuleReader(format, run) {
   jest.unstable_mockModule(gate, () => ({ javaTraversalEnabled: () => true }));
   try {
     await jest.isolateModulesAsync(async () => {
-      const { OWLManager, StringDocumentSource } =
-        await import("../../index.js");
-      async function load([facts, expression], [xmlFacts, xmlExpression]) {
+      const {
+        OWLManager,
+        StringDocumentSource,
+        OWLDataFactory,
+        OWLOntologyLoaderConfiguration,
+      } = await import("../../index.js");
+      async function load(
+        [facts, expression],
+        [xmlFacts, xmlExpression],
+        route = "manager",
+      ) {
         const text =
           format === "turtle"
             ? prefixes +
@@ -26,24 +34,47 @@ async function withRuleReader(format, run) {
        <swrl:Variable rdf:about="urn:roles:v"/><swrl:Imp rdf:nodeID="r"><swrl:body rdf:parseType="Collection">
        <swrl:ClassAtom><swrl:classPredicate>${xmlExpression}</swrl:classPredicate>
        <swrl:argument1 rdf:resource="urn:roles:v"/></swrl:ClassAtom></swrl:body></swrl:Imp></rdf:RDF>`;
-        const manager = OWLManager.createOWLOntologyManager({
-          behaviorProfileId: "java-owlapi-5.5.1",
-        });
-        const ontology = await manager.loadOntologyFromOntologyDocument(
-          new StringDocumentSource(text, {
-            format,
-            documentIRI: "urn:roles:document",
-          }),
-          { parsingMode: "compatible" },
-        );
+        const profile = { behaviorProfileId: "java-owlapi-5.5.1" };
+        const documentIRI = "urn:roles:document";
+        const input = new StringDocumentSource(text, { format, documentIRI });
+        let ontology, metadata;
+        if (route === "direct") {
+          const { RdfToOwlTranslator } =
+            await import("./rdfToOwlTranslator.js");
+          const { createTurtleSyntaxAdapter } =
+            await import("../parsing/rdf/n3SyntaxAdapter.js");
+          const { RdfXmlSyntaxAdapter } =
+            await import("../parsing/rdfxml/rdfXmlSyntaxAdapter.js");
+          const configuration = new OWLOntologyLoaderConfiguration({
+            ...profile,
+            parsingMode: "compatible",
+          });
+          const dataset =
+            format === "turtle"
+              ? (await createTurtleSyntaxAdapter().parse(input, configuration))
+                  .dataset
+              : await new RdfXmlSyntaxAdapter().parse(input, configuration);
+          try {
+            const result = await new RdfToOwlTranslator({
+              dataFactory: new OWLDataFactory(profile),
+            }).translate(dataset, { configuration, documentIRI });
+            ontology = result.ontology;
+            metadata = result.context.loaderMetaData;
+          } finally {
+            dataset.release();
+          }
+        } else {
+          const manager = OWLManager.createOWLOntologyManager(profile);
+          ontology = await manager.loadOntologyFromOntologyDocument(input, {
+            parsingMode: "compatible",
+          });
+          metadata = manager
+            .getOntologyFormat(ontology)
+            .getOntologyLoaderMetaData();
+        }
         const rules = [...ontology.getAxiomsByType("SWRLRule")];
         expect(rules).toHaveLength(1);
-        expect(
-          manager
-            .getOntologyFormat(ontology)
-            .getOntologyLoaderMetaData()
-            .getUnparsedTriples(),
-        ).toEqual([]);
+        expect(metadata.getUnparsedTriples()).toEqual([]);
         return { ontology, predicate: rules[0].body[0].predicate };
       }
       await run(load);
@@ -101,6 +132,46 @@ function expectRange(ontology, name) {
 }
 
 for (const format of ["turtle", "rdfxml"]) {
+  test.each(["direct", "manager"])(
+    format + " %s applies the class role before the rdf:type datatype shortcut",
+    (route) =>
+      withRuleReader(format, async (read) => {
+        for (const declared of [false, true]) {
+          const { predicate } = await read(
+            [
+              declared ? "xsd:string a owl:Class ." : "",
+              "[a owl:Restriction; owl:onProperty rdf:type; owl:someValuesFrom xsd:string]",
+            ],
+            [
+              declared ? `<owl:Class rdf:about="${xsd}string"/>` : "",
+              `<owl:Restriction><owl:onProperty rdf:resource="${rdf}type"/><owl:someValuesFrom rdf:resource="${xsd}string"/></owl:Restriction>`,
+            ],
+            route,
+          );
+          expect(predicate).toMatchObject(
+            declared
+              ? {
+                  kind: "OWLObjectSomeValuesFrom",
+                  property: {
+                    kind: "OWLObjectProperty",
+                    iri: { value: rdf + "type" },
+                  },
+                  filler: { kind: "OWLClass", iri: { value: xsd + "string" } },
+                }
+              : {
+                  kind: "OWLDataSomeValuesFrom",
+                  properties: [
+                    { kind: "OWLDataProperty", iri: { value: rdf + "type" } },
+                  ],
+                  filler: {
+                    kind: "OWLDatatype",
+                    iri: { value: xsd + "string" },
+                  },
+                },
+          );
+        }
+      }),
+  );
   test(
     format + " keeps the declared class in a complement despite range evidence",
     () =>
