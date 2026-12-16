@@ -369,7 +369,11 @@ const RDF_ROLE_BY_ENTITY_KIND = new Map(
 import {
   OBJECT_ONLY_CHARACTERISTICS,
   PropertyEvidence,
+  recoverableAnnotation,
   resolvePropertyCategories,
+  warnRecoveredClass,
+  warnRecoveredProperty,
+  warnUndeclaredAnnotation,
 } from "./propertyCategoryPunning.js";
 const DECLARATION_TYPE_VALUES = [
   ...DECLARATION_CONSTRUCTORS.keys(),
@@ -992,6 +996,38 @@ function parseIriFactory(graph) {
       let iri = vocabulary.get(value);
       if (!iri) vocabulary.set(value, (iri = create.call(IRI, value)));
       return iri;
+    },
+  };
+}
+
+// A rule can reach a list or class expression through an aliased predicate.
+// Normalize before filtering and use the pending store's interned keys for
+// equality. Only the current subject's query needs a projection. Claims use
+// the original statement so that aliases are never applied a second time.
+function scopedSwrlRead(read, canonical, execution) {
+  return {
+    ...read,
+    outgoing(subject, predicate) {
+      const seen = new Map();
+      const rows = [];
+      for (const raw of read.outgoing(subject)) {
+        execution.checkEach();
+        const event = canonical(raw);
+        const key = event.predicate;
+        if (predicate !== undefined && key.term.value !== predicate) continue;
+        let objects = seen.get(key);
+        if (!objects) seen.set(key, (objects = new Set()));
+        if (objects.has(event.object)) continue;
+        objects.add(event.object);
+        rows.push({
+          subject: event.subject.term,
+          predicate: key.term,
+          object: event.object.term,
+          graph: raw.graph,
+          raw,
+        });
+      }
+      return rows;
     },
   };
 }
@@ -5065,24 +5101,12 @@ class RdfGraphInterpreter {
   // and so change the ontology's structure; on an individual subject the
   // assertion is a real reading and the triple is left alone.
   #isRecoverableAnnotation(quad, subjectIris, annotationCarriers) {
-    // A triple hanging off an ontology, `owl:Axiom` or `owl:Annotation` node is an
-    // annotation by construction: the mapping makes every triple on such a node
-    // beyond the three `owl:annotated*` ones part of the annotation set. The
-    // object may be anything, so no further test applies.
-    if (
-      annotationCarriers.size &&
-      annotationCarriers.has(this.#termIndexKey(quad.subject))
-    )
-      return true;
-    if (quad.subject.termType !== "NamedNode") {
-      return false;
-    }
-    if (quad.object.termType === "Literal") {
-      return true;
-    }
-    return (
-      quad.object.termType === "NamedNode" &&
-      subjectIris.has(quad.subject.value)
+    return recoverableAnnotation(
+      quad.subject,
+      quad.object,
+      subjectIris.has(quad.subject.value),
+      annotationCarriers.size > 0 &&
+        annotationCarriers.has(this.#termIndexKey(quad.subject)),
     );
   }
 
@@ -5163,15 +5187,8 @@ class RdfGraphInterpreter {
       recovered.add(iri);
       this.#annotationPropertyIris.add(iri);
 
-      if (this.#configuration.collectWarnings) {
-        this.#diagnostics.push({
-          code: "RDF_UNDECLARED_ANNOTATION_PROPERTY",
-          iri,
-          message:
-            "A property used in an assertion was undeclared and was taken as an annotation property",
-          severity: "warning",
-        });
-      }
+      if (this.#configuration.collectWarnings)
+        warnUndeclaredAnnotation(this.#diagnostics, iri);
     }
   }
 
@@ -5214,15 +5231,8 @@ class RdfGraphInterpreter {
       );
       this.#consume(quad);
 
-      if (this.#configuration.collectWarnings) {
-        this.#diagnostics.push({
-          code: "RDF_RDFS_CLASS",
-          iri,
-          message:
-            "A class was declared with rdfs:Class and was recovered as an OWL class",
-          severity: "warning",
-        });
-      }
+      if (this.#configuration.collectWarnings)
+        warnRecoveredClass(this.#diagnostics, iri);
     }
   }
 
@@ -5301,17 +5311,13 @@ class RdfGraphInterpreter {
         );
       }
 
-      if (this.#configuration.collectWarnings) {
-        this.#diagnostics.push({
-          code: "RDF_UNTYPED_PROPERTY",
+      if (this.#configuration.collectWarnings)
+        warnRecoveredProperty(
+          this.#diagnostics,
           iri,
-          message: malformedPropertyType
-            ? "A malformed rdfs:Property type was recovered from the property's range"
-            : "A property was declared only as rdf:Property and its category was recovered from its range",
-          resolvedCategory: category,
-          severity: "warning",
-        });
-      }
+          category,
+          malformedPropertyType,
+        );
     }
   }
 
@@ -9407,26 +9413,6 @@ class RdfGraphInterpreter {
     }
   }
 
-  // Older Java RDF encodings put the facet literals directly on the
-  // datatype node. Leave other literal annotations to their owner.
-  *#javaDirectFacets(term) {
-    for (const facet of JAVA_RDF_FACETS) {
-      for (const quad of this.#outgoing(term, facet)) {
-        this.#execution.checkEach();
-        if (quad.object.termType === "Literal") yield quad;
-      }
-    }
-  }
-
-  #javaRestrictionLists(term) {
-    return this.#outgoing(term, OWL_VOCABULARY.withRestrictions).filter(
-      ({ object }) => {
-        this.#execution.checkEach();
-        return SUBJECT_TERM_TYPES.has(object.termType);
-      },
-    );
-  }
-
   async #datatypeRestriction(term) {
     const onDatatype = this.#exactlyOne(term, OWL_VOCABULARY.onDatatype);
     this.#consume(onDatatype);
@@ -9440,11 +9426,12 @@ class RdfGraphInterpreter {
     );
     const lists =
       this.#retainsJavaLiteralRdfType() && term.termType === "BlankNode"
-        ? this.#javaRestrictionLists(term)
+        ? javaRestrictionLists(this.#read, this.#execution, term)
         : undefined;
     if (lists?.length === 0) {
-      const direct = Array.from(this.#javaDirectFacets(term), (quad) =>
-        this.#readFacet(quad),
+      const direct = Array.from(
+        javaDirectFacets(this.#read, this.#execution, term),
+        (quad) => this.#readFacet(quad),
       );
       if (direct.length)
         return this.#dataFactory.getOWLDatatypeRestriction(datatype, direct);
@@ -9732,12 +9719,13 @@ class RdfGraphInterpreter {
     }
   }
 
-  #annotationProperty(term) {
+  #annotationProperty(term, selectedCategory) {
     const named = requireNamedNode(
       term,
       "OWL annotation properties require an IRI",
     );
     if (
+      selectedCategory !== "annotation" &&
       (this.#dataPropertyIris.has(named.value) ||
         this.#objectPropertyIris.has(named.value)) &&
       !(
@@ -9800,7 +9788,7 @@ class RdfGraphInterpreter {
 
   // The Java traversal supplies its post-stream roles and owns all publication
   // and consumption. Only the rule subgraphs enter the structural readers here.
-  async readScopedSwrl({ rules, variables, roles, reifiers }) {
+  async readScopedSwrl({ rules, variables, roles, reifiers, ruleCategory }) {
     for (const [role, iris, anonymous] of [
       [roles.class, this.#classIris, this.#anonymousClassNodes],
       [roles.datatype, this.#datatypeIris, this.#anonymousDataRangeNodes],
@@ -9817,8 +9805,8 @@ class RdfGraphInterpreter {
     }
     const bindings = new Map();
     for (const type of variables) {
-      bindings.set(type.subject.value, undefined);
-      this.#consume(type);
+      if (type.subject.termType === "NamedNode")
+        bindings.set(type.subject.value, undefined);
       const turn = this.#execution.cooperate();
       if (turn) await turn;
     }
@@ -9850,13 +9838,14 @@ class RdfGraphInterpreter {
           ),
         );
     }
-    await this.#readSwrlRules(rules, bindings, nested);
+    await this.#readSwrlRules(rules, bindings, nested, ruleCategory);
   }
 
   async #readSwrlRules(
     ruleTypes,
     variables,
     nested = this.#annotationReifications,
+    ruleCategory,
   ) {
     const lists = new Map();
     const atoms = new Map();
@@ -9870,7 +9859,8 @@ class RdfGraphInterpreter {
     };
     for (const type of ruleTypes) {
       const subject = type.subject;
-      const claimed = [type];
+      // The Java streaming handler already completed the rule type.
+      const claimed = this.#swrlConsume ? [] : [type];
       const annotations = [];
       for (const row of this.#outgoing(subject)) {
         const yielded = checkpoint();
@@ -9884,17 +9874,22 @@ class RdfGraphInterpreter {
           continue;
         if (isSwrlStructuralProperty(predicate))
           this.#unsupportedRuleMember(predicate, subject);
+        // A conflict decision is local to this payload. Logical roles stay
+        // available to class predicates and independent ordinary assertions.
+        const category = ruleCategory?.(predicate);
         if (
           row.object.termType !== "Literal" &&
-          !this.#annotationPropertyIris.has(predicate) &&
+          !this.#isAnnotationPropertyTerm(row.predicate, category) &&
           (predicate.startsWith(OWL_NAMESPACE) ||
             predicate.startsWith(RDFS_NAMESPACE) ||
             predicate.startsWith(RDF_NAMESPACE))
         )
           continue;
         if (
-          this.#objectPropertyIris.has(predicate) ||
-          this.#dataPropertyIris.has(predicate)
+          category !== undefined
+            ? category !== "annotation"
+            : this.#objectPropertyIris.has(predicate) ||
+              this.#dataPropertyIris.has(predicate)
         )
           continue;
         const key = this.#reificationKey(subject, row.predicate, row.object);
@@ -9906,7 +9901,7 @@ class RdfGraphInterpreter {
           this.#unsupportedRuleMember(predicate, subject);
         annotations.push(
           this.#dataFactory.getOWLAnnotation(
-            this.#annotationProperty(row.predicate),
+            this.#annotationProperty(row.predicate, category),
             this.#annotationValue(row.object),
           ),
         );
@@ -9937,6 +9932,7 @@ class RdfGraphInterpreter {
             edge,
             async (cell, first, rest) => {
               claimed.push(first, rest);
+              if (this.#swrlConsume) return; // List markers completed in the stream.
               for (const row of this.#outgoing(cell, RDF_VOCABULARY.type)) {
                 const yielded = checkpoint();
                 if (yielded) await yielded;
@@ -10001,7 +9997,7 @@ class RdfGraphInterpreter {
       type !== SWRL.DifferentIndividualsAtom
     )
       this.#unsupportedRuleMember(type, atom);
-    claimed.push(typeRow);
+    if (!this.#swrlConsume) claimed.push(typeRow);
     const predicateField = isClass
       ? SWRL.classPredicate
       : isProperty
@@ -10637,7 +10633,7 @@ class RdfGraphInterpreter {
       term.termType === "BlankNode" &&
       (this.#isKnownClassExpressionTerm(term) ||
         this.#outgoing(term, OWL_VOCABULARY.complementOf).length > 0 ||
-        this.#typedRestrictionRange(term))
+        typedRestrictionRange(this.#read, this.#execution, term))
     );
   }
 
@@ -10952,176 +10948,17 @@ class RdfGraphInterpreter {
     return result;
   }
 
-  // Inspect only referenced blank ranges. The evidence index caches this
-  // authored shape once, including a negative result for a shared range.
-  #typedRestrictionRange(range) {
-    const singular = this.#outgoing(range, OWL_VOCABULARY.onProperty);
-    const plural = this.#outgoing(range, OWL_VOCABULARY.onProperties);
-    if (
-      singular.length + plural.length !== 1 ||
-      !SUBJECT_TERM_TYPES.has((singular[0] ?? plural[0]).object.termType)
-    )
-      return false;
-    return this.#outgoing(range, RDF_VOCABULARY.type).some(({ object }) => {
-      this.#execution.checkEach();
-      return (
-        object.termType === "NamedNode" &&
-        object.value === OWL_VOCABULARY.Restriction
-      );
-    });
-  }
-
   #propertyEvidenceIndex() {
-    if (this.#propertyEvidence.index) {
-      return this.#propertyEvidence.index;
-    }
+    if (this.#propertyEvidence.index) return this.#propertyEvidence.index;
     const index = new PropertyEvidence();
-    const entryFor = (term) => index.entry(term);
-
-    const recoversRestrictionProperties =
-      this.#rdfReconstructionPolicy.recoversRdfPropertyRolesWithoutDeclarations;
-    const evidencePredicates = [
-      RDFS_VOCABULARY.subPropertyOf,
-      OWL_VOCABULARY.equivalentProperty,
-    ];
-    const javaPositions =
-      recoversRestrictionProperties &&
-      this.#configuration.parsingMode === "compatible";
-    // Final range dispatch sees each graph row once, in first-source
-    // order. Only streaming inference replays qualifying repetitions.
-    const rangeSelection = {
-      predicates: [RDFS_VOCABULARY.range],
-      typeValues: [],
-      includeRepeats: false,
-    };
-    const ranges = javaPositions
-      ? this.#read.sourceQuads(rangeSelection)
-      : this.#read.indexedQuads({ ...rangeSelection, replay: true });
-    for (const { subject, object } of ranges) {
-      this.#execution.checkEach();
-      if (
-        subject.termType !== "NamedNode" ||
-        !SUBJECT_TERM_TYPES.has(object.termType)
-      )
-        continue;
-      entryFor(subject).ranges.push(object);
-      if (recoversRestrictionProperties && object.termType === "BlankNode")
-        entryFor(object).restriction ??= this.#typedRestrictionRange(object);
-    }
-    if (javaPositions)
-      evidencePredicates.push(
-        RDF_VOCABULARY.type,
-        OWL_VOCABULARY.disjointWith,
-        OWL_VOCABULARY.equivalentClass,
-        OWL_VOCABULARY.datatypeComplementOf,
-        OWL_VOCABULARY.onDatatype,
-        OWL_VOCABULARY.complementOf,
-      );
-    if (recoversRestrictionProperties)
-      evidencePredicates.push(
-        OWL_VOCABULARY.onProperty,
-        OWL_VOCABULARY.onClass,
-        OWL_VOCABULARY.onDataRange,
-        OWL_VOCABULARY.someValuesFrom,
-        OWL_VOCABULARY.allValuesFrom,
-        RDFS_VOCABULARY.subClassOf,
-      );
-    for (const { subject, object, predicate } of this.#read.indexedQuads({
-      predicates: evidencePredicates,
-      typeValues: RANGE_AND_CHARACTERISTIC_TYPE_VALUES,
-      replay: true,
-    })) {
-      this.#execution.checkEach();
-      switch (predicate.value) {
-        case OWL_VOCABULARY.equivalentClass:
-          if (
-            subject.termType === "NamedNode" &&
-            object.termType === "NamedNode"
-          ) {
-            (entryFor(subject).equivalent ??= []).push(object.value);
-            (entryFor(object).equivalent ??= []).push(subject.value);
-          }
-          break;
-        case OWL_VOCABULARY.complementOf:
-          if (
-            subject.termType === "BlankNode" &&
-            SUBJECT_TERM_TYPES.has(object.termType)
-          )
-            entryFor(subject).isClass = true;
-          break;
-        case OWL_VOCABULARY.onDatatype:
-          if (
-            subject.termType === "BlankNode" &&
-            object.termType === "NamedNode"
-          ) {
-            // Direct facets can be decoded on an established datatype
-            // restriction. Their literals alone do not declare a datatype.
-            const entry = entryFor(subject);
-            if (this.#javaRestrictionLists(subject).length)
-              entry.isDatatype = true;
-            else
-              entry.legacyFacet ??=
-                !this.#javaDirectFacets(subject).next().done;
-          }
-          break;
-        case OWL_VOCABULARY.datatypeComplementOf:
-          if (!SUBJECT_TERM_TYPES.has(object.termType)) break;
-          entryFor(subject).isDatatype = true;
-          if (object.termType === "NamedNode")
-            entryFor(object).isDatatype = true;
-          break;
-        case OWL_VOCABULARY.disjointWith:
-        case OWL_VOCABULARY.onClass:
-        case RDFS_VOCABULARY.subClassOf:
-          if (
-            predicate.value !== OWL_VOCABULARY.onClass &&
-            subject.termType === "NamedNode"
-          )
-            entryFor(subject).isClass = true;
-          if (object.termType === "NamedNode") entryFor(object).isClass = true;
-          break;
-        case OWL_VOCABULARY.onDataRange:
-          if (object.termType === "NamedNode")
-            entryFor(object).isDatatype = true;
-          break;
-        case OWL_VOCABULARY.someValuesFrom:
-        case OWL_VOCABULARY.allValuesFrom:
-          if (object.termType === "BlankNode")
-            entryFor(object).restriction ??=
-              this.#typedRestrictionRange(object);
-          break;
-        case OWL_VOCABULARY.onProperty:
-          if (object.termType === "NamedNode")
-            entryFor(object).usedAsRestrictionProperty = true;
-          break;
-        case RDFS_VOCABULARY.subPropertyOf:
-        case OWL_VOCABULARY.equivalentProperty:
-          if (SUBJECT_TERM_TYPES.has(object.termType)) {
-            index.relate(subject, object);
-          }
-          break;
-        case RDF_VOCABULARY.type:
-          index.type(
-            subject,
-            object,
-            javaPositions ? isAssertionType : undefined,
-          );
-          break;
-        default:
-          break;
-      }
-    }
-
-    // `owl:inverseOf` only relates object properties, on either side.
-    for (const { subject, object } of this.#read.indexedQuads({
-      predicates: [OWL_VOCABULARY.inverseOf],
-      replay: true,
-    })) {
-      this.#execution.checkEach();
-      if (SUBJECT_TERM_TYPES.has(object.termType))
-        index.inverse(subject, object);
-    }
-
+    const steps = collectPropertyEvidence(
+      index,
+      this.#read,
+      this.#execution,
+      this.#configuration,
+      this.#rdfReconstructionPolicy.recoversRdfPropertyRolesWithoutDeclarations,
+    );
+    while (!steps.next().done) this.#execution.check();
     this.#propertyEvidence.index = index;
     return index;
   }
@@ -11129,6 +10966,244 @@ class RdfGraphInterpreter {
   #outgoing(subject, predicate) {
     return this.#read.outgoing(subject, predicate);
   }
+}
+
+// Older Java RDF encodings put the facet literals directly on the
+// datatype node. Leave other literal annotations to their owner.
+function* javaDirectFacets(read, execution, term) {
+  for (const facet of JAVA_RDF_FACETS) {
+    for (const quad of read.outgoing(term, facet)) {
+      execution.checkEach();
+      if (quad.object.termType === "Literal") yield quad;
+    }
+  }
+}
+
+function javaRestrictionLists(read, execution, term) {
+  return read
+    .outgoing(term, OWL_VOCABULARY.withRestrictions)
+    .filter(({ object }) => {
+      execution.checkEach();
+      return SUBJECT_TERM_TYPES.has(object.termType);
+    });
+}
+
+// Inspect only referenced blank ranges. The evidence index caches this
+// authored shape once, including a negative result for a shared range.
+function typedRestrictionRange(read, execution, range) {
+  const singular = read.outgoing(range, OWL_VOCABULARY.onProperty);
+  const plural = read.outgoing(range, OWL_VOCABULARY.onProperties);
+  if (
+    singular.length + plural.length !== 1 ||
+    !SUBJECT_TERM_TYPES.has((singular[0] ?? plural[0]).object.termType)
+  )
+    return false;
+  return read.outgoing(range, RDF_VOCABULARY.type).some(({ object }) => {
+    execution.checkEach();
+    return (
+      object.termType === "NamedNode" &&
+      object.value === OWL_VOCABULARY.Restriction
+    );
+  });
+}
+
+// Use the same selected authored rows during discovery and direct
+// reconstruction. No inferred role or pending mutation enters this index.
+function* collectPropertyEvidence(
+  index,
+  read,
+  execution,
+  configuration,
+  recoversRestrictionProperties,
+  interval = 0,
+) {
+  const entryFor = (term) => index.entry(term);
+
+  const evidencePredicates = [
+    RDFS_VOCABULARY.subPropertyOf,
+    OWL_VOCABULARY.equivalentProperty,
+  ];
+  const javaPositions =
+    recoversRestrictionProperties && configuration.parsingMode === "compatible";
+  // Final range dispatch sees each graph row once, in first-source
+  // order. Only streaming inference replays qualifying repetitions.
+  const rangeSelection = {
+    predicates: [RDFS_VOCABULARY.range],
+    typeValues: [],
+    includeRepeats: false,
+  };
+  const ranges = javaPositions
+    ? read.sourceQuads(rangeSelection)
+    : read.indexedQuads({ ...rangeSelection, replay: true });
+  let visited = 0;
+  for (const { subject, object } of ranges) {
+    if (++visited % CHECK_INTERVAL === 0) yield;
+    execution.checkEach();
+    if (
+      subject.termType !== "NamedNode" ||
+      !SUBJECT_TERM_TYPES.has(object.termType)
+    )
+      continue;
+    entryFor(subject).ranges.push(object);
+    if (recoversRestrictionProperties && object.termType === "BlankNode")
+      entryFor(object).restriction ??= typedRestrictionRange(
+        read,
+        execution,
+        object,
+      );
+  }
+  if (javaPositions)
+    evidencePredicates.push(
+      RDF_VOCABULARY.type,
+      OWL_VOCABULARY.disjointWith,
+      OWL_VOCABULARY.equivalentClass,
+      OWL_VOCABULARY.datatypeComplementOf,
+      OWL_VOCABULARY.onDatatype,
+      OWL_VOCABULARY.complementOf,
+    );
+  if (recoversRestrictionProperties)
+    evidencePredicates.push(
+      OWL_VOCABULARY.onProperty,
+      OWL_VOCABULARY.onClass,
+      OWL_VOCABULARY.onDataRange,
+      OWL_VOCABULARY.someValuesFrom,
+      OWL_VOCABULARY.allValuesFrom,
+      RDFS_VOCABULARY.subClassOf,
+    );
+  for (const quad of read.indexedQuads({
+    predicates: evidencePredicates,
+    typeValues: RANGE_AND_CHARACTERISTIC_TYPE_VALUES,
+    replay: true,
+    interval,
+  })) {
+    if (!quad) {
+      yield;
+      continue;
+    }
+    execution.checkEach();
+    const { subject, object, predicate } = quad;
+    switch (predicate.value) {
+      case OWL_VOCABULARY.equivalentClass:
+        if (
+          subject.termType === "NamedNode" &&
+          object.termType === "NamedNode"
+        ) {
+          (entryFor(subject).equivalent ??= []).push(object.value);
+          (entryFor(object).equivalent ??= []).push(subject.value);
+        }
+        break;
+      case OWL_VOCABULARY.complementOf:
+        if (
+          subject.termType === "BlankNode" &&
+          SUBJECT_TERM_TYPES.has(object.termType)
+        )
+          entryFor(subject).isClass = true;
+        break;
+      case OWL_VOCABULARY.onDatatype:
+        if (
+          subject.termType === "BlankNode" &&
+          object.termType === "NamedNode"
+        ) {
+          // Direct facets can be decoded on an established datatype
+          // restriction. Their literals alone do not declare a datatype.
+          const entry = entryFor(subject);
+          if (javaRestrictionLists(read, execution, subject).length)
+            entry.isDatatype = true;
+          else
+            entry.legacyFacet ??= !javaDirectFacets(
+              read,
+              execution,
+              subject,
+            ).next().done;
+        }
+        break;
+      case OWL_VOCABULARY.datatypeComplementOf:
+        if (!SUBJECT_TERM_TYPES.has(object.termType)) break;
+        entryFor(subject).isDatatype = true;
+        if (object.termType === "NamedNode") entryFor(object).isDatatype = true;
+        break;
+      case OWL_VOCABULARY.disjointWith:
+      case OWL_VOCABULARY.onClass:
+      case RDFS_VOCABULARY.subClassOf:
+        if (
+          predicate.value !== OWL_VOCABULARY.onClass &&
+          subject.termType === "NamedNode"
+        )
+          entryFor(subject).isClass = true;
+        if (object.termType === "NamedNode") entryFor(object).isClass = true;
+        break;
+      case OWL_VOCABULARY.onDataRange:
+        if (object.termType === "NamedNode") entryFor(object).isDatatype = true;
+        break;
+      case OWL_VOCABULARY.someValuesFrom:
+      case OWL_VOCABULARY.allValuesFrom:
+        if (object.termType === "BlankNode")
+          entryFor(object).restriction ??= typedRestrictionRange(
+            read,
+            execution,
+            object,
+          );
+        break;
+      case OWL_VOCABULARY.onProperty:
+        if (object.termType === "NamedNode")
+          entryFor(object).usedAsRestrictionProperty = true;
+        break;
+      case RDFS_VOCABULARY.subPropertyOf:
+      case OWL_VOCABULARY.equivalentProperty:
+        if (SUBJECT_TERM_TYPES.has(object.termType)) {
+          index.relate(subject, object);
+        }
+        break;
+      case RDF_VOCABULARY.type:
+        index.type(
+          subject,
+          object,
+          javaPositions ? isAssertionType : undefined,
+        );
+        break;
+      default:
+        break;
+    }
+  }
+
+  // `owl:inverseOf` only relates object properties, on either side.
+  for (const quad of read.indexedQuads({
+    predicates: [OWL_VOCABULARY.inverseOf],
+    replay: true,
+    interval,
+  })) {
+    if (!quad) {
+      yield;
+      continue;
+    }
+    execution.checkEach();
+    const { subject, object } = quad;
+    if (SUBJECT_TERM_TYPES.has(object.termType)) index.inverse(subject, object);
+  }
+}
+
+async function javaPropertyEvidence({
+  read,
+  execution,
+  configuration,
+  propertyEvidence,
+}) {
+  if (propertyEvidence.index) return propertyEvidence.index;
+  const index = new PropertyEvidence();
+  const steps = collectPropertyEvidence(
+    index,
+    read,
+    execution,
+    configuration,
+    true,
+    CHECK_INTERVAL,
+  );
+  while (!steps.next().done) {
+    const turn = execution.cooperateBatch();
+    if (turn) await turn;
+  }
+  propertyEvidence.index = index;
+  return index;
 }
 
 const requireBlankNodeLimit = (blankNodeCount, configuration) => {
@@ -11503,12 +11578,13 @@ export class RdfToOwlTranslator {
     const interpreter = new Interpreter({
       ...input,
       ...(input.useJavaEvents && {
-        isAssertionType,
+        readPropertyEvidence: () => javaPropertyEvidence(input),
         readScopedSwrl: (scope) =>
           new RdfGraphInterpreter({
             ...input,
             diagnostics,
-            swrlConsume: scope.consume,
+            read: scopedSwrlRead(input.read, scope.canonical, input.execution),
+            swrlConsume: (row) => scope.consume(row.raw),
             transaction: { addAxiom: scope.emit },
           }).readScopedSwrl(scope),
         limits: {

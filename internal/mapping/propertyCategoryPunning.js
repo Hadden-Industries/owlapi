@@ -213,6 +213,75 @@ export async function resolvePropertyCategories({
   }
 }
 
+export function warnRecoveredClass(diagnostics, iri) {
+  diagnostics.push({
+    code: "RDF_RDFS_CLASS",
+    iri,
+    severity: "warning",
+    message:
+      "A class was declared with rdfs:Class and was recovered as an OWL class",
+  });
+}
+
+export function warnRecoveredProperty(
+  diagnostics,
+  iri,
+  category,
+  malformed = false,
+) {
+  diagnostics.push({
+    code: "RDF_UNTYPED_PROPERTY",
+    iri,
+    severity: "warning",
+    message: malformed
+      ? "A malformed rdfs:Property type was recovered from the property's range"
+      : "A property was declared only as rdf:Property and its category was recovered from its range",
+    resolvedCategory: category,
+  });
+}
+
+export function warnUndeclaredAnnotation(diagnostics, iri) {
+  diagnostics.push({
+    code: "RDF_UNDECLARED_ANNOTATION_PROPERTY",
+    iri,
+    severity: "warning",
+    message:
+      "A property used in an assertion was undeclared and was taken as an annotation property",
+  });
+}
+
+export function recoverableAnnotation(
+  subject,
+  object,
+  vocabularySubject,
+  carrier,
+) {
+  return (
+    carrier ||
+    (subject.termType === "NamedNode" &&
+      (object.termType === "Literal" ||
+        (object.termType === "NamedNode" && vocabularySubject)))
+  );
+}
+
+function rangeCategory(iri, index, execution, permitted) {
+  let role;
+  for (const range of index.NamedNode.get(iri)?.ranges ?? []) {
+    execution.checkEach();
+    const entry = index[range.termType].get(range.value);
+    const cls = entry?.isClass || entry?.declaredClass;
+    const data =
+      entry?.isDatatype ||
+      entry?.declaredDatatype ||
+      (range.termType === "NamedNode" && javaDataRange(range.value));
+    if (range.termType === "BlankNode" && !!data === !!cls) continue;
+    if (data && !cls) {
+      if (!permitted || permitted.has("data")) return "data";
+    } else if (!permitted || permitted.has("object")) role = "object";
+  }
+  return role;
+}
+
 // Record only authored category evidence and the built-ins. In particular,
 // a role inferred while streaming a restriction is not a declaration.
 export class JavaRdfPunning {
@@ -223,11 +292,43 @@ export class JavaRdfPunning {
     ["object", new Set(BUILT_IN_OBJECT_PROPERTIES)],
   ]);
   #conflict = false;
+  #resolved = new Map();
+  #classes = new Set();
+  #datatypes = new Set();
+  #legacyClasses = new Set();
+  #legacyProperties = new Set();
+  #legacyAnnotations = new Set();
+  #ranged = new WeakSet();
+  #carriers = new Set();
+  #recovered = new Set();
 
   constructor(input) {
     this.#input = input;
   }
-  declare(iri, type) {
+  observe({ subject, predicate, object }) {
+    if (
+      predicate.term.value === S.range &&
+      this.#input.configuration.collectWarnings &&
+      (object.term.termType === "NamedNode" ||
+        object.term.termType === "BlankNode")
+    )
+      this.#ranged.add(subject);
+    if (predicate.term.value !== R.type || object.term.termType !== "NamedNode")
+      return;
+    const type = object.term.value;
+    const named = subject.term.termType === "NamedNode";
+    if (
+      type === O.Ontology ||
+      (!named && (type === O.Axiom || type === O.Annotation))
+    )
+      this.#carriers.add(subject);
+    if (!named) return;
+    const iri = subject.term.value;
+    if (type === S.Class) this.#legacyClasses.add(iri);
+    else if (type === O.Class) this.#classes.add(iri);
+    else if (type === S.Datatype || type === O.DataRange)
+      this.#datatypes.add(iri);
+    else if (type === R.Property) this.#legacyProperties.add(iri);
     let role;
     if (type === O.ObjectProperty || OWL1_OBJECT_PROPERTY_TYPES.has(type))
       role = "object";
@@ -241,51 +342,85 @@ export class JavaRdfPunning {
     }
     this.#sets.get(role).add(iri);
   }
-  // A direct translation has no prepared manager index. Only read the
-  // authored rows needed for a decision, once for all conflicting IRIs.
-  async #directEvidence() {
-    const { read, execution, isAssertionType } = this.#input;
-    const index = new PropertyEvidence();
-    for (const quad of read.indexedQuads({
-      predicates: [
-        R.type,
-        S.range,
-        S.subPropertyOf,
-        O.equivalentProperty,
-        O.inverseOf,
-      ],
-      replay: true,
-      interval: 512,
-    })) {
-      if (!quad) {
-        const pause = execution.cooperateBatch();
-        if (pause) await pause;
-        continue;
-      }
-      const { subject, object, predicate } = quad;
-      if (object.termType === "Literal") continue;
-      switch (predicate.value) {
-        case S.range:
-          if (subject.termType === "NamedNode")
-            index.entry(subject).ranges.push(object);
-          break;
-        case R.type:
-          index.type(subject, object, isAssertionType);
-          break;
-        case O.inverseOf:
-          index.inverse(subject, object);
-          break;
-        default:
-          index.relate(subject, object);
-      }
-    }
-    return index;
+
+  #declared(iri) {
+    return (
+      this.#sets.get("annotation").has(iri) ||
+      this.#sets.get("object").has(iri) ||
+      this.#sets.get("data").has(iri)
+    );
+  }
+
+  /** Only a rule's annotation reader needs one category for a punned IRI. */
+  ruleCategory(iri) {
+    return this.#resolved.get(iri);
+  }
+
+  annotationWarning({ subject, predicate, object, quad }) {
+    const { configuration, diagnostics } = this.#input;
+    const iri = predicate.term.value;
+    if (
+      !configuration.collectWarnings ||
+      this.#declared(iri) ||
+      this.#legacyAnnotations.has(iri) ||
+      this.#ranged.has(predicate) ||
+      this.#recovered.has(iri)
+    )
+      return;
+    const name = subject.term.value;
+    const vocabularySubject =
+      this.#declared(name) ||
+      this.#classes.has(name) ||
+      (this.#legacyClasses.has(name) && !this.#datatypes.has(name)) ||
+      this.#legacyAnnotations.has(name);
+    if (
+      !recoverableAnnotation(
+        subject.term,
+        object.term,
+        vocabularySubject,
+        this.#carriers.has(subject),
+      )
+    )
+      return;
+    this.#recovered.add(iri);
+    warnUndeclaredAnnotation(diagnostics, quad.predicate.value);
   }
   async report() {
+    const { execution, configuration, diagnostics } = this.#input;
+    if (configuration.collectWarnings) {
+      for (const iri of this.#legacyClasses) {
+        const pause = execution.cooperate();
+        if (pause) await pause;
+        if (!this.#classes.has(iri) && !this.#datatypes.has(iri))
+          warnRecoveredClass(diagnostics, iri);
+      }
+    }
+    if (
+      !this.#conflict &&
+      !(configuration.collectWarnings && this.#legacyProperties.size)
+    )
+      return;
+    const index = await this.#input.readPropertyEvidence();
+    if (configuration.collectWarnings) {
+      for (const iri of this.#legacyProperties) {
+        const pause = execution.cooperate();
+        if (pause) await pause;
+        if (this.#declared(iri)) continue;
+        const role = rangeCategory(iri, index, execution);
+        if (role) warnRecoveredProperty(diagnostics, iri, role);
+        else {
+          // A bare rdf:Property can itself carry annotations, but does not
+          // justify warning about its own use as an undeclared predicate.
+          const entry = index.NamedNode.get(iri);
+          if (
+            !entry?.objectOnlyCharacteristic &&
+            !entry?.usedAsRestrictionProperty
+          )
+            this.#legacyAnnotations.add(iri);
+        }
+      }
+    }
     if (!this.#conflict) return;
-    const { execution, configuration, diagnostics, propertyEvidence } =
-      this.#input;
-    const index = propertyEvidence.index ?? (await this.#directEvidence());
     await resolvePropertyCategories({
       categorySets: this.#sets,
       configuration,
@@ -293,22 +428,9 @@ export class JavaRdfPunning {
       execution,
       preferAnnotation: true,
       getIndex: () => index,
+      apply: (iri, _, category) => this.#resolved.set(iri, category),
       categoryFromRanges(iri, index, permitted) {
-        let role;
-        for (const range of index.NamedNode.get(iri)?.ranges ?? []) {
-          execution.checkEach();
-          const entry = index[range.termType].get(range.value);
-          const cls = entry?.isClass || entry?.declaredClass;
-          const data =
-            entry?.isDatatype ||
-            entry?.declaredDatatype ||
-            (range.termType === "NamedNode" && javaDataRange(range.value));
-          if (range.termType === "BlankNode" && !!data === !!cls) continue;
-          if (data && !cls) {
-            if (permitted.has("data")) return "data";
-          } else if (permitted.has("object")) role = "object";
-        }
-        return role;
+        return rangeCategory(iri, index, execution, permitted);
       },
     });
   }

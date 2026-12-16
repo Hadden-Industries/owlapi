@@ -196,3 +196,98 @@ test("without a rule, an explicitly declared Variable class remains ordinary", a
   expect(ontology.getAxiomsByType("OWLClassAssertionAxiom").size).toBe(1);
   expect(ontology.getAxiomCount()).toBe(3);
 });
+
+const prefixes = `@prefix swrl: <http://www.w3.org/2003/11/swrl#>.
+  @prefix owl: <http://www.w3.org/2002/07/owl#>.
+  @prefix daml: <http://www.daml.org/2001/03/daml+oil#>.
+  @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#>.`;
+
+test.each([true, false])(
+  "late declarations select a rule annotation independently of warnings (annotation axioms %s)",
+  async (loadAnnotationAxioms) => {
+    const text = `${prefixes}
+      [] a swrl:Imp; <urn:p> "direct"; <urn:q> "data".
+      <urn:s> <urn:p> "ordinary".
+      <urn:p> a owl:DatatypeProperty, owl:AnnotationProperty.
+      <urn:q> a owl:DatatypeProperty.`;
+    const options = { collectWarnings: false, loadAnnotationAxioms };
+    const ontology = await load(text, options, "turtle");
+    const rule = ruleOf(ontology);
+    expect(
+      rule.annotations.map((a) => [a.property.iri.value, a.value.lexicalForm]),
+    ).toEqual([["urn:p", "direct"]]);
+    expect(
+      [...ontology.getAxiomsByType("OWLAnnotationAssertionAxiom")].map(
+        (a) => a.value.lexicalForm,
+      ),
+    ).toEqual(loadAnnotationAxioms ? ["ordinary"] : []);
+    expect(ontology.getAxiomsByType("OWLDataPropertyAssertionAxiom").size).toBe(
+      1,
+    );
+    await expect(
+      load(text.replace('"direct"', "<urn:o>"), options, "turtle"),
+    ).rejects.toMatchObject({
+      code: "UNSUPPORTED_CONSTRUCT",
+      construct: "urn:p",
+    });
+  },
+);
+
+test("the same predicate can be an atom field and an unrelated object assertion", async () => {
+  const ontology = await load(
+    `${prefixes}
+    swrl:argument1 a owl:ObjectProperty.
+    <urn:x> swrl:argument1 <urn:y>.
+    <urn:v> a swrl:Variable.
+    [] a swrl:Imp; swrl:body ([ a swrl:ClassAtom; swrl:classPredicate owl:Thing; swrl:argument1 <urn:v> ]).`,
+    {},
+    "turtle",
+  );
+  expect(ruleOf(ontology).body[0].argument.iri.value).toBe("urn:v");
+  expect(
+    [...ontology.getAxiomsByType("OWLObjectPropertyAssertionAxiom")].map(
+      (a) => [a.subject.iri.value, a.property.iri.value, a.value.iri.value],
+    ),
+  ).toEqual([["urn:x", "http://www.w3.org/2003/11/swrl#argument1", "urn:y"]]);
+});
+
+test("normalized type, predicate and resource aliases are claimed once across an entire rule", async () => {
+  const ontology = await load(
+    `${prefixes}
+    <urn:v> daml:type swrl:Variable.
+    [] a swrl:Imp; daml:type swrl:Imp; rdfs:label "x"; daml:label "x";
+      swrl:body ([ daml:type swrl:ClassAtom; swrl:classPredicate daml:Thing, owl:Thing; swrl:argument1 <urn:v> ]).`,
+    {},
+    "turtle",
+  );
+  const rule = ruleOf(ontology);
+  expect(ontology.getAxiomCount()).toBe(1);
+  expect(rule.body[0].predicate.iri.value).toBe(
+    "http://www.w3.org/2002/07/owl#Thing",
+  );
+  expect(rule.annotations.map((a) => a.property.iri.value)).toEqual([
+    "http://www.w3.org/2000/01/rdf-schema#label",
+  ]);
+});
+
+test("a rule-free anonymous individual still asserts the Variable class after RDF/XML storage", async () => {
+  const source = new api.StringDocumentSource(
+    "Ontology(Declaration(Class(<http://www.w3.org/2003/11/swrl#Variable>)) ClassAssertion(<http://www.w3.org/2003/11/swrl#Variable> _:x))",
+    { format: "functional" },
+  );
+  const manager = api.OWLManager.createOWLOntologyManager({
+    behaviorProfileId: "java-owlapi-5.5.1",
+  });
+  const original = await manager.loadOntologyFromOntologyDocument(source, {
+    parsingMode: "compatible",
+  });
+  const target = new api.StringDocumentTarget();
+  await manager.saveOntology(original, api.OWLDocumentFormats.RDF_XML, target);
+  const reloaded = await load(target.toString());
+  const assertions = [...reloaded.getAxiomsByType("OWLClassAssertionAxiom")];
+  expect(assertions).toHaveLength(1);
+  expect(assertions[0].individual.kind).toBe("OWLAnonymousIndividual");
+  expect(assertions[0].classExpression.iri.value).toBe(
+    "http://www.w3.org/2003/11/swrl#Variable",
+  );
+});

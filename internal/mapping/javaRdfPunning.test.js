@@ -71,6 +71,12 @@ test.each([
   ],
   [pair + " ; rdfs:range :A . :A a owl:Class .", "range", "object"],
   [pair + " ; rdfs:range :A . :A a rdfs:Datatype .", "range", "data"],
+  [pair + " ; rdfs:range :A . :z owl:onDataRange :A .", "range", "data"],
+  [
+    pair + " ; rdfs:range xsd:string . :z owl:onClass xsd:string .",
+    "range",
+    "object",
+  ],
   [
     ":i a xsd:string . " + pair + " ; rdfs:range xsd:string .",
     "range",
@@ -155,3 +161,99 @@ test("overlapping declaration paths share one index and never use a warning as a
     }
   });
 });
+
+const classRecovery = {
+  code: "RDF_RDFS_CLASS",
+  iri: "urn:roles:C",
+  severity: "warning",
+  message:
+    "A class was declared with rdfs:Class and was recovered as an OWL class",
+};
+const propertyRecovery = (resolvedCategory) => ({
+  code: "RDF_UNTYPED_PROPERTY",
+  iri: "urn:roles:p",
+  resolvedCategory,
+  severity: "warning",
+  message:
+    "A property was declared only as rdf:Property and its category was recovered from its range",
+});
+const annotationRecovery = {
+  code: "RDF_UNDECLARED_ANNOTATION_PROPERTY",
+  iri: "urn:roles:note",
+  severity: "warning",
+  message:
+    "A property used in an assertion was undeclared and was taken as an annotation property",
+};
+
+test.each([
+  [":C a rdfs:Class .", [classRecovery]],
+  [":C a owl:Class, rdfs:Class .", []],
+  [":C a rdfs:Class, owl:Class .", []],
+  [":C a rdfs:Class, rdfs:Datatype .", []],
+  [":C a rdfs:Class, rdfs:Datatype; :note :a .", []],
+  [":p a rdf:Property .", []],
+  [":p a rdf:Property; :note :a .", [annotationRecovery]],
+  [":p a rdf:Property . :C a owl:Class; :p :a .", []],
+  [":p rdfs:range xsd:string . :C a owl:Class; :p :a .", []],
+  [":p rdfs:range xsd:string .", []],
+  [":p a rdf:Property; rdfs:range xsd:string .", [propertyRecovery("data")]],
+  [":p rdfs:range :A; a rdf:Property .", [propertyRecovery("object")]],
+  [":p a rdf:Property; rdfs:range :C,xsd:string .", [propertyRecovery("data")]],
+  [":p a rdf:Property; rdfs:range xsd:string; a owl:DatatypeProperty .", []],
+  [":C :note :a, :b; a owl:Class .", [annotationRecovery]],
+  [":C a owl:ObjectProperty; :note :a .", [annotationRecovery]],
+  [":C a owl:Class; :note :a . :note a owl:AnnotationProperty .", []],
+  [":C :note :a .", []],
+])(
+  "compatible diagnostics describe authored evidence once for %s",
+  async (body, expected) => {
+    await candidate(async () => {
+      const { observeDirect } =
+        await import("../../util/owlapi-reference/java-traversal-direct.mjs");
+      const { OWLManager, StringDocumentSource } =
+        await import("../../index.js");
+      const text = prefixes + body;
+      // The grouped inventory includes both independent warning switches.
+      const entries = traversalInventory([
+        { id: "group-recovery", format: "turtle", text },
+      ]);
+      for (const entry of entries.filter(
+        (e) =>
+          e.request.format === "turtle" &&
+          e.mode !== "default" &&
+          e.transport === "stream",
+      )) {
+        const quiet = entry.mode.startsWith("quiet");
+        const result = await observeDirect(entry);
+        expect(result.failure).toBeNull();
+        const manager = OWLManager.createOWLOntologyManager({
+          behaviorProfileId: "java-owlapi-5.5.1",
+        });
+        const { ontology, documents } =
+          await manager.loadOntologyGraphFromOntologyDocument(
+            new StringDocumentSource(text, {
+              format: "turtle",
+              documentIRI: entry.request.documentIRI,
+            }),
+            {
+              parsingMode: "compatible",
+              collectWarnings: !quiet,
+              loadAnnotationAxioms: entry.request.loadAnnotationAxioms,
+            },
+          );
+        const metadata = manager
+          .getOntologyFormat(ontology)
+          .getOntologyLoaderMetaData();
+        for (const diagnostics of [
+          result.diagnostics,
+          documents[0].context.diagnostics,
+        ])
+          expect(
+            diagnostics.filter((d) => d.code !== "RDF_DATASET_GRAPHS_MERGED"),
+          ).toEqual(quiet ? [] : expected);
+        expect(result.unparsed).toEqual([]);
+        expect(metadata.getUnparsedTriples()).toEqual([]);
+      }
+    });
+  },
+);

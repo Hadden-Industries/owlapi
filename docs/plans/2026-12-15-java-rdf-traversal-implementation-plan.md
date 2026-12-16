@@ -1,6 +1,6 @@
 # Implement Java-compatible RDF traversal
 
-**OwlAPI 0.2.0 · HISEW R3 · All four owner decisions settled · 15 December 2026**
+**OwlAPI 0.2.0 · HISEW R3 · Local implementation in progress · 16 December 2026**
 
 **Make the result of a Java-compatible RDF load depend on the facts available when each Java handler runs.**
 Preserve the broader outcomes selected by the owner.
@@ -27,9 +27,9 @@ Never rewrite a historical identity or treat the new selection as a completed qu
 | Question                    | Disposition                                                                                                                                                                                                                                      |
 | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | What was inspected?         | Clean `oh-one-oh-plus` checkout at the design revision above. Only design documents changed after signed runtime `04c74ee34fabc7aa26cd69a3724b57ecada40119`. Recheck the real implementation parent and any intervening changes before starting. |
-| What can start technically? | SLICE-133 can begin after implementation authorization. Each later slice requires the evidence specified below. SLICE-137 must prove the labelled E6 refusal and both successful neighbors before activation.                                    |
+| What can start technically? | SLICE-133 established the comparison. SLICE-134 completed at signed `38eef168`. Each later slice requires the evidence specified below. SLICE-137 must prove the labelled E6 refusal and both successful neighbors before activation.            |
 | What needs the owner?       | No current scope or compatibility question remains open. Escalate new conflicts under the agreed variability and recovery rules.                                                                                                                 |
-| What is the delivery state? | This plan is a documentation checkpoint. Implementation, installations, configuration and release require separate authority. The planning probes establish specific starting behavior. Qualification remains open.                              |
+| What is the delivery state? | The owner authorized local implementation, required configuration and signed checkpoints. Keep activation separate from package qualification. Installation, publication and release remain subject to their own authority.                      |
 | What remains independent?   | The [preserve-mode publication hold](2026-12-13-preserve-role-publication.md#review-stopping-and-recovery) survives. A Java repair cannot settle preserve priorities, authorize a second solver or promote the package.                          |
 
 ### Decisions for the compatibility owner
@@ -37,7 +37,7 @@ Never rewrite a historical identity or treat the new selection as a completed qu
 The owner answered “Yes” to Q1, Q2, Q3 and Q4.
 These decisions govern the corresponding proposals in the design.
 The decisions settle the acceptance criteria.
-Implementation remains paused.
+On 16 December the owner selected [one typed observation and claim contract](#recovery-after-the-second-slice-135-verdict) over the existing indexes and confirmed DEC-152.
 
 | Decision                | Direction and consequence                                                                                                                                                                                                                                                     | Effect on delivery                                                                                                                                                                                               |
 | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -492,6 +492,53 @@ Add identity, characteristic, class assertion and named subclass padding without
 Reverse colliding subjects independently of an earlier consumed declaration.
 A false first position, wrong empty-child lifetime or unverified ordering operation blocks the affected lane.
 Record the first map transition and retain the passing neighbor.
+
+#### Recovery after the second SLICE-135 verdict
+
+**DEC-152 · Java consumption and recovery diagnostics.**
+The owner confirmed on 16 December that Java-profile consumption must match the released Java reader.
+For `:p a rdf:Property; rdfs:range xsd:string .`, return the data range and consume the type marker.
+Keep the optional `RDF_UNTYPED_PROPERTY` explanation of the recovered category.
+The consumed statement contributes neither a residual nor an `RDF_UNCONSUMED_OWL_TRIPLE` warning.
+Apply the same distinction to bare and already typed controls.
+Keep the agreed scoped rule contract, explicit header decision and other profiles intact.
+
+**Change the unit of dispatch.**
+The cumulative review at `0938906c` found thirteen failures after the first correction.
+The causal comparison used that signed candidate, its parent `2187f14d`, the slice base `38eef168`, the common base `d9de07e9` and the released reader.
+Use the following contract for the remainder of this slice and its consumers.
+
+1. Intern a typed statement identity at admission to interpretation.
+   Preserve the first authored row for diagnostic terms and locations.
+   Normalize predicates and resource objects exactly once.
+   Only a named resource can match a vocabulary IRI.
+   Use the namespace from the actual IRI split for reserved vocabulary tests.
+   A blank label spelling an OWL IRI remains anonymous.
+2. Record eligibility observations before the decision to act.
+   In the range sweep every pending resource visits the range handler.
+   Apply ordered class and datatype inference even when the predicate test then declines.
+   In `:q :f xsd:string; rdfs:range :A .` the first predicate visits bucket 0 before range in bucket 2.
+   Java returns a data range.
+   Replace only `:f` with `:p` in bucket 10 and Java returns an object range.
+   Streaming alone and observing only accepted ranges both fail this pair.
+3. Keep structural evidence, actual ownership and pending membership distinct.
+   A literal `rdf:rest` can invalidate a list and still be eligible for ordinary literal dispatch.
+   A resource chain member uses the same typed inverse reader and relative depth as any other use.
+   The normalized draft DataRange marker completes in streaming without a second synonym lookup.
+4. Give scoped rules the same normalized keys and consumed entries as ordinary readers.
+   Deduplicate equal alias spellings in rule adjacency.
+   Admit the actual rule payload using the scoped annotation contract.
+   Preserve independent property memberships elsewhere.
+   Only a real claim excludes a later assertion.
+   Keep the eligibility of a named variable binding separate from rule-free class assertions about anonymous individuals.
+5. Use one authored-evidence collector for direct and prepared diagnostics.
+   Include both qualifier directions, declaration provenance and eligible resource annotation subjects.
+   Retain the first applicable warning independently of annotation publication.
+   Do not seed visit-time memberships from a future declaration or a diagnostic choice.
+
+Keep the existing indexes and a bounded projection for queried subjects.
+A separate full normalized graph would require another retained graph and synchronized ownership and has no demonstrated need.
+Require the thirteen reduced controls, their passing neighbors, the original fixed inputs, transport and entry agreement, work bounds and the same cumulative review base before advancing.
 
 ### SLICE-136 · Resolve restrictions from evidence available at the visit
 
