@@ -9588,9 +9588,9 @@ class RdfGraphInterpreter {
       // Reusing a streaming existential's inferred property does not
       // supply independent evidence for a residual warning. A separate
       // literal or qualified use still establishes that evidence.
-      if (!existential || !this.#scopedExpressions.hasRole("data", named))
-        this.#scopedExpressions.structuralUse?.(named);
-      return this.#scopedExpressions.dataProperty(named);
+      const independent =
+        !existential || !this.#scopedExpressions.hasRole("data", named);
+      return this.#scopedExpressions.dataProperty(named, independent);
     }
     if (this.#hasJavaLogicalPair(named) || this.#hasLocalJavaRange(named))
       return this.#dataFactory.getOWLDataProperty(
@@ -9824,7 +9824,8 @@ class RdfGraphInterpreter {
     // exclusive category sets makes a second role veto a valid typed use.
     this.#scopedExpressions = {
       objectProperty: (term, depth) => objectProperty(term, depth, !remapped),
-      dataProperty: (term) => scope.dataProperty(term, !remapped),
+      dataProperty: (term, independent) =>
+        scope.dataProperty(term, !remapped && independent),
       restrictionRole: scope.restrictionRole,
       structuralUse: remapped ? undefined : scope.structuralUse,
       hasRole,
@@ -11676,6 +11677,7 @@ export class RdfToOwlTranslator {
             input.read,
             scope.canonical,
             input.execution,
+            scope.operand,
           );
           try {
             // Both visitors share the selected subject index. Keep separate

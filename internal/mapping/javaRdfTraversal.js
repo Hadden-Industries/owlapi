@@ -125,12 +125,19 @@ class DocumentKeys {
       check,
       offset: (ordinal) => this.#consumer?.offset(ordinal),
     });
-    this.#xml = javaBlankLabels(read, { route: "rdfxml", check });
+    this.#xml = javaBlankLabels(read, {
+      route: "rdfxml",
+      check,
+      offset: (ordinal) => this.#consumer?.offset(ordinal),
+    });
     this.#supplied = read.javaEventSource === "iteration";
   }
-  async ruleOwner({ read, rioTurtle }, position) {
+  allocate({ read, rioTurtle }, position) {
     this.#consumer ??= new JavaConsumerBlanks(read, rioTurtle);
-    const label = await this.#consumer.allocate(position, this.#execution);
+    return this.#consumer.allocate(position, this.#execution);
+  }
+  async ruleOwner(input, position) {
+    const label = await this.allocate(input, position);
     // Keep this consumer identity separate from parser-provided labels.
     const term = rdfDataFactory.blankNode("rule_" + label.slice(2));
     const { spread, namespace } = javaIriKey(label);
@@ -239,6 +246,8 @@ export class JavaRdfTraversal {
   #punning;
   #rules;
   #remapped;
+  #streamIndividuals = new WeakSet();
+  #allocatedIndividuals = 0;
   #ruleMarkers;
   #inverseCache = new Map();
   #residual = [];
@@ -291,6 +300,12 @@ export class JavaRdfTraversal {
   }
   #individual(key) {
     if (named(key)) this.#punning.structuralUse(key);
+    else if (this.#streamIndividuals && !this.#streamIndividuals.has(key)) {
+      // The released provider allocates once at the first actual use.
+      // Keep that private order effect separate from public RDF identity.
+      this.#streamIndividuals.add(key);
+      this.#allocatedIndividuals++;
+    }
     return named(key)
       ? this.#df.getOWLNamedIndividual(this.#iri(key))
       : this.#df.getOWLAnonymousIndividual(
@@ -347,6 +362,23 @@ export class JavaRdfTraversal {
       () => normalizedQuad(event),
       this.#execution,
     );
+    return true;
+  }
+  async #selfRestriction(event) {
+    this.#roles.restriction.add(event.subject);
+    const value = rdfDataFactory.literal(
+      "true",
+      rdfDataFactory.namedNode(XSD_NAMESPACE + "boolean"),
+    );
+    const quad = rdfDataFactory.quad(
+      event.subject.term,
+      rdfDataFactory.namedNode(O.hasSelf),
+      value,
+      event.quad.graph,
+    );
+    const literal = this.#keys.event({ ...event, quad });
+    // This is a consumer insertion. It must not change the source count.
+    await this.#pending.add(literal, this.#execution);
     return true;
   }
   #streamType(event) {
@@ -416,6 +448,8 @@ export class JavaRdfTraversal {
         this.#roles.restriction.add(s);
         this.#roles.class.add(s);
         return true;
+      case OWL_NAMESPACE + "SelfRestriction":
+        return this.#selfRestriction(event);
       default:
         this.#roles.individual.add(s);
         this.#roles.class.add(o);
@@ -533,19 +567,22 @@ export class JavaRdfTraversal {
         );
         return true;
       }
-      case S.subClassOf:
+      case O.disjointWith:
+      case S.subClassOf: {
         this.#roles.class.add(s);
         this.#roles.class.add(o);
         if (!named(s) || !named(o)) return false;
+        const left = this.#df.getOWLClass(this.#iri(s));
+        const right = this.#df.getOWLClass(this.#iri(o));
         this.#emit(
-          this.#df.getOWLSubClassOfAxiom(
-            this.#df.getOWLClass(this.#iri(s)),
-            this.#df.getOWLClass(this.#iri(o)),
-          ),
+          p.term.value === O.disjointWith
+            ? this.#df.getOWLDisjointClassesAxiom([left, right])
+            : this.#df.getOWLSubClassOfAxiom(left, right),
         );
         this.#punning.structuralUse(s);
         this.#punning.structuralUse(o);
         return true;
+      }
     }
     return false;
   }
@@ -867,13 +904,23 @@ export class JavaRdfTraversal {
       structuralUse: (term) =>
         this.#punning.structuralUse(this.#keys.resource(term)),
       checkCell: (term) => this.#lists.checkCell(this.#keys.resource(term)),
+      operand: (term, predicate) => {
+        const event = this.#pending.restrictionOperand(
+          this.#keys.resource(term),
+          this.#keys.vocabulary(predicate),
+        );
+        if (event) return { row: normalizedQuad(event), source: event.quad };
+      },
       canonical: (quad) => this.#keys.event({ quad }),
       objectProperty: (term, depth, consume) =>
         this.#property(this.#keys.resource(term), depth, consume),
-      dataProperty: (term, consume) => {
+      dataProperty: (term, independentUse) => {
         const key = this.#keys.resource(term);
         const value = this.#dp(key);
-        if (consume) this.#punning.ruleDataUse(key);
+        if (independentUse) {
+          this.#punning.structuralUse(key);
+          this.#punning.ruleDataUse(key);
+        }
         return value;
       },
       restrictionRole: (node, property, filler) =>
@@ -947,7 +994,14 @@ export class JavaRdfTraversal {
           if (added === event && event.predicate.term.value === O.inverseOf)
             this.#punning.inverseCandidate(event);
         }
+        // A streaming operation can translate both ends of an identity
+        // assertion. Account for each before hashing a later grammar node.
+        while (this.#allocatedIndividuals) {
+          await this.#keys.allocate(this.#input, event.position);
+          this.#allocatedIndividuals--;
+        }
       }
+      this.#streamIndividuals = undefined;
       this.#execution.check();
       await this.#punning.report();
       await this.#finishRules();

@@ -399,6 +399,17 @@ const qReuse = { ...reuse, iri: iri("q") };
 const pAnnotation = { ...annotationRecovery, iri: iri("p") };
 const qRange =
   ":q a owl:ObjectProperty, owl:DatatypeProperty; rdfs:range :A . ";
+const annotationRange =
+  ":q a owl:ObjectProperty, owl:AnnotationProperty; rdfs:range :A . ";
+const objectEvidence = {
+  ...qObject,
+  declaredCategories: ["annotation", "object"],
+};
+const precedence = {
+  ...objectEvidence,
+  code: "RDF_PROPERTY_CATEGORY_PUNNING_UNEVIDENCED",
+  evidence: "precedence",
+};
 const sibling = ":p rdfs:range xsd:string, :A .";
 const link = ":p owl:inverseOf :q . ";
 const qType = ":q a owl:DatatypeProperty .";
@@ -436,6 +447,18 @@ const rangeA = resource("rdfs:range", iri("A"));
 
 test.each([
   ["range-shared", qRange + sibling, [qData], dataRange],
+  ["range-object-only", annotationRange + sibling, [objectEvidence]],
+  ["range-object-first", sibling + " " + annotationRange, [objectEvidence]],
+  [
+    "range-direct-datatype",
+    annotationRange + ":A a rdfs:Datatype . " + sibling,
+    [precedence],
+  ],
+  [
+    "range-own-witness",
+    annotationRange + ":q rdfs:range xsd:string . " + sibling,
+    [precedence],
+  ],
   [
     "range-marker",
     ":q a rdf:Property; rdfs:range :A . " + sibling,
@@ -512,6 +535,20 @@ test.each([
     inverse,
   ],
   ["residual-string", ":s rdf:value xsd:string .", ordinary],
+  ["datatype-subject", "xsd:string rdf:value :v .", ordinary],
+  [
+    "datatype-range-only",
+    "xsd:string rdf:value :v . :p rdfs:range xsd:string .",
+    ordinary,
+  ],
+  [
+    "datatype-declared",
+    "xsd:string rdf:value :v . xsd:string a rdfs:Datatype .",
+    significant,
+  ],
+  ["datatype-language", "rdf:langString rdf:value :v .", significant],
+  ["datatype-xml-literal", "rdf:XMLLiteral rdf:value :v .", significant],
+  ["datatype-literal", "rdfs:Literal rdf:value :v .", significant],
   ["residual-thing", ":s rdf:value owl:Thing .", ordinary],
   ["residual-range", ":s rdf:value :v; rdfs:range :C .", ordinary],
   ["residual-type", ":s a owl:Class; rdf:value xsd:string .", significant],
@@ -673,6 +710,54 @@ test.each([
 );
 
 const inverseTarget = ":q owl:inverseOf :p . ";
+const someString = scoped(
+  restriction("owl:someValuesFrom xsd:string"),
+  "_:existential",
+);
+const reflexive = ":p a owl:ReflexiveProperty . ";
+test.each([
+  [reflexive + someString, []],
+  [inverseTarget + someString, []],
+  [link + someString, []],
+  [reflexive + inverseTarget + someString, []],
+  [reflexive + inverseTarget + someString + valueUse, [reuse, reuse]],
+  [reflexive + inverseTarget + valueUse + someString, [reuse, reuse]],
+  [inverseTarget + ":p a owl:DatatypeProperty . " + someString, [reuse]],
+])(
+  "only independent scoped data uses explain conflicts in %s",
+  async (body, expected) => {
+    await observeRecovery(swrl + body, (row) => {
+      expect(row.unparsed).toEqual([]);
+      expect(
+        row.axioms.some(
+          (a) =>
+            a[0] === "SWRLRule" && a[1][0][1][0] === "OWLDataSomeValuesFrom",
+        ),
+      ).toBe(true);
+      if (body.includes("owl:inverseOf")) inverse(row);
+      expect(row.diagnostics).toEqual(row.quiet ? [] : expected);
+    });
+  },
+);
+
+test.each([
+  [someString, significant],
+  [scoped(restriction("owl:someValuesFrom xsd:string"), ":r"), ordinary],
+])(
+  "only a consuming rule supplies a datatype operand for %s",
+  async (body, code) => {
+    await observeRecovery(
+      swrl + "xsd:string rdf:value :v . " + body,
+      ({ diagnostics, quiet, unparsed }) => {
+        expect(unparsed).toHaveLength(1);
+        expect(diagnostics).toMatchObject(
+          quiet ? [] : [{ code, quad: unparsed[0] }],
+        );
+      },
+    );
+  },
+);
+
 test.each([
   [inverseTarget + valueUse, [reuse]],
   [link + valueUse, [reuse]],

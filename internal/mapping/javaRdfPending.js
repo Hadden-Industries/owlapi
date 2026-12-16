@@ -8,6 +8,25 @@ const slots = new Set([
   owl.onClass,
   owl.onDataRange,
 ]);
+const literalOperands = new Set([
+  owl.hasSelf,
+  owl.cardinality,
+  owl.minCardinality,
+  owl.maxCardinality,
+  owl.qualifiedCardinality,
+  owl.minQualifiedCardinality,
+  owl.maxQualifiedCardinality,
+]);
+
+// Only these predicates have an operand selection policy. Other graph
+// reads retain their own multiplicity, including physical list links.
+export function isRestrictionOperand(predicate) {
+  return (
+    slots.has(predicate) ||
+    predicate === owl.hasValue ||
+    literalOperands.has(predicate)
+  );
+}
 
 // Keep one event inline. Only a multivalued predicate needs an ordered map.
 // Reuse its cursor for repeated first-value consumption to avoid rescanning
@@ -141,6 +160,17 @@ export class JavaRdfPending {
 
   firstLiteral(subject, predicate, consume = false) {
     return this.#read(subject, predicate, undefined, true, consume);
+  }
+
+  restrictionOperand(subject, predicate) {
+    if (slots.has(predicate.term.value))
+      return this.firstResource(subject, predicate);
+    if (predicate.term.value === owl.hasValue) {
+      // The resource-valued matcher precedes its data counterpart.
+      const resource = this.firstResource(subject, predicate);
+      if (resource) return resource;
+    }
+    return this.firstLiteral(subject, predicate);
   }
 
   #read(subject, predicate, object, literal, consume) {

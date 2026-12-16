@@ -1,11 +1,12 @@
 import { termToId } from "../rdfjs/datasetCore.js";
+import { isRestrictionOperand } from "./javaRdfPending.js";
 
 const empty = Object.freeze([]);
 
 // Each structural pass visits only the subjects it reaches. Index references
 // to their existing statements, including an empty index for a missing subject.
 // Only an alias or a converted value needs a separate normalized row.
-export function createJavaSubjectView(read, canonical, execution) {
+export function createJavaSubjectView(read, canonical, execution, operand) {
   const subjects = new Map();
   const origins = new WeakMap();
 
@@ -49,6 +50,18 @@ export function createJavaSubjectView(read, canonical, execution) {
       const key = read.termId?.(subject) ?? termToId(subject);
       let entry = subjects.get(key);
       if (!entry) subjects.set(key, (entry = index(subject)));
+      if (operand && isRestrictionOperand(predicate)) {
+        // A/B/A events and consumer-generated literals cannot be recovered
+        // from distinct graph rows. Freeze the selected input before its
+        // owner consumes it so the other validation pass sees the same use.
+        const selected = (entry.operands ??= new Map());
+        if (!selected.has(predicate)) {
+          const value = operand(subject, predicate);
+          if (value) origins.set(value.row, value.source);
+          selected.set(predicate, value ? [value.row] : empty);
+        }
+        return selected.get(predicate);
+      }
       return predicate === undefined
         ? entry.all
         : (entry.predicates.get(predicate) ?? empty);

@@ -413,17 +413,31 @@ async function diagnosticRanges(index, execution) {
     const turn = execution.cooperateBatch();
     if (turn) await turn;
   }
-  return { data, cls, shared: evidence.shared };
+  return {
+    data,
+    cls,
+    shared: evidence.shared,
+    contributors: evidence.properties,
+  };
 }
 
 function rangeCategory(iri, index, ranges, execution, permitted) {
+  // An object/annotation pair needs its own datatype witness before it
+  // inherits a shared range. Direct datatype targets always stand alone.
+  const inherit =
+    iri === R.type ||
+    !permitted?.has("object") ||
+    permitted.has("data") ||
+    ranges.contributors.has(iri);
   let role;
   for (const range of index.NamedNode.get(iri)?.ranges ?? []) {
     execution.checkEach();
     const cls = ranges.cls(range);
     const data =
       ranges.data(range) ||
-      (range.termType === "NamedNode" && ranges.shared.has(range.value));
+      (inherit &&
+        range.termType === "NamedNode" &&
+        ranges.shared.has(range.value));
     if (range.termType === "BlankNode" && !!data === !!cls) continue;
     if (data && !cls) {
       if (!permitted || permitted.has("data")) return "data";
@@ -579,7 +593,11 @@ export class JavaRdfPunning {
           this.#datatypes.has(name) ||
           name === O.Thing ||
           name === O.Nothing ||
-          javaDataRange(name)),
+          // The legacy diagnostic seeds are narrower than Java's datatype
+          // dispatch vocabulary. Other IRIs need a declaration or actual use.
+          name === R.langString ||
+          name === R.xmlLiteral ||
+          name === S.Literal),
     );
   }
 

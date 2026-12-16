@@ -641,6 +641,16 @@ Record actual class assertions and consumed operands for residual warnings.
 A claimed variable or reuse of a data role inferred by the same existential supplies no independent evidence.
 Keep consuming data-use evidence through the inverse pass without changing dispatch.
 
+**Pending inputs and implicit effects after `e4eddff9`.**
+Read the current five resource slots and the first applicable literal before validating a scoped operand.
+Share the selected input between validation and consumption.
+Keep physical list multiplicity and untouched later values independent.
+Interleave the first streaming translation of each anonymous individual with native parser allocations.
+Only private order keys use that history.
+Complete named disjointness in streaming and insert the historical self marker's boolean into the literal store without counting another source statement.
+Use eligible property categories for shared range evidence.
+Keep the narrow diagnostic datatype seeds and carry the same independence decision through both warning paths.
+
 ### SLICE-136 · Resolve restrictions from evidence available at the visit
 
 **Trace** — REQ-131/134, AC-131/134, QA-131/134, DEC-148.
