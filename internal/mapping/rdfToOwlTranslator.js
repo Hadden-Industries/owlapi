@@ -34,6 +34,7 @@ import {
   usesJavaRdfHandlerOrder,
 } from "../behavior/ontologyBehaviorContext.js";
 import { JavaRdfTraversal } from "./javaRdfTraversal.js";
+import { createJavaSubjectView } from "./javaRdfSubjectView.js";
 import { recoverListTerminator, requireSingleTriple } from "./javaRdfLists.js";
 import { javaTraversalEnabled } from "../behavior/javaRdfTraversal.js";
 import { ncNameSuffix } from "../parsing/xml/xmlNames.js";
@@ -367,8 +368,13 @@ const RDF_ROLE_BY_ENTITY_KIND = new Map(
   [...ENTITY_KIND_BY_ROLE].map(([role, kind]) => [kind, role]),
 );
 import {
+  LEGACY_RDFS_PROPERTY,
   OBJECT_ONLY_CHARACTERISTICS,
   PropertyEvidence,
+  owlSignificant,
+  warnAnnotationFallback,
+  warnClassRange,
+  warnCategoryReuse,
   recoverableAnnotation,
   resolvePropertyCategories,
   warnRecoveredClass,
@@ -391,7 +397,6 @@ const REDUNDANT_OWL1_TYPE_VALUES = [
   RDF_VOCABULARY.Property,
   RDF_VOCABULARY.List,
 ];
-const LEGACY_RDFS_PROPERTY = `${RDFS_NAMESPACE}Property`;
 const RANGE_AND_CHARACTERISTIC_TYPE_VALUES = [
   ...OBJECT_ONLY_CHARACTERISTICS,
   OWL_VOCABULARY.Class,
@@ -996,38 +1001,6 @@ function parseIriFactory(graph) {
       let iri = vocabulary.get(value);
       if (!iri) vocabulary.set(value, (iri = create.call(IRI, value)));
       return iri;
-    },
-  };
-}
-
-// A rule can reach a list or class expression through an aliased predicate.
-// Normalize before filtering and use the pending store's interned keys for
-// equality. Only the current subject's query needs a projection. Claims use
-// the original statement so that aliases are never applied a second time.
-function scopedSwrlRead(read, canonical, execution) {
-  return {
-    ...read,
-    outgoing(subject, predicate) {
-      const seen = new Map();
-      const rows = [];
-      for (const raw of read.outgoing(subject)) {
-        execution.checkEach();
-        const event = canonical(raw);
-        const key = event.predicate;
-        if (predicate !== undefined && key.term.value !== predicate) continue;
-        let objects = seen.get(key);
-        if (!objects) seen.set(key, (objects = new Set()));
-        if (objects.has(event.object)) continue;
-        objects.add(event.object);
-        rows.push({
-          subject: event.subject.term,
-          predicate: key.term,
-          object: event.object.term,
-          graph: raw.graph,
-          raw,
-        });
-      }
-      return rows;
     },
   };
 }
@@ -7622,15 +7595,8 @@ class RdfGraphInterpreter {
                 )
               : await this.#classExpression(currentQuad.object, 0),
           );
-          if (this.#configuration.collectWarnings) {
-            this.#diagnostics.push({
-              code: "RDF_OWL_FULL_DATA_PROPERTY_RANGE_AS_CLASS",
-              message:
-                "An OWL Full data-property range encoded as a class expression was reconstructed as an object-property range",
-              severity: "warning",
-              ...details,
-            });
-          }
+          if (this.#configuration.collectWarnings)
+            warnClassRange(this.#diagnostics, details);
         } else if (dataProperty || recoveredDatatypeRange) {
           axiom = this.#dataFactory.getOWLDataPropertyRangeAxiom(
             dataProperty
@@ -8579,16 +8545,8 @@ class RdfGraphInterpreter {
     );
     this.#consume(quad);
 
-    if (this.#configuration.collectWarnings) {
-      this.#diagnostics.push({
-        code: "RDF_UNDECLARED_ANNOTATION_PROPERTY",
-        iri,
-        message:
-          "An assertion used an undeclared property and was kept as an annotation",
-        severity: "warning",
-        subject: quad.subject.value,
-      });
-    }
+    if (this.#configuration.collectWarnings)
+      warnAnnotationFallback(this.#diagnostics, iri, quad.subject.value);
     return true;
   }
 
@@ -8675,35 +8633,20 @@ class RdfGraphInterpreter {
     );
   }
 
-  #isOwlSignificant(currentQuad) {
-    const predicate = currentQuad.predicate.value;
-    if (
-      predicate.startsWith(OWL_NAMESPACE) ||
-      predicate.startsWith(RDFS_NAMESPACE) ||
-      predicate === RDF_VOCABULARY.type ||
-      predicate === RDF_VOCABULARY.first ||
-      predicate === RDF_VOCABULARY.rest ||
-      this.#annotationPropertyIris.has(predicate) ||
-      this.#dataPropertyIris.has(predicate) ||
-      this.#objectPropertyIris.has(predicate)
-    ) {
-      return true;
-    }
-    if (currentQuad.subject.termType === "NamedNode") {
-      return [
-        this.#classIris,
-        this.#datatypeIris,
-        this.#individualIris,
-        this.#annotationPropertyIris,
-        this.#dataPropertyIris,
-        this.#objectPropertyIris,
-      ].some((values) => values.has(currentQuad.subject.value));
-    }
-    return (
-      currentQuad.object.termType === "NamedNode" &&
-      (currentQuad.object.value.startsWith(OWL_NAMESPACE) ||
-        currentQuad.object.value.startsWith(RDFS_NAMESPACE) ||
-        currentQuad.object.value.startsWith(RDF_NAMESPACE))
+  #isOwlSignificant({ subject, predicate, object }) {
+    const property = (iri) =>
+      this.#annotationPropertyIris.has(iri) ||
+      this.#dataPropertyIris.has(iri) ||
+      this.#objectPropertyIris.has(iri);
+    return owlSignificant(
+      subject,
+      predicate.value,
+      object,
+      property(predicate.value),
+      this.#classIris.has(subject.value) ||
+        this.#datatypeIris.has(subject.value) ||
+        this.#individualIris.has(subject.value) ||
+        property(subject.value),
     );
   }
 
@@ -9706,17 +9649,13 @@ class RdfGraphInterpreter {
         { existingCategories, iri, requestedCategory },
       );
     }
-    if (this.#configuration.collectWarnings) {
-      this.#diagnostics.push({
-        code: "RDF_PROPERTY_CATEGORY_REUSE",
-        existingCategories,
+    if (this.#configuration.collectWarnings)
+      warnCategoryReuse(
+        this.#diagnostics,
         iri,
-        message:
-          "A property was reused in another OWL property category for this axiom",
+        existingCategories,
         requestedCategory,
-        severity: "warning",
-      });
-    }
+      );
   }
 
   #annotationProperty(term, selectedCategory) {
@@ -9805,8 +9744,10 @@ class RdfGraphInterpreter {
     }
     const bindings = new Map();
     for (const type of variables) {
-      if (type.subject.termType === "NamedNode")
+      if (type.subject.termType === "NamedNode") {
         bindings.set(type.subject.value, undefined);
+        this.#consume(type);
+      }
       const turn = this.#execution.cooperate();
       if (turn) await turn;
     }
@@ -9877,14 +9818,19 @@ class RdfGraphInterpreter {
         // A conflict decision is local to this payload. Logical roles stay
         // available to class predicates and independent ordinary assertions.
         const category = ruleCategory?.(predicate);
-        if (
-          row.object.termType !== "Literal" &&
-          !this.#isAnnotationPropertyTerm(row.predicate, category) &&
-          (predicate.startsWith(OWL_NAMESPACE) ||
-            predicate.startsWith(RDFS_NAMESPACE) ||
-            predicate.startsWith(RDF_NAMESPACE))
-        )
-          continue;
+        if (row.object.termType !== "Literal") {
+          if (ruleCategory) {
+            // Only a declared or built-in annotation role claims a resource.
+            // Ordinary dispatch tests the interned predicate's Java namespace.
+            if (category !== "annotation") continue;
+          } else if (
+            !this.#annotationPropertyIris.has(predicate) &&
+            (predicate.startsWith(OWL_NAMESPACE) ||
+              predicate.startsWith(RDFS_NAMESPACE) ||
+              predicate.startsWith(RDF_NAMESPACE))
+          )
+            continue;
+        }
         if (
           category !== undefined
             ? category !== "annotation"
@@ -9932,7 +9878,6 @@ class RdfGraphInterpreter {
             edge,
             async (cell, first, rest) => {
               claimed.push(first, rest);
-              if (this.#swrlConsume) return; // List markers completed in the stream.
               for (const row of this.#outgoing(cell, RDF_VOCABULARY.type)) {
                 const yielded = checkpoint();
                 if (yielded) await yielded;
@@ -9997,7 +9942,7 @@ class RdfGraphInterpreter {
       type !== SWRL.DifferentIndividualsAtom
     )
       this.#unsupportedRuleMember(type, atom);
-    if (!this.#swrlConsume) claimed.push(typeRow);
+    claimed.push(typeRow);
     const predicateField = isClass
       ? SWRL.classPredicate
       : isProperty
@@ -11182,28 +11127,66 @@ function* collectPropertyEvidence(
   }
 }
 
-async function javaPropertyEvidence({
-  read,
-  execution,
-  configuration,
-  propertyEvidence,
-}) {
-  if (propertyEvidence.index) return propertyEvidence.index;
-  const index = new PropertyEvidence();
-  const steps = collectPropertyEvidence(
-    index,
-    read,
-    execution,
-    configuration,
-    true,
-    CHECK_INTERVAL,
-  );
-  while (!steps.next().done) {
-    const turn = execution.cooperateBatch();
-    if (turn) await turn;
+// A qualified predicate can have both authored and aliased spellings.
+// Expand only the requested index groups, keeping their traversal order.
+// All terms have already been interned by the streaming reader.
+function diagnosticView(read, aliases, canonical, execution) {
+  const view = createJavaSubjectView(read, canonical, execution);
+  function* select(method, selection) {
+    const predicates = selection.predicates.flatMap((name) => [
+      name,
+      ...(aliases.get(name) ?? []),
+    ]);
+    for (const raw of read[method]({ ...selection, predicates })) {
+      if (!raw) {
+        yield;
+        continue;
+      }
+      const { subject, predicate, object } = canonical(raw);
+      yield {
+        subject: subject.term,
+        predicate: predicate.term,
+        object: object.term,
+      };
+    }
   }
-  propertyEvidence.index = index;
-  return index;
+  return {
+    ...view,
+    sourceQuads: (selection) => select("sourceQuads", selection),
+    indexedQuads: (selection) => select("indexedQuads", selection),
+  };
+}
+
+async function javaPropertyEvidence(
+  { read, execution, configuration, propertyEvidence },
+  aliases,
+  canonical,
+) {
+  // A prepared raw index is valid only when both readers see the same keys.
+  if (!aliases && propertyEvidence.index) return propertyEvidence.index;
+  propertyEvidence.index = undefined;
+  const view = aliases
+    ? diagnosticView(read, aliases, canonical, execution)
+    : undefined;
+  const index = new PropertyEvidence();
+  try {
+    const steps = collectPropertyEvidence(
+      index,
+      view ?? read,
+      execution,
+      configuration,
+      true,
+      CHECK_INTERVAL,
+    );
+    while (!steps.next().done) {
+      const turn = execution.cooperateBatch();
+      if (turn) await turn;
+    }
+    propertyEvidence.index = index;
+    return index;
+  } finally {
+    view?.release();
+  }
 }
 
 const requireBlankNodeLimit = (blankNodeCount, configuration) => {
@@ -11578,15 +11561,26 @@ export class RdfToOwlTranslator {
     const interpreter = new Interpreter({
       ...input,
       ...(input.useJavaEvents && {
-        readPropertyEvidence: () => javaPropertyEvidence(input),
-        readScopedSwrl: (scope) =>
-          new RdfGraphInterpreter({
-            ...input,
-            diagnostics,
-            read: scopedSwrlRead(input.read, scope.canonical, input.execution),
-            swrlConsume: (row) => scope.consume(row.raw),
-            transaction: { addAxiom: scope.emit },
-          }).readScopedSwrl(scope),
+        readPropertyEvidence: (aliases, canonical) =>
+          javaPropertyEvidence(input, aliases, canonical),
+        readScopedSwrl: async (scope) => {
+          const read = createJavaSubjectView(
+            input.read,
+            scope.canonical,
+            input.execution,
+          );
+          try {
+            await new RdfGraphInterpreter({
+              ...input,
+              diagnostics,
+              read,
+              swrlConsume: (row) => scope.consume(read.origin(row)),
+              transaction: { addAxiom: scope.emit },
+            }).readScopedSwrl(scope);
+          } finally {
+            read.release();
+          }
+        },
         limits: {
           requireListArity,
           checkRdfListLength,

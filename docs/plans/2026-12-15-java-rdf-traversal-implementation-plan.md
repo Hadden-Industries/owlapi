@@ -540,6 +540,35 @@ Keep the existing indexes and a bounded projection for queried subjects.
 A separate full normalized graph would require another retained graph and synchronized ownership and has no demonstrated need.
 Require the thirteen reduced controls, their passing neighbors, the original fixed inputs, transport and entry agreement, work bounds and the same cumulative review base before advancing.
 
+**Follow-up at `9cd6d2ce`.**
+The first application still conflated a streamed marker with a claimed rule operand.
+It also rebuilt a subject projection for each requested predicate.
+With N rule lists ending at the same named terminator and N unrelated outgoing statements there, the private DatasetCore path made 4N² + 3N lookups.
+Keep the observation and claim design and change the lifetime of those operations.
+
+- Use the same typed property operation in every logical position.
+  Keep the original depth cost on cache hits.
+  A characteristic deferred at streaming must run its registered operation at ordinary dispatch.
+  On the Java path an inverse expression consumes its first resource when translated.
+  Two distinct resources can yield an inverse chain plus an inverse-properties axiom.
+  Reversing them reverses their uses.
+  Literal operands stay available to the literal reader.
+  The released manager confirmed the complete results across both routes, transports, annotation policies and batch orders.
+  Preserve the other profiles' existing shape constraints.
+- A rule marker can finish streaming without occupying a pending bucket.
+  Track which atom types and variable bindings the rule reader actually claimed.
+  Retain ordinary class assertions required for JavaScript round trips.
+  Resolve an authored annotation category before using an inferred logical role for a rule payload.
+  Keep the documented scoped refusal for unsupported annotation values.
+  An unclaimed resource assertion belongs to ordinary dispatch.
+- Reuse a subject's normalized lookup results, including empty results, throughout the structural pass.
+  Release that state with the attempt.
+  Check doubling at 32, 64 and 128 rules with a shared terminator.
+  Observe both map operations and actual row reads.
+- Separate category declarations, implicit subject eligibility, the role used by a constructor and residual warning significance.
+  Feed normalized evidence and first authored locations into the appropriate warning policies.
+  Check annotation suppression separately from consumption and verify that the two reader entries agree.
+
 ### SLICE-136 · Resolve restrictions from evidence available at the visit
 
 **Trace** — REQ-131/134, AC-131/134, QA-131/134, DEC-148.

@@ -8215,6 +8215,35 @@
       "origin": "Extracted the original category resolution and nearest declaration search from the project RDF translator. Added a private Java diagnostic view over selected declarations."
     },
     {
+      "id": "JAVA-RDF-SUBJECT-VIEW",
+      "path": "internal/mapping/javaRdfSubjectView.js",
+      "phase": 25,
+      "scope": "Index the outgoing statements of reached subjects for one structural pass. Use the same typed identities as pending dispatch, retain original rows for consumption and reuse both hits and empty predicate results.",
+      "legacyWebVowlSources": [],
+      "provenanceCategory": "A_PROJECT_ORIGINAL",
+      "normativePublicSources": [
+        "https://www.w3.org/TR/owl2-mapping-to-rdf/",
+        "https://rdf.js.org/dataset-spec/",
+        "https://rdf.js.org/data-model-spec/"
+      ],
+      "compatibilityReferences": [
+        "docs/compatibility/behavior-profiles.md",
+        "docs/designs/java-rdf-traversal/design.md",
+        "docs/plans/2026-12-15-java-rdf-traversal-implementation-plan.md"
+      ],
+      "referenceOwlapiRevision": "f760b3a4c107c6d5f90f856e5680c39b18af646f",
+      "focusedEvidence": [
+        "internal/mapping/javaRdfSwrl.test.js",
+        "internal/mapping/javaRdfEligibility.test.js",
+        "internal/mapping/javaRdfPunning.test.js"
+      ],
+      "thirdPartyDependencies": [],
+      "legacyDerivedImplementationDisposition": "not-applicable",
+      "decisionRef": "JAVA-RDF-TRAVERSAL-2026-12-15",
+      "recordedOn": "2026-12-16",
+      "origin": "Project-owned view over the selected RDF read indexes. The measured repeated named-terminator lookup motivated a shared subject projection scoped to its consumer."
+    },
+    {
       "id": "INTERNAL-PARSING-LANGUAGE-TAG",
       "path": "internal/parsing/languageTag.js",
       "phase": 25,

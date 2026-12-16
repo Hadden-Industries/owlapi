@@ -184,6 +184,38 @@ const annotationRecovery = {
   message:
     "A property used in an assertion was undeclared and was taken as an annotation property",
 };
+const daml = "@prefix daml: <http://www.daml.org/2001/03/daml+oil#> .\n";
+const malformed = {
+  ...propertyRecovery("data"),
+  message:
+    "A malformed rdfs:Property type was recovered from the property's range",
+};
+const classRange = {
+  code: "RDF_OWL_FULL_DATA_PROPERTY_RANGE_AS_CLASS",
+  severity: "warning",
+  property: "urn:roles:p",
+  range: "urn:roles:C",
+  message:
+    "An OWL Full data-property range encoded as a class expression was reconstructed as an object-property range",
+};
+const punning = (resolvedCategory) => ({
+  code: "RDF_PROPERTY_CATEGORY_PUNNING",
+  severity: "warning",
+  declaredCategories: ["data", "object"],
+  evidence: "range",
+  iri: "urn:roles:p",
+  resolvedCategory,
+  message: "An IRI was declared in more than one OWL property category",
+});
+const reuse = {
+  code: "RDF_PROPERTY_CATEGORY_REUSE",
+  severity: "warning",
+  iri: "urn:roles:p",
+  existingCategories: ["data"],
+  requestedCategory: "object",
+  message:
+    "A property was reused in another OWL property category for this axiom",
+};
 
 test.each([
   [":C a rdfs:Class .", [classRecovery]],
@@ -200,6 +232,50 @@ test.each([
   [":p rdfs:range :A; a rdf:Property .", [propertyRecovery("object")]],
   [":p a rdf:Property; rdfs:range :C,xsd:string .", [propertyRecovery("data")]],
   [":p a rdf:Property; rdfs:range xsd:string; a owl:DatatypeProperty .", []],
+  [
+    daml + ":p a rdf:Property; daml:range xsd:string .",
+    [propertyRecovery("data")],
+  ],
+  [
+    daml + ":p a rdf:Property; daml:range xsd:string; rdfs:range xsd:string .",
+    [propertyRecovery("data")],
+  ],
+  [
+    daml + ":p a owl:ObjectProperty, owl:DatatypeProperty; daml:range :A .",
+    [punning("object")],
+  ],
+  [
+    daml +
+      ":p a owl:ObjectProperty, owl:DatatypeProperty; rdfs:range :A . :A daml:type rdfs:Datatype .",
+    [punning("data")],
+  ],
+  [
+    daml +
+      ":p a owl:ObjectProperty, owl:DatatypeProperty; rdfs:range xsd:string . xsd:string rdf:type daml:Class .",
+    [punning("object")],
+  ],
+  [":p a owl:DatatypeProperty; rdfs:range :C . :C a owl:Class .", [classRange]],
+  [":p a owl:DatatypeProperty; rdfs:range :C .", [classRange]],
+  [":p a owl:DatatypeProperty; rdfs:range xsd:string .", []],
+  [
+    ":p a owl:DatatypeProperty, owl:ObjectProperty, owl:InverseFunctionalProperty; rdfs:range rdfs:Literal .",
+    [punning("data"), reuse],
+  ],
+  [":p a owl:DatatypeProperty, owl:ReflexiveProperty .", [reuse]],
+  [":p a owl:InverseFunctionalProperty .", []],
+  [":p a rdfs:Property; rdfs:range xsd:string .", [malformed]],
+  [
+    ":p a rdfs:Property; rdfs:range :C .",
+    [{ ...malformed, resolvedCategory: "object" }],
+  ],
+  [":p a rdfs:Property .", []],
+  [":p a rdfs:Property, owl:DatatypeProperty; rdfs:range xsd:string .", []],
+  ["owl:Thing :note :a .", [annotationRecovery]],
+  ["owl:Nothing :note :a .", [annotationRecovery]],
+  [":p a owl:ReflexiveProperty; :note :a .", [annotationRecovery]],
+  [":p owl:inverseOf :other; :note :a .", [annotationRecovery]],
+  [":other owl:inverseOf :p . :p :note :a .", [annotationRecovery]],
+  [":p a owl:NamedIndividual; :note :a .", []],
   [":C :note :a, :b; a owl:Class .", [annotationRecovery]],
   [":C a owl:ObjectProperty; :note :a .", [annotationRecovery]],
   [":C a owl:Class; :note :a . :note a owl:AnnotationProperty .", []],
@@ -207,53 +283,110 @@ test.each([
 ])(
   "compatible diagnostics describe authored evidence once for %s",
   async (body, expected) => {
-    await candidate(async () => {
-      const { observeDirect } =
-        await import("../../util/owlapi-reference/java-traversal-direct.mjs");
-      const { OWLManager, StringDocumentSource } =
-        await import("../../index.js");
-      const text = prefixes + body;
-      // The grouped inventory includes both independent warning switches.
-      const entries = traversalInventory([
-        { id: "group-recovery", format: "turtle", text },
-      ]);
-      for (const entry of entries.filter(
-        (e) =>
-          e.request.format === "turtle" &&
-          e.mode !== "default" &&
-          e.transport === "stream",
-      )) {
-        const quiet = entry.mode.startsWith("quiet");
-        const result = await observeDirect(entry);
-        expect(result.failure).toBeNull();
-        const manager = OWLManager.createOWLOntologyManager({
-          behaviorProfileId: "java-owlapi-5.5.1",
+    await observeRecovery(body, ({ diagnostics, unparsed, quiet }) => {
+      expect(diagnostics).toEqual(quiet ? [] : expected);
+      expect(unparsed).toEqual([]);
+    });
+  },
+);
+
+async function observeRecovery(body, check) {
+  await candidate(async () => {
+    const { observeDirect } =
+      await import("../../util/owlapi-reference/java-traversal-direct.mjs");
+    const { OWLManager, StringDocumentSource } = await import("../../index.js");
+    const text = prefixes + body;
+    // The grouped inventory includes both independent warning switches.
+    const entries = traversalInventory([
+      { id: "group-recovery", format: "turtle", text },
+    ]);
+    for (const entry of entries.filter(
+      (e) =>
+        e.request.format === "turtle" &&
+        e.mode !== "default" &&
+        e.transport === "stream",
+    )) {
+      const quiet = entry.mode.startsWith("quiet");
+      const result = await observeDirect(entry);
+      expect(result.failure).toBeNull();
+      const manager = OWLManager.createOWLOntologyManager({
+        behaviorProfileId: "java-owlapi-5.5.1",
+      });
+      const { ontology, documents } =
+        await manager.loadOntologyGraphFromOntologyDocument(
+          new StringDocumentSource(text, {
+            format: "turtle",
+            documentIRI: entry.request.documentIRI,
+          }),
+          {
+            parsingMode: "compatible",
+            collectWarnings: !quiet,
+            loadAnnotationAxioms: entry.request.loadAnnotationAxioms,
+          },
+        );
+      const metadata = manager
+        .getOntologyFormat(ontology)
+        .getOntologyLoaderMetaData();
+      for (const row of [
+        result,
+        {
+          diagnostics: documents[0].context.diagnostics,
+          unparsed: metadata.getUnparsedTriples(),
+          axioms: [...ontology.getAxioms()].map((a) => a.toStructuralTuple()),
+        },
+      ])
+        check({
+          ...row,
+          quiet,
+          annotations: entry.request.loadAnnotationAxioms,
+          diagnostics: row.diagnostics.filter(
+            (d) => d.code !== "RDF_DATASET_GRAPHS_MERGED",
+          ),
         });
-        const { ontology, documents } =
-          await manager.loadOntologyGraphFromOntologyDocument(
-            new StringDocumentSource(text, {
-              format: "turtle",
-              documentIRI: entry.request.documentIRI,
-            }),
-            {
-              parsingMode: "compatible",
-              collectWarnings: !quiet,
-              loadAnnotationAxioms: entry.request.loadAnnotationAxioms,
-            },
-          );
-        const metadata = manager
-          .getOntologyFormat(ontology)
-          .getOntologyLoaderMetaData();
-        for (const diagnostics of [
-          result.diagnostics,
-          documents[0].context.diagnostics,
-        ])
-          expect(
-            diagnostics.filter((d) => d.code !== "RDF_DATASET_GRAPHS_MERGED"),
-          ).toEqual(quiet ? [] : expected);
-        expect(result.unparsed).toEqual([]);
-        expect(metadata.getUnparsedTriples()).toEqual([]);
+    }
+  });
+}
+
+test("anonymous literal recovery identifies each published assertion", async () => {
+  await observeRecovery(
+    '_:b :note "x","y" .',
+    ({ diagnostics, unparsed, axioms, quiet, annotations }) => {
+      expect(unparsed).toEqual([]);
+      expect(axioms).toHaveLength(annotations ? 2 : 0);
+      if (!annotations || quiet) expect(diagnostics).toEqual([]);
+      else {
+        for (const axiom of axioms)
+          expect(axiom[2][0]).toBe("OWLAnonymousIndividual");
+        expect(diagnostics).toEqual(
+          axioms.map((a) => ({
+            ...annotationRecovery,
+            subject: a[2][2],
+            message:
+              "An assertion used an undeclared property and was kept as an annotation",
+          })),
+        );
       }
+    },
+  );
+});
+
+test.each([
+  [":s rdf:value :v .", "RDF_UNCONSUMED_TRIPLE"],
+  [":s a owl:Class; rdf:value :v .", "RDF_UNCONSUMED_OWL_TRIPLE"],
+  [":s a owl:NamedIndividual; rdf:value :v .", "RDF_UNCONSUMED_OWL_TRIPLE"],
+  [":s xsd:string :v .", "RDF_UNCONSUMED_TRIPLE"],
+  [":s owl:unknown :v .", "RDF_UNCONSUMED_OWL_TRIPLE"],
+  ["_:b rdf:value owl:Class .", "RDF_UNCONSUMED_OWL_TRIPLE"],
+])(
+  "residual significance uses the predicate and endpoint roles in %s",
+  async (body, code) => {
+    await observeRecovery(body, ({ diagnostics, unparsed, quiet }) => {
+      expect(unparsed).toHaveLength(1);
+      if (quiet) expect(diagnostics).toEqual([]);
+      else
+        expect(diagnostics).toMatchObject([
+          { code, severity: "warning", quad: unparsed[0] },
+        ]);
     });
   },
 );

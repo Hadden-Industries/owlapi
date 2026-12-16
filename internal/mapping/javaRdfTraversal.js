@@ -190,7 +190,7 @@ export class JavaRdfTraversal {
   #lists;
   #punning;
   #rules;
-  #variables;
+  #ruleMarkers;
   #inverseCache = new Map();
   #residual = [];
   #details;
@@ -199,7 +199,11 @@ export class JavaRdfTraversal {
     this.#execution = input.execution;
     this.#keys = new DocumentKeys(input);
     this.#lists = new JavaRdfLists(input);
-    this.#punning = new JavaRdfPunning(input);
+    this.#punning = new JavaRdfPunning(
+      input,
+      (role, key) => this.#has(role, key),
+      (quad) => this.#keys.event({ quad }),
+    );
     this.#df = input.dataFactory;
     this.#pending = new JavaRdfPending({
       check: () => this.#execution.checkEach(),
@@ -230,7 +234,7 @@ export class JavaRdfTraversal {
     return this.#input.iriFactory.create(key.term.value);
   }
   #op(key) {
-    return this.#df.getOWLObjectProperty(this.#iri(key));
+    return this.#property(key, 0).value;
   }
   #dp(key) {
     return this.#df.getOWLDataProperty(this.#iri(key));
@@ -253,6 +257,13 @@ export class JavaRdfTraversal {
     if (this.#input.configuration.loadAnnotationAxioms) this.#emit(axiom);
   }
   #consume(e) {
+    if (
+      e.predicate.term.value === R.type &&
+      named(e.object) &&
+      swrlTypes.has(e.object.term.value)
+    ) {
+      return this.#ruleMarkers?.get(e.object)?.delete(e.subject);
+    }
     return this.#pending.exact(e.subject, e.predicate, e.object, true);
   }
   #declare(subject, type) {
@@ -286,8 +297,13 @@ export class JavaRdfTraversal {
           this.#execution,
         );
         if (order instanceof Promise) return order.then(() => true);
-      } else if (type === SWRL.Variable) {
-        (this.#variables ??= new Map()).set(s, normalizedQuad(event));
+      } else {
+        // Completion of the streaming handler is separate from the rule
+        // reader claiming this subject as a variable, atom or list cell.
+        const markers = (this.#ruleMarkers ??= new Map());
+        let subjects = markers.get(o);
+        if (!subjects) markers.set(o, (subjects = new Map()));
+        if (!subjects.has(s)) subjects.set(s, event.quad);
       }
       // These type handlers complete at the streaming visit. Inserting a
       // marker only to remove it at end of input can resize a pending map.
@@ -297,15 +313,7 @@ export class JavaRdfTraversal {
       this.#declare(s, type);
       return true;
     }
-    const property = characteristics.get(type);
-    if (property) {
-      const [make, declaration] = property;
-      if (declaration) this.#declare(s, O.ObjectProperty);
-      else this.#roles.object.add(s);
-      if (!named(s)) return false;
-      this.#emit(this.#df[make](this.#op(s)));
-      return true;
-    }
+    if (characteristics.has(type)) return this.#characteristic(event, true);
     switch (type) {
       case R.List:
       case R.Property:
@@ -362,6 +370,18 @@ export class JavaRdfTraversal {
         this.#individual(subject),
       ),
     );
+  }
+  #characteristic(e, streaming) {
+    const [make, declaration] = characteristics.get(e.object.term.value);
+    if (streaming) {
+      if (declaration) this.#declare(e.subject, O.ObjectProperty);
+      else this.#roles.object.add(e.subject);
+      if (!named(e.subject)) return false;
+    }
+    this.#emit(this.#df[make](this.#op(e.subject)));
+    this.#punning.characteristicUse(e);
+    if (!streaming) this.#consume(e);
+    return true;
   }
   #inferTypes(s, o) {
     if (this.#has("class", o)) this.#roles.class.add(s);
@@ -472,8 +492,6 @@ export class JavaRdfTraversal {
         !BUILT_IN_ANNOTATION_PROPERTIES.has(p.term.value)
       )
         return;
-      if (literal && this.#has("object", p)) this.#literalWarning(e);
-      else if (!reserved(p)) this.#punning.annotationWarning(e);
       const value = literal ? o.value : this.#annotationValue(o);
       this.#emitAnnotation(
         this.#df.getOWLAnnotationAssertionAxiom(
@@ -482,6 +500,8 @@ export class JavaRdfTraversal {
           value,
         ),
       );
+      if (literal && this.#has("object", p)) this.#literalWarning(e);
+      else if (!reserved(p)) this.#punning.annotationWarning(e);
     }
     this.#consume(e);
   }
@@ -539,6 +559,7 @@ export class JavaRdfTraversal {
     else if (ce || !dr) role = "object";
     else role = "data";
     this.#roles[role].add(s);
+    this.#punning.rangeWarning(e, role);
     if (role === "object")
       this.#emit(
         this.#df.getOWLObjectPropertyRangeAxiom(
@@ -591,7 +612,11 @@ export class JavaRdfTraversal {
   #property(key, depth) {
     const { configuration, limits } = this.#input;
     limits.checkExpressionDepth(configuration, depth);
-    if (named(key)) return { value: this.#op(key), height: 0 };
+    if (named(key))
+      return {
+        value: this.#df.getOWLObjectProperty(this.#iri(key)),
+        height: 0,
+      };
     // A reference to a cached inverse owes the same operand depth.
     limits.checkExpressionDepth(configuration, depth + 1);
     const prior = this.#inverseCache.get(key);
@@ -630,6 +655,8 @@ export class JavaRdfTraversal {
       case R.type:
         if (named(e.object) && e.object.term.value === O.FunctionalProperty)
           this.#functional(e);
+        else if (named(e.object) && characteristics.has(e.object.term.value))
+          this.#characteristic(e, false);
         else if (this.#has("class", e.object)) {
           this.#classAssertion(e);
           this.#consume(e);
@@ -648,21 +675,20 @@ export class JavaRdfTraversal {
     }
   }
   async #finishRules() {
-    if (!this.#rules) {
-      // A rule-free round trip can use swrl:Variable as an ordinary
-      // declared class. Its assertion never occupies a pending bucket.
-      if (this.#variables) {
-        const object = this.#keys.vocabulary(SWRL.Variable);
-        if (this.#has("class", object)) {
-          for (const subject of this.#variables.keys()) {
-            const turn = this.#execution.cooperate();
-            if (turn) await turn;
-            this.#classAssertion({ subject, object });
-          }
-        }
+    if (this.#rules) await this.#readRules();
+    if (!this.#ruleMarkers) return;
+    // Unclaimed markers still denote ordinary assertions, including those
+    // about anonymous individuals. They never resize the pending root.
+    for (const [object, subjects] of this.#ruleMarkers) {
+      for (const subject of subjects.keys()) {
+        const turn = this.#execution.cooperate();
+        if (turn) await turn;
+        this.#classAssertion({ subject, object });
       }
-      return;
     }
+    this.#ruleMarkers = undefined;
+  }
+  async #readRules() {
     const rules = [];
     for (const entry of this.#rules.entries(512)) {
       if (entry) rules.push(entry[1]);
@@ -673,7 +699,10 @@ export class JavaRdfTraversal {
     }
     await this.#input.readScopedSwrl({
       rules,
-      variables: this.#variables?.values() ?? [],
+      variables:
+        this.#ruleMarkers
+          ?.get(this.#keys.vocabulary(SWRL.Variable))
+          ?.values() ?? [],
       canonical: (quad) => this.#keys.event({ quad }),
       ruleCategory: (iri) => this.#punning.ruleCategory(iri),
       roles: this.#roles,
@@ -696,11 +725,7 @@ export class JavaRdfTraversal {
     };
     this.#residual.push(quad);
     if (!this.#input.configuration.collectWarnings) return;
-    const owl =
-      reserved(predicate) ||
-      ["object", "data", "annotation"].some((role) =>
-        this.#has(role, predicate),
-      );
+    const owl = this.#punning.significant(e);
     this.#input.diagnostics.push({
       code: owl ? "RDF_UNCONSUMED_OWL_TRIPLE" : "RDF_UNCONSUMED_TRIPLE",
       message: "An RDF statement could not be reconstructed and was ignored",

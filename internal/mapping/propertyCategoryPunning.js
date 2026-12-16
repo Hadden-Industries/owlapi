@@ -4,11 +4,16 @@ import {
   BUILT_IN_DATA_PROPERTIES,
   BUILT_IN_OBJECT_PROPERTIES,
   OWL1_OBJECT_PROPERTY_TYPES,
+  OWL_NAMESPACE,
+  RDF_NAMESPACE,
+  RDFS_NAMESPACE,
   RDF_VOCABULARY as R,
   RDFS_VOCABULARY as S,
   OWL_VOCABULARY as O,
 } from "../rdfjs/vocabulary.js";
 import { javaDataRange } from "./javaRdfVocabulary.js";
+
+export const LEGACY_RDFS_PROPERTY = RDFS_NAMESPACE + "Property";
 
 // owl:inverseOf is also evidence about both endpoints.
 export const OBJECT_ONLY_CHARACTERISTICS = new Set([
@@ -250,6 +255,71 @@ export function warnUndeclaredAnnotation(diagnostics, iri) {
   });
 }
 
+export function warnAnnotationFallback(diagnostics, iri, subject) {
+  diagnostics.push({
+    code: "RDF_UNDECLARED_ANNOTATION_PROPERTY",
+    iri,
+    subject,
+    severity: "warning",
+    message:
+      "An assertion used an undeclared property and was kept as an annotation",
+  });
+}
+
+export function warnClassRange(diagnostics, details) {
+  diagnostics.push({
+    code: "RDF_OWL_FULL_DATA_PROPERTY_RANGE_AS_CLASS",
+    message:
+      "An OWL Full data-property range encoded as a class expression was reconstructed as an object-property range",
+    severity: "warning",
+    ...details,
+  });
+}
+
+export function warnCategoryReuse(
+  diagnostics,
+  iri,
+  existingCategories,
+  requestedCategory,
+) {
+  diagnostics.push({
+    code: "RDF_PROPERTY_CATEGORY_REUSE",
+    existingCategories,
+    iri,
+    message:
+      "A property was reused in another OWL property category for this axiom",
+    requestedCategory,
+    severity: "warning",
+  });
+}
+
+// Residual severity depends on the predicate and its endpoints. A namespace
+// reserved for dispatch does not by itself make every RDF term significant.
+export function owlSignificant(
+  subject,
+  predicate,
+  object,
+  knownPredicate,
+  knownSubject,
+) {
+  if (
+    predicate.startsWith(OWL_NAMESPACE) ||
+    predicate.startsWith(RDFS_NAMESPACE) ||
+    predicate === R.type ||
+    predicate === R.first ||
+    predicate === R.rest ||
+    knownPredicate
+  )
+    return true;
+  if (subject.termType === "NamedNode") return knownSubject;
+  return (
+    object.termType === "NamedNode" &&
+    (object.value.startsWith(OWL_NAMESPACE) ||
+      object.value.startsWith(RDFS_NAMESPACE) ||
+      object.value.startsWith(RDF_NAMESPACE))
+  );
+}
+
 export function recoverableAnnotation(
   subject,
   object,
@@ -296,16 +366,43 @@ export class JavaRdfPunning {
   #classes = new Set();
   #datatypes = new Set();
   #legacyClasses = new Set();
-  #legacyProperties = new Set();
+  #legacyProperties = new Map();
+  #implicit = new WeakSet();
+  #uses = new Map();
+  #has;
+  #canonical;
+  #aliases;
   #legacyAnnotations = new Set();
   #ranged = new WeakSet();
   #carriers = new Set();
   #recovered = new Set();
 
-  constructor(input) {
+  constructor(input, has, canonical) {
     this.#input = input;
+    this.#has = has;
+    this.#canonical = canonical;
   }
-  observe({ subject, predicate, object }) {
+  observe({ subject, predicate, object, quad }) {
+    // Keep only vocabulary spellings that affect a diagnostic lookup.
+    // The original row remains the source of warning coordinates.
+    if (predicate.term.value !== quad.predicate.value) {
+      this.#aliases ??= new Map();
+      let names = this.#aliases.get(predicate.term.value);
+      if (!names) this.#aliases.set(predicate.term.value, (names = new Set()));
+      names.add(quad.predicate.value);
+    } else if (
+      object.term.termType === "NamedNode" &&
+      object.term.value !== quad.object.value
+    ) {
+      this.#aliases ??= new Map();
+    }
+    if (
+      predicate.term.value === O.inverseOf &&
+      object.term.termType !== "Literal"
+    ) {
+      this.#implicit.add(subject);
+      this.#implicit.add(object);
+    }
     if (
       predicate.term.value === S.range &&
       this.#input.configuration.collectWarnings &&
@@ -328,7 +425,11 @@ export class JavaRdfPunning {
     else if (type === O.Class) this.#classes.add(iri);
     else if (type === S.Datatype || type === O.DataRange)
       this.#datatypes.add(iri);
-    else if (type === R.Property) this.#legacyProperties.add(iri);
+    else if (type === R.Property || type === LEGACY_RDFS_PROPERTY) {
+      if (!this.#legacyProperties.has(iri))
+        this.#legacyProperties.set(iri, type !== R.Property);
+    }
+    if (OBJECT_ONLY_CHARACTERISTICS.has(type)) this.#implicit.add(subject);
     let role;
     if (type === O.ObjectProperty || OWL1_OBJECT_PROPERTY_TYPES.has(type))
       role = "object";
@@ -351,9 +452,53 @@ export class JavaRdfPunning {
     );
   }
 
-  /** Only a rule's annotation reader needs one category for a punned IRI. */
+  /** Resolve declarations before consulting any inferred rule-local role. */
   ruleCategory(iri) {
-    return this.#resolved.get(iri);
+    const category = this.#resolved.get(iri);
+    if (category) return category;
+    for (const [role, iris] of this.#sets) if (iris.has(iri)) return role;
+    return undefined;
+  }
+
+  significant({ subject, predicate, object }) {
+    return owlSignificant(
+      subject.term,
+      predicate.term.value,
+      object.term,
+      ["object", "data", "annotation"].some((role) =>
+        this.#has(role, predicate),
+      ),
+      ["class", "datatype", "individual", "object", "data", "annotation"].some(
+        (role) => this.#has(role, subject),
+      ),
+    );
+  }
+
+  rangeWarning(event, role) {
+    if (
+      role === "object" &&
+      this.#input.configuration.collectWarnings &&
+      this.ruleCategory(event.subject.term.value) === "data"
+    ) {
+      warnClassRange(this.#input.diagnostics, {
+        property: event.quad.subject.value,
+        range: event.quad.object.value,
+      });
+    }
+  }
+
+  // Characteristics can be emitted before later evidence settles the
+  // diagnostic category. Retain each actual use once, without re-dispatch.
+  characteristicUse({ subject, object }) {
+    if (
+      !this.#input.configuration.collectWarnings ||
+      subject.term.termType !== "NamedNode"
+    )
+      return;
+    const iri = subject.term.value;
+    let types = this.#uses.get(iri);
+    if (!types) this.#uses.set(iri, (types = new Set()));
+    types.add(object.term.value);
   }
 
   annotationWarning({ subject, predicate, object, quad }) {
@@ -368,7 +513,23 @@ export class JavaRdfPunning {
     )
       return;
     const name = subject.term.value;
+    if (
+      subject.term.termType === "BlankNode" &&
+      object.term.termType === "Literal" &&
+      !this.#carriers.has(subject)
+    ) {
+      if (configuration.loadAnnotationAxioms)
+        warnAnnotationFallback(
+          diagnostics,
+          quad.predicate.value,
+          quad.subject.value,
+        );
+      return;
+    }
     const vocabularySubject =
+      name === O.Thing ||
+      name === O.Nothing ||
+      this.#implicit.has(subject) ||
       this.#declared(name) ||
       this.#classes.has(name) ||
       (this.#legacyClasses.has(name) && !this.#datatypes.has(name)) ||
@@ -386,6 +547,18 @@ export class JavaRdfPunning {
     warnUndeclaredAnnotation(diagnostics, quad.predicate.value);
   }
   async report() {
+    await this.#resolve();
+    for (const [iri, types] of this.#uses) {
+      const pause = this.#input.execution.cooperate();
+      if (pause) await pause;
+      const category = this.ruleCategory(iri);
+      if (category && category !== "object")
+        for (let i = 0; i < types.size; i++)
+          warnCategoryReuse(this.#input.diagnostics, iri, [category], "object");
+    }
+    this.#uses.clear();
+  }
+  async #resolve() {
     const { execution, configuration, diagnostics } = this.#input;
     if (configuration.collectWarnings) {
       for (const iri of this.#legacyClasses) {
@@ -400,15 +573,18 @@ export class JavaRdfPunning {
       !(configuration.collectWarnings && this.#legacyProperties.size)
     )
       return;
-    const index = await this.#input.readPropertyEvidence();
+    const index = await this.#input.readPropertyEvidence(
+      this.#aliases,
+      this.#canonical,
+    );
     if (configuration.collectWarnings) {
-      for (const iri of this.#legacyProperties) {
+      for (const [iri, malformed] of this.#legacyProperties) {
         const pause = execution.cooperate();
         if (pause) await pause;
         if (this.#declared(iri)) continue;
         const role = rangeCategory(iri, index, execution);
-        if (role) warnRecoveredProperty(diagnostics, iri, role);
-        else {
+        if (role) warnRecoveredProperty(diagnostics, iri, role, malformed);
+        else if (!malformed) {
           // A bare rdf:Property can itself carry annotations, but does not
           // justify warning about its own use as an undeclared predicate.
           const entry = index.NamedNode.get(iri);

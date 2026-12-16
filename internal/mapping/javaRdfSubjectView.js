@@ -1,0 +1,59 @@
+import { termToId } from "../rdfjs/datasetCore.js";
+
+const empty = Object.freeze([]);
+
+// Each structural pass visits only the subjects it reaches. Index references
+// to their existing statements, including an empty index for a missing subject.
+// Only an alias or a converted value needs a separate normalized row.
+export function createJavaSubjectView(read, canonical, execution) {
+  const subjects = new Map();
+  const origins = new WeakMap();
+
+  function index(subject) {
+    const seen = new Map();
+    const all = [];
+    const predicates = new Map();
+    for (const raw of read.outgoing(subject)) {
+      execution.checkEach();
+      const { predicate, object } = canonical(raw);
+      let objects = seen.get(predicate);
+      if (!objects) seen.set(predicate, (objects = new Set()));
+      if (objects.has(object)) continue;
+      objects.add(object);
+
+      let row = raw;
+      if (
+        predicate.term.value !== raw.predicate.value ||
+        !object.term.equals(raw.object)
+      ) {
+        row = {
+          subject: raw.subject,
+          predicate: predicate.term,
+          object: object.term,
+          graph: raw.graph,
+        };
+        origins.set(row, raw);
+      }
+      all.push(row);
+      let matches = predicates.get(row.predicate.value);
+      if (!matches) predicates.set(row.predicate.value, (matches = []));
+      matches.push(row);
+    }
+    return { all, predicates };
+  }
+
+  return {
+    ...read,
+    outgoing(subject, predicate) {
+      execution.checkEach();
+      const key = read.termId?.(subject) ?? termToId(subject);
+      let entry = subjects.get(key);
+      if (!entry) subjects.set(key, (entry = index(subject)));
+      return predicate === undefined
+        ? entry.all
+        : (entry.predicates.get(predicate) ?? empty);
+    },
+    origin: (row) => origins.get(row) ?? row,
+    release: () => subjects.clear(),
+  };
+}

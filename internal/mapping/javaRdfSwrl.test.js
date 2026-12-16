@@ -5,17 +5,18 @@ const fixtures = new Map(
   (await scopedSwrlCases()).map(({ id, text }) => [id, text]),
 );
 const seam = "../behavior/javaRdfTraversal.js";
-let api;
+let api, CompactRdfGraph;
 jest.unstable_mockModule(seam, () => ({ javaTraversalEnabled: () => true }));
 try {
   await jest.isolateModulesAsync(async () => {
     api = await import("../../index.js");
+    ({ CompactRdfGraph } = await import("../rdfjs/compactRdfGraph.js"));
   });
 } finally {
   jest.unstable_unmockModule(seam);
 }
 
-async function load(text, options = {}, format = "rdfxml") {
+async function load(text, options = {}, format = "rdfxml", unparsed = []) {
   const manager = api.OWLManager.createOWLOntologyManager({
     behaviorProfileId: "java-owlapi-5.5.1",
   });
@@ -30,7 +31,7 @@ async function load(text, options = {}, format = "rdfxml") {
   const metadata = manager
     .getOntologyFormat(ontology)
     .getOntologyLoaderMetaData();
-  expect(metadata.getUnparsedTriples()).toEqual([]);
+  expect(metadata.getUnparsedTriples()).toEqual(unparsed);
   expect(documents[0].context.diagnostics.map(({ code }) => code)).toEqual([
     "RDF_DATASET_GRAPHS_MERGED",
   ]);
@@ -270,24 +271,164 @@ test("normalized type, predicate and resource aliases are claimed once across an
   ]);
 });
 
-test("a rule-free anonymous individual still asserts the Variable class after RDF/XML storage", async () => {
-  const source = new api.StringDocumentSource(
-    "Ontology(Declaration(Class(<http://www.w3.org/2003/11/swrl#Variable>)) ClassAssertion(<http://www.w3.org/2003/11/swrl#Variable> _:x))",
-    { format: "functional" },
-  );
-  const manager = api.OWLManager.createOWLOntologyManager({
-    behaviorProfileId: "java-owlapi-5.5.1",
+test.each([true, false])(
+  "RDF/XML preserves an anonymous Variable class assertion (declared %s)",
+  async (declared) => {
+    const declaration = declared
+      ? "Declaration(Class(<http://www.w3.org/2003/11/swrl#Variable>))"
+      : "";
+    const source = new api.StringDocumentSource(
+      `Ontology(${declaration} ClassAssertion(<http://www.w3.org/2003/11/swrl#Variable> _:x))`,
+      { format: "functional" },
+    );
+    const manager = api.OWLManager.createOWLOntologyManager({
+      behaviorProfileId: "java-owlapi-5.5.1",
+    });
+    const original = await manager.loadOntologyFromOntologyDocument(source, {
+      parsingMode: "compatible",
+    });
+    const target = new api.StringDocumentTarget();
+    await manager.saveOntology(
+      original,
+      api.OWLDocumentFormats.RDF_XML,
+      target,
+    );
+    const reloaded = await load(target.toString());
+    const assertions = [...reloaded.getAxiomsByType("OWLClassAssertionAxiom")];
+    expect(assertions).toHaveLength(1);
+    expect(assertions[0].individual.kind).toBe("OWLAnonymousIndividual");
+    expect(assertions[0].classExpression.iri.value).toBe(
+      "http://www.w3.org/2003/11/swrl#Variable",
+    );
+  },
+);
+
+test("only reached atom and list types and named bindings belong to rule syntax", async () => {
+  const text = `${prefixes}
+ @prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>.
+ swrl:Variable a owl:Class.
+ _:other a swrl:Variable.
+ <urn:v> a swrl:Variable.
+ <urn:x> a swrl:ClassAtom.
+ <urn:rule> a swrl:Imp; swrl:body [a swrl:AtomList; rdf:first <urn:atom>; rdf:rest rdf:nil].
+ <urn:atom> a swrl:ClassAtom; swrl:classPredicate owl:Thing; swrl:argument1 <urn:v>.`;
+  const ontology = await load(text, { maxAxioms: 4 }, "turtle");
+  expect(ontology.getAxiomsByType("SWRLRule").size).toBe(1);
+  const assertions = [...ontology.getAxiomsByType("OWLClassAssertionAxiom")];
+  expect(
+    assertions
+      .map((a) => [
+        a.classExpression.iri.value,
+        a.individual.iri?.value ?? a.individual.kind,
+      ])
+      .sort(),
+  ).toEqual([
+    ["http://www.w3.org/2003/11/swrl#ClassAtom", "urn:x"],
+    ["http://www.w3.org/2003/11/swrl#Variable", "OWLAnonymousIndividual"],
+  ]);
+  await expect(load(text, { maxAxioms: 3 }, "turtle")).rejects.toMatchObject({
+    code: "RESOURCE_LIMIT_EXCEEDED",
+    resource: "maxAxioms",
   });
-  const original = await manager.loadOntologyFromOntologyDocument(source, {
-    parsingMode: "compatible",
-  });
-  const target = new api.StringDocumentTarget();
-  await manager.saveOntology(original, api.OWLDocumentFormats.RDF_XML, target);
-  const reloaded = await load(target.toString());
-  const assertions = [...reloaded.getAxiomsByType("OWLClassAssertionAxiom")];
-  expect(assertions).toHaveLength(1);
-  expect(assertions[0].individual.kind).toBe("OWLAnonymousIndividual");
-  expect(assertions[0].classExpression.iri.value).toBe(
-    "http://www.w3.org/2003/11/swrl#Variable",
-  );
+});
+
+test.each([true, false])(
+  "inferred reflexivity cannot displace the authored rule annotation (annotation axioms %s)",
+  async (loadAnnotationAxioms) => {
+    const text = `${prefixes} <urn:p> a owl:AnnotationProperty, owl:ReflexiveProperty.
+ [] a swrl:Imp; <urn:p> "x".`;
+    const options = {
+      maxAxioms: 3,
+      loadAnnotationAxioms,
+      collectWarnings: false,
+    };
+    const ontology = await load(text, options, "turtle");
+    expect(
+      ruleOf(ontology).annotations.map((a) => [
+        a.property.iri.value,
+        a.value.lexicalForm,
+      ]),
+    ).toEqual([["urn:p", "x"]]);
+    expect(
+      ontology.getAxiomsByType("OWLReflexiveObjectPropertyAxiom").size,
+    ).toBe(1);
+    await expect(
+      load(text.replace('"x"', "<urn:o>"), options, "turtle"),
+    ).rejects.toMatchObject({
+      code: "UNSUPPORTED_CONSTRUCT",
+      construct: "urn:p",
+    });
+  },
+);
+
+test.each([true, false])(
+  "ordinary resource predicates reach dispatch unless they identify rule annotations (annotation axioms %s)",
+  async (loadAnnotationAxioms) => {
+    const options = { loadAnnotationAxioms, collectWarnings: false };
+    const text = `${prefixes} <urn:rule> a swrl:Imp; owl:note <urn:o>; owl:1note <urn:o>; <urn:note> <urn:o>.`;
+    const ontology = await load(text, options, "turtle", [
+      {
+        subject: { termType: "NamedNode", value: "urn:rule" },
+        predicate: {
+          termType: "NamedNode",
+          value: "http://www.w3.org/2002/07/owl#note",
+        },
+        object: { termType: "NamedNode", value: "urn:o" },
+      },
+    ]);
+    expect(ruleOf(ontology).annotations).toEqual([]);
+    expect(
+      [...ontology.getAxiomsByType("OWLAnnotationAssertionAxiom")]
+        .map((a) => a.property.iri.value)
+        .sort(),
+    ).toEqual(
+      loadAnnotationAxioms
+        ? ["http://www.w3.org/2002/07/owl#1note", "urn:note"]
+        : [],
+    );
+    for (const predicate of ["owl:1note", "rdfs:label"]) {
+      const declaration =
+        predicate === "owl:1note" ? "owl:1note a owl:AnnotationProperty." : "";
+      await expect(
+        load(
+          `${prefixes} ${declaration} [] a swrl:Imp; ${predicate} <urn:o>.`,
+          options,
+          "turtle",
+        ),
+      ).rejects.toMatchObject({ code: "UNSUPPORTED_CONSTRUCT" });
+    }
+  },
+);
+
+test("shared atom fields and absent terminator links each use one indexed subject read", async () => {
+  const n = 8;
+  const text = `${prefixes}
+ @prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>.
+ <urn:v> a swrl:Variable.
+ <urn:atom> a swrl:ClassAtom; swrl:classPredicate owl:Thing; swrl:argument1 <urn:v>.
+ ${Array.from({ length: n }, (_, i) => `<urn:r${i}> a swrl:Imp; swrl:body [ rdf:first <urn:atom>; rdf:rest <urn:end> ].`).join("\n")}
+ <urn:end> <urn:other> ${Array.from({ length: n }, (_, i) => `<urn:x${i}>`).join(", ")} .`;
+  const scans = new Map([
+    ["urn:end", 0],
+    ["urn:atom", 0],
+  ]);
+  const read = CompactRdfGraph.prototype.subjectTuples;
+  const hook = jest
+    .spyOn(CompactRdfGraph.prototype, "subjectTuples")
+    .mockImplementation(function (id) {
+      const iri = id === undefined ? undefined : this.termById(id).value;
+      if (scans.has(iri)) scans.set(iri, scans.get(iri) + 1);
+      return read.call(this, id);
+    });
+  try {
+    const ontology = await load(
+      text,
+      { collectWarnings: false, loadAnnotationAxioms: false, maxAxioms: 1 },
+      "turtle",
+    );
+    expect(ruleOf(ontology).body).toHaveLength(1);
+    expect([...scans.values()]).toEqual([1, 1]);
+  } finally {
+    hook.mockRestore();
+  }
 });
