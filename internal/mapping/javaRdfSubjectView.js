@@ -5,7 +5,8 @@ const empty = Object.freeze([]);
 
 // Each structural pass visits only the subjects it reaches. Index references
 // to their existing statements, including an empty index for a missing subject.
-// Only an alias or a converted value needs a separate normalized row.
+// Only an alias needs a separate row. Converted literal equality is a
+// lookup rule and never changes the authored datatype on another row.
 export function createJavaSubjectView(read, canonical, execution, operand) {
   const subjects = new Map();
   const origins = new WeakMap();
@@ -22,15 +23,16 @@ export function createJavaSubjectView(read, canonical, execution, operand) {
       if (objects.has(object)) continue;
       objects.add(object);
 
+      const term = raw.object.termType === "Literal" ? raw.object : object.term;
       let row = raw;
       if (
         predicate.term.value !== raw.predicate.value ||
-        !object.term.equals(raw.object)
+        !term.equals(raw.object)
       ) {
         row = {
           subject: raw.subject,
           predicate: predicate.term,
-          object: object.term,
+          object: term,
           graph: raw.graph,
         };
         origins.set(row, raw);

@@ -94,10 +94,12 @@ const reservedNamespaces = new Set([
 const reserved = (key) => named(key) && reservedNamespaces.has(key.namespace);
 
 function normalizedQuad({ subject, predicate, object, quad }) {
+  // Converted equality controls pending membership. Syntax checks need
+  // the datatype spelling of this occurrence, even on an interned hit.
   return rdfDataFactory.quad(
     subject.term,
     predicate.term,
-    object.term,
+    quad.object.termType === "Literal" ? quad.object : object.term,
     quad.graph,
   );
 }
@@ -304,7 +306,9 @@ export class JavaRdfTraversal {
     return this.#df.getOWLDataProperty(this.#iri(key));
   }
   #ap(key) {
-    return this.#df.getOWLAnnotationProperty(this.#iri(key));
+    return this.#df.getOWLAnnotationProperty(
+      this.#callbackIRI(key) ?? this.#iri(key),
+    );
   }
   #individual(key) {
     if (named(key)) this.#punning.structuralUse(key);
@@ -759,7 +763,10 @@ export class JavaRdfTraversal {
     } else {
       this.#roles.annotation.add(s);
       this.#emitAnnotation(
-        this.#df.getOWLAnnotationPropertyDomainAxiom(this.#ap(s), this.#iri(o)),
+        this.#df.getOWLAnnotationPropertyDomainAxiom(
+          this.#ap(s),
+          this.#callbackIRI(o) ?? this.#iri(o),
+        ),
       );
     }
     this.#consume(e);
@@ -804,6 +811,7 @@ export class JavaRdfTraversal {
     return result;
   }
   async #chain(e) {
+    const superProperty = this.#property(e.subject, 0).value;
     const properties = await this.#lists.readChain(e.object, (item) => {
       this.#roles.object.add(item);
       const property = this.#property(item, 1).value;
@@ -812,10 +820,7 @@ export class JavaRdfTraversal {
     });
     this.#consume(e);
     this.#emit(
-      this.#df.getOWLSubPropertyChainOfAxiom(
-        properties,
-        this.#property(e.subject, 0).value,
-      ),
+      this.#df.getOWLSubPropertyChainOfAxiom(properties, superProperty),
     );
     this.#punning.structuralUse(e.subject);
   }
@@ -980,6 +985,10 @@ export class JavaRdfTraversal {
       },
       structuralUse: (term, role) =>
         this.#punning.structuralUse(this.#keys.resource(term), role),
+      classListMember: (term) => {
+        if (term.termType !== "Literal")
+          this.#roles.class.add(this.#keys.resource(term));
+      },
       checkCell: (term) => this.#lists.checkCell(this.#keys.resource(term)),
       operand: (term, predicate) => {
         const event = this.#pending.restrictionOperand(

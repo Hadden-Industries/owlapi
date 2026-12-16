@@ -8913,26 +8913,19 @@ class RdfGraphInterpreter {
       }
 
       let expression;
-      if (intersection) {
-        this.#consume(intersection);
+      if (intersection || union) {
+        const pattern = intersection || union;
+        this.#consume(pattern);
         const operands = await this.#rdfList(
-          intersection.object,
-          (item) => this.#classExpression(item, depth + 1),
-          quadKey(intersection),
+          pattern.object,
+          (item) => {
+            this.#scopedExpressions?.classListMember?.(item);
+            return this.#classExpression(item, depth + 1);
+          },
+          quadKey(pattern),
         );
         expression = this.#normalizedObjectBooleanExpression(
-          OWL_VOCABULARY.intersectionOf,
-          operands,
-        );
-      } else if (union) {
-        this.#consume(union);
-        const operands = await this.#rdfList(
-          union.object,
-          (item) => this.#classExpression(item, depth + 1),
-          quadKey(union),
-        );
-        expression = this.#normalizedObjectBooleanExpression(
-          OWL_VOCABULARY.unionOf,
+          pattern.predicate.value,
           operands,
         );
       } else if (complement) {
@@ -9828,6 +9821,7 @@ class RdfGraphInterpreter {
         scope.dataProperty(term, !remapped && independent),
       restrictionRole: scope.restrictionRole,
       structuralUse: remapped ? undefined : scope.structuralUse,
+      classListMember: remapped ? undefined : scope.classListMember,
       hasRole,
       checkCell: scope.checkCell,
       classes: new Map(),

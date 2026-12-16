@@ -679,6 +679,18 @@ The JavaScript scoped writer contract requires both annotated rules to survive e
 Verify both RDF writers and the axiom limit on reload.
 Keep first marker provenance independent of later valid property evidence.
 
+**Constructor order and original terms after `d9019c22`.**
+A consuming object intersection or union registers the class role of each resource member before translating it.
+Keep validation-only reads and data-range lists independent.
+Validate a selected cardinality against its own literal spelling even when an unrelated event has an equal converted value.
+Translate the chain superproperty before reading the first cell or consuming the chain.
+In native annotation-domain fallback, use the actual parser callback IRIs for both property and target.
+
+The open DEC-145 decision also affects blank callback IRIs in automatic Turtle annotation domains and legacy declarations.
+The same authored label acquires a different public IRI on repeated automatic loads.
+These are real IRI operands, so a blank-node bijection cannot settle the difference.
+Keep those observations out of qualification until the owner selects a policy.
+
 ### SLICE-136 · Resolve restrictions from evidence available at the visit
 
 **Trace** — REQ-131/134, AC-131/134, QA-131/134, DEC-148.

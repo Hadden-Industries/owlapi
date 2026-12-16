@@ -18,8 +18,8 @@ async function withRuleReader(format, run) {
         OWLOntologyLoaderConfiguration,
       } = await import("../../index.js");
       async function load(
-        [facts, expression],
-        [xmlFacts, xmlExpression],
+        [facts, expression, tail = ""],
+        [xmlFacts, xmlExpression, xmlTail = ""],
         route = "manager",
       ) {
         const text =
@@ -28,12 +28,12 @@ async function withRuleReader(format, run) {
               `@prefix swrl: <${swrl}> .
         ${facts}
         :v a swrl:Variable . _:r a swrl:Imp; swrl:body ([ a swrl:ClassAtom;
-          swrl:classPredicate ${expression}; swrl:argument1 :v ]).`
+          swrl:classPredicate ${expression}; swrl:argument1 :v ]). ${tail}`
             : `<rdf:RDF xmlns:rdf="${rdf}" xmlns:rdfs="${rdfs}" xmlns:owl="${owl}" xmlns:swrl="${swrl}">
        ${xmlFacts}
        <swrl:Variable rdf:about="urn:roles:v"/><swrl:Imp rdf:nodeID="r"><swrl:body rdf:parseType="Collection">
        <swrl:ClassAtom><swrl:classPredicate>${xmlExpression}</swrl:classPredicate>
-       <swrl:argument1 rdf:resource="urn:roles:v"/></swrl:ClassAtom></swrl:body></swrl:Imp></rdf:RDF>`;
+       <swrl:argument1 rdf:resource="urn:roles:v"/></swrl:ClassAtom></swrl:body></swrl:Imp>${xmlTail}</rdf:RDF>`;
         const profile = { behaviorProfileId: "java-owlapi-5.5.1" };
         const documentIRI = "urn:roles:document";
         const input = new StringDocumentSource(text, { format, documentIRI });
@@ -87,6 +87,69 @@ const restriction = (field) =>
   `[ a owl:Restriction; owl:onProperty :p; ${field} ]`;
 const xmlRestriction = (field) =>
   `<owl:Restriction><owl:onProperty rdf:resource="urn:roles:p"/>${field}</owl:Restriction>`;
+
+// Both spellings convert to the same OWL string. Only the restriction's
+// own RDF literal determines whether the cardinality is admissible.
+for (const format of ["turtle", "rdfxml"]) {
+  test.each([
+    ["direct", true],
+    ["direct", false],
+    ["manager", true],
+    ["manager", false],
+  ])(
+    format + " validates the selected cardinality through %s (valid %s)",
+    (route, valid) =>
+      withRuleReader(format, async (read) => {
+        const label = `:a rdfs:label "1"${valid ? "^^rdf:PlainLiteral" : ""} .`;
+        const plain = ` rdf:datatype="${rdf}PlainLiteral"`;
+        const xmlLabel = `<rdf:Description rdf:about="urn:roles:a"><rdfs:label${valid ? plain : ""}>1</rdfs:label></rdf:Description>`;
+        for (const first of [false, true]) {
+          const result = read(
+            [
+              (first ? label : "") + " :p a owl:ObjectProperty .",
+              restriction(
+                `owl:minCardinality "1"${valid ? "" : "^^rdf:PlainLiteral"}`,
+              ),
+              first ? "" : label,
+            ],
+            [
+              (first ? xmlLabel : "") +
+                '<owl:ObjectProperty rdf:about="urn:roles:p"/>',
+              xmlRestriction(
+                `<owl:minCardinality${valid ? "" : plain}>1</owl:minCardinality>`,
+              ),
+              first ? "" : xmlLabel,
+            ],
+            route,
+          );
+          if (!valid) {
+            await expect(result).rejects.toMatchObject({
+              code: "OWL_SYNTAX_ERROR",
+              message:
+                "OWL cardinalities require a non-negative integer literal",
+            });
+            continue;
+          }
+          const { predicate, ontology } = await result;
+          expect(predicate.toStructuralTuple()).toEqual([
+            "OWLObjectMinCardinality",
+            1,
+            ["OWLObjectProperty", ["IRI", "urn:roles:p"]],
+            ["OWLClass", ["IRI", owl + "Thing"]],
+          ]);
+          expect(
+            [...ontology.getAxioms()].map((a) => a.toStructuralTuple()),
+          ).toContainEqual([
+            "OWLAnnotationAssertionAxiom",
+            ["OWLAnnotationProperty", ["IRI", rdfs + "label"]],
+            ["IRI", "urn:roles:a"],
+            ["OWLLiteral", "1", "", ["OWLDatatype", ["IRI", xsd + "string"]]],
+            [],
+          ]);
+        }
+      }),
+  );
+}
 
 function withRules(format, quantifier, run) {
   return withRuleReader(format, (read) =>
