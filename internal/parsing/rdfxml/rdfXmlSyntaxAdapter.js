@@ -841,7 +841,11 @@ export class RdfXmlSyntaxAdapter {
       execution.check();
       dataset.seal();
       execution.check();
-      recordSourceStatementCount(dataset, emittedQuads);
+      recordSourceStatementCount(
+        dataset,
+        emittedQuads,
+        dataset.capturesJavaOccurrences ? "application/rdf+xml" : undefined,
+      );
       if (metadata.baseIRI !== undefined)
         documentBases.set(dataset, metadata.baseIRI);
       if (diagnostics.length)

@@ -554,6 +554,17 @@ test.each([
   ["residual-type", ":s a owl:Class; rdf:value xsd:string .", significant],
   ["residual-individual", ":s rdf:value :v; a :C .", significant],
   ["residual-marker", ":s rdf:value :v; a rdf:Property .", significant],
+  ["restriction-marker", ":s a owl:Restriction; rdf:value :v .", ordinary],
+  [
+    "restriction-class",
+    ":s a owl:Restriction, owl:Class; rdf:value :v .",
+    significant,
+  ],
+  [
+    "restriction-used",
+    ":s a owl:Restriction; rdf:value :v . :s rdfs:subClassOf :C .",
+    significant,
+  ],
   ["subclass-target", ":A rdfs:subClassOf :B . :B rdf:value :v .", significant],
   ["subclass-source", ":A rdf:value :v . :A rdfs:subClassOf :B .", significant],
   [
@@ -647,6 +658,63 @@ const restriction = (field) =>
 const valueUse = scoped(restriction('owl:hasValue "x"'));
 const complement = "[a owl:Class; owl:complementOf :C]";
 const someClass = restriction("owl:someValuesFrom :C");
+const self = restriction("owl:hasSelf true");
+const propertyAssertions = ':x :p "value" . :p :note :a .';
+const classNote = ":C :note :a .";
+const literalWarning = {
+  code: "RDF_OWL_FULL_OBJECT_PROPERTY_LITERAL",
+  message:
+    "An object property was asserted with a literal object and was recovered as an annotation",
+  object: "value",
+  predicate: iri("p"),
+  severity: "warning",
+  subject: iri("x"),
+};
+test.each([
+  [scoped(self) + propertyAssertions, [annotationRecovery, literalWarning]],
+  [
+    propertyAssertions + " " + scoped(self),
+    [annotationRecovery, literalWarning],
+  ],
+  [
+    scoped(self) + ':x :p "a", "b" .',
+    ["a", "b"].map((object) => ({ ...literalWarning, object })),
+  ],
+  [scoped(self) + ":x a owl:Class; :p :y .", []],
+  [scoped(self, ":r") + propertyAssertions, [pAnnotation]],
+  [valueUse + propertyAssertions, [annotationRecovery]],
+  [
+    scoped(restriction("owl:someValuesFrom xsd:string")) + propertyAssertions,
+    [],
+  ],
+  [scoped(complement) + classNote, [annotationRecovery]],
+  [scoped(someClass) + classNote, [annotationRecovery]],
+  [scoped(":C") + classNote, []],
+  [scoped(restriction("owl:hasValue :C")) + classNote, []],
+  [":x rdfs:subClassOf :C . " + classNote, []],
+])(
+  "annotation warnings use consumed rule roles for %s",
+  async (body, expected) => {
+    await observeRecovery(
+      swrl + body,
+      ({ axioms, diagnostics, quiet, unparsed, annotations }) => {
+        expect(diagnostics).toEqual(quiet ? [] : expected);
+        expect(unparsed).toEqual([]);
+        if (expected.includes(literalWarning)) {
+          expect(axioms.map((a) => a[0]).sort()).toEqual(
+            annotations
+              ? [
+                  "OWLAnnotationAssertionAxiom",
+                  "OWLAnnotationAssertionAxiom",
+                  "SWRLRule",
+                ]
+              : ["SWRLRule"],
+          );
+        }
+      },
+    );
+  },
+);
 const dataComplement = restriction(
   "owl:allValuesFrom [a rdfs:Datatype; owl:datatypeComplementOf :D]",
 );

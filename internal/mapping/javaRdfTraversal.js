@@ -141,7 +141,12 @@ class DocumentKeys {
     // Keep this consumer identity separate from parser-provided labels.
     const term = rdfDataFactory.blankNode("rule_" + label.slice(2));
     const { spread, namespace } = javaIriKey(label);
-    return { term, spread, namespace };
+    return { term, spread, namespace, consumerIRI: label };
+  }
+  nativeSubject(term, syntax) {
+    // The deprecated-entity handler publishes the parser's IRI verbatim.
+    // It does not request an individual from the anonymous ID provider.
+    return syntax === "text/turtle" ? this.#native(term) : this.#xml(term);
   }
   vocabulary(value) {
     return (
@@ -246,6 +251,7 @@ export class JavaRdfTraversal {
   #punning;
   #rules;
   #remapped;
+  #xml;
   #streamIndividuals = new WeakSet();
   #allocatedIndividuals = 0;
   #ruleMarkers;
@@ -254,6 +260,7 @@ export class JavaRdfTraversal {
   #details;
   constructor(input) {
     this.#input = input;
+    this.#xml = input.sourceSyntax === "application/rdf+xml";
     this.#execution = input.execution;
     this.#keys = new DocumentKeys(input);
     this.#lists = new JavaRdfLists(input);
@@ -344,7 +351,10 @@ export class JavaRdfTraversal {
   async #registerRule(event) {
     const { subject } = event;
     let owner = subject;
-    if (this.#input.sourceSyntax === "text/turtle" && named(subject)) {
+    if (
+      (this.#xml || this.#input.sourceSyntax === "text/turtle") &&
+      named(subject)
+    ) {
       this.#remapped ??= new Map();
       owner = this.#remapped.get(subject);
       if (!owner) {
@@ -431,7 +441,7 @@ export class JavaRdfTraversal {
             this.#df.getOWLAnnotationProperty(
               this.#input.iriFactory.create(O.deprecated),
             ),
-            this.#annotationValue(s),
+            this.#deprecatedSubject(s),
             this.#df.getOWLLiteral(
               "true",
               this.#input.iriFactory.create(XSD_NAMESPACE + "boolean"),
@@ -457,6 +467,18 @@ export class JavaRdfTraversal {
         this.#classAssertion(event);
         return true;
     }
+  }
+  #deprecatedSubject(key) {
+    if (named(key)) return this.#iri(key);
+    if (key.consumerIRI) return this.#input.iriFactory.create(key.consumerIRI);
+    if (
+      this.#xml ||
+      (this.#input.sourceSyntax === "text/turtle" && !this.#input.rioTurtle)
+    )
+      return this.#input.iriFactory.create(
+        this.#keys.nativeSubject(key.term, this.#input.sourceSyntax),
+      );
+    return this.#annotationValue(key);
   }
   #classAssertion({ subject, object }) {
     this.#emit(
@@ -512,6 +534,14 @@ export class JavaRdfTraversal {
         break;
       case S.range:
         this.#inferTypes(s, o);
+        break;
+      case O.intersectionOf:
+        // The intersection handler tests both class roles before either
+        // datatype role. Range inference tests the object first instead.
+        if (this.#has("class", s)) this.#roles.class.add(o);
+        else if (this.#has("class", o)) this.#roles.class.add(s);
+        else if (this.#has("datatype", s)) this.#roles.datatype.add(o);
+        else if (this.#has("datatype", o)) this.#roles.datatype.add(s);
         break;
       case O.complementOf:
         this.#roles.class.add(s);
@@ -630,7 +660,8 @@ export class JavaRdfTraversal {
           value,
         ),
       );
-      if (literal && this.#has("object", p)) this.#literalWarning(e);
+      if (literal && (this.#has("object", p) || this.#punning.objectUse(p)))
+        this.#literalWarning(e);
       else if (!reserved(p)) this.#punning.annotationWarning(e);
     }
     this.#consume(e);
@@ -642,17 +673,15 @@ export class JavaRdfTraversal {
     )
       return;
     const { subject, predicate, object } = e.quad;
-    if (this.#has("object", e.predicate)) {
-      this.#input.diagnostics.push({
-        code: "RDF_OWL_FULL_OBJECT_PROPERTY_LITERAL",
-        message:
-          "An object property was asserted with a literal object and was recovered as an annotation",
-        object: object.value,
-        predicate: predicate.value,
-        severity: "warning",
-        subject: subject.value,
-      });
-    }
+    this.#input.diagnostics.push({
+      code: "RDF_OWL_FULL_OBJECT_PROPERTY_LITERAL",
+      message:
+        "An object property was asserted with a literal object and was recovered as an annotation",
+      object: object.value,
+      predicate: predicate.value,
+      severity: "warning",
+      subject: subject.value,
+    });
   }
   #rangeVisit(e) {
     // canHandle observes both endpoints before checking the predicate.
@@ -825,12 +854,27 @@ export class JavaRdfTraversal {
     }
     this.#ruleMarkers = undefined;
   }
-  *#redirectedLiterals(subject) {
-    if (!this.#input.rioTurtle) return;
-    const owner = this.#remapped.get(this.#keys.resource(subject));
-    for (const event of this.#pending.literals(512, owner)) {
+  #ruleOwner(subject) {
+    const key = this.#keys.resource(subject);
+    return this.#remapped?.get(key) ?? key;
+  }
+  *#rulePayload(subject) {
+    const owner = this.#ruleOwner(subject);
+    for (const event of this.#pending.resources(512, owner))
       yield event && normalizedQuad(event);
-    }
+    for (const event of this.#pending.literals(512, owner))
+      yield event && normalizedQuad(event);
+  }
+  #ruleSide(subject, predicate, detached) {
+    const key = detached
+      ? this.#keys.resource(subject)
+      : this.#ruleOwner(subject);
+    const edge = this.#pending.firstResource(
+      key,
+      this.#keys.vocabulary(predicate),
+      !detached,
+    );
+    return edge && normalizedQuad(edge);
   }
   #claimRuleLiteral(owner, predicate) {
     // getLiteralObject removes a value and its last predicate, but leaves
@@ -883,8 +927,18 @@ export class JavaRdfTraversal {
     await this.#input.readScopedSwrl({
       rules,
       variables,
-      isRemapped: (term) => this.#remapped?.has(this.#keys.resource(term)),
-      redirectedLiterals: (term) => this.#redirectedLiterals(term),
+      isRemapped: (term) =>
+        !this.#xml && this.#remapped?.has(this.#keys.resource(term)),
+      xmlOwner: (term) =>
+        this.#xml && this.#remapped?.has(this.#keys.resource(term)),
+      hasDetachedSides: (term) =>
+        this.#xml &&
+        this.#remapped?.has(this.#keys.resource(term)) &&
+        (this.#ruleSide(term, SWRL.body, true) ||
+          this.#ruleSide(term, SWRL.head, true)),
+      ruleSide: (term, predicate, detached) =>
+        this.#ruleSide(term, predicate, detached),
+      payload: (term) => this.#rulePayload(term),
       allowsLiteral: (predicate) => {
         const key = this.#keys.resource(predicate);
         return (
@@ -895,14 +949,13 @@ export class JavaRdfTraversal {
         );
       },
       claimLiteral: (term, predicate) => {
-        const subject = this.#keys.resource(term);
         return this.#claimRuleLiteral(
-          this.#remapped?.get(subject) ?? subject,
+          this.#ruleOwner(term),
           this.#keys.resource(predicate),
-        );
+        ).object.value;
       },
-      structuralUse: (term) =>
-        this.#punning.structuralUse(this.#keys.resource(term)),
+      structuralUse: (term, role) =>
+        this.#punning.structuralUse(this.#keys.resource(term), role),
       checkCell: (term) => this.#lists.checkCell(this.#keys.resource(term)),
       operand: (term, predicate) => {
         const event = this.#pending.restrictionOperand(
@@ -978,12 +1031,12 @@ export class JavaRdfTraversal {
         if (pause) await pause;
         const keys = this.#keys.event(source);
         const event = keys instanceof Promise ? await keys : keys;
-        // Only Rio's string literal callback consults remaps already
-        // registered by the consumer. Keep the physical quad for diagnostics.
+        // Native XML redirects subsequent subjects in both callbacks.
+        // Rio Turtle redirects only literals. Preserve the authored quad.
         if (
-          this.#input.rioTurtle &&
           this.#remapped &&
-          event.object.term.termType === "Literal"
+          (this.#xml ||
+            (this.#input.rioTurtle && event.object.term.termType === "Literal"))
         )
           event.subject = this.#remapped.get(event.subject) ?? event.subject;
         this.#punning.observe(event);

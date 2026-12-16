@@ -8853,7 +8853,7 @@ class RdfGraphInterpreter {
         );
       }
       this.#classIris.add(term.value);
-      this.#scopedExpressions?.structuralUse?.(term);
+      this.#scopedExpressions?.structuralUse?.(term, "class");
       return this.#dataFactory.getOWLClass(this.#iri.create(term.value));
     }
     if (term.termType !== "BlankNode") {
@@ -9305,7 +9305,7 @@ class RdfGraphInterpreter {
     this.#checkExpressionDepth(depth);
     if (term.termType === "NamedNode") {
       this.#datatypeIris.add(term.value);
-      this.#scopedExpressions?.structuralUse?.(term);
+      this.#scopedExpressions?.structuralUse?.(term, "datatype");
       return this.#dataFactory.getOWLDatatype(this.#iri.create(term.value));
     }
     if (term.termType !== "BlankNode") {
@@ -9497,7 +9497,7 @@ class RdfGraphInterpreter {
         term,
         depth,
       );
-      this.#scopedExpressions.structuralUse?.(term);
+      this.#scopedExpressions.structuralUse?.(term, "object");
       this.#scopedExpressions.deepest = Math.max(
         this.#scopedExpressions.deepest,
         depth + height,
@@ -9775,7 +9775,7 @@ class RdfGraphInterpreter {
   #individual(term) {
     if (term.termType === "NamedNode") {
       this.#individualIris.add(term.value);
-      this.#scopedExpressions?.structuralUse?.(term);
+      this.#scopedExpressions?.structuralUse?.(term, "individual");
       return this.#dataFactory.getOWLNamedIndividual(
         this.#iri.create(term.value),
       );
@@ -9895,14 +9895,16 @@ class RdfGraphInterpreter {
       if (visited % CHECK_INTERVAL === 0)
         return this.#execution.cooperateBatch();
     };
-    return async (type) => {
+    return async (type, validateOnly = false) => {
       const subject = type.subject;
       // The Java streaming handler already completed the rule type.
       const claimed = this.#swrlConsume ? [] : [type];
       const annotations = [];
-      const payload = remapped
-        ? scope.redirectedLiterals(subject)
-        : this.#outgoing(subject);
+      const payload = validateOnly
+        ? []
+        : scope
+          ? scope.payload(subject)
+          : this.#outgoing(subject);
       for (const row of payload) {
         const yielded = row ? checkpoint() : this.#execution.cooperateBatch();
         if (yielded) await yielded;
@@ -9954,16 +9956,20 @@ class RdfGraphInterpreter {
         annotations.push(
           this.#dataFactory.getOWLAnnotation(
             this.#annotationProperty(row.predicate, category),
-            this.#annotationValue(row.object),
+            scope
+              ? scope.claimLiteral(subject, row.predicate)
+              : this.#annotationValue(row.object),
           ),
         );
-        if (scope) scope.claimLiteral(subject, row.predicate);
-        else claimed.push(row);
+        if (!scope) claimed.push(row);
       }
       const side = async (predicate) => {
-        const edge = this.#exactlyZeroOrOne(subject, predicate);
+        const redirected = scope?.xmlOwner(subject);
+        const edge = redirected
+          ? scope.ruleSide(subject, predicate, validateOnly)
+          : this.#exactlyZeroOrOne(subject, predicate);
         if (!edge) return empty;
-        claimed.push(edge);
+        if (!redirected) claimed.push(edge);
         const key = this.#termIndexKey(edge.object);
         if (!lists.has(key)) {
           // A complete head can be shared by both readers. Distinct heads
@@ -10022,7 +10028,7 @@ class RdfGraphInterpreter {
         if (yielded) await yielded;
       }
       this.#execution.check();
-      this.#transaction.addAxiom(rule);
+      if (!validateOnly) this.#transaction.addAxiom(rule);
       const pause = this.#execution.cooperate();
       if (pause) await pause;
     };
@@ -11696,6 +11702,13 @@ export class RdfToOwlTranslator {
               }).scopedRuleVisitor(scope, remapped);
             let ordinary, remapped;
             for (const type of scope.rules) {
+              // Earlier XML resource links stay on the original subject.
+              // Validate those structures without consuming or publishing
+              // them, then read the actual redirected owner exactly once.
+              if (scope.hasDetachedSides(type.subject)) {
+                remapped ??= await visitor(true);
+                await remapped(type, true);
+              }
               const visit = scope.isRemapped(type.subject)
                 ? (remapped ??= await visitor(true))
                 : (ordinary ??= await visitor(false));

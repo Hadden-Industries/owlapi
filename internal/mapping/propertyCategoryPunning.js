@@ -464,6 +464,8 @@ export class JavaRdfPunning {
   #implicit = new WeakSet();
   #uses = new Map();
   #typed = new WeakSet();
+  #ruleClasses = new WeakSet();
+  #ruleObjects = new WeakSet();
   #ruleData = new WeakSet();
   #fallback = [];
   #inverses = new Map();
@@ -512,8 +514,7 @@ export class JavaRdfPunning {
     const named = subject.term.termType === "NamedNode";
     // Other type markers may still be claimed by a rule. The assertion
     // constructor records the endpoints only if it actually runs.
-    if (type === O.NamedIndividual || type === O.Restriction)
-      this.structuralUse(subject);
+    if (type === O.NamedIndividual) this.structuralUse(subject);
     if (
       type === O.Ontology ||
       (!named && (type === O.Axiom || type === O.Annotation))
@@ -562,12 +563,30 @@ export class JavaRdfPunning {
 
   // Only accepted structural reads contribute, never provisional roles
   // observed by a range probe. Keep the document's interned term identity.
-  structuralUse(key) {
+  structuralUse(key, role) {
     if (
-      this.#input.configuration.collectWarnings &&
-      key.term.termType === "NamedNode"
+      !this.#input.configuration.collectWarnings ||
+      key.term.termType !== "NamedNode"
     )
-      this.#typed.add(key);
+      return;
+    this.#typed.add(key);
+    // Scoped expression constructors precede assertion recovery. Their
+    // roles qualify warnings without becoming dispatch declarations.
+    if (role === "class") this.#ruleClasses.add(key);
+    if (role === "object") this.#ruleObjects.add(key);
+  }
+
+  objectUse(key) {
+    return this.#ruleObjects.has(key);
+  }
+
+  #diagnosticProperty(key) {
+    return (
+      key.term.termType === "NamedNode" &&
+      (this.#declared(key.term.value) ||
+        this.objectUse(key) ||
+        this.#ruleData.has(key))
+    );
   }
 
   significant({ subject, predicate, object }) {
@@ -576,7 +595,7 @@ export class JavaRdfPunning {
     const name = subject.term.value;
     const property = (key) =>
       key.term.termType === "NamedNode" &&
-      (this.#declared(key.term.value) ||
+      (this.#diagnosticProperty(key) ||
         this.#implicit.has(key) ||
         this.#legacyAnnotations.has(key.term.value) ||
         this.#recovered.has(key.term.value));
@@ -629,7 +648,7 @@ export class JavaRdfPunning {
     types.add(object.term.value);
   }
 
-  #objectUse(iri, category, count = 1) {
+  #warnObjectUse(iri, category, count = 1) {
     if (category && category !== "object")
       for (let i = 0; i < count; i++)
         warnCategoryReuse(this.#input.diagnostics, iri, [category], "object");
@@ -648,7 +667,7 @@ export class JavaRdfPunning {
     const types = this.#uses.get(iri);
     if (!types) return;
     this.#uses.delete(iri);
-    this.#objectUse(iri, "data", types.size);
+    this.#warnObjectUse(iri, "data", types.size);
   }
 
   // Admission keeps one reference per distinct link in authored order.
@@ -670,7 +689,7 @@ export class JavaRdfPunning {
     const iri = predicate.term.value;
     if (
       !configuration.collectWarnings ||
-      this.#declared(iri) ||
+      this.#diagnosticProperty(predicate) ||
       this.#legacyAnnotations.has(iri) ||
       this.#ranged.has(predicate) ||
       this.#recovered.has(iri)
@@ -695,7 +714,8 @@ export class JavaRdfPunning {
       (name === O.Thing ||
         name === O.Nothing ||
         this.#implicit.has(subject) ||
-        this.#declared(name) ||
+        this.#diagnosticProperty(subject) ||
+        this.#ruleClasses.has(subject) ||
         this.#classes.has(name) ||
         (this.#legacyClasses.has(name) && !this.#datatypes.has(name)) ||
         this.#legacyAnnotations.has(name));
@@ -723,7 +743,7 @@ export class JavaRdfPunning {
       for (const key of [subject, object]) {
         if (key.term.termType !== "NamedNode") continue;
         const iri = key.term.value;
-        this.#objectUse(
+        this.#warnObjectUse(
           iri,
           this.ruleCategory(iri) ??
             (this.#ruleData.has(key) ? "data" : undefined),
@@ -746,7 +766,7 @@ export class JavaRdfPunning {
       if (pause) await pause;
       const category = this.ruleCategory(iri);
       if (category) {
-        this.#objectUse(iri, category, types.size);
+        this.#warnObjectUse(iri, category, types.size);
         this.#uses.delete(iri);
       }
     }

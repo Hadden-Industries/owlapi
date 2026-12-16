@@ -199,8 +199,8 @@ export class JavaRdfPending {
     return event;
   }
 
-  resources(interval = 0) {
-    return this.#visit(this.#resources, interval);
+  resources(interval = 0, subject) {
+    return this.#visit(this.#resources, interval, subject);
   }
 
   literals(interval = 0, subject) {

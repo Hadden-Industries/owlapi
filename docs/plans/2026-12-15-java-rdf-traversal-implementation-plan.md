@@ -651,6 +651,17 @@ Complete named disjointness in streaming and insert the historical self marker's
 Use eligible property categories for shared range evidence.
 Keep the narrow diagnostic datatype seeds and carry the same independence decision through both warning paths.
 
+**Rule receiver and payload after `45bf9e48`.**
+Build the annotation from the literal returned by the owning pending read.
+Include a generated self value even when there is no corresponding graph row.
+Observe intersection membership in the Java handler's order, testing both class positions before datatype positions.
+Native RDF/XML redirects both resource and literal callbacks after a named rule type.
+Retain preceding source statements on their original subject.
+The native deprecation handlers use the exact callback IRI without invoking the individual provider.
+Preserve the distinction between an asserted marker, a consumed typed operand and a validation-only use in the warning policies.
+Automatic Turtle deprecation can expose an unstable generated IRI and a changing functional result within one route.
+Keep that history separate under DEC-145 until resolved.
+
 ### SLICE-136 · Resolve restrictions from evidence available at the visit
 
 **Trace** — REQ-131/134, AC-131/134, QA-131/134, DEC-148.
