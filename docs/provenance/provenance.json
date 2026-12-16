@@ -8158,6 +8158,63 @@
       "origin": "Private reconstruction implementation developed against released ordered observations. It uses the project factory and shares resource checks and diagnostic coordinates with the existing translator."
     },
     {
+      "id": "JAVA-RDF-LISTS",
+      "path": "internal/mapping/javaRdfLists.js",
+      "phase": 25,
+      "scope": "Keep RDF list links as distinct lexical statements with explicit resource and literal readers. Apply the established arity, length, cycle and non-nil terminator policy during chain interpretation.",
+      "legacyWebVowlSources": [],
+      "provenanceCategory": "A_PROJECT_ORIGINAL",
+      "normativePublicSources": [
+        "https://www.w3.org/TR/owl2-mapping-to-rdf/",
+        "https://rdf.js.org/dataset-spec/",
+        "https://rdf.js.org/data-model-spec/"
+      ],
+      "compatibilityReferences": [
+        "docs/compatibility/behavior-profiles.md",
+        "docs/designs/java-rdf-traversal/design.md",
+        "docs/plans/2026-12-15-java-rdf-traversal-implementation-plan.md"
+      ],
+      "referenceOwlapiRevision": "f760b3a4c107c6d5f90f856e5680c39b18af646f",
+      "focusedEvidence": [
+        "internal/mapping/javaRdfLists.test.js",
+        "internal/mapping/javaRdfTraversal.test.js",
+        "internal/mapping/rdfToOwlTranslator.expressions.test.js"
+      ],
+      "thirdPartyDependencies": [],
+      "legacyDerivedImplementationDisposition": "not-applicable",
+      "decisionRef": "JAVA-RDF-TRAVERSAL-2026-12-15",
+      "recordedOn": "2026-12-16",
+      "origin": "Project-owned first and rest indexes with shared diagnostics extracted from the existing RDF translator. The pending reader follows the observable list operations of OWLAPI 5.5.1."
+    },
+    {
+      "id": "RDF-PROPERTY-CATEGORY-PUNNING",
+      "path": "internal/mapping/propertyCategoryPunning.js",
+      "phase": 25,
+      "scope": "Resolve competing property declarations for diagnostics using authored range, characteristic and related declaration evidence. Keep simultaneous Java roles available to their individual consumers.",
+      "legacyWebVowlSources": [],
+      "provenanceCategory": "A_PROJECT_ORIGINAL",
+      "normativePublicSources": [
+        "https://www.w3.org/TR/owl2-mapping-to-rdf/",
+        "https://rdf.js.org/dataset-spec/",
+        "https://rdf.js.org/data-model-spec/"
+      ],
+      "compatibilityReferences": [
+        "docs/compatibility/behavior-profiles.md",
+        "docs/designs/java-rdf-traversal/design.md",
+        "docs/plans/2026-12-15-java-rdf-traversal-implementation-plan.md"
+      ],
+      "referenceOwlapiRevision": "f760b3a4c107c6d5f90f856e5680c39b18af646f",
+      "focusedEvidence": [
+        "internal/mapping/propertyCategoryPunning.test.js",
+        "internal/mapping/javaRdfPunning.test.js"
+      ],
+      "thirdPartyDependencies": [],
+      "legacyDerivedImplementationDisposition": "not-applicable",
+      "decisionRef": "JAVA-RDF-TRAVERSAL-2026-12-15",
+      "recordedOn": "2026-12-16",
+      "origin": "Extracted the original category resolution and nearest declaration search from the project RDF translator. Added a private Java diagnostic view over selected declarations."
+    },
+    {
       "id": "INTERNAL-PARSING-LANGUAGE-TAG",
       "path": "internal/parsing/languageTag.js",
       "phase": 25,

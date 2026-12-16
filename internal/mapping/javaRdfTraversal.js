@@ -5,7 +5,7 @@ import {
 } from "../../io/rdfParserMetaData.js";
 import { documentBlankNodeName } from "../rdfjs/dataModel.js";
 import { rdfDataFactory } from "../rdfjs/environment.js";
-import { termToId } from "../rdfjs/datasetCore.js";
+import { StructuralHashTable } from "../collections/structuralHashTable.js";
 import {
   RDF_VOCABULARY as R,
   RDFS_VOCABULARY as S,
@@ -14,11 +14,17 @@ import {
   RDF_NAMESPACE,
   RDFS_NAMESPACE,
   XSD_NAMESPACE,
+  SWRL_NAMESPACE,
+  SWRL_VOCABULARY as SWRL,
+  isSwrlStructuralProperty,
   BUILT_IN_ANNOTATION_PROPERTIES,
   BUILT_IN_DATA_PROPERTIES,
   BUILT_IN_OBJECT_PROPERTIES,
 } from "../rdfjs/vocabulary.js";
 import { JavaRdfPending } from "./javaRdfPending.js";
+import { JavaRdfLists } from "./javaRdfLists.js";
+import { JavaRdfPunning } from "./propertyCategoryPunning.js";
+import { JavaRdfOrder } from "./javaRdfOrder.js";
 import { javaIriKeyCooperative, javaBlankLabels } from "./javaRdfKeys.js";
 import { javaDataRange, javaSynonym } from "./javaRdfVocabulary.js";
 
@@ -45,6 +51,18 @@ const characteristics = new Map([
   [O.IrreflexiveProperty, ["getOWLIrreflexiveObjectPropertyAxiom", false]],
 ]);
 const named = (key) => key.term.termType === "NamedNode";
+const swrlTypes = new Set([
+  SWRL.Imp,
+  SWRL.Variable,
+  SWRL.ClassAtom,
+  SWRL.AtomList,
+  SWRL.IndividualPropertyAtom,
+  SWRL.SameIndividualAtom,
+  SWRL.DifferentIndividualsAtom,
+  ...["Builtin", "BuiltinAtom", "DataRangeAtom", "DatavaluedPropertyAtom"].map(
+    (local) => SWRL_NAMESPACE + local,
+  ),
+]);
 function reserved(value) {
   return (
     value.startsWith(OWL_NAMESPACE) ||
@@ -59,12 +77,16 @@ function reserved(value) {
 class DocumentKeys {
   #resources = new Map();
   #blanks = new Map();
-  #literals = new Map();
+  #literals;
+  #literalKeys = [];
+  #literalTerms = new WeakMap();
+  #literalValue;
   #native;
   #xml;
   #supplied;
   #execution;
-  constructor({ read, execution }) {
+  constructor({ read, execution, literalValue }) {
+    this.#literalValue = literalValue;
     this.#execution = execution;
     const check = () => execution.checkEach();
     this.#native = javaBlankLabels(read, { route: "turtle", check });
@@ -89,10 +111,15 @@ class DocumentKeys {
   }
   #key(term, alias = false) {
     if (term.termType === "Literal") {
-      const id = termToId(term);
-      let entry = this.#literals.get(id);
-      if (!entry) this.#literals.set(id, (entry = { term }));
-      return entry;
+      // The released reader converts before interning. Equivalent lexical
+      // forms share a pending key. The event keeps the original RDF term.
+      const known = this.#literalTerms.get(term);
+      if (known) return known;
+      const value = this.#literalValue(term);
+      const id = (this.#literals ??= new StructuralHashTable()).add(value);
+      const key = (this.#literalKeys[id] ??= { term, value });
+      this.#literalTerms.set(term, key);
+      return key;
     }
     if (term.termType === "BlankNode") {
       const entry = this.#blanks.get(term.value);
@@ -153,15 +180,20 @@ export class JavaRdfTraversal {
     restriction: new Set(),
   };
   #payloadOwners = new Set();
-  #first = new Map();
-  #firstLiteral = new Map();
-  #rest = new Map();
+  #lists;
+  #punning;
+  #rules;
+  #variables;
+  #recovered;
   #residual = [];
   #details;
   constructor(input) {
     this.#input = input;
     this.#execution = input.execution;
     this.#keys = new DocumentKeys(input);
+    this.#lists = new JavaRdfLists(input);
+    if (input.configuration.collectWarnings)
+      this.#punning = new JavaRdfPunning(input);
     this.#df = input.dataFactory;
     this.#pending = new JavaRdfPending({
       check: () => this.#execution.checkEach(),
@@ -228,6 +260,27 @@ export class JavaRdfTraversal {
   #streamType(event) {
     const { subject: s, object: o } = event;
     const type = o.term.value;
+    if (named(s) && named(o)) this.#punning?.declare(s.term.value, type);
+    if (swrlTypes.has(type)) {
+      if (type === SWRL.Imp) {
+        this.#rules ??= new JavaRdfOrder({
+          set: true,
+          check: () => this.#execution.checkEach(),
+        });
+        const order = this.#rules.ensure(
+          s,
+          s.spread,
+          () => event.quad,
+          this.#execution,
+        );
+        if (order instanceof Promise) return order.then(() => true);
+      } else if (type === SWRL.Variable && named(s)) {
+        (this.#variables ??= new Map()).set(s, event.quad);
+      }
+      // These type handlers complete at the streaming visit. Inserting a
+      // marker only to remove it at end of input can resize a pending map.
+      return true;
+    }
     if (declarations.has(type)) {
       this.#declare(s, type);
       return true;
@@ -244,9 +297,33 @@ export class JavaRdfTraversal {
     switch (type) {
       case R.List:
       case R.Property:
+      case O.Ontology:
+        return true;
+      case O.OntologyProperty:
+        this.#declare(s, O.AnnotationProperty);
+        return true;
+      case O.DeprecatedClass:
+      case O.DeprecatedProperty:
+        if (type === O.DeprecatedClass) this.#roles.class.add(s);
+        this.#emitAnnotation(
+          this.#df.getOWLAnnotationAssertionAxiom(
+            this.#df.getOWLAnnotationProperty(
+              this.#input.iriFactory.create(O.deprecated),
+            ),
+            this.#annotationValue(s),
+            this.#df.getOWLLiteral(
+              "true",
+              this.#input.iriFactory.create(XSD_NAMESPACE + "boolean"),
+            ),
+          ),
+        );
         return true;
       case O.FunctionalProperty:
         return false;
+      case O.AllDifferent:
+      case O.AllDisjointClasses:
+      case O.AllDisjointProperties:
+      case O.NegativePropertyAssertion:
       case O.Axiom:
         this.#payloadOwners.add(s);
         return false;
@@ -258,17 +335,20 @@ export class JavaRdfTraversal {
         this.#roles.class.add(s);
         return true;
       default:
-        if (!named(o) || (reserved(type) && type !== O.Thing)) return false;
         this.#roles.individual.add(s);
         this.#roles.class.add(o);
-        this.#emit(
-          this.#df.getOWLClassAssertionAxiom(
-            this.#df.getOWLClass(this.#iri(o)),
-            this.#individual(s),
-          ),
-        );
+        if (!named(o) || (reserved(type) && type !== O.Thing)) return false;
+        this.#classAssertion(event);
         return true;
     }
+  }
+  #classAssertion({ subject, object }) {
+    this.#emit(
+      this.#df.getOWLClassAssertionAxiom(
+        this.#df.getOWLClass(this.#iri(object)),
+        this.#individual(subject),
+      ),
+    );
   }
   #inferTypes(s, o) {
     if (this.#has("class", o)) this.#roles.class.add(s);
@@ -278,20 +358,14 @@ export class JavaRdfTraversal {
   }
   #stream(e) {
     const { subject: s, predicate: p, object: o } = e;
-    if (o.term.termType === "Literal") {
-      if (p.term.value !== R.first) return false;
-      this.#firstLiteral.set(s, o);
+    if (p.term.value === R.first || p.term.value === R.rest) {
+      this.#lists.add(e);
       return true;
     }
+    if (o.term.termType === "Literal") return false;
     switch (p.term.value) {
       case R.type:
         return this.#streamType(e);
-      case R.first:
-        this.#first.set(s, o);
-        return true;
-      case R.rest:
-        if (o.term.value !== R.nil) this.#rest.set(s, o);
-        return true;
       case O.propertyChainAxiom:
         this.#roles.object.add(o);
         break;
@@ -347,12 +421,17 @@ export class JavaRdfTraversal {
     return named(key) ? this.#iri(key) : this.#individual(key);
   }
   #general(e) {
-    const { subject: s, predicate: p, object: o } = e;
+    const p = e.predicate.term.value;
     if (
-      reserved(p.term.value) &&
-      !BUILT_IN_ANNOTATION_PROPERTIES.has(p.term.value)
+      isSwrlStructuralProperty(p) ||
+      (reserved(p) && !BUILT_IN_ANNOTATION_PROPERTIES.has(p))
     )
       return;
+    this.#assertion(e);
+  }
+  #assertion(e) {
+    const { subject: s, predicate: p, object: o } = e;
+    if (isSwrlStructuralProperty(p.term.value)) return;
     const literal = o.term.termType === "Literal";
     if (!literal && this.#has("object", p)) {
       this.#emit(
@@ -367,14 +446,19 @@ export class JavaRdfTraversal {
         this.#df.getOWLDataPropertyAssertionAxiom(
           this.#dp(p),
           this.#individual(s),
-          this.#input.literalValue(o.term),
+          o.value,
         ),
       );
     } else {
       if (this.#payloadOwners.has(s)) return;
-      const value = literal
-        ? this.#input.literalValue(o.term)
-        : this.#annotationValue(o);
+      if (
+        !literal &&
+        reserved(p.term.value) &&
+        !BUILT_IN_ANNOTATION_PROPERTIES.has(p.term.value)
+      )
+        return;
+      if (literal) this.#literalWarning(e);
+      const value = literal ? o.value : this.#annotationValue(o);
       this.#emitAnnotation(
         this.#df.getOWLAnnotationAssertionAxiom(
           this.#ap(p),
@@ -384,6 +468,37 @@ export class JavaRdfTraversal {
       );
     }
     this.#consume(e);
+  }
+  #literalWarning(e) {
+    if (
+      !this.#input.configuration.collectWarnings ||
+      this.#has("annotation", e.predicate)
+    )
+      return;
+    const { subject, predicate, object } = e.quad;
+    if (this.#has("object", e.predicate)) {
+      this.#input.diagnostics.push({
+        code: "RDF_OWL_FULL_OBJECT_PROPERTY_LITERAL",
+        message:
+          "An object property was asserted with a literal object and was recovered as an annotation",
+        object: object.value,
+        predicate: predicate.value,
+        severity: "warning",
+        subject: subject.value,
+      });
+    } else if (
+      !reserved(e.predicate.term.value) &&
+      !this.#recovered?.has(e.predicate)
+    ) {
+      (this.#recovered ??= new Set()).add(e.predicate);
+      this.#input.diagnostics.push({
+        code: "RDF_UNDECLARED_ANNOTATION_PROPERTY",
+        iri: predicate.value,
+        message:
+          "A property used in an assertion was undeclared and was taken as an annotation property",
+        severity: "warning",
+      });
+    }
   }
   #range(e) {
     const { subject: s, object: o } = e;
@@ -449,27 +564,10 @@ export class JavaRdfTraversal {
     }
   }
   async #chain(e) {
-    const properties = [];
-    const { limits, configuration } = this.#input;
-    const seen = new Set();
-    for (
-      let cell = e.object;
-      cell && cell.term.value !== R.nil;
-      cell = this.#rest.get(cell)
-    ) {
-      const pause = this.#execution.cooperate();
-      if (pause) await pause;
-      if (seen.has(cell)) throw new OWLSyntaxError("Cyclic RDF list");
-      seen.add(cell);
-      limits.checkRdfListLength(configuration, seen.size);
-      const item = this.#first.get(cell);
-      if (!item)
-        throw new OWLSyntaxError("A property chain requires a resource member");
-      limits.checkExpressionDepth(configuration, 1);
+    const properties = await this.#lists.readChain(e.object, (item) => {
       this.#roles.object.add(item);
-      properties.push(this.#op(item));
-    }
-    limits.requireListArity(properties, 2, O.propertyChainAxiom);
+      return this.#op(item);
+    });
     this.#consume(e);
     this.#emit(
       this.#df.getOWLSubPropertyChainOfAxiom(properties, this.#op(e.subject)),
@@ -479,20 +577,64 @@ export class JavaRdfTraversal {
     switch (e.predicate.term.value) {
       case R.type:
         if (e.object.term.value === O.FunctionalProperty) this.#functional(e);
+        else if (named(e.object) && this.#has("class", e.object)) {
+          this.#classAssertion(e);
+          this.#consume(e);
+        }
         break;
       case S.domain:
         this.#domain(e);
         break;
       case O.propertyChainAxiom:
         return this.#chain(e);
+      default:
+        this.#assertion(e);
     }
+  }
+  async #finishRules() {
+    if (!this.#rules) {
+      // A rule-free round trip can use swrl:Variable as an ordinary
+      // declared class. Its assertion never occupies a pending bucket.
+      if (this.#variables) {
+        const object = this.#keys.vocabulary(SWRL.Variable);
+        if (this.#has("class", object)) {
+          for (const subject of this.#variables.keys()) {
+            const turn = this.#execution.cooperate();
+            if (turn) await turn;
+            this.#classAssertion({ subject, object });
+          }
+        }
+      }
+      return;
+    }
+    const rules = [];
+    for (const entry of this.#rules.entries(512)) {
+      if (entry) rules.push(entry[1]);
+      else {
+        const turn = this.#execution.cooperateBatch();
+        if (turn) await turn;
+      }
+    }
+    await this.#input.readScopedSwrl({
+      rules,
+      variables: this.#variables?.values() ?? [],
+      roles: this.#roles,
+      reifiers: this.#payloadOwners.keys(),
+      emit: (axiom) => this.#emit(axiom),
+      consume: (quad) => {
+        // These are claims on previously admitted rows. Every key was
+        // interned before streaming dispatch, including list links.
+        const event = this.#keys.event({ quad });
+        return this.#consume(event);
+      },
+    });
   }
   #unparsed(e) {
     const { subject, predicate, object } = e;
     const quad = {
       subject: subject.term,
       predicate: predicate.term,
-      object: object.term,
+      object: object.term.termType === "Literal" ? e.quad.object : object.term,
     };
     this.#residual.push(quad);
     if (!this.#input.configuration.collectWarnings) return;
@@ -505,7 +647,7 @@ export class JavaRdfTraversal {
       code: owl ? "RDF_UNCONSUMED_OWL_TRIPLE" : "RDF_UNCONSUMED_TRIPLE",
       message: "An RDF statement could not be reconstructed and was ignored",
       severity: "warning",
-      ...this.#details(quad, e.quad),
+      ...this.#details(e.quad),
     });
   }
   // Each pass visits its own subject snapshot. Removal during one pass
@@ -530,18 +672,22 @@ export class JavaRdfTraversal {
         if (pause) await pause;
         const keys = this.#keys.event(source);
         const event = keys instanceof Promise ? await keys : keys;
-        if (!this.#stream(event)) {
+        const streamed = this.#stream(event);
+        if (!(streamed instanceof Promise ? await streamed : streamed)) {
           const added = pending.add(event, this.#execution);
           if (added instanceof Promise) await added;
         }
       }
       this.#execution.check();
+      await this.#finishRules();
+      if (this.#punning) await this.#punning.report();
       await this.#visit(pending.resources(512), (e) => {
         if (e.predicate.term.value === S.range) this.#range(e);
       });
       await this.#visit(pending.resources(512), this.#general);
       await this.#visit(pending.literals(512), this.#general);
       await this.#visit(pending.resources(512), this.#ordinary);
+      await this.#visit(pending.literals(512), this.#assertion);
       await this.#visit(pending.resources(512), this.#unparsed);
       await this.#visit(pending.literals(512), this.#unparsed);
     } finally {

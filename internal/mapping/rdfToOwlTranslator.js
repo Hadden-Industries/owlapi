@@ -34,6 +34,7 @@ import {
   usesJavaRdfHandlerOrder,
 } from "../behavior/ontologyBehaviorContext.js";
 import { JavaRdfTraversal } from "./javaRdfTraversal.js";
+import { recoverListTerminator, requireSingleTriple } from "./javaRdfLists.js";
 import { javaTraversalEnabled } from "../behavior/javaRdfTraversal.js";
 import { ncNameSuffix } from "../parsing/xml/xmlNames.js";
 import { readSourceStatementCount } from "../rdfjs/sourceStatementCount.js";
@@ -365,17 +366,11 @@ const ENTITY_KIND_BY_ROLE = new Map(
 const RDF_ROLE_BY_ENTITY_KIND = new Map(
   [...ENTITY_KIND_BY_ROLE].map(([role, kind]) => [kind, role]),
 );
-// Characteristics OWL 2 defines only for object properties, so asserting one is
-// evidence that a punned IRI was meant as an object property. `owl:inverseOf` is
-// handled separately because it is evidence about both of its arguments.
-const OBJECT_ONLY_CHARACTERISTICS = new Set([
-  OWL_VOCABULARY.AsymmetricProperty,
-  OWL_VOCABULARY.InverseFunctionalProperty,
-  OWL_VOCABULARY.IrreflexiveProperty,
-  OWL_VOCABULARY.ReflexiveProperty,
-  OWL_VOCABULARY.SymmetricProperty,
-  OWL_VOCABULARY.TransitiveProperty,
-]);
+import {
+  OBJECT_ONLY_CHARACTERISTICS,
+  PropertyEvidence,
+  resolvePropertyCategories,
+} from "./propertyCategoryPunning.js";
 const DECLARATION_TYPE_VALUES = [
   ...DECLARATION_CONSTRUCTORS.keys(),
   ...OWL1_OBJECT_PROPERTY_TYPES,
@@ -472,6 +467,8 @@ const NON_ASSERTION_TYPES = new Set([
   RDFS_VOCABULARY.Datatype,
 ]);
 
+const isAssertionType = (iri) =>
+  !NON_ASSERTION_TYPES.has(iri) && !DECLARATION_CONSTRUCTORS.has(iri);
 const OBJECT_TERM_TYPES = new Set(["BlankNode", "Literal", "NamedNode"]);
 import { RDF_GRAPH_TERM_TYPES } from "../rdfjs/termPolicy.js";
 const GRAPH_TERM_TYPES = new Set(RDF_GRAPH_TERM_TYPES);
@@ -1004,6 +1001,7 @@ class RdfGraphInterpreter {
   #metadataPolicy;
   #rdfReconstructionPolicy;
   #supportsScopedSwrl;
+  #swrlConsume;
   #retainsSingletonObjectBooleans;
   #sourceStatementCount;
   #unparsedTriples = [];
@@ -1122,6 +1120,7 @@ class RdfGraphInterpreter {
     selectedGraph,
     sourceLocationsByTriple,
     sourceStatementCount,
+    swrlConsume,
     transaction,
   }) {
     this.#configuration = configuration;
@@ -1144,7 +1143,8 @@ class RdfGraphInterpreter {
     this.#dataFactory = dataFactory;
     this.#dataset = dataset;
     this.#iri = iriFactory;
-    this.#consumedRows = read.createRowMarks?.();
+    this.#swrlConsume = swrlConsume;
+    if (!swrlConsume) this.#consumedRows = read.createRowMarks?.();
     this.#read = read;
     this.#propertyEvidence = propertyEvidence;
     this.#diagnostics = diagnostics;
@@ -4974,7 +4974,7 @@ class RdfGraphInterpreter {
     }
 
     if (genericProperties) this.#collectJavaRangeEvidence();
-    this.#resolvePropertyCategoryPunning();
+    await this.#resolvePropertyCategoryPunning();
     if (genericProperties?.size) {
       const evidence = this.#propertyEvidenceIndex();
       for (const iri of genericProperties) {
@@ -8293,88 +8293,30 @@ class RdfGraphInterpreter {
     // Preservation retains every authored category. Dispatch must prove the
     // role of each use; the compatible-mode precedence policy is inapplicable.
     if (this.#configuration.parsingMode === "preserve") return;
-    const precedence = ["data", "object", "annotation"];
     const categorySets = new Map([
       ["annotation", this.#annotationPropertyIris],
       ["data", this.#dataPropertyIris],
       ["object", this.#objectPropertyIris],
     ]);
-
-    const declaredCategories = new Map();
-    for (const [name, values] of categorySets) {
-      for (const iri of values) {
-        this.#execution.checkEach();
-        const existing = declaredCategories.get(iri);
-        if (existing) {
-          existing.push(name);
-        } else {
-          declaredCategories.set(iri, [name]);
+    return resolvePropertyCategories({
+      categorySets,
+      configuration: this.#configuration,
+      diagnostics: this.#diagnostics,
+      execution: this.#execution,
+      preferAnnotation:
+        this.#rdfReconstructionPolicy.prefersAnnotationForDataPropertyPunning,
+      getIndex: () => this.#propertyEvidenceIndex(),
+      categoryFromRanges: (iri, index, permitted) =>
+        this.#categoryFromRanges(iri, index, permitted),
+      apply: (iri, categories, resolvedCategory) => {
+        if (this.#rdfReconstructionPolicy.usesJavaResourcePropertyTyping) {
+          (this.#javaPunnedPropertyRoles ??= new Map()).set(iri, categories);
         }
-      }
-    }
-
-    // Inference depends on the original declarations of this interpreter,
-    // never on the winners already selected in this pass.
-    const inferredByRoles = new Map();
-    for (const [iri, categories] of declaredCategories) {
-      this.#execution.checkEach();
-      if (categories.length < 2) {
-        continue;
-      }
-      if (this.#configuration.parsingMode !== "compatible") {
-        throw new OWLSyntaxError(
-          "An IRI cannot identify conflicting OWL property categories",
-          { iri, propertyCategories: categories },
-        );
-      }
-
-      const annotationForDataProperty =
-        this.#rdfReconstructionPolicy.prefersAnnotationForDataPropertyPunning &&
-        categories.length === 2 &&
-        categories.includes("annotation") &&
-        categories.includes("data");
-      if (this.#rdfReconstructionPolicy.usesJavaResourcePropertyTyping) {
-        (this.#javaPunnedPropertyRoles ??= new Map()).set(iri, categories);
-      }
-      const evidenced = annotationForDataProperty
-        ? { category: "annotation", evidence: "precedence" }
-        : this.#categoryFromEvidence(
-            iri,
-            categories,
-            declaredCategories,
-            inferredByRoles,
-          );
-      const resolvedCategory =
-        evidenced?.category ??
-        precedence.find((name) => categories.includes(name));
-      const evidence = evidenced?.evidence ?? "precedence";
-      for (const name of categories) {
-        if (name !== resolvedCategory) {
-          categorySets.get(name).delete(iri);
+        for (const name of categories) {
+          if (name !== resolvedCategory) categorySets.get(name).delete(iri);
         }
-      }
-
-      if (this.#configuration.collectWarnings) {
-        // The object/annotation pair is principled but has never been observed
-        // in the pinned corpus, so it carries its own code and the first real
-        // occurrence announces itself instead of passing as a routine recovery.
-        const unobserved =
-          evidence === "precedence" && !categories.includes("data");
-        this.#diagnostics.push({
-          code: unobserved
-            ? "RDF_PROPERTY_CATEGORY_PUNNING_UNEVIDENCED"
-            : "RDF_PROPERTY_CATEGORY_PUNNING",
-          declaredCategories: [...categories].sort(),
-          // Which step decided, so a reader can tell a reasoned resolution from
-          // a defaulted one.
-          evidence,
-          iri,
-          message: "An IRI was declared in more than one OWL property category",
-          resolvedCategory,
-          severity: "warning",
-        });
-      }
-    }
+      },
+    });
   }
 
   // OWL entities need not have Declaration axioms. When an undeclared property
@@ -9856,7 +9798,66 @@ class RdfGraphInterpreter {
     );
   }
 
-  async #readSwrlRules(ruleTypes, variables) {
+  // The Java traversal supplies its post-stream roles and owns all publication
+  // and consumption. Only the rule subgraphs enter the structural readers here.
+  async readScopedSwrl({ rules, variables, roles, reifiers }) {
+    for (const [role, iris, anonymous] of [
+      [roles.class, this.#classIris, this.#anonymousClassNodes],
+      [roles.datatype, this.#datatypeIris, this.#anonymousDataRangeNodes],
+      [roles.object, this.#objectPropertyIris],
+      [roles.data, this.#dataPropertyIris],
+      [roles.annotation, this.#annotationPropertyIris],
+    ]) {
+      for (const { term } of role.keys()) {
+        if (term.termType === "NamedNode") iris.add(term.value);
+        else anonymous?.add(termKey(term));
+        const turn = this.#execution.cooperate();
+        if (turn) await turn;
+      }
+    }
+    const bindings = new Map();
+    for (const type of variables) {
+      bindings.set(type.subject.value, undefined);
+      this.#consume(type);
+      const turn = this.#execution.cooperate();
+      if (turn) await turn;
+    }
+    // Direct literal rule annotations cannot themselves carry annotations.
+    // Leave the reifiers intact for the later owner-specific phase.
+    const nested = new Set();
+    for (const { term } of reifiers) {
+      const turn = this.#execution.cooperate();
+      if (turn) await turn;
+      const source = this.#outgoing(term, OWL_VOCABULARY.annotatedSource);
+      if (source.length !== 1) continue;
+      const property = this.#outgoing(term, OWL_VOCABULARY.annotatedProperty);
+      const target = this.#outgoing(term, OWL_VOCABULARY.annotatedTarget);
+      if (
+        property.length === 1 &&
+        target.length === 1 &&
+        target[0].object.termType === "Literal" &&
+        this.#outgoing(term, RDF_VOCABULARY.type).some(
+          ({ object }) =>
+            object.termType === "NamedNode" &&
+            REIFICATION_TYPE_VALUES.includes(object.value),
+        )
+      )
+        nested.add(
+          this.#reificationKey(
+            source[0].object,
+            property[0].object,
+            target[0].object,
+          ),
+        );
+    }
+    await this.#readSwrlRules(rules, bindings, nested);
+  }
+
+  async #readSwrlRules(
+    ruleTypes,
+    variables,
+    nested = this.#annotationReifications,
+  ) {
     const lists = new Map();
     const atoms = new Map();
     const { prepareSide, buildRule } = createSwrlRdfRuleBuilder();
@@ -9899,7 +9900,7 @@ class RdfGraphInterpreter {
         const key = this.#reificationKey(subject, row.predicate, row.object);
         if (
           row.object.termType !== "Literal" ||
-          this.#annotationReifications.has(key) ||
+          nested.has(key) ||
           this.#axiomReifications.has(key)
         )
           this.#unsupportedRuleMember(predicate, subject);
@@ -10082,24 +10083,14 @@ class RdfGraphInterpreter {
           result.length > 0 &&
           this.#outgoing(node, RDF_VOCABULARY.first).length === 0 &&
           this.#outgoing(node, RDF_VOCABULARY.rest).length === 0;
-        if (
-          this.#configuration.parsingMode === "compatible" &&
-          isUnstructuredNamedTerminator
-        ) {
-          if (this.#configuration.collectWarnings) {
-            this.#diagnostics.push({
-              code: "RDF_LIST_NON_NIL_TERMINATOR",
-              message:
-                "A legacy RDF list ended at an unstructured IRI instead of rdf:nil",
-              severity: "warning",
-              terminator: node.value,
-            });
-          }
-          break;
-        }
-        throw new OWLSyntaxError(
-          "An RDF collection must terminate in rdf:nil and use blank list nodes",
+        recoverListTerminator(
+          node,
+          result.length > 0,
+          isUnstructuredNamedTerminator,
+          this.#configuration,
+          this.#diagnostics,
         );
+        break;
       }
       const key = this.#termIndexKey(node);
       if (path.has(key)) {
@@ -10136,12 +10127,7 @@ class RdfGraphInterpreter {
     predicate,
     matches = this.#outgoing(subject, predicate),
   ) {
-    if (matches.length !== 1) {
-      throw new OWLSyntaxError(
-        `Expected exactly one RDF triple for ${predicate}`,
-        { observed: matches.length, predicate },
-      );
-    }
+    requireSingleTriple(predicate, matches.length);
     return matches[0];
   }
 
@@ -10609,6 +10595,7 @@ class RdfGraphInterpreter {
   }
 
   #consume(quad) {
+    if (this.#swrlConsume) return this.#swrlConsume(quad);
     const key = this.#consumptionKey(quad);
     if (typeof key === "number") this.#consumedRows[key] = 1;
     else this.#consumed.add(key);
@@ -10634,83 +10621,6 @@ class RdfGraphInterpreter {
       this.#consumptionKeys.set(quad, key);
     }
     return key;
-  }
-
-  // Evidence about one punned IRI, gathered from the document in a single pass.
-  // Returns undefined when the ontology says nothing, leaving the caller to fall
-  // back to the fixed precedence.
-  #categoryFromEvidence(iri, categories, declaredCategories, inferredByRoles) {
-    const permitted = new Set(categories);
-    const index = this.#propertyEvidenceIndex();
-    const evidence = index.NamedNode.get(iri);
-
-    // 1. `rdfs:range` decides, and outranks a characteristic that disagrees.
-    const range = this.#categoryFromRanges(iri, index, permitted);
-    if (range) return { category: range, evidence: "range" };
-
-    // 2. A characteristic that exists only for object properties.
-    if (evidence?.objectOnlyCharacteristic && permitted.has("object")) {
-      return { category: "object", evidence: "characteristic" };
-    }
-
-    // 3. Share a nearest-declaration search for each of the four possible
-    //    sets of two or more permitted roles, including negative results.
-    if (!evidence?.related.length) return undefined;
-    const key = categories.join("|");
-    let nearest = inferredByRoles.get(key);
-    if (!nearest) {
-      nearest = this.#nearestDeclarations(index, declaredCategories, permitted);
-      inferredByRoles.set(key, nearest);
-    }
-    const category = nearest.get(evidence)?.category;
-    return category ? { category, evidence: "inferred" } : undefined;
-  }
-
-  // Traverse subproperty and equivalence edges from all permitted singleton
-  // declarations. A path through an inverse can only lead to an object role.
-  // Keep the distance to that role separately: a closer annotation declaration
-  // on a named neighbor cannot mask an object declaration beyond it.
-  #nearestDeclarations(index, declaredCategories, permitted) {
-    const nearest = new Map();
-    const objects = new Map();
-    const pending = [];
-    const enqueue = (seen, entry, distance, category) => {
-      if (seen.has(entry)) return;
-      const state = { entry, distance, category, objectOnly: seen === objects };
-      seen.set(entry, state);
-      pending.push(state);
-    };
-    for (const [iri, roles] of declaredCategories) {
-      this.#execution.checkEach();
-      if (roles.length !== 1 || !permitted.has(roles[0])) continue;
-      const entry = index.NamedNode.get(iri);
-      if (!entry?.related.length) continue;
-      enqueue(nearest, entry, 0, roles[0]);
-      if (roles[0] === "object") enqueue(objects, entry, 0, "object");
-    }
-    for (let cursor = 0; cursor < pending.length; cursor++) {
-      this.#execution.checkEach();
-      const state = pending[cursor];
-      const { entry, distance, objectOnly } = state;
-      for (const neighbor of entry.related) {
-        this.#execution.checkEach();
-        if (objectOnly) {
-          enqueue(objects, neighbor, distance + 1, "object");
-          if (entry.blank && !neighbor.blank)
-            enqueue(nearest, neighbor, distance + 1);
-        } else {
-          // The previous layer is complete. Resolve equal distances in the
-          // original outgoing order, independent of declaration seed order.
-          if (!state.category) {
-            const previous = (neighbor.blank ? objects : nearest).get(neighbor);
-            if (previous?.distance === distance - 1)
-              state.category = previous.category;
-          }
-          if (!neighbor.blank) enqueue(nearest, neighbor, distance + 1);
-        }
-      }
-    }
-    return nearest;
   }
 
   #javaClassOnlyOperand(term) {
@@ -11065,23 +10975,8 @@ class RdfGraphInterpreter {
     if (this.#propertyEvidence.index) {
       return this.#propertyEvidence.index;
     }
-    const index = { NamedNode: new Map(), BlankNode: new Map() };
-    const entryFor = ({ termType, value }) => {
-      const entries = index[termType];
-      let entry = entries.get(value);
-      if (!entry) {
-        entry = {
-          blank: termType === "BlankNode",
-          isClass: false,
-          isDatatype: false,
-          objectOnlyCharacteristic: false,
-          ranges: [],
-          related: [],
-        };
-        entries.set(value, entry);
-      }
-      return entry;
-    };
+    const index = new PropertyEvidence();
+    const entryFor = (term) => index.entry(term);
 
     const recoversRestrictionProperties =
       this.#rdfReconstructionPolicy.recoversRdfPropertyRolesWithoutDeclarations;
@@ -11202,34 +11097,15 @@ class RdfGraphInterpreter {
         case RDFS_VOCABULARY.subPropertyOf:
         case OWL_VOCABULARY.equivalentProperty:
           if (SUBJECT_TERM_TYPES.has(object.termType)) {
-            const left = entryFor(subject);
-            const right = entryFor(object);
-            left.related.push(right);
-            right.related.push(left);
+            index.relate(subject, object);
           }
           break;
         case RDF_VOCABULARY.type:
-          if (
-            javaPositions &&
-            object.termType === "NamedNode" &&
-            !NON_ASSERTION_TYPES.has(object.value) &&
-            !DECLARATION_CONSTRUCTORS.has(object.value)
-          )
-            entryFor(object).isClass = true;
-          if (
-            subject.termType !== "NamedNode" ||
-            object.termType !== "NamedNode"
-          )
-            break;
-          if (OBJECT_ONLY_CHARACTERISTICS.has(object.value))
-            entryFor(subject).objectOnlyCharacteristic = true;
-          else if (
-            object.value === OWL_VOCABULARY.Class ||
-            object.value === RDFS_VOCABULARY.Class
-          )
-            entryFor(subject).isClass = true;
-          else if (object.value === RDFS_VOCABULARY.Datatype)
-            entryFor(subject).isDatatype = true;
+          index.type(
+            subject,
+            object,
+            javaPositions ? isAssertionType : undefined,
+          );
           break;
         default:
           break;
@@ -11242,16 +11118,8 @@ class RdfGraphInterpreter {
       replay: true,
     })) {
       this.#execution.checkEach();
-      if (
-        subject.termType === "NamedNode" &&
-        SUBJECT_TERM_TYPES.has(object.termType)
-      )
-        entryFor(subject).objectOnlyCharacteristic = true;
-      if (
-        object.termType === "NamedNode" &&
-        SUBJECT_TERM_TYPES.has(subject.termType)
-      )
-        entryFor(object).objectOnlyCharacteristic = true;
+      if (SUBJECT_TERM_TYPES.has(object.termType))
+        index.inverse(subject, object);
     }
 
     this.#propertyEvidence.index = index;
@@ -11635,6 +11503,14 @@ export class RdfToOwlTranslator {
     const interpreter = new Interpreter({
       ...input,
       ...(input.useJavaEvents && {
+        isAssertionType,
+        readScopedSwrl: (scope) =>
+          new RdfGraphInterpreter({
+            ...input,
+            diagnostics,
+            swrlConsume: scope.consume,
+            transaction: { addAxiom: scope.emit },
+          }).readScopedSwrl(scope),
         limits: {
           requireListArity,
           checkRdfListLength,

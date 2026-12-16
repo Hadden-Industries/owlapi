@@ -1,0 +1,154 @@
+import { OWLSyntaxError } from "../../io/errors.js";
+import { termToId } from "../rdfjs/datasetCore.js";
+import {
+  OWL_VOCABULARY as owl,
+  RDF_VOCABULARY as rdf,
+} from "../rdfjs/vocabulary.js";
+
+/** Both reconstruction paths check distinct RDF statements, before Java conversion. */
+export function requireSingleTriple(predicate, observed) {
+  if (observed !== 1)
+    throw new OWLSyntaxError(
+      `Expected exactly one RDF triple for ${predicate}`,
+      { observed, predicate },
+    );
+}
+
+/** Only an unstructured named tail in compatible mode can stand in for nil. */
+export function recoverListTerminator(
+  term,
+  nonempty,
+  unstructured,
+  configuration,
+  diagnostics,
+) {
+  if (
+    configuration.parsingMode !== "compatible" ||
+    term.termType !== "NamedNode" ||
+    !nonempty ||
+    !unstructured
+  )
+    throw new OWLSyntaxError(
+      "An RDF collection must terminate in rdf:nil and use blank list nodes",
+    );
+  if (configuration.collectWarnings)
+    diagnostics.push({
+      code: "RDF_LIST_NON_NIL_TERMINATOR",
+      message:
+        "A legacy RDF list ended at an unstructured IRI instead of rdf:nil",
+      severity: "warning",
+      terminator: term.value,
+    });
+}
+
+// Keep the common singleton cheap. The selected graph's physical row
+// distinguishes RDF spellings even when Java converts two literals alike.
+// Foreign DatasetCore iteration may have no row ID.
+class Links {
+  resources = new Map();
+  literals = new Map();
+
+  add({ subject, object, row, quad }) {
+    const table =
+      object.term.termType === "Literal" ? this.literals : this.resources;
+    const identity = row ?? termToId(quad.object);
+    const link = table.get(subject);
+    if (!link) table.set(subject, { identity, object });
+    else if (link.identity !== identity)
+      (link.others ??= new Set()).add(identity);
+  }
+
+  count(cell) {
+    const resource = this.resources.get(cell),
+      literal = this.literals.get(cell);
+    return (
+      (resource ? 1 + (resource.others?.size ?? 0) : 0) +
+      (literal ? 1 + (literal.others?.size ?? 0) : 0)
+    );
+  }
+
+  resource(cell, consume) {
+    const link = this.resources.get(cell);
+    if (consume && link) this.resources.delete(cell);
+    return link?.object;
+  }
+
+  single(cell, predicate) {
+    requireSingleTriple(predicate, this.count(cell));
+    return (this.resources.get(cell) ?? this.literals.get(cell)).object;
+  }
+}
+
+/** Document-local first and rest indexes, independent of pending predicates.
+ * Chain validation reads the intact links. Reifier readers can separately
+ * consume resource links while retaining a literal first value.
+ */
+export class JavaRdfLists {
+  #first = new Links();
+  #rest = new Links();
+  #input;
+
+  constructor(input) {
+    this.#input = input;
+  }
+
+  add(event) {
+    const predicate = event.predicate.term.value;
+    if (predicate === rdf.first) this.#first.add(event);
+    else if (predicate === rdf.rest) this.#rest.add(event);
+    else throw new TypeError("Expected an RDF list link");
+  }
+
+  firstResource(cell, consume = false) {
+    return this.#first.resource(cell, consume);
+  }
+  firstLiteral(cell) {
+    return this.#first.literals.get(cell)?.object;
+  }
+  restResource(cell, consume = false) {
+    return this.#rest.resource(cell, consume);
+  }
+  restLiteral(cell) {
+    return this.#rest.literals.get(cell)?.object;
+  }
+
+  async readChain(head, decode) {
+    const { configuration, diagnostics, execution, limits } = this.#input;
+    const path = new Set(),
+      properties = [];
+    let cell = head;
+    while (!(
+      cell.term.termType === "NamedNode" && cell.term.value === rdf.nil
+    )) {
+      const pause = execution.cooperate();
+      if (pause) await pause;
+      if (cell.term.termType !== "BlankNode") {
+        recoverListTerminator(
+          cell.term,
+          properties.length > 0,
+          !this.#first.count(cell) && !this.#rest.count(cell),
+          configuration,
+          diagnostics,
+        );
+        break;
+      }
+      if (path.has(cell)) throw new OWLSyntaxError("Cyclic RDF list");
+      path.add(cell);
+      limits.checkRdfListLength(configuration, path.size);
+      const item = this.#first.single(cell, rdf.first);
+      const next = this.#rest.single(cell, rdf.rest);
+      limits.checkExpressionDepth(configuration, 1);
+      if (
+        item.term.termType !== "NamedNode" &&
+        item.term.termType !== "BlankNode"
+      )
+        throw new OWLSyntaxError(
+          "Invalid RDF term for an object property expression",
+        );
+      properties.push(decode(item));
+      cell = next;
+    }
+    limits.requireListArity(properties, 2, owl.propertyChainAxiom);
+    return properties;
+  }
+}
