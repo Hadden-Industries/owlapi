@@ -112,6 +112,13 @@ export class JavaRdfLists {
     return this.#rest.literals.get(cell)?.object;
   }
 
+  // Structural readers project aliases and converted literals together.
+  // Validate against the same physical links as the chain reader first.
+  checkCell(cell) {
+    requireSingleTriple(rdf.first, this.#first.count(cell));
+    requireSingleTriple(rdf.rest, this.#rest.count(cell));
+  }
+
   async readChain(head, decode) {
     const { configuration, diagnostics, execution, limits } = this.#input;
     const path = new Set(),

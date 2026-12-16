@@ -219,6 +219,7 @@ export class JavaRdfTraversal {
   #roles = {
     class: new Set(),
     datatype: new Set(),
+    legacyDataRange: new Set(),
     object: new Set(),
     data: new Set(),
     annotation: new Set(),
@@ -345,6 +346,8 @@ export class JavaRdfTraversal {
       return false;
     }
     const type = o.term.value;
+    if (!named(s) && event.quad.object.value === O.DataRange)
+      this.#roles.legacyDataRange.add(s);
     if (axiomMarker(o)) {
       this.#payloadOwners.add(s);
       return false;
@@ -736,28 +739,19 @@ export class JavaRdfTraversal {
     }
     this.#ruleMarkers = undefined;
   }
-  async #ruleAnnotations(subject) {
-    const annotations = [];
-    if (!this.#input.rioTurtle) return annotations;
+  *#redirectedLiterals(subject) {
+    if (!this.#input.rioTurtle) return;
     const owner = this.#remapped.get(this.#keys.resource(subject));
     for (const event of this.#pending.literals(512, owner)) {
-      const turn = event
-        ? this.#execution.cooperate()
-        : this.#execution.cooperateBatch();
-      if (turn) await turn;
-      if (!event) continue;
-      const p = event.predicate;
-      if (
-        !this.#has("annotation", p) &&
-        (reserved(p) || this.#has("object", p) || this.#has("data", p))
-      )
-        continue;
-      annotations.push(
-        this.#df.getOWLAnnotation(this.#ap(p), event.object.value),
-      );
-      this.#consume(event);
+      yield event && normalizedQuad(event);
     }
-    return annotations;
+  }
+  #claimRuleLiteral(term, predicate) {
+    const subject = this.#keys.resource(term);
+    const owner = this.#remapped?.get(subject) ?? subject;
+    // getLiteralObject removes a value and its last predicate, but leaves
+    // the subject in the root. Exact removal can reorder a crowded bucket.
+    this.#pending.firstLiteral(owner, this.#keys.resource(predicate), true);
   }
   async #readRules() {
     const rules = [];
@@ -785,14 +779,26 @@ export class JavaRdfTraversal {
       rules,
       variables,
       isRemapped: (term) => this.#remapped?.has(this.#keys.resource(term)),
-      ruleAnnotations: (term) => this.#ruleAnnotations(term),
+      redirectedLiterals: (term) => this.#redirectedLiterals(term),
+      allowsLiteral: (predicate) => {
+        const key = this.#keys.resource(predicate);
+        return (
+          this.#has("annotation", key) ||
+          (!reserved(key) &&
+            !this.#has("object", key) &&
+            !this.#has("data", key))
+        );
+      },
+      claimLiteral: (term, predicate) =>
+        this.#claimRuleLiteral(term, predicate),
+      checkCell: (term) => this.#lists.checkCell(this.#keys.resource(term)),
       canonical: (quad) => this.#keys.event({ quad }),
       objectProperty: (term, depth, consume) =>
         this.#property(this.#keys.resource(term), depth, consume),
       hasRole: (role, term) => this.#has(role, this.#keys.resource(term)),
       ruleCategory: (iri) => this.#punning.ruleCategory(iri),
       roles: this.#roles,
-      reifiers: this.#payloadOwners.keys(),
+      reifiers: this.#payloadOwners,
       emit: (axiom) => this.#emit(axiom),
       consume: (quad) => {
         // These are claims on previously admitted rows. Every key was

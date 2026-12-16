@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { expect, jest, test } from "@jest/globals";
 import { compareTraversalOutcomes as same } from "./java-traversal-comparison.mjs";
 import {
+  mappedNamedRuleView,
   namedRuleDigest,
   namedRuleModel,
   namedRuleText,
@@ -31,6 +32,37 @@ test("the joint check rejects disjoint scopes and detached complement identities
     changed.unparsed[1].subject = detached;
     expect(same(expected, changed)).toBe(false);
   }
+});
+
+test("the finding's axiom must identify the same complement as the mapped residuals", () => {
+  // Keep one distinguishing finding on one of the otherwise symmetric
+  // classPredicate assertions. Both atoms have the same variable argument.
+  const model = namedRuleModel(true);
+  const observed = (role) => {
+    const axiom = model.axioms.find((a) => a[3]?.[2] === role);
+    const finding = {
+      type: "org.semanticweb.owlapi.profiles.violations.UseOfUndeclaredAnnotationProperty",
+      expression: axiom[1],
+      axiom,
+      ontology: {
+        documentIRI: model.documentIRI,
+        ontologyIRI: null,
+        versionIRI: null,
+      },
+    };
+    return { ...model, loadAnnotationAxioms: true, profileFindings: [finding] };
+  };
+  const inner = observed("inner"),
+    outer = observed("outer");
+  expect(same({ ...inner, unparsed: [] }, { ...outer, unparsed: [] })).toBe(
+    true,
+  );
+  expect(
+    same({ ...inner, profileFindings: [] }, { ...outer, profileFindings: [] }),
+  ).toBe(true);
+  expect(same(mappedNamedRuleView(inner), mappedNamedRuleView(outer))).toBe(
+    false,
+  );
 });
 
 const seam = "../../internal/behavior/javaRdfTraversal.js";

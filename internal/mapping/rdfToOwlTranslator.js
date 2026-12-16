@@ -9154,8 +9154,13 @@ class RdfGraphInterpreter {
           await this.#dataRange(fillerQuad.object, depth + 1),
         );
       }
+      const scopedRole = this.#scopedRestrictionRole(
+        propertyTerm,
+        fillerQuad.object,
+      );
       const selectedCategory =
-        (this.#hasJavaLogicalPair(propertyTerm) ||
+        scopedRole ??
+        ((this.#hasJavaLogicalPair(propertyTerm) ||
           this.#hasLocalJavaRange(propertyTerm)) &&
         SUBJECT_TERM_TYPES.has(fillerQuad.object.termType)
           ? this.#categoryForRange(
@@ -9166,7 +9171,7 @@ class RdfGraphInterpreter {
           : this.#preservedUniqueCategory(
               [propertyTerm],
               this.#preservedRangeCategories(fillerQuad.object, false),
-            );
+            ));
       if (this.#isDataPropertyTerm(propertyTerm, selectedCategory)) {
         const property = this.#dataProperty(propertyTerm);
         const filler = await this.#dataRange(fillerQuad.object, depth + 1);
@@ -9180,7 +9185,8 @@ class RdfGraphInterpreter {
       );
       const filler =
         selectedCategory === "object" &&
-        (this.#hasJavaLogicalPair(propertyTerm) ||
+        (scopedRole ||
+          this.#hasJavaLogicalPair(propertyTerm) ||
           this.#hasLocalJavaRange(propertyTerm)) &&
         fillerQuad.object.termType === "NamedNode"
           ? this.#dataFactory.getOWLClass(
@@ -9214,10 +9220,12 @@ class RdfGraphInterpreter {
         "An unqualified cardinality cannot use owl:onClass or owl:onDataRange",
       );
     }
-    const selectedCategory = this.#preservedUniqueCategory(
-      [propertyTerm],
-      onDataRange ? ["data"] : onClass ? ["object"] : ["data", "object"],
-    );
+    const selectedCategory =
+      this.#scopedRestrictionRole(propertyTerm) ??
+      this.#preservedUniqueCategory(
+        [propertyTerm],
+        onDataRange ? ["data"] : onClass ? ["object"] : ["data", "object"],
+      );
     if (
       onDataRange ||
       (!qualified &&
@@ -9769,21 +9777,13 @@ class RdfGraphInterpreter {
 
   // The Java traversal supplies its post-stream roles and owns all publication
   // and consumption. Only the rule subgraphs enter the structural readers here.
-  async scopedRuleVisitor(
-    {
-      variables,
-      roles,
-      reifiers,
-      ruleCategory,
-      objectProperty,
-      hasRole,
-      ruleAnnotations,
-    },
-    remapped,
-  ) {
+  async scopedRuleVisitor(scope, remapped) {
+    const { variables, roles, reifiers, objectProperty, hasRole } = scope;
+    this.#listOwners = scope.listOwners;
     this.#scopedExpressions = {
       objectProperty: (term, depth) => objectProperty(term, depth, !remapped),
       hasRole,
+      checkCell: scope.checkCell,
       classes: new Map(),
       ranges: new Map(),
       deepest: 0,
@@ -9797,7 +9797,12 @@ class RdfGraphInterpreter {
     ]) {
       for (const { term } of role.keys()) {
         if (term.termType === "NamedNode") iris.add(term.value);
-        else anonymous?.add(termKey(term));
+        else if (anonymous) {
+          const key = termKey(term);
+          anonymous.add(key);
+          if (role === roles.datatype && hasRole("legacyDataRange", term))
+            this.#owl1DataRangeNodes.add(key);
+        }
         const turn = this.#execution.cooperate();
         if (turn) await turn;
       }
@@ -9838,12 +9843,7 @@ class RdfGraphInterpreter {
           ),
         );
     }
-    return this.#ruleVisitor(
-      bindings,
-      nested,
-      ruleCategory,
-      remapped && ruleAnnotations,
-    );
+    return this.#ruleVisitor(bindings, nested, scope, remapped);
   }
 
   async #readSwrlRules(ruleTypes, variables) {
@@ -9854,9 +9854,10 @@ class RdfGraphInterpreter {
   #ruleVisitor(
     variables,
     nested = this.#annotationReifications,
-    ruleCategory,
-    remappedAnnotations,
+    scope,
+    remapped = false,
   ) {
+    const ruleCategory = scope?.ruleCategory;
     const lists = new Map();
     const atoms = new Map();
     const { prepareSide, buildRule } = createSwrlRdfRuleBuilder();
@@ -9871,21 +9872,25 @@ class RdfGraphInterpreter {
       const subject = type.subject;
       // The Java streaming handler already completed the rule type.
       const claimed = this.#swrlConsume ? [] : [type];
-      const annotations = remappedAnnotations
-        ? await remappedAnnotations(subject)
-        : [];
-      for (const row of remappedAnnotations ? [] : this.#outgoing(subject)) {
-        const yielded = checkpoint();
+      const annotations = [];
+      const payload = remapped
+        ? scope.redirectedLiterals(subject)
+        : this.#outgoing(subject);
+      for (const row of payload) {
+        const yielded = row ? checkpoint() : this.#execution.cooperateBatch();
         if (yielded) await yielded;
+        if (!row) continue;
         const predicate = row.predicate.value;
         if (
-          predicate === RDF_VOCABULARY.type ||
-          predicate === SWRL.body ||
-          predicate === SWRL.head
+          !remapped &&
+          (predicate === RDF_VOCABULARY.type ||
+            predicate === SWRL.body ||
+            predicate === SWRL.head)
         )
           continue;
         if (isSwrlStructuralProperty(predicate))
           this.#unsupportedRuleMember(predicate, subject);
+        if (remapped && !scope.allowsLiteral(row.predicate)) continue;
         // A conflict decision is local to this payload. Logical roles stay
         // available to class predicates and independent ordinary assertions.
         const category = ruleCategory?.(predicate);
@@ -9922,7 +9927,8 @@ class RdfGraphInterpreter {
             this.#annotationValue(row.object),
           ),
         );
-        claimed.push(row);
+        if (scope) scope.claimLiteral(subject, row.predicate);
+        else claimed.push(row);
       }
       const side = async (predicate) => {
         const edge = this.#exactlyZeroOrOne(subject, predicate);
@@ -9930,6 +9936,9 @@ class RdfGraphInterpreter {
         claimed.push(edge);
         const key = this.#termIndexKey(edge.object);
         if (!lists.has(key)) {
+          // A complete head can be shared by both readers. Distinct heads
+          // still compete for each cell in the document ownership table.
+          if (scope && !scope.heads.has(key)) scope.heads.set(key, edge);
           const items = await this.#rdfList(
             edge.object,
             async (atom) => {
@@ -9946,7 +9955,7 @@ class RdfGraphInterpreter {
               }
               return value;
             },
-            edge,
+            scope ? scope.heads.get(key) : edge,
             async (cell, first, rest) => {
               claimed.push(first, rest);
               for (const row of this.#outgoing(cell, RDF_VOCABULARY.type)) {
@@ -9971,7 +9980,7 @@ class RdfGraphInterpreter {
       // Turtle's named rule has a fresh consumer owner. Its source links
       // remain ordinary statements. Validate the authored operands and
       // limits without transferring those links into the remapped rule.
-      const rule = remappedAnnotations
+      const rule = remapped
         ? buildRule(empty, empty, annotations)
         : buildRule(body, head, annotations);
       this.#swrlRuleSides.add(rule.body);
@@ -10124,6 +10133,7 @@ class RdfGraphInterpreter {
       }
       this.#listOwners.set(key, owner);
       this.#checkRdfListLength(result.length + 1);
+      this.#scopedExpressions?.checkCell(node);
       const first = this.#exactlyOne(node, RDF_VOCABULARY.first);
       const rest = this.#exactlyOne(node, RDF_VOCABULARY.rest);
       if (claimCell) await claimCell(node, first, rest);
@@ -10246,6 +10256,28 @@ class RdfGraphInterpreter {
       (term.value === "true" || term.value === "1") &&
       term.datatype.value === `${XSD_NAMESPACE}boolean`
     );
+  }
+
+  #scopedRestrictionRole(property, filler) {
+    const scope = this.#scopedExpressions;
+    if (
+      !scope ||
+      property.termType !== "NamedNode" ||
+      !scope.hasRole("object", property) ||
+      !scope.hasRole("data", property)
+    )
+      return undefined;
+    // Both memberships survive. Java tries the object matcher first for a
+    // class or an unclassified resource. Only a datatype alone selects data.
+    // A qualified cardinality selects its own onDataRange or onClass below.
+    if (
+      filler &&
+      SUBJECT_TERM_TYPES.has(filler.termType) &&
+      scope.hasRole("datatype", filler) &&
+      !scope.hasRole("class", filler)
+    )
+      return "data";
+    return "object";
   }
 
   #isDataPropertyTerm(term, selectedCategory) {
@@ -11631,6 +11663,8 @@ export class RdfToOwlTranslator {
         readPropertyEvidence: (aliases, canonical) =>
           javaPropertyEvidence(input, aliases, canonical),
         readScopedSwrl: async (scope) => {
+          scope.listOwners = new Map();
+          scope.heads = new Map();
           const read = createJavaSubjectView(
             input.read,
             scope.canonical,

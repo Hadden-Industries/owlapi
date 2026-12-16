@@ -68,9 +68,7 @@ export function namedRuleModel(enabled) {
   };
 }
 
-// An unobserved public return does not expose a Java blank-node crosswalk.
-// Compare the two namespaces separately before using a measured association.
-function publicView(row) {
+function resultFields(row) {
   const full = { ...row };
   for (const field of [
     "launch",
@@ -87,16 +85,38 @@ function publicView(row) {
     "enteredParser",
   ])
     delete full[field];
-  const { profileFindings, ...outcome } = documentBlanks(full);
-  for (const triple of outcome.unparsed)
-    for (const term of Object.values(triple)) {
-      if (term[0] === "blank") term[1] += "#residual";
-    }
+  return full;
+}
+
+// Tag findings in the same unordered collection so their expressions and
+// owning axioms share the model's blank labels, including repeated findings.
+function withFindings({ profileFindings, ...outcome }) {
   outcome.axioms = [
     ...outcome.axioms,
     ...profileFindings.map((item) => ["finding", item]),
   ];
   return outcome;
+}
+
+// An unobserved public return does not expose a Java blank-node crosswalk.
+// Compare the two namespaces separately before using a measured association.
+function publicView(row) {
+  const outcome = documentBlanks(resultFields(row));
+  for (const triple of outcome.unparsed)
+    for (const term of Object.values(triple)) {
+      if (term[0] === "blank") term[1] += "#residual";
+    }
+  return withFindings(outcome);
+}
+
+export function mappedNamedRuleView(model) {
+  // The actual native and Rio formats differ. After applying the measured
+  // association, keep residual labels in the original document scope.
+  const fields = resultFields(model);
+  delete fields.requestedFormat;
+  delete fields.format;
+  delete fields.formatKey;
+  return withFindings(fields);
 }
 
 // Serial development replay. Pin the four ordinary and four traced request
@@ -121,6 +141,7 @@ export function verifyNamedRuleProof(text, captures) {
     "cc1ba768a926c24046212b6be1bceb3b139e809d0133376011f71776cd6c6b7d",
   );
   const unmodified = new Map();
+  const mapped = new Map();
   for (const { tag, request, control, response, details } of captures) {
     const [mode, format, lane] = tag.split("-");
     const enabled = mode === "default";
@@ -175,6 +196,9 @@ export function verifyNamedRuleProof(text, captures) {
       Object.keys(expected).map((k) => [k, model[k]]),
     );
     assert.ok(same({ ...expected, tripleCount: 21 }, selected), tag);
+    const joint = mappedNamedRuleView(model);
+    if (mapped.has(mode)) assert.ok(same(mapped.get(mode), joint), tag);
+    else mapped.set(mode, joint);
   }
   return digests;
 }

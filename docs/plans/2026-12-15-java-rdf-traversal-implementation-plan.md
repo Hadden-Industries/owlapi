@@ -609,6 +609,17 @@ A label before the type and resource-valued links stay with the original subject
 Check both transports, both annotation settings, populated blank-owner neighbours and complete loader metadata.
 Keep owner identity document-local and interleave native parser and consumer allocations by event position.
 
+**Document-wide validation after `46a9f95b`.**
+Keep authored evidence and validation ownership at document scope.
+Separate caches only where reading an expression consumes a pending operand or validates it without a claim.
+Both readers must see the reifiers, the original OWL 1 datatype marker and the physical first and rest counts.
+Two references to a complete rule list are valid, including across readers.
+Distinct heads sharing a tail are invalid.
+Choose between simultaneous object and data memberships at the typed use.
+Validate redirected literal payloads through the same structural checks as other rule annotations.
+Consume each accepted annotation with first-literal removal, retaining an empty subject for later visits.
+Check the entire model, residuals and profile findings together under DEC-153.
+
 ### SLICE-136 · Resolve restrictions from evidence available at the visit
 
 **Trace** — REQ-131/134, AC-131/134, QA-131/134, DEC-148.
