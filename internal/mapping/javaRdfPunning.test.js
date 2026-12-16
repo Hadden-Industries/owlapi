@@ -184,6 +184,8 @@ const annotationRecovery = {
   message:
     "A property used in an assertion was undeclared and was taken as an annotation property",
 };
+const pAnnotation = { ...annotationRecovery, iri: "urn:roles:p" };
+const markerUse = '; :note :a . :x :p "v" .';
 const daml = "@prefix daml: <http://www.daml.org/2001/03/daml+oil#> .\n";
 const malformed = {
   ...propertyRecovery("data"),
@@ -237,6 +239,35 @@ test.each([
   ],
   [":p a rdf:Property .", []],
   [":p a rdf:Property; :note :a .", [annotationRecovery]],
+  [":p a rdfs:Property, rdf:Property" + markerUse, [annotationRecovery]],
+  [":p a rdf:Property, rdfs:Property" + markerUse, [annotationRecovery]],
+  [
+    ":p a rdfs:Property, rdfs:Property, rdf:Property" + markerUse,
+    [annotationRecovery],
+  ],
+  [":p a rdfs:Property, rdfs:Property" + markerUse, [pAnnotation]],
+  [":q a rdf:Property . :p a rdfs:Property" + markerUse, [pAnnotation]],
+  [
+    ":p a rdfs:Property" + markerUse + " :p a rdf:Property .",
+    [annotationRecovery],
+  ],
+  [
+    daml + ":p a rdfs:Property" + markerUse + " :p daml:type rdf:Property .",
+    [annotationRecovery],
+  ],
+  [
+    ":p a rdfs:Property, rdf:Property" + markerUse + " _:r owl:onProperty :p .",
+    [pAnnotation],
+  ],
+  [
+    ":p a rdfs:Property, rdf:Property, owl:DatatypeProperty" + markerUse,
+    [annotationRecovery],
+  ],
+  [":p a rdfs:Property, rdf:Property; rdfs:range xsd:string .", [malformed]],
+  [
+    ":p a rdf:Property, rdfs:Property; rdfs:range xsd:string .",
+    [propertyRecovery("data")],
+  ],
   [":p a rdf:Property . :C a owl:Class; :p :a .", []],
   [":p rdfs:range xsd:string . :C a owl:Class; :p :a .", []],
   [":p rdfs:range xsd:string .", []],
@@ -408,7 +439,6 @@ const qData = { ...punning("data"), iri: iri("q") };
 const qObject = { ...punning("object"), iri: iri("q") };
 const qRecovery = { ...propertyRecovery("data"), iri: iri("q") };
 const qReuse = { ...reuse, iri: iri("q") };
-const pAnnotation = { ...annotationRecovery, iri: iri("p") };
 const qRange =
   ":q a owl:ObjectProperty, owl:DatatypeProperty; rdfs:range :A . ";
 const annotationRange =

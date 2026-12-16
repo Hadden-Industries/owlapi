@@ -515,6 +515,10 @@ export class JavaRdfTraversal {
     switch (p.term.value) {
       case R.type:
         return this.#streamType(e);
+      case O.versionIRI:
+        // Header discovery reads the admitted source. This resource
+        // callback completes without changing the pending subject order.
+        return true;
       case OWL_NAMESPACE + "declaredAs": {
         const type = named(o) && legacyDeclarations.get(o.term.value);
         if (type) this.#emitDeclaration(this.#callbackIRI(s), type);
@@ -529,7 +533,12 @@ export class JavaRdfTraversal {
         this.#roles.object.add(o);
         break;
       case S.range:
+      case O.propertyDisjointWith:
         this.#inferTypes(s, o);
+        break;
+      case O.hasKey:
+      case O.disjointUnionOf:
+        this.#roles.class.add(s);
         break;
       case O.intersectionOf:
         // The intersection handler tests both class roles before either
@@ -856,6 +865,14 @@ export class JavaRdfTraversal {
   }
   *#rulePayload(subject) {
     const owner = this.#ruleOwner(subject);
+    for (const { predicate, object } of this.#lists.ruleFields(owner)) {
+      yield {
+        subject: owner.term,
+        predicate: this.#keys.vocabulary(predicate).term,
+        object: object.term,
+        indexedLiteral: object.value,
+      };
+    }
     for (const event of this.#pending.slotValues(owner))
       yield normalizedQuad(event);
     for (const event of this.#pending.resources(512, owner))
@@ -953,10 +970,12 @@ export class JavaRdfTraversal {
             !this.#has("data", key))
         );
       },
-      claimLiteral: (term, predicate) => {
+      claimLiteral: (term, row) => {
+        // The list index owns its physical links throughout construction.
+        if (row.indexedLiteral) return row.indexedLiteral;
         return this.#claimRuleLiteral(
           this.#ruleOwner(term),
-          this.#keys.resource(predicate),
+          this.#keys.resource(row.predicate),
         ).object.value;
       },
       structuralUse: (term, role) =>

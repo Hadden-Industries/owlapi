@@ -529,8 +529,15 @@ export class JavaRdfPunning {
     else if (type === S.Datatype || type === O.DataRange)
       this.#datatypes.add(iri);
     else if (type === R.Property || type === LEGACY_RDFS_PROPERTY) {
-      if (!this.#legacyProperties.has(iri))
-        this.#legacyProperties.set(iri, type !== R.Property);
+      // The first marker explains range recovery. Any valid marker can
+      // independently qualify a bare property for annotation recovery.
+      const marker = this.#legacyProperties.get(iri);
+      if (!marker)
+        this.#legacyProperties.set(iri, {
+          firstMalformed: type !== R.Property,
+          hasValid: type === R.Property,
+        });
+      else if (type === R.Property) marker.hasValid = true;
     }
     if (OBJECT_ONLY_CHARACTERISTICS.has(type)) this.#implicit.add(subject);
     let role;
@@ -789,13 +796,14 @@ export class JavaRdfPunning {
     );
     const ranges = await diagnosticRanges(index, execution);
     if (configuration.collectWarnings) {
-      for (const [iri, malformed] of this.#legacyProperties) {
+      for (const [iri, marker] of this.#legacyProperties) {
         const pause = execution.cooperate();
         if (pause) await pause;
         if (this.#declared(iri)) continue;
         const role = rangeCategory(iri, index, ranges, execution);
-        if (role) warnRecoveredProperty(diagnostics, iri, role, malformed);
-        else if (!malformed) {
+        if (role)
+          warnRecoveredProperty(diagnostics, iri, role, marker.firstMalformed);
+        else if (marker.hasValid) {
           // A bare rdf:Property can itself carry annotations, but does not
           // justify warning about its own use as an undeclared predicate.
           const entry = index.NamedNode.get(iri);

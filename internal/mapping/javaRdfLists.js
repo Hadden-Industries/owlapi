@@ -57,7 +57,7 @@ class Links {
     const link = table.get(subject);
     if (!link) table.set(subject, { identity, object });
     else if (link.identity !== identity)
-      (link.others ??= new Set()).add(identity);
+      (link.others ??= new Map()).set(identity, object);
   }
 
   count(cell) {
@@ -112,6 +112,22 @@ export class JavaRdfLists {
   }
   restLiteral(cell) {
     return this.#rest.literals.get(cell)?.object;
+  }
+
+  // These callbacks complete in the list index. A rule on the same
+  // receiver must still validate its direct annotation values. A literal
+  // rdf:rest is already visible in the ordinary literal store.
+  *ruleFields(owner) {
+    for (const [predicate, link] of [
+      [rdf.first, this.#first.resources.get(owner)],
+      [rdf.first, this.#first.literals.get(owner)],
+      [rdf.rest, this.#rest.resources.get(owner)],
+    ]) {
+      if (!link) continue;
+      yield { predicate, object: link.object };
+      if (link.others)
+        for (const object of link.others.values()) yield { predicate, object };
+    }
   }
 
   // Structural readers project aliases and converted literals together.

@@ -671,6 +671,14 @@ Retain the original native callback IRI for the legacy declaration and deprecati
 Count foreign list links by both authored predicate and object.
 Apply the three initial diagnostic datatype memberships to all recovery checks.
 
+**Streaming effects and list annotations after `3f8c3633`.**
+Complete resource-valued version callbacks before ordinary pending insertion.
+Observe class membership on keys and disjoint unions and endpoint inference on disjoint properties, retaining the deferred links.
+Keep the list index available to the rule annotation reader without moving a link into an ordinary root.
+The JavaScript scoped writer contract requires both annotated rules to survive even when the Java reader loses a direct `rdf:first` literal.
+Verify both RDF writers and the axiom limit on reload.
+Keep first marker provenance independent of later valid property evidence.
+
 ### SLICE-136 · Resolve restrictions from evidence available at the visit
 
 **Trace** — REQ-131/134, AC-131/134, QA-131/134, DEC-148.

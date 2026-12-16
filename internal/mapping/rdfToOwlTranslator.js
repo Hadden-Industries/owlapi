@@ -9957,7 +9957,7 @@ class RdfGraphInterpreter {
           this.#dataFactory.getOWLAnnotation(
             this.#annotationProperty(row.predicate, category),
             scope
-              ? scope.claimLiteral(subject, row.predicate)
+              ? scope.claimLiteral(subject, row)
               : this.#annotationValue(row.object),
           ),
         );
