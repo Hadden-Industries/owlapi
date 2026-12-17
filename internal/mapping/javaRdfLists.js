@@ -59,8 +59,15 @@ class Links {
     // have self-delimiting RDF/JS encodings, before alias conversion.
     const identity = row ?? termToId(quad.predicate) + termToId(quad.object);
     const link = table.get(subject);
-    if (!link) table.set(subject, { identity, object });
-    else if (link.identity !== identity)
+    if (!link) {
+      const entry = { identity, object };
+      if (
+        quad.object.termType === "NamedNode" &&
+        object.term.value !== quad.object.value
+      )
+        entry.authoredObject = quad.object;
+      table.set(subject, entry);
+    } else if (link.identity !== identity)
       (link.others ??= new Map()).set(identity, object);
   }
 
@@ -81,7 +88,7 @@ class Links {
 
   single(cell, predicate) {
     requireSingleTriple(predicate, this.count(cell));
-    return (this.resources.get(cell) ?? this.literals.get(cell)).object;
+    return this.resources.get(cell) ?? this.literals.get(cell);
   }
 }
 
@@ -92,22 +99,23 @@ class Links {
 export class JavaRdfLists {
   #first = new Links();
   #rest = new Links();
-  #redirectedLinkOwners;
+  #namedLinkSubjects;
   #input;
 
   constructor(input) {
     this.#input = input;
   }
 
-  add(event, authoredOwner = event.subject) {
+  add(event) {
     const predicate = event.predicate.term.value;
     if (predicate === rdf.first) this.#first.add(event);
     else if (predicate === rdf.rest) this.#rest.add(event);
     else throw new TypeError("Expected an RDF list link");
-    // XML may move the value to a rule receiver. The original named
-    // subject still has a physical list link for terminator validation.
-    if (authoredOwner !== event.subject)
-      (this.#redirectedLinkOwners ??= new Set()).add(authoredOwner);
+    // XML can redirect the live link and Java can normalize the rest IRI.
+    // Named-tail validation checks the original physical subject either way.
+    const { subject } = event.quad;
+    if (subject.termType === "NamedNode")
+      (this.#namedLinkSubjects ??= new Set()).add(subject.value);
   }
 
   firstResource(cell, consume = false) {
@@ -146,23 +154,20 @@ export class JavaRdfLists {
     requireSingleTriple(rdf.rest, this.#rest.count(cell));
   }
 
-  async readChain(head, decode) {
+  async readChain(head, decode, authoredHead = head.term) {
     const { configuration, diagnostics, execution, limits } = this.#input;
     const path = new Set(),
       properties = [];
     let cell = head;
-    while (!(
-      cell.term.termType === "NamedNode" && cell.term.value === rdf.nil
-    )) {
+    let authored = authoredHead;
+    while (!(authored.termType === "NamedNode" && authored.value === rdf.nil)) {
       const pause = execution.cooperate();
       if (pause) await pause;
       if (cell.term.termType !== "BlankNode") {
         recoverListTerminator(
-          cell.term,
+          authored,
           properties.length > 0,
-          !this.#redirectedLinkOwners?.has(cell) &&
-            !this.#first.count(cell) &&
-            !this.#rest.count(cell),
+          !this.#namedLinkSubjects?.has(authored.value),
           configuration,
           diagnostics,
         );
@@ -171,7 +176,7 @@ export class JavaRdfLists {
       if (path.has(cell)) throw new OWLSyntaxError("Cyclic RDF list");
       path.add(cell);
       limits.checkRdfListLength(configuration, path.size);
-      const item = this.#first.single(cell, rdf.first);
+      const { object: item } = this.#first.single(cell, rdf.first);
       const next = this.#rest.single(cell, rdf.rest);
       limits.checkExpressionDepth(configuration, 1);
       if (
@@ -182,7 +187,8 @@ export class JavaRdfLists {
           "Invalid RDF term for an object property expression",
         );
       properties.push(decode(item));
-      cell = next;
+      cell = next.object;
+      authored = next.authoredObject ?? cell.term;
     }
     limits.requireListArity(properties, 2, owl.propertyChainAxiom);
     return properties;

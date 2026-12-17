@@ -667,7 +667,7 @@ export class JavaRdfTraversal {
   #stream(e, authoredOwner) {
     const { subject: s, predicate: p, object: o } = e;
     if (p.term.value === R.first || p.term.value === R.rest) {
-      this.#lists.add(e, authoredOwner);
+      this.#lists.add(e);
       // Validation needs every distinct link. Only the resource overload
       // claims rdf:rest, while both overloads consume rdf:first.
       return p.term.value === R.first || o.term.termType !== "Literal";
@@ -983,12 +983,16 @@ export class JavaRdfTraversal {
   }
   async #chain(e) {
     const superProperty = this.#property(e.subject, 0).value;
-    const properties = await this.#lists.readChain(e.object, (item) => {
-      this.#roles.object.add(item);
-      const property = this.#property(item, 1).value;
-      this.#punning.structuralUse(item);
-      return property;
-    });
+    const properties = await this.#lists.readChain(
+      e.object,
+      (item) => {
+        this.#roles.object.add(item);
+        const property = this.#property(item, 1).value;
+        this.#punning.structuralUse(item);
+        return property;
+      },
+      e.quad.object,
+    );
     this.#consume(e);
     this.#emit(
       this.#df.getOWLSubPropertyChainOfAxiom(properties, superProperty),

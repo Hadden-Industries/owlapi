@@ -9928,26 +9928,26 @@ class RdfGraphInterpreter {
     for (const { term } of reifiers) {
       const turn = this.#execution.cooperate();
       if (turn) await turn;
-      const source = this.#outgoing(term, OWL_VOCABULARY.annotatedSource);
-      if (source.length !== 1) continue;
-      const property = this.#outgoing(term, OWL_VOCABULARY.annotatedProperty);
-      const target = this.#outgoing(term, OWL_VOCABULARY.annotatedTarget);
+      const source = this.#read.authoredAnnotationSources(term);
       if (
-        property.length === 1 &&
-        target.length === 1 &&
-        target[0].object.termType === "Literal" &&
-        this.#outgoing(term, RDF_VOCABULARY.type).some(
+        !source.length ||
+        !this.#outgoing(term, RDF_VOCABULARY.type).some(
           ({ object }) =>
             object.termType === "NamedNode" &&
             REIFICATION_TYPE_VALUES.includes(object.value),
         )
       )
+        continue;
+      requireSingleTriple(OWL_VOCABULARY.annotatedSource, source.length);
+      const property = this.#outgoing(term, OWL_VOCABULARY.annotatedProperty);
+      const target = this.#outgoing(term, OWL_VOCABULARY.annotatedTarget);
+      if (
+        property.length === 1 &&
+        target.length === 1 &&
+        target[0].object.termType === "Literal"
+      )
         nested.add(
-          this.#reificationKey(
-            source[0].object,
-            property[0].object,
-            target[0].object,
-          ),
+          this.#reificationKey(source[0], property[0].object, target[0].object),
         );
     }
     return this.#ruleVisitor(bindings, nested, scope, remapped);
@@ -10229,17 +10229,18 @@ class RdfGraphInterpreter {
     const result = [];
     const path = new Set();
     let node = head;
+    let authored = head;
     while (!(
-      node.termType === "NamedNode" && node.value === RDF_VOCABULARY.nil
+      authored.termType === "NamedNode" && authored.value === RDF_VOCABULARY.nil
     )) {
       if (node.termType !== "BlankNode") {
         const isUnstructuredNamedTerminator =
-          node.termType === "NamedNode" &&
+          authored.termType === "NamedNode" &&
           result.length > 0 &&
-          this.#outgoing(node, RDF_VOCABULARY.first).length === 0 &&
-          this.#outgoing(node, RDF_VOCABULARY.rest).length === 0;
+          this.#outgoing(authored, RDF_VOCABULARY.first).length === 0 &&
+          this.#outgoing(authored, RDF_VOCABULARY.rest).length === 0;
         recoverListTerminator(
-          node,
+          authored,
           result.length > 0,
           isUnstructuredNamedTerminator,
           this.#configuration,
@@ -10270,6 +10271,7 @@ class RdfGraphInterpreter {
       }
       result.push(await decodeItem(first.object));
       node = rest.object;
+      authored = (this.#read.origin?.(rest) ?? rest).object;
       if (result.length % CHECK_INTERVAL === 0) {
         const yielded = this.#execution.cooperateBatch();
         if (yielded) await yielded;

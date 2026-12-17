@@ -1,4 +1,5 @@
 import { termToId } from "../rdfjs/datasetCore.js";
+import { OWL_VOCABULARY } from "../rdfjs/vocabulary.js";
 import { isRestrictionOperand } from "./javaRdfPending.js";
 
 const empty = Object.freeze([]);
@@ -20,9 +21,15 @@ export function createJavaSubjectView(
     const seen = new Map();
     const all = [];
     const predicates = new Map();
+    let authoredSources;
     for (const raw of read.outgoing(subject)) {
       execution.checkEach();
       const { predicate, object } = canonical(raw);
+      if (
+        authoredOperand &&
+        predicate.term.value === OWL_VOCABULARY.annotatedSource
+      )
+        (authoredSources ??= new Map()).set(termToId(raw.object), raw.object);
       let objects = seen.get(predicate);
       if (!objects) seen.set(predicate, (objects = new Set()));
       if (objects.has(object)) continue;
@@ -47,14 +54,23 @@ export function createJavaSubjectView(
       if (!matches) predicates.set(row.predicate.value, (matches = []));
       matches.push(row);
     }
-    return { all, predicates };
+    return {
+      all,
+      predicates,
+      authoredSources: authoredSources ? [...authoredSources.values()] : empty,
+    };
   }
 
-  function outgoing(subject, predicate) {
+  function subjectIndex(subject) {
     execution.checkEach();
     const key = read.termId?.(subject) ?? termToId(subject);
     let entry = subjects.get(key);
     if (!entry) subjects.set(key, (entry = index(subject)));
+    return entry;
+  }
+
+  function outgoing(subject, predicate) {
+    const entry = subjectIndex(subject);
     if (authoredOperand && isRestrictionOperand(predicate)) {
       // A/B/A events and consumer-generated literals cannot be recovered
       // from distinct graph rows. Freeze the selected input for validation.
@@ -74,6 +90,8 @@ export function createJavaSubjectView(
   return {
     ...read,
     outgoing,
+    authoredAnnotationSources: (subject) =>
+      subjectIndex(subject).authoredSources,
     constructorOutgoing(subject, predicate, kind) {
       const rows = outgoing(subject, predicate);
       if (kind === "restriction" || !rows.length) return rows;

@@ -495,6 +495,84 @@ test.each(["first", "rest"])(
   },
 );
 
+const authoredThing = "http://www.daml.org/2001/03/daml+oil#Thing";
+
+test.each([
+  [authoredThing, "UNSUPPORTED_CONSTRUCT"],
+  [owl + "Thing", null],
+  [[authoredThing, owl + "Thing"], "OWL_SYNTAX_ERROR"],
+  [[owl + "Thing", authoredThing], "OWL_SYNTAX_ERROR"],
+])(
+  "authored reifier source %s is matched before alias normalization",
+  (source, code) =>
+    check(
+      xmlGraph(
+        `<swrl:Imp rdf:about="${authoredThing}"><rdfs:label>hi</rdfs:label></swrl:Imp>` +
+          "<owl:Annotation>" +
+          [source]
+            .flat()
+            .map((iri) => `<owl:annotatedSource rdf:resource="${iri}"/>`)
+            .join("") +
+          `<owl:annotatedProperty rdf:resource="${xmlRdfs}label"/>
+          <owl:annotatedTarget>hi</owl:annotatedTarget><rdfs:label>nested</rdfs:label>
+        </owl:Annotation>`,
+      ),
+      ({ axioms, failure }) => {
+        if (!code) {
+          expect(failure).toBeNull();
+          expect(axioms.find((axiom) => axiom[0] === "SWRLRule")).toBeDefined();
+        } else {
+          expect(failure).toMatchObject({
+            code,
+            message:
+              code === "UNSUPPORTED_CONSTRUCT"
+                ? "Unsupported SWRL rule member: " + xmlRdfs + "label"
+                : "Expected exactly one RDF triple for " +
+                  owl +
+                  "annotatedSource",
+          });
+        }
+      },
+      true,
+      "rdfxml",
+    ),
+);
+
+test.each([
+  ["rdf:first", authoredThing, true],
+  ["rdf:rest", authoredThing, true],
+  ["rdf:first", owl + "Thing", false],
+  ["rdf:rest", owl + "Thing", false],
+])(
+  "chain endpoint uses the exact authored %s subject %s",
+  (link, owner, rejects) =>
+    check(
+      xmlGraph(
+        `<rdf:Description rdf:about="urn:h"><owl:propertyChainAxiom>
+        <rdf:Description><rdf:first rdf:resource="urn:a"/><rdf:rest><rdf:Description>
+          <rdf:first rdf:resource="urn:b"/><rdf:rest rdf:resource="${authoredThing}"/>
+        </rdf:Description></rdf:rest></rdf:Description></owl:propertyChainAxiom>
+      </rdf:Description><swrl:Imp rdf:about="${owner}"><${link} rdf:resource="urn:c"/></swrl:Imp>`,
+      ),
+      ({ axioms, diagnostics, failure }) => {
+        if (rejects) {
+          expect(failure).toMatchObject({ code: "OWL_SYNTAX_ERROR" });
+        } else {
+          expect(failure).toBeNull();
+          expect(
+            axioms.some((axiom) => axiom[0] === "OWLSubPropertyChainOfAxiom"),
+          ).toBe(true);
+          const warning = diagnostics.find(
+            (d) => d.code === "RDF_LIST_NON_NIL_TERMINATOR",
+          );
+          expect(warning?.terminator).toBe(authoredThing);
+        }
+      },
+      true,
+      "rdfxml",
+    ),
+);
+
 test("a repeated physical facet member contributes one restriction", () =>
   check(
     header +

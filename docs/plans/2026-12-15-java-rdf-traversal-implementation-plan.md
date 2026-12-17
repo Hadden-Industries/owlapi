@@ -810,6 +810,13 @@ Project reifier markers to their authored subject before reading the original in
 A named chain endpoint can recover only when no physical first or rest link was admitted for it.
 Retain sparse presence for redirected links without copying their values into the original receiver's list.
 
+**Physical edge identity after `2180276f`.**
+Apply original admitted identity to both ends of a physical validation edge.
+Preserve the authored rest endpoint alongside its canonical dispatch value.
+Check physical named-tail links and report termination diagnostics with the exact authored IRI.
+Match rule reifiers on the authored annotated-source identities before aliases can collapse distinct sources.
+Keep canonical predicate selection and converted literal matching for annotation values.
+
 Claim each facet once within a physical restriction list while checking every cell.
 An independent list must read its own surviving operands.
 Hold the distinct-list case where Java returns a zero-facet datatype restriction for SLICE-136–137 model qualification before SLICE-139 activation.
