@@ -180,6 +180,15 @@ export class JavaRdfPending {
     }
   }
 
+  *ordinaryPredicates(subject, literal, interval, selected) {
+    const predicates = (literal ? this.#literals : this.#resources).get(
+      subject,
+    );
+    if (!predicates) return;
+    if (selected) yield* predicates.selectedKeys(selected, interval);
+    else for (const entry of predicates.entries(interval)) yield entry?.[0];
+  }
+
   restrictionOperand(subject, predicate) {
     if (slots.has(predicate.term.value))
       return this.firstResource(subject, predicate);

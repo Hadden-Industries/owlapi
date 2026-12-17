@@ -50,8 +50,11 @@ const compareCodeUnits = (left, right) => {
   return left > right ? 1 : 0;
 };
 
-const isUnorderedStructuralField = (kind, field) =>
+const isUnorderedStructuralField = (kind, field, scopedRules) =>
   field === "annotations" ||
+  (scopedRules &&
+    kind === OWLObjectKind.SWRL_RULE &&
+    (field === "body" || field === "head")) ||
   UNORDERED_STRUCTURAL_FIELDS.has(`${kind}:${field}`);
 
 const anonymousIndividualIdentity = (individual) =>
@@ -80,7 +83,7 @@ const withAnonymousOccurrenceContext = (anonymousOccurrences, context) =>
     path: [context, ...path],
   }));
 
-const fingerprintTree = (value, parentKind, parentField) => {
+const fingerprintTree = (value, scopedRules, parentKind, parentField) => {
   if (value?.kind === OWLObjectKind.ANONYMOUS_INDIVIDUAL) {
     return {
       anonymousOccurrences: [
@@ -90,8 +93,14 @@ const fingerprintTree = (value, parentKind, parentField) => {
     };
   }
   if (Array.isArray(value)) {
-    const entryFingerprints = value.map((entry) => fingerprintTree(entry));
-    const unordered = isUnorderedStructuralField(parentKind, parentField);
+    const entryFingerprints = value.map((entry) =>
+      fingerprintTree(entry, scopedRules),
+    );
+    const unordered = isUnorderedStructuralField(
+      parentKind,
+      parentField,
+      scopedRules,
+    );
     const treeEntries = entryFingerprints.map(({ tree }) => tree);
     if (unordered) {
       treeEntries.sort((left, right) =>
@@ -117,7 +126,12 @@ const fingerprintTree = (value, parentKind, parentField) => {
       .sort(compareCodeUnits)
       .map((field) => ({
         field,
-        fingerprint: fingerprintTree(value[field], value.kind, field),
+        fingerprint: fingerprintTree(
+          value[field],
+          scopedRules,
+          value.kind,
+          field,
+        ),
       }));
     return {
       anonymousOccurrences: fieldFingerprints.flatMap(
@@ -144,8 +158,8 @@ const fingerprintTree = (value, parentKind, parentField) => {
   };
 };
 
-const structuralFingerprint = (value) => {
-  const { anonymousOccurrences, tree } = fingerprintTree(value);
+const structuralFingerprint = (value, scopedRules) => {
+  const { anonymousOccurrences, tree } = fingerprintTree(value, scopedRules);
   const positionPathsByAnonymousIdentity = new Map();
   for (const { identity, path } of anonymousOccurrences) {
     const positionPaths = positionPathsByAnonymousIdentity.get(identity) ?? [];
@@ -229,7 +243,7 @@ const matchAnonymousIndividuals = (left, right, mapping, success, failure) => {
   return () => success(nextMapping, failure);
 };
 
-const groupValuesByFingerprint = (leftValues, rightValues) => {
+const groupValuesByFingerprint = (leftValues, rightValues, scopedRules) => {
   if (leftValues.length !== rightValues.length) {
     return null;
   }
@@ -237,7 +251,7 @@ const groupValuesByFingerprint = (leftValues, rightValues) => {
   const group = (values) => {
     const groups = new Map();
     for (const value of values) {
-      const fingerprint = structuralFingerprint(value);
+      const fingerprint = structuralFingerprint(value, scopedRules);
       const entries = groups.get(fingerprint) ?? [];
       entries.push(value);
       groups.set(fingerprint, entries);
@@ -288,7 +302,9 @@ const matchStructuralValue = (
     if (!Array.isArray(left) || !Array.isArray(right)) {
       return failure;
     }
-    if (isUnorderedStructuralField(parentKind, parentField)) {
+    if (
+      isUnorderedStructuralField(parentKind, parentField, context.scopedRules)
+    ) {
       return matchUnorderedStructuralValues(
         left,
         right,
@@ -467,7 +483,11 @@ function matchUnorderedStructuralValues(
   success,
   failure,
 ) {
-  const pairedGroups = groupValuesByFingerprint(leftValues, rightValues);
+  const pairedGroups = groupValuesByFingerprint(
+    leftValues,
+    rightValues,
+    context.scopedRules,
+  );
   if (!pairedGroups) {
     return failure;
   }
@@ -551,6 +571,15 @@ const compareStructuralCollections = (
     ),
   );
 };
+
+/** RDF storage needs one blank-node mapping across all projected rules.
+ * The body and head each compare as a set, in their own field. */
+export const compareScopedRuleCollections = (expected, reconstructed) =>
+  compareStructuralCollections(expected, reconstructed, {
+    maximumSearchStates: DEFAULT_MAXIMUM_SEARCH_STATES,
+    searchStatesExamined: 0,
+    scopedRules: true,
+  }) !== null;
 
 const createOntologySnapshot = (value, name) => {
   try {

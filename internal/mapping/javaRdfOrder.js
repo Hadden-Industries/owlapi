@@ -11,6 +11,31 @@ const slot = (spread, capacity) => {
   return spread & (capacity - 1);
 };
 
+// A sparse selection should not scan the whole allocated table. Sort at
+// most 1024 indices at a time by partitioning the 30-bit bucket index.
+function* selectedBucketOrder(indices, checkpoint, radix = 2 ** 20) {
+  if (indices.length <= 1024) {
+    yield* indices.sort((a, b) => a - b);
+    return;
+  }
+  const groups = new Map();
+  for (const index of indices) {
+    if (checkpoint()) yield undefined;
+    const digit = Math.floor(index / radix);
+    let group = groups.get(digit);
+    if (!group) groups.set(digit, (group = []));
+    group.push(index % radix);
+  }
+  for (const digit of [...groups.keys()].sort((a, b) => a - b)) {
+    for (const offset of selectedBucketOrder(
+      groups.get(digit),
+      checkpoint,
+      radix / 1024,
+    ))
+      yield offset === undefined ? undefined : digit * radix + offset;
+  }
+}
+
 // Only a crowded bucket acquires tree links. Its iteration is still a
 // separate chain. Balancing decides which entry moves to the front, and the
 // parent of a newly inserted entry decides where that entry is linked.
@@ -388,6 +413,44 @@ export class JavaRdfOrder {
       before.next = node.next;
     }
     return this.#members.delete(key);
+  }
+
+  /** Select live entries in the current Java traversal order. */
+  *selectedKeys(keys, interval) {
+    const groups = new Map();
+    let remaining = interval;
+    const checkpoint = () => {
+      if (--remaining) return false;
+      remaining = interval;
+      this.#check();
+      return true;
+    };
+    for (const key of keys) {
+      if (checkpoint()) yield undefined;
+      const node = this.#members.get(key);
+      if (!node) continue;
+      const index = slot(node.spread, this.capacity);
+      const bucket = groups.get(index);
+      if (bucket) bucket.add(node);
+      else groups.set(index, new Set([node]));
+    }
+    for (const index of selectedBucketOrder([...groups.keys()], checkpoint)) {
+      if (index === undefined) {
+        yield undefined;
+        continue;
+      }
+      if (checkpoint()) yield undefined;
+      const bucket = groups.get(index);
+      if (bucket.size === 1) {
+        yield bucket.values().next().value.key;
+        continue;
+      }
+      for (let node = head(this.#buckets[index]); node; node = node.next) {
+        if (checkpoint()) yield undefined;
+        if (bucket.delete(node)) yield node.key;
+        if (!bucket.size) break;
+      }
+    }
   }
 
   /** Copy these pairs at each Java snapshot boundary. With a positive

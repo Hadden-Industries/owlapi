@@ -59,6 +59,141 @@ const negative = ax(
   literal,
 );
 
+test.each([32, 64, 128])(
+  "repeated markers visit only live annotation candidates at width %s",
+  async (width) => {
+    jest.unstable_mockModule(seam, () => ({
+      javaTraversalEnabled: () => true,
+    }));
+    try {
+      await jest.isolateModulesAsync(async () => {
+        const { JavaRdfPending } = await import("./javaRdfPending.js");
+        const { OWLManager, StringDocumentSource } =
+          await import("../../index.js");
+        const profile = { behaviorProfileId: "java-owlapi-5.5.1" };
+        const predicates = JavaRdfPending.prototype.ordinaryPredicates;
+        const resources = JavaRdfPending.prototype.resources;
+        let visited = 0;
+        let copied = 0;
+        const a = jest
+          .spyOn(JavaRdfPending.prototype, "ordinaryPredicates")
+          .mockImplementation(function* (...args) {
+            for (const predicate of predicates.call(this, ...args)) {
+              if (predicate) visited++;
+              yield predicate;
+            }
+          });
+        const b = jest
+          .spyOn(JavaRdfPending.prototype, "resources")
+          .mockImplementation(function* (interval, owner) {
+            for (const event of resources.call(this, interval, owner)) {
+              if (event && owner) copied++;
+              yield event;
+            }
+          });
+        try {
+          for (const distinct of [true, false]) {
+            visited = copied = 0;
+            const ignored = Array.from({ length: width }, (_, i) =>
+              distinct ? `:i rdf:unused${i} :v .` : `:i rdf:value :v${i} .`,
+            ).join("\n");
+            const repeated = Array(width)
+              .fill(':i rdfs:label "hi"; rdfs:comment "note" .\n' + legacy)
+              .join("\n");
+            const manager = OWLManager.createOWLOntologyManager(profile);
+            const source = new StringDocumentSource(
+              header + ignored + "\n" + repeated,
+              { format: "turtle" },
+            );
+            const o = await manager.loadOntologyFromOntologyDocument(source);
+            expect(o.getAxiomCount()).toBe(1);
+            expect([...o.getAxioms()][0].annotations).toHaveLength(2);
+            expect(
+              manager
+                .getOntologyFormat(o)
+                .getOntologyLoaderMetaData()
+                .getUnparsedTriples(),
+            ).toHaveLength(width);
+            expect(copied).toBe(0);
+            expect(visited).toBe((distinct ? width : 1) + 2 + 2 * width);
+          }
+        } finally {
+          a.mockRestore();
+          b.mockRestore();
+        }
+      });
+    } finally {
+      jest.unstable_unmockModule(seam);
+    }
+  },
+);
+
+test("a later annotation declaration wakes only the pending legacy predicates", () =>
+  check(
+    header +
+      ":i rdf:value :x .\n" +
+      legacy +
+      "\nrdf:value a owl:AnnotationProperty .\n" +
+      legacy,
+    ({ axioms, unparsed }) => {
+      expect(unparsed).toEqual([]);
+      const negative = axioms.filter(
+        (a) => a[0] === "OWLNegativeDataPropertyAssertionAxiom",
+      );
+      expect(negative).toHaveLength(2);
+      expect(negative.map((a) => a.at(-1).length).sort()).toEqual([0, 1]);
+    },
+  ));
+
+test("the legacy predicate seed observes cancellation before producing an axiom", async () => {
+  jest.unstable_mockModule(seam, () => ({ javaTraversalEnabled: () => true }));
+  try {
+    await jest.isolateModulesAsync(async () => {
+      const { JavaRdfPending } = await import("./javaRdfPending.js");
+      const { OWLManager, StringDocumentSource } =
+        await import("../../index.js");
+      const controller = new AbortController();
+      const reason = new Error("cancel during legacy predicate selection");
+      const native = JavaRdfPending.prototype.ordinaryPredicates;
+      const spy = jest
+        .spyOn(JavaRdfPending.prototype, "ordinaryPredicates")
+        .mockImplementation(function* (...args) {
+          for (const predicate of native.call(this, ...args)) {
+            if (predicate === undefined) controller.abort(reason);
+            yield predicate;
+          }
+        });
+      try {
+        const manager = OWLManager.createOWLOntologyManager({
+          behaviorProfileId: "java-owlapi-5.5.1",
+        });
+        const ignored = Array.from(
+          { length: 600 },
+          (_, i) => `:i rdf:unused${i} :v .`,
+        ).join("\n");
+        const source = new StringDocumentSource(
+          header + ignored + "\n" + legacy,
+          {
+            format: "turtle",
+          },
+        );
+        await expect(
+          manager.loadOntologyFromOntologyDocument(source, {
+            signal: controller.signal,
+          }),
+        ).rejects.toBe(reason);
+        spy.mockRestore();
+        const restored = await manager.loadOntologyFromOntologyDocument(source);
+        expect(restored.getAxiomCount()).toBe(1);
+      } finally {
+        spy.mockRestore();
+      }
+    });
+  } finally {
+    jest.unstable_unmockModule(seam);
+  }
+});
+
 // One alias step reaches TypeNegativeDataPropertyAssertionHandler. The
 // already stored fields must be consumed before J10's pending-map growth.
 test("the legacy negative assertion leaves J10's functional type pending", () => {

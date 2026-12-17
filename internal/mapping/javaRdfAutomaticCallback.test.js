@@ -9,6 +9,84 @@ const tail =
   ":q a owl:FunctionalProperty . [owl:inverseOf :z] owl:propertyChainAxiom (:q :p) .";
 
 test.each([
+  ["owl:someValuesFrom xsd:string", "OWLDataSomeValuesFrom"],
+  ['owl:hasValue "v"', "OWLDataHasValue"],
+])(
+  "data operands in scoped rules use the callback IRI for %s",
+  async (field, kind) => {
+    jest.unstable_mockModule(seam, () => ({
+      javaTraversalEnabled: () => true,
+    }));
+    try {
+      await jest.isolateModulesAsync(async () => {
+        const {
+          OWLManager,
+          OWLDataFactory,
+          OWLOntologyLoaderConfiguration,
+          StringDocumentSource,
+        } = await import("../../index.js");
+        const { createTurtleSyntaxAdapter } =
+          await import("../parsing/rdf/n3SyntaxAdapter.js");
+        const { RdfToOwlTranslator } = await import("./rdfToOwlTranslator.js");
+        const profile = { behaviorProfileId: "java-owlapi-5.5.1" };
+        const configuration = new OWLOntologyLoaderConfiguration({
+          ...profile,
+          parsingMode: "compatible",
+          loadAnnotationAxioms: false,
+          maxAxioms: 1,
+        });
+        const text =
+          prefixes +
+          "@prefix swrl: <http://www.w3.org/2003/11/swrl#>.\n" +
+          `:v a swrl:Variable . _:r a swrl:Imp; swrl:body ([a swrl:ClassAtom; swrl:argument1 :v; swrl:classPredicate [a owl:Restriction; owl:onProperty _:p; ${field}]]).`;
+        const check = (ontology) => {
+          expect(ontology.getAxiomCount()).toBe(1);
+          const [rule] = ontology.getAxiomsByType("SWRLRule");
+          const value = rule.body[0].predicate.toStructuralTuple();
+          expect(value[0]).toBe(kind);
+          const property = ["OWLDataProperty", ["IRI", "_:genid-nodeid-_:p"]];
+          expect(value[1]).toEqual(
+            kind === "OWLDataHasValue" ? property : [property],
+          );
+        };
+        for (const format of [undefined, "turtle"]) {
+          const source = new StringDocumentSource(
+            text,
+            format ? { documentIRI, format } : { documentIRI },
+          );
+          check(
+            await OWLManager.createOWLOntologyManager(
+              profile,
+            ).loadOntologyFromOntologyDocument(source, configuration),
+          );
+        }
+        const source = new StringDocumentSource(text, {
+          documentIRI,
+          format: "turtle",
+        });
+        const { dataset } = await createTurtleSyntaxAdapter().parse(
+          source,
+          configuration,
+        );
+        try {
+          check(
+            (
+              await new RdfToOwlTranslator({
+                dataFactory: new OWLDataFactory(profile),
+              }).translate(dataset, { configuration, documentIRI })
+            ).ontology,
+          );
+        } finally {
+          dataset.release();
+        }
+      });
+    } finally {
+      jest.unstable_unmockModule(seam);
+    }
+  },
+);
+
+test.each([
   ["[] a owl:DeprecatedClass . " + tail, 3, 2],
   ["[] a owl:DeprecatedProperty . " + tail, 3, 2],
   [":p a owl:AnnotationProperty; rdfs:domain _:x .", 2, 1],

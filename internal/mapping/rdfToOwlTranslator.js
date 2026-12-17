@@ -9573,18 +9573,18 @@ class RdfGraphInterpreter {
   }
 
   #dataProperty(term, existential = false) {
-    const named = requireNamedNode(
-      term,
-      "OWL data property expressions require an IRI",
-    );
-    if (this.#scopedExpressions) {
+    if (this.#scopedExpressions && SUBJECT_TERM_TYPES.has(term.termType)) {
       // Reusing a streaming existential's inferred property does not
       // supply independent evidence for a residual warning. A separate
       // literal or qualified use still establishes that evidence.
       const independent =
-        !existential || !this.#scopedExpressions.hasRole("data", named);
-      return this.#scopedExpressions.dataProperty(named, independent);
+        !existential || !this.#scopedExpressions.hasRole("data", term);
+      return this.#scopedExpressions.dataProperty(term, independent);
     }
+    const named = requireNamedNode(
+      term,
+      "OWL data property expressions require an IRI",
+    );
     if (this.#hasJavaLogicalPair(named) || this.#hasLocalJavaRange(named))
       return this.#dataFactory.getOWLDataProperty(
         this.#iri.create(named.value),

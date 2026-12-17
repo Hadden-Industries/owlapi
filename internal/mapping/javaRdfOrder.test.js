@@ -38,6 +38,49 @@ const sameBucket = {
   c524: 335150787,
 };
 
+test("selected keys follow the current crowded bucket and skip stale members", () => {
+  const reason = new Error("cancel selected predicate scan");
+  let cancel = false;
+  const order = new JavaRdfOrder({
+    check() {
+      if (cancel) throw reason;
+    },
+  });
+  for (const [k, h] of Object.entries(sameBucket)) add(order, k, h);
+  const wanted = new Set(["c447", "c128", "c38", "missing"]);
+  const matches = () => {
+    const observed = [...order.selectedKeys(wanted, 2)];
+    assert.ok(observed.includes(undefined));
+    assert.deepEqual(
+      observed.filter((key) => key !== undefined),
+      keys(order).filter((key) => wanted.has(key)),
+    );
+  };
+  matches();
+  order.delete("c128");
+  matches();
+  add(order, "c128", sameBucket.c128);
+  for (let i = 0; i < 50; i++) add(order, "extra" + i, 16 + i);
+  matches();
+  cancel = true;
+  assert.throws(
+    () => [...order.selectedKeys(wanted, 2)],
+    (error) => error === reason,
+  );
+});
+
+test("a wide sparse selection yields bounded batches in bucket order", () => {
+  const order = new JavaRdfOrder();
+  for (let i = 0; i < 4096; i++) add(order, i, 4095 - i);
+  const selected = new Set(Array.from({ length: 2048 }, (_, i) => i * 2));
+  const observed = [...order.selectedKeys(selected, 64)];
+  assert.ok(observed.length >= selected.size + 32);
+  assert.deepEqual(
+    observed.filter((key) => key !== undefined),
+    keys(order).filter((key) => selected.has(key)),
+  );
+});
+
 test("a pending lookup of an existing J10 key grows both the subject and predicate histories", () => {
   for (const hit of ["q", "f2", "f10"]) {
     const subjects = new JavaRdfOrder(),

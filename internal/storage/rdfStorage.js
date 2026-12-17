@@ -24,9 +24,11 @@ import { swrlClassAtom, swrlRule } from "../model/swrl.js";
 import { RdfToOwlTranslator } from "../mapping/rdfToOwlTranslator.js";
 import { javaTraversalEnabled } from "../behavior/javaRdfTraversal.js";
 import { usesJavaRdfHandlerOrder } from "../behavior/ontologyBehaviorContext.js";
-import { javaSynonym } from "../mapping/javaRdfVocabulary.js";
 import { hasNormalizedSingleton } from "../model/setConstructs.js";
-import { compareStoredOntology } from "../model/ontologyStructuralIsomorphism.js";
+import {
+  compareScopedRuleCollections,
+  compareStoredOntology,
+} from "../model/ontologyStructuralIsomorphism.js";
 import { checkStructuralGraphLimits } from "../model/structuralValidation.js";
 import { isCompactRdfGraph } from "../rdfjs/compactRdfGraph.js";
 import { rdfDataFactory } from "../rdfjs/environment.js";
@@ -195,8 +197,8 @@ function mergedRuleMembers() {
   );
 }
 
-function projectedRuleKeys(rules, replacements, factory) {
-  const expected = new Set();
+function projectedRules(rules, replacements, factory) {
+  const expected = new Map();
   const transformed = new Map();
   const replace = (value) => replacements.get(value);
   const project = (value) =>
@@ -225,7 +227,7 @@ function projectedRuleKeys(rules, replacements, factory) {
       expected.has(key)
     )
       mergedRuleMembers();
-    expected.add(key);
+    expected.set(key, candidate);
   }
   // Rebuilding a set often preserves the containing atom while merging two
   // of its operands. Check each rebuilt node once, including shared predicates.
@@ -241,38 +243,14 @@ function projectedRuleKeys(rules, replacements, factory) {
   return expected;
 }
 
-// A synonym can change the annotation itself. A property used in an
-// existential can gain a data role while streaming, before rule ownership.
-// Check the writer's indexed property slots once. Only reconstruction can
-// decide whether the declarations and operand actually preserve the rule.
-function needsTraversalCheck(dataset, predicates) {
-  for (const iri of predicates) if (javaSynonym(iri) !== iri) return true;
-  const onProperty = rdfDataFactory.namedNode(OWL_VOCABULARY.onProperty);
-  for (const { object } of dataset.match(undefined, onProperty)) {
-    if (
-      object.termType === "NamedNode" &&
-      predicates.has(javaSynonym(object.value))
-    )
-      return true;
-  }
-  return false;
-}
-
-/** Check the ambiguous rule predicates with the same role resolution as RDF load. */
-export async function verifyScopedSwrlRdfStorage(
-  rules,
-  dataset,
-  behaviorProfileId,
-  importContext,
-) {
+function needsLegacyRuleCheck(rules, dataset, importContext) {
   const predicates = new Set();
-  const terms = readMappedRuleLiterals(dataset);
   for (const rule of rules) {
     for (const annotation of rule.annotations) {
       predicates.add(annotation.property.iri.value);
     }
   }
-  if (!predicates.size && !terms) return;
+  if (!predicates.size) return false;
   const logicalProperties = importContext
     ? new Set(builtInLogicalProperties)
     : builtInLogicalProperties;
@@ -287,26 +265,42 @@ export async function verifyScopedSwrlRdfStorage(
       if (iri !== undefined && rdfLogicalPropertyTypes.has(type))
         logicalProperties.add(iri);
   }
-  const ambiguous =
-    (predicates.size > 0 &&
-      javaTraversalEnabled() &&
-      usesJavaRdfHandlerOrder(behaviorProfileId, "compatible") &&
-      needsTraversalCheck(dataset, predicates)) ||
-    hasPotentialLogicalRuleAnnotation(dataset, predicates, logicalProperties);
-  if (!ambiguous && !terms) return;
+  return hasPotentialLogicalRuleAnnotation(
+    dataset,
+    predicates,
+    logicalProperties,
+  );
+}
+
+/** Reconstruct one mapped document before publication. In the Java traversal
+ * both operands and annotations can change through other statements. */
+export async function verifyScopedSwrlRdfStorage(
+  rules,
+  dataset,
+  behaviorProfileId,
+  importContext,
+) {
+  if (!rules.length) return;
+  const traversal =
+    javaTraversalEnabled() &&
+    usesJavaRdfHandlerOrder(behaviorProfileId, "compatible");
+  const reconstruct =
+    traversal || needsLegacyRuleCheck(rules, dataset, importContext);
+  const terms = readMappedRuleLiterals(dataset);
+  if (!reconstruct && !terms) return;
   const dataFactory = new OWLDataFactory({ behaviorProfileId });
   const replacements = mappedRuleReplacements(terms, dataFactory);
-  if (!ambiguous && !replacements.size) return;
+  if (!reconstruct && !replacements.size) return;
   // A folded union or intersection can temporarily contain one operand.
   // Let the projection compare cardinalities before reporting the merge.
-  const expected = projectedRuleKeys(
+  const expected = projectedRules(
     rules,
     replacements,
     replacements.size
       ? createSourcePreservingDataFactory(dataFactory)
       : dataFactory,
   );
-  if (!ambiguous) return;
+  if (!reconstruct) return;
 
   const configuration = new OWLOntologyLoaderConfiguration({
     behaviorProfileId,
@@ -331,7 +325,12 @@ export async function verifyScopedSwrlRdfStorage(
     );
   }
   let matches = reconstructed.size === expected.size;
-  if (matches) {
+  if (matches && traversal) {
+    matches = compareScopedRuleCollections(
+      [...expected.values()],
+      [...reconstructed],
+    );
+  } else if (matches) {
     for (const rule of reconstructed) {
       if (!expected.has(rule.structuralKey())) {
         matches = false;
@@ -341,7 +340,9 @@ export async function verifyScopedSwrlRdfStorage(
   }
   if (!matches)
     throw new OWLOntologyStorageError(
-      "An RDF logical property role changes a SWRL rule annotation",
+      traversal
+        ? "RDF reconstruction changes the projected SWRL rules"
+        : "An RDF logical property role changes a SWRL rule annotation",
       { reason: "ONTOLOGY_NOT_REPRESENTABLE" },
     );
 }

@@ -262,6 +262,9 @@ export class JavaRdfTraversal {
   #xml;
   #streamIndividuals = new WeakSet();
   #allocatedIndividuals = 0;
+  #legacyOwners;
+  #legacyWaiting;
+  #legacyAwakened;
   #ruleMarkers;
   #inverseCache = new Map();
   #residual = [];
@@ -352,6 +355,8 @@ export class JavaRdfTraversal {
     if (named(subject)) this.#emitDeclaration(this.#iri(subject), type);
     const [, role] = declarations.get(type);
     this.#roles[role].add(subject);
+    if (role === "annotation" && this.#legacyWaiting?.has(subject))
+      (this.#legacyAwakened ??= new Set()).add(subject);
   }
   async #registerRule(event) {
     const { subject } = event;
@@ -394,8 +399,98 @@ export class JavaRdfTraversal {
     const literal = this.#keys.event({ ...event, quad }, event.subject);
     // This is a consumer insertion. It must not change the source count.
     await this.#pending.add(literal, this.#execution);
+    this.#queueLegacyPredicate(literal);
     return true;
   }
+
+  #queueLegacyPredicate(event) {
+    const owner = this.#legacyOwners?.get(event.subject);
+    if (owner)
+      owner[event.object.term.termType === "Literal" ? 1 : 0].add(
+        event.predicate,
+      );
+  }
+
+  async #wakeLegacyOwners() {
+    for (const predicate of this.#legacyAwakened) {
+      const waiting = this.#legacyWaiting.get(predicate);
+      this.#legacyWaiting.delete(predicate);
+      for (const [subject, lanes] of waiting) {
+        const turn = this.#execution.cooperate();
+        if (turn) await turn;
+        const owner = this.#legacyOwners.get(subject);
+        for (const [lane, waiting] of lanes.entries())
+          if (waiting) owner[lane].add(predicate);
+      }
+    }
+    this.#legacyAwakened.clear();
+  }
+
+  async #readLegacyAnnotations(subject) {
+    const owners = (this.#legacyOwners ??= new Map());
+    const prior = owners.get(subject);
+    const queues = prior ?? [new Set(), new Set()];
+    owners.set(subject, queues);
+    const annotations = [];
+    for (const [lane, queue] of queues.entries()) {
+      const literal = lane === 1;
+      const read = literal
+        ? this.#pending.firstLiteral
+        : this.#pending.firstResource;
+      const eligible = new Set();
+      const candidates = prior
+        ? queue
+        : this.#pending.ordinaryPredicates(subject, literal, 512);
+      for (const predicate of candidates) {
+        const turn = predicate
+          ? this.#execution.cooperate()
+          : this.#execution.cooperateBatch();
+        if (turn) await turn;
+        if (!predicate || !read.call(this.#pending, subject, predicate))
+          continue;
+        if (this.#allowsAnnotation(predicate)) eligible.add(predicate);
+        else {
+          // Logical membership only grows during streaming. A resource
+          // can become an annotation predicate only through declaration.
+          const waiting = (this.#legacyWaiting ??= new Map());
+          let subjects = waiting.get(predicate);
+          if (!subjects) waiting.set(predicate, (subjects = new Map()));
+          let lanes = subjects.get(subject);
+          if (!lanes) subjects.set(subject, (lanes = [false, false]));
+          lanes[lane] = true;
+        }
+      }
+      queue.clear();
+      const snapshot = [];
+      for (const key of this.#pending.ordinaryPredicates(
+        subject,
+        literal,
+        512,
+        eligible,
+      )) {
+        if (key) snapshot.push(key);
+        else {
+          const turn = this.#execution.cooperateBatch();
+          if (turn) await turn;
+        }
+      }
+      for (const predicate of snapshot) {
+        let row;
+        while ((row = read.call(this.#pending, subject, predicate, true))) {
+          const turn = this.#execution.cooperate();
+          if (turn) await turn;
+          const value = literal
+            ? row.object.value
+            : this.#annotationValue(row.object);
+          annotations.push(
+            this.#df.getOWLAnnotation(this.#ap(predicate), value),
+          );
+        }
+      }
+    }
+    return annotations;
+  }
+
   async #negativeDataAssertion(subject) {
     // The historical data-only handler executes at the type marker. It
     // cannot borrow the later fields of a standard negative assertion.
@@ -416,27 +511,7 @@ export class JavaRdfTraversal {
     const target = take(O.targetValue, "object", true);
     const individual = this.#individual(source);
     const expression = this.#dp(property);
-    const annotations = [];
-    for (const events of [
-      this.#pending.resources(512, subject),
-      this.#pending.literals(512, subject),
-    ]) {
-      for (const row of events) {
-        const pause = row
-          ? this.#execution.cooperate()
-          : this.#execution.cooperateBatch();
-        if (pause) await pause;
-        if (!row || !this.#allowsAnnotation(row.predicate)) continue;
-        const { predicate, object } = row;
-        const value =
-          object.term.termType === "Literal"
-            ? this.#pending.firstLiteral(subject, predicate, true).object.value
-            : this.#annotationValue(
-                this.#pending.firstResource(subject, predicate, true).object,
-              );
-        annotations.push(this.#df.getOWLAnnotation(this.#ap(predicate), value));
-      }
-    }
+    const annotations = await this.#readLegacyAnnotations(subject);
     this.#emit(
       this.#df.getOWLNegativeDataPropertyAssertionAxiom(
         expression,
@@ -1173,9 +1248,11 @@ export class JavaRdfTraversal {
         if (!(streamed instanceof Promise ? await streamed : streamed)) {
           let added = pending.add(event, this.#execution);
           if (added instanceof Promise) added = await added;
+          if (added === event) this.#queueLegacyPredicate(event);
           if (added === event && event.predicate.term.value === O.inverseOf)
             this.#punning.inverseCandidate(event);
         }
+        if (this.#legacyAwakened?.size) await this.#wakeLegacyOwners();
         // A streaming operation can translate both ends of an identity
         // assertion. Account for each before hashing a later grammar node.
         while (this.#allocatedIndividuals) {
@@ -1184,6 +1261,10 @@ export class JavaRdfTraversal {
         }
       }
       this.#streamIndividuals = undefined;
+      this.#legacyOwners =
+        this.#legacyWaiting =
+        this.#legacyAwakened =
+          undefined;
       this.#execution.check();
       await this.#punning.report();
       await this.#finishRules();

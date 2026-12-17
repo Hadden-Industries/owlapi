@@ -721,6 +721,23 @@ Verify the complete Rio result with only the evidenced declaration IRI substitut
 Use the same captured allocation history throughout one reconstruction.
 Keep receiver routing independent of the allocation policy.
 
+**Writer verification after `c6195ee1`.**
+The compatibility owner's delegate approved one correction to the recurring writer guard.
+For private compatible Java RDF storage with scoped rules, reconstruct the complete mapped document once before opening the sink.
+Compare the full projected rule collection through the existing bounded structural comparator.
+Use one bidirectional anonymous individual mapping across all rules.
+Treat each rule side as a separate set and keep typed operands, public IRIs and annotations exact.
+Keep the existing literal projection and collision proof.
+Verify both real serializers and reloads, including unannotated and inferred-role cases.
+Before activation in SLICE-139, resolve any serializer grammar or statement-order effects that the mapped graph and the end-to-end controls do not establish.
+Keep the inactive path and the zero-rule path.
+Retain imported role controls for the prepared-manager slice.
+
+Read scoped data-property operands through the native callback before the named-only legacy check.
+Filter legacy negative assertion payloads before copying values.
+Check both many ineligible values and many ineligible predicates with repeated markers.
+Require a new signed cumulative verdict before closing this slice.
+
 ### SLICE-136 · Resolve restrictions from evidence available at the visit
 
 **Trace** — REQ-131/134, AC-131/134, QA-131/134, DEC-148.
