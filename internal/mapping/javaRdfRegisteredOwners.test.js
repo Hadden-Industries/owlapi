@@ -23,7 +23,7 @@ const literal = [
   entity("Datatype", "http://www.w3.org/2001/XMLSchema#string"),
 ];
 
-async function check(text, verify) {
+async function check(text, verify, allowsFailure = false) {
   jest.unstable_mockModule(seam, () => ({ javaTraversalEnabled: () => true }));
   try {
     await jest.isolateModulesAsync(async () => {
@@ -39,7 +39,7 @@ async function check(text, verify) {
         const row = await (
           entry.transport === "string" ? observeDirect : observeManager
         )(entry);
-        expect(row.failure).toBeNull();
+        if (!allowsFailure) expect(row.failure).toBeNull();
         verify(row);
       }
     });
@@ -57,6 +57,103 @@ const negative = ax(
   entity("DataProperty", "p"),
   individual("a"),
   literal,
+);
+
+test.each([true, false])(
+  "an ordinary literal exposes the resource slot (%s)",
+  (hasLiteral) =>
+    check(
+      header +
+        "owl:onProperty a owl:AnnotationProperty . :i owl:onProperty :R" +
+        (hasLiteral ? ', "tag"' : "") +
+        " . " +
+        legacy,
+      ({ axioms }) => {
+        const [assertion] = axioms.filter((a) => a[0] === negative[0]);
+        const annotations = assertion.at(-1);
+        expect(annotations).toHaveLength(hasLiteral ? 2 : 0);
+        if (hasLiteral)
+          expect(annotations.map((a) => a[2])).toEqual(
+            expect.arrayContaining([
+              ["IRI", name("R")],
+              ["OWLLiteral", "tag", "", literal[3]],
+            ]),
+          );
+      },
+    ),
+);
+
+const blankLegacy = legacy.replace(":i ", "_:i ");
+const atom = (value) =>
+  "([a swrl:ClassAtom; swrl:classPredicate :" + value + "; swrl:argument1 :v])";
+const consumedBody =
+  ":v a swrl:Variable . _:i swrl:body " +
+  atom("C") +
+  " . " +
+  blankLegacy +
+  " _:i a swrl:Imp .";
+test.each([true, false])(
+  "a consumed body is absent from the live rule (%s)",
+  (replacement) =>
+    check(
+      header +
+        consumedBody +
+        (replacement ? " _:i swrl:body " + atom("D") + " ." : ""),
+      ({ axioms }) => {
+        const rule = axioms.find((a) => a[0] === "SWRLRule");
+        expect(rule[1]).toEqual(
+          replacement
+            ? [
+                [
+                  "SWRLClassAtom",
+                  entity("Class", "D"),
+                  ["SWRLVariable", ["IRI", name("v")]],
+                ],
+              ]
+            : [],
+        );
+      },
+    ),
+);
+
+test.each([true, false])(
+  "a consumed atom argument is absent from the live rule (%s)",
+  (replacement) =>
+    check(
+      header +
+        ":v a swrl:Variable . :w a swrl:Variable . _:i swrl:argument1 :v . " +
+        blankLegacy +
+        " _:i a swrl:ClassAtom; swrl:classPredicate :C" +
+        (replacement ? "; swrl:argument1 :w" : "") +
+        " . _:r a swrl:Imp; swrl:body (_:i) .",
+      ({ axioms, failure }) => {
+        if (!replacement) {
+          expect(failure).toMatchObject({ code: "OWL_SYNTAX_ERROR" });
+          return;
+        }
+        expect(failure).toBeNull();
+        const rule = axioms.find((a) => a[0] === "SWRLRule");
+        expect(rule[1][0][2]).toEqual(["SWRLVariable", ["IRI", name("w")]]);
+      },
+      true,
+    ),
+);
+
+test.each([
+  ["owl:disjointWith", owl + "disjointWith"],
+  ["rdfs:subClassOf", "http://www.w3.org/2000/01/rdf-schema#subClassOf"],
+])("a registered %s statement retains the class owner", (term, iri) =>
+  check(
+    header +
+      term +
+      " a owl:ObjectProperty . :A " +
+      term +
+      " [a owl:Class; owl:complementOf :C] .",
+    ({ axioms, unparsed }) => {
+      expect(axioms).toEqual([ax("Declaration", op(iri))]);
+      expect(unparsed.map((q) => q.predicate.value)).toContain(iri);
+    },
+  ),
 );
 
 test.each([32, 64, 128])(

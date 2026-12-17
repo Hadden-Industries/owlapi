@@ -111,6 +111,39 @@ for (const format of [formats.TURTLE, formats.RDF_XML]) {
   });
 
   test(
+    format.key + " keeps a literal out of anonymous occurrence paths",
+    async () => {
+      const literal = "marker".repeat(512);
+      const predicate = `ObjectIntersectionOf(DataHasValue(<urn:d> "${literal}") ObjectOneOf(_:a _:b _:c _:d _:e _:f _:g _:h))`;
+      const owner = manager();
+      const source = await load(owner, `Ontology(${unlabelled(predicate)})`);
+      const target = new StringDocumentTarget();
+      const stringify = JSON.stringify;
+      const copies = [];
+      const trace = jest
+        .spyOn(JSON, "stringify")
+        .mockImplementation((value, ...args) => {
+          const result = stringify(value, ...args);
+          if (
+            value?.[0]?.[0] === "structural-object" &&
+            value[0][1] === "SWRLRule"
+          ) {
+            copies.push(result.split(literal).length - 1);
+          }
+          return result;
+        });
+      try {
+        await owner.saveOntology(source, format, target);
+      } finally {
+        trace.mockRestore();
+      }
+      expect(copies).toEqual([1, 1]);
+      const restored = await load(manager(), target.toString(), format);
+      expect(comparison.compareOntologies(source, restored).equal).toBe(true);
+    },
+  );
+
+  test(
     format.key +
       " checks all scoped rules in one reconstruction and preserves a shared individual",
     async () => {
@@ -175,7 +208,12 @@ test("the scoped comparison preserves side boundaries and one bijection across a
     atom("q", "z") + " " + atom("p", "z"),
     atom("t", "z") + " " + atom("s", "z"),
   );
-  const renamed = await rules(unlabelled(hasValue("r", "z")) + " " + reversed);
+  const owner = manager();
+  const model = await load(
+    owner,
+    `Ontology(${unlabelled(hasValue("r", "z"))} ${reversed})`,
+  );
+  const renamed = [...model.getAxiomsByType("SWRLRule")];
   const split = await rules(
     unlabelled(hasValue("r", "other")) + " " + reversed,
   );
@@ -193,4 +231,17 @@ test("the scoped comparison preserves side boundaries and one bijection across a
   expect(comparison.compareScopedRuleCollections(original, swapped)).toBe(
     false,
   );
+  for (const format of [formats.TURTLE, formats.RDF_XML]) {
+    const target = new StringDocumentTarget();
+    await owner.saveOntology(model, format, target);
+    const restored = await load(manager(), target.toString(), format);
+    const actual = [...restored.getAxiomsByType("SWRLRule")];
+    expect(comparison.compareScopedRuleCollections(original, actual)).toBe(
+      true,
+    );
+    expect(comparison.compareScopedRuleCollections(split, actual)).toBe(false);
+    expect(comparison.compareScopedRuleCollections(swapped, actual)).toBe(
+      false,
+    );
+  }
 });

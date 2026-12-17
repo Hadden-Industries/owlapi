@@ -738,6 +738,19 @@ Filter legacy negative assertion payloads before copying values.
 Check both many ineligible values and many ineligible predicates with repeated markers.
 Require a new signed cumulative verdict before closing this slice.
 
+**Live ownership and bounded selection after `7423b341`.**
+Read consuming SWRL sides and atom operands from the live normalized owner.
+Keep the authored detached validation views and physical list indexes.
+An eligible literal predicate exposes its current resource slot.
+Snapshot resource predicates before unseen literal predicates, then drain both overloads per predicate.
+Keep registered disjoint class and subclass links for their owners while full expression construction is deferred.
+Index the actual encounter sequence of a crowded bucket on its first selective visit.
+Maintain the index across insertion, deletion and root movement, and reestablish it only when the bucket splits or demotes.
+Compare selected-path work as well as yielded keys.
+Use compact local ranks for equal canonical shapes in each unordered sibling group.
+Retain separate body and head sets, exact terms, one cross-rule mapping and the search limit.
+Measure fingerprint preprocessing against literal size and anonymous-individual count.
+
 ### SLICE-136 · Resolve restrictions from evidence available at the visit
 
 **Trace** — REQ-131/134, AC-131/134, QA-131/134, DEC-148.

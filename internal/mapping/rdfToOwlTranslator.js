@@ -9962,7 +9962,9 @@ class RdfGraphInterpreter {
         const redirected = scope?.xmlOwner(subject);
         const edge = redirected
           ? scope.ruleSide(subject, predicate, validateOnly)
-          : this.#exactlyZeroOrOne(subject, predicate);
+          : scope && !remapped
+            ? scope.field(subject, predicate, true)
+            : this.#exactlyZeroOrOne(subject, predicate);
         if (!edge) return empty;
         if (!redirected) claimed.push(edge);
         const key = this.#termIndexKey(edge.object);
@@ -9981,6 +9983,7 @@ class RdfGraphInterpreter {
                   claimed,
                   variables,
                   checkpoint,
+                  remapped ? undefined : scope,
                 );
                 atoms.set(key, value);
               }
@@ -10033,7 +10036,7 @@ class RdfGraphInterpreter {
     };
   }
 
-  async #readSwrlAtom(atom, claimed, variables, checkpoint) {
+  async #readSwrlAtom(atom, claimed, variables, checkpoint, live) {
     let typeRow;
     for (const row of this.#outgoing(atom, RDF_VOCABULARY.type)) {
       const yielded = checkpoint();
@@ -10077,7 +10080,8 @@ class RdfGraphInterpreter {
         isSwrlStructuralProperty(p) &&
         p !== predicateField &&
         p !== SWRL.argument1 &&
-        (isClass || p !== SWRL.argument2)
+        (isClass || p !== SWRL.argument2) &&
+        (!live || live.hasField(atom, p))
       )
         throw new OWLSyntaxError("Unexpected field on a SWRL atom", {
           subject: atom.value,
@@ -10085,7 +10089,9 @@ class RdfGraphInterpreter {
         });
     }
     const field = (predicate) => {
-      const row = this.#exactlyOne(atom, predicate);
+      const row = live
+        ? live.field(atom, predicate, false)
+        : this.#exactlyOne(atom, predicate);
       claimed.push(row);
       return row.object;
     };

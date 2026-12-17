@@ -81,6 +81,84 @@ test("a wide sparse selection yields bounded batches in bucket order", () => {
   );
 });
 
+test("repeated late pairs skip the retained prefix of a crowded bucket", () => {
+  const work = [];
+  for (const width of [32, 64, 128]) {
+    const order = new JavaRdfOrder();
+    for (let i = 0; i < width; i++) add(order, i, 256 * i);
+    const pair = [width, width + 1];
+    let steps = 0;
+    for (let pass = 0; pass < width; pass++) {
+      for (const key of pair) add(order, key, key * 256);
+      // Unit stride counts every selection step, including lazy build,
+      // marking and both directions of the walk through the marked paths.
+      const observed = [...order.selectedKeys(pair, 1)];
+      const expected = keys(order).filter((key) => key >= width);
+      assert.deepEqual(
+        observed.filter((key) => key !== undefined),
+        expected,
+      );
+      assert.equal(expected.length, 2);
+      steps += observed.length - expected.length;
+      for (const key of pair) assert.equal(order.delete(key), true);
+    }
+    work.push(steps);
+    assert.equal(order.size, width);
+  }
+  assert.ok(work[1] < 3 * work[0] && work[2] < 3 * work[1], work.join(", "));
+});
+
+test("selection tracks linked order through root moves, splits and demotion", () => {
+  const order = new JavaRdfOrder();
+  const check = () => {
+    const current = keys(order);
+    for (const wanted of [current, current.filter((_, i) => i % 3 === 0)]) {
+      const observed = [...order.selectedKeys(wanted.toReversed(), 8)];
+      assert.deepEqual(
+        observed.filter((key) => key !== undefined),
+        wanted,
+      );
+    }
+  };
+  // Distinct spreads split at growth, equal spreads remain together.
+  for (let i = 0; i < 80; i++) {
+    add(order, i, (i % 48) * 64);
+    check();
+  }
+  for (let i = 0; i < 80; i++) {
+    assert.equal(order.delete((37 * i) % 80), true);
+    check();
+  }
+  for (let i = 0; i < 40; i++) {
+    add(order, i, 3);
+    check();
+  }
+});
+
+test("an interrupted cold build leaves no partial selection index", () => {
+  const reason = new Error("cancel during build");
+  let cancel = false;
+  const order = new JavaRdfOrder({
+    check() {
+      if (cancel) throw reason;
+    },
+  });
+  for (let i = 0; i < 128; i++) add(order, i, 256 * i);
+  const pair = [126, 127];
+  const scan = order.selectedKeys(pair, 16);
+  assert.deepEqual(scan.next(), { value: undefined, done: false });
+  cancel = true;
+  assert.throws(
+    () => scan.next(),
+    (error) => error === reason,
+  );
+  cancel = false;
+  assert.deepEqual(
+    [...order.selectedKeys(pair, 16)].filter((key) => key !== undefined),
+    keys(order).filter((key) => pair.includes(key)),
+  );
+});
+
 test("a pending lookup of an existing J10 key grows both the subject and predicate histories", () => {
   for (const hit of ["q", "f2", "f10"]) {
     const subjects = new JavaRdfOrder(),

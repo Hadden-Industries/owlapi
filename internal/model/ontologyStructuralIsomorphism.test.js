@@ -489,6 +489,29 @@ describe("ontology structural isomorphism", () => {
     ).toEqual({ equal: true, mismatch: null });
   });
 
+  it("shares a sibling position for equal shapes while preserving the anonymous links", () => {
+    const example = (scope, reverse, shared) => {
+      const a = anonymousIndividual("a", scope);
+      const b = anonymousIndividual("b", scope);
+      const operands = [a, b].map((value) =>
+        dataFactory.getOWLObjectHasValue(objectProperty, value),
+      );
+      if (reverse) operands.reverse();
+      const expression = dataFactory.getOWLObjectIntersectionOf(operands);
+      const subject = shared ? a : anonymousIndividual("c", scope);
+      return ontology({
+        axioms: [dataFactory.getOWLClassAssertionAxiom(expression, subject)],
+      });
+    };
+    const left = example("left", false, true);
+    expect(compareOntologies(left, example("right", true, true)).equal).toBe(
+      true,
+    );
+    expect(compareOntologies(left, example("right", true, false)).equal).toBe(
+      false,
+    );
+  });
+
   it("fingerprints positional anonymous-individual alias patterns before backtracking", () => {
     const positionalAliasPatternCount = 200;
     const annotationProperties = Array.from({ length: 12 }, (_, index) =>

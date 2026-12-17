@@ -36,37 +36,10 @@ function* selectedBucketOrder(indices, checkpoint, radix = 2 ** 20) {
   }
 }
 
-// Only a crowded bucket acquires tree links. Its iteration is still a
-// separate chain. Balancing decides which entry moves to the front, and the
-// parent of a newly inserted entry decides where that entry is linked.
-class CrowdedBucket {
+// Both the JDK bucket tree and the optional index of its linked sequence
+// balance the same way. Their nodes, insertion points and roots are separate.
+class BalancedTree {
   root;
-  first;
-
-  static *build(first, compare, checkpoint) {
-    const tree = new CrowdedBucket();
-    tree.first = first;
-    let previous;
-    for (let node = first; node; node = node.next) {
-      node.previous = previous;
-      tree.#attach(node, compare);
-      previous = node;
-      if (checkpoint?.()) yield;
-    }
-    tree.#front();
-    return tree;
-  }
-
-  #front() {
-    const root = this.root;
-    if (root === this.first) return;
-    root.previous.next = root.next;
-    if (root.next) root.next.previous = root.previous;
-    root.next = this.first;
-    this.first.previous = root;
-    this.first = root;
-    root.previous = undefined;
-  }
 
   #replace(before, after) {
     if (before.parent) before.parent[side(before)] = after;
@@ -84,15 +57,7 @@ class CrowdedBucket {
     parent.parent = child;
   }
 
-  #attach(node, compare) {
-    let cursor = this.root,
-      parent,
-      branch;
-    while (cursor) {
-      parent = cursor;
-      branch = compare(node, cursor);
-      cursor = cursor[branch];
-    }
+  attach(node, parent, branch) {
     node.parent = parent;
     node.left = node.right = undefined;
     node.red = true;
@@ -118,26 +83,9 @@ class CrowdedBucket {
       break;
     }
     this.root.red = false;
-    return parent;
   }
 
-  add(node, compare) {
-    const parent = this.#attach(node, compare);
-    node.previous = parent;
-    node.next = parent.next;
-    if (node.next) node.next.previous = node;
-    parent.next = node;
-    this.#front();
-  }
-
-  remove(node) {
-    if (node.previous) node.previous.next = node.next;
-    else this.first = node.next;
-    if (node.next) node.next.previous = node.previous;
-    // On removal the shape before rebalancing governs demotion. The
-    // six-survivor rule belongs only to a split caused by table growth.
-    if (!this.root.right || !this.root.left?.left) return plain(this.first);
-
+  detach(node) {
     let displaced = node;
     if (node.left && node.right) {
       displaced = node.right;
@@ -157,8 +105,6 @@ class CrowdedBucket {
       if (displaced.right) displaced.right.parent = displaced;
     }
     if (lostBlack) this.#repair(child, parent);
-    this.#front();
-    return this;
   }
 
   #repair(child, parent) {
@@ -190,6 +136,138 @@ class CrowdedBucket {
       return;
     }
     if (child) child.red = false;
+  }
+}
+
+// In-order traversal here represents the linked sequence, never the spread
+// or identity order. For adjacent entries, either the predecessor's right
+// child or the successor's left child is free. Rotations preserve adjacency.
+class EncounterIndex extends BalancedTree {
+  #links = new Map();
+
+  insert(entry, before, after) {
+    const node = { entry };
+    const previous = this.#links.get(before);
+    if (previous && !previous.right) this.attach(node, previous, "right");
+    else this.attach(node, this.#links.get(after), "left");
+    this.#links.set(entry, node);
+  }
+
+  remove(entry) {
+    this.detach(this.#links.get(entry));
+    this.#links.delete(entry);
+  }
+
+  *selected(keys, checkpoint) {
+    // Visit only the union of paths from selected entries to the root.
+    const marked = new Set();
+    for (const key of keys) {
+      if (checkpoint()) yield undefined;
+      let node = this.#links.get(key);
+      while (node && !marked.has(node)) {
+        if (checkpoint()) yield undefined;
+        marked.add(node);
+        node = node.parent;
+      }
+    }
+    const stack = [];
+    let node = this.root;
+    while (stack.length || marked.has(node)) {
+      while (marked.has(node)) {
+        if (checkpoint()) yield undefined;
+        stack.push(node);
+        node = node.left;
+      }
+      node = stack.pop();
+      if (checkpoint()) yield undefined;
+      if (keys.has(node.entry)) yield node.entry.key;
+      node = node.right;
+    }
+  }
+}
+
+// Only a crowded bucket acquires tree links. Its iteration is still a
+// separate chain. Balancing decides which entry moves to the front, and the
+// parent of a newly inserted entry decides where that entry is linked.
+class CrowdedBucket extends BalancedTree {
+  first;
+  #index;
+
+  static *build(first, compare, checkpoint) {
+    const tree = new CrowdedBucket();
+    tree.first = first;
+    let previous;
+    for (let node = first; node; node = node.next) {
+      node.previous = previous;
+      tree.#attach(node, compare);
+      previous = node;
+      if (checkpoint?.()) yield;
+    }
+    tree.#front();
+    return tree;
+  }
+
+  *selected(keys, checkpoint) {
+    // Publish only the complete index. A genuine split or demotion replaces
+    // this bucket, releasing its index along with it.
+    if (!this.#index) {
+      const index = new EncounterIndex();
+      for (let node = this.first; node; node = node.next) {
+        if (checkpoint()) yield undefined;
+        index.insert(node, node.previous);
+      }
+      this.#index = index;
+    }
+    yield* this.#index.selected(keys, checkpoint);
+  }
+
+  #front() {
+    const root = this.root;
+    if (root === this.first) return;
+    this.#index?.remove(root);
+    root.previous.next = root.next;
+    if (root.next) root.next.previous = root.previous;
+    root.next = this.first;
+    this.first.previous = root;
+    this.first = root;
+    root.previous = undefined;
+    this.#index?.insert(root, undefined, root.next);
+  }
+
+  #attach(node, compare) {
+    let cursor = this.root,
+      parent,
+      branch;
+    while (cursor) {
+      parent = cursor;
+      branch = compare(node, cursor);
+      cursor = cursor[branch];
+    }
+    this.attach(node, parent, branch);
+    return parent;
+  }
+
+  add(node, compare) {
+    const parent = this.#attach(node, compare);
+    node.previous = parent;
+    node.next = parent.next;
+    if (node.next) node.next.previous = node;
+    parent.next = node;
+    this.#index?.insert(node, parent, node.next);
+    this.#front();
+  }
+
+  remove(node) {
+    if (node.previous) node.previous.next = node.next;
+    else this.first = node.next;
+    if (node.next) node.next.previous = node.previous;
+    // On removal the shape before rebalancing governs demotion. The
+    // six-survivor rule belongs only to a split caused by table growth.
+    if (!this.root.right || !this.root.left?.left) return plain(this.first);
+    this.#index?.remove(node);
+    this.detach(node);
+    this.#front();
+    return this;
   }
 }
 
@@ -445,7 +523,12 @@ export class JavaRdfOrder {
         yield bucket.values().next().value.key;
         continue;
       }
-      for (let node = head(this.#buckets[index]); node; node = node.next) {
+      const current = this.#buckets[index];
+      if (current instanceof CrowdedBucket) {
+        yield* current.selected(bucket, checkpoint);
+        continue;
+      }
+      for (let node = current; node; node = node.next) {
         if (checkpoint()) yield undefined;
         if (bucket.delete(node)) yield node.key;
         if (!bucket.size) break;

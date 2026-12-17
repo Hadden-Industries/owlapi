@@ -93,31 +93,42 @@ const fingerprintTree = (value, scopedRules, parentKind, parentField) => {
     };
   }
   if (Array.isArray(value)) {
-    const entryFingerprints = value.map((entry) =>
-      fingerprintTree(entry, scopedRules),
-    );
     const unordered = isUnorderedStructuralField(
       parentKind,
       parentField,
       scopedRules,
     );
-    const treeEntries = entryFingerprints.map(({ tree }) => tree);
-    if (unordered) {
-      treeEntries.sort((left, right) =>
-        compareCodeUnits(JSON.stringify(left), JSON.stringify(right)),
+    const entries = value.map((entry, position) => {
+      const { tree, anonymousOccurrences } = fingerprintTree(
+        entry,
+        scopedRules,
       );
+      return { tree, anonymousOccurrences, position };
+    });
+    if (unordered && entries.length > 1) {
+      // The tree already identifies the complete sorted sibling group. Its
+      // equal shapes share one rank, so each path needs only a local number.
+      for (const entry of entries) entry.shape = JSON.stringify(entry.tree);
+      entries.sort((left, right) => compareCodeUnits(left.shape, right.shape));
+      for (let i = 0; i < entries.length; i++) {
+        entries[i].position =
+          i > 0 && entries[i].shape === entries[i - 1].shape
+            ? entries[i - 1].position
+            : i;
+      }
     }
     return {
-      anonymousOccurrences: entryFingerprints.flatMap(
-        ({ anonymousOccurrences, tree }, index) =>
-          withAnonymousOccurrenceContext(
-            anonymousOccurrences,
-            unordered
-              ? ["unordered-entry", JSON.stringify(tree)]
-              : ["ordered-entry", index],
-          ),
+      anonymousOccurrences: entries.flatMap(
+        ({ anonymousOccurrences, position }) =>
+          withAnonymousOccurrenceContext(anonymousOccurrences, [
+            unordered ? "unordered-entry" : "ordered-entry",
+            position,
+          ]),
       ),
-      tree: [unordered ? "unordered" : "ordered", treeEntries],
+      tree: [
+        unordered ? "unordered" : "ordered",
+        entries.map(({ tree }) => tree),
+      ],
     };
   }
   if (value && typeof value === "object") {

@@ -21,7 +21,7 @@ import {
   BUILT_IN_OBJECT_PROPERTIES,
 } from "../rdfjs/vocabulary.js";
 import { JavaRdfPending } from "./javaRdfPending.js";
-import { JavaRdfLists } from "./javaRdfLists.js";
+import { JavaRdfLists, requireSingleTriple } from "./javaRdfLists.js";
 import { JavaRdfPunning } from "./propertyCategoryPunning.js";
 import { JavaRdfOrder } from "./javaRdfOrder.js";
 import {
@@ -431,7 +431,7 @@ export class JavaRdfTraversal {
     const prior = owners.get(subject);
     const queues = prior ?? [new Set(), new Set()];
     owners.set(subject, queues);
-    const annotations = [];
+    const snapshot = new Set();
     for (const [lane, queue] of queues.entries()) {
       const literal = lane === 1;
       const read = literal
@@ -461,20 +461,27 @@ export class JavaRdfTraversal {
         }
       }
       queue.clear();
-      const snapshot = [];
       for (const key of this.#pending.ordinaryPredicates(
         subject,
         literal,
         512,
         eligible,
       )) {
-        if (key) snapshot.push(key);
+        if (key) snapshot.add(key);
         else {
           const turn = this.#execution.cooperateBatch();
           if (turn) await turn;
         }
       }
-      for (const predicate of snapshot) {
+    }
+    // The consumer snapshots the union of ordinary predicate keys, then
+    // drains both overloads per predicate. A literal can expose a slot.
+    const annotations = [];
+    for (const predicate of snapshot) {
+      for (const [literal, read] of [
+        [false, this.#pending.firstResource],
+        [true, this.#pending.firstLiteral],
+      ]) {
         let row;
         while ((row = read.call(this.#pending, subject, predicate, true))) {
           const turn = this.#execution.cooperate();
@@ -990,6 +997,8 @@ export class JavaRdfTraversal {
       case O.annotatedTarget:
       case O.hasKey:
       case O.equivalentProperty:
+      case O.disjointWith:
+      case S.subClassOf:
       case S.subPropertyOf:
         // The registered resource handler accepts these visits even when
         // it leaves a row for the later owner. Literal dispatch is separate.
@@ -1066,19 +1075,24 @@ export class JavaRdfTraversal {
     const key = detached
       ? this.#keys.resource(subject)
       : this.#ruleOwner(subject);
+    const edge = this.#ruleField(key, predicate, true, !detached);
+    return edge && normalizedQuad(edge);
+  }
+  #ruleField(key, predicate, optional, consume = false) {
     const field = this.#keys.vocabulary(predicate);
     const observed = this.#pending.ordinaryCount(key, field);
-    if (observed > 1)
+    if (!optional) requireSingleTriple(predicate, observed);
+    else if (observed > 1)
       throw new OWLSyntaxError(
         `Expected at most one RDF triple for ${predicate}`,
         { observed, predicate },
       );
     // A literal is present but is not a valid RDF list. Preserve it for
     // the same structural validator as every other rule side.
-    const edge =
+    return (
       this.#pending.firstLiteral(key, field) ??
-      this.#pending.firstResource(key, field, !detached);
-    return edge && normalizedQuad(edge);
+      this.#pending.firstResource(key, field, consume)
+    );
   }
   #claimRuleLiteral(owner, predicate) {
     // getLiteralObject removes a value and its last predicate, but leaves
@@ -1128,6 +1142,7 @@ export class JavaRdfTraversal {
           bindings.delete(key);
         }
       }
+    const liveFields = new WeakMap();
     await this.#input.readScopedSwrl({
       rules,
       variables,
@@ -1142,6 +1157,22 @@ export class JavaRdfTraversal {
           this.#ruleSide(term, SWRL.head, true)),
       ruleSide: (term, predicate, detached) =>
         this.#ruleSide(term, predicate, detached),
+      field: (term, predicate, optional) => {
+        const event = this.#ruleField(
+          this.#keys.resource(term),
+          predicate,
+          optional,
+        );
+        if (!event) return undefined;
+        const row = normalizedQuad(event);
+        liveFields.set(row, event);
+        return row;
+      },
+      hasField: (term, predicate) =>
+        this.#pending.ordinaryCount(
+          this.#keys.resource(term),
+          this.#keys.vocabulary(predicate),
+        ) > 0,
       payload: (term) => this.#rulePayload(term),
       allowsLiteral: (predicate) =>
         this.#allowsAnnotation(this.#keys.resource(predicate)),
@@ -1189,7 +1220,7 @@ export class JavaRdfTraversal {
       consume: (quad) => {
         // These are claims on previously admitted rows. Every key was
         // interned before streaming dispatch, including list links.
-        const event = this.#keys.event({ quad });
+        const event = liveFields.get(quad) ?? this.#keys.event({ quad });
         if (event.object.term.termType === "Literal")
           return this.#claimRuleLiteral(event.subject, event.predicate);
         return this.#consume(event);
