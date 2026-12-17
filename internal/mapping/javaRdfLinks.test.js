@@ -671,6 +671,172 @@ test.each([
   },
 );
 
+const datatypeFields =
+  ":a owl:annotatedTarget rdfs:Datatype; owl:annotatedProperty rdf:type; owl:annotatedSource :A";
+const rulePayload =
+  ':q a owl:ObjectProperty, owl:AnnotationProperty; rdfs:range :A; rdfs:subPropertyOf rdfs:label . @prefix swrl: <http://www.w3.org/2003/11/swrl#>. _:r a swrl:Imp; :q "payload" .';
+
+async function checkAcceptance(body, verify) {
+  const entries = traversalInventory([
+    { id: "group-acceptance-effects", text: prefixes + body, format: "turtle" },
+  ]).filter(
+    ({ request, mode }) => request.format === "turtle" && mode !== "default",
+  );
+  expect(entries).toHaveLength(8);
+  for (const entry of entries)
+    for (const row of [
+      await observeDirect(entry),
+      await observeManager(entry),
+    ]) {
+      expect(row.failure).toBeNull();
+      verify(row, entry);
+    }
+}
+
+test.each([
+  [":A a rdfs:Datatype .", "data", false],
+  [datatypeFields + ", :A .", "data", true],
+  [datatypeFields + " .", "object", true],
+])(
+  "effective range evidence for %s",
+  async (declaration, category, priorFields) => {
+    await checkAcceptance(
+      declaration + " :q a rdf:Property; rdfs:range :A .",
+      (row, entry) => {
+        const data = category === "data";
+        expect(row.axioms.map(([kind]) => kind).sort()).toEqual(
+          data
+            ? ["OWLDataPropertyRangeAxiom", "OWLDeclarationAxiom"]
+            : ["OWLObjectPropertyRangeAxiom"],
+        );
+        expect(row.unparsed).toHaveLength(priorFields ? 3 : 0);
+        expect(
+          row.diagnostics.filter(({ code }) => code === "RDF_UNTYPED_PROPERTY"),
+        ).toEqual(
+          entry.mode.startsWith("quiet")
+            ? []
+            : [
+                expect.objectContaining({
+                  iri: iri("q")[1],
+                  resolvedCategory: category,
+                }),
+              ],
+        );
+      },
+    );
+    if (category !== "data") return;
+    await checkAcceptance(declaration + " " + rulePayload, (row, entry) => {
+      const [rule] = row.axioms.filter(([kind]) => kind === "SWRLRule");
+      const annotations = rule.at(-1);
+      expect(annotations).toEqual([
+        expect.arrayContaining(["OWLAnnotation", ap("q")]),
+      ]);
+      expect(
+        row.axioms.some(([kind]) => kind === "OWLAnnotationAssertionAxiom"),
+      ).toBe(false);
+      expect(row.unparsed).toHaveLength(priorFields ? 3 : 0);
+      expect(
+        row.diagnostics.filter(
+          ({ code }) => code === "RDF_PROPERTY_CATEGORY_PUNNING",
+        ),
+      ).toEqual(
+        entry.mode.startsWith("quiet")
+          ? []
+          : [expect.objectContaining({ resolvedCategory: "annotation" })],
+      );
+    });
+  },
+);
+
+test.each(
+  ["data", "object"].flatMap((category) =>
+    [false, true].map((reversed) => [category, reversed]),
+  ),
+)(
+  "accepted %s equivalence checks category conflict (reversed %s)",
+  async (category, reversed) => {
+    const data = category === "data";
+    const existing = data ? "object" : "data";
+    const role = data ? "Data" : "Object";
+    const body = data
+      ? ":p a owl:ObjectProperty; rdfs:range xsd:string . :q a owl:DatatypeProperty ."
+      : ":p a owl:DatatypeProperty; rdfs:range owl:Thing . :q a owl:ObjectProperty .";
+    const link = reversed
+      ? ":q owl:equivalentProperty :p ."
+      : ":p owl:equivalentProperty :q .";
+    await checkAcceptance(body + " " + link, (row, entry) => {
+      expect(row.axioms).toHaveLength(4);
+      expect(row.axioms).toContainEqual(
+        ax("Equivalent" + role + "Properties", [
+          entity(role + "Property", "p"),
+          entity(role + "Property", "q"),
+        ]),
+      );
+      expect(row.unparsed).toEqual([]);
+      expect(
+        row.diagnostics.filter(
+          ({ code }) => code === "RDF_PROPERTY_CATEGORY_REUSE",
+        ),
+      ).toEqual(
+        entry.mode.startsWith("quiet")
+          ? []
+          : [
+              expect.objectContaining({
+                iri: iri("p")[1],
+                existingCategories: [existing],
+                requestedCategory: category,
+              }),
+            ],
+      );
+    });
+  },
+);
+
+test.each([
+  [
+    ":p a owl:DatatypeProperty . :q a owl:DatatypeProperty .",
+    ["EquivalentDataProperties"],
+    [],
+  ],
+  [
+    ":p a owl:DatatypeProperty, owl:ObjectProperty . :q a owl:DatatypeProperty, owl:ObjectProperty .",
+    ["EquivalentDataProperties", "EquivalentObjectProperties"],
+    ["p", "q"],
+  ],
+])(
+  "equivalence compares only admitted categories for %s",
+  async (declarations, kinds, conflicting) => {
+    await checkAcceptance(
+      declarations + " :p owl:equivalentProperty :q .",
+      (row, entry) => {
+        expect(
+          row.axioms
+            .map(([kind]) => kind)
+            .filter((kind) => kind.includes("Equivalent"))
+            .sort(),
+        ).toEqual(kinds.map((kind) => "OWL" + kind + "Axiom"));
+        expect(row.unparsed).toEqual([]);
+        const warnings = row.diagnostics.filter(
+          ({ code }) => code === "RDF_PROPERTY_CATEGORY_REUSE",
+        );
+        expect(
+          warnings
+            .map(({ iri, existingCategories, requestedCategory }) => [
+              iri,
+              existingCategories,
+              requestedCategory,
+            ])
+            .sort(),
+        ).toEqual(
+          entry.mode.startsWith("quiet")
+            ? []
+            : conflicting.map((p) => [iri(p)[1], ["data"], "object"]),
+        );
+      },
+    );
+  },
+);
+
 test("declaration-field vocabulary identity requires named terms", async () => {
   const { OWLDataFactory, OWLOntologyLoaderConfiguration } = api;
   const { rdfDataFactory, rdfDatasetFactory } = rdfEnvironment;

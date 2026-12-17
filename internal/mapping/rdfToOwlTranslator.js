@@ -10195,6 +10195,7 @@ class RdfGraphInterpreter {
   prepareJavaTypedReads(scope) {
     this.#prepareScopedExpressions(scope, false);
     return {
+      prepareConditionalEffects: scope.prepareConditionalEffects,
       classExpression: (term) => this.#classExpression(term, 0),
       dataRange: (term) => this.#dataRange(term, 0),
       namedClassAxiom: (event) => {

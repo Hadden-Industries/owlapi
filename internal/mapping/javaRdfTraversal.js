@@ -761,6 +761,20 @@ export class JavaRdfTraversal {
     }
   }
 
+  async #admitClassEquivalence(construct) {
+    const finish = this.#typed.prepareConditionalEffects();
+    let admitted = false;
+    try {
+      const axiom = await construct();
+      if (axiom) {
+        this.#emit(axiom);
+        admitted = true;
+      }
+    } finally {
+      if (finish) await finish(admitted);
+    }
+  }
+
   #restrictionResource(subject, predicate) {
     return this.#pending.firstResource(
       subject,
@@ -932,11 +946,11 @@ export class JavaRdfTraversal {
     )
       return false;
     if (this.#allowsClassExpression(s) && this.#allowsClassExpression(o)) {
-      await this.#acceptExpressions(async () => {
+      await this.#admitClassEquivalence(async () => {
         const left = await this.#typed.classExpression(s.term);
         const right = await this.#typed.classExpression(o.term);
         if (!left.equals(right))
-          this.#emit(this.#df.getOWLEquivalentClassesAxiom([left, right]));
+          return this.#df.getOWLEquivalentClassesAxiom([left, right]);
       });
     } else if (this.#has("datatype", s) || this.#has("datatype", o)) {
       await this.#acceptExpressions(async () => {
@@ -957,23 +971,29 @@ export class JavaRdfTraversal {
     if (this.#has("object", s) && this.#has("object", o)) {
       const left = this.#op(s);
       const right = this.#op(o);
-      if (!left.equals(right))
+      if (!left.equals(right)) {
         this.#emitLogicalPropertyAxiom(
           this.#df.getOWLEquivalentObjectPropertiesAxiom([left, right]),
           s,
           o,
         );
+        this.#punning.equivalenceUse(s, "object");
+        this.#punning.equivalenceUse(o, "object");
+      }
       used = true;
     }
     if (this.#has("data", s) && this.#has("data", o)) {
       const left = this.#dp(s);
       const right = this.#dp(o);
-      if (!left.equals(right))
+      if (!left.equals(right)) {
         this.#emitLogicalPropertyAxiom(
           this.#df.getOWLEquivalentDataPropertiesAxiom([left, right]),
           s,
           o,
         );
+        this.#punning.equivalenceUse(s, "data");
+        this.#punning.equivalenceUse(o, "data");
+      }
       used = true;
     }
     if (used) this.#consume(e);
@@ -1428,10 +1448,9 @@ export class JavaRdfTraversal {
       case O.complementOf:
         this.#inferTypes(e.subject, e.object);
         if (named(e.subject))
-          return this.#acceptExpressions(async () => {
-            const axiom = await this.#typed.namedClassAxiom(e);
-            if (axiom) this.#emit(axiom);
-          });
+          return this.#admitClassEquivalence(() =>
+            this.#typed.namedClassAxiom(e),
+          );
         this.#assertion(e);
         break;
       case O.disjointUnionOf:
@@ -1602,6 +1621,16 @@ export class JavaRdfTraversal {
   #readerScope() {
     const liveFields = new WeakMap();
     let effects;
+    let conditional = false;
+    const effectRecord = () => ({
+      uses: [],
+      dependencies: new Set(),
+      cells: new Set(),
+      tails: new Set(),
+      warnings: [],
+      validated: this.#atEndOfInput,
+      reported: false,
+    });
     const admittedLists = {
       cell: (term) => {
         const admission = this.#lists.admittedCell(this.#keys.resource(term));
@@ -1617,7 +1646,8 @@ export class JavaRdfTraversal {
     // Completions created before an accepted diagnostic use retain the
     // selected effects. Any later accepting reader can apply them once.
     const cachedClassEffects = new Map();
-    const acceptsEffects = () => this.#readingAcceptedExpression;
+    const acceptsEffects = () =>
+      !conditional && this.#readingAcceptedExpression;
     const reportUse = (key, role) => {
       if (role === "independent-data") {
         this.#punning.structuralUse(key);
@@ -1737,6 +1767,19 @@ export class JavaRdfTraversal {
         ).object.value;
       },
       structuralUse: recordUse,
+      prepareConditionalEffects: () => {
+        if (!this.#input.configuration.collectWarnings) return;
+        const previous = effects;
+        const wasConditional = conditional;
+        const record = effectRecord();
+        effects = record;
+        conditional = true;
+        return (admitted) => {
+          effects = previous;
+          conditional = wasConditional;
+          if (admitted) return replayEffects(record);
+        };
+      },
       beginEffects: (kind, term) => {
         if (
           this.#atEndOfInput &&
@@ -1744,15 +1787,7 @@ export class JavaRdfTraversal {
         )
           return;
         const previous = effects;
-        const record = {
-          uses: [],
-          dependencies: new Set(),
-          cells: new Set(),
-          tails: new Set(),
-          warnings: [],
-          validated: this.#atEndOfInput,
-          reported: false,
-        };
+        const record = effectRecord();
         effects = record;
         return (completed) => {
           effects = previous;

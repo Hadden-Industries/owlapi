@@ -388,20 +388,28 @@ export function rangeEvidence() {
   };
 }
 
-async function diagnosticRanges(index, execution) {
+async function diagnosticRanges(
+  index,
+  execution,
+  declaredClass,
+  declaredDatatype,
+) {
   const evidence = rangeEvidence();
   const entry = (term) => index[term.termType].get(term.value);
   const data = (term) =>
     entry(term)?.isDatatype ||
     entry(term)?.declaredDatatype ||
     (term.termType === "NamedNode" &&
-      (javaDataRange(term.value) || evidence.definitions.has(term.value)));
+      (declaredDatatype(term.value) ||
+        javaDataRange(term.value) ||
+        evidence.definitions.has(term.value)));
   const cls = (term) =>
     entry(term)?.isClass ||
     entry(term)?.declaredClass ||
     entry(term)?.restriction ||
     (term.termType === "NamedNode" &&
-      (term.value === O.Thing ||
+      (declaredClass(term.value) ||
+        term.value === O.Thing ||
         term.value === O.Nothing ||
         (term.value === RDFS_NAMESPACE + "Resource" && !data(term))));
   const steps = collectRangeSiblings(index, execution, evidence, {
@@ -573,6 +581,23 @@ export class JavaRdfPunning {
     if (category) return category;
     for (const [role, iris] of this.#sets) if (iris.has(iri)) return role;
     return undefined;
+  }
+
+  equivalenceUse(key, requestedCategory) {
+    if (
+      !this.#input.configuration.collectWarnings ||
+      key.term.termType !== "NamedNode"
+    )
+      return;
+    const iri = key.term.value;
+    const category = this.ruleCategory(iri);
+    if (category && category !== requestedCategory)
+      warnCategoryReuse(
+        this.#input.diagnostics,
+        iri,
+        [category],
+        requestedCategory,
+      );
   }
 
   // Only accepted structural reads contribute, never provisional roles
@@ -801,7 +826,12 @@ export class JavaRdfPunning {
       this.#aliases,
       this.#canonical,
     );
-    const ranges = await diagnosticRanges(index, execution);
+    const ranges = await diagnosticRanges(
+      index,
+      execution,
+      (iri) => this.#classes.has(iri) || this.#legacyClasses.has(iri),
+      (iri) => this.#datatypes.has(iri),
+    );
     if (configuration.collectWarnings) {
       for (const [iri, marker] of this.#legacyProperties) {
         const pause = execution.cooperate();

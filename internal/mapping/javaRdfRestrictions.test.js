@@ -2533,6 +2533,92 @@ const reuseWarning = expect.objectContaining({
   existingCategories: ["data"],
   requestedCategory: "object",
 });
+
+test.each([
+  ["_:s", "", false],
+  ["_:t", '"x"', false],
+  ["_:t", '"y"', true],
+  ["_:s", "", true],
+])(
+  "class equivalence effects follow publication for %s with %s and accepted %s",
+  async (rhs, value, accepted) => {
+    const later = rhs === "_:s" && accepted;
+    const input = control(
+      "group-conditional-class-effects",
+      ':p a owl:ReflexiveProperty . _:s a owl:Restriction; owl:onProperty :p; owl:hasValue "x"; owl:equivalentClass ' +
+        rhs +
+        " .",
+      value
+        ? "_:t a owl:Restriction; owl:onProperty :p; owl:hasValue " +
+            value +
+            " ."
+        : "",
+      later ? ":Z rdfs:subClassOf _:s ." : "",
+    );
+    for (const mode of ["compatible", "quiet"])
+      await withReader(
+        input,
+        async (entries, direct, source, manager) => {
+          for (const entry of entries)
+            for (const row of [await direct(entry), await manager(entry)]) {
+              expect(row.failure).toBeNull();
+              expect(row.axioms.map(([kind]) => kind).sort()).toEqual([
+                ...(accepted && !later ? ["OWLEquivalentClassesAxiom"] : []),
+                "OWLReflexiveObjectPropertyAxiom",
+                ...(later ? ["OWLSubClassOfAxiom"] : []),
+              ]);
+              expect(row.unparsed).toEqual([]);
+              expect(
+                row.diagnostics.filter(
+                  ({ code }) => code === "RDF_PROPERTY_CATEGORY_REUSE",
+                ),
+              ).toEqual(
+                accepted && mode === "compatible" ? [reuseWarning] : [],
+              );
+            }
+        },
+        mode,
+      );
+  },
+);
+
+test.each([false, true])(
+  "conditional class effects preserve an unpublished list warning (accepted %s)",
+  async (accepted) => {
+    const item = control(
+      "conditional-class-list",
+      ":A rdf:value :v . _:x a owl:Class; owl:unionOf [rdf:first :A; rdf:rest :end]; owl:equivalentClass _:x .",
+      accepted ? ":C rdfs:subClassOf _:x ." : "",
+    );
+    await withReader(item, async (entries, direct, source, manager) => {
+      for (const entry of entries)
+        for (const row of [await direct(entry), await manager(entry)]) {
+          expect(row.failure).toBeNull();
+          expect(row.axioms.map(([kind]) => kind)).toEqual(
+            accepted ? ["OWLSubClassOfAxiom"] : [],
+          );
+          expect(row.unparsed).toEqual([pending("A", rdf + "value", "v")]);
+          expect(
+            row.diagnostics.filter(
+              ({ code }) => code === "RDF_LIST_NON_NIL_TERMINATOR",
+            ),
+          ).toEqual(
+            accepted
+              ? [expect.objectContaining({ terminator: iri("end")[1] })]
+              : [],
+          );
+          expect(
+            row.diagnostics
+              .filter(({ predicate }) => predicate === rdf + "value")
+              .map(({ code }) => code),
+          ).toEqual([
+            accepted ? "RDF_UNCONSUMED_OWL_TRIPLE" : "RDF_UNCONSUMED_TRIPLE",
+          ]);
+        }
+    });
+  },
+);
+
 const dataSource = ":q a owl:DatatypeProperty .";
 const characteristic = ":p a owl:ReflexiveProperty .";
 const categoryRule =

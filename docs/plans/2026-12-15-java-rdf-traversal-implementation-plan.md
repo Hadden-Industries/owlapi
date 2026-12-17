@@ -956,6 +956,10 @@ Keep equal-operand suppression, annotation fallbacks and deferred observations o
 Keep dispatch membership, residual significance and independent property category evidence separate.
 Suppress self-evidence only when the consumed existential selects the exact property and filler events that established its data role and no independent source supports it.
 After a data subproperty axiom is admitted, record the accepted data use of both properties and retain it through characteristic and inverse settlement.
+Resolve range diagnostics and rule property categories with effective class and datatype declarations from their firing visits.
+Keep declaration lookups separate from inferred roles and the prepared raw evidence index.
+Stage effects for conditional class equivalences and publish them only after a distinct axiom is admitted.
+Check the selected category of each admitted property equivalence against the resolved category of both operands.
 Singleton data Booleans reconstructed this way round-trip in ordinary Turtle and RDF/XML axioms.
 Before activation, qualify SWRL serialization of those values and supplied factories whose constructor still requires two distinct members.
 Both RDF writers currently refuse a scoped rule with a singleton data Boolean before publication.

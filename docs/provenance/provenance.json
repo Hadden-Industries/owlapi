@@ -8464,6 +8464,25 @@
       ]
     },
     {
+      "id": "JAVA-RDF-136-DECLARATION-AND-EQUIVALENCE-EFFECTS",
+      "reference": "referenceOwlapi551Release",
+      "question": "Which effects follow an effective declaration or an accepted class or property equivalence?",
+      "publicBasis": "Unmodified Java OWLAPI 5.5.1 explicit and automatic Turtle loads for prior-field declarations, their direct neighbors, a named rule label, and class and property equivalence controls.",
+      "implementationSourcesInspected": [
+        "parsers/src/main/java/org/semanticweb/owlapi/rdf/rdfxml/parser/TripleHandlers.java",
+        "parsers/src/main/java/org/semanticweb/owlapi/rdf/rdfxml/parser/OWLRDFConsumer.java"
+      ],
+      "sourceRevision": "f760b3a4c107c6d5f90f856e5680c39b18af646f",
+      "reason": "Verify declaration and axiom ownership independently of the JavaScript diagnostic policy.",
+      "finding": "Both routes attach the rule label for effective and direct datatype declarations, including annotation-off loads. The released self-equivalence emits a singleton axiom. The prior private suppression remains a documented activation hold.",
+      "productionUse": "Consult effective declaration facts in the existing range resolver. Publish conditional expression effects after admission and check the category of accepted property equivalents. No implementation text or control flow was copied.",
+      "evidence": [
+        "docs/plans/2026-12-15-java-rdf-traversal-implementation-plan.md",
+        "internal/mapping/javaRdfLinks.test.js",
+        "internal/mapping/javaRdfRestrictions.test.js"
+      ]
+    },
+    {
       "id": "PHASE1-RESEARCH-INVERSE-PROPERTY-AXIOM",
       "question": "Whether inverse-object-property axiom operands are order-insensitive while retaining a repeated operand",
       "publicBasis": "W3C OWL 2 Structural Specification section 9.2.4 and public OWLAPI API behavior",
