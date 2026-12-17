@@ -8483,6 +8483,24 @@
       ]
     },
     {
+      "id": "JAVA-RDF-136-ANONYMOUS-AND-IMPLICIT-EVIDENCE",
+      "reference": "referenceOwlapi551Release",
+      "question": "Do fired anonymous declarations affect range and rule ownership, and which accepted equivalence uses implicit property evidence?",
+      "publicBasis": "Unmodified Java OWLAPI 5.5.1 explicit and automatic Turtle loads comparing anonymous direct and fired prior-field class declarations, both rule annotation settings, and a reflexive property with a data equivalence.",
+      "implementationSourcesInspected": [
+        "parsers/src/main/java/org/semanticweb/owlapi/rdf/rdfxml/parser/TripleHandlers.java",
+        "parsers/src/main/java/org/semanticweb/owlapi/rdf/rdfxml/parser/OWLRDFConsumer.java"
+      ],
+      "sourceRevision": "f760b3a4c107c6d5f90f856e5680c39b18af646f",
+      "reason": "Verify the released logical results separately from project warning policy and distinguish declaration effects from output eligibility.",
+      "finding": "Both routes emit the object range for direct and fired prior-field class declarations without a blank declaration axiom. Both produce the reflexive and data equivalence axioms for the implicit-property control.",
+      "productionUse": "Keep document-local blank declarations distinct from named data and class evidence. Reuse independent implicit object evidence as the fallback for admitted equivalence warnings only. No implementation text or control flow was copied.",
+      "evidence": [
+        "docs/plans/2026-12-15-java-rdf-traversal-implementation-plan.md",
+        "internal/mapping/javaRdfLinks.test.js"
+      ]
+    },
+    {
       "id": "PHASE1-RESEARCH-INVERSE-PROPERTY-AXIOM",
       "question": "Whether inverse-object-property axiom operands are order-insensitive while retaining a repeated operand",
       "publicBasis": "W3C OWL 2 Structural Specification section 9.2.4 and public OWLAPI API behavior",

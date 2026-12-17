@@ -960,6 +960,9 @@ Resolve range diagnostics and rule property categories with effective class and 
 Keep declaration lookups separate from inferred roles and the prepared raw evidence index.
 Stage effects for conditional class equivalences and publish them only after a distinct axiom is admitted.
 Check the selected category of each admitted property equivalence against the resolved category of both operands.
+Record effective class and datatype facts for anonymous operands at the same declaration visit without emitting a blank declaration axiom.
+Keep anonymous facts scoped to the current document and separate from named IRI facts.
+For an admitted property equivalence, consult independent implicit object evidence only when the operand has no declared or resolved category.
 Singleton data Booleans reconstructed this way round-trip in ordinary Turtle and RDF/XML axioms.
 Before activation, qualify SWRL serialization of those values and supplied factories whose constructor still requires two distinct members.
 Both RDF writers currently refuse a scoped rule with a singleton data Boolean before publication.

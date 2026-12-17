@@ -1,5 +1,6 @@
 import { afterAll, expect, jest, test } from "@jest/globals";
 import { prefixes } from "../../test/fixtures/javaRdfTraversal.js";
+import { JavaRdfPunning, PropertyEvidence } from "./propertyCategoryPunning.js";
 
 const owl = "http://www.w3.org/2002/07/owl#",
   rdf = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
@@ -836,6 +837,188 @@ test.each([
     );
   },
 );
+
+test.each([
+  ["owl:Class", "owl:unionOf (:B :C)", "Object"],
+  ["rdfs:Datatype", 'owl:oneOf ("a" "b")', "Data"],
+])(
+  "effective anonymous %s supplies the same range evidence as a direct type",
+  async (type, shape, category) => {
+    for (const prior of [false, true]) {
+      const declaration = prior
+        ? ":a owl:annotatedTarget " +
+          type +
+          "; owl:annotatedProperty rdf:type; owl:annotatedSource _:s, _:s . "
+        : "_:s a " + type + " . ";
+      const body =
+        declaration +
+        ":q a owl:ObjectProperty, owl:DatatypeProperty; rdfs:range _:s . _:s " +
+        shape +
+        " . ";
+      await checkAcceptance(body, (row, entry) => {
+        expect(row.axioms.map(([kind]) => kind).sort()).toEqual(
+          [
+            "OWLDeclarationAxiom",
+            "OWLDeclarationAxiom",
+            "OWL" + category + "PropertyRangeAxiom",
+          ].sort(),
+        );
+        expect(row.unparsed).toHaveLength(prior ? 3 : 0);
+        expect(
+          row.diagnostics.filter(
+            ({ code }) => code === "RDF_OWL_FULL_DATA_PROPERTY_RANGE_AS_CLASS",
+          ),
+        ).toEqual([]);
+        expect(
+          row.diagnostics.filter(
+            ({ code }) => code === "RDF_PROPERTY_CATEGORY_PUNNING",
+          ),
+        ).toEqual(
+          entry.mode.startsWith("quiet")
+            ? []
+            : [
+                expect.objectContaining({
+                  iri: iri("q")[1],
+                  resolvedCategory: category.toLowerCase(),
+                }),
+              ],
+        );
+      });
+    }
+  },
+);
+
+test.each(["direct", "prior", "incomplete"])(
+  "anonymous %s class evidence selects rule annotation ownership",
+  async (history) => {
+    const declaration =
+      history === "direct"
+        ? "_:s a owl:Class . "
+        : ":a owl:annotatedTarget owl:Class; owl:annotatedProperty rdf:type; owl:annotatedSource _:s" +
+          (history === "prior" ? ", _:s . " : " . ");
+    const body =
+      declaration +
+      ':q a owl:ObjectProperty, owl:AnnotationProperty; rdfs:range _:s; rdfs:subPropertyOf rdfs:label . _:s owl:unionOf (:B :C) . @prefix swrl: <http://www.w3.org/2003/11/swrl#>. _:r a swrl:Imp; :q "payload" .';
+    await checkAcceptance(body, (row, entry) => {
+      const [rule] = row.axioms.filter(([kind]) => kind === "SWRLRule");
+      const complete = history !== "incomplete";
+      expect(rule.at(-1)).toEqual(
+        complete ? [] : [expect.arrayContaining(["OWLAnnotation", ap("q")])],
+      );
+      expect(
+        row.diagnostics.filter(
+          ({ code }) => code === "RDF_PROPERTY_CATEGORY_PUNNING",
+        ),
+      ).toEqual(
+        entry.mode.startsWith("quiet")
+          ? []
+          : [
+              expect.objectContaining({
+                iri: iri("q")[1],
+                resolvedCategory: complete ? "object" : "annotation",
+              }),
+            ],
+      );
+    });
+  },
+);
+
+test.each([
+  ["Reflexive", ":p a owl:ReflexiveProperty .", true],
+  ["Asymmetric", ":p a owl:AsymmetricProperty .", true],
+  ["Irreflexive", ":p a owl:IrreflexiveProperty .", true],
+  ["Symmetric", ":p a owl:SymmetricProperty .", true],
+  ["Transitive", ":p a owl:TransitiveProperty .", true],
+  ["InverseFunctional", ":p a owl:InverseFunctionalProperty .", true],
+  ["Inverse", ":p owl:inverseOf :r .", true],
+  ["Reverse inverse", ":r owl:inverseOf :p .", true],
+  [
+    "Declared data",
+    ":p a owl:DatatypeProperty, owl:ReflexiveProperty .",
+    false,
+  ],
+  ["No independent evidence", "", false],
+])(
+  "accepted equivalence checks %s evidence independently",
+  async (_, evidence, expected) => {
+    for (const reverse of [false, true]) {
+      const body =
+        evidence +
+        " :p rdfs:range xsd:string . :q a owl:DatatypeProperty . " +
+        (reverse
+          ? ":q owl:equivalentProperty :p ."
+          : ":p owl:equivalentProperty :q .");
+      await checkAcceptance(body, (row, entry) => {
+        expect(row.axioms).toContainEqual(
+          ax("EquivalentDataProperties", [dp("p"), dp("q")]),
+        );
+        expect(row.unparsed).toEqual([]);
+        expect(
+          row.diagnostics.filter(
+            ({ code, requestedCategory }) =>
+              code === "RDF_PROPERTY_CATEGORY_REUSE" &&
+              requestedCategory === "data",
+          ),
+        ).toEqual(
+          expected && !entry.mode.startsWith("quiet")
+            ? [
+                expect.objectContaining({
+                  iri: iri("p")[1],
+                  existingCategories: ["object"],
+                  requestedCategory: "data",
+                }),
+              ]
+            : [],
+        );
+      });
+    }
+  },
+);
+
+test("effective range facts are local to the term kind and document", async () => {
+  const index = new PropertyEvidence();
+  const blank = { termType: "BlankNode", value: "urn:roles:same" };
+  const sharedName = named("same");
+  index.entry(named("p")).ranges.push(blank);
+  index.entry(named("q")).ranges.push(sharedName);
+  const make = () => {
+    const execution = {
+      checkEach() {},
+      check() {},
+      cooperate() {},
+      cooperateBatch() {},
+    };
+    const punning = new JavaRdfPunning({
+      configuration: { parsingMode: "compatible", collectWarnings: false },
+      diagnostics: [],
+      execution,
+      readPropertyEvidence: () => index,
+    });
+    for (const owner of ["p", "q"]) {
+      punning.declareEffective({ term: named(owner) }, owl + "ObjectProperty");
+      punning.declareEffective(
+        { term: named(owner) },
+        owl + "DatatypeProperty",
+      );
+    }
+    return punning;
+  };
+  const first = make();
+  first.declareEffective({ term: { ...blank } }, owl + "Class");
+  first.declareEffective({ term: { ...sharedName } }, rdfs + "Datatype");
+  await first.report();
+  expect(first.ruleCategory(iri("p")[1])).toBe("object");
+  expect(first.ruleCategory(iri("q")[1])).toBe("data");
+  const second = make();
+  second.declareEffective({ term: { ...blank } }, rdfs + "Datatype");
+  second.declareEffective({ term: { ...sharedName } }, owl + "Class");
+  await second.report();
+  expect(second.ruleCategory(iri("p")[1])).toBe("data");
+  expect(second.ruleCategory(iri("q")[1])).toBe("object");
+  expect(first.ruleCategory(iri("p")[1])).toBe("object");
+  expect(index.BlankNode.has(blank.value)).toBe(false);
+  expect(index.NamedNode.has(sharedName.value)).toBe(false);
+});
 
 test("declaration-field vocabulary identity requires named terms", async () => {
   const { OWLDataFactory, OWLOntologyLoaderConfiguration } = api;

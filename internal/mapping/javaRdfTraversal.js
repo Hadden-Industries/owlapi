@@ -427,8 +427,8 @@ export class JavaRdfTraversal {
     if (role === "class") this.#recognizeAnonymousClass(subject);
     if (named(subject)) {
       this.#emitDeclaration(this.#iri(subject), type);
-      this.#punning.declareEffective(subject, type);
     }
+    this.#punning.declareEffective(subject, type);
     if (role === "data" && this.#input.configuration.collectWarnings)
       this.#independentDataRoles.add(subject);
     this.#recordRole(role, subject);

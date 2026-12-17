@@ -399,17 +399,16 @@ async function diagnosticRanges(
   const data = (term) =>
     entry(term)?.isDatatype ||
     entry(term)?.declaredDatatype ||
+    declaredDatatype(term) ||
     (term.termType === "NamedNode" &&
-      (declaredDatatype(term.value) ||
-        javaDataRange(term.value) ||
-        evidence.definitions.has(term.value)));
+      (javaDataRange(term.value) || evidence.definitions.has(term.value)));
   const cls = (term) =>
     entry(term)?.isClass ||
     entry(term)?.declaredClass ||
     entry(term)?.restriction ||
+    declaredClass(term) ||
     (term.termType === "NamedNode" &&
-      (declaredClass(term.value) ||
-        term.value === O.Thing ||
+      (term.value === O.Thing ||
         term.value === O.Nothing ||
         (term.value === RDFS_NAMESPACE + "Resource" && !data(term))));
   const steps = collectRangeSiblings(index, execution, evidence, {
@@ -469,6 +468,8 @@ export class JavaRdfPunning {
   // The graph reader seeds only these diagnostic datatypes. Java's wider
   // datatype vocabulary is reserved for dispatch and range evidence.
   #datatypes = new Set([R.langString, R.xmlLiteral, S.Literal]);
+  #blankClasses = new Set();
+  #blankDatatypes = new Set();
   #legacyClasses = new Set();
   #legacyProperties = new Map();
   #implicit = new WeakSet();
@@ -531,6 +532,13 @@ export class JavaRdfPunning {
   }
 
   declareEffective(subject, type) {
+    if (subject.term.termType === "BlankNode") {
+      if (type === O.Class || type === S.Class)
+        this.#blankClasses.add(subject.term.value);
+      else if (type === S.Datatype)
+        this.#blankDatatypes.add(subject.term.value);
+      return;
+    }
     // Other type markers may still be claimed by a rule. The assertion
     // constructor records the endpoints only if it actually runs.
     if (type === O.NamedIndividual) this.structuralUse(subject);
@@ -590,7 +598,9 @@ export class JavaRdfPunning {
     )
       return;
     const iri = key.term.value;
-    const category = this.ruleCategory(iri);
+    const category =
+      this.ruleCategory(iri) ??
+      (this.#implicit.has(key) ? "object" : undefined);
     if (category && category !== requestedCategory)
       warnCategoryReuse(
         this.#input.diagnostics,
@@ -829,8 +839,14 @@ export class JavaRdfPunning {
     const ranges = await diagnosticRanges(
       index,
       execution,
-      (iri) => this.#classes.has(iri) || this.#legacyClasses.has(iri),
-      (iri) => this.#datatypes.has(iri),
+      ({ termType, value }) =>
+        termType === "BlankNode"
+          ? this.#blankClasses.has(value)
+          : this.#classes.has(value) || this.#legacyClasses.has(value),
+      ({ termType, value }) =>
+        termType === "BlankNode"
+          ? this.#blankDatatypes.has(value)
+          : this.#datatypes.has(value),
     );
     if (configuration.collectWarnings) {
       for (const [iri, marker] of this.#legacyProperties) {
