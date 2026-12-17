@@ -826,6 +826,11 @@ For recognized reifiers with an available authored source, require one property 
 Validate the property IRI and both field counts before selecting an annotation match.
 Retain the distinction between unsupported nesting and malformed reifier fields even when annotation publication is disabled.
 
+**Semantic ownership after `4511e2a5`.**
+Use the authored subject and head with the canonical predicate and selected graph for scoped list ownership.
+Compare constructor choices with the same projection, preserving the original statement for validation and diagnostics.
+Equivalent aliases can share a complete list, and distinct heads still compete for each physical tail.
+
 Claim each facet once within a physical restriction list while checking every cell.
 An independent list must read its own surviving operands.
 Hold the distinct-list case where Java returns a zero-facet datatype restriction for SLICE-136–137 model qualification before SLICE-139 activation.

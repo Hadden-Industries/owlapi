@@ -9848,7 +9848,7 @@ class RdfGraphInterpreter {
                       authored,
                       this.#execution,
                       isScopedListHead(predicate)
-                        ? (row) => this.#authoredRow(row)
+                        ? (row) => this.#listOwnerEdge(row)
                         : undefined,
                     );
             }
@@ -10196,6 +10196,17 @@ class RdfGraphInterpreter {
     );
   }
 
+  #listOwnerEdge(row) {
+    const authored = this.#authoredRow(row);
+    if (authored === row) return row;
+    return {
+      subject: authored.subject,
+      predicate: row.predicate,
+      object: authored.object,
+      graph: row.graph,
+    };
+  }
+
   async #rdfList(edge, decodeItem, owner, claimCell) {
     const authoredEdge = this.#authoredRow(edge);
     let authored = authoredEdge.object;
@@ -10204,7 +10215,7 @@ class RdfGraphInterpreter {
       authored.value === RDF_VOCABULARY.nil
     )
       return [];
-    owner ??= quadKey(authoredEdge);
+    owner ??= quadKey(this.#listOwnerEdge(edge));
     const result = [];
     const path = new Set();
     let node = edge.object;

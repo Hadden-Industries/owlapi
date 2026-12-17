@@ -427,6 +427,54 @@ const xmlRuleType = `<rdf:type rdf:resource="${xmlSwrl}Imp"/>`;
 const xmlGraph = (content) =>
   `<rdf:RDF xmlns:rdf="${rdf}" xmlns:rdfs="${xmlRdfs}" xmlns:owl="${owl}" xmlns:swrl="${xmlSwrl}">${content}</rdf:RDF>`;
 
+test.each(["turtle", "rdfxml"])(
+  "a shared %s constructor list has one owner across predicate aliases",
+  async (format) => {
+    for (const reverse of [false, true]) {
+      const first = reverse ? "owl:intersectionOf" : "daml:intersectionOf";
+      const last = reverse ? "daml:intersectionOf" : "owl:intersectionOf";
+      const text =
+        format === "turtle"
+          ? header +
+            ":other rdfs:seeAlso owl:intersectionOf . " +
+            `_:i a owl:Class; ${first} _:l; ${last} _:l . ` +
+            "_:l rdf:first :A; rdf:rest (:B) . :v a swrl:Variable . " +
+            "_:end rdf:first [a swrl:ClassAtom; swrl:classPredicate _:i; swrl:argument1 :v]; rdf:rest rdf:nil . " +
+            ":r a swrl:Imp; swrl:body _:end . _:s a swrl:Imp; swrl:body _:end ."
+          : xmlGraph(
+              `<rdf:Description rdf:about="urn:roles:other"><rdfs:seeAlso rdf:resource="${owl}intersectionOf"/></rdf:Description>
+            <owl:Class rdf:nodeID="i" xmlns:daml="http://www.daml.org/2001/03/daml+oil#">
+              <${first} rdf:nodeID="l"/><${last} rdf:nodeID="l"/>
+            </owl:Class>
+            <rdf:Description rdf:nodeID="l"><rdf:first rdf:resource="urn:roles:A"/><rdf:rest><rdf:Description>
+              <rdf:first rdf:resource="urn:roles:B"/><rdf:rest rdf:resource="${rdf}nil"/>
+            </rdf:Description></rdf:rest></rdf:Description>
+            <rdf:Description rdf:nodeID="end"><rdf:first><swrl:ClassAtom>
+              <swrl:classPredicate rdf:nodeID="i"/><swrl:argument1 rdf:resource="urn:roles:v"/>
+            </swrl:ClassAtom></rdf:first><rdf:rest rdf:resource="${rdf}nil"/></rdf:Description>
+            <swrl:Variable rdf:about="urn:roles:v"/>
+            <rdf:Description rdf:about="urn:roles:r"><swrl:body rdf:nodeID="end"/>${xmlRuleType}</rdf:Description>
+            <swrl:Imp rdf:nodeID="s"><swrl:body rdf:nodeID="end"/></swrl:Imp>`,
+            );
+      await check(
+        text,
+        ({ axioms, unparsed }) => {
+          const rules = axioms.filter((a) => a[0] === "SWRLRule");
+          expect(rules.map((r) => r[1].length).sort()).toEqual([0, 1]);
+          const shape = rules.find((r) => r[1].length)[1][0][1];
+          expect(shape).toEqual([
+            "OWLObjectIntersectionOf",
+            [entity("Class", "A"), entity("Class", "B")],
+          ]);
+          expect(unparsed).toEqual([]);
+        },
+        false,
+        format,
+      );
+    }
+  },
+);
+
 test.each(["body", "head"])(
   "XML %s checks physical heads before nil and cache lookup",
   async (side) => {
