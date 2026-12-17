@@ -8375,6 +8375,25 @@
       ]
     },
     {
+      "id": "JAVA-RDF-136-NESTED-CLASS-MEMBERS",
+      "reference": "referenceOwlapi551Release",
+      "question": "When do named complement and disjoint union visits establish their class member evidence, and which empty-head results does the release distinguish?",
+      "publicBasis": "Unmodified Java OWLAPI 5.5.1 explicit Turtle loads with opposite named complement and disjoint union orders, plus single, repeated and aliased empty heads.",
+      "implementationSourcesInspected": [
+        "parsers/src/main/java/org/semanticweb/owlapi/rdf/rdfxml/parser/TripleHandlers.java",
+        "parsers/src/main/java/org/semanticweb/owlapi/rdf/rdfxml/parser/Translators.java"
+      ],
+      "sourceRevision": "f760b3a4c107c6d5f90f856e5680c39b18af646f",
+      "reason": "The release's subtype varies with the actual scheduled typed member visit. Empty-head failures do not establish JavaScript's physical occurrence count.",
+      "finding": "Named complement and disjoint union can register class members before a later object existential. A genuine nil, exact repeated nil and distinct nil aliases all hit Java's empty-operand refusal.",
+      "productionUse": "Reuse the project-owned typed member operation at the accepted visit. JavaScript retains distinct original head validation and its existing single-nil normalization pending activation qualification. No implementation text or control flow was copied.",
+      "evidence": [
+        "docs/plans/2026-12-15-java-rdf-traversal-implementation-plan.md",
+        "internal/mapping/javaRdfRestrictions.test.js",
+        "internal/mapping/javaRdfStreamingEvidence.test.js"
+      ]
+    },
+    {
       "id": "PHASE1-RESEARCH-INVERSE-PROPERTY-AXIOM",
       "question": "Whether inverse-object-property axiom operands are order-insensitive while retaining a repeated operand",
       "publicBasis": "W3C OWL 2 Structural Specification section 9.2.4 and public OWLAPI API behavior",

@@ -1371,24 +1371,24 @@ export class JavaRdfTraversal {
         break;
       case O.intersectionOf:
       case O.unionOf:
+      case O.complementOf:
         this.#inferTypes(e.subject, e.object);
         if (named(e.subject))
           return this.#acceptExpressions(async () => {
-            const axiom = await this.#typed.namedBooleanClassAxiom(e);
+            const axiom = await this.#typed.namedClassAxiom(e);
             if (axiom) this.#emit(axiom);
           });
         this.#assertion(e);
         break;
       case O.disjointUnionOf:
-      case O.complementOf:
+        this.#inferTypes(e.subject, e.object);
+        if (named(e.subject) && this.#has("class", e.subject))
+          return this.#typed.deferredDisjointUnionMembers(e);
+        this.#assertion(e);
+        break;
       case O.oneOf:
         this.#inferTypes(e.subject, e.object);
-        if (
-          !named(e.subject) ||
-          (e.predicate.term.value === O.disjointUnionOf &&
-            !this.#has("class", e.subject))
-        )
-          this.#assertion(e);
+        if (!named(e.subject)) this.#assertion(e);
         break;
       case O.propertyDisjointWith:
         this.#inferTypes(e.subject, e.object);
@@ -1645,6 +1645,11 @@ export class JavaRdfTraversal {
       authoredInputsFinal: () =>
         this.#atEndOfInput && this.#authored !== undefined,
       admittedRow: scopedRow,
+      validateSelectedListHead: (event) =>
+        requireSingleTriple(
+          event.predicate.term.value,
+          this.#pending.selectedResourceCount(event),
+        ),
       admittedLists: () => (this.#atEndOfInput ? undefined : admittedLists),
       isRemapped: (term) =>
         !this.#xml && this.#remapped?.has(this.#keys.resource(term)),

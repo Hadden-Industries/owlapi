@@ -39,6 +39,7 @@ const scopedListHeads = new Set([
   swrl.head,
   owl.intersectionOf,
   owl.unionOf,
+  owl.disjointUnionOf,
   owl.oneOf,
   owl.onProperties,
   owl.withRestrictions,
@@ -212,6 +213,17 @@ export class JavaRdfPending {
 
   resourceCount(subject, predicate) {
     return this.#leafCount(this.#resources.get(subject)?.get(predicate));
+  }
+
+  selectedResourceCount(event) {
+    const leaf = this.#resources.get(event.subject)?.get(event.predicate);
+    const live =
+      leaf?.first?.object === event.object
+        ? leaf.first
+        : leaf?.rest?.get(event.object);
+    return live === event
+      ? 1 + (this.#physicalHeads?.get(leaf)?.byEvent.get(event)?.size ?? 0)
+      : 0;
   }
 
   #leafCount(leaf) {

@@ -7175,11 +7175,15 @@ class RdfGraphInterpreter {
       : this.#dataFactory.getOWLEquivalentClassesAxiom([left, right]);
   }
 
-  async #objectBooleanClassList(edge, memberDepth) {
-    const operands = await this.#rdfList(edge, (item) => {
+  #classExpressionList(edge, memberDepth) {
+    return this.#rdfList(edge, (item) => {
       this.#scopedExpressions?.classListMember?.(item);
       return this.#classExpression(item, memberDepth);
     });
+  }
+
+  async #objectBooleanClassList(edge, memberDepth) {
+    const operands = await this.#classExpressionList(edge, memberDepth);
     return this.#normalizedObjectBooleanExpression(
       edge.predicate.value,
       operands,
@@ -10193,10 +10197,20 @@ class RdfGraphInterpreter {
     return {
       classExpression: (term) => this.#classExpression(term, 0),
       dataRange: (term) => this.#dataRange(term, 0),
-      namedBooleanClassAxiom: (event) => {
+      namedClassAxiom: (event) => {
+        if (isScopedListHead(event.predicate.term.value))
+          scope.validateSelectedListHead(event);
         const edge = scope.admittedRow(event);
         if (this.#consume(edge))
           return this.#owl1CompatibleNamedClassAxiom(edge);
+      },
+      deferredDisjointUnionMembers: async (event) => {
+        scope.validateSelectedListHead(event);
+        const edge = scope.admittedRow(event);
+        // The member visit supplies live evidence. The owner and its
+        // output remain pending for disjoint axiom settlement.
+        const members = await this.#classExpressionList(edge, 1);
+        this.#requireListArity(members, 2, OWL_VOCABULARY.disjointUnionOf);
       },
       translatedClass: (term) => this.#classExpressionCache.has(termKey(term)),
       translatedRecognizedClass: (term) => {

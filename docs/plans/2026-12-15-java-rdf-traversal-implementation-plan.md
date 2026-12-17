@@ -927,6 +927,12 @@ Keep existing datatype membership and use the selected edge once for the equival
 Legacy `owl:declaredAs` and `owl:DeprecatedClass` identify anonymous class operands at their effective visits.
 Keep the declaration callback or deprecation annotation behavior of those visits and preserve their distinct dispatch effects.
 The pinned explicit Turtle controls cover both visit orders, unlisted members and annotation suppression without equating independently allocated recovery identifiers.
+The cumulative review at `d242826a` confirmed that nested Boolean operands of named complements and deferred named disjoint unions need the same member evidence.
+Read selected class members at their ordinary owner visit, including within a typed child expression.
+Complete supported named complements and retain deferred disjoint union emission and its source edges for SLICE-137.
+Verify distinct original resource heads associated with the selected named list edge before a claim can clear their physical occurrence metadata.
+Preserve the current JS normalization for a single genuine nil or exact repeated nil in this slice.
+The released JVM refuses empty operands in those cases, so qualify that compatibility difference before activation.
 Singleton data Booleans reconstructed this way round-trip in ordinary Turtle and RDF/XML axioms.
 Before activation, qualify SWRL serialization of those values and supplied factories whose constructor still requires two distinct members.
 Both RDF writers currently refuse a scoped rule with a singleton data Boolean before publication.

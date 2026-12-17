@@ -1461,6 +1461,172 @@ test.each(namedBooleans)(
   },
 );
 
+test.each(["complementOf", "disjointUnionOf"])(
+  "named %s establishes member evidence at the owner visit",
+  async (predicate) => {
+    const deferred = predicate === "disjointUnionOf";
+    for (const [owner, consumer, listed] of [
+      ["C", "D", true],
+      ["D", "C", true],
+      ["C", "D", false],
+    ]) {
+      const list = listed ? "(xsd:string :X)" : "(:Y :X)";
+      const item = control(
+        "named-" + predicate,
+        ":" +
+          owner +
+          " owl:" +
+          predicate +
+          " " +
+          (deferred ? list : "[owl:unionOf " + list + "]") +
+          " .",
+        ":" +
+          consumer +
+          " rdfs:subClassOf [owl:onProperty :p; owl:someValuesFrom xsd:string] .",
+      );
+      const members = listed ? [cls(string), cls("X")] : [cls("X"), cls("Y")];
+      const filler =
+        listed && owner === "C"
+          ? objectSome(string, op("p"))
+          : ["OWLDataSomeValuesFrom", [dp("p")], dt(string)];
+      const expected = [sub(filler, consumer)];
+      if (!deferred)
+        expected.push(
+          ax("EquivalentClasses", [
+            cls(owner),
+            complement(["OWLObjectUnionOf", members]),
+          ]),
+        );
+      // SLICE-137 owns disjoint union emission. Its selected source edge
+      // survives the member visit even when that visit changes the filler.
+      const residual = deferred
+        ? [
+            {
+              subject: named(owner),
+              predicate: named(owl + predicate),
+              object: blankTerm,
+            },
+          ]
+        : [];
+      await checkRows(item, (row) => {
+        expect(row.failure).toBeNull();
+        sameMembers(row.axioms, expected);
+        sameMembers(row.unparsed, residual);
+      });
+    }
+  },
+);
+
+test.each([
+  ["complementOf", "[owl:unionOf (:B :X)]", 2],
+  ["disjointUnionOf", "(:B :X)", 1],
+])(
+  "named %s charges list length and member depth independently",
+  async (predicate, operand, depth) => {
+    const item = control(
+      "named-member-limits",
+      ":C owl:" + predicate + " " + operand + " .",
+    );
+    await withReader(item, async (entries, _, source) => {
+      for (const entry of entries)
+        for (const managed of [false, true]) {
+          for (const [resource, observed] of [
+            ["maxRdfListLength", 2],
+            ["maxExpressionDepth", depth],
+          ])
+            await expect(
+              loadAtLimit(entry, source, { [resource]: observed - 1 }, managed),
+            ).rejects.toMatchObject({
+              code: "RESOURCE_LIMIT_EXCEEDED",
+              resource,
+              observed,
+              limit: observed - 1,
+            });
+          const accepted = await loadAtLimit(
+            entry,
+            source,
+            { maxRdfListLength: 2, maxExpressionDepth: depth },
+            managed,
+          );
+          sameMembers(
+            [...accepted.getAxioms()].map((a) => a.toStructuralTuple()),
+            predicate === "complementOf"
+              ? [
+                  ax("EquivalentClasses", [
+                    cls("C"),
+                    complement(["OWLObjectUnionOf", [cls("B"), cls("X")]]),
+                  ]),
+                ]
+              : [],
+          );
+        }
+    });
+  },
+);
+
+test("a named complement reads a blank oneOf as individuals without adding class members", async () => {
+  const item = control(
+    "named-complement-enumeration",
+    ":C owl:complementOf [owl:oneOf (xsd:string :X)] .",
+    ":D rdfs:subClassOf [owl:onProperty :p; owl:someValuesFrom xsd:string] .",
+  );
+  await checkRows(item, (row) => {
+    expect(row.failure).toBeNull();
+    sameMembers(row.axioms, [
+      ax("EquivalentClasses", [
+        cls("C"),
+        complement([
+          "OWLObjectOneOf",
+          [entity("NamedIndividual", string), entity("NamedIndividual", "X")],
+        ]),
+      ]),
+      sub(["OWLDataSomeValuesFrom", [dp("p")], dt(string)], "D"),
+    ]);
+    expect(row.unparsed).toEqual([]);
+  });
+});
+
+test.each(namedBooleans)(
+  "named %s counts physical heads before nil normalization and consumption",
+  async (predicate, kind) => {
+    const input = (heads) =>
+      control(
+        "physical-named-head",
+        ":C a owl:Class; owl:" + predicate + " " + heads + " .",
+      );
+    const alias = "<http://www.w3.org/2006/12/owl2#nil>";
+    for (const heads of ["rdf:nil, " + alias, alias + ", rdf:nil"])
+      await withReader(input(heads), async (entries, _, source) => {
+        for (const entry of entries)
+          for (const managed of [false, true])
+            await expect(
+              loadAtLimit(entry, source, {}, managed),
+            ).rejects.toMatchObject({
+              code: "OWL_SYNTAX_ERROR",
+              predicate: owl + predicate,
+              observed: 2,
+            });
+      });
+    // Released Java refuses the empty operands. Preserve the JS normalization
+    // of one physical nil, including an exact repeat, pending activation.
+    const empty = cls(predicate === "intersectionOf" ? thing : owl + "Nothing");
+    for (const heads of ["rdf:nil", "rdf:nil, rdf:nil", "(:B :X)"])
+      await checkRows(input(heads), (row) => {
+        expect(row.failure).toBeNull();
+        sameMembers(row.axioms, [
+          declare(cls("C")),
+          ax(
+            "EquivalentClasses",
+            heads.startsWith("rdf:nil")
+              ? [empty, cls("C")]
+              : [cls("C"), [kind, [cls("B"), cls("X")]]],
+          ),
+        ]);
+        expect(row.unparsed).toEqual([]);
+      });
+  },
+);
+
 test.each(namedBooleans)(
   "named %s charges its own physical list and nested class depth",
   async (predicate, kind) => {
