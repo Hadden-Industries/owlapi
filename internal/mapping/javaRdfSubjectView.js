@@ -7,7 +7,12 @@ const empty = Object.freeze([]);
 // to their existing statements, including an empty index for a missing subject.
 // Only an alias needs a separate row. Converted literal equality is a
 // lookup rule and never changes the authored datatype on another row.
-export function createJavaSubjectView(read, canonical, execution, operand) {
+export function createJavaSubjectView(
+  read,
+  canonical,
+  execution,
+  authoredOperand,
+) {
   const subjects = new Map();
   const origins = new WeakMap();
 
@@ -50,12 +55,12 @@ export function createJavaSubjectView(read, canonical, execution, operand) {
     const key = read.termId?.(subject) ?? termToId(subject);
     let entry = subjects.get(key);
     if (!entry) subjects.set(key, (entry = index(subject)));
-    if (operand && isRestrictionOperand(predicate)) {
+    if (authoredOperand && isRestrictionOperand(predicate)) {
       // A/B/A events and consumer-generated literals cannot be recovered
       // from distinct graph rows. Freeze the selected input for validation.
       const selected = (entry.operands ??= new Map());
       if (!selected.has(predicate)) {
-        const value = operand(subject, predicate);
+        const value = authoredOperand(subject, predicate);
         if (value) origins.set(value.row, value.source);
         selected.set(predicate, value ? [value.row] : empty);
       }

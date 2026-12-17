@@ -23,7 +23,7 @@ const literal = [
   entity("Datatype", "http://www.w3.org/2001/XMLSchema#string"),
 ];
 
-async function check(text, verify, allowsFailure = false) {
+async function check(text, verify, allowsFailure = false, format = "turtle") {
   jest.unstable_mockModule(seam, () => ({ javaTraversalEnabled: () => true }));
   try {
     await jest.isolateModulesAsync(async () => {
@@ -32,8 +32,8 @@ async function check(text, verify, allowsFailure = false) {
       const { observeManager, traversalInventory } =
         await import("../../util/owlapi-reference/java-traversal-observation.mjs");
       const entries = traversalInventory([
-        { id: "registered", format: "turtle", text },
-      ]).filter((e) => e.request.format === "turtle" && e.mode !== "default");
+        { id: "registered", format, text },
+      ]).filter((e) => e.request.format === format && e.mode !== "default");
       expect(entries).toHaveLength(4);
       for (const entry of entries) {
         const row = await (
@@ -356,6 +356,70 @@ test("detached class validation keeps an aliased literal in its own overload", (
       ).toBe("tag");
     },
   ));
+
+test.each(["b", "s"])(
+  "detached validation retains a competing operand claimed by rule %s",
+  (owner) =>
+    check(
+      header +
+        "owl:hasValue a owl:AnnotationProperty . :v a swrl:Variable . " +
+        `_:end rdf:first [a swrl:ClassAtom; swrl:argument1 :v; swrl:classPredicate _:${owner}]; ` +
+        "rdf:rest rdf:nil . :r a swrl:Imp; swrl:body _:end . " +
+        `_:${owner} a swrl:Imp, owl:Restriction; owl:onProperty :p; owl:hasValue "tag"; ` +
+        "owl:someValuesFrom :C; swrl:body _:end .",
+      ({ failure }) =>
+        expect(failure).toMatchObject({
+          code: "OWL_SYNTAX_ERROR",
+          message:
+            "An OWL restriction must contain exactly one restriction predicate",
+        }),
+      true,
+    ),
+);
+
+test("detached validation reads the inverse consumed by the legacy annotation", () =>
+  check(
+    header +
+      "owl:inverseOf a owl:AnnotationProperty . _:i owl:inverseOf [owl:inverseOf :other] . " +
+      blankLegacy +
+      " :v a swrl:Variable . :r a swrl:Imp; swrl:body ([a swrl:ClassAtom; " +
+      "swrl:argument1 :v; swrl:classPredicate [a owl:Restriction; " +
+      "owl:onProperty _:i; owl:someValuesFrom :C]]) .",
+    ({ failure }) =>
+      expect(failure).toMatchObject({
+        code: "OWL_SYNTAX_ERROR",
+        message: "An inverse property expression requires a named property",
+      }),
+    true,
+  ));
+
+test.each(["body", "head"])(
+  "detached XML validates the authored %s taken by a legacy assertion",
+  (side) =>
+    check(
+      `<rdf:RDF xmlns:rdf="${rdf}" xmlns:owl="${owl}" xmlns:swrl="http://www.w3.org/2003/11/swrl#">
+        <swrl:Variable rdf:about="urn:v"/>
+        <rdf:Description rdf:about="urn:r">
+          <swrl:${side} rdf:nodeID="list"/>
+          <owl:sourceIndividual rdf:resource="urn:a"/>
+          <owl:assertionProperty rdf:resource="urn:p"/>
+          <owl:targetValue>v</owl:targetValue>
+          <rdf:type rdf:resource="${marker.slice(1, -1)}"/>
+          <rdf:type rdf:resource="http://www.w3.org/2003/11/swrl#Imp"/>
+        </rdf:Description>
+        <rdf:Description rdf:nodeID="list"><rdf:first><swrl:ClassAtom>
+          <swrl:classPredicate rdf:resource="urn:C"/><swrl:argument1 rdf:resource="urn:v"/>
+        </swrl:ClassAtom></rdf:first></rdf:Description>
+      </rdf:RDF>`,
+      ({ failure }) =>
+        expect(failure).toMatchObject({
+          code: "OWL_SYNTAX_ERROR",
+          message: "Expected exactly one RDF triple for " + rdf + "rest",
+        }),
+      true,
+      "rdfxml",
+    ),
+);
 
 test("a repeated physical facet member contributes one restriction", () =>
   check(

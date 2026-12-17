@@ -28,6 +28,8 @@ export function isRestrictionOperand(predicate) {
   );
 }
 
+export const isRestrictionSlot = (predicate) => slots.has(predicate);
+
 // Keep one event inline. Only a multivalued predicate needs an ordered map.
 // Reuse its cursor for repeated first-value consumption to avoid rescanning
 // a deleted prefix. A deleted and reinserted key moves to the end.

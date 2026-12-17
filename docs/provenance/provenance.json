@@ -8069,6 +8069,36 @@
       "origin": "Project code using the existing XML name utilities and blank origins, compared with released OWLAPI IRI and NodeID construction."
     },
     {
+      "id": "JAVA-RDF-AUTHORED-INPUTS",
+      "path": "internal/mapping/javaRdfAuthoredInputs.js",
+      "phase": 25,
+      "scope": "Retain only the authored restriction choices, inverse resources and XML rule sides required for detached validation.",
+      "legacyWebVowlSources": [],
+      "provenanceCategory": "A_PROJECT_ORIGINAL",
+      "normativePublicSources": [
+        "https://www.w3.org/TR/owl2-mapping-to-rdf/",
+        "https://rdf.js.org/dataset-spec/",
+        "https://rdf.js.org/data-model-spec/"
+      ],
+      "compatibilityReferences": [
+        "docs/compatibility/behavior-profiles.md",
+        "docs/designs/java-rdf-traversal/design.md",
+        "docs/plans/2026-12-15-java-rdf-traversal-implementation-plan.md",
+        "docs/compatibility/profiles/java-owlapi-5.5.1/provenance.json"
+      ],
+      "referenceOwlapiRevision": "f760b3a4c107c6d5f90f856e5680c39b18af646f",
+      "focusedEvidence": [
+        "internal/mapping/javaRdfRegisteredOwners.test.js",
+        "internal/mapping/javaRdfScopedOperands.test.js",
+        "internal/mapping/javaRdfRuleOwners.test.js"
+      ],
+      "thirdPartyDependencies": [],
+      "legacyDerivedImplementationDisposition": "not-applicable",
+      "decisionRef": "JAVA-RDF-TRAVERSAL-2026-12-15",
+      "recordedOn": "2026-12-17",
+      "origin": "Project-authored validation state derived from the existing parser occurrence stream and checked against released Java behavior and OwlAPI's validation controls."
+    },
+    {
       "id": "JAVA-RDF-PENDING",
       "path": "internal/mapping/javaRdfPending.js",
       "phase": 25,

@@ -9480,7 +9480,7 @@ class RdfGraphInterpreter {
       lists ?? this.#constructorOutgoing(term, OWL_VOCABULARY.withRestrictions),
     );
     this.#consume(withRestrictions);
-    const validated = this.#scopedExpressions?.completedConstructors
+    const validated = this.#scopedExpressions?.consumesConstructors
       ? new Map()
       : undefined;
     const restrictions = await this.#rdfList(
@@ -9529,10 +9529,9 @@ class RdfGraphInterpreter {
   async #objectPropertyExpression(term, depth, definitionOnly = false) {
     if (this.#scopedExpressions) {
       // The traversal owns both the destructive inverse read and its cache.
-      const { value, height } = this.#scopedExpressions.objectProperty(
-        term,
-        depth,
-      );
+      const { value, height, agreesWithAuthored } =
+        this.#scopedExpressions.objectProperty(term, depth);
+      if (!agreesWithAuthored) this.#scopedExpressions.validated = false;
       this.#scopedExpressions.structuralUse?.(term, "object");
       this.#scopedExpressions.deepest = Math.max(
         this.#scopedExpressions.deepest,
@@ -9859,9 +9858,10 @@ class RdfGraphInterpreter {
     const source = remapped
       ? this.#read.constructorOutgoing
       : scope.constructorOutgoing;
-    const completedConstructors = remapped
-      ? undefined
-      : { classes: new Map(), ranges: new Map() };
+    const completedConstructors =
+      remapped || !scope.hasAuthoredInputs
+        ? undefined
+        : { classes: new Map(), ranges: new Map() };
     // The Java memberships are positive observations. Copying them into
     // exclusive category sets makes a second role veto a valid typed use.
     this.#scopedExpressions = {
@@ -9896,6 +9896,7 @@ class RdfGraphInterpreter {
         },
       },
       completedConstructors,
+      consumesConstructors: !remapped,
       borrowConstructor: remapped
         ? (kind, key) => scope.completedConstructor?.(kind, key)
         : undefined,
@@ -11839,7 +11840,7 @@ export class RdfToOwlTranslator {
             input.read,
             scope.canonical,
             input.execution,
-            scope.operand,
+            scope.authoredOperand,
           );
           try {
             // Both visitors share authored provenance and physical lists.

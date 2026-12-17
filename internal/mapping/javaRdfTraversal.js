@@ -21,6 +21,7 @@ import {
   BUILT_IN_OBJECT_PROPERTIES,
 } from "../rdfjs/vocabulary.js";
 import { JavaRdfPending } from "./javaRdfPending.js";
+import { JavaRdfAuthoredInputs } from "./javaRdfAuthoredInputs.js";
 import { JavaRdfLists, requireSingleTriple } from "./javaRdfLists.js";
 import { JavaRdfPunning } from "./propertyCategoryPunning.js";
 import { JavaRdfOrder } from "./javaRdfOrder.js";
@@ -266,6 +267,7 @@ export class JavaRdfTraversal {
   #legacyWaiting;
   #legacyAwakened;
   #ruleMarkers;
+  #authored;
   #inverseCache = new Map();
   #residual = [];
   #details;
@@ -399,6 +401,8 @@ export class JavaRdfTraversal {
     const literal = this.#keys.event({ ...event, quad }, event.subject);
     // This is a consumer insertion. It must not change the source count.
     await this.#pending.add(literal, this.#execution);
+    if (this.#authored)
+      this.#authored.observe(literal, this.#keys.resource(event.quad.subject));
     this.#queueLegacyPredicate(literal);
     return true;
   }
@@ -933,12 +937,16 @@ export class JavaRdfTraversal {
       };
     // A reference to a cached inverse owes the same operand depth.
     limits.checkExpressionDepth(configuration, depth + 1);
-    const prior = this.#inverseCache.get(key);
+    const prior = consume ? this.#inverseCache.get(key) : undefined;
     if (prior) return prior;
-    const inverse = this.#pending.firstResource(
-      key,
-      this.#keys.vocabulary(O.inverseOf),
-      consume,
+    const inverse = (
+      consume
+        ? this.#pending.firstResource(
+            key,
+            this.#keys.vocabulary(O.inverseOf),
+            true,
+          )
+        : this.#authored?.operand(key, O.inverseOf)
     )?.object;
     if (inverse && !named(inverse))
       throw new OWLSyntaxError(
@@ -950,6 +958,7 @@ export class JavaRdfTraversal {
     const result = {
       value: this.#df.getOWLObjectInverseOf(operand),
       height: 1,
+      inverse,
     };
     if (consume) {
       this.#roles.object.add(key);
@@ -1072,21 +1081,32 @@ export class JavaRdfTraversal {
       yield event && normalizedQuad(event);
   }
   #ruleSide(subject, predicate, detached) {
-    const key = detached
-      ? this.#keys.resource(subject)
-      : this.#ruleOwner(subject);
-    const edge = this.#ruleField(key, predicate, true, !detached);
+    let edge;
+    if (detached) {
+      const owner = this.#keys.resource(subject);
+      const rows = this.#authored?.ruleSide(owner, predicate);
+      this.#validateRuleField(predicate, rows?.size ?? 0, true);
+      edge = rows?.values().next().value;
+    } else {
+      edge = this.#ruleField(this.#ruleOwner(subject), predicate, true, true);
+    }
     return edge && normalizedQuad(edge);
   }
-  #ruleField(key, predicate, optional, consume = false) {
-    const field = this.#keys.vocabulary(predicate);
-    const observed = this.#pending.ordinaryCount(key, field);
+  #validateRuleField(predicate, observed, optional) {
     if (!optional) requireSingleTriple(predicate, observed);
     else if (observed > 1)
       throw new OWLSyntaxError(
         `Expected at most one RDF triple for ${predicate}`,
         { observed, predicate },
       );
+  }
+  #ruleField(key, predicate, optional, consume = false) {
+    const field = this.#keys.vocabulary(predicate);
+    this.#validateRuleField(
+      predicate,
+      this.#pending.ordinaryCount(key, field),
+      optional,
+    );
     // A literal is present but is not a valid RDF list. Preserve it for
     // the same structural validator as every other rule side.
     return (
@@ -1146,6 +1166,7 @@ export class JavaRdfTraversal {
     await this.#input.readScopedSwrl({
       rules,
       variables,
+      hasAuthoredInputs: this.#authored !== undefined,
       isRemapped: (term) =>
         !this.#xml && this.#remapped?.has(this.#keys.resource(term)),
       xmlOwner: (term) =>
@@ -1153,8 +1174,7 @@ export class JavaRdfTraversal {
       hasDetachedSides: (term) =>
         this.#xml &&
         this.#remapped?.has(this.#keys.resource(term)) &&
-        (this.#ruleSide(term, SWRL.body, true) ||
-          this.#ruleSide(term, SWRL.head, true)),
+        this.#authored?.hasRuleSides(this.#keys.resource(term)),
       ruleSide: (term, predicate, detached) =>
         this.#ruleSide(term, predicate, detached),
       field: (term, predicate, optional) => {
@@ -1210,16 +1230,25 @@ export class JavaRdfTraversal {
         }
         return rows;
       },
-      operand: (term, predicate) => {
-        const event = this.#pending.restrictionOperand(
+      authoredOperand: (term, predicate) => {
+        const event = this.#authored?.operand(
           this.#keys.resource(term),
-          this.#keys.vocabulary(predicate),
+          predicate,
         );
         if (event) return { row: normalizedQuad(event), source: event.quad };
       },
       canonical: (quad) => this.#keys.event({ quad }),
-      objectProperty: (term, depth, consume) =>
-        this.#property(this.#keys.resource(term), depth, consume),
+      objectProperty: (term, depth, consume) => {
+        const owner = this.#keys.resource(term);
+        const result = this.#property(owner, depth, consume);
+        return {
+          ...result,
+          agreesWithAuthored:
+            named(owner) ||
+            result.inverse ===
+              this.#authored?.operand(owner, O.inverseOf)?.object,
+        };
+      },
       dataProperty: (term, independentUse) => {
         const key = this.#keys.resource(term);
         const value = this.#dp(key);
@@ -1290,14 +1319,36 @@ export class JavaRdfTraversal {
       }
     }
   }
+  async #detachedRuleCandidates() {
+    const names = new Set();
+    if (!this.#xml && this.#input.sourceSyntax !== "text/turtle") return names;
+    for (const { subject, object } of this.#input.read.indexedQuads({
+      typeValues: [SWRL.Imp],
+      predicateFilter: (iri) => iri !== R.type && javaSynonym(iri) === R.type,
+    })) {
+      const turn = this.#execution.cooperate();
+      if (turn) await turn;
+      if (
+        subject.termType === "NamedNode" &&
+        object.termType === "NamedNode" &&
+        object.value === SWRL.Imp
+      )
+        names.add(subject.value);
+    }
+    return names;
+  }
   async interpret() {
     const pending = this.#pending;
     try {
+      const detachedRules = await this.#detachedRuleCandidates();
+      if (detachedRules.size)
+        this.#authored = new JavaRdfAuthoredInputs(detachedRules);
       for (const source of this.#input.read.javaEvents()) {
         const pause = this.#execution.cooperate();
         if (pause) await pause;
         const keys = this.#keys.event(source);
         const event = keys instanceof Promise ? await keys : keys;
+        const authoredOwner = event.subject;
         // Native XML redirects subsequent subjects in both callbacks.
         // Rio Turtle redirects only literals. Preserve the authored quad.
         if (
@@ -1306,6 +1357,11 @@ export class JavaRdfTraversal {
             (this.#input.rioTurtle && event.object.term.termType === "Literal"))
         )
           event.subject = this.#remapped.get(event.subject) ?? event.subject;
+        this.#authored?.observe(
+          event,
+          authoredOwner,
+          this.#xml && event.subject === authoredOwner,
+        );
         this.#punning.observe(event);
         const streamed = this.#stream(event);
         if (!(streamed instanceof Promise ? await streamed : streamed)) {
@@ -1331,6 +1387,7 @@ export class JavaRdfTraversal {
       this.#execution.check();
       await this.#punning.report();
       await this.#finishRules();
+      this.#authored = undefined;
       await this.#visit(pending.resources(512), this.#rangeVisit);
       await this.#visit(pending.resources(512), this.#general);
       await this.#visit(pending.literals(512), this.#general);
@@ -1341,6 +1398,7 @@ export class JavaRdfTraversal {
       await this.#visit(pending.resources(512), this.#unparsed);
       await this.#visit(pending.literals(512), this.#unparsed);
     } finally {
+      this.#authored = undefined;
       pending.release();
     }
   }

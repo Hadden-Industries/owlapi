@@ -789,6 +789,15 @@ Retain the missing-rest refusal and the exact list-length and expression-depth f
 Apply one operand-kind selection to both constructor readers before checking cardinality.
 Detached selection reads the authored view without taking a claim and preserves the physical graph checks.
 
+**Immutable authored inputs after `dcfe46f6`.**
+For documents with a detached reader, record its typed special operands from admitted occurrence order before claims.
+Keep first values for ordinary resource and literal constructors and the last value for replaceable resource slots.
+Retain XML body and head rows on each named rule's original owner before redirection.
+Validate an inverse with its authored first resource and the original depth contract, independently of any live cached value.
+Lend a completed constructor only when these typed inputs and validated descendants agree.
+Keep live claiming and callback fallback behavior for consuming readers.
+Verify both ownership orders, both source forms, malformed physical lists, and ordinary and missing inverse controls.
+
 Claim each facet once within a physical restriction list while checking every cell.
 An independent list must read its own surviving operands.
 Hold the distinct-list case where Java returns a zero-facet datatype restriction for SLICE-136–137 model qualification before SLICE-139 activation.
