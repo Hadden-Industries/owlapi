@@ -8413,6 +8413,23 @@
       ]
     },
     {
+      "id": "JAVA-RDF-136-DEFERRED-DISJOINT-PROPERTY-DIAGNOSTICS",
+      "reference": "referenceOwlapi551Release",
+      "question": "Which effects does a deferred AllDisjointProperties member supply before its owner is accepted?",
+      "publicBasis": "Unmodified Java OWLAPI 5.5.1 explicit and automatic Turtle loads with data-first and object-first members, with and without a later logical subproperty use.",
+      "implementationSourcesInspected": [
+        "parsers/src/main/java/org/semanticweb/owlapi/rdf/rdfxml/parser/TripleHandlers.java"
+      ],
+      "sourceRevision": "f760b3a4c107c6d5f90f856e5680c39b18af646f",
+      "reason": "Identify the typed member role and the completed disjoint axiom separately from the private JavaScript diagnostic contract.",
+      "finding": "Both Java routes return the corresponding data or object disjoint axiom and retain the unrelated rdf:value triple. A later subproperty uses the corresponding property category.",
+      "productionUse": "Keep live role effects at the private observation visit. Apply the JavaScript accepted-use rule for warning classification and defer disjoint axiom settlement. No implementation text or control flow was copied.",
+      "evidence": [
+        "docs/plans/2026-12-15-java-rdf-traversal-implementation-plan.md",
+        "internal/mapping/javaRdfLinks.test.js"
+      ]
+    },
+    {
       "id": "PHASE1-RESEARCH-INVERSE-PROPERTY-AXIOM",
       "question": "Whether inverse-object-property axiom operands are order-insensitive while retaining a repeated operand",
       "publicBasis": "W3C OWL 2 Structural Specification section 9.2.4 and public OWLAPI API behavior",

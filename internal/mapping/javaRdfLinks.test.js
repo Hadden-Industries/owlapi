@@ -446,6 +446,79 @@ test.each([
   },
 );
 
+test.each([
+  ["Data", "", ":x :y"],
+  ["Object", ":r a owl:ObjectProperty . ", ":r :x :y"],
+])(
+  "deferred %s disjoint members authorize diagnostics only through accepted use",
+  async (role, declaration, members) => {
+    for (const accepted of [false, true]) {
+      const text =
+        prefixes +
+        ":x rdf:value :v . " +
+        declaration +
+        "[] a owl:AllDisjointProperties; owl:members (" +
+        members +
+        ") . " +
+        (accepted ? ":x rdfs:subPropertyOf :y ." : "");
+      const entries = traversalInventory([
+        { id: "group-disjoint-member-diagnostics", text, format: "turtle" },
+      ]).filter(
+        ({ request, mode }) =>
+          request.format === "turtle" && ["compatible", "quiet"].includes(mode),
+      );
+      expect(entries).toHaveLength(4);
+      for (const entry of entries) {
+        for (const row of [
+          await observeDirect(entry),
+          await observeManager(entry),
+        ]) {
+          expect(row.failure).toBeNull();
+          expect(row.axioms.map(([kind]) => kind).sort()).toEqual([
+            ...(declaration ? ["OWLDeclarationAxiom"] : []),
+            ...(accepted ? ["OWLSub" + role + "PropertyOfAxiom"] : []),
+          ]);
+          const [value] = row.unparsed.filter(
+            (quad) => quad.predicate.value === rdf + "value",
+          );
+          expect(value).toMatchObject(pending("x", rdf + "value", "v"));
+          const deferred = row.unparsed.filter(
+            (quad) => quad.subject.termType === "BlankNode",
+          );
+          expect(row.unparsed).toHaveLength(3);
+          expect(deferred).toHaveLength(2);
+          expect(deferred[0].subject).toEqual(deferred[1].subject);
+          expect(deferred).toEqual(
+            expect.arrayContaining([
+              expect.objectContaining({
+                predicate: named(rdf + "type"),
+                object: named(owl + "AllDisjointProperties"),
+              }),
+              expect.objectContaining({
+                predicate: named(owl + "members"),
+                object: expect.objectContaining({ termType: "BlankNode" }),
+              }),
+            ]),
+          );
+          expect(
+            row.diagnostics
+              .filter(({ predicate }) => predicate === rdf + "value")
+              .map(({ code }) => code),
+          ).toEqual(
+            entry.mode === "quiet"
+              ? []
+              : [
+                  accepted
+                    ? "RDF_UNCONSUMED_OWL_TRIPLE"
+                    : "RDF_UNCONSUMED_TRIPLE",
+                ],
+          );
+        }
+      }
+    }
+  },
+);
+
 test("declaration-field vocabulary identity requires named terms", async () => {
   const { OWLDataFactory, OWLOntologyLoaderConfiguration } = api;
   const { rdfDataFactory, rdfDatasetFactory } = rdfEnvironment;

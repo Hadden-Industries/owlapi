@@ -1868,7 +1868,6 @@ export class JavaRdfTraversal {
       const role =
         category ?? (this.#has("object", member) ? "object" : "data");
       this.#recordRole(role, member);
-      this.#punning.structuralUse(member);
       return role;
     });
   }

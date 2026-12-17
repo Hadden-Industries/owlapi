@@ -947,6 +947,9 @@ Preserve existing streaming handling and retain ordinary disjoint emission and r
 Keep list-terminator warnings with the selected acquisition until an accepting use.
 Physical validation, allocation and role effects still run for a deferred owner.
 This rule applies equally before and after the end of input.
+An observed `owl:AllDisjointProperties` member contributes to live dispatch roles in SLICE-136.
+The deferred owner supplies no structural diagnostic evidence until its axiom is accepted in SLICE-137.
+An independent accepted use of that member still supplies its own diagnostic evidence.
 Singleton data Booleans reconstructed this way round-trip in ordinary Turtle and RDF/XML axioms.
 Before activation, qualify SWRL serialization of those values and supplied factories whose constructor still requires two distinct members.
 Both RDF writers currently refuse a scoped rule with a singleton data Boolean before publication.
