@@ -1398,9 +1398,115 @@ test.each(["_:s", "_:q"])(
   },
 );
 
+const namedBooleans = [
+  ["unionOf", "OWLObjectUnionOf"],
+  ["intersectionOf", "OWLObjectIntersectionOf"],
+];
+test.each(namedBooleans)(
+  "named %s makes only previously visited members available as classes",
+  async (predicate, kind) => {
+    for (const [owner, consumer, listed] of [
+      ["C", "D", true],
+      ["D", "C", true],
+      ["C", "D", false],
+    ]) {
+      const item = control(
+        "named-boolean-" + predicate,
+        ":" +
+          owner +
+          " a owl:Class; owl:" +
+          predicate +
+          " (" +
+          (listed ? "xsd:string" : ":Y") +
+          " :X) .",
+        ":" +
+          consumer +
+          " rdfs:subClassOf [owl:onProperty :p; owl:someValuesFrom xsd:string] .",
+      );
+      const members = listed ? [cls(string), cls("X")] : [cls("X"), cls("Y")];
+      const filler =
+        listed && owner === "C"
+          ? objectSome(string, op("p"))
+          : ["OWLDataSomeValuesFrom", [dp("p")], dt(string)];
+      const expected = [
+        declare(cls(owner)),
+        ax("EquivalentClasses", [cls(owner), [kind, members]]),
+        sub(filler, consumer),
+      ];
+      for (const mode of ["compatible", "noAnn"])
+        await withReader(
+          item,
+          async (entries, direct, _, manager) => {
+            const build = jest.spyOn(
+              api.OWLDataFactory.prototype,
+              "get" + kind,
+            );
+            try {
+              for (const entry of entries)
+                for (const read of [direct, manager]) {
+                  build.mockClear();
+                  const row = await read(entry);
+                  expect(row.failure).toBeNull();
+                  expect(build).toHaveBeenCalledTimes(1);
+                  sameMembers(row.axioms, expected);
+                  expect(row.unparsed).toEqual([]);
+                }
+            } finally {
+              build.mockRestore();
+            }
+          },
+          mode,
+        );
+    }
+  },
+);
+
+test.each(namedBooleans)(
+  "named %s charges its own physical list and nested class depth",
+  async (predicate, kind) => {
+    const item = control(
+      "named-boolean-limits",
+      ":C a owl:Class; owl:" + predicate + " (:B [owl:complementOf :X]) .",
+    );
+    const expected = [
+      declare(cls("C")),
+      ax("EquivalentClasses", [
+        cls("C"),
+        [kind, [cls("B"), complement(cls("X"))]],
+      ]),
+    ];
+    await withReader(item, async (entries, _, source) => {
+      for (const entry of entries)
+        for (const managed of [false, true]) {
+          for (const resource of ["maxRdfListLength", "maxExpressionDepth"])
+            await expect(
+              loadAtLimit(entry, source, { [resource]: 1 }, managed),
+            ).rejects.toMatchObject({
+              code: "RESOURCE_LIMIT_EXCEEDED",
+              resource,
+              limit: 1,
+              observed: 2,
+            });
+          const accepted = await loadAtLimit(
+            entry,
+            source,
+            { maxRdfListLength: 2, maxExpressionDepth: 2 },
+            managed,
+          );
+          sameMembers(
+            [...accepted.getAxioms()].map((a) => a.toStructuralTuple()),
+            expected,
+          );
+        }
+    });
+  },
+);
+
 test.each([
   ["owl:Class", "_:s a owl:Class ."],
   ["rdfs:Class", "_:s a rdfs:Class ."],
+  ["declaredAs", "_:s owl:declaredAs owl:Class ."],
+  ["deprecated", "_:s a owl:DeprecatedClass ."],
   [
     "annotated",
     ":a owl:annotatedTarget owl:Class; owl:annotatedProperty rdf:type; owl:annotatedSource _:s, _:s .",
@@ -1420,24 +1526,73 @@ test.each([
             },
           ]
         : [];
+    const callback = "_:genid-nodeid-_:s";
+    const legacy = marker === "declaredAs" || marker === "deprecated";
     for (const owner of ["i", "Z"]) {
       const links = [":D rdfs:subClassOf _:s .", ":" + owner + " a _:s ."];
       for (const order of [links, links.toReversed()]) {
         const item = control("anonymous-class", declaration, ...order);
-        await checkRows(item, (row) => {
-          expect(row.failure).toBeNull();
-          const recovered = row.axioms.find(
-            (a) => a[0] === "OWLClassAssertionAxiom",
-          )?.[1];
-          expect(recovered).toEqual(recoveryClass);
-          sameMembers(row.axioms, [
-            ax("ClassAssertion", recovered, entity("NamedIndividual", owner)),
-            sub(recovered, "D"),
-          ]);
-          sameMembers(row.unparsed, residual);
-        });
+        for (const mode of legacy ? ["compatible", "noAnn"] : ["compatible"])
+          await checkRows(
+            item,
+            (row) => {
+              expect(row.failure).toBeNull();
+              const recovered = row.axioms.find(
+                (a) => a[0] === "OWLClassAssertionAxiom",
+              )?.[1];
+              expect(recovered).toEqual(recoveryClass);
+              sameMembers(row.axioms, [
+                ...(marker === "declaredAs" ? [declare(cls(callback))] : []),
+                ...(marker === "deprecated" && mode === "compatible"
+                  ? [
+                      ax(
+                        "AnnotationAssertion",
+                        entity("AnnotationProperty", owl + "deprecated"),
+                        iri(callback),
+                        [
+                          "OWLLiteral",
+                          "true",
+                          "",
+                          dt(xsdNamespace + "boolean"),
+                        ],
+                      ),
+                    ]
+                  : []),
+                ax(
+                  "ClassAssertion",
+                  recovered,
+                  entity("NamedIndividual", owner),
+                ),
+                sub(recovered, "D"),
+              ]);
+              sameMembers(row.unparsed, residual);
+            },
+            mode,
+          );
       }
     }
+  },
+);
+
+test.each(["owl:declaredAs owl:ObjectProperty", "a owl:DeprecatedProperty"])(
+  "legacy nonclass marker %s cannot authorize an anonymous class assertion",
+  async (marker) => {
+    const item = control(
+      "legacy-nonclass",
+      "_:s " + marker + " . :D rdfs:subClassOf _:s . :Z a _:s .",
+    );
+    for (const mode of ["compatible", "noAnn"])
+      await checkRows(
+        item,
+        (row) => {
+          expect(row.failure).toMatchObject({
+            code: "OWL_SYNTAX_ERROR",
+            message:
+              "No compatible reader for an anonymous OWL class expression",
+          });
+        },
+        mode,
+      );
   },
 );
 

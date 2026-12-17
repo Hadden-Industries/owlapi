@@ -407,10 +407,13 @@ export class JavaRdfTraversal {
     const [make] = declarations.get(type);
     this.#emit(this.#df.getOWLDeclarationAxiom(this.#df[make](iri)));
   }
+  #recognizeAnonymousClass(subject) {
+    if (!named(subject)) this.#explicitAnonymousClasses.add(subject);
+  }
+
   #declare(subject, type) {
     const [, role] = declarations.get(type);
-    if (role === "class" && !named(subject))
-      this.#explicitAnonymousClasses.add(subject);
+    if (role === "class") this.#recognizeAnonymousClass(subject);
     if (named(subject)) {
       this.#emitDeclaration(this.#iri(subject), type);
       this.#punning.declareEffective(subject, type);
@@ -646,7 +649,10 @@ export class JavaRdfTraversal {
         return true;
       case O.DeprecatedClass:
       case O.DeprecatedProperty:
-        if (type === O.DeprecatedClass) this.#recordRole("class", s);
+        if (type === O.DeprecatedClass) {
+          this.#recognizeAnonymousClass(s);
+          this.#recordRole("class", s);
+        }
         this.#emitAnnotation(
           this.#df.getOWLAnnotationAssertionAxiom(
             this.#df.getOWLAnnotationProperty(
@@ -962,6 +968,7 @@ export class JavaRdfTraversal {
         return true;
       case OWL_NAMESPACE + "declaredAs": {
         const type = named(o) && legacyDeclarations.get(o.term.value);
+        if (type === O.Class) this.#recognizeAnonymousClass(s);
         if (type) this.#emitDeclaration(this.#requiredIRI(s), type);
         // Even a declined constructor completes this resource callback.
         return true;
@@ -1362,10 +1369,18 @@ export class JavaRdfTraversal {
         // it leaves a row for the later owner. Literal dispatch is separate.
         this.#inferTypes(e.subject, e.object);
         break;
-      case O.disjointUnionOf:
-      case O.complementOf:
       case O.intersectionOf:
       case O.unionOf:
+        this.#inferTypes(e.subject, e.object);
+        if (named(e.subject))
+          return this.#acceptExpressions(async () => {
+            const axiom = await this.#typed.namedBooleanClassAxiom(e);
+            if (axiom) this.#emit(axiom);
+          });
+        this.#assertion(e);
+        break;
+      case O.disjointUnionOf:
+      case O.complementOf:
       case O.oneOf:
         this.#inferTypes(e.subject, e.object);
         if (
@@ -1629,6 +1644,7 @@ export class JavaRdfTraversal {
       hasAuthoredInputs: () => this.#authored !== undefined,
       authoredInputsFinal: () =>
         this.#atEndOfInput && this.#authored !== undefined,
+      admittedRow: scopedRow,
       admittedLists: () => (this.#atEndOfInput ? undefined : admittedLists),
       isRemapped: (term) =>
         !this.#xml && this.#remapped?.has(this.#keys.resource(term)),

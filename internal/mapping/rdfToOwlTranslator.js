@@ -7164,13 +7164,7 @@ class RdfGraphInterpreter {
             )
           : this.#dataFactory.getOWLObjectOneOf(individuals);
     } else {
-      const operands = await this.#rdfList(currentQuad, (item) =>
-        this.#classExpression(item, 1),
-      );
-      expression = this.#normalizedObjectBooleanExpression(
-        currentQuad.predicate.value,
-        operands,
-      );
+      expression = await this.#objectBooleanClassList(currentQuad, 1);
     }
     return this.#equivalentClassesAxiom(namedClass, expression);
   }
@@ -7179,6 +7173,17 @@ class RdfGraphInterpreter {
     return left.equals(right) && this.#configuration.parsingMode !== "preserve"
       ? undefined
       : this.#dataFactory.getOWLEquivalentClassesAxiom([left, right]);
+  }
+
+  async #objectBooleanClassList(edge, memberDepth) {
+    const operands = await this.#rdfList(edge, (item) => {
+      this.#scopedExpressions?.classListMember?.(item);
+      return this.#classExpression(item, memberDepth);
+    });
+    return this.#normalizedObjectBooleanExpression(
+      edge.predicate.value,
+      operands,
+    );
   }
 
   #normalizedObjectBooleanExpression(predicate, operands) {
@@ -9012,14 +9017,7 @@ class RdfGraphInterpreter {
       if (intersection || union) {
         const pattern = intersection || union;
         this.#consume(pattern);
-        const operands = await this.#rdfList(pattern, (item) => {
-          this.#scopedExpressions?.classListMember?.(item);
-          return this.#classExpression(item, depth + 1);
-        });
-        expression = this.#normalizedObjectBooleanExpression(
-          pattern.predicate.value,
-          operands,
-        );
+        expression = await this.#objectBooleanClassList(pattern, depth + 1);
       } else if (complement) {
         this.#consume(complement);
         expression = this.#dataFactory.getOWLObjectComplementOf(
@@ -10195,6 +10193,11 @@ class RdfGraphInterpreter {
     return {
       classExpression: (term) => this.#classExpression(term, 0),
       dataRange: (term) => this.#dataRange(term, 0),
+      namedBooleanClassAxiom: (event) => {
+        const edge = scope.admittedRow(event);
+        if (this.#consume(edge))
+          return this.#owl1CompatibleNamedClassAxiom(edge);
+      },
       translatedClass: (term) => this.#classExpressionCache.has(termKey(term)),
       translatedRecognizedClass: (term) => {
         const key = termKey(term);

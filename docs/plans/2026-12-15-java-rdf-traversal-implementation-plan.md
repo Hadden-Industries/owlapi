@@ -921,6 +921,12 @@ Count only resource members when selecting a disjoint-property list, and leave l
 Direct facets depend on the selected datatype restriction and the absence of an explicit resource list.
 Claim the finite constructor type markers by key instead of walking unrelated types after every independent acquisition.
 The tests distinguish the released Java observations from the JS physical-head cardinality and caller-limit requirements.
+The cumulative review at `99bedb57` distinguished live class membership from authored anonymous class recognition.
+At the accepted ordinary named union or intersection visit, the typed list reader establishes class membership before reading each resource member.
+Keep existing datatype membership and use the selected edge once for the equivalent-class axiom.
+Legacy `owl:declaredAs` and `owl:DeprecatedClass` identify anonymous class operands at their effective visits.
+Keep the declaration callback or deprecation annotation behavior of those visits and preserve their distinct dispatch effects.
+The pinned explicit Turtle controls cover both visit orders, unlisted members and annotation suppression without equating independently allocated recovery identifiers.
 Singleton data Booleans reconstructed this way round-trip in ordinary Turtle and RDF/XML axioms.
 Before activation, qualify SWRL serialization of those values and supplied factories whose constructor still requires two distinct members.
 Both RDF writers currently refuse a scoped rule with a singleton data Boolean before publication.
