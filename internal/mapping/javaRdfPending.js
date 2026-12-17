@@ -42,6 +42,7 @@ const scopedListHeads = new Set([
   owl.oneOf,
   owl.onProperties,
   owl.withRestrictions,
+  owl.members,
 ]);
 export const isScopedListHead = (predicate) => scopedListHeads.has(predicate);
 

@@ -154,6 +154,20 @@ export class JavaRdfLists {
     requireSingleTriple(rdf.rest, this.#rest.count(cell));
   }
 
+  admittedCell(cell) {
+    const first = this.#first.single(cell, rdf.first);
+    const rest = this.#rest.single(cell, rdf.rest);
+    return {
+      first: first.object.term,
+      rest: rest.object.term,
+      authoredRest: rest.authoredObject ?? rest.object.term,
+    };
+  }
+
+  hasNamedLinks(value) {
+    return this.#namedLinkSubjects?.has(value) ?? false;
+  }
+
   async readChain(head, decode, authoredHead = head.term) {
     const { configuration, diagnostics, execution, limits } = this.#input;
     const path = new Set(),
@@ -167,7 +181,7 @@ export class JavaRdfLists {
         recoverListTerminator(
           authored,
           properties.length > 0,
-          !this.#namedLinkSubjects?.has(authored.value),
+          !this.hasNamedLinks(authored.value),
           configuration,
           diagnostics,
         );

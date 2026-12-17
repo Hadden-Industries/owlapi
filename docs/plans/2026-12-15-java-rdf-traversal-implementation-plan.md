@@ -850,11 +850,22 @@ After 135, the mapping maintainer carries E1, E2, E4, E5 and siblings to exact s
 Use the same stream and pending stores for every reader.
 The signed implementation base is `f916a974a4e84a04bcac4bd2313ab205fbb5bf53`.
 
-The cumulative review at `c125be685e90835e78d9ed47d31151a5b47e82cd` found that a separate ordinary constructor could
-lose live operands already claimed by a consuming rule and disagree with that rule on grammar and limits.
+The cumulative review at `c125be685e90835e78d9ed47d31151a5b47e82cd` found that a separate ordinary constructor could lose live operands already claimed by a consuming rule.
+The separate constructor also disagreed with the rule reader on grammar and limits.
 Use one attempt-local consuming typed reader across eager, rule and ordinary visits.
 Keep ordered matching and pending claims in the Java traversal and reuse the existing typed construction and validation.
 Detached validation may borrow an equivalent positive completion under the prior rule and never supplies a consuming result.
+The cumulative review at `78e8e9f1` confirmed that eager consuming values and detached completion proofs need different lifetimes.
+Keep the eager value and its relative depth for later consuming readers.
+Allow detached certification only after the authored inputs have finished arriving, and establish it during validation of the exact selected typed operands.
+A cache hit alone cannot certify authored inputs.
+During streaming, consuming reads use only admitted live keys and physical list links.
+Use constructor-specific eligibility before the existing selected-operand validation and resource checks.
+For a plural-only `owl:onProperties` restriction, validate the physical list without claiming its link or cells.
+Then use the released Java 5.5.1 no-match result and retain the unparsed property-list link.
+Explicit Turtle and automatic Rio both return this recovery for the rule, subclass and object-property range controls.
+Retain the public reader's existing multi-property range construction while the traversal is private.
+Qualify that deliberate model change before activating the traversal in SLICE-139.
 Qualified and unqualified minima require property membership at both ordinary and SWRL visits.
 The released explicit Turtle results recover to an error class without that evidence and retain the unused numeric operands for annotation handling.
 The slot and bucket controls supply the corresponding property declaration to exercise successful typed consumption.
@@ -907,8 +918,10 @@ Manager preparation in both the signed base and the private implementation refus
 Carry both source forms into the SLICE-138 discovery checks before activation.
 Structurally equal class equivalence operands consume the pending link without emission in this private checkpoint.
 The released JVM can emit singleton equivalence for a named self-link and for distinct blank nodes with equal constructions.
-Verify that representation using the existing source-preserving factory in SLICE-137, including quota, annotation and storage,
-before SLICE-139 activation.
+It can also emit singleton equivalent object or data properties, including two equal inverse constructions.
+Translate and claim both property operands before suppressing the equivalent singleton in this private checkpoint.
+Verify that representation using the existing source-preserving factory in SLICE-137, including quota, annotation and storage.
+Resolve it before SLICE-139 activation.
 
 ### SLICE-137 · Settle reification, lists and axiom admission together
 

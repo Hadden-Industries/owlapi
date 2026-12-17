@@ -8924,6 +8924,35 @@ class RdfGraphInterpreter {
                 .length > 0,
           );
       if ((select || recoverUnrecognized) && shapeCount === 0) {
+        if (
+          select &&
+          this.#constructorOutgoing(term, OWL_VOCABULARY.onProperty).length ===
+            0
+        ) {
+          const plural = this.#constructorOptional(
+            term,
+            OWL_VOCABULARY.onProperties,
+          );
+          if (plural) {
+            // Java leaves the plural edge pending. Check its physical list
+            // without claiming either the edge or the cells.
+            const properties = await this.#rdfList(
+              plural,
+              (item) => {
+                if (!SUBJECT_TERM_TYPES.has(item.termType))
+                  throw new OWLSyntaxError(
+                    "owl:onProperties requires resource list members",
+                  );
+                return item;
+              },
+              undefined,
+              () => {},
+            );
+            this.#requireListArity(properties, 1, OWL_VOCABULARY.onProperties);
+            this.#execution.check();
+            this.#checkExpressionDepth(depth + 1);
+          }
+        }
         const iri = this.#iri.create(
           "http://org.semanticweb.owlapi/error#Error" + ++javaParseErrorNumber,
         );
@@ -9044,7 +9073,11 @@ class RdfGraphInterpreter {
         OWL_VOCABULARY.maxQualifiedCardinality,
         OWL_VOCABULARY.qualifiedCardinality,
       ]);
-      if (selected.kind)
+      if (selected.kind && !selected.qualified && selected.qualifier) {
+        // The consuming Java reader tolerates the qualifier. Detached
+        // validation still has to check its unqualified grammar itself.
+        this.#scopedExpressions.validated = false;
+      } else if (selected.kind)
         this.#verifySelectedShape(term, selected.qualifier?.predicate.value, [
           OWL_VOCABULARY.onClass,
           OWL_VOCABULARY.onDataRange,
@@ -9293,8 +9326,7 @@ class RdfGraphInterpreter {
     depth,
   ) {
     if (data) {
-      if (this.#scopedExpressions?.selectClass)
-        this.#checkExpressionDepth(depth + 1);
+      if (this.#scopedExpressions) this.#checkExpressionDepth(depth + 1);
       const property = this.#javaRangeEvidence?.existentials?.has(
         propertyTerm.value,
       )
@@ -9475,6 +9507,7 @@ class RdfGraphInterpreter {
           OWL_VOCABULARY.intersectionOf,
           OWL_VOCABULARY.unionOf,
           OWL_VOCABULARY.datatypeComplementOf,
+          OWL_VOCABULARY.complementOf,
           OWL_VOCABULARY.oneOf,
           OWL_VOCABULARY.onDatatype,
         ]);
@@ -9486,7 +9519,11 @@ class RdfGraphInterpreter {
           : this.#constructorOptional(term, predicate);
       const intersection = pattern(OWL_VOCABULARY.intersectionOf);
       const union = pattern(OWL_VOCABULARY.unionOf);
-      const complement = pattern(OWL_VOCABULARY.datatypeComplementOf);
+      const complement =
+        pattern(OWL_VOCABULARY.datatypeComplementOf) ??
+        (this.#scopedExpressions
+          ? pattern(OWL_VOCABULARY.complementOf)
+          : undefined);
       const oneOf = pattern(OWL_VOCABULARY.oneOf);
       const onDatatype = pattern(OWL_VOCABULARY.onDatatype);
       const patterns = [
@@ -9973,7 +10010,7 @@ class RdfGraphInterpreter {
         ? undefined
         : { classes: new Map(), ranges: new Map() };
     const canProve = () =>
-      completedConstructors !== undefined && scope.hasAuthoredInputs();
+      completedConstructors !== undefined && scope.authoredInputsFinal();
     // The Java memberships are positive observations. Copying them into
     // exclusive category sets makes a second role veto a valid typed use.
     this.#scopedExpressions = {
@@ -10021,6 +10058,7 @@ class RdfGraphInterpreter {
       individual: remapped ? undefined : scope.individual,
       beginEffects: remapped ? undefined : scope.beginEffects,
       reuseEffects: remapped ? undefined : scope.reuseEffects,
+      admittedLists: remapped ? undefined : scope.admittedLists,
       authoredRow: scope.authoredRow,
       borrowConstructor: remapped
         ? (kind, key) => scope.completedConstructor?.(kind, key)
@@ -10062,7 +10100,7 @@ class RdfGraphInterpreter {
     const members = await this.#rdfList(edge, (term) => {
       category = classify(term, category);
       return category === "object"
-        ? this.#objectPropertyExpression(term, 1)
+        ? this.#objectPropertyExpression(term, 0)
         : this.#dataProperty(term);
     });
     this.#requireListArity(members, 2, OWL_VOCABULARY.members);
@@ -10404,6 +10442,7 @@ class RdfGraphInterpreter {
 
   async #rdfList(edge, decodeItem, owner, claimCell) {
     const authoredEdge = this.#authoredRow(edge);
+    const admitted = this.#scopedExpressions?.admittedLists?.();
     let authored = authoredEdge.object;
     if (
       authored.termType === "NamedNode" &&
@@ -10421,8 +10460,10 @@ class RdfGraphInterpreter {
         const isUnstructuredNamedTerminator =
           authored.termType === "NamedNode" &&
           result.length > 0 &&
-          this.#outgoing(authored, RDF_VOCABULARY.first).length === 0 &&
-          this.#outgoing(authored, RDF_VOCABULARY.rest).length === 0;
+          (admitted
+            ? !admitted.hasNamedLinks(authored.value)
+            : this.#outgoing(authored, RDF_VOCABULARY.first).length === 0 &&
+              this.#outgoing(authored, RDF_VOCABULARY.rest).length === 0);
         recoverListTerminator(
           authored,
           result.length > 0,
@@ -10445,17 +10486,24 @@ class RdfGraphInterpreter {
       }
       this.#listOwners.set(key, owner);
       this.#checkRdfListLength(result.length + 1);
-      this.#scopedExpressions?.checkCell(node);
-      const first = this.#exactlyOne(node, RDF_VOCABULARY.first);
-      const rest = this.#exactlyOne(node, RDF_VOCABULARY.rest);
-      if (claimCell) await claimCell(node, first, rest);
-      else {
-        this.#consume(first);
-        this.#consume(rest);
+      if (admitted) {
+        const { first, rest, authoredRest } = admitted.cell(node);
+        result.push(await decodeItem(first));
+        node = rest;
+        authored = authoredRest;
+      } else {
+        this.#scopedExpressions?.checkCell(node);
+        const first = this.#exactlyOne(node, RDF_VOCABULARY.first);
+        const rest = this.#exactlyOne(node, RDF_VOCABULARY.rest);
+        if (claimCell) await claimCell(node, first, rest);
+        else {
+          this.#consume(first);
+          this.#consume(rest);
+        }
+        result.push(await decodeItem(first.object));
+        node = rest.object;
+        authored = this.#authoredRow(rest).object;
       }
-      result.push(await decodeItem(first.object));
-      node = rest.object;
-      authored = this.#authoredRow(rest).object;
       if (result.length % CHECK_INTERVAL === 0) {
         const yielded = this.#execution.cooperateBatch();
         if (yielded) await yielded;

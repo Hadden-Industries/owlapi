@@ -849,22 +849,24 @@ test.each([32, 64, 128])(
   },
 );
 
-test("a later annotation declaration wakes only the pending legacy predicates", () =>
-  check(
-    header +
-      ":i rdf:value :x .\n" +
-      legacy +
-      "\nrdf:value a owl:AnnotationProperty .\n" +
-      legacy,
-    ({ axioms, unparsed }) => {
-      expect(unparsed).toEqual([]);
-      const negative = axioms.filter(
-        (a) => a[0] === "OWLNegativeDataPropertyAssertionAxiom",
-      );
-      expect(negative).toHaveLength(2);
-      expect(negative.map((a) => a.at(-1).length).sort()).toEqual([0, 1]);
-    },
-  ));
+test.each([
+  "rdf:value a owl:AnnotationProperty .",
+  "rdf:value rdfs:subPropertyOf rdfs:label .",
+])(
+  "later annotation membership from %s wakes the pending legacy predicate",
+  (evidence) =>
+    check(
+      header + ":i rdf:value :x .\n" + legacy + "\n" + evidence + "\n" + legacy,
+      ({ axioms, unparsed }) => {
+        expect(unparsed).toEqual([]);
+        const negative = axioms.filter(
+          (a) => a[0] === "OWLNegativeDataPropertyAssertionAxiom",
+        );
+        expect(negative).toHaveLength(2);
+        expect(negative.map((a) => a.at(-1).length).sort()).toEqual([0, 1]);
+      },
+    ),
+);
 
 test("the legacy predicate seed observes cancellation before producing an axiom", async () => {
   jest.unstable_mockModule(seam, () => ({ javaTraversalEnabled: () => true }));

@@ -42,6 +42,7 @@ const dataRangeFields = [
   O.intersectionOf,
   O.unionOf,
   O.datatypeComplementOf,
+  O.complementOf,
   O.oneOf,
   O.onDatatype,
 ];
@@ -53,6 +54,16 @@ const restrictionCardinalities = [
   [O.maxCardinality, "max", false],
   [O.cardinality, "exact", false],
 ];
+
+function hasIntegerLexicalForm(value) {
+  // Match the Java lax predicate's String.trim() before testing the integer
+  // spelling. The typed constructor validates the selected literal itself.
+  let start = 0;
+  let end = value.length;
+  while (start < end && value.charCodeAt(start) <= 32) start++;
+  while (start < end && value.charCodeAt(end - 1) <= 32) end--;
+  return /^[+-]?[0-9]+$/u.test(value.slice(start, end));
+}
 // Distinct memberships survive punning. A role observed on an earlier
 // streaming visit is never retroactively inferred from the final graph.
 const declarations = new Map([
@@ -286,11 +297,13 @@ export class JavaRdfTraversal {
   }
   #recordRole(role, key) {
     const evidence = this.#roles[role];
-    if (!evidence.has(key))
-      evidence.set(key, {
-        position: this.#position,
-        visit: this.#visitOrdinal,
-      });
+    if (evidence.has(key)) return;
+    evidence.set(key, {
+      position: this.#position,
+      visit: this.#visitOrdinal,
+    });
+    if (role === "annotation" && this.#legacyWaiting?.has(key))
+      (this.#legacyAwakened ??= new Set()).add(key);
   }
 
   #payloadOwners = new Set();
@@ -396,8 +409,6 @@ export class JavaRdfTraversal {
     if (named(subject)) this.#emitDeclaration(this.#iri(subject), type);
     const [, role] = declarations.get(type);
     this.#recordRole(role, subject);
-    if (role === "annotation" && this.#legacyWaiting?.has(subject))
-      (this.#legacyAwakened ??= new Set()).add(subject);
   }
   async #registerRule(event) {
     const { subject } = event;
@@ -711,6 +722,7 @@ export class JavaRdfTraversal {
   #typed;
   #atEndOfInput = false;
   #readingRules = false;
+  #readingSubclass = false;
 
   #restrictionResource(subject, predicate) {
     return this.#pending.firstResource(
@@ -757,7 +769,8 @@ export class JavaRdfTraversal {
       if (!this.#has(role, property.object)) continue;
       for (const [predicate, kind, qualified] of restrictionCardinalities) {
         const operand = this.#restrictionLiteral(key, predicate);
-        if (!operand) continue;
+        if (!operand || !hasIntegerLexicalForm(operand.quad.object.value))
+          continue;
         const qualifier = this.#restrictionResource(
           key,
           object ? O.onClass : O.onDataRange,
@@ -770,16 +783,16 @@ export class JavaRdfTraversal {
               : this.#allowsDataRange(qualifier.object)))
         )
           continue;
-        return { role, property, operand, kind, qualifier };
+        return { role, property, operand, kind, qualified, qualifier };
       }
     }
   }
   #selectClass(key, scopedRow) {
-    if (this.#allowsClassExpression(key)) {
-      for (const predicate of classFields) {
-        const row = this.#restrictionResource(key, predicate);
-        if (row) return { row: scopedRow(row) };
-      }
+    for (const predicate of classFields) {
+      if (predicate === O.complementOf && !this.#allowsClassExpression(key))
+        continue;
+      const row = this.#restrictionResource(key, predicate);
+      if (row) return { row: scopedRow(row) };
     }
     const property = this.#restrictionResource(key, O.onProperty);
     const match = property && this.#matchRestriction(key, property);
@@ -821,6 +834,14 @@ export class JavaRdfTraversal {
   }
   #readSubproperty(e) {
     const { subject: s, object: o } = e;
+    const edge = this.#restrictionResource(s, OWL_NAMESPACE + "propertyChain");
+    if (edge || this.#lists.firstResource(s) || this.#lists.firstLiteral(s))
+      return this.#chain(e, {
+        target: o,
+        head: edge?.object ?? s,
+        authoredHead: edge?.quad.object ?? e.quad.subject,
+        legacyEdge: edge,
+      });
     const obj = this.#has("object", o),
       data = this.#has("data", o);
     if (obj && (this.#has("object", s) || !(data && this.#has("data", s))))
@@ -853,7 +874,7 @@ export class JavaRdfTraversal {
     } else if (this.#has("datatype", s) || this.#has("datatype", o)) {
       this.#emit(
         this.#df.getOWLDatatypeDefinitionAxiom(
-          this.#df.getOWLDatatype(this.#iri(s)),
+          this.#df.getOWLDatatype(this.#requiredIRI(s)),
           await this.#typed.dataRange(o.term),
         ),
       );
@@ -865,21 +886,19 @@ export class JavaRdfTraversal {
     const { subject: s, object: o } = e;
     let used = false;
     if (this.#has("object", s) && this.#has("object", o)) {
-      this.#emit(
-        this.#df.getOWLEquivalentObjectPropertiesAxiom([
-          this.#op(s),
-          this.#op(o),
-        ]),
-      );
+      const left = this.#op(s);
+      const right = this.#op(o);
+      if (!left.equals(right))
+        this.#emit(
+          this.#df.getOWLEquivalentObjectPropertiesAxiom([left, right]),
+        );
       used = true;
     }
     if (this.#has("data", s) && this.#has("data", o)) {
-      this.#emit(
-        this.#df.getOWLEquivalentDataPropertiesAxiom([
-          this.#dp(s),
-          this.#dp(o),
-        ]),
-      );
+      const left = this.#dp(s);
+      const right = this.#dp(o);
+      if (!left.equals(right))
+        this.#emit(this.#df.getOWLEquivalentDataPropertiesAxiom([left, right]));
       used = true;
     }
     if (used) this.#consume(e);
@@ -1218,23 +1237,31 @@ export class JavaRdfTraversal {
     }
     return result;
   }
-  async #chain(e) {
-    const superProperty = this.#property(e.subject, 0).value;
+  async #chain(
+    e,
+    { target, head, authoredHead, legacyEdge } = {
+      target: e.subject,
+      head: e.object,
+      authoredHead: e.quad.object,
+    },
+  ) {
+    const superProperty = this.#property(target, 0).value;
     const properties = await this.#lists.readChain(
-      e.object,
+      head,
       (item) => {
         this.#recordRole("object", item);
         const property = this.#property(item, 1).value;
         this.#punning.structuralUse(item);
         return property;
       },
-      e.quad.object,
+      authoredHead,
     );
+    if (legacyEdge) this.#consume(legacyEdge);
     this.#consume(e);
     this.#emit(
       this.#df.getOWLSubPropertyChainOfAxiom(properties, superProperty),
     );
-    this.#punning.structuralUse(e.subject);
+    this.#punning.structuralUse(target);
   }
   async #subClass(e) {
     if (
@@ -1242,12 +1269,17 @@ export class JavaRdfTraversal {
       !this.#supportsClassExpression(e.object)
     )
       return;
-    this.#emit(
-      this.#df.getOWLSubClassOfAxiom(
-        await this.#typed.classExpression(e.subject.term),
-        await this.#typed.classExpression(e.object.term),
-      ),
-    );
+    this.#readingSubclass = true;
+    try {
+      this.#emit(
+        this.#df.getOWLSubClassOfAxiom(
+          await this.#typed.classExpression(e.subject.term),
+          await this.#typed.classExpression(e.object.term),
+        ),
+      );
+    } finally {
+      this.#readingSubclass = false;
+    }
     this.#consume(e);
   }
   async #equivalenceOrAssertion(e) {
@@ -1261,8 +1293,7 @@ export class JavaRdfTraversal {
         return this.#equivalenceOrAssertion(e);
       case S.subPropertyOf:
         this.#inferTypes(e.subject, e.object);
-        this.#readSubproperty(e);
-        break;
+        return this.#readSubproperty(e);
       case O.equivalentProperty:
         this.#inferTypes(e.subject, e.object);
         this.#readEquivalentProperty(e);
@@ -1326,6 +1357,7 @@ export class JavaRdfTraversal {
       this.#typed.translatedClass(key.term) ||
       Boolean(
         this.#restrictionResource(key, O.onProperty) ||
+        this.#restrictionResource(key, O.onProperties) ||
         classFields.some((predicate) =>
           this.#restrictionResource(key, predicate),
         ),
@@ -1465,18 +1497,23 @@ export class JavaRdfTraversal {
   }
   #readerScope() {
     const liveFields = new WeakMap();
+    const admittedLists = {
+      cell: (term) => this.#lists.admittedCell(this.#keys.resource(term)),
+      hasNamedLinks: (value) => this.#lists.hasNamedLinks(value),
+    };
     let effects;
-    // Eager completions carry a compact DAG of selected diagnostic uses.
-    // The first actual consuming rule use publishes reachable evidence once.
-    const eagerEffects = { classes: new Map(), ranges: new Map() };
+    // Completions created before an accepted diagnostic use retain the
+    // selected effects. A later rule or subclass can apply them once.
+    const cachedEffects = { classes: new Map(), ranges: new Map() };
+    const acceptsEffects = () => this.#readingRules || this.#readingSubclass;
     const reportUse = (key, role) => {
       if (role === "rule-data") {
         this.#punning.structuralUse(key);
-        this.#punning.ruleDataUse(key);
+        if (this.#readingRules) this.#punning.ruleDataUse(key);
       } else this.#punning.structuralUse(key, role);
     };
     const recordUse = (term, role) => {
-      if (!effects && !this.#readingRules) return;
+      if (!effects && !acceptsEffects()) return;
       const key = this.#keys.resource(term);
       if (effects) effects.uses.push([key, role]);
       else reportUse(key, role);
@@ -1507,6 +1544,9 @@ export class JavaRdfTraversal {
     };
     return {
       hasAuthoredInputs: () => this.#authored !== undefined,
+      authoredInputsFinal: () =>
+        this.#atEndOfInput && this.#authored !== undefined,
+      admittedLists: () => (this.#atEndOfInput ? undefined : admittedLists),
       isRemapped: (term) =>
         !this.#xml && this.#remapped?.has(this.#keys.resource(term)),
       xmlOwner: (term) =>
@@ -1539,7 +1579,7 @@ export class JavaRdfTraversal {
       },
       structuralUse: recordUse,
       beginEffects: (kind, term) => {
-        if (this.#atEndOfInput || !this.#input.configuration.collectWarnings)
+        if (acceptsEffects() || !this.#input.configuration.collectWarnings)
           return;
         const previous = effects;
         const record = { uses: [], dependencies: new Set(), reported: false };
@@ -1547,14 +1587,14 @@ export class JavaRdfTraversal {
         return (completed) => {
           effects = previous;
           if (completed) {
-            eagerEffects[kind].set(this.#keys.resource(term), record);
+            cachedEffects[kind].set(this.#keys.resource(term), record);
             previous?.dependencies.add(record);
           }
         };
       },
       reuseEffects: (kind, term) => {
-        if (!effects && !this.#readingRules) return;
-        const record = eagerEffects[kind].get(this.#keys.resource(term));
+        if (!effects && !acceptsEffects()) return;
+        const record = cachedEffects[kind].get(this.#keys.resource(term));
         if (!record) return;
         if (effects) effects.dependencies.add(record);
         else if (!record.reported) return replayEffects(record);
@@ -1593,10 +1633,19 @@ export class JavaRdfTraversal {
         this.#selectClass(this.#keys.resource(term), scopedRow),
       selectDataRange: (term) =>
         this.#selectDataRange(this.#keys.resource(term), scopedRow),
-      disjointMembers: (term) =>
-        scopedRow(
-          this.#restrictionResource(this.#keys.resource(term), O.members),
-        ),
+      disjointMembers: (term) => {
+        const owner = this.#keys.resource(term);
+        const predicate = this.#keys.vocabulary(O.members);
+        const count = this.#pending.ordinaryCount(owner, predicate);
+        if (count === 0) return;
+        requireSingleTriple(O.members, count);
+        const row = this.#pending.firstResource(owner, predicate);
+        if (!row)
+          throw new OWLSyntaxError("An RDF list head requires a resource", {
+            predicate: O.members,
+          });
+        return scopedRow(row);
+      },
       individual: (term) => this.#individual(this.#keys.resource(term)),
       authoredRow: (quad) => liveFields.get(quad)?.quad,
       objectProperty: (term, depth, consume) => {
