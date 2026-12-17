@@ -1120,6 +1120,7 @@ class RdfGraphInterpreter {
   #javaRdfOntologyIdCandidates;
   #listOwners = new Map();
   #javaDataBooleanFactory;
+  #javaRecoveredClasses;
   #objectPropertyExpressionCache = new Map();
   #objectPropertyExpressionStack = new Set();
   #objectPropertyIris = new Set(BUILT_IN_OBJECT_PROPERTIES);
@@ -8959,6 +8960,7 @@ class RdfGraphInterpreter {
         );
         const recovered = this.#dataFactory.getOWLClass(iri);
         this.#classExpressionCache.set(key, recovered);
+        if (select) (this.#javaRecoveredClasses ??= new Set()).add(key);
         if (this.#scopedExpressions) this.#scopedExpressions.validated = false;
         completed = recovered;
         return recovered;
@@ -9327,14 +9329,13 @@ class RdfGraphInterpreter {
     depth,
   ) {
     if (data) {
-      if (this.#scopedExpressions) this.#checkExpressionDepth(depth + 1);
       const property = this.#javaRangeEvidence?.existentials?.has(
         propertyTerm.value,
       )
         ? this.#dataFactory.getOWLDataProperty(
             this.#iri.create(propertyTerm.value),
           )
-        : this.#dataProperty(propertyTerm);
+        : this.#dataProperty(propertyTerm, false, depth + 1);
       let filler;
       if (qualifier) {
         this.#consume(qualifier);
@@ -9373,7 +9374,7 @@ class RdfGraphInterpreter {
   async #hasValueExpression(propertyTerm, value, depth) {
     if (value.termType === "Literal") {
       return this.#dataFactory.getOWLDataHasValue(
-        this.#dataProperty(propertyTerm),
+        this.#dataProperty(propertyTerm, false, depth + 1),
         this.#literal(value),
       );
     }
@@ -9440,6 +9441,7 @@ class RdfGraphInterpreter {
       const property = this.#dataProperty(
         propertyTerm,
         Boolean(someValuesFrom),
+        depth + 1,
       );
       const filler = await this.#dataRange(operand, depth + 1);
       return someValuesFrom
@@ -9465,12 +9467,15 @@ class RdfGraphInterpreter {
 
   async #dataRange(term, depth) {
     this.#checkExpressionDepth(depth);
-    if (term.termType === "NamedNode") {
+    const scope = this.#scopedExpressions;
+    const select = scope?.selectDataRange;
+    const named = term.termType === "NamedNode";
+    if (named && (!scope || scope.hasRole("datatype", term))) {
       this.#datatypeIris.add(term.value);
       this.#scopedExpressions?.structuralUse?.(term, "datatype");
       return this.#dataFactory.getOWLDatatype(this.#iri.create(term.value));
     }
-    if (term.termType !== "BlankNode") {
+    if (!named && term.termType !== "BlankNode") {
       throw new OWLSyntaxError("Invalid RDF term for an OWL data range", {
         termType: term.termType,
       });
@@ -9481,10 +9486,8 @@ class RdfGraphInterpreter {
         "An anonymous class expression cannot be used as a data range",
       );
     }
-    if (this.#dataRangeCache.has(key)) {
+    if (!select && this.#dataRangeCache.has(key)) {
       this.#checkScopedConstructorHit("ranges", key, depth);
-      const replay = this.#scopedExpressions?.reuseEffects?.("ranges", term);
-      if (replay) await replay;
       return this.#dataRangeCache.get(key);
     }
     const shared = this.#validatedConstructor("ranges", key, depth);
@@ -9500,7 +9503,6 @@ class RdfGraphInterpreter {
     );
     let completed;
     try {
-      const select = this.#scopedExpressions?.selectDataRange;
       if (select) await this.#execution.cooperate();
       const selected = select?.(term);
       if (selected)
@@ -9534,12 +9536,16 @@ class RdfGraphInterpreter {
         oneOf,
         onDatatype,
       ].filter(Boolean);
-      if (select && patterns.length === 0) {
+      if (scope && (select || named) && patterns.length === 0) {
         const iri = this.#iri.create(
-          "http://org.semanticweb.owlapi/error#Error" + ++javaParseErrorNumber,
+          // A detached named no-match needs a typed placeholder for its
+          // parent validator, without acquiring a published Java error ID.
+          select
+            ? "http://org.semanticweb.owlapi/error#Error" +
+                ++javaParseErrorNumber
+            : term.value,
         );
         completed = this.#dataFactory.getOWLDatatype(iri);
-        this.#dataRangeCache.set(key, completed);
         this.#scopedExpressions.validated = false;
         return completed;
       }
@@ -9561,7 +9567,7 @@ class RdfGraphInterpreter {
           ? "getOWLDataIntersectionOf"
           : "getOWLDataUnionOf";
         const factory =
-          select &&
+          scope &&
           Object.getPrototypeOf(this.#dataFactory) ===
             OWLDataFactory.prototype &&
           !Object.hasOwn(this.#dataFactory, operation)
@@ -9575,7 +9581,7 @@ class RdfGraphInterpreter {
           // operands through its own operation. Report its known arity
           // limitation without replacing its result or hiding other errors.
           if (
-            !select ||
+            !scope ||
             factory !== this.#dataFactory ||
             !(error instanceof RangeError) ||
             error.message !== "operands requires at least 2 value(s)"
@@ -9618,12 +9624,19 @@ class RdfGraphInterpreter {
         OWL_VOCABULARY.DataRange,
         RDFS_VOCABULARY.Datatype,
       ]);
-      this.#dataRangeCache.set(key, dataRange);
+      if (!select) this.#dataRangeCache.set(key, dataRange);
       completed = dataRange;
       return dataRange;
     } finally {
       if (this.#scopedExpressions)
-        this.#endScopedExpression("ranges", key, depth, savedDepth, completed);
+        this.#endScopedExpression(
+          "ranges",
+          key,
+          depth,
+          savedDepth,
+          completed,
+          !select,
+        );
       finishEffects?.(completed);
       this.#dataRangeStack.delete(key);
     }
@@ -9797,8 +9810,9 @@ class RdfGraphInterpreter {
     return this.#objectPropertyExpression(term, depth);
   }
 
-  #dataProperty(term, existential = false) {
+  #dataProperty(term, existential = false, depth = 0) {
     if (this.#scopedExpressions && SUBJECT_TERM_TYPES.has(term.termType)) {
+      this.#checkExpressionDepth(depth);
       // Reusing a streaming existential's inferred property does not
       // supply independent evidence for a residual warning. A separate
       // literal or qualified use still establishes that evidence.
@@ -10124,6 +10138,13 @@ class RdfGraphInterpreter {
       classExpression: (term) => this.#classExpression(term, 0),
       dataRange: (term) => this.#dataRange(term, 0),
       translatedClass: (term) => this.#classExpressionCache.has(termKey(term)),
+      translatedRecognizedClass: (term) => {
+        const key = termKey(term);
+        return (
+          this.#classExpressionCache.has(key) &&
+          !this.#javaRecoveredClasses?.has(key)
+        );
+      },
       disjointProperties: (subject, classify) => {
         const edge = scope.disjointMembers(subject);
         if (edge) return this.#translateDisjointProperties(edge, classify);
@@ -10505,7 +10526,7 @@ class RdfGraphInterpreter {
           result.length > 0,
           isUnstructuredNamedTerminator,
           this.#configuration,
-          this.#diagnostics,
+          admitted?.diagnostics() ?? this.#diagnostics,
         );
         break;
       }
@@ -10631,12 +10652,16 @@ class RdfGraphInterpreter {
     return previous;
   }
 
-  #endScopedExpression(kind, key, depth, previous, value) {
+  #endScopedExpression(kind, key, depth, previous, value, cacheHeight = true) {
     const scope = this.#scopedExpressions;
     const height = scope.deepest - depth;
     if (value) {
-      scope[kind].set(key, height);
-      if (scope.validated && scope.canProve())
+      if (cacheHeight) scope[kind].set(key, height);
+      if (
+        scope.validated &&
+        scope.canProve() &&
+        !scope.completedConstructors[kind].has(key)
+      )
         scope.completedConstructors[kind].set(
           key,
           Object.freeze({ value, height }),

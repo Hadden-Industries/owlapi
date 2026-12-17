@@ -865,6 +865,15 @@ The cumulative review at `e2bfc96c` reproduced a late conflicting list cell that
 Keep the eagerly selected value and height, and retain shared references to its physical list dependencies.
 At the first later consuming use, verify those dependencies against the finalized physical list index.
 Keep accepted-use diagnostics separate from visit-time allocation, matching, and validation.
+The cumulative review at `6b5d439e` demonstrated that independent data-range acquisitions must not share a term cache with completed class values.
+
+| Input | Independent consuming visit | Reuse of a selected value | Detached validation |
+| --- | --- | --- | --- |
+| Class expression | Apply the ordered live matcher and recover a recognized unmatched expression. Claim only the selected inputs. | Reuse the Java class value, including its recovery identity. Recheck relative depth and any provisional physical dependencies before applying accepted-use effects. | Validate authored shape and exact inputs. Borrow only a completed equivalent positive proof, with its height. |
+| Data range | Require current datatype evidence for the named shortcut. Otherwise select from live inputs on each visit, including nested members, and claim only the selected operand. | The enclosing completion retains the particular typed range it selected, with that acquisition's height and effects. A later acquisition cannot replace its proof. | Use the same physically validated native Boolean factory operation. Read authored input independently and never claim live rows or lend an unpublished recovery. |
+| Typed child | Charge the property or expression level before construction, including named data property children of literal restrictions. | Charge the cached height relative to the new use. Accepted effects register diagnostics and independent uses, not property dispatch roles. | Charge the same levels without publishing use effects. |
+| Physical list | Validate selected first and rest occurrence identities, length, ownership and cancellation. An eager non-nil tail warning remains provisional. | Check finalized physical dependencies before publication. Keep the chosen value and defer terminator warnings until accepted use. | Validate authored physical edges without consuming or publishing warnings for an unpublished construction. |
+
 Use the native source-preserving factory only for private Java data intersections and unions after validating the physical list and its operands.
 Singleton data Booleans reconstructed this way round-trip in ordinary Turtle and RDF/XML axioms.
 Before activation, qualify SWRL serialization of those values and supplied factories whose constructor still requires two distinct members.

@@ -663,7 +663,7 @@ export class JavaRdfPunning {
 
   // Keep the consuming reader's diagnostic evidence through the inverse
   // pass without publishing it as a visit-time role or rule declaration.
-  ruleDataUse(key) {
+  independentDataUse(key) {
     if (
       !this.#input.configuration.collectWarnings ||
       key.term.termType !== "NamedNode"

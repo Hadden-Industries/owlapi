@@ -727,7 +727,6 @@ export class JavaRdfTraversal {
   }
   #typed;
   #atEndOfInput = false;
-  #readingRules = false;
   #readingAcceptedExpression = false;
 
   async #acceptExpressions(construct) {
@@ -866,15 +865,19 @@ export class JavaRdfTraversal {
       });
     const obj = this.#has("object", o),
       data = this.#has("data", o);
-    if (obj && (this.#has("object", s) || !(data && this.#has("data", s))))
+    if (obj && (this.#has("object", s) || !(data && this.#has("data", s)))) {
       this.#emit(
         this.#df.getOWLSubObjectPropertyOfAxiom(this.#op(s), this.#op(o)),
       );
-    else if (data)
+      this.#punning.structuralUse(s);
+      this.#punning.structuralUse(o);
+    } else if (data) {
       this.#emit(
         this.#df.getOWLSubDataPropertyOfAxiom(this.#dp(s), this.#dp(o)),
       );
-    else
+      this.#punning.structuralUse(s);
+      this.#punning.structuralUse(o);
+    } else if (this.#input.configuration.loadAnnotationAxioms)
       this.#emitAnnotation(
         this.#df.getOWLSubAnnotationPropertyOfAxiom(this.#ap(s), this.#ap(o)),
       );
@@ -1168,24 +1171,27 @@ export class JavaRdfTraversal {
     else role = "data";
     this.#recordRole(role, s);
     this.#punning.rangeWarning(e, role);
-    if (role === "object")
-      this.#emit(
-        this.#df.getOWLObjectPropertyRangeAxiom(
-          this.#op(s),
-          await this.#typed.classExpression(o.term),
-        ),
-      );
-    else if (role === "data")
-      this.#emit(
-        this.#df.getOWLDataPropertyRangeAxiom(
-          this.#dp(s),
-          await this.#typed.dataRange(o.term),
-        ),
-      );
-    else
+    if (role === "annotation") {
       this.#emitAnnotation(
         this.#df.getOWLAnnotationPropertyRangeAxiom(this.#ap(s), this.#iri(o)),
       );
+    } else {
+      const construct = async () => {
+        this.#emit(
+          role === "object"
+            ? this.#df.getOWLObjectPropertyRangeAxiom(
+                this.#op(s),
+                await this.#typed.classExpression(o.term),
+              )
+            : this.#df.getOWLDataPropertyRangeAxiom(
+                this.#dp(s),
+                await this.#typed.dataRange(o.term),
+              ),
+        );
+      };
+      if (named(o)) await construct();
+      else await this.#acceptExpressions(construct);
+    }
     this.#consume(e);
   }
   async #domain(e) {
@@ -1374,7 +1380,8 @@ export class JavaRdfTraversal {
   #supportsClassExpression(key) {
     return (
       named(key) ||
-      this.#typed.translatedClass(key.term) ||
+      this.#has("restriction", key) ||
+      this.#typed.translatedRecognizedClass(key.term) ||
       Boolean(
         this.#restrictionResource(key, O.onProperty) ||
         this.#restrictionResource(key, O.onProperties) ||
@@ -1508,12 +1515,9 @@ export class JavaRdfTraversal {
           bindings.delete(key);
         }
       }
-    this.#readingRules = true;
-    try {
-      await this.#typed.readRules(rules, variables);
-    } finally {
-      this.#readingRules = false;
-    }
+    await this.#acceptExpressions(() =>
+      this.#typed.readRules(rules, variables),
+    );
   }
   #readerScope() {
     const liveFields = new WeakMap();
@@ -1529,16 +1533,16 @@ export class JavaRdfTraversal {
         if (!hasLinks) effects?.tails.add(value);
         return hasLinks;
       },
+      diagnostics: () => effects?.warnings ?? [],
     };
     // Completions created before an accepted diagnostic use retain the
     // selected effects. Any later accepting reader can apply them once.
-    const cachedEffects = { classes: new Map(), ranges: new Map() };
-    const acceptsEffects = () =>
-      this.#readingRules || this.#readingAcceptedExpression;
+    const cachedClassEffects = new Map();
+    const acceptsEffects = () => this.#readingAcceptedExpression;
     const reportUse = (key, role) => {
-      if (role === "rule-data") {
+      if (role === "independent-data") {
         this.#punning.structuralUse(key);
-        if (this.#readingRules) this.#punning.ruleDataUse(key);
+        this.#punning.independentDataUse(key);
       } else this.#punning.structuralUse(key, role);
     };
     const recordUse = (term, role) => {
@@ -1591,6 +1595,11 @@ export class JavaRdfTraversal {
           const pause = this.#execution.cooperate();
           if (pause) await pause;
           reportUse(key, role);
+        }
+        for (const warning of record.warnings) {
+          const pause = this.#execution.cooperate();
+          if (pause) await pause;
+          this.#input.diagnostics.push(warning);
         }
         for (const dependency of record.dependencies) {
           const pause = this.#execution.cooperate();
@@ -1653,6 +1662,7 @@ export class JavaRdfTraversal {
           dependencies: new Set(),
           cells: new Set(),
           tails: new Set(),
+          warnings: [],
           validated: this.#atEndOfInput,
           reported: false,
         };
@@ -1660,17 +1670,20 @@ export class JavaRdfTraversal {
         return (completed) => {
           effects = previous;
           if (completed) {
-            cachedEffects[kind].set(this.#keys.resource(term), record);
+            if (kind === "classes")
+              cachedClassEffects.set(this.#keys.resource(term), record);
             previous?.dependencies.add(record);
           }
         };
       },
       reuseEffects: (kind, term) => {
-        const record = cachedEffects[kind].get(this.#keys.resource(term));
+        if (kind !== "classes") return;
+        const record = cachedClassEffects.get(this.#keys.resource(term));
         if (!record) return;
         if (effects) effects.dependencies.add(record);
         const needsValidation = this.#atEndOfInput && !record.validated;
-        const needsReporting = acceptsEffects() && !record.reported;
+        const needsReporting =
+          this.#atEndOfInput && acceptsEffects() && !record.reported;
         if (needsValidation || needsReporting)
           return (async () => {
             if (needsValidation) await validateEffects(record);
@@ -1743,7 +1756,7 @@ export class JavaRdfTraversal {
       dataProperty: (term, independentUse) => {
         const key = this.#keys.resource(term);
         const value = this.#dp(key);
-        if (independentUse) recordUse(term, "rule-data");
+        if (independentUse) recordUse(term, "independent-data");
         return value;
       },
       restrictionRole: (node, property, filler) =>
