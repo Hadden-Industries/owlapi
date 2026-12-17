@@ -341,7 +341,7 @@ jobs:
         run: npm run record:runner -- --expected-os Linux --expected-arch X64 --label ubuntu-26.04 --shell bash
         timeout-minutes: 5
       - name: Verify formatting
-        run: npm run check:node && npm run check:version && npm run format:source:check && npm run format:json:check
+        run: npm run check:node && npm run check:version && npm run format:source:check && npm run check:json
         timeout-minutes: 45
       - name: Verify static quality
         run: npm run lint
@@ -1297,7 +1297,7 @@ jobs:
         run: npm run record:runner -- --expected-os Windows --expected-arch X64 --label windows-2025-vs2026 --shell pwsh
         timeout-minutes: 5
       - name: Verify formatting
-        run: npm run check:node && npm run check:version && npm run format:source:check && npm run format:json:check
+        run: npm run check:node && npm run check:version && npm run format:source:check && npm run check:json
         timeout-minutes: 30
       - name: Reproduce the Java and JavaScript comparison report offline
         run: npm run report:java-js -- --check

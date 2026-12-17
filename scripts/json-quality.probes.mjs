@@ -327,6 +327,16 @@ test("ignored and hidden bad peers block an eligible guarded batch and unapprove
 test("only approved installations and disposable snapshots are pruned", async () => {
   const policy = await readPolicyFixture(repository);
   await validateRepositoryJsonPolicy(policy);
+  assert.deepEqual([...(policy.exclude ?? [])].sort(), [
+    "**/__pycache__/**",
+    "**/node_modules/**",
+    ".agent-tools/**",
+    ".agents/skills/**",
+    ".claude/skills/**",
+    ".git/**",
+    ".ruff_cache/**",
+    ".venv/**",
+  ]);
   assert.deepEqual(
     policy.exceptions
       .filter((entry) => entry.excludeUntrackedSources)
@@ -336,8 +346,6 @@ test("only approved installations and disposable snapshots are pruned", async ()
       ".release/ab-*/**",
       ".release/*-evidence-*/ab/**",
       ".release/browser-s+([0-9])/**",
-      "node_modules/**",
-      "tooling/artifact-transport/node_modules/**",
     ].sort(),
   );
   const path =
@@ -353,6 +361,13 @@ test("only approved installations and disposable snapshots are pruned", async ()
     path,
   );
   const altered = structuredClone(policy);
+  await assert.rejects(
+    validateRepositoryJsonPolicy({
+      ...policy,
+      exclude: ["generated/**"],
+    }),
+    /new owner decision/u,
+  );
   await assert.rejects(
     validateRepositoryJsonPolicy({
       ...policy,
@@ -610,4 +625,73 @@ test("captured policy approval rejects a changed exclusion before any guarded wr
     (await readFile(join(root, "ordinary.json"))).toString(),
     '{"ordinary":1}\n',
   );
+});
+
+test("top-level exclude prunes known package and cache directories including tracked descendants", async (t) => {
+  const root = await repositoryFixture(t);
+  const policy = {
+    schemaVersion: 4,
+    exclude: ["**/node_modules/**", ".venv/**", ".ruff_cache/**"],
+    defaults: {
+      formatContract: "prettier-json",
+      allowSourceRewrites: true,
+      normalization: "NFC",
+    },
+    exceptions: [],
+  };
+  await writeFile(
+    join(root, ".json-quality.json"),
+    await formatJsonValue(policy),
+  );
+  for (const excluded of [
+    "node_modules/pkg/bad.json",
+    "tools/node_modules/pkg/bad.json",
+    ".venv/pyvenv.json",
+    ".ruff_cache/state.json",
+  ]) {
+    await mkdir(dirname(join(root, excluded)), { recursive: true });
+    await writeFile(join(root, excluded), '{"bad":}\n');
+  }
+  execFileSync(
+    "git",
+    ["-C", root, "add", "--force", "node_modules/pkg/bad.json"],
+    { windowsHide: true },
+  );
+  await writeFile(join(root, "neighbor.json"), '{"bad":}\n');
+  const events = await checkedFixture(root);
+  assert.ok(
+    events.some(
+      (event) => event.type === "finding" && event.path === "neighbor.json",
+    ),
+  );
+  assert.ok(
+    events.some(
+      (event) =>
+        event.type === "source-excluded" &&
+        event.path === "node_modules/pkg/bad.json",
+    ),
+  );
+  for (const directory of [".venv", ".ruff_cache"])
+    assert.ok(
+      events.some(
+        (event) =>
+          event.type === "directory-excluded" && event.path === directory,
+      ),
+      directory,
+    );
+  for (const excluded of [
+    "node_modules/pkg/bad.json",
+    "tools/node_modules/pkg/bad.json",
+    ".venv/pyvenv.json",
+    ".ruff_cache/state.json",
+  ])
+    assert.equal(
+      events.some(
+        (event) =>
+          (event.type === "source" || event.type === "finding") &&
+          event.path === excluded,
+      ),
+      false,
+      excluded,
+    );
 });

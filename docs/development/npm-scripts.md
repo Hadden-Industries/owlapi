@@ -67,30 +67,32 @@ If the tracked bytes match neither the starting map nor the staged generated map
 
 ## Check and format files
 
-| To do this                       | Run this                                                              |
-| -------------------------------- | --------------------------------------------------------------------- |
-| Check all authored Markdown      | `npm run check:markdown`                                              |
-| Check one Markdown file          | `npm run check:markdown -- -- README.md`                              |
-| Preview Markdown formatting      | `npm exec -- markdown-quality format --dry-run --root . -- README.md` |
-| Apply Markdown formatting        | `npm run format:markdown -- -- README.md`                             |
-| Check the complete JSON corpus   | `npm run check:json`                                                  |
-| Read JSON check events as NDJSON | `npm run --silent inspect:json`                                       |
-| Preview JSON formatting          | `node scripts/run-json-quality.mjs format --dry-run -- package.json`  |
-| Apply JSON formatting            | `npm run format:json -- -- package.json`                              |
-| Apply JSON normalization         | `npm run normalize:json -- -- path/to/file.json`                      |
+| To do this                            | Run this                                                                   |
+| ------------------------------------- | -------------------------------------------------------------------------- |
+| Check all authored Markdown           | `npm run check:markdown`                                                   |
+| Check one Markdown file               | `npm run check:markdown -- -- README.md`                                   |
+| Preview Markdown formatting           | `npm exec -- markdown-quality format --dry-run --root . -- README.md`      |
+| Apply Markdown formatting             | `npm run format:markdown -- -- README.md`                                  |
+| Check the complete JSON corpus        | `npm run check:json`                                                       |
+| Read JSON check events as NDJSON      | `npm run --silent inspect:json`                                            |
+| Preview JSON formatting               | `node scripts/run-json-quality.mjs format --dry-run -- package.json`       |
+| Apply JSON formatting to all files    | `npm run format:json`                                                      |
+| Apply JSON formatting to one file     | `node scripts/run-json-quality.mjs format --write -- package.json`         |
+| Apply JSON normalization to all files | `npm run normalize:json`                                                   |
+| Apply JSON normalization to one file  | `node scripts/run-json-quality.mjs normalize --write -- path/to/file.json` |
 
 Replace example paths with literal paths relative to the checkout root.
-JSON normalization requires an explicit, nonempty file selection.
-JSON formatting and normalization preflight the complete repository before applying changes to writable files.
+Named JSON formatting and normalization require `--` before literal file paths (`--all` targets all eligible files).
+JSON formatting and normalization preflight the complete repository when `--preflight=repository` or `--all` is used, and protected evidence remains under its native producer's ownership.
 Use formatting to preserve string values.
 Use normalization when you intend to convert strings to Unicode NFC.
 The normalizer rejects key collisions.
 
 The root lockfile selects the exact Markdown Quality and JSON Quality releases within their development ranges.
 The Markdown Quality development minimum is `>=4.0.1`.
-The JSON Quality development minimum is `>=1.0.2`.
+The JSON Quality development minimum is `>=2.0.0`.
 The lockfile records the npm resolutions for ESLint, ESLint Markdown, and their transitive dependencies.
-`package-lock.json` pins the SHA-512 integrity of the published JSON Quality core, Linux x64 and Windows x64 tarballs.
+`package-lock.json` pins the SHA-512 integrity of the published JSON Quality core package tarball (which bundles both Linux and Windows x64 native trees).
 The matching [JSON Quality release](https://github.com/Hadden-Industries/json-quality/releases) records their SHA-256 digests.
 OwlAPI records registry signatures, provenance and archive contents in its [npm package evidence](../provenance/npm-package-evidence.json).
 `npm ci --ignore-scripts` installs Markdown Quality with its bundled Snapper WebAssembly formatter.
@@ -108,7 +110,7 @@ Bare aggregate commands such as `lint`, `format`, and `test` remain convenient e
 
 Sort the complete script keys in ascending ASCII order.
 This gives a predetermined grouping by action, then by subject and modifier, with each bare command before its scoped children.
-For example, `format` precedes `format:check`, `format:json`, and `format:json:check`.
+For example, `format` precedes `format:check`, `format:json`, and `format:markdown`.
 
 There is no separately maintained category list, custom sort dependency, or executable separator script.
 JSON formatting preserves this deliberate member order; it does not perform the sort.
@@ -148,8 +150,7 @@ It retains the Node-policy preflight before that combined pass and the Markdown 
 `lint:js` checks JavaScript with the standalone ESLint configuration.
 
 `graph:dependencies` retains its name.
-JSON checking uses `check:json` for complete coverage and `inspect:json` for the same check's typed event stream; the former `inventory:json` and `lint:json` commands are retired.
-`format:json:check` also invokes complete checking, so it includes protected and native sources.
+JSON checking uses `check:json` for complete coverage and `inspect:json` for the same check's typed event stream; the former `inventory:json`, `lint:json`, and `format:json:check` commands are retired.
 
 JSON Quality is a registry devDependency in the root manifest, installed by ordinary `npm ci`; the former `install:json` command and isolated bootstrap are retired.
 Its `>=` minimum declaration follows the other registry devDependencies; normal npm installation, the lockfile and the repository-wide dependency checks govern its resolved package graph.
@@ -204,5 +205,5 @@ This is a coordinated development-command rename; downstream automation calling 
 | `workflow:runner-record`                   | `record:runner`                          |
 
 Markdown consumer checks exercise root npm commands for maintained selection, independently expected historical exclusions, literal bytes, read-only checking and native exit propagation.
-CI composes non-Markdown formatting checks from `check:node`, `check:version`, `format:source:check` and `format:json:check`; the following `lint` command owns the single full Markdown check in each quality job.
+CI composes non-Markdown formatting checks from `check:node`, `check:version`, `format:source:check` and `check:json`; the following `lint` command owns the single full Markdown check in each quality job.
 The public `format:check` command continues to include Markdown for standalone contributor use.

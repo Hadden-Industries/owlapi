@@ -7,14 +7,9 @@
       "bytes": 1338
     },
     {
-      "path": "icu/LICENSE",
-      "sha256": "2eb5ef4da31e542030455e2d149feca8d8f1217e69ef98ea7e379067043b79ab",
-      "bytes": 28286
-    },
-    {
-      "path": "icuWindowsTools/LICENSE",
-      "sha256": "2eb5ef4da31e542030455e2d149feca8d8f1217e69ef98ea7e379067043b79ab",
-      "bytes": 28286
+      "path": "icuLinux/LICENSE",
+      "sha256": "e09827667e0bb3c808b2a463548ba814a5e6249b67353234d70c8dfc2bcc417d",
+      "bytes": 27718
     },
     {
       "path": "doubleConversion/AUTHORS",
@@ -33,12 +28,12 @@
     },
     {
       "path": "nodeLicense/LICENSE",
-      "sha256": "5888dbb9a1d2b18f2c3e6c5f6af1b39de658372b402a0577b002777f14c62ace",
-      "bytes": 157609
+      "sha256": "8e603aa87c70d36e497004f0dec63111511cb61b7d65ace12e10ea791599286c",
+      "bytes": 156386
     },
     {
       "path": "sqlite-dedication.txt",
-      "sha256": "7bb55c35242a9576e378d53227fd863fe7f2eab6a6bf54cf6052e6a4491f48a5",
+      "sha256": "5dab02b7fff2fe83a2b89a092f3f22225871e2a310b225f98d024fddb29b3489",
       "bytes": 1380
     }
   ]

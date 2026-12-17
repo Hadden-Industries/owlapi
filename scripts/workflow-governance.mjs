@@ -60,7 +60,7 @@ import {
 } from "./recipient-material-case.mjs";
 
 const nonMarkdownFormatCheck =
-  "npm run check:node && npm run check:version && npm run format:source:check && npm run format:json:check";
+  "npm run check:node && npm run check:version && npm run format:source:check && npm run check:json";
 const sourceAdmission =
   "npm run check:node && npm run check:version && npm run verify:workflow-governance && node scripts/project-shared-overrides.mjs --check && node scripts/sync-python-target.mjs --check";
 const portableJestReport = '"$RUNNER_TEMP/owlapi-portable-jest.json"';

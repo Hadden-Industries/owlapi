@@ -1,5 +1,15 @@
 {
   "schemaVersion": 4,
+  "exclude": [
+    ".git/**",
+    "**/node_modules/**",
+    ".venv/**",
+    ".ruff_cache/**",
+    "**/__pycache__/**",
+    ".agent-tools/**",
+    ".agents/skills/**",
+    ".claude/skills/**"
+  ],
   "defaults": {
     "formatContract": "prettier-json",
     "allowSourceRewrites": true,
@@ -12,6 +22,10 @@
     "maxManagedMemoryBytes": 268435456,
     "maxTemporaryBytes": 8589934592,
     "maxCheckTimeMs": 600000
+  },
+  "transformControls": {
+    "maximumSourceBytes": 8388608,
+    "maximumOutputBytes": 16777216
   },
   "nativeSources": [
     {
@@ -50,15 +64,6 @@
   "exceptions": [
     {
       "paths": [
-        "node_modules/**",
-        "tooling/artifact-transport/node_modules/**"
-      ],
-      "owner": "native npm dependency installers",
-      "reason": "Exclude these physical npm installation trees and their nested dependencies; independently admitted archived bundled members remain mandatory JSON obligations. Tracked repository-owned JSON remains checked.",
-      "excludeUntrackedSources": true
-    },
-    {
-      "paths": [
         ".release/ab-*/**",
         ".release/*-evidence-*/ab/**",
         ".release/browser-s+([0-9])/**"
@@ -69,8 +74,6 @@
     },
     {
       "paths": [
-        "**/node_modules/**",
-        ".git/**",
         ".release/**",
         "docs/conformance/**",
         "docs/provenance/evidence/**",

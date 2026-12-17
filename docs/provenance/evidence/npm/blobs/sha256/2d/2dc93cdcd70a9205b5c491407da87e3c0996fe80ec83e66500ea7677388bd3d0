@@ -25,7 +25,7 @@ ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 
-===== icuLinux/LICENSE =====
+===== icu/LICENSE =====
 UNICODE LICENSE V3
 
 COPYRIGHT AND PERMISSION NOTICE
@@ -1860,8 +1860,8 @@ The externally maintained libraries used by Node.js are:
           same "printed page" as the copyright notice for easier
           identification within third-party archives.
 
-       Copyright 2017 - 2025 R. Thomas
-       Copyright 2017 - 2025 Quarkslab
+       Copyright 2017 - 2026 R. Thomas
+       Copyright 2017 - 2026 Quarkslab
 
        Licensed under the Apache License, Version 2.0 (the "License");
        you may not use this file except in compliance with the License.
@@ -3276,29 +3276,6 @@ The externally maintained libraries used by Node.js are:
     WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
   """
 
-- large_pages, located at src/large_pages, is licensed as follows:
-  """
-     Copyright (C) 2018 Intel Corporation
-
-     Permission is hereby granted, free of charge, to any person obtaining a copy
-     of this software and associated documentation files (the "Software"),
-     to deal in the Software without restriction, including without limitation
-     the rights to use, copy, modify, merge, publish, distribute, sublicense,
-     and/or sell copies of the Software, and to permit persons to whom
-     the Software is furnished to do so, subject to the following conditions:
-
-     The above copyright notice and this permission notice shall be included
-     in all copies or substantial portions of the Software.
-
-     THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS
-     OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-     FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.  IN NO EVENT SHALL
-     THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES
-     OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE,
-     ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE
-     OR OTHER DEALINGS IN THE SOFTWARE.
-  """
-
 - caja, located at lib/internal/freeze_intrinsics.js, is licensed as follows:
   """
      Adapted from SES/Caja - Copyright (C) 2011 Google Inc.
@@ -3625,7 +3602,7 @@ The externally maintained libraries used by Node.js are:
 ===== SQLite original source dedication =====
 /******************************************************************************
 ** This file is an amalgamation of many separate C source files from SQLite
-** version 3.54.1.  By combining all the individual C code files into this
+** version 3.55.0.  By combining all the individual C code files into this
 ** single large file, the entire code can be compiled as a single translation
 ** unit.  This allows many compilers to do optimizations that would not be
 ** possible if the files were compiled separately.  Performance improvements
@@ -3643,7 +3620,7 @@ The externally maintained libraries used by Node.js are:
 ** separate file. This file contains only code for the core SQLite library.
 **
 ** The content in this amalgamation comes from Fossil check-in
-** 555e07ef33f69a0957d24d8e555b702464a1 with changes in files:
+** c63252be05c68d554991a6c822b67595ea35 with changes in files:
 **
 **    
 */

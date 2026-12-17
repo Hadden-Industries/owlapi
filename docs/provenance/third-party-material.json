@@ -16,34 +16,34 @@
     "version": "0.2.0",
     "lockfile": "package-lock.json",
     "lockfileVersion": 4,
-    "lockfileSha256": "267822d03e131f64f7d9560a27042df1b0ffd0ff528bebbbfddb3b2771ff258d",
+    "lockfileSha256": "d20bfce7ad411121f4256ba69fd5bfe6ebe8840622229d1d5aaec05cd9721609",
     "evidenceManifest": "docs/provenance/npm-package-evidence.json",
-    "evidenceManifestSha256": "4e77ca6942698795a82f06d6f3d978028a15edd174e1a7cdc176b1be84669b66",
-    "evidenceCorpusRoot": "7234fd6dc1ddd8f6fc0c23b617afbc6f81db4f42345000198af674c9447a187e",
+    "evidenceManifestSha256": "5ad03289e2248559e653289b7d87d3fbd4132e695d9007fffc74d5f2374dfc67",
+    "evidenceCorpusRoot": "4fa7627e876d637c14d913ac66873b126355c0b2853f66cd79c0d48bd68e5efc",
     "tarballDependenciesBundled": false
   },
   "review": {
     "status": "PENDING_HUMAN_REVIEW",
     "digestAlgorithm": "sha256-sorted-json-v1",
-    "factsSha256": "c8e185a11afc0f9e69f2308b948dd7612d199ccc3f1b8aea28303367f44a9d4b",
+    "factsSha256": "e600dd1dd95bd9a1498b6279a4777c42c819a5ab2fcdff163356f6961f22414c",
     "reviewer": null,
     "reviewedOn": null,
     "capacity": null,
     "conclusion": null
   },
   "summary": {
-    "componentCount": 695,
-    "artifactCount": 670,
+    "componentCount": 693,
+    "artifactCount": 668,
     "productionComponentCount": 0,
-    "developmentComponentCount": 695,
-    "authenticatedTarballArtifactCount": 670,
-    "registrySignatureVerifiedArtifactCount": 670,
-    "provenanceVerifiedArtifactCount": 203,
+    "developmentComponentCount": 693,
+    "authenticatedTarballArtifactCount": 668,
+    "registrySignatureVerifiedArtifactCount": 668,
+    "provenanceVerifiedArtifactCount": 201,
     "provenanceNotPublishedArtifactCount": 467,
-    "scanVerifiedArtifactCount": 670,
-    "evidenceBlobCount": 3304,
-    "evidenceRetainedBytes": 74407288,
-    "inspectedLicenceFileCount": 656,
+    "scanVerifiedArtifactCount": 668,
+    "evidenceBlobCount": 3296,
+    "evidenceRetainedBytes": 72301218,
+    "inspectedLicenceFileCount": 653,
     "inspectedNoticeFileCount": 340,
     "productionInspectedLicenceFileCount": 0,
     "productionInspectedNoticeFileCount": 0,
@@ -54,7 +54,7 @@
     "declaredLicenseCounts": {
       "(MIT AND Zlib)": 1,
       "(MIT OR CC0-1.0)": 1,
-      "AGPL-3.0-only": 4,
+      "AGPL-3.0-only": 2,
       "Apache-2.0": 42,
       "BSD-2-Clause": 10,
       "BSD-3-Clause": 16,
@@ -71,7 +71,7 @@
     "developmentDeclaredLicenseCounts": {
       "(MIT AND Zlib)": 1,
       "(MIT OR CC0-1.0)": 1,
-      "AGPL-3.0-only": 4,
+      "AGPL-3.0-only": 2,
       "Apache-2.0": 42,
       "BSD-2-Clause": 10,
       "BSD-3-Clause": 16,
@@ -3986,9 +3986,9 @@
     },
     {
       "dependencyPath": "node_modules/@hadden-industries/json-quality",
-      "artifactId": "6a885a43c2f38a89a15fdb1ac2f4a756a149aec32e5b3b61cf8079ac605b5d50",
+      "artifactId": "8e702e560836fc269658365a068c623b2d802ca63ee110b02db3578dcdec00a6",
       "name": "@hadden-industries/json-quality",
-      "version": "1.0.2",
+      "version": "2.0.0",
       "relationship": "DEVELOPMENT_ONLY",
       "lockfileDeclaredLicenseExpressions": [
         "AGPL-3.0-only"
@@ -3996,17 +3996,47 @@
       "tarballDeclaredLicenseExpression": "AGPL-3.0-only",
       "scanObservedLicenseExpressions": [
         "(CC-BY-SA-4.0 AND AGPL-3.0-only) AND (AGPL-3.0-only AND Apache-2.0) AND (BSL-1.0 AND LicenseRef-scancode-public-domain AND BSD-3-Clause AND MIT) AND LicenseRef-scancode-unknown-license-reference",
+        "(LicenseRef-scancode-unknown AND Unicode-3.0) AND ICU AND BSD-3-Clause AND (BSD-3-Clause AND NAIST-2003) AND NAIST-2003 AND LicenseRef-scancode-unicode AND BSD-2-Clause AND LicenseRef-scancode-public-domain AND MIT AND GPL-2.0-or-later WITH Autoconf-exception-generic AND GPL-3.0-or-later WITH Autoconf-exception-generic-3.0 AND NTP AND MIT-0",
         "AGPL-3.0-only",
         "AGPL-3.0-only AND Apache-2.0",
-        "AGPL-3.0-only AND CC-BY-SA-4.0",
-        "AGPL-3.0-only AND JSON",
+        "Apache-2.0",
+        "Artistic-2.0",
+        "Artistic-2.0 AND LicenseRef-scancode-unknown-license-reference",
+        "BSD-2-Clause",
+        "BSD-2-Clause AND ISC",
+        "BSD-3-Clause",
+        "BSD-3-Clause AND Apache-2.0",
+        "BSD-3-Clause AND NAIST-2003",
+        "BSL-1.0",
+        "BSL-1.0 AND (BSL-1.0 AND ICU AND LicenseRef-scancode-unicode) AND (LicenseRef-scancode-unknown AND Unicode-3.0) AND ICU AND BSD-3-Clause AND (BSD-3-Clause AND NAIST-2003) AND NAIST-2003 AND LicenseRef-scancode-unicode AND BSD-2-Clause AND LicenseRef-scancode-public-domain AND MIT AND GPL-2.0-or-later WITH Autoconf-exception-generic AND GPL-3.0-or-later WITH Autoconf-exception-generic-3.0 AND NTP AND MIT-0 AND Apache-2.0 AND LicenseRef-scancode-unknown AND Unicode-3.0 AND (GPL-3.0-or-later AND GPL-1.0-or-later AND Autoconf-exception-generic-3.0) AND (BSD-2-Clause AND ISC) AND (MIT AND LicenseRef-scancode-unknown AND BSD-3-Clause) AND (BSD-3-Clause AND Apache-2.0) AND LicenseRef-scancode-public-domain-disclaimer AND Zlib AND BlueOak-1.0.0 AND (Artistic-2.0 AND LicenseRef-scancode-unknown-license-reference) AND Artistic-2.0 AND (LicenseRef-scancode-unknown AND BSD-3-Clause) AND (CC0-1.0 OR BSD-2-Clause) AND ISC",
+        "BSL-1.0 AND (BSL-1.0 AND LicenseRef-scancode-unicode) AND (LicenseRef-scancode-unknown AND Unicode-3.0) AND ICU AND BSD-3-Clause AND (BSD-3-Clause AND NAIST-2003) AND NAIST-2003 AND LicenseRef-scancode-unicode AND BSD-2-Clause AND LicenseRef-scancode-public-domain AND MIT AND GPL-2.0-or-later WITH Autoconf-exception-generic AND GPL-3.0-or-later WITH Autoconf-exception-generic-3.0 AND NTP AND MIT-0 AND Apache-2.0 AND LicenseRef-scancode-unknown AND Unicode-3.0 AND (GPL-3.0-or-later AND GPL-1.0-or-later AND Autoconf-exception-generic-3.0) AND (BSD-2-Clause AND ISC) AND (MIT AND LicenseRef-scancode-unknown AND BSD-3-Clause) AND (BSD-3-Clause AND Apache-2.0) AND LicenseRef-scancode-public-domain-disclaimer AND Zlib AND BlueOak-1.0.0 AND (Artistic-2.0 AND LicenseRef-scancode-unknown-license-reference) AND Artistic-2.0 AND (LicenseRef-scancode-unknown AND BSD-3-Clause) AND (CC0-1.0 OR BSD-2-Clause) AND ISC",
+        "BSL-1.0 AND ICU",
+        "BSL-1.0 AND ICU AND LicenseRef-scancode-unicode",
         "BSL-1.0 AND LicenseRef-scancode-public-domain AND BSD-3-Clause AND MIT",
-        "CC-BY-SA-2.5 AND CC-BY-SA-4.0 AND AGPL-3.0-only",
-        "CC-BY-SA-4.0",
-        "CC-BY-SA-4.0 AND (CC-BY-SA-2.5 AND CC-BY-SA-4.0 AND AGPL-3.0-only)",
+        "BSL-1.0 AND LicenseRef-scancode-unicode",
+        "BlueOak-1.0.0",
         "CC-BY-SA-4.0 AND AGPL-3.0-only",
-        "JSON",
-        "LicenseRef-scancode-unknown-license-reference"
+        "CC0-1.0 OR BSD-2-Clause",
+        "GPL-2.0-or-later WITH Autoconf-exception-generic",
+        "GPL-3.0-or-later AND GPL-1.0-or-later AND Autoconf-exception-generic-3.0",
+        "GPL-3.0-or-later WITH Autoconf-exception-generic-3.0",
+        "ICU",
+        "ISC",
+        "LicenseRef-scancode-public-domain",
+        "LicenseRef-scancode-public-domain-disclaimer",
+        "LicenseRef-scancode-unicode",
+        "LicenseRef-scancode-unknown",
+        "LicenseRef-scancode-unknown AND BSD-3-Clause",
+        "LicenseRef-scancode-unknown AND Unicode-3.0",
+        "LicenseRef-scancode-unknown-license-reference",
+        "MIT",
+        "MIT AND BSD-3-Clause AND Apache-2.0 AND (LicenseRef-scancode-unknown AND Unicode-3.0) AND ICU AND (BSD-3-Clause AND NAIST-2003) AND NAIST-2003 AND LicenseRef-scancode-unicode AND BSD-2-Clause AND LicenseRef-scancode-public-domain AND GPL-2.0-or-later WITH Autoconf-exception-generic AND (GPL-3.0-or-later AND GPL-1.0-or-later AND Autoconf-exception-generic-3.0) AND NTP AND MIT-0 AND (BSD-2-Clause AND ISC) AND (MIT AND LicenseRef-scancode-unknown AND BSD-3-Clause) AND (BSD-3-Clause AND Apache-2.0) AND LicenseRef-scancode-public-domain-disclaimer AND Zlib AND BlueOak-1.0.0 AND (Artistic-2.0 AND LicenseRef-scancode-unknown-license-reference) AND Artistic-2.0 AND (LicenseRef-scancode-unknown AND BSD-3-Clause) AND (CC0-1.0 OR BSD-2-Clause) AND ISC",
+        "MIT AND LicenseRef-scancode-unknown AND BSD-3-Clause",
+        "MIT-0",
+        "NAIST-2003",
+        "NTP",
+        "Unicode-3.0",
+        "Zlib"
       ],
       "declaredLicenseExpression": "AGPL-3.0-only",
       "concludedLicenseExpression": "AGPL-3.0-only",
@@ -4026,16 +4056,128 @@
         {
           "path": "package/README.md",
           "kind": "README_ATTRIBUTION",
-          "sha256": "80a255355813c9c6307820395711f8b248025dc29bee7522a798bbe229f5f30d",
-          "blobSha256": "80a255355813c9c6307820395711f8b248025dc29bee7522a798bbe229f5f30d",
-          "blobPath": "blobs/sha256/80/80a255355813c9c6307820395711f8b248025dc29bee7522a798bbe229f5f30d"
+          "sha256": "5cfec062520a7d8c59a50738c3bd18f7d44ba0e3daaa76c6f8e01fc9d8cf27fc",
+          "blobSha256": "5cfec062520a7d8c59a50738c3bd18f7d44ba0e3daaa76c6f8e01fc9d8cf27fc",
+          "blobPath": "blobs/sha256/5c/5cfec062520a7d8c59a50738c3bd18f7d44ba0e3daaa76c6f8e01fc9d8cf27fc"
         },
         {
           "path": "package/THIRD-PARTY-NOTICES.md",
           "kind": "THIRD_PARTY_LICENCE",
-          "sha256": "acc3263d6a296d480d1290356386c6cb70d3343ac5c2753a83789716e9c14b2b",
-          "blobSha256": "acc3263d6a296d480d1290356386c6cb70d3343ac5c2753a83789716e9c14b2b",
-          "blobPath": "blobs/sha256/ac/acc3263d6a296d480d1290356386c6cb70d3343ac5c2753a83789716e9c14b2b"
+          "sha256": "474fda54dd653198f20462684273294a76bcf814eec14967d2a2ec954dc039d7",
+          "blobSha256": "474fda54dd653198f20462684273294a76bcf814eec14967d2a2ec954dc039d7",
+          "blobPath": "blobs/sha256/47/474fda54dd653198f20462684273294a76bcf814eec14967d2a2ec954dc039d7"
+        },
+        {
+          "path": "package/native/prebuilt/linux-x64/THIRD-PARTY-NOTICES.txt",
+          "kind": "THIRD_PARTY_LICENCE",
+          "sha256": "c868d370fc7c4cdf250ebae2d274c2de45087c9768ad6eca8d66e7e4511802ed",
+          "blobSha256": "c868d370fc7c4cdf250ebae2d274c2de45087c9768ad6eca8d66e7e4511802ed",
+          "blobPath": "blobs/sha256/c8/c868d370fc7c4cdf250ebae2d274c2de45087c9768ad6eca8d66e7e4511802ed"
+        },
+        {
+          "path": "package/native/prebuilt/linux-x64/notice-inventory.json",
+          "kind": "NOTICE",
+          "sha256": "71b5b3f8716ad7d448a0614a6653557d7871dbc783505231382337236152f85a",
+          "blobSha256": "71b5b3f8716ad7d448a0614a6653557d7871dbc783505231382337236152f85a",
+          "blobPath": "blobs/sha256/71/71b5b3f8716ad7d448a0614a6653557d7871dbc783505231382337236152f85a"
+        },
+        {
+          "path": "package/native/prebuilt/linux-x64/notices/boost/LICENSE_1_0.txt",
+          "kind": "LICENCE",
+          "sha256": "c9bff75738922193e67fa726fa225535870d2aa1059f91452c411736284ad566",
+          "blobSha256": "c9bff75738922193e67fa726fa225535870d2aa1059f91452c411736284ad566",
+          "blobPath": "blobs/sha256/c9/c9bff75738922193e67fa726fa225535870d2aa1059f91452c411736284ad566"
+        },
+        {
+          "path": "package/native/prebuilt/linux-x64/notices/doubleConversion/AUTHORS",
+          "kind": "AUTHORS",
+          "sha256": "02f8e5babc63a87d460219a74b97e15046d198ed3bab061e3d46b4f44ea77a9d",
+          "blobSha256": "02f8e5babc63a87d460219a74b97e15046d198ed3bab061e3d46b4f44ea77a9d",
+          "blobPath": "blobs/sha256/02/02f8e5babc63a87d460219a74b97e15046d198ed3bab061e3d46b4f44ea77a9d"
+        },
+        {
+          "path": "package/native/prebuilt/linux-x64/notices/doubleConversion/COPYING",
+          "kind": "LICENCE",
+          "sha256": "4af93c12062c58058378de2397dc1c92bbff9ddfb1d583a01c84127557ce97ca",
+          "blobSha256": "4af93c12062c58058378de2397dc1c92bbff9ddfb1d583a01c84127557ce97ca",
+          "blobPath": "blobs/sha256/4a/4af93c12062c58058378de2397dc1c92bbff9ddfb1d583a01c84127557ce97ca"
+        },
+        {
+          "path": "package/native/prebuilt/linux-x64/notices/doubleConversion/LICENSE",
+          "kind": "LICENCE",
+          "sha256": "4af93c12062c58058378de2397dc1c92bbff9ddfb1d583a01c84127557ce97ca",
+          "blobSha256": "4af93c12062c58058378de2397dc1c92bbff9ddfb1d583a01c84127557ce97ca",
+          "blobPath": "blobs/sha256/4a/4af93c12062c58058378de2397dc1c92bbff9ddfb1d583a01c84127557ce97ca"
+        },
+        {
+          "path": "package/native/prebuilt/linux-x64/notices/icuLinux/LICENSE",
+          "kind": "LICENCE",
+          "sha256": "e09827667e0bb3c808b2a463548ba814a5e6249b67353234d70c8dfc2bcc417d",
+          "blobSha256": "e09827667e0bb3c808b2a463548ba814a5e6249b67353234d70c8dfc2bcc417d",
+          "blobPath": "blobs/sha256/e0/e09827667e0bb3c808b2a463548ba814a5e6249b67353234d70c8dfc2bcc417d"
+        },
+        {
+          "path": "package/native/prebuilt/linux-x64/notices/nodeLicense/LICENSE",
+          "kind": "LICENCE",
+          "sha256": "8e603aa87c70d36e497004f0dec63111511cb61b7d65ace12e10ea791599286c",
+          "blobSha256": "8e603aa87c70d36e497004f0dec63111511cb61b7d65ace12e10ea791599286c",
+          "blobPath": "blobs/sha256/8e/8e603aa87c70d36e497004f0dec63111511cb61b7d65ace12e10ea791599286c"
+        },
+        {
+          "path": "package/native/prebuilt/win32-x64/THIRD-PARTY-NOTICES.txt",
+          "kind": "THIRD_PARTY_LICENCE",
+          "sha256": "2dc93cdcd70a9205b5c491407da87e3c0996fe80ec83e66500ea7677388bd3d0",
+          "blobSha256": "2dc93cdcd70a9205b5c491407da87e3c0996fe80ec83e66500ea7677388bd3d0",
+          "blobPath": "blobs/sha256/2d/2dc93cdcd70a9205b5c491407da87e3c0996fe80ec83e66500ea7677388bd3d0"
+        },
+        {
+          "path": "package/native/prebuilt/win32-x64/notice-inventory.json",
+          "kind": "NOTICE",
+          "sha256": "0f7c18d3d5ee7704977bcb7cdea142f16b5041e80ff6ade33d4f6ea50beaa2d0",
+          "blobSha256": "0f7c18d3d5ee7704977bcb7cdea142f16b5041e80ff6ade33d4f6ea50beaa2d0",
+          "blobPath": "blobs/sha256/0f/0f7c18d3d5ee7704977bcb7cdea142f16b5041e80ff6ade33d4f6ea50beaa2d0"
+        },
+        {
+          "path": "package/native/prebuilt/win32-x64/notices/boost/LICENSE_1_0.txt",
+          "kind": "LICENCE",
+          "sha256": "c9bff75738922193e67fa726fa225535870d2aa1059f91452c411736284ad566",
+          "blobSha256": "c9bff75738922193e67fa726fa225535870d2aa1059f91452c411736284ad566",
+          "blobPath": "blobs/sha256/c9/c9bff75738922193e67fa726fa225535870d2aa1059f91452c411736284ad566"
+        },
+        {
+          "path": "package/native/prebuilt/win32-x64/notices/doubleConversion/AUTHORS",
+          "kind": "AUTHORS",
+          "sha256": "02f8e5babc63a87d460219a74b97e15046d198ed3bab061e3d46b4f44ea77a9d",
+          "blobSha256": "02f8e5babc63a87d460219a74b97e15046d198ed3bab061e3d46b4f44ea77a9d",
+          "blobPath": "blobs/sha256/02/02f8e5babc63a87d460219a74b97e15046d198ed3bab061e3d46b4f44ea77a9d"
+        },
+        {
+          "path": "package/native/prebuilt/win32-x64/notices/doubleConversion/COPYING",
+          "kind": "LICENCE",
+          "sha256": "4af93c12062c58058378de2397dc1c92bbff9ddfb1d583a01c84127557ce97ca",
+          "blobSha256": "4af93c12062c58058378de2397dc1c92bbff9ddfb1d583a01c84127557ce97ca",
+          "blobPath": "blobs/sha256/4a/4af93c12062c58058378de2397dc1c92bbff9ddfb1d583a01c84127557ce97ca"
+        },
+        {
+          "path": "package/native/prebuilt/win32-x64/notices/doubleConversion/LICENSE",
+          "kind": "LICENCE",
+          "sha256": "4af93c12062c58058378de2397dc1c92bbff9ddfb1d583a01c84127557ce97ca",
+          "blobSha256": "4af93c12062c58058378de2397dc1c92bbff9ddfb1d583a01c84127557ce97ca",
+          "blobPath": "blobs/sha256/4a/4af93c12062c58058378de2397dc1c92bbff9ddfb1d583a01c84127557ce97ca"
+        },
+        {
+          "path": "package/native/prebuilt/win32-x64/notices/icu/LICENSE",
+          "kind": "LICENCE",
+          "sha256": "2eb5ef4da31e542030455e2d149feca8d8f1217e69ef98ea7e379067043b79ab",
+          "blobSha256": "2eb5ef4da31e542030455e2d149feca8d8f1217e69ef98ea7e379067043b79ab",
+          "blobPath": "blobs/sha256/2e/2eb5ef4da31e542030455e2d149feca8d8f1217e69ef98ea7e379067043b79ab"
+        },
+        {
+          "path": "package/native/prebuilt/win32-x64/notices/nodeLicense/LICENSE",
+          "kind": "LICENCE",
+          "sha256": "8e603aa87c70d36e497004f0dec63111511cb61b7d65ace12e10ea791599286c",
+          "blobSha256": "8e603aa87c70d36e497004f0dec63111511cb61b7d65ace12e10ea791599286c",
+          "blobPath": "blobs/sha256/8e/8e603aa87c70d36e497004f0dec63111511cb61b7d65ace12e10ea791599286c"
         }
       ],
       "externalLicenseEvidence": [],
@@ -4046,12 +4188,12 @@
         "scan": "VERIFIED"
       },
       "artifactEvidence": {
-        "archiveSha256": "c195f58404f7d63df978f514f3be16c2990d4e0f1fc38fefcd381e4586981a70",
-        "provenanceSha256": "199fa83073cb1a2c09c2fca5e6a8e51633a0221fdabefe824bb9e225e36fdb7d",
-        "registrySignatureSha256": "99a774ee28c364e89db537dd664ae2ff590c4e3c621600662974b1faaff4b3d8",
-        "scanSha256": "042d656b9302a46f6d8a29c177d53a4f5b6acb501be7b69b4bbca00fb40a36b2"
+        "archiveSha256": "734f6434de8dddfc51013fb88c7a0f25b9d70ba1da45fe84844ecf1739a53b1c",
+        "provenanceSha256": "b78775e6da1f3d7be1d19c2ed97d3e6bcce68b124880a87d2623237b1ef3d72b",
+        "registrySignatureSha256": "083c0915336f1f21bd72e539288fa5ebe22229cc66268729239f79c54b91ed5b",
+        "scanSha256": "0865d08e34aba861086ba0d836b64e9a61171bacf8679b5bbbf88a57c10f6007"
       },
-      "registryUrl": "https://registry.npmjs.org/@hadden-industries/json-quality/-/json-quality-1.0.2.tgz",
+      "registryUrl": "https://registry.npmjs.org/@hadden-industries/json-quality/-/json-quality-2.0.0.tgz",
       "sourceReference": "https://github.com/Hadden-Industries/json-quality.git",
       "sourceUrl": "https://github.com/Hadden-Industries/json-quality",
       "packageAuthor": null,
@@ -4063,319 +4205,6 @@
         "cpu": [],
         "libc": [],
         "os": []
-      }
-    },
-    {
-      "dependencyPath": "node_modules/@hadden-industries/json-quality-linux-x64",
-      "artifactId": "5c4832c5e9f0ed4c1fa8fd33ac8fbbb97fe47de34bbc815c024e337f986892f7",
-      "name": "@hadden-industries/json-quality-linux-x64",
-      "version": "1.0.2",
-      "relationship": "DEVELOPMENT_ONLY",
-      "lockfileDeclaredLicenseExpressions": [
-        "AGPL-3.0-only"
-      ],
-      "tarballDeclaredLicenseExpression": "AGPL-3.0-only",
-      "scanObservedLicenseExpressions": [
-        "(LicenseRef-scancode-unknown AND Unicode-3.0) AND ICU AND BSD-3-Clause AND (BSD-3-Clause AND NAIST-2003) AND NAIST-2003 AND LicenseRef-scancode-unicode AND BSD-2-Clause AND LicenseRef-scancode-public-domain AND MIT AND GPL-2.0-or-later WITH Autoconf-exception-generic AND GPL-3.0-or-later WITH Autoconf-exception-generic-3.0 AND NTP AND MIT-0",
-        "AGPL-3.0-only",
-        "Apache-2.0",
-        "Artistic-2.0",
-        "Artistic-2.0 AND LicenseRef-scancode-unknown-license-reference",
-        "BSD-2-Clause",
-        "BSD-2-Clause AND ISC",
-        "BSD-3-Clause",
-        "BSD-3-Clause AND Apache-2.0",
-        "BSD-3-Clause AND NAIST-2003",
-        "BSL-1.0",
-        "BSL-1.0 AND (BSL-1.0 AND LicenseRef-scancode-unicode) AND (LicenseRef-scancode-unknown AND Unicode-3.0) AND ICU AND BSD-3-Clause AND (BSD-3-Clause AND NAIST-2003) AND NAIST-2003 AND LicenseRef-scancode-unicode AND BSD-2-Clause AND LicenseRef-scancode-public-domain AND MIT AND GPL-2.0-or-later WITH Autoconf-exception-generic AND GPL-3.0-or-later WITH Autoconf-exception-generic-3.0 AND NTP AND MIT-0 AND Apache-2.0 AND LicenseRef-scancode-unknown AND Unicode-3.0 AND (GPL-3.0-or-later AND GPL-1.0-or-later AND Autoconf-exception-generic-3.0) AND (BSD-2-Clause AND ISC) AND (MIT AND LicenseRef-scancode-unknown AND BSD-3-Clause) AND (BSD-3-Clause AND Apache-2.0) AND LicenseRef-scancode-public-domain-disclaimer AND Zlib AND BlueOak-1.0.0 AND (Artistic-2.0 AND LicenseRef-scancode-unknown-license-reference) AND Artistic-2.0 AND (LicenseRef-scancode-unknown AND BSD-3-Clause) AND (CC0-1.0 OR BSD-2-Clause) AND ISC",
-        "BSL-1.0 AND LicenseRef-scancode-unicode",
-        "BlueOak-1.0.0",
-        "CC0-1.0 OR BSD-2-Clause",
-        "GPL-2.0-or-later WITH Autoconf-exception-generic",
-        "GPL-3.0-or-later AND GPL-1.0-or-later AND Autoconf-exception-generic-3.0",
-        "GPL-3.0-or-later WITH Autoconf-exception-generic-3.0",
-        "ICU",
-        "ISC",
-        "LicenseRef-scancode-public-domain",
-        "LicenseRef-scancode-public-domain-disclaimer",
-        "LicenseRef-scancode-unicode",
-        "LicenseRef-scancode-unicode AND NGPL",
-        "LicenseRef-scancode-unknown",
-        "LicenseRef-scancode-unknown AND BSD-3-Clause",
-        "LicenseRef-scancode-unknown AND Unicode-3.0",
-        "MIT",
-        "MIT AND BSD-3-Clause AND Apache-2.0 AND (LicenseRef-scancode-unknown AND Unicode-3.0) AND ICU AND (BSD-3-Clause AND NAIST-2003) AND NAIST-2003 AND LicenseRef-scancode-unicode AND BSD-2-Clause AND LicenseRef-scancode-public-domain AND GPL-2.0-or-later WITH Autoconf-exception-generic AND (GPL-3.0-or-later AND GPL-1.0-or-later AND Autoconf-exception-generic-3.0) AND NTP AND MIT-0 AND (BSD-2-Clause AND ISC) AND (MIT AND LicenseRef-scancode-unknown AND BSD-3-Clause) AND (BSD-3-Clause AND Apache-2.0) AND LicenseRef-scancode-public-domain-disclaimer AND Zlib AND BlueOak-1.0.0 AND (Artistic-2.0 AND LicenseRef-scancode-unknown-license-reference) AND Artistic-2.0 AND (LicenseRef-scancode-unknown AND BSD-3-Clause) AND (CC0-1.0 OR BSD-2-Clause) AND ISC",
-        "MIT AND LicenseRef-scancode-unknown AND BSD-3-Clause",
-        "MIT-0",
-        "NAIST-2003",
-        "NGPL",
-        "NTP",
-        "Unicode-3.0",
-        "Zlib"
-      ],
-      "declaredLicenseExpression": "AGPL-3.0-only",
-      "concludedLicenseExpression": "AGPL-3.0-only",
-      "licenseQualification": "LOCKFILE_TARBALL_DECLARATIONS_CONSISTENT",
-      "licenseConclusionRationale": "The concluded SPDX expression preserves an equivalent prior recorded conclusion when present; otherwise it selects the first SPDX-valid lockfile declaration, then authenticated package.json declaration, and only then ScanCode evidence. The distribution disposition likewise preserves an equivalent prior decision when present; otherwise it follows development/runtime scope and the concluded-licence policy. The lockfile and authenticated package.json declarations are consistent where present. ScanCode's additional file-level observations remain separately recorded and do not silently redefine the package declaration.",
-      "distributionDisposition": "DEVELOPMENT_ONLY_NOT_DISTRIBUTED",
-      "inspectionBasis": "LOCKED_REGISTRY_TARBALL",
-      "licenseFilePresence": "PRESENT",
-      "inspectedFiles": [
-        {
-          "path": "package/LICENSE",
-          "kind": "LICENCE",
-          "sha256": "8486a10c4393cee1c25392769ddd3b2d6c242d6ec7928e1414efff7dfb2f07ef",
-          "blobSha256": "8486a10c4393cee1c25392769ddd3b2d6c242d6ec7928e1414efff7dfb2f07ef",
-          "blobPath": "blobs/sha256/84/8486a10c4393cee1c25392769ddd3b2d6c242d6ec7928e1414efff7dfb2f07ef"
-        },
-        {
-          "path": "package/THIRD-PARTY-NOTICES.txt",
-          "kind": "THIRD_PARTY_LICENCE",
-          "sha256": "0eb3cbd86a354cfee4d3c031ec1f4cd8f3195313ecf3eca41d835030dc20af5d",
-          "blobSha256": "0eb3cbd86a354cfee4d3c031ec1f4cd8f3195313ecf3eca41d835030dc20af5d",
-          "blobPath": "blobs/sha256/0e/0eb3cbd86a354cfee4d3c031ec1f4cd8f3195313ecf3eca41d835030dc20af5d"
-        },
-        {
-          "path": "package/notice-inventory.json",
-          "kind": "NOTICE",
-          "sha256": "7186b1c9eb3741cadadd53219dd4ad4d5e485fdba0ce479c0627fd140d6743fb",
-          "blobSha256": "7186b1c9eb3741cadadd53219dd4ad4d5e485fdba0ce479c0627fd140d6743fb",
-          "blobPath": "blobs/sha256/71/7186b1c9eb3741cadadd53219dd4ad4d5e485fdba0ce479c0627fd140d6743fb"
-        },
-        {
-          "path": "package/notices/boost/LICENSE_1_0.txt",
-          "kind": "LICENCE",
-          "sha256": "c9bff75738922193e67fa726fa225535870d2aa1059f91452c411736284ad566",
-          "blobSha256": "c9bff75738922193e67fa726fa225535870d2aa1059f91452c411736284ad566",
-          "blobPath": "blobs/sha256/c9/c9bff75738922193e67fa726fa225535870d2aa1059f91452c411736284ad566"
-        },
-        {
-          "path": "package/notices/doubleConversion/AUTHORS",
-          "kind": "AUTHORS",
-          "sha256": "02f8e5babc63a87d460219a74b97e15046d198ed3bab061e3d46b4f44ea77a9d",
-          "blobSha256": "02f8e5babc63a87d460219a74b97e15046d198ed3bab061e3d46b4f44ea77a9d",
-          "blobPath": "blobs/sha256/02/02f8e5babc63a87d460219a74b97e15046d198ed3bab061e3d46b4f44ea77a9d"
-        },
-        {
-          "path": "package/notices/doubleConversion/COPYING",
-          "kind": "LICENCE",
-          "sha256": "4af93c12062c58058378de2397dc1c92bbff9ddfb1d583a01c84127557ce97ca",
-          "blobSha256": "4af93c12062c58058378de2397dc1c92bbff9ddfb1d583a01c84127557ce97ca",
-          "blobPath": "blobs/sha256/4a/4af93c12062c58058378de2397dc1c92bbff9ddfb1d583a01c84127557ce97ca"
-        },
-        {
-          "path": "package/notices/doubleConversion/LICENSE",
-          "kind": "LICENCE",
-          "sha256": "4af93c12062c58058378de2397dc1c92bbff9ddfb1d583a01c84127557ce97ca",
-          "blobSha256": "4af93c12062c58058378de2397dc1c92bbff9ddfb1d583a01c84127557ce97ca",
-          "blobPath": "blobs/sha256/4a/4af93c12062c58058378de2397dc1c92bbff9ddfb1d583a01c84127557ce97ca"
-        },
-        {
-          "path": "package/notices/icuLinux/LICENSE",
-          "kind": "LICENCE",
-          "sha256": "e09827667e0bb3c808b2a463548ba814a5e6249b67353234d70c8dfc2bcc417d",
-          "blobSha256": "e09827667e0bb3c808b2a463548ba814a5e6249b67353234d70c8dfc2bcc417d",
-          "blobPath": "blobs/sha256/e0/e09827667e0bb3c808b2a463548ba814a5e6249b67353234d70c8dfc2bcc417d"
-        },
-        {
-          "path": "package/notices/nodeLicense/LICENSE",
-          "kind": "LICENCE",
-          "sha256": "5888dbb9a1d2b18f2c3e6c5f6af1b39de658372b402a0577b002777f14c62ace",
-          "blobSha256": "5888dbb9a1d2b18f2c3e6c5f6af1b39de658372b402a0577b002777f14c62ace",
-          "blobPath": "blobs/sha256/58/5888dbb9a1d2b18f2c3e6c5f6af1b39de658372b402a0577b002777f14c62ace"
-        }
-      ],
-      "externalLicenseEvidence": [],
-      "authentication": {
-        "registrySignature": "VERIFIED",
-        "provenance": "VERIFIED",
-        "archive": "VERIFIED",
-        "scan": "VERIFIED"
-      },
-      "artifactEvidence": {
-        "archiveSha256": "71a700a94c261baea4437ea9f79aba8995f6bde05ca2bbf0a26cd598ea85626e",
-        "provenanceSha256": "3c5de62d644d030be4a65fef89461e43282bb7a068579c3bd2ee1c6af48f1286",
-        "registrySignatureSha256": "5d626e144b9968d45def3392ff84e370c8e0f643885e6c9466140d51e0702eaa",
-        "scanSha256": "0c1ff7cd2bf2a3d45d08d80d86d1709ebc67483540c6ef89f7fb7cb6095266bc"
-      },
-      "registryUrl": "https://registry.npmjs.org/@hadden-industries/json-quality-linux-x64/-/json-quality-linux-x64-1.0.2.tgz",
-      "sourceReference": "https://github.com/Hadden-Industries/json-quality.git",
-      "sourceUrl": "https://github.com/Hadden-Industries/json-quality",
-      "packageAuthor": null,
-      "packageTarballScope": false,
-      "noticeDisposition": "DEVELOPMENT_ONLY_RECORDED_NOT_PACKED",
-      "rationale": "This authenticated component belongs to the repository test, evidence, documentation, or release toolchain and is excluded from the owlapi tarball.",
-      "optional": true,
-      "platformSelectors": {
-        "cpu": [
-          "x64"
-        ],
-        "libc": [
-          "glibc"
-        ],
-        "os": [
-          "linux"
-        ]
-      }
-    },
-    {
-      "dependencyPath": "node_modules/@hadden-industries/json-quality-win32-x64",
-      "artifactId": "d038f175929400c2d48786694fd4b44a420d56f85be108d966100cc78fc746f0",
-      "name": "@hadden-industries/json-quality-win32-x64",
-      "version": "1.0.2",
-      "relationship": "DEVELOPMENT_ONLY",
-      "lockfileDeclaredLicenseExpressions": [
-        "AGPL-3.0-only"
-      ],
-      "tarballDeclaredLicenseExpression": "AGPL-3.0-only",
-      "scanObservedLicenseExpressions": [
-        "(LicenseRef-scancode-unknown AND Unicode-3.0) AND ICU AND BSD-3-Clause AND (BSD-3-Clause AND NAIST-2003) AND NAIST-2003 AND LicenseRef-scancode-unicode AND BSD-2-Clause AND LicenseRef-scancode-public-domain AND MIT AND GPL-2.0-or-later WITH Autoconf-exception-generic AND GPL-3.0-or-later WITH Autoconf-exception-generic-3.0 AND NTP AND MIT-0",
-        "AGPL-3.0-only",
-        "Apache-2.0",
-        "Artistic-2.0",
-        "Artistic-2.0 AND LicenseRef-scancode-unknown-license-reference",
-        "BSD-2-Clause",
-        "BSD-2-Clause AND ISC",
-        "BSD-3-Clause",
-        "BSD-3-Clause AND Apache-2.0",
-        "BSD-3-Clause AND NAIST-2003",
-        "BSL-1.0",
-        "BSL-1.0 AND (BSL-1.0 AND ICU AND LicenseRef-scancode-unicode) AND (LicenseRef-scancode-unknown AND Unicode-3.0) AND ICU AND BSD-3-Clause AND (BSD-3-Clause AND NAIST-2003) AND NAIST-2003 AND LicenseRef-scancode-unicode AND BSD-2-Clause AND LicenseRef-scancode-public-domain AND MIT AND GPL-2.0-or-later WITH Autoconf-exception-generic AND GPL-3.0-or-later WITH Autoconf-exception-generic-3.0 AND NTP AND (MIT-0 AND LicenseRef-scancode-unicode) AND LicenseRef-scancode-unknown AND Unicode-3.0 AND MIT-0 AND Apache-2.0 AND (GPL-3.0-or-later AND GPL-1.0-or-later AND Autoconf-exception-generic-3.0) AND (BSD-2-Clause AND ISC) AND (MIT AND LicenseRef-scancode-unknown AND BSD-3-Clause) AND (BSD-3-Clause AND Apache-2.0) AND LicenseRef-scancode-public-domain-disclaimer AND Zlib AND BlueOak-1.0.0 AND (Artistic-2.0 AND LicenseRef-scancode-unknown-license-reference) AND Artistic-2.0 AND (LicenseRef-scancode-unknown AND BSD-3-Clause) AND (CC0-1.0 OR BSD-2-Clause) AND ISC",
-        "BSL-1.0 AND ICU",
-        "BSL-1.0 AND ICU AND LicenseRef-scancode-unicode",
-        "BlueOak-1.0.0",
-        "CC0-1.0 OR BSD-2-Clause",
-        "GPL-2.0-or-later WITH Autoconf-exception-generic",
-        "GPL-3.0-or-later AND GPL-1.0-or-later AND Autoconf-exception-generic-3.0",
-        "GPL-3.0-or-later WITH Autoconf-exception-generic-3.0",
-        "ICU",
-        "ISC",
-        "LicenseRef-scancode-public-domain",
-        "LicenseRef-scancode-public-domain-disclaimer",
-        "LicenseRef-scancode-unicode",
-        "LicenseRef-scancode-unicode AND NGPL",
-        "LicenseRef-scancode-unknown",
-        "LicenseRef-scancode-unknown AND BSD-3-Clause",
-        "LicenseRef-scancode-unknown AND Unicode-3.0",
-        "MIT",
-        "MIT AND BSD-3-Clause AND Apache-2.0 AND (LicenseRef-scancode-unknown AND Unicode-3.0) AND ICU AND (BSD-3-Clause AND NAIST-2003) AND NAIST-2003 AND LicenseRef-scancode-unicode AND BSD-2-Clause AND LicenseRef-scancode-public-domain AND GPL-2.0-or-later WITH Autoconf-exception-generic AND (GPL-3.0-or-later AND GPL-1.0-or-later AND Autoconf-exception-generic-3.0) AND NTP AND MIT-0 AND (BSD-2-Clause AND ISC) AND (MIT AND LicenseRef-scancode-unknown AND BSD-3-Clause) AND (BSD-3-Clause AND Apache-2.0) AND LicenseRef-scancode-public-domain-disclaimer AND Zlib AND BlueOak-1.0.0 AND (Artistic-2.0 AND LicenseRef-scancode-unknown-license-reference) AND Artistic-2.0 AND (LicenseRef-scancode-unknown AND BSD-3-Clause) AND (CC0-1.0 OR BSD-2-Clause) AND ISC",
-        "MIT AND LicenseRef-scancode-unknown AND BSD-3-Clause",
-        "MIT-0",
-        "MIT-0 AND LicenseRef-scancode-unicode",
-        "NAIST-2003",
-        "NGPL",
-        "NTP",
-        "Unicode-3.0",
-        "Zlib"
-      ],
-      "declaredLicenseExpression": "AGPL-3.0-only",
-      "concludedLicenseExpression": "AGPL-3.0-only",
-      "licenseQualification": "LOCKFILE_TARBALL_DECLARATIONS_CONSISTENT",
-      "licenseConclusionRationale": "The concluded SPDX expression preserves an equivalent prior recorded conclusion when present; otherwise it selects the first SPDX-valid lockfile declaration, then authenticated package.json declaration, and only then ScanCode evidence. The distribution disposition likewise preserves an equivalent prior decision when present; otherwise it follows development/runtime scope and the concluded-licence policy. The lockfile and authenticated package.json declarations are consistent where present. ScanCode's additional file-level observations remain separately recorded and do not silently redefine the package declaration.",
-      "distributionDisposition": "DEVELOPMENT_ONLY_NOT_DISTRIBUTED",
-      "inspectionBasis": "LOCKED_REGISTRY_TARBALL",
-      "licenseFilePresence": "PRESENT",
-      "inspectedFiles": [
-        {
-          "path": "package/LICENSE",
-          "kind": "LICENCE",
-          "sha256": "8486a10c4393cee1c25392769ddd3b2d6c242d6ec7928e1414efff7dfb2f07ef",
-          "blobSha256": "8486a10c4393cee1c25392769ddd3b2d6c242d6ec7928e1414efff7dfb2f07ef",
-          "blobPath": "blobs/sha256/84/8486a10c4393cee1c25392769ddd3b2d6c242d6ec7928e1414efff7dfb2f07ef"
-        },
-        {
-          "path": "package/THIRD-PARTY-NOTICES.txt",
-          "kind": "THIRD_PARTY_LICENCE",
-          "sha256": "4422384a5a794e51d35ba65c3717e8c139820cd1ec25f3bf95370c0476208c87",
-          "blobSha256": "4422384a5a794e51d35ba65c3717e8c139820cd1ec25f3bf95370c0476208c87",
-          "blobPath": "blobs/sha256/44/4422384a5a794e51d35ba65c3717e8c139820cd1ec25f3bf95370c0476208c87"
-        },
-        {
-          "path": "package/notice-inventory.json",
-          "kind": "NOTICE",
-          "sha256": "cb9bd3641bc03aedb6c4dbefe84baf3bd2deda7c938f88415dbae80f87c94a83",
-          "blobSha256": "cb9bd3641bc03aedb6c4dbefe84baf3bd2deda7c938f88415dbae80f87c94a83",
-          "blobPath": "blobs/sha256/cb/cb9bd3641bc03aedb6c4dbefe84baf3bd2deda7c938f88415dbae80f87c94a83"
-        },
-        {
-          "path": "package/notices/boost/LICENSE_1_0.txt",
-          "kind": "LICENCE",
-          "sha256": "c9bff75738922193e67fa726fa225535870d2aa1059f91452c411736284ad566",
-          "blobSha256": "c9bff75738922193e67fa726fa225535870d2aa1059f91452c411736284ad566",
-          "blobPath": "blobs/sha256/c9/c9bff75738922193e67fa726fa225535870d2aa1059f91452c411736284ad566"
-        },
-        {
-          "path": "package/notices/doubleConversion/AUTHORS",
-          "kind": "AUTHORS",
-          "sha256": "02f8e5babc63a87d460219a74b97e15046d198ed3bab061e3d46b4f44ea77a9d",
-          "blobSha256": "02f8e5babc63a87d460219a74b97e15046d198ed3bab061e3d46b4f44ea77a9d",
-          "blobPath": "blobs/sha256/02/02f8e5babc63a87d460219a74b97e15046d198ed3bab061e3d46b4f44ea77a9d"
-        },
-        {
-          "path": "package/notices/doubleConversion/COPYING",
-          "kind": "LICENCE",
-          "sha256": "4af93c12062c58058378de2397dc1c92bbff9ddfb1d583a01c84127557ce97ca",
-          "blobSha256": "4af93c12062c58058378de2397dc1c92bbff9ddfb1d583a01c84127557ce97ca",
-          "blobPath": "blobs/sha256/4a/4af93c12062c58058378de2397dc1c92bbff9ddfb1d583a01c84127557ce97ca"
-        },
-        {
-          "path": "package/notices/doubleConversion/LICENSE",
-          "kind": "LICENCE",
-          "sha256": "4af93c12062c58058378de2397dc1c92bbff9ddfb1d583a01c84127557ce97ca",
-          "blobSha256": "4af93c12062c58058378de2397dc1c92bbff9ddfb1d583a01c84127557ce97ca",
-          "blobPath": "blobs/sha256/4a/4af93c12062c58058378de2397dc1c92bbff9ddfb1d583a01c84127557ce97ca"
-        },
-        {
-          "path": "package/notices/icu/LICENSE",
-          "kind": "LICENCE",
-          "sha256": "2eb5ef4da31e542030455e2d149feca8d8f1217e69ef98ea7e379067043b79ab",
-          "blobSha256": "2eb5ef4da31e542030455e2d149feca8d8f1217e69ef98ea7e379067043b79ab",
-          "blobPath": "blobs/sha256/2e/2eb5ef4da31e542030455e2d149feca8d8f1217e69ef98ea7e379067043b79ab"
-        },
-        {
-          "path": "package/notices/icuWindowsTools/LICENSE",
-          "kind": "LICENCE",
-          "sha256": "2eb5ef4da31e542030455e2d149feca8d8f1217e69ef98ea7e379067043b79ab",
-          "blobSha256": "2eb5ef4da31e542030455e2d149feca8d8f1217e69ef98ea7e379067043b79ab",
-          "blobPath": "blobs/sha256/2e/2eb5ef4da31e542030455e2d149feca8d8f1217e69ef98ea7e379067043b79ab"
-        },
-        {
-          "path": "package/notices/nodeLicense/LICENSE",
-          "kind": "LICENCE",
-          "sha256": "5888dbb9a1d2b18f2c3e6c5f6af1b39de658372b402a0577b002777f14c62ace",
-          "blobSha256": "5888dbb9a1d2b18f2c3e6c5f6af1b39de658372b402a0577b002777f14c62ace",
-          "blobPath": "blobs/sha256/58/5888dbb9a1d2b18f2c3e6c5f6af1b39de658372b402a0577b002777f14c62ace"
-        }
-      ],
-      "externalLicenseEvidence": [],
-      "authentication": {
-        "registrySignature": "VERIFIED",
-        "provenance": "VERIFIED",
-        "archive": "VERIFIED",
-        "scan": "VERIFIED"
-      },
-      "artifactEvidence": {
-        "archiveSha256": "3fe0d8063f6ca0c60096d515d57be22e42cf65053443257f928d790ed8c92ec1",
-        "provenanceSha256": "7129bf78fd9c8572f211222388dc302802c43e5acc2e1ed2a33f8d5b2d9f9111",
-        "registrySignatureSha256": "7c37fa3e975fd79ddcad9fe6cbe32fe47f0d242b7c011ed291dfa788ed014713",
-        "scanSha256": "2c97e8ee52f219d029e3c9b3686b75fe3beb6f2446e655c9d70d1b254b23aad0"
-      },
-      "registryUrl": "https://registry.npmjs.org/@hadden-industries/json-quality-win32-x64/-/json-quality-win32-x64-1.0.2.tgz",
-      "sourceReference": "https://github.com/Hadden-Industries/json-quality.git",
-      "sourceUrl": "https://github.com/Hadden-Industries/json-quality",
-      "packageAuthor": null,
-      "packageTarballScope": false,
-      "noticeDisposition": "DEVELOPMENT_ONLY_RECORDED_NOT_PACKED",
-      "rationale": "This authenticated component belongs to the repository test, evidence, documentation, or release toolchain and is excluded from the owlapi tarball.",
-      "optional": true,
-      "platformSelectors": {
-        "cpu": [
-          "x64"
-        ],
-        "libc": [],
-        "os": [
-          "win32"
-        ]
       }
     },
     {
@@ -42412,7 +42241,7 @@
       "evidenceFiles": [
         {
           "path": "internal/parsing/jsonld/provider/build-manifest.json",
-          "sha256": "808d2a3e9f681f2b7b3b3308b83fbe1186012a04dc18041045484deffc77e4f4"
+          "sha256": "78f0e423740e7726c18550bc4f0ee6c276580e3a37523a32bb5a0726039c325b"
         },
         {
           "path": "internal/parsing/jsonld/provider/jsonld.js",
@@ -42450,7 +42279,7 @@
       "evidenceFiles": [
         {
           "path": "internal/parsing/jsonld/provider/build-manifest.json",
-          "sha256": "808d2a3e9f681f2b7b3b3308b83fbe1186012a04dc18041045484deffc77e4f4"
+          "sha256": "78f0e423740e7726c18550bc4f0ee6c276580e3a37523a32bb5a0726039c325b"
         },
         {
           "path": "internal/parsing/jsonld/provider/jsonld.js",
@@ -42488,7 +42317,7 @@
       "evidenceFiles": [
         {
           "path": "internal/parsing/jsonld/provider/build-manifest.json",
-          "sha256": "808d2a3e9f681f2b7b3b3308b83fbe1186012a04dc18041045484deffc77e4f4"
+          "sha256": "78f0e423740e7726c18550bc4f0ee6c276580e3a37523a32bb5a0726039c325b"
         },
         {
           "path": "internal/parsing/jsonld/provider/jsonld.js",
@@ -42526,7 +42355,7 @@
       "evidenceFiles": [
         {
           "path": "internal/parsing/jsonld/provider/build-manifest.json",
-          "sha256": "808d2a3e9f681f2b7b3b3308b83fbe1186012a04dc18041045484deffc77e4f4"
+          "sha256": "78f0e423740e7726c18550bc4f0ee6c276580e3a37523a32bb5a0726039c325b"
         },
         {
           "path": "internal/parsing/jsonld/provider/jsonld.js",
@@ -42564,7 +42393,7 @@
       "evidenceFiles": [
         {
           "path": "internal/parsing/jsonld/provider/build-manifest.json",
-          "sha256": "808d2a3e9f681f2b7b3b3308b83fbe1186012a04dc18041045484deffc77e4f4"
+          "sha256": "78f0e423740e7726c18550bc4f0ee6c276580e3a37523a32bb5a0726039c325b"
         },
         {
           "path": "internal/parsing/jsonld/provider/jsonld.js",
@@ -42602,7 +42431,7 @@
       "evidenceFiles": [
         {
           "path": "internal/parsing/jsonld/provider/build-manifest.json",
-          "sha256": "808d2a3e9f681f2b7b3b3308b83fbe1186012a04dc18041045484deffc77e4f4"
+          "sha256": "78f0e423740e7726c18550bc4f0ee6c276580e3a37523a32bb5a0726039c325b"
         },
         {
           "path": "internal/parsing/jsonld/provider/jsonld.js",
@@ -42640,7 +42469,7 @@
       "evidenceFiles": [
         {
           "path": "internal/parsing/jsonld/provider/build-manifest.json",
-          "sha256": "808d2a3e9f681f2b7b3b3308b83fbe1186012a04dc18041045484deffc77e4f4"
+          "sha256": "78f0e423740e7726c18550bc4f0ee6c276580e3a37523a32bb5a0726039c325b"
         },
         {
           "path": "internal/parsing/jsonld/provider/jsonld.js",
@@ -43604,11 +43433,11 @@
         },
         {
           "path": "package.json",
-          "sha256": "2a39cc177c5b8dd9cc182ecdae996c352f16ec385673cb080cbd77639b0778d5"
+          "sha256": "224eb0e4253ea7019fb976f4f98c1f0920ee8f843b1441d567dbd1e8cbe20bab"
         },
         {
           "path": "package-lock.json",
-          "sha256": "267822d03e131f64f7d9560a27042df1b0ffd0ff528bebbbfddb3b2771ff258d"
+          "sha256": "d20bfce7ad411121f4256ba69fd5bfe6ebe8840622229d1d5aaec05cd9721609"
         }
       ],
       "treeEvidence": null,

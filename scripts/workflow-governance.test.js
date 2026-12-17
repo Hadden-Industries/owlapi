@@ -1230,7 +1230,7 @@ describe("repository workflow governance", () => {
           const format = steps.items.findIndex(
             (step) =>
               step.get("run") ===
-              "npm run check:node && npm run check:version && npm run format:source:check && npm run format:json:check",
+              "npm run check:node && npm run check:version && npm run format:source:check && npm run check:json",
           );
           steps.items.splice(format, 0, probe);
         }
@@ -1243,7 +1243,7 @@ describe("repository workflow governance", () => {
     (fileName) => {
       for (const jobId of ["source_canonical", "quality_windows"])
         for (const command of [
-          "npm run check:node && npm run check:version && npm run format:source:check && npm run format:json:check",
+          "npm run check:node && npm run check:version && npm run format:source:check && npm run check:json",
           "npm run lint",
         ])
           for (const mutation of ["skip", "ignore", "selected", "late"]) {

@@ -270,7 +270,7 @@ jobs:
         run: node scripts/build-jsonld-provider.mjs --check
         timeout-minutes: 5
       - name: Verify formatting
-        run: npm run check:node && npm run check:version && npm run format:source:check && npm run format:json:check
+        run: npm run check:node && npm run check:version && npm run format:source:check && npm run check:json
         timeout-minutes: 45
       - name: Verify static quality
         run: npm run lint
@@ -2155,7 +2155,7 @@ jobs:
         run: node scripts/build-jsonld-provider.mjs --check
         timeout-minutes: 5
       - name: Verify formatting
-        run: npm run check:node && npm run check:version && npm run format:source:check && npm run format:json:check
+        run: npm run check:node && npm run check:version && npm run format:source:check && npm run check:json
         timeout-minutes: 30
       - name: Verify static quality
         run: npm run lint

@@ -1,8 +1,16 @@
 import { resolveJsonQualityPolicy } from "@hadden-industries/json-quality";
 
+const approvedExcludedPaths = new Set([
+  ".git/**",
+  "**/node_modules/**",
+  ".venv/**",
+  ".ruff_cache/**",
+  "**/__pycache__/**",
+  ".agent-tools/**",
+  ".agents/skills/**",
+  ".claude/skills/**",
+]);
 const approvedExclusions = new Set([
-  "node_modules/**",
-  "tooling/artifact-transport/node_modules/**",
   ".release/ab-*/**",
   ".release/*-evidence-*/ab/**",
   ".release/browser-s+([0-9])/**",
@@ -13,6 +21,11 @@ const approvedExclusions = new Set([
  */
 export async function validateRepositoryJsonPolicy(policy) {
   policy = resolveJsonQualityPolicy(policy);
+  for (const path of policy.exclude ?? [])
+    if (!approvedExcludedPaths.has(path))
+      throw new Error(
+        `OwlAPI JSON coverage exclusion requires a new owner decision: ${path}`,
+      );
   for (const entry of policy.exceptions.filter(
     (entry) => entry.excludeUntrackedSources,
   ))

@@ -190,18 +190,16 @@ From another directory, use `npm --prefix <absolute-repository-root> run check:m
 `lint:files` remains available for existing JavaScript callers.
 
 The root manifest declares the minimum JSON Quality release.
-The lockfile pins the exact release and its matching Linux and Windows x64 packages.
+The lockfile pins the exact release; the package bundles both Linux and Windows x64 native trees.
 Use its public package exports in repository tooling.
 
 `npm run test:json` checks JSON behavior, source preservation and coverage without a package-specific installation verifier.
 The old isolated JSON manifest, import bridge and `install:json` bootstrap are retired; artifact transport retains its separate graph.
 `npm run check:json` performs complete read-only checking of owned files, required generated outputs, pinned native evidence and linked JSON-LD sources.
-
-`npm run format:json:check` invokes the same complete check.
 Use `npm run --silent inspect:json` to consume its typed newline-delimited JSON events on stdout.
 Wait for the terminal event to confirm complete inventory and linkage before interpreting source findings as a repository verdict.
-JSON Quality excludes untracked installation files under any `node_modules` directory.
-Tracked JSON and authenticated archive members remain in scope.
+JSON Quality excludes known package, cache and tool directories (`node_modules`, `.git`, `.venv`, `.ruff_cache`, `__pycache__`, `.agent-tools`, `.agents/skills`, `.claude/skills`) at top level and skips untracked temporary A/B and browser snapshot directories under `.release`.
+Non-excluded tracked JSON and authenticated archive members remain in scope.
 
 The adapter exports `openRepositoryJsonSession()`.
 Consume `session.check()` and always await `session.close()`.
