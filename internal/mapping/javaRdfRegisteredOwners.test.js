@@ -427,6 +427,83 @@ const xmlRuleType = `<rdf:type rdf:resource="${xmlSwrl}Imp"/>`;
 const xmlGraph = (content) =>
   `<rdf:RDF xmlns:rdf="${rdf}" xmlns:rdfs="${xmlRdfs}" xmlns:owl="${owl}" xmlns:swrl="${xmlSwrl}">${content}</rdf:RDF>`;
 
+test.each(["body", "head"])(
+  "XML %s checks physical heads before nil and cache lookup",
+  async (side) => {
+    const raw = "http://www.w3.org/2006/12/owl2#nil";
+    const nil = rdf + "nil";
+    const link = (field, iri) => `<swrl:${field} rdf:resource="${iri}"/>`;
+    const list = `<rdf:Description rdf:about="${raw}"><rdf:first rdf:resource="urn:C"/><rdf:rest rdf:resource="${nil}"/></rdf:Description>`;
+    const rule = (content) =>
+      xmlGraph(`<swrl:Imp rdf:about="urn:rule">${content}</swrl:Imp>` + list);
+    for (const heads of [
+      link(side, nil) + link(side, raw),
+      link(side, raw) + link(side, nil),
+    ])
+      await check(
+        rule(heads),
+        ({ failure }) =>
+          expect(failure).toMatchObject({
+            code: "OWL_SYNTAX_ERROR",
+            message: "Expected at most one RDF triple for " + xmlSwrl + side,
+          }),
+        true,
+        "rdfxml",
+      );
+    const other = side === "body" ? "head" : "body";
+    await check(
+      rule(link(other, nil) + link(side, raw)),
+      ({ failure }) =>
+        expect(failure).toMatchObject({
+          code: "OWL_SYNTAX_ERROR",
+          message:
+            "An RDF collection must terminate in rdf:nil and use blank list nodes",
+        }),
+      true,
+      "rdfxml",
+    );
+    await check(
+      rule(link(side, nil) + link(side, nil)),
+      ({ axioms }) =>
+        expect(
+          axioms.find((axiom) => axiom[0] === "SWRLRule").slice(1, 3),
+        ).toEqual([[], []]),
+      false,
+      "rdfxml",
+    );
+  },
+);
+
+test.each([
+  ["annotatedProperty", ""],
+  [
+    "annotatedProperty",
+    `<owl:annotatedProperty rdf:resource="${xmlRdfs}comment"/>`,
+  ],
+  ["annotatedTarget", ""],
+  ["annotatedTarget", "<owl:annotatedTarget>unrelated</owl:annotatedTarget>"],
+])("scoped reifier validates the exact %s field count", (field, extra) => {
+  const property = `<owl:annotatedProperty rdf:resource="${xmlRdfs}label"/>`;
+  const target = "<owl:annotatedTarget>hi</owl:annotatedTarget>";
+  return check(
+    xmlGraph(
+      '<swrl:Imp rdf:nodeID="other"><rdfs:label>hi</rdfs:label></swrl:Imp>' +
+        '<owl:Annotation><owl:annotatedSource rdf:nodeID="other"/>' +
+        (field === "annotatedProperty" && !extra ? "" : property) +
+        (field === "annotatedTarget" && !extra ? "" : target) +
+        extra +
+        "</owl:Annotation>",
+    ),
+    ({ failure }) =>
+      expect(failure).toMatchObject({
+        code: "OWL_SYNTAX_ERROR",
+        message: "Expected exactly one RDF triple for " + owl + field,
+      }),
+    true,
+    "rdfxml",
+  );
+});
+
 test.each(["Annotation", "Axiom"])(
   "redirected XML %s keeps its authored reifier identity in either type order",
   async (kind) => {

@@ -817,6 +817,15 @@ Check physical named-tail links and report termination diagnostics with the exac
 Match rule reifiers on the authored annotated-source identities before aliases can collapse distinct sources.
 Keep canonical predicate selection and converted literal matching for annotation values.
 
+**List heads and reifier field cardinality after `005407ba`.**
+Read the authored head before using a scoped list cache or recognizing the exact RDF nil term.
+Use the existing physical head to identify shared uses and retain canonical values for dispatch.
+Count distinct original heads within each selected field before canonical aliases can merge them.
+Keep live head conflicts only for the lifetime of the selected statement.
+For recognized reifiers with an available authored source, require one property and one target after the established conversions.
+Validate the property IRI and both field counts before selecting an annotation match.
+Retain the distinction between unsupported nesting and malformed reifier fields even when annotation publication is disabled.
+
 Claim each facet once within a physical restriction list while checking every cell.
 An independent list must read its own surviving operands.
 Hold the distinct-list case where Java returns a zero-facet datatype restriction for SLICE-136–137 model qualification before SLICE-139 activation.

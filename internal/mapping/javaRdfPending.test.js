@@ -85,6 +85,36 @@ test("ordinary roots preserve the first occurrence and have independent lifetime
   expect([...store.literals()]).toEqual([]);
 });
 
+test("canonical-equal list heads keep physical counts only until consumed", () => {
+  const store = new JavaRdfPending();
+  const side = {
+    term: rdf.namedNode("http://www.w3.org/2003/11/swrl#body"),
+    spread: 3,
+  };
+  const nil = {
+    term: rdf.namedNode("http://www.w3.org/1999/02/22-rdf-syntax-ns#nil"),
+  };
+  const alias = rdf.namedNode("http://www.w3.org/2006/12/owl2#nil");
+  const first = event(s, side, nil, 1);
+  const second = {
+    ...event(s, side, nil, 2),
+    quad: rdf.quad(s.term, side.term, alias),
+  };
+  for (const row of [
+    first,
+    second,
+    { ...second, position: 3 },
+    event(s, side, nil, 1, 4),
+  ])
+    store.add(row);
+  expect(store.ordinaryCount(s, side)).toBe(2);
+  expect([...store.resources()]).toEqual([first]);
+  expect(store.firstResource(s, side, true)).toBe(first);
+  store.add(second);
+  expect(store.ordinaryCount(s, side)).toBe(1);
+  expect([...store.constructorValues(s, side, "resource")]).toEqual([second]);
+});
+
 test("a duplicate looks up both order maps again without replacing the event", () => {
   const store = new JavaRdfPending();
   const ensure = jest.spyOn(JavaRdfOrder.prototype, "ensure");

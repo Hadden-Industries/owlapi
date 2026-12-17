@@ -1,4 +1,8 @@
-import { OWL_VOCABULARY as owl } from "../rdfjs/vocabulary.js";
+import { termToId } from "../rdfjs/datasetCore.js";
+import {
+  OWL_VOCABULARY as owl,
+  SWRL_VOCABULARY as swrl,
+} from "../rdfjs/vocabulary.js";
 import { JavaRdfOrder } from "./javaRdfOrder.js";
 
 const slots = new Set([
@@ -29,6 +33,17 @@ export function isRestrictionOperand(predicate) {
 }
 
 export const isRestrictionSlot = (predicate) => slots.has(predicate);
+
+const scopedListHeads = new Set([
+  swrl.body,
+  swrl.head,
+  owl.intersectionOf,
+  owl.unionOf,
+  owl.oneOf,
+  owl.onProperties,
+  owl.withRestrictions,
+]);
+export const isScopedListHead = (predicate) => scopedListHeads.has(predicate);
 
 // Keep one event inline. Only a multivalued predicate needs an ordered map.
 // Reuse its cursor for repeated first-value consumption to avoid rescanning
@@ -76,6 +91,7 @@ export class JavaRdfPending {
   #resources;
   #literals;
   #slots = new Map();
+  #physicalHeads;
   #identityDependent = false;
   #createOrder;
   #check;
@@ -142,7 +158,27 @@ export class JavaRdfPending {
   #accept(root, predicates, values, event) {
     if (root.identityDependent || predicates.identityDependent)
       this.#identityDependent = true;
-    return values.add(event);
+    const admitted = values.add(event);
+    if (
+      admitted !== event &&
+      isScopedListHead(event.predicate.term.value) &&
+      !admitted.quad.object.equals(event.quad.object)
+    ) {
+      // Canonical pending membership stays the same. A scoped list head
+      // still has one physical edge per distinct admitted RDF object.
+      const groups = (this.#physicalHeads ??= new WeakMap());
+      let group = groups.get(values);
+      if (!group)
+        groups.set(values, (group = { count: 0, byEvent: new Map() }));
+      let extra = group.byEvent.get(admitted);
+      if (!extra) group.byEvent.set(admitted, (extra = new Map()));
+      const key = termToId(event.quad.object);
+      if (!extra.has(key)) {
+        extra.set(key, event);
+        group.count++;
+      }
+    }
+    return admitted;
   }
 
   /** For slots even an exact request addresses the current subject value. */
@@ -170,7 +206,11 @@ export class JavaRdfPending {
     let count = 0;
     for (const root of [this.#resources, this.#literals]) {
       const leaf = root.get(subject)?.get(predicate);
-      if (leaf?.first) count += 1 + (leaf.rest?.size ?? 0);
+      if (leaf?.first)
+        count +=
+          1 +
+          (leaf.rest?.size ?? 0) +
+          (this.#physicalHeads?.get(leaf)?.count ?? 0);
     }
     return count;
   }
@@ -220,8 +260,16 @@ export class JavaRdfPending {
     const root = literal ? this.#literals : this.#resources;
     const leaf = root.get(subject)?.get(predicate);
     if (!leaf?.first) return;
+    const physical = this.#physicalHeads?.get(leaf)?.byEvent;
     yield leaf.first;
-    if (leaf.rest) yield* leaf.rest.values();
+    const firstExtras = physical?.get(leaf.first);
+    if (firstExtras) yield* firstExtras.values();
+    if (leaf.rest)
+      for (const event of leaf.rest.values()) {
+        yield event;
+        const extra = physical?.get(event);
+        if (extra) yield* extra.values();
+      }
   }
 
   #read(subject, predicate, object, literal, consume) {
@@ -240,6 +288,13 @@ export class JavaRdfPending {
         ? values.first
         : values.rest?.get(object);
     if (!consume || !event) return event;
+    const physical = this.#physicalHeads?.get(values);
+    const extra = physical?.byEvent.get(event);
+    if (extra) {
+      physical.count -= extra.size;
+      physical.byEvent.delete(event);
+      if (!physical.count) this.#physicalHeads.delete(values);
+    }
     values.remove(event);
     if (!values.first) {
       predicates.delete(predicate);
@@ -320,6 +375,7 @@ export class JavaRdfPending {
   /** Discard this document's stores after closing any active pass iterators. */
   release() {
     this.#resources = this.#literals = this.#slots = undefined;
+    this.#physicalHeads = undefined;
     this.#check = this.#createOrder = undefined;
   }
 }

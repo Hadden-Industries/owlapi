@@ -1109,7 +1109,7 @@ export class JavaRdfTraversal {
     } else {
       edge = this.#ruleField(this.#ruleOwner(subject), predicate, true, true);
     }
-    return edge && normalizedQuad(edge);
+    return edge;
   }
   #validateRuleField(predicate, observed, optional) {
     if (!optional) requireSingleTriple(predicate, observed);
@@ -1182,6 +1182,12 @@ export class JavaRdfTraversal {
         }
       }
     const liveFields = new WeakMap();
+    const scopedRow = (event) => {
+      if (!event) return undefined;
+      const row = normalizedQuad(event);
+      liveFields.set(row, event);
+      return row;
+    };
     await this.#input.readScopedSwrl({
       rules,
       variables,
@@ -1195,18 +1201,11 @@ export class JavaRdfTraversal {
         this.#remapped?.has(this.#keys.resource(term)) &&
         this.#authored?.hasRuleSides(this.#keys.resource(term)),
       ruleSide: (term, predicate, detached) =>
-        this.#ruleSide(term, predicate, detached),
-      field: (term, predicate, optional) => {
-        const event = this.#ruleField(
-          this.#keys.resource(term),
-          predicate,
-          optional,
-        );
-        if (!event) return undefined;
-        const row = normalizedQuad(event);
-        liveFields.set(row, event);
-        return row;
-      },
+        scopedRow(this.#ruleSide(term, predicate, detached)),
+      field: (term, predicate, optional) =>
+        scopedRow(
+          this.#ruleField(this.#keys.resource(term), predicate, optional),
+        ),
       hasField: (term, predicate) =>
         this.#pending.ordinaryCount(
           this.#keys.resource(term),
@@ -1243,9 +1242,7 @@ export class JavaRdfTraversal {
           kind,
         )) {
           this.#execution.checkEach();
-          const row = normalizedQuad(event);
-          liveFields.set(row, event);
-          rows.push(row);
+          rows.push(scopedRow(event));
         }
         return rows;
       },
@@ -1257,6 +1254,7 @@ export class JavaRdfTraversal {
         if (event) return { row: normalizedQuad(event), source: event.quad };
       },
       canonical: (quad) => this.#keys.event({ quad }),
+      authoredRow: (quad) => liveFields.get(quad)?.quad,
       objectProperty: (term, depth, consume) => {
         const owner = this.#keys.resource(term);
         const result = this.#property(owner, depth, consume);

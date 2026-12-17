@@ -1,3 +1,4 @@
+import { termToId } from "../rdfjs/datasetCore.js";
 import {
   OWL_VOCABULARY as owl,
   SWRL_VOCABULARY as swrl,
@@ -28,7 +29,8 @@ export class JavaRdfAuthoredInputs {
       if (!sides) this.#sides.set(subject, (sides = new Map()));
       let values = sides.get(predicate);
       if (!values) sides.set(predicate, (values = new Map()));
-      if (!values.has(event.object)) values.set(event.object, event);
+      const key = termToId(event.quad.object);
+      if (!values.has(key)) values.set(key, event);
       return;
     }
 

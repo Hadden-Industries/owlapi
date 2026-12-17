@@ -1,6 +1,6 @@
 import { termToId } from "../rdfjs/datasetCore.js";
 import { OWL_VOCABULARY } from "../rdfjs/vocabulary.js";
-import { isRestrictionOperand } from "./javaRdfPending.js";
+import { isRestrictionOperand, isScopedListHead } from "./javaRdfPending.js";
 
 const empty = Object.freeze([]);
 
@@ -32,8 +32,12 @@ export function createJavaSubjectView(
         (authoredSources ??= new Map()).set(termToId(raw.object), raw.object);
       let objects = seen.get(predicate);
       if (!objects) seen.set(predicate, (objects = new Set()));
-      if (objects.has(object)) continue;
-      objects.add(object);
+      const identity =
+        authoredOperand && isScopedListHead(predicate.term.value)
+          ? termToId(raw.object)
+          : object;
+      if (objects.has(identity)) continue;
+      objects.add(identity);
 
       const term = raw.object.termType === "Literal" ? raw.object : object.term;
       let row = raw;
