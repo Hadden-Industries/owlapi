@@ -803,6 +803,13 @@ Query the finite historical type aliases and the exact SWRL rule type directly f
 Keep cancellation independent of the number of unrelated predicates.
 Reuse a validated repeated facet within one physical list in either reader and continue to check each cell.
 
+**Original XML identities after `62f0a82c`.**
+Document-wide validation uses the original admitted identity of a physical subject.
+Keep dispatch, pending claims and payload suppression on the receiver selected by XML redirection.
+Project reifier markers to their authored subject before reading the original indexed links.
+A named chain endpoint can recover only when no physical first or rest link was admitted for it.
+Retain sparse presence for redirected links without copying their values into the original receiver's list.
+
 Claim each facet once within a physical restriction list while checking every cell.
 An independent list must read its own surviving operands.
 Hold the distinct-list case where Java returns a zero-facet datatype restriction for SLICE-136–137 model qualification before SLICE-139 activation.

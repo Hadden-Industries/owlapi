@@ -421,6 +421,80 @@ test.each(["body", "head"])(
     ),
 );
 
+const xmlRdfs = "http://www.w3.org/2000/01/rdf-schema#";
+const xmlSwrl = "http://www.w3.org/2003/11/swrl#";
+const xmlRuleType = `<rdf:type rdf:resource="${xmlSwrl}Imp"/>`;
+const xmlGraph = (content) =>
+  `<rdf:RDF xmlns:rdf="${rdf}" xmlns:rdfs="${xmlRdfs}" xmlns:owl="${owl}" xmlns:swrl="${xmlSwrl}">${content}</rdf:RDF>`;
+
+test.each(["Annotation", "Axiom"])(
+  "redirected XML %s keeps its authored reifier identity in either type order",
+  async (kind) => {
+    const marker = `<rdf:type rdf:resource="${owl}${kind}"/>`;
+    const body = `${marker}
+      <owl:annotatedSource rdf:nodeID="other"/>
+      <owl:annotatedProperty rdf:resource="${xmlRdfs}label"/>
+      <owl:annotatedTarget>hi</owl:annotatedTarget>
+      <rdfs:label>nested</rdfs:label>`;
+    for (const owned of [xmlRuleType + body, body + xmlRuleType])
+      await check(
+        xmlGraph(
+          '<swrl:Imp rdf:nodeID="other"><rdfs:label>hi</rdfs:label></swrl:Imp>' +
+            `<rdf:Description rdf:about="urn:reifier">${owned}</rdf:Description>`,
+        ),
+        ({ failure }) =>
+          expect(failure).toMatchObject({
+            code: "UNSUPPORTED_CONSTRUCT",
+            message: "Unsupported SWRL rule member: " + xmlRdfs + "label",
+          }),
+        true,
+        "rdfxml",
+      );
+  },
+);
+
+test.each(["first", "rest"])(
+  "a redirected XML rdf:%s keeps the authored chain endpoint structured",
+  async (field) => {
+    const chain = `<rdf:Description rdf:about="urn:h"><owl:propertyChainAxiom>
+      <rdf:Description><rdf:first rdf:resource="urn:a"/><rdf:rest><rdf:Description>
+        <rdf:first rdf:resource="urn:b"/><rdf:rest rdf:resource="urn:end"/>
+      </rdf:Description></rdf:rest></rdf:Description>
+      </owl:propertyChainAxiom></rdf:Description>`;
+    for (const link of [
+      `<rdf:${field} rdf:resource="urn:next"/>`,
+      `<rdf:${field}>next</rdf:${field}>`,
+    ])
+      for (const owned of [xmlRuleType + link, link + xmlRuleType])
+        await check(
+          xmlGraph(
+            chain +
+              `<rdf:Description rdf:about="urn:end">${owned}</rdf:Description>`,
+          ),
+          ({ failure }) =>
+            expect(failure).toMatchObject({
+              code: "OWL_SYNTAX_ERROR",
+              message:
+                "An RDF collection must terminate in rdf:nil and use blank list nodes",
+            }),
+          true,
+          "rdfxml",
+        );
+    await check(
+      xmlGraph(chain + '<swrl:Imp rdf:about="urn:end"/>'),
+      ({ axioms, unparsed }) => {
+        expect(axioms.map((axiom) => axiom[0]).sort()).toEqual([
+          "OWLSubPropertyChainOfAxiom",
+          "SWRLRule",
+        ]);
+        expect(unparsed).toEqual([]);
+      },
+      false,
+      "rdfxml",
+    );
+  },
+);
+
 test("a repeated physical facet member contributes one restriction", () =>
   check(
     header +

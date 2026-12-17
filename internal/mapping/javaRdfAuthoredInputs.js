@@ -10,6 +10,7 @@ import { isRestrictionOperand, isRestrictionSlot } from "./javaRdfPending.js";
 export class JavaRdfAuthoredInputs {
   #operands = new Map();
   #sides = new Map();
+  #payloadSubjects;
   #rules;
 
   constructor(rules) {
@@ -63,5 +64,14 @@ export class JavaRdfAuthoredInputs {
 
   hasRuleSides(subject) {
     return this.#sides.has(subject);
+  }
+
+  recordPayloadSubject(receiver, subject) {
+    if (receiver !== subject)
+      (this.#payloadSubjects ??= new Map()).set(receiver, subject);
+  }
+
+  payloadSubject(receiver) {
+    return this.#payloadSubjects?.get(receiver) ?? receiver;
   }
 }

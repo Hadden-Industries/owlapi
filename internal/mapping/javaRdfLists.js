@@ -92,17 +92,22 @@ class Links {
 export class JavaRdfLists {
   #first = new Links();
   #rest = new Links();
+  #redirectedLinkOwners;
   #input;
 
   constructor(input) {
     this.#input = input;
   }
 
-  add(event) {
+  add(event, authoredOwner = event.subject) {
     const predicate = event.predicate.term.value;
     if (predicate === rdf.first) this.#first.add(event);
     else if (predicate === rdf.rest) this.#rest.add(event);
     else throw new TypeError("Expected an RDF list link");
+    // XML may move the value to a rule receiver. The original named
+    // subject still has a physical list link for terminator validation.
+    if (authoredOwner !== event.subject)
+      (this.#redirectedLinkOwners ??= new Set()).add(authoredOwner);
   }
 
   firstResource(cell, consume = false) {
@@ -155,7 +160,9 @@ export class JavaRdfLists {
         recoverListTerminator(
           cell.term,
           properties.length > 0,
-          !this.#first.count(cell) && !this.#rest.count(cell),
+          !this.#redirectedLinkOwners?.has(cell) &&
+            !this.#first.count(cell) &&
+            !this.#rest.count(cell),
           configuration,
           diagnostics,
         );

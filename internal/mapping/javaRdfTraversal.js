@@ -537,7 +537,18 @@ export class JavaRdfTraversal {
     );
     return true;
   }
-  #streamType(event) {
+  #recordPayloadOwner(receiver, authoredOwner) {
+    this.#payloadOwners.add(receiver);
+    this.#authored?.recordPayloadSubject(receiver, authoredOwner);
+  }
+  *#authoredReifiers() {
+    for (const receiver of this.#payloadOwners) {
+      this.#execution.checkEach();
+      const owner = this.#authored?.payloadSubject(receiver) ?? receiver;
+      if (owner === receiver || !this.#payloadOwners.has(owner)) yield owner;
+    }
+  }
+  #streamType(event, authoredOwner) {
     const { subject: s, object: o } = event;
     // A blank identifier has no vocabulary meaning, even when its spelling
     // is identical to a built-in type. It denotes an expression to be read.
@@ -550,7 +561,7 @@ export class JavaRdfTraversal {
     if (!named(s) && event.quad.object.value === O.DataRange)
       this.#roles.legacyDataRange.add(s);
     if (axiomMarker(o)) {
-      this.#payloadOwners.add(s);
+      this.#recordPayloadOwner(s, authoredOwner);
       return false;
     }
     if (swrlTypes.has(type)) {
@@ -598,7 +609,7 @@ export class JavaRdfTraversal {
       case O.FunctionalProperty:
         return false;
       case O.Annotation:
-        this.#payloadOwners.add(s);
+        this.#recordPayloadOwner(s, authoredOwner);
         return true;
       case O.Restriction:
         this.#roles.restriction.add(s);
@@ -653,10 +664,10 @@ export class JavaRdfTraversal {
     else if (this.#has("class", s)) this.#roles.class.add(o);
     else if (this.#has("datatype", s)) this.#roles.datatype.add(o);
   }
-  #stream(e) {
+  #stream(e, authoredOwner) {
     const { subject: s, predicate: p, object: o } = e;
     if (p.term.value === R.first || p.term.value === R.rest) {
-      this.#lists.add(e);
+      this.#lists.add(e, authoredOwner);
       // Validation needs every distinct link. Only the resource overload
       // claims rdf:rest, while both overloads consume rdf:first.
       return p.term.value === R.first || o.term.termType !== "Literal";
@@ -664,7 +675,7 @@ export class JavaRdfTraversal {
     if (o.term.termType === "Literal") return false;
     switch (p.term.value) {
       case R.type:
-        return this.#streamType(e);
+        return this.#streamType(e, authoredOwner);
       case O.versionIRI:
         // Header discovery reads the admitted source. This resource
         // callback completes without changing the pending subject order.
@@ -1267,7 +1278,7 @@ export class JavaRdfTraversal {
       hasRole: (role, term) => this.#has(role, this.#keys.resource(term)),
       ruleCategory: (iri) => this.#punning.ruleCategory(iri),
       literalRepresentative: (term) => this.#keys.literalRepresentative(term),
-      reifiers: this.#payloadOwners,
+      reifiers: { [Symbol.iterator]: () => this.#authoredReifiers() },
       emit: (axiom) => this.#emit(axiom),
       consume: (quad) => {
         // These are claims on previously admitted rows. Every key was
@@ -1367,7 +1378,7 @@ export class JavaRdfTraversal {
           this.#xml && event.subject === authoredOwner,
         );
         this.#punning.observe(event);
-        const streamed = this.#stream(event);
+        const streamed = this.#stream(event, authoredOwner);
         if (!(streamed instanceof Promise ? await streamed : streamed)) {
           let added = pending.add(event, this.#execution);
           if (added instanceof Promise) added = await added;
