@@ -40,6 +40,8 @@ test.each([
       label = event(s, slot, text, 3);
     for (const entry of [first, other, label, last]) store.add(entry);
     expect(store.firstResource(s, slot)).toBe(last);
+    expect(store.constructorOccurrence(s, slot, "restriction")).toBe(last);
+    expect(store.constructorOccurrence(s, slot, "literal")).toBe(label);
     expect(store.exact(s, slot, x)).toBe(last);
     expect(store.resourceSize).toBe(0);
     expect([...store.resources()]).toEqual([]);
@@ -75,6 +77,8 @@ test("ordinary roots preserve the first occurrence and have independent lifetime
   store.add(first);
   store.add(label);
   store.add(event(s, p, x, 8, 15));
+  expect(store.constructorOccurrence(s, p, "resource")).toBe(first);
+  expect(store.constructorOccurrence(s, p, "literal")).toBe(label);
   expect(store.firstResource(s, p)).toBe(first);
   expect(store.exact(s, p, y, true)).toBeUndefined();
   expect(store.firstResource(s, p, true)).toBe(first);
@@ -108,10 +112,13 @@ test("canonical-equal list heads keep physical counts only until consumed", () =
   ])
     store.add(row);
   expect(store.ordinaryCount(s, side)).toBe(2);
+  expect(store.constructorOccurrence(s, side, "resource")).toBeNull();
+  expect(store.constructorOccurrence(s, side, "literal")).toBeUndefined();
   expect([...store.resources()]).toEqual([first]);
   expect(store.firstResource(s, side, true)).toBe(first);
   store.add(second);
   expect(store.ordinaryCount(s, side)).toBe(1);
+  expect(store.constructorOccurrence(s, side, "resource")).toBe(second);
   expect([...store.constructorValues(s, side, "resource")]).toEqual([second]);
 });
 

@@ -5,6 +5,13 @@
     "revision": "d7e997a53b470e32700de89cc610d9daf01ea769",
     "use": "black-box behavioral oracle and public API identity reference only"
   },
+  "referenceOwlapi551Release": {
+    "version": "5.5.1",
+    "revision": "f760b3a4c107c6d5f90f856e5680c39b18af646f",
+    "profile": "java-owlapi-5.5.1",
+    "decisionRef": "JAVA-PROFILE-RESEARCH-2026-12-17",
+    "use": "Consult the pinned source for compatibility design. Verify observable behavior independently through the unmodified released Java API. No implementation copying or transliteration."
+  },
   "referenceOwl2Vowl": {
     "version": "0.3.7",
     "revision": "c6331c4c79b0034b8537a11cccd1a6587cedb0b9",
@@ -14,6 +21,7 @@
     "note": "OWL2VOWL converts an OWLAPI OWLOntology into VOWL-JSON, which is the same position VOWLBuilder occupies, so its conversion logic is directly comparable. Nothing derived from it may reach owlapi-js, which knows nothing of VOWL."
   },
   "decisionReferences": {
+    "JAVA-PROFILE-RESEARCH-2026-12-17": "docs/adr/0019-java-profile-source-inspection.md",
     "PRESERVE-ROLE-SELECTION-2026-12-13": "docs/plans/2026-12-13-grounded-preserve-role-snapshot.md",
     "OWLAPI-020-REMEDIATION-2026-12-11": "docs/plans/2026-12-11-post-0.1.0-runtime-and-release-remediation.md",
     "SCOPED-SWRL-STRUCTURAL-PARITY-2026-11-25": "docs/plans/2026-11-25-scoped-swrl-structural-parity.md",
@@ -8305,6 +8313,27 @@
     }
   ],
   "compatibilityResearch": [
+    {
+      "id": "JAVA-RDF-136-CONSUMING-READS",
+      "reference": "referenceOwlapi551Release",
+      "question": "When two expressions reference one RDF data range, which uses retain a prior selection and which can take a remaining operand?",
+      "publicBasis": "Released Java OWLAPI 5.5.1 public Turtle loads for independent datatype definitions, reversed onDatatype operands and two rule uses. The OWL 2 mapping alone does not determine the lax reader's choice.",
+      "implementationSourcesInspected": [
+        "parsers/src/main/java/org/semanticweb/owlapi/rdf/rdfxml/parser/TripleHandlers.java",
+        "parsers/src/main/java/org/semanticweb/owlapi/rdf/rdfxml/parser/Translators.java",
+        "parsers/src/main/java/org/semanticweb/owlapi/rdf/rdfxml/parser/OWLRDFConsumer.java"
+      ],
+      "sourceRevision": "f760b3a4c107c6d5f90f856e5680c39b18af646f",
+      "reason": "A term-wide cache predicted identical reuse across independent reads. The two visit orders distinguish shared class values from destructive data-range selection.",
+      "finding": "A completed class retains its chosen child. An independent data-range visit can select a surviving constructor. Reversing two onDatatype resources changes the selected base and leaves the other resource unparsed. Advanced error identifiers are separate observations.",
+      "productionUse": "No implementation text or control flow was copied. The project-owned selection, reuse and validation contracts distinguish these cases and preserve caller depth checks.",
+      "evidence": [
+        "docs/plans/2026-12-15-java-rdf-traversal-implementation-plan.md",
+        "docs/designs/java-rdf-traversal/verification.md",
+        "internal/mapping/javaRdfRestrictions.test.js",
+        "internal/mapping/javaRdfScopedExpressions.test.js"
+      ]
+    },
     {
       "id": "PHASE1-RESEARCH-INVERSE-PROPERTY-AXIOM",
       "question": "Whether inverse-object-property axiom operands are order-insensitive while retaining a repeated operand",

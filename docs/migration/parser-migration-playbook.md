@@ -178,7 +178,9 @@ Java parser work must preserve the released acceptance, provider limits, fallbac
 
 - For a non-standardized compatibility syntax, distinguish the grammar inventory from the productions reachable through the reference parser's whole-document dispatcher.
   Use the reachable subset for a Java snapshot and focused project tests for every inventoried production; do not copy a reference dispatch defect merely to make a differential green.
-- Escalate from public documents and black-box probes to implementation-source inspection only when they cannot answer a concrete grammar question.
+- For `java-owlapi-5.5.1`, inspect the pinned source during design under [ADR 0019](../adr/0019-java-profile-source-inspection.md).
+  Verify each behavioral conclusion independently against public Java observations.
+  For other references, escalate to source inspection only when public documents and probes leave a grammar question open.
   Record the exact file, revision, unresolved question, limited scope, finding, and no-copy disposition before the result becomes implementation evidence.
 - Apply longest-token matching before keyword/operator aliases.
   TeX and Unicode operator spellings can also be valid identifier prefixes, and fragmenting them changes entity identity rather than merely producing a syntax error.

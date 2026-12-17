@@ -1,16 +1,10 @@
-import { expect, jest, test } from "@jest/globals";
+import { afterAll, expect, jest, test } from "@jest/globals";
 import { prefixes } from "../../test/fixtures/javaRdfTraversal.js";
 
 const gate = "../behavior/javaRdfTraversal.js";
-let api;
 jest.unstable_mockModule(gate, () => ({ javaTraversalEnabled: () => true }));
-try {
-  await jest.isolateModulesAsync(async () => {
-    api = await import("../../index.js");
-  });
-} finally {
-  jest.unstable_unmockModule(gate);
-}
+const api = await import("../../index.js");
+afterAll(() => jest.unstable_unmockModule(gate));
 
 const swrl = "http://www.w3.org/2003/11/swrl#";
 const owl = "http://www.w3.org/2002/07/owl#";
@@ -219,17 +213,78 @@ test.each(["turtle", "rdfxml"])(
   },
 );
 
-test("a cached data range carries its depth through a second rule predicate", async () => {
-  for (const [shallow, deep] of [
-    ["z", "q"],
-    ["q", "z"],
-  ]) {
-    const some = (filler) =>
-      `[ a owl:Restriction; owl:onProperty :d; owl:someValuesFrom ${filler} ]`;
+const stringRange = [
+  "OWLDatatype",
+  ["IRI", "http://www.w3.org/2001/XMLSchema#string"],
+];
+const errorRange = [
+  "OWLDatatype",
+  [
+    "IRI",
+    expect.stringMatching(
+      /^http:\/\/org\.semanticweb\.owlapi\/error#Error\d+$/u,
+    ),
+  ],
+];
+const dataComplement = (filler) => ["OWLDataComplementOf", filler];
+const some = (filler) =>
+  `[ a owl:Restriction; owl:onProperty :d; owl:someValuesFrom ${filler} ]`;
+const dataSome = (filler) => [
+  "OWLDataSomeValuesFrom",
+  [["OWLDataProperty", ["IRI", "urn:roles:d"]]],
+  filler,
+];
+
+function expectDepthAxioms(ontology, expressions) {
+  const expected = expressions.map((expression) => [
+    "SWRLRule",
+    [["SWRLClassAtom", expression, ["SWRLVariable", ["IRI", "urn:roles:v"]]]],
+    [],
+    [],
+  ]);
+  expect([...ontology.getAxioms()].map((a) => a.toStructuralTuple())).toEqual(
+    expect.arrayContaining([
+      ["OWLDeclarationAxiom", ["OWLDataProperty", ["IRI", "urn:roles:d"]], []],
+      ...expected,
+    ]),
+  );
+  expect(ontology.getAxiomCount()).toBe(3);
+}
+
+test.each([
+  ["z", "q", 2, dataComplement(stringRange), dataComplement(errorRange)],
+  ["q", "z", 3, errorRange, dataComplement(dataComplement(stringRange))],
+])(
+  "independent data-range acquisitions in %s/%s order reach depth %i",
+  async (shallow, deep, depth, shallowFiller, deepFiller) => {
     const text = `:d a owl:DatatypeProperty . _:range a rdfs:Datatype; owl:datatypeComplementOf xsd:string .
      ${turtleRule(shallow, some("_:range"))}
      ${turtleRule(deep, some("[ a rdfs:Datatype; owl:datatypeComplementOf _:range ]"))}`;
-    expect(predicates(await load(text, 3))).toHaveLength(2);
+    expectDepthAxioms(await load(text, depth), [
+      dataSome(shallowFiller),
+      dataSome(deepFiller),
+    ]);
+    await expect(load(text, depth - 1)).rejects.toMatchObject(
+      depthError(depth - 1),
+    );
+  },
+);
+
+test.each([
+  ["z", "q"],
+  ["q", "z"],
+])(
+  "one completed class keeps its selected data range and height in %s/%s order",
+  async (shallow, deep) => {
+    const text = `:d a owl:DatatypeProperty . _:range a rdfs:Datatype; owl:datatypeComplementOf xsd:string .
+     _:selected a owl:Restriction; owl:onProperty :d; owl:someValuesFrom _:range .
+     ${turtleRule(shallow, "_:selected")}
+     ${turtleRule(deep, "[ owl:complementOf _:selected ]")}`;
+    const selected = dataSome(dataComplement(stringRange));
+    expectDepthAxioms(await load(text, 3), [
+      selected,
+      ["OWLObjectComplementOf", selected],
+    ]);
     await expect(load(text, 2)).rejects.toMatchObject(depthError(2));
-  }
-});
+  },
+);

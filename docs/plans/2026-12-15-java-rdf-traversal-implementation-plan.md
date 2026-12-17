@@ -1,6 +1,6 @@
 # Implement Java-compatible RDF traversal
 
-**OwlAPI 0.2.0 · HISEW R3 · Local implementation in progress · 16 December 2026**
+**OwlAPI 0.2.0 · HISEW R3 · Local implementation in progress · 17 December 2026**
 
 **Make the result of a Java-compatible RDF load depend on the facts available when each Java handler runs.**
 Preserve the broader outcomes selected by the owner.
@@ -13,6 +13,10 @@ The [revised design](../designs/java-rdf-traversal/design.md) at signed `0ff5ee3
 Read its [research and corrections](../designs/java-rdf-traversal/evidence.md) and [verification contract](../designs/java-rdf-traversal/verification.md) with the plan.
 They travel together in this repository.
 Where the original review or an earlier proposal differs, use the [twelve dispositions](../designs/java-rdf-traversal/evidence.md#external-review-disposition) and the decisions below.
+
+The owner adopted [source-informed design and independent verification](../adr/0019-java-profile-source-inspection.md) on 17 December.
+Apply the [research procedure](#source-inspection-and-public-verification) immediately to SLICE-136 and subsequent slices.
+Retain the signed evidence and decisions for earlier slices.
 
 [Decisions](#decisions-for-the-compatibility-owner) · [First comparison](#slice-133--establish-a-trustworthy-failing-comparison) · [Checks](#maintained-checks) · [Recovery](#delivery-recovery-and-closure)
 
@@ -156,7 +160,34 @@ Do not copy upstream implementation bodies.
 | Driver     | Adapt the [existing consumer probe](../../util/owlapi-reference/RunRdfConsumerContract.java) pattern in a new development driver. Its plain `5.5.1` guard rejects the timestamped artifact. Do not loosen [frozen evidence validation](../../util/owlapi-reference/validate-released-oracle.mjs) or recaption old runs. Capture the selected parser separately from the returned format.                                                        |
 | Comparison | Use the [comparison protocol](../designs/java-rdf-traversal/verification.md#comparison-protocol). Compare complete structural keys or independent typed records with scope-consistent blank bijections. Keep ordered chains, lexical forms, language, datatypes, axiom annotations, ontology annotations, IDs, imports, closure, residuals, warnings, assessment, error phase and manager effects. No simple rendered-string or count equality. |
 
-**Development reuse.**
+### Source inspection and public verification
+
+Before changing a family of operations, follow the relevant released Java path as a whole.
+Start with the entry route and actual registration, including inherited eligibility checks and effects on a decline.
+Identify which operands are visible, which reads consume them, what survives reuse and when errors become observable.
+Use these findings to choose discriminating inputs and write the behavior in project terms.
+Keep the JavaScript architecture and implementation independent.
+
+Record the question once in [`compatibilityResearch`](../provenance/provenance.json) under `referenceOwlapi551Release`.
+Use [ADR 0019](../adr/0019-java-profile-source-inspection.md) for the required provenance and no-copy disposition.
+Reuse applicable records and observations.
+Keep a source prediction, any supplemental trace, the unmodified public observation and the JS decision distinguishable.
+An unresolved prediction cannot supply a passing comparison.
+Use the existing comparison and checkpoint review for this evidence.
+
+| Slice   | Source question                                                                                                    | Discriminating public check                                                                                                                                                                                  |
+| ------- | ------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 136     | Follow `TripleHandlers`, `Translators` and `OWLRDFConsumer` through matching, typed operands and completed values. | Reverse two `onDatatype` values and compare the selected base and remaining link. Contrast independent data-range acquisitions with reuse of a completed enclosing class. Verify JS depth limits separately. |
+| 137     | Follow axiom dispatch, pending annotations, list sharing and scheduled removals through completion.                | Compare E6 with and without a prior axiom, J6 in both emission orders and shared versus distinct list heads.                                                                                                 |
+| 138     | Trace the parser factory, import handler and manager through registration, closure visibility and final identity.  | Hold bytes and registrations fixed while varying entry API and import position. Compare IDs, callbacks, retained imports and failures.                                                                       |
+| 139–140 | Check the actual dispatch routes and any changed assumptions against the bound release.                            | Verify that production and installed consumers exercise the selected reader. Retain the full public replay, isolation checks and existing activation holds.                                                  |
+
+When a discrepancy appears, revisit the first differing decision and the other callers of that operation.
+Keep the existing stop rule, cumulative review base and one review per signed checkpoint.
+Source inspection grants no exception to a caller limit, profile decision or unresolved qualification requirement.
+
+### Development reuse
+
 The [selection research](../designs/java-rdf-traversal/evidence.md#reuse-and-adaptation-decision) supports a small handwritten scheduler with a checked registry, existing JS typed operations and a JVM oracle.
 Native JS Map and Set are adequate for association and leaf insertion order.
 Their iteration cannot provide Java bucket history.
@@ -867,14 +898,22 @@ At the first later consuming use, verify those dependencies against the finalize
 Keep accepted-use diagnostics separate from visit-time allocation, matching, and validation.
 The cumulative review at `6b5d439e` demonstrated that independent data-range acquisitions must not share a term cache with completed class values.
 
-| Input | Independent consuming visit | Reuse of a selected value | Detached validation |
-| --- | --- | --- | --- |
-| Class expression | Apply the ordered live matcher and recover a recognized unmatched expression. Claim only the selected inputs. | Reuse the Java class value, including its recovery identity. Recheck relative depth and any provisional physical dependencies before applying accepted-use effects. | Validate authored shape and exact inputs. Borrow only a completed equivalent positive proof, with its height. |
-| Data range | Require current datatype evidence for the named shortcut. Otherwise select from live inputs on each visit, including nested members, and claim only the selected operand. | The enclosing completion retains the particular typed range it selected, with that acquisition's height and effects. A later acquisition cannot replace its proof. | Use the same physically validated native Boolean factory operation. Read authored input independently and never claim live rows or lend an unpublished recovery. |
-| Typed child | Charge the property or expression level before construction, including named data property children of literal restrictions. | Charge the cached height relative to the new use. Accepted effects register diagnostics and independent uses, not property dispatch roles. | Charge the same levels without publishing use effects. |
-| Physical list | Validate selected first and rest occurrence identities, length, ownership and cancellation. An eager non-nil tail warning remains provisional. | Check finalized physical dependencies before publication. Keep the chosen value and defer terminator warnings until accepted use. | Validate authored physical edges without consuming or publishing warnings for an unpublished construction. |
+| Input            | Independent consuming visit                                                                                                                                               | Reuse of a selected value                                                                                                                                           | Detached validation                                                                                                                                              |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Class expression | Apply the ordered live matcher and recover a recognized unmatched expression. Claim only the selected inputs.                                                             | Reuse the Java class value, including its recovery identity. Recheck relative depth and any provisional physical dependencies before applying accepted-use effects. | Validate authored shape and exact inputs. Borrow only a completed equivalent positive proof, with its height.                                                    |
+| Data range       | Require current datatype evidence for the named shortcut. Otherwise select from live inputs on each visit, including nested members, and claim only the selected operand. | The enclosing completion retains the particular typed range it selected, with that acquisition's height and effects. A later acquisition cannot replace its proof.  | Use the same physically validated native Boolean factory operation. Read authored input independently and never claim live rows or lend an unpublished recovery. |
+| Typed child      | Charge the property or expression level before construction, including named data property children of literal restrictions.                                              | Charge the cached height relative to the new use. Accepted effects register diagnostics and independent uses, not property dispatch roles.                          | Charge the same levels without publishing use effects.                                                                                                           |
+| Physical list    | Validate selected first and rest occurrence identities, length, ownership and cancellation. An eager non-nil tail warning remains provisional.                            | Check finalized physical dependencies before publication. Keep the chosen value and defer terminator warnings until accepted use.                                   | Validate authored physical edges without consuming or publishing warnings for an unpublished construction.                                                       |
 
 Use the native source-preserving factory only for private Java data intersections and unions after validating the physical list and its operands.
+The released explicit Turtle observations for the historical two-rule depth control establish independent acquisitions in both owner orders.
+The shallow-first order reaches depth 2 with a later recovered datatype, and the deep-first order reaches depth 3 with the initial double complement.
+The shared-class control retains its selected data complement and reaches depth 3 in both orders.
+The cumulative review at `a2a74c3a` confirmed that the selected `owl:onDatatype` occurrence must reach the restriction builder without a second live lookup.
+Pass the chosen row to the typed child operation and preserve the released anonymous-base callback without taking its facet-list link.
+Prove optional detached equivalence before claiming operands through typed absent, singleton or ambiguous summaries.
+Build the authored summary once and compare the sole original occurrence where one exists.
+Ambiguity declines the loan and still permits consuming first-match construction.
 Singleton data Booleans reconstructed this way round-trip in ordinary Turtle and RDF/XML axioms.
 Before activation, qualify SWRL serialization of those values and supplied factories whose constructor still requires two distinct members.
 Both RDF writers currently refuse a scoped rule with a singleton data Boolean before publication.

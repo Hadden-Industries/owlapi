@@ -86,6 +86,38 @@ import {
 const COOPERATIVE_CLOCK_STRIDE = 128;
 const CHECK_INTERVAL = 512;
 const UNCONDITIONAL_ROLE_SUPPORT = Object.freeze([""]);
+const JAVA_CLASS_SHAPES = [
+  OWL_VOCABULARY.intersectionOf,
+  OWL_VOCABULARY.unionOf,
+  OWL_VOCABULARY.complementOf,
+  OWL_VOCABULARY.oneOf,
+  OWL_VOCABULARY.onProperties,
+  OWL_VOCABULARY.onProperty,
+];
+const JAVA_RESTRICTION_PROOF_FIELDS = [
+  OWL_VOCABULARY.someValuesFrom,
+  OWL_VOCABULARY.allValuesFrom,
+  OWL_VOCABULARY.hasValue,
+  OWL_VOCABULARY.hasSelf,
+  OWL_VOCABULARY.minCardinality,
+  OWL_VOCABULARY.maxCardinality,
+  OWL_VOCABULARY.cardinality,
+  OWL_VOCABULARY.minQualifiedCardinality,
+  OWL_VOCABULARY.maxQualifiedCardinality,
+  OWL_VOCABULARY.qualifiedCardinality,
+];
+const JAVA_CARDINALITY_QUALIFIERS = [
+  OWL_VOCABULARY.onClass,
+  OWL_VOCABULARY.onDataRange,
+];
+const JAVA_DATA_SHAPES = [
+  OWL_VOCABULARY.intersectionOf,
+  OWL_VOCABULARY.unionOf,
+  OWL_VOCABULARY.datatypeComplementOf,
+  OWL_VOCABULARY.complementOf,
+  OWL_VOCABULARY.oneOf,
+  OWL_VOCABULARY.onDatatype,
+];
 const isXsdDatatype = (term) =>
   term.termType === "NamedNode" && term.value.startsWith(XSD_NAMESPACE);
 
@@ -600,19 +632,23 @@ const consumptionKey = (quad) =>
     termKeyParts(quad.graph),
   ]);
 
+function constructorOccurrenceMatches(left, right) {
+  return (
+    left.subject.equals(right.subject) &&
+    left.predicate.equals(right.predicate) &&
+    left.object.equals(right.object) &&
+    left.graph.equals(right.graph)
+  );
+}
+
 function constructorInputsAgree(live, authored, execution, origin) {
   if (live.length !== authored.length) return false;
   if (!live.length) return true;
-  if (live.length === 1) {
-    const left = origin ? origin(live[0]) : live[0];
-    const right = origin ? origin(authored[0]) : authored[0];
-    return (
-      left.subject.equals(right.subject) &&
-      left.predicate.equals(right.predicate) &&
-      left.object.equals(right.object) &&
-      left.graph.equals(right.graph)
+  if (live.length === 1)
+    return constructorOccurrenceMatches(
+      origin ? origin(live[0]) : live[0],
+      origin ? origin(authored[0]) : authored[0],
     );
-  }
   const counts = new Map();
   for (const row of authored) {
     execution.checkEach();
@@ -9043,9 +9079,9 @@ class RdfGraphInterpreter {
     for (const predicate of predicates) {
       // Detached validation must see competing or absent authored fields
       // before a consuming first-match construction changes the live store.
-      const rows = this.#constructorOutgoing(term, predicate);
-      if (rows.length !== Number(predicate === selected))
-        scope.validated = false;
+      const occurrence =
+        selected?.predicate.value === predicate ? selected : undefined;
+      scope.validated = scope.provesField(term, predicate, occurrence);
       if (!scope.validated) return;
     }
   }
@@ -9053,38 +9089,25 @@ class RdfGraphInterpreter {
   #verifySelectedClassInputs(term, selected) {
     this.#verifySelectedShape(
       term,
-      selected.row?.predicate.value ?? OWL_VOCABULARY.onProperty,
-      [
-        OWL_VOCABULARY.intersectionOf,
-        OWL_VOCABULARY.unionOf,
-        OWL_VOCABULARY.complementOf,
-        OWL_VOCABULARY.oneOf,
-        OWL_VOCABULARY.onProperties,
-        OWL_VOCABULARY.onProperty,
-      ],
+      selected.row ?? selected.property,
+      JAVA_CLASS_SHAPES,
     );
     if (selected.operand) {
-      this.#verifySelectedShape(term, selected.operand.predicate.value, [
-        OWL_VOCABULARY.someValuesFrom,
-        OWL_VOCABULARY.allValuesFrom,
-        OWL_VOCABULARY.hasValue,
-        OWL_VOCABULARY.hasSelf,
-        OWL_VOCABULARY.minCardinality,
-        OWL_VOCABULARY.maxCardinality,
-        OWL_VOCABULARY.cardinality,
-        OWL_VOCABULARY.minQualifiedCardinality,
-        OWL_VOCABULARY.maxQualifiedCardinality,
-        OWL_VOCABULARY.qualifiedCardinality,
-      ]);
+      this.#verifySelectedShape(
+        term,
+        selected.operand,
+        JAVA_RESTRICTION_PROOF_FIELDS,
+      );
       if (selected.kind && !selected.qualified && selected.qualifier) {
         // The consuming Java reader tolerates the qualifier. Detached
         // validation still has to check its unqualified grammar itself.
         this.#scopedExpressions.validated = false;
       } else if (selected.kind)
-        this.#verifySelectedShape(term, selected.qualifier?.predicate.value, [
-          OWL_VOCABULARY.onClass,
-          OWL_VOCABULARY.onDataRange,
-        ]);
+        this.#verifySelectedShape(
+          term,
+          selected.qualifier,
+          JAVA_CARDINALITY_QUALIFIERS,
+        );
     }
   }
 
@@ -9505,15 +9528,7 @@ class RdfGraphInterpreter {
     try {
       if (select) await this.#execution.cooperate();
       const selected = select?.(term);
-      if (selected)
-        this.#verifySelectedShape(term, selected.predicate.value, [
-          OWL_VOCABULARY.intersectionOf,
-          OWL_VOCABULARY.unionOf,
-          OWL_VOCABULARY.datatypeComplementOf,
-          OWL_VOCABULARY.complementOf,
-          OWL_VOCABULARY.oneOf,
-          OWL_VOCABULARY.onDatatype,
-        ]);
+      if (selected) this.#verifySelectedShape(term, selected, JAVA_DATA_SHAPES);
       const pattern = (predicate) =>
         select
           ? selected?.predicate.value === predicate
@@ -9618,7 +9633,11 @@ class RdfGraphInterpreter {
           dataRange = this.#dataFactory.getOWLDataOneOf(values);
         }
       } else {
-        dataRange = await this.#datatypeRestriction(term);
+        dataRange = await this.#datatypeRestriction(
+          term,
+          depth,
+          select ? onDatatype : undefined,
+        );
       }
       this.#consumeConstructorTypes(term, [
         OWL_VOCABULARY.DataRange,
@@ -9642,21 +9661,32 @@ class RdfGraphInterpreter {
     }
   }
 
-  async #datatypeRestriction(term) {
-    const onDatatype = this.#exactlyOne(
-      term,
-      OWL_VOCABULARY.onDatatype,
-      this.#constructorOutgoing(term, OWL_VOCABULARY.onDatatype),
+  async #datatypeRestriction(term, depth = 0, selected) {
+    const scope = this.#scopedExpressions;
+    const onDatatype =
+      selected ??
+      this.#exactlyOne(
+        term,
+        OWL_VOCABULARY.onDatatype,
+        this.#constructorOutgoing(term, OWL_VOCABULARY.onDatatype),
+      );
+    if (selected) {
+      if (!scope?.selectDataRange || !this.#consume(selected))
+        throw new OWLSyntaxError("The selected owl:onDatatype is unavailable");
+    } else this.#consume(onDatatype);
+    if (scope && onDatatype.object.termType === "BlankNode") {
+      this.#checkExpressionDepth(depth + 1);
+      return this.#dataFactory.getOWLDatatype(scope.datatypeCallbackIri(term));
+    }
+    const base = requireNamedNode(
+      onDatatype.object,
+      "owl:onDatatype requires an IRI datatype",
     );
-    this.#consume(onDatatype);
-    const datatype = this.#dataFactory.getOWLDatatype(
-      this.#iri.create(
-        requireNamedNode(
-          onDatatype.object,
-          "owl:onDatatype requires an IRI datatype",
-        ).value,
-      ),
-    );
+    const datatype = scope
+      ? await this.#dataRange(base, depth + 1)
+      : this.#dataFactory.getOWLDatatype(this.#iri.create(base.value));
+    if (datatype.kind !== OWLObjectKind.DATATYPE)
+      throw new OWLSyntaxError("owl:onDatatype must resolve to a datatype");
     const lists =
       this.#retainsJavaLiteralRdfType() && term.termType === "BlankNode"
         ? javaRestrictionLists(
@@ -10067,7 +10097,32 @@ class RdfGraphInterpreter {
       objectProperty: (term, depth) => objectProperty(term, depth, !remapped),
       dataProperty: (term, independent) =>
         scope.dataProperty(term, !remapped && independent),
+      datatypeCallbackIri: scope.datatypeCallbackIri,
       restrictionRole: scope.restrictionRole,
+      provesField: (term, predicate, selected) => {
+        const kind = isRestrictionOperand(predicate)
+          ? "restriction"
+          : "resource";
+        const live = scope.constructorOccurrence(
+          term,
+          predicate,
+          kind,
+          selected,
+        );
+        if (live !== selected) return false;
+        const authored = this.#read.constructorOccurrence(
+          term,
+          predicate,
+          kind,
+        );
+        if (!selected || !authored) return selected === authored;
+        return isScopedListHead(predicate)
+          ? constructorOccurrenceMatches(
+              this.#listOwnerEdge(selected),
+              this.#listOwnerEdge(authored),
+            )
+          : constructorOccurrenceMatches(selected, authored);
+      },
       constructorRead: {
         outgoing: (subject, predicate, literal, prove = true) => {
           const kind = literal
@@ -10076,27 +10131,25 @@ class RdfGraphInterpreter {
               ? "restriction"
               : "resource";
           const rows = source(subject, predicate, kind);
-          if (canProve() && prove) {
+          if (canProve() && prove && this.#scopedExpressions.validated) {
             const authored = this.#read.constructorOutgoing(
               subject,
               predicate,
               kind,
             );
-            if (this.#scopedExpressions.validated) {
-              // Streaming can claim the optional Restriction marker
-              // before construction. Its validator only rejects duplicates.
-              this.#scopedExpressions.validated =
-                predicate === RDF_VOCABULARY.type
-                  ? authored.filter(isRestrictionTypeRow).length <= 1
-                  : constructorInputsAgree(
-                      rows,
-                      authored,
-                      this.#execution,
-                      isScopedListHead(predicate)
-                        ? (row) => this.#listOwnerEdge(row)
-                        : undefined,
-                    );
-            }
+            // Streaming can claim the optional Restriction marker
+            // before construction. Its validator only rejects duplicates.
+            this.#scopedExpressions.validated =
+              predicate === RDF_VOCABULARY.type
+                ? authored.filter(isRestrictionTypeRow).length <= 1
+                : constructorInputsAgree(
+                    rows,
+                    authored,
+                    this.#execution,
+                    isScopedListHead(predicate)
+                      ? (row) => this.#listOwnerEdge(row)
+                      : undefined,
+                  );
           }
           return rows;
         },
@@ -10109,6 +10162,7 @@ class RdfGraphInterpreter {
       beginEffects: remapped ? undefined : scope.beginEffects,
       reuseEffects: remapped ? undefined : scope.reuseEffects,
       admittedLists: remapped ? undefined : scope.admittedLists,
+      reportListWarnings: !remapped,
       authoredRow: scope.authoredRow,
       borrowConstructor: remapped
         ? (kind, key) => scope.completedConstructor?.(kind, key)
@@ -10527,6 +10581,8 @@ class RdfGraphInterpreter {
           isUnstructuredNamedTerminator,
           this.#configuration,
           admitted?.diagnostics() ?? this.#diagnostics,
+          this.#configuration.collectWarnings &&
+            this.#scopedExpressions?.reportListWarnings !== false,
         );
         break;
       }

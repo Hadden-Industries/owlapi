@@ -483,6 +483,7 @@ const { createTurtleSyntaxAdapter } =
   await import("../parsing/rdf/n3SyntaxAdapter.js");
 const { RdfToOwlTranslator } = await import("./rdfToOwlTranslator.js");
 const { JavaRdfLists } = await import("./javaRdfLists.js");
+const { JavaRdfPending } = await import("./javaRdfPending.js");
 const { rdfDataFactory, rdfDatasetFactory } =
   await import("../rdfjs/environment.js");
 const { observeDirect } =
@@ -607,7 +608,7 @@ test("an equal converted literal cannot validate another cardinality spelling", 
   });
 });
 
-async function loadAtLimit(entry, source, options, manager) {
+async function loadAtLimit(entry, source, options, manager, checkMetadata) {
   const { OWLDataFactory, OWLManager, OWLOntologyLoaderConfiguration } = api;
   const { request, transport } = entry;
   const input = source(request, transport, [7], []);
@@ -615,10 +616,17 @@ async function loadAtLimit(entry, source, options, manager) {
     ...java,
     ...options,
   });
-  if (manager)
-    return OWLManager.createOWLOntologyManager(
-      java,
-    ).loadOntologyFromOntologyDocument(input, configuration);
+  if (manager) {
+    const owner = OWLManager.createOWLOntologyManager(java);
+    const ontology = await owner.loadOntologyFromOntologyDocument(
+      input,
+      configuration,
+    );
+    checkMetadata?.(
+      owner.getOntologyFormat(ontology).getOntologyLoaderMetaData(),
+    );
+    return ontology;
+  }
 
   const { dataset, baseIRI } = await createTurtleSyntaxAdapter().parse(
     input,
@@ -626,13 +634,14 @@ async function loadAtLimit(entry, source, options, manager) {
   );
   try {
     expect(dataset.capturesJavaOccurrences).toBe(true);
-    const { ontology } = await new RdfToOwlTranslator({
+    const { ontology, context } = await new RdfToOwlTranslator({
       dataFactory: new OWLDataFactory(java),
     }).translate(dataset, {
       configuration,
       baseIRI,
       documentIRI: request.documentIRI,
     });
+    checkMetadata?.(context.loaderMetaData);
     return ontology;
   } finally {
     dataset.release();
@@ -648,6 +657,103 @@ const classAtom = (operand) => [
   [],
   [],
 ];
+
+test("independent range proof checks never enumerate a shrinking live bucket", async () => {
+  const field = owl + "datatypeComplementOf";
+  for (const width of [32, 64, 128]) {
+    const operands = Array.from({ length: width }, (_, index) => ":D" + index);
+    const core =
+      "@prefix swrl: <http://www.w3.org/2003/11/swrl#>. :v a swrl:Variable ." +
+      " _:x a rdfs:Datatype; owl:datatypeComplementOf " +
+      operands.join(",") +
+      " ." +
+      " _:s a swrl:Imp; swrl:body (" +
+      "[a swrl:ClassAtom; swrl:classPredicate [owl:onProperty :p; owl:someValuesFrom _:x]; swrl:argument1 :v] ".repeat(
+        width,
+      ) +
+      ") .";
+    let expected;
+    for (const proof of [false, true]) {
+      const item = control(
+        "bounded-optional-proof",
+        core,
+        proof ? ":r a swrl:Imp ." : "",
+      );
+      await withReader(item, async (entries, _, source) => {
+        for (const entry of entries)
+          for (const managed of [false, true]) {
+            const summaries = jest.spyOn(
+              JavaRdfPending.prototype,
+              "constructorOccurrence",
+            );
+            const rows = jest.spyOn(
+              JavaRdfPending.prototype,
+              "constructorValues",
+            );
+            try {
+              const ontology = await loadAtLimit(
+                entry,
+                source,
+                { loadAnnotationAxioms: false },
+                managed,
+              );
+              const model = [...ontology.getAxiomsByType("SWRLRule")].find(
+                ({ body }) => body.length > 0,
+              );
+              expect(model.body).toHaveLength(width);
+              const tuple = model.toStructuralTuple();
+              if (!expected) expected = tuple;
+              else expect(tuple).toEqual(expected);
+              expect(
+                summaries.mock.calls.filter(
+                  ([, predicate]) => predicate.term.value === field,
+                ),
+              ).toHaveLength(proof ? width : 0);
+              expect(
+                rows.mock.calls.filter(
+                  ([, predicate]) => predicate?.term.value === field,
+                ),
+              ).toEqual([]);
+            } finally {
+              summaries.mockRestore();
+              rows.mockRestore();
+            }
+          }
+      });
+    }
+  }
+});
+
+test("cancellation during an optional typed proof prevents publication", async () => {
+  const item = control(
+    "bounded-proof-abort",
+    "@prefix swrl: <http://www.w3.org/2003/11/swrl#>. :v a swrl:Variable .",
+    "_:x a rdfs:Datatype; owl:datatypeComplementOf :D, :E . :r a swrl:Imp .",
+    "_:s a swrl:Imp; swrl:body ([a swrl:ClassAtom; swrl:classPredicate [owl:onProperty :p; owl:someValuesFrom _:x]; swrl:argument1 :v]) .",
+  );
+  await withReader(item, async (entries, _, source) => {
+    for (const entry of entries)
+      for (const managed of [false, true]) {
+        const controller = new AbortController();
+        const reason = new Error("cancel during optional typed proof");
+        const operation = JavaRdfPending.prototype.constructorOccurrence;
+        const spy = jest
+          .spyOn(JavaRdfPending.prototype, "constructorOccurrence")
+          .mockImplementation(function (subject, predicate, kind) {
+            if (predicate.term.value === owl + "datatypeComplementOf")
+              controller.abort(reason);
+            return operation.call(this, subject, predicate, kind);
+          });
+        try {
+          await expect(
+            loadAtLimit(entry, source, { signal: controller.signal }, managed),
+          ).rejects.toBe(reason);
+        } finally {
+          spy.mockRestore();
+        }
+      }
+  });
+});
 
 test.each(["unionOf", "intersectionOf"])(
   "private singleton data %s survives an ordinary RDF save and reload",
@@ -961,6 +1067,345 @@ const cardinalityRules = (owner, type, predicate, fields) =>
       fields +
       " .",
   );
+
+async function checkRows(item, check, mode = "compatible") {
+  await withReader(
+    item,
+    async (entries, direct, _, manager) => {
+      for (const entry of entries)
+        for (const row of [await direct(entry), await manager(entry)])
+          check(row);
+    },
+    mode,
+  );
+}
+
+test.each([
+  [
+    "rdfs:domain",
+    ax("AnnotationPropertyDomain", entity("AnnotationProperty", "y"), iri("A")),
+  ],
+  ["owl:inverseOf", ax("InverseObjectProperties", [op("A"), op("y")])],
+  [
+    "owl:propertyChainAxiom",
+    ax("SubPropertyChainOf", [op("h"), op("j")], op("y")),
+  ],
+])(
+  "ordinary %s transfers the domain class before a later existential",
+  async (predicate, link) => {
+    const chain = predicate === "owl:propertyChainAxiom";
+    const target = chain ? "_:a" : ":A";
+    const domain = chain
+      ? ["OWLObjectOneOf", [entity("NamedIndividual", "B")]]
+      : cls("A");
+    for (const explicit of [false, true]) {
+      const item = control(
+        "inherited-guard",
+        ":x a owl:ObjectProperty; rdfs:domain " + target + " .",
+        ":y a rdfs:Datatype; " + predicate + " " + target + " .",
+        ":C rdfs:subClassOf [owl:onProperty :p; owl:someValuesFrom :y] .",
+        ...(chain ? ["_:a rdf:first :h; rdf:rest (:j); owl:oneOf (:B) ."] : []),
+        ...(explicit ? [target + " a owl:Class ."] : []),
+      );
+      await checkRows(item, (row) => {
+        expect(row.failure).toBeNull();
+        sameMembers(row.axioms, [
+          declare(op("x")),
+          declare(dt("y")),
+          ...(explicit && !chain ? [declare(cls("A"))] : []),
+          ax("ObjectPropertyDomain", op("x"), domain),
+          link,
+          sub(objectSome("y", op("p"))),
+        ]);
+        expect(row.unparsed).toEqual([]);
+      });
+    }
+  },
+);
+
+const xsdNamespace = "http://www.w3.org/2001/XMLSchema#";
+const minLengthOne = ["OWLLiteral", "1", "", dt(xsdNamespace + "integer")];
+const restricted = (base) => [
+  "OWLDatatypeRestriction",
+  base,
+  [["OWLFacetRestriction", iri(xsdNamespace + "minLength"), minLengthOne]],
+];
+const facetList = "owl:withRestrictions ([xsd:minLength 1])";
+
+test.each([false, true])(
+  "a nested onDatatype base owes child depth, declared=%s",
+  async (typed) => {
+    const item = control(
+      "nested-base",
+      ...(typed ? [":A a rdfs:Datatype ."] : []),
+      ":D a rdfs:Datatype; owl:equivalentClass [a rdfs:Datatype; owl:unionOf (xsd:string [owl:onDatatype :A; " +
+        facetList +
+        "])] .",
+    );
+    const base = typed ? dt("A") : ["OWLDatatype", ["IRI", errorIRI]];
+    const expected = [
+      ...(typed ? [declare(dt("A"))] : []),
+      declare(dt("D")),
+      ax("DatatypeDefinition", dt("D"), [
+        "OWLDataUnionOf",
+        [dt(string), restricted(base)],
+      ]),
+    ];
+    // Inspect the load directly. The separate OWL 2 DL profile check rejects
+    // restrictions on a non-built-in datatype after reconstruction succeeds.
+    await withReader(item, async (entries, _, source) => {
+      for (const entry of entries)
+        for (const managed of [false, true]) {
+          await expect(
+            loadAtLimit(entry, source, { maxExpressionDepth: 1 }, managed),
+          ).rejects.toMatchObject({
+            code: "RESOURCE_LIMIT_EXCEEDED",
+            resource: "maxExpressionDepth",
+            observed: 2,
+          });
+          const accepted = await loadAtLimit(
+            entry,
+            source,
+            { maxExpressionDepth: 2 },
+            managed,
+            (metadata) => expect(metadata.getUnparsedTriples()).toEqual([]),
+          );
+          sameMembers(
+            [...accepted.getAxioms()].map((a) => a.toStructuralTuple()),
+            expected,
+          );
+        }
+    });
+  },
+);
+
+const blankTerm = expect.objectContaining({ termType: "BlankNode" });
+const authoredS = expect.objectContaining({
+  termType: "BlankNode",
+  value: expect.stringMatching(/_a_s$/u),
+});
+test.each([
+  ["string", "normalizedString", false],
+  ["normalizedString", "string", false],
+  ["string", "normalizedString", true],
+])(
+  "onDatatype selects %s and leaves %s, prior complement=%s",
+  async (first, other, prior) => {
+    const item = control(
+      "selected-base",
+      "_:s a rdfs:Datatype; " +
+        (prior ? "owl:datatypeComplementOf xsd:string; " : "") +
+        "owl:onDatatype xsd:" +
+        first +
+        ", xsd:" +
+        other +
+        "; " +
+        facetList +
+        " .",
+      ":D a rdfs:Datatype; owl:equivalentClass _:s .",
+      ...(prior ? [":E a rdfs:Datatype; owl:equivalentClass _:s ."] : []),
+    );
+    await checkRows(item, (row) => {
+      expect(row.failure).toBeNull();
+      sameMembers(row.axioms, [
+        declare(dt("D")),
+        ...(prior
+          ? [
+              declare(dt("E")),
+              ax("DatatypeDefinition", dt("D"), dataComplement),
+            ]
+          : []),
+        ax(
+          "DatatypeDefinition",
+          dt(prior ? "E" : "D"),
+          restricted(dt(xsdNamespace + first)),
+        ),
+      ]);
+      expect(row.unparsed).toEqual([
+        {
+          subject: authoredS,
+          predicate: named(owl + "onDatatype"),
+          object: named(xsdNamespace + other),
+        },
+      ]);
+    });
+  },
+);
+
+test("anonymous onDatatype keeps the owner's callback IRI and leaves the child and facets", async () => {
+  const item = control(
+    "anonymous-base",
+    "_:s a rdfs:Datatype; owl:onDatatype [a rdfs:Datatype; owl:datatypeComplementOf xsd:string]; " +
+      facetList +
+      " .",
+    ":D a rdfs:Datatype; owl:equivalentClass _:s .",
+  );
+  await checkRows(item, (row) => {
+    expect(row.failure).toBeNull();
+    sameMembers(row.axioms, [
+      declare(dt("D")),
+      ax("DatatypeDefinition", dt("D"), dt("_:genid-nodeid-_:s")),
+      ax(
+        "AnnotationAssertion",
+        entity("AnnotationProperty", xsdNamespace + "minLength"),
+        expect.arrayContaining(["OWLAnonymousIndividual"]),
+        minLengthOne,
+      ),
+    ]);
+    sameMembers(row.unparsed, [
+      {
+        subject: authoredS,
+        predicate: named(owl + "withRestrictions"),
+        object: blankTerm,
+      },
+      {
+        subject: blankTerm,
+        predicate: named(owl + "datatypeComplementOf"),
+        object: named(string),
+      },
+    ]);
+  });
+});
+
+test.each(["_:s", "_:q"])(
+  "detached validation for %s still counts both authored onDatatype operands",
+  async (owner) => {
+    const item = cardinalityRules(
+      owner,
+      "DatatypeProperty",
+      "_:i",
+      "owl:someValuesFrom [a rdfs:Datatype; owl:onDatatype xsd:string, xsd:normalizedString; " +
+        facetList +
+        "]",
+    );
+    await withReader(item, async (entries, _, source) => {
+      for (const entry of entries)
+        for (const managed of [false, true])
+          await expect(
+            loadAtLimit(
+              entry,
+              source,
+              { loadAnnotationAxioms: false },
+              managed,
+            ),
+          ).rejects.toMatchObject({
+            code: "OWL_SYNTAX_ERROR",
+            predicate: owl + "onDatatype",
+            observed: 2,
+          });
+    });
+  },
+);
+
+test.each(["i", "Z"])(
+  "explicit anonymous class recovers once with assertion owner %s",
+  async (owner) => {
+    const item = control(
+      "anonymous-class",
+      "_:s a owl:Class . :D rdfs:subClassOf _:s .",
+      ":" + owner + " a _:s .",
+    );
+    await checkRows(item, (row) => {
+      expect(row.failure).toBeNull();
+      const recovered = row.axioms.find(
+        (a) => a[0] === "OWLClassAssertionAxiom",
+      )?.[1];
+      expect(recovered).toEqual(recoveryClass);
+      sameMembers(row.axioms, [
+        ax("ClassAssertion", recovered, entity("NamedIndividual", owner)),
+        sub(recovered, "D"),
+      ]);
+      expect(row.unparsed).toEqual([]);
+    });
+  },
+);
+
+test("literal hasValue requires a property after matching, unlike an unmatched existential", async () => {
+  const restriction = (fields) =>
+    control(
+      "literal-selection",
+      ":C rdfs:subClassOf [a owl:Restriction; " + fields + "] .",
+    );
+  await withReader(
+    restriction('owl:hasValue "x"'),
+    async (entries, _, source) => {
+      for (const entry of entries)
+        for (const managed of [false, true])
+          await expect(
+            loadAtLimit(entry, source, {}, managed),
+          ).rejects.toMatchObject({
+            code: "OWL_SYNTAX_ERROR",
+            predicate: owl + "onProperty",
+            observed: 0,
+          });
+    },
+  );
+  for (const [fields, expression] of [
+    [
+      'owl:onProperty :q; owl:hasValue "x"',
+      ["OWLDataHasValue", dp(), typedString("x")],
+    ],
+    ["owl:someValuesFrom :A", recoveryClass],
+  ])
+    await checkRows(restriction(fields), (row) => {
+      expect(row.failure).toBeNull();
+      sameMembers(row.axioms, [sub(expression)]);
+      expect(row.unparsed).toEqual([]);
+    });
+});
+
+test.each(["_:s", "_:q", null])(
+  "only the consuming rule publishes a terminator warning with owner %s",
+  async (owner) => {
+    const fields = "owl:someValuesFrom [a owl:Class; owl:unionOf _:l]";
+    // The named owner validates the body without publishing it. A blank
+    // owner additionally consumes the very same expression.
+    const rules = owner
+      ? cardinalityRules(owner, "ObjectProperty", "_:i", fields)
+      : control(
+          "detached-tail-only",
+          "@prefix swrl: <http://www.w3.org/2003/11/swrl#>. :v a swrl:Variable .",
+          ":r a swrl:Imp; swrl:body ([a swrl:ClassAtom; swrl:classPredicate _:i; swrl:argument1 :v]).",
+          property,
+          "_:i a owl:Restriction; owl:onProperty :q; " + fields + " .",
+        );
+    const tail =
+      "_:l rdf:first :B; rdf:rest :end . _:u owl:onProperty :q; owl:someValuesFrom _:i; owl:allValuesFrom :A .";
+    for (const late of [false, true]) {
+      const item = {
+        ...rules,
+        id: "group-detached-tail",
+        text: rules.text + tail + (late ? " :end rdf:first :Y ." : "") + "\n",
+      };
+      for (const mode of ["noAnn", "quietNoAnn"])
+        await checkRows(
+          item,
+          (row) => {
+            if (late) {
+              expect(row.failure).toMatchObject({
+                code: "OWL_SYNTAX_ERROR",
+                message:
+                  "An RDF collection must terminate in rdf:nil and use blank list nodes",
+              });
+              return;
+            }
+            expect(row.failure).toBeNull();
+            expect(row.axioms).toHaveLength(owner ? 3 : 2);
+            expect(
+              row.diagnostics.filter(
+                ({ code }) => code === "RDF_LIST_NON_NIL_TERMINATOR",
+              ),
+            ).toEqual(
+              owner && mode === "noAnn"
+                ? [expect.objectContaining({ terminator: iri("end")[1] })]
+                : [],
+            );
+          },
+          mode,
+        );
+    }
+  },
+);
 
 test.each(["_:s", "_:q"])(
   "detached data-cardinality depth does not depend on owner %s",

@@ -307,6 +307,7 @@ export class JavaRdfTraversal {
   }
 
   #payloadOwners = new Set();
+  #explicitAnonymousClasses = new WeakSet();
   #hasDisjointProperties = false;
   #lists;
   #punning;
@@ -628,6 +629,7 @@ export class JavaRdfTraversal {
       return true;
     }
     if (declarations.has(type)) {
+      if (type === O.Class && !named(s)) this.#explicitAnonymousClasses.add(s);
       this.#declare(s, type);
       return true;
     }
@@ -813,6 +815,8 @@ export class JavaRdfTraversal {
       if (row) return { row: scopedRow(row) };
     }
     const property = this.#restrictionResource(key, O.onProperty);
+    if (!property && this.#restrictionLiteral(key, O.hasValue))
+      requireSingleTriple(O.onProperty, 0);
     const match = property && this.#matchRestriction(key, property);
     if (match)
       return {
@@ -1337,11 +1341,14 @@ export class JavaRdfTraversal {
         }
         break;
       case S.domain:
+        this.#inferTypes(e.subject, e.object);
         return this.#domain(e);
       case O.propertyChainAxiom:
+        this.#inferTypes(e.subject, e.object);
         return this.#chain(e);
       case O.inverseOf:
         // A chain or expression can still own this link.
+        this.#inferTypes(e.subject, e.object);
         break;
       case O.annotatedSource:
       case O.annotatedProperty:
@@ -1380,6 +1387,7 @@ export class JavaRdfTraversal {
   #supportsClassExpression(key) {
     return (
       named(key) ||
+      this.#explicitAnonymousClasses.has(key) ||
       this.#has("restriction", key) ||
       this.#typed.translatedRecognizedClass(key.term) ||
       Boolean(
@@ -1695,6 +1703,15 @@ export class JavaRdfTraversal {
           this.#recordRole("class", this.#keys.resource(term));
       },
       checkCell: (term) => this.#lists.checkCell(this.#keys.resource(term)),
+      constructorOccurrence: (term, predicate, kind, selected) => {
+        const event = this.#pending.constructorOccurrence(
+          this.#keys.resource(term),
+          this.#keys.vocabulary(predicate),
+          kind,
+        );
+        if (!event) return event;
+        return liveFields.get(selected) === event ? selected : null;
+      },
       constructorOutgoing: (term, predicate, kind) => {
         const owner = this.#keys.resource(term);
         const field =
@@ -1759,6 +1776,8 @@ export class JavaRdfTraversal {
         if (independentUse) recordUse(term, "independent-data");
         return value;
       },
+      datatypeCallbackIri: (term) =>
+        this.#requiredIRI(this.#keys.resource(term)),
       restrictionRole: (node, property, filler) =>
         this.#restrictionRole(node, property, filler),
       hasRole: (role, term) => this.#has(role, this.#keys.resource(term)),

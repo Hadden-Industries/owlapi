@@ -21,6 +21,7 @@ export function createJavaSubjectView(
     const seen = new Map();
     const all = [];
     const predicates = new Map();
+    const occurrences = new Map();
     let authoredSources;
     for (const raw of read.outgoing(subject)) {
       execution.checkEach();
@@ -57,10 +58,15 @@ export function createJavaSubjectView(
       let matches = predicates.get(row.predicate.value);
       if (!matches) predicates.set(row.predicate.value, (matches = []));
       matches.push(row);
+      let typed = occurrences.get(row.predicate.value);
+      if (!typed) occurrences.set(row.predicate.value, (typed = {}));
+      const kind = row.object.termType === "Literal" ? "literal" : "resource";
+      typed[kind] = typed[kind] === undefined ? row : null;
     }
     return {
       all,
       predicates,
+      occurrences,
       authoredSources: authoredSources ? [...authoredSources.values()] : empty,
     };
   }
@@ -96,14 +102,31 @@ export function createJavaSubjectView(
     outgoing,
     authoredAnnotationSources: (subject) =>
       subjectIndex(subject).authoredSources,
+    constructorOccurrence(subject, predicate, kind) {
+      if (authoredOperand && isRestrictionOperand(predicate)) {
+        const row = outgoing(subject, predicate)[0];
+        if (
+          row &&
+          (kind === "restriction" ||
+            (row.object.termType === "Literal") === (kind === "literal"))
+        )
+          return row;
+        return undefined;
+      }
+      return subjectIndex(subject).occurrences.get(predicate)?.[kind];
+    },
     constructorOutgoing(subject, predicate, kind) {
       const rows = outgoing(subject, predicate);
       if (kind === "restriction" || !rows.length) return rows;
+      const entry = subjectIndex(subject);
+      const views = (entry.typedRows ??= new Map());
+      let typed = views.get(predicate);
+      if (!typed) views.set(predicate, (typed = {}));
       const literal = kind === "literal";
-      return rows.filter(({ object }) => {
+      return (typed[kind] ??= rows.filter(({ object }) => {
         execution.checkEach();
         return (object.termType === "Literal") === literal;
-      });
+      }));
     },
     origin: (row) => origins.get(row) ?? row,
     release: () => subjects.clear(),

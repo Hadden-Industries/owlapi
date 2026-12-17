@@ -1628,6 +1628,52 @@ describe("owlapi governance artifacts", () => {
     );
   });
 
+  it("binds Java profile research to the released source and project evidence", () => {
+    const manifest = readJson("./docs/provenance/provenance.json");
+    const profile = readJson(
+      "./docs/compatibility/profiles/java-owlapi-5.5.1/provenance.json",
+    );
+    const reference = manifest.referenceOwlapi551Release;
+    expect(reference.profile).toBe(profile.behaviorProfileId);
+    expect(reference.version).toBe(profile.upstream.releaseVersion);
+    expect(reference.revision).toBe(profile.upstream.tag.peeledCommitObjectId);
+    expect(reference.revision).toBe(profile.upstream.commit.commitObjectId);
+    const decision = manifest.decisionReferences[reference.decisionRef];
+    expect(decision).toBe("docs/adr/0019-java-profile-source-inspection.md");
+    expect(existsSync(new URL(decision, import.meta.url))).toBe(true);
+
+    const records = manifest.compatibilityResearch.filter(
+      (record) => record.reference === "referenceOwlapi551Release",
+    );
+    expect(records.map(({ id }) => id)).toContain(
+      "JAVA-RDF-136-CONSUMING-READS",
+    );
+    for (const record of records) {
+      expect(record.sourceRevision).toBe(reference.revision);
+      for (const field of [
+        "question",
+        "publicBasis",
+        "reason",
+        "finding",
+        "productionUse",
+      ])
+        expect(record[field]).toMatch(/\S/u);
+      expect(record.implementationSourcesInspected.length).toBeGreaterThan(0);
+      for (const path of record.implementationSourcesInspected)
+        expect(path).toMatch(/\S/u);
+      expect(Array.isArray(record.evidence)).toBe(true);
+      expect(record.evidence.length).toBeGreaterThan(0);
+      const root = new URL("./", import.meta.url);
+      for (const path of record.evidence) {
+        expect(path).toMatch(/\S/u);
+        expect(path).not.toMatch(/^(?:[a-z][a-z\d+.-]*:|[\\/])/iu);
+        const file = new URL(path, root);
+        expect(file.href.startsWith(root.href)).toBe(true);
+        expect(existsSync(file)).toBe(true);
+      }
+    }
+  });
+
   it("records provenance for every completed semantic production module", () => {
     const manifest = readJson("./docs/provenance/provenance.json");
     const records = manifest.implementationRecords;
@@ -1752,8 +1798,7 @@ describe("owlapi governance artifacts", () => {
         .find(({ path }) => path === "internal/mapping/rdfToOwlTranslator.js")
         ?.laterPhaseChanges?.map(({ phase }) => phase),
     ).toContain(6);
-    // Plan section 22.2.1: the project has two reference implementations, and a
-    // research record must pin the revision of the one it actually inspected.
+    // Each research record pins the reference edition it actually inspected.
     // `reference` names the manifest block; its absence means OWLAPI, which is
     // what every record predating that section assumed implicitly.
     for (const research of manifest.compatibilityResearch) {

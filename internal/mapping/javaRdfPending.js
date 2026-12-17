@@ -243,6 +243,18 @@ export class JavaRdfPending {
     return this.firstLiteral(subject, predicate);
   }
 
+  // undefined denotes no typed occurrence and null denotes multiple.
+  constructorOccurrence(subject, predicate, kind) {
+    if (kind === "restriction")
+      return this.restrictionOperand(subject, predicate);
+    const root = kind === "literal" ? this.#literals : this.#resources;
+    const leaf = root.get(subject)?.get(predicate);
+    if (!leaf?.first) return undefined;
+    return leaf.rest?.size || this.#physicalHeads?.get(leaf)?.count
+      ? null
+      : leaf.first;
+  }
+
   *constructorValues(subject, predicate, kind) {
     const literal = kind === "literal";
     if (!predicate) {

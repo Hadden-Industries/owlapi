@@ -21,6 +21,7 @@ export function recoverListTerminator(
   unstructured,
   configuration,
   diagnostics,
+  collectWarning = configuration.collectWarnings,
 ) {
   if (
     configuration.parsingMode !== "compatible" ||
@@ -31,7 +32,7 @@ export function recoverListTerminator(
     throw new OWLSyntaxError(
       "An RDF collection must terminate in rdf:nil and use blank list nodes",
     );
-  if (configuration.collectWarnings)
+  if (collectWarning)
     diagnostics.push({
       code: "RDF_LIST_NON_NIL_TERMINATOR",
       message:

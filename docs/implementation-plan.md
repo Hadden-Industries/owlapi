@@ -8755,6 +8755,11 @@ The same provenance boundary preserves confidence that the project has authority
 
 ### 22.2 Non-negotiable independent-implementation policy
 
+> **Current Java profile amendment, 17 December 2026.**
+> [ADR 0019](adr/0019-java-profile-source-inspection.md) supersedes the last-resort inspection sequence below for `java-owlapi-5.5.1`.
+> Inspect the pinned source during design and verify observable behavior independently on the released JVM.
+> The independent implementation, provenance and harness separation requirements continue to apply.
+
 For new `owlapi-js` production code:
 
 1. **Implement language semantics from normative/public specifications.**

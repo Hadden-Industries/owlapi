@@ -25,7 +25,13 @@ Implementation proceeds under the existing rule until all five steps are complet
 
 ## Implementation independence
 
-Production semantics are derived from W3C/public specifications and project-owned fixtures.
-The pinned Java OWLAPI is a black-box behavioral oracle.
-Its implementation source is not a production-code template.
+Public specifications, approved profile contracts and project-owned tests govern production behavior.
+For `java-owlapi-5.5.1`, [ADR 0019](adr/0019-java-profile-source-inspection.md) authorizes systematic inspection of the pinned Java source during design.
+The unmodified released JVM library remains the independent black-box oracle for Java behavior.
+Record source findings and their public checks under `referenceOwlapi551Release` in [compatibility research](provenance/provenance.json).
+The older `referenceOwlapi` entry retains its original revision and scope.
+Do not copy or translate upstream implementation text, control flow or generated code into JavaScript.
+Any proposed incorporation of third-party code requires a separate provenance and licensing decision.
+The normative profile retains its existing specification precedence.
+
 Legacy WebVOWL semantic parsers are characterization evidence and follow the dispositions in `provenance/provenance.json`.

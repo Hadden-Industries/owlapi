@@ -9,8 +9,11 @@ Issues, focused proposals, tests, documentation, and pull requests are welcome w
 
 - Use an issue or draft pull request to discuss a material public-API or compatibility change before investing in a large implementation.
 - Check [`API.md`](./API.md), the [capability matrix](./docs/compatibility/capabilities.json), and the [Java compatibility registry](./docs/compatibility/java-api-surface.md) so the proposal does not accidentally advertise an unimplemented Java OWLAPI surface.
+- For `java-owlapi-5.5.1`, follow [ADR 0019](docs/adr/0019-java-profile-source-inspection.md).
+  Inspect the pinned source during design, record the findings and verify them against unmodified public Java calls.
+  Write production code independently using the approved contracts and project-owned tests.
 - Do not copy or transliterate Java OWLAPI, legacy WebVOWL, or other third-party implementation source.
-  Public specifications, observable behaviour, and project-owned tests define production behaviour; provenance rules remain authoritative.
+  [Provenance rules](docs/governance.md#implementation-independence) remain authoritative.
 - Report suspected vulnerabilities through the private process in [`SECURITY.md`](./SECURITY.md), and possible conduct violations through [`CODE_OF_CONDUCT.md`](./CODE_OF_CONDUCT.md).
   Do not include either in a public issue or pull request.
 
