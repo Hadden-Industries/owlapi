@@ -9480,9 +9480,7 @@ class RdfGraphInterpreter {
       lists ?? this.#constructorOutgoing(term, OWL_VOCABULARY.withRestrictions),
     );
     this.#consume(withRestrictions);
-    const validated = this.#scopedExpressions?.consumesConstructors
-      ? new Map()
-      : undefined;
+    const validated = this.#scopedExpressions ? new Map() : undefined;
     const restrictions = await this.#rdfList(
       withRestrictions.object,
       (item) => {
@@ -9896,7 +9894,6 @@ class RdfGraphInterpreter {
         },
       },
       completedConstructors,
-      consumesConstructors: !remapped,
       borrowConstructor: remapped
         ? (kind, key) => scope.completedConstructor?.(kind, key)
         : undefined,

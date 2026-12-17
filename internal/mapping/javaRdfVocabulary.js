@@ -153,3 +153,8 @@ function synonyms() {
 }
 const names = synonyms();
 export const javaSynonym = (iri) => names.get(iri) ?? iri;
+export const javaTypePredicateAliases = Object.freeze(
+  [...names]
+    .filter(([alias, iri]) => iri === R.type && alias !== R.type)
+    .map(([alias]) => alias),
+);

@@ -56,6 +56,40 @@ const depthError = (limit) => ({
   observed: limit + 1,
 });
 
+test.each(["a", "daml:type", "draft:type", "draft2:type"])(
+  "detached %s validates a repeated physical facet once",
+  async (type) => {
+    const make = jest.spyOn(
+      api.OWLDataFactory.prototype,
+      "getOWLFacetRestriction",
+    );
+    try {
+      const text =
+        prefixes +
+        `@prefix swrl: <${swrl}>. @prefix daml: <http://www.daml.org/2001/03/daml+oil#>.
+        @prefix draft: <http://www.w3.org/2006/12/owl11#>.
+        @prefix draft2: <http://www.w3.org/2006/12/owl2#>.
+        :v a swrl:Variable . :p a owl:DatatypeProperty .
+        _:facet xsd:minInclusive 2; :other :A, :B .
+        :r ${type} swrl:Imp; swrl:body ([a swrl:ClassAtom; swrl:argument1 :v;
+          swrl:classPredicate [draft:type owl:Restriction; draft:onProperty :p;
+            draft:someValuesFrom [draft:type rdfs:Datatype; draft:onDatatype xsd:integer;
+              draft:withRestrictions (_:facet _:facet _:facet)]]]) .`;
+      const manager = api.OWLManager.createOWLOntologyManager({
+        behaviorProfileId: "java-owlapi-5.5.1",
+      });
+      const ontology = await manager.loadOntologyFromOntologyDocument(
+        new api.StringDocumentSource(text, { format: "turtle" }),
+        { parsingMode: "compatible", maxRdfListLength: 3 },
+      );
+      expect([...ontology.getAxiomsByType("SWRLRule")][0].body).toHaveLength(0);
+      expect(make).toHaveBeenCalledTimes(1);
+    } finally {
+      make.mockRestore();
+    }
+  },
+);
+
 test.each(["turtle", "rdfxml"])(
   "%s charges the inner complement at each use, independent of rule order",
   async (format) => {

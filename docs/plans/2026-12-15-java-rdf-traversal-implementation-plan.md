@@ -798,6 +798,11 @@ Lend a completed constructor only when these typed inputs and validated descenda
 Keep live claiming and callback fallback behavior for consuming readers.
 Verify both ownership orders, both source forms, malformed physical lists, and ordinary and missing inverse controls.
 
+**Bounded detached work after `908bab73`.**
+Query the finite historical type aliases and the exact SWRL rule type directly from the source index.
+Keep cancellation independent of the number of unrelated predicates.
+Reuse a validated repeated facet within one physical list in either reader and continue to check each cell.
+
 Claim each facet once within a physical restriction list while checking every cell.
 An independent list must read its own surviving operands.
 Hold the distinct-list case where Java returns a zero-facet datatype restriction for SLICE-136–137 model qualification before SLICE-139 activation.

@@ -31,7 +31,11 @@ import {
   javaBlankLabels,
   JavaConsumerBlanks,
 } from "./javaRdfKeys.js";
-import { javaDataRange, javaSynonym } from "./javaRdfVocabulary.js";
+import {
+  javaDataRange,
+  javaSynonym,
+  javaTypePredicateAliases,
+} from "./javaRdfVocabulary.js";
 
 // Distinct memberships survive punning. A role observed on an earlier
 // streaming visit is never retroactively inferred from the final graph.
@@ -1323,8 +1327,8 @@ export class JavaRdfTraversal {
     const names = new Set();
     if (!this.#xml && this.#input.sourceSyntax !== "text/turtle") return names;
     for (const { subject, object } of this.#input.read.indexedQuads({
+      predicates: javaTypePredicateAliases,
       typeValues: [SWRL.Imp],
-      predicateFilter: (iri) => iri !== R.type && javaSynonym(iri) === R.type,
     })) {
       const turn = this.#execution.cooperate();
       if (turn) await turn;
