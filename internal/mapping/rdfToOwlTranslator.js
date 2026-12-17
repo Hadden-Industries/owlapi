@@ -8874,6 +8874,8 @@ class RdfGraphInterpreter {
       if (this.#javaClassInverses) this.#usePreloadedInverses(key);
       return this.#classExpressionCache.get(key);
     }
+    const shared = this.#validatedConstructor("classes", key, depth);
+    if (shared) return shared;
     if (this.#classExpressionStack.has(key)) {
       throw new OWLSyntaxError("Cyclic RDF class-expression structure");
     }
@@ -9327,6 +9329,8 @@ class RdfGraphInterpreter {
         this.#checkCachedDepth(depth, this.#scopedExpressions.ranges.get(key));
       return this.#dataRangeCache.get(key);
     }
+    const shared = this.#validatedConstructor("ranges", key, depth);
+    if (shared) return shared;
     if (this.#dataRangeStack.has(key)) {
       throw new OWLSyntaxError("Cyclic RDF data-range structure");
     }
@@ -9471,9 +9475,18 @@ class RdfGraphInterpreter {
       lists ?? this.#constructorOutgoing(term, OWL_VOCABULARY.withRestrictions),
     );
     this.#consume(withRestrictions);
+    const validated = this.#scopedExpressions?.constructorRead
+      ? new Map()
+      : undefined;
     const restrictions = await this.#rdfList(
       withRestrictions.object,
-      (item) => this.#facetRestriction(item),
+      (item) => {
+        if (!validated) return this.#facetRestriction(item);
+        const key = this.#termIndexKey(item);
+        if (!validated.has(key))
+          validated.set(key, this.#facetRestriction(item));
+        return validated.get(key);
+      },
       quadKey(withRestrictions),
     );
     this.#requireListArity(restrictions, 1, OWL_VOCABULARY.withRestrictions);
@@ -9486,7 +9499,7 @@ class RdfGraphInterpreter {
         "A datatype facet restriction must be a blank node",
       );
     }
-    const candidates = this.#constructorOutgoing(term).filter(
+    const candidates = this.#constructorOutgoing(term, undefined, true).filter(
       ({ object, predicate }) =>
         object.termType === "Literal" &&
         predicate.value !== RDF_VOCABULARY.type,
@@ -9857,6 +9870,23 @@ class RdfGraphInterpreter {
       ranges: new Map(),
       deepest: 0,
     };
+    if (!remapped) {
+      // Only a completed consuming constructor can supply later detached
+      // validation. The physical expression subject and kind identify it
+      // within this document, independently of the referring rule owner.
+      const { classes, ranges } = this.#scopedExpressions;
+      scope.completedConstructor = (kind, key) => {
+        const value = (
+          kind === "classes" ? this.#classExpressionCache : this.#dataRangeCache
+        ).get(key);
+        if (!value) return undefined;
+        const height = (kind === "classes" ? classes : ranges).get(key);
+        return height === undefined ? undefined : { value, height };
+      };
+    } else {
+      this.#scopedExpressions.borrowConstructor = (kind, key) =>
+        scope.completedConstructor?.(kind, key);
+    }
     const bindings = new Map();
     for (const type of variables) {
       if (type.subject.termType === "NamedNode") {
@@ -10024,7 +10054,7 @@ class RdfGraphInterpreter {
                 const yielded = checkpoint();
                 if (yielded) await yielded;
                 if (
-                  row.object.termType === "NamedNode" &&
+                  (!scope || row.object.termType === "NamedNode") &&
                   (row.object.value === SWRL.AtomList ||
                     row.object.value === RDF_NAMESPACE + "List")
                 )
@@ -10230,9 +10260,16 @@ class RdfGraphInterpreter {
     return matches[0];
   }
 
-  #constructorOutgoing(subject, predicate) {
+  #constructorOutgoing(subject, predicate, literal) {
     const read = this.#scopedExpressions?.constructorRead ?? this.#read;
-    return read.outgoing(subject, predicate);
+    return read.outgoing(subject, predicate, literal);
+  }
+
+  #validatedConstructor(kind, key, depth) {
+    const selection = this.#scopedExpressions?.borrowConstructor?.(kind, key);
+    if (!selection) return undefined;
+    this.#checkCachedDepth(depth, selection.height);
+    return selection.value;
   }
 
   #constructorOptional(subject, predicate) {
@@ -11077,7 +11114,7 @@ class RdfGraphInterpreter {
 // datatype node. Leave other literal annotations to their owner.
 function* javaDirectFacets(read, execution, term) {
   for (const facet of JAVA_RDF_FACETS) {
-    for (const quad of read.outgoing(term, facet)) {
+    for (const quad of read.outgoing(term, facet, true)) {
       execution.checkEach();
       if (quad.object.termType === "Literal") yield quad;
     }
@@ -11212,8 +11249,13 @@ function* collectPropertyEvidence(
           // Direct facets can be decoded on an established datatype
           // restriction. Their literals alone do not declare a datatype.
           const entry = entryFor(subject);
-          if (javaRestrictionLists(read, execution, subject).length)
-            entry.isDatatype = true;
+          entry.hasRestrictionList ??= read
+            .outgoing(subject, OWL_VOCABULARY.withRestrictions)
+            .some(({ object }) => {
+              execution.checkEach();
+              return SUBJECT_TERM_TYPES.has(object.termType);
+            });
+          if (entry.hasRestrictionList) entry.isDatatype = true;
           else
             entry.legacyFacet ??= !javaDirectFacets(
               read,

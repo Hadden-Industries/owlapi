@@ -1191,14 +1191,18 @@ export class JavaRdfTraversal {
           this.#roles.class.add(this.#keys.resource(term));
       },
       checkCell: (term) => this.#lists.checkCell(this.#keys.resource(term)),
-      constructorOutgoing: (term, predicate) => {
+      constructorOutgoing: (term, predicate, literal) => {
         const owner = this.#keys.resource(term);
         const field =
           predicate === undefined
             ? undefined
             : this.#keys.vocabulary(predicate);
         const rows = [];
-        for (const event of this.#pending.constructorValues(owner, field)) {
+        for (const event of this.#pending.constructorValues(
+          owner,
+          field,
+          literal,
+        )) {
           this.#execution.checkEach();
           const row = normalizedQuad(event);
           liveFields.set(row, event);

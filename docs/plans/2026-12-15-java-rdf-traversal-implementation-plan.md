@@ -759,7 +759,8 @@ Record the admitted row behind each selected value so the claim consumes that oc
 Retain authored provenance, detached validation, physical list constraints and explicitly shared validated uses.
 Compare consumed-only, replaced, unchanged and mixed-role constructors against the released reader.
 When no recognized operand survives an ordinary class-atom read, reuse the existing Java error-class allocation.
-Compare its counter relative to a fresh JVM and keep its IRI distinct from authored class names.
+Keep exact named IRI equality when a generated recovery class and an authored class have the same IRI.
+Compare relative allocation only for verified generation-only identities.
 Leave the later constructor parity and activation milestones in their original slices.
 
 Use one reversible forward and reverse mapping for scoped rule comparison.
@@ -769,6 +770,25 @@ Measure successful and unsuccessful matching state, including work before backtr
 At 256, 512 and 768 anonymous operands, count active state and mapping and candidate operations.
 Retain a forced backtrack, a non-bijective refusal and a search-limit control.
 Keep the earlier five dispositions and public no-drift gate in the same verification run.
+
+**Constructor lifetime and public isolation after `bfa3c3e8`.**
+Keep typed live selection and consumption separate from physical authored validation.
+A completed consuming constructor may satisfy a later detached validation for the same document, physical owner and constructor kind.
+Verify the shared head and cell limits independently and charge cached expression height at the later use.
+A detached or failed acquisition can never satisfy a consuming claim.
+Check both orders, replaced operands and shared complete heads through the direct and manager routes.
+
+Claim each facet once within a physical restriction list while checking every cell.
+An independent list must read its own surviving operands.
+Hold the distinct-list case where Java returns a zero-facet datatype restriction for SLICE-136–137 model qualification before SLICE-139 activation.
+Retain the private lost-acceptance evidence for this case and the existing public factory minimum.
+
+Use the typed resource or literal store before checking alternative operand counts, including aliased predicates.
+Retain independent literal assertions and validation of physical lists.
+Scope the stricter RDF list type-marker claim to the private reader.
+Verify the old inactive reader's two axioms at a two-axiom ceiling, with a named resource marker control.
+Compute restriction-list presence once per owner in immutable diagnostic evidence, including absent lists and canonical aliases.
+Measure both consuming entries at 128, 256 and 512 operand rows and preserve their models and diagnostics.
 
 ### SLICE-136 · Resolve restrictions from evidence available at the visit
 

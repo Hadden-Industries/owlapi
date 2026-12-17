@@ -257,6 +257,99 @@ test.each([
   ),
 );
 
+test.each(["b", "s"])(
+  "detached validation preserves the successful shared restriction for owner %s",
+  (owner) =>
+    check(
+      header +
+        ":v a swrl:Variable . :a a swrl:ClassAtom; swrl:classPredicate " +
+        "[a owl:Restriction; owl:onProperty :p; owl:someValuesFrom :C]; " +
+        "swrl:argument1 :v . :r a swrl:Imp; swrl:body _:end . " +
+        `_:${owner} a swrl:Imp; swrl:body _:end . _:end rdf:first :a; rdf:rest rdf:nil .`,
+      ({ axioms, unparsed }) => {
+        const rules = axioms.filter((a) => a[0] === "SWRLRule");
+        expect(rules).toHaveLength(2);
+        expect(rules.map((r) => r[1].length).sort()).toEqual([0, 1]);
+        expect(rules.find((r) => r[1].length)[1][0][1]).toEqual([
+          "OWLObjectSomeValuesFrom",
+          op("p"),
+          entity("Class", "C"),
+        ]);
+        expect(unparsed).toEqual([]);
+      },
+    ),
+);
+
+test("a repeated physical facet member contributes one restriction", () =>
+  check(
+    header +
+      "_:facet xsd:minInclusive 2 . :p a owl:DatatypeProperty . " +
+      "_:range a rdfs:Datatype; owl:onDatatype xsd:integer; " +
+      "owl:withRestrictions (_:facet _:facet) . :v a swrl:Variable . " +
+      "_:r a swrl:Imp; swrl:body ([a swrl:ClassAtom; " +
+      "swrl:classPredicate [a owl:Restriction; owl:onProperty :p; " +
+      "owl:someValuesFrom _:range]; swrl:argument1 :v]) .",
+    ({ axioms, unparsed }) => {
+      const rule = axioms.find((a) => a[0] === "SWRLRule");
+      const range = rule[1][0][1][2];
+      expect(range[0]).toBe("OWLDatatypeRestriction");
+      expect(range[2]).toHaveLength(1);
+      expect(range[2][0][2][1]).toBe("2");
+      expect(unparsed).toEqual([]);
+    },
+  ));
+
+test.each(["owl:complementOf", "daml:complementOf"])(
+  "a resource constructor leaves the %s literal for the data assertion",
+  (predicate) =>
+    check(
+      header +
+        "owl:complementOf a owl:DatatypeProperty . :v a swrl:Variable . " +
+        "_:r a swrl:Imp; swrl:body ([a swrl:ClassAtom; swrl:classPredicate " +
+        `[a owl:Class; owl:complementOf :C; ${predicate} "tag"]; swrl:argument1 :v]) .`,
+      ({ axioms, unparsed }) => {
+        const rule = axioms.find((a) => a[0] === "SWRLRule");
+        expect(rule[1][0][1]).toEqual([
+          "OWLObjectComplementOf",
+          entity("Class", "C"),
+        ]);
+        const assertion = axioms.find(
+          (a) => a[0] === "OWLDataPropertyAssertionAxiom",
+        );
+        expect(assertion[1]).toEqual(
+          entity("DataProperty", owl + "complementOf"),
+        );
+        expect(assertion[3][1]).toBe("tag");
+        expect(unparsed).toEqual([]);
+      },
+    ),
+);
+
+test("authored and recovered IRIs retain exact equality at the Java counter", () => {
+  const errorBase = "http://org.semanticweb.owlapi/error#Error";
+  const first = `<${errorBase}1>`;
+  let observed = 0;
+  return check(
+    header +
+      `${first} a owl:Class . owl:complementOf a owl:AnnotationProperty . ` +
+      "_:i a owl:Class; daml:complementOf :C . " +
+      blankLegacy +
+      " :v a swrl:Variable . _:r a swrl:Imp; swrl:body (" +
+      `[a swrl:ClassAtom; swrl:classPredicate ${first}; swrl:argument1 :v] ` +
+      "[a swrl:ClassAtom; swrl:classPredicate _:i; swrl:argument1 :v]) .",
+    ({ axioms, unparsed }) => {
+      const rule = axioms.find((a) => a[0] === "SWRLRule");
+      observed++;
+      expect(rule[1].map((a) => a[1][1][1]).sort()).toEqual(
+        observed === 1
+          ? [errorBase + "1"]
+          : [errorBase + "1", errorBase + observed],
+      );
+      expect(unparsed).toEqual([]);
+    },
+  );
+});
+
 test.each([32, 64, 128])(
   "repeated markers visit only live annotation candidates at width %s",
   async (width) => {

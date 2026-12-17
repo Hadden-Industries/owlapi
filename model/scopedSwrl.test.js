@@ -46,6 +46,46 @@ const read = (manager, entry, options = {}) =>
     manager.getOntologyLoaderConfiguration().setStrict(false).with(options),
   );
 
+test.each(["rdf:List", '"http://www.w3.org/1999/02/22-rdf-syntax-ns#List"'])(
+  "inactive Turtle keeps the established list marker claim for %s",
+  async (object) => {
+    const text = `
+      @prefix : <urn:rule:> .
+      @prefix owl: <http://www.w3.org/2002/07/owl#> .
+      @prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+      @prefix swrl: <http://www.w3.org/2003/11/swrl#> .
+      rdf:type a owl:DatatypeProperty . :v a swrl:Variable .
+      [] a swrl:Imp; swrl:body [ rdf:first [a swrl:ClassAtom;
+        swrl:classPredicate :C; swrl:argument1 :v]; rdf:rest rdf:nil;
+        rdf:type ${object} ] .`;
+    const bytes = new TextEncoder().encode(text);
+    for (const transport of [StringDocumentSource, StreamDocumentSource]) {
+      const source = new transport(
+        transport === StringDocumentSource
+          ? text
+          : function* () {
+              for (let offset = 0; offset < bytes.length; offset += 7)
+                yield bytes.subarray(offset, offset + 7);
+            },
+        { format: "turtle" },
+      );
+      const manager = createManager();
+      const ontology = await manager.loadOntologyFromOntologyDocument(source, {
+        parsingMode: "compatible",
+        maxAxioms: 2,
+      });
+      expect(ontology.getAxiomCount()).toBe(2);
+      expect(ontology.getAxiomsByType("SWRLRule").size).toBe(1);
+      expect(
+        manager
+          .getOntologyFormat(ontology)
+          .getOntologyLoaderMetaData()
+          .getUnparsedTriples(),
+      ).toEqual([]);
+    }
+  },
+);
+
 test("individual comparison atoms and anonymous class predicates survive both rule formats", async () => {
   const manager = createManager();
   const ontology = await read(manager, {
