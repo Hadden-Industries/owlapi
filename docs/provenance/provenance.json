@@ -8430,6 +8430,23 @@
       ]
     },
     {
+      "id": "JAVA-RDF-136-ACCEPTED-LOGICAL-PROPERTY-DIAGNOSTICS",
+      "reference": "referenceOwlapi551Release",
+      "question": "Which logical property uses are accepted after an ordinary disjoint member visit?",
+      "publicBasis": "Unmodified Java OWLAPI 5.5.1 explicit and automatic Turtle loads with data-first and object-first members, each followed by an equivalent property, functional property or domain.",
+      "implementationSourcesInspected": [
+        "parsers/src/main/java/org/semanticweb/owlapi/rdf/rdfxml/parser/TripleHandlers.java"
+      ],
+      "sourceRevision": "f760b3a4c107c6d5f90f856e5680c39b18af646f",
+      "reason": "Verify logical property acceptance independently of the JavaScript residual diagnostic classification.",
+      "finding": "Both Java routes emit the corresponding logical property axiom and retain the unrelated rdf:value triple for all six data and object controls.",
+      "productionUse": "Reuse the JavaScript subproperty acceptance rule for the named operands of emitted equivalence, functional and domain axioms. Keep diagnostics separate from role registration and fallback. No implementation text or control flow was copied.",
+      "evidence": [
+        "docs/plans/2026-12-15-java-rdf-traversal-implementation-plan.md",
+        "internal/mapping/javaRdfLinks.test.js"
+      ]
+    },
+    {
       "id": "PHASE1-RESEARCH-INVERSE-PROPERTY-AXIOM",
       "question": "Whether inverse-object-property axiom operands are order-insensitive while retaining a repeated operand",
       "publicBasis": "W3C OWL 2 Structural Specification section 9.2.4 and public OWLAPI API behavior",

@@ -950,6 +950,9 @@ This rule applies equally before and after the end of input.
 An observed `owl:AllDisjointProperties` member contributes to live dispatch roles in SLICE-136.
 The deferred owner supplies no structural diagnostic evidence until its axiom is accepted in SLICE-137.
 An independent accepted use of that member still supplies its own diagnostic evidence.
+Use one acceptance operation for the logical object and data branches of subproperty, equivalence, functional property and domain.
+Record only the named property operands after successful axiom construction and transaction admission.
+Keep equal-operand suppression, annotation fallbacks and deferred observations outside that operation.
 Singleton data Booleans reconstructed this way round-trip in ordinary Turtle and RDF/XML axioms.
 Before activation, qualify SWRL serialization of those values and supplied factories whose constructor still requires two distinct members.
 Both RDF writers currently refuse a scoped rule with a singleton data Boolean before publication.

@@ -390,6 +390,11 @@ export class JavaRdfTraversal {
   #emit(axiom) {
     this.#input.transaction.addAxiom(axiom);
   }
+  #emitLogicalPropertyAxiom(axiom, subject, object) {
+    this.#emit(axiom);
+    this.#punning.structuralUse(subject);
+    if (object) this.#punning.structuralUse(object);
+  }
   #emitAnnotation(axiom) {
     if (this.#input.configuration.loadAnnotationAxioms) this.#emit(axiom);
   }
@@ -879,17 +884,17 @@ export class JavaRdfTraversal {
     const obj = this.#has("object", o),
       data = this.#has("data", o);
     if (obj && (this.#has("object", s) || !(data && this.#has("data", s)))) {
-      this.#emit(
+      this.#emitLogicalPropertyAxiom(
         this.#df.getOWLSubObjectPropertyOfAxiom(this.#op(s), this.#op(o)),
+        s,
+        o,
       );
-      this.#punning.structuralUse(s);
-      this.#punning.structuralUse(o);
     } else if (data) {
-      this.#emit(
+      this.#emitLogicalPropertyAxiom(
         this.#df.getOWLSubDataPropertyOfAxiom(this.#dp(s), this.#dp(o)),
+        s,
+        o,
       );
-      this.#punning.structuralUse(s);
-      this.#punning.structuralUse(o);
     } else if (this.#input.configuration.loadAnnotationAxioms)
       this.#emitAnnotation(
         this.#df.getOWLSubAnnotationPropertyOfAxiom(this.#ap(s), this.#ap(o)),
@@ -931,8 +936,10 @@ export class JavaRdfTraversal {
       const left = this.#op(s);
       const right = this.#op(o);
       if (!left.equals(right))
-        this.#emit(
+        this.#emitLogicalPropertyAxiom(
           this.#df.getOWLEquivalentObjectPropertiesAxiom([left, right]),
+          s,
+          o,
         );
       used = true;
     }
@@ -940,7 +947,11 @@ export class JavaRdfTraversal {
       const left = this.#dp(s);
       const right = this.#dp(o);
       if (!left.equals(right))
-        this.#emit(this.#df.getOWLEquivalentDataPropertiesAxiom([left, right]));
+        this.#emitLogicalPropertyAxiom(
+          this.#df.getOWLEquivalentDataPropertiesAxiom([left, right]),
+          s,
+          o,
+        );
       used = true;
     }
     if (used) this.#consume(e);
@@ -1215,10 +1226,11 @@ export class JavaRdfTraversal {
       await this.#acceptExpressions(async () => {
         const domain = await this.#typed.classExpression(o.term);
         this.#punning.structuralUse(o);
-        this.#emit(
+        this.#emitLogicalPropertyAxiom(
           this.#has("object", s)
             ? this.#df.getOWLObjectPropertyDomainAxiom(this.#op(s), domain)
             : this.#df.getOWLDataPropertyDomainAxiom(this.#dp(s), domain),
+          s,
         );
       });
     } else {
@@ -1238,11 +1250,17 @@ export class JavaRdfTraversal {
   #functional(e) {
     const s = e.subject;
     if (this.#has("object", s)) {
-      this.#emit(this.#df.getOWLFunctionalObjectPropertyAxiom(this.#op(s)));
+      this.#emitLogicalPropertyAxiom(
+        this.#df.getOWLFunctionalObjectPropertyAxiom(this.#op(s)),
+        s,
+      );
       this.#consume(e);
     }
     if (this.#has("data", s)) {
-      this.#emit(this.#df.getOWLFunctionalDataPropertyAxiom(this.#dp(s)));
+      this.#emitLogicalPropertyAxiom(
+        this.#df.getOWLFunctionalDataPropertyAxiom(this.#dp(s)),
+        s,
+      );
       this.#consume(e);
     }
   }

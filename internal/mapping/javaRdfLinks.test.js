@@ -519,6 +519,158 @@ test.each([
   },
 );
 
+test.each(
+  ["Data", "Object"].flatMap((role) => [
+    [
+      role,
+      ":x owl:equivalentProperty :y .",
+      "Equivalent" + role + "Properties",
+      true,
+    ],
+    [
+      role,
+      ":x a owl:FunctionalProperty .",
+      "Functional" + role + "Property",
+      false,
+    ],
+    [role, ":x rdfs:domain :C .", role + "PropertyDomain", false],
+  ]),
+)(
+  "accepted %s operation %s records only its property uses",
+  async (role, use, kind, pair) => {
+    const object = role === "Object";
+    const text =
+      prefixes +
+      ":x rdf:value :v . :y rdf:value :w . " +
+      (object ? ":r a owl:ObjectProperty . " : "") +
+      "[] a owl:AllDisjointProperties; owl:members (" +
+      (object ? ":r :x :y" : ":x :y") +
+      ") . " +
+      use;
+    const entries = traversalInventory([
+      { id: "group-logical-property-acceptance", text, format: "turtle" },
+    ]).filter(
+      ({ request, mode }) =>
+        request.format === "turtle" && ["compatible", "quiet"].includes(mode),
+    );
+    expect(entries).toHaveLength(4);
+    for (const entry of entries) {
+      for (const row of [
+        await observeDirect(entry),
+        await observeManager(entry),
+      ]) {
+        expect(row.failure).toBeNull();
+        const property = (name) => entity(role + "Property", name);
+        expect(row.axioms).toEqual(
+          expect.arrayContaining([
+            pair
+              ? ax(kind, [property("x"), property("y")])
+              : kind.endsWith("Domain")
+                ? ax(kind, property("x"), cls("C"))
+                : ax(kind, property("x")),
+          ]),
+        );
+        expect(row.axioms).toHaveLength(object ? 2 : 1);
+        expect(row.unparsed).toHaveLength(4);
+        expect(row.unparsed).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining(pending("x", rdf + "value", "v")),
+            expect.objectContaining(pending("y", rdf + "value", "w")),
+          ]),
+        );
+        expect(
+          row.diagnostics
+            .filter(({ predicate }) => predicate === rdf + "value")
+            .map(({ subject, code }) => [subject, code])
+            .sort(),
+        ).toEqual(
+          entry.mode === "quiet"
+            ? []
+            : [
+                [iri("x")[1], "RDF_UNCONSUMED_OWL_TRIPLE"],
+                [
+                  iri("y")[1],
+                  pair ? "RDF_UNCONSUMED_OWL_TRIPLE" : "RDF_UNCONSUMED_TRIPLE",
+                ],
+              ],
+        );
+      }
+    }
+  },
+);
+
+test.each([
+  [
+    "independent object role",
+    ":r a owl:ObjectProperty . :x owl:inverseOf :r . :x owl:equivalentProperty :r .",
+    [
+      "OWLDeclarationAxiom",
+      "OWLEquivalentObjectPropertiesAxiom",
+      "OWLInverseObjectPropertiesAxiom",
+    ],
+    "RDF_UNCONSUMED_OWL_TRIPLE",
+    [],
+  ],
+  [
+    "declared data property",
+    ":x a owl:DatatypeProperty, owl:FunctionalProperty .",
+    ["OWLDeclarationAxiom", "OWLFunctionalDataPropertyAxiom"],
+    "RDF_UNCONSUMED_OWL_TRIPLE",
+    [],
+  ],
+  [
+    "declined equivalence",
+    ":x owl:equivalentProperty :y .",
+    [],
+    "RDF_UNCONSUMED_TRIPLE",
+    [pending("x", owl + "equivalentProperty", "y")],
+  ],
+  [
+    "annotation-only domain",
+    ":x rdfs:domain :C .",
+    ["OWLAnnotationPropertyDomainAxiom"],
+    "RDF_UNCONSUMED_TRIPLE",
+    [],
+  ],
+])(
+  "logical acceptance preserves the %s neighbor",
+  async (_, body, kinds, code, rest) => {
+    const entries = traversalInventory([
+      {
+        id: "logical-property-neighbor",
+        text: prefixes + ":x rdf:value :v . " + body,
+        format: "turtle",
+      },
+    ]).filter(
+      ({ request, mode }) =>
+        request.format === "turtle" && mode === "compatible",
+    );
+    expect(entries).toHaveLength(2);
+    for (const entry of entries) {
+      for (const row of [
+        await observeDirect(entry),
+        await observeManager(entry),
+      ]) {
+        expect(row.failure).toBeNull();
+        expect(row.axioms.map(([kind]) => kind).sort()).toEqual(kinds);
+        expect(row.unparsed).toHaveLength(rest.length + 1);
+        expect(row.unparsed).toEqual(
+          expect.arrayContaining(
+            [pending("x", rdf + "value", "v"), ...rest].map((quad) =>
+              expect.objectContaining(quad),
+            ),
+          ),
+        );
+        expect(
+          row.diagnostics.filter(
+            ({ predicate }) => predicate === rdf + "value",
+          ),
+        ).toEqual([expect.objectContaining({ code, subject: iri("x")[1] })]);
+      }
+    }
+  },
+);
+
 test("declaration-field vocabulary identity requires named terms", async () => {
   const { OWLDataFactory, OWLOntologyLoaderConfiguration } = api;
   const { rdfDataFactory, rdfDatasetFactory } = rdfEnvironment;
