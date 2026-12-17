@@ -9425,7 +9425,7 @@ class RdfGraphInterpreter {
   }
 
   async #javaSelectedRestriction(
-    { property, operand, role, kind, qualifier },
+    { property, operand, role, kind, qualifier, ownDataInference },
     depth,
   ) {
     this.#consume(property);
@@ -9443,6 +9443,7 @@ class RdfGraphInterpreter {
         role,
         predicate === OWL_VOCABULARY.someValuesFrom,
         depth,
+        ownDataInference,
       );
     const cardinality = this.#cardinality(this.#authoredRow(operand).object);
     return this.#cardinalityExpression(
@@ -9461,11 +9462,12 @@ class RdfGraphInterpreter {
     selectedCategory,
     someValuesFrom,
     depth,
+    ownDataInference = false,
   ) {
     if (this.#isDataPropertyTerm(propertyTerm, selectedCategory)) {
       const property = this.#dataProperty(
         propertyTerm,
-        Boolean(someValuesFrom),
+        ownDataInference,
         depth + 1,
       );
       const filler = await this.#dataRange(operand, depth + 1);
@@ -9843,15 +9845,13 @@ class RdfGraphInterpreter {
     return this.#objectPropertyExpression(term, depth);
   }
 
-  #dataProperty(term, existential = false, depth = 0) {
+  #dataProperty(term, ownDataInference = false, depth = 0) {
     if (this.#scopedExpressions && SUBJECT_TERM_TYPES.has(term.termType)) {
       this.#checkExpressionDepth(depth);
       // Reusing a streaming existential's inferred property does not
       // supply independent evidence for a residual warning. A separate
       // literal or qualified use still establishes that evidence.
-      const independent =
-        !existential || !this.#scopedExpressions.hasRole("data", term);
-      return this.#scopedExpressions.dataProperty(term, independent);
+      return this.#scopedExpressions.dataProperty(term, !ownDataInference);
     }
     const named = requireNamedNode(
       term,

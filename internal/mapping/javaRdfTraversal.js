@@ -307,6 +307,8 @@ export class JavaRdfTraversal {
   }
 
   #payloadOwners = new Set();
+  #independentDataRoles = new WeakSet();
+  #existentialDataInferences = new WeakMap();
   #explicitAnonymousClasses = new WeakSet();
   #hasDisjointProperties = false;
   #lists;
@@ -390,10 +392,14 @@ export class JavaRdfTraversal {
   #emit(axiom) {
     this.#input.transaction.addAxiom(axiom);
   }
-  #emitLogicalPropertyAxiom(axiom, subject, object) {
+  #emitLogicalPropertyAxiom(axiom, subject, object, subpropertyCategory) {
     this.#emit(axiom);
     this.#punning.structuralUse(subject);
     if (object) this.#punning.structuralUse(object);
+    if (subpropertyCategory === "data") {
+      this.#punning.independentDataUse(subject);
+      this.#punning.independentDataUse(object);
+    }
   }
   #emitAnnotation(axiom) {
     if (this.#input.configuration.loadAnnotationAxioms) this.#emit(axiom);
@@ -423,6 +429,8 @@ export class JavaRdfTraversal {
       this.#emitDeclaration(this.#iri(subject), type);
       this.#punning.declareEffective(subject, type);
     }
+    if (role === "data" && this.#input.configuration.collectWarnings)
+      this.#independentDataRoles.add(subject);
     this.#recordRole(role, subject);
   }
   async #registerRule(event) {
@@ -832,8 +840,13 @@ export class JavaRdfTraversal {
     const match = this.#matchRestriction(key, property);
     if (match) {
       if (!match.property) requireSingleTriple(O.onProperty, 0);
+      const inference = this.#existentialDataInferences.get(key);
       return {
         ...match,
+        ownDataInference:
+          inference?.property === match.property &&
+          inference?.filler === match.operand &&
+          !this.#independentDataRoles.has(match.property.object),
         property: scopedRow(match.property),
         operand: scopedRow(match.operand),
         qualifier: scopedRow(match.qualifier),
@@ -865,8 +878,15 @@ export class JavaRdfTraversal {
     else if (this.#has("data", o)) this.#recordRole("data", o);
     else if (this.#has("annotation", o)) this.#recordRole("annotation", s);
     else if (this.#has("object", s)) this.#recordRole("object", o);
-    else if (this.#has("data", s)) this.#recordRole("data", o);
-    else if (this.#has("annotation", s)) this.#recordRole("annotation", o);
+    else if (this.#has("data", s)) {
+      if (
+        this.#input.configuration.collectWarnings &&
+        (this.#independentDataRoles.has(s) ||
+          BUILT_IN_DATA_PROPERTIES.includes(s.term.value))
+      )
+        this.#independentDataRoles.add(o);
+      this.#recordRole("data", o);
+    } else if (this.#has("annotation", s)) this.#recordRole("annotation", o);
   }
   #readSubproperty(e) {
     const { subject: s, object: o } = e;
@@ -888,12 +908,14 @@ export class JavaRdfTraversal {
         this.#df.getOWLSubObjectPropertyOfAxiom(this.#op(s), this.#op(o)),
         s,
         o,
+        "object",
       );
     } else if (data) {
       this.#emitLogicalPropertyAxiom(
         this.#df.getOWLSubDataPropertyOfAxiom(this.#dp(s), this.#dp(o)),
         s,
         o,
+        "data",
       );
     } else if (this.#input.configuration.loadAnnotationAxioms)
       this.#emitAnnotation(
@@ -1059,7 +1081,17 @@ export class JavaRdfTraversal {
             s,
             this.#keys.vocabulary(O.onProperty),
           );
-          if (prior) this.#recordRole("data", prior.object);
+          if (prior) {
+            if (
+              this.#input.configuration.collectWarnings &&
+              !this.#has("data", prior.object)
+            )
+              this.#existentialDataInferences.set(s, {
+                property: prior,
+                filler: e,
+              });
+            this.#recordRole("data", prior.object);
+          }
         }
         break;
       }

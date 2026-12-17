@@ -649,9 +649,8 @@ export class JavaRdfPunning {
       subject.term.termType !== "NamedNode"
     )
       return;
-    const iri = subject.term.value;
-    let types = this.#uses.get(iri);
-    if (!types) this.#uses.set(iri, (types = new Set()));
+    let types = this.#uses.get(subject);
+    if (!types) this.#uses.set(subject, (types = new Set()));
     types.add(object.term.value);
   }
 
@@ -671,9 +670,9 @@ export class JavaRdfPunning {
       return;
     this.#ruleData.add(key);
     const iri = key.term.value;
-    const types = this.#uses.get(iri);
+    const types = this.#uses.get(key);
     if (!types) return;
-    this.#uses.delete(iri);
+    this.#uses.delete(key);
     this.#warnObjectUse(iri, "data", types.size);
   }
 
@@ -740,6 +739,12 @@ export class JavaRdfPunning {
   // Only successful ordinary assertions reach this queue. A property-wide
   // recovery supersedes every fallback, independent of pending bucket order.
   async settle() {
+    for (const [key, types] of this.#uses) {
+      const pause = this.#input.execution.cooperate();
+      if (pause) await pause;
+      if (this.#ruleData.has(key))
+        this.#warnObjectUse(key.term.value, "data", types.size);
+    }
     this.#uses.clear();
     for (const [{ subject, object }, accepted] of this.#inverses) {
       const pause = this.#input.execution.cooperate();
@@ -766,13 +771,14 @@ export class JavaRdfPunning {
   }
   async report() {
     await this.#resolve();
-    for (const [iri, types] of this.#uses) {
+    for (const [key, types] of this.#uses) {
       const pause = this.#input.execution.cooperate();
       if (pause) await pause;
+      const iri = key.term.value;
       const category = this.ruleCategory(iri);
       if (category) {
         this.#warnObjectUse(iri, category, types.size);
-        this.#uses.delete(iri);
+        this.#uses.delete(key);
       }
     }
   }

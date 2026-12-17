@@ -953,6 +953,9 @@ An independent accepted use of that member still supplies its own diagnostic evi
 Use one acceptance operation for the logical object and data branches of subproperty, equivalence, functional property and domain.
 Record only the named property operands after successful axiom construction and transaction admission.
 Keep equal-operand suppression, annotation fallbacks and deferred observations outside that operation.
+Keep dispatch membership, residual significance and independent property category evidence separate.
+Suppress self-evidence only when the consumed existential selects the exact property and filler events that established its data role and no independent source supports it.
+After a data subproperty axiom is admitted, record the accepted data use of both properties and retain it through characteristic and inverse settlement.
 Singleton data Booleans reconstructed this way round-trip in ordinary Turtle and RDF/XML axioms.
 Before activation, qualify SWRL serialization of those values and supplied factories whose constructor still requires two distinct members.
 Both RDF writers currently refuse a scoped rule with a singleton data Boolean before publication.

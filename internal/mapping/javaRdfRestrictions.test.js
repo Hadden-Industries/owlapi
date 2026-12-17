@@ -2527,6 +2527,135 @@ test.each([
   },
 );
 
+const reuseWarning = expect.objectContaining({
+  code: "RDF_PROPERTY_CATEGORY_REUSE",
+  iri: iri("p")[1],
+  existingCategories: ["data"],
+  requestedCategory: "object",
+});
+const dataSource = ":q a owl:DatatypeProperty .";
+const characteristic = ":p a owl:ReflexiveProperty .";
+const categoryRule =
+  "@prefix swrl: <http://www.w3.org/2003/11/swrl#>. :v a swrl:Variable . " +
+  "_:r a swrl:Imp;swrl:body ([a swrl:ClassAtom;swrl:classPredicate _:s;swrl:argument1 :v]).";
+const propertyFirst = "owl:onProperty :p; owl:someValuesFrom xsd:string";
+const fillerFirst = "owl:someValuesFrom xsd:string; owl:onProperty :p";
+const propagated = dataSource + " :q rdfs:subPropertyOf :p .";
+test.each([
+  ["propagated before filler-first", propagated, fillerFirst, 1],
+  ["propagated before property-first", propagated, propertyFirst, 1],
+  ["same streaming existential", "", propertyFirst, 0],
+  ["filler first without self inference", "", fillerFirst, 1],
+  ["replaced property slot", "", propertyFirst + "; owl:onProperty :p", 1],
+  [
+    "replaced filler slot",
+    "",
+    propertyFirst + "; owl:someValuesFrom xsd:string",
+    1,
+  ],
+  ["declared data property", ":p a owl:DatatypeProperty .", propertyFirst, 1],
+])(
+  "existential origin distinguishes %s",
+  async (_, prior, fields, warnings) => {
+    const expected = [
+      ax("ReflexiveObjectProperty", op("p")),
+      [
+        "SWRLRule",
+        [
+          [
+            "SWRLClassAtom",
+            ["OWLDataSomeValuesFrom", [dp("p")], dt(string)],
+            ["SWRLVariable", iri("v")],
+          ],
+        ],
+        [],
+        [],
+      ],
+    ];
+    if (prior === propagated)
+      expected.push(
+        declare(dp("q")),
+        ax("SubDataPropertyOf", dp("q"), dp("p")),
+      );
+    if (prior.startsWith(":p")) expected.push(declare(dp("p")));
+    const input = control(
+      "group-existential-origin",
+      categoryRule,
+      prior,
+      characteristic,
+      "_:s a owl:Restriction; " + fields + " .",
+    );
+    for (const mode of ["compatible", "quiet"])
+      await withReader(
+        input,
+        async (entries, direct, source, manager) => {
+          for (const entry of entries)
+            for (const row of [await direct(entry), await manager(entry)]) {
+              expect(row.failure).toBeNull();
+              sameMembers(row.axioms, expected);
+              expect(row.unparsed).toEqual([]);
+              expect(
+                row.diagnostics.filter(
+                  ({ code }) => code === "RDF_PROPERTY_CATEGORY_REUSE",
+                ),
+              ).toEqual(
+                Array(mode === "quiet" ? 0 : warnings).fill(reuseWarning),
+              );
+            }
+        },
+        mode,
+      );
+  },
+);
+
+test.each([
+  [false, false],
+  [true, false],
+  [false, true],
+  [true, true],
+])(
+  "logical data link retains conflict with characteristic first %s and inverse %s",
+  async (first, inverse) => {
+    const link = ":p rdfs:subPropertyOf :q .";
+    const input = control(
+      "group-accepted-data-link-conflict",
+      dataSource,
+      first ? characteristic : link,
+      first ? link : characteristic,
+      inverse ? ":p owl:inverseOf :r ." : "",
+    );
+    const expected = [
+      declare(dp()),
+      ax("SubDataPropertyOf", dp("p"), dp("q")),
+      ax("ReflexiveObjectProperty", op("p")),
+    ];
+    if (inverse)
+      expected.push(ax("InverseObjectProperties", [op("p"), op("r")]));
+    for (const mode of ["compatible", "quiet"])
+      await withReader(
+        input,
+        async (entries, direct, source, manager) => {
+          for (const entry of entries)
+            for (const row of [await direct(entry), await manager(entry)]) {
+              expect(row.failure).toBeNull();
+              sameMembers(row.axioms, expected);
+              expect(row.unparsed).toEqual([]);
+              expect(
+                row.diagnostics.filter(
+                  ({ code }) => code === "RDF_PROPERTY_CATEGORY_REUSE",
+                ),
+              ).toEqual(
+                Array(mode === "quiet" ? 0 : inverse ? 2 : 1).fill(
+                  reuseWarning,
+                ),
+              );
+            }
+        },
+        mode,
+      );
+  },
+);
+
 test.each([
   ['_:s owl:hasValue "v" .', 2],
   ["_:s owl:someValuesFrom xsd:string .", 0],

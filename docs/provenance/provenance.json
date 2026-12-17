@@ -8447,6 +8447,23 @@
       ]
     },
     {
+      "id": "JAVA-RDF-136-INDEPENDENT-DATA-USE",
+      "reference": "referenceOwlapi551Release",
+      "question": "When does the streaming existential establish its own property role, and which logical uses survive through subproperty translation?",
+      "publicBasis": "Unmodified Java OWLAPI 5.5.1 explicit and automatic Turtle loads for an accepted data subproperty and both existential orders with the independent link control.",
+      "implementationSourcesInspected": [
+        "parsers/src/main/java/org/semanticweb/owlapi/rdf/rdfxml/parser/TripleHandlers.java"
+      ],
+      "sourceRevision": "f760b3a4c107c6d5f90f856e5680c39b18af646f",
+      "reason": "Verify restriction selection and emitted model independently of the JavaScript category-reuse diagnostic.",
+      "finding": "Streaming inference reads the property available at the existential visit. Both Java routes emit the data existential and reflexive axiom. An eligible data link emits a data subproperty axiom, with no residual in the checked cases.",
+      "productionUse": "Record the selected property and filler occurrence for self-inference separately from live roles. Route admitted data subproperty uses through the existing independent data diagnostic. No implementation text or control flow was copied.",
+      "evidence": [
+        "docs/plans/2026-12-15-java-rdf-traversal-implementation-plan.md",
+        "internal/mapping/javaRdfRestrictions.test.js"
+      ]
+    },
+    {
       "id": "PHASE1-RESEARCH-INVERSE-PROPERTY-AXIOM",
       "question": "Whether inverse-object-property axiom operands are order-insensitive while retaining a repeated operand",
       "publicBasis": "W3C OWL 2 Structural Specification section 9.2.4 and public OWLAPI API behavior",
