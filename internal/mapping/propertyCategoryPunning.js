@@ -514,15 +514,18 @@ export class JavaRdfPunning {
       return;
     const type = object.term.value;
     const named = subject.term.termType === "NamedNode";
-    // Other type markers may still be claimed by a rule. The assertion
-    // constructor records the endpoints only if it actually runs.
-    if (type === O.NamedIndividual) this.structuralUse(subject);
     if (
       type === O.Ontology ||
       (!named && (type === O.Axiom || type === O.Annotation))
     )
       this.#carriers.add(subject);
-    if (!named) return;
+    if (named) this.declareEffective(subject, type);
+  }
+
+  declareEffective(subject, type) {
+    // Other type markers may still be claimed by a rule. The assertion
+    // constructor records the endpoints only if it actually runs.
+    if (type === O.NamedIndividual) this.structuralUse(subject);
     const iri = subject.term.value;
     if (type === S.Class) this.#legacyClasses.add(iri);
     else if (type === O.Class) this.#classes.add(iri);
@@ -547,11 +550,13 @@ export class JavaRdfPunning {
     else if (type === O.AnnotationProperty || type === O.OntologyProperty)
       role = "annotation";
     else return;
+    const category = this.#sets.get(role);
+    if (!category || category.has(iri)) return;
     if (!this.#conflict) {
       for (const [name, set] of this.#sets)
         if (name !== role && set.has(iri)) this.#conflict = true;
     }
-    this.#sets.get(role).add(iri);
+    category.add(iri);
   }
 
   #declared(iri) {

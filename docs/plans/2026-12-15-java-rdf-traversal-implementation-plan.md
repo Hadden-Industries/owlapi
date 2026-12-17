@@ -861,6 +861,14 @@ Allow detached certification only after the authored inputs have finished arrivi
 A cache hit alone cannot certify authored inputs.
 During streaming, consuming reads use only admitted live keys and physical list links.
 Use constructor-specific eligibility before the existing selected-operand validation and resource checks.
+The cumulative review at `e2bfc96c` reproduced a late conflicting list cell that an earlier eager construction could bypass.
+Keep the eagerly selected value and height, and retain shared references to its physical list dependencies.
+At the first later consuming use, verify those dependencies against the finalized physical list index.
+Keep accepted-use diagnostics separate from visit-time allocation, matching, and validation.
+Use the native source-preserving factory only for private Java data intersections and unions after validating the physical list and its operands.
+Singleton data Booleans reconstructed this way round-trip in ordinary Turtle and RDF/XML axioms.
+Before activation, qualify SWRL serialization of those values and supplied factories whose constructor still requires two distinct members.
+Both RDF writers currently refuse a scoped rule with a singleton data Boolean before publication.
 For a plural-only `owl:onProperties` restriction, validate the physical list without claiming its link or cells.
 Then use the released Java 5.5.1 no-match result and retain the unparsed property-list link.
 Explicit Turtle and automatic Rio both return this recovery for the rule, subclass and object-property range controls.

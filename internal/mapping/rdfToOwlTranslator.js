@@ -1119,6 +1119,7 @@ class RdfGraphInterpreter {
   #defersJavaRdfOntologyId = false;
   #javaRdfOntologyIdCandidates;
   #listOwners = new Map();
+  #javaDataBooleanFactory;
   #objectPropertyExpressionCache = new Map();
   #objectPropertyExpressionStack = new Set();
   #objectPropertyIris = new Set(BUILT_IN_OBJECT_PROPERTIES);
@@ -9533,6 +9534,15 @@ class RdfGraphInterpreter {
         oneOf,
         onDatatype,
       ].filter(Boolean);
+      if (select && patterns.length === 0) {
+        const iri = this.#iri.create(
+          "http://org.semanticweb.owlapi/error#Error" + ++javaParseErrorNumber,
+        );
+        completed = this.#dataFactory.getOWLDatatype(iri);
+        this.#dataRangeCache.set(key, completed);
+        this.#scopedExpressions.validated = false;
+        return completed;
+      }
       if (patterns.length !== 1) {
         throw new OWLSyntaxError(
           "An anonymous data range must have exactly one recognized OWL shape",
@@ -9547,9 +9557,35 @@ class RdfGraphInterpreter {
           this.#dataRange(item, depth + 1),
         );
         this.#requireListArity(operands, 2, pattern.predicate.value);
-        dataRange = intersection
-          ? this.#dataFactory.getOWLDataIntersectionOf(operands)
-          : this.#dataFactory.getOWLDataUnionOf(operands);
+        const operation = intersection
+          ? "getOWLDataIntersectionOf"
+          : "getOWLDataUnionOf";
+        const factory =
+          select &&
+          Object.getPrototypeOf(this.#dataFactory) ===
+            OWLDataFactory.prototype &&
+          !Object.hasOwn(this.#dataFactory, operation)
+            ? (this.#javaDataBooleanFactory ??=
+                createSourcePreservingDataFactory(this.#dataFactory))
+            : this.#dataFactory;
+        try {
+          dataRange = factory[operation](operands);
+        } catch (error) {
+          // A supplied factory still receives the physically validated
+          // operands through its own operation. Report its known arity
+          // limitation without replacing its result or hiding other errors.
+          if (
+            !select ||
+            factory !== this.#dataFactory ||
+            !(error instanceof RangeError) ||
+            error.message !== "operands requires at least 2 value(s)"
+          )
+            throw error;
+          throw new UnsupportedConstructError(
+            "The supplied data factory cannot represent a Java singleton data range",
+            { construct: pattern.predicate.value },
+          );
+        }
       } else if (complement) {
         this.#consume(complement);
         dataRange = this.#dataFactory.getOWLDataComplementOf(

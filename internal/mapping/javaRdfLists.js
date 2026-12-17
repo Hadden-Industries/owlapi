@@ -47,6 +47,7 @@ export function recoverListTerminator(
 class Links {
   resources = new Map();
   literals = new Map();
+  #admissions = new Map();
 
   add({ subject, object, row, quad }) {
     // The converted value is shared, but another statement can have
@@ -58,6 +59,9 @@ class Links {
     // Foreign links are already grouped by subject. Both original terms
     // have self-delimiting RDF/JS encodings, before alias conversion.
     const identity = row ?? termToId(quad.predicate) + termToId(quad.object);
+    const admission = this.#admissions.get(subject);
+    if (admission && admission.identity !== identity)
+      (admission.conflicts ??= new Set()).add(identity);
     const link = table.get(subject);
     if (!link) {
       const entry = { identity, object };
@@ -90,6 +94,15 @@ class Links {
     requireSingleTriple(predicate, this.count(cell));
     return this.resources.get(cell) ?? this.literals.get(cell);
   }
+
+  capture(cell, link) {
+    let admission = this.#admissions.get(cell);
+    if (!admission) {
+      admission = { identity: link.identity };
+      this.#admissions.set(cell, admission);
+    }
+    return admission;
+  }
 }
 
 /** Document-local first and rest indexes, independent of pending predicates.
@@ -99,6 +112,7 @@ class Links {
 export class JavaRdfLists {
   #first = new Links();
   #rest = new Links();
+  #admittedCells = new Map();
   #namedLinkSubjects;
   #input;
 
@@ -157,11 +171,38 @@ export class JavaRdfLists {
   admittedCell(cell) {
     const first = this.#first.single(cell, rdf.first);
     const rest = this.#rest.single(cell, rdf.rest);
-    return {
-      first: first.object.term,
-      rest: rest.object.term,
-      authoredRest: rest.authoredObject ?? rest.object.term,
-    };
+    let admission = this.#admittedCells.get(cell);
+    if (!admission) {
+      admission = {
+        first: first.object.term,
+        rest: rest.object.term,
+        authoredRest: rest.authoredObject ?? rest.object.term,
+        firstLink: this.#first.capture(cell, first),
+        restLink: this.#rest.capture(cell, rest),
+      };
+      this.#admittedCells.set(cell, admission);
+    }
+    return admission;
+  }
+
+  validateAdmittedCell(admission) {
+    if (admission.validated) return;
+    requireSingleTriple(
+      rdf.first,
+      1 + (admission.firstLink.conflicts?.size ?? 0),
+    );
+    requireSingleTriple(
+      rdf.rest,
+      1 + (admission.restLink.conflicts?.size ?? 0),
+    );
+    admission.validated = true;
+  }
+
+  validateAdmittedTail(value) {
+    if (this.hasNamedLinks(value))
+      throw new OWLSyntaxError(
+        "An RDF collection must terminate in rdf:nil and use blank list nodes",
+      );
   }
 
   hasNamedLinks(value) {
