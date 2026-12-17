@@ -409,6 +409,8 @@ export class JavaRdfTraversal {
   }
   #declare(subject, type) {
     const [, role] = declarations.get(type);
+    if (role === "class" && !named(subject))
+      this.#explicitAnonymousClasses.add(subject);
     if (named(subject)) {
       this.#emitDeclaration(this.#iri(subject), type);
       this.#punning.declareEffective(subject, type);
@@ -629,7 +631,6 @@ export class JavaRdfTraversal {
       return true;
     }
     if (declarations.has(type)) {
-      if (type === O.Class && !named(s)) this.#explicitAnonymousClasses.add(s);
       this.#declare(s, type);
       return true;
     }
@@ -769,21 +770,23 @@ export class JavaRdfTraversal {
         const operand = this.#restrictionResource(key, predicate);
         if (!operand) continue;
         const eligible = object
-          ? this.#allowsClassExpression(operand.object) ||
+          ? (property && this.#allowsClassExpression(operand.object)) ||
             this.#has("object", key)
-          : this.#allowsDataRange(operand.object) ||
-            this.#has("data", property.object);
+          : property &&
+            (this.#allowsDataRange(operand.object) ||
+              this.#has("data", property.object));
         if (eligible) return { role, property, operand };
       }
       const value = object
         ? this.#restrictionResource(key, O.hasValue)
         : this.#restrictionLiteral(key, O.hasValue);
-      if (value) return { role, property, operand: value };
-      if (object) {
+      if (value && (!object || property))
+        return { role, property, operand: value };
+      if (object && property) {
         const self = this.#restrictionLiteral(key, O.hasSelf);
         if (self) return { role, property, operand: self };
       }
-      if (!this.#has(role, property.object)) continue;
+      if (!property || !this.#has(role, property.object)) continue;
       for (const [predicate, kind, qualified] of restrictionCardinalities) {
         const operand = this.#restrictionLiteral(key, predicate);
         if (
@@ -815,16 +818,16 @@ export class JavaRdfTraversal {
       if (row) return { row: scopedRow(row) };
     }
     const property = this.#restrictionResource(key, O.onProperty);
-    if (!property && this.#restrictionLiteral(key, O.hasValue))
-      requireSingleTriple(O.onProperty, 0);
-    const match = property && this.#matchRestriction(key, property);
-    if (match)
+    const match = this.#matchRestriction(key, property);
+    if (match) {
+      if (!match.property) requireSingleTriple(O.onProperty, 0);
       return {
         ...match,
         property: scopedRow(match.property),
         operand: scopedRow(match.operand),
         qualifier: scopedRow(match.qualifier),
       };
+    }
   }
   #selectDataRange(key, scopedRow) {
     for (const predicate of dataRangeFields) {
@@ -1703,6 +1706,19 @@ export class JavaRdfTraversal {
           this.#recordRole("class", this.#keys.resource(term));
       },
       checkCell: (term) => this.#lists.checkCell(this.#keys.resource(term)),
+      consumeConstructorTypes: (term, types) => {
+        const owner = this.#keys.resource(term);
+        const predicate = this.#keys.vocabulary(R.type);
+        for (const type of types) {
+          this.#execution.checkEach();
+          this.#pending.exact(
+            owner,
+            predicate,
+            this.#keys.vocabulary(type),
+            true,
+          );
+        }
+      },
       constructorOccurrence: (term, predicate, kind, selected) => {
         const event = this.#pending.constructorOccurrence(
           this.#keys.resource(term),
@@ -1744,15 +1760,16 @@ export class JavaRdfTraversal {
       disjointMembers: (term) => {
         const owner = this.#keys.resource(term);
         const predicate = this.#keys.vocabulary(O.members);
-        const count = this.#pending.ordinaryCount(owner, predicate);
-        if (count === 0) return;
+        const count = this.#pending.resourceCount(owner, predicate);
+        if (count === 0) {
+          if (this.#pending.firstLiteral(owner, predicate))
+            throw new OWLSyntaxError("An RDF list head requires a resource", {
+              predicate: O.members,
+            });
+          return;
+        }
         requireSingleTriple(O.members, count);
-        const row = this.#pending.firstResource(owner, predicate);
-        if (!row)
-          throw new OWLSyntaxError("An RDF list head requires a resource", {
-            predicate: O.members,
-          });
-        return scopedRow(row);
+        return scopedRow(this.#pending.firstResource(owner, predicate));
       },
       individual: (term) => {
         if (term.termType === "NamedNode") recordUse(term, "individual");

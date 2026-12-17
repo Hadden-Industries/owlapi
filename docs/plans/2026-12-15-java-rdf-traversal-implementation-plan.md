@@ -914,6 +914,13 @@ Pass the chosen row to the typed child operation and preserve the released anony
 Prove optional detached equivalence before claiming operands through typed absent, singleton or ambiguous summaries.
 Build the authored summary once and compare the sole original occurrence where one exists.
 Ambiguity declines the loan and still permits consuming first-match construction.
+The cumulative review at `6c007680` found further gaps in constructor eligibility and typed claims.
+Determine object quantifier eligibility from the selected filler and the restriction node's own role before requiring the property during construction.
+Record anonymous class recognition at an effective class declaration, including RDFS and prior-field declarations.
+Count only resource members when selecting a disjoint-property list, and leave literal assertions to their own handler.
+Direct facets depend on the selected datatype restriction and the absence of an explicit resource list.
+Claim the finite constructor type markers by key instead of walking unrelated types after every independent acquisition.
+The tests distinguish the released Java observations from the JS physical-head cardinality and caller-limit requirements.
 Singleton data Booleans reconstructed this way round-trip in ordinary Turtle and RDF/XML axioms.
 Before activation, qualify SWRL serialization of those values and supplied factories whose constructor still requires two distinct members.
 Both RDF writers currently refuse a scoped rule with a singleton data Boolean before publication.

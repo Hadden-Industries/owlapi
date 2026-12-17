@@ -8335,6 +8335,27 @@
       ]
     },
     {
+      "id": "JAVA-RDF-136-MATCHER-OVERLOADS",
+      "reference": "referenceOwlapi551Release",
+      "question": "Which Java restriction inputs establish eligibility, and which live RDF overload or field does the selected operation claim?",
+      "publicBasis": "Unmodified Java OWLAPI 5.5.1 explicit Turtle loads with and without inverse membership, mixed member terms, named direct facets, and anonymous class declarations.",
+      "implementationSourcesInspected": [
+        "parsers/src/main/java/org/semanticweb/owlapi/rdf/rdfxml/parser/TripleHandlers.java",
+        "parsers/src/main/java/org/semanticweb/owlapi/rdf/rdfxml/parser/Translators.java",
+        "parsers/src/main/java/org/semanticweb/owlapi/rdf/rdfxml/parser/OWLRDFConsumer.java"
+      ],
+      "sourceRevision": "f760b3a4c107c6d5f90f856e5680c39b18af646f",
+      "reason": "Identify matcher prerequisites, effective class declarations, and typed resource selection before correcting shared visit decisions.",
+      "finding": "Missing property refuses only after matching the inverse-established restriction role. A disjoint member resource remains independent from a literal assertion. Selected named restrictions can use direct facets, and an effective anonymous class declaration permits compatible recovery.",
+      "productionUse": "Project-owned matcher, occurrence and claim APIs enforce the independently observed outcomes. JavaScript retains its physical list checks and caller limits. No implementation text or control flow was copied.",
+      "evidence": [
+        "docs/plans/2026-12-15-java-rdf-traversal-implementation-plan.md",
+        "docs/designs/java-rdf-traversal/verification.md",
+        "internal/mapping/javaRdfRestrictions.test.js",
+        "internal/mapping/javaRdfPending.test.js"
+      ]
+    },
+    {
       "id": "PHASE1-RESEARCH-INVERSE-PROPERTY-AXIOM",
       "question": "Whether inverse-object-property axiom operands are order-insensitive while retaining a repeated operand",
       "publicBasis": "W3C OWL 2 Structural Specification section 9.2.4 and public OWLAPI API behavior",

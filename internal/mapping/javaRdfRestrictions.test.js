@@ -658,20 +658,30 @@ const classAtom = (operand) => [
   [],
 ];
 
+function independentRangeInput(width, markers = false) {
+  const operands = Array.from({ length: width }, (_, index) => ":D" + index);
+  const types = markers
+    ? ", " +
+      Array.from({ length: width }, (_, index) => "owl:type" + index).join(", ")
+    : "";
+  return (
+    "@prefix swrl: <http://www.w3.org/2003/11/swrl#>. :v a swrl:Variable ." +
+    " _:x a rdfs:Datatype" +
+    types +
+    "; owl:datatypeComplementOf " +
+    operands.join(",") +
+    " . _:s a swrl:Imp; swrl:body (" +
+    "[a swrl:ClassAtom; swrl:classPredicate [owl:onProperty :p; owl:someValuesFrom _:x]; swrl:argument1 :v] ".repeat(
+      width,
+    ) +
+    ") ."
+  );
+}
+
 test("independent range proof checks never enumerate a shrinking live bucket", async () => {
   const field = owl + "datatypeComplementOf";
   for (const width of [32, 64, 128]) {
-    const operands = Array.from({ length: width }, (_, index) => ":D" + index);
-    const core =
-      "@prefix swrl: <http://www.w3.org/2003/11/swrl#>. :v a swrl:Variable ." +
-      " _:x a rdfs:Datatype; owl:datatypeComplementOf " +
-      operands.join(",") +
-      " ." +
-      " _:s a swrl:Imp; swrl:body (" +
-      "[a swrl:ClassAtom; swrl:classPredicate [owl:onProperty :p; owl:someValuesFrom _:x]; swrl:argument1 :v] ".repeat(
-        width,
-      ) +
-      ") .";
+    const core = independentRangeInput(width);
     let expected;
     for (const proof of [false, true]) {
       const item = control(
@@ -722,6 +732,97 @@ test("independent range proof checks never enumerate a shrinking live bucket", a
       });
     }
   }
+});
+
+test("independent data-range acquisitions claim type markers by key", async () => {
+  const relevant = ([subject, predicate]) =>
+    subject.term.termType === "BlankNode" &&
+    subject.term.value.endsWith("_a_x") &&
+    predicate?.term.value === rdf + "type";
+  const knownMarkers = [
+    "http://www.w3.org/2000/01/rdf-schema#Datatype",
+    owl + "DataRange",
+  ];
+  for (const width of [32, 64, 128]) {
+    let expectedRule;
+    for (const proof of [false, true]) {
+      const item = control(
+        "targeted-range-type-claims",
+        independentRangeInput(width, true),
+        proof ? ":r a swrl:Imp ." : "",
+      );
+      await withReader(item, async (entries, _, source) => {
+        for (const entry of entries)
+          for (const managed of [false, true]) {
+            const exact = jest.spyOn(JavaRdfPending.prototype, "exact");
+            const rows = jest.spyOn(
+              JavaRdfPending.prototype,
+              "constructorValues",
+            );
+            try {
+              const ontology = await loadAtLimit(
+                entry,
+                source,
+                { loadAnnotationAxioms: false },
+                managed,
+              );
+              const rule = [...ontology.getAxiomsByType("SWRLRule")].find(
+                (item) => item.body.length,
+              );
+              expect(rule.body).toHaveLength(width);
+              if (!expectedRule) expectedRule = rule.toStructuralTuple();
+              else expect(rule.toStructuralTuple()).toEqual(expectedRule);
+              expect(
+                ontology.getAxiomsByType("OWLClassAssertionAxiom").size,
+              ).toBe(width);
+              expect(rows.mock.calls.filter(relevant)).toEqual([]);
+              const probes = exact.mock.calls.filter(
+                (args) =>
+                  relevant(args) && knownMarkers.includes(args[2].term.value),
+              );
+              expect(probes).toHaveLength(2 * width);
+              expect(probes.every(([, , , consume]) => consume)).toBe(true);
+            } finally {
+              exact.mockRestore();
+              rows.mockRestore();
+            }
+          }
+      });
+    }
+  }
+});
+
+test("a keyed marker probe observes cancellation before further claims", async () => {
+  const item = control(
+    "targeted-range-type-cancellation",
+    independentRangeInput(32, true),
+  );
+  await withReader(item, async (entries, _, source) => {
+    for (const entry of entries)
+      for (const managed of [false, true]) {
+        const controller = new AbortController();
+        const reason = new Error("cancel during keyed marker claim");
+        const native = JavaRdfPending.prototype.exact;
+        const spy = jest
+          .spyOn(JavaRdfPending.prototype, "exact")
+          .mockImplementation(function (subject, predicate, object, consume) {
+            if (
+              predicate.term.value === rdf + "type" &&
+              object.term.value ===
+                "http://www.w3.org/2000/01/rdf-schema#Datatype"
+            )
+              controller.abort(reason);
+            return native.call(this, subject, predicate, object, consume);
+          });
+        try {
+          await expect(
+            loadAtLimit(entry, source, { signal: controller.signal }, managed),
+          ).rejects.toBe(reason);
+        } finally {
+          spy.mockRestore();
+        }
+      }
+  });
 });
 
 test("cancellation during an optional typed proof prevents publication", async () => {
@@ -1297,26 +1398,157 @@ test.each(["_:s", "_:q"])(
   },
 );
 
-test.each(["i", "Z"])(
-  "explicit anonymous class recovers once with assertion owner %s",
-  async (owner) => {
-    const item = control(
-      "anonymous-class",
-      "_:s a owl:Class . :D rdfs:subClassOf _:s .",
-      ":" + owner + " a _:s .",
-    );
-    await checkRows(item, (row) => {
-      expect(row.failure).toBeNull();
-      const recovered = row.axioms.find(
-        (a) => a[0] === "OWLClassAssertionAxiom",
-      )?.[1];
-      expect(recovered).toEqual(recoveryClass);
-      sameMembers(row.axioms, [
-        ax("ClassAssertion", recovered, entity("NamedIndividual", owner)),
-        sub(recovered, "D"),
-      ]);
-      expect(row.unparsed).toEqual([]);
+test.each([
+  ["owl:Class", "_:s a owl:Class ."],
+  ["rdfs:Class", "_:s a rdfs:Class ."],
+  [
+    "annotated",
+    ":a owl:annotatedTarget owl:Class; owl:annotatedProperty rdf:type; owl:annotatedSource _:s, _:s .",
+  ],
+])(
+  "effective anonymous class %s recovers once across assertion orders",
+  async (marker, declaration) => {
+    const residual =
+      marker === "annotated"
+        ? [
+            pending("a", owl + "annotatedTarget", owl + "Class"),
+            pending("a", owl + "annotatedProperty", rdf + "type"),
+            {
+              subject: named("a"),
+              predicate: named(owl + "annotatedSource"),
+              object: authoredS,
+            },
+          ]
+        : [];
+    for (const owner of ["i", "Z"]) {
+      const links = [":D rdfs:subClassOf _:s .", ":" + owner + " a _:s ."];
+      for (const order of [links, links.toReversed()]) {
+        const item = control("anonymous-class", declaration, ...order);
+        await checkRows(item, (row) => {
+          expect(row.failure).toBeNull();
+          const recovered = row.axioms.find(
+            (a) => a[0] === "OWLClassAssertionAxiom",
+          )?.[1];
+          expect(recovered).toEqual(recoveryClass);
+          sameMembers(row.axioms, [
+            ax("ClassAssertion", recovered, entity("NamedIndividual", owner)),
+            sub(recovered, "D"),
+          ]);
+          sameMembers(row.unparsed, residual);
+        });
+      }
+    }
+  },
+);
+
+test.each(["someValuesFrom", "allValuesFrom"])(
+  "object role can select %s before the property is required",
+  async (predicate) => {
+    const restriction = (inverse, bound) =>
+      control(
+        "object-role-selection",
+        "_:s " +
+          (inverse ? "owl:inverseOf :p; " : "") +
+          (bound ? "owl:onProperty :q; " : "") +
+          "owl:" +
+          predicate +
+          " xsd:string .",
+        use,
+      );
+    const some = predicate === "someValuesFrom";
+    for (const [inverse, bound, expected] of [
+      [false, false, sub(recoveryClass)],
+      [false, true, some ? dataSome() : dataAll],
+      [true, true, sub(some ? objectSome(string) : objectAll(cls(string)))],
+    ])
+      await checkRows(restriction(inverse, bound), (row) => {
+        expect(row.failure).toBeNull();
+        sameMembers(row.axioms, [
+          expected,
+          ...(inverse
+            ? [
+                ax("InverseObjectProperties", [
+                  ["OWLObjectInverseOf", op("p")],
+                  op("p"),
+                ]),
+              ]
+            : []),
+        ]);
+        expect(row.unparsed).toEqual([]);
+      });
+    await withReader(restriction(true, false), async (entries, _, source) => {
+      for (const entry of entries)
+        for (const managed of [false, true])
+          await expect(
+            loadAtLimit(entry, source, {}, managed),
+          ).rejects.toMatchObject({
+            code: "OWL_SYNTAX_ERROR",
+            predicate: owl + "onProperty",
+            observed: 0,
+          });
     });
+  },
+);
+
+test.each([":U", "_:u"])(
+  "direct facets on %s apply only without a selected list",
+  async (owner) => {
+    const item = (fields) =>
+      control(
+        "direct-facets",
+        sharedRule,
+        "_:s owl:onProperty :p; owl:someValuesFrom [a rdfs:Datatype; owl:unionOf (" +
+          owner +
+          " xsd:string)] .",
+        owner + " owl:onDatatype xsd:string" + fields + " .",
+      );
+    const rule = classAtom([
+      "OWLDataSomeValuesFrom",
+      [dp("p")],
+      ["OWLDataUnionOf", [dt(string), restricted(dt(string))]],
+    ]);
+    for (const listed of [false, true]) {
+      const fields = listed
+        ? "; xsd:maxLength 2; " + facetList
+        : "; xsd:minLength 1";
+      await checkRows(item(fields), (row) => {
+        expect(row.failure).toBeNull();
+        sameMembers(row.axioms, [
+          rule,
+          ...(listed
+            ? [
+                ax(
+                  "AnnotationAssertion",
+                  entity("AnnotationProperty", xsdNamespace + "maxLength"),
+                  owner === ":U"
+                    ? iri("U")
+                    : expect.arrayContaining(["OWLAnonymousIndividual"]),
+                  ["OWLLiteral", "2", "", dt(xsdNamespace + "integer")],
+                ),
+              ]
+            : []),
+        ]);
+        expect(row.unparsed).toEqual([]);
+      });
+    }
+    for (const [fields, predicate] of [
+      [
+        "; xsd:minLength 1; owl:withRestrictions [rdf:first [xsd:maxLength 2]]",
+        rdf + "rest",
+      ],
+      ["", owl + "withRestrictions"],
+    ])
+      await withReader(item(fields), async (entries, _, source) => {
+        for (const entry of entries)
+          for (const managed of [false, true])
+            await expect(
+              loadAtLimit(entry, source, {}, managed),
+            ).rejects.toMatchObject({
+              code: "OWL_SYNTAX_ERROR",
+              predicate,
+              observed: 0,
+            });
+      });
   },
 );
 
@@ -1551,6 +1783,63 @@ test.each([
     });
   },
 );
+
+test("disjoint member validation counts only resource heads and retains the literal", async () => {
+  const item = (members) =>
+    control(
+      "disjoint-overloads",
+      "owl:members a owl:DatatypeProperty . :r a owl:ObjectProperty .",
+      "[] a owl:AllDisjointProperties; owl:members " + members + ', "note" .',
+      ":q rdfs:subPropertyOf :p .",
+    );
+  await checkRows(item("(:r :q :p)"), (row) => {
+    expect(row.failure).toBeNull();
+    // The member visit establishes roles. The axiom itself is deferred.
+    sameMembers(row.axioms, [
+      declare(dp(owl + "members")),
+      declare(op("r")),
+      ax(
+        "DataPropertyAssertion",
+        dp(owl + "members"),
+        expect.arrayContaining(["OWLAnonymousIndividual"]),
+        typedString("note"),
+      ),
+      ax("SubObjectPropertyOf", op("q"), op("p")),
+    ]);
+    // The member visit has established the link's roles. The marker and
+    // selected list remain pending for disjoint axiom settlement.
+    expect(row.unparsed).toHaveLength(2);
+    expect(row.unparsed).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          predicate: { termType: "NamedNode", value: owl + "members" },
+          object: expect.objectContaining({ termType: "BlankNode" }),
+        }),
+        expect.objectContaining({
+          predicate: { termType: "NamedNode", value: rdf + "type" },
+          object: {
+            termType: "NamedNode",
+            value: owl + "AllDisjointProperties",
+          },
+        }),
+      ]),
+    );
+    expect(row.unparsed[0].subject).toEqual(row.unparsed[1].subject);
+  });
+  // JS still enforces physical resource-head cardinality even though
+  // released Java takes the first resource and leaves the other pending.
+  await withReader(item("(:r :q :p), (:s :t)"), async (entries, _, source) => {
+    for (const entry of entries)
+      for (const managed of [false, true])
+        await expect(
+          loadAtLimit(entry, source, {}, managed),
+        ).rejects.toMatchObject({
+          code: "OWL_SYNTAX_ERROR",
+          predicate: owl + "members",
+          observed: 2,
+        });
+  });
+});
 
 test.each([
   "_:l, _:m",

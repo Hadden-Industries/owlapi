@@ -9688,7 +9688,8 @@ class RdfGraphInterpreter {
     if (datatype.kind !== OWLObjectKind.DATATYPE)
       throw new OWLSyntaxError("owl:onDatatype must resolve to a datatype");
     const lists =
-      this.#retainsJavaLiteralRdfType() && term.termType === "BlankNode"
+      this.#retainsJavaLiteralRdfType() &&
+      (scope || term.termType === "BlankNode")
         ? javaRestrictionLists(
             this.#scopedExpressions?.constructorRead ?? this.#read,
             this.#execution,
@@ -10162,6 +10163,9 @@ class RdfGraphInterpreter {
       beginEffects: remapped ? undefined : scope.beginEffects,
       reuseEffects: remapped ? undefined : scope.reuseEffects,
       admittedLists: remapped ? undefined : scope.admittedLists,
+      consumeConstructorTypes: remapped
+        ? undefined
+        : scope.consumeConstructorTypes,
       reportListWarnings: !remapped,
       authoredRow: scope.authoredRow,
       borrowConstructor: remapped
@@ -10640,6 +10644,8 @@ class RdfGraphInterpreter {
   }
 
   #consumeConstructorTypes(subject, types) {
+    const consume = this.#scopedExpressions?.consumeConstructorTypes;
+    if (consume) return consume(subject, types);
     const read = this.#scopedExpressions?.constructorRead ?? this.#read;
     // These claims follow classification. They cannot validate an operand.
     for (const row of read.outgoing(subject, RDF_VOCABULARY.type, false, false))

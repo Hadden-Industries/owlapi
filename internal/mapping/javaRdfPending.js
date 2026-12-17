@@ -204,16 +204,22 @@ export class JavaRdfPending {
   // An ordinary rule side can have entries in both roots. Read its full
   // cardinality before taking any value, without copying a wide bucket.
   ordinaryCount(subject, predicate) {
-    let count = 0;
-    for (const root of [this.#resources, this.#literals]) {
-      const leaf = root.get(subject)?.get(predicate);
-      if (leaf?.first)
-        count +=
-          1 +
+    return (
+      this.resourceCount(subject, predicate) +
+      this.#leafCount(this.#literals.get(subject)?.get(predicate))
+    );
+  }
+
+  resourceCount(subject, predicate) {
+    return this.#leafCount(this.#resources.get(subject)?.get(predicate));
+  }
+
+  #leafCount(leaf) {
+    return leaf?.first
+      ? 1 +
           (leaf.rest?.size ?? 0) +
-          (this.#physicalHeads?.get(leaf)?.count ?? 0);
-    }
-    return count;
+          (this.#physicalHeads?.get(leaf)?.count ?? 0)
+      : 0;
   }
 
   *slotValues(subject) {
@@ -249,10 +255,7 @@ export class JavaRdfPending {
       return this.restrictionOperand(subject, predicate);
     const root = kind === "literal" ? this.#literals : this.#resources;
     const leaf = root.get(subject)?.get(predicate);
-    if (!leaf?.first) return undefined;
-    return leaf.rest?.size || this.#physicalHeads?.get(leaf)?.count
-      ? null
-      : leaf.first;
+    return this.#leafCount(leaf) > 1 ? null : leaf?.first;
   }
 
   *constructorValues(subject, predicate, kind) {
