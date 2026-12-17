@@ -850,6 +850,17 @@ After 135, the mapping maintainer carries E1, E2, E4, E5 and siblings to exact s
 Use the same stream and pending stores for every reader.
 The signed implementation base is `f916a974a4e84a04bcac4bd2313ab205fbb5bf53`.
 
+The cumulative review at `c125be685e90835e78d9ed47d31151a5b47e82cd` found that a separate ordinary constructor could
+lose live operands already claimed by a consuming rule and disagree with that rule on grammar and limits.
+Use one attempt-local consuming typed reader across eager, rule and ordinary visits.
+Keep ordered matching and pending claims in the Java traversal and reuse the existing typed construction and validation.
+Detached validation may borrow an equivalent positive completion under the prior rule and never supplies a consuming result.
+Qualified and unqualified minima require property membership at both ordinary and SWRL visits.
+The released explicit Turtle results recover to an error class without that evidence and retain the unused numeric operands for annotation handling.
+The slot and bucket controls supply the corresponding property declaration to exercise successful typed consumption.
+Translate disjoint-property members at their scheduled owner visit before ordinary links.
+SLICE-137 still owns disjoint axiom emission, reifier interleaving and quota settlement.
+
 - Keep simultaneous class, datatype and property memberships with origin and effective visit.
   For inference check class of object, datatype of object, class of subject, datatype of subject, in that order.
   Retain the inferred target as well as the property evidence.
@@ -894,6 +905,10 @@ Resolve the private model and writer checks before SLICE-139 activation.
 The anonymous restriction node declared as an object property matches Java through direct reconstruction.
 Manager preparation in both the signed base and the private implementation refuses that input before reconstruction.
 Carry both source forms into the SLICE-138 discovery checks before activation.
+Structurally equal class equivalence operands consume the pending link without emission in this private checkpoint.
+The released JVM can emit singleton equivalence for a named self-link and for distinct blank nodes with equal constructions.
+Verify that representation using the existing source-preserving factory in SLICE-137, including quota, annotation and storage,
+before SLICE-139 activation.
 
 ### SLICE-137 · Settle reification, lists and axiom admission together
 

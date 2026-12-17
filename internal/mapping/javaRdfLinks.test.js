@@ -235,6 +235,98 @@ add(
 );
 add("characteristic-functional", 4, [fq, all], [dataAll], [functional("q")]);
 
+const equivalence = ":q owl:equivalentClass :p .";
+add(
+  "streaming-equivalence-takes-previous-link",
+  4,
+  [equivalence, ":p a rdfs:Datatype .", equivalence, ":p a owl:Class ."],
+  [
+    declare(dt("p")),
+    declare(cls("p")),
+    ax("DatatypeDefinition", dt("q"), dt("p")),
+  ],
+);
+add(
+  "deferred-single-equivalence",
+  3,
+  [equivalence, ":p a rdfs:Datatype, owl:Class ."],
+  [
+    declare(dt("p")),
+    declare(cls("p")),
+    ax("EquivalentClasses", [cls("p"), cls("q")]),
+  ],
+);
+add(
+  "equal-named-equivalence-is-handled",
+  2,
+  ":A a owl:Class; owl:equivalentClass :A .",
+  [declare(cls("A"))],
+);
+const objectRestriction = (filler) => [
+  "OWLObjectSomeValuesFrom",
+  op(),
+  cls(filler),
+];
+for (const distinct of [false, true]) {
+  const second = distinct ? "B" : "A";
+  add(
+    "equal-blank-equivalence-" + distinct,
+    8,
+    [
+      qo,
+      "_:x a owl:Class; owl:onProperty :q; owl:someValuesFrom :A .",
+      "_:y a owl:Class; owl:onProperty :q; owl:someValuesFrom :" +
+        second +
+        " .",
+      "_:x owl:equivalentClass _:y .",
+    ],
+    [
+      declare(op()),
+      ...(distinct
+        ? [
+            ax("EquivalentClasses", [
+              objectRestriction("A"),
+              objectRestriction("B"),
+            ]),
+          ]
+        : []),
+    ],
+  );
+}
+add(
+  "declined-equivalence-falls-through",
+  2,
+  "owl:equivalentClass a owl:ObjectProperty . :A owl:equivalentClass :B .",
+  [
+    declare(op(owl + "equivalentClass")),
+    ax(
+      "ObjectPropertyAssertion",
+      op(owl + "equivalentClass"),
+      entity("NamedIndividual", "A"),
+      entity("NamedIndividual", "B"),
+    ),
+  ],
+);
+for (const predicate of ["rdfs:subPropertyOf", "owl:equivalentProperty"]) {
+  const sub = predicate.startsWith("rdfs");
+  add(
+    "later-endpoint-evidence-" + predicate,
+    6,
+    [
+      ":f " + predicate + " :p .",
+      ":g a rdfs:Datatype; :x :f .",
+      ":C rdfs:subClassOf [ owl:onProperty :s; owl:someValuesFrom :p ] .",
+    ],
+    [
+      declare(dt("g")),
+      ax("AnnotationAssertion", ap("x"), iri("g"), iri("f")),
+      ax("SubClassOf", cls("C"), ["OWLDataSomeValuesFrom", [dp("s")], dt("p")]),
+      ...(sub ? [ax("SubAnnotationPropertyOf", ap("f"), ap("p"))] : []),
+    ],
+    sub ? [] : [pending("f", owl + "equivalentProperty", "p")],
+  );
+}
+
 test.each(cases)(
   "$id agrees with released link and declaration visits",
   async ({ id, text, count, axioms, residual }) => {
@@ -274,3 +366,130 @@ test.each(cases)(
     }
   },
 );
+
+test.each([
+  ["object list with both endpoints", ":r :q :p", "Object", true],
+  ["object list with only one endpoint", ":r :q", "Annotation", false],
+  ["data list with both endpoints", ":d :q :p", "Data", true],
+  ["object list with nonmembers", ":r :a :b", "Annotation", false],
+  ["unowned list", null, "Annotation", false],
+])(
+  "%s selects only the translated property-link role",
+  async (_, members, role, streamed) => {
+    const seam = "../behavior/javaRdfTraversal.js";
+    jest.unstable_mockModule(seam, () => ({
+      javaTraversalEnabled: () => true,
+    }));
+    try {
+      await jest.isolateModulesAsync(async () => {
+        const { observeDirect } =
+          await import("../../util/owlapi-reference/java-traversal-direct.mjs");
+        const { observeManager, traversalInventory } =
+          await import("../../util/owlapi-reference/java-traversal-observation.mjs");
+        const text =
+          prefixes +
+          [
+            ...(streamed ? [some] : []),
+            ":r a owl:ObjectProperty . :d a owl:DatatypeProperty .",
+            members
+              ? "[] a owl:AllDisjointProperties; owl:members (" +
+                members +
+                ") ."
+              : "_:unowned rdf:first :q; rdf:rest rdf:nil .",
+            ":q rdfs:subPropertyOf :p .",
+          ].join(" ");
+        const rows = traversalInventory([
+          { id: "disjoint-member-role", text, format: "turtle" },
+        ]).filter(
+          (entry) =>
+            entry.request.format === "turtle" && entry.mode === "compatible",
+        );
+        for (const entry of rows) {
+          for (const result of [
+            await observeDirect(entry),
+            await observeManager(entry),
+          ]) {
+            expect(result.failure).toBeNull();
+            const type = "OWLSub" + role + "PropertyOfAxiom";
+            expect(
+              result.axioms.filter(
+                ([kind]) =>
+                  kind.startsWith("OWLSub") && kind.endsWith("PropertyOfAxiom"),
+              ),
+            ).toEqual([
+              [
+                type,
+                entity(role + "Property", "q"),
+                entity(role + "Property", "p"),
+                [],
+              ],
+            ]);
+            expect(
+              result.axioms.some(([kind]) => kind.startsWith("OWLDisjoint")),
+            ).toBe(false);
+            expect(result.unparsed).toHaveLength(members ? 2 : 0);
+          }
+        }
+      });
+    } finally {
+      jest.unstable_unmockModule(seam);
+    }
+  },
+);
+
+test("declaration-field vocabulary identity requires named terms", async () => {
+  const seam = "../behavior/javaRdfTraversal.js";
+  jest.unstable_mockModule(seam, () => ({ javaTraversalEnabled: () => true }));
+  try {
+    await jest.isolateModulesAsync(async () => {
+      const { OWLDataFactory, OWLOntologyLoaderConfiguration } =
+        await import("../../index.js");
+      const { RdfToOwlTranslator } = await import("./rdfToOwlTranslator.js");
+      const { rdfDataFactory, rdfDatasetFactory } =
+        await import("../rdfjs/environment.js");
+      const { namedNode, blankNode } = rdfDataFactory;
+      const quad = rdfDataFactory.quad.bind(rdfDataFactory);
+      const owner = namedNode("urn:roles:a"),
+        q = namedNode("urn:roles:q");
+      const type = rdf + "type",
+        declaration = owl + "ObjectProperty";
+      const field = (predicate, object) =>
+        quad(owner, namedNode(owl + predicate), object);
+      for (const [property, target, valid] of [
+        [namedNode(type), namedNode(declaration), true],
+        [namedNode(type), blankNode("ordinary"), false],
+        [namedNode(type), blankNode(declaration), false],
+        [blankNode(type), namedNode(declaration), false],
+      ]) {
+        const dataset = rdfDatasetFactory.dataset([
+          field("annotatedTarget", target),
+          field("annotatedProperty", property),
+          field("annotatedSource", q),
+          field("annotatedSource", namedNode("urn:roles:other")),
+          quad(q, namedNode(type), namedNode(owl + "FunctionalProperty")),
+        ]);
+        const options = {
+          behaviorProfileId: "java-owlapi-5.5.1",
+          parsingMode: "compatible",
+        };
+        const translator = new RdfToOwlTranslator({
+          dataFactory: new OWLDataFactory(options),
+        });
+        const { ontology, context } = await translator.translate(dataset, {
+          configuration: new OWLOntologyLoaderConfiguration(options),
+          documentIRI: "urn:roles:document",
+        });
+        expect(
+          [...ontology.getAxioms()].map((a) => a.toStructuralTuple()),
+        ).toEqual(
+          valid ? [declare(op()), ax("FunctionalObjectProperty", op())] : [],
+        );
+        expect(context.loaderMetaData.getUnparsedTriples()).toHaveLength(
+          valid ? 4 : 5,
+        );
+      }
+    });
+  } finally {
+    jest.unstable_unmockModule(seam);
+  }
+});

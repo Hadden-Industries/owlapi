@@ -849,38 +849,6 @@ function checkAnnotationDepth(configuration, depth) {
   }
 }
 
-function rdfCardinality(term, configuration, recoverStringCardinalities) {
-  const value = integerValueOfLiteral(
-    term,
-    configuration.parsingMode === "preserve",
-  );
-  if (
-    value === undefined &&
-    configuration.parsingMode === "compatible" &&
-    recoverStringCardinalities &&
-    term.termType === "Literal" &&
-    term.datatype.value === `${XSD_NAMESPACE}string` &&
-    /^[0-9]+$/u.test(term.value)
-  ) {
-    const recovered = normalizeCardinality(term.value);
-    if (typeof recovered === "number" && recovered <= 2_147_483_647) {
-      return recovered;
-    }
-  }
-  if (value === undefined || value < 0) {
-    throw new OWLSyntaxError(
-      "OWL cardinalities require a non-negative integer literal",
-    );
-  }
-  if (typeof value === "number" && !Number.isSafeInteger(value)) {
-    throw new ResourceLimitError("The OWL cardinality is not a safe integer", {
-      observed: term.value,
-      resource: "cardinality",
-    });
-  }
-  return normalizeCardinality(String(value));
-}
-
 class ExecutionController {
   #checkCountdown = 0;
   #clockCountdown = 0;
@@ -1081,7 +1049,7 @@ class RdfGraphInterpreter {
   #metadataPolicy;
   #rdfReconstructionPolicy;
   #supportsScopedSwrl;
-  #swrlConsume;
+  #claimScopedRow;
   #scopedExpressions;
   #retainsSingletonObjectBooleans;
   #sourceStatementCount;
@@ -1201,7 +1169,7 @@ class RdfGraphInterpreter {
     selectedGraph,
     sourceLocationsByTriple,
     sourceStatementCount,
-    swrlConsume,
+    claimScopedRow,
     transaction,
   }) {
     this.#configuration = configuration;
@@ -1224,8 +1192,8 @@ class RdfGraphInterpreter {
     this.#dataFactory = dataFactory;
     this.#dataset = dataset;
     this.#iri = iriFactory;
-    this.#swrlConsume = swrlConsume;
-    if (!swrlConsume) this.#consumedRows = read.createRowMarks?.();
+    this.#claimScopedRow = claimScopedRow;
+    if (!claimScopedRow) this.#consumedRows = read.createRowMarks?.();
     this.#read = read;
     this.#propertyEvidence = propertyEvidence;
     this.#diagnostics = diagnostics;
@@ -1238,6 +1206,9 @@ class RdfGraphInterpreter {
     this.#transaction = transaction;
     this.#ontologyID = ontologyID;
     this.#roleProofScope = roleProofScope;
+    // The Java traversal owns the scoped reader's live evidence. Its
+    // constructor operations do not seed or run graph role inference.
+    if (claimScopedRow) return;
     const check = () => this.#execution.checkEach();
     this.#roleRules = new RoleRuleWorklist(check);
     this.#roleProofs = new RoleProofIndex(
@@ -8909,16 +8880,10 @@ class RdfGraphInterpreter {
     }
     if (this.#classExpressionCache.has(key)) {
       this.#checkScopedConstructorHit("classes", key, depth);
+      const replay = this.#scopedExpressions?.reuseEffects?.("classes", term);
+      if (replay) await replay;
       if (this.#javaClassInverses) this.#usePreloadedInverses(key);
       return this.#classExpressionCache.get(key);
-    }
-    const eager = this.#scopedExpressions?.completedClassExpression?.(term);
-    if (eager) {
-      this.#checkCachedDepth(depth, eager.height);
-      // The completed streaming value is authoritative for consuming uses.
-      // Its current authored operands may still need detached validation.
-      this.#scopedExpressions.validated = false;
-      return eager.value;
     }
     const shared = this.#validatedConstructor("classes", key, depth);
     if (shared) return shared;
@@ -8927,26 +8892,38 @@ class RdfGraphInterpreter {
     }
     this.#classExpressionStack.add(key);
     const savedDepth = this.#beginScopedExpression(depth);
+    const finishEffects = this.#scopedExpressions?.beginEffects?.(
+      "classes",
+      term,
+    );
     const parent = this.#javaPreload;
     if (parent) this.#javaPreload = [];
     let completed;
     try {
-      const intersection = this.#constructorOptional(
-        term,
-        OWL_VOCABULARY.intersectionOf,
-      );
-      const union = this.#constructorOptional(term, OWL_VOCABULARY.unionOf);
-      const complement = this.#constructorOptional(
-        term,
-        OWL_VOCABULARY.complementOf,
-      );
-      const oneOf = this.#constructorOptional(term, OWL_VOCABULARY.oneOf);
-      const patterns = [intersection, union, complement, oneOf].filter(Boolean);
-      const hasRestrictionShape =
-        this.#constructorOutgoing(term, OWL_VOCABULARY.onProperty).length > 0 ||
-        this.#constructorOutgoing(term, OWL_VOCABULARY.onProperties).length > 0;
-      const shapeCount = patterns.length + Number(hasRestrictionShape);
-      if (recoverUnrecognized && shapeCount === 0) {
+      const select = this.#scopedExpressions?.selectClass;
+      if (select) await this.#execution.cooperate();
+      const selected = select?.(term);
+      if (selected) this.#verifySelectedClassInputs(term, selected);
+      const pattern = (predicate) =>
+        select
+          ? selected?.row?.predicate.value === predicate
+            ? this.#javaSelectedField(term, selected.row)
+            : undefined
+          : this.#constructorOptional(term, predicate);
+      const intersection = pattern(OWL_VOCABULARY.intersectionOf);
+      const union = pattern(OWL_VOCABULARY.unionOf);
+      const complement = pattern(OWL_VOCABULARY.complementOf);
+      const oneOf = pattern(OWL_VOCABULARY.oneOf);
+      const shapeCount = select
+        ? Number(Boolean(selected))
+        : [intersection, union, complement, oneOf].filter(Boolean).length +
+          Number(
+            this.#constructorOutgoing(term, OWL_VOCABULARY.onProperty).length >
+              0 ||
+              this.#constructorOutgoing(term, OWL_VOCABULARY.onProperties)
+                .length > 0,
+          );
+      if ((select || recoverUnrecognized) && shapeCount === 0) {
         const iri = this.#iri.create(
           "http://org.semanticweb.owlapi/error#Error" + ++javaParseErrorNumber,
         );
@@ -8983,7 +8960,7 @@ class RdfGraphInterpreter {
       } else if (oneOf) {
         this.#consume(oneOf);
         const individuals = await this.#rdfList(oneOf, (item) =>
-          this.#individual(item),
+          this.#typedIndividual(item),
         );
         if (this.#configuration.parsingMode === "preserve")
           this.#requireListArity(individuals, 1, OWL_VOCABULARY.oneOf);
@@ -8994,7 +8971,7 @@ class RdfGraphInterpreter {
               )
             : this.#dataFactory.getOWLObjectOneOf(individuals);
       } else {
-        expression = await this.#restriction(term, depth);
+        expression = await this.#restriction(term, depth, selected);
       }
       this.#consumeConstructorTypes(term, [OWL_VOCABULARY.Class]);
       this.#classExpressionCache.set(key, expression);
@@ -9011,11 +8988,71 @@ class RdfGraphInterpreter {
       }
       if (this.#scopedExpressions)
         this.#endScopedExpression("classes", key, depth, savedDepth, completed);
+      finishEffects?.(completed);
       this.#classExpressionStack.delete(key);
     }
   }
 
-  async #restriction(term, depth) {
+  #javaSelectedField(term, row) {
+    // A selected list head still owes physical cardinality before rdf:nil
+    // handling or lookup in the shared list cache.
+    const predicate = row.predicate.value;
+    if (isScopedListHead(predicate))
+      requireSingleTriple(
+        predicate,
+        this.#constructorOutgoing(term, predicate).length,
+      );
+    return row;
+  }
+
+  #verifySelectedShape(term, selected, predicates) {
+    const scope = this.#scopedExpressions;
+    if (!scope?.canProve() || !scope.validated) return;
+    for (const predicate of predicates) {
+      // Detached validation must see competing or absent authored fields
+      // before a consuming first-match construction changes the live store.
+      const rows = this.#constructorOutgoing(term, predicate);
+      if (rows.length !== Number(predicate === selected))
+        scope.validated = false;
+      if (!scope.validated) return;
+    }
+  }
+
+  #verifySelectedClassInputs(term, selected) {
+    this.#verifySelectedShape(
+      term,
+      selected.row?.predicate.value ?? OWL_VOCABULARY.onProperty,
+      [
+        OWL_VOCABULARY.intersectionOf,
+        OWL_VOCABULARY.unionOf,
+        OWL_VOCABULARY.complementOf,
+        OWL_VOCABULARY.oneOf,
+        OWL_VOCABULARY.onProperties,
+        OWL_VOCABULARY.onProperty,
+      ],
+    );
+    if (selected.operand) {
+      this.#verifySelectedShape(term, selected.operand.predicate.value, [
+        OWL_VOCABULARY.someValuesFrom,
+        OWL_VOCABULARY.allValuesFrom,
+        OWL_VOCABULARY.hasValue,
+        OWL_VOCABULARY.hasSelf,
+        OWL_VOCABULARY.minCardinality,
+        OWL_VOCABULARY.maxCardinality,
+        OWL_VOCABULARY.cardinality,
+        OWL_VOCABULARY.minQualifiedCardinality,
+        OWL_VOCABULARY.maxQualifiedCardinality,
+        OWL_VOCABULARY.qualifiedCardinality,
+      ]);
+      if (selected.kind)
+        this.#verifySelectedShape(term, selected.qualifier?.predicate.value, [
+          OWL_VOCABULARY.onClass,
+          OWL_VOCABULARY.onDataRange,
+        ]);
+    }
+  }
+
+  async #restriction(term, depth, selected) {
     const restrictionTypes = this.#constructorOutgoing(
       term,
       RDF_VOCABULARY.type,
@@ -9029,6 +9066,7 @@ class RdfGraphInterpreter {
       this.#consume(restrictionTypes[0]);
     }
 
+    if (selected) return this.#javaSelectedRestriction(selected, depth);
     const onProperties = this.#constructorOptional(
       term,
       OWL_VOCABULARY.onProperties,
@@ -9109,34 +9147,11 @@ class RdfGraphInterpreter {
 
     if (hasValue) {
       this.#consume(hasValue);
-      if (hasValue.object.termType === "Literal") {
-        return this.#dataFactory.getOWLDataHasValue(
-          this.#dataProperty(propertyTerm),
-          this.#literal(hasValue.object),
-        );
-      }
-      return this.#dataFactory.getOWLObjectHasValue(
-        await this.#objectPropertyExpression(propertyTerm, depth + 1),
-        this.#individual(hasValue.object),
-      );
+      return this.#hasValueExpression(propertyTerm, hasValue.object, depth);
     }
     if (hasSelf) {
       this.#consume(hasSelf);
-      const nativeLiteral =
-        this.#configuration.parsingMode === "compatible" &&
-        this.#rdfReconstructionPolicy.recoversUnusedSelfRestrictions &&
-        hasSelf.object.termType === "Literal";
-      if (!nativeLiteral && !this.#booleanLiteral(hasSelf.object)) {
-        throw new OWLSyntaxError("owl:hasSelf requires the literal true");
-      }
-      return this.#dataFactory.getOWLObjectHasSelf(
-        this.#javaAssertionObjectPropertyIris
-          ? await this.#objectPropertyExpressionForAxiom(
-              propertyTerm,
-              depth + 1,
-            )
-          : await this.#objectPropertyExpression(propertyTerm, depth + 1),
-      );
+      return this.#hasSelfExpression(propertyTerm, hasSelf.object, depth);
     }
     if (someValuesFrom || allValuesFrom) {
       const fillerQuad = someValuesFrom || allValuesFrom;
@@ -9252,13 +9267,34 @@ class RdfGraphInterpreter {
           [propertyTerm],
           onDataRange ? ["data"] : onClass ? ["object"] : ["data", "object"],
         );
-    if (
+    const data =
       onDataRange ||
       (!qualified &&
         propertyTerm.termType === "NamedNode" &&
         this.#javaRangeEvidence?.existentials?.has(propertyTerm.value)) ||
-      this.#isDataPropertyTerm(propertyTerm, selectedCategory)
-    ) {
+      this.#isDataPropertyTerm(propertyTerm, selectedCategory);
+
+    return this.#cardinalityExpression(
+      cardinality,
+      cardinalityKind,
+      propertyTerm,
+      data,
+      data ? onDataRange : onClass,
+      depth,
+    );
+  }
+
+  async #cardinalityExpression(
+    cardinality,
+    cardinalityKind,
+    propertyTerm,
+    data,
+    qualifier,
+    depth,
+  ) {
+    if (data) {
+      if (this.#scopedExpressions?.selectClass)
+        this.#checkExpressionDepth(depth + 1);
       const property = this.#javaRangeEvidence?.existentials?.has(
         propertyTerm.value,
       )
@@ -9267,9 +9303,9 @@ class RdfGraphInterpreter {
           )
         : this.#dataProperty(propertyTerm);
       let filler;
-      if (onDataRange) {
-        this.#consume(onDataRange);
-        filler = await this.#dataRange(onDataRange.object, depth + 1);
+      if (qualifier) {
+        this.#consume(qualifier);
+        filler = await this.#dataRange(qualifier.object, depth + 1);
       }
       const method = {
         exact: "getOWLDataExactCardinality",
@@ -9283,9 +9319,9 @@ class RdfGraphInterpreter {
       depth + 1,
     );
     let filler;
-    if (onClass) {
-      this.#consume(onClass);
-      filler = await this.#classExpression(onClass.object, depth + 1);
+    if (qualifier) {
+      this.#consume(qualifier);
+      filler = await this.#classExpression(qualifier.object, depth + 1);
     }
     const method = {
       exact: "getOWLObjectExactCardinality",
@@ -9293,6 +9329,71 @@ class RdfGraphInterpreter {
       min: "getOWLObjectMinCardinality",
     }[cardinalityKind];
     return this.#dataFactory[method](cardinality, property, filler);
+  }
+
+  #typedIndividual(term) {
+    return (
+      this.#scopedExpressions?.individual?.(term) ?? this.#individual(term)
+    );
+  }
+
+  async #hasValueExpression(propertyTerm, value, depth) {
+    if (value.termType === "Literal") {
+      return this.#dataFactory.getOWLDataHasValue(
+        this.#dataProperty(propertyTerm),
+        this.#literal(value),
+      );
+    }
+    return this.#dataFactory.getOWLObjectHasValue(
+      await this.#objectPropertyExpression(propertyTerm, depth + 1),
+      this.#typedIndividual(value),
+    );
+  }
+
+  async #hasSelfExpression(propertyTerm, value, depth) {
+    const nativeLiteral =
+      this.#configuration.parsingMode === "compatible" &&
+      this.#rdfReconstructionPolicy.recoversUnusedSelfRestrictions &&
+      value.termType === "Literal";
+    if (!nativeLiteral && !this.#booleanLiteral(value)) {
+      throw new OWLSyntaxError("owl:hasSelf requires the literal true");
+    }
+    return this.#dataFactory.getOWLObjectHasSelf(
+      this.#javaAssertionObjectPropertyIris
+        ? await this.#objectPropertyExpressionForAxiom(propertyTerm, depth + 1)
+        : await this.#objectPropertyExpression(propertyTerm, depth + 1),
+    );
+  }
+
+  async #javaSelectedRestriction(
+    { property, operand, role, kind, qualifier },
+    depth,
+  ) {
+    this.#consume(property);
+    this.#consume(operand);
+    const propertyTerm = property.object;
+    const predicate = operand.predicate.value;
+    if (predicate === OWL_VOCABULARY.hasValue)
+      return this.#hasValueExpression(propertyTerm, operand.object, depth);
+    if (predicate === OWL_VOCABULARY.hasSelf)
+      return this.#hasSelfExpression(propertyTerm, operand.object, depth);
+    if (!kind)
+      return this.#quantifiedExpression(
+        propertyTerm,
+        operand.object,
+        role,
+        predicate === OWL_VOCABULARY.someValuesFrom,
+        depth,
+      );
+    const cardinality = this.#cardinality(this.#authoredRow(operand).object);
+    return this.#cardinalityExpression(
+      cardinality,
+      kind,
+      propertyTerm,
+      role === "data",
+      qualifier,
+      depth,
+    );
   }
 
   async #quantifiedExpression(
@@ -9349,6 +9450,8 @@ class RdfGraphInterpreter {
     }
     if (this.#dataRangeCache.has(key)) {
       this.#checkScopedConstructorHit("ranges", key, depth);
+      const replay = this.#scopedExpressions?.reuseEffects?.("ranges", term);
+      if (replay) await replay;
       return this.#dataRangeCache.get(key);
     }
     const shared = this.#validatedConstructor("ranges", key, depth);
@@ -9358,22 +9461,34 @@ class RdfGraphInterpreter {
     }
     this.#dataRangeStack.add(key);
     const savedDepth = this.#beginScopedExpression(depth);
+    const finishEffects = this.#scopedExpressions?.beginEffects?.(
+      "ranges",
+      term,
+    );
     let completed;
     try {
-      const intersection = this.#constructorOptional(
-        term,
-        OWL_VOCABULARY.intersectionOf,
-      );
-      const union = this.#constructorOptional(term, OWL_VOCABULARY.unionOf);
-      const complement = this.#constructorOptional(
-        term,
-        OWL_VOCABULARY.datatypeComplementOf,
-      );
-      const oneOf = this.#constructorOptional(term, OWL_VOCABULARY.oneOf);
-      const onDatatype = this.#constructorOptional(
-        term,
-        OWL_VOCABULARY.onDatatype,
-      );
+      const select = this.#scopedExpressions?.selectDataRange;
+      if (select) await this.#execution.cooperate();
+      const selected = select?.(term);
+      if (selected)
+        this.#verifySelectedShape(term, selected.predicate.value, [
+          OWL_VOCABULARY.intersectionOf,
+          OWL_VOCABULARY.unionOf,
+          OWL_VOCABULARY.datatypeComplementOf,
+          OWL_VOCABULARY.oneOf,
+          OWL_VOCABULARY.onDatatype,
+        ]);
+      const pattern = (predicate) =>
+        select
+          ? selected?.predicate.value === predicate
+            ? this.#javaSelectedField(term, selected)
+            : undefined
+          : this.#constructorOptional(term, predicate);
+      const intersection = pattern(OWL_VOCABULARY.intersectionOf);
+      const union = pattern(OWL_VOCABULARY.unionOf);
+      const complement = pattern(OWL_VOCABULARY.datatypeComplementOf);
+      const oneOf = pattern(OWL_VOCABULARY.oneOf);
+      const onDatatype = pattern(OWL_VOCABULARY.onDatatype);
       const patterns = [
         intersection,
         union,
@@ -9436,6 +9551,7 @@ class RdfGraphInterpreter {
     } finally {
       if (this.#scopedExpressions)
         this.#endScopedExpression("ranges", key, depth, savedDepth, completed);
+      finishEffects?.(completed);
       this.#dataRangeStack.delete(key);
     }
   }
@@ -9846,16 +9962,18 @@ class RdfGraphInterpreter {
 
   // The Java traversal supplies its post-stream roles and owns all publication
   // and consumption. Only the rule subgraphs enter the structural readers here.
-  async scopedRuleVisitor(scope, remapped) {
-    const { variables, reifiers, objectProperty, hasRole } = scope;
+  #prepareScopedExpressions(scope, remapped) {
+    const { objectProperty, hasRole } = scope;
     this.#listOwners = scope.listOwners;
     const source = remapped
       ? this.#read.constructorOutgoing
       : scope.constructorOutgoing;
     const completedConstructors =
-      remapped || !scope.hasAuthoredInputs
+      remapped || !scope.hasAuthoredInputs()
         ? undefined
         : { classes: new Map(), ranges: new Map() };
+    const canProve = () =>
+      completedConstructors !== undefined && scope.hasAuthoredInputs();
     // The Java memberships are positive observations. Copying them into
     // exclusive category sets makes a second role veto a valid typed use.
     this.#scopedExpressions = {
@@ -9871,7 +9989,7 @@ class RdfGraphInterpreter {
               ? "restriction"
               : "resource";
           const rows = source(subject, predicate, kind);
-          if (completedConstructors && prove) {
+          if (canProve() && prove) {
             const authored = this.#read.constructorOutgoing(
               subject,
               predicate,
@@ -9897,9 +10015,12 @@ class RdfGraphInterpreter {
         },
       },
       completedConstructors,
-      completedClassExpression: remapped
-        ? undefined
-        : scope.completedClassExpression,
+      canProve,
+      selectClass: remapped ? undefined : scope.selectClass,
+      selectDataRange: remapped ? undefined : scope.selectDataRange,
+      individual: remapped ? undefined : scope.individual,
+      beginEffects: remapped ? undefined : scope.beginEffects,
+      reuseEffects: remapped ? undefined : scope.reuseEffects,
       authoredRow: scope.authoredRow,
       borrowConstructor: remapped
         ? (kind, key) => scope.completedConstructor?.(kind, key)
@@ -9921,6 +10042,37 @@ class RdfGraphInterpreter {
       scope.completedConstructor = (kind, key) =>
         completedConstructors[kind].get(key);
     }
+  }
+
+  prepareJavaTypedReads(scope) {
+    this.#prepareScopedExpressions(scope, false);
+    return {
+      classExpression: (term) => this.#classExpression(term, 0),
+      dataRange: (term) => this.#dataRange(term, 0),
+      translatedClass: (term) => this.#classExpressionCache.has(termKey(term)),
+      disjointProperties: (subject, classify) => {
+        const edge = scope.disjointMembers(subject);
+        if (edge) return this.#translateDisjointProperties(edge, classify);
+      },
+    };
+  }
+
+  async #translateDisjointProperties(edge, classify) {
+    let category;
+    const members = await this.#rdfList(edge, (term) => {
+      category = classify(term, category);
+      return category === "object"
+        ? this.#objectPropertyExpression(term, 1)
+        : this.#dataProperty(term);
+    });
+    this.#requireListArity(members, 2, OWL_VOCABULARY.members);
+    return { category, members };
+  }
+
+  async scopedRuleVisitor(scope, remapped) {
+    if (!this.#scopedExpressions)
+      this.#prepareScopedExpressions(scope, remapped);
+    const { variables, reifiers } = scope;
     const bindings = new Map();
     for (const type of variables) {
       if (type.subject.termType === "NamedNode") {
@@ -9985,7 +10137,7 @@ class RdfGraphInterpreter {
     return async (type, validateOnly = false) => {
       const subject = type.subject;
       // The Java streaming handler already completed the rule type.
-      const claimed = this.#swrlConsume ? [] : [type];
+      const claimed = this.#claimScopedRow ? [] : [type];
       const annotations = [];
       const payload = validateOnly
         ? []
@@ -10400,8 +10552,8 @@ class RdfGraphInterpreter {
     const height = scope.deepest - depth;
     if (value) {
       scope[kind].set(key, height);
-      if (scope.validated)
-        scope.completedConstructors?.[kind].set(
+      if (scope.validated && scope.canProve())
+        scope.completedConstructors[kind].set(
           key,
           Object.freeze({ value, height }),
         );
@@ -10432,11 +10584,38 @@ class RdfGraphInterpreter {
   }
 
   #cardinality(term) {
-    return rdfCardinality(
+    const value = integerValueOfLiteral(
       term,
-      this.#configuration,
-      this.#rdfReconstructionPolicy.recoversStringCardinalities,
+      this.#configuration.parsingMode === "preserve",
     );
+    if (
+      value === undefined &&
+      this.#configuration.parsingMode === "compatible" &&
+      this.#rdfReconstructionPolicy.recoversStringCardinalities &&
+      term.termType === "Literal" &&
+      term.datatype.value === `${XSD_NAMESPACE}string` &&
+      /^[0-9]+$/u.test(term.value)
+    ) {
+      const recovered = normalizeCardinality(term.value);
+      if (typeof recovered === "number" && recovered <= 2_147_483_647) {
+        return recovered;
+      }
+    }
+    if (value === undefined || value < 0) {
+      throw new OWLSyntaxError(
+        "OWL cardinalities require a non-negative integer literal",
+      );
+    }
+    if (typeof value === "number" && !Number.isSafeInteger(value)) {
+      throw new ResourceLimitError(
+        "The OWL cardinality is not a safe integer",
+        {
+          observed: term.value,
+          resource: "cardinality",
+        },
+      );
+    }
+    return normalizeCardinality(String(value));
   }
 
   #booleanLiteral(term) {
@@ -10845,7 +11024,7 @@ class RdfGraphInterpreter {
   }
 
   #consume(quad) {
-    if (this.#swrlConsume) return this.#swrlConsume(quad);
+    if (this.#claimScopedRow) return this.#claimScopedRow(quad);
     const key = this.#consumptionKey(quad);
     if (typeof key === "number") this.#consumedRows[key] = 1;
     else this.#consumed.add(key);
@@ -11837,7 +12016,7 @@ export class RdfToOwlTranslator {
       ...(input.useJavaEvents && {
         readPropertyEvidence: (aliases, canonical) =>
           javaPropertyEvidence(input, aliases, canonical),
-        readScopedSwrl: async (scope) => {
+        prepareJavaTypedReader: (scope) => {
           scope.listOwners = new Map();
           scope.heads = new Map();
           const read = createJavaSubjectView(
@@ -11846,38 +12025,46 @@ export class RdfToOwlTranslator {
             input.execution,
             scope.authoredOperand,
           );
-          try {
-            // Both visitors share authored provenance and physical lists.
-            // Only the consuming visitor reads constructors from the pending
-            // store. Separate caches keep validation from hiding a real claim.
-            const visitor = (remapped) =>
-              new RdfGraphInterpreter({
-                ...input,
-                diagnostics,
-                read,
-                swrlConsume: (row) => {
-                  if (!remapped || row.predicate.value === RDF_VOCABULARY.type)
-                    return scope.consume(read.origin(row));
-                },
-                transaction: { addAxiom: scope.emit },
-              }).scopedRuleVisitor(scope, remapped);
-            let ordinary, remapped;
-            for (const type of scope.rules) {
-              // Earlier XML resource links stay on the original subject.
-              // Validate those structures without consuming or publishing
-              // them, then read the actual redirected owner exactly once.
-              if (scope.hasDetachedSides(type.subject)) {
-                remapped ??= await visitor(true);
-                await remapped(type, true);
+          const evaluator = (remapped) =>
+            new RdfGraphInterpreter({
+              ...input,
+              diagnostics,
+              read,
+              claimScopedRow: (row) => {
+                if (!remapped || row.predicate.value === RDF_VOCABULARY.type)
+                  return scope.consume(read.origin(row));
+              },
+              transaction: { addAxiom: scope.emit },
+            });
+          const consuming = evaluator(false);
+          const operations = consuming.prepareJavaTypedReads(scope);
+          return {
+            ...operations,
+            readRules: async (rules, variables) => {
+              Object.assign(scope, { variables });
+              let ordinary, remapped;
+              for (const type of rules) {
+                if (scope.hasDetachedSides(type.subject)) {
+                  remapped ??= await evaluator(true).scopedRuleVisitor(
+                    scope,
+                    true,
+                  );
+                  await remapped(type, true);
+                }
+                const visit = scope.isRemapped(type.subject)
+                  ? (remapped ??= await evaluator(true).scopedRuleVisitor(
+                      scope,
+                      true,
+                    ))
+                  : (ordinary ??= await consuming.scopedRuleVisitor(
+                      scope,
+                      false,
+                    ));
+                await visit(type);
               }
-              const visit = scope.isRemapped(type.subject)
-                ? (remapped ??= await visitor(true))
-                : (ordinary ??= await visitor(false));
-              await visit(type);
-            }
-          } finally {
-            read.release();
-          }
+            },
+            release: () => read.release(),
+          };
         },
         limits: {
           requireListArity,
@@ -11885,7 +12072,6 @@ export class RdfToOwlTranslator {
           checkExpressionDepth,
           checkAnnotationDepth,
         },
-        cardinality: (term) => rdfCardinality(term, input.configuration, true),
         literalValue: (term) =>
           literalValue(input.dataFactory, input.iriFactory, term),
         unconsumedDetails: (quad, source) =>

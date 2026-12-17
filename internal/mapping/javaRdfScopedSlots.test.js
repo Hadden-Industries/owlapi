@@ -29,10 +29,11 @@ async function withReader(route, run) {
       const { RdfToOwlTranslator } = await import("./rdfToOwlTranslator.js");
       async function load(
         fields,
-        { named = false, loadAnnotationAxioms = true } = {},
+        { named = false, loadAnnotationAxioms = true, propertyType } = {},
       ) {
         const text =
           prefix +
+          (propertyType ? ":p a owl:" + propertyType + " .\n" : "") +
           `:v a swrl:Variable. ${named ? ":r" : "_:r"} a swrl:Imp;
           swrl:body ([ a swrl:ClassAtom; swrl:classPredicate
             [ a owl:Restriction; ${fields} ]; swrl:argument1 :v ]).\n`;
@@ -129,10 +130,17 @@ for (const route of ["direct", "manager"]) {
     route + " reads the current %s resource slot",
     (_field, fields, kind, property, filler) =>
       withReader(route, async (load) => {
+        const propertyType =
+          _field === "onClass"
+            ? "ObjectProperty"
+            : _field === "onDataRange"
+              ? "DatatypeProperty"
+              : undefined;
         const { ontology, expression } = await load(fields, {
           loadAnnotationAxioms: false,
+          propertyType,
         });
-        expect(ontology.getAxiomCount()).toBe(1);
+        expect(ontology.getAxiomCount()).toBe(propertyType ? 2 : 1);
         expect(expression).toMatchObject({
           kind,
           property: { iri: { value: "urn:roles:" + property } },
@@ -182,6 +190,10 @@ for (const route of ["direct", "manager"]) {
       withReader(route, async (load) => {
         const { ontology, expression } = await load(
           "owl:onProperty :p; " + values,
+          {
+            propertyType:
+              field === "minCardinality" ? "ObjectProperty" : undefined,
+          },
         );
         expect(expression).toMatchObject(expected);
         expect(

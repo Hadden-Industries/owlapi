@@ -162,6 +162,9 @@ test.each(uses)("%s literal visit order (%s)", async (field, kind) => {
         ];
         const text =
           prefix +
+          (kind === "OWLObjectMinCardinality"
+            ? ":p a owl:ObjectProperty .\n"
+            : "") +
           (kind
             ? "_:a a owl:Restriction; owl:onProperty :p .\n"
             : "_:a a swrl:Imp .\n") +

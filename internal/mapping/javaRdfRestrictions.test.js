@@ -42,6 +42,13 @@ const objectAll = (filler, property = op()) => [
   property,
   filler,
 ];
+const xmlLiteral = (value) => ["OWLLiteral", value, "", dt(string)];
+const dataComplement = ["OWLDataComplementOf", dt(string)];
+const intersection = ["OWLObjectIntersectionOf", [cls("B"), cls("C")]];
+const nestedBoolean =
+  ":C rdfs:subClassOf [ owl:onProperty :q; owl:someValuesFrom [ a owl:Class; owl:intersectionOf (:B :C) ] ] .";
+const anonymousData =
+  ":C rdfs:subClassOf [ owl:onProperty :q; owl:someValuesFrom [ a rdfs:Datatype; owl:datatypeComplementOf xsd:string ] ] .";
 const objectMin = ["OWLObjectMinCardinality", 1, op(), cls(thing)];
 const dataMin = (name) => sub(["OWLDataMinCardinality", 1, dp(), dt(name)]);
 const objectRange = (name, property = "q") =>
@@ -290,12 +297,123 @@ const cases = [
     4,
     [sub(objectSome("A", ["OWLObjectInverseOf", op()]))],
   ],
+  [
+    control(
+      "typed-data-has-value",
+      ":q a owl:DatatypeProperty .",
+      ':C rdfs:subClassOf [ owl:onProperty :q; owl:hasValue "v" ] .',
+    ),
+    4,
+    [declare(dp()), sub(["OWLDataHasValue", dp(), xmlLiteral("v")])],
+  ],
+  [
+    control(
+      "typed-object-has-value",
+      property,
+      ":C rdfs:subClassOf [ owl:onProperty :q; owl:hasValue :v ] .",
+    ),
+    4,
+    [
+      declared,
+      sub(["OWLObjectHasValue", op(), entity("NamedIndividual", "v")]),
+    ],
+  ],
+  [
+    control(
+      "typed-object-has-self",
+      property,
+      ":C rdfs:subClassOf [ owl:onProperty :q; owl:hasSelf true ] .",
+    ),
+    4,
+    [declared, sub(["OWLObjectHasSelf", op()])],
+  ],
+  [
+    control(
+      "ordered-resource-value-before-data-value",
+      property,
+      ':C rdfs:subClassOf [ owl:onProperty :q; owl:hasValue :v, "ignored" ] .',
+    ),
+    5,
+    [
+      declared,
+      sub(["OWLObjectHasValue", op(), entity("NamedIndividual", "v")]),
+      ax(
+        "AnnotationAssertion",
+        entity("AnnotationProperty", owl + "hasValue"),
+        expect.any(Array),
+        xmlLiteral("ignored"),
+      ),
+    ],
+  ],
+  [
+    control(
+      "anonymous-data-filler",
+      ":q a owl:DatatypeProperty .",
+      anonymousData,
+    ),
+    6,
+    [declare(dp()), sub(["OWLDataSomeValuesFrom", [dp()], dataComplement])],
+  ],
+  [
+    control(
+      "anonymous-datatype-definition",
+      ":D a rdfs:Datatype; owl:equivalentClass [ a rdfs:Datatype; owl:datatypeComplementOf xsd:string ] .",
+    ),
+    4,
+    [declare(dt("D")), ax("DatatypeDefinition", dt("D"), dataComplement)],
+  ],
+  [
+    control("nested-boolean", property, nestedBoolean),
+    10,
+    [declared, sub(["OWLObjectSomeValuesFrom", op(), intersection])],
+  ],
+  [
+    control(
+      "nested-enumeration",
+      property,
+      nestedBoolean.replace("intersectionOf", "oneOf"),
+    ),
+    10,
+    [
+      declared,
+      sub([
+        "OWLObjectSomeValuesFrom",
+        op(),
+        [
+          "OWLObjectOneOf",
+          [entity("NamedIndividual", "B"), entity("NamedIndividual", "C")],
+        ],
+      ]),
+    ],
+  ],
+  [
+    control(
+      "cardinality-current-literal",
+      ':a rdfs:label "1"^^rdf:PlainLiteral .',
+      property,
+      ':C rdfs:subClassOf [ owl:onProperty :q; owl:minCardinality "1" ] .',
+    ),
+    5,
+    [
+      declared,
+      sub(objectMin),
+      ax(
+        "AnnotationAssertion",
+        entity(
+          "AnnotationProperty",
+          "http://www.w3.org/2000/01/rdf-schema#label",
+        ),
+        iri("a"),
+        xmlLiteral("1"),
+      ),
+    ],
+  ],
 ].map(([input, count, axioms, residual = []]) => {
   const item = typeof input === "string" ? fixture(input) : input;
   return { id: item.id, item, count, axioms, residual };
 });
 
-async function withReader(item, check) {
+async function withReader(item, check, mode = "compatible") {
   const seam = "../behavior/javaRdfTraversal.js";
   jest.unstable_mockModule(seam, () => ({ javaTraversalEnabled: () => true }));
   try {
@@ -305,7 +423,7 @@ async function withReader(item, check) {
       const { observeManager, traversalInventory, traversalSource } =
         await import("../../util/owlapi-reference/java-traversal-observation.mjs");
       const entries = traversalInventory([item]).filter(
-        (e) => e.request.format === "turtle" && e.mode === "compatible",
+        (e) => e.request.format === "turtle" && e.mode === mode,
       );
       expect(entries.map((e) => e.transport)).toEqual(["string", "stream"]);
       await check(entries, observeDirect, traversalSource, observeManager);
@@ -361,6 +479,9 @@ test.each([
   ["dual-filler-nested", 2],
   ["cache-deeper", 2],
   ["inverse", 2],
+  ["anonymous-data-filler", 2],
+  ["nested-boolean", 2],
+  ["nested-enumeration", 1],
 ])(
   "%s checks a named operand at depth %i even after an earlier use",
   async (id, depth) => {
@@ -407,5 +528,287 @@ test.each([
         );
       }
     });
+  },
+);
+
+test("an equal converted literal cannot validate another cardinality spelling", async () => {
+  const item = control(
+    "cardinality-other-literal",
+    ':a rdfs:label "1" .',
+    property,
+    ':C rdfs:subClassOf [ owl:onProperty :q; owl:minCardinality "1"^^rdf:PlainLiteral ] .',
+  );
+  await withReader(item, async (entries, direct, source) => {
+    const { OWLManager } = await import("../../index.js");
+    for (const entry of entries) {
+      expect((await direct(entry)).failure).toMatchObject({
+        code: "OWL_SYNTAX_ERROR",
+        message: "OWL cardinalities require a non-negative integer literal",
+      });
+      const { request, transport } = entry;
+      await expect(
+        OWLManager.createOWLOntologyManager(
+          java,
+        ).loadOntologyFromOntologyDocument(
+          source(request, transport, [7], []),
+          java,
+        ),
+      ).rejects.toMatchObject({
+        code: "OWL_SYNTAX_ERROR",
+        message: "OWL cardinalities require a non-negative integer literal",
+      });
+    }
+  });
+});
+
+async function loadAtLimit(entry, source, options, manager) {
+  const { OWLDataFactory, OWLManager, OWLOntologyLoaderConfiguration } =
+    await import("../../index.js");
+  const { request, transport } = entry;
+  const input = source(request, transport, [7], []);
+  const configuration = new OWLOntologyLoaderConfiguration({
+    ...java,
+    ...options,
+  });
+  if (manager)
+    return OWLManager.createOWLOntologyManager(
+      java,
+    ).loadOntologyFromOntologyDocument(input, configuration);
+  const { createTurtleSyntaxAdapter } =
+    await import("../parsing/rdf/n3SyntaxAdapter.js");
+  const { RdfToOwlTranslator } = await import("./rdfToOwlTranslator.js");
+  const { dataset, baseIRI } = await createTurtleSyntaxAdapter().parse(
+    input,
+    configuration,
+  );
+  try {
+    const { ontology } = await new RdfToOwlTranslator({
+      dataFactory: new OWLDataFactory(java),
+    }).translate(dataset, {
+      configuration,
+      baseIRI,
+      documentIRI: request.documentIRI,
+    });
+    return ontology;
+  } finally {
+    dataset.release();
+  }
+}
+
+const sharedRule =
+  "@prefix swrl: <http://www.w3.org/2003/11/swrl#>. :v a swrl:Variable ." +
+  " _:r a swrl:Imp; swrl:body ([a swrl:ClassAtom; swrl:classPredicate _:s; swrl:argument1 :v]).";
+const classAtom = (operand) => [
+  "SWRLRule",
+  [["SWRLClassAtom", operand, ["SWRLVariable", iri("v")]]],
+  [],
+  [],
+];
+
+test.each([false, true])(
+  "ordinary use of a completed SWRL predicate, nested=%s",
+  async (nested) => {
+    const item = control(
+      "shared-scoped-class",
+      sharedRule,
+      property,
+      "_:s a owl:Restriction; owl:onProperty :q; owl:someValuesFrom :A .",
+      nested ? ":C rdfs:subClassOf [ owl:complementOf _:s ] ." : use,
+    );
+    const operand = objectSome("A");
+    const expected = [
+      declared,
+      classAtom(operand),
+      sub(nested ? complement(operand) : operand),
+    ];
+    const depth = nested ? 2 : 1;
+    await withReader(item, async (entries, direct, source, manager) => {
+      for (const entry of entries) {
+        for (const row of [await direct(entry), await manager(entry)]) {
+          expect(row.failure).toBeNull();
+          sameMembers(row.axioms, expected);
+          expect(row.unparsed).toEqual([]);
+        }
+        for (const managed of [false, true]) {
+          const accepted = await loadAtLimit(
+            entry,
+            source,
+            { maxExpressionDepth: depth },
+            managed,
+          );
+          sameMembers(
+            [...accepted.getAxioms()].map((a) => a.toStructuralTuple()),
+            expected,
+          );
+          await expect(
+            loadAtLimit(
+              entry,
+              source,
+              { maxExpressionDepth: depth - 1 },
+              managed,
+            ),
+          ).rejects.toMatchObject({
+            code: "RESOURCE_LIMIT_EXCEEDED",
+            resource: "maxExpressionDepth",
+            limit: depth - 1,
+            observed: depth,
+          });
+        }
+      }
+    });
+  },
+);
+
+test.each([
+  [
+    "nested RDF list",
+    control("list-limit", property, nestedBoolean),
+    "maxRdfListLength",
+    2,
+    2,
+  ],
+  [
+    "equivalent replay",
+    control(
+      "equivalence-quota",
+      ":q owl:equivalentClass :p . :p a rdfs:Datatype . :q owl:equivalentClass :p . :p a owl:Class .",
+    ),
+    "maxAxioms",
+    3,
+    3,
+  ],
+])(
+  "%s obeys the exact limit through both load entries",
+  async (_, item, resource, limit, count) => {
+    await withReader(item, async (entries, direct, source) => {
+      for (const entry of entries)
+        for (const managed of [false, true]) {
+          const accepted = await loadAtLimit(
+            entry,
+            source,
+            { [resource]: limit },
+            managed,
+          );
+          expect(accepted.getAxioms().size).toBe(count);
+          await expect(
+            loadAtLimit(entry, source, { [resource]: limit - 1 }, managed),
+          ).rejects.toMatchObject({
+            code: "RESOURCE_LIMIT_EXCEEDED",
+            resource,
+            limit: limit - 1,
+            ...(resource === "maxRdfListLength" && { observed: limit }),
+          });
+        }
+    });
+  },
+);
+
+test.each([
+  ["rdf:value", "RDF_UNCONSUMED_OWL_TRIPLE"],
+  [":note", "RDF_UNDECLARED_ANNOTATION_PROPERTY"],
+])(
+  "eager rule expression retains the structural diagnostic on %s",
+  async (predicate, code) => {
+    const item = control(
+      "eager-rule-warning",
+      sharedRule,
+      property,
+      original,
+      ":A " + predicate + " :v .",
+    );
+    await withReader(item, async (entries, direct, source, manager) => {
+      for (const entry of entries)
+        for (const row of [await direct(entry), await manager(entry)]) {
+          expect(row.failure).toBeNull();
+          expect(row.axioms).toEqual(
+            expect.arrayContaining([declared, classAtom(fromA)]),
+          );
+          expect(row.diagnostics.map((d) => d.code)).toContain(code);
+        }
+    });
+  },
+);
+
+const unmatchedCardinalities = [
+  [
+    "qualified-class",
+    "minQualifiedCardinality",
+    'owl:minQualifiedCardinality "1"^^xsd:nonNegativeInteger; daml:hasClassQ :B; owl:onClass :C',
+    ["1"],
+  ],
+  [
+    "qualified-range",
+    "minQualifiedCardinality",
+    'owl:minQualifiedCardinality "1"^^xsd:nonNegativeInteger; draft:onDataRange xsd:integer; owl:onDataRange xsd:string',
+    ["1"],
+  ],
+  [
+    "unqualified",
+    "minCardinality",
+    'owl:minCardinality "1"^^xsd:nonNegativeInteger; daml:minCardinality "2"^^xsd:nonNegativeInteger',
+    ["1", "2"],
+  ],
+];
+
+test.each(unmatchedCardinalities)(
+  "%s recovers without independent property evidence",
+  async (name, predicate, fields, values) => {
+    const aliases =
+      "@prefix daml: <http://www.daml.org/2001/03/daml+oil#>. @prefix draft: <http://www.w3.org/2006/12/owl11#>. ";
+    const recovered = [
+      "OWLClass",
+      [
+        "IRI",
+        expect.stringMatching(
+          /^http:\/\/org\.semanticweb\.owlapi\/error#Error\d+$/u,
+        ),
+      ],
+    ];
+    for (const scoped of [false, true]) {
+      const item = control(
+        "unmatched-" + name,
+        aliases,
+        scoped ? sharedRule : "",
+        "_:s a owl:Restriction; owl:onProperty :p; " + fields + " .",
+        scoped ? "" : use,
+      );
+      for (const mode of ["compatible", "noAnn"])
+        await withReader(
+          item,
+          async (entries, direct, source, manager) => {
+            for (const entry of entries)
+              for (const row of [await direct(entry), await manager(entry)]) {
+                expect(row.failure).toBeNull();
+                const expected = scoped ? classAtom(recovered) : sub(recovered);
+                const annotations = row.axioms.filter(
+                  ([kind]) => kind === "OWLAnnotationAssertionAxiom",
+                );
+                expect(
+                  row.axioms.filter(
+                    ([kind]) => kind !== "OWLAnnotationAssertionAxiom",
+                  ),
+                ).toEqual([expected]);
+                expect(
+                  annotations
+                    .map(([, property, , literal]) => [
+                      property[1][1],
+                      literal[1],
+                    ])
+                    .sort(),
+                ).toEqual(
+                  mode === "compatible"
+                    ? values.map((value) => [owl + predicate, value])
+                    : [],
+                );
+                const subjects = new Set(
+                  annotations.map(([, , subject]) => JSON.stringify(subject)),
+                );
+                expect(subjects.size).toBe(annotations.length ? 1 : 0);
+                expect(row.unparsed).toEqual([]);
+              }
+          },
+          mode,
+        );
+    }
   },
 );
