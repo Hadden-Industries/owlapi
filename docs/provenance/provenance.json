@@ -8394,6 +8394,25 @@
       ]
     },
     {
+      "id": "JAVA-RDF-136-ORDINARY-CLASS-OWNER-VISITS",
+      "reference": "referenceOwlapi551Release",
+      "question": "How do ordinary class owner visits affect subsequent typed reads, and does a copied visit imply a live physical head?",
+      "publicBasis": "Unmodified Java OWLAPI 5.5.1 explicit and automatic Turtle loads with opposite disjoint owner orders and live versus recursively consumed named union events.",
+      "implementationSourcesInspected": [
+        "parsers/src/main/java/org/semanticweb/owlapi/rdf/rdfxml/parser/TripleHandlers.java",
+        "parsers/src/main/java/org/semanticweb/owlapi/rdf/rdfxml/parser/OWLRDFConsumer.java"
+      ],
+      "sourceRevision": "f760b3a4c107c6d5f90f856e5680c39b18af646f",
+      "reason": "Separate visit eligibility, live row ownership, typed operand effects and warning publication. The Java refusal does not establish a physical RDF head count of zero.",
+      "finding": "Opposite disjoint owner orders yield object and data existentials respectively in both routes. Both accept the independent live heads. For a recursively consumed snapshot claim, the explicit route refuses empty operands and the automatic route refuses a datatype used as a class expression.",
+      "productionUse": "Use project-owned typed operand reads at the eligible deferred visit. Preserve the earlier private JS skip for an unavailable exact named list claim pending activation qualification, and publish terminator warnings only for accepted use. No implementation text or control flow was copied.",
+      "evidence": [
+        "docs/plans/2026-12-15-java-rdf-traversal-implementation-plan.md",
+        "internal/mapping/javaRdfRegisteredOwners.test.js",
+        "internal/mapping/javaRdfRestrictions.test.js"
+      ]
+    },
+    {
       "id": "PHASE1-RESEARCH-INVERSE-PROPERTY-AXIOM",
       "question": "Whether inverse-object-property axiom operands are order-insensitive while retaining a repeated operand",
       "publicBasis": "W3C OWL 2 Structural Specification section 9.2.4 and public OWLAPI API behavior",

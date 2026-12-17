@@ -23,7 +23,13 @@ const literal = [
   entity("Datatype", "http://www.w3.org/2001/XMLSchema#string"),
 ];
 
-async function check(text, verify, allowsFailure = false, format = "turtle") {
+async function check(
+  text,
+  verify,
+  allowsFailure = false,
+  format = "turtle",
+  quiet = false,
+) {
   jest.unstable_mockModule(seam, () => ({ javaTraversalEnabled: () => true }));
   try {
     await jest.isolateModulesAsync(async () => {
@@ -32,8 +38,12 @@ async function check(text, verify, allowsFailure = false, format = "turtle") {
       const { observeManager, traversalInventory } =
         await import("../../util/owlapi-reference/java-traversal-observation.mjs");
       const entries = traversalInventory([
-        { id: "registered", format, text },
-      ]).filter((e) => e.request.format === format && e.mode !== "default");
+        { id: quiet ? "group-quiet-registered" : "registered", format, text },
+      ]).filter(
+        (e) =>
+          e.request.format === format &&
+          (quiet ? e.mode.startsWith("quiet") : e.mode !== "default"),
+      );
       expect(entries).toHaveLength(4);
       for (const entry of entries) {
         const row = await (
@@ -84,6 +94,91 @@ test.each([true, false])(
 );
 
 const blankLegacy = legacy.replace(":i ", "_:i ");
+
+test.each([
+  [false, false],
+  [false, true],
+  [true, false],
+  [true, true],
+])(
+  "a deferred class-list use (early %s, later accepted %s) owns no warning",
+  (early, accepted) => {
+    const declaration = ":q a owl:ObjectProperty . ";
+    const shared =
+      "_:list rdf:first :B; rdf:rest :end . " +
+      "_:s owl:unionOf _:list; owl:onProperty :q; owl:allValuesFrom :A . ";
+    const deferred = ":C owl:disjointUnionOf (_:s :T) . ";
+    const later = accepted
+      ? ":D rdfs:subClassOf _:s . :E rdfs:subClassOf _:s ."
+      : "";
+    return check(
+      header +
+        (early ? declaration + shared : shared + declaration) +
+        deferred +
+        later,
+      ({ axioms, unparsed, diagnostics }) => {
+        expect(axioms.map((axiom) => axiom[0]).sort()).toEqual([
+          "OWLDeclarationAxiom",
+          ...(accepted ? ["OWLSubClassOfAxiom", "OWLSubClassOfAxiom"] : []),
+        ]);
+        expect(unparsed.map((quad) => quad.predicate.value)).toEqual([
+          owl + "disjointUnionOf",
+        ]);
+        const warnings = diagnostics.filter(
+          ({ code }) => code === "RDF_LIST_NON_NIL_TERMINATOR",
+        );
+        expect(warnings.map(({ terminator }) => terminator)).toEqual(
+          accepted ? [name("end")] : [],
+        );
+      },
+    );
+  },
+);
+
+test("a deferred owner validates its own list without publishing a warning", () =>
+  check(
+    header +
+      ":C owl:disjointUnionOf [rdf:first :B; rdf:rest [rdf:first :T; rdf:rest :end]] .",
+    ({ axioms, diagnostics, unparsed }) => {
+      expect(axioms).toEqual([]);
+      expect(unparsed.map((quad) => quad.predicate.value)).toEqual([
+        owl + "disjointUnionOf",
+      ]);
+      expect(diagnostics.map(({ code }) => code)).not.toContain(
+        "RDF_LIST_NON_NIL_TERMINATOR",
+      );
+    },
+  ));
+
+test.each([false, true])(
+  "a quiet deferred class operand still validates a late tail (invalid %s)",
+  (invalid) =>
+    check(
+      header +
+        ":q a owl:ObjectProperty . _:list rdf:first :B; rdf:rest :end . " +
+        "_:s owl:unionOf _:list; owl:onProperty :q; owl:allValuesFrom :A . " +
+        ":C owl:disjointUnionOf (_:s :T) . :D rdfs:subClassOf _:s . " +
+        (invalid ? ":end rdf:first :extra ." : ""),
+      ({ axioms, diagnostics, failure }) => {
+        if (invalid) {
+          expect(failure).toMatchObject({ code: "OWL_SYNTAX_ERROR" });
+          return;
+        }
+        expect(failure).toBeNull();
+        expect(axioms.map((axiom) => axiom[0]).sort()).toEqual([
+          "OWLDeclarationAxiom",
+          "OWLSubClassOfAxiom",
+        ]);
+        expect(diagnostics.map(({ code }) => code)).not.toContain(
+          "RDF_LIST_NON_NIL_TERMINATOR",
+        );
+      },
+      true,
+      "turtle",
+      true,
+    ),
+);
+
 const atom = (value) =>
   "([a swrl:ClassAtom; swrl:classPredicate :" + value + "; swrl:argument1 :v])";
 const consumedBody =

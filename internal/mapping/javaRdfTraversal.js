@@ -1364,10 +1364,14 @@ export class JavaRdfTraversal {
       case O.annotatedProperty:
       case O.annotatedTarget:
       case O.hasKey:
-      case O.disjointWith:
         // The registered resource handler accepts these visits even when
         // it leaves a row for the later owner. Literal dispatch is separate.
         this.#inferTypes(e.subject, e.object);
+        break;
+      case O.disjointWith:
+        this.#inferTypes(e.subject, e.object);
+        if (this.#has("class", e.subject) && this.#has("class", e.object))
+          return this.#typed.visitDeferredClassOperands(e);
         break;
       case O.intersectionOf:
       case O.unionOf:
@@ -1383,7 +1387,7 @@ export class JavaRdfTraversal {
       case O.disjointUnionOf:
         this.#inferTypes(e.subject, e.object);
         if (named(e.subject) && this.#has("class", e.subject))
-          return this.#typed.deferredDisjointUnionMembers(e);
+          return this.#typed.visitDeferredClassOperands(e);
         this.#assertion(e);
         break;
       case O.oneOf:
@@ -1559,7 +1563,6 @@ export class JavaRdfTraversal {
         if (!hasLinks) effects?.tails.add(value);
         return hasLinks;
       },
-      diagnostics: () => effects?.warnings ?? [],
     };
     // Completions created before an accepted diagnostic use retain the
     // selected effects. Any later accepting reader can apply them once.
@@ -1645,11 +1648,13 @@ export class JavaRdfTraversal {
       authoredInputsFinal: () =>
         this.#atEndOfInput && this.#authored !== undefined,
       admittedRow: scopedRow,
-      validateSelectedListHead: (event) =>
-        requireSingleTriple(
-          event.predicate.term.value,
-          this.#pending.selectedResourceCount(event),
-        ),
+      validateLiveResource: (event) => {
+        const count = this.#pending.selectedResourceCount(event);
+        // A copied snapshot can still visit a previously consumed event.
+        if (count === 0) return false;
+        requireSingleTriple(event.predicate.term.value, count);
+        return true;
+      },
       admittedLists: () => (this.#atEndOfInput ? undefined : admittedLists),
       isRemapped: (term) =>
         !this.#xml && this.#remapped?.has(this.#keys.resource(term)),
@@ -1708,6 +1713,9 @@ export class JavaRdfTraversal {
           }
         };
       },
+      listDiagnostics: () =>
+        effects?.warnings ??
+        (acceptsEffects() ? this.#input.diagnostics : undefined),
       reuseEffects: (kind, term) => {
         if (kind !== "classes") return;
         const record = cachedClassEffects.get(this.#keys.resource(term));

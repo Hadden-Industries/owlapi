@@ -115,12 +115,15 @@ test("canonical-equal list heads keep physical counts only until consumed", () =
     store.add(row);
   expect(store.ordinaryCount(s, side)).toBe(2);
   expect(store.resourceCount(s, side)).toBe(2);
+  expect(store.selectedResourceCount(first)).toBe(2);
   expect(store.constructorOccurrence(s, side, "resource")).toBeNull();
   expect(store.constructorOccurrence(s, side, "literal")).toBeUndefined();
   expect([...store.resources()]).toEqual([first]);
   expect(store.firstResource(s, side, true)).toBe(first);
   store.add(second);
   expect(store.ordinaryCount(s, side)).toBe(1);
+  expect(store.selectedResourceCount(first)).toBe(0);
+  expect(store.selectedResourceCount(second)).toBe(1);
   expect(store.constructorOccurrence(s, side, "resource")).toBe(second);
   expect([...store.constructorValues(s, side, "resource")]).toEqual([second]);
 });

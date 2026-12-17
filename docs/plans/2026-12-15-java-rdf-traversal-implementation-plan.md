@@ -933,6 +933,20 @@ Complete supported named complements and retain deferred disjoint union emission
 Verify distinct original resource heads associated with the selected named list edge before a claim can clear their physical occurrence metadata.
 Preserve the current JS normalization for a single genuine nil or exact repeated nil in this slice.
 The released JVM refuses empty operands in those cases, so qualify that compatibility difference before activation.
+The cumulative review at `6699406b` separated three decisions at an ordinary class owner visit.
+Run inherited eligibility effects on the copied snapshot visit.
+Check whether the exact selected resource edge is still live before constructing or claiming it.
+Skip an unavailable named list event without substituting a later event or reporting physical count zero.
+A live event with multiple physical spellings still fails before any claim or nil shortcut.
+Visit distinct live values separately.
+The recursive two-union fixture deliberately retains the private JS result with one declaration, one equivalence and no residual.
+The released explicit route refuses empty operands and the automatic route refuses a datatype used as a class expression on the same input.
+Track this exact divergence alongside the generated-head and genuinely shared labelled-head controls for SLICE-137, and resolve it before SLICE-139 activation.
+Visit both typed operands of eligible ordinary `owl:disjointWith` in their scheduled order.
+Preserve existing streaming handling and retain ordinary disjoint emission and reifier settlement for SLICE-137.
+Keep list-terminator warnings with the selected acquisition until an accepting use.
+Physical validation, allocation and role effects still run for a deferred owner.
+This rule applies equally before and after the end of input.
 Singleton data Booleans reconstructed this way round-trip in ordinary Turtle and RDF/XML axioms.
 Before activation, qualify SWRL serialization of those values and supplied factories whose constructor still requires two distinct members.
 Both RDF writers currently refuse a scoped rule with a singleton data Boolean before publication.

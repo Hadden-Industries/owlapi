@@ -1461,6 +1461,105 @@ test.each(namedBooleans)(
   },
 );
 
+test.each([true, false])(
+  "named union snapshot revisits a second head only when live, consumed=%s",
+  async (consumed) => {
+    const first = consumed
+      ? "([owl:onProperty :p; owl:someValuesFrom [a rdfs:Datatype; owl:unionOf (:C xsd:string)]] :X)"
+      : "(:X :Y)";
+    const item = control(
+      consumed ? "snapshot-consumed" : "snapshot-live",
+      ":C a owl:Class; owl:unionOf " + first + ", (xsd:integer xsd:boolean) .",
+    );
+    const bool = xsdNamespace + "boolean";
+    const integer = xsdNamespace + "integer";
+    const equivalent = (members) =>
+      ax("EquivalentClasses", [cls("C"), ["OWLObjectUnionOf", members]]);
+    // Both JVM routes refuse snapshot-consumed. Keep the d242826a JS
+    // result pending the activation decision. The inner data acquisition
+    // already claimed the second head, so it cannot produce a second axiom.
+    const range = ["OWLDataUnionOf", [dt(bool), dt(integer)]];
+    const expected = consumed
+      ? [
+          equivalent([
+            cls("X"),
+            [
+              "OWLDataSomeValuesFrom",
+              [dp("p")],
+              ["OWLDataUnionOf", [range, dt(string)]],
+            ],
+          ]),
+        ]
+      : [
+          equivalent([cls("X"), cls("Y")]),
+          equivalent([cls(bool), cls(integer)]),
+        ];
+    await checkRows(item, (row) => {
+      expect(row.failure).toBeNull();
+      sameMembers(row.axioms, [declare(cls("C")), ...expected]);
+      expect(row.unparsed).toEqual([]);
+    });
+  },
+);
+
+test.each([
+  ["C", "D", "xsd:string", objectSome(string, op("p"))],
+  ["D", "C", "xsd:string", ["OWLDataSomeValuesFrom", [dp("p")], dt(string)]],
+  ["C", "D", ":Y", ["OWLDataSomeValuesFrom", [dp("p")], dt(string)]],
+])(
+  "disjointWith on %s visits its union before settlement, complement=%s member=%s",
+  async (owner, consumer, member, filler) => {
+    const item = control(
+      "disjoint-member-order",
+      ":" + owner + " owl:disjointWith [owl:unionOf (" + member + " :X)] .",
+      ":" +
+        consumer +
+        " owl:complementOf [owl:onProperty :p; owl:someValuesFrom xsd:string] .",
+    );
+    const expected = [
+      ax("EquivalentClasses", [cls(consumer), complement(filler)]),
+    ];
+    // The nested union has been read. Only the disjoint axiom edge remains
+    // for SLICE-137, even when its operands changed a later constructor.
+    const residual = [
+      {
+        subject: named(owner),
+        predicate: named(owl + "disjointWith"),
+        object: blankTerm,
+      },
+    ];
+    await withReader(item, async (entries, direct, source, manager) => {
+      for (const entry of entries)
+        for (const managed of [false, true]) {
+          const row = await (managed ? manager : direct)(entry);
+          expect(row.failure).toBeNull();
+          sameMembers(row.axioms, expected);
+          expect(row.unparsed).toEqual(residual);
+          await expect(
+            loadAtLimit(entry, source, { maxRdfListLength: 1 }, managed),
+          ).rejects.toMatchObject({
+            code: "RESOURCE_LIMIT_EXCEEDED",
+            resource: "maxRdfListLength",
+            limit: 1,
+            observed: 2,
+          });
+          const accepted = await loadAtLimit(
+            entry,
+            source,
+            { maxRdfListLength: 2 },
+            managed,
+            (metadata) =>
+              expect(metadata.getUnparsedTriples()).toEqual(residual),
+          );
+          sameMembers(
+            [...accepted.getAxioms()].map((a) => a.toStructuralTuple()),
+            expected,
+          );
+        }
+    });
+  },
+);
+
 test.each(["complementOf", "disjointUnionOf"])(
   "named %s establishes member evidence at the owner visit",
   async (predicate) => {

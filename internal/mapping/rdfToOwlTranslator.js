@@ -10168,7 +10168,7 @@ class RdfGraphInterpreter {
       consumeConstructorTypes: remapped
         ? undefined
         : scope.consumeConstructorTypes,
-      reportListWarnings: !remapped,
+      listDiagnostics: remapped ? undefined : scope.listDiagnostics,
       authoredRow: scope.authoredRow,
       borrowConstructor: remapped
         ? (kind, key) => scope.completedConstructor?.(kind, key)
@@ -10198,19 +10198,28 @@ class RdfGraphInterpreter {
       classExpression: (term) => this.#classExpression(term, 0),
       dataRange: (term) => this.#dataRange(term, 0),
       namedClassAxiom: (event) => {
-        if (isScopedListHead(event.predicate.term.value))
-          scope.validateSelectedListHead(event);
+        if (!scope.validateLiveResource(event)) return;
         const edge = scope.admittedRow(event);
         if (this.#consume(edge))
           return this.#owl1CompatibleNamedClassAxiom(edge);
       },
-      deferredDisjointUnionMembers: async (event) => {
-        scope.validateSelectedListHead(event);
+      visitDeferredClassOperands: async (event) => {
+        if (!scope.validateLiveResource(event)) return;
         const edge = scope.admittedRow(event);
-        // The member visit supplies live evidence. The owner and its
-        // output remain pending for disjoint axiom settlement.
-        const members = await this.#classExpressionList(edge, 1);
-        this.#requireListArity(members, 2, OWL_VOCABULARY.disjointUnionOf);
+        if (edge.predicate.value === OWL_VOCABULARY.disjointWith) {
+          await this.#classExpression(edge.subject, 0);
+          await this.#classExpression(edge.object, 0);
+          return;
+        }
+        // The list itself has no constructor frame. Its owner is still
+        // deferred, so only effects retained with its children can be reused.
+        const finishEffects = scope.beginEffects("owner");
+        try {
+          const members = await this.#classExpressionList(edge, 1);
+          this.#requireListArity(members, 2, OWL_VOCABULARY.disjointUnionOf);
+        } finally {
+          finishEffects?.(false);
+        }
       },
       translatedClass: (term) => this.#classExpressionCache.has(termKey(term)),
       translatedRecognizedClass: (term) => {
@@ -10596,14 +10605,16 @@ class RdfGraphInterpreter {
             ? !admitted.hasNamedLinks(authored.value)
             : this.#outgoing(authored, RDF_VOCABULARY.first).length === 0 &&
               this.#outgoing(authored, RDF_VOCABULARY.rest).length === 0);
+        const diagnostics = this.#scopedExpressions
+          ? this.#scopedExpressions.listDiagnostics?.()
+          : this.#diagnostics;
         recoverListTerminator(
           authored,
           result.length > 0,
           isUnstructuredNamedTerminator,
           this.#configuration,
-          admitted?.diagnostics() ?? this.#diagnostics,
-          this.#configuration.collectWarnings &&
-            this.#scopedExpressions?.reportListWarnings !== false,
+          diagnostics,
+          this.#configuration.collectWarnings && diagnostics !== undefined,
         );
         break;
       }
