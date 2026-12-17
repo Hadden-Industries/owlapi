@@ -8882,20 +8882,20 @@ class RdfGraphInterpreter {
     const parent = this.#javaPreload;
     if (parent) this.#javaPreload = [];
     try {
-      const intersection = this.#exactlyZeroOrOne(
+      const intersection = this.#constructorOptional(
         term,
         OWL_VOCABULARY.intersectionOf,
       );
-      const union = this.#exactlyZeroOrOne(term, OWL_VOCABULARY.unionOf);
-      const complement = this.#exactlyZeroOrOne(
+      const union = this.#constructorOptional(term, OWL_VOCABULARY.unionOf);
+      const complement = this.#constructorOptional(
         term,
         OWL_VOCABULARY.complementOf,
       );
-      const oneOf = this.#exactlyZeroOrOne(term, OWL_VOCABULARY.oneOf);
+      const oneOf = this.#constructorOptional(term, OWL_VOCABULARY.oneOf);
       const patterns = [intersection, union, complement, oneOf].filter(Boolean);
       const hasRestrictionShape =
-        this.#outgoing(term, OWL_VOCABULARY.onProperty).length > 0 ||
-        this.#outgoing(term, OWL_VOCABULARY.onProperties).length > 0;
+        this.#constructorOutgoing(term, OWL_VOCABULARY.onProperty).length > 0 ||
+        this.#constructorOutgoing(term, OWL_VOCABULARY.onProperties).length > 0;
       const shapeCount = patterns.length + Number(hasRestrictionShape);
       if (recoverUnrecognized && shapeCount === 0) {
         const iri = this.#iri.create(
@@ -8951,7 +8951,10 @@ class RdfGraphInterpreter {
       } else {
         expression = await this.#restriction(term, depth);
       }
-      for (const typeQuad of this.#outgoing(term, RDF_VOCABULARY.type)) {
+      for (const typeQuad of this.#constructorOutgoing(
+        term,
+        RDF_VOCABULARY.type,
+      )) {
         if (
           typeQuad.object.termType === "NamedNode" &&
           typeQuad.object.value === OWL_VOCABULARY.Class
@@ -8982,7 +8985,10 @@ class RdfGraphInterpreter {
   }
 
   async #restriction(term, depth) {
-    const restrictionTypes = this.#outgoing(term, RDF_VOCABULARY.type).filter(
+    const restrictionTypes = this.#constructorOutgoing(
+      term,
+      RDF_VOCABULARY.type,
+    ).filter(
       ({ object }) =>
         object.termType === "NamedNode" &&
         object.value === OWL_VOCABULARY.Restriction,
@@ -8996,7 +9002,7 @@ class RdfGraphInterpreter {
       this.#consume(restrictionTypes[0]);
     }
 
-    const onProperties = this.#exactlyZeroOrOne(
+    const onProperties = this.#constructorOptional(
       term,
       OWL_VOCABULARY.onProperties,
     );
@@ -9008,11 +9014,11 @@ class RdfGraphInterpreter {
         quadKey(onProperties),
       );
       this.#requireListArity(properties, 1, OWL_VOCABULARY.onProperties);
-      const someValuesFrom = this.#exactlyZeroOrOne(
+      const someValuesFrom = this.#constructorOptional(
         term,
         OWL_VOCABULARY.someValuesFrom,
       );
-      const allValuesFrom = this.#exactlyZeroOrOne(
+      const allValuesFrom = this.#constructorOptional(
         term,
         OWL_VOCABULARY.allValuesFrom,
       );
@@ -9032,19 +9038,23 @@ class RdfGraphInterpreter {
         : this.#dataFactory.getOWLDataAllValuesFrom(properties, filler);
     }
 
-    const onProperty = this.#exactlyOne(term, OWL_VOCABULARY.onProperty);
+    const onProperty = this.#exactlyOne(
+      term,
+      OWL_VOCABULARY.onProperty,
+      this.#constructorOutgoing(term, OWL_VOCABULARY.onProperty),
+    );
     this.#consume(onProperty);
     const propertyTerm = onProperty.object;
-    const someValuesFrom = this.#exactlyZeroOrOne(
+    const someValuesFrom = this.#constructorOptional(
       term,
       OWL_VOCABULARY.someValuesFrom,
     );
-    const allValuesFrom = this.#exactlyZeroOrOne(
+    const allValuesFrom = this.#constructorOptional(
       term,
       OWL_VOCABULARY.allValuesFrom,
     );
-    const hasValue = this.#exactlyZeroOrOne(term, OWL_VOCABULARY.hasValue);
-    const hasSelf = this.#exactlyZeroOrOne(term, OWL_VOCABULARY.hasSelf);
+    const hasValue = this.#constructorOptional(term, OWL_VOCABULARY.hasValue);
+    const hasSelf = this.#constructorOptional(term, OWL_VOCABULARY.hasSelf);
     const cardinalities = [
       [OWL_VOCABULARY.minCardinality, "min", false],
       [OWL_VOCABULARY.maxCardinality, "max", false],
@@ -9055,7 +9065,7 @@ class RdfGraphInterpreter {
     ]
       .map(([predicate, cardinalityKind, qualified]) => ({
         cardinalityKind,
-        quad: this.#exactlyZeroOrOne(term, predicate),
+        quad: this.#constructorOptional(term, predicate),
         qualified,
       }))
       .filter(({ quad }) => quad);
@@ -9189,8 +9199,8 @@ class RdfGraphInterpreter {
       cardinalities;
     this.#consume(cardinalityQuad);
     const cardinality = this.#cardinality(cardinalityQuad.object);
-    const onClass = this.#exactlyZeroOrOne(term, OWL_VOCABULARY.onClass);
-    const onDataRange = this.#exactlyZeroOrOne(
+    const onClass = this.#constructorOptional(term, OWL_VOCABULARY.onClass);
+    const onDataRange = this.#constructorOptional(
       term,
       OWL_VOCABULARY.onDataRange,
     );
@@ -9323,17 +9333,17 @@ class RdfGraphInterpreter {
     this.#dataRangeStack.add(key);
     const savedDepth = this.#beginScopedExpression(depth);
     try {
-      const intersection = this.#exactlyZeroOrOne(
+      const intersection = this.#constructorOptional(
         term,
         OWL_VOCABULARY.intersectionOf,
       );
-      const union = this.#exactlyZeroOrOne(term, OWL_VOCABULARY.unionOf);
-      const complement = this.#exactlyZeroOrOne(
+      const union = this.#constructorOptional(term, OWL_VOCABULARY.unionOf);
+      const complement = this.#constructorOptional(
         term,
         OWL_VOCABULARY.datatypeComplementOf,
       );
-      const oneOf = this.#exactlyZeroOrOne(term, OWL_VOCABULARY.oneOf);
-      const onDatatype = this.#exactlyZeroOrOne(
+      const oneOf = this.#constructorOptional(term, OWL_VOCABULARY.oneOf);
+      const onDatatype = this.#constructorOptional(
         term,
         OWL_VOCABULARY.onDatatype,
       );
@@ -9393,7 +9403,10 @@ class RdfGraphInterpreter {
       } else {
         dataRange = await this.#datatypeRestriction(term);
       }
-      for (const typeQuad of this.#outgoing(term, RDF_VOCABULARY.type)) {
+      for (const typeQuad of this.#constructorOutgoing(
+        term,
+        RDF_VOCABULARY.type,
+      )) {
         if (
           typeQuad.object.termType === "NamedNode" &&
           [OWL_VOCABULARY.DataRange, RDFS_VOCABULARY.Datatype].includes(
@@ -9418,7 +9431,11 @@ class RdfGraphInterpreter {
   }
 
   async #datatypeRestriction(term) {
-    const onDatatype = this.#exactlyOne(term, OWL_VOCABULARY.onDatatype);
+    const onDatatype = this.#exactlyOne(
+      term,
+      OWL_VOCABULARY.onDatatype,
+      this.#constructorOutgoing(term, OWL_VOCABULARY.onDatatype),
+    );
     this.#consume(onDatatype);
     const datatype = this.#dataFactory.getOWLDatatype(
       this.#iri.create(
@@ -9430,11 +9447,19 @@ class RdfGraphInterpreter {
     );
     const lists =
       this.#retainsJavaLiteralRdfType() && term.termType === "BlankNode"
-        ? javaRestrictionLists(this.#read, this.#execution, term)
+        ? javaRestrictionLists(
+            this.#scopedExpressions?.constructorRead ?? this.#read,
+            this.#execution,
+            term,
+          )
         : undefined;
     if (lists?.length === 0) {
       const direct = Array.from(
-        javaDirectFacets(this.#read, this.#execution, term),
+        javaDirectFacets(
+          this.#scopedExpressions?.constructorRead ?? this.#read,
+          this.#execution,
+          term,
+        ),
         (quad) => this.#readFacet(quad),
       );
       if (direct.length)
@@ -9443,7 +9468,7 @@ class RdfGraphInterpreter {
     const withRestrictions = this.#exactlyOne(
       term,
       OWL_VOCABULARY.withRestrictions,
-      lists,
+      lists ?? this.#constructorOutgoing(term, OWL_VOCABULARY.withRestrictions),
     );
     this.#consume(withRestrictions);
     const restrictions = await this.#rdfList(
@@ -9461,7 +9486,7 @@ class RdfGraphInterpreter {
         "A datatype facet restriction must be a blank node",
       );
     }
-    const candidates = this.#outgoing(term).filter(
+    const candidates = this.#constructorOutgoing(term).filter(
       ({ object, predicate }) =>
         object.termType === "Literal" &&
         predicate.value !== RDF_VOCABULARY.type,
@@ -9820,6 +9845,9 @@ class RdfGraphInterpreter {
       dataProperty: (term, independent) =>
         scope.dataProperty(term, !remapped && independent),
       restrictionRole: scope.restrictionRole,
+      constructorRead: remapped
+        ? undefined
+        : { outgoing: scope.constructorOutgoing },
       structuralUse: remapped ? undefined : scope.structuralUse,
       classListMember: remapped ? undefined : scope.classListMember,
       literalRepresentative: scope.literalRepresentative,
@@ -10118,7 +10146,7 @@ class RdfGraphInterpreter {
       const expression =
         predicate.termType === "NamedNode"
           ? this.#dataFactory.getOWLClass(this.#iri.create(predicate.value))
-          : await this.#classExpression(predicate, 0);
+          : await this.#classExpression(predicate, 0, Boolean(live));
       return swrlClassAtom(expression, first);
     }
     const second = variable(SWRL.argument2);
@@ -10202,8 +10230,24 @@ class RdfGraphInterpreter {
     return matches[0];
   }
 
-  #exactlyZeroOrOne(subject, predicate) {
-    const matches = this.#outgoing(subject, predicate);
+  #constructorOutgoing(subject, predicate) {
+    const read = this.#scopedExpressions?.constructorRead ?? this.#read;
+    return read.outgoing(subject, predicate);
+  }
+
+  #constructorOptional(subject, predicate) {
+    return this.#exactlyZeroOrOne(
+      subject,
+      predicate,
+      this.#constructorOutgoing(subject, predicate),
+    );
+  }
+
+  #exactlyZeroOrOne(
+    subject,
+    predicate,
+    matches = this.#outgoing(subject, predicate),
+  ) {
     if (matches.length > 1) {
       throw new OWLSyntaxError(
         `Expected at most one RDF triple for ${predicate}`,
@@ -11695,9 +11739,9 @@ export class RdfToOwlTranslator {
             scope.operand,
           );
           try {
-            // Both visitors share the selected subject index. Keep separate
-            // expression caches for validation and destructive reads so an
-            // earlier unclaimed use cannot hide a later real consumption.
+            // Both visitors share authored provenance and physical lists.
+            // Only the consuming visitor reads constructors from the pending
+            // store. Separate caches keep validation from hiding a real claim.
             const visitor = (remapped) =>
               new RdfGraphInterpreter({
                 ...input,

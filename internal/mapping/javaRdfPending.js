@@ -200,6 +200,26 @@ export class JavaRdfPending {
     return this.firstLiteral(subject, predicate);
   }
 
+  *constructorValues(subject, predicate) {
+    if (!predicate) {
+      yield* this.slotValues(subject);
+      yield* this.resources(0, subject);
+      yield* this.literals(0, subject);
+      return;
+    }
+    if (isRestrictionOperand(predicate.term.value)) {
+      const selected = this.restrictionOperand(subject, predicate);
+      if (selected) yield selected;
+      return;
+    }
+    for (const root of [this.#resources, this.#literals]) {
+      const leaf = root.get(subject)?.get(predicate);
+      if (!leaf?.first) continue;
+      yield leaf.first;
+      if (leaf.rest) yield* leaf.rest.values();
+    }
+  }
+
   #read(subject, predicate, object, literal, consume) {
     if (!literal && slots.has(predicate.term.value)) {
       const owners = this.#slots.get(predicate);

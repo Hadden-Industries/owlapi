@@ -139,6 +139,107 @@ test.each([true, false])(
     ),
 );
 
+test.each(["replacement", "consumed only", "unchanged", "mixed roles"])(
+  "a SWRL constructor reads its live canonical operand (%s)",
+  (variant) => {
+    const old =
+      variant === "unchanged"
+        ? '_:i rdfs:label "x" .'
+        : "_:i daml:complementOf :C .";
+    const next = variant === "consumed only" ? "" : "_:i owl:complementOf :D .";
+    return check(
+      header +
+        "owl:complementOf a owl:AnnotationProperty . _:i a owl:Class . " +
+        old +
+        blankLegacy +
+        next +
+        (variant === "mixed roles" ? " _:i a rdfs:Datatype . " : "") +
+        " :v a swrl:Variable . _:r a swrl:Imp; swrl:body " +
+        "([a swrl:ClassAtom; swrl:classPredicate _:i; swrl:argument1 :v]) .",
+      ({ axioms, failure }) => {
+        expect(failure).toBeNull();
+        const rule = axioms.find((a) => a[0] === "SWRLRule");
+        if (variant === "consumed only")
+          expect(rule[1][0][1]).toEqual([
+            "OWLClass",
+            [
+              "IRI",
+              expect.stringMatching(
+                /^http:\/\/org\.semanticweb\.owlapi\/error#Error[1-9]\d*$/u,
+              ),
+            ],
+          ]);
+        else
+          expect(rule[1][0][1]).toEqual([
+            "OWLObjectComplementOf",
+            entity("Class", "D"),
+          ]);
+        if (variant !== "unchanged") {
+          const assertion = axioms.find((a) => a[0] === negative[0]);
+          expect(assertion.at(-1)).toContainEqual([
+            "OWLAnnotation",
+            entity("AnnotationProperty", owl + "complementOf"),
+            ["IRI", name("C")],
+            [],
+          ]);
+        }
+      },
+    );
+  },
+);
+
+test("a data range reads the replacement left by the annotation owner", () =>
+  check(
+    header +
+      "owl:datatypeComplementOf a owl:AnnotationProperty . " +
+      "_:i a rdfs:Datatype; owl:datatypeComplementOf xsd:integer . " +
+      blankLegacy +
+      " _:i owl:datatypeComplementOf xsd:string . " +
+      " :p a owl:DatatypeProperty . :v a swrl:Variable . " +
+      " _:outer a owl:Restriction; owl:onProperty :p; owl:someValuesFrom _:i . " +
+      " _:r a swrl:Imp; swrl:body " +
+      "([a swrl:ClassAtom; swrl:classPredicate _:outer; swrl:argument1 :v]) .",
+    ({ axioms }) => {
+      const rule = axioms.find((a) => a[0] === "SWRLRule");
+      expect(rule[1][0][1]).toEqual([
+        "OWLDataSomeValuesFrom",
+        [entity("DataProperty", "p")],
+        ["OWLDataComplementOf", literal[3]],
+      ]);
+    },
+  ));
+
+test("outgoing facet enumeration sees only the surviving literal", () =>
+  check(
+    header +
+      "xsd:minInclusive a owl:AnnotationProperty . " +
+      '_:i xsd:minInclusive "2"^^xsd:integer . ' +
+      blankLegacy +
+      ' _:i xsd:minInclusive "3"^^xsd:integer . ' +
+      " _:range a rdfs:Datatype; owl:onDatatype xsd:integer; " +
+      "owl:withRestrictions (_:i) . :p a owl:DatatypeProperty . " +
+      " :v a swrl:Variable . _:outer a owl:Restriction; owl:onProperty :p; " +
+      "owl:someValuesFrom _:range . _:r a swrl:Imp; swrl:body " +
+      "([a swrl:ClassAtom; swrl:classPredicate _:outer; swrl:argument1 :v]) .",
+    ({ axioms }) => {
+      const rule = axioms.find((a) => a[0] === "SWRLRule");
+      const dataRange = rule[1][0][1][2];
+      expect(dataRange[0]).toBe("OWLDatatypeRestriction");
+      expect(dataRange[2]).toEqual([
+        [
+          "OWLFacetRestriction",
+          ["IRI", "http://www.w3.org/2001/XMLSchema#minInclusive"],
+          [
+            "OWLLiteral",
+            "3",
+            "",
+            entity("Datatype", "http://www.w3.org/2001/XMLSchema#integer"),
+          ],
+        ],
+      ]);
+    },
+  ));
+
 test.each([
   ["owl:disjointWith", owl + "disjointWith"],
   ["rdfs:subClassOf", "http://www.w3.org/2000/01/rdf-schema#subClassOf"],

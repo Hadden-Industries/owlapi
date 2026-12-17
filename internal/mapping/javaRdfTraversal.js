@@ -1191,6 +1191,21 @@ export class JavaRdfTraversal {
           this.#roles.class.add(this.#keys.resource(term));
       },
       checkCell: (term) => this.#lists.checkCell(this.#keys.resource(term)),
+      constructorOutgoing: (term, predicate) => {
+        const owner = this.#keys.resource(term);
+        const field =
+          predicate === undefined
+            ? undefined
+            : this.#keys.vocabulary(predicate);
+        const rows = [];
+        for (const event of this.#pending.constructorValues(owner, field)) {
+          this.#execution.checkEach();
+          const row = normalizedQuad(event);
+          liveFields.set(row, event);
+          rows.push(row);
+        }
+        return rows;
+      },
       operand: (term, predicate) => {
         const event = this.#pending.restrictionOperand(
           this.#keys.resource(term),
@@ -1220,9 +1235,22 @@ export class JavaRdfTraversal {
       consume: (quad) => {
         // These are claims on previously admitted rows. Every key was
         // interned before streaming dispatch, including list links.
-        const event = liveFields.get(quad) ?? this.#keys.event({ quad });
-        if (event.object.term.termType === "Literal")
+        const selected = liveFields.get(quad);
+        const event = selected ?? this.#keys.event({ quad });
+        if (
+          selected &&
+          this.#pending.exact(event.subject, event.predicate, event.object) !==
+            selected
+        )
+          return;
+        if (event.object.term.termType === "Literal") {
+          if (
+            selected &&
+            this.#pending.firstLiteral(event.subject, event.predicate) !== event
+          )
+            return this.#consume(event);
           return this.#claimRuleLiteral(event.subject, event.predicate);
+        }
         return this.#consume(event);
       },
     });

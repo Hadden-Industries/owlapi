@@ -224,7 +224,14 @@ const consumeSearchState = (context) => {
   }
 };
 
-const matchAnonymousIndividuals = (left, right, mapping, success, failure) => {
+const matchAnonymousIndividuals = (
+  left,
+  right,
+  mapping,
+  context,
+  success,
+  failure,
+) => {
   if (
     left?.kind !== OWLObjectKind.ANONYMOUS_INDIVIDUAL ||
     right?.kind !== OWLObjectKind.ANONYMOUS_INDIVIDUAL
@@ -243,6 +250,19 @@ const matchAnonymousIndividuals = (left, right, mapping, success, failure) => {
   }
   if (mapping.reverseAnonymousIndividuals.has(rightIdentity)) {
     return failure;
+  }
+
+  if (context.scopedRules) {
+    // Each new binding owns one rollback step. Later fields and nested
+    // alternatives unwind first, leaving earlier shared bindings in place.
+    mapping.forwardAnonymousIndividuals.set(leftIdentity, rightIdentity);
+    mapping.reverseAnonymousIndividuals.set(rightIdentity, leftIdentity);
+    return () =>
+      success(mapping, () => {
+        mapping.forwardAnonymousIndividuals.delete(leftIdentity);
+        mapping.reverseAnonymousIndividuals.delete(rightIdentity);
+        return failure;
+      });
   }
 
   const nextMapping = {
@@ -306,7 +326,14 @@ const matchStructuralValue = (
     left?.kind === OWLObjectKind.ANONYMOUS_INDIVIDUAL ||
     right?.kind === OWLObjectKind.ANONYMOUS_INDIVIDUAL
   ) {
-    return matchAnonymousIndividuals(left, right, mapping, success, failure);
+    return matchAnonymousIndividuals(
+      left,
+      right,
+      mapping,
+      context,
+      success,
+      failure,
+    );
   }
 
   if (Array.isArray(left) || Array.isArray(right)) {
@@ -403,6 +430,43 @@ const matchStructuralValue = (
   return matchField(0, mapping, failure);
 };
 
+// A fixed bijection determines the right member for every matched member
+// of a scoped structural set. Track the remaining candidates in encounter
+// order without keeping a serialized prefix for each search level.
+const matchScopedGroup = (left, right, mapping, context, success, failure) => {
+  // Zero is both the head slot and the end marker. Member i uses slot i+1.
+  const next = new Uint32Array(right.length + 1);
+  for (let i = 0; i < right.length; i++) next[i] = i + 1;
+
+  const matchEntry = (index, resume) => {
+    if (index === left.length) return () => success(mapping, resume);
+
+    const tryAfter = (previous) => {
+      const candidate = next[previous];
+      if (candidate === 0) return resume;
+      return () => {
+        consumeSearchState(context);
+        next[previous] = next[candidate];
+        return matchStructuralValue(
+          left[index],
+          right[candidate - 1],
+          mapping,
+          context,
+          (_, retry) => matchEntry(index + 1, retry),
+          () => {
+            // Descendants have restored their choices. The removed slot
+            // still points at its original successor.
+            next[previous] = candidate;
+            return tryAfter(candidate);
+          },
+        );
+      };
+    };
+    return tryAfter(0);
+  };
+  return matchEntry(0, failure);
+};
+
 const matchFingerprintGroup = (
   leftValues,
   rightValues,
@@ -426,6 +490,16 @@ const matchFingerprintGroup = (
         failure,
       );
     };
+  }
+  if (context.scopedRules) {
+    return matchScopedGroup(
+      leftValues,
+      rightValues,
+      mapping,
+      context,
+      success,
+      failure,
+    );
   }
   const failedStates = new Set();
   const availableRightIndexes = rightValues.map((_, index) => index);

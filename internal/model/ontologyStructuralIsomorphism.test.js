@@ -9,8 +9,10 @@ import {
 
 import {
   compareOntologies,
+  compareScopedRuleCollections,
   OntologyStructuralComparisonLimitError,
 } from "./ontologyStructuralIsomorphism.js";
+import { swrlClassAtom, swrlRule, swrlVariable } from "./swrl.js";
 
 const dataFactory = new OWLDataFactory();
 
@@ -124,6 +126,60 @@ const ontology = ({
 
 const anonymousIndividual = (nodeID, documentScope) =>
   dataFactory.getOWLAnonymousIndividual(nodeID, documentScope);
+
+describe("scoped rule bijection", () => {
+  const variable = swrlVariable(IRI.create("urn:variable"));
+  const examples = (scope, anchor, count = 2) => {
+    const enumeration = dataFactory.getOWLObjectOneOf(
+      Array.from({ length: count }, (_, i) =>
+        anonymousIndividual("member-" + i, scope),
+      ),
+    );
+    const selected =
+      enumeration.individuals[anchor] ?? anonymousIndividual("other", scope);
+    return [
+      swrlRule([swrlClassAtom(enumeration, variable)], []),
+      swrlRule(
+        [],
+        [
+          swrlClassAtom(
+            dataFactory.getOWLObjectHasValue(objectProperty, selected),
+            variable,
+          ),
+        ],
+      ),
+    ];
+  };
+
+  it("resumes a nested enumeration when the next rule contradicts its first choice", () => {
+    const left = examples("left", 0);
+    const right = examples("right", 1);
+    const split = examples("split", -1);
+    expect(compareScopedRuleCollections(left, right)).toBe(true);
+    expect(compareScopedRuleCollections(left, split)).toBe(false);
+    expect(compareScopedRuleCollections(split, left)).toBe(false);
+    expect(compareScopedRuleCollections(right, left)).toBe(true);
+  });
+
+  it("does not serialize remaining candidates and bindings for every successful step", () => {
+    const left = examples("left", 0, 32);
+    const right = examples("right", 0, 32);
+    const stringify = jest.spyOn(JSON, "stringify");
+    try {
+      expect(compareScopedRuleCollections(left, right)).toBe(true);
+      const stateKeys = stringify.mock.calls.filter(
+        ([value]) =>
+          Array.isArray(value) &&
+          typeof value[0] === "number" &&
+          Array.isArray(value[1]) &&
+          typeof value[2] === "string",
+      );
+      expect(stateKeys.length).toBe(0);
+    } finally {
+      stringify.mockRestore();
+    }
+  });
+});
 
 const objectAssertion = (subject, value, annotations = []) =>
   dataFactory.getOWLObjectPropertyAssertionAxiom(

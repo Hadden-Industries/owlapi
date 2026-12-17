@@ -751,6 +751,25 @@ Use compact local ranks for equal canonical shapes in each unordered sibling gro
 Retain separate body and head sets, exact terms, one cross-rule mapping and the search limit.
 Measure fingerprint preprocessing against literal size and anonymous-individual count.
 
+**Constructor authority and scoped matching after `bbc06934`.**
+The cumulative verdict reproduced a consumed aliased complement resurfacing beside its replacement and quadratic writer matching state with no backtracking.
+Use live canonical pending ownership for the consuming rule visitor's constructor reads.
+Use the same source for a predicate lookup and for outgoing enumeration, including ordinary resource and literal operands, single slots and aliases.
+Record the admitted row behind each selected value so the claim consumes that occurrence.
+Retain authored provenance, detached validation, physical list constraints and explicitly shared validated uses.
+Compare consumed-only, replaced, unchanged and mixed-role constructors against the released reader.
+When no recognized operand survives an ordinary class-atom read, reuse the existing Java error-class allocation.
+Compare its counter relative to a fresh JVM and keep its IRI distinct from authored class names.
+Leave the later constructor parity and activation milestones in their original slices.
+
+Use one reversible forward and reverse mapping for scoped rule comparison.
+Restore candidate availability and both mapping directions at each failed search boundary, including nested branches.
+Retain exact matching across rules, separate body and head membership, the search limit and cancellation.
+Measure successful and unsuccessful matching state, including work before backtracking, through real Turtle and RDF/XML saves.
+At 256, 512 and 768 anonymous operands, count active state and mapping and candidate operations.
+Retain a forced backtrack, a non-bijective refusal and a search-limit control.
+Keep the earlier five dispositions and public no-drift gate in the same verification run.
+
 ### SLICE-136 · Resolve restrictions from evidence available at the visit
 
 **Trace** — REQ-131/134, AC-131/134, QA-131/134, DEC-148.
