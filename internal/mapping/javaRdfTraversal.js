@@ -129,8 +129,10 @@ class DocumentKeys {
     });
     this.#supplied = read.javaEventSource === "iteration";
   }
-  allocate({ read, rioTurtle }, position) {
-    this.#consumer ??= new JavaConsumerBlanks(read, rioTurtle);
+  allocate({ read }, position) {
+    // Both Turtle entries use the captured parser allocation history for
+    // deterministic ordering. Receiver routing is independent of it.
+    this.#consumer ??= new JavaConsumerBlanks(read, false);
     return this.#consumer.allocate(position, this.#execution);
   }
   async ruleOwner(input, position) {
@@ -156,6 +158,9 @@ class DocumentKeys {
     return (
       this.#resources.get(value) ?? this.#key(rdfDataFactory.namedNode(value))
     );
+  }
+  literalRepresentative(term) {
+    return this.#key(term).term;
   }
   // Structural readers consult terms already admitted by this document.
   // Their inputs are normalized. Looking up an alias a second time could
@@ -303,12 +308,10 @@ export class JavaRdfTraversal {
     return this.#property(key, 0).value;
   }
   #dp(key) {
-    return this.#df.getOWLDataProperty(this.#iri(key));
+    return this.#df.getOWLDataProperty(this.#requiredIRI(key));
   }
   #ap(key) {
-    return this.#df.getOWLAnnotationProperty(
-      this.#callbackIRI(key) ?? this.#iri(key),
-    );
+    return this.#df.getOWLAnnotationProperty(this.#requiredIRI(key));
   }
   #individual(key) {
     if (named(key)) this.#punning.structuralUse(key);
@@ -343,7 +346,7 @@ export class JavaRdfTraversal {
   }
   #emitDeclaration(iri, type) {
     const [make] = declarations.get(type);
-    if (iri) this.#emit(this.#df.getOWLDeclarationAxiom(this.#df[make](iri)));
+    this.#emit(this.#df.getOWLDeclarationAxiom(this.#df[make](iri)));
   }
   #declare(subject, type) {
     if (named(subject)) this.#emitDeclaration(this.#iri(subject), type);
@@ -391,6 +394,57 @@ export class JavaRdfTraversal {
     const literal = this.#keys.event({ ...event, quad }, event.subject);
     // This is a consumer insertion. It must not change the source count.
     await this.#pending.add(literal, this.#execution);
+    return true;
+  }
+  async #negativeDataAssertion(subject) {
+    // The historical data-only handler executes at the type marker. It
+    // cannot borrow the later fields of a standard negative assertion.
+    const take = (primary, old, literal = false) => {
+      for (const name of [primary, OWL_NAMESPACE + old, RDF_NAMESPACE + old]) {
+        const predicate = this.#keys.vocabulary(name);
+        const row = literal
+          ? this.#pending.firstLiteral(subject, predicate, true)
+          : this.#pending.firstResource(subject, predicate, true);
+        if (row) return row.object;
+      }
+      throw new OWLSyntaxError("Missing negative data assertion operand", {
+        predicate: primary,
+      });
+    };
+    const source = take(O.sourceIndividual, "subject");
+    const property = take(O.assertionProperty, "predicate");
+    const target = take(O.targetValue, "object", true);
+    const individual = this.#individual(source);
+    const expression = this.#dp(property);
+    const annotations = [];
+    for (const events of [
+      this.#pending.resources(512, subject),
+      this.#pending.literals(512, subject),
+    ]) {
+      for (const row of events) {
+        const pause = row
+          ? this.#execution.cooperate()
+          : this.#execution.cooperateBatch();
+        if (pause) await pause;
+        if (!row || !this.#allowsAnnotation(row.predicate)) continue;
+        const { predicate, object } = row;
+        const value =
+          object.term.termType === "Literal"
+            ? this.#pending.firstLiteral(subject, predicate, true).object.value
+            : this.#annotationValue(
+                this.#pending.firstResource(subject, predicate, true).object,
+              );
+        annotations.push(this.#df.getOWLAnnotation(this.#ap(predicate), value));
+      }
+    }
+    this.#emit(
+      this.#df.getOWLNegativeDataPropertyAssertionAxiom(
+        expression,
+        individual,
+        target.value,
+        annotations,
+      ),
+    );
     return true;
   }
   #streamType(event) {
@@ -462,6 +516,8 @@ export class JavaRdfTraversal {
         return true;
       case OWL_NAMESPACE + "SelfRestriction":
         return this.#selfRestriction(event);
+      case OWL_NAMESPACE + "NegativeDataPropertyAssertion":
+        return this.#negativeDataAssertion(s);
       default:
         this.#roles.individual.add(s);
         this.#roles.class.add(o);
@@ -473,12 +529,12 @@ export class JavaRdfTraversal {
   #callbackIRI(key) {
     if (named(key)) return this.#iri(key);
     if (key.consumerIRI) return this.#input.iriFactory.create(key.consumerIRI);
-    if (
-      this.#xml ||
-      (this.#input.sourceSyntax === "text/turtle" && !this.#input.rioTurtle)
-    )
+    if (this.#xml || this.#input.sourceSyntax === "text/turtle")
       return this.#input.iriFactory.create(key.callbackIRI);
     return undefined;
+  }
+  #requiredIRI(key) {
+    return this.#callbackIRI(key) ?? this.#iri(key);
   }
   #classAssertion({ subject, object }) {
     this.#emit(
@@ -525,7 +581,7 @@ export class JavaRdfTraversal {
         return true;
       case OWL_NAMESPACE + "declaredAs": {
         const type = named(o) && legacyDeclarations.get(o.term.value);
-        if (type) this.#emitDeclaration(this.#callbackIRI(s), type);
+        if (type) this.#emitDeclaration(this.#requiredIRI(s), type);
         // Even a declined constructor completes this resource callback.
         return true;
       }
@@ -762,12 +818,15 @@ export class JavaRdfTraversal {
       );
     } else {
       this.#roles.annotation.add(s);
-      this.#emitAnnotation(
-        this.#df.getOWLAnnotationPropertyDomainAxiom(
-          this.#ap(s),
-          this.#callbackIRI(o) ?? this.#iri(o),
-        ),
-      );
+      // Suppression does not depend on resolving an anonymous callback
+      // IRI. The role and consumption still belong to this visit.
+      if (this.#input.configuration.loadAnnotationAxioms)
+        this.#emitAnnotation(
+          this.#df.getOWLAnnotationPropertyDomainAxiom(
+            this.#ap(s),
+            this.#requiredIRI(o),
+          ),
+        );
     }
     this.#consume(e);
   }
@@ -799,15 +858,21 @@ export class JavaRdfTraversal {
       this.#keys.vocabulary(O.inverseOf),
       consume,
     )?.object;
-    if (!inverse || !named(inverse))
+    if (inverse && !named(inverse))
       throw new OWLSyntaxError(
         "An inverse property expression requires a named property",
       );
+    const operand = inverse
+      ? this.#op(inverse)
+      : this.#df.getOWLObjectProperty(this.#requiredIRI(key));
     const result = {
-      value: this.#df.getOWLObjectInverseOf(this.#op(inverse)),
+      value: this.#df.getOWLObjectInverseOf(operand),
       height: 1,
     };
-    if (consume) this.#inverseCache.set(key, result);
+    if (consume) {
+      this.#roles.object.add(key);
+      this.#inverseCache.set(key, result);
+    }
     return result;
   }
   async #chain(e) {
@@ -845,6 +910,37 @@ export class JavaRdfTraversal {
       case O.inverseOf:
         // A chain or expression can still own this link.
         break;
+      case O.annotatedSource:
+      case O.annotatedProperty:
+      case O.annotatedTarget:
+      case O.hasKey:
+      case O.equivalentProperty:
+      case S.subPropertyOf:
+        // The registered resource handler accepts these visits even when
+        // it leaves a row for the later owner. Literal dispatch is separate.
+        this.#inferTypes(e.subject, e.object);
+        break;
+      case O.disjointUnionOf:
+      case O.complementOf:
+      case O.intersectionOf:
+      case O.unionOf:
+      case O.oneOf:
+        this.#inferTypes(e.subject, e.object);
+        if (
+          !named(e.subject) ||
+          (e.predicate.term.value === O.disjointUnionOf &&
+            !this.#has("class", e.subject))
+        )
+          this.#assertion(e);
+        break;
+      case O.propertyDisjointWith:
+        this.#inferTypes(e.subject, e.object);
+        if (
+          !(this.#has("object", e.subject) && this.#has("object", e.object)) &&
+          !(this.#has("data", e.subject) && this.#has("data", e.object))
+        )
+          this.#assertion(e);
+        break;
       default:
         this.#assertion(e);
     }
@@ -867,6 +963,12 @@ export class JavaRdfTraversal {
   #ruleOwner(subject) {
     const key = this.#keys.resource(subject);
     return this.#remapped?.get(key) ?? key;
+  }
+  #allowsAnnotation(key) {
+    return (
+      this.#has("annotation", key) ||
+      (!reserved(key) && !this.#has("object", key) && !this.#has("data", key))
+    );
   }
   *#rulePayload(subject) {
     const owner = this.#ruleOwner(subject);
@@ -966,15 +1068,8 @@ export class JavaRdfTraversal {
       ruleSide: (term, predicate, detached) =>
         this.#ruleSide(term, predicate, detached),
       payload: (term) => this.#rulePayload(term),
-      allowsLiteral: (predicate) => {
-        const key = this.#keys.resource(predicate);
-        return (
-          this.#has("annotation", key) ||
-          (!reserved(key) &&
-            !this.#has("object", key) &&
-            !this.#has("data", key))
-        );
-      },
+      allowsLiteral: (predicate) =>
+        this.#allowsAnnotation(this.#keys.resource(predicate)),
       claimLiteral: (term, row) => {
         // The list index owns its physical links throughout construction.
         if (row.indexedLiteral) return row.indexedLiteral;
@@ -1013,6 +1108,7 @@ export class JavaRdfTraversal {
         this.#restrictionRole(node, property, filler),
       hasRole: (role, term) => this.#has(role, this.#keys.resource(term)),
       ruleCategory: (iri) => this.#punning.ruleCategory(iri),
+      literalRepresentative: (term) => this.#keys.literalRepresentative(term),
       reifiers: this.#payloadOwners,
       emit: (axiom) => this.#emit(axiom),
       consume: (quad) => {

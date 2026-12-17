@@ -221,6 +221,15 @@ const reuse = {
 
 test.each([
   [":C a rdfs:Class .", [classRecovery]],
+  ["owl:Thing a rdfs:Class .", []],
+  ["owl:Nothing a rdfs:Class .", []],
+  ["rdfs:Literal a rdfs:Class .", []],
+  ["owl:Thing a rdfs:Class; :note :a .", [annotationRecovery]],
+  ["owl:Nothing a rdfs:Class; :note :a .", [annotationRecovery]],
+  [
+    "owl:Thing a rdfs:Class . :C a rdfs:Class . owl:Nothing a rdfs:Class .",
+    [classRecovery],
+  ],
   [":C a owl:Class, rdfs:Class .", []],
   [":C a rdfs:Class, owl:Class .", []],
   [":C a rdfs:Class, rdfs:Datatype .", []],

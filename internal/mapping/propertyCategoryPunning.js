@@ -457,7 +457,7 @@ export class JavaRdfPunning {
   ]);
   #conflict = false;
   #resolved = new Map();
-  #classes = new Set();
+  #classes = new Set([O.Thing, O.Nothing]);
   // The graph reader seeds only these diagnostic datatypes. Java's wider
   // datatype vocabulary is reserved for dispatch and range evidence.
   #datatypes = new Set([R.langString, R.xmlLiteral, S.Literal]);
@@ -618,9 +618,7 @@ export class JavaRdfPunning {
           this.#typed.has(subject) ||
           this.#classes.has(name) ||
           this.#legacyClasses.has(name) ||
-          this.#datatypes.has(name) ||
-          name === O.Thing ||
-          name === O.Nothing),
+          this.#datatypes.has(name)),
     );
   }
 
@@ -715,9 +713,7 @@ export class JavaRdfPunning {
     }
     const vocabularySubject =
       subject.term.termType === "NamedNode" &&
-      (name === O.Thing ||
-        name === O.Nothing ||
-        this.#implicit.has(subject) ||
+      (this.#implicit.has(subject) ||
         this.#diagnosticProperty(subject) ||
         this.#ruleClasses.has(subject) ||
         this.#classes.has(name) ||

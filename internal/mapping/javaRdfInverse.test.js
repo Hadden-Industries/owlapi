@@ -201,3 +201,117 @@ test.each([
     }
   },
 );
+
+test("native blank property positions retain callback IRIs and independent roles", () =>
+  withReader(async (load) => {
+    const mixed =
+      "_:i owl:inverseOf :p; a owl:FunctionalProperty . _:r owl:onProperty _:i; owl:someValuesFrom xsd:string .";
+    await check(load, mixed, 1, 4, () => [
+      ["OWLFunctionalObjectPropertyAxiom", inverse("p"), []],
+      [
+        "OWLFunctionalDataPropertyAxiom",
+        ["OWLDataProperty", ["IRI", "_:genid-nodeid-_:i"]],
+        [],
+      ],
+    ]);
+  }));
+
+test.each([
+  ["labelled", "_:q", "_:genid-nodeid-_:q"],
+  ["generated", "[]", "_:genid2147483650"],
+])(
+  "native inverse fallback for a %s member keeps the depth cost",
+  (_kind, operand, name) =>
+    withReader(async (load) => {
+      await check(
+        load,
+        ":z owl:propertyChainAxiom (:p " + operand + ") .",
+        2,
+        5,
+        () => [
+          [
+            "OWLSubPropertyChainOfAxiom",
+            [
+              property("p"),
+              ["OWLObjectInverseOf", ["OWLObjectProperty", ["IRI", name]]],
+            ],
+            property("z"),
+            [],
+          ],
+        ],
+      );
+    }),
+);
+
+test("a missing inverse resource leaves its literal available to the ordinary reader", () =>
+  withReader(async (load) => {
+    for (const enabled of [true, false]) {
+      const row = await load(
+        ':z owl:propertyChainAxiom (:p _:q) . _:q owl:inverseOf "x" .',
+        2,
+        enabled,
+        "stream",
+      );
+      expect(row.axioms.map((a) => a[0]).sort()).toEqual(
+        enabled
+          ? ["OWLAnnotationAssertionAxiom", "OWLSubPropertyChainOfAxiom"]
+          : ["OWLSubPropertyChainOfAxiom"],
+      );
+      expect(
+        row.axioms.find(
+          (a) => a[0] === "OWLSubPropertyChainOfAxiom",
+        )[1][1][1][1],
+      ).toEqual(["IRI", "_:genid-nodeid-_:q"]);
+      expect(row.pending).toEqual([]);
+    }
+    await expect(
+      load(
+        ":z owl:propertyChainAxiom (:p [owl:inverseOf [owl:inverseOf :y]]) .",
+        3,
+        true,
+        "string",
+      ),
+    ).rejects.toMatchObject({ code: "OWL_SYNTAX_ERROR" });
+  }));
+
+test("automatic Turtle retains determinate suppression and declaration cost without exposing an IRI", async () => {
+  jest.unstable_mockModule(seam, () => ({ javaTraversalEnabled: () => true }));
+  try {
+    await jest.isolateModulesAsync(async () => {
+      const { OWLManager, StringDocumentSource } =
+        await import("../../index.js");
+      const read = async (body) => {
+        const manager = OWLManager.createOWLOntologyManager({
+          behaviorProfileId: java,
+        });
+        const ontology = await manager.loadOntologyFromOntologyDocument(
+          new StringDocumentSource(prefixes + body, {
+            documentIRI: "urn:roles:document",
+          }),
+          {
+            parsingMode: "compatible",
+            maxAxioms: 0,
+            loadAnnotationAxioms: false,
+          },
+        );
+        expect(ontology.getAxiomCount()).toBe(0);
+        expect(
+          manager
+            .getOntologyFormat(ontology)
+            .getOntologyLoaderMetaData()
+            .getUnparsedTriples(),
+        ).toEqual([]);
+      };
+      await read(":p rdfs:domain _:x .");
+      await expect(
+        read("_:x owl:declaredAs owl:Class ."),
+      ).rejects.toMatchObject({
+        code: "RESOURCE_LIMIT_EXCEEDED",
+        resource: "maxAxioms",
+        limit: 0,
+      });
+    });
+  } finally {
+    jest.unstable_unmockModule(seam);
+  }
+});

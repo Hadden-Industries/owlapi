@@ -22,6 +22,9 @@ import { transformObject } from "../model/objectTransform.js";
 import { structuralFields } from "../model/structuralFields.js";
 import { swrlClassAtom, swrlRule } from "../model/swrl.js";
 import { RdfToOwlTranslator } from "../mapping/rdfToOwlTranslator.js";
+import { javaTraversalEnabled } from "../behavior/javaRdfTraversal.js";
+import { usesJavaRdfHandlerOrder } from "../behavior/ontologyBehaviorContext.js";
+import { javaSynonym } from "../mapping/javaRdfVocabulary.js";
 import { hasNormalizedSingleton } from "../model/setConstructs.js";
 import { compareStoredOntology } from "../model/ontologyStructuralIsomorphism.js";
 import { checkStructuralGraphLimits } from "../model/structuralValidation.js";
@@ -238,6 +241,23 @@ function projectedRuleKeys(rules, replacements, factory) {
   return expected;
 }
 
+// A synonym can change the annotation itself. A property used in an
+// existential can gain a data role while streaming, before rule ownership.
+// Check the writer's indexed property slots once. Only reconstruction can
+// decide whether the declarations and operand actually preserve the rule.
+function needsTraversalCheck(dataset, predicates) {
+  for (const iri of predicates) if (javaSynonym(iri) !== iri) return true;
+  const onProperty = rdfDataFactory.namedNode(OWL_VOCABULARY.onProperty);
+  for (const { object } of dataset.match(undefined, onProperty)) {
+    if (
+      object.termType === "NamedNode" &&
+      predicates.has(javaSynonym(object.value))
+    )
+      return true;
+  }
+  return false;
+}
+
 /** Check the ambiguous rule predicates with the same role resolution as RDF load. */
 export async function verifyScopedSwrlRdfStorage(
   rules,
@@ -267,11 +287,12 @@ export async function verifyScopedSwrlRdfStorage(
       if (iri !== undefined && rdfLogicalPropertyTypes.has(type))
         logicalProperties.add(iri);
   }
-  const ambiguous = hasPotentialLogicalRuleAnnotation(
-    dataset,
-    predicates,
-    logicalProperties,
-  );
+  const ambiguous =
+    (predicates.size > 0 &&
+      javaTraversalEnabled() &&
+      usesJavaRdfHandlerOrder(behaviorProfileId, "compatible") &&
+      needsTraversalCheck(dataset, predicates)) ||
+    hasPotentialLogicalRuleAnnotation(dataset, predicates, logicalProperties);
   if (!ambiguous && !terms) return;
   const dataFactory = new OWLDataFactory({ behaviorProfileId });
   const replacements = mappedRuleReplacements(terms, dataFactory);

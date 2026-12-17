@@ -49,6 +49,10 @@ class Links {
   literals = new Map();
 
   add({ subject, object, row, quad }) {
+    // The converted value is shared, but another statement can have
+    // supplied its first spelling. Keep this link's own literal term.
+    if (quad.object.termType === "Literal" && object.term !== quad.object)
+      object = { term: quad.object, value: object.value };
     const table =
       object.term.termType === "Literal" ? this.literals : this.resources;
     // Foreign links are already grouped by subject. Both original terms

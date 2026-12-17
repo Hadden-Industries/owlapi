@@ -9822,6 +9822,7 @@ class RdfGraphInterpreter {
       restrictionRole: scope.restrictionRole,
       structuralUse: remapped ? undefined : scope.structuralUse,
       classListMember: remapped ? undefined : scope.classListMember,
+      literalRepresentative: scope.literalRepresentative,
       hasRole,
       checkCell: scope.checkCell,
       classes: new Map(),
@@ -10005,8 +10006,12 @@ class RdfGraphInterpreter {
         }
         return lists.get(key);
       };
+      // In the released reader a head constructor can establish class
+      // membership needed by a later body. Preserve each side's own order.
+      let head;
+      if (scope) head = await side(SWRL.head);
       const body = await side(SWRL.body);
-      const head = await side(SWRL.head);
+      if (!scope) head = await side(SWRL.head);
       this.#execution.check();
       // Turtle's named rule has a fresh consumer owner. Its source links
       // remain ordinary statements. Validate the authored operands and
@@ -10672,6 +10677,10 @@ class RdfGraphInterpreter {
   }
 
   #reificationKey(subject, predicate, object) {
+    // Only the scoped comparison uses converted literal equality. Never
+    // substitute the representative spelling in a constructor or validator.
+    if (this.#scopedExpressions && object.termType === "Literal")
+      object = this.#scopedExpressions.literalRepresentative(object);
     if (this.#read.termId) {
       const s = this.#read.termId(subject);
       const p = this.#read.termId(predicate);

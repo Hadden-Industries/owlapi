@@ -691,6 +691,36 @@ The same authored label acquires a different public IRI on repeated automatic lo
 These are real IRI operands, so a blank-node bijection cannot settle the difference.
 Keep those observations out of qualification until the owner selects a policy.
 
+**Ownership and admission after `3c06e58e`.**
+Process a Java rule head before its body and keep the two output positions unchanged.
+Match nested annotation evidence by converted literal identity while retaining each link's authored spelling.
+Check both writers before opening their sinks if an alias or inferred operand role could change the rule on reload.
+Keep the literal and resource overloads independent.
+Process the legacy negative data marker at its own visit using only fields already available.
+Preserve the current negative assertion and deferred list handlers' ownership.
+Seed diagnostic class recovery with Thing and Nothing.
+
+Use the native callback IRI for a data-property position and for an inverse without a resource operand.
+Keep the nested-inverse refusal and charge the full expression depth.
+An unpublished annotation domain still consumes its statement, and a mandatory declaration cannot fit a zero-axiom budget.
+Automatic Turtle blank data properties and missing inverse operands expose the same unresolved public IRI choice as legacy declarations and domains.
+**DEC-145 amendment · unstable automatic Turtle callback IRIs.**
+The compatibility owner's delegate selected the complete fresh native Turtle result for the demonstrated within-Rio instability.
+Apply it when an automatic Turtle callback would expose an unstable blank-derived named IRI or when that operation affects dependent traversal order.
+The covered operations include deprecation, annotation domains, legacy declarations, logical data properties and inverse operands without a resource.
+Use one native allocation and statement history from the start of reconstruction.
+Reuse captured events and the caller's cumulative execution budget.
+Record these outcomes separately from exact automatic Rio matches.
+Keep verified stable provider effects under DEC-154, including the redirected named-rule label.
+
+The owner delegate also approved the combined case where a blank `owl:declaredAs` precedes or follows a named rule with a label.
+Use the stable native declaration IRI and retain Rio's observed label placement with either annotation setting.
+Classify this as a compatibility result.
+Neither Java route returned that exact combination.
+Verify the complete Rio result with only the evidenced declaration IRI substitution, retaining the original observations.
+Use the same captured allocation history throughout one reconstruction.
+Keep receiver routing independent of the allocation policy.
+
 ### SLICE-136 · Resolve restrictions from evidence available at the visit
 
 **Trace** — REQ-131/134, AC-131/134, QA-131/134, DEC-148.
