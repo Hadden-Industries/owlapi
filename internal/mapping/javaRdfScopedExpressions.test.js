@@ -56,6 +56,20 @@ const depthError = (limit) => ({
   observed: limit + 1,
 });
 
+test("a consuming class atom uses the earlier eager universal after its slot changes", async () => {
+  const text =
+    ":q a owl:ObjectProperty . _:x owl:onProperty :q; owl:allValuesFrom :A . " +
+    "_:x owl:onProperty :t; owl:allValuesFrom :B . " +
+    turtleRule("r", "_:x");
+  const [universal] = predicates(await load(text, 1));
+  expect(universal.toStructuralTuple()).toEqual([
+    "OWLObjectAllValuesFrom",
+    ["OWLObjectProperty", ["IRI", "urn:roles:q"]],
+    ["OWLClass", ["IRI", "urn:roles:A"]],
+  ]);
+  await expect(load(text, 0)).rejects.toMatchObject(depthError(0));
+});
+
 test.each(["a", "daml:type", "draft:type", "draft2:type"])(
   "detached %s validates a repeated physical facet once",
   async (type) => {

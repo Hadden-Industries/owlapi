@@ -848,6 +848,7 @@ Measure both consuming entries at 128, 256 and 512 operand rows and preserve the
 **Trace** — REQ-131/134, AC-131/134, QA-131/134, DEC-148.
 After 135, the mapping maintainer carries E1, E2, E4, E5 and siblings to exact structural results.
 Use the same stream and pending stores for every reader.
+The signed implementation base is `f916a974a4e84a04bcac4bd2313ab205fbb5bf53`.
 
 - Keep simultaneous class, datatype and property memberships with origin and effective visit.
   For inference check class of object, datatype of object, class of subject, datatype of subject, in that order.
@@ -886,6 +887,13 @@ Verify every [streaming and typed control](../designs/java-rdf-traversal/verific
 Keep existing declarations and diagnostic vocabulary.
 Check that the selected roles have identical effects with unrelated additions that the JVM proves immaterial.
 Treat an input change as a fresh Java observation, never as an assumption of order invariance.
+Retain the pinned distinct-list observation for SLICE-137 model qualification.
+The released result contains a second datatype restriction with zero facets.
+The current model still requires a facet in the public factory, and the consuming reader refuses the second list after the shared facet has been claimed.
+Resolve the private model and writer checks before SLICE-139 activation.
+The anonymous restriction node declared as an object property matches Java through direct reconstruction.
+Manager preparation in both the signed base and the private implementation refuses that input before reconstruction.
+Carry both source forms into the SLICE-138 discovery checks before activation.
 
 ### SLICE-137 · Settle reification, lists and axiom admission together
 

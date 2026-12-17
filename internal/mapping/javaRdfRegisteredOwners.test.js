@@ -251,8 +251,20 @@ test.each([
       term +
       " [a owl:Class; owl:complementOf :C] .",
     ({ axioms, unparsed }) => {
-      expect(axioms).toEqual([ax("Declaration", op(iri))]);
-      expect(unparsed.map((q) => q.predicate.value)).toContain(iri);
+      const declaration = ax("Declaration", op(iri));
+      if (term === "rdfs:subClassOf") {
+        expect(axioms).toEqual([
+          declaration,
+          ax("SubClassOf", entity("Class", "A"), [
+            "OWLObjectComplementOf",
+            entity("Class", "C"),
+          ]),
+        ]);
+        expect(unparsed).toEqual([]);
+      } else {
+        expect(axioms).toEqual([declaration]);
+        expect(unparsed.map((q) => q.predicate.value)).toContain(iri);
+      }
     },
   ),
 );

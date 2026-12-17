@@ -849,6 +849,38 @@ function checkAnnotationDepth(configuration, depth) {
   }
 }
 
+function rdfCardinality(term, configuration, recoverStringCardinalities) {
+  const value = integerValueOfLiteral(
+    term,
+    configuration.parsingMode === "preserve",
+  );
+  if (
+    value === undefined &&
+    configuration.parsingMode === "compatible" &&
+    recoverStringCardinalities &&
+    term.termType === "Literal" &&
+    term.datatype.value === `${XSD_NAMESPACE}string` &&
+    /^[0-9]+$/u.test(term.value)
+  ) {
+    const recovered = normalizeCardinality(term.value);
+    if (typeof recovered === "number" && recovered <= 2_147_483_647) {
+      return recovered;
+    }
+  }
+  if (value === undefined || value < 0) {
+    throw new OWLSyntaxError(
+      "OWL cardinalities require a non-negative integer literal",
+    );
+  }
+  if (typeof value === "number" && !Number.isSafeInteger(value)) {
+    throw new ResourceLimitError("The OWL cardinality is not a safe integer", {
+      observed: term.value,
+      resource: "cardinality",
+    });
+  }
+  return normalizeCardinality(String(value));
+}
+
 class ExecutionController {
   #checkCountdown = 0;
   #clockCountdown = 0;
@@ -8880,6 +8912,14 @@ class RdfGraphInterpreter {
       if (this.#javaClassInverses) this.#usePreloadedInverses(key);
       return this.#classExpressionCache.get(key);
     }
+    const eager = this.#scopedExpressions?.completedClassExpression?.(term);
+    if (eager) {
+      this.#checkCachedDepth(depth, eager.height);
+      // The completed streaming value is authoritative for consuming uses.
+      // Its current authored operands may still need detached validation.
+      this.#scopedExpressions.validated = false;
+      return eager.value;
+    }
     const shared = this.#validatedConstructor("classes", key, depth);
     if (shared) return shared;
     if (this.#classExpressionStack.has(key)) {
@@ -9857,6 +9897,9 @@ class RdfGraphInterpreter {
         },
       },
       completedConstructors,
+      completedClassExpression: remapped
+        ? undefined
+        : scope.completedClassExpression,
       authoredRow: scope.authoredRow,
       borrowConstructor: remapped
         ? (kind, key) => scope.completedConstructor?.(kind, key)
@@ -10389,38 +10432,11 @@ class RdfGraphInterpreter {
   }
 
   #cardinality(term) {
-    const value = integerValueOfLiteral(
+    return rdfCardinality(
       term,
-      this.#configuration.parsingMode === "preserve",
+      this.#configuration,
+      this.#rdfReconstructionPolicy.recoversStringCardinalities,
     );
-    if (
-      value === undefined &&
-      this.#configuration.parsingMode === "compatible" &&
-      this.#rdfReconstructionPolicy.recoversStringCardinalities &&
-      term.termType === "Literal" &&
-      term.datatype.value === `${XSD_NAMESPACE}string` &&
-      /^[0-9]+$/u.test(term.value)
-    ) {
-      const recovered = normalizeCardinality(term.value);
-      if (typeof recovered === "number" && recovered <= 2_147_483_647) {
-        return recovered;
-      }
-    }
-    if (value === undefined || value < 0) {
-      throw new OWLSyntaxError(
-        "OWL cardinalities require a non-negative integer literal",
-      );
-    }
-    if (typeof value === "number" && !Number.isSafeInteger(value)) {
-      throw new ResourceLimitError(
-        "The OWL cardinality is not a safe integer",
-        {
-          observed: term.value,
-          resource: "cardinality",
-        },
-      );
-    }
-    return normalizeCardinality(String(value));
   }
 
   #booleanLiteral(term) {
@@ -11869,6 +11885,7 @@ export class RdfToOwlTranslator {
           checkExpressionDepth,
           checkAnnotationDepth,
         },
+        cardinality: (term) => rdfCardinality(term, input.configuration, true),
         literalValue: (term) =>
           literalValue(input.dataFactory, input.iriFactory, term),
         unconsumedDetails: (quad, source) =>

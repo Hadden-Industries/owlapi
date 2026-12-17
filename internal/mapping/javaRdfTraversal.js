@@ -37,6 +37,14 @@ import {
   javaTypePredicateAliases,
 } from "./javaRdfVocabulary.js";
 
+const restrictionCardinalities = [
+  [O.minQualifiedCardinality, "Min", true],
+  [O.maxQualifiedCardinality, "Max", true],
+  [O.qualifiedCardinality, "Exact", true],
+  [O.minCardinality, "Min", false],
+  [O.maxCardinality, "Max", false],
+  [O.cardinality, "Exact", false],
+];
 // Distinct memberships survive punning. A role observed on an earlier
 // streaming visit is never retroactively inferred from the final graph.
 const declarations = new Map([
@@ -250,15 +258,33 @@ export class JavaRdfTraversal {
   #execution;
   #df;
   #roles = {
-    class: new Set(),
-    datatype: new Set(),
-    legacyDataRange: new Set(),
-    object: new Set(),
-    data: new Set(),
-    annotation: new Set(),
-    individual: new Set(),
-    restriction: new Set(),
+    class: new Map(),
+    legacyDataRange: new Map(),
+    datatype: new Map(),
+    object: new Map(),
+    data: new Map(),
+    annotation: new Map(),
+    individual: new Map(),
+    restriction: new Map(),
   };
+  // Keep the first evidence for each membership, including the original
+  // admission and the actual visit. Deferred passes can visit a low source
+  // position only after later statements have already supplied other roles.
+  #visitOrdinal = 0;
+  #position;
+  #beginVisit(position) {
+    this.#position = position;
+    this.#visitOrdinal++;
+  }
+  #recordRole(role, key) {
+    const evidence = this.#roles[role];
+    if (!evidence.has(key))
+      evidence.set(key, {
+        position: this.#position,
+        visit: this.#visitOrdinal,
+      });
+  }
+
   #payloadOwners = new Set();
   #lists;
   #punning;
@@ -360,7 +386,7 @@ export class JavaRdfTraversal {
   #declare(subject, type) {
     if (named(subject)) this.#emitDeclaration(this.#iri(subject), type);
     const [, role] = declarations.get(type);
-    this.#roles[role].add(subject);
+    this.#recordRole(role, subject);
     if (role === "annotation" && this.#legacyWaiting?.has(subject))
       (this.#legacyAwakened ??= new Set()).add(subject);
   }
@@ -391,7 +417,7 @@ export class JavaRdfTraversal {
     return true;
   }
   async #selfRestriction(event) {
-    this.#roles.restriction.add(event.subject);
+    this.#recordRole("restriction", event.subject);
     const value = rdfDataFactory.literal(
       "true",
       rdfDataFactory.namedNode(XSD_NAMESPACE + "boolean"),
@@ -553,13 +579,13 @@ export class JavaRdfTraversal {
     // A blank identifier has no vocabulary meaning, even when its spelling
     // is identical to a built-in type. It denotes an expression to be read.
     if (!named(o)) {
-      this.#roles.individual.add(s);
-      this.#roles.class.add(o);
+      this.#recordRole("individual", s);
+      this.#recordRole("class", o);
       return false;
     }
     const type = o.term.value;
     if (!named(s) && event.quad.object.value === O.DataRange)
-      this.#roles.legacyDataRange.add(s);
+      this.#recordRole("legacyDataRange", s);
     if (axiomMarker(o)) {
       this.#recordPayloadOwner(s, authoredOwner);
       return false;
@@ -592,7 +618,7 @@ export class JavaRdfTraversal {
         return true;
       case O.DeprecatedClass:
       case O.DeprecatedProperty:
-        if (type === O.DeprecatedClass) this.#roles.class.add(s);
+        if (type === O.DeprecatedClass) this.#recordRole("class", s);
         this.#emitAnnotation(
           this.#df.getOWLAnnotationAssertionAxiom(
             this.#df.getOWLAnnotationProperty(
@@ -612,16 +638,16 @@ export class JavaRdfTraversal {
         this.#recordPayloadOwner(s, authoredOwner);
         return true;
       case O.Restriction:
-        this.#roles.restriction.add(s);
-        this.#roles.class.add(s);
+        this.#recordRole("restriction", s);
+        this.#recordRole("class", s);
         return true;
       case OWL_NAMESPACE + "SelfRestriction":
         return this.#selfRestriction(event);
       case OWL_NAMESPACE + "NegativeDataPropertyAssertion":
         return this.#negativeDataAssertion(s);
       default:
-        this.#roles.individual.add(s);
-        this.#roles.class.add(o);
+        this.#recordRole("individual", s);
+        this.#recordRole("class", o);
         if (reserved(o) && type !== O.Thing) return false;
         this.#classAssertion(event);
         return true;
@@ -640,7 +666,7 @@ export class JavaRdfTraversal {
   #classAssertion({ subject, object }) {
     this.#emit(
       this.#df.getOWLClassAssertionAxiom(
-        this.#df.getOWLClass(this.#iri(object)),
+        this.#readClassExpression(object),
         this.#individual(subject),
       ),
     );
@@ -650,7 +676,7 @@ export class JavaRdfTraversal {
     const [make, declaration] = characteristics.get(e.object.term.value);
     if (streaming) {
       if (declaration) this.#declare(e.subject, O.ObjectProperty);
-      else this.#roles.object.add(e.subject);
+      else this.#recordRole("object", e.subject);
       if (!named(e.subject)) return false;
     }
     this.#emit(this.#df[make](this.#op(e.subject)));
@@ -659,10 +685,272 @@ export class JavaRdfTraversal {
     return true;
   }
   #inferTypes(s, o) {
-    if (this.#has("class", o)) this.#roles.class.add(s);
-    else if (this.#has("datatype", o)) this.#roles.datatype.add(s);
-    else if (this.#has("class", s)) this.#roles.class.add(o);
-    else if (this.#has("datatype", s)) this.#roles.datatype.add(o);
+    if (this.#has("class", o)) this.#recordRole("class", s);
+    else if (this.#has("datatype", o)) this.#recordRole("datatype", s);
+    else if (this.#has("class", s)) this.#recordRole("class", o);
+    else if (this.#has("datatype", s)) this.#recordRole("datatype", o);
+  }
+  // Ordered Java-compatible class expression reads. The result of completing
+  // a constructor is immutable. Eligibility before the match is not cached.
+  #classExpressions = new Map();
+
+  #atEndOfInput = false;
+  #restrictionResource(subject, predicate, take = false) {
+    return this.#pending.firstResource(
+      subject,
+      this.#keys.vocabulary(predicate),
+      take,
+    )?.object;
+  }
+  #restrictionLiteral(subject, predicate, take = false) {
+    return this.#pending.firstLiteral(
+      subject,
+      this.#keys.vocabulary(predicate),
+      take,
+    )?.object;
+  }
+  #allowsClassExpression(key) {
+    return (
+      this.#has("class", key) ||
+      (this.#atEndOfInput && !this.#has("datatype", key))
+    );
+  }
+  #allowsDataRange(key) {
+    return this.#atEndOfInput && this.#has("datatype", key);
+  }
+  #checkExpressionDepth(depth, extra = 0) {
+    const { configuration, limits } = this.#input;
+    // A cached subtree still crosses the first forbidden depth.
+    limits.checkExpressionDepth(
+      configuration,
+      Math.min(depth + extra, configuration.maxExpressionDepth + 1),
+    );
+  }
+  #matchRestriction(key, property) {
+    for (const role of ["object", "data"]) {
+      const object = role === "object";
+      for (const [predicate, quantifier] of [
+        [O.someValuesFrom, "Some"],
+        [O.allValuesFrom, "All"],
+      ]) {
+        const filler = this.#restrictionResource(key, predicate);
+        if (!filler) continue;
+        // OWLAPI checks the restriction itself in the second object branch,
+        // but the property in the data branch.
+        const eligible = object
+          ? this.#allowsClassExpression(filler) || this.#has("object", key)
+          : this.#allowsDataRange(filler) || this.#has("data", property);
+        if (eligible) return { role, predicate, quantifier };
+      }
+      if (!this.#has(role, property)) continue;
+      const qualifier = object ? O.onClass : O.onDataRange;
+      for (const [predicate, kind, qualified] of restrictionCardinalities) {
+        const value = this.#restrictionLiteral(key, predicate);
+        if (!value) continue;
+        const filler = this.#restrictionResource(key, qualifier);
+        if (
+          qualified &&
+          (!filler ||
+            !(object
+              ? this.#allowsClassExpression(filler)
+              : this.#allowsDataRange(filler)))
+        )
+          continue;
+        return { role, predicate, kind, qualifier };
+      }
+    }
+  }
+  #beginClassExpression(key, depth) {
+    const complement = this.#restrictionResource(key, O.complementOf);
+    if (complement && this.#allowsClassExpression(key)) {
+      return {
+        key,
+        filler: this.#restrictionResource(key, O.complementOf, true),
+        height: 0,
+        build: (x) => this.#df.getOWLObjectComplementOf(x),
+      };
+    }
+    const prop = this.#restrictionResource(key, O.onProperty);
+    const match = prop && this.#matchRestriction(key, prop);
+    if (!match)
+      throw new OWLSyntaxError(
+        "No compatible reader for an anonymous OWL class expression",
+      );
+    const { role, predicate, kind, quantifier, qualifier } = match;
+    this.#pending.exact(
+      key,
+      this.#keys.vocabulary(R.type),
+      this.#keys.vocabulary(O.Restriction),
+      true,
+    );
+    const number = kind
+      ? this.#input.cardinality(
+          this.#restrictionLiteral(key, predicate, true).term,
+        )
+      : undefined;
+    const property = this.#restrictionResource(key, O.onProperty, true);
+    const filler = this.#restrictionResource(key, qualifier ?? predicate, true);
+    const object = role === "object";
+    this.#checkExpressionDepth(depth + 1);
+    const typed = object
+      ? this.#property(property, depth + 1)
+      : { value: this.#dp(property), height: 0 };
+    const name =
+      "getOWL" +
+      (object ? "Object" : "Data") +
+      (kind ? kind + "Cardinality" : quantifier + "ValuesFrom");
+    const build = (child) =>
+      kind
+        ? this.#df[name](number, typed.value, child)
+        : this.#df[name](object ? typed.value : [typed.value], child);
+    if (!object || !filler) {
+      const child = filler
+        ? this.#df.getOWLDatatype(this.#iri(filler))
+        : undefined;
+      return { value: build(child), height: typed.height + 1 };
+    }
+    return { key, filler, height: typed.height + 1, build };
+  }
+  #readClassExpression(key, depth = 0) {
+    this.#checkExpressionDepth(depth);
+    if (named(key)) return this.#df.getOWLClass(this.#iri(key));
+    // Unwind one child at a time so long complements and restrictions do not
+    // consume the JavaScript stack. Validate both entry and cached subtree.
+    const frames = [],
+      seen = new Set();
+    let current = key,
+      completed;
+    while (!completed) {
+      this.#execution.checkEach();
+      const level = depth + frames.length;
+      this.#checkExpressionDepth(level);
+      if (named(current)) {
+        completed = {
+          value: this.#df.getOWLClass(this.#iri(current)),
+          height: 0,
+        };
+        break;
+      }
+      completed = this.#classExpressions.get(current);
+      if (completed) {
+        this.#checkExpressionDepth(level, completed.height);
+        break;
+      }
+      if (seen.has(current))
+        throw new OWLSyntaxError("Cyclic OWL class expression");
+      seen.add(current);
+      const frame = this.#beginClassExpression(current, level);
+      if (frame.value) {
+        completed = frame;
+        this.#classExpressions.set(current, frame);
+      } else {
+        frames.push(frame);
+        current = frame.filler;
+      }
+    }
+    while (frames.length) {
+      this.#execution.checkEach();
+      const frame = frames.pop();
+      completed = {
+        value: frame.build(completed.value),
+        height: Math.max(frame.height, completed.height + 1),
+      };
+      this.#classExpressions.set(frame.key, completed);
+    }
+    return completed.value;
+  }
+  #declareFromPriorFields(s) {
+    if (
+      this.#restrictionResource(s, O.annotatedProperty)?.term.value !== R.type
+    )
+      return;
+    const target = this.#restrictionResource(s, O.annotatedTarget);
+    const source = this.#restrictionResource(s, O.annotatedSource);
+    if (
+      source &&
+      target &&
+      declarations.has(target.term.value) &&
+      target.term.value !== S.Class
+    )
+      this.#declare(source, target.term.value);
+  }
+  #observeSubproperty(s, o) {
+    if (this.#has("object", o)) this.#recordRole("object", s);
+    else if (this.#has("data", o)) this.#recordRole("data", o);
+    else if (this.#has("annotation", o)) this.#recordRole("annotation", s);
+    else if (this.#has("object", s)) this.#recordRole("object", o);
+    else if (this.#has("data", s)) this.#recordRole("data", o);
+    else if (this.#has("annotation", s)) this.#recordRole("annotation", o);
+  }
+  #readSubproperty(e) {
+    const { subject: s, object: o } = e;
+    const obj = this.#has("object", o),
+      data = this.#has("data", o);
+    if (obj && (this.#has("object", s) || !(data && this.#has("data", s))))
+      this.#emit(
+        this.#df.getOWLSubObjectPropertyOfAxiom(this.#op(s), this.#op(o)),
+      );
+    else if (data)
+      this.#emit(
+        this.#df.getOWLSubDataPropertyOfAxiom(this.#dp(s), this.#dp(o)),
+      );
+    else
+      this.#emitAnnotation(
+        this.#df.getOWLSubAnnotationPropertyOfAxiom(this.#ap(s), this.#ap(o)),
+      );
+    this.#consume(e);
+  }
+  #readEquivalentClass(s, o) {
+    this.#inferTypes(s, o);
+    if (
+      !(this.#has("class", s) && this.#has("class", o)) &&
+      !(this.#has("datatype", s) && this.#has("datatype", o))
+    )
+      return false;
+    if (this.#allowsClassExpression(s) && this.#allowsClassExpression(o)) {
+      this.#emit(
+        this.#df.getOWLEquivalentClassesAxiom([
+          this.#readClassExpression(s),
+          this.#readClassExpression(o),
+        ]),
+      );
+    } else if (this.#has("datatype", s) || this.#has("datatype", o)) {
+      this.#emit(
+        this.#df.getOWLDatatypeDefinitionAxiom(
+          this.#df.getOWLDatatype(this.#iri(s)),
+          this.#df.getOWLDatatype(this.#iri(o)),
+        ),
+      );
+    } else return false;
+    return true;
+  }
+  #readEquivalentProperty(e) {
+    const { subject: s, object: o } = e;
+    let used = false;
+    if (this.#has("object", s) && this.#has("object", o)) {
+      this.#emit(
+        this.#df.getOWLEquivalentObjectPropertiesAxiom([
+          this.#op(s),
+          this.#op(o),
+        ]),
+      );
+      used = true;
+    }
+    if (this.#has("data", s) && this.#has("data", o)) {
+      this.#emit(
+        this.#df.getOWLEquivalentDataPropertiesAxiom([
+          this.#dp(s),
+          this.#dp(o),
+        ]),
+      );
+      used = true;
+    }
+    if (used) this.#consume(e);
+  }
+  async #translateUniversal(event) {
+    await this.#pending.add(event, this.#execution);
+    this.#readClassExpression(event.subject);
+    return true;
   }
   #stream(e, authoredOwner) {
     const { subject: s, predicate: p, object: o } = e;
@@ -687,11 +975,11 @@ export class JavaRdfTraversal {
         return true;
       }
       case O.propertyChainAxiom:
-        this.#roles.object.add(o);
+        this.#recordRole("object", o);
         break;
       case O.inverseOf:
-        this.#roles.object.add(s);
-        this.#roles.object.add(o);
+        this.#recordRole("object", s);
+        this.#recordRole("object", o);
         break;
       case S.range:
       case O.propertyDisjointWith:
@@ -699,57 +987,69 @@ export class JavaRdfTraversal {
         break;
       case O.hasKey:
       case O.disjointUnionOf:
-        this.#roles.class.add(s);
+        this.#recordRole("class", s);
         break;
       case O.intersectionOf:
         // The intersection handler tests both class roles before either
         // datatype role. Range inference tests the object first instead.
-        if (this.#has("class", s)) this.#roles.class.add(o);
-        else if (this.#has("class", o)) this.#roles.class.add(s);
-        else if (this.#has("datatype", s)) this.#roles.datatype.add(o);
-        else if (this.#has("datatype", o)) this.#roles.datatype.add(s);
+        if (this.#has("class", s)) this.#recordRole("class", o);
+        else if (this.#has("class", o)) this.#recordRole("class", s);
+        else if (this.#has("datatype", s)) this.#recordRole("datatype", o);
+        else if (this.#has("datatype", o)) this.#recordRole("datatype", s);
         break;
       case O.complementOf:
-        this.#roles.class.add(s);
-        this.#roles.class.add(o);
+        this.#recordRole("class", s);
+        this.#recordRole("class", o);
         break;
       case O.datatypeComplementOf:
-        this.#roles.datatype.add(s);
-        this.#roles.datatype.add(o);
+        this.#recordRole("datatype", s);
+        this.#recordRole("datatype", o);
         break;
       case O.onClass:
-        this.#roles.class.add(o);
+        this.#recordRole("class", o);
         break;
       case O.onDataRange:
-        this.#roles.datatype.add(o);
+        this.#recordRole("datatype", o);
         break;
       case O.onProperty:
-        this.#roles.restriction.add(s);
+        this.#recordRole("restriction", s);
         break;
       case O.allValuesFrom: {
-        this.#roles.restriction.add(s);
-        const property = this.#pending.firstResource(
-          s,
-          this.#keys.vocabulary(O.onProperty),
-        )?.object;
+        this.#recordRole("restriction", s);
+        const prop = this.#restrictionResource(s, O.onProperty);
         if (
-          property &&
-          named(o) &&
-          this.#has("object", property) &&
-          !this.#has("data", property) &&
-          !this.#has("annotation", property)
-        )
-          this.#roles.class.add(o);
+          prop &&
+          (named(o) || this.#classExpressions.has(o)) &&
+          this.#has("object", prop) &&
+          !this.#has("data", prop) &&
+          !this.#has("annotation", prop)
+        ) {
+          this.#recordRole("class", o);
+          return this.#translateUniversal(e);
+        }
         break;
       }
+      case O.annotatedSource:
+      case O.annotatedProperty:
+      case O.annotatedTarget:
+        this.#declareFromPriorFields(s);
+        break;
+
+      case S.subPropertyOf:
+        this.#observeSubproperty(s, o);
+        break;
+      case O.equivalentClass:
+        if (named(s) && named(o)) return this.#readEquivalentClass(s, o);
+        this.#inferTypes(s, o);
+        break;
       case O.someValuesFrom: {
-        this.#roles.restriction.add(s);
+        this.#recordRole("restriction", s);
         if (this.#has("datatype", o)) {
           const prior = this.#pending.firstResource(
             s,
             this.#keys.vocabulary(O.onProperty),
           );
-          if (prior) this.#roles.data.add(prior.object);
+          if (prior) this.#recordRole("data", prior.object);
         }
         break;
       }
@@ -765,8 +1065,8 @@ export class JavaRdfTraversal {
       }
       case O.disjointWith:
       case S.subClassOf: {
-        this.#roles.class.add(s);
-        this.#roles.class.add(o);
+        this.#recordRole("class", s);
+        this.#recordRole("class", o);
         if (!named(s) || !named(o)) return false;
         const left = this.#df.getOWLClass(this.#iri(s));
         const right = this.#df.getOWLClass(this.#iri(o));
@@ -884,13 +1184,13 @@ export class JavaRdfTraversal {
     else if (annotation && named(o)) role = "annotation";
     else if (ce || !dr) role = "object";
     else role = "data";
-    this.#roles[role].add(s);
+    this.#recordRole(role, s);
     this.#punning.rangeWarning(e, role);
     if (role === "object")
       this.#emit(
         this.#df.getOWLObjectPropertyRangeAxiom(
           this.#op(s),
-          this.#df.getOWLClass(this.#iri(o)),
+          this.#readClassExpression(o),
         ),
       );
     else if (role === "data")
@@ -909,8 +1209,8 @@ export class JavaRdfTraversal {
   #domain(e) {
     const { subject: s, object: o } = e;
     if (this.#has("object", s) || this.#has("data", s)) {
-      this.#roles.class.add(o);
-      const domain = this.#df.getOWLClass(this.#iri(o));
+      this.#recordRole("class", o);
+      const domain = this.#readClassExpression(o);
       this.#punning.structuralUse(o);
       this.#emit(
         this.#has("object", s)
@@ -918,7 +1218,7 @@ export class JavaRdfTraversal {
           : this.#df.getOWLDataPropertyDomainAxiom(this.#dp(s), domain),
       );
     } else {
-      this.#roles.annotation.add(s);
+      this.#recordRole("annotation", s);
       // Suppression does not depend on resolving an anonymous callback
       // IRI. The role and consumption still belong to this visit.
       if (this.#input.configuration.loadAnnotationAxioms)
@@ -976,7 +1276,7 @@ export class JavaRdfTraversal {
       inverse,
     };
     if (consume) {
-      this.#roles.object.add(key);
+      this.#recordRole("object", key);
       this.#inverseCache.set(key, result);
     }
     return result;
@@ -986,7 +1286,7 @@ export class JavaRdfTraversal {
     const properties = await this.#lists.readChain(
       e.object,
       (item) => {
-        this.#roles.object.add(item);
+        this.#recordRole("object", item);
         const property = this.#property(item, 1).value;
         this.#punning.structuralUse(item);
         return property;
@@ -1001,6 +1301,30 @@ export class JavaRdfTraversal {
   }
   #ordinary(e) {
     switch (e.predicate.term.value) {
+      case S.subClassOf:
+        // Other anonymous constructors retain their existing deferred owner.
+        if (
+          !this.#supportsClassExpression(e.subject) ||
+          !this.#supportsClassExpression(e.object)
+        )
+          break;
+        this.#emit(
+          this.#df.getOWLSubClassOfAxiom(
+            this.#readClassExpression(e.subject),
+            this.#readClassExpression(e.object),
+          ),
+        );
+        this.#consume(e);
+        break;
+      case O.equivalentClass:
+        if (this.#readEquivalentClass(e.subject, e.object)) this.#consume(e);
+        break;
+      case S.subPropertyOf:
+        this.#readSubproperty(e);
+        break;
+      case O.equivalentProperty:
+        this.#readEquivalentProperty(e);
+        break;
       case R.type:
         if (axiomMarker(e.object)) return;
         if (named(e.object) && e.object.term.value === O.FunctionalProperty)
@@ -1024,10 +1348,7 @@ export class JavaRdfTraversal {
       case O.annotatedProperty:
       case O.annotatedTarget:
       case O.hasKey:
-      case O.equivalentProperty:
       case O.disjointWith:
-      case S.subClassOf:
-      case S.subPropertyOf:
         // The registered resource handler accepts these visits even when
         // it leaves a row for the later owner. Literal dispatch is separate.
         this.#inferTypes(e.subject, e.object);
@@ -1056,6 +1377,16 @@ export class JavaRdfTraversal {
       default:
         this.#assertion(e);
     }
+  }
+  #supportsClassExpression(key) {
+    return (
+      named(key) ||
+      this.#classExpressions.has(key) ||
+      Boolean(
+        this.#restrictionResource(key, O.complementOf) ??
+        this.#restrictionResource(key, O.onProperty),
+      )
+    );
   }
   async #finishRules() {
     if (this.#rules) await this.#readRules();
@@ -1226,7 +1557,7 @@ export class JavaRdfTraversal {
         this.#punning.structuralUse(this.#keys.resource(term), role),
       classListMember: (term) => {
         if (term.termType !== "Literal")
-          this.#roles.class.add(this.#keys.resource(term));
+          this.#recordRole("class", this.#keys.resource(term));
       },
       checkCell: (term) => this.#lists.checkCell(this.#keys.resource(term)),
       constructorOutgoing: (term, predicate, kind) => {
@@ -1254,6 +1585,8 @@ export class JavaRdfTraversal {
         if (event) return { row: normalizedQuad(event), source: event.quad };
       },
       canonical: (quad) => this.#keys.event({ quad }),
+      completedClassExpression: (term) =>
+        this.#classExpressions.get(this.#keys.resource(term)),
       authoredRow: (quad) => liveFields.get(quad)?.quad,
       objectProperty: (term, depth, consume) => {
         const owner = this.#keys.resource(term);
@@ -1331,6 +1664,7 @@ export class JavaRdfTraversal {
         : this.#execution.cooperateBatch();
       if (pause) await pause;
       if (event) {
+        this.#beginVisit(event.position);
         const nested = handle.call(this, event);
         if (nested) await nested;
       }
@@ -1380,6 +1714,7 @@ export class JavaRdfTraversal {
           this.#xml && event.subject === authoredOwner,
         );
         this.#punning.observe(event);
+        this.#beginVisit(event.position);
         const streamed = this.#stream(event, authoredOwner);
         if (!(streamed instanceof Promise ? await streamed : streamed)) {
           let added = pending.add(event, this.#execution);
@@ -1403,6 +1738,7 @@ export class JavaRdfTraversal {
           undefined;
       this.#execution.check();
       await this.#punning.report();
+      this.#atEndOfInput = true;
       await this.#finishRules();
       this.#authored = undefined;
       await this.#visit(pending.resources(512), this.#rangeVisit);
