@@ -45,28 +45,38 @@ export function createJavaSubjectView(read, canonical, execution, operand) {
     return { all, predicates };
   }
 
+  function outgoing(subject, predicate) {
+    execution.checkEach();
+    const key = read.termId?.(subject) ?? termToId(subject);
+    let entry = subjects.get(key);
+    if (!entry) subjects.set(key, (entry = index(subject)));
+    if (operand && isRestrictionOperand(predicate)) {
+      // A/B/A events and consumer-generated literals cannot be recovered
+      // from distinct graph rows. Freeze the selected input for validation.
+      const selected = (entry.operands ??= new Map());
+      if (!selected.has(predicate)) {
+        const value = operand(subject, predicate);
+        if (value) origins.set(value.row, value.source);
+        selected.set(predicate, value ? [value.row] : empty);
+      }
+      return selected.get(predicate);
+    }
+    return predicate === undefined
+      ? entry.all
+      : (entry.predicates.get(predicate) ?? empty);
+  }
+
   return {
     ...read,
-    outgoing(subject, predicate) {
-      execution.checkEach();
-      const key = read.termId?.(subject) ?? termToId(subject);
-      let entry = subjects.get(key);
-      if (!entry) subjects.set(key, (entry = index(subject)));
-      if (operand && isRestrictionOperand(predicate)) {
-        // A/B/A events and consumer-generated literals cannot be recovered
-        // from distinct graph rows. Freeze the selected input before its
-        // owner consumes it so the other validation pass sees the same use.
-        const selected = (entry.operands ??= new Map());
-        if (!selected.has(predicate)) {
-          const value = operand(subject, predicate);
-          if (value) origins.set(value.row, value.source);
-          selected.set(predicate, value ? [value.row] : empty);
-        }
-        return selected.get(predicate);
-      }
-      return predicate === undefined
-        ? entry.all
-        : (entry.predicates.get(predicate) ?? empty);
+    outgoing,
+    constructorOutgoing(subject, predicate, kind) {
+      const rows = outgoing(subject, predicate);
+      if (kind === "restriction" || !rows.length) return rows;
+      const literal = kind === "literal";
+      return rows.filter(({ object }) => {
+        execution.checkEach();
+        return (object.termType === "Literal") === literal;
+      });
     },
     origin: (row) => origins.get(row) ?? row,
     release: () => subjects.clear(),

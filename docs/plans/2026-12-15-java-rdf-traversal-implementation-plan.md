@@ -778,6 +778,17 @@ Verify the shared head and cell limits independently and charge cached expressio
 A detached or failed acquisition can never satisfy a consuming claim.
 Check both orders, replaced operands and shared complete heads through the direct and manager routes.
 
+**Complete validation and recovery after `fa49d3a8`.**
+Keep recovery results in the ordinary result cache without certifying the original expression.
+Publish a completion record with relative height only after the actual physical constructor and its dependencies validate.
+Compare the live and detached typed selections before each constructor claim, including absent alternatives.
+Check duplicate restriction markers even when streaming has already taken the optional marker.
+If the selections differ, preserve the live result and require independent detached validation.
+Run authored validation when the consuming result, or any of its dependencies, only recovered.
+Retain the missing-rest refusal and the exact list-length and expression-depth failures in both encounter orders.
+Apply one operand-kind selection to both constructor readers before checking cardinality.
+Detached selection reads the authored view without taking a claim and preserves the physical graph checks.
+
 Claim each facet once within a physical restriction list while checking every cell.
 An independent list must read its own surviving operands.
 Hold the distinct-list case where Java returns a zero-facet datatype restriction for SLICE-136–137 model qualification before SLICE-139 activation.

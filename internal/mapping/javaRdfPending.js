@@ -200,7 +200,8 @@ export class JavaRdfPending {
     return this.firstLiteral(subject, predicate);
   }
 
-  *constructorValues(subject, predicate, literal) {
+  *constructorValues(subject, predicate, kind) {
+    const literal = kind === "literal";
     if (!predicate) {
       if (literal) yield* this.literals(0, subject);
       else {
@@ -209,7 +210,7 @@ export class JavaRdfPending {
       }
       return;
     }
-    if (!literal && isRestrictionOperand(predicate.term.value)) {
+    if (kind === "restriction") {
       const selected = this.restrictionOperand(subject, predicate);
       if (selected) yield selected;
       return;

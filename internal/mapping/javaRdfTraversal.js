@@ -1191,7 +1191,7 @@ export class JavaRdfTraversal {
           this.#roles.class.add(this.#keys.resource(term));
       },
       checkCell: (term) => this.#lists.checkCell(this.#keys.resource(term)),
-      constructorOutgoing: (term, predicate, literal) => {
+      constructorOutgoing: (term, predicate, kind) => {
         const owner = this.#keys.resource(term);
         const field =
           predicate === undefined
@@ -1201,7 +1201,7 @@ export class JavaRdfTraversal {
         for (const event of this.#pending.constructorValues(
           owner,
           field,
-          literal,
+          kind,
         )) {
           this.#execution.checkEach();
           const row = normalizedQuad(event);

@@ -280,6 +280,83 @@ test.each(["b", "s"])(
     ),
 );
 
+test.each(["b", "s"])(
+  "detached validation checks a consumed authored list for owner %s",
+  (owner) =>
+    check(
+      header +
+        "owl:intersectionOf a owl:AnnotationProperty . " +
+        "_:i a owl:Class; owl:intersectionOf _:list . " +
+        blankLegacy +
+        " _:list rdf:first :A . :v a swrl:Variable . " +
+        " :a a swrl:ClassAtom; swrl:classPredicate _:i; swrl:argument1 :v . " +
+        `:r a swrl:Imp; swrl:body _:end . _:${owner} a swrl:Imp; swrl:body _:end . ` +
+        "_:end rdf:first :a; rdf:rest rdf:nil .",
+      ({ failure }) =>
+        expect(failure).toMatchObject({
+          code: "OWL_SYNTAX_ERROR",
+          message: "Expected exactly one RDF triple for " + rdf + "rest",
+        }),
+      true,
+    ),
+);
+
+test.each(["b", "s"])(
+  "a live replacement cannot validate a different authored shape for owner %s",
+  (owner) =>
+    check(
+      header +
+        "owl:intersectionOf a owl:AnnotationProperty . " +
+        "_:i a owl:Class; owl:intersectionOf _:list . " +
+        blankLegacy +
+        " _:list rdf:first :A . _:i owl:complementOf :C . :v a swrl:Variable . " +
+        " :a a swrl:ClassAtom; swrl:classPredicate _:i; swrl:argument1 :v . " +
+        `:r a swrl:Imp; swrl:body _:end . _:${owner} a swrl:Imp; swrl:body _:end . ` +
+        "_:end rdf:first :a; rdf:rest rdf:nil .",
+      ({ failure }) =>
+        expect(failure).toMatchObject({
+          code: "OWL_SYNTAX_ERROR",
+          message:
+            "An anonymous class expression must have exactly one recognized OWL shape",
+        }),
+      true,
+    ),
+);
+
+test("a completed parent cannot lend validation for a recovered child", () =>
+  check(
+    header +
+      "owl:intersectionOf a owl:AnnotationProperty . " +
+      "_:i a owl:Class; owl:intersectionOf _:list . " +
+      blankLegacy +
+      " _:list rdf:first :A . :v a swrl:Variable . " +
+      "_:root a owl:Class; owl:complementOf _:i . " +
+      ":inner a swrl:ClassAtom; swrl:classPredicate _:i; swrl:argument1 :v . " +
+      ":outer a swrl:ClassAtom; swrl:classPredicate _:root; swrl:argument1 :v . " +
+      "_:b a swrl:Imp; swrl:body (:inner :outer) . " +
+      ":r a swrl:Imp; swrl:body (:outer) .",
+    ({ failure }) =>
+      expect(failure).toMatchObject({
+        code: "OWL_SYNTAX_ERROR",
+        message: "Expected exactly one RDF triple for " + rdf + "rest",
+      }),
+    true,
+  ));
+
+test("detached class validation keeps an aliased literal in its own overload", () =>
+  check(
+    header +
+      "owl:complementOf a owl:DatatypeProperty . :v a swrl:Variable . " +
+      ":r a swrl:Imp; swrl:body ([a swrl:ClassAtom; swrl:classPredicate " +
+      '[a owl:Class; owl:complementOf :C; daml:complementOf "tag"]; swrl:argument1 :v]) .',
+    ({ axioms }) => {
+      expect(axioms.find((a) => a[0] === "SWRLRule")[1]).toEqual([]);
+      expect(
+        axioms.find((a) => a[0] === "OWLDataPropertyAssertionAxiom")[3][1],
+      ).toBe("tag");
+    },
+  ));
+
 test("a repeated physical facet member contributes one restriction", () =>
   check(
     header +
