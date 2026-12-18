@@ -721,6 +721,126 @@ const literalWarning = {
   severity: "warning",
   subject: iri("x"),
 };
+
+const merged = {
+  code: "RDF_DATASET_GRAPHS_MERGED",
+  message: "RDF graph membership was removed by the merge policy",
+  severity: "warning",
+  sourceGraphCount: 1,
+};
+const named = (value) => ({ termType: "NamedNode", value });
+const residual = {
+  subject: named(iri("p")),
+  predicate: named(rdf + "value"),
+  object: named(iri("v")),
+};
+const residualWarning = {
+  code: significant,
+  message: "An RDF statement could not be reconstructed and was ignored",
+  severity: "warning",
+  graph: "",
+  object: iri("v"),
+  predicate: rdf + "value",
+  quad: { ...residual, graph: { termType: "DefaultGraph", value: "" } },
+  subject: iri("p"),
+};
+const annotationReuse = { ...reuse, existingCategories: ["annotation"] };
+const laterLiteral = {
+  ...literalWarning,
+  object: "foo",
+  predicate: iri("x"),
+  subject: iri("z"),
+};
+
+// These pairs agree on complete axioms and residuals with the public reader.
+// Pin the private warning contract separately, including suppressed uses.
+test.each([
+  [
+    ":C rdfs:subPropertyOf :s; :p :v . :p rdfs:subPropertyOf :s . :s a owl:DatatypeProperty .",
+    [],
+  ],
+  [
+    ":p rdfs:subPropertyOf :s . :s rdfs:subPropertyOf :t . :t a owl:AnnotationProperty . :p rdf:value :v .",
+    [residualWarning],
+    [residual],
+  ],
+  [
+    ":s a owl:AnnotationProperty . :p rdfs:subPropertyOf :s . :t owl:inverseOf :p .",
+    [annotationReuse],
+  ],
+  [
+    ":s a owl:ObjectProperty . :t a owl:DatatypeProperty . :p rdfs:subPropertyOf :s, :t . :p a owl:ReflexiveProperty .",
+    [],
+  ],
+  [
+    ":p a owl:DatatypeProperty . :X rdfs:subClassOf [ owl:onProperty :p; owl:hasSelf true ] .",
+    [reuse],
+  ],
+  [
+    ':C :p "v" . :p rdfs:subPropertyOf :s, :t . :s a owl:DatatypeProperty . :t a owl:ObjectProperty .',
+    [pAnnotation],
+  ],
+  [
+    ':s a owl:DatatypeProperty . :p rdfs:subPropertyOf :s . :p a owl:ReflexiveProperty . :x a owl:ObjectProperty . :z :x "foo" .',
+    [reuse, laterLiteral],
+  ],
+  [
+    ":C rdfs:subPropertyOf :s; :p :v . :s a owl:DatatypeProperty .",
+    [pAnnotation],
+  ],
+  [
+    ':C :p "v" . :p rdfs:subPropertyOf :t . :t a owl:ObjectProperty .',
+    [{ ...literalWarning, subject: iri("C"), object: "v" }],
+  ],
+  [
+    ":t a owl:AnnotationProperty . :s rdfs:subPropertyOf :t . :p rdfs:subPropertyOf :s . :p rdf:value :v .",
+    [residualWarning],
+    [residual],
+  ],
+  [':s rdfs:domain :A . :p rdfs:subPropertyOf :s . :C :p "v" .', [pAnnotation]],
+  [
+    ":p a owl:DatatypeProperty . _:i a owl:Restriction; owl:onProperty :p; owl:hasSelf true . _:i owl:equivalentClass _:i .",
+    [],
+  ],
+])(
+  "diagnostic projection preserves accepted axioms and warning order for %s",
+  async (body, warnings, unparsed = []) => {
+    const { observeDirect: publicRead } =
+      await import("../../util/owlapi-reference/java-traversal-direct.mjs");
+    const entries = traversalInventory([
+      { id: "group-projection", text: prefixes + body, format: "turtle" },
+    ]).filter((e) => e.request.format === "turtle" && e.mode !== "default");
+    const controls = new Map();
+    for (const entry of entries) {
+      const annotations = entry.request.loadAnnotationAxioms;
+      if (controls.has(annotations)) continue;
+      const row = await publicRead(entry);
+      expect(row.failure).toBeNull();
+      expect(row.unparsed).toEqual(unparsed);
+      controls.set(annotations, row.axioms);
+    }
+    await candidate(async () => {
+      const { observeDirect } =
+        await import("../../util/owlapi-reference/java-traversal-direct.mjs");
+      const { loadManagerControl } =
+        await import("../../util/owlapi-reference/java-traversal-observation.mjs");
+      for (const entry of entries) {
+        const expected = controls.get(entry.request.loadAnnotationAxioms);
+        for (const read of [observeDirect, loadManagerControl]) {
+          const row = await read(entry);
+          expect(row.failure).toBeNull();
+          expect(row.axioms).toHaveLength(expected.length);
+          expect(row.axioms).toEqual(expect.arrayContaining(expected));
+          expect(row.unparsed).toEqual(unparsed);
+          expect(row.diagnostics).toEqual(
+            entry.mode.startsWith("quiet") ? [merged] : [merged, ...warnings],
+          );
+        }
+      }
+    });
+  },
+);
+
 test.each([
   [scoped(self) + propertyAssertions, [annotationRecovery, literalWarning]],
   [

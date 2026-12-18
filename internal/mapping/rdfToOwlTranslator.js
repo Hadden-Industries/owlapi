@@ -9431,11 +9431,17 @@ class RdfGraphInterpreter {
     if (!nativeLiteral && !this.#booleanLiteral(value)) {
       throw new OWLSyntaxError("owl:hasSelf requires the literal true");
     }
-    return this.#dataFactory.getOWLObjectHasSelf(
+    const expression = this.#dataFactory.getOWLObjectHasSelf(
       this.#javaAssertionObjectPropertyIris
         ? await this.#objectPropertyExpressionForAxiom(propertyTerm, depth + 1)
         : await this.#objectPropertyExpression(propertyTerm, depth + 1),
     );
+    if (propertyTerm.termType === "NamedNode")
+      this.#scopedExpressions?.structuralUse?.(
+        propertyTerm,
+        "has-self-property",
+      );
+    return expression;
   }
 
   async #javaSelectedRestriction(

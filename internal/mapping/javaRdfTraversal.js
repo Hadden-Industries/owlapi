@@ -388,10 +388,8 @@ export class JavaRdfTraversal {
     this.#emit(axiom);
     this.#punning.structuralUse(subject);
     if (object) this.#punning.structuralUse(object);
-    if (subpropertyCategory) {
-      this.#punning.subpropertyUse(subject, subpropertyCategory);
-      this.#punning.subpropertyUse(object, subpropertyCategory);
-    }
+    if (subpropertyCategory)
+      this.#punning.subpropertyUse(subject, object, subpropertyCategory);
   }
   #emitAnnotation(axiom) {
     if (this.#input.configuration.loadAnnotationAxioms) this.#emit(axiom);
@@ -932,13 +930,7 @@ export class JavaRdfTraversal {
         this.#emitAnnotation(
           this.#df.getOWLSubAnnotationPropertyOfAxiom(this.#ap(s), this.#ap(o)),
         );
-      if (
-        this.#consume(e) &&
-        (this.#has("annotation", s) || this.#has("annotation", o))
-      ) {
-        this.#punning.annotationSubpropertyUse(s);
-        this.#punning.annotationSubpropertyUse(o);
-      }
+      if (this.#consume(e)) this.#punning.subpropertyUse(s, o, "annotation");
       return;
     }
     this.#consume(e);
@@ -1661,6 +1653,10 @@ export class JavaRdfTraversal {
     const acceptsEffects = () =>
       !conditional && this.#readingAcceptedExpression;
     const reportUse = (key, role, structural, rule) => {
+      if (role === "has-self-property") {
+        if (structural) this.#punning.selfRestrictionUse(key);
+        return;
+      }
       if (structural) {
         this.#punning.structuralUse(key);
         if (role === "independent-data") this.#punning.independentDataUse(key);

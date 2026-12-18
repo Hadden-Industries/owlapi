@@ -996,6 +996,30 @@ Reserved literal assertions may qualify for object-property-literal diagnostics 
 Settle unresolved characteristic warnings after admissions.
 An accepted data subproperty and grounded annotation subproperty together produce no characteristic reuse warning when there is no declared category.
 Use grounded annotation endpoints for residual significance without publishing a dispatch or rule role.
+
+The cumulative review at `761033f6` found seven diagnostic differences on inputs with the same model and residuals as both the fixed public base and the private predecessor.
+Build one document-local diagnostic projection from handled named subproperty links and independently established categories after admission.
+Retain handled annotation links when annotation publication is off.
+Use the fixed public reader's connected-component principle for grounding only.
+Keep declared or resolved evidence, locally admitted logical categories and propagated component evidence distinct.
+An unresolved annotation path needs an independent annotation seed.
+A domain fallback, an unseeded cycle and an operation's requested object category supply no seed.
+Propagate only a unique supported category and preserve mixed support as mixed.
+Do not feed the projection into dispatch, axiom construction, claims, or rule-category resolution.
+
+| Consumer                   | Decision                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Assertion recovery         | Resolve predicate evidence before checking the subject. Unique data or annotation support removes the undeclared-predicate warning for either term kind. Unique object support permits the object-property-literal warning. Mixed subproperty support alone leaves the predicate unresolved even if it had a transient object role at the assertion visit. Keep declared and consuming-rule precedence and reserved exclusions. |
+| Residual significance      | Include grounded annotation endpoints in both directions. Keep existing accepted structural and scoped-rule evidence distinct.                                                                                                                                                                                                                                                                                                  |
+| Characteristic and inverse | Resolve the requested object category with declared or resolved evidence first. Otherwise independent accepted object support or competing link categories suppress an inferred conflict. Sole grounded annotation support or independent data support can produce reuse. The operation's own implicit object effect never cancels a conflict.                                                                                  |
+| Named `owl:hasSelf`        | Check category reuse through the accepted-use effect of the selected object property, including cached construction. Detached, failed, unused and equality-suppressed constructions do not publish it. The fixed public reader's warning on the equality-suppressed control therefore remains an explicit difference.                                                                                                           |
+| Warning order              | Reserve a characteristic's warning position at its eligible visit and resolve it after admission. Keep inverse order, property-wide recovery and the final anonymous fallback phase.                                                                                                                                                                                                                                            |
+
+Verify the seven original cases in order: no extra warning for an independently supported data predicate, an OWL-significant residual on a grounded annotation chain, annotation-to-object inverse reuse, no characteristic reuse on mixed object and data support, data-to-object reuse on an accepted self restriction, undeclared-predicate recovery on a mixed literal predicate, and characteristic reuse before the later literal warning.
+Compare complete ordered diagnostics, models and residuals across both readers, both input forms and both warning and annotation switches.
+Retain the prior 1,024 diagnostic observations and the paired tests for order, grounding, ties, explicit precedence and accepted versus suppressed construction.
+Keep projection and warning work linear in vertices, links and candidate uses, with cooperative checks and no quiet-mode warning ledger.
+
 Select live facet operands separately for each physical cell and classify disjoint properties from the first physical cell before retaining members.
 Use the same signed decimal grammar for matching and selected compatible string conversion.
 A validated mixed data Boolean can retain a single typed member through the private native factory path.
