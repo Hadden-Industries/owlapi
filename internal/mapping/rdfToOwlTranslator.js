@@ -9930,9 +9930,8 @@ class RdfGraphInterpreter {
   #dataProperty(term, ownDataInference = false, depth = 0) {
     if (this.#scopedExpressions && SUBJECT_TERM_TYPES.has(term.termType)) {
       this.#checkExpressionDepth(depth);
-      // Reusing a streaming existential's inferred property does not
-      // supply independent evidence for a residual warning. A separate
-      // literal or qualified use still establishes that evidence.
+      // The consuming operand identifies a data predicate. A streaming
+      // existential cannot supply independent evidence for its own role.
       return this.#scopedExpressions.dataProperty(term, !ownDataInference);
     }
     const named = requireNamedNode(
@@ -10181,7 +10180,7 @@ class RdfGraphInterpreter {
     this.#scopedExpressions = {
       objectProperty: (term, depth) => objectProperty(term, depth, !remapped),
       dataProperty: (term, independent) =>
-        scope.dataProperty(term, !remapped && independent),
+        scope.dataProperty(term, !remapped, independent),
       datatypeCallbackIri: scope.datatypeCallbackIri,
       restrictionRole: scope.restrictionRole,
       provesField: (term, predicate, selected) => {

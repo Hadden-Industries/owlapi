@@ -751,6 +751,15 @@ const significantWarning = (triple) => ({
 });
 const residualWarning = significantWarning(residual);
 const annotationReuse = { ...reuse, existingCategories: ["annotation"] };
+const annotationToData = { ...annotationReuse, requestedCategory: "data" };
+const dataExistential =
+  ":s owl:onProperty :p; owl:someValuesFrom xsd:string . ";
+const dataEquivalence =
+  ":p owl:equivalentProperty :z . :z a owl:DatatypeProperty .";
+const labelLink = ":p rdfs:subPropertyOf rdfs:label . ";
+const selfOperand = "[owl:onProperty :p; owl:hasSelf true]";
+const someOperand = "[owl:onProperty :p; owl:someValuesFrom xsd:string]";
+const valueOperand = '[owl:onProperty :p; owl:hasValue "f"]';
 const xReuse = { ...reuse, iri: iri("x") };
 const cLiteral = { ...literalWarning, subject: iri("C"), object: "v" };
 const laterLiteral = {
@@ -843,6 +852,42 @@ test.each([
     ':p rdfs:subPropertyOf :s . :p a owl:ObjectProperty . :s a owl:AnnotationProperty . :C :p "v" .',
     [cLiteral],
   ],
+  [
+    ':p a owl:ObjectProperty, owl:AnnotationProperty . :C :p "v" .',
+    [{ ...precedence, iri: iri("p") }],
+  ],
+  [labelLink + dataExistential + dataEquivalence, [annotationToData]],
+  [
+    labelLink +
+      dataExistential +
+      ":z owl:equivalentProperty :p . :z a owl:DatatypeProperty .",
+    [annotationToData],
+  ],
+  [":p rdfs:subPropertyOf :a . " + dataExistential + dataEquivalence, []],
+  [
+    labelLink +
+      ":d a owl:DatatypeProperty . :p rdfs:subPropertyOf :d . " +
+      dataExistential +
+      dataEquivalence,
+    [],
+  ],
+  [`:X rdfs:subClassOf ${valueOperand}, ${selfOperand} .`, [reuse]],
+  [
+    `:C :p "v" . :X rdfs:subClassOf ${selfOperand} .`,
+    [pAnnotation, annotationReuse],
+  ],
+  [
+    `:X rdfs:subClassOf ${selfOperand} . :C :p "v" .`,
+    [pAnnotation, annotationReuse],
+  ],
+  [`:X rdfs:subClassOf ${selfOperand} .`, []],
+  [`:X rdfs:subClassOf ${someOperand}, ${selfOperand} .`, []],
+  [`:X rdfs:subClassOf ${valueOperand} . :p :note :a .`, []],
+  [
+    `:C a owl:Class; :p :v . :X rdfs:subClassOf ${someOperand}, ${valueOperand} .`,
+    [],
+  ],
+  [`:C a owl:Class; :p :v . :X rdfs:subClassOf ${someOperand} .`, []],
   [
     ":p a owl:AnnotationProperty . :s a owl:ObjectProperty . :p rdfs:subPropertyOf :s . :p a owl:FunctionalProperty .",
     [annotationReuse],

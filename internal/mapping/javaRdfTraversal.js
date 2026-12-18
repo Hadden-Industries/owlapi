@@ -1186,7 +1186,8 @@ export class JavaRdfTraversal {
           value,
         ),
       );
-      if (this.#input.configuration.collectWarnings) {
+      const handled = this.#consume(e);
+      if (handled && this.#input.configuration.collectWarnings) {
         const objectLiteral =
           literal && (this.#has("object", p) || this.#punning.objectUse(p));
         const reservedPredicate = reserved(p);
@@ -1198,6 +1199,7 @@ export class JavaRdfTraversal {
             reservedPredicate,
           );
       }
+      return;
     }
     this.#consume(e);
   }
@@ -1306,7 +1308,7 @@ export class JavaRdfTraversal {
       );
       this.#consume(e);
     } else if (object) {
-      this.#punning.acceptedObjectUse(s);
+      this.#punning.acceptedObjectUse(s, "functional");
     }
   }
   #property(key, depth, consume = true) {
@@ -1657,7 +1659,11 @@ export class JavaRdfTraversal {
       !conditional && this.#readingAcceptedExpression;
     const reportUse = (key, role, structural, rule) => {
       if (role === "has-self-property") {
-        if (structural) this.#punning.acceptedObjectUse(key);
+        if (structural) this.#punning.acceptedObjectUse(key, "self");
+        return;
+      }
+      if (role === "data-predicate") {
+        if (structural) this.#punning.dataPredicateUse(key);
         return;
       }
       if (structural) {
@@ -1929,10 +1935,11 @@ export class JavaRdfTraversal {
               this.#authored?.operand(owner, O.inverseOf)?.object,
         };
       },
-      dataProperty: (term, independentUse) => {
+      dataProperty: (term, consuming, independent) => {
         const key = this.#keys.resource(term);
         const value = this.#dp(key);
-        if (independentUse) recordUse(term, "independent-data");
+        if (consuming && (independent || named(key)))
+          recordUse(term, independent ? "independent-data" : "data-predicate");
         return value;
       },
       datatypeCallbackIri: (term) =>

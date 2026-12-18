@@ -485,13 +485,14 @@ export class JavaRdfPunning {
   #ruleObjects = new WeakSet();
   #ruleData = new WeakSet();
   #independentData = new WeakSet();
+  #acceptedDataPredicates;
   #inverses = new Map();
   #canonical;
   #aliases;
   #legacyAnnotations = new Set();
   #ranged = new WeakSet();
   #carriers = new Set();
-  #recovered = new Set();
+  #recovered = new Map();
 
   constructor(input, canonical) {
     this.#input = input;
@@ -687,6 +688,7 @@ export class JavaRdfPunning {
     if (logical?.has(requested)) return requested;
     const opposite = requested === "data" ? "object" : "data";
     if (logical?.has(opposite)) return opposite;
+    if (this.#groundedAnnotation(key)) return "annotation";
     return this.#implicit.has(key) ? "object" : undefined;
   }
 
@@ -731,6 +733,7 @@ export class JavaRdfPunning {
       key.term.termType === "NamedNode" &&
       (this.#diagnosticProperty(key) ||
         this.#independentData.has(key) ||
+        this.#subproperties?.get(key)?.logical?.size ||
         this.#groundedAnnotation(key) ||
         this.#implicit.has(key) ||
         this.#legacyAnnotations.has(key.term.value) ||
@@ -778,12 +781,12 @@ export class JavaRdfPunning {
   }
 
   /** Record an accepted self restriction or sole functional object use. */
-  acceptedObjectUse(key) {
+  acceptedObjectUse(key, operation) {
     if (
       this.#input.configuration.collectWarnings &&
       key.term.termType === "NamedNode"
     )
-      this.#recordWarning({ kind: "accepted-object-use", key });
+      this.#recordWarning({ kind: "accepted-object-use", key, operation });
   }
 
   #warnObjectUse(output, iri, category) {
@@ -800,6 +803,15 @@ export class JavaRdfPunning {
     )
       return;
     this.#independentData.add(key);
+  }
+
+  /** A consuming operand can establish the predicate without opposing another use. */
+  dataPredicateUse(key) {
+    if (
+      this.#input.configuration.collectWarnings &&
+      key.term.termType === "NamedNode"
+    )
+      (this.#acceptedDataPredicates ??= new WeakSet()).add(key);
   }
 
   #requestedObjectCategory(key) {
@@ -837,6 +849,7 @@ export class JavaRdfPunning {
 
   #recordWarning(candidate) {
     candidate.position = this.#input.diagnostics.length;
+    candidate.index = this.#warningCandidates.length;
     this.#warningCandidates.push(candidate);
   }
 
@@ -885,7 +898,22 @@ export class JavaRdfPunning {
     }
     if (candidate.kind === "accepted-object-use") {
       const { key } = candidate;
-      this.#warnObjectUse(output, key.term.value, this.#settledCategory(key));
+      const iri = key.term.value;
+      let category = this.#settledCategory(key);
+      if (category === undefined && candidate.operation === "self") {
+        if (this.#independentData.has(key)) category = "data";
+        else {
+          const recoveryIndex = this.#recovered.get(iri);
+          if (recoveryIndex !== undefined) {
+            category = "annotation";
+            // A self use may precede the assertion that explains its reuse.
+            // Publish the recovery first without moving unrelated candidates.
+            if (recoveryIndex > candidate.index)
+              output.useCandidate(this.#warningCandidates[recoveryIndex]);
+          }
+        }
+      }
+      this.#warnObjectUse(output, iri, category);
       return;
     }
     if (candidate.kind === "equivalence") {
@@ -898,17 +926,21 @@ export class JavaRdfPunning {
         warnCategoryReuse(output, iri, [category], requestedCategory);
       return;
     }
-    const { subject, predicate, object, quad } = candidate.event;
+    const { subject, quad } = candidate.event;
     if (candidate.kind === "range") {
       if (this.#settledCategory(subject) === "data")
         warnClassRange(output, {
           property: quad.subject.value,
           range: quad.object.value,
         });
-      return;
     }
+  }
 
-    const declared = this.ruleCategory(predicate.term.value);
+  #resolveAnnotationWarning(candidate, output) {
+    const { subject, predicate, object, quad } = candidate.event;
+    const iri = predicate.term.value;
+    const declared = this.ruleCategory(iri);
+    if (declared === "object" && this.#sets.get("annotation").has(iri)) return;
     const localCategory =
       declared ??
       (this.objectUse(predicate)
@@ -940,7 +972,15 @@ export class JavaRdfPunning {
       });
       return;
     }
-    if (candidate.reservedPredicate || !this.#canRecoverAnnotation(predicate))
+    const knownDataPredicate =
+      category === undefined &&
+      (this.#independentData.has(predicate) ||
+        this.#acceptedDataPredicates?.has(predicate));
+    if (
+      knownDataPredicate ||
+      candidate.reservedPredicate ||
+      !this.#canRecoverAnnotation(predicate)
+    )
       return;
     if (
       candidate.recoverable ||
@@ -949,7 +989,7 @@ export class JavaRdfPunning {
         (this.#subproperties?.get(subject)?.logical ||
           this.#groundedAnnotation(subject)))
     ) {
-      this.#recovered.add(predicate.term.value);
+      this.#recovered.set(iri, candidate.index);
       warnUndeclaredAnnotation(output, quad.predicate.value);
     } else if (candidate.fallback) {
       candidate.pendingFallback = true;
@@ -961,14 +1001,28 @@ export class JavaRdfPunning {
     let count = 0;
     let current;
     const output = {
+      useCandidate: (candidate) => {
+        current = candidate;
+      },
       push: (warning) => {
         count++;
-        current.warning = warning;
+        if (current.warning) (current.followupWarnings ??= []).push(warning);
+        else current.warning = warning;
       },
     };
+    // Choose property-wide recoveries from the handled assertions before
+    // resolving uses that depend on the recovered category.
     for (const candidate of this.#warningCandidates) {
       const pause = execution.cooperate();
       if (pause) await pause;
+      if (candidate.kind !== "annotation") continue;
+      current = candidate;
+      this.#resolveAnnotationWarning(candidate, output);
+    }
+    for (const candidate of this.#warningCandidates) {
+      const pause = execution.cooperate();
+      if (pause) await pause;
+      if (candidate.kind === "annotation") continue;
       current = candidate;
       this.#resolveWarning(candidate, output);
     }
@@ -980,12 +1034,18 @@ export class JavaRdfPunning {
       for (let i = this.#warningCandidates.length - 1; i >= 0; i--) {
         const pause = execution.cooperate();
         if (pause) await pause;
-        const { position, warning } = this.#warningCandidates[i];
+        const { position, warning, followupWarnings } =
+          this.#warningCandidates[i];
         if (!warning) continue;
         while (read >= position) {
           const turn = execution.cooperate();
           if (turn) await turn;
           diagnostics[write--] = diagnostics[read--];
+        }
+        for (let j = (followupWarnings?.length ?? 0) - 1; j >= 0; j--) {
+          const turn = execution.cooperate();
+          if (turn) await turn;
+          diagnostics[write--] = followupWarnings[j];
         }
         diagnostics[write--] = warning;
       }

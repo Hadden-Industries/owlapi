@@ -1181,7 +1181,41 @@ const annotationLink = (s, o) => ax("SubAnnotationPropertyOf", ap(s), ap(o));
 const annotationSuper = ":s a owl:AnnotationProperty .";
 const predicateLink = ":p rdfs:subPropertyOf :s .";
 const reflexiveP = ax("ReflexiveObjectProperty", op("p"));
+const valueResidualWarning = (subject, significant) => ({
+  code: significant ? "RDF_UNCONSUMED_OWL_TRIPLE" : "RDF_UNCONSUMED_TRIPLE",
+  message: "An RDF statement could not be reconstructed and was ignored",
+  severity: "warning",
+  graph: "",
+  object: iri("v")[1],
+  predicate: valuePredicate,
+  subject: iri(subject)[1],
+  quad: {
+    ...pending(subject, valuePredicate, "v"),
+    graph: { termType: "DefaultGraph", value: "" },
+  },
+});
 const diagnosticCases = [
+  ...[
+    ["Datatype", dp, "SubDataPropertyOf"],
+    ["Object", op, "SubObjectPropertyOf"],
+    ["Annotation", ap],
+    ["unlinked"],
+  ].map(([kind, property, logical]) => [
+    "reserved residual predicate " + kind,
+    ":C rdf:value :v ." +
+      (property
+        ? ` rdf:value rdfs:subPropertyOf :s . :s a owl:${kind}Property .`
+        : ""),
+    [
+      ...(property ? [declare(property("s"))] : []),
+      ...(logical
+        ? [ax(logical, property(valuePredicate), property("s"))]
+        : []),
+    ],
+    property === ap ? [annotationLink(valuePredicate, "s")] : [],
+    [valueResidualWarning("C", Boolean(property))],
+    [pending("C", valuePredicate, "v")],
+  ]),
   ...[true, false].map((literal) => [
     "grounded predicate and subject literal=" + literal,
     `:C rdfs:subPropertyOf :s; :p ${literal ? '"v"' : ":v"} . ${predicateLink} ${annotationSuper}`,
@@ -1230,24 +1264,7 @@ const diagnosticCases = [
       `${grounded ? annotationSuper : ""} ${reverse ? ":s rdfs:subPropertyOf :p ." : predicateLink} :p rdf:value :v .`,
       grounded ? [declare(ap("s"))] : [],
       [reverse ? annotationLink("s", "p") : annotationLink("p", "s")],
-      [
-        {
-          code: grounded
-            ? "RDF_UNCONSUMED_OWL_TRIPLE"
-            : "RDF_UNCONSUMED_TRIPLE",
-          message:
-            "An RDF statement could not be reconstructed and was ignored",
-          severity: "warning",
-          graph: "",
-          object: iri("v")[1],
-          predicate: valuePredicate,
-          subject: iri("p")[1],
-          quad: {
-            ...pending("p", valuePredicate, "v"),
-            graph: { termType: "DefaultGraph", value: "" },
-          },
-        },
-      ],
+      [valueResidualWarning("p", grounded)],
       [pending("p", valuePredicate, "v")],
     ]),
   ),
