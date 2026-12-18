@@ -754,6 +754,7 @@ export class JavaRdfTraversal {
   #typed;
   #atEndOfInput = false;
   #readingAcceptedExpression = false;
+  #readingRuleOperands = false;
 
   async #acceptExpressions(construct) {
     const previous = this.#readingAcceptedExpression;
@@ -935,10 +936,15 @@ export class JavaRdfTraversal {
         o,
         "data",
       );
-    } else if (this.#input.configuration.loadAnnotationAxioms)
-      this.#emitAnnotation(
-        this.#df.getOWLSubAnnotationPropertyOfAxiom(this.#ap(s), this.#ap(o)),
-      );
+    } else {
+      if (this.#input.configuration.loadAnnotationAxioms)
+        this.#emitAnnotation(
+          this.#df.getOWLSubAnnotationPropertyOfAxiom(this.#ap(s), this.#ap(o)),
+        );
+      if (this.#consume(e) && this.#has("annotation", o))
+        this.#punning.annotationSubpropertyUse(s);
+      return;
+    }
     this.#consume(e);
   }
   async #readEquivalentClass(e) {
@@ -1251,7 +1257,6 @@ export class JavaRdfTraversal {
     else if (ce || !dr) role = "object";
     else role = "data";
     this.#recordRole(role, s);
-    this.#punning.rangeWarning(e, role);
     if (role === "annotation") {
       this.#emitAnnotation(
         this.#df.getOWLAnnotationPropertyRangeAxiom(this.#ap(s), this.#iri(o)),
@@ -1272,6 +1277,7 @@ export class JavaRdfTraversal {
       };
       if (named(o)) await construct();
       else await this.#acceptExpressions(construct);
+      this.#punning.rangeWarning(e, role);
     }
     this.#consume(e);
   }
@@ -1618,9 +1624,14 @@ export class JavaRdfTraversal {
           bindings.delete(key);
         }
       }
-    await this.#acceptExpressions(() =>
-      this.#typed.readRules(rules, variables),
-    );
+    this.#readingRuleOperands = true;
+    try {
+      await this.#acceptExpressions(() =>
+        this.#typed.readRules(rules, variables),
+      );
+    } finally {
+      this.#readingRuleOperands = false;
+    }
   }
   #readerScope() {
     const liveFields = new WeakMap();
@@ -1634,6 +1645,7 @@ export class JavaRdfTraversal {
       warnings: [],
       validated: this.#atEndOfInput,
       reported: false,
+      reportedToRules: false,
     });
     const admittedLists = {
       cell: (term) => {
@@ -1652,11 +1664,12 @@ export class JavaRdfTraversal {
     const cachedClassEffects = new Map();
     const acceptsEffects = () =>
       !conditional && this.#readingAcceptedExpression;
-    const reportUse = (key, role) => {
-      if (role === "independent-data") {
+    const reportUse = (key, role, structural, rule) => {
+      if (structural) {
         this.#punning.structuralUse(key);
-        this.#punning.independentDataUse(key);
-      } else this.#punning.structuralUse(key, role);
+        if (role === "independent-data") this.#punning.independentDataUse(key);
+      }
+      if (rule) this.#punning.ruleOperandUse(key, role);
     };
     const recordUse = (term, role) => {
       if (
@@ -1666,7 +1679,7 @@ export class JavaRdfTraversal {
         return;
       const key = this.#keys.resource(term);
       if (effects && !acceptsEffects()) effects.uses.push([key, role]);
-      else reportUse(key, role);
+      else reportUse(key, role, true, this.#readingRuleOperands);
     };
     const validatedTails = new Set();
     const validateEffects = async (seed) => {
@@ -1702,22 +1715,27 @@ export class JavaRdfTraversal {
       const remaining = [seed];
       while (remaining.length) {
         const record = remaining.pop();
-        if (record.reported) continue;
-        record.reported = true;
+        const structural = !record.reported;
+        const rule = this.#readingRuleOperands && !record.reportedToRules;
+        if (!structural && !rule) continue;
+        if (structural) record.reported = true;
+        if (rule) record.reportedToRules = true;
         for (const [key, role] of record.uses) {
           const pause = this.#execution.cooperate();
           if (pause) await pause;
-          reportUse(key, role);
+          reportUse(key, role, structural, rule);
         }
-        for (const warning of record.warnings) {
-          const pause = this.#execution.cooperate();
-          if (pause) await pause;
-          this.#input.diagnostics.push(warning);
-        }
+        if (structural)
+          for (const warning of record.warnings) {
+            const pause = this.#execution.cooperate();
+            if (pause) await pause;
+            this.#input.diagnostics.push(warning);
+          }
         for (const dependency of record.dependencies) {
           const pause = this.#execution.cooperate();
           if (pause) await pause;
-          if (!dependency.reported) remaining.push(dependency);
+          if (!dependency.reported || (rule && !dependency.reportedToRules))
+            remaining.push(dependency);
         }
       }
     };
@@ -1812,7 +1830,10 @@ export class JavaRdfTraversal {
         if (effects) effects.dependencies.add(record);
         const needsValidation = this.#atEndOfInput && !record.validated;
         const needsReporting =
-          this.#atEndOfInput && acceptsEffects() && !record.reported;
+          this.#atEndOfInput &&
+          acceptsEffects() &&
+          (!record.reported ||
+            (this.#readingRuleOperands && !record.reportedToRules));
         if (needsValidation || needsReporting)
           return (async () => {
             if (needsValidation) await validateEffects(record);

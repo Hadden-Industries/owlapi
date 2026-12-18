@@ -967,6 +967,17 @@ Validate the modern and legacy complement resource fields independently in detac
 Keep one complement family with modern precedence when both fields contain one resource.
 Settle unresolved equivalence warnings after admitted logical subproperties establish independent endpoint evidence in the opposite category.
 Apply the same warning contract to either direction when the private reader admits the equivalence.
+
+| Diagnostic decision          | Evidence and precedence                                                                                                                                                                                                       |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Residual significance        | Use accepted structural evidence without importing it into rule annotation eligibility.                                                                                                                                       |
+| Equivalence category         | Use the resolved or declared category, then accepted subproperties and finally independent implicit object evidence. Accepted support of both categories includes the requested category and produces no equivalence warning. |
+| Data-property class range    | Retain unresolved object range candidates until accepted subproperty evidence is complete. Keep the original warning terms and the visit-time model.                                                                          |
+| Resource annotation recovery | An admitted logical subproperty or a handled annotation subproperty to a known annotation target qualifies its named subject. Apply recovery before literal fallback, including when annotation publication is suppressed.    |
+| Scoped rule operand          | Only consuming rule use contributes rule-specific eligibility, even when the operand value was first cached by an ordinary reader.                                                                                            |
+
+Preserve the released dispatch result when source order changes accepted data links to object links.
+Apply the JS diagnostic contract to each admitted result and retain earlier independent warning evidence.
 Singleton data Booleans reconstructed this way round-trip in ordinary Turtle and RDF/XML axioms.
 Before activation, qualify SWRL serialization of those values and supplied factories whose constructor still requires two distinct members.
 Both RDF writers currently refuse a scoped rule with a singleton data Boolean before publication.

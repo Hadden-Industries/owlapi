@@ -474,7 +474,10 @@ export class JavaRdfPunning {
   #legacyProperties = new Map();
   #implicit = new WeakSet();
   #subpropertyUses = new WeakMap();
+  #annotationSubpropertyUses = new WeakSet();
   #unresolvedEquivalences = [];
+  #unresolvedClassRanges = [];
+  #unresolvedResourceAnnotations = [];
   #uses = new Map();
   #typed = new WeakSet();
   #ruleClasses = new WeakSet();
@@ -600,9 +603,7 @@ export class JavaRdfPunning {
     )
       return;
     const iri = key.term.value;
-    const category =
-      this.ruleCategory(iri) ??
-      (this.#implicit.has(key) ? "object" : undefined);
+    const category = this.ruleCategory(iri);
     if (!category) this.#unresolvedEquivalences.push([key, requestedCategory]);
     else if (category !== requestedCategory)
       warnCategoryReuse(
@@ -624,15 +625,35 @@ export class JavaRdfPunning {
     uses.add(category);
   }
 
+  annotationSubpropertyUse(key) {
+    if (
+      this.#input.configuration.collectWarnings &&
+      key.term.termType === "NamedNode"
+    )
+      this.#annotationSubpropertyUses.add(key);
+  }
+
+  #acceptedCategory(key, requested) {
+    const uses = this.#subpropertyUses.get(key);
+    if (uses?.has(requested)) return requested;
+    const opposite = requested === "data" ? "object" : "data";
+    if (uses?.has(opposite)) return opposite;
+    return this.#implicit.has(key) ? "object" : undefined;
+  }
+
   // Only accepted structural reads contribute, never provisional roles
   // observed by a range probe. Keep the document's interned term identity.
-  structuralUse(key, role) {
+  structuralUse(key) {
     if (
       !this.#input.configuration.collectWarnings ||
       key.term.termType !== "NamedNode"
     )
       return;
     this.#typed.add(key);
+  }
+
+  ruleOperandUse(key, role) {
+    if (key.term.termType !== "NamedNode") return;
     // Scoped expression constructors precede assertion recovery. Their
     // roles qualify warnings without becoming dispatch declarations.
     if (role === "class") this.#ruleClasses.add(key);
@@ -678,16 +699,19 @@ export class JavaRdfPunning {
 
   rangeWarning(event, role) {
     if (
-      role === "object" &&
-      this.#input.configuration.collectWarnings &&
-      event.subject.term.termType === "NamedNode" &&
-      this.ruleCategory(event.subject.term.value) === "data"
-    ) {
-      warnClassRange(this.#input.diagnostics, {
-        property: event.quad.subject.value,
-        range: event.quad.object.value,
-      });
-    }
+      role !== "object" ||
+      !this.#input.configuration.collectWarnings ||
+      event.subject.term.termType !== "NamedNode"
+    )
+      return;
+    const category = this.ruleCategory(event.subject.term.value);
+    const details = {
+      property: event.quad.subject.value,
+      range: event.quad.object.value,
+    };
+    if (category === "data") warnClassRange(this.#input.diagnostics, details);
+    else if (!category)
+      this.#unresolvedClassRanges.push([event.subject, details]);
   }
 
   // Characteristics can be emitted before later evidence settles the
@@ -739,17 +763,24 @@ export class JavaRdfPunning {
     if (this.#inverses.has(event)) this.#inverses.set(event, true);
   }
 
+  #canRecoverAnnotation(predicate) {
+    const iri = predicate.term.value;
+    return (
+      !this.#diagnosticProperty(predicate) &&
+      !this.#legacyAnnotations.has(iri) &&
+      !this.#ranged.has(predicate) &&
+      !this.#recovered.has(iri)
+    );
+  }
+
   annotationWarning({ subject, predicate, object, quad }) {
     const { configuration, diagnostics } = this.#input;
-    const iri = predicate.term.value;
     if (
       !configuration.collectWarnings ||
-      this.#diagnosticProperty(predicate) ||
-      this.#legacyAnnotations.has(iri) ||
-      this.#ranged.has(predicate) ||
-      this.#recovered.has(iri)
+      !this.#canRecoverAnnotation(predicate)
     )
       return;
+    const iri = predicate.term.value;
     const name = subject.term.value;
     if (
       subject.term.termType === "BlankNode" &&
@@ -773,16 +804,25 @@ export class JavaRdfPunning {
         (this.#legacyClasses.has(name) && !this.#datatypes.has(name)) ||
         this.#legacyAnnotations.has(name));
     if (
-      !recoverableAnnotation(
+      recoverableAnnotation(
         subject.term,
         object.term,
         vocabularySubject,
         this.#carriers.has(subject),
       )
-    )
-      return;
-    this.#recovered.add(iri);
-    warnUndeclaredAnnotation(diagnostics, quad.predicate.value);
+    ) {
+      this.#recovered.add(iri);
+      warnUndeclaredAnnotation(diagnostics, quad.predicate.value);
+    } else if (
+      subject.term.termType === "NamedNode" &&
+      object.term.termType === "NamedNode"
+    ) {
+      this.#unresolvedResourceAnnotations.push([
+        subject,
+        predicate,
+        quad.predicate.value,
+      ]);
+    }
   }
 
   // Only successful ordinary assertions reach this queue. A property-wide
@@ -791,16 +831,23 @@ export class JavaRdfPunning {
     for (const [key, requested] of this.#unresolvedEquivalences) {
       const pause = this.#input.execution.cooperate();
       if (pause) await pause;
-      const opposite = requested === "data" ? "object" : "data";
-      if (this.#subpropertyUses.get(key)?.has(opposite))
+      const category = this.#acceptedCategory(key, requested);
+      if (category && category !== requested)
         warnCategoryReuse(
           this.#input.diagnostics,
           key.term.value,
-          [opposite],
+          [category],
           requested,
         );
     }
     this.#unresolvedEquivalences.length = 0;
+    for (const [key, details] of this.#unresolvedClassRanges) {
+      const pause = this.#input.execution.cooperate();
+      if (pause) await pause;
+      if (this.#acceptedCategory(key, "object") === "data")
+        warnClassRange(this.#input.diagnostics, details);
+    }
+    this.#unresolvedClassRanges.length = 0;
     for (const [key, types] of this.#uses) {
       const pause = this.#input.execution.cooperate();
       if (pause) await pause;
@@ -823,6 +870,20 @@ export class JavaRdfPunning {
       }
     }
     this.#inverses.clear();
+    for (const [subject, predicate, authoredPredicate] of this
+      .#unresolvedResourceAnnotations) {
+      const pause = this.#input.execution.cooperate();
+      if (pause) await pause;
+      if (
+        (this.#subpropertyUses.has(subject) ||
+          this.#annotationSubpropertyUses.has(subject)) &&
+        this.#canRecoverAnnotation(predicate)
+      ) {
+        this.#recovered.add(predicate.term.value);
+        warnUndeclaredAnnotation(this.#input.diagnostics, authoredPredicate);
+      }
+    }
+    this.#unresolvedResourceAnnotations.length = 0;
     for (const { iri, predicate, subject } of this.#fallback) {
       const pause = this.#input.execution.cooperate();
       if (pause) await pause;

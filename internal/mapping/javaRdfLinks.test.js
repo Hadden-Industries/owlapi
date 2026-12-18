@@ -1083,6 +1083,220 @@ test.each([
   },
 );
 
+const mergeWarning = {
+  code: "RDF_DATASET_GRAPHS_MERGED",
+  message: "RDF graph membership was removed by the merge policy",
+  severity: "warning",
+  sourceGraphCount: 1,
+};
+const reuseDiagnostic = (name, existing, requested) => ({
+  code: "RDF_PROPERTY_CATEGORY_REUSE",
+  existingCategories: [existing],
+  iri: iri(name)[1],
+  message:
+    "A property was reused in another OWL property category for this axiom",
+  requestedCategory: requested,
+  severity: "warning",
+});
+const rangeDiagnostic = {
+  code: "RDF_OWL_FULL_DATA_PROPERTY_RANGE_AS_CLASS",
+  message:
+    "An OWL Full data-property range encoded as a class expression was reconstructed as an object-property range",
+  severity: "warning",
+  property: iri("p")[1],
+  range: owl + "Thing",
+};
+const noteDiagnostic = {
+  code: "RDF_UNDECLARED_ANNOTATION_PROPERTY",
+  iri: iri("note")[1],
+  severity: "warning",
+  message:
+    "A property used in an assertion was undeclared and was taken as an annotation property",
+};
+const note = (owner) =>
+  ax("AnnotationAssertion", ap("note"), iri(owner), iri("v"));
+const characteristicLink =
+  ":s a owl:DatatypeProperty; rdfs:subPropertyOf :p . ";
+const characteristicEquivalence =
+  ":p a owl:ReflexiveProperty; owl:equivalentProperty :s . ";
+const ordinaryEquivalent = ax("EquivalentClasses", [cls("A"), cls("C")]);
+const diagnosticCases = [
+  [
+    "implicit category without a subproperty",
+    ":p a owl:ReflexiveProperty; rdfs:range xsd:string; owl:equivalentProperty :s . :s a owl:DatatypeProperty .",
+    [
+      declare(dp("s")),
+      ax("ReflexiveObjectProperty", op("p")),
+      ax("DataPropertyRange", dp("p"), dt(string)),
+      ax("EquivalentDataProperties", [dp("p"), dp("s")]),
+    ],
+    [],
+    [reuseDiagnostic("p", "object", "data")],
+  ],
+  ...["Object", "Data"].flatMap((category) =>
+    [false, true].map((reversed) => {
+      const object = category === "Object";
+      const property = (name) => entity(category + "Property", name);
+      const declared = object ? "ObjectProperty" : "DatatypeProperty";
+      const target = object ? "owl:Thing" : "xsd:string";
+      const links = reversed ? ":t,:s" : ":s,:t";
+      return [
+        category + " tie reversed=" + reversed,
+        ":s a owl:ObjectProperty . :t a owl:DatatypeProperty . :q a owl:" +
+          declared +
+          " . :p rdfs:subPropertyOf " +
+          links +
+          "; rdfs:range " +
+          target +
+          "; owl:equivalentProperty :q .",
+        [
+          declare(op("s")),
+          declare(dp("t")),
+          declare(property("q")),
+          ax("SubObjectPropertyOf", op("p"), op("s")),
+          ax("SubDataPropertyOf", dp("p"), dp("t")),
+          ax(
+            category + "PropertyRange",
+            property("p"),
+            object ? cls(owl + "Thing") : dt(string),
+          ),
+          ax("Equivalent" + category + "Properties", [
+            property("p"),
+            property("q"),
+          ]),
+        ],
+        [],
+        [],
+      ];
+    }),
+  ),
+  [
+    "link before characteristic",
+    characteristicLink + characteristicEquivalence,
+    [
+      declare(dp("s")),
+      ax("ReflexiveObjectProperty", op("p")),
+      ax("SubDataPropertyOf", dp("s"), dp("p")),
+      ax("EquivalentDataProperties", [dp("p"), dp("s")]),
+    ],
+    [],
+    [reuseDiagnostic("p", "data", "object")],
+  ],
+  [
+    "characteristic before link",
+    characteristicEquivalence + characteristicLink,
+    [
+      declare(dp("s")),
+      ax("ReflexiveObjectProperty", op("p")),
+      ax("SubObjectPropertyOf", op("s"), op("p")),
+      ax("EquivalentObjectProperties", [op("p"), op("s")]),
+    ],
+    [],
+    [reuseDiagnostic("s", "data", "object")],
+  ],
+  ...[false, true].map((reversed) => [
+    "class range reversed=" + reversed,
+    reversed
+      ? ":p rdfs:range owl:Thing; rdfs:subPropertyOf :s . :s a owl:DatatypeProperty ."
+      : ":s a owl:DatatypeProperty . :p rdfs:subPropertyOf :s; rdfs:range owl:Thing .",
+    [
+      declare(dp("s")),
+      ax("SubDataPropertyOf", dp("p"), dp("s")),
+      ax("ObjectPropertyRange", op("p"), cls(owl + "Thing")),
+    ],
+    [],
+    [rangeDiagnostic],
+  ]),
+  ...["Object", "Data", "Annotation"].flatMap((category) =>
+    [false, true].map((reversed) => {
+      const type = category === "Data" ? "Datatype" : category;
+      const property = (id) => entity(category + "Property", id);
+      const link =
+        ":s a owl:" + type + "Property . :p rdfs:subPropertyOf :s . ";
+      const axiom = ax(
+        "Sub" + category + "PropertyOf",
+        property("p"),
+        property("s"),
+      );
+      return [
+        "resource annotation " + category + " reversed=" + reversed,
+        reversed ? link + ":p :note :v ." : ":p :note :v . " + link,
+        [declare(property("s")), ...(category === "Annotation" ? [] : [axiom])],
+        [note("p"), ...(category === "Annotation" ? [axiom] : [])],
+        [noteDiagnostic],
+      ];
+    }),
+  ),
+  [
+    "annotation without a link",
+    ":p :note :v . :s a owl:ObjectProperty .",
+    [declare(op("s"))],
+    [note("p")],
+    [],
+  ],
+  [
+    "untyped annotation subproperty",
+    ":p :note :v . :p rdfs:subPropertyOf :s .",
+    [],
+    [note("p"), ax("SubAnnotationPropertyOf", ap("p"), ap("s"))],
+    [],
+  ],
+  [
+    "ordinary equivalence early",
+    ":A :note :v . :C a owl:Class; owl:equivalentClass :A .",
+    [declare(cls("C")), ordinaryEquivalent],
+    [note("A")],
+    [],
+  ],
+  [
+    "ordinary equivalence late",
+    ":A :note :v . :C owl:equivalentClass :A; a owl:Class .",
+    [declare(cls("C")), ordinaryEquivalent],
+    [note("A")],
+    [],
+  ],
+  [
+    "ordinary self-equivalence",
+    ":A :note :v . :A a owl:Restriction; owl:equivalentClass :A .",
+    [],
+    [note("A")],
+    [],
+  ],
+  [
+    "named class predicate of a consuming rule",
+    ":A :note :v . @prefix swrl: <http://www.w3.org/2003/11/swrl#>. :v a swrl:Variable . _:r a swrl:Imp;swrl:body ([a swrl:ClassAtom;swrl:classPredicate :A;swrl:argument1 :v]).",
+    [
+      [
+        "SWRLRule",
+        [["SWRLClassAtom", cls("A"), ["SWRLVariable", iri("v")]]],
+        [],
+        [],
+      ],
+    ],
+    [note("A")],
+    [],
+  ],
+];
+
+test.each(diagnosticCases)(
+  "settles complete diagnostics for %s",
+  async (_, body, logical, annotations, warnings) => {
+    await checkAcceptance(body, (row, entry) => {
+      const expected = [
+        ...logical,
+        ...(entry.request.loadAnnotationAxioms ? annotations : []),
+      ];
+      expect(row.axioms).toEqual(expect.arrayContaining(expected));
+      expect(row.axioms).toHaveLength(expected.length);
+      expect(row.unparsed).toEqual([]);
+      expect(row.diagnostics).toEqual([
+        mergeWarning,
+        ...(entry.mode.startsWith("quiet") ? [] : warnings),
+      ]);
+    });
+  },
+);
+
 test("effective range facts are local to the term kind and document", async () => {
   const index = new PropertyEvidence();
   const blank = { termType: "BlankNode", value: "urn:roles:same" };
