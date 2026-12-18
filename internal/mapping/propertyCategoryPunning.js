@@ -473,6 +473,8 @@ export class JavaRdfPunning {
   #legacyClasses = new Set();
   #legacyProperties = new Map();
   #implicit = new WeakSet();
+  #subpropertyUses = new WeakMap();
+  #unresolvedEquivalences = [];
   #uses = new Map();
   #typed = new WeakSet();
   #ruleClasses = new WeakSet();
@@ -601,13 +603,25 @@ export class JavaRdfPunning {
     const category =
       this.ruleCategory(iri) ??
       (this.#implicit.has(key) ? "object" : undefined);
-    if (category && category !== requestedCategory)
+    if (!category) this.#unresolvedEquivalences.push([key, requestedCategory]);
+    else if (category !== requestedCategory)
       warnCategoryReuse(
         this.#input.diagnostics,
         iri,
         [category],
         requestedCategory,
       );
+  }
+
+  subpropertyUse(key, category) {
+    if (
+      !this.#input.configuration.collectWarnings ||
+      key.term.termType !== "NamedNode"
+    )
+      return;
+    let uses = this.#subpropertyUses.get(key);
+    if (!uses) this.#subpropertyUses.set(key, (uses = new Set()));
+    uses.add(category);
   }
 
   // Only accepted structural reads contribute, never provisional roles
@@ -774,6 +788,19 @@ export class JavaRdfPunning {
   // Only successful ordinary assertions reach this queue. A property-wide
   // recovery supersedes every fallback, independent of pending bucket order.
   async settle() {
+    for (const [key, requested] of this.#unresolvedEquivalences) {
+      const pause = this.#input.execution.cooperate();
+      if (pause) await pause;
+      const opposite = requested === "data" ? "object" : "data";
+      if (this.#subpropertyUses.get(key)?.has(opposite))
+        warnCategoryReuse(
+          this.#input.diagnostics,
+          key.term.value,
+          [opposite],
+          requested,
+        );
+    }
+    this.#unresolvedEquivalences.length = 0;
     for (const [key, types] of this.#uses) {
       const pause = this.#input.execution.cooperate();
       if (pause) await pause;

@@ -2619,6 +2619,62 @@ test.each([false, true])(
   },
 );
 
+const modernComplement =
+  "owl:datatypeComplementOf [owl:complementOf xsd:integer]";
+const legacyComplement = "owl:complementOf xsd:string";
+test.each([
+  [modernComplement, undefined],
+  [legacyComplement, undefined],
+  [legacyComplement + ", xsd:string", undefined],
+  [
+    modernComplement + "; " + legacyComplement + ", xsd:boolean",
+    "complementOf",
+  ],
+  [
+    "owl:datatypeComplementOf xsd:string, xsd:boolean; " + legacyComplement,
+    "datatypeComplementOf",
+  ],
+  [modernComplement + "; " + legacyComplement, undefined],
+  [legacyComplement + "; " + modernComplement, undefined],
+  [legacyComplement + ", xsd:boolean; " + modernComplement, "complementOf"],
+  [modernComplement + "; owl:unionOf (xsd:string xsd:boolean)", "shape"],
+])(
+  "detached data validates complement fields in %s",
+  async (fields, invalid) => {
+    const item = control(
+      "detached-complement-fields",
+      "@prefix swrl: <http://www.w3.org/2003/11/swrl#>. :v a swrl:Variable .",
+      ":r a swrl:Imp; swrl:body ([a swrl:ClassAtom; swrl:classPredicate _:s; swrl:argument1 :v]).",
+      ":q a owl:DatatypeProperty . _:s a owl:Restriction; owl:onProperty :q; owl:minQualifiedCardinality 1; owl:onDataRange _:range .",
+      "_:range a rdfs:Datatype; " + fields + " .",
+    );
+    await withReader(
+      item,
+      async (entries, direct, source, manager) => {
+        for (const entry of entries)
+          for (const row of [await direct(entry), await manager(entry)]) {
+            if (invalid) {
+              expect(row.failure).toMatchObject({
+                code: "OWL_SYNTAX_ERROR",
+                message:
+                  invalid === "shape"
+                    ? "An anonymous data range must have exactly one recognized OWL shape"
+                    : "Expected at most one RDF triple for " + owl + invalid,
+              });
+            } else {
+              expect(row.failure).toBeNull();
+              sameMembers(row.axioms, [
+                declare(dp()),
+                ["SWRLRule", [], [], []],
+              ]);
+            }
+          }
+      },
+      "noAnn",
+    );
+  },
+);
+
 const dataSource = ":q a owl:DatatypeProperty .";
 const characteristic = ":p a owl:ReflexiveProperty .";
 const categoryRule =

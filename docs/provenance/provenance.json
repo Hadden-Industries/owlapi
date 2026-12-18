@@ -8501,6 +8501,25 @@
       ]
     },
     {
+      "id": "JAVA-RDF-136-DETACHED-COMPLEMENT-AND-SUBPROPERTY-SETTLEMENT",
+      "reference": "referenceOwlapi551Release",
+      "question": "How do complement spellings share a data-range shape and which accepted subproperty roles conflict with admitted equivalences?",
+      "publicBasis": "Unmodified Java OWLAPI 5.5.1 explicit and automatic Turtle loads for mixed complement spellings and both directions of data and object subproperty/equivalence controls.",
+      "implementationSourcesInspected": [
+        "parsers/src/main/java/org/semanticweb/owlapi/rdf/rdfxml/parser/OWLRDFConsumer.java",
+        "parsers/src/main/java/org/semanticweb/owlapi/rdf/rdfxml/parser/TripleHandlers.java"
+      ],
+      "sourceRevision": "f760b3a4c107c6d5f90f856e5680c39b18af646f",
+      "reason": "Verify complement precedence and accepted axiom models independently of stricter JavaScript detached validation and residual diagnostics.",
+      "finding": "The release prefers the modern complement and leaves the other authored links pending. Both routes emit the data and object subproperty/equivalence controls in either RDF direction.",
+      "productionUse": "Validate both scoped complement fields before their shared shape is selected. Settle admitted equivalence warnings against independently admitted opposite-category subproperty uses. No implementation text or control flow was copied.",
+      "evidence": [
+        "docs/plans/2026-12-15-java-rdf-traversal-implementation-plan.md",
+        "internal/mapping/javaRdfLinks.test.js",
+        "internal/mapping/javaRdfRestrictions.test.js"
+      ]
+    },
+    {
       "id": "PHASE1-RESEARCH-INVERSE-PROPERTY-AXIOM",
       "question": "Whether inverse-object-property axiom operands are order-insensitive while retaining a repeated operand",
       "publicBasis": "W3C OWL 2 Structural Specification section 9.2.4 and public OWLAPI API behavior",

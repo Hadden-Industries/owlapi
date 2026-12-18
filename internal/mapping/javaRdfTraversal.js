@@ -396,6 +396,10 @@ export class JavaRdfTraversal {
     this.#emit(axiom);
     this.#punning.structuralUse(subject);
     if (object) this.#punning.structuralUse(object);
+    if (subpropertyCategory) {
+      this.#punning.subpropertyUse(subject, subpropertyCategory);
+      this.#punning.subpropertyUse(object, subpropertyCategory);
+    }
     if (subpropertyCategory === "data") {
       this.#punning.independentDataUse(subject);
       this.#punning.independentDataUse(object);

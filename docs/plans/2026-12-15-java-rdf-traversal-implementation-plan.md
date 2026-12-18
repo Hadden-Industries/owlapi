@@ -963,6 +963,10 @@ Check the selected category of each admitted property equivalence against the re
 Record effective class and datatype facts for anonymous operands at the same declaration visit without emitting a blank declaration axiom.
 Keep anonymous facts scoped to the current document and separate from named IRI facts.
 For an admitted property equivalence, consult independent implicit object evidence only when the operand has no declared or resolved category.
+Validate the modern and legacy complement resource fields independently in detached data ranges.
+Keep one complement family with modern precedence when both fields contain one resource.
+Settle unresolved equivalence warnings after admitted logical subproperties establish independent endpoint evidence in the opposite category.
+Apply the same warning contract to either direction when the private reader admits the equivalence.
 Singleton data Booleans reconstructed this way round-trip in ordinary Turtle and RDF/XML axioms.
 Before activation, qualify SWRL serialization of those values and supplied factories whose constructor still requires two distinct members.
 Both RDF writers currently refuse a scoped rule with a singleton data Boolean before publication.

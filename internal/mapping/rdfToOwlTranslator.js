@@ -9541,11 +9541,13 @@ class RdfGraphInterpreter {
           : this.#constructorOptional(term, predicate);
       const intersection = pattern(OWL_VOCABULARY.intersectionOf);
       const union = pattern(OWL_VOCABULARY.unionOf);
-      const complement =
-        pattern(OWL_VOCABULARY.datatypeComplementOf) ??
-        (this.#scopedExpressions
-          ? pattern(OWL_VOCABULARY.complementOf)
-          : undefined);
+      const modernComplement = pattern(OWL_VOCABULARY.datatypeComplementOf);
+      // Detached validation must check both authored resource fields even
+      // when the modern member takes precedence in the complement family.
+      const legacyComplement = this.#scopedExpressions
+        ? pattern(OWL_VOCABULARY.complementOf)
+        : undefined;
+      const complement = modernComplement ?? legacyComplement;
       const oneOf = pattern(OWL_VOCABULARY.oneOf);
       const onDatatype = pattern(OWL_VOCABULARY.onDatatype);
       const patterns = [

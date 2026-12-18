@@ -975,6 +975,114 @@ test.each([
   },
 );
 
+test.each(
+  ["Object", "Data"].flatMap((category) =>
+    [false, true].flatMap((late) =>
+      [false, true].map((reverse) => [category, late, reverse]),
+    ),
+  ),
+)(
+  "%s subproperty evidence reaches accepted equivalence (late %s, reversed %s)",
+  async (category, late, reverse) => {
+    const object = category === "Object";
+    const opposite = object ? "Data" : "Object";
+    const declarations = object
+      ? ":s a owl:ObjectProperty . :q a owl:DatatypeProperty . "
+      : ":s a owl:DatatypeProperty . :q a owl:ObjectProperty . ";
+    const sub = ":p rdfs:subPropertyOf :s . ";
+    const eq = reverse
+      ? ":q owl:equivalentProperty :p . "
+      : ":p owl:equivalentProperty :q . ";
+    const range = object
+      ? ":p rdfs:range xsd:string . "
+      : ":p rdfs:range owl:Thing . ";
+    await checkAcceptance(
+      declarations + (late ? range + eq + sub : sub + range + eq),
+      (row, entry) => {
+        const axioms = [
+          declare(entity(category + "Property", "s")),
+          declare(entity(opposite + "Property", "q")),
+          ax(
+            "Sub" + category + "PropertyOf",
+            entity(category + "Property", "p"),
+            entity(category + "Property", "s"),
+          ),
+          ax(
+            opposite + "PropertyRange",
+            entity(opposite + "Property", "p"),
+            object ? dt(string) : cls(owl + "Thing"),
+          ),
+          ax("Equivalent" + opposite + "Properties", [
+            entity(opposite + "Property", "p"),
+            entity(opposite + "Property", "q"),
+          ]),
+        ];
+        expect(row.axioms).toEqual(expect.arrayContaining(axioms));
+        expect(row.axioms).toHaveLength(axioms.length);
+        expect(row.unparsed).toEqual([]);
+        expect(
+          row.diagnostics.filter(
+            ({ code }) => code === "RDF_PROPERTY_CATEGORY_REUSE",
+          ),
+        ).toEqual(
+          entry.mode.startsWith("quiet")
+            ? []
+            : [
+                expect.objectContaining({
+                  iri: iri("p")[1],
+                  existingCategories: [category.toLowerCase()],
+                  requestedCategory: opposite.toLowerCase(),
+                }),
+              ],
+        );
+      },
+    );
+  },
+);
+
+test.each([
+  ["no link", ":s a owl:ObjectProperty .", "", true],
+  [
+    "declared precedence",
+    ":s a owl:ObjectProperty . :p a owl:DatatypeProperty .",
+    ":p rdfs:subPropertyOf :s .",
+    true,
+  ],
+  [
+    "annotation-only link",
+    ":s a owl:AnnotationProperty .",
+    ":p rdfs:subPropertyOf :s .",
+    false,
+  ],
+])(
+  "subproperty warning settlement preserves the %s control",
+  async (_, declaration, link, accepted) => {
+    await checkAcceptance(
+      declaration +
+        " :q a owl:DatatypeProperty . " +
+        link +
+        " :p rdfs:range xsd:string . :q owl:equivalentProperty :p .",
+      (row) => {
+        expect(
+          row.axioms.some(
+            ([kind]) => kind === "OWLEquivalentDataPropertiesAxiom",
+          ),
+        ).toBe(accepted);
+        expect(
+          row.diagnostics.filter(
+            ({ code }) => code === "RDF_PROPERTY_CATEGORY_REUSE",
+          ),
+        ).toEqual([]);
+        expect(
+          row.unparsed.some(
+            (quad) => quad.predicate.value === owl + "equivalentProperty",
+          ),
+        ).toBe(!accepted);
+      },
+    );
+  },
+);
+
 test("effective range facts are local to the term kind and document", async () => {
   const index = new PropertyEvidence();
   const blank = { termType: "BlankNode", value: "urn:roles:same" };
