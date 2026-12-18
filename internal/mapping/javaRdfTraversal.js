@@ -1291,7 +1291,8 @@ export class JavaRdfTraversal {
   }
   #functional(e) {
     const s = e.subject;
-    if (this.#has("object", s)) {
+    const object = this.#has("object", s);
+    if (object) {
       this.#emitLogicalPropertyAxiom(
         this.#df.getOWLFunctionalObjectPropertyAxiom(this.#op(s)),
         s,
@@ -1304,6 +1305,8 @@ export class JavaRdfTraversal {
         s,
       );
       this.#consume(e);
+    } else if (object) {
+      this.#punning.acceptedObjectUse(s);
     }
   }
   #property(key, depth, consume = true) {
@@ -1654,7 +1657,7 @@ export class JavaRdfTraversal {
       !conditional && this.#readingAcceptedExpression;
     const reportUse = (key, role, structural, rule) => {
       if (role === "has-self-property") {
-        if (structural) this.#punning.selfRestrictionUse(key);
+        if (structural) this.#punning.acceptedObjectUse(key);
         return;
       }
       if (structural) {

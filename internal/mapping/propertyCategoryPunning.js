@@ -478,6 +478,8 @@ export class JavaRdfPunning {
   #subproperties;
   #warningCandidates = [];
   #characteristics = new Map();
+  #earlyCharacteristics;
+  #declarationsReported = false;
   #typed = new WeakSet();
   #ruleClasses = new WeakSet();
   #ruleObjects = new WeakSet();
@@ -609,10 +611,9 @@ export class JavaRdfPunning {
     this.#subproperties ??= new Map();
     let node = this.#subproperties.get(key);
     if (!node) {
-      node = { iri: key.term.value, adjacent: new Set() };
+      node = { iri: key.term.value };
       this.#subproperties.set(key, node);
     }
-    // A handled annotation fallback adds connectivity, never a seed.
     if (category !== "annotation") (node.logical ??= new Set()).add(category);
     return node;
   }
@@ -620,11 +621,17 @@ export class JavaRdfPunning {
   /** Record an admitted logical link or a handled annotation link. */
   subpropertyUse(subject, object, category) {
     if (!this.#input.configuration.collectWarnings) return;
+    if (
+      category === "annotation" &&
+      (subject.term.termType !== "NamedNode" ||
+        object.term.termType !== "NamedNode")
+    )
+      return;
     const from = this.#subpropertyEndpoint(subject, category);
     const to = this.#subpropertyEndpoint(object, category);
-    if (from && to && from !== to) {
-      from.adjacent.add(to);
-      to.adjacent.add(from);
+    if (category === "annotation" && from !== to) {
+      (from.adjacent ??= new Set()).add(to);
+      (to.adjacent ??= new Set()).add(from);
     }
   }
 
@@ -634,24 +641,23 @@ export class JavaRdfPunning {
     for (const root of this.#subproperties.values()) {
       const pause = execution.cooperate();
       if (pause) await pause;
-      if (root.support) continue;
+      if (!root.adjacent) continue;
       const component = [root];
-      const support = new Set();
-      // Share the completed support set across this component's consumers.
-      // A set with competing categories grants no category to its members.
-      root.support = support;
+      const annotation = { grounded: false };
+      // Only a handled annotation link can carry annotation grounding.
+      // Accepted logical categories stay on the endpoints of their axiom.
+      root.annotation = annotation;
       for (let cursor = 0; cursor < component.length; cursor++) {
         const node = component[cursor];
         const turn = execution.cooperate();
         if (turn) await turn;
         const declared = this.ruleCategory(node.iri);
-        if (declared) support.add(declared);
-        if (node.logical) for (const role of node.logical) support.add(role);
+        if (declared === "annotation") annotation.grounded = true;
         for (const neighbor of node.adjacent) {
           const pause = execution.cooperate();
           if (pause) await pause;
-          if (neighbor.support) continue;
-          neighbor.support = support;
+          if (neighbor.annotation) continue;
+          neighbor.annotation = annotation;
           component.push(neighbor);
         }
         node.adjacent = undefined;
@@ -660,9 +666,20 @@ export class JavaRdfPunning {
   }
 
   #subpropertyCategory(key) {
-    const support = this.#subproperties?.get(key)?.support;
-    if (support?.size === 1) return support.values().next().value;
-    return support?.size ? MIXED_SUBPROPERTY_SUPPORT : undefined;
+    const node = this.#subproperties?.get(key);
+    const logical = node?.logical;
+    if (node?.annotation?.grounded)
+      return logical?.size ? MIXED_SUBPROPERTY_SUPPORT : "annotation";
+    if (logical?.size === 1) return logical.values().next().value;
+    return logical?.size ? MIXED_SUBPROPERTY_SUPPORT : undefined;
+  }
+
+  #groundedAnnotation(key) {
+    return this.#subproperties?.get(key)?.annotation?.grounded;
+  }
+
+  #settledCategory(key) {
+    return this.ruleCategory(key.term.value) ?? this.#subpropertyCategory(key);
   }
 
   #acceptedCategory(key, requested) {
@@ -714,7 +731,7 @@ export class JavaRdfPunning {
       key.term.termType === "NamedNode" &&
       (this.#diagnosticProperty(key) ||
         this.#independentData.has(key) ||
-        this.#subpropertyCategory(key) === "annotation" ||
+        this.#groundedAnnotation(key) ||
         this.#implicit.has(key) ||
         this.#legacyAnnotations.has(key.term.value) ||
         this.#recovered.has(key.term.value));
@@ -750,21 +767,27 @@ export class JavaRdfPunning {
       subject.term.termType !== "NamedNode"
     )
       return;
-    let use = this.#characteristics.get(subject);
-    if (!use) this.#characteristics.set(subject, (use = { types: new Set() }));
+    let types = this.#characteristics.get(subject);
+    if (!types) this.#characteristics.set(subject, (types = new Set()));
     const type = object.term.value;
-    if (use.types.has(type)) return;
-    use.types.add(type);
-    this.#recordWarning({ kind: "characteristic", key: subject, use });
+    if (types.has(type)) return;
+    types.add(type);
+    const candidate = { kind: "characteristic", key: subject };
+    if (this.#declarationsReported) this.#recordWarning(candidate);
+    else (this.#earlyCharacteristics ??= []).push(candidate);
   }
 
-  /** Accept the named operand of a successfully used object self restriction. */
-  selfRestrictionUse(key) {
-    this.#recordWarning({ kind: "self-restriction", key });
+  /** Record an accepted self restriction or sole functional object use. */
+  acceptedObjectUse(key) {
+    if (
+      this.#input.configuration.collectWarnings &&
+      key.term.termType === "NamedNode"
+    )
+      this.#recordWarning({ kind: "accepted-object-use", key });
   }
 
   #warnObjectUse(output, iri, category) {
-    if (category && category !== "object")
+    if (category === "data" || category === "annotation")
       warnCategoryReuse(output, iri, [category], "object");
   }
 
@@ -852,18 +875,17 @@ export class JavaRdfPunning {
 
   #resolveWarning(candidate, output) {
     if (candidate.kind === "characteristic") {
-      const { key, use } = candidate;
-      if (!use.reported)
-        this.#warnObjectUse(
-          output,
-          key.term.value,
-          this.#requestedObjectCategory(key),
-        );
+      const { key } = candidate;
+      this.#warnObjectUse(
+        output,
+        key.term.value,
+        this.#requestedObjectCategory(key),
+      );
       return;
     }
-    if (candidate.kind === "self-restriction") {
-      const iri = candidate.key.term.value;
-      this.#warnObjectUse(output, iri, this.ruleCategory(iri));
+    if (candidate.kind === "accepted-object-use") {
+      const { key } = candidate;
+      this.#warnObjectUse(output, key.term.value, this.#settledCategory(key));
       return;
     }
     if (candidate.kind === "equivalence") {
@@ -878,10 +900,7 @@ export class JavaRdfPunning {
     }
     const { subject, predicate, object, quad } = candidate.event;
     if (candidate.kind === "range") {
-      const category =
-        this.ruleCategory(subject.term.value) ??
-        this.#acceptedCategory(subject, "object");
-      if (category === "data")
+      if (this.#settledCategory(subject) === "data")
         warnClassRange(output, {
           property: quad.subject.value,
           range: quad.object.value,
@@ -889,8 +908,9 @@ export class JavaRdfPunning {
       return;
     }
 
+    const declared = this.ruleCategory(predicate.term.value);
     const localCategory =
-      this.ruleCategory(predicate.term.value) ??
+      declared ??
       (this.objectUse(predicate)
         ? "object"
         : this.#ruleData.has(predicate)
@@ -898,7 +918,12 @@ export class JavaRdfPunning {
           : undefined);
     const support = this.#subpropertyCategory(predicate);
     const category = localCategory ?? support;
-    if (candidate.suppressed && (localCategory || !support)) return;
+    if (
+      candidate.suppressed &&
+      declared !== "object" &&
+      (localCategory || !support)
+    )
+      return;
     if (category === "data" || category === "annotation") return;
     if (
       object.term.termType === "Literal" &&
@@ -922,7 +947,7 @@ export class JavaRdfPunning {
       (subject.term.termType === "NamedNode" &&
         object.term.termType === "NamedNode" &&
         (this.#subproperties?.get(subject)?.logical ||
-          this.#subpropertyCategory(subject) === "annotation"))
+          this.#groundedAnnotation(subject)))
     ) {
       this.#recovered.add(predicate.term.value);
       warnUndeclaredAnnotation(output, quad.predicate.value);
@@ -1003,20 +1028,15 @@ export class JavaRdfPunning {
   }
   async report() {
     await this.#resolve();
-    for (const [key, use] of this.#characteristics) {
+    // Keep declaration notices first, then reserve the streamed uses in
+    // encounter order before later axiom visits can add warning candidates.
+    for (const candidate of this.#earlyCharacteristics ?? []) {
       const pause = this.#input.execution.cooperate();
       if (pause) await pause;
-      const iri = key.term.value;
-      const category = this.ruleCategory(iri);
-      if (category) {
-        // Settled declaration warnings stay with the declaration report.
-        // Only link-dependent warnings need their reserved visit position.
-        for (let i = 0; i < use.types.size; i++)
-          this.#warnObjectUse(this.#input.diagnostics, iri, category);
-        use.reported = true;
-        this.#characteristics.delete(key);
-      }
+      this.#recordWarning(candidate);
     }
+    this.#earlyCharacteristics = undefined;
+    this.#declarationsReported = true;
   }
   async #resolve() {
     const { execution, configuration, diagnostics } = this.#input;

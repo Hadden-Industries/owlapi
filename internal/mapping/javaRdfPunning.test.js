@@ -734,17 +734,25 @@ const residual = {
   predicate: named(rdf + "value"),
   object: named(iri("v")),
 };
-const residualWarning = {
+const declinedFunctional = {
+  subject: named(iri("p")),
+  predicate: named(rdf + "type"),
+  object: named(owl + "FunctionalProperty"),
+};
+const significantWarning = (triple) => ({
   code: significant,
   message: "An RDF statement could not be reconstructed and was ignored",
   severity: "warning",
   graph: "",
-  object: iri("v"),
-  predicate: rdf + "value",
-  quad: { ...residual, graph: { termType: "DefaultGraph", value: "" } },
-  subject: iri("p"),
-};
+  object: triple.object.value,
+  predicate: triple.predicate.value,
+  quad: { ...triple, graph: { termType: "DefaultGraph", value: "" } },
+  subject: triple.subject.value,
+});
+const residualWarning = significantWarning(residual);
 const annotationReuse = { ...reuse, existingCategories: ["annotation"] };
+const xReuse = { ...reuse, iri: iri("x") };
+const cLiteral = { ...literalWarning, subject: iri("C"), object: "v" };
 const laterLiteral = {
   ...literalWarning,
   object: "foo",
@@ -790,7 +798,7 @@ test.each([
   ],
   [
     ':C :p "v" . :p rdfs:subPropertyOf :t . :t a owl:ObjectProperty .',
-    [{ ...literalWarning, subject: iri("C"), object: "v" }],
+    [cLiteral],
   ],
   [
     ":t a owl:AnnotationProperty . :s rdfs:subPropertyOf :t . :p rdfs:subPropertyOf :s . :p rdf:value :v .",
@@ -802,6 +810,56 @@ test.each([
     ":p a owl:DatatypeProperty . _:i a owl:Restriction; owl:onProperty :p; owl:hasSelf true . _:i owl:equivalentClass _:i .",
     [],
   ],
+  // The competing logical link is local to p. It cannot unground q.
+  ...[":a, :t", ":t, :a", ":a"].map((targets) => [
+    `:C :p "v" . :p rdfs:subPropertyOf ${targets} . :a a owl:AnnotationProperty . :t a owl:ObjectProperty . :q rdfs:subPropertyOf :a . :C :q "unrelated" .`,
+    targets === ":a" ? [] : [pAnnotation],
+  ]),
+  [
+    ":x a owl:DatatypeProperty, owl:ReflexiveProperty . :s a owl:DatatypeProperty . :p rdfs:subPropertyOf :s . :p a owl:ReflexiveProperty .",
+    [xReuse, reuse],
+  ],
+  [
+    ":s a owl:DatatypeProperty . :p rdfs:subPropertyOf :s . :p a owl:ReflexiveProperty . :x a owl:DatatypeProperty, owl:ReflexiveProperty .",
+    [reuse, xReuse],
+  ],
+  [
+    ":p a owl:DatatypeProperty, owl:ObjectProperty, owl:InverseFunctionalProperty; rdfs:range rdfs:Literal .",
+    [punning("data"), reuse],
+  ],
+  ...[
+    ["DatatypeProperty", [reuse]],
+    ["AnnotationProperty", [annotationReuse]],
+    ["ObjectProperty", []],
+  ].map(([type, warnings]) => [
+    `:s a owl:${type} . :p rdfs:subPropertyOf :s . :X rdfs:subClassOf [ owl:onProperty :p; owl:hasSelf true ] .`,
+    warnings,
+  ]),
+  [
+    ':p a owl:ObjectProperty . :s a owl:AnnotationProperty . :p rdfs:subPropertyOf :s . :C :p "v" .',
+    [cLiteral],
+  ],
+  [
+    ':p rdfs:subPropertyOf :s . :p a owl:ObjectProperty . :s a owl:AnnotationProperty . :C :p "v" .',
+    [cLiteral],
+  ],
+  [
+    ":p a owl:AnnotationProperty . :s a owl:ObjectProperty . :p rdfs:subPropertyOf :s . :p a owl:FunctionalProperty .",
+    [annotationReuse],
+  ],
+  [
+    pair + ", owl:FunctionalProperty . :q a owl:ObjectProperty .",
+    [{ ...qData, evidence: "precedence" }],
+  ],
+  [
+    ":p a owl:AnnotationProperty . :p a owl:FunctionalProperty .",
+    [significantWarning(declinedFunctional)],
+    [declinedFunctional],
+  ],
+  ...[":s, :t", ":t, :s", ":s"].map((targets) => [
+    `:p rdfs:range owl:Thing . :p rdfs:subPropertyOf ${targets} . :s a owl:DatatypeProperty . :t a owl:AnnotationProperty .`,
+    targets === ":s" ? [{ ...classRange, range: owl + "Thing" }] : [],
+  ]),
 ])(
   "diagnostic projection preserves accepted axioms and warning order for %s",
   async (body, warnings, unparsed = []) => {
