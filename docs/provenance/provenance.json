@@ -8538,6 +8538,26 @@
       ]
     },
     {
+      "id": "JAVA-RDF-136-TYPED-OPERANDS-AND-DIAGNOSTIC-ORDER",
+      "reference": "referenceOwlapi551Release",
+      "question": "How do released Java reads convert cardinalities and classify property-chain and list operands?",
+      "publicBasis": "Unmodified Java OWLAPI 5.5.1 explicit and automatic Turtle loads with literal and mixed legacy chain heads, signed integer boundaries, and mixed class and data lists. Signed JavaScript baselines supply the independent diagnostic order controls.",
+      "implementationSourcesInspected": [
+        "parsers/src/main/java/org/semanticweb/owlapi/rdf/rdfxml/parser/TripleHandlers.java",
+        "parsers/src/main/java/org/semanticweb/owlapi/rdf/rdfxml/parser/OWLRDFConsumer.java",
+        "parsers/src/main/java/org/semanticweb/owlapi/rdf/rdfxml/parser/Translators.java"
+      ],
+      "sourceRevision": "f760b3a4c107c6d5f90f856e5680c39b18af646f",
+      "reason": "Verify the released consuming result separately from JavaScript depth, length, lexical and authored validation.",
+      "finding": "A literal-only legacy chain has no resource head. Signed integer overflow gives zero after Java selection. Class lists map literals to owl:Thing, while data lists omit them and may retain a singleton wrapper.",
+      "productionUse": "Apply the verified typed consuming behavior without modifying public or detached paths. Preserve physical list arity, distinguish rule diagnostic evidence, and replay accepted effects in encounter order. No implementation text or control flow was copied.",
+      "evidence": [
+        "docs/plans/2026-12-15-java-rdf-traversal-implementation-plan.md",
+        "internal/mapping/javaRdfLinks.test.js",
+        "internal/mapping/javaRdfRestrictions.test.js"
+      ]
+    },
+    {
       "id": "PHASE1-RESEARCH-INVERSE-PROPERTY-AXIOM",
       "question": "Whether inverse-object-property axiom operands are order-insensitive while retaining a repeated operand",
       "publicBasis": "W3C OWL 2 Structural Specification section 9.2.4 and public OWLAPI API behavior",

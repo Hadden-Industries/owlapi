@@ -483,6 +483,7 @@ export class JavaRdfPunning {
   #ruleClasses = new WeakSet();
   #ruleObjects = new WeakSet();
   #ruleData = new WeakSet();
+  #independentData = new WeakSet();
   #fallback = [];
   #inverses = new Map();
   #canonical;
@@ -658,6 +659,7 @@ export class JavaRdfPunning {
     // roles qualify warnings without becoming dispatch declarations.
     if (role === "class") this.#ruleClasses.add(key);
     if (role === "object") this.#ruleObjects.add(key);
+    if (role === "independent-data") this.#ruleData.add(key);
   }
 
   objectUse(key) {
@@ -680,6 +682,7 @@ export class JavaRdfPunning {
     const property = (key) =>
       key.term.termType === "NamedNode" &&
       (this.#diagnosticProperty(key) ||
+        this.#independentData.has(key) ||
         this.#implicit.has(key) ||
         this.#legacyAnnotations.has(key.term.value) ||
         this.#recovered.has(key.term.value));
@@ -741,7 +744,7 @@ export class JavaRdfPunning {
       key.term.termType !== "NamedNode"
     )
       return;
-    this.#ruleData.add(key);
+    this.#independentData.add(key);
     const iri = key.term.value;
     const types = this.#uses.get(key);
     if (!types) return;
@@ -851,7 +854,7 @@ export class JavaRdfPunning {
     for (const [key, types] of this.#uses) {
       const pause = this.#input.execution.cooperate();
       if (pause) await pause;
-      if (this.#ruleData.has(key))
+      if (this.#independentData.has(key))
         this.#warnObjectUse(key.term.value, "data", types.size);
     }
     this.#uses.clear();
@@ -865,7 +868,7 @@ export class JavaRdfPunning {
         this.#warnObjectUse(
           iri,
           this.ruleCategory(iri) ??
-            (this.#ruleData.has(key) ? "data" : undefined),
+            (this.#independentData.has(key) ? "data" : undefined),
         );
       }
     }

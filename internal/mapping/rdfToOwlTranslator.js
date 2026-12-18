@@ -11,6 +11,7 @@ import {
 } from "../../io/rdfParserMetaData.js";
 import {
   OWLDataFactory,
+  createJavaSingletonDataBoolean,
   createSourcePreservingDataFactory,
   readDataFactoryBehaviorDefinition,
 } from "../../model/owlDataFactory.js";
@@ -7177,6 +7178,13 @@ class RdfGraphInterpreter {
 
   #classExpressionList(edge, memberDepth) {
     return this.#rdfList(edge, (item) => {
+      if (item.termType === "Literal" && this.#scopedExpressions?.selectClass) {
+        this.#scopedExpressions.validated = false;
+        this.#checkExpressionDepth(memberDepth);
+        return this.#dataFactory.getOWLClass(
+          this.#iri.create(OWL_VOCABULARY.Thing),
+        );
+      }
       this.#scopedExpressions?.classListMember?.(item);
       return this.#classExpression(item, memberDepth);
     });
@@ -9445,7 +9453,9 @@ class RdfGraphInterpreter {
         depth,
         ownDataInference,
       );
-    const cardinality = this.#cardinality(this.#authoredRow(operand).object);
+    const eligible = this.#cardinality(this.#authoredRow(operand).object);
+    const cardinality =
+      typeof eligible === "string" || eligible > 2_147_483_647 ? 0 : eligible;
     return this.#cardinalityExpression(
       cardinality,
       kind,
@@ -9580,10 +9590,22 @@ class RdfGraphInterpreter {
       if (intersection || union) {
         const pattern = intersection || union;
         this.#consume(pattern);
-        const operands = await this.#rdfList(pattern, (item) =>
-          this.#dataRange(item, depth + 1),
-        );
-        this.#requireListArity(operands, 2, pattern.predicate.value);
+        let filtered = false;
+        const cells = await this.#rdfList(pattern, (item) => {
+          if (select && item.termType === "Literal") {
+            filtered = true;
+            return undefined;
+          }
+          return this.#dataRange(item, depth + 1);
+        });
+        this.#requireListArity(cells, 2, pattern.predicate.value);
+        const operands = filtered
+          ? cells.filter((member) => member !== undefined)
+          : cells;
+        if (filtered) {
+          scope.validated = false;
+          this.#requireListArity(operands, 1, pattern.predicate.value);
+        }
         const operation = intersection
           ? "getOWLDataIntersectionOf"
           : "getOWLDataUnionOf";
@@ -9596,7 +9618,17 @@ class RdfGraphInterpreter {
                 createSourcePreservingDataFactory(this.#dataFactory))
             : this.#dataFactory;
         try {
-          dataRange = factory[operation](operands);
+          dataRange =
+            filtered && operands.length === 1 && factory !== this.#dataFactory
+              ? createJavaSingletonDataBoolean(
+                  factory,
+                  intersection
+                    ? OWLObjectKind.DATA_INTERSECTION_OF
+                    : OWLObjectKind.DATA_UNION_OF,
+                  operands[0],
+                  cells.length,
+                )
+              : factory[operation](operands);
         } catch (error) {
           // A supplied factory still receives the physically validated
           // operands through its own operation. Report its known arity

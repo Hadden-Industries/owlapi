@@ -978,6 +978,15 @@ Apply the same warning contract to either direction when the private reader admi
 
 Preserve the released dispatch result when source order changes accepted data links to object links.
 Apply the JS diagnostic contract to each admitted result and retain earlier independent warning evidence.
+Keep independent data evidence for characteristic and inverse diagnostics separate from the data operands of consuming SWRL rules.
+Record deferred local effects and links to nested records in encounter order.
+Replay one effect channel at a time after validation without copying child records or changing their claims.
+Match legacy property chain presence in either pending root before requiring a resource head.
+Keep Java signed-integer cardinality recovery and mixed list operand conversion scoped to the consuming reader.
+A validated mixed data Boolean can retain a single typed member through the private native factory path.
+Record the actual physical cell count and preserve the wrapper kind.
+One physical cell or zero retained operands does not qualify.
+Keep the foreign factory and writer activation constraints.
 Singleton data Booleans reconstructed this way round-trip in ordinary Turtle and RDF/XML axioms.
 Before activation, qualify SWRL serialization of those values and supplied factories whose constructor still requires two distinct members.
 Both RDF writers currently refuse a scoped rule with a singleton data Boolean before publication.

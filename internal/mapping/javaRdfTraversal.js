@@ -909,7 +909,10 @@ export class JavaRdfTraversal {
   }
   #readSubproperty(e) {
     const { subject: s, object: o } = e;
-    const edge = this.#restrictionResource(s, OWL_NAMESPACE + "propertyChain");
+    const predicate = OWL_NAMESPACE + "propertyChain";
+    const edge = this.#restrictionResource(s, predicate);
+    if (!edge && this.#restrictionLiteral(s, predicate))
+      requireSingleTriple(predicate, 0);
     if (
       edge ||
       this.#pending.ordinaryCount(s, this.#keys.vocabulary(R.first)) > 0
@@ -1638,15 +1641,22 @@ export class JavaRdfTraversal {
     let effects;
     let conditional = false;
     const effectRecord = () => ({
-      uses: [],
+      sequence: [],
       dependencies: new Set(),
       cells: new Set(),
       tails: new Set(),
-      warnings: [],
       validated: this.#atEndOfInput,
       reported: false,
       reportedToRules: false,
     });
+    const linkEffects = (parent, child) => {
+      if (!parent || parent.dependencies.has(child)) return;
+      parent.dependencies.add(child);
+      parent.sequence.push({ child });
+    };
+    const deferredWarnings = {
+      push: (warning) => effects.sequence.push({ warning }),
+    };
     const admittedLists = {
       cell: (term) => {
         const admission = this.#lists.admittedCell(this.#keys.resource(term));
@@ -1678,7 +1688,7 @@ export class JavaRdfTraversal {
       )
         return;
       const key = this.#keys.resource(term);
-      if (effects && !acceptsEffects()) effects.uses.push([key, role]);
+      if (effects && !acceptsEffects()) effects.sequence.push({ key, role });
       else reportUse(key, role, true, this.#readingRuleOperands);
     };
     const validatedTails = new Set();
@@ -1712,31 +1722,29 @@ export class JavaRdfTraversal {
       this.#execution.check();
     };
     const replayEffects = async (seed) => {
-      const remaining = [seed];
-      while (remaining.length) {
-        const record = remaining.pop();
+      const frames = [];
+      const enter = (record) => {
         const structural = !record.reported;
         const rule = this.#readingRuleOperands && !record.reportedToRules;
-        if (!structural && !rule) continue;
+        if (!structural && !rule) return;
         if (structural) record.reported = true;
         if (rule) record.reportedToRules = true;
-        for (const [key, role] of record.uses) {
-          const pause = this.#execution.cooperate();
-          if (pause) await pause;
-          reportUse(key, role, structural, rule);
+        frames.push({ record, structural, rule, index: 0 });
+      };
+      enter(seed);
+      while (frames.length) {
+        const frame = frames.at(-1);
+        if (frame.index === frame.record.sequence.length) {
+          frames.pop();
+          continue;
         }
-        if (structural)
-          for (const warning of record.warnings) {
-            const pause = this.#execution.cooperate();
-            if (pause) await pause;
-            this.#input.diagnostics.push(warning);
-          }
-        for (const dependency of record.dependencies) {
-          const pause = this.#execution.cooperate();
-          if (pause) await pause;
-          if (!dependency.reported || (rule && !dependency.reportedToRules))
-            remaining.push(dependency);
-        }
+        const pause = this.#execution.cooperate();
+        if (pause) await pause;
+        const { child, key, role, warning } =
+          frame.record.sequence[frame.index++];
+        if (child) enter(child);
+        else if (key) reportUse(key, role, frame.structural, frame.rule);
+        else if (frame.structural) this.#input.diagnostics.push(warning);
       }
     };
     const scopedRow = (event) => {
@@ -1816,18 +1824,21 @@ export class JavaRdfTraversal {
           if (completed) {
             if (kind === "classes")
               cachedClassEffects.set(this.#keys.resource(term), record);
-            previous?.dependencies.add(record);
+            linkEffects(previous, record);
           }
         };
       },
       listDiagnostics: () =>
-        effects?.warnings ??
-        (acceptsEffects() ? this.#input.diagnostics : undefined),
+        effects
+          ? deferredWarnings
+          : acceptsEffects()
+            ? this.#input.diagnostics
+            : undefined,
       reuseEffects: (kind, term) => {
         if (kind !== "classes") return;
         const record = cachedClassEffects.get(this.#keys.resource(term));
         if (!record) return;
-        if (effects) effects.dependencies.add(record);
+        linkEffects(effects, record);
         const needsValidation = this.#atEndOfInput && !record.validated;
         const needsReporting =
           this.#atEndOfInput &&

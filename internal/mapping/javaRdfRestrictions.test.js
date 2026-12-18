@@ -1,4 +1,5 @@
 import { afterAll, expect, jest, test } from "@jest/globals";
+import { readSourceArity } from "../model/sourceArity.js";
 import {
   prefixes,
   traversalCases,
@@ -608,7 +609,14 @@ test("an equal converted literal cannot validate another cardinality spelling", 
   });
 });
 
-async function loadAtLimit(entry, source, options, manager, checkMetadata) {
+async function loadAtLimit(
+  entry,
+  source,
+  options,
+  manager,
+  checkMetadata,
+  dataFactory,
+) {
   const { OWLDataFactory, OWLManager, OWLOntologyLoaderConfiguration } = api;
   const { request, transport } = entry;
   const input = source(request, transport, [7], []);
@@ -635,7 +643,7 @@ async function loadAtLimit(entry, source, options, manager, checkMetadata) {
   try {
     expect(dataset.capturesJavaOccurrences).toBe(true);
     const { ontology, context } = await new RdfToOwlTranslator({
-      dataFactory: new OWLDataFactory(java),
+      dataFactory: dataFactory ?? new OWLDataFactory(java),
     }).translate(dataset, {
       configuration,
       baseIRI,
@@ -1180,6 +1188,195 @@ async function checkRows(item, check, mode = "compatible") {
     mode,
   );
 }
+
+test.each([
+  ['"invalid"', false],
+  ['"invalid", (:q :t)', true],
+  ['(:q :t), "invalid"', true],
+])(
+  "legacy chain selects a typed resource head from %s",
+  async (heads, mixed) => {
+    const item = control(
+      "legacy-chain-typed-head",
+      ":p a owl:ObjectProperty . :s owl:propertyChain " +
+        heads +
+        "; rdfs:subPropertyOf :p .",
+    );
+    await checkRows(item, (row) => {
+      if (!mixed) {
+        expect(row.failure).toMatchObject({
+          code: "OWL_SYNTAX_ERROR",
+          message:
+            "Expected exactly one RDF triple for " + owl + "propertyChain",
+        });
+        return;
+      }
+      expect(row.failure).toBeNull();
+      sameMembers(row.axioms, [
+        declare(op("p")),
+        ax("SubPropertyChainOf", [op("q"), op("t")], op("p")),
+        ax(
+          "AnnotationAssertion",
+          entity("AnnotationProperty", owl + "propertyChain"),
+          iri("s"),
+          typedString("invalid"),
+        ),
+      ]);
+      expect(row.unparsed).toEqual([]);
+    });
+  },
+);
+
+test.each([
+  ["2147483647", 2_147_483_647],
+  ["2147483648", 0],
+  ["9007199254740991", 0],
+  ["9007199254740992", 0],
+])(
+  "selected Java cardinality converts %s after validation",
+  async (lexical, count) => {
+    const item = control(
+      "java-int-cardinality",
+      ':q a owl:ObjectProperty . :C rdfs:subClassOf [a owl:Restriction; owl:onProperty :q; owl:minCardinality "' +
+        lexical +
+        '"^^xsd:nonNegativeInteger] .',
+    );
+    await checkRows(item, (row) => {
+      expect(row.failure).toBeNull();
+      sameMembers(row.axioms, [
+        declare(op("q")),
+        sub(["OWLObjectMinCardinality", count, op("q"), cls(thing)]),
+      ]);
+      expect(row.unparsed).toEqual([]);
+    });
+  },
+);
+
+const integer = "http://www.w3.org/2001/XMLSchema#integer";
+test.each(
+  ["unionOf", "intersectionOf"].flatMap((predicate) => [
+    [predicate, '(:D "e")', 2, null],
+    [predicate, '("e" :D)', 2, null],
+    [predicate, "(:D owl:Thing)", 2, null],
+    [predicate, '(xsd:string xsd:integer "f")', 3, [integer, string]],
+    [predicate, '("f" xsd:integer xsd:string)', 3, [integer, string]],
+    [predicate, "(xsd:string xsd:integer)", 2, [integer, string]],
+    [predicate, '(xsd:string "f")', 2, [string]],
+    [predicate, '("f" xsd:string)', 2, [string]],
+  ]),
+)(
+  "Java %s decodes the typed members of %s and charges every cell",
+  async (predicate, members, length, datatypes) => {
+    const data = datatypes !== null;
+    const mode = predicate === "unionOf" ? "UnionOf" : "IntersectionOf";
+    const owner = data ? "D" : "C";
+    const left = data
+      ? "a rdfs:Datatype; owl:equivalentClass [a rdfs:Datatype; owl:"
+      : "a owl:Class; owl:";
+    const item = control(
+      "typed-boolean-members",
+      ":" +
+        owner +
+        " " +
+        left +
+        predicate +
+        " " +
+        members +
+        (data ? "] ." : " ."),
+    );
+    const expression = [
+      "OWL" + (data ? "Data" : "Object") + mode,
+      datatypes ? datatypes.map(dt) : [cls(thing), cls("D")],
+    ];
+    const expected = data
+      ? [declare(dt(owner)), ax("DatatypeDefinition", dt(owner), expression)]
+      : [
+          declare(cls(owner)),
+          ax("EquivalentClasses", [cls(owner), expression]),
+        ];
+    await withReader(item, async (entries, _, source) => {
+      for (const entry of entries)
+        for (const managed of [false, true]) {
+          await expect(
+            loadAtLimit(
+              entry,
+              source,
+              { maxRdfListLength: length - 1 },
+              managed,
+            ),
+          ).rejects.toMatchObject({
+            code: "RESOURCE_LIMIT_EXCEEDED",
+            resource: "maxRdfListLength",
+            observed: length,
+            limit: length - 1,
+          });
+          const ontology = await loadAtLimit(
+            entry,
+            source,
+            {
+              maxRdfListLength: length,
+              ...(datatypes?.length === 1 && { maxExpressionDepth: 1 }),
+            },
+            managed,
+            (metadata) => expect(metadata.getUnparsedTriples()).toEqual([]),
+          );
+          sameMembers(
+            [...ontology.getAxioms()].map((a) => a.toStructuralTuple()),
+            expected,
+          );
+          if (datatypes?.length === 1) {
+            const definition = [...ontology.getAxioms()].find(
+              (axiom) => axiom.kind === "OWLDatatypeDefinitionAxiom",
+            );
+            expect(readSourceArity(definition.dataRange)).toEqual({
+              field: "operands",
+              minimum: 2,
+              originalCount: length,
+            });
+            await expect(
+              loadAtLimit(entry, source, { maxExpressionDepth: 0 }, managed),
+            ).rejects.toMatchObject({
+              code: "RESOURCE_LIMIT_EXCEEDED",
+              resource: "maxExpressionDepth",
+              observed: 1,
+              limit: 0,
+            });
+            if (!managed) {
+              const foreign = new (class extends api.OWLDataFactory {})(java);
+              await expect(
+                loadAtLimit(entry, source, {}, false, undefined, foreign),
+              ).rejects.toMatchObject({
+                code: "UNSUPPORTED_CONSTRUCT",
+                construct: owl + predicate,
+              });
+            }
+          }
+        }
+    });
+  },
+);
+
+test.each(
+  ["unionOf", "intersectionOf"].flatMap((predicate) => [
+    [predicate, "(xsd:string)"],
+    [predicate, '("a" "b")'],
+  ]),
+)(
+  "Java %s still rejects an undersized typed list %s",
+  async (predicate, members) => {
+    const item = control(
+      "typed-boolean-member-arity",
+      ":D a rdfs:Datatype; owl:equivalentClass [a rdfs:Datatype; owl:" +
+        predicate +
+        " " +
+        members +
+        "] .",
+    );
+    await checkRows(item, (row) =>
+      expect(row.failure).toMatchObject({ code: "OWL_SYNTAX_ERROR" }),
+    );
+  },
+);
 
 test.each([
   [

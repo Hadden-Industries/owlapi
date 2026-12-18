@@ -1120,7 +1120,92 @@ const characteristicLink =
 const characteristicEquivalence =
   ":p a owl:ReflexiveProperty; owl:equivalentProperty :s . ";
 const ordinaryEquivalent = ax("EquivalentClasses", [cls("A"), cls("C")]);
+const ruleOnS =
+  " @prefix swrl: <http://www.w3.org/2003/11/swrl#>. :v a swrl:Variable . _:r a swrl:Imp;swrl:body ([a swrl:ClassAtom;swrl:classPredicate _:s;swrl:argument1 :v]). ";
+const classRule = (predicate) => [
+  "SWRLRule",
+  [["SWRLClassAtom", predicate, ["SWRLVariable", iri("v")]]],
+  [],
+  [],
+];
+const dataValue = [
+  "OWLDataHasValue",
+  dp("p"),
+  ["OWLLiteral", "f", "", dt(string)],
+];
+const sharedValue =
+  '_:s a owl:Restriction; owl:onProperty :p; owl:hasValue "f" . :p :note :v . ';
+const ordinaryRange = [
+  declare(op()),
+  ax("ObjectPropertyRange", op(), dataValue),
+];
+const unionList = (i) =>
+  `owl:unionOf [rdf:first :A${i}; rdf:rest [rdf:first :D; rdf:rest :end${i}]]`;
+const firstUnion = `[${unionList(1)}]`;
+const secondUnion = `[${unionList(2)}]`;
+const eagerTrigger =
+  "_:u owl:onProperty :q; owl:someValuesFrom _:s; owl:allValuesFrom :T . ";
+const intersectionRule = classRule([
+  "OWLObjectIntersectionOf",
+  [
+    ["OWLObjectUnionOf", [cls("A1"), cls("D")]],
+    ["OWLObjectUnionOf", [cls("A2"), cls("D")]],
+  ],
+]);
+const endWarning = (i) => ({
+  code: "RDF_LIST_NON_NIL_TERMINATOR",
+  message: "A legacy RDF list ended at an unstructured IRI instead of rdf:nil",
+  severity: "warning",
+  terminator: iri("end" + i)[1],
+});
 const diagnosticCases = [
+  ...["Range", "Domain"].map((kind) => [
+    "ordinary data operand in a " + kind,
+    `:q a owl:ObjectProperty; rdfs:${kind.toLowerCase()} [a owl:Restriction; owl:onProperty :p; owl:hasValue "f"] . :p :note :v .`,
+    [declare(op()), ax("ObjectProperty" + kind, op(), dataValue)],
+    [note("p")],
+    [],
+  ]),
+  [
+    "data operand in a consuming rule",
+    sharedValue + ruleOnS,
+    [classRule(dataValue)],
+    [note("p")],
+    [noteDiagnostic],
+  ],
+  [
+    "data operand shared by a range and consuming rule",
+    ":q a owl:ObjectProperty; rdfs:range _:s . " + sharedValue + ruleOnS,
+    [...ordinaryRange, classRule(dataValue)],
+    [note("p")],
+    [noteDiagnostic],
+  ],
+  ...[
+    ["siblings", "", `(${firstUnion} ${secondUnion})`, [1, 2]],
+    ["reversed siblings", "", `(${secondUnion} ${firstUnion})`, [2, 1]],
+    [
+      "children before parent",
+      "",
+      `[rdf:first ${firstUnion}; rdf:rest [rdf:first ${secondUnion}; rdf:rest :end3]]`,
+      [1, 2, 3],
+    ],
+    [
+      "shared child",
+      `_:a ${unionList(1)} . `,
+      `(_:a ${secondUnion} _:a)`,
+      [1, 2],
+    ],
+  ].flatMap(([name, setup, list, ends]) =>
+    [false, true].map((cached) => [
+      (cached ? "cached " : "fresh ") + name,
+      `${qo} ${setup}_:s a owl:Class; owl:intersectionOf ${list} . ` +
+        (cached ? eagerTrigger : "") +
+        ruleOnS,
+      [declare(op()), intersectionRule],
+      [],
+      ends.map(endWarning),
+    ]),
+  ),
   [
     "implicit category without a subproperty",
     ":p a owl:ReflexiveProperty; rdfs:range xsd:string; owl:equivalentProperty :s . :s a owl:DatatypeProperty .",
