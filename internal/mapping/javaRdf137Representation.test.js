@@ -8,11 +8,13 @@ const { observeDirect } =
   await import("../../util/owlapi-reference/java-traversal-direct.mjs");
 const { observeManager, traversalInventory } =
   await import("../../util/owlapi-reference/java-traversal-observation.mjs");
+const { RdfToOwlTranslator } = await import("./rdfToOwlTranslator.js");
 const {
   IRI,
   OWLDataFactory,
   OWLDocumentFormats,
   OWLManager,
+  StreamDocumentTarget,
   StringDocumentSource,
   StringDocumentTarget,
 } = await import("../../index.js");
@@ -146,6 +148,129 @@ test.each(singletons)(
       await manager.saveOntology(ontology, format, target);
       const restored = await load(target.toString(), format);
       expectAxioms(tuples(restored.ontology), expected);
+    }
+  },
+);
+
+test("an unanchored singleton remains readable and both RDF writers refuse it before publication", async () => {
+  const expected = [["OWLEquivalentClassesAxiom", [cls("A")], []]];
+  const text = prefixes + ":A a owl:Restriction; owl:equivalentClass :A .";
+  await check("unanchored-singleton", text, expected);
+  const { manager, ontology } = await load(text, undefined, { maxAxioms: 1 });
+  expect(tuples(ontology)).toEqual(expected);
+  for (const format of formats) {
+    const target = new StringDocumentTarget();
+    const sink = jest.fn();
+    for (const output of [target, new StreamDocumentTarget(sink)]) {
+      await expect(
+        manager.saveOntology(ontology, format, output),
+      ).rejects.toMatchObject({
+        code: "ONTOLOGY_STORAGE_FAILED",
+        reason: "ONTOLOGY_NOT_REPRESENTABLE",
+      });
+    }
+    expect(sink).not.toHaveBeenCalled();
+    expect(target.toString()).toBe("");
+  }
+});
+
+test("ordinary subclass evidence anchors a singleton without adding a declaration", async () => {
+  const expected = [
+    ["OWLSubClassOfAxiom", cls("A"), cls("B"), []],
+    ["OWLEquivalentClassesAxiom", [cls("A")], []],
+  ];
+  const text = prefixes + ":A rdfs:subClassOf :B; owl:equivalentClass :A .";
+  const { manager, ontology } = await load(text);
+  expectAxioms(tuples(ontology), expected);
+  for (const format of formats) {
+    const target = new StringDocumentTarget();
+    await manager.saveOntology(ontology, format, target);
+    const restored = await load(target.toString(), format);
+    expectAxioms(tuples(restored.ontology), expected);
+  }
+});
+
+test("singleton and SWRL projection share one reconstruction per RDF save", async () => {
+  const declaration = prefixes + ":A a owl:Class . ";
+  const withSingleton = declaration + ":A owl:equivalentClass :A . ";
+  const withRule =
+    withSingleton +
+    "@prefix swrl: <http://www.w3.org/2003/11/swrl#>. _:r a swrl:Imp; swrl:body rdf:nil; swrl:head rdf:nil .";
+  const inputs = await Promise.all(
+    [declaration, withSingleton, withRule].map((text) => load(text)),
+  );
+  const translate = jest.spyOn(RdfToOwlTranslator.prototype, "translate");
+  try {
+    for (const [index, { manager, ontology }] of inputs.entries()) {
+      expect(tuples(ontology)).toHaveLength(index + 1);
+      for (const format of formats) {
+        translate.mockClear();
+        const target = new StringDocumentTarget();
+        await manager.saveOntology(ontology, format, target);
+        expect(translate).toHaveBeenCalledTimes(index ? 1 : 0);
+        const restored = await load(target.toString(), format);
+        expectAxioms(tuples(restored.ontology), tuples(ontology));
+      }
+    }
+  } finally {
+    translate.mockRestore();
+  }
+});
+
+test.each([true, false])(
+  "equal hasSelf operands keep a single accepted-use warning after RDF storage with annotations %s",
+  async (loadAnnotationAxioms) => {
+    const restriction =
+      "a owl:Restriction; owl:onProperty :p; owl:hasSelf true";
+    const text =
+      prefixes +
+      `:p a owl:DatatypeProperty . _:i ${restriction}; owl:equivalentClass [${restriction}] .`;
+    const expected = [
+      declare(entity("DataProperty", "p")),
+      [
+        "OWLEquivalentClassesAxiom",
+        [["OWLObjectHasSelf", entity("ObjectProperty", "p")]],
+        [],
+      ],
+    ];
+    const checkDocument = async (manager, input, format) => {
+      const { ontology, documents } =
+        await manager.loadOntologyGraphFromOntologyDocument(
+          new StringDocumentSource(input, { format }),
+          { ...java, loadAnnotationAxioms, maxAxioms: 2 },
+        );
+      expectAxioms(tuples(ontology), expected);
+      expect(
+        manager
+          .getOntologyFormat(ontology)
+          .getOntologyLoaderMetaData()
+          .getUnparsedTriples(),
+      ).toEqual([]);
+      expect(documents[0].context.diagnostics).toEqual([
+        expect.objectContaining({ code: "RDF_DATASET_GRAPHS_MERGED" }),
+        expect.objectContaining({
+          code: "RDF_PROPERTY_CATEGORY_REUSE",
+          iri: "urn:roles:p",
+          existingCategories: ["data"],
+          requestedCategory: "object",
+        }),
+      ]);
+      return ontology;
+    };
+    const manager = OWLManager.createOWLOntologyManager(java);
+    const ontology = await checkDocument(
+      manager,
+      text,
+      OWLDocumentFormats.TURTLE,
+    );
+    for (const format of formats) {
+      const target = new StringDocumentTarget();
+      await manager.saveOntology(ontology, format, target);
+      await checkDocument(
+        OWLManager.createOWLOntologyManager(java),
+        target.toString(),
+        format,
+      );
     }
   },
 );

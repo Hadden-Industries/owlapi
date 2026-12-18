@@ -1249,6 +1249,38 @@ Use the released source and public probes recorded under `JAVA-RDF-137-AXIOM-ADM
 The small admission oracle, reconstructed axiom and residual assertions, actual manager transfer, and native representation tests cover distinct boundaries.
 Keep the public gate inactive and carry manager discovery and installed-package activation to their owning slices.
 
+**Cumulative review correction.**
+Preserve the exact pending base event when redispatch can claim it.
+A reified individual relation or named disjointness can redispatch after streaming has emitted its bare axiom.
+Keep stale snapshots, well-formed detached nonmatches and malformed reifier fields distinct.
+Count the recognized source's property and target fields and enforce the named-property check before matching.
+Use the canonical predicate for lookup while retaining the authored rows for physical validation and coordinates.
+Index asserted chain candidates before comparing detached copies and reuse exact suffix identities across the comparison.
+
+Use one physical list-cell ownership table for consuming and authored validation paths, including SWRL sides and plural restriction operands.
+Allow the established complete shared head and refuse different heads competing for the same tail.
+Keep each completed list's physical and nested dependencies in the existing effect records so reuse can validate a previously unseen late conflict and publish deferred effects on acceptance.
+An empty list does not contribute a prospective member depth.
+Retain typed minimum-arity refusals on class and individual axiom lists.
+
+Use the actual annotation-relationship visit order to select one matching nested owner on native and automatic Turtle paths, as observed in the released load.
+Consume the applicable child payloads and keep the original structural residuals.
+The fixed public reader attaches both comments in the two-owner control, while released Java attaches a single comment in each order.
+This is a deliberate Java-profile migration difference in the affected lane.
+Keep the scoped SWRL exclusions.
+
+Check cancellation after a supplied factory returns and before admission or replacement settlement.
+Publish singleton self-use diagnostics once for equal admitted operands while retaining diagnostics for independent accepted uses.
+Record successful negative assertions and pairwise disjointness for the relevant structural and category diagnostics.
+Preserve the n-ary operand encounter order and use resolved or declared category evidence before list-local support.
+
+The released Java writers fail when storing the verified restricted class singleton, and its bare RDF self-link loses the axiom on readback.
+In private compatible Java RDF storage, use the shared mapped-document reconstruction for affected singleton equivalences and scoped rules.
+Require the projected structures, annotations and consistent anonymous mappings to survive before opening either sink.
+Return `ONTOLOGY_NOT_REPRESENTABLE` for a lossy projection without generating a declaration or type marker.
+Verify accepted declaration and ordinary subclass anchors through both actual serializers and reloads.
+Keep exact serializer-order qualification at the activation gate where it remains unproved.
+
 ### SLICE-138 · Publish the right document through the real manager
 
 **Trace** — REQ-129/133/134, AC-129/133/134, QA-129/133/134, DEC-144/145/147/150.

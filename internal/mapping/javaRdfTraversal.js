@@ -306,6 +306,7 @@ export class JavaRdfTraversal {
 
   #payloadOwners = new Set();
   #annotationOwners;
+  #nestedAnnotationSources;
   #nestedAnnotations;
   #independentDataRoles = new WeakSet();
   #existentialDataInferences = new WeakMap();
@@ -392,6 +393,7 @@ export class JavaRdfTraversal {
         );
   }
   #emit(axiom) {
+    this.#execution.check();
     this.#input.transaction.addAxiom(axiom);
   }
   #takeAnnotations() {
@@ -400,6 +402,7 @@ export class JavaRdfTraversal {
     return annotations;
   }
   #withholdAnnotation() {
+    this.#execution.check();
     this.#input.transaction.javaAxiomAdmission?.withholdAnnotation();
   }
   #emitLogicalPropertyAxiom(axiom, subject, object, subpropertyCategory) {
@@ -591,33 +594,33 @@ export class JavaRdfTraversal {
 
   async #indexNestedAnnotations() {
     const sources = new Map();
-    for (const owner of this.#annotationOwners) {
-      const pause = this.#execution.cooperate();
-      if (pause) await pause;
-      const source = this.#reifierOperand(owner, O.annotatedSource)?.object;
-      const property = this.#reifierOperand(owner, O.annotatedProperty)?.object;
-      const target = this.#reifierOperand(owner, O.annotatedTarget)?.object;
-      if (
-        !source ||
-        source.term.termType === "Literal" ||
-        !property ||
-        !named(property) ||
-        !target
-      )
-        continue;
-      let nested = sources.get(source);
-      if (!nested)
-        sources.set(
-          source,
-          (nested = { owners: new Set(), matches: new Map() }),
-        );
-      nested.owners.add(owner);
-      let byTarget = nested.matches.get(property);
-      if (!byTarget) nested.matches.set(property, (byTarget = new Map()));
-      byTarget.set(target, byTarget.has(target) ? undefined : owner);
+    for (const [source, candidates] of this.#nestedAnnotationSources ?? []) {
+      let nested;
+      for (const owner of candidates) {
+        const pause = this.#execution.cooperate();
+        if (pause) await pause;
+        if (!this.#annotationOwners.has(owner)) continue;
+        const sourceField = this.#reifierOperand(owner, O.annotatedSource);
+        if (sourceField?.object !== source) continue;
+        const property = this.#reifierOperand(
+          owner,
+          O.annotatedProperty,
+        )?.object;
+        const target = this.#reifierOperand(owner, O.annotatedTarget)?.object;
+        if (!property || !named(property) || !target) continue;
+        if (!nested)
+          sources.set(source, (nested = { owners: [], matches: new Map() }));
+        nested.owners.push(owner);
+        let byTarget = nested.matches.get(property);
+        if (!byTarget) nested.matches.set(property, (byTarget = new Map()));
+        // All children contribute their consume effects. Only the first
+        // eligible owner in relationship order supplies this payload.
+        if (!byTarget.has(target)) byTarget.set(target, owner);
+      }
     }
     this.#nestedAnnotations = sources;
     this.#annotationOwners = undefined;
+    this.#nestedAnnotationSources = undefined;
   }
 
   async #axiomAnnotations(subject) {
@@ -877,12 +880,12 @@ export class JavaRdfTraversal {
 
   async #admitClassEquivalence(construct) {
     const finish = this.#typed.prepareConditionalEffects();
-    let admitted = false;
+    let admitted;
     try {
       const axiom = await construct();
       if (axiom) {
         this.#emit(axiom);
-        admitted = true;
+        admitted = axiom;
       }
     } finally {
       if (finish) await finish(admitted);
@@ -1171,6 +1174,8 @@ export class JavaRdfTraversal {
         s,
         o,
       );
+      this.#punning.disjointPropertyUse(s, "data");
+      if (s !== o) this.#punning.disjointPropertyUse(o, "data");
     }
     if (object) {
       this.#emitLogicalPropertyAxiom(
@@ -1181,9 +1186,20 @@ export class JavaRdfTraversal {
         s,
         o,
       );
+      this.#punning.disjointPropertyUse(s, "object");
+      if (s !== o) this.#punning.disjointPropertyUse(o, "object");
     }
     if (data || object) this.#consume(e);
     else this.#assertion(e);
+  }
+  #readIndividualRelation({ subject, predicate, object }) {
+    const individuals = [this.#individual(subject), this.#individual(object)];
+    const annotations = this.#takeAnnotations();
+    this.#emit(
+      predicate.term.value === O.sameAs
+        ? this.#df.getOWLSameIndividualAxiom(individuals, annotations)
+        : this.#df.getOWLDifferentIndividualsAxiom(individuals, annotations),
+    );
   }
   async #translateUniversal(event) {
     await this.#pending.add(event, this.#execution);
@@ -1270,9 +1286,14 @@ export class JavaRdfTraversal {
       }
       case O.annotatedSource:
       case O.annotatedProperty:
-      case O.annotatedTarget:
+      case O.annotatedTarget: {
+        const sources = (this.#nestedAnnotationSources ??= new Map());
+        let owners = sources.get(o);
+        if (!owners) sources.set(o, (owners = new Set()));
+        owners.add(s);
         this.#declareFromPriorFields(s);
         break;
+      }
 
       case S.subPropertyOf:
         this.#observeSubproperty(s, o);
@@ -1303,15 +1324,9 @@ export class JavaRdfTraversal {
         break;
       }
       case O.sameAs:
-      case O.differentFrom: {
-        const individuals = [this.#individual(s), this.#individual(o)];
-        this.#emit(
-          p.term.value === O.sameAs
-            ? this.#df.getOWLSameIndividualAxiom(individuals)
-            : this.#df.getOWLDifferentIndividualsAxiom(individuals),
-        );
+      case O.differentFrom:
+        this.#readIndividualRelation(e);
         return true;
-      }
       case O.disjointWith:
       case S.subClassOf: {
         this.#recordRole("class", s);
@@ -1612,9 +1627,9 @@ export class JavaRdfTraversal {
   async #equivalenceOrAssertion(e) {
     if (!(await this.#readEquivalentClass(e))) this.#assertion(e);
   }
-  #dispatch(e) {
+  #dispatch(e, redispatch = false) {
     if (e.object.term.termType === "Literal") return this.#assertion(e);
-    const result = this.#ordinary(e);
+    const result = this.#ordinary(e, redispatch);
     // Resource dispatch clears unused payload even when the handler declines.
     // Literal dispatch owns its separate annotation-consumption decisions.
     if (result instanceof Promise)
@@ -1623,18 +1638,22 @@ export class JavaRdfTraversal {
       });
     this.#takeAnnotations();
   }
-  #reifierOperand(owner, first, fallback) {
+  #reifierOperand(owner, first, fallback, required = false) {
     for (const name of [first, fallback]) {
       if (name === undefined) break;
       const predicate = this.#keys.vocabulary(name);
       const count = this.#pending.ordinaryCount(owner, predicate);
-      if (count > 1) return undefined;
+      if (count > 1) {
+        if (required) requireSingleTriple(name, count);
+        return undefined;
+      }
       if (count === 1)
         return (
           this.#pending.firstResource(owner, predicate) ??
           this.#pending.firstLiteral(owner, predicate)
         );
     }
+    if (required) requireSingleTriple(first, 0);
   }
 
   async #reifiedAxiom(e) {
@@ -1644,30 +1663,29 @@ export class JavaRdfTraversal {
       O.annotatedSource,
       RDF_NAMESPACE + "subject",
     );
+    if (!source || source.object.term.termType === "Literal") return;
     const property = this.#reifierOperand(
       owner,
       O.annotatedProperty,
       RDF_NAMESPACE + "predicate",
+      true,
     );
+    if (!named(property.object))
+      throw new OWLSyntaxError("An annotated property must be an IRI", {
+        predicate: O.annotatedProperty,
+      });
     const target = this.#reifierOperand(
       owner,
       O.annotatedTarget,
       RDF_NAMESPACE + "object",
+      true,
     );
     if (
-      !source ||
-      source.object.term.termType === "Literal" ||
-      !property ||
-      !named(property.object) ||
-      !target
-    )
-      return;
-    if (
-      !this.#typed.acceptsReifiedTarget(
+      !(await this.#typed.acceptsReifiedTarget(
         source.object.term,
         property.object.term,
         target.object.term,
-      )
+      ))
     )
       return;
     this.#consume(source);
@@ -1681,17 +1699,28 @@ export class JavaRdfTraversal {
         ? [...new StructuralSet([...this.#pendingAnnotations, ...payload])]
         : payload;
     }
-    await this.#dispatch({
-      subject: source.object,
-      predicate: property.object,
-      object: target.object,
-      quad: rdfDataFactory.quad(
-        source.quad.object,
-        property.quad.object,
-        target.quad.object,
-        e.quad.graph,
-      ),
-    });
+    // A matching live edge already carries the claim and physical list
+    // identity. Only genuinely detached redispatch builds an event.
+    const base = this.#pending.exact(
+      source.object,
+      property.object,
+      target.object,
+    );
+    await this.#dispatch(
+      base ?? {
+        subject: source.object,
+        predicate: property.object,
+        object: target.object,
+        quad: rdfDataFactory.quad(
+          source.quad.object,
+          property.quad.object,
+          target.quad.object,
+          e.quad.graph,
+        ),
+      },
+      true,
+    );
+    this.#execution.check();
     if (payload.length) {
       if (!admission.hasAddition)
         throw new OWLSyntaxError("Reified RDF statement has no last axiom", {
@@ -1704,12 +1733,17 @@ export class JavaRdfTraversal {
     this.#consume(e);
   }
 
-  #ordinary(e) {
+  #ordinary(e, redispatch = false) {
     switch (e.predicate.term.value) {
       case S.subClassOf:
         return this.#subClass(e);
       case O.equivalentClass:
         return this.#equivalenceOrAssertion(e);
+      case O.sameAs:
+      case O.differentFrom:
+        this.#readIndividualRelation(e);
+        this.#consume(e);
+        break;
       case S.subPropertyOf:
         this.#inferTypes(e.subject, e.object);
         return this.#readSubproperty(e);
@@ -1761,7 +1795,7 @@ export class JavaRdfTraversal {
       case O.disjointWith:
         this.#inferTypes(e.subject, e.object);
         if (this.#has("class", e.subject) && this.#has("class", e.object))
-          return this.#classDisjointness(e);
+          return this.#classDisjointness(e, redispatch);
         break;
       case O.intersectionOf:
       case O.unionOf:
@@ -1791,9 +1825,9 @@ export class JavaRdfTraversal {
         this.#assertion(e);
     }
   }
-  #classDisjointness(e) {
+  #classDisjointness(e, redispatch) {
     return this.#acceptExpressions(async () => {
-      const axiom = await this.#typed.classDisjointness(e);
+      const axiom = await this.#typed.classDisjointness(e, redispatch);
       if (axiom) this.#emit(axiom);
     });
   }
@@ -1961,7 +1995,8 @@ export class JavaRdfTraversal {
     const linkEffects = (parent, child) => {
       if (!parent || parent.dependencies.has(child)) return;
       parent.dependencies.add(child);
-      parent.sequence.push({ child });
+      if (this.#input.configuration.collectWarnings)
+        parent.sequence.push({ child });
     };
     const deferredWarnings = {
       push: (warning) => effects.sequence.push({ warning }),
@@ -2038,8 +2073,10 @@ export class JavaRdfTraversal {
       }
       this.#execution.check();
     };
-    const replayEffects = async (seed) => {
+    const replayEffects = async (seed, singleton = false) => {
       const frames = [];
+      const selfUses = singleton ? new Set() : undefined;
+      const terminators = singleton ? new Set() : undefined;
       const enter = (record) => {
         const structural = !record.reported;
         const rule = this.#readingRuleOperands && !record.reportedToRules;
@@ -2060,9 +2097,36 @@ export class JavaRdfTraversal {
         const { child, key, role, warning } =
           frame.record.sequence[frame.index++];
         if (child) enter(child);
-        else if (key) reportUse(key, role, frame.structural, frame.rule);
-        else if (frame.structural) this.#input.diagnostics.push(warning);
+        else if (key) {
+          if (selfUses && role === "has-self-property" && frame.structural) {
+            if (selfUses.has(key)) continue;
+            selfUses.add(key);
+          }
+          reportUse(key, role, frame.structural, frame.rule);
+        } else if (frame.structural) {
+          if (terminators) {
+            if (terminators.has(warning.terminator)) continue;
+            terminators.add(warning.terminator);
+          }
+          this.#input.diagnostics.push(warning);
+        }
       }
+    };
+    const useEffects = (record) => {
+      if (!record) return;
+      linkEffects(effects, record);
+      const needsValidation = this.#atEndOfInput && !record.validated;
+      const needsReporting =
+        this.#atEndOfInput &&
+        this.#input.configuration.collectWarnings &&
+        acceptsEffects() &&
+        (!record.reported ||
+          (this.#readingRuleOperands && !record.reportedToRules));
+      if (needsValidation || needsReporting)
+        return (async () => {
+          if (needsValidation) await validateEffects(record);
+          if (needsReporting) await replayEffects(record);
+        })();
     };
     const scopedRow = (event) => {
       if (!event) return undefined;
@@ -2090,6 +2154,12 @@ export class JavaRdfTraversal {
         requireSingleTriple(event.predicate.term.value, count);
         return true;
       },
+      claimListCell: (cell, head, owner) =>
+        this.#lists.claimListCell(
+          this.#keys.resource(cell),
+          this.#keys.resource(head),
+          owner,
+        ),
       admittedLists: () => (this.#atEndOfInput ? undefined : admittedLists),
       liveLists: {
         read: (head, decode, authored, typed) =>
@@ -2105,23 +2175,6 @@ export class JavaRdfTraversal {
         typedAs: (head, kind) =>
           this.#lists.typedAs(this.#keys.resource(head), kind),
         hasNamedLinks: (value) => this.#lists.hasNamedLinks(value),
-        verifyShared: async (result) => {
-          if (!this.#atEndOfInput || !result.provisional) return;
-          for (const cell of result.provisional.cells) {
-            const pause = this.#execution.cooperate();
-            if (pause) await pause;
-            if (!cell.validated) this.#lists.validateAdmittedCell(cell);
-          }
-          for (const tail of result.provisional.tails) {
-            const pause = this.#execution.cooperate();
-            if (pause) await pause;
-            if (!validatedTails.has(tail)) {
-              this.#lists.validateAdmittedTail(tail);
-              validatedTails.add(tail);
-            }
-          }
-          result.provisional = undefined;
-        },
       },
       isRemapped: (term) =>
         !this.#xml && this.#remapped?.has(this.#keys.resource(term)),
@@ -2164,9 +2217,31 @@ export class JavaRdfTraversal {
         return (admitted) => {
           effects = previous;
           conditional = wasConditional;
-          if (admitted) return replayEffects(record);
+          if (admitted)
+            return replayEffects(
+              record,
+              admitted.classExpressions.length === 1,
+            );
         };
       },
+      beginListEffects: () => {
+        if (this.#atEndOfInput && !this.#input.configuration.collectWarnings)
+          return;
+        const previous = effects;
+        const wasConditional = conditional;
+        const record = effectRecord();
+        effects = record;
+        conditional = true;
+        return (result) => {
+          effects = previous;
+          conditional = wasConditional;
+          if (result) {
+            result.effects = record;
+            return useEffects(record);
+          }
+        };
+      },
+      reuseListEffects: (result) => useEffects(result.effects),
       beginEffects: (kind, term) => {
         if (
           this.#atEndOfInput &&
@@ -2193,20 +2268,7 @@ export class JavaRdfTraversal {
             : undefined,
       reuseEffects: (kind, term) => {
         if (kind !== "classes") return;
-        const record = cachedClassEffects.get(this.#keys.resource(term));
-        if (!record) return;
-        linkEffects(effects, record);
-        const needsValidation = this.#atEndOfInput && !record.validated;
-        const needsReporting =
-          this.#atEndOfInput &&
-          acceptsEffects() &&
-          (!record.reported ||
-            (this.#readingRuleOperands && !record.reportedToRules));
-        if (needsValidation || needsReporting)
-          return (async () => {
-            if (needsValidation) await validateEffects(record);
-            if (needsReporting) await replayEffects(record);
-          })();
+        return useEffects(cachedClassEffects.get(this.#keys.resource(term)));
       },
       classListMember: (term) => {
         if (term.termType !== "Literal")
@@ -2398,12 +2460,13 @@ export class JavaRdfTraversal {
     this.#emit(axiom);
     if (!this.#input.configuration.collectWarnings) return;
     const category = object ? "object" : "data";
-    for (const member of axiom.properties) {
+    for (const member of members) {
       this.#execution.checkEach();
       if (member.iri)
         this.#punning.disjointPropertyUse(
           this.#keys.vocabulary(member.iri.value),
           category,
+          true,
         );
     }
   }
@@ -2416,6 +2479,11 @@ export class JavaRdfTraversal {
     if (!edge) return;
     await this.#acceptExpressions(async () => {
       const members = await this.#typed.listAxiomMembers(edge, individuals);
+      this.#input.limits.requireListArity(
+        members,
+        2,
+        edge.predicate.term.value,
+      );
       const annotations = await this.#axiomAnnotations(e.subject);
       this.#emit(
         individuals
@@ -2465,6 +2533,7 @@ export class JavaRdfTraversal {
             annotations,
           ),
     );
+    this.#punning.structuralUse(property.object);
     this.#consume(e);
   }
   #unparsed(e) {
@@ -2562,6 +2631,7 @@ export class JavaRdfTraversal {
         }
       }
       this.#streamIndividuals = undefined;
+      if (!this.#annotationOwners) this.#nestedAnnotationSources = undefined;
       this.#legacyOwners =
         this.#legacyWaiting =
         this.#legacyAwakened =

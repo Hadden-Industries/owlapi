@@ -225,10 +225,16 @@ test("the scoped comparison preserves side boundaries and one bijection across a
       " " +
       unlabelled(hasValue("r", "x")),
   );
-  expect(comparison.compareScopedRuleCollections(original, renamed)).toBe(true);
-  expect(comparison.compareScopedRuleCollections(original, split)).toBe(false);
-  expect(comparison.compareScopedRuleCollections(split, original)).toBe(false);
-  expect(comparison.compareScopedRuleCollections(original, swapped)).toBe(
+  expect(comparison.compareRdfProjectionCollections(original, renamed)).toBe(
+    true,
+  );
+  expect(comparison.compareRdfProjectionCollections(original, split)).toBe(
+    false,
+  );
+  expect(comparison.compareRdfProjectionCollections(split, original)).toBe(
+    false,
+  );
+  expect(comparison.compareRdfProjectionCollections(original, swapped)).toBe(
     false,
   );
   for (const format of [formats.TURTLE, formats.RDF_XML]) {
@@ -236,11 +242,13 @@ test("the scoped comparison preserves side boundaries and one bijection across a
     await owner.saveOntology(model, format, target);
     const restored = await load(manager(), target.toString(), format);
     const actual = [...restored.getAxiomsByType("SWRLRule")];
-    expect(comparison.compareScopedRuleCollections(original, actual)).toBe(
+    expect(comparison.compareRdfProjectionCollections(original, actual)).toBe(
       true,
     );
-    expect(comparison.compareScopedRuleCollections(split, actual)).toBe(false);
-    expect(comparison.compareScopedRuleCollections(swapped, actual)).toBe(
+    expect(comparison.compareRdfProjectionCollections(split, actual)).toBe(
+      false,
+    );
+    expect(comparison.compareRdfProjectionCollections(swapped, actual)).toBe(
       false,
     );
   }

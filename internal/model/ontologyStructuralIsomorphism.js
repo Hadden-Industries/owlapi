@@ -657,9 +657,9 @@ const compareStructuralCollections = (
   );
 };
 
-/** RDF storage needs one blank-node mapping across all projected rules.
+/** RDF storage needs one blank-node mapping across the projected axioms.
  * The body and head each compare as a set, in their own field. */
-export const compareScopedRuleCollections = (expected, reconstructed) =>
+export const compareRdfProjectionCollections = (expected, reconstructed) =>
   compareStructuralCollections(expected, reconstructed, {
     maximumSearchStates: DEFAULT_MAXIMUM_SEARCH_STATES,
     searchStatesExamined: 0,

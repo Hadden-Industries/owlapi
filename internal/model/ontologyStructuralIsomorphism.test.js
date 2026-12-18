@@ -9,7 +9,7 @@ import {
 
 import {
   compareOntologies,
-  compareScopedRuleCollections,
+  compareRdfProjectionCollections,
   OntologyStructuralComparisonLimitError,
 } from "./ontologyStructuralIsomorphism.js";
 import { swrlClassAtom, swrlRule, swrlVariable } from "./swrl.js";
@@ -155,10 +155,10 @@ describe("scoped rule bijection", () => {
     const left = examples("left", 0);
     const right = examples("right", 1);
     const split = examples("split", -1);
-    expect(compareScopedRuleCollections(left, right)).toBe(true);
-    expect(compareScopedRuleCollections(left, split)).toBe(false);
-    expect(compareScopedRuleCollections(split, left)).toBe(false);
-    expect(compareScopedRuleCollections(right, left)).toBe(true);
+    expect(compareRdfProjectionCollections(left, right)).toBe(true);
+    expect(compareRdfProjectionCollections(left, split)).toBe(false);
+    expect(compareRdfProjectionCollections(split, left)).toBe(false);
+    expect(compareRdfProjectionCollections(right, left)).toBe(true);
   });
 
   it("does not serialize remaining candidates and bindings for every successful step", () => {
@@ -166,7 +166,7 @@ describe("scoped rule bijection", () => {
     const right = examples("right", 0, 32);
     const stringify = jest.spyOn(JSON, "stringify");
     try {
-      expect(compareScopedRuleCollections(left, right)).toBe(true);
+      expect(compareRdfProjectionCollections(left, right)).toBe(true);
       const stateKeys = stringify.mock.calls.filter(
         ([value]) =>
           Array.isArray(value) &&

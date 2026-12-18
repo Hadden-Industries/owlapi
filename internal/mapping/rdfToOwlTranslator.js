@@ -38,7 +38,7 @@ import {
 } from "../behavior/ontologyBehaviorContext.js";
 import { JavaRdfTraversal } from "./javaRdfTraversal.js";
 import { JavaRdfAxiomAdmission } from "./javaRdfAxiomAdmission.js";
-import { javaIntegerLexicalForm } from "./javaRdfVocabulary.js";
+import { javaIntegerLexicalForm, javaSynonym } from "./javaRdfVocabulary.js";
 import { isRestrictionOperand, isScopedListHead } from "./javaRdfPending.js";
 import { createJavaSubjectView } from "./javaRdfSubjectView.js";
 import { recoverListTerminator, requireSingleTriple } from "./javaRdfLists.js";
@@ -6171,7 +6171,7 @@ class RdfGraphInterpreter {
     return this.#defersJavaRdfOntologyId;
   }
 
-  #reificationTargets() {
+  #reificationTargets(canonicalPredicate = (value) => value) {
     const subclassTargetsBySource = new Map();
     const assertedSourcesByTarget = new Map();
     const isAsserted = (source, predicate, target) => {
@@ -6183,9 +6183,9 @@ class RdfGraphInterpreter {
         // Keep the predicate in the index so multiple reader kinds can share it.
         for (const quad of this.#dataset.match(null, null, target, null)) {
           this.#execution.checkEach();
-          let byPredicate = sources.get(quad.predicate.value);
-          if (!byPredicate)
-            sources.set(quad.predicate.value, (byPredicate = new Set()));
+          const predicate = canonicalPredicate(quad.predicate.value);
+          let byPredicate = sources.get(predicate);
+          if (!byPredicate) sources.set(predicate, (byPredicate = new Set()));
           byPredicate.add(this.#termIndexKey(quad.subject));
         }
         assertedSourcesByTarget.set(key, sources);
@@ -10266,7 +10266,6 @@ class RdfGraphInterpreter {
   // and consumption. Only the rule subgraphs enter the structural readers here.
   #prepareScopedExpressions(scope, remapped) {
     const { objectProperty, hasRole } = scope;
-    this.#listOwners = scope.listOwners;
     const source = remapped
       ? this.#read.constructorOutgoing
       : scope.constructorOutgoing;
@@ -10347,6 +10346,9 @@ class RdfGraphInterpreter {
       individual: remapped ? undefined : scope.individual,
       beginEffects: remapped ? undefined : scope.beginEffects,
       reuseEffects: remapped ? undefined : scope.reuseEffects,
+      beginListEffects: remapped ? undefined : scope.beginListEffects,
+      reuseListEffects: remapped ? undefined : scope.reuseListEffects,
+      claimListCell: scope.claimListCell,
       admittedLists: remapped ? undefined : scope.admittedLists,
       liveLists: remapped ? undefined : scope.liveLists,
       consumeConstructorTypes: remapped
@@ -10379,41 +10381,82 @@ class RdfGraphInterpreter {
 
   prepareJavaTypedReads(scope) {
     this.#prepareScopedExpressions(scope, false);
-    const targets = this.#reificationTargets();
-    const chainShapes = new Map(),
+    const targets = this.#reificationTargets(javaSynonym);
+    const chainSuffixes = new Map(),
+      suffixIds = new Map(),
       assertedChains = new Map();
-    const chainShape = (head) => {
-      const key = this.#termIndexKey(head);
-      if (!chainShapes.has(key)) {
-        const chain = this.#readNamedPropertyChain(head);
-        chainShapes.set(key, chain ? JSON.stringify(chain.members) : undefined);
+    const empty = { length: 0 };
+    // Intern each named member plus its exact suffix. Complete signatures
+    // are cheap to compare even when many detached heads share a long tail.
+    const chainShape = async (head) => {
+      const path = [];
+      let node = head;
+      let suffix;
+      while (node.termType === "BlankNode") {
+        const pause = this.#execution.cooperate();
+        if (pause) await pause;
+        const key = this.#termIndexKey(node);
+        if (chainSuffixes.has(key)) {
+          suffix = chainSuffixes.get(key);
+          break;
+        }
+        const first = this.#outgoing(node, RDF_VOCABULARY.first);
+        const rest = this.#outgoing(node, RDF_VOCABULARY.rest);
+        if (
+          first.length !== 1 ||
+          rest.length !== 1 ||
+          first[0].object.termType !== "NamedNode"
+        ) {
+          chainSuffixes.set(key, undefined);
+          break;
+        }
+        // An unresolved visited cell also stops a cycle within this walk.
+        chainSuffixes.set(key, undefined);
+        path.push([key, first[0].object.value]);
+        node = rest[0].object;
       }
-      return chainShapes.get(key);
+      if (node.termType === "NamedNode" && node.value === RDF_VOCABULARY.nil)
+        suffix = empty;
+      while (path.length) {
+        const pause = this.#execution.cooperate();
+        if (pause) await pause;
+        const [key, member] = path.pop();
+        if (suffix && suffix.length < this.#configuration.maxRdfListLength) {
+          let byTail = suffixIds.get(member);
+          if (!byTail) suffixIds.set(member, (byTail = new Map()));
+          if (!byTail.has(suffix))
+            byTail.set(suffix, { length: suffix.length + 1 });
+          suffix = byTail.get(suffix);
+        } else suffix = undefined;
+        chainSuffixes.set(key, suffix);
+      }
+      if (suffix?.length >= 2) return suffix;
     };
     return {
-      acceptsReifiedTarget: (source, predicate, target) => {
+      acceptsReifiedTarget: async (source, predicate, target) => {
         if (target.termType !== "BlankNode") return true;
         const chain = predicate.value === OWL_VOCABULARY.propertyChainAxiom;
         if (!chain && !classExpressionAxiomPredicates.has(predicate.value))
           return true;
         if (targets.isAsserted(source, predicate, target)) return true;
         if (chain) {
-          const signature = chainShape(target);
-          if (signature === undefined || source.termType !== "NamedNode")
-            return false;
+          if (source.termType !== "NamedNode") return false;
           const key = this.#termIndexKey(source);
           let signatures = assertedChains.get(key);
           if (!signatures) {
             signatures = new Map();
             for (const { object } of this.#outgoing(source, predicate.value)) {
               this.#execution.checkEach();
-              const shape = chainShape(object);
+              const shape = await chainShape(object);
               if (shape !== undefined)
                 signatures.set(shape, !signatures.has(shape));
             }
             assertedChains.set(key, signatures);
           }
-          return signatures.get(signature) === true;
+          return (
+            signatures.size > 0 &&
+            signatures.get(await chainShape(target)) === true
+          );
         }
         if (predicate.value === RDFS_VOCABULARY.subClassOf) {
           const nativeSelf =
@@ -10448,8 +10491,15 @@ class RdfGraphInterpreter {
         if (this.#consume(edge))
           return this.#owl1CompatibleNamedClassAxiom(edge);
       },
-      classDisjointness: async (event) => {
-        if (!scope.validateLiveResource(event)) return;
+      classDisjointness: async (event, redispatch) => {
+        if (
+          !scope.validateLiveResource(event) &&
+          !(
+            redispatch &&
+            event.predicate.term.value === OWL_VOCABULARY.disjointWith
+          )
+        )
+          return;
         const edge = scope.admittedRow(event);
         let axiom;
         if (edge.predicate.value === OWL_VOCABULARY.disjointWith) {
@@ -10859,15 +10909,17 @@ class RdfGraphInterpreter {
         throw new OWLSyntaxError(
           "Shared RDF list has incompatible typed members",
         );
-      this.#checkCachedDepth(evaluation.depth, shared.height ?? 0);
-      await lists.verifyShared(shared);
+      if (shared.height !== undefined)
+        this.#checkCachedDepth(evaluation.depth, shared.height);
+      await scope.reuseListEffects(shared);
       scope.validated &&= Boolean(shared.proven);
       evaluation.physicalCount = shared.physicalCount;
       return shared.members;
     }
-    const previous = this.#beginScopedExpression(evaluation.depth);
+    // The prospective child depth is not a visited depth for an empty list.
+    const previous = this.#beginScopedExpression(-1);
+    const finishEffects = scope.beginListEffects();
     const admitted = scope.admittedLists?.();
-    const provisional = admitted ? { cells: [], tails: new Set() } : undefined;
     let result;
     try {
       result = await lists.read(
@@ -10879,21 +10931,19 @@ class RdfGraphInterpreter {
         authoredHead,
         {
           visitCell: (cell) => {
-            if (admitted) provisional.cells.push(admitted.cell(cell.term));
+            admitted?.cell(cell.term);
           },
-          hasNamedLinks: (value) => {
-            if (!admitted) return lists.hasNamedLinks(value);
-            const present = admitted.hasNamedLinks(value);
-            if (!present) provisional.tails.add(value);
-            return present;
-          },
+          hasNamedLinks: (value) =>
+            admitted
+              ? admitted.hasNamedLinks(value)
+              : lists.hasNamedLinks(value),
           diagnostics: scope.listDiagnostics,
         },
       );
       result.kind = evaluation.kind;
-      result.height = scope.deepest - evaluation.depth;
+      if (scope.deepest >= evaluation.depth)
+        result.height = scope.deepest - evaluation.depth;
       result.proven = scope.validated && scope.canProve();
-      result.provisional = provisional;
       lists.recordKind(head, evaluation.kind);
       evaluation.physicalCount = result.physicalCount;
       return result.members;
@@ -10901,6 +10951,7 @@ class RdfGraphInterpreter {
       scope.deepest = Math.max(scope.deepest, previous.deepest);
       scope.validated =
         previous.validated && scope.validated && Boolean(result);
+      if (finishEffects) await finishEffects(result);
     }
   }
 
@@ -10948,13 +10999,18 @@ class RdfGraphInterpreter {
         throw new OWLSyntaxError("Cyclic RDF list");
       }
       path.add(key);
-      const existingOwner = this.#listOwners.get(key);
-      if (existingOwner !== undefined && existingOwner !== owner) {
-        throw new OWLSyntaxError(
-          "Shared or crossed RDF list tails are not allowed",
-        );
+      const claim = this.#scopedExpressions?.claimListCell;
+      if (claim) {
+        claim(node, authoredEdge.object, owner);
+      } else {
+        const existingOwner = this.#listOwners.get(key);
+        if (existingOwner !== undefined && existingOwner !== owner) {
+          throw new OWLSyntaxError(
+            "Shared or crossed RDF list tails are not allowed",
+          );
+        }
+        this.#listOwners.set(key, owner);
       }
-      this.#listOwners.set(key, owner);
       // Physical cells, including omitted members, own the caller's budget.
       this.#checkRdfListLength(path.size);
       let member;
@@ -12554,7 +12610,6 @@ export class RdfToOwlTranslator {
         readPropertyEvidence: (aliases, canonical) =>
           javaPropertyEvidence(input, aliases, canonical),
         prepareJavaTypedReader: (scope) => {
-          scope.listOwners = new Map();
           scope.heads = new Map();
           const read = createJavaSubjectView(
             input.read,

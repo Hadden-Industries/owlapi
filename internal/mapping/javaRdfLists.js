@@ -232,6 +232,22 @@ export class JavaRdfLists {
     this.#translatedKinds.set(head, kind);
   }
 
+  /** Scoped readers share the physical head, with authored-use checks where required. */
+  claimListCell(cell, head, authoredOwner) {
+    let claim = this.#cellHeads.get(cell);
+    if (!claim) this.#cellHeads.set(cell, (claim = { head }));
+    if (
+      claim.head !== head ||
+      (authoredOwner !== undefined &&
+        claim.authoredOwner !== undefined &&
+        claim.authoredOwner !== authoredOwner)
+    )
+      throw new OWLSyntaxError(
+        "Shared or crossed RDF list tails are not allowed",
+      );
+    if (authoredOwner !== undefined) claim.authoredOwner = authoredOwner;
+  }
+
   rememberList(head, result) {
     // Sharing follows the actual parser route, independent of the selected
     // callback IRI. A native generated cell has no reusable source label.
@@ -272,12 +288,7 @@ export class JavaRdfLists {
       }
       if (path.has(cell)) throw new OWLSyntaxError("Cyclic RDF list");
       path.add(cell);
-      const owner = this.#cellHeads.get(cell);
-      if (owner && owner !== head)
-        throw new OWLSyntaxError(
-          "Shared or crossed RDF list tails are not allowed",
-        );
-      this.#cellHeads.set(cell, head);
+      this.claimListCell(cell, head);
       limits.checkRdfListLength(configuration, path.size);
       typed?.visitCell(cell);
       requireSingleTriple(rdf.first, this.#first.count(cell));

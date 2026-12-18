@@ -3,7 +3,7 @@ import {
   mapStorageOntologyToRdf,
   prepareRdfStorageConfiguration,
   verifyRdfStorage,
-  verifyScopedSwrlRdfStorage,
+  verifyRdfStorageProjection,
 } from "../rdfStorage.js";
 import { OWLDocumentFormats } from "../../../formats/index.js";
 import {
@@ -171,12 +171,9 @@ export const createRdfXmlStorer = ({
             })
           : map(original);
       if (map !== mapStorageOntologyToRdf) complete?.(mappedDataset);
-      const scopedRules = documentStoragePolicy.supportsScopedSwrl
-        ? [...original.getAxiomsByType(OWLObjectKind.SWRL_RULE)]
-        : [];
-      if (scopedRules.length)
-        await verifyScopedSwrlRdfStorage(
-          scopedRules,
+      if (documentStoragePolicy.supportsScopedSwrl)
+        await verifyRdfStorageProjection(
+          original,
           mappedDataset,
           behaviorProfileDefinition.behaviorProfileId,
           swrlImportContext,

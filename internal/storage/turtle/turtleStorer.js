@@ -4,7 +4,6 @@ import {
   ResourceLimitError,
 } from "../../../io/errors.js";
 import { StreamDocumentSource } from "../../../io/streamDocumentSource.js";
-import { OWLObjectKind } from "../../../model/kinds.js";
 import { OWLOntologyLoaderConfiguration } from "../../../model/owlOntologyLoaderConfiguration.js";
 import { utf8Chunks } from "../utf8ChunkWriter.js";
 import { collectStorageText } from "../storageFailureOutput.js";
@@ -30,7 +29,7 @@ import {
   mapStorageOntologyToRdf,
   prepareRdfStorageConfiguration,
   verifyRdfStorage,
-  verifyScopedSwrlRdfStorage,
+  verifyRdfStorageProjection,
 } from "../rdfStorage.js";
 
 /** Exact Turtle through the first-party writer and shared lossless gate. */
@@ -62,8 +61,8 @@ async function prepareTurtle(
   // Reject an unrepresentable term before exposing even the first fragment.
   const createWriter = TurtleWriter.prepareDataset(dataset);
   if (documentStoragePolicy.supportsScopedSwrl)
-    await verifyScopedSwrlRdfStorage(
-      [...original.getAxiomsByType(OWLObjectKind.SWRL_RULE)],
+    await verifyRdfStorageProjection(
+      original,
       dataset,
       behaviorProfileDefinition.behaviorProfileId,
       swrlImportContext,

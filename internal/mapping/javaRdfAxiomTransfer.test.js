@@ -1,5 +1,8 @@
 import { afterAll, afterEach, expect, jest, test } from "@jest/globals";
-import { traversalCases } from "../../test/fixtures/javaRdfTraversal.js";
+import {
+  prefixes,
+  traversalCases,
+} from "../../test/fixtures/javaRdfTraversal.js";
 
 const seam = "../behavior/javaRdfTraversal.js";
 jest.unstable_mockModule(seam, () => ({ javaTraversalEnabled: () => true }));
@@ -11,6 +14,8 @@ const {
   OWLOntologyLoaderConfiguration,
   StringDocumentSource,
 } = await import("../../index.js");
+const { traversalInventory, traversalSource } =
+  await import("../../util/owlapi-reference/java-traversal-observation.mjs");
 const { OntologyState } = await import("../model/ontologyState.js");
 const { traceManagerIndex } =
   await import("../../util/owlapi-reference/java-traversal-effects.mjs");
@@ -63,6 +68,164 @@ const refusal = {
   object: "http://www.w3.org/2002/07/owl#Axiom",
   cause: { message: "no axiom added yet by the consumer" },
 };
+
+const detachedWorkCases = [];
+for (const managed of [false, true])
+  for (const transport of ["string", "stream"])
+    for (const asserted of [false, true])
+      detachedWorkCases.push({ managed, transport, asserted });
+
+test.each(detachedWorkCases)(
+  "detached chain matching grows linearly (manager $managed, $transport, asserted $asserted)",
+  async ({ managed, transport, asserted }) => {
+    const lookup = jest.spyOn(CompactRdfGraph.prototype, "termId");
+    const counts = [];
+    for (const width of [32, 64, 128]) {
+      const tail = `_:tail rdf:first :q; rdf:rest (${Array(width).fill(":p").join(" ")}) . `;
+      const base = asserted
+        ? ":z owl:propertyChainAxiom [rdf:first :distinct; rdf:rest _:tail] . "
+        : "";
+      const reifiers = Array.from(
+        { length: width },
+        (_, index) =>
+          `_:r${index} a owl:Axiom; owl:annotatedSource :z; owl:annotatedProperty owl:propertyChainAxiom; owl:annotatedTarget [rdf:first :q; rdf:rest _:tail]; rdfs:label "hi" . `,
+      ).join("");
+      const [entry] = traversalInventory(
+        [
+          {
+            id: "detached-chain-work",
+            format: "turtle",
+            text: prefixes + tail + base + reifiers,
+          },
+        ],
+        [7],
+      ).filter(
+        ({ request, mode, transport: form }) =>
+          request.format === "turtle" &&
+          mode === "compatible" &&
+          form === transport,
+      );
+      const document = traversalSource(entry.request, transport, [7], []);
+      const options = {
+        ...java,
+        parsingMode: "compatible",
+        collectWarnings: false,
+      };
+      lookup.mockClear();
+      let axiomValues, metadata;
+      if (managed) {
+        const owner = OWLManager.createOWLOntologyManager(java);
+        const loaded = await owner.loadOntologyGraphFromOntologyDocument(
+          document,
+          options,
+        );
+        axiomValues = tuples(loaded.ontology.getAxioms());
+        metadata = owner
+          .getOntologyFormat(loaded.ontology)
+          .getOntologyLoaderMetaData();
+      } else {
+        const configuration = new OWLOntologyLoaderConfiguration(options);
+        const parsed = await createTurtleSyntaxAdapter().parse(
+          document,
+          configuration,
+        );
+        try {
+          const result = await new RdfToOwlTranslator({
+            dataFactory: new OWLDataFactory(java),
+          }).translate(parsed.dataset, { configuration });
+          axiomValues = tuples(result.ontology.getAxioms());
+          metadata = result.context.loaderMetaData;
+        } finally {
+          parsed.dataset.release();
+        }
+      }
+      counts.push(lookup.mock.calls.length);
+      expect(metadata.getUnparsedTriples()).toHaveLength(5 * width);
+      const property = (name) => [
+        "OWLObjectProperty",
+        ["IRI", `urn:roles:${name}`],
+      ];
+      expect(axiomValues).toEqual(
+        asserted
+          ? [
+              [
+                "OWLSubPropertyChainOfAxiom",
+                [
+                  property("distinct"),
+                  property("q"),
+                  ...Array(width).fill(property("p")),
+                ],
+                property("z"),
+                [],
+              ],
+            ]
+          : [],
+      );
+    }
+    expect(counts[1]).toBeLessThan(2.2 * counts[0]);
+    expect(counts[2]).toBeLessThan(2.2 * counts[1]);
+  },
+);
+
+test.each([false, true])(
+  "cancellation wins before admitting an ordinary supplied-factory result (manager %s)",
+  async (managed) => {
+    const controller = new AbortController();
+    const reason = new Error("cancel after object equivalence construction");
+    const calls = [];
+    class AbortingFactory extends OWLDataFactory {
+      getOWLEquivalentObjectPropertiesAxiom(...args) {
+        calls.push("object");
+        const axiom = super.getOWLEquivalentObjectPropertiesAxiom(...args);
+        controller.abort(reason);
+        return axiom;
+      }
+      getOWLEquivalentDataPropertiesAxiom(...args) {
+        calls.push("data");
+        return super.getOWLEquivalentDataPropertiesAxiom(...args);
+      }
+    }
+    const dataFactory = new AbortingFactory(java);
+    const input = new StringDocumentSource(
+      prefixes +
+        ':p a owl:ObjectProperty, owl:DatatypeProperty . :q a owl:ObjectProperty, owl:DatatypeProperty . :p owl:equivalentProperty :q . _:a a owl:Axiom; owl:annotatedSource :p; owl:annotatedProperty owl:equivalentProperty; owl:annotatedTarget :q; rdfs:label "hi" .',
+      { format },
+    );
+    const options = {
+      ...java,
+      parsingMode: "compatible",
+      maxAxioms: 5,
+      signal: controller.signal,
+    };
+    if (managed) {
+      const owner = OWLManager.createOWLOntologyManager({
+        ...java,
+        dataFactory,
+      });
+      const index = traceManagerIndex(owner);
+      await expect(
+        owner.loadOntologyFromOntologyDocument(input, options),
+      ).rejects.toBe(reason);
+      expect(index.ontologies()).toEqual([]);
+    } else {
+      const configuration = new OWLOntologyLoaderConfiguration(options);
+      const { dataset } = await createTurtleSyntaxAdapter().parse(
+        input,
+        configuration,
+      );
+      try {
+        await expect(
+          new RdfToOwlTranslator({ dataFactory }).translate(dataset, {
+            configuration,
+          }),
+        ).rejects.toBe(reason);
+      } finally {
+        dataset.release();
+      }
+    }
+    expect(calls).toEqual(["object"]);
+  },
+);
 
 test("E6 fails during reconstruction without retrying another eligible parser or borrowing a previous addition", async () => {
   const fallback = jest.fn(() => ({ parse() {} }));

@@ -26,7 +26,7 @@ import { javaTraversalEnabled } from "../behavior/javaRdfTraversal.js";
 import { usesJavaRdfHandlerOrder } from "../behavior/ontologyBehaviorContext.js";
 import { hasNormalizedSingleton } from "../model/setConstructs.js";
 import {
-  compareScopedRuleCollections,
+  compareRdfProjectionCollections,
   compareStoredOntology,
 } from "../model/ontologyStructuralIsomorphism.js";
 import { checkStructuralGraphLimits } from "../model/structuralValidation.js";
@@ -272,18 +272,39 @@ function needsLegacyRuleCheck(rules, dataset, importContext) {
   );
 }
 
-/** Reconstruct one mapped document before publication. In the Java traversal
- * both operands and annotations can change through other statements. */
-export async function verifyScopedSwrlRdfStorage(
-  rules,
+export const usesPrivateJavaRdfStorage = (behaviorProfileId) =>
+  javaTraversalEnabled() &&
+  usesJavaRdfHandlerOrder(behaviorProfileId, "compatible");
+
+export const isSingletonRdfEquivalence = (axiom) => {
+  switch (axiom.kind) {
+    case OWLObjectKind.EQUIVALENT_CLASSES_AXIOM:
+      return axiom.classExpressions.length === 1;
+    case OWLObjectKind.EQUIVALENT_OBJECT_PROPERTIES_AXIOM:
+    case OWLObjectKind.EQUIVALENT_DATA_PROPERTIES_AXIOM:
+      return axiom.properties.length === 1;
+    default:
+      return false;
+  }
+};
+
+/** Prove round-trip representation of the affected families together before
+ * a Turtle or RDF/XML sink can observe the mapped document. */
+export async function verifyRdfStorageProjection(
+  original,
   dataset,
   behaviorProfileId,
   importContext,
 ) {
-  if (!rules.length) return;
-  const traversal =
-    javaTraversalEnabled() &&
-    usesJavaRdfHandlerOrder(behaviorProfileId, "compatible");
+  const traversal = usesPrivateJavaRdfStorage(behaviorProfileId);
+  const rules = [],
+    singletons = [];
+  for (const axiom of original.getAxioms()) {
+    if (axiom.kind === OWLObjectKind.SWRL_RULE) rules.push(axiom);
+    else if (traversal && isSingletonRdfEquivalence(axiom))
+      singletons.push(axiom);
+  }
+  if (!rules.length && !singletons.length) return;
   const reconstruct =
     traversal || needsLegacyRuleCheck(rules, dataset, importContext);
   const terms = readMappedRuleLiterals(dataset);
@@ -311,22 +332,36 @@ export async function verifyScopedSwrlRdfStorage(
     remoteImports: false,
     remoteJsonLdContexts: false,
   });
-  let reconstructed;
+  let ontology;
   try {
-    const { ontology } = await new RdfToOwlTranslator({
+    ({ ontology } = await new RdfToOwlTranslator({
       dataFactory,
-    }).translate(dataset, { configuration, ...importContext });
-    reconstructed = ontology.getAxiomsByType(OWLObjectKind.SWRL_RULE);
+    }).translate(dataset, { configuration, ...importContext }));
   } catch (cause) {
     if (!(cause instanceof OWLParserError)) throw cause;
     throw new OWLOntologyStorageError(
-      "The RDF graph cannot reconstruct the scoped SWRL rules",
+      singletons.length
+        ? "The RDF graph cannot reconstruct the singleton equivalences"
+        : "The RDF graph cannot reconstruct the scoped SWRL rules",
       { reason: "ONTOLOGY_NOT_REPRESENTABLE", cause },
     );
   }
+  const reconstructed = ontology.getAxiomsByType(OWLObjectKind.SWRL_RULE);
+  if (singletons.length) {
+    const expectedValues = [...expected.values(), ...singletons];
+    const actualValues = [...reconstructed];
+    for (const axiom of ontology.getAxioms())
+      if (isSingletonRdfEquivalence(axiom)) actualValues.push(axiom);
+    if (!compareRdfProjectionCollections(expectedValues, actualValues))
+      throw new OWLOntologyStorageError(
+        "RDF reconstruction changes the projected singleton equivalences or scoped rules",
+        { reason: "ONTOLOGY_NOT_REPRESENTABLE" },
+      );
+    return;
+  }
   let matches = reconstructed.size === expected.size;
   if (matches && traversal) {
-    matches = compareScopedRuleCollections(
+    matches = compareRdfProjectionCollections(
       [...expected.values()],
       [...reconstructed],
     );

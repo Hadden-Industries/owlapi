@@ -609,13 +609,22 @@ export class JavaRdfPunning {
     this.#recordWarning({ kind: "equivalence", key, requestedCategory });
   }
 
-  /** Accepted n-ary disjoint lists provide local evidence for reuse warnings. */
-  disjointPropertyUse(key, requestedCategory) {
-    if (!this.#input.configuration.collectWarnings) return;
+  /** Accepted disjointness can diagnose a local reuse without adding a role. */
+  disjointPropertyUse(key, requestedCategory, listed = false) {
+    if (
+      !this.#input.configuration.collectWarnings ||
+      key.term.termType !== "NamedNode"
+    )
+      return;
     this.structuralUse(key);
-    if (requestedCategory === "object")
+    if (listed && requestedCategory === "object")
       (this.#acceptedDisjointObjects ??= new WeakSet()).add(key);
-    this.#recordWarning({ kind: "disjoint-property", key, requestedCategory });
+    this.#recordWarning({
+      kind: "disjoint-property",
+      key,
+      requestedCategory,
+      listed,
+    });
   }
 
   #subpropertyEndpoint(key, category) {
@@ -951,18 +960,15 @@ export class JavaRdfPunning {
       return;
     }
     if (candidate.kind === "disjoint-property") {
-      const { key, requestedCategory } = candidate;
+      const { key, requestedCategory, listed } = candidate;
       const iri = key.term.value;
-      const data = this.#sets.get("data").has(iri);
-      if (requestedCategory === "object") {
-        if (data) warnCategoryReuse(output, iri, ["data"], "object");
-      } else if (
-        !data &&
-        (this.#sets.get("object").has(iri) ||
-          this.#acceptedDisjointObjects?.has(key))
-      ) {
-        warnCategoryReuse(output, iri, ["object"], "data");
-      }
+      const category =
+        this.ruleCategory(iri) ??
+        (listed && this.#acceptedDisjointObjects?.has(key)
+          ? "object"
+          : undefined);
+      if (category && category !== requestedCategory)
+        warnCategoryReuse(output, iri, [category], requestedCategory);
       return;
     }
     const { subject, quad } = candidate.event;

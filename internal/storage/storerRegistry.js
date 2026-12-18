@@ -25,6 +25,10 @@ import { snapshotAxioms } from "./snapshotValues.js";
 import { OWLObjectKind } from "../../model/kinds.js";
 import { defaultBehaviorProfileDefinition } from "../behavior/ontologyBehaviorContext.js";
 import { readPartialStorageOutput } from "./storageFailureOutput.js";
+import {
+  isSingletonRdfEquivalence,
+  usesPrivateJavaRdfStorage,
+} from "./rdfStorage.js";
 
 const swrlRdfFormats = new Set([
   rdfXmlStorer.formatKey,
@@ -35,9 +39,13 @@ const swrlFormats = new Set([
   ...swrlRdfFormats,
 ]);
 
-function hasAnnotatedSwrlRule(snapshot) {
+function needsRdfProjectionImports(snapshot, behaviorProfileId) {
+  const privateJava = usesPrivateJavaRdfStorage(behaviorProfileId);
   for (const axiom of snapshotAxioms(snapshot))
-    if (axiom.kind === OWLObjectKind.SWRL_RULE && axiom.annotations.length)
+    if (
+      (axiom.kind === OWLObjectKind.SWRL_RULE && axiom.annotations.length) ||
+      (privateJava && isSingletonRdfEquivalence(axiom))
+    )
       return true;
   return false;
 }
@@ -170,7 +178,10 @@ export class StorerRegistry {
         documentStoragePolicy.supportsScopedSwrl &&
         swrlRdfFormats.has(format.key) &&
         ontologySnapshot.authoredImportDeclarations.length &&
-        hasAnnotatedSwrlRule(ontologySnapshot)
+        needsRdfProjectionImports(
+          ontologySnapshot,
+          behaviorProfileDefinition.behaviorProfileId,
+        )
           ? captureSwrlImportContext()
           : undefined;
       if (streamed && storer.renderBytes) {

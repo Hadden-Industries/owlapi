@@ -158,7 +158,11 @@ test("native generated heads reread only surviving links, independently of physi
   expect(index.admittedCell(head)).toBe(admitted);
   index.checkCell(tail);
   expect((await index.readList(head, decode)).members).toEqual([]);
-  expect((await index.readList(tail, decode)).members).toEqual(["note"]);
+  expect(index.firstLiteral(tail)).toBe(literal);
+  await expect(index.readList(tail, decode)).rejects.toMatchObject({
+    code: "OWL_SYNTAX_ERROR",
+    message: "Shared or crossed RDF list tails are not allowed",
+  });
   add(head, rdf.first, member);
   add(head, rdf.rest, tail);
   expect((await index.readList(head, decode)).members).toEqual([

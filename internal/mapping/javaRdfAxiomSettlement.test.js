@@ -28,6 +28,15 @@ const dp = (name) => entity("DataProperty", name);
 const cls = (name) => entity("Class", name);
 const individual = (name) => entity("NamedIndividual", name);
 const string = entity("Datatype", "http://www.w3.org/2001/XMLSchema#string");
+const rdfs = "http://www.w3.org/2000/01/rdf-schema#";
+const owl = "http://www.w3.org/2002/07/owl#";
+const named = (value) => ({ termType: "NamedNode", value });
+const rdfLiteral = (value) => ({
+  termType: "Literal",
+  value,
+  datatype: named("http://www.w3.org/2001/XMLSchema#string"),
+  language: "",
+});
 const ax = (kind, ...parts) => ["OWL" + kind + "Axiom", ...parts, []];
 const label = (value, annotations = []) => [
   "OWLAnnotation",
@@ -219,21 +228,276 @@ const payloadEntries = traversalInventory(
   ({ request, mode }) => request.format === "turtle" && mode !== "default",
 );
 
-const rdfs = "http://www.w3.org/2000/01/rdf-schema#";
-const owl = "http://www.w3.org/2002/07/owl#";
-const named = (value) => ({ termType: "NamedNode", value });
-const rdfLiteral = (value) => ({
-  termType: "Literal",
-  value,
-  datatype: named("http://www.w3.org/2001/XMLSchema#string"),
-  language: "",
-});
+const rootReifier = (source, predicate, target) =>
+  `_:a a owl:Axiom; owl:annotatedSource ${source}; owl:annotatedProperty ${predicate}; owl:annotatedTarget ${target}; rdfs:label "hi" .`;
+const ordinaryReified = [
+  ["disjoint-class", "owl:disjointWith", ":D", ""],
+  [
+    "disjoint-union",
+    "owl:disjointUnionOf",
+    "_:h",
+    "_:h rdf:first :A; rdf:rest (:B) . ",
+  ],
+  ["same-individual", "owl:sameAs", ":D", ""],
+  ["different-individual", "owl:differentFrom", ":D", ""],
+  [
+    "aliased-subclass",
+    "daml:subClassOf",
+    "_:x",
+    "@prefix daml: <http://www.daml.org/2001/03/daml+oil#>. _:x a owl:Restriction; owl:onProperty :p; owl:someValuesFrom :T . ",
+  ],
+].map(([id, predicate, target, prefix]) => ({
+  id,
+  format: "turtle",
+  text:
+    prefixes +
+    prefix +
+    `:C ${predicate} ${target} . ` +
+    rootReifier(":C", predicate, target),
+}));
+
+const ordinaryReifiedModels = new Map([
+  ["disjoint-class", ["OWLDisjointClassesAxiom", [cls("C"), cls("D")]]],
+  ["disjoint-union", ["OWLDisjointUnionAxiom", cls("C"), [cls("A"), cls("B")]]],
+  [
+    "same-individual",
+    ["OWLSameIndividualAxiom", [individual("C"), individual("D")]],
+  ],
+  [
+    "different-individual",
+    ["OWLDifferentIndividualsAxiom", [individual("C"), individual("D")]],
+  ],
+  [
+    "aliased-subclass",
+    [
+      "OWLSubClassOfAxiom",
+      cls("C"),
+      ["OWLObjectSomeValuesFrom", op("p"), cls("T")],
+    ],
+  ],
+]);
+
+function explicitEntries(fixtures) {
+  return traversalInventory(fixtures, [7]).filter(
+    ({ request, mode }) => request.format === "turtle" && mode !== "default",
+  );
+}
+
+for (const observe of [observeDirect, observeManager])
+  test.each(explicitEntries(ordinaryReified))(
+    observe.name +
+      " $request.id $transport $mode preserves the reified ordinary axiom",
+    async (entry) => {
+      const row = await observe(entry);
+      expect(row.failure).toBeNull();
+      expect(row.unparsed).toEqual([]);
+      expect(row.axioms).toEqual([
+        [...ordinaryReifiedModels.get(entry.request.id), [label("hi")]],
+      ]);
+    },
+  );
+
+const malformedReifier = [
+  ["no-target", "annotatedTarget", "", 0],
+  ["no-property", "annotatedProperty", "", 0],
+  ["two-targets", "annotatedTarget", "owl:annotatedTarget :D, :E; ", 2],
+  ["blank-property", "annotatedProperty", "owl:annotatedProperty _:p; ", 1],
+];
+const badOwnerEntries = explicitEntries(
+  malformedReifier.map(([id, field, value]) => ({
+    id,
+    format: "turtle",
+    text:
+      prefixes +
+      ":C rdfs:subClassOf :D . " +
+      rootReifier(":C", "rdfs:subClassOf", ":D").replace(
+        new RegExp(`owl:${field} [^;]+; `),
+        value,
+      ),
+  })),
+);
+
+for (const observe of [observeDirect, observeManager])
+  test.each(badOwnerEntries)(
+    observe.name +
+      " $request.id $transport $mode validates reifier fields before matching",
+    async (entry) => {
+      const [, field, , observed] = malformedReifier.find(
+        ([id]) => id === entry.request.id,
+      );
+      const row = await observe(entry);
+      expect(row.failure).toMatchObject({
+        code: "OWL_SYNTAX_ERROR",
+        phase: "reconstruction",
+      });
+      if (observed === 1) expect(row.failure.message).toMatch(/IRI/);
+      else {
+        expect(row.failure.message).toContain(owl + field);
+        if (observe === observeDirect)
+          expect(row.failure.observed).toBe(observed);
+      }
+    },
+  );
+
+const disjointDiagnostics = [
+  [
+    "encounter-order",
+    ":r a owl:ObjectProperty . :z a owl:DatatypeProperty . :a a owl:DatatypeProperty . [] a owl:AllDisjointProperties; owl:members (:r :z :a :z) .",
+    [
+      ["RDF_PROPERTY_CATEGORY_REUSE", "z", "data", "object"],
+      ["RDF_PROPERTY_CATEGORY_REUSE", "a", "data", "object"],
+      ["RDF_PROPERTY_CATEGORY_REUSE", "z", "data", "object"],
+    ],
+    4,
+  ],
+  [
+    "annotation-member",
+    ":r a owl:ObjectProperty . :q a owl:AnnotationProperty . [] a owl:AllDisjointProperties; owl:members (:r :q) .",
+    [["RDF_PROPERTY_CATEGORY_REUSE", "q", "annotation", "object"]],
+    3,
+  ],
+  [
+    "pairwise",
+    ":p a owl:DatatypeProperty, owl:ObjectProperty . :q a owl:ObjectProperty . :q owl:propertyDisjointWith :p .",
+    [
+      ["RDF_PROPERTY_CATEGORY_PUNNING", "p", undefined, undefined],
+      ["RDF_PROPERTY_CATEGORY_REUSE", "p", "data", "object"],
+    ],
+    4,
+  ],
+  [
+    "negative-use",
+    ":p rdf:value :v . [] a owl:NegativePropertyAssertion; owl:sourceIndividual :s; owl:assertionProperty :p; owl:targetIndividual :o .",
+    [["RDF_UNCONSUMED_OWL_TRIPLE", undefined, undefined, undefined]],
+    1,
+  ],
+];
+
+for (const observe of [observeDirect, observeManager])
+  test.each(
+    explicitEntries(
+      disjointDiagnostics.map(([id, body]) => ({
+        id,
+        format: "turtle",
+        text: prefixes + body,
+      })),
+    ),
+  )(
+    observe.name +
+      " $request.id $transport $mode preserves admitted-property diagnostics",
+    async (entry) => {
+      const { id } = entry.request;
+      const [, , warnings, count] = disjointDiagnostics.find(
+        (item) => item[0] === id,
+      );
+      const row = await observe(entry);
+      expect(row.failure).toBeNull();
+      expect(row.axioms).toHaveLength(count);
+      expect(row.axioms.map((axiom) => axiom[0])).toContain(
+        id === "negative-use"
+          ? "OWLNegativeObjectPropertyAssertionAxiom"
+          : "OWLDisjointObjectPropertiesAxiom",
+      );
+      expect(row.diagnostics[0].code).toBe("RDF_DATASET_GRAPHS_MERGED");
+      expect(
+        row.diagnostics
+          .slice(1)
+          .map((warning) => [
+            warning.code,
+            warning.iri?.slice("urn:roles:".length),
+            warning.existingCategories?.[0],
+            warning.requestedCategory,
+          ]),
+      ).toEqual(warnings);
+      if (id === "negative-use") {
+        expect(row.unparsed).toEqual([
+          {
+            subject: named("urn:roles:p"),
+            predicate: named(
+              "http://www.w3.org/1999/02/22-rdf-syntax-ns#value",
+            ),
+            object: named("urn:roles:v"),
+          },
+        ]);
+      } else expect(row.unparsed).toEqual([]);
+    },
+  );
+
 const inner = [
   "OWLAnnotation",
   entity("AnnotationProperty", rdfs + "comment"),
   ["OWLLiteral", "inner", "", string],
   [],
 ];
+const nestedOwner = (owner, note) =>
+  ` _:${owner} a owl:Annotation; owl:annotatedSource _:a; owl:annotatedProperty rdfs:label; owl:annotatedTarget "hi"; rdfs:comment "${note}" .`;
+const twoNestedEntries = traversalInventory(
+  [false, true].map((reversed) => ({
+    id: reversed ? "nested-two-reordered" : "nested-two",
+    format: "turtle",
+    text:
+      prefixes +
+      ":C rdfs:subClassOf :D . " +
+      rootReifier(":C", "rdfs:subClassOf", ":D") +
+      (reversed
+        ? nestedOwner("n2", "two") + nestedOwner("n1", "one")
+        : nestedOwner("n1", "one") + nestedOwner("n2", "two")),
+  })),
+  [7],
+).filter(({ mode }) => mode !== "default");
+
+for (const observe of [observeDirect, observeManager])
+  test.each(twoNestedEntries)(
+    observe.name +
+      " $request.id $request.format $transport $mode selects one nested owner",
+    async (entry) => {
+      const selected = entry.request.id.endsWith("reordered") ? "two" : "one";
+      const row = await observe(entry);
+      expect(row.failure).toBeNull();
+      expect(row.axioms).toEqual([
+        [
+          "OWLSubClassOfAxiom",
+          cls("C"),
+          cls("D"),
+          [
+            label("hi", [
+              [inner[0], inner[1], ["OWLLiteral", selected, "", string], []],
+            ]),
+          ],
+        ],
+      ]);
+      const byOwner = Map.groupBy(row.unparsed, (quad) => quad.subject.value);
+      expect(byOwner.size).toBe(2);
+      const carrier = row.unparsed.find(
+        ({ predicate }) => predicate.value === owl + "annotatedSource",
+      ).object;
+      expect(carrier.termType).toBe("BlankNode");
+      for (const [owner, quads] of byOwner) {
+        expect(owner).not.toBe(carrier.value);
+        expect(quads).toHaveLength(3);
+        expect(quads).toEqual(
+          expect.arrayContaining([
+            {
+              subject: { termType: "BlankNode", value: owner },
+              predicate: named(owl + "annotatedSource"),
+              object: carrier,
+            },
+            {
+              subject: { termType: "BlankNode", value: owner },
+              predicate: named(owl + "annotatedProperty"),
+              object: named(rdfs + "label"),
+            },
+            {
+              subject: { termType: "BlankNode", value: owner },
+              predicate: named(owl + "annotatedTarget"),
+              object: rdfLiteral("hi"),
+            },
+          ]),
+        );
+      }
+    },
+  );
+
 for (const observe of [observeDirect, observeManager])
   test.each(payloadEntries)(
     observe.name +
@@ -428,13 +692,14 @@ for (const observe of [observeDirect, observeManager])
   );
 
 const java = { behaviorProfileId: "java-owlapi-5.5.1" };
-async function capped(entry, manager, maxAxioms) {
+async function capped(entry, manager, maxAxioms, limits = {}) {
   const { request, transport } = entry;
   const source = traversalSource(request, transport, [7], []);
   const options = {
     parsingMode: "compatible",
     loadAnnotationAxioms: request.loadAnnotationAxioms,
     maxAxioms,
+    ...limits,
   };
   if (manager) {
     const owner = OWLManager.createOWLOntologyManager(java);
@@ -462,6 +727,169 @@ async function capped(entry, manager, maxAxioms) {
     dataset.release();
   }
 }
+
+const eagerList =
+  ":q a owl:ObjectProperty . _:h rdf:first :B; rdf:rest rdf:nil . _:s owl:unionOf _:h; owl:onProperty :q; owl:allValuesFrom :A . ";
+const secondUse =
+  "_:t owl:unionOf _:h; owl:onProperty :q; owl:allValuesFrom :A . ";
+const crossedTail =
+  "_:tail rdf:first :M; rdf:rest rdf:nil . _:l rdf:first :L; rdf:rest _:tail . _:r rdf:first :R; rdf:rest _:tail . ";
+const listRejected = new Map([
+  [
+    "conflict-first-use",
+    [
+      eagerList + secondUse + "_:h rdf:first :Bad . :D rdfs:subClassOf _:s .",
+      "first",
+      2,
+    ],
+  ],
+  [
+    "conflict-shared-use",
+    [
+      eagerList + secondUse + "_:h rdf:first :Bad . :D rdfs:subClassOf _:t .",
+      "first",
+      2,
+    ],
+  ],
+  [
+    "conflict-nested-use",
+    [
+      eagerList
+        .replace("rdf:first :B", "rdf:first _:x")
+        .replace(
+          "_:s owl:unionOf",
+          "_:x owl:unionOf _:t . _:t rdf:first :C; rdf:rest rdf:nil . _:s owl:unionOf",
+        ) + "_:t rdf:first :Bad . :D owl:unionOf _:h .",
+      "first",
+      2,
+    ],
+  ],
+  [
+    "crossing-plural",
+    [
+      crossedTail +
+        ":C rdfs:subClassOf [owl:onProperties _:l] . :D owl:unionOf _:r .",
+      "Shared or crossed RDF list tails",
+      null,
+    ],
+  ],
+  [
+    "crossing-rule",
+    [
+      "@prefix swrl: <http://www.w3.org/2003/11/swrl#>. :v a swrl:Variable. :a a swrl:ClassAtom; swrl:classPredicate :C; swrl:argument1 :v. _:r a swrl:Imp; swrl:body [rdf:first :a; rdf:rest _:end]. _:end rdf:first :a; rdf:rest rdf:nil . :D owl:unionOf [rdf:first :X; rdf:rest _:end] .",
+      "Shared or crossed RDF list tails",
+      null,
+    ],
+  ],
+  [
+    "small-different",
+    ["[] a owl:AllDifferent; owl:distinctMembers (:a) .", "distinctMembers", 1],
+  ],
+  [
+    "empty-disjoint",
+    ["[] a owl:AllDisjointClasses; owl:members () .", "members", 0],
+  ],
+]);
+
+for (const observe of [observeDirect, observeManager])
+  test.each(
+    explicitEntries(
+      [...listRejected].map(([id, [body]]) => ({
+        id,
+        format: "turtle",
+        text: prefixes + body,
+      })),
+    ),
+  )(
+    observe.name + " $request.id $transport $mode validates physical list use",
+    async (entry) => {
+      const [, message, observed] = listRejected.get(entry.request.id);
+      const row = await observe(entry);
+      expect(row.failure).toMatchObject({
+        code: "OWL_SYNTAX_ERROR",
+        phase: "reconstruction",
+      });
+      expect(row.failure.message).toContain(message);
+      if (observed !== null && observe === observeDirect)
+        expect(row.failure.observed).toBe(observed);
+    },
+  );
+
+const warnedList = eagerList.replace("rdf:rest rdf:nil", "rdf:rest :end");
+const warnCases = explicitEntries(
+  [false, true].map((used) => ({
+    id: used ? "accepted-list-effect" : "unused-list-effect",
+    format: "turtle",
+    text:
+      prefixes +
+      warnedList +
+      (used ? ":D owl:unionOf _:h . " : "") +
+      ":B rdf:value :v .",
+  })),
+);
+
+for (const observe of [observeDirect, observeManager])
+  test.each(warnCases)(
+    observe.name +
+      " $request.id $transport $mode publishes list effects only on acceptance",
+    async (entry) => {
+      const used = entry.request.id === "accepted-list-effect";
+      const row = await observe(entry);
+      expect(row.failure).toBeNull();
+      expect(row.axioms.map((axiom) => axiom[0])).toEqual(
+        used
+          ? ["OWLDeclarationAxiom", "OWLEquivalentClassesAxiom"]
+          : ["OWLDeclarationAxiom"],
+      );
+      expect(row.unparsed).toEqual([
+        {
+          subject: named("urn:roles:B"),
+          predicate: named("http://www.w3.org/1999/02/22-rdf-syntax-ns#value"),
+          object: named("urn:roles:v"),
+        },
+      ]);
+      expect(row.diagnostics.map(({ code }) => code)).toEqual([
+        "RDF_DATASET_GRAPHS_MERGED",
+        ...(used
+          ? ["RDF_LIST_NON_NIL_TERMINATOR", "RDF_UNCONSUMED_OWL_TRIPLE"]
+          : ["RDF_UNCONSUMED_TRIPLE"]),
+      ]);
+      if (used) expect(row.diagnostics[1].terminator).toBe("urn:roles:end");
+    },
+  );
+
+const emptyBoolean = explicitEntries([
+  {
+    id: "reused-empty-boolean",
+    format: "turtle",
+    text:
+      prefixes +
+      "_:x owl:unionOf () . :C rdfs:subClassOf _:x . :D rdfs:subClassOf _:x .",
+  },
+]);
+for (const managed of [false, true])
+  test.each(emptyBoolean)(
+    `${managed ? "manager" : "direct"} $transport $mode charges no nonexistent Boolean member`,
+    async (entry) => {
+      const ontology = await capped(entry, managed, 2, {
+        maxExpressionDepth: 0,
+      });
+      expect(
+        [...ontology.getAxioms()].map((axiom) => axiom.toStructuralTuple()),
+      ).toEqual([
+        ax(
+          "SubClassOf",
+          cls("C"),
+          cls("http://www.w3.org/2002/07/owl#Nothing"),
+        ),
+        ax(
+          "SubClassOf",
+          cls("D"),
+          cls("http://www.w3.org/2002/07/owl#Nothing"),
+        ),
+      ]);
+    },
+  );
 
 for (const route of ["direct", "manager"])
   test.each(
