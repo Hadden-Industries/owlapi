@@ -122,6 +122,7 @@ export class JavaRdfLists {
   #rest = new Links();
   #admittedCells = new Map();
   #cellHeads = new WeakMap();
+  #activeHeads = new Set();
   #translatedKinds = new WeakMap();
   #translated = new Map();
   #namedLinkSubjects;
@@ -248,6 +249,13 @@ export class JavaRdfLists {
     if (authoredOwner !== undefined) claim.authoredOwner = authoredOwner;
   }
 
+  beginList(head) {
+    if (this.#activeHeads.has(head))
+      throw new OWLSyntaxError("Cyclic RDF list acquisition");
+    this.#activeHeads.add(head);
+    return () => this.#activeHeads.delete(head);
+  }
+
   rememberList(head, result) {
     // Sharing follows the actual parser route, independent of the selected
     // callback IRI. A native generated cell has no reusable source label.
@@ -264,6 +272,21 @@ export class JavaRdfLists {
   async readList(head, decode, authoredHead = head.term, typed) {
     const shared = this.sharedList(head);
     if (shared) return shared;
+    const release = this.beginList(head);
+    try {
+      const result = await this.#readUnsharedList(
+        head,
+        decode,
+        authoredHead,
+        typed,
+      );
+      return this.rememberList(head, result);
+    } finally {
+      release();
+    }
+  }
+
+  async #readUnsharedList(head, decode, authoredHead, typed) {
     const { configuration, diagnostics, execution, limits } = this.#input;
     const path = new Set(),
       members = [];
@@ -304,7 +327,7 @@ export class JavaRdfLists {
       if (!cell) break;
       authored = next.authoredObject ?? cell.term;
     }
-    return this.rememberList(head, { members, physicalCount: path.size });
+    return { members, physicalCount: path.size };
   }
 
   async readChain(head, decode, authoredHead = head.term, legacy = false) {

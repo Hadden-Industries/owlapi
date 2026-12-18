@@ -1281,6 +1281,37 @@ Return `ONTOLOGY_NOT_REPRESENTABLE` for a lossy projection without generating a 
 Verify accepted declaration and ordinary subclass anchors through both actual serializers and reloads.
 Keep exact serializer-order qualification at the activation gate where it remains unproved.
 
+**Recurring-design disposition at `e32ec203`.**
+Resolve a reifier into its authored matching evidence, converted dispatch operands, exact live event if present, and match kind.
+A current slot value supplies the live event only when its operands agree with the represented statement.
+Keep the slot's existing destructive claim behavior independent of the value used to construct the axiom.
+Use the authored subject and canonical predicate to prove the base, and the converted subject for actual redispatch.
+The named and blank `daml:Thing` controls each retain a bare authored subclass and an annotated converted subclass, with no residual.
+An ordinary stale snapshot cannot resume construction, while an independently validated reifier can apply another payload to a completed operation.
+Both annotated `owl:disjointUnionOf` variants survive at cap 2 and fail at 1.
+In both released routes the measured named `owl:unionOf` and `owl:complementOf` handlers each produce one bare equivalence and zero residuals, including at cap 1 in JavaScript.
+The two labelled variants returned by the fixed public JavaScript reader are a migration difference for those named handlers.
+Keep exact matches silent and publish the established flat-detached or repeated-expression recovery diagnostic once on successful admission.
+
+Validate field identity and cardinality before any destructive claim.
+Keep a missing optional source unhandled and refuse multiple distinct authored sources.
+Require one target and one property IRI for ordinary and nested reifiers with a recognized source.
+Count competing `owl:members` and `owl:distinctMembers` resource heads before taking an `owl:AllDifferent` list.
+Validate the selected typed negative assertion field without taking its unused resource or literal overload.
+
+Preserve the released consumption of source-related child payloads independently of nested attachment.
+A nonmatching valid child keeps its source, property and target residuals while its comment is consumed.
+Only attached children contribute an annotation-depth level, so the nonmatching control succeeds at depth 0 and the matching control needs depth 1.
+Retain ordered owner selection, source-related consumption, physical validation, cancellation and cycle checks.
+
+Keep an active list acquisition distinct from a completed reusable head and from physical cell ownership.
+Reject recursive acquisition before taking any member or rest link.
+Keep shared typed subtree identities and relative depth facts for detached expression matching, without copying descendant provenance for every asserted candidate.
+Materialize occurrence provenance only on paths that use it and keep ambiguity and exclusivity checks independent of shape equality.
+Retain the one-axiom and six-residual controls at widths 32, 64 and 128 with bounded aggregate work in each reader and source form.
+Preserve the order and multiplicity of effects within an admitted singleton operand.
+Reconcile only corresponding effects between the two equal operands and keep the shared-record once-only behavior.
+
 ### SLICE-138 · Publish the right document through the real manager
 
 **Trace** — REQ-129/133/134, AC-129/133/134, QA-129/133/134, DEC-144/145/147/150.

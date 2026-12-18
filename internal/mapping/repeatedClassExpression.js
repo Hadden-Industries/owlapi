@@ -55,18 +55,151 @@ function isTerminalOperand(term, role) {
   );
 }
 
+function constructorFields(role, statements) {
+  if (statements.length > (role === "list" ? 2 : 4)) return undefined;
+  const values = new Map(
+    statements.map(({ predicate, object }) => [predicate.value, object]),
+  );
+  if (
+    values.size !== statements.length ||
+    !isSupportedConstructor(role, values)
+  )
+    return undefined;
+  return { values, predicates: [...values.keys()].sort() };
+}
+
+// The immutable Java view can share a completed subtree across many asserted
+// candidates. This is a shape index only: the caller still validates distinct
+// physical nodes, exclusivity and occurrence provenance on potential matches.
+export function createRepeatedClassExpressionReader(
+  outgoing,
+  termKey,
+  { check, maxExpressionDepth = Infinity, maxRdfListLength = Infinity } = {},
+) {
+  const completed = { class: new Map(), list: new Map() };
+  const terminals = new Map();
+  const shapes = new Map();
+  let next = 1;
+  function intern(table, key) {
+    let identity = table.get(key);
+    if (identity === undefined) {
+      identity = next++;
+      table.set(key, identity);
+    }
+    return identity;
+  }
+
+  function read(root, allowHits) {
+    const seen = new Set();
+    let skipped = false;
+    const pending = [{ term: root, role: "class", depth: 0, preceding: 0 }];
+    const results = [];
+    while (pending.length) {
+      const frame = pending.pop();
+      const { term, role, depth, preceding, predicates } = frame;
+      if (predicates) {
+        check?.(term);
+        // Each constructor has at most four edges. Intern only local fields,
+        // never the signatures or the source rows of its descendants.
+        const children = results.splice(-predicates.length);
+        const fields = [role];
+        let height = 0;
+        let spine = role === "list" ? 1 : 0;
+        let longest = 0;
+        for (const [index, predicate] of predicates.entries()) {
+          const child = children[index];
+          fields.push(predicate, child.id);
+          if (child.height !== undefined)
+            height = Math.max(
+              height,
+              child.height + (role === "class" ? 1 : 0),
+            );
+          if (predicate === RDF.rest) spine += child.spine;
+          longest = Math.max(longest, child.longest);
+        }
+        const result = {
+          id: intern(shapes, JSON.stringify(fields)),
+          height,
+          spine,
+          longest: Math.max(longest, spine),
+        };
+        completed[role].set(term.value, result);
+        results.push(result);
+        continue;
+      }
+
+      const blank = term.termType === "BlankNode";
+      const repeated = blank && seen.has(term.value);
+      const length =
+        role === "list" && blank && !repeated ? preceding + 1 : undefined;
+      // An earlier hit may hide a repeated physical node in a sibling.
+      // Before raising a limit error, preserve that earlier invalid-tree
+      // short circuit. One uncached walk suffices and retains no paths.
+      if (
+        skipped &&
+        ((role === "class" && depth > maxExpressionDepth) ||
+          length > maxRdfListLength)
+      )
+        return read(root, false);
+      check?.(term, role === "class" ? depth : undefined, length);
+      if (!blank) {
+        if (!isTerminalOperand(term, role)) return undefined;
+        results.push({
+          id: intern(terminals, termKey(term)),
+          height: role === "class" ? 0 : undefined,
+          spine: 0,
+          longest: 0,
+        });
+        continue;
+      }
+      if (repeated || (role !== "class" && role !== "list")) return undefined;
+      seen.add(term.value);
+      const prior = allowHits && completed[role].get(term.value);
+      if (prior) {
+        // A prefix extends only the current rest spine, not any nested list.
+        // On a possible overflow descend in normal predicate order to charge
+        // the first violating edge, rather than a whole-subtree maximum.
+        const deepest = depth + prior.height;
+        const longest = Math.max(prior.longest, preceding + prior.spine);
+        if (deepest <= maxExpressionDepth && longest <= maxRdfListLength) {
+          check?.(term, deepest, longest || undefined);
+          skipped = true;
+          results.push(prior);
+          continue;
+        }
+      }
+
+      const fields = constructorFields(role, outgoing(term));
+      if (!fields) return undefined;
+      frame.predicates = fields.predicates;
+      pending.push(frame);
+      for (let index = fields.predicates.length - 1; index >= 0; index--) {
+        const predicate = fields.predicates[index];
+        pending.push({
+          term: fields.values.get(predicate),
+          role: operandRoles.get(predicate),
+          depth: role === "class" ? depth + 1 : depth,
+          preceding: predicate === RDF.rest ? length : 0,
+        });
+      }
+    }
+    return results[0].id;
+  }
+  return (root) => read(root, true);
+}
+
 /** Identify an authored class-expression tree independent of its blank node labels. */
 export function repeatedClassExpression(
   root,
   outgoing,
   termKey,
   isExclusive,
-  { check } = {},
+  { check, validateOnly = false } = {},
 ) {
   const pending = [[root, "class", 0, 0]];
   const visited = new Set();
-  const tokens = [];
-  const quads = [];
+  const tokens = validateOnly ? undefined : [];
+  const quads = validateOnly ? undefined : [];
   while (pending.length) {
     const [term, role, depth, precedingCells] = pending.pop();
     const repeated = term.termType === "BlankNode" && visited.has(term.value);
@@ -78,7 +211,7 @@ export function repeatedClassExpression(
     check?.(term, role === "class" ? depth : undefined, listLength);
     if (term.termType !== "BlankNode") {
       if (!isTerminalOperand(term, role)) return undefined;
-      tokens.push(termKey(term));
+      tokens?.push(termKey(term));
       continue;
     }
     if (
@@ -89,17 +222,10 @@ export function repeatedClassExpression(
       return undefined;
     visited.add(term.value);
     const statements = outgoing(term);
-    if (statements.length > (role === "list" ? 2 : 4)) return undefined;
-    const values = new Map(
-      statements.map(({ predicate, object }) => [predicate.value, object]),
-    );
-    if (
-      values.size !== statements.length ||
-      !isSupportedConstructor(role, values)
-    )
-      return undefined;
-    const predicates = [...values.keys()].sort();
-    tokens.push(predicates);
+    const fields = constructorFields(role, statements);
+    if (!fields) return undefined;
+    const { values, predicates } = fields;
+    tokens?.push(predicates);
     for (let index = predicates.length - 1; index >= 0; index--) {
       const predicate = predicates[index];
       pending.push([
@@ -109,7 +235,7 @@ export function repeatedClassExpression(
         predicate === RDF.rest ? listLength : 0,
       ]);
     }
-    for (const statement of statements) quads.push(statement);
+    if (quads) for (const statement of statements) quads.push(statement);
   }
-  return { signature: JSON.stringify(tokens), quads };
+  return validateOnly ? true : { signature: JSON.stringify(tokens), quads };
 }

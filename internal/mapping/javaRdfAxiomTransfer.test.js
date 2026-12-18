@@ -30,6 +30,7 @@ const { createTurtleSyntaxAdapter } =
   await import("../parsing/rdf/n3SyntaxAdapter.js");
 const { RdfToOwlTranslator } = await import("./rdfToOwlTranslator.js");
 const { CompactRdfGraph } = await import("../rdfjs/compactRdfGraph.js");
+const { JavaRdfPending } = await import("./javaRdfPending.js");
 afterEach(() => jest.restoreAllMocks());
 afterAll(() => jest.unstable_unmockModule(seam));
 
@@ -69,11 +70,333 @@ const refusal = {
   cause: { message: "no axiom added yet by the consumer" },
 };
 
-const detachedWorkCases = [];
-for (const managed of [false, true])
-  for (const transport of ["string", "stream"])
-    for (const asserted of [false, true])
-      detachedWorkCases.push({ managed, transport, asserted });
+async function readAxioms(id, body, { managed, transport }, settings = {}) {
+  const [entry] = traversalInventory(
+    [{ id, format: "turtle", text: prefixes + body }],
+    [7],
+  ).filter(
+    (e) =>
+      e.request.format === "turtle" &&
+      e.mode === "compatible" &&
+      e.transport === transport,
+  );
+  const document = traversalSource(entry.request, transport, [7], []);
+  const options = { ...java, parsingMode: "compatible", ...settings };
+  if (managed) {
+    const owner = OWLManager.createOWLOntologyManager(java);
+    const loaded = await owner.loadOntologyGraphFromOntologyDocument(
+      document,
+      options,
+    );
+    return {
+      axioms: tuples(loaded.ontology.getAxioms()),
+      residual: owner
+        .getOntologyFormat(loaded.ontology)
+        .getOntologyLoaderMetaData()
+        .getUnparsedTriples(),
+      diagnostics: loaded.documents[0].context.diagnostics,
+    };
+  }
+  const configuration = new OWLOntologyLoaderConfiguration(options);
+  const parsed = await createTurtleSyntaxAdapter().parse(
+    document,
+    configuration,
+  );
+  try {
+    const { ontology, context } = await new RdfToOwlTranslator({
+      dataFactory: new OWLDataFactory(java),
+    }).translate(parsed.dataset, {
+      configuration,
+      baseIRI: parsed.baseIRI,
+      documentIRI: entry.request.documentIRI,
+    });
+    return {
+      axioms: tuples(ontology.getAxioms()),
+      residual: context.loaderMetaData.getUnparsedTriples(),
+      diagnostics: context.diagnostics,
+    };
+  } finally {
+    parsed.dataset.release();
+  }
+}
+
+const readers = [false, true].flatMap((managed) =>
+  ["string", "stream"].map((transport) => ({ managed, transport })),
+);
+
+const owl = "http://www.w3.org/2002/07/owl#";
+const iri = (key) => ["IRI", "urn:roles:" + key];
+const cls = (key) => ["OWLClass", iri(key)];
+const individual = (key) => ["OWLNamedIndividual", iri(key)];
+const union = (...members) => ["OWLObjectUnionOf", members];
+const equivalent = (...members) => ["OWLEquivalentClassesAxiom", members, []];
+
+test.each(readers)(
+  "active and completed list ownership (manager $managed, $transport)",
+  async (reader) => {
+    const nested =
+      ":C owl:unionOf _:h . _:h rdf:first _:x; rdf:rest rdf:nil . _:x owl:unionOf ";
+    const distinct = await readAxioms("3-no-cycle", nested + "(:D) .", reader);
+    expect(distinct.axioms).toEqual([
+      equivalent(cls("C"), union(union(cls("D")))),
+    ]);
+    expect(distinct.residual).toEqual([]);
+    const shared = await readAxioms(
+      "3-shared-complete",
+      ":C a owl:Class; owl:unionOf _:h . :D a owl:Class; owl:unionOf _:h . _:h rdf:first :X; rdf:rest (:Y) .",
+      reader,
+    );
+    expect(shared.axioms).toEqual([
+      ...["C", "D"].map((key) => ["OWLDeclarationAxiom", cls(key), []]),
+      ...["C", "D"].map((key) =>
+        equivalent(cls(key), union(cls("X"), cls("Y"))),
+      ),
+    ]);
+    expect(shared.residual).toEqual([]);
+    await expect(
+      readAxioms("3-cycle", nested + "_:h .", reader),
+    ).rejects.toMatchObject({ code: "OWL_SYNTAX_ERROR" });
+  },
+);
+
+test.each(
+  readers.flatMap((reader) =>
+    [true, false].map((loadAnnotationAxioms) => ({
+      ...reader,
+      loadAnnotationAxioms,
+    })),
+  ),
+)(
+  "shared expression lookup work (manager $managed, $transport, annotations $loadAnnotationAxioms)",
+  async (reader) => {
+    const lookup = jest.spyOn(CompactRdfGraph.prototype, "termId");
+    const counts = [];
+    for (const width of [32, 64, 128]) {
+      const names = Array.from({ length: width }, (_, i) => "M" + i);
+      const root =
+        "_:shared a owl:Class; owl:unionOf (" +
+        names.map((key) => ":" + key).join(" ") +
+        ") . ";
+      const asserted = names
+        .map(
+          (_, i) =>
+            `:C rdfs:subClassOf _:x${i} . _:x${i} a owl:Class; owl:complementOf _:shared . `,
+        )
+        .join("");
+      const unrelated =
+        '_:a a owl:Axiom; owl:annotatedSource :C; owl:annotatedProperty rdfs:subClassOf; owl:annotatedTarget [a owl:Class; owl:complementOf :Different]; rdfs:label "hi" .';
+      lookup.mockClear();
+      const { axioms, residual } = await readAxioms(
+        "8-work",
+        root + asserted + unrelated,
+        reader,
+        {
+          collectWarnings: false,
+          loadAnnotationAxioms: reader.loadAnnotationAxioms,
+        },
+      );
+      counts.push(lookup.mock.calls.length);
+      expect(axioms).toEqual([
+        [
+          "OWLSubClassOfAxiom",
+          cls("C"),
+          ["OWLObjectComplementOf", union(...names.sort().map(cls))],
+          [],
+        ],
+      ]);
+      expect(residual).toHaveLength(6);
+    }
+    expect(counts[0]).toBeGreaterThan(0);
+    expect(counts[1]).toBeLessThan(2.2 * counts[0]);
+    expect(counts[2]).toBeLessThan(2.2 * counts[1]);
+  },
+);
+
+test.each(readers)(
+  "AllDifferent distinguishes missing and competing lists (manager $managed, $transport)",
+  async (reader) => {
+    const marker = "[] a owl:AllDifferent";
+    const missing = await readAxioms("10-no-members", marker + " .", reader);
+    expect(missing.axioms).toEqual([]);
+    expect(missing.residual).toEqual([
+      {
+        subject: { termType: "BlankNode", value: expect.any(String) },
+        predicate: { termType: "NamedNode", value: refusal.predicate },
+        object: { termType: "NamedNode", value: owl + "AllDifferent" },
+      },
+    ]);
+    const distinct = "; owl:distinctMembers (:c :d) .";
+    const single = await readAxioms("10-one", marker + distinct, reader);
+    expect(single.axioms).toEqual([
+      ["OWLDifferentIndividualsAxiom", [individual("c"), individual("d")], []],
+    ]);
+    expect(single.residual).toEqual([]);
+    await expect(
+      readAxioms(
+        "10-both",
+        marker + "; owl:members (:a :b)" + distinct,
+        reader,
+      ),
+    ).rejects.toMatchObject({ code: "OWL_SYNTAX_ERROR", observed: 2 });
+  },
+);
+
+const negative =
+  "[] a owl:NegativePropertyAssertion; owl:sourceIndividual :s; owl:assertionProperty :p; ";
+test.each([
+  ["sourceIndividual", ":s", ":s2"],
+  ["assertionProperty", ":p", ":q"],
+  ["targetIndividual", ":o", ":o2"],
+  ["targetValue", '"text"', '"other"'],
+])(
+  "negative assertion checks selected owl:%s before any operand claim",
+  async (field, first, other) => {
+    const body =
+      negative +
+      (field === "targetValue"
+        ? 'owl:targetValue "text" .'
+        : "owl:targetIndividual :o .");
+    const selected = "owl:" + field + " " + first;
+    const claim = jest.spyOn(JavaRdfPending.prototype, "exact");
+    for (const reader of readers) {
+      claim.mockClear();
+      await expect(
+        readAxioms(
+          "11-" + field,
+          body.replace(selected, selected + ", " + other),
+          reader,
+        ),
+      ).rejects.toMatchObject({
+        code: "OWL_SYNTAX_ERROR",
+        predicate: owl + field,
+        observed: 2,
+      });
+      expect(
+        claim.mock.calls.filter(
+          ([, predicate, , consume]) =>
+            consume && predicate.term.value.startsWith(owl),
+        ),
+      ).toEqual([]);
+    }
+  },
+);
+
+test.each(readers)(
+  "negative assertion leaves the other overload pending (manager $managed, $transport)",
+  async (reader) => {
+    const { axioms, residual } = await readAxioms(
+      "11-overload",
+      negative + 'owl:targetValue "text"; owl:targetIndividual :o .',
+      reader,
+    );
+    expect(axioms).toEqual([
+      [
+        "OWLNegativeObjectPropertyAssertionAxiom",
+        ["OWLObjectProperty", iri("p")],
+        individual("s"),
+        individual("o"),
+        [],
+      ],
+    ]);
+    expect(residual).toEqual([
+      {
+        subject: { termType: "BlankNode", value: expect.any(String) },
+        predicate: { termType: "NamedNode", value: owl + "targetValue" },
+        object: {
+          termType: "Literal",
+          value: "text",
+          language: "",
+          datatype: {
+            termType: "NamedNode",
+            value: "http://www.w3.org/2001/XMLSchema#string",
+          },
+        },
+      },
+    ]);
+  },
+);
+
+const self = ["OWLObjectHasSelf", ["OWLObjectProperty", iri("p")]];
+const merge = {
+  code: "RDF_DATASET_GRAPHS_MERGED",
+  message: "RDF graph membership was removed by the merge policy",
+  severity: "warning",
+  sourceGraphCount: 1,
+};
+const dataDeclaration = [
+  "OWLDeclarationAxiom",
+  ["OWLDataProperty", iri("p")],
+  [],
+];
+const selfWarning = {
+  code: "RDF_PROPERTY_CATEGORY_REUSE",
+  existingCategories: ["data"],
+  iri: "urn:roles:p",
+  message:
+    "A property was reused in another OWL property category for this axiom",
+  requestedCategory: "object",
+  severity: "warning",
+};
+const selfOperands =
+  ":p a owl:DatatypeProperty . _:i a owl:Restriction; owl:onProperty :p; owl:hasSelf true . _:j a owl:Restriction; owl:onProperty :p; owl:hasSelf true . ";
+test.each([
+  [
+    "self",
+    selfOperands +
+      "_:x a owl:Class; owl:intersectionOf (_:i [a owl:Class; owl:complementOf _:j]) . ",
+    [["OWLObjectComplementOf", self], self],
+    [dataDeclaration],
+    selfWarning,
+  ],
+  [
+    "tail",
+    "_:x a owl:Class; owl:intersectionOf ([owl:unionOf [rdf:first :B; rdf:rest :end]] [owl:unionOf [rdf:first :C; rdf:rest :end]]) . ",
+    [union(cls("B")), union(cls("C"))],
+    [],
+    {
+      code: "RDF_LIST_NON_NIL_TERMINATOR",
+      message:
+        "A legacy RDF list ended at an unstructured IRI instead of rdf:nil",
+      severity: "warning",
+      terminator: "urn:roles:end",
+    },
+  ],
+])(
+  "a singleton retains independent %s effects inside its one operand",
+  async (id, body, members, declarations, warning) => {
+    const expression = ["OWLObjectIntersectionOf", members];
+    for (const reader of readers) {
+      for (const [link, axiom] of [
+        [
+          ":A rdfs:subClassOf _:x .",
+          ["OWLSubClassOfAxiom", cls("A"), expression, []],
+        ],
+        ["_:x owl:equivalentClass _:x .", equivalent(expression)],
+      ]) {
+        const result = await readAxioms("12-" + id, body + link, reader);
+        expect(result.axioms).toEqual([...declarations, axiom]);
+        expect(result.residual).toEqual([]);
+        expect(result.diagnostics).toEqual([merge, warning, warning]);
+      }
+    }
+  },
+);
+test("two separately constructed equal self operands publish one effect", async () => {
+  for (const reader of readers) {
+    const result = await readAxioms(
+      "12-equal",
+      selfOperands + "_:i owl:equivalentClass _:j .",
+      reader,
+    );
+    expect(result.axioms).toEqual([dataDeclaration, equivalent(self)]);
+    expect(result.residual).toEqual([]);
+    expect(result.diagnostics).toEqual([merge, selfWarning]);
+  }
+});
+
+const detachedWorkCases = readers.flatMap((reader) =>
+  [false, true].map((asserted) => ({ ...reader, asserted })),
+);
 
 test.each(detachedWorkCases)(
   "detached chain matching grows linearly (manager $managed, $transport, asserted $asserted)",
@@ -90,57 +413,15 @@ test.each(detachedWorkCases)(
         (_, index) =>
           `_:r${index} a owl:Axiom; owl:annotatedSource :z; owl:annotatedProperty owl:propertyChainAxiom; owl:annotatedTarget [rdf:first :q; rdf:rest _:tail]; rdfs:label "hi" . `,
       ).join("");
-      const [entry] = traversalInventory(
-        [
-          {
-            id: "detached-chain-work",
-            format: "turtle",
-            text: prefixes + tail + base + reifiers,
-          },
-        ],
-        [7],
-      ).filter(
-        ({ request, mode, transport: form }) =>
-          request.format === "turtle" &&
-          mode === "compatible" &&
-          form === transport,
-      );
-      const document = traversalSource(entry.request, transport, [7], []);
-      const options = {
-        ...java,
-        parsingMode: "compatible",
-        collectWarnings: false,
-      };
       lookup.mockClear();
-      let axiomValues, metadata;
-      if (managed) {
-        const owner = OWLManager.createOWLOntologyManager(java);
-        const loaded = await owner.loadOntologyGraphFromOntologyDocument(
-          document,
-          options,
-        );
-        axiomValues = tuples(loaded.ontology.getAxioms());
-        metadata = owner
-          .getOntologyFormat(loaded.ontology)
-          .getOntologyLoaderMetaData();
-      } else {
-        const configuration = new OWLOntologyLoaderConfiguration(options);
-        const parsed = await createTurtleSyntaxAdapter().parse(
-          document,
-          configuration,
-        );
-        try {
-          const result = await new RdfToOwlTranslator({
-            dataFactory: new OWLDataFactory(java),
-          }).translate(parsed.dataset, { configuration });
-          axiomValues = tuples(result.ontology.getAxioms());
-          metadata = result.context.loaderMetaData;
-        } finally {
-          parsed.dataset.release();
-        }
-      }
+      const { axioms: axiomValues, residual } = await readAxioms(
+        "detached-chain-work",
+        tail + base + reifiers,
+        { managed, transport },
+        { collectWarnings: false },
+      );
       counts.push(lookup.mock.calls.length);
-      expect(metadata.getUnparsedTriples()).toHaveLength(5 * width);
+      expect(residual).toHaveLength(5 * width);
       const property = (name) => [
         "OWLObjectProperty",
         ["IRI", `urn:roles:${name}`],

@@ -1,6 +1,7 @@
 import { termToId } from "../rdfjs/datasetCore.js";
 import {
   OWL_VOCABULARY as owl,
+  RDF_VOCABULARY as rdf,
   SWRL_VOCABULARY as swrl,
 } from "../rdfjs/vocabulary.js";
 import { JavaRdfOrder } from "./javaRdfOrder.js";
@@ -44,8 +45,14 @@ const scopedListHeads = new Set([
   owl.onProperties,
   owl.withRestrictions,
   owl.members,
+  owl.distinctMembers,
 ]);
 export const isScopedListHead = (predicate) => scopedListHeads.has(predicate);
+
+const hasPhysicalCardinality = (predicate) =>
+  isScopedListHead(predicate) ||
+  predicate === owl.annotatedSource ||
+  predicate === rdf.subject;
 
 // Keep one event inline. Only a multivalued predicate needs an ordered map.
 // Reuse its cursor for repeated first-value consumption to avoid rescanning
@@ -163,11 +170,11 @@ export class JavaRdfPending {
     const admitted = values.add(event);
     if (
       admitted !== event &&
-      isScopedListHead(event.predicate.term.value) &&
+      hasPhysicalCardinality(event.predicate.term.value) &&
       !admitted.quad.object.equals(event.quad.object)
     ) {
-      // Canonical pending membership stays the same. A scoped list head
-      // still has one physical edge per distinct admitted RDF object.
+      // Canonical pending membership stays the same. These validation
+      // fields still count each distinct authored RDF object.
       const groups = (this.#physicalHeads ??= new WeakMap());
       let group = groups.get(values);
       if (!group)
@@ -207,12 +214,16 @@ export class JavaRdfPending {
   ordinaryCount(subject, predicate) {
     return (
       this.resourceCount(subject, predicate) +
-      this.#leafCount(this.#literals.get(subject)?.get(predicate))
+      this.literalCount(subject, predicate)
     );
   }
 
   resourceCount(subject, predicate) {
     return this.#leafCount(this.#resources.get(subject)?.get(predicate));
+  }
+
+  literalCount(subject, predicate) {
+    return this.#leafCount(this.#literals.get(subject)?.get(predicate));
   }
 
   selectedResourceCount(event) {

@@ -8,6 +8,7 @@ export class JavaRdfAxiomAdmission {
   #removed = new StructuralSet();
   #pending;
   #last;
+  #additions = 0;
 
   constructor(sink, limit) {
     this.#sink = sink;
@@ -16,6 +17,10 @@ export class JavaRdfAxiomAdmission {
 
   get hasAddition() {
     return this.#last !== undefined;
+  }
+
+  get additions() {
+    return this.#additions;
   }
 
   withholdAnnotation() {
@@ -36,6 +41,7 @@ export class JavaRdfAxiomAdmission {
     }
     // Even a duplicate can supersede an annotated last addition.
     if (this.#pending) this.#checkReplacement();
+    this.#additions++;
   }
 
   beginReplacement() {

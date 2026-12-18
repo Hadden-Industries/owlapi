@@ -498,6 +498,33 @@ for (const observe of [observeDirect, observeManager])
     },
   );
 
+// The Java tuple reporter sorts triples. Keep the reader's pending order
+// and compare the two document-local blank roles independently.
+function expectChildLinks(unparsed, target) {
+  const source = unparsed[0];
+  const blank = { termType: "BlankNode", value: expect.any(String) };
+  expect(source).toMatchObject({ subject: blank, object: blank });
+  expect(source.subject).not.toEqual(source.object);
+  const subject = source.subject;
+  expect(unparsed).toEqual([
+    {
+      subject,
+      predicate: named(owl + "annotatedSource"),
+      object: source.object,
+    },
+    {
+      subject,
+      predicate: named(owl + "annotatedProperty"),
+      object: named(rdfs + "label"),
+    },
+    {
+      subject,
+      predicate: named(owl + "annotatedTarget"),
+      object: rdfLiteral(target),
+    },
+  ]);
+}
+
 for (const observe of [observeDirect, observeManager])
   test.each(payloadEntries)(
     observe.name +
@@ -527,30 +554,7 @@ for (const observe of [observeDirect, observeManager])
       expect(row.axioms).toEqual([
         ["OWLSubClassOfAxiom", cls("C"), cls("D"), [label("hi", [inner])]],
       ]);
-      // The Java tuple reporter sorts triples. Keep the reader's pending
-      // order and compare the two document-local blank roles independently.
-      const source = row.unparsed[0];
-      const blank = { termType: "BlankNode", value: expect.any(String) };
-      expect(source).toMatchObject({ subject: blank, object: blank });
-      expect(source.subject).not.toEqual(source.object);
-      const subject = source.subject;
-      expect(row.unparsed).toEqual([
-        {
-          subject,
-          predicate: named(owl + "annotatedSource"),
-          object: source.object,
-        },
-        {
-          subject,
-          predicate: named(owl + "annotatedProperty"),
-          object: named(rdfs + "label"),
-        },
-        {
-          subject,
-          predicate: named(owl + "annotatedTarget"),
-          object: rdfLiteral("hi"),
-        },
-      ]);
+      expectChildLinks(row.unparsed, "hi");
     },
   );
 
@@ -692,7 +696,7 @@ for (const observe of [observeDirect, observeManager])
   );
 
 const java = { behaviorProfileId: "java-owlapi-5.5.1" };
-async function capped(entry, manager, maxAxioms, limits = {}) {
+async function cappedRead(entry, manager, maxAxioms, limits = {}) {
   const { request, transport } = entry;
   const source = traversalSource(request, transport, [7], []);
   const options = {
@@ -703,7 +707,14 @@ async function capped(entry, manager, maxAxioms, limits = {}) {
   };
   if (manager) {
     const owner = OWLManager.createOWLOntologyManager(java);
-    return owner.loadOntologyFromOntologyDocument(source, options);
+    const ontology = await owner.loadOntologyFromOntologyDocument(
+      source,
+      options,
+    );
+    const metadata = owner
+      .getOntologyFormat(ontology)
+      .getOntologyLoaderMetaData();
+    return { ontology, unparsed: metadata.getUnparsedTriples() };
   }
   const configuration = new OWLOntologyLoaderConfiguration({
     ...java,
@@ -717,16 +728,374 @@ async function capped(entry, manager, maxAxioms, limits = {}) {
     const reader = new RdfToOwlTranslator({
       dataFactory: new OWLDataFactory(java),
     });
-    const { ontology } = await reader.translate(dataset, {
+    const { ontology, context } = await reader.translate(dataset, {
       configuration,
       documentIRI: request.documentIRI,
       baseIRI,
     });
-    return ontology;
+    return { ontology, unparsed: context.loaderMetaData.getUnparsedTriples() };
   } finally {
     dataset.release();
   }
 }
+
+async function capped(entry, manager, maxAxioms, limits) {
+  return (await cappedRead(entry, manager, maxAxioms, limits)).ontology;
+}
+
+// Bind represented operands independently of current storage and of the
+// canonical spelling used for redispatch. Trailing spaces are fixture bytes.
+const reifiedClaims = [];
+for (const field of ["onClass", "onDataRange"]) {
+  const name = owl + field;
+  for (const [suffix, values, target] of [
+    ["", ":a, :b", "a"],
+    ["-live", ":a, :b", "b"],
+    ["-one", ":b", "a"],
+  ])
+    reifiedClaims.push([
+      "1-" + field + suffix,
+      `owl:${field} a owl:ObjectProperty, owl:DatatypeProperty . :s owl:${field} ${values} . ` +
+        rootReifier(":s", "owl:" + field, ":" + target) +
+        " ",
+      [
+        ax("Declaration", op(name)),
+        ax("Declaration", dp(name)),
+        [
+          "OWLObjectPropertyAssertionAxiom",
+          op(name),
+          individual("s"),
+          individual(target),
+          [label("hi")],
+        ],
+      ],
+    ]);
+}
+const daml = "http://www.daml.org/2001/03/daml+oil#";
+for (const blank of [false, true])
+  for (const canonical of [false, true]) {
+    const source = canonical ? "owl:Thing" : "daml:Thing";
+    const target = blank ? "_:x" : ":D";
+    const expression = blank
+      ? ["OWLObjectSomeValuesFrom", op("p"), cls("T")]
+      : cls("D");
+    reifiedClaims.push([
+      "4-" + (blank ? "blank" : "named") + (canonical ? "-canonical" : ""),
+      `@prefix daml: <${daml}>. ` +
+        (blank
+          ? "_:x a owl:Restriction; owl:onProperty :p; owl:someValuesFrom :T . "
+          : "") +
+        `${source} rdfs:subClassOf ${target} . ` +
+        rootReifier(source, "rdfs:subClassOf", target) +
+        " ",
+      [
+        ...(canonical
+          ? []
+          : [ax("SubClassOf", cls(daml + "Thing"), expression)]),
+        ["OWLSubClassOfAxiom", cls(owl + "Thing"), expression, [label("hi")]],
+      ],
+    ]);
+  }
+
+const rootSubclass =
+  ":C rdfs:subClassOf :D . " + rootReifier(":C", "rdfs:subClassOf", ":D");
+const recoveryClaims = [
+  [
+    "group-9-exact",
+    rootSubclass + " ",
+    [["OWLSubClassOfAxiom", cls("C"), cls("D"), [label("hi")]]],
+    [],
+  ],
+];
+for (const [id, operand, expression, warning] of [
+  [
+    "flat",
+    "[a owl:Restriction; owl:onProperty :p; owl:someValuesFrom :D]",
+    ["OWLObjectSomeValuesFrom", op("p"), cls("D")],
+    {
+      code: "RDF_DETACHED_SUBCLASS_ANNOTATION",
+      message:
+        "A repeated restriction was matched to its asserted subclass axiom",
+    },
+  ],
+  [
+    "repeated",
+    "[a owl:Class; owl:unionOf (:D :E)]",
+    ["OWLObjectUnionOf", [cls("D"), cls("E")]],
+    {
+      code: "RDF_REPEATED_CLASS_EXPRESSION_ANNOTATION",
+      message: "A repeated class expression was matched to its asserted axiom",
+      predicate: rdfs + "subClassOf",
+    },
+  ],
+])
+  recoveryClaims.push([
+    "group-9-" + id,
+    `:p a owl:ObjectProperty . :C rdfs:subClassOf ${operand} . ` +
+      rootReifier(":C", "rdfs:subClassOf", operand) +
+      " ",
+    [
+      ax("Declaration", op("p")),
+      ["OWLSubClassOfAxiom", cls("C"), expression, [label("hi")]],
+    ],
+    [{ ...warning, severity: "warning", subject: iri("C")[1] }],
+  ]);
+
+function claimEntries(cases) {
+  return explicitEntries(
+    cases.map(([id, body]) => ({
+      id,
+      text: prefixes + body,
+      format: "turtle",
+    })),
+  );
+}
+const claimCases = [...reifiedClaims, ...recoveryClaims];
+for (const observe of [observeDirect, observeManager])
+  test.each(claimEntries(claimCases))(
+    observe.name +
+      " $request.id $transport $mode admits the represented statement",
+    async (entry) => {
+      const [, , model, warnings] = claimCases.find(
+        ([id]) => id === entry.request.id,
+      );
+      const row = await observe(entry);
+      expect(row.failure).toBeNull();
+      expect(row.axioms).toHaveLength(model.length);
+      expect(row.axioms).toEqual(expect.arrayContaining(model));
+      expect(row.unparsed).toEqual([]);
+      if (warnings)
+        expect(row.diagnostics).toEqual([
+          {
+            code: "RDF_DATASET_GRAPHS_MERGED",
+            message: "RDF graph membership was removed by the merge policy",
+            severity: "warning",
+            sourceGraphCount: 1,
+          },
+          ...(entry.mode.startsWith("quiet") ? [] : warnings),
+        ]);
+    },
+  );
+
+const twoPayloads = [
+  [
+    "2-disjoint-union",
+    "owl:disjointUnionOf",
+    ["hi", "second"].map((text) => [
+      "OWLDisjointUnionAxiom",
+      cls("C"),
+      [cls("B"), cls("D")],
+      [label(text)],
+    ]),
+  ],
+  [
+    "2-union",
+    "owl:unionOf",
+    [
+      ax("EquivalentClasses", [
+        cls("C"),
+        ["OWLObjectUnionOf", [cls("B"), cls("D")]],
+      ]),
+    ],
+  ],
+  [
+    "2-complement",
+    "owl:complementOf",
+    [ax("EquivalentClasses", [cls("C"), ["OWLObjectComplementOf", cls("B")]])],
+  ],
+].map(([id, predicate, model]) => {
+  const list = predicate !== "owl:complementOf";
+  const target = list ? "_:h" : ":B";
+  const first = rootReifier(":C", predicate, target);
+  const second = first.replace("_:a ", "_:b ").replace('"hi"', '"second"');
+  return [
+    id,
+    (list ? "_:h rdf:first :B; rdf:rest (:D) . " : "") +
+      `:C ${predicate} ${target} . ${first} ${second} `,
+    model,
+  ];
+});
+for (const observe of [observeDirect, observeManager])
+  test.each(claimEntries(twoPayloads))(
+    observe.name + " $request.id $transport $mode settles both class payloads",
+    async (entry) => {
+      const [, , model] = twoPayloads.find(([id]) => id === entry.request.id);
+      const managed = observe === observeManager;
+      const row = await observe(entry);
+      expect(row.failure).toBeNull();
+      expect(row.unparsed).toEqual([]);
+      expect(row.axioms).toHaveLength(model.length);
+      expect(row.axioms).toEqual(expect.arrayContaining(model));
+      const { ontology, unparsed } = await cappedRead(
+        entry,
+        managed,
+        model.length,
+      );
+      expect(unparsed).toEqual([]);
+      expect(
+        [...ontology.getAxioms()].map((a) => a.toStructuralTuple()),
+      ).toEqual(row.axioms);
+      if (model.length === 2)
+        await expect(capped(entry, managed, 1)).rejects.toMatchObject({
+          code: "RESOURCE_LIMIT_EXCEEDED",
+          resource: "maxAxioms",
+          limit: 1,
+        });
+    },
+  );
+
+const ambiguousSource =
+  rootSubclass.replace("annotatedSource :C", "annotatedSource :C, :X") + " ";
+const nestedSubclass = rootSubclass + nestedOwner("b", "inner");
+const reifierFields = [
+  [
+    "5-missing-source",
+    rootSubclass.replace("owl:annotatedSource :C; ", "") + " ",
+  ],
+  ["5-ambiguous-source", ambiguousSource, "annotatedSource", 2],
+  [
+    "5-ambiguous-authored-aliases",
+    "@prefix daml: <http://www.daml.org/2001/03/daml+oil#>. " +
+      rootSubclass.replace(
+        "annotatedSource :C",
+        "annotatedSource daml:Thing, owl:Thing",
+      ),
+    "annotatedSource",
+    2,
+  ],
+  [
+    "5-ambiguous-with-rule",
+    ambiguousSource +
+      " @prefix swrl: <http://www.w3.org/2003/11/swrl#>. _:r a swrl:Imp; swrl:body rdf:nil; swrl:head rdf:nil .",
+    "annotatedSource",
+    2,
+  ],
+  [
+    "6-missing",
+    nestedSubclass.replace('owl:annotatedTarget "hi"; ', ""),
+    "annotatedTarget",
+    0,
+  ],
+  [
+    "6-multiple",
+    nestedSubclass.replace(
+      'annotatedTarget "hi"',
+      'annotatedTarget "hi", "bad"',
+    ),
+    "annotatedTarget",
+    2,
+  ],
+  [
+    "6-blank",
+    nestedSubclass.replace(
+      "annotatedProperty rdfs:label",
+      "annotatedProperty _:p",
+    ),
+    "annotatedProperty",
+  ],
+  [
+    "6-missing-property",
+    nestedSubclass.replace("owl:annotatedProperty rdfs:label; ", ""),
+    "annotatedProperty",
+    0,
+  ],
+  [
+    "6-multiple-properties",
+    nestedSubclass.replace(
+      "annotatedProperty rdfs:label",
+      "annotatedProperty rdfs:label, rdfs:comment",
+    ),
+    "annotatedProperty",
+    2,
+  ],
+];
+for (const observe of [observeDirect, observeManager])
+  test.each(claimEntries(reifierFields))(
+    observe.name +
+      " $request.id $transport $mode validates authored reifier fields before claim",
+    async (entry) => {
+      const [, , field, count] = reifierFields.find(
+        ([id]) => id === entry.request.id,
+      );
+      if (field) {
+        await expect(
+          capped(entry, observe === observeManager, 8),
+        ).rejects.toMatchObject({
+          code: "OWL_SYNTAX_ERROR",
+          ...(count === undefined
+            ? { message: expect.stringMatching(/IRI/) }
+            : { predicate: owl + field, observed: count }),
+        });
+        return;
+      }
+      const row = await observe(entry);
+      expect(row.failure).toBeNull();
+      expect(row.axioms).toEqual([ax("SubClassOf", cls("C"), cls("D"))]);
+      const subject = row.unparsed[0]?.subject;
+      expect(subject).toMatchObject({ termType: "BlankNode" });
+      expect(row.unparsed).toEqual([
+        {
+          subject,
+          predicate: named(owl + "annotatedTarget"),
+          object: named(iri("D")[1]),
+        },
+        {
+          subject,
+          predicate: named(owl + "annotatedProperty"),
+          object: named(rdfs + "subClassOf"),
+        },
+        {
+          subject,
+          predicate: named("http://www.w3.org/1999/02/22-rdf-syntax-ns#type"),
+          object: named(owl + "Axiom"),
+        },
+        { subject, predicate: named(rdfs + "label"), object: rdfLiteral("hi") },
+      ]);
+    },
+  );
+
+const nestedTargets = [
+  ["7-hi", nestedSubclass],
+  [
+    "7-other",
+    nestedSubclass.replace('annotatedTarget "hi"', 'annotatedTarget "other"'),
+  ],
+];
+for (const observe of [observeDirect, observeManager])
+  test.each(claimEntries(nestedTargets))(
+    observe.name +
+      " $request.id $transport $mode charges only actual attachment depth",
+    async (entry) => {
+      const matches = entry.request.id === "7-hi";
+      const row = await observe(entry);
+      expect(row.failure).toBeNull();
+      expect(row.axioms).toEqual([
+        [
+          "OWLSubClassOfAxiom",
+          cls("C"),
+          cls("D"),
+          [label("hi", matches ? [inner] : [])],
+        ],
+      ]);
+      expectChildLinks(row.unparsed, matches ? "hi" : "other");
+      const atDepth = (maxAnnotationDepth) =>
+        cappedRead(entry, observe === observeManager, 1, {
+          maxAnnotationDepth,
+        });
+      if (matches)
+        await expect(atDepth(0)).rejects.toMatchObject({
+          code: "RESOURCE_LIMIT_EXCEEDED",
+          resource: "maxAnnotationDepth",
+          limit: 0,
+          observed: 1,
+        });
+      const { ontology, unparsed } = await atDepth(matches ? 1 : 0);
+      expectChildLinks(unparsed, matches ? "hi" : "other");
+      expect(
+        [...ontology.getAxioms()].map((a) => a.toStructuralTuple()),
+      ).toEqual(row.axioms);
+    },
+  );
 
 const eagerList =
   ":q a owl:ObjectProperty . _:h rdf:first :B; rdf:rest rdf:nil . _:s owl:unionOf _:h; owl:onProperty :q; owl:allValuesFrom :A . ";
