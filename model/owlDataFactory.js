@@ -1447,10 +1447,10 @@ export const createSourcePreservingDataFactory = (factory) => {
 // The private Java reader validates physical list cells before discarding
 // literal members. Preserve the actual list arity without fabricating a
 // second data operand or changing the public factory minimum.
-export const createJavaSingletonDataBoolean = (
+export const createJavaFilteredDataBoolean = (
   factory,
   kind,
-  operand,
+  operands,
   physicalCount,
 ) => {
   if (
@@ -1458,15 +1458,17 @@ export const createJavaSingletonDataBoolean = (
     (kind !== OWLObjectKind.DATA_INTERSECTION_OF &&
       kind !== OWLObjectKind.DATA_UNION_OF) ||
     !Number.isSafeInteger(physicalCount) ||
-    physicalCount < 2
+    physicalCount < 2 ||
+    !Array.isArray(operands) ||
+    operands.length >= physicalCount
   )
-    throw new TypeError("Invalid source for a Java singleton data Boolean");
+    throw new TypeError("Invalid source for a filtered Java data Boolean");
   return retainSourceArity(
     createSetConstruct(
       factory,
       kind,
       "operands",
-      [operand],
+      operands,
       DATA_RANGE_KIND_SET,
       undefined,
       1,

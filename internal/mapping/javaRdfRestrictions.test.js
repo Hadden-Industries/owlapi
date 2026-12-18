@@ -1252,6 +1252,63 @@ test.each([
   },
 );
 
+test.each([
+  ["2147483647", 2_147_483_647],
+  ["2147483648", 0],
+  ["0002147483648", 0],
+  ["0000000000000042", 42],
+  [" 42 ", 42],
+  ["9".repeat(100), 0],
+])(
+  "selected Java string minimum %s keeps signed conversion",
+  async (lexical, count) => {
+    const item = control(
+      "java-string-minimum",
+      ':q a owl:ObjectProperty . :C rdfs:subClassOf [owl:onProperty :q; owl:minCardinality "' +
+        lexical +
+        '"] .',
+    );
+    await checkRows(item, (row) => {
+      expect(row.failure).toBeNull();
+      sameMembers(row.axioms, [
+        declared,
+        sub(["OWLObjectMinCardinality", count, op(), cls(thing)]),
+      ]);
+      expect(row.unparsed).toEqual([]);
+    });
+  },
+);
+
+test.each(["4x", "-1"])(
+  "Java string minimum %s is not overflow",
+  async (lexical) => {
+    const item = control(
+      "java-ineligible-minimum",
+      ':q a owl:ObjectProperty . :C rdfs:subClassOf [owl:onProperty :q; owl:minCardinality "' +
+        lexical +
+        '"] .',
+    );
+    await checkRows(item, (row) => {
+      if (lexical === "-1") {
+        expect(row.failure).toMatchObject({ code: "OWL_SYNTAX_ERROR" });
+        return;
+      }
+      expect(row.failure).toBeNull();
+      sameMembers(row.axioms, [
+        declared,
+        sub(recoveryClass),
+        ax(
+          "AnnotationAssertion",
+          entity("AnnotationProperty", owl + "minCardinality"),
+          expect.arrayContaining(["OWLAnonymousIndividual"]),
+          typedString(lexical),
+        ),
+      ]);
+      expect(row.unparsed).toEqual([]);
+    });
+  },
+);
+
 const integer = "http://www.w3.org/2001/XMLSchema#integer";
 test.each(
   ["unionOf", "intersectionOf"].flatMap((predicate) => [
@@ -1260,6 +1317,7 @@ test.each(
     [predicate, "(:D owl:Thing)", 2, null],
     [predicate, '(xsd:string xsd:integer "f")', 3, [integer, string]],
     [predicate, '("f" xsd:integer xsd:string)', 3, [integer, string]],
+    [predicate, '(xsd:string "f" xsd:string)', 3, [string]],
     [predicate, "(xsd:string xsd:integer)", 2, [integer, string]],
     [predicate, '(xsd:string "f")', 2, [string]],
     [predicate, '("f" xsd:string)', 2, [string]],
@@ -1324,7 +1382,7 @@ test.each(
             [...ontology.getAxioms()].map((a) => a.toStructuralTuple()),
             expected,
           );
-          if (datatypes?.length === 1) {
+          if (data && members.includes('"')) {
             const definition = [...ontology.getAxioms()].find(
               (axiom) => axiom.kind === "OWLDatatypeDefinitionAxiom",
             );
@@ -1341,7 +1399,7 @@ test.each(
               observed: 1,
               limit: 0,
             });
-            if (!managed) {
+            if (!managed && length === 2) {
               const foreign = new (class extends api.OWLDataFactory {})(java);
               await expect(
                 loadAtLimit(entry, source, {}, false, undefined, foreign),
@@ -1429,6 +1487,127 @@ const restricted = (base) => [
   [["OWLFacetRestriction", iri(xsdNamespace + "minLength"), minLengthOne]],
 ];
 const facetList = "owl:withRestrictions ([xsd:minLength 1])";
+
+test.each([
+  ['(:a "b")', ["a"]],
+  ['("b" :a)', ["a"]],
+  ["(:a :b)", ["a", "b"]],
+  ['("b")', []],
+  ['("abc" :E)', null],
+  ['(:E "abc")', null],
+  ['("abc" "def")', null],
+  ["(:E)", null],
+])(
+  "a Java enumeration charges all physical members of %s",
+  async (members, individuals) => {
+    const item = control(
+      "java-oneOf",
+      (individuals
+        ? ":C rdfs:subClassOf ["
+        : ":D a rdfs:Datatype; owl:equivalentClass [a rdfs:Datatype; ") +
+        "owl:oneOf " +
+        members +
+        "] .",
+    );
+    if (members === "(:E)") {
+      await checkRows(item, (row) =>
+        expect(row.failure).toMatchObject({ code: "OWL_SYNTAX_ERROR" }),
+      );
+      return;
+    }
+    const expected = individuals
+      ? [
+          sub([
+            "OWLObjectOneOf",
+            individuals.map((name) => entity("NamedIndividual", name)),
+          ]),
+        ]
+      : [
+          declare(dt("D")),
+          ax("DatatypeDefinition", dt("D"), [
+            "OWLDataOneOf",
+            (members.includes("def") ? ["abc", "def"] : ["abc"]).map(
+              typedString,
+            ),
+          ]),
+        ];
+    const length = members.includes(" ") ? 2 : 1;
+    await withReader(item, async (entries, _, source) => {
+      for (const entry of entries)
+        for (const managed of [false, true]) {
+          await expect(
+            loadAtLimit(
+              entry,
+              source,
+              { maxRdfListLength: length - 1 },
+              managed,
+            ),
+          ).rejects.toMatchObject({
+            code: "RESOURCE_LIMIT_EXCEEDED",
+            resource: "maxRdfListLength",
+            observed: length,
+          });
+          const ontology = await loadAtLimit(
+            entry,
+            source,
+            { maxRdfListLength: length },
+            managed,
+            (metadata) => expect(metadata.getUnparsedTriples()).toEqual([]),
+          );
+          sameMembers(
+            [...ontology.getAxioms()].map((a) => a.toStructuralTuple()),
+            expected,
+          );
+        }
+    });
+  },
+);
+
+test.each([
+  ["_:f", 'xsd:minLength 1; rdf:value "test"', rdf + "value"],
+  [":f", 'xsd:minLength 1; rdf:value "test"', rdf + "value"],
+  [":f", "xsd:minLength 1", null],
+  ["_:f", "xsd:minLength 1; xsd:maxLength 3", xsdNamespace + "maxLength"],
+  ["_:f", "xsd:maxLength 3; xsd:minLength 1", xsdNamespace + "maxLength"],
+  ["_:f _:f", "xsd:minLength 1", null],
+  ['_:f "skipped"', "xsd:minLength 1", null],
+])(
+  "listed Java facet %s takes the first applicable field from %s",
+  async (members, fields, remaining) => {
+    const item = control(
+      "java-listed-facet",
+      ":D a rdfs:Datatype; owl:equivalentClass [a rdfs:Datatype; owl:onDatatype xsd:string; owl:withRestrictions (" +
+        members +
+        ")] . " +
+        members.split(" ")[0] +
+        " " +
+        fields +
+        " .",
+    );
+    await checkRows(item, (row) => {
+      expect(row.failure).toBeNull();
+      sameMembers(row.axioms, [
+        declare(dt("D")),
+        ax("DatatypeDefinition", dt("D"), restricted(dt(string))),
+        ...(remaining
+          ? [
+              ax(
+                "AnnotationAssertion",
+                entity("AnnotationProperty", remaining),
+                members === ":f"
+                  ? iri("f")
+                  : expect.arrayContaining(["OWLAnonymousIndividual"]),
+                remaining === rdf + "value"
+                  ? typedString("test")
+                  : ["OWLLiteral", "3", "", dt(integer)],
+              ),
+            ]
+          : []),
+      ]);
+      expect(row.unparsed).toEqual([]);
+    });
+  },
+);
 
 test.each([false, true])(
   "a nested onDatatype base owes child depth, declared=%s",
@@ -1564,6 +1743,45 @@ test("anonymous onDatatype keeps the owner's callback IRI and leaves the child a
     ]);
   });
 });
+
+test.each([
+  ["ObjectProperty", 'owl:minCardinality "2147483648"'],
+  ["ObjectProperty", 'owl:someValuesFrom [a owl:Class; owl:oneOf (:a "b")]'],
+  [
+    "DatatypeProperty",
+    'owl:someValuesFrom [a rdfs:Datatype; owl:oneOf ("abc" :E)]',
+  ],
+  [
+    "DatatypeProperty",
+    'owl:someValuesFrom [a rdfs:Datatype; owl:onDatatype xsd:string; owl:withRestrictions ([xsd:minLength 1; rdf:value "test"])]',
+  ],
+])("consuming %s recovery cannot certify detached %s", async (type, fields) => {
+  for (const owner of ["_:s", "_:q"]) {
+    const item = cardinalityRules(owner, type, "_:i", fields);
+    await checkRows(
+      item,
+      (row) => {
+        expect(row.failure).toMatchObject({ code: "OWL_SYNTAX_ERROR" });
+      },
+      "noAnn",
+    );
+  }
+});
+
+test.each(['[rdf:value "test"]', '"skipped"'])(
+  "a listed Java facet without a retained constraint remains unsupported for %s",
+  async (member) => {
+    const item = control(
+      "java-empty-listed-facet",
+      ":D a rdfs:Datatype; owl:equivalentClass [a rdfs:Datatype; owl:onDatatype xsd:string; owl:withRestrictions (" +
+        member +
+        ")] .",
+    );
+    await checkRows(item, (row) => {
+      expect(row.failure).toMatchObject({ code: "OWL_SYNTAX_ERROR" });
+    });
+  },
+);
 
 test.each(["_:s", "_:q"])(
   "detached validation for %s still counts both authored onDatatype operands",

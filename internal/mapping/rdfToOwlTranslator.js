@@ -11,7 +11,7 @@ import {
 } from "../../io/rdfParserMetaData.js";
 import {
   OWLDataFactory,
-  createJavaSingletonDataBoolean,
+  createJavaFilteredDataBoolean,
   createSourcePreservingDataFactory,
   readDataFactoryBehaviorDefinition,
 } from "../../model/owlDataFactory.js";
@@ -353,6 +353,7 @@ function javaResourceBucket(iri, capacity, execution) {
   return (hash ^ (hash >>> 16)) & (capacity - 1);
 }
 /* eslint-enable no-bitwise */
+const OMIT_TYPED_MEMBER = Symbol("omitted typed list member");
 // OWLFacet.values() in the 5.5.1 RDF consumer. Parsing preserves the
 // authored constraint even when a datatype profile disallows that facet.
 const JAVA_RDF_FACETS = [
@@ -9037,13 +9038,17 @@ class RdfGraphInterpreter {
         );
       } else if (oneOf) {
         this.#consume(oneOf);
-        const individuals = await this.#rdfList(oneOf, (item) =>
-          this.#typedIndividual(item),
+        const { members: individuals, physicalCount } = await this.#typedList(
+          oneOf,
+          (item) =>
+            select && item.termType === "Literal"
+              ? OMIT_TYPED_MEMBER
+              : this.#typedIndividual(item),
         );
         if (this.#configuration.parsingMode === "preserve")
           this.#requireListArity(individuals, 1, OWL_VOCABULARY.oneOf);
         expression =
-          individuals.length === 0
+          physicalCount === 0
             ? this.#dataFactory.getOWLClass(
                 this.#iri.create(OWL_VOCABULARY.Nothing),
               )
@@ -9453,7 +9458,7 @@ class RdfGraphInterpreter {
         depth,
         ownDataInference,
       );
-    const eligible = this.#cardinality(this.#authoredRow(operand).object);
+    const eligible = this.#cardinality(this.#authoredRow(operand).object, true);
     const cardinality =
       typeof eligible === "string" || eligible > 2_147_483_647 ? 0 : eligible;
     return this.#cardinalityExpression(
@@ -9590,22 +9595,21 @@ class RdfGraphInterpreter {
       if (intersection || union) {
         const pattern = intersection || union;
         this.#consume(pattern);
-        let filtered = false;
-        const cells = await this.#rdfList(pattern, (item) => {
-          if (select && item.termType === "Literal") {
-            filtered = true;
-            return undefined;
-          }
-          return this.#dataRange(item, depth + 1);
-        });
-        this.#requireListArity(cells, 2, pattern.predicate.value);
-        const operands = filtered
-          ? cells.filter((member) => member !== undefined)
-          : cells;
-        if (filtered) {
-          scope.validated = false;
+        const { members: operands, physicalCount } = await this.#typedList(
+          pattern,
+          (item) =>
+            select && item.termType === "Literal"
+              ? OMIT_TYPED_MEMBER
+              : this.#dataRange(item, depth + 1),
+        );
+        this.#requireListArity(
+          { length: physicalCount },
+          2,
+          pattern.predicate.value,
+        );
+        const filtered = operands.length !== physicalCount;
+        if (filtered)
           this.#requireListArity(operands, 1, pattern.predicate.value);
-        }
         const operation = intersection
           ? "getOWLDataIntersectionOf"
           : "getOWLDataUnionOf";
@@ -9619,14 +9623,14 @@ class RdfGraphInterpreter {
             : this.#dataFactory;
         try {
           dataRange =
-            filtered && operands.length === 1 && factory !== this.#dataFactory
-              ? createJavaSingletonDataBoolean(
+            filtered && factory !== this.#dataFactory
+              ? createJavaFilteredDataBoolean(
                   factory,
                   intersection
                     ? OWLObjectKind.DATA_INTERSECTION_OF
                     : OWLObjectKind.DATA_UNION_OF,
-                  operands[0],
-                  cells.length,
+                  operands,
+                  physicalCount,
                 )
               : factory[operation](operands);
         } catch (error) {
@@ -9652,11 +9656,15 @@ class RdfGraphInterpreter {
         );
       } else if (oneOf) {
         this.#consume(oneOf);
-        const values = await this.#rdfList(oneOf, (item) =>
-          this.#literal(item),
+        const { members: values, physicalCount } = await this.#typedList(
+          oneOf,
+          (item) =>
+            select && item.termType !== "Literal"
+              ? OMIT_TYPED_MEMBER
+              : this.#literal(item),
         );
         if (
-          values.length === 0 &&
+          physicalCount === 0 &&
           (this.#owl1DataRangeNodes.has(key) ||
             this.#scopedExpressions?.hasRole("legacyDataRange", term)) &&
           this.#configuration.parsingMode !== "preserve"
@@ -9753,14 +9761,47 @@ class RdfGraphInterpreter {
     );
     this.#consume(withRestrictions);
     const validated = this.#scopedExpressions ? new Map() : undefined;
-    const restrictions = await this.#rdfList(withRestrictions, (item) => {
-      if (!validated) return this.#facetRestriction(item);
-      const key = this.#termIndexKey(item);
-      if (!validated.has(key)) validated.set(key, this.#facetRestriction(item));
-      return validated.get(key);
-    });
+    const { members: restrictions } = await this.#typedList(
+      withRestrictions,
+      (item) => {
+        if (!validated) return this.#facetRestriction(item);
+        if (selected && item.termType === "Literal") return OMIT_TYPED_MEMBER;
+        const key = this.#termIndexKey(item);
+        if (!validated.has(key))
+          validated.set(
+            key,
+            selected
+              ? this.#javaListedFacet(item)
+              : this.#facetRestriction(item),
+          );
+        return validated.get(key);
+      },
+    );
     this.#requireListArity(restrictions, 1, OWL_VOCABULARY.withRestrictions);
     return this.#dataFactory.getOWLDatatypeRestriction(datatype, restrictions);
+  }
+
+  #javaListedFacet(term) {
+    const scope = this.#scopedExpressions;
+    for (const predicate of JAVA_RDF_FACETS) {
+      const row = scope.firstFacetLiteral(term, predicate);
+      if (!row) continue;
+      // The priority choice alone cannot certify the detached grammar.
+      // Compare only with the indexed, immutable authored literal view.
+      if (scope.canProve() && scope.validated) {
+        const literals = this.#read.constructorOutgoing(
+          term,
+          undefined,
+          "literal",
+        );
+        scope.validated =
+          term.termType === "BlankNode" &&
+          literals.length === 1 &&
+          constructorOccurrenceMatches(row, literals[0]);
+      }
+      return this.#readFacet(row);
+    }
+    return OMIT_TYPED_MEMBER;
   }
 
   #facetRestriction(term) {
@@ -10195,6 +10236,7 @@ class RdfGraphInterpreter {
       canProve,
       selectClass: remapped ? undefined : scope.selectClass,
       selectDataRange: remapped ? undefined : scope.selectDataRange,
+      firstFacetLiteral: remapped ? undefined : scope.firstFacetLiteral,
       individual: remapped ? undefined : scope.individual,
       beginEffects: remapped ? undefined : scope.beginEffects,
       reuseEffects: remapped ? undefined : scope.reuseEffects,
@@ -10616,6 +10658,18 @@ class RdfGraphInterpreter {
     };
   }
 
+  async #typedList(edge, decodeItem) {
+    let physicalCount = 0;
+    const members = await this.#rdfList(edge, (item) => {
+      physicalCount++;
+      const member = decodeItem(item);
+      if (member === OMIT_TYPED_MEMBER)
+        this.#scopedExpressions.validated = false;
+      return member;
+    });
+    return { members, physicalCount };
+  }
+
   async #rdfList(edge, decodeItem, owner, claimCell) {
     const authoredEdge = this.#authoredRow(edge);
     const admitted = this.#scopedExpressions?.admittedLists?.();
@@ -10635,7 +10689,7 @@ class RdfGraphInterpreter {
       if (node.termType !== "BlankNode") {
         const isUnstructuredNamedTerminator =
           authored.termType === "NamedNode" &&
-          result.length > 0 &&
+          path.size > 0 &&
           (admitted
             ? !admitted.hasNamedLinks(authored.value)
             : this.#outgoing(authored, RDF_VOCABULARY.first).length === 0 &&
@@ -10645,7 +10699,7 @@ class RdfGraphInterpreter {
           : this.#diagnostics;
         recoverListTerminator(
           authored,
-          result.length > 0,
+          path.size > 0,
           isUnstructuredNamedTerminator,
           this.#configuration,
           diagnostics,
@@ -10665,10 +10719,12 @@ class RdfGraphInterpreter {
         );
       }
       this.#listOwners.set(key, owner);
-      this.#checkRdfListLength(result.length + 1);
+      // Physical cells, including omitted members, own the caller's budget.
+      this.#checkRdfListLength(path.size);
+      let member;
       if (admitted) {
         const { first, rest, authoredRest } = admitted.cell(node);
-        result.push(await decodeItem(first));
+        member = await decodeItem(first);
         node = rest;
         authored = authoredRest;
       } else {
@@ -10680,11 +10736,12 @@ class RdfGraphInterpreter {
           this.#consume(first);
           this.#consume(rest);
         }
-        result.push(await decodeItem(first.object));
+        member = await decodeItem(first.object);
         node = rest.object;
         authored = this.#authoredRow(rest).object;
       }
-      if (result.length % CHECK_INTERVAL === 0) {
+      if (member !== OMIT_TYPED_MEMBER) result.push(member);
+      if (path.size % CHECK_INTERVAL === 0) {
         const yielded = this.#execution.cooperateBatch();
         if (yielded) await yielded;
       }
@@ -10817,7 +10874,7 @@ class RdfGraphInterpreter {
     return checkAnnotationDepth(this.#configuration, depth);
   }
 
-  #cardinality(term) {
+  #cardinality(term, consumingJava = false) {
     const value = integerValueOfLiteral(
       term,
       this.#configuration.parsingMode === "preserve",
@@ -10827,12 +10884,19 @@ class RdfGraphInterpreter {
       this.#configuration.parsingMode === "compatible" &&
       this.#rdfReconstructionPolicy.recoversStringCardinalities &&
       term.termType === "Literal" &&
-      term.datatype.value === `${XSD_NAMESPACE}string` &&
-      /^[0-9]+$/u.test(term.value)
+      term.datatype.value === `${XSD_NAMESPACE}string`
     ) {
-      const recovered = normalizeCardinality(term.value);
-      if (typeof recovered === "number" && recovered <= 2_147_483_647) {
-        return recovered;
+      const lexical = consumingJava ? term.value.trim() : term.value;
+      if (/^[0-9]+$/u.test(lexical)) {
+        const recovered = normalizeCardinality(lexical);
+        const overflow =
+          typeof recovered === "string" || recovered > 2_147_483_647;
+        if (consumingJava && (overflow || lexical !== term.value)) {
+          // A consuming-only recovery is not a detached validation proof.
+          this.#scopedExpressions.validated = false;
+          return overflow ? 0 : recovered;
+        }
+        if (!overflow) return recovered;
       }
     }
     if (value === undefined || value < 0) {

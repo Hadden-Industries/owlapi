@@ -210,7 +210,7 @@ export class JavaRdfLists {
     return this.#namedLinkSubjects?.has(value) ?? false;
   }
 
-  async readChain(head, decode, authoredHead = head.term) {
+  async readChain(head, decode, authoredHead = head.term, legacy = false) {
     const { configuration, diagnostics, execution, limits } = this.#input;
     const path = new Set(),
       properties = [];
@@ -222,7 +222,7 @@ export class JavaRdfLists {
       if (cell.term.termType !== "BlankNode") {
         recoverListTerminator(
           authored,
-          properties.length > 0,
+          path.size > 0,
           !this.hasNamedLinks(authored.value),
           configuration,
           diagnostics,
@@ -234,15 +234,17 @@ export class JavaRdfLists {
       limits.checkRdfListLength(configuration, path.size);
       const { object: item } = this.#first.single(cell, rdf.first);
       const next = this.#rest.single(cell, rdf.rest);
-      limits.checkExpressionDepth(configuration, 1);
-      if (
-        item.term.termType !== "NamedNode" &&
-        item.term.termType !== "BlankNode"
-      )
-        throw new OWLSyntaxError(
-          "Invalid RDF term for an object property expression",
-        );
-      properties.push(decode(item));
+      if (!(legacy && item.term.termType === "Literal")) {
+        limits.checkExpressionDepth(configuration, 1);
+        if (
+          item.term.termType !== "NamedNode" &&
+          item.term.termType !== "BlankNode"
+        )
+          throw new OWLSyntaxError(
+            "Invalid RDF term for an object property expression",
+          );
+        properties.push(decode(item));
+      }
       cell = next.object;
       authored = next.authoredObject ?? cell.term;
     }

@@ -944,8 +944,13 @@ export class JavaRdfTraversal {
         this.#emitAnnotation(
           this.#df.getOWLSubAnnotationPropertyOfAxiom(this.#ap(s), this.#ap(o)),
         );
-      if (this.#consume(e) && this.#has("annotation", o))
+      if (
+        this.#consume(e) &&
+        (this.#has("annotation", s) || this.#has("annotation", o))
+      ) {
         this.#punning.annotationSubpropertyUse(s);
+        this.#punning.annotationSubpropertyUse(o);
+      }
       return;
     }
     this.#consume(e);
@@ -1201,28 +1206,18 @@ export class JavaRdfTraversal {
           value,
         ),
       );
-      if (literal && (this.#has("object", p) || this.#punning.objectUse(p)))
-        this.#literalWarning(e);
-      else if (!reserved(p)) this.#punning.annotationWarning(e);
+      if (this.#input.configuration.collectWarnings) {
+        const objectLiteral =
+          literal && (this.#has("object", p) || this.#punning.objectUse(p));
+        if (objectLiteral || !reserved(p))
+          this.#punning.annotationWarning(
+            e,
+            objectLiteral,
+            objectLiteral && this.#has("annotation", p),
+          );
+      }
     }
     this.#consume(e);
-  }
-  #literalWarning(e) {
-    if (
-      !this.#input.configuration.collectWarnings ||
-      this.#has("annotation", e.predicate)
-    )
-      return;
-    const { subject, predicate, object } = e.quad;
-    this.#input.diagnostics.push({
-      code: "RDF_OWL_FULL_OBJECT_PROPERTY_LITERAL",
-      message:
-        "An object property was asserted with a literal object and was recovered as an annotation",
-      object: object.value,
-      predicate: predicate.value,
-      severity: "warning",
-      subject: subject.value,
-    });
   }
   #rangeVisit(e) {
     // canHandle observes both endpoints before checking the predicate.
@@ -1386,6 +1381,7 @@ export class JavaRdfTraversal {
         return property;
       },
       authoredHead,
+      legacyEdge !== undefined,
     );
     if (legacyEdge) this.#consume(legacyEdge);
     this.#consume(e);
@@ -1907,6 +1903,13 @@ export class JavaRdfTraversal {
         this.#selectClass(this.#keys.resource(term), scopedRow),
       selectDataRange: (term) =>
         this.#selectDataRange(this.#keys.resource(term), scopedRow),
+      firstFacetLiteral: (term, predicate) =>
+        scopedRow(
+          this.#pending.firstLiteral(
+            this.#keys.resource(term),
+            this.#keys.vocabulary(predicate),
+          ),
+        ),
       disjointMembers: (term) => {
         const owner = this.#keys.resource(term);
         const predicate = this.#keys.vocabulary(O.members);

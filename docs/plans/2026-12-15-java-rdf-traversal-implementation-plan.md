@@ -983,6 +983,13 @@ Record deferred local effects and links to nested records in encounter order.
 Replay one effect channel at a time after validation without copying child records or changing their claims.
 Match legacy property chain presence in either pending root before requiring a resource head.
 Keep Java signed-integer cardinality recovery and mixed list operand conversion scoped to the consuming reader.
+Apply Java digit-string overflow recovery only after consuming selection and lexical eligibility.
+Each consuming list charges its physical cells before retaining members of the selected kind.
+Listed facets use released priority and claim only the selected live facet occurrence.
+Retain the actual physical arity of every filtered native data Boolean.
+Settle assertion, range and equivalence warning candidates in their original visit positions.
+Resolve predicate evidence independently of subject eligibility and suppress displaced fallback warnings before publishing.
+Append surviving anonymous literal fallbacks in their established final phase, after property-wide recovery and before residual reporting.
 A validated mixed data Boolean can retain a single typed member through the private native factory path.
 Record the actual physical cell count and preserve the wrapper kind.
 One physical cell or zero retained operands does not qualify.

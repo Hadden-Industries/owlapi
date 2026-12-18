@@ -8558,6 +8558,27 @@
       ]
     },
     {
+      "id": "JAVA-RDF-136-LIVE-OPERANDS-AND-WARNING-VISITS",
+      "reference": "referenceOwlapi551Release",
+      "question": "Which Java operand values survive consuming translation, and which accepted subproperty models support the private warning controls?",
+      "publicBasis": "Unmodified Java OWLAPI 5.5.1 explicit and automatic Turtle loads with integer overflow, mixed enumerations, named and anonymous facets, legacy chains, and reordered subproperty, range and assertion controls. Fixed-base JS supplies ordered warning observations.",
+      "implementationSourcesInspected": [
+        "parsers/src/main/java/org/semanticweb/owlapi/rdf/rdfxml/parser/TripleHandlers.java",
+        "parsers/src/main/java/org/semanticweb/owlapi/rdf/rdfxml/parser/Translators.java",
+        "api/src/main/java/org/semanticweb/owlapi/vocab/OWLFacet.java"
+      ],
+      "sourceRevision": "f760b3a4c107c6d5f90f856e5680c39b18af646f",
+      "reason": "Verify live member selection and admitted axiom models independently of JS physical validation and warning policy.",
+      "finding": "The release recovers selected integer overflow to zero, retains compatible enumeration and chain members, and chooses the first applicable facet by priority. Reordered link and assertion controls support the private model even where the fixed public JS reader differs.",
+      "productionUse": "Reuse the typed pending store and physical list walk. Preserve actual source arity and use admitted property evidence only for diagnostics, retaining visit order where warnings compete. No implementation text or control flow was copied.",
+      "evidence": [
+        "docs/plans/2026-12-15-java-rdf-traversal-implementation-plan.md",
+        "internal/mapping/javaRdfLinks.test.js",
+        "internal/mapping/javaRdfLists.test.js",
+        "internal/mapping/javaRdfRestrictions.test.js"
+      ]
+    },
+    {
       "id": "PHASE1-RESEARCH-INVERSE-PROPERTY-AXIOM",
       "question": "Whether inverse-object-property axiom operands are order-insensitive while retaining a repeated operand",
       "publicBasis": "W3C OWL 2 Structural Specification section 9.2.4 and public OWLAPI API behavior",

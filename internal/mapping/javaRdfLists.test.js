@@ -44,7 +44,7 @@ test("resource probes leave literals available and consume only their own link",
   expect(index.firstLiteral(cell)).toBe(literal);
 });
 
-async function load(body, options = {}, foreign = false) {
+async function load(body, options = {}, foreign = false, legacy = false) {
   const configuration = new OWLOntologyLoaderConfiguration({
     ...java,
     parsingMode: "compatible",
@@ -52,7 +52,11 @@ async function load(body, options = {}, foreign = false) {
     ...options,
   });
   const source = new StringDocumentSource(
-    prefixes + ":z owl:propertyChainAxiom " + body,
+    prefixes +
+      (legacy
+        ? ":p a owl:ObjectProperty . :s owl:propertyChain "
+        : ":z owl:propertyChainAxiom ") +
+      body,
   );
   const { dataset } = await createTurtleSyntaxAdapter().parse(
     source,
@@ -69,6 +73,52 @@ async function load(body, options = {}, foreign = false) {
     dataset.release();
   }
 }
+
+test.each([
+  ['(:q "note" :r)', ["q", "r"]],
+  ['("note" :r :q)', ["r", "q"]],
+])(
+  "legacy chain retains resource order and charges every cell in %s",
+  async (list, order) => {
+    const body = list + "; rdfs:subPropertyOf :p .";
+    await expect(
+      load(body, { maxRdfListLength: 2 }, false, true),
+    ).rejects.toMatchObject({
+      code: "RESOURCE_LIMIT_EXCEEDED",
+      resource: "maxRdfListLength",
+      observed: 3,
+      limit: 2,
+    });
+    const { ontology, context } = await load(
+      body,
+      { maxRdfListLength: 3 },
+      false,
+      true,
+    );
+    const [chain] = ontology.getAxiomsByType("OWLSubPropertyChainOfAxiom");
+    expect(chain.chain.map(({ iri }) => iri.value)).toEqual(
+      order.map((name) => "urn:roles:" + name),
+    );
+    expect(chain.superProperty.iri.value).toBe("urn:roles:p");
+    expect(context.loaderMetaData.getUnparsedTriples()).toEqual([]);
+  },
+);
+
+test.each([
+  ['(:q "note"); rdfs:subPropertyOf :p .', "requires at least 2"],
+  [
+    "[rdf:first :q]; rdfs:subPropertyOf :p .",
+    "Expected exactly one RDF triple",
+  ],
+])(
+  "legacy chain retains physical and semantic checks for %s",
+  async (body, message) => {
+    await expect(load(body, {}, false, true)).rejects.toMatchObject({
+      code: "OWL_SYNTAX_ERROR",
+      message: expect.stringContaining(message),
+    });
+  },
+);
 
 const pair = (tail) => `[rdf:first :q; rdf:rest [${tail}]] .`;
 const draft = "http://www.w3.org/2006/12/owl2#";

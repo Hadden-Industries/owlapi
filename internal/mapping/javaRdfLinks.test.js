@@ -1158,7 +1158,147 @@ const endWarning = (i) => ({
   severity: "warning",
   terminator: iri("end" + i)[1],
 });
+const literalAssertion = ':C :p "v" .';
+const literalValue = ["OWLLiteral", "v", "", dt(string)];
+const literalAnnotation = ax(
+  "AnnotationAssertion",
+  ap("p"),
+  iri("C"),
+  literalValue,
+);
+const undeclaredPredicate = { ...noteDiagnostic, iri: iri("p")[1] };
+const objectLiteral = {
+  code: "RDF_OWL_FULL_OBJECT_PROPERTY_LITERAL",
+  message:
+    "An object property was asserted with a literal object and was recovered as an annotation",
+  object: "v",
+  predicate: iri("p")[1],
+  severity: "warning",
+  subject: iri("C")[1],
+};
 const diagnosticCases = [
+  ...["Object", "Data", "Annotation"].flatMap((category) => {
+    const type = category === "Data" ? "Datatype" : category;
+    const declaration = ":s a owl:" + type + "Property .";
+    const property = (id) => entity(category + "Property", id);
+    const link = ":p rdfs:subPropertyOf :s .";
+    const reverse = ":s rdfs:subPropertyOf :p .";
+    return [
+      ["early", declaration, link, literalAssertion],
+      ["late", literalAssertion, link, declaration],
+      ["between", literalAssertion, declaration, link],
+      ["reverse early", declaration, reverse, literalAssertion],
+      ["reverse late", literalAssertion, reverse, declaration],
+    ].map(([order, ...parts]) => {
+      const reversed = parts.includes(reverse);
+      // Reversed late links fall back to annotation even with a logical
+      // declaration. Only a declared annotation endpoint supports that use.
+      const fallback = order === "reverse late" && category !== "Annotation";
+      const dataAssertion = order === "reverse early" && category === "Data";
+      const logical = [declare(property("s"))];
+      const annotations = [];
+      if (dataAssertion)
+        logical.push(
+          ax(
+            "DataPropertyAssertion",
+            dp("p"),
+            entity("NamedIndividual", "C"),
+            literalValue,
+          ),
+        );
+      else annotations.push(literalAnnotation);
+      const endpoints = reversed ? ["s", "p"] : ["p", "s"];
+      if (fallback || category === "Annotation")
+        annotations.push(ax("SubAnnotationPropertyOf", ...endpoints.map(ap)));
+      else
+        logical.push(
+          ax("Sub" + category + "PropertyOf", ...endpoints.map(property)),
+        );
+      return [
+        "literal predicate " + category + " " + order,
+        parts.join(" "),
+        logical,
+        annotations,
+        fallback
+          ? [undeclaredPredicate]
+          : category === "Object"
+            ? [objectLiteral]
+            : [],
+      ];
+    });
+  }),
+  [
+    "literal without a link",
+    literalAssertion + " :s a owl:ObjectProperty .",
+    [declare(op("s"))],
+    [literalAnnotation],
+    [undeclaredPredicate],
+  ],
+  [
+    "literal with an ungrounded annotation link",
+    literalAssertion + " :p rdfs:subPropertyOf :s .",
+    [],
+    [literalAnnotation, ax("SubAnnotationPropertyOf", ap("p"), ap("s"))],
+    [undeclaredPredicate],
+  ],
+  [
+    "repeated literal fallback reports its predicate once",
+    ':i :q "foo", "bar" .',
+    [],
+    ["foo", "bar"].map((value) =>
+      ax("AnnotationAssertion", ap(), iri("i"), [
+        "OWLLiteral",
+        value,
+        "",
+        dt(string),
+      ]),
+    ),
+    [{ ...noteDiagnostic, iri: iri("q")[1] }],
+  ],
+  // The range visit precedes equivalence in both source orders. The
+  // diagnostic position must survive waiting for a later accepted link.
+  ...[false, true].flatMap((declared) =>
+    [
+      [
+        "range first",
+        ":s a owl:DatatypeProperty . :p rdfs:subPropertyOf :s; rdfs:range owl:Thing . :q a owl:ObjectProperty . :p owl:equivalentProperty :q .",
+      ],
+      [
+        "equivalence first",
+        ":s a owl:DatatypeProperty . :p rdfs:subPropertyOf :s . :q a owl:ObjectProperty . :p owl:equivalentProperty :q; rdfs:range owl:Thing .",
+      ],
+      [
+        "link last",
+        ":s a owl:DatatypeProperty . :q a owl:ObjectProperty . :p rdfs:range owl:Thing; owl:equivalentProperty :q; rdfs:subPropertyOf :s .",
+      ],
+      [
+        "link last after equivalence first",
+        ":s a owl:DatatypeProperty . :q a owl:ObjectProperty . :p owl:equivalentProperty :q; rdfs:range owl:Thing; rdfs:subPropertyOf :s .",
+      ],
+      [
+        "no link",
+        ":s a owl:DatatypeProperty . :q a owl:ObjectProperty . :p owl:equivalentProperty :q; rdfs:range owl:Thing .",
+      ],
+    ].map(([order, body]) => {
+      const linked = order !== "no link";
+      return [
+        "range and equivalence " + order + " declared=" + declared,
+        (declared ? ":p a owl:DatatypeProperty . " : "") + body,
+        [
+          ...(declared ? [declare(dp("p"))] : []),
+          declare(dp("s")),
+          declare(op()),
+          ...(linked ? [ax("SubDataPropertyOf", dp("p"), dp("s"))] : []),
+          ax("ObjectPropertyRange", op("p"), cls(owl + "Thing")),
+          ax("EquivalentObjectProperties", [op("p"), op()]),
+        ],
+        [],
+        linked || declared
+          ? [rangeDiagnostic, reuseDiagnostic("p", "data", "object")]
+          : [],
+      ];
+    }),
+  ),
   ...["Range", "Domain"].map((kind) => [
     "ordinary data operand in a " + kind,
     `:q a owl:ObjectProperty; rdfs:${kind.toLowerCase()} [a owl:Restriction; owl:onProperty :p; owl:hasValue "f"] . :p :note :v .`,

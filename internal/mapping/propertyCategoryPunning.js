@@ -475,16 +475,13 @@ export class JavaRdfPunning {
   #implicit = new WeakSet();
   #subpropertyUses = new WeakMap();
   #annotationSubpropertyUses = new WeakSet();
-  #unresolvedEquivalences = [];
-  #unresolvedClassRanges = [];
-  #unresolvedResourceAnnotations = [];
+  #warningCandidates = [];
   #uses = new Map();
   #typed = new WeakSet();
   #ruleClasses = new WeakSet();
   #ruleObjects = new WeakSet();
   #ruleData = new WeakSet();
   #independentData = new WeakSet();
-  #fallback = [];
   #inverses = new Map();
   #canonical;
   #aliases;
@@ -603,16 +600,7 @@ export class JavaRdfPunning {
       key.term.termType !== "NamedNode"
     )
       return;
-    const iri = key.term.value;
-    const category = this.ruleCategory(iri);
-    if (!category) this.#unresolvedEquivalences.push([key, requestedCategory]);
-    else if (category !== requestedCategory)
-      warnCategoryReuse(
-        this.#input.diagnostics,
-        iri,
-        [category],
-        requestedCategory,
-      );
+    this.#recordWarning({ kind: "equivalence", key, requestedCategory });
   }
 
   subpropertyUse(key, category) {
@@ -707,14 +695,7 @@ export class JavaRdfPunning {
       event.subject.term.termType !== "NamedNode"
     )
       return;
-    const category = this.ruleCategory(event.subject.term.value);
-    const details = {
-      property: event.quad.subject.value,
-      range: event.quad.object.value,
-    };
-    if (category === "data") warnClassRange(this.#input.diagnostics, details);
-    else if (!category)
-      this.#unresolvedClassRanges.push([event.subject, details]);
+    this.#recordWarning({ kind: "range", event });
   }
 
   // Characteristics can be emitted before later evidence settles the
@@ -776,28 +757,20 @@ export class JavaRdfPunning {
     );
   }
 
-  annotationWarning({ subject, predicate, object, quad }) {
-    const { configuration, diagnostics } = this.#input;
-    if (
-      !configuration.collectWarnings ||
-      !this.#canRecoverAnnotation(predicate)
-    )
-      return;
-    const iri = predicate.term.value;
+  #recordWarning(candidate) {
+    candidate.position = this.#input.diagnostics.length;
+    this.#warningCandidates.push(candidate);
+  }
+
+  annotationWarning(event, objectLiteral = false, suppressed = false) {
+    const { subject, object } = event;
     const name = subject.term.value;
-    if (
+    const carrier = this.#carriers.has(subject);
+    const fallback =
       subject.term.termType === "BlankNode" &&
       object.term.termType === "Literal" &&
-      !this.#carriers.has(subject)
-    ) {
-      if (configuration.loadAnnotationAxioms)
-        this.#fallback.push({
-          iri,
-          predicate: quad.predicate.value,
-          subject: quad.subject.value,
-        });
-      return;
-    }
+      !carrier &&
+      this.#input.configuration.loadAnnotationAxioms;
     const vocabularySubject =
       subject.term.termType === "NamedNode" &&
       (this.#implicit.has(subject) ||
@@ -806,51 +779,146 @@ export class JavaRdfPunning {
         this.#classes.has(name) ||
         (this.#legacyClasses.has(name) && !this.#datatypes.has(name)) ||
         this.#legacyAnnotations.has(name));
-    if (
-      recoverableAnnotation(
+    this.#recordWarning({
+      kind: "annotation",
+      event,
+      objectLiteral,
+      suppressed,
+      fallback,
+      recoverable: recoverableAnnotation(
         subject.term,
         object.term,
         vocabularySubject,
-        this.#carriers.has(subject),
+        carrier,
+      ),
+    });
+  }
+
+  #resolveWarning(candidate, output) {
+    if (candidate.kind === "equivalence") {
+      const { key, requestedCategory } = candidate;
+      const iri = key.term.value;
+      const category =
+        this.ruleCategory(iri) ??
+        this.#acceptedCategory(key, requestedCategory);
+      if (category && category !== requestedCategory)
+        warnCategoryReuse(output, iri, [category], requestedCategory);
+      return;
+    }
+    const { subject, predicate, object, quad } = candidate.event;
+    if (candidate.kind === "range") {
+      const category =
+        this.ruleCategory(subject.term.value) ??
+        this.#acceptedCategory(subject, "object");
+      if (category === "data")
+        warnClassRange(output, {
+          property: quad.subject.value,
+          range: quad.object.value,
+        });
+      return;
+    }
+
+    if (candidate.suppressed) return;
+    if (object.term.termType === "Literal") {
+      const iri = predicate.term.value;
+      const category =
+        this.ruleCategory(iri) ??
+        (this.objectUse(predicate)
+          ? "object"
+          : this.#ruleData.has(predicate)
+            ? "data"
+            : undefined);
+      const uses = this.#subpropertyUses.get(predicate);
+      if (
+        category === "object" ||
+        (!category && (candidate.objectLiteral || uses?.has("object")))
+      ) {
+        output.push({
+          code: "RDF_OWL_FULL_OBJECT_PROPERTY_LITERAL",
+          message:
+            "An object property was asserted with a literal object and was recovered as an annotation",
+          object: quad.object.value,
+          predicate: quad.predicate.value,
+          severity: "warning",
+          subject: quad.subject.value,
+        });
+        return;
+      }
+      if (
+        category === "data" ||
+        category === "annotation" ||
+        uses?.has("data") ||
+        this.#annotationSubpropertyUses.has(predicate)
       )
+        return;
+    }
+    if (!this.#canRecoverAnnotation(predicate)) return;
+    if (
+      candidate.recoverable ||
+      (subject.term.termType === "NamedNode" &&
+        object.term.termType === "NamedNode" &&
+        (this.#subpropertyUses.has(subject) ||
+          this.#annotationSubpropertyUses.has(subject)))
     ) {
-      this.#recovered.add(iri);
-      warnUndeclaredAnnotation(diagnostics, quad.predicate.value);
-    } else if (
-      subject.term.termType === "NamedNode" &&
-      object.term.termType === "NamedNode"
-    ) {
-      this.#unresolvedResourceAnnotations.push([
-        subject,
-        predicate,
-        quad.predicate.value,
-      ]);
+      this.#recovered.add(predicate.term.value);
+      warnUndeclaredAnnotation(output, quad.predicate.value);
+    } else if (candidate.fallback) {
+      candidate.pendingFallback = true;
     }
   }
 
-  // Only successful ordinary assertions reach this queue. A property-wide
-  // recovery supersedes every fallback, independent of pending bucket order.
-  async settle() {
-    for (const [key, requested] of this.#unresolvedEquivalences) {
-      const pause = this.#input.execution.cooperate();
+  async #publishWarnings() {
+    const { diagnostics, execution } = this.#input;
+    let count = 0;
+    let current;
+    const output = {
+      push: (warning) => {
+        count++;
+        current.warning = warning;
+      },
+    };
+    for (const candidate of this.#warningCandidates) {
+      const pause = execution.cooperate();
       if (pause) await pause;
-      const category = this.#acceptedCategory(key, requested);
-      if (category && category !== requested)
-        warnCategoryReuse(
-          this.#input.diagnostics,
-          key.term.value,
-          [category],
-          requested,
+      current = candidate;
+      this.#resolveWarning(candidate, output);
+    }
+    if (count) {
+      // Merge backwards so existing diagnostics keep their relative positions
+      // without inserting placeholders in the caller's diagnostic array.
+      let read = diagnostics.length - 1;
+      let write = read + count;
+      for (let i = this.#warningCandidates.length - 1; i >= 0; i--) {
+        const pause = execution.cooperate();
+        if (pause) await pause;
+        const { position, warning } = this.#warningCandidates[i];
+        if (!warning) continue;
+        while (read >= position) {
+          const turn = execution.cooperate();
+          if (turn) await turn;
+          diagnostics[write--] = diagnostics[read--];
+        }
+        diagnostics[write--] = warning;
+      }
+    }
+    // Keep anonymous fallbacks in their established final phase. An earlier
+    // or later property-wide recovery supersedes them by canonical predicate.
+    for (const candidate of this.#warningCandidates) {
+      const pause = execution.cooperate();
+      if (pause) await pause;
+      if (!candidate.pendingFallback) continue;
+      const { predicate, quad } = candidate.event;
+      if (!this.#recovered.has(predicate.term.value))
+        warnAnnotationFallback(
+          diagnostics,
+          quad.predicate.value,
+          quad.subject.value,
         );
     }
-    this.#unresolvedEquivalences.length = 0;
-    for (const [key, details] of this.#unresolvedClassRanges) {
-      const pause = this.#input.execution.cooperate();
-      if (pause) await pause;
-      if (this.#acceptedCategory(key, "object") === "data")
-        warnClassRange(this.#input.diagnostics, details);
-    }
-    this.#unresolvedClassRanges.length = 0;
+    this.#warningCandidates.length = 0;
+  }
+
+  async settle() {
     for (const [key, types] of this.#uses) {
       const pause = this.#input.execution.cooperate();
       if (pause) await pause;
@@ -873,27 +941,7 @@ export class JavaRdfPunning {
       }
     }
     this.#inverses.clear();
-    for (const [subject, predicate, authoredPredicate] of this
-      .#unresolvedResourceAnnotations) {
-      const pause = this.#input.execution.cooperate();
-      if (pause) await pause;
-      if (
-        (this.#subpropertyUses.has(subject) ||
-          this.#annotationSubpropertyUses.has(subject)) &&
-        this.#canRecoverAnnotation(predicate)
-      ) {
-        this.#recovered.add(predicate.term.value);
-        warnUndeclaredAnnotation(this.#input.diagnostics, authoredPredicate);
-      }
-    }
-    this.#unresolvedResourceAnnotations.length = 0;
-    for (const { iri, predicate, subject } of this.#fallback) {
-      const pause = this.#input.execution.cooperate();
-      if (pause) await pause;
-      if (!this.#recovered.has(iri))
-        warnAnnotationFallback(this.#input.diagnostics, predicate, subject);
-    }
-    this.#fallback.length = 0;
+    if (this.#warningCandidates.length) await this.#publishWarnings();
   }
   async report() {
     await this.#resolve();
