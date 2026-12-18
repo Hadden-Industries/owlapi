@@ -95,63 +95,75 @@ test.each([true, false])(
 
 const blankLegacy = legacy.replace(":i ", "_:i ");
 
+const cls = (x) => entity("Class", x);
+const merge = {
+  code: "RDF_DATASET_GRAPHS_MERGED",
+  message: "RDF graph membership was removed by the merge policy",
+  severity: "warning",
+  sourceGraphCount: 1,
+};
+const tailWarning = {
+  code: "RDF_LIST_NON_NIL_TERMINATOR",
+  message: "A legacy RDF list ended at an unstructured IRI instead of rdf:nil",
+  severity: "warning",
+  terminator: name("end"),
+};
+function sharedUnionAxioms(...subclasses) {
+  const member = ["OWLObjectUnionOf", [cls("B")]];
+  return [
+    ax("Declaration", op("q")),
+    ax("DisjointUnion", cls("C"), [cls("T"), member]),
+    ...subclasses.map((owner) => ax("SubClassOf", cls(owner), member)),
+  ];
+}
+
 test.each([
   [false, false],
   [false, true],
   [true, false],
   [true, true],
 ])(
-  "a deferred class-list use (early %s, later accepted %s) owns no warning",
-  (early, accepted) => {
+  "an admitted disjoint union reports the member tail once (early %s, reused %s)",
+  (early, reused) => {
     const declaration = ":q a owl:ObjectProperty . ";
     const shared =
       "_:list rdf:first :B; rdf:rest :end . " +
       "_:s owl:unionOf _:list; owl:onProperty :q; owl:allValuesFrom :A . ";
-    const deferred = ":C owl:disjointUnionOf (_:s :T) . ";
-    const later = accepted
+    const owner = ":C owl:disjointUnionOf (_:s :T) . ";
+    const later = reused
       ? ":D rdfs:subClassOf _:s . :E rdfs:subClassOf _:s ."
       : "";
     return check(
       header +
         (early ? declaration + shared : shared + declaration) +
-        deferred +
+        owner +
         later,
       ({ axioms, unparsed, diagnostics }) => {
-        expect(axioms.map((axiom) => axiom[0]).sort()).toEqual([
-          "OWLDeclarationAxiom",
-          ...(accepted ? ["OWLSubClassOfAxiom", "OWLSubClassOfAxiom"] : []),
-        ]);
-        expect(unparsed.map((quad) => quad.predicate.value)).toEqual([
-          owl + "disjointUnionOf",
-        ]);
-        const warnings = diagnostics.filter(
-          ({ code }) => code === "RDF_LIST_NON_NIL_TERMINATOR",
+        expect(axioms).toEqual(
+          sharedUnionAxioms(...(reused ? ["D", "E"] : [])),
         );
-        expect(warnings.map(({ terminator }) => terminator)).toEqual(
-          accepted ? [name("end")] : [],
-        );
+        expect(unparsed).toEqual([]);
+        expect(diagnostics).toEqual([merge, tailWarning]);
       },
     );
   },
 );
 
-test("a deferred owner validates its own list without publishing a warning", () =>
+test("an admitted disjoint union reports its own recovered tail once", () =>
   check(
     header +
       ":C owl:disjointUnionOf [rdf:first :B; rdf:rest [rdf:first :T; rdf:rest :end]] .",
     ({ axioms, diagnostics, unparsed }) => {
-      expect(axioms).toEqual([]);
-      expect(unparsed.map((quad) => quad.predicate.value)).toEqual([
-        owl + "disjointUnionOf",
+      expect(axioms).toEqual([
+        ax("DisjointUnion", cls("C"), [cls("B"), cls("T")]),
       ]);
-      expect(diagnostics.map(({ code }) => code)).not.toContain(
-        "RDF_LIST_NON_NIL_TERMINATOR",
-      );
+      expect(unparsed).toEqual([]);
+      expect(diagnostics).toEqual([merge, tailWarning]);
     },
   ));
 
 test.each([false, true])(
-  "a quiet deferred class operand still validates a late tail (invalid %s)",
+  "a quiet disjoint union still validates a late tail (invalid %s)",
   (invalid) =>
     check(
       header +
@@ -159,19 +171,15 @@ test.each([false, true])(
         "_:s owl:unionOf _:list; owl:onProperty :q; owl:allValuesFrom :A . " +
         ":C owl:disjointUnionOf (_:s :T) . :D rdfs:subClassOf _:s . " +
         (invalid ? ":end rdf:first :extra ." : ""),
-      ({ axioms, diagnostics, failure }) => {
+      ({ axioms, diagnostics, failure, unparsed }) => {
         if (invalid) {
           expect(failure).toMatchObject({ code: "OWL_SYNTAX_ERROR" });
           return;
         }
         expect(failure).toBeNull();
-        expect(axioms.map((axiom) => axiom[0]).sort()).toEqual([
-          "OWLDeclarationAxiom",
-          "OWLSubClassOfAxiom",
-        ]);
-        expect(diagnostics.map(({ code }) => code)).not.toContain(
-          "RDF_LIST_NON_NIL_TERMINATOR",
-        );
+        expect(axioms).toEqual(sharedUnionAxioms("D"));
+        expect(unparsed).toEqual([]);
+        expect(diagnostics).toEqual([merge]);
       },
       true,
       "turtle",
@@ -357,8 +365,14 @@ test.each([
         ]);
         expect(unparsed).toEqual([]);
       } else {
-        expect(axioms).toEqual([declaration]);
-        expect(unparsed.map((q) => q.predicate.value)).toContain(iri);
+        expect(axioms).toEqual([
+          declaration,
+          ax("DisjointClasses", [
+            cls("A"),
+            ["OWLObjectComplementOf", cls("C")],
+          ]),
+        ]);
+        expect(unparsed).toEqual([]);
       }
     },
   ),

@@ -242,7 +242,7 @@ add(
   "equal-inverses-consume-their-link",
   3,
   "_:a owl:inverseOf :p; owl:equivalentProperty [owl:inverseOf :p] .",
-  [],
+  [ax("EquivalentObjectProperties", [inverseProperty("p")])],
 );
 add(
   "distinct-inverses-produce-an-equivalence",
@@ -259,13 +259,13 @@ add(
   "equal-named-object-equivalence",
   2,
   ":q a owl:ObjectProperty; owl:equivalentProperty :q .",
-  [declare(op())],
+  [declare(op()), ax("EquivalentObjectProperties", [op()])],
 );
 add(
   "equal-named-data-equivalence",
   2,
   ":q a owl:DatatypeProperty; owl:equivalentProperty :q .",
-  [declare(dp())],
+  [declare(dp()), ax("EquivalentDataProperties", [dp()])],
 );
 add(
   "streaming-equivalence-takes-previous-link",
@@ -291,7 +291,7 @@ add(
   "equal-named-equivalence-is-handled",
   2,
   ":A a owl:Class; owl:equivalentClass :A .",
-  [declare(cls("A"))],
+  [declare(cls("A")), ax("EquivalentClasses", [cls("A")])],
 );
 const objectRestriction = (filler) => [
   "OWLObjectSomeValuesFrom",
@@ -313,14 +313,10 @@ for (const distinct of [false, true]) {
     ],
     [
       declare(op()),
-      ...(distinct
-        ? [
-            ax("EquivalentClasses", [
-              objectRestriction("A"),
-              objectRestriction("B"),
-            ]),
-          ]
-        : []),
+      ax("EquivalentClasses", [
+        objectRestriction("A"),
+        ...(distinct ? [objectRestriction("B")] : []),
+      ]),
     ],
   );
 }
@@ -369,6 +365,13 @@ const { RdfToOwlTranslator } = await import("./rdfToOwlTranslator.js");
 const rdfEnvironment = await import("../rdfjs/environment.js");
 afterAll(() => jest.unstable_unmockModule(seam));
 
+const mergeWarning = {
+  code: "RDF_DATASET_GRAPHS_MERGED",
+  message: "RDF graph membership was removed by the merge policy",
+  severity: "warning",
+  sourceGraphCount: 1,
+};
+
 test.each(cases)(
   "$id satisfies the private link and declaration contract",
   async ({ id, text, count, axioms, residual }) => {
@@ -387,6 +390,13 @@ test.each(cases)(
       expect(row.axioms).toEqual(expect.arrayContaining(axioms));
       expect(row.unparsed).toHaveLength(residual.length);
       expect(row.unparsed).toEqual(expect.arrayContaining(residual));
+      if (
+        axioms.some(
+          ([kind, operands]) =>
+            kind.startsWith("OWLEquivalent") && operands.length === 1,
+        )
+      )
+        expect(row.diagnostics).toEqual([mergeWarning]);
       expect(row.annotations).toEqual([]);
       expect(row.imports).toEqual([]);
     }
@@ -394,14 +404,38 @@ test.each(cases)(
 );
 
 test.each([
-  ["object list with both endpoints", ":r :q :p", "Object", true],
-  ["object list with only one endpoint", ":r :q", "Annotation", false],
-  ["data list with both endpoints", ":d :q :p", "Data", true],
-  ["object list with nonmembers", ":r :a :b", "Annotation", false],
-  ["unowned list", null, "Annotation", false],
+  [
+    "object list with both endpoints",
+    ":r :q :p",
+    "Object",
+    true,
+    ax("DisjointObjectProperties", [op("p"), op("q"), op("r")]),
+  ],
+  [
+    "object list with only one endpoint",
+    ":r :q",
+    "Annotation",
+    false,
+    ax("DisjointObjectProperties", [op("q"), op("r")]),
+  ],
+  [
+    "data list with both endpoints",
+    ":d :q :p",
+    "Data",
+    true,
+    ax("DisjointDataProperties", [dp("d"), dp("p"), dp("q")]),
+  ],
+  [
+    "object list with nonmembers",
+    ":r :a :b",
+    "Annotation",
+    false,
+    ax("DisjointObjectProperties", [op("a"), op("b"), op("r")]),
+  ],
+  ["unowned list", null, "Annotation", false, null],
 ])(
   "%s selects only the translated property-link role",
-  async (_, members, role, streamed) => {
+  async (_, members, role, streamed, disjoint) => {
     const text =
       prefixes +
       [
@@ -439,21 +473,45 @@ test.each([
           ],
         ]);
         expect(
-          result.axioms.some(([kind]) => kind.startsWith("OWLDisjoint")),
-        ).toBe(false);
-        expect(result.unparsed).toHaveLength(members ? 2 : 0);
+          result.axioms.filter(([kind]) => kind.startsWith("OWLDisjoint")),
+        ).toEqual(disjoint ? [disjoint] : []);
+        expect(result.unparsed).toEqual([]);
       }
     }
   },
 );
 
+const valuePredicate = rdf + "value";
+const valueResidualWarning = (subject, significant, object = "v") => ({
+  code: significant ? "RDF_UNCONSUMED_OWL_TRIPLE" : "RDF_UNCONSUMED_TRIPLE",
+  message: "An RDF statement could not be reconstructed and was ignored",
+  severity: "warning",
+  graph: "",
+  object: iri(object)[1],
+  predicate: valuePredicate,
+  subject: iri(subject)[1],
+  quad: {
+    ...pending(subject, valuePredicate, object),
+    graph: { termType: "DefaultGraph", value: "" },
+  },
+});
+
+function disjointXY(role) {
+  return role === "Object"
+    ? [
+        declare(op("r")),
+        ax("DisjointObjectProperties", [op("r"), op("x"), op("y")]),
+      ]
+    : [ax("DisjointDataProperties", [dp("x"), dp("y")])];
+}
+
 test.each([
   ["Data", "", ":x :y"],
   ["Object", ":r a owl:ObjectProperty . ", ":r :x :y"],
 ])(
-  "deferred %s disjoint members authorize diagnostics only through accepted use",
+  "admitted %s disjoint members authorize diagnostics with or without a subproperty link",
   async (role, declaration, members) => {
-    for (const accepted of [false, true]) {
+    for (const linked of [false, true]) {
       const text =
         prefixes +
         ":x rdf:value :v . " +
@@ -461,7 +519,7 @@ test.each([
         "[] a owl:AllDisjointProperties; owl:members (" +
         members +
         ") . " +
-        (accepted ? ":x rdfs:subPropertyOf :y ." : "");
+        (linked ? ":x rdfs:subPropertyOf :y ." : "");
       const entries = traversalInventory([
         { id: "group-disjoint-member-diagnostics", text, format: "turtle" },
       ]).filter(
@@ -475,45 +533,21 @@ test.each([
           await observeManager(entry),
         ]) {
           expect(row.failure).toBeNull();
-          expect(row.axioms.map(([kind]) => kind).sort()).toEqual([
-            ...(declaration ? ["OWLDeclarationAxiom"] : []),
-            ...(accepted ? ["OWLSub" + role + "PropertyOfAxiom"] : []),
-          ]);
-          const [value] = row.unparsed.filter(
-            (quad) => quad.predicate.value === rdf + "value",
-          );
-          expect(value).toMatchObject(pending("x", rdf + "value", "v"));
-          const deferred = row.unparsed.filter(
-            (quad) => quad.subject.termType === "BlankNode",
-          );
-          expect(row.unparsed).toHaveLength(3);
-          expect(deferred).toHaveLength(2);
-          expect(deferred[0].subject).toEqual(deferred[1].subject);
-          expect(deferred).toEqual(
-            expect.arrayContaining([
-              expect.objectContaining({
-                predicate: named(rdf + "type"),
-                object: named(owl + "AllDisjointProperties"),
-              }),
-              expect.objectContaining({
-                predicate: named(owl + "members"),
-                object: expect.objectContaining({ termType: "BlankNode" }),
-              }),
-            ]),
-          );
-          expect(
-            row.diagnostics
-              .filter(({ predicate }) => predicate === rdf + "value")
-              .map(({ code }) => code),
-          ).toEqual(
-            entry.mode === "quiet"
+          const property = role === "Object" ? op : dp;
+          const expected = disjointXY(role);
+          if (linked)
+            expected.push(
+              ax("Sub" + role + "PropertyOf", property("x"), property("y")),
+            );
+          expect(row.axioms).toEqual(expect.arrayContaining(expected));
+          expect(row.axioms).toHaveLength(expected.length);
+          expect(row.unparsed).toEqual([pending("x", rdf + "value", "v")]);
+          expect(row.diagnostics).toEqual([
+            mergeWarning,
+            ...(entry.mode === "quiet"
               ? []
-              : [
-                  accepted
-                    ? "RDF_UNCONSUMED_OWL_TRIPLE"
-                    : "RDF_UNCONSUMED_TRIPLE",
-                ],
-          );
+              : [valueResidualWarning("x", true)]),
+          ]);
         }
       }
     }
@@ -537,7 +571,7 @@ test.each(
     [role, ":x rdfs:domain :C .", role + "PropertyDomain", false],
   ]),
 )(
-  "accepted %s operation %s records only its property uses",
+  "accepted %s operation %s preserves both admitted disjoint member uses",
   async (role, use, kind, pair) => {
     const object = role === "Object";
     const text =
@@ -564,6 +598,7 @@ test.each(
         const property = (name) => entity(role + "Property", name);
         expect(row.axioms).toEqual(
           expect.arrayContaining([
+            ...disjointXY(role),
             pair
               ? ax(kind, [property("x"), property("y")])
               : kind.endsWith("Domain")
@@ -571,30 +606,20 @@ test.each(
                 : ax(kind, property("x")),
           ]),
         );
-        expect(row.axioms).toHaveLength(object ? 2 : 1);
-        expect(row.unparsed).toHaveLength(4);
-        expect(row.unparsed).toEqual(
-          expect.arrayContaining([
-            expect.objectContaining(pending("x", rdf + "value", "v")),
-            expect.objectContaining(pending("y", rdf + "value", "w")),
-          ]),
-        );
-        expect(
-          row.diagnostics
-            .filter(({ predicate }) => predicate === rdf + "value")
-            .map(({ subject, code }) => [subject, code])
-            .sort(),
-        ).toEqual(
-          entry.mode === "quiet"
+        expect(row.axioms).toHaveLength(object ? 3 : 2);
+        expect(row.unparsed).toEqual([
+          pending("x", rdf + "value", "v"),
+          pending("y", rdf + "value", "w"),
+        ]);
+        expect(row.diagnostics).toEqual([
+          mergeWarning,
+          ...(entry.mode === "quiet"
             ? []
             : [
-                [iri("x")[1], "RDF_UNCONSUMED_OWL_TRIPLE"],
-                [
-                  iri("y")[1],
-                  pair ? "RDF_UNCONSUMED_OWL_TRIPLE" : "RDF_UNCONSUMED_TRIPLE",
-                ],
-              ],
-        );
+                valueResidualWarning("x", true),
+                valueResidualWarning("y", true, "w"),
+              ]),
+        ]);
       }
     }
   },
@@ -1083,12 +1108,6 @@ test.each([
   },
 );
 
-const mergeWarning = {
-  code: "RDF_DATASET_GRAPHS_MERGED",
-  message: "RDF graph membership was removed by the merge policy",
-  severity: "warning",
-  sourceGraphCount: 1,
-};
 const reuseDiagnostic = (name, existing, requested) => ({
   code: "RDF_PROPERTY_CATEGORY_REUSE",
   existingCategories: [existing],
@@ -1176,24 +1195,10 @@ const objectLiteral = {
   severity: "warning",
   subject: iri("C")[1],
 };
-const valuePredicate = rdf + "value";
 const annotationLink = (s, o) => ax("SubAnnotationPropertyOf", ap(s), ap(o));
 const annotationSuper = ":s a owl:AnnotationProperty .";
 const predicateLink = ":p rdfs:subPropertyOf :s .";
 const reflexiveP = ax("ReflexiveObjectProperty", op("p"));
-const valueResidualWarning = (subject, significant) => ({
-  code: significant ? "RDF_UNCONSUMED_OWL_TRIPLE" : "RDF_UNCONSUMED_TRIPLE",
-  message: "An RDF statement could not be reconstructed and was ignored",
-  severity: "warning",
-  graph: "",
-  object: iri("v")[1],
-  predicate: valuePredicate,
-  subject: iri(subject)[1],
-  quad: {
-    ...pending(subject, valuePredicate, "v"),
-    graph: { termType: "DefaultGraph", value: "" },
-  },
-});
 const diagnosticCases = [
   ...[
     ["Datatype", dp, "SubDataPropertyOf"],
@@ -1574,7 +1579,7 @@ const diagnosticCases = [
   [
     "ordinary self-equivalence",
     ":A :note :v . :A a owl:Restriction; owl:equivalentClass :A .",
-    [],
+    [ax("EquivalentClasses", [cls("A")])],
     [note("A")],
     [],
   ],

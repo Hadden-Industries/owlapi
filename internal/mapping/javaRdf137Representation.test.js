@@ -1,0 +1,244 @@
+import { afterAll, expect, jest, test } from "@jest/globals";
+import { prefixes } from "../../test/fixtures/javaRdfTraversal.js";
+
+const seam = "../behavior/javaRdfTraversal.js";
+jest.unstable_mockModule(seam, () => ({ javaTraversalEnabled: () => true }));
+afterAll(() => jest.unstable_unmockModule(seam));
+const { observeDirect } =
+  await import("../../util/owlapi-reference/java-traversal-direct.mjs");
+const { observeManager, traversalInventory } =
+  await import("../../util/owlapi-reference/java-traversal-observation.mjs");
+const {
+  IRI,
+  OWLDataFactory,
+  OWLDocumentFormats,
+  OWLManager,
+  StringDocumentSource,
+  StringDocumentTarget,
+} = await import("../../index.js");
+const java = {
+  behaviorProfileId: "java-owlapi-5.5.1",
+  parsingMode: "compatible",
+};
+const formats = [OWLDocumentFormats.TURTLE, OWLDocumentFormats.RDF_XML];
+
+const xsd = "http://www.w3.org/2001/XMLSchema#";
+const iri = (name) => ["IRI", name.includes(":") ? name : "urn:roles:" + name];
+const entity = (kind, name) => ["OWL" + kind, iri(name)];
+const cls = (name) => entity("Class", name);
+const declare = (value) => ["OWLDeclarationAxiom", value, []];
+const equivalent = (owner, left, right) => [
+  "OWLEquivalentClassesAxiom",
+  [cls(owner), ["OWLObjectUnionOf", [cls(left), cls(right)]]],
+  [],
+];
+
+function expectAxioms(actual, expected) {
+  expect(actual).toHaveLength(expected.length);
+  expect(actual).toEqual(expect.arrayContaining(expected));
+}
+
+async function check(id, text, expected) {
+  const entries = traversalInventory([{ id, text, format: "turtle" }]).filter(
+    ({ mode }) => mode === "compatible",
+  );
+  expect(entries).toHaveLength(4);
+  for (const entry of entries)
+    for (const observe of [observeDirect, observeManager]) {
+      const row = await observe(entry);
+      if (expected === null) {
+        expect(row.failure).toMatchObject({
+          syntaxError: true,
+          code: "OWL_SYNTAX_ERROR",
+          phase: "reconstruction",
+        });
+      } else {
+        expect(row.failure).toBeNull();
+        expectAxioms(row.axioms, expected);
+        expect(row.unparsed).toEqual([]);
+        expect(row.annotations).toEqual([]);
+        expect(row.imports).toEqual([]);
+      }
+    }
+}
+
+// The inner data acquisition consumes the second generated head. Released
+// native Turtle sees an exhausted list; automatic Rio reuses incompatible
+// typed members. Neither route returns a partial class equivalence.
+test("an incompatible second use of a generated union head refuses reconstruction", () =>
+  check(
+    "snapshot-consumed",
+    prefixes +
+      ":C a owl:Class; owl:unionOf ([owl:onProperty :p; owl:someValuesFrom [a rdfs:Datatype; owl:unionOf (:C xsd:string)]] :X), (xsd:integer xsd:boolean) .\n",
+    null,
+  ));
+
+test("independent live generated heads both contribute their class equivalences", () =>
+  check(
+    "snapshot-live",
+    prefixes +
+      ":C a owl:Class; owl:unionOf (:X :Y), (xsd:integer xsd:boolean) .\n",
+    [
+      declare(cls("C")),
+      equivalent("C", "X", "Y"),
+      equivalent("C", xsd + "boolean", xsd + "integer"),
+    ],
+  ));
+
+test("two named owners can reuse one complete labelled class list", () =>
+  check(
+    "labelled-union",
+    prefixes +
+      ":C a owl:Class; owl:unionOf _:h . :D a owl:Class; owl:unionOf _:h . _:h rdf:first :X; rdf:rest (:Y) .\n",
+    [
+      declare(cls("C")),
+      declare(cls("D")),
+      equivalent("C", "X", "Y"),
+      equivalent("D", "X", "Y"),
+    ],
+  ));
+
+const singletons = [
+  ["Classes", ":A a owl:Class; owl:equivalentClass :A .", cls("A")],
+  [
+    "ObjectProperties",
+    ":q a owl:ObjectProperty; owl:equivalentProperty :q .",
+    entity("ObjectProperty", "q"),
+  ],
+  [
+    "DataProperties",
+    ":q a owl:DatatypeProperty; owl:equivalentProperty :q .",
+    entity("DataProperty", "q"),
+  ],
+];
+
+async function load(text, format = OWLDocumentFormats.TURTLE, options = {}) {
+  const manager = OWLManager.createOWLOntologyManager(java);
+  const ontology = await manager.loadOntologyFromOntologyDocument(
+    new StringDocumentSource(text, { format }),
+    { ...java, ...options },
+  );
+  return { manager, ontology };
+}
+const tuples = (ontology) =>
+  [...ontology.getAxioms()].map((a) => a.toStructuralTuple());
+
+test.each(singletons)(
+  "two validated equal operands produce one Equivalent%s axiom",
+  async (kind, body, term) => {
+    const text = prefixes + body + "\n";
+    const expected = [
+      declare(term),
+      ["OWLEquivalent" + kind + "Axiom", [term], []],
+    ];
+    await check("singleton-" + kind, text, expected);
+    await expect(load(text, undefined, { maxAxioms: 1 })).rejects.toMatchObject(
+      {
+        code: "RESOURCE_LIMIT_EXCEEDED",
+        resource: "maxAxioms",
+        limit: 1,
+      },
+    );
+    const { manager, ontology } = await load(text, undefined, { maxAxioms: 2 });
+    expectAxioms(tuples(ontology), expected);
+    for (const format of formats) {
+      const target = new StringDocumentTarget();
+      await manager.saveOntology(ontology, format, target);
+      const restored = await load(target.toString(), format);
+      expectAxioms(tuples(restored.ontology), expected);
+    }
+  },
+);
+
+// Explicit Turtle and automatic Java 5.5.1, facet-shared and facet-distinct.
+// The two lists have different heads even when they name the same facet.
+function facets(second) {
+  const atom = (property, item) =>
+    "[a swrl:ClassAtom; swrl:classPredicate [ a owl:Restriction; owl:onProperty :" +
+    property +
+    "; owl:someValuesFrom [ a rdfs:Datatype; owl:onDatatype xsd:integer; owl:withRestrictions (" +
+    item +
+    ") ] ]; swrl:argument1 :v]";
+  return (
+    prefixes +
+    "@prefix swrl: <http://www.w3.org/2003/11/swrl#> .\n@prefix daml: <http://www.daml.org/2001/03/daml+oil#>.\n" +
+    ":p a owl:DatatypeProperty . :q a owl:DatatypeProperty . _:facet xsd:minInclusive 2 . :v a swrl:Variable . _:r a swrl:Imp; swrl:body (" +
+    atom("p", "_:facet") +
+    " " +
+    atom("q", second) +
+    ") ."
+  );
+}
+
+const integer = entity("Datatype", xsd + "integer");
+const dataProperty = (name) => entity("DataProperty", name);
+const minimum = [
+  "OWLFacetRestriction",
+  iri(xsd + "minInclusive"),
+  ["OWLLiteral", "2", "", integer],
+];
+const facetAtom = (name, restrictions) => [
+  "SWRLClassAtom",
+  [
+    "OWLDataSomeValuesFrom",
+    [dataProperty(name)],
+    ["OWLDatatypeRestriction", integer, restrictions],
+  ],
+  ["SWRLVariable", iri("v")],
+];
+
+test.each([
+  ["facet-shared", "_:facet", []],
+  ["facet-distinct", "[xsd:minInclusive 2]", [minimum]],
+])(
+  "%s keeps the facet owned by each consuming acquisition",
+  async (id, second, restrictions) => {
+    const text = facets(second);
+    const expected = [
+      declare(dataProperty("p")),
+      declare(dataProperty("q")),
+      [
+        "SWRLRule",
+        [facetAtom("p", [minimum]), facetAtom("q", restrictions)],
+        [],
+        [],
+      ],
+    ];
+    await check(id, text, expected);
+    if (restrictions.length) return;
+    const { manager, ontology } = await load(text);
+    expectAxioms(tuples(ontology), expected);
+    for (const format of formats) {
+      const target = new StringDocumentTarget();
+      await expect(
+        manager.saveOntology(ontology, format, target),
+      ).rejects.toMatchObject({
+        reason: "ONTOLOGY_NOT_REPRESENTABLE",
+      });
+      expect(target.toString()).toBe("");
+    }
+  },
+);
+
+test("private source recovery leaves ordinary factory minima intact", () => {
+  const factory = new OWLDataFactory(java);
+  const name = IRI.create("urn:roles:q");
+  const c = factory.getOWLClass(name);
+  const op = factory.getOWLObjectProperty(name);
+  const dp = factory.getOWLDataProperty(name);
+  expect(() => factory.getOWLEquivalentClassesAxiom([c, c])).toThrow(
+    RangeError,
+  );
+  expect(() => factory.getOWLEquivalentObjectPropertiesAxiom([op, op])).toThrow(
+    RangeError,
+  );
+  expect(() => factory.getOWLEquivalentDataPropertiesAxiom([dp, dp])).toThrow(
+    RangeError,
+  );
+  expect(() =>
+    factory.getOWLDatatypeRestriction(
+      factory.getOWLDatatype(IRI.create(xsd + "integer")),
+      [],
+    ),
+  ).toThrow(RangeError);
+});

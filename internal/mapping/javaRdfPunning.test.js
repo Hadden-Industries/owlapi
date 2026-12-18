@@ -827,10 +827,6 @@ test.each([
     [residual],
   ],
   [':s rdfs:domain :A . :p rdfs:subPropertyOf :s . :C :p "v" .', [pAnnotation]],
-  [
-    ":p a owl:DatatypeProperty . _:i a owl:Restriction; owl:onProperty :p; owl:hasSelf true . _:i owl:equivalentClass _:i .",
-    [],
-  ],
   // The competing logical link is local to p. It cannot unground q.
   ...[":a, :t", ":t, :a", ":a"].map((targets) => [
     `:C :p "v" . :p rdfs:subPropertyOf ${targets} . :a a owl:AnnotationProperty . :t a owl:ObjectProperty . :q rdfs:subPropertyOf :a . :C :q "unrelated" .`,
@@ -993,6 +989,108 @@ test.each([
     });
   },
 );
+
+// The inactive public reader suppresses equal operands. Released Java 5.5.1
+// retains the singleton, so compare this use directly to its native model.
+test("singleton hasSelf equivalence admits one logical use at the two-axiom boundary", async () => {
+  const text =
+    prefixes +
+    ":p a owl:DatatypeProperty . _:i a owl:Restriction; owl:onProperty :p; owl:hasSelf true . _:i owl:equivalentClass _:i .";
+  const entries = traversalInventory([
+    { id: "group-singleton-self", text, format: "turtle" },
+  ]).filter(
+    ({ request, mode }) => request.format === "turtle" && mode !== "default",
+  );
+  expect(entries).toHaveLength(8);
+  const property = ["IRI", iri("p")];
+  const expected = [
+    ["OWLDeclarationAxiom", ["OWLDataProperty", property], []],
+    [
+      "OWLEquivalentClassesAxiom",
+      [["OWLObjectHasSelf", ["OWLObjectProperty", property]]],
+      [],
+    ],
+  ];
+  await candidate(async () => {
+    const { OWLDataFactory, OWLOntologyLoaderConfiguration, OWLManager } =
+      await import("../../index.js");
+    const { traversalSource } =
+      await import("../../util/owlapi-reference/java-traversal-observation.mjs");
+    const { createTurtleSyntaxAdapter } =
+      await import("../parsing/rdf/n3SyntaxAdapter.js");
+    const { RdfToOwlTranslator } = await import("./rdfToOwlTranslator.js");
+    const java = { behaviorProfileId: "java-owlapi-5.5.1" };
+    for (const { request, transport, mode } of entries) {
+      const collectWarnings = !mode.startsWith("quiet");
+      for (const managed of [false, true]) {
+        async function read(maxAxioms) {
+          const input = traversalSource(request, transport, [7], []);
+          const options = {
+            parsingMode: "compatible",
+            collectWarnings,
+            loadAnnotationAxioms: request.loadAnnotationAxioms,
+            maxAxioms,
+          };
+          if (managed) {
+            const manager = OWLManager.createOWLOntologyManager(java);
+            const { ontology, documents } =
+              await manager.loadOntologyGraphFromOntologyDocument(
+                input,
+                options,
+              );
+            return {
+              ontology,
+              diagnostics: documents[0].context.diagnostics,
+              metadata: manager
+                .getOntologyFormat(ontology)
+                .getOntologyLoaderMetaData(),
+            };
+          }
+          const configuration = new OWLOntologyLoaderConfiguration({
+            ...java,
+            ...options,
+          });
+          const { dataset, baseIRI } = await createTurtleSyntaxAdapter().parse(
+            input,
+            configuration,
+          );
+          try {
+            const reader = new RdfToOwlTranslator({
+              dataFactory: new OWLDataFactory(java),
+            });
+            const { ontology, context } = await reader.translate(dataset, {
+              configuration,
+              documentIRI: request.documentIRI,
+              baseIRI,
+            });
+            return {
+              ontology,
+              diagnostics: context.diagnostics,
+              metadata: context.loaderMetaData,
+            };
+          } finally {
+            dataset.release();
+          }
+        }
+        const { ontology, diagnostics, metadata } = await read(2);
+        const axioms = [...ontology.getAxioms()].map((a) =>
+          a.toStructuralTuple(),
+        );
+        expect(axioms).toHaveLength(2);
+        expect(axioms).toEqual(expect.arrayContaining(expected));
+        expect(metadata.getUnparsedTriples()).toEqual([]);
+        expect(diagnostics).toEqual(
+          collectWarnings ? [merged, reuse] : [merged],
+        );
+        await expect(read(1)).rejects.toMatchObject({
+          code: "RESOURCE_LIMIT_EXCEEDED",
+          resource: "maxAxioms",
+          limit: 1,
+        });
+      }
+    }
+  });
+});
 
 test.each([
   [scoped(self) + propertyAssertions, [annotationRecovery, literalWarning]],

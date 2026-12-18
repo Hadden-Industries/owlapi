@@ -1039,7 +1039,9 @@ Retain the undeclared-predicate warning on both reverse-late links handled as an
 In the mixed bridge, a local object subproperty on `p` competes with grounded annotation support at `p`.
 The independent annotation link from `q` to the declared seed still grounds `q`.
 Keep only the undeclared warning on `p` in both orders.
-The fixed public reader's extra undeclared warning on `q` is an approved diagnostic difference on the same model, as is its warning on the equality-suppressed self restriction.
+The fixed public reader's extra undeclared warning on `q` remains an approved diagnostic difference on the same model.
+The earlier self-restriction exception applied to the SLICE-136 model, which suppressed the equal equivalence operands.
+SLICE-137 admits the native singleton and applies the accepted-use diagnostic once.
 Preserve both characteristic orders, the declaration-punning phase and the earlier characteristic-before-literal control.
 The cumulative review at `c66ed99b` confirmed that a genuinely accepted object range supports requested-object reuse settlement for self, characteristic and inverse uses.
 Record that fact at successful range admission.
@@ -1150,6 +1152,13 @@ Keep nil, sharing, arity, depth and cycle rules.
 Revisit unshared heads against surviving state.
 A real shared-head cache hit across translator kinds must not repeat member effects.
 Compare J9's mixed pair, the labelled E7 permutations, labelled E8 and generated E8 in both syntaxes.
+Apply the existing disjoint-property reuse diagnostics only once a typed list axiom is admitted.
+J8 reports the declared data property used in an object list.
+Labelled E8 and J9 report the object member reused by an admitted data list.
+This evidence is local to disjoint-list diagnostics and residual significance.
+Require a reconstruction `OWL_SYNTAX_ERROR` for the pinned generated-list reuse input that both released Java routes refuse.
+Keep the valid explicitly shared complete labelled head and independently live lists.
+An unavailable copied claim alone does not establish invalid list ownership.
 
 Track the attempt's last addition even for a duplicate or withheld annotation axiom.
 Keep the reifier's original payload separate from pending annotations.
@@ -1164,6 +1173,10 @@ Disjointness emits data then object and functional typing emits object then data
 Record the actual last addition, including the second unannotated output.
 Redispatch may select an unrelated earlier annotated base for removal.
 A matching J3 reified operand can fall through to a declared object assertion even for dual declarations.
+Select a negative property assertion's resource and literal fields through their own pending lookups, including the supported RDF legacy fields.
+Claim only the selected typed occurrences and retain the unused overloads.
+Preserve literal axiom targets and nested annotations on logical payloads with and without standalone annotation axioms.
+Keep the scoped SWRL annotation rules and the retained structural residual of an ordinary nested annotation.
 
 Compare the [labelled E6 input](../designs/java-rdf-traversal/evidence.md#reification-header-and-typing-probes) with both neighbors.
 When the labelled reifier checks for a last axiom and none exists, require `OWL_SYNTAX_ERROR` before ordinary retry.
@@ -1214,10 +1227,27 @@ Verify the exact same public structures and first justified refusal on both cons
 **Exit.**
 Match an independent small surviving-set calculation after each operation.
 J6 must return the annotated chain and functional object q at cap 2.
-It currently lacks output, which does not establish a transient overcharge.
 J8 must retain the annotated functional data reading at cap 4.
 Each case must fail one lower for the right reason.
 Check that annotation suppression preserves eligible payload, consumption and the sole pending type where applicable.
+
+**Representation decisions.**
+On the private native source-preserving path, admit singleton class and object/data property equivalences from both actual validated operands.
+Deduplicate after selection and claim, and publish the admitted-use evidence once.
+For the approved equal `owl:hasSelf` case, keep the datatype-property declaration and singleton equivalence at cap 2 with no residual.
+Require one data-to-object `RDF_PROPERTY_CATEGORY_REUSE` with warnings enabled, including when standalone annotation axioms are disabled.
+Keep the quiet, distinct-operand, detached, unused, failed and unsupported supplied-factory controls.
+Qualify native singleton equivalences through both RDF writers and readback.
+
+A distinct list whose facet owner was already consumed can construct the native zero-facet restriction established by the released result.
+Keep the ordinary factory minimum and the repeated-cell and genuinely missing-facet controls.
+Until a compatible RDF representation is qualified, both RDF writers must refuse the private zero-facet value before opening the sink.
+Keep this storage difference and unsupported supplied-factory representations visible at the activation gate.
+The combined supplied-factory cardinality observation from SLICE-136 remains unverified.
+
+Use the released source and public probes recorded under `JAVA-RDF-137-AXIOM-ADMISSION-AND-LIST-OWNERSHIP` in [the provenance register](../provenance/provenance.json).
+The small admission oracle, reconstructed axiom and residual assertions, actual manager transfer, and native representation tests cover distinct boundaries.
+Keep the public gate inactive and carry manager discovery and installed-package activation to their owning slices.
 
 ### SLICE-138 · Publish the right document through the real manager
 

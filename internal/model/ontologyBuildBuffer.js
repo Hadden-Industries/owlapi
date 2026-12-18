@@ -17,6 +17,10 @@ export class OntologyBuildBuffer {
     return records.get(this).axioms.has(axiom);
   }
 
+  delete(axiom) {
+    return records.get(this).axioms.delete(axiom);
+  }
+
   add(axiom, reuseRecentNative = false) {
     const { axioms, maxAxioms } = records.get(this);
     if (axioms.size >= maxAxioms && !axioms.has(axiom)) {

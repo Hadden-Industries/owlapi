@@ -140,6 +140,16 @@ test.each([
         (e) => e.predicate.term.value === owl + predicate,
       );
       expect(links).toHaveLength(1);
+      if (predicate === "disjointUnionOf") {
+        expect(row.axioms).toContainEqual(
+          ax("DisjointUnion", entity("Class", "D"), [
+            entity("Class", "A"),
+            entity("Class", "B"),
+          ]),
+        );
+        expect(row.unparsed).toEqual([]);
+        return;
+      }
       expect(row.unparsed).toEqual([
         {
           subject: named("D"),

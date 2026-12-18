@@ -341,6 +341,27 @@ const createSetConstruct = (
     : object;
 };
 
+function datatypeRestriction(datatype, facetRestrictions, minimum) {
+  const normalizedDatatype = requireSingleKind(
+    datatype,
+    OWLObjectKind.DATATYPE,
+    "datatype",
+  );
+  const normalizedRestrictions = requireKindSet(
+    facetRestrictions,
+    FACET_RESTRICTION_KINDS,
+    "facetRestrictions",
+    minimum,
+  );
+  return createStructuralPair(
+    OWLObjectKind.DATATYPE_RESTRICTION,
+    "datatype",
+    normalizedDatatype,
+    "facetRestrictions",
+    normalizedRestrictions,
+  );
+}
+
 export class OWLDataFactory {
   // UNSUPPORTED(OWLAPI parity): The Java OWLDataFactory overload matrix is not
   // reproduced mechanically. The initial 0.1 package exposes one unambiguous JavaScript signature
@@ -872,24 +893,7 @@ export class OWLDataFactory {
   }
 
   getOWLDatatypeRestriction(datatype, facetRestrictions) {
-    const normalizedDatatype = requireSingleKind(
-      datatype,
-      OWLObjectKind.DATATYPE,
-      "datatype",
-    );
-    const normalizedRestrictions = requireKindSet(
-      facetRestrictions,
-      FACET_RESTRICTION_KINDS,
-      "facetRestrictions",
-      1,
-    );
-    return createStructuralPair(
-      OWLObjectKind.DATATYPE_RESTRICTION,
-      "datatype",
-      normalizedDatatype,
-      "facetRestrictions",
-      normalizedRestrictions,
-    );
+    return datatypeRestriction(datatype, facetRestrictions, 1);
   }
 
   getOWLEquivalentClassesAxiom(classExpressions, annotations = []) {
@@ -1427,6 +1431,23 @@ export class OWLDataFactory {
     );
   }
 }
+
+// Only the private Java reader can establish that another list consumed
+// every selected facet. This model cannot be written as an empty RDF list.
+const exhaustedFacetRestrictions = new WeakSet();
+export function createJavaExhaustedFacetRestriction(factory, datatype) {
+  if (
+    Object.getPrototypeOf(factory) !== OWLDataFactory.prototype ||
+    Object.hasOwn(factory, "getOWLDatatypeRestriction")
+  )
+    throw new TypeError("Exhausted facets require the package OWLDataFactory");
+  const value = datatypeRestriction(datatype, [], 0);
+  exhaustedFacetRestrictions.add(value);
+  return value;
+}
+
+export const isJavaExhaustedFacetRestriction = (value) =>
+  exhaustedFacetRestrictions.has(value);
 
 // Private parser seam. Preservation is selected by loader policy, never by
 // changing the caller's factory or the default constructor contract.

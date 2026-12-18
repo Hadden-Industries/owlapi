@@ -1,4 +1,6 @@
 import { OWLSyntaxError } from "../../io/errors.js";
+import { OWLObjectKind } from "../../model/kinds.js";
+import { documentBlankNodeName } from "../rdfjs/dataModel.js";
 import { termToId } from "../rdfjs/datasetCore.js";
 import {
   OWL_VOCABULARY as owl,
@@ -72,8 +74,12 @@ class Links {
       )
         entry.authoredObject = quad.object;
       table.set(subject, entry);
-    } else if (link.identity !== identity)
-      (link.others ??= new Map()).set(identity, object);
+    } else {
+      // Reinsertion restores the live slot, never erases a physical conflict.
+      link.consumed = false;
+      if (link.identity !== identity)
+        (link.others ??= new Map()).set(identity, object);
+    }
   }
 
   count(cell) {
@@ -87,8 +93,9 @@ class Links {
 
   resource(cell, consume) {
     const link = this.resources.get(cell);
-    if (consume && link) this.resources.delete(cell);
-    return link?.object;
+    if (!link || link.consumed) return;
+    if (consume) link.consumed = true;
+    return link.object;
   }
 
   single(cell, predicate) {
@@ -107,13 +114,16 @@ class Links {
 }
 
 /** Document-local first and rest indexes, independent of pending predicates.
- * Chain validation reads the intact links. Reifier readers can separately
- * consume resource links while retaining a literal first value.
+ * Physical validation reads the intact links. Translation consumes live
+ * resource links while retaining a literal first value.
  */
 export class JavaRdfLists {
   #first = new Links();
   #rest = new Links();
   #admittedCells = new Map();
+  #cellHeads = new WeakMap();
+  #translatedKinds = new WeakMap();
+  #translated = new Map();
   #namedLinkSubjects;
   #input;
 
@@ -210,31 +220,89 @@ export class JavaRdfLists {
     return this.#namedLinkSubjects?.has(value) ?? false;
   }
 
-  async readChain(head, decode, authoredHead = head.term, legacy = false) {
+  sharedList(head) {
+    return this.#translated.get(head);
+  }
+
+  typedAs(head, kind) {
+    return this.#translatedKinds.get(head) === kind;
+  }
+
+  recordListKind(head, kind) {
+    this.#translatedKinds.set(head, kind);
+  }
+
+  rememberList(head, result) {
+    // Sharing follows the actual parser route, independent of the selected
+    // callback IRI. A native generated cell has no reusable source label.
+    if (
+      head.term.termType === "BlankNode" &&
+      (this.#input.rioTurtle ||
+        this.#input.read.javaEventSource === "iteration" ||
+        !documentBlankNodeName(head.term)?.generated)
+    )
+      this.#translated.set(head, result);
+    return result;
+  }
+
+  async readList(head, decode, authoredHead = head.term, typed) {
+    const shared = this.sharedList(head);
+    if (shared) return shared;
     const { configuration, diagnostics, execution, limits } = this.#input;
     const path = new Set(),
-      properties = [];
+      members = [];
     let cell = head;
     let authored = authoredHead;
     while (!(authored.termType === "NamedNode" && authored.value === rdf.nil)) {
       const pause = execution.cooperate();
       if (pause) await pause;
       if (cell.term.termType !== "BlankNode") {
+        const sink = typed ? typed.diagnostics() : diagnostics;
         recoverListTerminator(
           authored,
           path.size > 0,
-          !this.hasNamedLinks(authored.value),
+          !(typed
+            ? typed.hasNamedLinks(authored.value)
+            : this.hasNamedLinks(authored.value)),
           configuration,
-          diagnostics,
+          sink,
+          configuration.collectWarnings && sink !== undefined,
         );
         break;
       }
       if (path.has(cell)) throw new OWLSyntaxError("Cyclic RDF list");
       path.add(cell);
+      const owner = this.#cellHeads.get(cell);
+      if (owner && owner !== head)
+        throw new OWLSyntaxError(
+          "Shared or crossed RDF list tails are not allowed",
+        );
+      this.#cellHeads.set(cell, head);
       limits.checkRdfListLength(configuration, path.size);
-      const { object: item } = this.#first.single(cell, rdf.first);
+      typed?.visitCell(cell);
+      requireSingleTriple(rdf.first, this.#first.count(cell));
       const next = this.#rest.single(cell, rdf.rest);
-      if (!(legacy && item.term.termType === "Literal")) {
+      const item = this.firstResource(cell, true) ?? this.firstLiteral(cell);
+      if (item) {
+        const member = await decode(item);
+        if (member !== undefined) members.push(member);
+      }
+      // Nested translation can itself take the rest link. Never reconnect
+      // a consumed tail from the immutable validation index.
+      cell = this.restResource(cell, true) ?? this.restLiteral(cell);
+      if (!cell) break;
+      authored = next.authoredObject ?? cell.term;
+    }
+    return this.rememberList(head, { members, physicalCount: path.size });
+  }
+
+  async readChain(head, decode, authoredHead = head.term, legacy = false) {
+    const { configuration, execution, limits } = this.#input;
+    const shared = this.sharedList(head);
+    const { members: properties } = await this.readList(
+      head,
+      (item) => {
+        if (legacy && item.term.termType === "Literal") return;
         limits.checkExpressionDepth(configuration, 1);
         if (
           item.term.termType !== "NamedNode" &&
@@ -243,10 +311,24 @@ export class JavaRdfLists {
           throw new OWLSyntaxError(
             "Invalid RDF term for an object property expression",
           );
-        properties.push(decode(item));
+        return decode(item);
+      },
+      authoredHead,
+    );
+    if (shared) {
+      // Another translator may have populated this head at a different
+      // depth. Check the actual results without retyping the RDF members.
+      for (const property of properties) {
+        const pause = execution.cooperate();
+        if (pause) await pause;
+        limits.checkExpressionDepth(configuration, 1);
+        if (property.kind === OWLObjectKind.OBJECT_INVERSE_OF)
+          limits.checkExpressionDepth(configuration, 2);
+        else if (property.kind !== OWLObjectKind.OBJECT_PROPERTY)
+          throw new OWLSyntaxError(
+            "Invalid shared RDF list for an object property chain",
+          );
       }
-      cell = next.object;
-      authored = next.authoredObject ?? cell.term;
     }
     limits.requireListArity(properties, 2, owl.propertyChainAxiom);
     return properties;

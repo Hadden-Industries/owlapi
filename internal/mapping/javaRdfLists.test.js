@@ -1,5 +1,6 @@
 import { afterAll, expect, jest, test } from "@jest/globals";
 import { prefixes } from "../../test/fixtures/javaRdfTraversal.js";
+import { withDocumentBlankNodeName } from "../rdfjs/dataModel.js";
 import { RDF_VOCABULARY as rdf } from "../rdfjs/vocabulary.js";
 
 const seam = "../behavior/javaRdfTraversal.js";
@@ -42,6 +43,149 @@ test("resource probes leave literals available and consume only their own link",
   expect(index.restResource(cell)).toBeUndefined();
   expect(index.restLiteral(cell)).toBe(literal);
   expect(index.firstLiteral(cell)).toBe(literal);
+});
+
+function listFixture({
+  generated = false,
+  rioTurtle = false,
+  supplied = false,
+} = {}) {
+  const head = {
+    term: withDocumentBlankNodeName(factory.blankNode("h"), "h", generated),
+  };
+  const tail = {
+    term: withDocumentBlankNodeName(factory.blankNode("t"), "t", true),
+  };
+  const nil = { term: factory.namedNode(rdf.nil) };
+  const member = { term: factory.namedNode("urn:p") };
+  const literal = { term: factory.literal("note") };
+  const limits = {
+    checkRdfListLength: jest.fn(),
+    checkExpressionDepth: jest.fn(),
+    requireListArity: jest.fn(),
+  };
+  const index = new JavaRdfLists({
+    rioTurtle,
+    read: { javaEventSource: supplied ? "iteration" : "parser" },
+    execution: { cooperate: () => undefined },
+    limits,
+  });
+  function add(subject, predicate, object) {
+    const quad = factory.quad(
+      subject.term,
+      factory.namedNode(predicate),
+      object.term,
+    );
+    index.add({ subject, predicate: { term: quad.predicate }, object, quad });
+  }
+  add(head, rdf.first, member);
+  add(head, rdf.rest, tail);
+  add(tail, rdf.first, literal);
+  add(tail, rdf.rest, nil);
+  return { index, add, head, tail, member, literal, limits };
+}
+
+test.each([
+  ["native authored", {}],
+  ["automatic Rio", { generated: true, rioTurtle: true }],
+  ["supplied", { generated: true, supplied: true }],
+])(
+  "%s shares a completed head across decoders without replaying effects",
+  async (_, options) => {
+    const { index, head, tail, member, literal } = listFixture(options);
+    const first = await index.readList(head, async (item) => {
+      if (item === member) {
+        expect(index.firstResource(head)).toBeUndefined();
+        expect(index.restResource(head)).toBe(tail);
+        expect(index.sharedList(head)).toBeUndefined();
+        return "translated";
+      }
+      expect(item).toBe(literal);
+      expect(index.firstLiteral(tail)).toBe(literal);
+    });
+    expect(first).toEqual({ members: ["translated"], physicalCount: 2 });
+    expect(index.restResource(head)).toBeUndefined();
+    expect(index.restResource(tail)).toBeUndefined();
+    expect(index.firstLiteral(tail)).toBe(literal);
+    expect(index.sharedList(tail)).toBeUndefined();
+    const other = jest.fn();
+    expect(await index.readList(head, other)).toBe(first);
+    expect(other).not.toHaveBeenCalled();
+  },
+);
+
+test("a cached property chain still owes inverse depth and retained arity", async () => {
+  const { index, head, limits } = listFixture();
+  const members = [
+    { kind: "OWLObjectProperty" },
+    { kind: "OWLObjectInverseOf" },
+  ];
+  const decode = jest.fn();
+  index.rememberList(head, { members, physicalCount: 2 });
+  expect(await index.readChain(head, decode)).toBe(members);
+  expect(decode).not.toHaveBeenCalled();
+  expect(
+    limits.checkExpressionDepth.mock.calls.map(([, depth]) => depth),
+  ).toEqual([1, 1, 2]);
+  expect(limits.requireListArity).toHaveBeenCalledWith(
+    members,
+    2,
+    expect.any(String),
+  );
+});
+
+test("an incompatible translated list cannot silently retype its members as a chain", async () => {
+  const { index, head } = listFixture();
+  const decode = jest.fn();
+  await index.readList(head, () => ({ kind: "OWLDataProperty" }));
+  await expect(index.readChain(head, decode)).rejects.toMatchObject({
+    code: "OWL_SYNTAX_ERROR",
+  });
+  expect(decode).not.toHaveBeenCalled();
+});
+
+test("native generated heads reread only surviving links, independently of physical checks", async () => {
+  const { index, add, head, tail, member, literal } = listFixture({
+    generated: true,
+  });
+  const admitted = index.admittedCell(head);
+  const decode = (item) => item.term.value;
+  expect((await index.readList(head, decode)).members).toEqual([
+    "urn:p",
+    "note",
+  ]);
+  expect(index.sharedList(head)).toBeUndefined();
+  expect(index.admittedCell(head)).toBe(admitted);
+  index.checkCell(tail);
+  expect((await index.readList(head, decode)).members).toEqual([]);
+  expect((await index.readList(tail, decode)).members).toEqual(["note"]);
+  add(head, rdf.first, member);
+  add(head, rdf.rest, tail);
+  expect((await index.readList(head, decode)).members).toEqual([
+    "urn:p",
+    "note",
+  ]);
+  add(head, rdf.first, literal);
+  expect(() => index.validateAdmittedCell(admitted)).toThrow(
+    "Expected exactly one RDF triple",
+  );
+  await expect(index.readList(head, decode)).rejects.toMatchObject({
+    predicate: rdf.first,
+    observed: 2,
+  });
+});
+
+test("a failed decoder leaves rest live and does not publish an incomplete list", async () => {
+  const { index, head, tail } = listFixture();
+  const reason = new Error("cancelled");
+  await expect(
+    index.readList(head, () => {
+      throw reason;
+    }),
+  ).rejects.toBe(reason);
+  expect(index.sharedList(head)).toBeUndefined();
+  expect(index.firstResource(head)).toBeUndefined();
+  expect(index.restResource(head)).toBe(tail);
 });
 
 async function load(body, options = {}, foreign = false, legacy = false) {

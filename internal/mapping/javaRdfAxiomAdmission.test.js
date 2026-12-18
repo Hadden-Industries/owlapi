@@ -1,0 +1,124 @@
+import { expect, test } from "@jest/globals";
+import { IRI, OWLDataFactory } from "../../model/index.js";
+import { StructuralAxiomSet } from "../model/axiomSemantics.js";
+import { OntologyBuildBuffer } from "../model/ontologyBuildBuffer.js";
+import { JavaRdfAxiomAdmission } from "./javaRdfAxiomAdmission.js";
+
+const df = new OWLDataFactory({ behaviorProfileId: "java-owlapi-5.5.1" });
+const property = (name) => df.getOWLObjectProperty(IRI.create("urn:" + name));
+const label = df.getOWLAnnotationProperty(IRI.create("urn:label"));
+
+// Each occurrence is rebuilt. The two bodies differ only in chain order.
+function axiom(id) {
+  const [chain, ...labels] = id.split(".");
+  return df.getOWLSubPropertyChainOfAxiom(
+    [...chain].map(property),
+    property("r"),
+    labels.map((text) => df.getOWLAnnotation(label, df.getOWLLiteral(text))),
+  );
+}
+
+// Recompute survivors from the complete symbolic history, independently of
+// the admission table, its structural key operations and incremental count.
+function survivors(history) {
+  const additions = [];
+  const removals = [];
+  for (const step of history) {
+    if (Array.isArray(step)) {
+      additions.push(...step);
+      const last = additions.at(-1);
+      if (last?.includes(".")) removals.push(last.split(".")[0]);
+    } else additions.push(step);
+  }
+  return [...new Set(additions)]
+    .filter((id) => id !== "withheld" && !removals.includes(id))
+    .map((id) => axiom(id).toStructuralTuple());
+}
+
+const histories = [
+  ["replace existing", 1, ["pq", ["pq.x"], "pq"]],
+  ["remove before base", 1, [["pq.x"], "pq", "pq"]],
+  ["distinct variants", 2, [["pq.x"], ["pq.x"], ["pq.x.y"]]],
+  ["second reading keeps base", 2, ["pq", ["pq.x", "pq"]]],
+  ["only last removes", 3, ["pq", "qp", ["pq.x", "qp.y"]]],
+  ["staged base", 1, [["pq", "pq.x"]]],
+  ["unrelated previous addition", 2, ["pq", "pq.x", [], "qp"]],
+  ["duplicate changes last", 3, ["pq", "pq.x", "qp", ["pq.x"]]],
+  ["withheld changes last", 2, ["pq", "pq.x", "withheld", []]],
+  ["ordered chains", 2, ["pq", "qp", ["pq.x"], ["qp.x"]]],
+  ["no output", 0, [[], "withheld", []]],
+];
+
+for (const Sink of [OntologyBuildBuffer, StructuralAxiomSet]) {
+  const receiver = (limit) =>
+    Sink === OntologyBuildBuffer ? new Sink(limit) : new Sink();
+  test.each(histories)(
+    Sink.name + " settles %s in first-surviving order",
+    (_, limit, history) => {
+      const sink = receiver(limit);
+      const owner = new JavaRdfAxiomAdmission(sink, limit);
+      const seen = [];
+      const values = () => [...sink].map((value) => value.toStructuralTuple());
+      expect(owner.hasAddition).toBe(false);
+      for (const step of history) {
+        if (Array.isArray(step)) {
+          owner.beginReplacement();
+          for (const id of step) {
+            owner.add(axiom(id));
+            expect(values()).toEqual(survivors(seen));
+          }
+          owner.settleReplacement();
+        } else if (step === "withheld") owner.withholdAnnotation();
+        else owner.add(axiom(step));
+        seen.push(step);
+        expect(owner.hasAddition).toBe(seen.flat().length > 0);
+        expect(values()).toEqual(survivors(seen));
+        expect(sink.size).toBe(survivors(seen).length);
+      }
+    },
+  );
+
+  test(
+    Sink.name + " counts ordinary admissions against settled survivors",
+    () => {
+      const sink = receiver(1);
+      const owner = new JavaRdfAxiomAdmission(sink, 1);
+      owner.beginReplacement();
+      owner.add(axiom("pq.x.y"));
+      owner.settleReplacement();
+      owner.add(axiom("pq.y.x"));
+      owner.add(axiom("pq"));
+      expect(() => owner.add(axiom("qp"))).toThrow(
+        expect.objectContaining({ resource: "maxAxioms", limit: 1 }),
+      );
+      expect([...sink].map((value) => value.toStructuralTuple())).toEqual(
+        survivors([["pq.x.y"]]),
+      );
+    },
+  );
+
+  test.each([
+    ["new family", ["pq"], [], "qp.x"],
+    ["distinct variant", ["pq.x"], ["pq.x"], "pq.y"],
+    ["second reading", ["pq"], ["pq.x"], "pq"],
+    ["withheld second reading", ["pq"], ["pq.x"], "withheld"],
+  ])(Sink.name + " rejects %s at the first excess", (_, seed, batch, next) => {
+    const sink = receiver(1);
+    const owner = new JavaRdfAxiomAdmission(sink, 1);
+    for (const id of seed) owner.add(axiom(id));
+    owner.beginReplacement();
+    for (const id of batch) owner.add(axiom(id));
+    expect(() =>
+      next === "withheld" ? owner.withholdAnnotation() : owner.add(axiom(next)),
+    ).toThrow(
+      expect.objectContaining({
+        code: "RESOURCE_LIMIT_EXCEEDED",
+        resource: "maxAxioms",
+        limit: 1,
+      }),
+    );
+    expect([...sink].map((value) => value.toStructuralTuple())).toEqual(
+      survivors(seed),
+    );
+  });
+}

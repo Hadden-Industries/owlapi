@@ -1913,7 +1913,7 @@ test.each(namedBooleans)(
 );
 
 test.each([true, false])(
-  "named union snapshot revisits a second head only when live, consumed=%s",
+  "named union snapshot rejects incompatible data-list reuse, consumed=%s",
   async (consumed) => {
     const first = consumed
       ? "([owl:onProperty :p; owl:someValuesFrom [a rdfs:Datatype; owl:unionOf (:C xsd:string)]] :X)"
@@ -1922,29 +1922,24 @@ test.each([true, false])(
       consumed ? "snapshot-consumed" : "snapshot-live",
       ":C a owl:Class; owl:unionOf " + first + ", (xsd:integer xsd:boolean) .",
     );
+    // Both released routes refuse this generated head after its acquisition
+    // as a data list. A stale event alone is not a missing physical link.
+    if (consumed)
+      return checkRows(item, (row) => {
+        expect(row.failure).toMatchObject({
+          code: "OWL_SYNTAX_ERROR",
+          syntaxError: true,
+          phase: "reconstruction",
+        });
+      });
     const bool = xsdNamespace + "boolean";
     const integer = xsdNamespace + "integer";
     const equivalent = (members) =>
       ax("EquivalentClasses", [cls("C"), ["OWLObjectUnionOf", members]]);
-    // Both JVM routes refuse snapshot-consumed. Keep the d242826a JS
-    // result pending the activation decision. The inner data acquisition
-    // already claimed the second head, so it cannot produce a second axiom.
-    const range = ["OWLDataUnionOf", [dt(bool), dt(integer)]];
-    const expected = consumed
-      ? [
-          equivalent([
-            cls("X"),
-            [
-              "OWLDataSomeValuesFrom",
-              [dp("p")],
-              ["OWLDataUnionOf", [range, dt(string)]],
-            ],
-          ]),
-        ]
-      : [
-          equivalent([cls("X"), cls("Y")]),
-          equivalent([cls(bool), cls(integer)]),
-        ];
+    const expected = [
+      equivalent([cls("X"), cls("Y")]),
+      equivalent([cls(bool), cls(integer)]),
+    ];
     await checkRows(item, (row) => {
       expect(row.failure).toBeNull();
       sameMembers(row.axioms, [declare(cls("C")), ...expected]);
@@ -1958,7 +1953,7 @@ test.each([
   ["D", "C", "xsd:string", ["OWLDataSomeValuesFrom", [dp("p")], dt(string)]],
   ["C", "D", ":Y", ["OWLDataSomeValuesFrom", [dp("p")], dt(string)]],
 ])(
-  "disjointWith on %s visits its union before settlement, complement=%s member=%s",
+  "disjointWith on %s admits its union at the owner visit, complement=%s member=%s",
   async (owner, consumer, member, filler) => {
     const item = control(
       "disjoint-member-order",
@@ -1967,17 +1962,11 @@ test.each([
         consumer +
         " owl:complementOf [owl:onProperty :p; owl:someValuesFrom xsd:string] .",
     );
+    const members =
+      member === "xsd:string" ? [cls(string), cls("X")] : [cls("X"), cls("Y")];
     const expected = [
+      ax("DisjointClasses", [cls(owner), ["OWLObjectUnionOf", members]]),
       ax("EquivalentClasses", [cls(consumer), complement(filler)]),
-    ];
-    // The nested union has been read. Only the disjoint axiom edge remains
-    // for SLICE-137, even when its operands changed a later constructor.
-    const residual = [
-      {
-        subject: named(owner),
-        predicate: named(owl + "disjointWith"),
-        object: blankTerm,
-      },
     ];
     await withReader(item, async (entries, direct, source, manager) => {
       for (const entry of entries)
@@ -1985,7 +1974,7 @@ test.each([
           const row = await (managed ? manager : direct)(entry);
           expect(row.failure).toBeNull();
           sameMembers(row.axioms, expected);
-          expect(row.unparsed).toEqual(residual);
+          expect(row.unparsed).toEqual([]);
           await expect(
             loadAtLimit(entry, source, { maxRdfListLength: 1 }, managed),
           ).rejects.toMatchObject({
@@ -1999,8 +1988,7 @@ test.each([
             source,
             { maxRdfListLength: 2 },
             managed,
-            (metadata) =>
-              expect(metadata.getUnparsedTriples()).toEqual(residual),
+            (metadata) => expect(metadata.getUnparsedTriples()).toEqual([]),
           );
           sameMembers(
             [...accepted.getAxioms()].map((a) => a.toStructuralTuple()),
@@ -2014,7 +2002,7 @@ test.each([
 test.each(["complementOf", "disjointUnionOf"])(
   "named %s establishes member evidence at the owner visit",
   async (predicate) => {
-    const deferred = predicate === "disjointUnionOf";
+    const disjoint = predicate === "disjointUnionOf";
     for (const [owner, consumer, listed] of [
       ["C", "D", true],
       ["D", "C", true],
@@ -2028,7 +2016,7 @@ test.each(["complementOf", "disjointUnionOf"])(
           " owl:" +
           predicate +
           " " +
-          (deferred ? list : "[owl:unionOf " + list + "]") +
+          (disjoint ? list : "[owl:unionOf " + list + "]") +
           " .",
         ":" +
           consumer +
@@ -2039,29 +2027,19 @@ test.each(["complementOf", "disjointUnionOf"])(
         listed && owner === "C"
           ? objectSome(string, op("p"))
           : ["OWLDataSomeValuesFrom", [dp("p")], dt(string)];
-      const expected = [sub(filler, consumer)];
-      if (!deferred)
-        expected.push(
-          ax("EquivalentClasses", [
-            cls(owner),
-            complement(["OWLObjectUnionOf", members]),
-          ]),
-        );
-      // SLICE-137 owns disjoint union emission. Its selected source edge
-      // survives the member visit even when that visit changes the filler.
-      const residual = deferred
-        ? [
-            {
-              subject: named(owner),
-              predicate: named(owl + predicate),
-              object: blankTerm,
-            },
-          ]
-        : [];
+      const expected = [
+        sub(filler, consumer),
+        disjoint
+          ? ax("DisjointUnion", cls(owner), members)
+          : ax("EquivalentClasses", [
+              cls(owner),
+              complement(["OWLObjectUnionOf", members]),
+            ]),
+      ];
       await checkRows(item, (row) => {
         expect(row.failure).toBeNull();
         sameMembers(row.axioms, expected);
-        sameMembers(row.unparsed, residual);
+        expect(row.unparsed).toEqual([]);
       });
     }
   },
@@ -2097,6 +2075,7 @@ test.each([
             source,
             { maxRdfListLength: 2, maxExpressionDepth: depth },
             managed,
+            (metadata) => expect(metadata.getUnparsedTriples()).toEqual([]),
           );
           sameMembers(
             [...accepted.getAxioms()].map((a) => a.toStructuralTuple()),
@@ -2107,7 +2086,7 @@ test.each([
                     complement(["OWLObjectUnionOf", [cls("B"), cls("X")]]),
                   ]),
                 ]
-              : [],
+              : [ax("DisjointUnion", cls("C"), [cls("B"), cls("X")])],
           );
         }
     });
@@ -2640,7 +2619,16 @@ test.each([
           );
           sameMembers(
             [...accepted.getAxioms()].map((a) => a.toStructuralTuple()),
-            [declare(op("r")), ax("SubObjectPropertyOf", op("q"), op("p"))],
+            [
+              declare(op("r")),
+              ax("DisjointObjectProperties", [
+                ...(depth ? [["OWLObjectInverseOf", op("t")]] : []),
+                op("p"),
+                op("q"),
+                op("r"),
+              ]),
+              ax("SubObjectPropertyOf", op("q"), op("p")),
+            ],
           );
           if (depth)
             await expect(
@@ -2656,15 +2644,31 @@ test.each([
 );
 
 test.each([
-  [':r "x" :q :p', ax("SubObjectPropertyOf", op(), op("p"))],
-  ['"x" :r :q :p', ax("SubDataPropertyOf", dp(), dp("p"))],
-  [':d "x" :q :p', ax("SubDataPropertyOf", dp(), dp("p"))],
-  [':q :p "x"', ax("SubDataPropertyOf", dp(), dp("p"))],
-  [':r "x"', 1],
-  ['"x" "y"', 0],
+  [
+    ':r "x" :q :p',
+    ax("SubObjectPropertyOf", op(), op("p")),
+    ax("DisjointObjectProperties", [op("p"), op(), op("r")]),
+  ],
+  [
+    '"x" :r :q :p',
+    ax("SubDataPropertyOf", dp(), dp("p")),
+    ax("DisjointDataProperties", [dp("p"), dp(), dp("r")]),
+  ],
+  [
+    ':d "x" :q :p',
+    ax("SubDataPropertyOf", dp(), dp("p")),
+    ax("DisjointDataProperties", [dp("d"), dp("p"), dp()]),
+  ],
+  [
+    ':q :p "x"',
+    ax("SubDataPropertyOf", dp(), dp("p")),
+    ax("DisjointDataProperties", [dp("p"), dp()]),
+  ],
+  [':r "x"', 1, null],
+  ['"x" "y"', 0, null],
 ])(
   "disjoint properties classify the first physical cell and count every cell in %s",
-  async (members, expected) => {
+  async (members, expected, disjoint) => {
     const item = control(
       "mixed-disjoint-members",
       ":r a owl:ObjectProperty . :d a owl:DatatypeProperty .",
@@ -2682,13 +2686,7 @@ test.each([
               { maxRdfListLength },
               managed,
               (metadata) => {
-                const rows = metadata.getUnparsedTriples();
-                expect(rows).toHaveLength(2);
-                expect(rows[0].subject).toEqual(rows[1].subject);
-                sameMembers(
-                  rows.map((row) => row.predicate),
-                  [named(owl + "members"), named(rdf + "type")],
-                );
+                expect(metadata.getUnparsedTriples()).toEqual([]);
               },
             );
           await expect(load(length - 1)).rejects.toMatchObject({
@@ -2706,7 +2704,7 @@ test.each([
             const ontology = await load(length);
             sameMembers(
               [...ontology.getAxioms()].map((a) => a.toStructuralTuple()),
-              [declare(op("r")), declare(dp("d")), expected],
+              [declare(op("r")), declare(dp("d")), disjoint, expected],
             );
           }
         }
@@ -2724,10 +2722,12 @@ test("disjoint member validation counts only resource heads and retains the lite
     );
   await checkRows(item("(:r :q :p)"), (row) => {
     expect(row.failure).toBeNull();
-    // The member visit establishes roles. The axiom itself is deferred.
+    // The resource head is consumed by the axiom owner. The separate literal
+    // still belongs to the assertion handler on that same anonymous subject.
     sameMembers(row.axioms, [
       declare(dp(owl + "members")),
       declare(op("r")),
+      ax("DisjointObjectProperties", [op("p"), op("q"), op("r")]),
       ax(
         "DataPropertyAssertion",
         dp(owl + "members"),
@@ -2736,25 +2736,7 @@ test("disjoint member validation counts only resource heads and retains the lite
       ),
       ax("SubObjectPropertyOf", op("q"), op("p")),
     ]);
-    // The member visit has established the link's roles. The marker and
-    // selected list remain pending for disjoint axiom settlement.
-    expect(row.unparsed).toHaveLength(2);
-    expect(row.unparsed).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          predicate: { termType: "NamedNode", value: owl + "members" },
-          object: expect.objectContaining({ termType: "BlankNode" }),
-        }),
-        expect.objectContaining({
-          predicate: { termType: "NamedNode", value: rdf + "type" },
-          object: {
-            termType: "NamedNode",
-            value: owl + "AllDisjointProperties",
-          },
-        }),
-      ]),
-    );
-    expect(row.unparsed[0].subject).toEqual(row.unparsed[1].subject);
+    expect(row.unparsed).toEqual([]);
   });
   // JS still enforces physical resource-head cardinality even though
   // released Java takes the first resource and leaves the other pending.
@@ -3044,27 +3026,44 @@ const reuseWarning = expect.objectContaining({
   requestedCategory: "object",
 });
 
+const mergeNotice = {
+  code: "RDF_DATASET_GRAPHS_MERGED",
+  message: "RDF graph membership was removed by the merge policy",
+  severity: "warning",
+  sourceGraphCount: 1,
+};
+
 test.each([
   ["_:s", "", false],
-  ["_:t", '"x"', false],
-  ["_:t", '"y"', true],
+  ["_:t", "x", false],
+  ["_:t", "y", false],
   ["_:s", "", true],
 ])(
-  "class equivalence effects follow publication for %s with %s and accepted %s",
-  async (rhs, value, accepted) => {
-    const later = rhs === "_:s" && accepted;
+  "admitted class equivalence publishes effects once for %s with %s and subclass reuse %s",
+  async (rhs, value, later) => {
     const input = control(
       "group-conditional-class-effects",
       ':p a owl:ReflexiveProperty . _:s a owl:Restriction; owl:onProperty :p; owl:hasValue "x"; owl:equivalentClass ' +
         rhs +
         " .",
       value
-        ? "_:t a owl:Restriction; owl:onProperty :p; owl:hasValue " +
+        ? '_:t a owl:Restriction; owl:onProperty :p; owl:hasValue "' +
             value +
-            " ."
+            '" .'
         : "",
       later ? ":Z rdfs:subClassOf _:s ." : "",
     );
+    const hasValue = (literal) => [
+      "OWLDataHasValue",
+      dp("p"),
+      typedString(literal),
+    ];
+    const left = hasValue("x");
+    const expected = [
+      ax("EquivalentClasses", value === "y" ? [left, hasValue("y")] : [left]),
+      ax("ReflexiveObjectProperty", op("p")),
+      ...(later ? [sub(left, "Z")] : []),
+    ];
     for (const mode of ["compatible", "quiet"])
       await withReader(
         input,
@@ -3072,18 +3071,12 @@ test.each([
           for (const entry of entries)
             for (const row of [await direct(entry), await manager(entry)]) {
               expect(row.failure).toBeNull();
-              expect(row.axioms.map(([kind]) => kind).sort()).toEqual([
-                ...(accepted && !later ? ["OWLEquivalentClassesAxiom"] : []),
-                "OWLReflexiveObjectPropertyAxiom",
-                ...(later ? ["OWLSubClassOfAxiom"] : []),
-              ]);
+              sameMembers(row.axioms, expected);
               expect(row.unparsed).toEqual([]);
-              expect(
-                row.diagnostics.filter(
-                  ({ code }) => code === "RDF_PROPERTY_CATEGORY_REUSE",
-                ),
-              ).toEqual(
-                accepted && mode === "compatible" ? [reuseWarning] : [],
+              expect(row.diagnostics).toEqual(
+                mode === "compatible"
+                  ? [mergeNotice, reuseWarning]
+                  : [mergeNotice],
               );
             }
         },
@@ -3093,36 +3086,36 @@ test.each([
 );
 
 test.each([false, true])(
-  "conditional class effects preserve an unpublished list warning (accepted %s)",
-  async (accepted) => {
+  "a singleton equivalence publishes the list warning once (subclass reuse %s)",
+  async (later) => {
     const item = control(
       "conditional-class-list",
       ":A rdf:value :v . _:x a owl:Class; owl:unionOf [rdf:first :A; rdf:rest :end]; owl:equivalentClass _:x .",
-      accepted ? ":C rdfs:subClassOf _:x ." : "",
+      later ? ":C rdfs:subClassOf _:x ." : "",
     );
+    const union = ["OWLObjectUnionOf", [cls("A")]];
+    const expected = [
+      ax("EquivalentClasses", [union]),
+      ...(later ? [sub(union)] : []),
+    ];
     await withReader(item, async (entries, direct, source, manager) => {
       for (const entry of entries)
         for (const row of [await direct(entry), await manager(entry)]) {
           expect(row.failure).toBeNull();
-          expect(row.axioms.map(([kind]) => kind)).toEqual(
-            accepted ? ["OWLSubClassOfAxiom"] : [],
-          );
+          sameMembers(row.axioms, expected);
           expect(row.unparsed).toEqual([pending("A", rdf + "value", "v")]);
-          expect(
-            row.diagnostics.filter(
-              ({ code }) => code === "RDF_LIST_NON_NIL_TERMINATOR",
-            ),
-          ).toEqual(
-            accepted
-              ? [expect.objectContaining({ terminator: iri("end")[1] })]
-              : [],
-          );
-          expect(
-            row.diagnostics
-              .filter(({ predicate }) => predicate === rdf + "value")
-              .map(({ code }) => code),
-          ).toEqual([
-            accepted ? "RDF_UNCONSUMED_OWL_TRIPLE" : "RDF_UNCONSUMED_TRIPLE",
+          expect(row.diagnostics).toEqual([
+            mergeNotice,
+            expect.objectContaining({
+              code: "RDF_LIST_NON_NIL_TERMINATOR",
+              terminator: iri("end")[1],
+            }),
+            expect.objectContaining({
+              code: "RDF_UNCONSUMED_OWL_TRIPLE",
+              subject: iri("A")[1],
+              predicate: rdf + "value",
+              object: iri("v")[1],
+            }),
           ]);
         }
     });

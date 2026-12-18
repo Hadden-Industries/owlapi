@@ -8598,6 +8598,33 @@
       ]
     },
     {
+      "id": "JAVA-RDF-137-AXIOM-ADMISSION-AND-LIST-OWNERSHIP",
+      "reference": "referenceOwlapi551Release",
+      "question": "Which values, annotation payloads and list effects survive at the actual axiom owner visit and at final admission?",
+      "publicBasis": "Unmodified, locked OWLAPI 5.5.1 public results for E6–E8, J3 and J6–J9, including native Turtle or RDF/XML where measured and both annotation settings. Additional public runs verify singleton equivalence models, negative assertion operand overloads, and literal and nested reification payloads. Prior model controls distinguish physically shared facet owners and generated list heads.",
+      "implementationSourcesInspected": [
+        "api/src/main/java/org/semanticweb/owlapi/model/NodeID.java",
+        "api/src/main/java/org/semanticweb/owlapi/util/AnonymousNodeCheckerImpl.java",
+        "parsers/src/main/java/org/semanticweb/owlapi/rdf/rdfxml/parser/OptimisedListTranslator.java",
+        "parsers/src/main/java/org/semanticweb/owlapi/rdf/rdfxml/parser/OWLRDFConsumer.java",
+        "parsers/src/main/java/org/semanticweb/owlapi/rdf/rdfxml/parser/Translators.java",
+        "parsers/src/main/java/org/semanticweb/owlapi/rdf/rdfxml/parser/TripleHandlers.java",
+        "rio/src/main/java/org/semanticweb/owlapi/rio/RioOWLRDFConsumerAdapter.java"
+      ],
+      "sourceRevision": "f760b3a4c107c6d5f90f856e5680c39b18af646f",
+      "reason": "Distinguish actual reifier dispatch, last addition and destructive list visits from final axiom, annotation and residue observations.",
+      "finding": "The release interleaves axiom owners, redispatches a reified statement with its payload, and checks its last addition after a nonempty payload. Negative assertions select typed operands, leaving unused overloads. Resource list links are taken during member visits, and eligible shared heads reuse completed translated members. The locked public models establish the labelled refusal, its successful neighbors, the annotated chain and disjoint-property results, and native singleton and zero-facet values. The JavaScript cap and publication boundaries are independent project constraints.",
+      "productionUse": "Reuse typed constructors and indexed RDF readers with a document-local admission owner. Keep pending annotation consumption, structural removal, proof of list ownership and safe transfer explicit. No implementation text or control flow was copied.",
+      "evidence": [
+        "docs/plans/2026-12-15-java-rdf-traversal-implementation-plan.md",
+        "docs/designs/java-rdf-traversal/evidence.md",
+        "internal/mapping/javaRdfAxiomAdmission.test.js",
+        "internal/mapping/javaRdfAxiomSettlement.test.js",
+        "internal/mapping/javaRdfAxiomTransfer.test.js",
+        "internal/mapping/javaRdf137Representation.test.js"
+      ]
+    },
+    {
       "id": "PHASE1-RESEARCH-INVERSE-PROPERTY-AXIOM",
       "question": "Whether inverse-object-property axiom operands are order-insensitive while retaining a repeated operand",
       "publicBasis": "W3C OWL 2 Structural Specification section 9.2.4 and public OWLAPI API behavior",

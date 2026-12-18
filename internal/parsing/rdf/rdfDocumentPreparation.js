@@ -12,13 +12,15 @@ export const acceptsOntologyBuild = (transaction) =>
 
 /** Apply the published RDF header, imports, axioms and diagnostics in their observable order. */
 export async function publishRdfTranslation(
-  { context, ontology, buildBuffer },
+  { context, ontology, buildBuffer, checkPublication },
   transaction,
 ) {
+  checkPublication?.();
   const candidates = context.javaRdfOntologyIdCandidates;
   if (!candidates) transaction.setOntologyID(ontology.getOntologyID());
   transaction.addAnnotations(ontology.getAnnotations());
   await transaction.addImportsDeclarations(ontology.getImportsDeclarations());
+  checkPublication?.();
   const receive = buildReceivers.get(transaction);
   if (receive && buildBuffer) receive(buildBuffer);
   else transaction.addAxioms(ontology.getAxioms());

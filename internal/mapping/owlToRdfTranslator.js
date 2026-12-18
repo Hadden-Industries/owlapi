@@ -1,4 +1,5 @@
 import { repeatSingleton } from "../model/setConstructs.js";
+import { isJavaExhaustedFacetRestriction } from "../../model/owlDataFactory.js";
 import {
   OWLOntologyStorageError,
   ResourceLimitError,
@@ -923,6 +924,11 @@ class TranslationSession {
   }
 
   #mapDatatypeRestriction(dataRange) {
+    if (isJavaExhaustedFacetRestriction(dataRange))
+      throw new OWLOntologyStorageError(
+        "A datatype restriction with exhausted facets has no RDF representation",
+        { reason: "ONTOLOGY_NOT_REPRESENTABLE" },
+      );
     const node = this.#typedBlankNode(RDFS_VOCABULARY.Datatype);
     this.#add(
       node,

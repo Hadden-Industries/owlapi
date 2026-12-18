@@ -487,6 +487,7 @@ export class JavaRdfPunning {
   #independentData = new WeakSet();
   #acceptedObjectRanges;
   #acceptedDataPredicates;
+  #acceptedDisjointObjects;
   #inverses = new Map();
   #canonical;
   #aliases;
@@ -606,6 +607,15 @@ export class JavaRdfPunning {
     )
       return;
     this.#recordWarning({ kind: "equivalence", key, requestedCategory });
+  }
+
+  /** Accepted n-ary disjoint lists provide local evidence for reuse warnings. */
+  disjointPropertyUse(key, requestedCategory) {
+    if (!this.#input.configuration.collectWarnings) return;
+    this.structuralUse(key);
+    if (requestedCategory === "object")
+      (this.#acceptedDisjointObjects ??= new WeakSet()).add(key);
+    this.#recordWarning({ kind: "disjoint-property", key, requestedCategory });
   }
 
   #subpropertyEndpoint(key, category) {
@@ -938,6 +948,21 @@ export class JavaRdfPunning {
         this.#acceptedCategory(key, requestedCategory);
       if (category && category !== requestedCategory)
         warnCategoryReuse(output, iri, [category], requestedCategory);
+      return;
+    }
+    if (candidate.kind === "disjoint-property") {
+      const { key, requestedCategory } = candidate;
+      const iri = key.term.value;
+      const data = this.#sets.get("data").has(iri);
+      if (requestedCategory === "object") {
+        if (data) warnCategoryReuse(output, iri, ["data"], "object");
+      } else if (
+        !data &&
+        (this.#sets.get("object").has(iri) ||
+          this.#acceptedDisjointObjects?.has(key))
+      ) {
+        warnCategoryReuse(output, iri, ["object"], "data");
+      }
       return;
     }
     const { subject, quad } = candidate.event;
