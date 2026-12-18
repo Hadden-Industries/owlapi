@@ -762,6 +762,16 @@ const someOperand = "[owl:onProperty :p; owl:someValuesFrom xsd:string]";
 const valueOperand = '[owl:onProperty :p; owl:hasValue "f"]';
 const xReuse = { ...reuse, iri: iri("x") };
 const cLiteral = { ...literalWarning, subject: iri("C"), object: "v" };
+const scopedSelf = swrl + scoped(selfOperand);
+const lateObject =
+  ':s a owl:AnnotationProperty . :p rdfs:subPropertyOf :s . :C :p "v" . :s a owl:ObjectProperty .';
+const valueSubclass =
+  ':X rdfs:subClassOf [ owl:onProperty :p; owl:hasValue "f" ] . ';
+const valueAndSelf =
+  valueSubclass +
+  ":X rdfs:subClassOf [ owl:onProperty :p; owl:hasSelf true ] . ";
+const objectRange = ":p rdfs:range owl:Thing .";
+const rangeProbe = { ...residual, object: named(owl + "Thing") };
 const laterLiteral = {
   ...literalWarning,
   object: "foo",
@@ -872,6 +882,34 @@ test.each([
     [],
   ],
   [`:X rdfs:subClassOf ${valueOperand}, ${selfOperand} .`, [reuse]],
+  ...[
+    scopedSelf + lateObject,
+    scopedSelf +
+      ':s a owl:AnnotationProperty,owl:ObjectProperty . :p rdfs:subPropertyOf :s . :C :p "v" .',
+    lateObject,
+  ].map((body) => [body, [{ ...precedence, iri: iri("s") }, cLiteral]]),
+  [valueAndSelf + objectRange, []],
+  [valueAndSelf, [reuse]],
+  [
+    valueAndSelf + ":p rdf:value owl:Thing .",
+    [reuse, significantWarning(rangeProbe)],
+    [rangeProbe],
+  ],
+  [
+    valueAndSelf +
+      ":p a owl:ReflexiveProperty . :p owl:inverseOf :i . " +
+      objectRange,
+    [],
+  ],
+  [
+    `:p a rdf:Property, owl:ReflexiveProperty; rdfs:range owl:Thing; owl:inverseOf :i . :X rdfs:subClassOf ${selfOperand}, ${valueOperand} .`,
+    [propertyRecovery("object")],
+  ],
+  // The private range visit precedes the accepted self use.
+  [
+    ":p a owl:DatatypeProperty . " + valueAndSelf + objectRange,
+    [{ ...classRange, range: owl + "Thing" }, reuse],
+  ],
   [
     `:C :p "v" . :X rdfs:subClassOf ${selfOperand} .`,
     [pAnnotation, annotationReuse],

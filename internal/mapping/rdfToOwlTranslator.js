@@ -9466,8 +9466,11 @@ class RdfGraphInterpreter {
         ownDataInference,
       );
     const eligible = this.#cardinality(this.#authoredRow(operand).object, true);
-    const cardinality =
-      typeof eligible === "string" || eligible > 2_147_483_647 ? 0 : eligible;
+    const overflow = typeof eligible === "string" || eligible > 2_147_483_647;
+    // The consuming conversion preserves Java's value without certifying
+    // the authored value for a detached reader.
+    if (overflow) this.#scopedExpressions.validated = false;
+    const cardinality = overflow ? 0 : eligible;
     return this.#cardinalityExpression(
       cardinality,
       kind,

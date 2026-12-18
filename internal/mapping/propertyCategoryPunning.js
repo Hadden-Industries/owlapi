@@ -485,6 +485,7 @@ export class JavaRdfPunning {
   #ruleObjects = new WeakSet();
   #ruleData = new WeakSet();
   #independentData = new WeakSet();
+  #acceptedObjectRanges;
   #acceptedDataPredicates;
   #inverses = new Map();
   #canonical;
@@ -759,6 +760,9 @@ export class JavaRdfPunning {
       event.subject.term.termType !== "NamedNode"
     )
       return;
+    // This callback follows object range admission. Merely observing a
+    // range can inform recovery, but cannot establish an independent use.
+    (this.#acceptedObjectRanges ??= new WeakSet()).add(event.subject);
     this.#recordWarning({ kind: "range", event });
   }
 
@@ -814,9 +818,16 @@ export class JavaRdfPunning {
       (this.#acceptedDataPredicates ??= new WeakSet()).add(key);
   }
 
+  #objectReuseAuthority(key) {
+    return (
+      this.ruleCategory(key.term.value) ??
+      (this.#acceptedObjectRanges?.has(key) ? "object" : undefined)
+    );
+  }
+
   #requestedObjectCategory(key) {
-    const declared = this.ruleCategory(key.term.value);
-    if (declared) return declared;
+    const established = this.#objectReuseAuthority(key);
+    if (established) return established;
     const category = this.#subpropertyCategory(key);
     if (category === MIXED_SUBPROPERTY_SUPPORT || category === "object")
       return undefined;
@@ -899,8 +910,11 @@ export class JavaRdfPunning {
     if (candidate.kind === "accepted-object-use") {
       const { key } = candidate;
       const iri = key.term.value;
-      let category = this.#settledCategory(key);
-      if (category === undefined && candidate.operation === "self") {
+      const self = candidate.operation === "self";
+      let category = self
+        ? (this.#objectReuseAuthority(key) ?? this.#subpropertyCategory(key))
+        : this.#settledCategory(key);
+      if (category === undefined && self) {
         if (this.#independentData.has(key)) category = "data";
         else {
           const recoveryIndex = this.#recovered.get(iri);
@@ -950,9 +964,10 @@ export class JavaRdfPunning {
           : undefined);
     const support = this.#subpropertyCategory(predicate);
     const category = localCategory ?? support;
+    // Local object evidence comes from declarations or consuming rules.
     if (
       candidate.suppressed &&
-      declared !== "object" &&
+      localCategory !== "object" &&
       (localCategory || !support)
     )
       return;
