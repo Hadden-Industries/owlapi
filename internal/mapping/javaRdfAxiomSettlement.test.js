@@ -891,6 +891,82 @@ function claimEntries(cases) {
     })),
   );
 }
+// Both released Turtle providers refuse reuse of completed object members
+// by the later data reader. Independent heads still classify from their own
+// first cells, and the shared data head remains compatible on its second use.
+const disjointHeads = traversalInventory(
+  ["shared-object", "shared-data", "separate-object"].map((id) => {
+    const shared = id !== "separate-object";
+    const members = shared ? "_:h" : "(:p :q)";
+    return {
+      id,
+      format: "turtle",
+      text:
+        prefixes +
+        (id === "shared-data"
+          ? ":p a owl:DatatypeProperty . "
+          : ":p a owl:ObjectProperty . ") +
+        (shared ? "_:h rdf:first :p; rdf:rest (:q) . " : "") +
+        `_:a a owl:AllDisjointProperties; owl:members ${members}; rdfs:label "one" . ` +
+        `_:b a owl:AllDisjointProperties; owl:members ${members}; rdfs:label "two" . `,
+    };
+  }),
+  [7],
+).filter(({ mode }) => mode !== "default");
+
+for (const observe of [observeDirect, observeManager])
+  test.each(disjointHeads)(
+    observe.name +
+      " $request.id $request.format $transport $mode checks shared disjoint member compatibility",
+    async (entry) => {
+      const { id } = entry.request;
+      const managed = observe === observeManager;
+      if (id === "shared-object") {
+        const refusal = {
+          name: "OWLSyntaxError",
+          code: "OWL_SYNTAX_ERROR",
+          message: "Shared RDF list has incompatible property members",
+        };
+        await expect(cappedRead(entry, managed, 3)).rejects.toMatchObject(
+          refusal,
+        );
+        const row = await observe(entry);
+        expect(row.failure).toMatchObject({
+          ...refusal,
+          syntaxError: true,
+          phase: "reconstruction",
+        });
+        if (managed) {
+          expect(row.retained).toEqual([]);
+          expect(row.issues).toEqual([]);
+          expect(row.retry.issues).toEqual([]);
+        }
+        return;
+      }
+      const { ontology, unparsed } = await cappedRead(entry, managed, 3);
+      const property = id === "shared-data" ? dp : op;
+      const kind =
+        id === "shared-data"
+          ? "OWLDisjointDataPropertiesAxiom"
+          : "OWLDisjointObjectPropertiesAxiom";
+      const axioms = [...ontology.getAxioms()].map((a) =>
+        a.toStructuralTuple(),
+      );
+      expect(axioms).toHaveLength(3);
+      expect(axioms).toEqual(
+        expect.arrayContaining([
+          ax("Declaration", property("p")),
+          ...["one", "two"].map((text) => [
+            kind,
+            [property("p"), property("q")],
+            [label(text)],
+          ]),
+        ]),
+      );
+      expect(unparsed).toEqual([]);
+    },
+  );
+
 const claimCases = [...reifiedClaims, ...recoveryClaims];
 for (const observe of [observeDirect, observeManager])
   test.each(claimEntries(claimCases))(

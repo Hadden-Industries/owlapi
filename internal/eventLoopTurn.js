@@ -55,3 +55,19 @@ export class CooperativeTurn {
     this.reset();
   }
 }
+
+/** Run synchronous steps until a caller actually schedules a turn. */
+export function runCooperativeSteps(steps) {
+  const first = steps.next();
+  if (first.done) return first.value;
+  return resumeSteps(steps, first);
+}
+
+async function resumeSteps(steps, step) {
+  try {
+    while (!step.done) step = steps.next(await step.value);
+    return step.value;
+  } finally {
+    steps.return();
+  }
+}

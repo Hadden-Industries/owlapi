@@ -1,5 +1,6 @@
 import { expect, test } from "@jest/globals";
 import { IRI, OWLDataFactory } from "../../model/index.js";
+import { createSourcePreservingDataFactory } from "../../model/owlDataFactory.js";
 import { StructuralAxiomSet } from "../model/axiomSemantics.js";
 import { OntologyBuildBuffer } from "../model/ontologyBuildBuffer.js";
 import { JavaRdfAxiomAdmission } from "./javaRdfAxiomAdmission.js";
@@ -52,6 +53,52 @@ const histories = [
 for (const Sink of [OntologyBuildBuffer, StructuralAxiomSet]) {
   const receiver = (limit) =>
     Sink === OntologyBuildBuffer ? new Sink(limit) : new Sink();
+  test(
+    Sink.name +
+      " separates admitted singleton variants from settled base removal",
+    () => {
+      const native = createSourcePreservingDataFactory(df);
+      const operand = native.getOWLClass(IRI.create("urn:shared"));
+      const singleton = (...labels) =>
+        native.getOWLEquivalentClassesAxiom(
+          [operand, operand],
+          labels.map((text) =>
+            native.getOWLAnnotation(label, native.getOWLLiteral(text)),
+          ),
+        );
+      const sink = receiver(3);
+      const owner = new JavaRdfAxiomAdmission(sink, 3, true);
+      const bare = singleton(),
+        variant = singleton("x", "y"),
+        unrelated = axiom("qp");
+      const expectValues = (...values) =>
+        expect([...sink].map((a) => a.toStructuralTuple())).toEqual(
+          values.map((a) => a.toStructuralTuple()),
+        );
+      owner.add(variant);
+      owner.add(bare);
+      owner.add(unrelated);
+      expectValues(variant, bare, unrelated);
+      owner.beginReplacement();
+      owner.add(singleton("y", "x"));
+      expectValues(variant, bare, unrelated);
+      owner.settleReplacement();
+      expectValues(variant, unrelated);
+      owner.add(bare);
+      const second = singleton("x");
+      owner.add(second);
+      owner.beginReplacement();
+      owner.add(singleton("x", "y"));
+      owner.settleReplacement();
+      expectValues(variant, unrelated, second);
+      expect(owner.additions).toBe(7);
+      owner.beginReplacement();
+      expect(() => owner.add(singleton("z"))).toThrow(
+        expect.objectContaining({ resource: "maxAxioms", limit: 3 }),
+      );
+      expectValues(variant, unrelated, second);
+    },
+  );
   test.each(histories)(
     Sink.name + " settles %s in first-surviving order",
     (_, limit, history) => {

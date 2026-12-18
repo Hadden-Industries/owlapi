@@ -288,6 +288,78 @@ test.each([false, true])(
   },
 );
 
+// Jest can format a private method as the name of its current callee.
+// Read the actual function names while this synchronous probe is active.
+function currentFrames() {
+  const format = Error.prepareStackTrace;
+  try {
+    Error.prepareStackTrace = (_, frames) => frames;
+    return new Error().stack;
+  } finally {
+    Error.prepareStackTrace = format;
+  }
+}
+
+test.each(readers)(
+  "flat detached index honors a due abort before the axiom cap (manager $managed, $transport)",
+  async (reader) => {
+    const flat = (i) =>
+      "[a owl:Restriction;owl:onProperty :p;owl:someValuesFrom :T" + i + "]";
+    const body =
+      ":C rdfs:subClassOf " +
+      Array.from({ length: 16384 }, (_, i) => flat(i)).join(",") +
+      " . " +
+      reifier(":C", "rdfs:subClassOf", flat(0));
+    const settings = { collectWarnings: false, maxAxioms: 0 };
+    const controller = new AbortController();
+    const reason = new Error("cancel during flat candidate indexing");
+    const realNow = performance.now.bind(performance);
+    const termId = CompactRdfGraph.prototype.termId;
+    let timer, clock;
+    try {
+      CompactRdfGraph.prototype.termId = function (term) {
+        if (
+          !timer &&
+          term.value === "urn:roles:C" &&
+          currentFrames().some(
+            (frame) =>
+              frame.getFunctionName() === "#findDetachedSubclassRestriction",
+          )
+        ) {
+          let elapsed = realNow();
+          clock = jest
+            .spyOn(performance, "now")
+            .mockImplementation(() => (elapsed += 60));
+          timer = setTimeout(() => controller.abort(reason), 0);
+          const dueAt = realNow() + 3;
+          while (realNow() < dueAt) {
+            // The caller's timer is due before control returns to the index.
+          }
+        }
+        return termId.call(this, term);
+      };
+      const observed = await readAxioms("flat-turn", body, reader, {
+        ...settings,
+        signal: controller.signal,
+      }).catch((error) => error);
+      expect(timer).toBeDefined();
+      expect(observed).toBe(reason);
+    } finally {
+      clearTimeout(timer);
+      clock?.mockRestore();
+      CompactRdfGraph.prototype.termId = termId;
+    }
+    await expect(
+      readAxioms("flat-cap", body, reader, settings),
+    ).rejects.toMatchObject({
+      code: "RESOURCE_LIMIT_EXCEEDED",
+      resource: "maxAxioms",
+      limit: 0,
+    });
+  },
+  30000,
+);
+
 test.each(readers)(
   "chain matcher stops at the caller's prefix budget (manager $managed, $transport)",
   async (reader) => {
@@ -430,6 +502,74 @@ test.each(expressionWorkCases)(
       expect(residual).toHaveLength(6);
     }
     expect(counts[0]).toBeGreaterThan(0);
+    expect(counts[1]).toBeLessThan(2.2 * counts[0]);
+    expect(counts[2]).toBeLessThan(2.2 * counts[1]);
+  },
+);
+
+function copies(width, payload) {
+  return Array.from({ length: width }, (_, i) =>
+    payload.replace("_:a ", "_:r" + i + " "),
+  ).join("");
+}
+
+test.each(readers)(
+  "invalid asserted roots settle once for equivalent detached copies (manager $managed, $transport)",
+  async (reader) => {
+    const complement = (item) => "[a owl:Class;owl:complementOf " + item + "]";
+    const pair = (a, b) => "[a owl:Class;owl:unionOf (" + a + " " + b + ")]";
+    const copied = pair(complement(complement(":Q")), complement(":Q"));
+    const payload = reifier(":C", "rdfs:subClassOf", copied);
+    const inner = ["OWLObjectComplementOf", cls("Q")];
+    const counts = [];
+    for (const width of [32, 64, 128]) {
+      const body =
+        "_:inner a owl:Class; owl:complementOf :Q . _:A a owl:Class; owl:complementOf _:inner . :C rdfs:subClassOf " +
+        Array(width).fill(pair("_:A", "_:inner")).join(", ") +
+        " . " +
+        copies(width, payload);
+      // The first copy triggers indexing of the N asserted roots. Count
+      // actual lookups of those terms after indexing, including cache hits.
+      const roots = new Set();
+      let signatures = 0,
+        visits = 0;
+      observeSignature = (create, ...args) => {
+        const read = create(...args);
+        return async (root) => {
+          const signature = await read(root);
+          if (signatures > 0 && signatures <= width) roots.add(root);
+          signatures++;
+          return signature;
+        };
+      };
+      const termId = CompactRdfGraph.prototype.termId;
+      let result;
+      try {
+        CompactRdfGraph.prototype.termId = function (term) {
+          if (roots.has(term)) visits++;
+          return termId.call(this, term);
+        };
+        result = await readAxioms("invalid-bucket", body, reader, {
+          maxAxioms: 1,
+          collectWarnings: false,
+        });
+      } finally {
+        CompactRdfGraph.prototype.termId = termId;
+        observeSignature = undefined;
+      }
+      expect(roots.size).toBe(width);
+      expect(visits).toBeGreaterThanOrEqual(width);
+      counts.push(visits);
+      expect(result.axioms).toEqual([
+        [
+          "OWLSubClassOfAxiom",
+          cls("C"),
+          union(inner, ["OWLObjectComplementOf", inner]),
+          [],
+        ],
+      ]);
+      expect(result.residual).toHaveLength(9 * width);
+    }
     expect(counts[1]).toBeLessThan(2.2 * counts[0]);
     expect(counts[2]).toBeLessThan(2.2 * counts[1]);
   },
@@ -691,6 +831,97 @@ test("two separately constructed equal self operands publish one effect", async 
     expect(result.diagnostics).toEqual([merge, selfWarning]);
   }
 });
+
+// Count work inside structural hashing, not just the number of additions or
+// of distinct surviving axioms. The replacement probe is a subset of admission.
+async function singletonWork(reader, body, expected) {
+  const isArray = Array.isArray;
+  const stackLimit = Error.stackTraceLimit;
+  const visits = { admission: 0, replacement: 0 };
+  let result;
+  try {
+    Error.stackTraceLimit = 20;
+    Array.isArray = function (value) {
+      if (value?.kind === "OWLObjectComplementOf") {
+        const frames = currentFrames();
+        if (
+          frames.some((frame) => frame.getFunctionName() === "hashNative") &&
+          frames.some((frame) =>
+            frame.getFileName()?.endsWith("javaRdfAxiomAdmission.js"),
+          )
+        ) {
+          visits.admission++;
+          if (
+            frames.some(
+              (frame) => frame.getFunctionName() === "#checkReplacement",
+            )
+          )
+            visits.replacement++;
+        }
+      }
+      return isArray(value);
+    };
+    result = await readAxioms("singleton-admission", body, reader, {
+      maxAxioms: 1,
+    });
+  } finally {
+    Error.stackTraceLimit = stackLimit;
+    Array.isArray = isArray;
+  }
+  expect(result.axioms).toEqual([expected]);
+  expect(result.residual).toEqual([]);
+  expect(result.diagnostics).toEqual([merge]);
+  return visits;
+}
+
+test.each([false, true])(
+  "singleton admission and replacement hashing stay bounded across duplicate reifiers (manager %s)",
+  async (managed) => {
+    const reader = { managed, transport: "string" };
+    const payload = reifier("_:shared", "owl:equivalentClass", "_:shared");
+    const factory = new OWLDataFactory(java);
+    const label = factory
+      .getOWLAnnotation(factory.getRDFSLabel(), factory.getOWLLiteral("hi"))
+      .toStructuralTuple();
+    const counts = [];
+    for (const width of [32, 64, 128]) {
+      const names = Array.from({ length: width }, (_, i) => "M" + i);
+      const parts = names.map(
+        (name) => "[a owl:Class; owl:complementOf :" + name + "]",
+      );
+      const base =
+        "_:shared a owl:Class; owl:equivalentClass _:shared; owl:intersectionOf (" +
+        parts.join(" ") +
+        ") . ";
+      const members = names
+        .sort()
+        .map((name) => ["OWLObjectComplementOf", cls(name)]);
+      const expected = [
+        "OWLEquivalentClassesAxiom",
+        [["OWLObjectIntersectionOf", members]],
+        [label],
+      ];
+      const single = await singletonWork(
+        reader,
+        base + copies(1, payload),
+        expected,
+      );
+      const repeated = await singletonWork(
+        reader,
+        base + copies(width, payload),
+        expected,
+      );
+      for (const channel of ["admission", "replacement"]) {
+        expect(single[channel]).toBeGreaterThanOrEqual(width);
+        expect(repeated[channel]).toBeGreaterThanOrEqual(width);
+        expect(repeated[channel]).toBeLessThanOrEqual(2 * single[channel]);
+        if (counts.length)
+          expect(repeated[channel]).toBeLessThan(2.2 * counts.at(-1)[channel]);
+      }
+      counts.push(repeated);
+    }
+  },
+);
 
 const detachedWorkCases = readers.flatMap((reader) =>
   [false, true].map((asserted) => ({ ...reader, asserted })),

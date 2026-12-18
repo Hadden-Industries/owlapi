@@ -3,7 +3,11 @@ import {
   ResourceLimitError,
   UnsupportedConstructError,
 } from "../../io/errors.js";
-import { CooperativeTurn, monotonicNow } from "../eventLoopTurn.js";
+import {
+  CooperativeTurn,
+  monotonicNow,
+  runCooperativeSteps,
+} from "../eventLoopTurn.js";
 import { abortReason } from "../loading/awaitAbortableOperation.js";
 import {
   RDFParserMetaData,
@@ -1041,6 +1045,7 @@ class OntologyTransaction {
       this.#javaAdmission = new JavaRdfAxiomAdmission(
         this.#axioms,
         this.#maxAxioms,
+        owned,
       );
     this.#dataFactory = dataFactory;
   }
@@ -6213,51 +6218,77 @@ class RdfGraphInterpreter {
   #reificationTargets(canonicalPredicate = (value) => value, compact = false) {
     const subclassTargetsBySource = new Map();
     const assertedSourcesByTarget = new Map();
-    const isAsserted = (source, predicate, target) => {
-      const key = this.#termIndexKey(target);
+    const cooperate = compact ? () => this.#execution.cooperate() : undefined;
+    const prepareOutgoing = compact
+      ? (term) => this.#read.prepareOutgoing(term)
+      : undefined;
+    // Both readers make the same ordered selections. Only the private Java
+    // reader supplies pending turns and asynchronous authored preparation.
+    const interpreter = this;
+    const exclusiveCopies = new Map();
+    function* isAsserted(source, predicate, target) {
+      const key = interpreter.#termIndexKey(target);
       let sources = assertedSourcesByTarget.get(key);
       if (!sources) {
         sources = new Map();
         // An object-only match selects the incoming-edge index on compact graphs.
         // Keep the predicate in the index so multiple reader kinds can share it.
-        for (const quad of this.#dataset.match(null, null, target, null)) {
-          this.#execution.checkEach();
+        const dataset = interpreter.#dataset;
+        const ordered =
+          compact && isCompactRdfGraph(dataset)
+            ? dataset.matchingStatementsJava(
+                undefined,
+                target,
+                interpreter.#execution,
+              )
+            : dataset.match(null, null, target, null);
+        const matches = ordered instanceof Promise ? yield ordered : ordered;
+        for (const quad of matches) {
+          if (cooperate) {
+            const turn = cooperate();
+            if (turn) yield turn;
+          } else interpreter.#execution.checkEach();
           const predicate = canonicalPredicate(quad.predicate.value);
           let byPredicate = sources.get(predicate);
           if (!byPredicate) sources.set(predicate, (byPredicate = new Set()));
-          byPredicate.add(this.#termIndexKey(quad.subject));
+          byPredicate.add(interpreter.#termIndexKey(quad.subject));
         }
         assertedSourcesByTarget.set(key, sources);
+        if (compact) exclusiveCopies.set(target.value, matches.size === 1);
       }
       return (
-        sources.get(predicate.value)?.has(this.#termIndexKey(source)) ?? false
+        sources.get(predicate.value)?.has(interpreter.#termIndexKey(source)) ??
+        false
       );
-    };
+    }
     const subclassTargetShapes = new Map();
-    const shapeOf = (term) => {
-      const key = this.#termIndexKey(term);
+    function* shapeOf(term) {
+      const key = interpreter.#termIndexKey(term);
       let shape = subclassTargetShapes.get(key);
       if (!shape) {
-        const quads = this.#outgoing(term);
-        const signature = this.#flatRestrictionSignature(quads);
+        const preparation = prepareOutgoing?.(term);
+        if (preparation) yield preparation;
+        const quads = interpreter.#outgoing(term);
+        const signature = interpreter.#flatRestrictionSignature(quads);
         shape = {
-          self: quads.some((q) => {
-            this.#execution.checkEach();
-            return (
-              q.predicate.value === OWL_VOCABULARY.hasSelf &&
-              q.object.termType === "Literal"
-            );
-          }),
+          self: compact
+            ? interpreter.#read.hasAuthoredLiteral(term, OWL_VOCABULARY.hasSelf)
+            : quads.some((q) => {
+                interpreter.#execution.checkEach();
+                return (
+                  q.predicate.value === OWL_VOCABULARY.hasSelf &&
+                  q.object.termType === "Literal"
+                );
+              }),
           signature,
           quads: signature === undefined ? undefined : quads,
         };
         subclassTargetShapes.set(key, shape);
       }
       return shape;
-    };
+    }
     const checkedSubclassTargets = new Set();
     const classExpressionTargets = new Map();
-    const exclusiveCopies = new Map();
     const isExclusiveCopy = (term) => {
       let exclusive = exclusiveCopies.get(term.value);
       if (exclusive === undefined) {
@@ -6277,17 +6308,21 @@ class RdfGraphInterpreter {
             isExclusiveCopy,
           );
     return {
-      isAsserted,
-      shapeOf,
+      isAsserted: (...args) => runCooperativeSteps(isAsserted(...args)),
+      shapeOf: (term) => runCooperativeSteps(shapeOf(term)),
       detachedRestriction: (source, target, nativeSelfTarget) =>
-        this.#findDetachedSubclassRestriction(
-          source,
-          target,
-          subclassTargetsBySource,
-          checkedSubclassTargets,
-          isExclusiveCopy,
-          nativeSelfTarget,
-          shapeOf,
+        runCooperativeSteps(
+          this.#findDetachedSubclassRestriction(
+            source,
+            target,
+            subclassTargetsBySource,
+            checkedSubclassTargets,
+            isExclusiveCopy,
+            nativeSelfTarget,
+            shapeOf,
+            prepareOutgoing,
+            cooperate,
+          ),
         ),
       repeatedExpression,
     };
@@ -6519,6 +6554,19 @@ class RdfGraphInterpreter {
         check,
         cooperate,
       });
+    const resolveRepeatedBucket = async (roots) => {
+      let selected;
+      for (const root of roots) {
+        const pause = cooperate();
+        if (pause) await pause;
+        const key = this.#termIndexKey(root);
+        if (!validRoots.has(key)) validRoots.set(key, await isEligible(root));
+        if (!validRoots.get(key)) continue;
+        if (selected) return { kind: "ambiguous" };
+        selected = root;
+      }
+      return selected ? { kind: "unique", root: selected } : { kind: "none" };
+    };
     return async (source, predicate, target) => {
       if (!(await isEligible(target, isExclusiveCopy))) return false;
       const signature = await signatureOf(target);
@@ -6527,31 +6575,29 @@ class RdfGraphInterpreter {
       let candidates = assertions.get(key);
       if (!candidates) {
         candidates = new Map();
+        const preparation = this.#read.prepareOutgoing(source);
+        if (preparation) await preparation;
         for (const { object } of this.#outgoing(source, predicate)) {
           const pause = cooperate();
           if (pause) await pause;
           if (object.termType !== "BlankNode") continue;
           const shape = await signatureOf(object);
           if (shape === undefined) continue;
-          let roots = candidates.get(shape);
-          if (!roots) candidates.set(shape, (roots = []));
-          roots.push(object);
+          let bucket = candidates.get(shape);
+          if (!bucket) candidates.set(shape, (bucket = { roots: [] }));
+          bucket.roots.push(object);
         }
         assertions.set(key, candidates);
       }
-      const roots = candidates.get(signature);
-      if (!roots) return false;
-      let match = false;
-      for (const root of roots) {
-        const pause = cooperate();
-        if (pause) await pause;
-        const key = this.#termIndexKey(root);
-        if (!validRoots.has(key)) validRoots.set(key, await isEligible(root));
-        if (!validRoots.get(key)) continue;
-        if (match) return false;
-        match = true;
+      const bucket = candidates.get(signature);
+      if (!bucket) return false;
+      // The copied occurrence is still checked above on each use. Only the
+      // decision for the immutable asserted bucket can be retained.
+      if (!bucket.decision) {
+        bucket.decision = await resolveRepeatedBucket(bucket.roots);
+        bucket.roots = undefined;
       }
-      return match;
+      return bucket.decision.kind === "unique";
     };
   }
 
@@ -6603,7 +6649,7 @@ class RdfGraphInterpreter {
     return base && { ...base, targetQuads: copied.quads };
   }
 
-  #findDetachedSubclassRestriction(
+  *#findDetachedSubclassRestriction(
     source,
     target,
     subclassTargetsBySource,
@@ -6611,6 +6657,8 @@ class RdfGraphInterpreter {
     isExclusiveCopy,
     nativeSelfTarget,
     shapeOf,
+    prepareOutgoing,
+    cooperate,
   ) {
     if (
       target.termType !== "BlankNode" ||
@@ -6619,7 +6667,7 @@ class RdfGraphInterpreter {
       return undefined;
     checkedSubclassTargets.add(target.value);
     if (!nativeSelfTarget && !isExclusiveCopy(target)) return undefined;
-    const { signature, quads: targetQuads } = shapeOf(target);
+    const { signature, quads: targetQuads } = yield* shapeOf(target);
     if (signature === undefined) return undefined;
     // An RDF/XML exporter can repeat a restriction under owl:annotatedTarget.
     // Attach its annotations only when one asserted subclass triple has that shape.
@@ -6627,12 +6675,16 @@ class RdfGraphInterpreter {
     let bySignature = subclassTargetsBySource.get(sourceKey);
     if (!bySignature) {
       bySignature = new Map();
+      const preparation = prepareOutgoing?.(source);
+      if (preparation) yield preparation;
       for (const { object } of this.#outgoing(
         source,
         RDFS_VOCABULARY.subClassOf,
       )) {
+        const turn = cooperate?.();
+        if (turn) yield turn;
         if (object.termType !== "BlankNode") continue;
-        const shape = shapeOf(object).signature;
+        const shape = (yield* shapeOf(object)).signature;
         if (shape !== undefined)
           bySignature.set(shape, bySignature.has(shape) ? null : object);
       }
@@ -10566,7 +10618,8 @@ class RdfGraphInterpreter {
         const chain = predicate.value === OWL_VOCABULARY.propertyChainAxiom;
         if (!chain && !classExpressionAxiomPredicates.has(predicate.value))
           return "represented";
-        if (targets.isAsserted(source, predicate, target)) return "asserted";
+        if (await targets.isAsserted(source, predicate, target))
+          return "asserted";
         if (chain) {
           if (source.termType !== "NamedNode") return;
           const key = this.#termIndexKey(source);
@@ -10591,8 +10644,8 @@ class RdfGraphInterpreter {
         if (predicate.value === RDFS_VOCABULARY.subClassOf) {
           const nativeSelf =
             this.#rdfReconstructionPolicy.recoversUnusedSelfRestrictions &&
-            targets.shapeOf(target).self;
-          if (targets.detachedRestriction(source, target, false))
+            (await targets.shapeOf(target)).self;
+          if (await targets.detachedRestriction(source, target, false))
             return "detached-subclass";
           if (nativeSelf) return "represented";
         }
@@ -12775,6 +12828,14 @@ export class RdfToOwlTranslator {
             scope.canonical,
             input.execution,
             scope.authoredOperand,
+            isCompactRdfGraph(input.dataset)
+              ? (subject) =>
+                  input.dataset.matchingStatementsJava(
+                    subject,
+                    undefined,
+                    input.execution,
+                  )
+              : (subject) => input.dataset.match(subject, null, null, null),
           );
           const evaluator = (remapped) =>
             new RdfGraphInterpreter({

@@ -1357,6 +1357,30 @@ Keep walk-local progress separate from completed suffixes so an exhausted prefix
 At cap 2 require bounded lookups across the 32-, 64- and 128-member detached copies with one axiom and five residuals.
 The corresponding actual chains refuse with observed 3.
 
+**Paired disposition at `d8efb7e5`.**
+Retain the typed incompatible-members refusal when a second disjoint-properties owner uses the consumed object list in its data reading.
+Both released providers refuse the shared object case.
+A shared data head and independent object heads retain the declaration and both labelled variants, without replaying member effects or changing list ownership.
+
+Run the private flat subclass candidate enumeration through the execution controller and keep the inactive reader synchronous.
+Keep their common matching order, copied-target eligibility and ambiguity rules.
+Apply the same host-turn checks while preparing wide bound matches and normalizing authored rows, retaining provider order and statement identity.
+At the 16,384-candidate entry boundary require the scheduled abort to surface with its original reason before output.
+Without cancellation, preserve the original axiom-limit refusal at 0.
+For repeated expression matching, settle the immutable source, predicate and exact-signature bucket once as no eligible root, unique or ambiguous.
+Retain unique evidence and check each copy's own eligibility, exclusivity and limits independently.
+Release candidate references after a complete decision.
+Use the 32-, 64- and 128-root controls to prove bounded aggregate work with the same model and residuals.
+
+Reuse only proved native singleton admission facts within one reconstruction.
+A repeated annotation variant and a suppressed bare base are separate facts.
+Use immutable native operand identity for the body and exact normalized annotation identity for a variant.
+Register representatives and removals only after settlement, and keep the structural fallback for other inputs.
+Every accepted visit updates the last addition and addition count.
+A duplicate variant can still remove its bare base after an intervening addition from another family.
+A proved suppressed base cannot grant a second quota credit or replace current admission checks on unrelated staged values.
+Retain the single-copy and repeated-admission controls, measure both total admission hashing and replacement hashing, and preserve the cap-1 survivor and no residual or diagnostic drift.
+
 ### SLICE-138 · Publish the right document through the real manager
 
 **Trace** — REQ-129/133/134, AC-129/133/134, QA-129/133/134, DEC-144/145/147/150.

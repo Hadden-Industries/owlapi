@@ -1,4 +1,5 @@
 import { rdfDataFactory } from "./environment.js";
+import { runCooperativeSteps } from "../eventLoopTurn.js";
 import {
   graphOrderKey,
   literalDatatypeValue,
@@ -58,7 +59,7 @@ function complete(steps) {
   return step.value;
 }
 
-async function cooperate(steps, execution) {
+function* cooperativeSteps(steps, execution) {
   try {
     for (let step = steps.next(); ; step = steps.next()) {
       execution.check();
@@ -66,12 +67,16 @@ async function cooperate(steps, execution) {
       const pending = execution.cooperateBatch
         ? execution.cooperateBatch()
         : execution.cooperate();
-      if (pending) await pending;
+      if (pending) yield pending;
       execution.check();
     }
   } finally {
     steps.return();
   }
+}
+
+function cooperate(steps, execution) {
+  return runCooperativeSteps(cooperativeSteps(steps, execution));
 }
 
 // A filtered projection needs coordinates in the original event sequence.
@@ -583,15 +588,23 @@ export class CompactRdfGraph {
     return complete(this.#sortSteps(rows, columns, ranks));
   }
 
-  *#sortSteps(rows, columns, ranks) {
+  *#sortSteps(rows, columns, ranks, localRanks) {
     if (rows.length < 2) return rows;
-    const offsets = new Uint32Array(this.#terms.length);
+    const offsets = new Uint32Array(
+      localRanks
+        ? Math.max(localRanks.size, this.#graphRanks?.size ?? 0)
+        : this.#terms.length,
+    );
+    const keyOf = (row, column) =>
+      localRanks && column !== 3
+        ? localRanks.get(this.#term(row, column))
+        : this.#key(row, column, ranks);
     let active = rows;
     let next = new Uint32Array(rows.length);
     for (let pass = columns.length - 1; pass >= 0; pass -= 1) {
       const column = columns[pass];
       for (let i = 0; i < active.length; i++) {
-        offsets[this.#key(active[i], column, ranks)]++;
+        offsets[keyOf(active[i], column)]++;
         if ((i + 1) % checkpointRows === 0) yield;
       }
       let end = 0;
@@ -603,7 +616,7 @@ export class CompactRdfGraph {
       }
       for (let i = 0; i < active.length; i++) {
         const row = active[i];
-        const key = this.#key(row, column, ranks);
+        const key = keyOf(row, column);
         next[offsets[key]++] = row;
         if ((i + 1) % checkpointRows === 0) yield;
       }
@@ -1101,10 +1114,14 @@ export class CompactRdfGraph {
       yield this.statementAt(row);
   }
 
-  #matchedOrder(rows) {
+  *#matchedOrder(rows, cooperative) {
     if (rows.length < 2) return rows;
+    // A wide private match can suspend. Its local ranks must survive a
+    // different match using the shared dense workspace in that interval.
+    const localRanks =
+      cooperative && rows.length >= checkpointRows ? new Map() : undefined;
     let rankOf, assignRank;
-    if (this.#terms.length <= maxDenseMatchTerms) {
+    if (!localRanks && this.#terms.length <= maxDenseMatchTerms) {
       const ranks = (this.#matchRanks ??= new Uint32Array(this.#terms.length));
       const terms = (this.#matchTerms ??= new Uint32Array(this.#terms.length));
       // A rank belongs to this match only if its inverse points back to the term.
@@ -1120,7 +1137,7 @@ export class CompactRdfGraph {
       };
       rankOf = (term) => ranks[term];
     } else {
-      const ranks = new Map();
+      const ranks = localRanks ?? new Map();
       assignRank = (term) => {
         let rank = ranks.get(term);
         if (rank === undefined) ranks.set(term, (rank = ranks.size));
@@ -1136,7 +1153,8 @@ export class CompactRdfGraph {
       previousPredicate = 0,
       previousObject = 0;
     let previousGraph = 0;
-    for (const row of rows) {
+    for (let index = 0; index < rows.length; index++) {
+      const row = rows[index];
       const subject = assignRank(this.#term(row, 0));
       const predicate = assignRank(this.#term(row, 1));
       const object = assignRank(this.#term(row, 2));
@@ -1152,7 +1170,15 @@ export class CompactRdfGraph {
         previousPredicate = predicate;
         previousObject = object;
       }
+      if (localRanks && (index + 1) % checkpointRows === 0) yield;
     }
+    if (localRanks && !ordered)
+      return yield* this.#sortSteps(
+        rows,
+        this.#columns(0),
+        undefined,
+        localRanks,
+      );
     return ordered
       ? rows
       : rows
@@ -1161,6 +1187,10 @@ export class CompactRdfGraph {
   }
 
   #matchedRows(subject, predicate, object, graph) {
+    return complete(this.#matchSteps(subject, predicate, object, graph, false));
+  }
+
+  *#matchSteps(subject, predicate, object, graph, cooperative) {
     const ids = [subject, predicate, object];
     if (!this.#graphBlocks && graph !== 0 && graph !== undefined)
       return emptyRows;
@@ -1171,11 +1201,15 @@ export class CompactRdfGraph {
       return this.#replayedRows();
     const column =
       object && (subject || !predicate) ? 2 : subject ? 0 : predicate ? 1 : 0;
-    const rows = (this.#orders[column] ??= this.#sort(
-      this.#orders[0],
-      this.#columns(column),
-      this.#ranks,
-    ));
+    let rows = this.#orders[column];
+    if (!rows) {
+      rows = yield* this.#sortSteps(
+        this.#orders[0],
+        this.#columns(column),
+        this.#ranks,
+      );
+      this.#orders[column] = rows;
+    }
     const id = ids[column];
     const rank = this.#ranks ? this.#ranks[id] : id;
     const lower = (target, start, end) => {
@@ -1195,6 +1229,7 @@ export class CompactRdfGraph {
         ? this.#graphRanges.values()
         : [this.#graphRanges.get(graph)];
     const matches = [];
+    let scanned = 0;
     for (const range of ranges) {
       if (!range) continue;
       const start =
@@ -1202,7 +1237,10 @@ export class CompactRdfGraph {
       const end =
         id === undefined ? range[1] : lower(rank + 1, start, range[1]);
       if (!hasOtherBound && (!this.#graphRanges || graph !== undefined))
-        return this.#matchedOrder(rows.subarray(start, end));
+        return yield* this.#matchedOrder(
+          rows.subarray(start, end),
+          cooperative,
+        );
       for (let index = start; index < end; index += 1) {
         const row = rows[index];
         if (
@@ -1212,9 +1250,10 @@ export class CompactRdfGraph {
           )
         )
           matches.push(row);
+        if (cooperative && ++scanned % checkpointRows === 0) yield;
       }
     }
-    return this.#matchedOrder(matches);
+    return yield* this.#matchedOrder(matches, cooperative);
   }
 
   match(subject, predicate, object, graph) {
@@ -1223,6 +1262,28 @@ export class CompactRdfGraph {
     );
     const rows = ids.includes(-1) ? emptyRows : this.#matchedRows(...ids);
     return { size: rows.length, [Symbol.iterator]: () => this.#iterate(rows) };
+  }
+
+  // The authored Java read keeps bound matches in exactly the same order as
+  // the synchronous dataset query and retains the original statement handles.
+  matchingStatementsJava(subject, object, execution) {
+    const s = subject ? this.termId(subject) : undefined;
+    const o = object ? this.termId(object) : undefined;
+    const rows =
+      (subject && s === undefined) || (object && o === undefined)
+        ? emptyRows
+        : cooperate(
+            this.#matchSteps(s, undefined, o, undefined, true),
+            execution,
+          );
+    const graph = this;
+    const statements = (selected) => ({
+      size: selected.length,
+      *[Symbol.iterator]() {
+        for (const row of selected) yield graph.statementAt(row);
+      },
+    });
+    return rows instanceof Promise ? rows.then(statements) : statements(rows);
   }
 
   // A sealed graph answers a subject query with the same rows every time, and

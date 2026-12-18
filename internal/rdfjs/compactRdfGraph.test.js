@@ -744,6 +744,53 @@ test("subject visits replay the dataset match, including repeated and re-entrant
   }
 });
 
+test("wide Java bound matches preserve row identity and query order after a turn", async () => {
+  const [subject, other, p, q, first, later] = [
+    "subject",
+    "other",
+    "p",
+    "q",
+    "first",
+    "later",
+  ].map((value) => data.namedNode("urn:java-read:" + value));
+  const packed = new CompactRdfGraph();
+  // The repeated object receives a different rank in the bound subject
+  // query, requiring the same local reordering as the synchronous match.
+  packed.add(data.quad(other, p, first));
+  packed.add(data.quad(subject, p, later));
+  packed.add(data.quad(subject, q, first));
+  packed.add(data.quad(subject, q, later));
+  for (let i = 0; i < 520; i++) {
+    const member = data.namedNode("urn:java-read:member:" + i);
+    packed.add(data.quad(subject, p, member));
+    packed.add(data.quad(member, q, later));
+  }
+  packed.seal();
+  for (const [s, o] of [
+    [subject, undefined],
+    [undefined, later],
+  ]) {
+    let duringTurn;
+    const rows = await packed.matchingStatementsJava(s, o, {
+      check() {},
+      cooperateBatch() {
+        if (duringTurn) return;
+        return new Promise((resolve) =>
+          setImmediate(() => {
+            duringTurn = [...packed.match(other, p)];
+            resolve();
+          }),
+        );
+      },
+    });
+    expect(duringTurn).toHaveLength(1);
+    expect(rows.size).toBe(522 + Number(s !== undefined));
+    expect([...rows].map((row) => row.row)).toEqual(
+      [...packed.match(s, null, o)].map((quad) => packed.rowOf(quad)),
+    );
+  }
+});
+
 test("retains graph membership, cross-graph duplicates and the provider's match replay order", () => {
   const [a, b, c, p, q] = ["a", "b", "c", "p", "q"].map((value) =>
     data.namedNode("urn:term:" + value),

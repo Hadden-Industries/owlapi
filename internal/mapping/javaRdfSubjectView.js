@@ -1,5 +1,6 @@
 import { termToId } from "../rdfjs/datasetCore.js";
 import { OWL_VOCABULARY } from "../rdfjs/vocabulary.js";
+import { runCooperativeSteps } from "../eventLoopTurn.js";
 import { isRestrictionOperand, isScopedListHead } from "./javaRdfPending.js";
 
 const empty = Object.freeze([]);
@@ -13,24 +14,37 @@ export function createJavaSubjectView(
   canonical,
   execution,
   authoredOperand,
+  authoredMatches,
 ) {
   const subjects = new Map();
   const origins = new WeakMap();
 
-  function index(subject) {
+  function* index(rows, cooperative = false) {
     const seen = new Map();
     const all = [];
     const predicates = new Map();
     const occurrences = new Map();
-    let authoredSources;
-    for (const raw of read.outgoing(subject)) {
-      execution.checkEach();
+    let authoredSources, sourcePositions;
+    for (const raw of rows) {
+      if (cooperative) {
+        const turn = execution.cooperate();
+        if (turn) yield turn;
+      } else execution.checkEach();
       const { predicate, object } = canonical(raw);
       if (
         authoredOperand &&
         predicate.term.value === OWL_VOCABULARY.annotatedSource
-      )
-        (authoredSources ??= new Map()).set(termToId(raw.object), raw.object);
+      ) {
+        authoredSources ??= [];
+        sourcePositions ??= new Map();
+        const key = termToId(raw.object);
+        let position = sourcePositions.get(key);
+        if (position === undefined) {
+          position = authoredSources.length;
+          sourcePositions.set(key, position);
+        }
+        authoredSources[position] = raw.object;
+      }
       let objects = seen.get(predicate);
       if (!objects) seen.set(predicate, (objects = new Set()));
       const identity =
@@ -67,7 +81,7 @@ export function createJavaSubjectView(
       all,
       predicates,
       occurrences,
-      authoredSources: authoredSources ? [...authoredSources.values()] : empty,
+      authoredSources: authoredSources ?? empty,
     };
   }
 
@@ -75,8 +89,17 @@ export function createJavaSubjectView(
     execution.checkEach();
     const key = read.termId?.(subject) ?? termToId(subject);
     let entry = subjects.get(key);
-    if (!entry) subjects.set(key, (entry = index(subject)));
+    if (!entry)
+      subjects.set(key, (entry = index(read.outgoing(subject)).next().value));
     return entry;
+  }
+
+  function* prepare(subject, key) {
+    const rows = authoredMatches
+      ? authoredMatches(subject)
+      : read.outgoing(subject);
+    const selected = rows instanceof Promise ? yield rows : rows;
+    subjects.set(key, yield* index(selected, true));
   }
 
   function outgoing(subject, predicate) {
@@ -100,6 +123,13 @@ export function createJavaSubjectView(
   return {
     ...read,
     outgoing,
+    prepareOutgoing(subject) {
+      execution.checkEach();
+      const key = read.termId?.(subject) ?? termToId(subject);
+      if (!subjects.has(key)) return runCooperativeSteps(prepare(subject, key));
+    },
+    hasAuthoredLiteral: (subject, predicate) =>
+      subjectIndex(subject).occurrences.get(predicate)?.literal !== undefined,
     authoredAnnotationSources: (subject) =>
       subjectIndex(subject).authoredSources,
     constructorOccurrence(subject, predicate, kind) {
