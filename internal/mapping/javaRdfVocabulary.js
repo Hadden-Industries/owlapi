@@ -37,6 +37,17 @@ const datatypes = new Set([
 ]);
 export const javaDataRange = (iri) => datatypes.has(iri);
 
+// Match Java String.trim() for both matcher eligibility and the original
+// selected string. The unsigned cardinality contract is checked separately.
+export function javaIntegerLexicalForm(value) {
+  let start = 0;
+  let end = value.length;
+  while (start < end && value.charCodeAt(start) <= 32) start++;
+  while (start < end && value.charCodeAt(end - 1) <= 32) end--;
+  const lexical = value.slice(start, end);
+  return /^[+-]?[0-9]+$/u.test(lexical) ? lexical : undefined;
+}
+
 const daml = "http://www.daml.org/2001/03/daml+oil#";
 const drafts = [
   "http://www.w3.org/2006/12/owl11#",

@@ -1256,6 +1256,11 @@ test.each([
   ["2147483647", 2_147_483_647],
   ["2147483648", 0],
   ["0002147483648", 0],
+  ["+2", 2],
+  ["+2147483647", 2_147_483_647],
+  ["+2147483648", 0],
+  ["+0002147483648", 0],
+  ["-0", 0],
   ["0000000000000042", 42],
   [" 42 ", 42],
   ["9".repeat(100), 0],
@@ -1279,7 +1284,7 @@ test.each([
   },
 );
 
-test.each(["4x", "-1"])(
+test.each(["4x", "+2x", "+", "-1", "-2"])(
   "Java string minimum %s is not overflow",
   async (lexical) => {
     const item = control(
@@ -1289,7 +1294,7 @@ test.each(["4x", "-1"])(
         '"] .',
     );
     await checkRows(item, (row) => {
-      if (lexical === "-1") {
+      if (lexical.startsWith("-")) {
         expect(row.failure).toMatchObject({ code: "OWL_SYNTAX_ERROR" });
         return;
       }
@@ -1603,6 +1608,37 @@ test.each([
               ),
             ]
           : []),
+      ]);
+      expect(row.unparsed).toEqual([]);
+    });
+  },
+);
+
+test.each([
+  ["_:f", "xsd:minLength 1; xsd:maxLength 3", "maxLength", "3"],
+  ["_:f", "xsd:maxLength 3; xsd:minLength 1", "maxLength", "3"],
+  [":f", "xsd:minLength 1, 2", "minLength", "2"],
+])(
+  "repeated listed facet %s consumes a remaining literal from %s at each cell",
+  async (owner, fields, facet, value) => {
+    const item = control(
+      "java-repeated-facet",
+      `:D a rdfs:Datatype; owl:equivalentClass [a rdfs:Datatype; owl:onDatatype xsd:string; owl:withRestrictions (${owner} ${owner})] .`,
+      `${owner} ${fields} .`,
+    );
+    const expected = restricted(dt(string));
+    const second = [
+      "OWLFacetRestriction",
+      iri(xsdNamespace + facet),
+      ["OWLLiteral", value, "", dt(integer)],
+    ];
+    if (facet === "maxLength") expected[2].unshift(second);
+    else expected[2].push(second);
+    await checkRows(item, (row) => {
+      expect(row.failure).toBeNull();
+      sameMembers(row.axioms, [
+        declare(dt("D")),
+        ax("DatatypeDefinition", dt("D"), expected),
       ]);
       expect(row.unparsed).toEqual([]);
     });
@@ -2614,6 +2650,65 @@ test.each([
               resource: "maxExpressionDepth",
               observed: 1,
             });
+        }
+    });
+  },
+);
+
+test.each([
+  [':r "x" :q :p', ax("SubObjectPropertyOf", op(), op("p"))],
+  ['"x" :r :q :p', ax("SubDataPropertyOf", dp(), dp("p"))],
+  [':d "x" :q :p', ax("SubDataPropertyOf", dp(), dp("p"))],
+  [':q :p "x"', ax("SubDataPropertyOf", dp(), dp("p"))],
+  [':r "x"', 1],
+  ['"x" "y"', 0],
+])(
+  "disjoint properties classify the first physical cell and count every cell in %s",
+  async (members, expected) => {
+    const item = control(
+      "mixed-disjoint-members",
+      ":r a owl:ObjectProperty . :d a owl:DatatypeProperty .",
+      `[] a owl:AllDisjointProperties; owl:members (${members}) .`,
+      ":q rdfs:subPropertyOf :p .",
+    );
+    const length = members.split(" ").length;
+    await withReader(item, async (entries, _, source) => {
+      for (const entry of entries)
+        for (const managed of [false, true]) {
+          const load = (maxRdfListLength) =>
+            loadAtLimit(
+              entry,
+              source,
+              { maxRdfListLength },
+              managed,
+              (metadata) => {
+                const rows = metadata.getUnparsedTriples();
+                expect(rows).toHaveLength(2);
+                expect(rows[0].subject).toEqual(rows[1].subject);
+                sameMembers(
+                  rows.map((row) => row.predicate),
+                  [named(owl + "members"), named(rdf + "type")],
+                );
+              },
+            );
+          await expect(load(length - 1)).rejects.toMatchObject({
+            code: "RESOURCE_LIMIT_EXCEEDED",
+            resource: "maxRdfListLength",
+            observed: length,
+          });
+          if (typeof expected === "number") {
+            await expect(load(length)).rejects.toMatchObject({
+              code: "OWL_SYNTAX_ERROR",
+              predicate: owl + "members",
+              observed: expected,
+            });
+          } else {
+            const ontology = await load(length);
+            sameMembers(
+              [...ontology.getAxioms()].map((a) => a.toStructuralTuple()),
+              [declare(op("r")), declare(dp("d")), expected],
+            );
+          }
         }
     });
   },

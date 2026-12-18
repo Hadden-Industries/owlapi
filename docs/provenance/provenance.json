@@ -8579,6 +8579,25 @@
       ]
     },
     {
+      "id": "JAVA-RDF-136-PHYSICAL-VISITS-AND-ENDPOINT-WARNINGS",
+      "reference": "referenceOwlapi551Release",
+      "question": "Which typed operation is selected by each physical visit, and which grounded endpoint evidence belongs to JS diagnostic consumers?",
+      "publicBasis": "Unmodified Java OWLAPI 5.5.1 explicit and automatic Turtle loads with repeated facet cells, first and later disjoint-list literals, and plus-signed cardinalities. Signed public JavaScript diagnostics supply the same-model endpoint comparisons.",
+      "implementationSourcesInspected": [
+        "parsers/src/main/java/org/semanticweb/owlapi/rdf/rdfxml/parser/TripleHandlers.java",
+        "parsers/src/main/java/org/semanticweb/owlapi/rdf/rdfxml/parser/Translators.java"
+      ],
+      "sourceRevision": "f760b3a4c107c6d5f90f856e5680c39b18af646f",
+      "reason": "Verify live facet consumption, first-physical-cell disjoint classification and Java signed integer selection separately from JavaScript's diagnostics and caller limits.",
+      "finding": "Repeated facet cells can consume distinct values from one resource. The first list cell selects the released disjoint property category even if omitted semantically. Plus-signed eligible integers convert within signed bounds and recover positive overflow to zero.",
+      "productionUse": "Reuse existing indexed consuming and detached validation paths. Limit handled endpoint evidence to diagnostic decisions, including the measured characteristic tie, without changing dispatch or rule evidence. No implementation text or control flow was copied.",
+      "evidence": [
+        "docs/plans/2026-12-15-java-rdf-traversal-implementation-plan.md",
+        "internal/mapping/javaRdfLinks.test.js",
+        "internal/mapping/javaRdfRestrictions.test.js"
+      ]
+    },
+    {
       "id": "PHASE1-RESEARCH-INVERSE-PROPERTY-AXIOM",
       "question": "Whether inverse-object-property axiom operands are order-insensitive while retaining a repeated operand",
       "publicBasis": "W3C OWL 2 Structural Specification section 9.2.4 and public OWLAPI API behavior",

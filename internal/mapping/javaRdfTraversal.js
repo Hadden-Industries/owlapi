@@ -33,6 +33,7 @@ import {
 } from "./javaRdfKeys.js";
 import {
   javaDataRange,
+  javaIntegerLexicalForm,
   javaSynonym,
   javaTypePredicateAliases,
 } from "./javaRdfVocabulary.js";
@@ -55,15 +56,6 @@ const restrictionCardinalities = [
   [O.cardinality, "exact", false],
 ];
 
-function hasIntegerLexicalForm(value) {
-  // Match the Java lax predicate's String.trim() before testing the integer
-  // spelling. The typed constructor validates the selected literal itself.
-  let start = 0;
-  let end = value.length;
-  while (start < end && value.charCodeAt(start) <= 32) start++;
-  while (start < end && value.charCodeAt(end - 1) <= 32) end--;
-  return /^[+-]?[0-9]+$/u.test(value.slice(start, end));
-}
 // Distinct memberships survive punning. A role observed on an earlier
 // streaming visit is never retroactively inferred from the final graph.
 const declarations = new Map([
@@ -399,10 +391,6 @@ export class JavaRdfTraversal {
     if (subpropertyCategory) {
       this.#punning.subpropertyUse(subject, subpropertyCategory);
       this.#punning.subpropertyUse(object, subpropertyCategory);
-    }
-    if (subpropertyCategory === "data") {
-      this.#punning.independentDataUse(subject);
-      this.#punning.independentDataUse(object);
     }
   }
   #emitAnnotation(axiom) {
@@ -829,7 +817,7 @@ export class JavaRdfTraversal {
         const operand = this.#restrictionLiteral(key, predicate);
         if (
           !operand ||
-          !hasIntegerLexicalForm(operand.object.value.lexicalForm)
+          javaIntegerLexicalForm(operand.object.value.lexicalForm) === undefined
         )
           continue;
         const qualifier = this.#restrictionResource(
@@ -1209,11 +1197,13 @@ export class JavaRdfTraversal {
       if (this.#input.configuration.collectWarnings) {
         const objectLiteral =
           literal && (this.#has("object", p) || this.#punning.objectUse(p));
-        if (objectLiteral || !reserved(p))
+        const reservedPredicate = reserved(p);
+        if (literal || !reservedPredicate)
           this.#punning.annotationWarning(
             e,
             objectLiteral,
             objectLiteral && this.#has("annotation", p),
+            reservedPredicate,
           );
       }
     }

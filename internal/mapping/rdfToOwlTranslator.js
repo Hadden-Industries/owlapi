@@ -35,6 +35,7 @@ import {
   usesJavaRdfHandlerOrder,
 } from "../behavior/ontologyBehaviorContext.js";
 import { JavaRdfTraversal } from "./javaRdfTraversal.js";
+import { javaIntegerLexicalForm } from "./javaRdfVocabulary.js";
 import { isRestrictionOperand, isScopedListHead } from "./javaRdfPending.js";
 import { createJavaSubjectView } from "./javaRdfSubjectView.js";
 import { recoverListTerminator, requireSingleTriple } from "./javaRdfLists.js";
@@ -9760,20 +9761,20 @@ class RdfGraphInterpreter {
       lists ?? this.#constructorOutgoing(term, OWL_VOCABULARY.withRestrictions),
     );
     this.#consume(withRestrictions);
-    const validated = this.#scopedExpressions ? new Map() : undefined;
+    // Detached validation can reuse an authored facet. A consuming cell
+    // instead selects from the literals still live at that visit.
+    const validated = scope && !selected ? new Map() : undefined;
     const { members: restrictions } = await this.#typedList(
       withRestrictions,
       (item) => {
+        if (selected)
+          return item.termType === "Literal"
+            ? OMIT_TYPED_MEMBER
+            : this.#javaListedFacet(item);
         if (!validated) return this.#facetRestriction(item);
-        if (selected && item.termType === "Literal") return OMIT_TYPED_MEMBER;
         const key = this.#termIndexKey(item);
         if (!validated.has(key))
-          validated.set(
-            key,
-            selected
-              ? this.#javaListedFacet(item)
-              : this.#facetRestriction(item),
-          );
+          validated.set(key, this.#facetRestriction(item));
         return validated.get(key);
       },
     );
@@ -10316,6 +10317,11 @@ class RdfGraphInterpreter {
   async #translateDisjointProperties(edge, classify) {
     let category;
     const members = await this.#rdfList(edge, (term) => {
+      // Only a resource in the first physical cell can select object mode.
+      if (term.termType === "Literal") {
+        category ??= "data";
+        return OMIT_TYPED_MEMBER;
+      }
       category = classify(term, category);
       return category === "object"
         ? this.#objectPropertyExpression(term, 0)
@@ -10886,8 +10892,10 @@ class RdfGraphInterpreter {
       term.termType === "Literal" &&
       term.datatype.value === `${XSD_NAMESPACE}string`
     ) {
-      const lexical = consumingJava ? term.value.trim() : term.value;
-      if (/^[0-9]+$/u.test(lexical)) {
+      const lexical = consumingJava
+        ? javaIntegerLexicalForm(term.value)?.replace(/^\+|^-(?=0+$)/u, "")
+        : term.value;
+      if (lexical !== undefined && /^[0-9]+$/u.test(lexical)) {
         const recovered = normalizeCardinality(lexical);
         const overflow =
           typeof recovered === "string" || recovered > 2_147_483_647;

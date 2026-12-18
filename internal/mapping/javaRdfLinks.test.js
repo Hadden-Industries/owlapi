@@ -1176,7 +1176,81 @@ const objectLiteral = {
   severity: "warning",
   subject: iri("C")[1],
 };
+const valuePredicate = rdf + "value";
+const annotationLink = (s, o) => ax("SubAnnotationPropertyOf", ap(s), ap(o));
+const annotationSuper = ":s a owl:AnnotationProperty .";
+const predicateLink = ":p rdfs:subPropertyOf :s .";
+const reflexiveP = ax("ReflexiveObjectProperty", op("p"));
 const diagnosticCases = [
+  ...[true, false].map((literal) => [
+    "grounded predicate and subject literal=" + literal,
+    `:C rdfs:subPropertyOf :s; :p ${literal ? '"v"' : ":v"} . ${predicateLink} ${annotationSuper}`,
+    [declare(ap("s"))],
+    [
+      annotationLink("C", "s"),
+      annotationLink("p", "s"),
+      literal
+        ? literalAnnotation
+        : ax("AnnotationAssertion", ap("p"), iri("C"), iri("v")),
+    ],
+    [],
+  ]),
+  ...[false, true].map((supported) => [
+    "reserved literal late support=" + supported,
+    `:C rdf:value "v" . ${supported ? "rdf:value rdfs:subPropertyOf :s ." : ""} :s a owl:ObjectProperty .`,
+    [
+      declare(op("s")),
+      ...(supported
+        ? [ax("SubObjectPropertyOf", op(valuePredicate), op("s"))]
+        : []),
+    ],
+    [ax("AnnotationAssertion", ap(valuePredicate), iri("C"), literalValue)],
+    supported ? [{ ...objectLiteral, predicate: valuePredicate }] : [],
+  ]),
+  ...[true, false].flatMap((annotation) =>
+    [true, false].map((data) => [
+      `characteristic support annotation=${annotation} data=${data}`,
+      `${annotation ? annotationSuper : ""} :p rdfs:subPropertyOf :s . ${data ? ":t a owl:DatatypeProperty . :p rdfs:subPropertyOf :t ." : ""} :p a owl:ReflexiveProperty .`,
+      [
+        reflexiveP,
+        ...(annotation ? [declare(ap("s"))] : []),
+        ...(data
+          ? [declare(dp("t")), ax("SubDataPropertyOf", dp("p"), dp("t"))]
+          : []),
+      ],
+      [annotationLink("p", "s")],
+      data === annotation
+        ? []
+        : [reuseDiagnostic("p", data ? "data" : "annotation", "object")],
+    ]),
+  ),
+  ...[true, false].flatMap((grounded) =>
+    [true, false].map((reverse) => [
+      `annotation residual grounded=${grounded} reverse=${reverse}`,
+      `${grounded ? annotationSuper : ""} ${reverse ? ":s rdfs:subPropertyOf :p ." : predicateLink} :p rdf:value :v .`,
+      grounded ? [declare(ap("s"))] : [],
+      [reverse ? annotationLink("s", "p") : annotationLink("p", "s")],
+      [
+        {
+          code: grounded
+            ? "RDF_UNCONSUMED_OWL_TRIPLE"
+            : "RDF_UNCONSUMED_TRIPLE",
+          message:
+            "An RDF statement could not be reconstructed and was ignored",
+          severity: "warning",
+          graph: "",
+          object: iri("v")[1],
+          predicate: valuePredicate,
+          subject: iri("p")[1],
+          quad: {
+            ...pending("p", valuePredicate, "v"),
+            graph: { termType: "DefaultGraph", value: "" },
+          },
+        },
+      ],
+      [pending("p", valuePredicate, "v")],
+    ]),
+  ),
   ...["Object", "Data", "Annotation"].flatMap((category) => {
     const type = category === "Data" ? "Datatype" : category;
     const declaration = ":s a owl:" + type + "Property .";
@@ -1505,7 +1579,7 @@ const diagnosticCases = [
 
 test.each(diagnosticCases)(
   "settles complete diagnostics for %s",
-  async (_, body, logical, annotations, warnings) => {
+  async (_, body, logical, annotations, warnings, residual = []) => {
     await checkAcceptance(body, (row, entry) => {
       const expected = [
         ...logical,
@@ -1513,7 +1587,7 @@ test.each(diagnosticCases)(
       ];
       expect(row.axioms).toEqual(expect.arrayContaining(expected));
       expect(row.axioms).toHaveLength(expected.length);
-      expect(row.unparsed).toEqual([]);
+      expect(row.unparsed).toEqual(residual);
       expect(row.diagnostics).toEqual([
         mergeWarning,
         ...(entry.mode.startsWith("quiet") ? [] : warnings),

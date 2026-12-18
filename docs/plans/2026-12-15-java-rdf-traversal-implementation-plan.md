@@ -990,6 +990,14 @@ Retain the actual physical arity of every filtered native data Boolean.
 Settle assertion, range and equivalence warning candidates in their original visit positions.
 Resolve predicate evidence independently of subject eligibility and suppress displaced fallback warnings before publishing.
 Append surviving anonymous literal fallbacks in their established final phase, after property-wide recovery and before residual reporting.
+Keep declared categories, admitted logical endpoint categories, grounded annotation endpoints, and independent consuming data uses distinct.
+Grounded annotation predicate evidence excludes undeclared warnings for both resource and literal assertions.
+Reserved literal assertions may qualify for object-property-literal diagnostics without qualifying for undeclared annotation recovery.
+Settle unresolved characteristic warnings after admissions.
+An accepted data subproperty and grounded annotation subproperty together produce no characteristic reuse warning when there is no declared category.
+Use grounded annotation endpoints for residual significance without publishing a dispatch or rule role.
+Select live facet operands separately for each physical cell and classify disjoint properties from the first physical cell before retaining members.
+Use the same signed decimal grammar for matching and selected compatible string conversion.
 A validated mixed data Boolean can retain a single typed member through the private native factory path.
 Record the actual physical cell count and preserve the wrapper kind.
 One physical cell or zero retained operands does not qualify.

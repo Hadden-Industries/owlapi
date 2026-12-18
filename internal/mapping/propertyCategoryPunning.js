@@ -671,6 +671,7 @@ export class JavaRdfPunning {
       key.term.termType === "NamedNode" &&
       (this.#diagnosticProperty(key) ||
         this.#independentData.has(key) ||
+        this.#annotationSubpropertyUses.has(key) ||
         this.#implicit.has(key) ||
         this.#legacyAnnotations.has(key.term.value) ||
         this.#recovered.has(key.term.value));
@@ -726,11 +727,16 @@ export class JavaRdfPunning {
     )
       return;
     this.#independentData.add(key);
-    const iri = key.term.value;
-    const types = this.#uses.get(key);
-    if (!types) return;
-    this.#uses.delete(key);
-    this.#warnObjectUse(iri, "data", types.size);
+  }
+
+  #characteristicCategory(key) {
+    const declared = this.ruleCategory(key.term.value);
+    if (declared) return declared;
+    const dataSubproperty = this.#subpropertyUses.get(key)?.has("data");
+    const annotationSubproperty = this.#annotationSubpropertyUses.has(key);
+    if (dataSubproperty && annotationSubproperty) return undefined;
+    if (dataSubproperty || this.#independentData.has(key)) return "data";
+    return annotationSubproperty ? "annotation" : undefined;
   }
 
   // Admission keeps one reference per distinct link in authored order.
@@ -762,7 +768,7 @@ export class JavaRdfPunning {
     this.#warningCandidates.push(candidate);
   }
 
-  annotationWarning(event, objectLiteral = false, suppressed = false) {
+  annotationWarning(event, objectLiteral, suppressed, reservedPredicate) {
     const { subject, object } = event;
     const name = subject.term.value;
     const carrier = this.#carriers.has(subject);
@@ -784,6 +790,7 @@ export class JavaRdfPunning {
       event,
       objectLiteral,
       suppressed,
+      reservedPredicate,
       fallback,
       recoverable: recoverableAnnotation(
         subject.term,
@@ -844,15 +851,15 @@ export class JavaRdfPunning {
         });
         return;
       }
-      if (
-        category === "data" ||
-        category === "annotation" ||
-        uses?.has("data") ||
-        this.#annotationSubpropertyUses.has(predicate)
-      )
+      if (category === "data" || category === "annotation" || uses?.has("data"))
         return;
     }
-    if (!this.#canRecoverAnnotation(predicate)) return;
+    if (
+      candidate.reservedPredicate ||
+      this.#annotationSubpropertyUses.has(predicate) ||
+      !this.#canRecoverAnnotation(predicate)
+    )
+      return;
     if (
       candidate.recoverable ||
       (subject.term.termType === "NamedNode" &&
@@ -922,8 +929,11 @@ export class JavaRdfPunning {
     for (const [key, types] of this.#uses) {
       const pause = this.#input.execution.cooperate();
       if (pause) await pause;
-      if (this.#independentData.has(key))
-        this.#warnObjectUse(key.term.value, "data", types.size);
+      this.#warnObjectUse(
+        key.term.value,
+        this.#characteristicCategory(key),
+        types.size,
+      );
     }
     this.#uses.clear();
     for (const [{ subject, object }, accepted] of this.#inverses) {
@@ -936,7 +946,10 @@ export class JavaRdfPunning {
         this.#warnObjectUse(
           iri,
           this.ruleCategory(iri) ??
-            (this.#independentData.has(key) ? "data" : undefined),
+            (this.#independentData.has(key) ||
+            this.#subpropertyUses.get(key)?.has("data")
+              ? "data"
+              : undefined),
         );
       }
     }
