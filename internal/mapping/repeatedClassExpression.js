@@ -92,33 +92,37 @@ export function createRepeatedClassExpressionReader(
   function read(root, allowHits) {
     const seen = new Set();
     let skipped = false;
+    let unsupported = false;
     const pending = [{ term: root, role: "class", depth: 0, preceding: 0 }];
     const results = [];
     while (pending.length) {
       const frame = pending.pop();
       const { term, role, depth, preceding, predicates } = frame;
+      // Only an intrinsic grammar miss unwinds through the active parents.
+      // Unvisited siblings contribute neither work nor validation facts.
+      if (unsupported && !predicates) continue;
       if (predicates) {
         check?.(term);
         // Each constructor has at most four edges. Intern only local fields,
         // never the signatures or the source rows of its descendants.
-        const children = results.splice(-predicates.length);
+        const children = results.splice(frame.base);
         const fields = [role];
-        let height = 0;
+        let height = role === "class" ? 0 : undefined;
         let spine = role === "list" ? 1 : 0;
         let longest = 0;
-        for (const [index, predicate] of predicates.entries()) {
-          const child = children[index];
-          fields.push(predicate, child.id);
+        for (const [index, child] of children.entries()) {
+          const predicate = predicates[index];
+          if (!unsupported) fields.push(predicate, child.id);
           if (child.height !== undefined)
             height = Math.max(
-              height,
+              height ?? 0,
               child.height + (role === "class" ? 1 : 0),
             );
           if (predicate === RDF.rest) spine += child.spine;
           longest = Math.max(longest, child.longest);
         }
         const result = {
-          id: intern(shapes, JSON.stringify(fields)),
+          id: unsupported ? undefined : intern(shapes, JSON.stringify(fields)),
           height,
           spine,
           longest: Math.max(longest, spine),
@@ -142,35 +146,55 @@ export function createRepeatedClassExpressionReader(
       )
         return read(root, false);
       check?.(term, role === "class" ? depth : undefined, length);
-      if (!blank) {
-        if (!isTerminalOperand(term, role)) return undefined;
+      if (repeated) return undefined;
+      if (!blank || (role !== "class" && role !== "list")) {
+        unsupported = !isTerminalOperand(term, role);
         results.push({
-          id: intern(terminals, termKey(term)),
+          id: unsupported ? undefined : intern(terminals, termKey(term)),
           height: role === "class" ? 0 : undefined,
           spine: 0,
           longest: 0,
         });
         continue;
       }
-      if (repeated || (role !== "class" && role !== "list")) return undefined;
       seen.add(term.value);
       const prior = allowHits && completed[role].get(term.value);
       if (prior) {
         // A prefix extends only the current rest spine, not any nested list.
         // On a possible overflow descend in normal predicate order to charge
         // the first violating edge, rather than a whole-subtree maximum.
-        const deepest = depth + prior.height;
+        const deepest =
+          prior.height === undefined ? undefined : depth + prior.height;
         const longest = Math.max(prior.longest, preceding + prior.spine);
-        if (deepest <= maxExpressionDepth && longest <= maxRdfListLength) {
+        if (
+          (deepest === undefined || deepest <= maxExpressionDepth) &&
+          longest <= maxRdfListLength
+        ) {
           check?.(term, deepest, longest || undefined);
           skipped = true;
+          unsupported = prior.id === undefined;
           results.push(prior);
           continue;
         }
       }
 
       const fields = constructorFields(role, outgoing(term));
-      if (!fields) return undefined;
+      if (!fields) {
+        // The rejected constructor itself was checked, but none of its
+        // operands were. In particular a malformed cell visits no class.
+        unsupported = true;
+        const spine = role === "list" ? 1 : 0;
+        const result = {
+          id: undefined,
+          height: role === "class" ? 0 : undefined,
+          spine,
+          longest: spine,
+        };
+        completed[role].set(term.value, result);
+        results.push(result);
+        continue;
+      }
+      frame.base = results.length;
       frame.predicates = fields.predicates;
       pending.push(frame);
       for (let index = fields.predicates.length - 1; index >= 0; index--) {

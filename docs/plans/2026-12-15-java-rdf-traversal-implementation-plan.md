@@ -1312,6 +1312,28 @@ Retain the one-axiom and six-residual controls at widths 32, 64 and 128 with bou
 Preserve the order and multiplicity of effects within an admitted singleton operand.
 Reconcile only corresponding effects between the two equal operands and keep the shared-record once-only behavior.
 
+**Paired disposition at `6e800d1f`.**
+The named intersection case also returns one bare equivalent class in both released routes, even with two reifiers.
+Apply the measured named handler policy to intersection alongside union and complement while retaining the two disjoint-union variants and ordinary `owl:equivalentClass` behavior.
+The ordinary nested owner relationship uses the converted source as observed in the release.
+A lone DAML owner leaves all four child residuals, including its comment, and succeeds at annotation depth 0.
+When a separate converted owner exists, attach the inner comment there, retain the three converted structural child statements and require depth 1.
+The fixed public reader's authored attachment is a migration difference.
+Use the authored identity separately for physical matching, scoped SWRL ownership and source cardinality.
+
+Count distinct authored RDF sources on the selected modern or legacy reifier source and negative assertion source before canonical merging.
+Validate recognized nested fields once after ingestion and before ordinary axiom payload use, even when the parent target never matches.
+Preserve the missing optional source and unused overloads.
+After selecting the typed members and checking the physical list, require the existing structural minimum on disjoint class, disjoint property, disjoint union and different-individual list axioms.
+Collapsed lists fail through the typed JavaScript error with observed 1.
+The released singleton axioms and rewritten disjoint class with a generated note are distinct from this project validation contract.
+
+Reuse intrinsic unsupported signatures through the inspected constructor prefix with its actual relative depth and list facts.
+On a possible limit violation, use the normal ordered checks before deciding the first failure.
+Do not cache contextual repetition, cycles, exclusivity or limit failures as intrinsic nonmatches.
+For `owl:hasSelf`, check the unique matched detached restriction after exact identity and before standalone recovery.
+Report its established warning only for accepted annotation recovery with warnings enabled.
+
 ### SLICE-138 · Publish the right document through the real manager
 
 **Trace** — REQ-129/133/134, AC-129/133/134, QA-129/133/134, DEC-144/145/147/150.

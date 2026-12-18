@@ -868,12 +868,29 @@ function literalValue(dataFactory, iriFactory, term) {
 }
 
 function requireListArity(values, minimum, predicate) {
-  if (values.length < minimum) {
+  requireObservedListArity(values.length, minimum, predicate);
+}
+
+function requireObservedListArity(observed, minimum, predicate) {
+  if (observed < minimum) {
     throw new OWLSyntaxError(
       `The RDF list for ${predicate} requires at least ${minimum} item(s)`,
-      { observed: values.length, predicate },
+      { observed, predicate },
     );
   }
+}
+
+function requireDistinctListArity(values, minimum, predicate, execution) {
+  requireListArity(values, minimum, predicate);
+  // Stop once the factory's structural minimum is established. Pass the
+  // original visited operands and order to the factory itself.
+  const distinct = new StructuralSet();
+  for (const value of values) {
+    execution.checkEach();
+    distinct.add(value);
+    if (distinct.size === minimum) return;
+  }
+  requireObservedListArity(distinct.size, minimum, predicate);
 }
 
 function checkRdfListLength(configuration, observed) {
@@ -10541,9 +10558,9 @@ class RdfGraphInterpreter {
           const nativeSelf =
             this.#rdfReconstructionPolicy.recoversUnusedSelfRestrictions &&
             targets.shapeOf(target).self;
-          if (nativeSelf) return "represented";
           if (targets.detachedRestriction(source, target, false))
             return "detached-subclass";
+          if (nativeSelf) return "represented";
         }
         if (
           this.#rdfReconstructionPolicy
@@ -10564,11 +10581,8 @@ class RdfGraphInterpreter {
       dataRange: (term) => this.#dataRange(term, 0),
       namedClassAxiom: (event, redispatch, operand) => {
         const predicate = event.predicate.term.value;
-        const bare =
-          predicate === OWL_VOCABULARY.unionOf ||
-          predicate === OWL_VOCABULARY.complementOf;
         const live = scope.validateLiveResource(event);
-        if (!live && !(redispatch && bare)) {
+        if (!live && !redispatch) {
           if (
             (predicate === OWL_VOCABULARY.unionOf ||
               predicate === OWL_VOCABULARY.intersectionOf) &&
@@ -10581,7 +10595,7 @@ class RdfGraphInterpreter {
         }
         const edge = scope.admittedRow(event);
         if (!live || this.#consume(edge))
-          return this.#owl1CompatibleNamedClassAxiom(edge, !bare, operand);
+          return this.#owl1CompatibleNamedClassAxiom(edge, false, operand);
       },
       classDisjointness: async (event, redispatch) => {
         if (!scope.validateLiveResource(event) && !redispatch) return;
@@ -10597,7 +10611,12 @@ class RdfGraphInterpreter {
         } else {
           const owner = await this.#classExpression(edge.subject, 0);
           const members = await this.#classExpressionList(edge, 1);
-          this.#requireListArity(members, 2, OWL_VOCABULARY.disjointUnionOf);
+          requireDistinctListArity(
+            members,
+            2,
+            OWL_VOCABULARY.disjointUnionOf,
+            this.#execution,
+          );
           axiom = this.#dataFactory.getOWLDisjointUnionAxiom(
             owner,
             members,
@@ -12759,6 +12778,13 @@ export class RdfToOwlTranslator {
         },
         limits: {
           requireListArity,
+          requireDistinctListArity: (values, minimum, predicate) =>
+            requireDistinctListArity(
+              values,
+              minimum,
+              predicate,
+              input.execution,
+            ),
           checkRdfListLength,
           checkExpressionDepth,
           checkAnnotationDepth,

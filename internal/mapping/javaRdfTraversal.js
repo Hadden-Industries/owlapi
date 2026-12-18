@@ -592,7 +592,7 @@ export class JavaRdfTraversal {
     return predicates;
   }
 
-  async #indexNestedAnnotations() {
+  async #prepareNestedAnnotations() {
     const sources = new Map();
     const fieldsByOwner = new Map();
     for (const [source, candidates] of this.#nestedAnnotationSources ?? []) {
@@ -623,7 +623,6 @@ export class JavaRdfTraversal {
   }
 
   async #axiomAnnotations(subject) {
-    if (this.#annotationOwners) await this.#indexNestedAnnotations();
     const frames = [],
       active = new Set();
     const enter = async (owner, depth) => {
@@ -2516,7 +2515,7 @@ export class JavaRdfTraversal {
       },
       edge.quad.object,
     );
-    this.#input.limits.requireListArity(members, 2, O.members);
+    this.#input.limits.requireDistinctListArity(members, 2, O.members);
     for (const member of members) {
       const turn = this.#execution.cooperate();
       if (turn) await turn;
@@ -2578,7 +2577,7 @@ export class JavaRdfTraversal {
     if (!edge) return;
     await this.#acceptExpressions(async () => {
       const members = await this.#typed.listAxiomMembers(edge, individuals);
-      this.#input.limits.requireListArity(
+      this.#input.limits.requireDistinctListArity(
         members,
         2,
         edge.predicate.term.value,
@@ -2750,6 +2749,7 @@ export class JavaRdfTraversal {
       await this.#visit(pending.resources(512), this.#rangeVisit);
       await this.#visit(pending.resources(512), this.#general);
       await this.#visit(pending.literals(512), this.#general);
+      if (this.#annotationOwners) await this.#prepareNestedAnnotations();
       if (this.#hasAxiomOwners)
         await this.#visit(pending.resources(512), this.#axiomOwner);
       await this.#visit(pending.resources(512), this.#dispatch);

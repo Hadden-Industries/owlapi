@@ -159,15 +159,13 @@ test.each(readers)(
   },
 );
 
-test.each(
-  readers.flatMap((reader) =>
-    [true, false].map((loadAnnotationAxioms) => ({
-      ...reader,
-      loadAnnotationAxioms,
-    })),
+const expressionWorkCases = readers.flatMap((reader) =>
+  [true, false].flatMap((loadAnnotationAxioms) =>
+    [false, true].map((oneOf) => ({ ...reader, loadAnnotationAxioms, oneOf })),
   ),
-)(
-  "shared expression lookup work (manager $managed, $transport, annotations $loadAnnotationAxioms)",
+);
+test.each(expressionWorkCases)(
+  "shared expression lookup work (manager $managed, $transport, annotations $loadAnnotationAxioms, oneOf $oneOf)",
   async (reader) => {
     const lookup = jest.spyOn(CompactRdfGraph.prototype, "termId");
     const counts = [];
@@ -176,6 +174,9 @@ test.each(
       const root =
         "_:shared a owl:Class; owl:unionOf (" +
         names.map((key) => ":" + key).join(" ") +
+        // A valid class outside the detached matcher's grammar makes the
+        // entire shared subtree a nonmatch only at the last member.
+        (reader.oneOf ? " [a owl:Class; owl:oneOf (:one :two)] " : "") +
         ") . ";
       const asserted = names
         .map(
@@ -196,11 +197,17 @@ test.each(
         },
       );
       counts.push(lookup.mock.calls.length);
+      const members = names.sort().map(cls);
+      if (reader.oneOf)
+        members.push([
+          "OWLObjectOneOf",
+          [individual("one"), individual("two")],
+        ]);
       expect(axioms).toEqual([
         [
           "OWLSubClassOfAxiom",
           cls("C"),
-          ["OWLObjectComplementOf", union(...names.sort().map(cls))],
+          ["OWLObjectComplementOf", union(...members)],
           [],
         ],
       ]);
@@ -211,6 +218,81 @@ test.each(
     expect(counts[2]).toBeLessThan(2.2 * counts[1]);
   },
 );
+
+const distinctUnion = ":A owl:disjointUnionOf (:A :B) .";
+test.each([
+  ["different", "[] a owl:AllDifferent; owl:members (:a :a) .", "members"],
+  ["classes", "[] a owl:AllDisjointClasses; owl:members (:a :a) .", "members"],
+  [
+    "properties",
+    "[] a owl:AllDisjointProperties; owl:members (:a :a) .",
+    "members",
+  ],
+  ["union", ":A owl:disjointUnionOf (:A :A) .", "disjointUnionOf"],
+])(
+  "physical length precedes normalized arity for %s",
+  async (id, body, predicate) => {
+    for (const reader of readers) {
+      await expect(
+        readAxioms("7-" + id, body, reader, { maxRdfListLength: 1 }),
+      ).rejects.toMatchObject({
+        code: "RESOURCE_LIMIT_EXCEEDED",
+        resource: "maxRdfListLength",
+        limit: 1,
+        observed: 2,
+      });
+      await expect(
+        readAxioms("7-" + id, body, reader, { maxRdfListLength: 2 }),
+      ).rejects.toMatchObject({
+        code: "OWL_SYNTAX_ERROR",
+        predicate: owl + predicate,
+        observed: 1,
+      });
+    }
+  },
+);
+
+test.each(readers)(
+  "two distinct members at the exact list and axiom caps (manager $managed, $transport)",
+  async (reader) => {
+    const { axioms, residual } = await readAxioms(
+      "7-distinct",
+      distinctUnion,
+      reader,
+      { maxRdfListLength: 2, maxAxioms: 1 },
+    );
+    expect(axioms).toEqual([
+      ["OWLDisjointUnionAxiom", cls("A"), [cls("A"), cls("B")], []],
+    ]);
+    expect(residual).toEqual([]);
+    await expect(
+      readAxioms("7-distinct", distinctUnion, reader, { maxAxioms: 0 }),
+    ).rejects.toMatchObject({
+      code: "RESOURCE_LIMIT_EXCEEDED",
+      resource: "maxAxioms",
+      limit: 0,
+    });
+  },
+);
+
+test("valid disjoint union preserves an unrelated supplied factory RangeError", async () => {
+  const reason = new RangeError("supplied disjoint union failure");
+  class RejectingFactory extends OWLDataFactory {
+    getOWLDisjointUnionAxiom() {
+      throw reason;
+    }
+  }
+  const manager = OWLManager.createOWLOntologyManager({
+    ...java,
+    dataFactory: new RejectingFactory(java),
+  });
+  await expect(
+    manager.loadOntologyFromOntologyDocument(
+      new StringDocumentSource(prefixes + distinctUnion, { format }),
+      { parsingMode: "compatible" },
+    ),
+  ).rejects.toBe(reason);
+});
 
 test.each(readers)(
   "AllDifferent distinguishes missing and competing lists (manager $managed, $transport)",

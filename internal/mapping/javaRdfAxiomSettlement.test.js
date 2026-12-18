@@ -799,6 +799,10 @@ for (const blank of [false, true])
 
 const rootSubclass =
   ":C rdfs:subClassOf :D . " + rootReifier(":C", "rdfs:subClassOf", ":D");
+const detachedWarning = {
+  code: "RDF_DETACHED_SUBCLASS_ANNOTATION",
+  message: "A repeated restriction was matched to its asserted subclass axiom",
+};
 const recoveryClaims = [
   [
     "group-9-exact",
@@ -812,11 +816,7 @@ for (const [id, operand, expression, warning] of [
     "flat",
     "[a owl:Restriction; owl:onProperty :p; owl:someValuesFrom :D]",
     ["OWLObjectSomeValuesFrom", op("p"), cls("D")],
-    {
-      code: "RDF_DETACHED_SUBCLASS_ANNOTATION",
-      message:
-        "A repeated restriction was matched to its asserted subclass axiom",
-    },
+    detachedWarning,
   ],
   [
     "repeated",
@@ -839,6 +839,29 @@ for (const [id, operand, expression, warning] of [
       ["OWLSubClassOfAxiom", cls("C"), expression, [label("hi")]],
     ],
     [{ ...warning, severity: "warning", subject: iri("C")[1] }],
+  ]);
+
+const selfFields = "a owl:Restriction;owl:onProperty :p;owl:hasSelf true";
+const selfTarget = "[" + selfFields + "]";
+for (const [kind, asserted, target] of [
+  ["detached", `:C rdfs:subClassOf ${selfTarget} . `, selfTarget],
+  ["exact", `:C rdfs:subClassOf _:x . _:x ${selfFields} . `, "_:x"],
+  ["recovered", "", selfTarget],
+])
+  recoveryClaims.push([
+    "group-6-" + kind,
+    asserted + rootReifier(":C", "rdfs:subClassOf", target) + " ",
+    [
+      [
+        "OWLSubClassOfAxiom",
+        cls("C"),
+        ["OWLObjectHasSelf", op("p")],
+        [label("hi")],
+      ],
+    ],
+    kind === "detached"
+      ? [{ ...detachedWarning, severity: "warning", subject: iri("C")[1] }]
+      : [],
   ]);
 
 function claimEntries(cases) {
@@ -899,6 +922,16 @@ const twoPayloads = [
     ],
   ],
   [
+    "1-intersection",
+    "owl:intersectionOf",
+    [
+      ax("EquivalentClasses", [
+        cls("C"),
+        ["OWLObjectIntersectionOf", [cls("B"), cls("D")]],
+      ]),
+    ],
+  ],
+  [
     "2-complement",
     "owl:complementOf",
     [ax("EquivalentClasses", [cls("C"), ["OWLObjectComplementOf", cls("B")]])],
@@ -944,10 +977,244 @@ for (const observe of [observeDirect, observeManager])
     },
   );
 
+const damlPrefix = `@prefix daml: <${daml}>. `;
+const rdf = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
+const aliasSourceCases = [
+  [
+    "3-legacy",
+    damlPrefix +
+      ':C rdfs:subClassOf :D . _:a a owl:Axiom; rdf:subject daml:Thing,owl:Thing; rdf:predicate rdfs:subClassOf; rdf:object :D; rdfs:label "hi" . ',
+    rdf + "subject",
+  ],
+  [
+    "3-negative",
+    damlPrefix +
+      "[] a owl:NegativePropertyAssertion; owl:sourceIndividual owl:Thing,daml:Thing; owl:assertionProperty :p;owl:targetIndividual :o . ",
+    owl + "sourceIndividual",
+  ],
+];
+const repeatedSources = aliasSourceCases.map(([id, body]) => [
+  id + "-repeat",
+  body.replace(
+    /daml:Thing,owl:Thing|owl:Thing,daml:Thing/,
+    "owl:Thing,owl:Thing",
+  ),
+]);
+for (const observe of [observeDirect, observeManager]) {
+  test.each(claimEntries(aliasSourceCases))(
+    observe.name +
+      " $request.id $transport $mode counts distinct authored sources",
+    async (entry) => {
+      const [, , predicate] = aliasSourceCases.find(
+        ([id]) => id === entry.request.id,
+      );
+      await expect(
+        capped(entry, observe === observeManager, 4),
+      ).rejects.toMatchObject({
+        code: "OWL_SYNTAX_ERROR",
+        predicate,
+        observed: 2,
+      });
+    },
+  );
+  test.each(
+    claimEntries([
+      ...repeatedSources,
+      [
+        "3-overload",
+        '[] a owl:NegativePropertyAssertion; owl:sourceIndividual :s; owl:assertionProperty :p; owl:targetValue "text"; owl:targetIndividual :o .',
+      ],
+    ]),
+  )(
+    observe.name +
+      " $request.id $transport $mode separates repeated sources from overloads",
+    async (entry) => {
+      const row = await observe(entry);
+      expect(row.failure).toBeNull();
+      const overload = entry.request.id === "3-overload";
+      const model =
+        entry.request.id === "3-legacy-repeat"
+          ? [
+              ax("SubClassOf", cls("C"), cls("D")),
+              [
+                "OWLSubClassOfAxiom",
+                cls(owl + "Thing"),
+                cls("D"),
+                [label("hi")],
+              ],
+            ]
+          : [
+              ax(
+                "NegativeObjectPropertyAssertion",
+                op("p"),
+                individual(overload ? "s" : owl + "Thing"),
+                individual("o"),
+              ),
+            ];
+      expect(row.axioms).toHaveLength(model.length);
+      expect(row.axioms).toEqual(expect.arrayContaining(model));
+      expect(row.unparsed).toEqual(
+        overload
+          ? [
+              {
+                subject: { termType: "BlankNode", value: expect.any(String) },
+                predicate: named(owl + "targetValue"),
+                object: rdfLiteral("text"),
+              },
+            ]
+          : [],
+      );
+    },
+  );
+}
+
+// Nested relationship lookup uses the converted source. The two asserted
+// subclass axioms still have their own distinct reifier subjects.
+const aliasChildren = [false, true].map((both) => [
+  both ? "2-both" : "2-only",
+  damlPrefix +
+    ":C rdfs:subClassOf :D . " +
+    (both ? ":E rdfs:subClassOf :F . " : "") +
+    rootReifier(":C", "rdfs:subClassOf", ":D").replace("_:a ", "daml:Thing ") +
+    " " +
+    (both
+      ? rootReifier(":E", "rdfs:subClassOf", ":F").replace(
+          "_:a ",
+          "owl:Thing ",
+        ) + " "
+      : "") +
+    nestedOwner("n", "inner").replace(
+      "annotatedSource _:a",
+      "annotatedSource daml:Thing",
+    ) +
+    " ",
+]);
+for (const managed of [false, true])
+  test.each(claimEntries(aliasChildren))(
+    (managed ? "manager" : "direct") +
+      " $request.id $transport $mode retains converted nested ownership",
+    async (entry) => {
+      const both = entry.request.id === "2-both";
+      const atDepth = (maxAnnotationDepth) =>
+        cappedRead(entry, managed, 2, { maxAnnotationDepth });
+      if (both)
+        await expect(atDepth(0)).rejects.toMatchObject({
+          code: "RESOURCE_LIMIT_EXCEEDED",
+          resource: "maxAnnotationDepth",
+          limit: 0,
+          observed: 1,
+        });
+      const { ontology, unparsed } = await atDepth(both ? 1 : 0);
+      const expectedModel = [
+        ["OWLSubClassOfAxiom", cls("C"), cls("D"), [label("hi")]],
+      ];
+      if (both)
+        expectedModel.push([
+          "OWLSubClassOfAxiom",
+          cls("E"),
+          cls("F"),
+          [label("hi", [inner])],
+        ]);
+      const actual = [...ontology.getAxioms()].map((a) =>
+        a.toStructuralTuple(),
+      );
+      expect(actual).toHaveLength(expectedModel.length);
+      expect(actual).toEqual(expect.arrayContaining(expectedModel));
+      const subject = unparsed[0]?.subject;
+      expect(subject).toMatchObject({ termType: "BlankNode" });
+      expect(unparsed).toEqual([
+        {
+          subject,
+          predicate: named(owl + "annotatedSource"),
+          object: named(owl + "Thing"),
+        },
+        {
+          subject,
+          predicate: named(owl + "annotatedProperty"),
+          object: named(rdfs + "label"),
+        },
+        {
+          subject,
+          predicate: named(owl + "annotatedTarget"),
+          object: rdfLiteral("hi"),
+        },
+        ...(both
+          ? []
+          : [
+              {
+                subject,
+                predicate: named(rdfs + "comment"),
+                object: rdfLiteral("inner"),
+              },
+            ]),
+      ]);
+    },
+  );
+
 const ambiguousSource =
   rootSubclass.replace("annotatedSource :C", "annotatedSource :C, :X") + " ";
 const nestedSubclass = rootSubclass + nestedOwner("b", "inner");
+const unmatchedChild =
+  rootReifier(":C", "rdfs:subClassOf", "[a owl:Class; owl:unionOf (:D :E)]") +
+  " " +
+  nestedOwner("n", "inner") +
+  " ";
+const incompleteChild = unmatchedChild.replace(
+  'owl:annotatedTarget "hi"; ',
+  "",
+);
+for (const observe of [observeDirect, observeManager])
+  test.each(claimEntries([["4-valid", unmatchedChild]]))(
+    observe.name +
+      " $request.id $transport $mode leaves the unmatched reifier unclaimed",
+    async (entry) => {
+      const row = await observe(entry);
+      expect(row.failure).toBeNull();
+      expect(row.axioms).toEqual([]);
+      expect(row.unparsed).toHaveLength(10);
+      const owner = row.unparsed.find(
+        ({ predicate }) => predicate.value === rdf + "type",
+      ).subject;
+      const child = row.unparsed.find(
+        ({ predicate }) => predicate.value === rdfs + "comment",
+      ).subject;
+      const expression = row.unparsed.find(
+        ({ predicate }) => predicate.value === owl + "unionOf",
+      ).subject;
+      const blank = { termType: "BlankNode", value: expect.any(String) };
+      expect([owner, child, expression]).toEqual([blank, blank, blank]);
+      expect(new Set([owner.value, child.value, expression.value]).size).toBe(
+        3,
+      );
+      const edge = (subject, predicate, object) => ({
+        subject,
+        predicate: named(predicate),
+        object,
+      });
+      expect(row.unparsed).toEqual(
+        expect.arrayContaining([
+          edge(expression, owl + "unionOf", blank),
+          edge(owner, rdf + "type", named(owl + "Axiom")),
+          edge(owner, owl + "annotatedSource", named(iri("C")[1])),
+          edge(owner, owl + "annotatedProperty", named(rdfs + "subClassOf")),
+          edge(owner, owl + "annotatedTarget", expression),
+          edge(owner, rdfs + "label", rdfLiteral("hi")),
+          edge(child, owl + "annotatedSource", owner),
+          edge(child, owl + "annotatedProperty", named(rdfs + "label")),
+          edge(child, owl + "annotatedTarget", rdfLiteral("hi")),
+          edge(child, rdfs + "comment", rdfLiteral("inner")),
+        ]),
+      );
+    },
+  );
 const reifierFields = [
+  ["4-unmatched", incompleteChild, "annotatedTarget", 0],
+  [
+    "4-unrelated",
+    incompleteChild + "[] a owl:AllDifferent; owl:members (:a :b) .",
+    "annotatedTarget",
+    0,
+  ],
   [
     "5-missing-source",
     rootSubclass.replace("owl:annotatedSource :C; ", "") + " ",

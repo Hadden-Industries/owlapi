@@ -1,7 +1,7 @@
 import { termToId } from "../rdfjs/datasetCore.js";
 import {
   OWL_VOCABULARY as owl,
-  RDF_VOCABULARY as rdf,
+  RDF_NAMESPACE,
   SWRL_VOCABULARY as swrl,
 } from "../rdfjs/vocabulary.js";
 import { JavaRdfOrder } from "./javaRdfOrder.js";
@@ -52,7 +52,8 @@ export const isScopedListHead = (predicate) => scopedListHeads.has(predicate);
 const hasPhysicalCardinality = (predicate) =>
   isScopedListHead(predicate) ||
   predicate === owl.annotatedSource ||
-  predicate === rdf.subject;
+  predicate === RDF_NAMESPACE + "subject" ||
+  predicate === owl.sourceIndividual;
 
 // Keep one event inline. Only a multivalued predicate needs an ordered map.
 // Reuse its cursor for repeated first-value consumption to avoid rescanning
