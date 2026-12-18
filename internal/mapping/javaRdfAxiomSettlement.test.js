@@ -696,7 +696,13 @@ for (const observe of [observeDirect, observeManager])
   );
 
 const java = { behaviorProfileId: "java-owlapi-5.5.1" };
-async function cappedRead(entry, manager, maxAxioms, limits = {}) {
+async function cappedRead(
+  entry,
+  manager,
+  maxAxioms,
+  limits = {},
+  observeDiagnostics = false,
+) {
   const { request, transport } = entry;
   const source = traversalSource(request, transport, [7], []);
   const options = {
@@ -707,14 +713,22 @@ async function cappedRead(entry, manager, maxAxioms, limits = {}) {
   };
   if (manager) {
     const owner = OWLManager.createOWLOntologyManager(java);
-    const ontology = await owner.loadOntologyFromOntologyDocument(
-      source,
-      options,
-    );
+    const { ontology, documents } = observeDiagnostics
+      ? await owner.loadOntologyGraphFromOntologyDocument(source, options)
+      : {
+          ontology: await owner.loadOntologyFromOntologyDocument(
+            source,
+            options,
+          ),
+        };
     const metadata = owner
       .getOntologyFormat(ontology)
       .getOntologyLoaderMetaData();
-    return { ontology, unparsed: metadata.getUnparsedTriples() };
+    return {
+      ontology,
+      unparsed: metadata.getUnparsedTriples(),
+      diagnostics: documents?.[0].context.diagnostics,
+    };
   }
   const configuration = new OWLOntologyLoaderConfiguration({
     ...java,
@@ -733,7 +747,11 @@ async function cappedRead(entry, manager, maxAxioms, limits = {}) {
       documentIRI: request.documentIRI,
       baseIRI,
     });
-    return { ontology, unparsed: context.loaderMetaData.getUnparsedTriples() };
+    return {
+      ontology,
+      unparsed: context.loaderMetaData.getUnparsedTriples(),
+      diagnostics: context.diagnostics,
+    };
   } finally {
     dataset.release();
   }
@@ -1361,6 +1379,148 @@ for (const observe of [observeDirect, observeManager])
       expect(
         [...ontology.getAxioms()].map((a) => a.toStructuralTuple()),
       ).toEqual(row.axioms);
+    },
+  );
+
+const mergeNotice = {
+  code: "RDF_DATASET_GRAPHS_MERGED",
+  message: "RDF graph membership was removed by the merge policy",
+  severity: "warning",
+  sourceGraphCount: 1,
+};
+const tailNotice = {
+  code: "RDF_LIST_NON_NIL_TERMINATOR",
+  message: "A legacy RDF list ended at an unstructured IRI instead of rdf:nil",
+  severity: "warning",
+  terminator: iri("end")[1],
+};
+// A recovery in branch A can correspond only to another recovery in A.
+function singletonIntersection(order, recovered) {
+  const children = order.map(
+    (name) =>
+      `[owl:unionOf [rdf:first :${name}; rdf:rest ${recovered.includes(name) ? ":end" : "rdf:nil"}]]`,
+  );
+  return "a owl:Class; owl:intersectionOf (" + children.join(" ") + ")";
+}
+const singletonPairs = [
+  ["crossed", "B", 2],
+  ["corresponding", "A", 1],
+  ["overlapping", "AB", 2],
+].flatMap(([kind, recovered, count]) =>
+  [false, true].map((swapped) => [
+    "group-5-" + kind + (swapped ? "-swapped" : ""),
+    "_:x " +
+      singletonIntersection(["A", "B"], "A") +
+      "; owl:equivalentClass _:y . _:y " +
+      singletonIntersection(swapped ? ["B", "A"] : ["A", "B"], recovered) +
+      " . ",
+    count,
+  ]),
+);
+for (const observe of [observeDirect, observeManager])
+  test.each(claimEntries(singletonPairs))(
+    observe.name +
+      " $request.id $transport $mode pairs only corresponding typed singleton children",
+    async (entry) => {
+      const [, , count] = singletonPairs.find(
+        ([id]) => id === entry.request.id,
+      );
+      const row = await observe(entry);
+      expect(row.failure).toBeNull();
+      expect(row.axioms).toEqual([
+        ax("EquivalentClasses", [
+          [
+            "OWLObjectIntersectionOf",
+            [
+              ["OWLObjectUnionOf", [cls("A")]],
+              ["OWLObjectUnionOf", [cls("B")]],
+            ],
+          ],
+        ]),
+      ]);
+      expect(row.unparsed).toEqual([]);
+      expect(row.diagnostics).toEqual([
+        mergeNotice,
+        ...(entry.mode.startsWith("quiet")
+          ? []
+          : Array(count).fill(tailNotice)),
+      ]);
+    },
+  );
+
+function duplicateSingleton(width) {
+  const parts = Array.from(
+    { length: width },
+    (_, i) => "[a owl:Class; owl:complementOf :M" + i + "]",
+  );
+  const payload = rootReifier("_:shared", "owl:equivalentClass", "_:shared");
+  return (
+    "_:shared a owl:Class; owl:equivalentClass _:shared; owl:intersectionOf (" +
+    parts.join(" ") +
+    ") . " +
+    parts.map((_, i) => payload.replace("_:a ", "_:r" + i + " ") + " ").join("")
+  );
+}
+
+for (const managed of [false, true])
+  test.each(["string", "stream"])(
+    (managed ? "manager" : "direct") +
+      " %s bounds duplicate singleton effect visits at cap one",
+    async (transport) => {
+      const counts = [];
+      for (const width of [32, 64, 128]) {
+        const entry = claimEntries([
+          ["2-effects", duplicateSingleton(width)],
+        ]).find(
+          (item) => item.transport === transport && item.mode === "compatible",
+        );
+        const add = Set.prototype.add;
+        let visits = 0;
+        let result;
+        try {
+          // Ordinary dependency installation calibrates the counter even
+          // when replay skips an already published graph.
+          Set.prototype.add = function (value) {
+            if (
+              value?.dependencies instanceof Set &&
+              value.tails instanceof Set &&
+              Array.isArray(value.sequence)
+            )
+              visits++;
+            return add.call(this, value);
+          };
+          result = await cappedRead(
+            entry,
+            managed,
+            1,
+            { collectWarnings: true },
+            true,
+          );
+        } finally {
+          Set.prototype.add = add;
+        }
+        expect(visits).toBeGreaterThanOrEqual(width);
+        counts.push(visits);
+        const axioms = [...result.ontology.getAxioms()].map((a) =>
+          a.toStructuralTuple(),
+        );
+        const members = Array.from({ length: width }, (_, i) => [
+          "OWLObjectComplementOf",
+          cls("M" + i),
+        ]);
+        expect(axioms).toEqual([
+          [
+            "OWLEquivalentClassesAxiom",
+            [["OWLObjectIntersectionOf", expect.arrayContaining(members)]],
+            [label("hi")],
+          ],
+        ]);
+        expect(axioms[0][1][0][1]).toHaveLength(width);
+        expect(result.unparsed).toEqual([]);
+        expect(result.diagnostics).toEqual([mergeNotice]);
+      }
+      for (let i = 1; i < counts.length; i++)
+        expect(counts[i]).toBeLessThanOrEqual(2 * counts[i - 1] + 8);
     },
   );
 

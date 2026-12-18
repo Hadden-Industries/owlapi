@@ -1334,6 +1334,29 @@ Do not cache contextual repetition, cycles, exclusivity or limit failures as int
 For `owl:hasSelf`, check the unique matched detached restriction after exact identity and before standalone recovery.
 Report its established warning only for accepted annotation recovery with warnings enabled.
 
+**Paired disposition at `73350407`.**
+Apply the existing distinct structural minimum to the actual selected class and property disjoint pairs, after translating both operands and before taking the payload or calling the factory.
+Report observed 1 against the actual pairwise predicate for structurally equal operands.
+Keep the selected order, distinct inputs and unrelated supplied-factory failures.
+The released singleton property axioms and annotated class rewrite are explicit differences under this JavaScript validation contract.
+
+Reconcile still-unpublished structural effects only within the equal operand admission.
+Do not traverse already-published structural records to build correspondence or consume the separate rule and physical validation channels.
+Within unordered structures, use the actual typed branch and child identity to match equivalent effects in encounter order.
+Keep each independent non-nil recovery when the left and right effects occur in different children, even if they name the same terminator.
+Retain the once-only shared-record behavior and require bounded work for repeated singleton reifiers with unchanged model, diagnostics and quota.
+
+Make private detached signature and physical eligibility work cooperate with the existing execution turn at the point of observation, including ordered fallback and candidate loops.
+A due cancellation must surface its exact reason before the matcher returns.
+With no cancellation, retain the first list-length refusal and observed count.
+Keep the inactive matcher synchronous.
+
+Check the remaining list budget before expanding the next detached-chain cell.
+Treat an over-budget detached candidate as ineligible and keep the normal limit on selected actual chains.
+Keep walk-local progress separate from completed suffixes so an exhausted prefix cannot invalidate a shorter independent acquisition.
+At cap 2 require bounded lookups across the 32-, 64- and 128-member detached copies with one axiom and five residuals.
+The corresponding actual chains refuse with observed 3.
+
 ### SLICE-138 · Publish the right document through the real manager
 
 **Trace** — REQ-129/133/134, AC-129/133/134, QA-129/133/134, DEC-144/145/147/150.

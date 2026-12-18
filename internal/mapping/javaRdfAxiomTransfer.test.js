@@ -6,6 +6,18 @@ import {
 
 const seam = "../behavior/javaRdfTraversal.js";
 jest.unstable_mockModule(seam, () => ({ javaTraversalEnabled: () => true }));
+const matcher = "./repeatedClassExpression.js";
+const realMatcher = await import(matcher);
+let observeSignature;
+jest.unstable_mockModule(matcher, () => ({
+  ...realMatcher,
+  createRepeatedClassExpressionReader(...args) {
+    const create = realMatcher.createRepeatedClassExpressionReader;
+    return observeSignature
+      ? observeSignature(create, ...args)
+      : create(...args);
+  },
+}));
 const {
   IRI,
   OWLDataFactory,
@@ -32,7 +44,10 @@ const { RdfToOwlTranslator } = await import("./rdfToOwlTranslator.js");
 const { CompactRdfGraph } = await import("../rdfjs/compactRdfGraph.js");
 const { JavaRdfPending } = await import("./javaRdfPending.js");
 afterEach(() => jest.restoreAllMocks());
-afterAll(() => jest.unstable_unmockModule(seam));
+afterAll(() => {
+  jest.unstable_unmockModule(matcher);
+  jest.unstable_unmockModule(seam);
+});
 
 const java = { behaviorProfileId: "java-owlapi-5.5.1" };
 const format = OWLDocumentFormats.TURTLE;
@@ -130,6 +145,207 @@ const cls = (key) => ["OWLClass", iri(key)];
 const individual = (key) => ["OWLNamedIndividual", iri(key)];
 const union = (...members) => ["OWLObjectUnionOf", members];
 const equivalent = (...members) => ["OWLEquivalentClassesAxiom", members, []];
+
+const complementPair = (right) =>
+  "_:l a owl:Class; owl:complementOf :A; owl:disjointWith _:r . _:r a owl:Class; owl:complementOf :" +
+  right +
+  " .";
+test.each([
+  [
+    ":p a owl:ObjectProperty; owl:propertyDisjointWith :p .",
+    "propertyDisjointWith",
+  ],
+  [
+    ":p a owl:DatatypeProperty; owl:propertyDisjointWith :p .",
+    "propertyDisjointWith",
+  ],
+  [complementPair("A"), "disjointWith"],
+])(
+  "pairwise disjointness validates structural arity for %s",
+  async (body, predicate) => {
+    for (const reader of readers)
+      await expect(readAxioms("pair", body, reader)).rejects.toMatchObject({
+        name: "OWLSyntaxError",
+        code: "OWL_SYNTAX_ERROR",
+        predicate: owl + predicate,
+        observed: 1,
+      });
+  },
+);
+
+const objectProperty = (key) => ["OWLObjectProperty", iri(key)];
+test.each(readers)(
+  "distinct disjoint operands survive (manager $managed, $transport)",
+  async (reader) => {
+    const props = await readAxioms(
+      "1-object-distinct",
+      ":p a owl:ObjectProperty . :q a owl:ObjectProperty . :p owl:propertyDisjointWith :q .",
+      reader,
+    );
+    const operands = ["p", "q"].map(objectProperty);
+    expect(props.axioms).toEqual([
+      ...operands.map((op) => ["OWLDeclarationAxiom", op, []]),
+      ["OWLDisjointObjectPropertiesAxiom", operands, []],
+    ]);
+    expect(props.residual).toEqual([]);
+    const classes = await readAxioms(
+      "1-class-distinct",
+      complementPair("B"),
+      reader,
+    );
+    expect(classes.axioms).toEqual([
+      [
+        "OWLDisjointClassesAxiom",
+        ["A", "B"].map((key) => ["OWLObjectComplementOf", cls(key)]),
+        [],
+      ],
+    ]);
+    expect(classes.residual).toEqual([]);
+  },
+);
+
+const reifier = (owner, predicate, target) =>
+  `_:a a owl:Axiom; owl:annotatedSource ${owner}; owl:annotatedProperty ${predicate}; owl:annotatedTarget ${target}; rdfs:label "hi" . `;
+
+test.each([false, true])(
+  "detached signature honors a due timer before returning (abort %s)",
+  async (abort) => {
+    const width = 32768;
+    const controller = new AbortController();
+    const reason = new Error("cancel during detached signature");
+    const realNow = performance.now.bind(performance);
+    let timer;
+    let readerFailure;
+    let began = false;
+    observeSignature = (create, outgoing, ...args) => {
+      const read = create(
+        (term) => {
+          const rows = outgoing(term);
+          if (
+            !began &&
+            rows.some(({ predicate }) => predicate.value === owl + "unionOf")
+          ) {
+            began = true;
+            if (abort) {
+              let elapsed = realNow();
+              jest
+                .spyOn(performance, "now")
+                .mockImplementation(() => (elapsed += 60));
+              timer = setTimeout(() => controller.abort(reason), 0);
+              const dueAt = realNow() + 3;
+              while (realNow() < dueAt) {
+                // Make the real host timer due without yielding yet.
+              }
+            }
+          }
+          return rows;
+        },
+        ...args,
+      );
+      return async (root) => {
+        try {
+          return await read(root);
+        } catch (error) {
+          readerFailure = error;
+          throw error;
+        }
+      };
+    };
+    try {
+      const body =
+        ":C rdfs:subClassOf [ a owl:Class; owl:unionOf (" +
+        Array(width).fill(":D").join(" ") +
+        ") ] . " +
+        reifier(
+          ":C",
+          "rdfs:subClassOf",
+          "[a owl:Class; owl:complementOf :Other]",
+        );
+      const result = readAxioms(
+        "3-turn",
+        body,
+        { managed: false, transport: "string" },
+        {
+          signal: controller.signal,
+          collectWarnings: false,
+          maxRdfListLength: width - 1,
+        },
+      );
+      if (abort) await expect(result).rejects.toBe(reason);
+      else
+        await expect(result).rejects.toMatchObject({
+          code: "RESOURCE_LIMIT_EXCEEDED",
+          resource: "maxRdfListLength",
+          limit: width - 1,
+          observed: width,
+        });
+      expect(began).toBe(true);
+      await expect(result).rejects.toBe(readerFailure);
+    } finally {
+      clearTimeout(timer);
+      observeSignature = undefined;
+    }
+  },
+);
+
+test.each(readers)(
+  "chain matcher stops at the caller's prefix budget (manager $managed, $transport)",
+  async (reader) => {
+    const termId = CompactRdfGraph.prototype.termId;
+    let count;
+    jest
+      .spyOn(CompactRdfGraph.prototype, "termId")
+      .mockImplementation(function (term) {
+        if (new Error().stack.includes("chainShape")) count++;
+        return termId.call(this, term);
+      });
+    const predicate = "owl:propertyChainAxiom";
+    for (const asserted of [false, true]) {
+      const counts = [];
+      for (const width of [2, 32, 64, 128]) {
+        const chain = "(" + Array(width).fill(":q").join(" ") + ")";
+        const actual = asserted ? chain : "(:q :p)";
+        const target = asserted ? "(:q :p)" : chain;
+        count = 0;
+        const result = readAxioms(
+          "4-limit",
+          ":z " +
+            predicate +
+            " " +
+            actual +
+            " . " +
+            reifier(":z", predicate, target),
+          reader,
+          { collectWarnings: false, maxRdfListLength: 2 },
+        );
+        if (asserted && width > 2) {
+          await expect(result).rejects.toMatchObject({
+            code: "RESOURCE_LIMIT_EXCEEDED",
+            resource: "maxRdfListLength",
+            limit: 2,
+            observed: 3,
+          });
+        } else {
+          const { axioms, residual } = await result;
+          expect(axioms).toEqual([
+            [
+              "OWLSubPropertyChainOfAxiom",
+              [objectProperty("q"), objectProperty(asserted ? "q" : "p")],
+              objectProperty("z"),
+              [],
+            ],
+          ]);
+          expect(residual).toHaveLength(5);
+        }
+        expect(count).toBeGreaterThan(0);
+        counts.push(count);
+      }
+      // At most the same two short prefixes as the exact-cap control.
+      for (const probes of counts.slice(1))
+        expect(probes).toBeLessThanOrEqual(counts[0]);
+    }
+  },
+);
 
 test.each(readers)(
   "active and completed list ownership (manager $managed, $transport)",

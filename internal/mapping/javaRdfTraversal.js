@@ -4,7 +4,10 @@ import {
   RDFOntologyHeaderStatus,
 } from "../../io/rdfParserMetaData.js";
 import { documentBlankNodeName } from "../rdfjs/dataModel.js";
-import { StructuralSet } from "../../model/structural.js";
+import {
+  isFactoryStructuralObject,
+  StructuralSet,
+} from "../../model/structural.js";
 import { OWLObjectKind } from "../../model/kinds.js";
 import {
   OWLDataFactory,
@@ -12,6 +15,10 @@ import {
 } from "../../model/owlDataFactory.js";
 import { rdfDataFactory } from "../rdfjs/environment.js";
 import { StructuralHashTable } from "../collections/structuralHashTable.js";
+import {
+  tupleEntry,
+  tupleLength,
+} from "../collections/structuralProjection.js";
 import {
   RDF_VOCABULARY as R,
   RDFS_VOCABULARY as S,
@@ -93,6 +100,80 @@ const characteristics = new Map([
   [O.IrreflexiveProperty, ["getOWLIrreflexiveObjectPropertyAxiom", false]],
 ]);
 const named = (key) => key.term.termType === "NamedNode";
+
+/** Intern only the typed branches encountered while pairing live effects. */
+function equivalentEffectPositions(execution, operands) {
+  const values = new WeakMap(),
+    shapes = new Map(),
+    paths = new Map(),
+    positions = new WeakMap();
+  let nextValue = 1,
+    nextPath = 1;
+
+  async function valueIdentity(root) {
+    const stack = [{ value: root, index: 0, fields: [] }];
+    while (stack.length) {
+      const pause = execution.cooperate();
+      if (pause) await pause;
+      const current = stack.at(-1);
+      const { value, index, fields } = current;
+      if (values.has(value)) {
+        stack.pop();
+        continue;
+      }
+      if (!Array.isArray(value) && !isFactoryStructuralObject(value)) {
+        // Supplied values have no package-owned tuple projection.
+        values.set(value, nextValue++);
+        stack.pop();
+        continue;
+      }
+      if (index === tupleLength(value, false)) {
+        const key = JSON.stringify(fields);
+        if (!shapes.has(key)) shapes.set(key, nextValue++);
+        values.set(value, shapes.get(key));
+        stack.pop();
+        continue;
+      }
+      const field = tupleEntry(value, index);
+      if (field && typeof field === "object") {
+        if (!values.has(field)) {
+          stack.push({ value: field, index: 0, fields: [] });
+          continue;
+        }
+        fields.push([values.get(field)]);
+      } else fields.push(field);
+      current.index++;
+    }
+    return values.get(root);
+  }
+
+  return async (frame) => {
+    const root = operands[frame.side - 1];
+    const missing = [];
+    let node = frame;
+    while (node.record !== root && !positions.has(node)) {
+      const pause = execution.cooperate();
+      if (pause) await pause;
+      missing.push(node);
+      node = node.parent;
+    }
+    let position = positions.get(node) ?? 0;
+    while (missing.length) {
+      const pause = execution.cooperate();
+      if (pause) await pause;
+      const next = missing.pop();
+      const { role, value } = next.record;
+      if (role && value !== root.value) {
+        const child = value === undefined ? 0 : await valueIdentity(value);
+        const key = JSON.stringify([position, role, child]);
+        if (!paths.has(key)) paths.set(key, nextPath++);
+        position = paths.get(key);
+      }
+      positions.set(next, position);
+    }
+    return position;
+  };
+}
 // Registration belongs to the vocabulary. A later membership inferred
 // while visiting another handler cannot reclassify an axiom marker.
 const axiomTypes = new Set([
@@ -1183,9 +1264,15 @@ export class JavaRdfTraversal {
     const data = this.#has("data", s) && this.#has("data", o);
     const object = this.#has("object", s) && this.#has("object", o);
     if (data) {
+      const properties = [this.#dp(s), this.#dp(o)];
+      this.#input.limits.requireDistinctListArity(
+        properties,
+        2,
+        O.propertyDisjointWith,
+      );
       this.#emitLogicalPropertyAxiom(
         this.#df.getOWLDisjointDataPropertiesAxiom(
-          [this.#dp(s), this.#dp(o)],
+          properties,
           this.#takeAnnotations(),
         ),
         s,
@@ -1195,9 +1282,15 @@ export class JavaRdfTraversal {
       if (s !== o) this.#punning.disjointPropertyUse(o, "data");
     }
     if (object) {
+      const properties = [this.#op(s), this.#op(o)];
+      this.#input.limits.requireDistinctListArity(
+        properties,
+        2,
+        O.propertyDisjointWith,
+      );
       this.#emitLogicalPropertyAxiom(
         this.#df.getOWLDisjointObjectPropertiesAxiom(
-          [this.#op(s), this.#op(o)],
+          properties,
           this.#takeAnnotations(),
         ),
         s,
@@ -1351,11 +1444,15 @@ export class JavaRdfTraversal {
         if (!named(s) || !named(o)) return false;
         const left = this.#df.getOWLClass(this.#iri(s));
         const right = this.#df.getOWLClass(this.#iri(o));
-        this.#emit(
-          p.term.value === O.disjointWith
-            ? this.#df.getOWLDisjointClassesAxiom([left, right])
-            : this.#df.getOWLSubClassOfAxiom(left, right),
-        );
+        if (p.term.value === O.disjointWith) {
+          const classes = [left, right];
+          this.#input.limits.requireDistinctListArity(
+            classes,
+            2,
+            O.disjointWith,
+          );
+          this.#emit(this.#df.getOWLDisjointClassesAxiom(classes));
+        } else this.#emit(this.#df.getOWLSubClassOfAxiom(left, right));
         this.#punning.structuralUse(s);
         this.#punning.structuralUse(o);
         return true;
@@ -2012,7 +2109,8 @@ export class JavaRdfTraversal {
     const liveFields = new WeakMap();
     let effects;
     let conditional = false;
-    const effectRecord = () => ({
+    const effectRecord = (role) => ({
+      role,
       sequence: [],
       dependencies: new Set(),
       cells: new Set(),
@@ -2028,7 +2126,10 @@ export class JavaRdfTraversal {
         parent.sequence.push({ child });
     };
     const deferredWarnings = {
-      push: (warning) => effects.sequence.push({ warning }),
+      push: (warning) => {
+        effects.hasListWarning = true;
+        effects.sequence.push({ warning });
+      },
     };
     const admittedLists = {
       cell: (term) => {
@@ -2069,8 +2170,10 @@ export class JavaRdfTraversal {
       )
         return;
       const key = this.#keys.resource(term);
-      if (effects && !acceptsEffects()) effects.sequence.push({ key, role });
-      else reportUse(key, role, true, this.#readingRuleOperands);
+      if (effects && !acceptsEffects()) {
+        if (role === "has-self-property") effects.hasSelfUse = true;
+        effects.sequence.push({ key, role });
+      } else reportUse(key, role, true, this.#readingRuleOperands);
     };
     const validatedTails = new Set();
     const validateEffects = async (seed) => {
@@ -2104,35 +2207,46 @@ export class JavaRdfTraversal {
     };
     const replayEffects = async (seed, operands) => {
       const frames = [];
-      const rightRecords = operands ? new Set([operands[1]]) : undefined;
+      const rightRecords =
+        operands && !operands[1].reported ? new Set([operands[1]]) : undefined;
+      let pairSelf = false,
+        pairTerminators = false;
       // Shared records are already paired by identity. Their once-only
       // replay must not also mask an independent occurrence on the right.
       if (rightRecords) {
         for (const record of rightRecords) {
           const pause = this.#execution.cooperate();
           if (pause) await pause;
+          pairSelf ||= record.hasSelfUse;
+          pairTerminators ||= record.hasListWarning;
           for (const child of record.dependencies) {
             const turn = this.#execution.cooperate();
             if (turn) await turn;
-            rightRecords.add(child);
+            if (!child.reported) rightRecords.add(child);
           }
         }
       }
-      const selfUses = operands ? new Map() : undefined;
-      const terminators = operands ? new Map() : undefined;
-      const paired = (counts, key, frame) => {
-        if (!counts || !frame.side) return false;
-        const count = counts.get(key) ?? 0;
+      const selfUses = pairSelf ? new Map() : undefined;
+      const terminators = pairTerminators ? new Map() : undefined;
+      let positionOf;
+      const paired = async (byPosition, key, frame) => {
+        if (!frame.side || (frame.side === 1 && rightRecords.has(frame.record)))
+          return false;
+        positionOf ??= equivalentEffectPositions(this.#execution, operands);
+        const position = await positionOf(frame);
+        let counts = byPosition.get(position);
         if (frame.side === 1) {
-          if (!rightRecords.has(frame.record)) counts.set(key, count + 1);
+          if (!counts) byPosition.set(position, (counts = new Map()));
+          counts.set(key, (counts.get(key) ?? 0) + 1);
           return false;
         }
+        const count = counts?.get(key);
         if (!count) return false;
         if (count === 1) counts.delete(key);
         else counts.set(key, count - 1);
         return true;
       };
-      const enter = (record, enclosingSide) => {
+      const enter = (record, parent) => {
         const structural = !record.reported;
         const rule = this.#readingRuleOperands && !record.reportedToRules;
         if (!structural && !rule) return;
@@ -2143,8 +2257,8 @@ export class JavaRdfTraversal {
             ? 1
             : record === operands?.[1]
               ? 2
-              : enclosingSide;
-        frames.push({ record, structural, rule, side, index: 0 });
+              : parent?.side;
+        frames.push({ record, structural, rule, side, parent, index: 0 });
       };
       enter(seed);
       while (frames.length) {
@@ -2157,17 +2271,21 @@ export class JavaRdfTraversal {
         if (pause) await pause;
         const { child, key, role, warning } =
           frame.record.sequence[frame.index++];
-        if (child) enter(child, frame.side);
+        if (child) enter(child, frame);
         else if (key) {
           if (
+            selfUses &&
             role === "has-self-property" &&
             frame.structural &&
-            paired(selfUses, key, frame)
+            (await paired(selfUses, key, frame))
           )
             continue;
           reportUse(key, role, frame.structural, frame.rule);
         } else if (frame.structural) {
-          if (!paired(terminators, warning.terminator, frame))
+          if (
+            !terminators ||
+            !(await paired(terminators, warning.terminator, frame))
+          )
             this.#input.diagnostics.push(warning);
         }
       }
@@ -2282,6 +2400,7 @@ export class JavaRdfTraversal {
             effects = operand;
             try {
               const value = await read();
+              operand.value = value;
               operands.push(operand);
               linkEffects(record, operand);
               return value;
@@ -2302,12 +2421,12 @@ export class JavaRdfTraversal {
           },
         };
       },
-      beginListEffects: () => {
+      beginListEffects: (role) => {
         if (this.#atEndOfInput && !this.#input.configuration.collectWarnings)
           return;
         const previous = effects;
         const wasConditional = conditional;
-        const record = effectRecord();
+        const record = effectRecord(role);
         effects = record;
         conditional = true;
         return (result) => {
@@ -2327,11 +2446,13 @@ export class JavaRdfTraversal {
         )
           return;
         const previous = effects;
-        const record = effectRecord();
+        const record = effectRecord(kind);
         effects = record;
         return (completed) => {
           effects = previous;
           if (completed) {
+            if (this.#input.configuration.collectWarnings)
+              record.value = completed;
             if (kind === "classes")
               cachedClassEffects.set(this.#keys.resource(term), record);
             linkEffects(previous, record);

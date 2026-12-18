@@ -74,7 +74,12 @@ function constructorFields(role, statements) {
 export function createRepeatedClassExpressionReader(
   outgoing,
   termKey,
-  { check, maxExpressionDepth = Infinity, maxRdfListLength = Infinity } = {},
+  {
+    check,
+    cooperate,
+    maxExpressionDepth = Infinity,
+    maxRdfListLength = Infinity,
+  } = {},
 ) {
   const completed = { class: new Map(), list: new Map() };
   const terminals = new Map();
@@ -89,7 +94,7 @@ export function createRepeatedClassExpressionReader(
     return identity;
   }
 
-  function read(root, allowHits) {
+  async function read(root, allowHits) {
     const seen = new Set();
     let skipped = false;
     let unsupported = false;
@@ -101,6 +106,8 @@ export function createRepeatedClassExpressionReader(
       // Only an intrinsic grammar miss unwinds through the active parents.
       // Unvisited siblings contribute neither work nor validation facts.
       if (unsupported && !predicates) continue;
+      const turn = cooperate?.();
+      if (turn) await turn;
       if (predicates) {
         check?.(term);
         // Each constructor has at most four edges. Intern only local fields,
@@ -220,11 +227,57 @@ export function repeatedClassExpression(
   isExclusive,
   { check, validateOnly = false } = {},
 ) {
+  // No turn provider on this path: the walk completes synchronously.
+  return walkExpression(
+    root,
+    outgoing,
+    termKey,
+    isExclusive,
+    check,
+    validateOnly,
+  ).next().value;
+}
+
+/** Recheck physical ownership without materializing a signature or provenance. */
+export async function isRepeatedClassExpressionEligible(
+  root,
+  outgoing,
+  isExclusive,
+  { check, cooperate } = {},
+) {
+  const walk = walkExpression(
+    root,
+    outgoing,
+    undefined,
+    isExclusive,
+    check,
+    true,
+    cooperate,
+  );
+  let step = walk.next();
+  while (!step.done) {
+    await step.value;
+    step = walk.next();
+  }
+  return step.value === true;
+}
+
+function* walkExpression(
+  root,
+  outgoing,
+  termKey,
+  isExclusive,
+  check,
+  validateOnly,
+  cooperate,
+) {
   const pending = [[root, "class", 0, 0]];
   const visited = new Set();
   const tokens = validateOnly ? undefined : [];
   const quads = validateOnly ? undefined : [];
   while (pending.length) {
+    const turn = cooperate?.();
+    if (turn) yield turn;
     const [term, role, depth, precedingCells] = pending.pop();
     const repeated = term.termType === "BlankNode" && visited.has(term.value);
     // Still charge execution for the edge, never a second list member.

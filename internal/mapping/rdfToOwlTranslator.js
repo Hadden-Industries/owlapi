@@ -57,6 +57,7 @@ import {
 import { createRdfReadView } from "./rdfReadView.js";
 import {
   createRepeatedClassExpressionReader,
+  isRepeatedClassExpressionEligible,
   repeatedClassExpression,
 } from "./repeatedClassExpression.js";
 import { createPreserveRoleListReader } from "./preserveRoleList.js";
@@ -6504,30 +6505,33 @@ class RdfGraphInterpreter {
     const outgoing = (term) => this.#outgoing(term);
     const check = (term, depth, listLength) =>
       this.#checkRepeatedClassExpression(term, depth, listLength);
+    const cooperate = () => this.#execution.cooperate();
     const signatureOf = createRepeatedClassExpressionReader(outgoing, termKey, {
       check,
+      cooperate,
       maxExpressionDepth: this.#configuration.maxExpressionDepth,
       maxRdfListLength: this.#configuration.maxRdfListLength,
     });
     const assertions = new Map(),
       validRoots = new Map();
     const isEligible = (root, isExclusive) =>
-      repeatedClassExpression(root, outgoing, termKey, isExclusive, {
+      isRepeatedClassExpressionEligible(root, outgoing, isExclusive, {
         check,
-        validateOnly: true,
-      }) === true;
-    return (source, predicate, target) => {
-      if (!isEligible(target, isExclusiveCopy)) return false;
-      const signature = signatureOf(target);
+        cooperate,
+      });
+    return async (source, predicate, target) => {
+      if (!(await isEligible(target, isExclusiveCopy))) return false;
+      const signature = await signatureOf(target);
       if (signature === undefined) return false;
       const key = JSON.stringify([termKey(source), predicate]);
       let candidates = assertions.get(key);
       if (!candidates) {
         candidates = new Map();
         for (const { object } of this.#outgoing(source, predicate)) {
-          this.#execution.checkEach();
+          const pause = cooperate();
+          if (pause) await pause;
           if (object.termType !== "BlankNode") continue;
-          const shape = signatureOf(object);
+          const shape = await signatureOf(object);
           if (shape === undefined) continue;
           let roots = candidates.get(shape);
           if (!roots) candidates.set(shape, (roots = []));
@@ -6539,9 +6543,10 @@ class RdfGraphInterpreter {
       if (!roots) return false;
       let match = false;
       for (const root of roots) {
-        this.#execution.checkEach();
+        const pause = cooperate();
+        if (pause) await pause;
         const key = this.#termIndexKey(root);
-        if (!validRoots.has(key)) validRoots.set(key, isEligible(root));
+        if (!validRoots.has(key)) validRoots.set(key, await isEligible(root));
         if (!validRoots.get(key)) continue;
         if (match) return false;
         match = true;
@@ -10479,21 +10484,50 @@ class RdfGraphInterpreter {
     const chainSuffixes = new Map(),
       suffixIds = new Map(),
       assertedChains = new Map();
+    let chainLowerBounds;
     const empty = { length: 0 };
+    const rememberPrefixBound = async (path, tailLength) => {
+      if (!path.length) return;
+      const bounds = (chainLowerBounds ??= new Map());
+      while (path.length) {
+        const pause = this.#execution.cooperate();
+        if (pause) await pause;
+        const [key] = path.pop();
+        tailLength++;
+        bounds.set(key, Math.max(bounds.get(key) ?? 0, tailLength));
+      }
+    };
     // Intern each named member plus its exact suffix. Complete signatures
     // are cheap to compare even when many detached heads share a long tail.
     const chainShape = async (head) => {
       const path = [];
+      const active = new Set();
+      const limit = this.#configuration.maxRdfListLength;
       let node = head;
       let suffix;
       while (node.termType === "BlankNode") {
         const pause = this.#execution.cooperate();
         if (pause) await pause;
+        const remaining = limit - path.length;
+        if (!remaining) {
+          await rememberPrefixBound(path, 1);
+          return;
+        }
         const key = this.#termIndexKey(node);
         if (chainSuffixes.has(key)) {
           suffix = chainSuffixes.get(key);
+          if (suffix?.length > remaining) {
+            await rememberPrefixBound(path, suffix.length);
+            return;
+          }
           break;
         }
+        const lowerBound = chainLowerBounds?.get(key);
+        if (lowerBound > remaining) {
+          await rememberPrefixBound(path, lowerBound);
+          return;
+        }
+        if (active.has(key)) break;
         const first = this.#outgoing(node, RDF_VOCABULARY.first);
         const rest = this.#outgoing(node, RDF_VOCABULARY.rest);
         if (
@@ -10504,8 +10538,7 @@ class RdfGraphInterpreter {
           chainSuffixes.set(key, undefined);
           break;
         }
-        // An unresolved visited cell also stops a cycle within this walk.
-        chainSuffixes.set(key, undefined);
+        active.add(key);
         path.push([key, first[0].object.value]);
         node = rest[0].object;
       }
@@ -10515,14 +10548,15 @@ class RdfGraphInterpreter {
         const pause = this.#execution.cooperate();
         if (pause) await pause;
         const [key, member] = path.pop();
-        if (suffix && suffix.length < this.#configuration.maxRdfListLength) {
+        if (suffix) {
           let byTail = suffixIds.get(member);
           if (!byTail) suffixIds.set(member, (byTail = new Map()));
           if (!byTail.has(suffix))
             byTail.set(suffix, { length: suffix.length + 1 });
           suffix = byTail.get(suffix);
-        } else suffix = undefined;
+        }
         chainSuffixes.set(key, suffix);
+        chainLowerBounds?.delete(key);
       }
       if (suffix?.length >= 2) return suffix;
     };
@@ -10565,7 +10599,7 @@ class RdfGraphInterpreter {
         if (
           this.#rdfReconstructionPolicy
             .recoversRepeatedClassExpressionAnnotations &&
-          targets.repeatedExpression(source, predicate.value, target)
+          (await targets.repeatedExpression(source, predicate.value, target))
         )
           return "repeated-expression";
       },
@@ -10604,8 +10638,15 @@ class RdfGraphInterpreter {
         if (edge.predicate.value === OWL_VOCABULARY.disjointWith) {
           const left = await this.#classExpression(edge.subject, 0);
           const right = await this.#classExpression(edge.object, 0);
+          const classes = [left, right];
+          requireDistinctListArity(
+            classes,
+            2,
+            OWL_VOCABULARY.disjointWith,
+            this.#execution,
+          );
           axiom = this.#dataFactory.getOWLDisjointClassesAxiom(
-            [left, right],
+            classes,
             scope.annotations(),
           );
         } else {
@@ -11022,7 +11063,7 @@ class RdfGraphInterpreter {
     }
     // The prospective child depth is not a visited depth for an empty list.
     const previous = this.#beginScopedExpression(-1);
-    const finishEffects = scope.beginListEffects();
+    const finishEffects = scope.beginListEffects(evaluation.kind);
     const admitted = scope.admittedLists?.();
     let result;
     try {
