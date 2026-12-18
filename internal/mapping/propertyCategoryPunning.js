@@ -955,14 +955,23 @@ export class JavaRdfPunning {
     const iri = predicate.term.value;
     const declared = this.ruleCategory(iri);
     if (declared === "object" && this.#sets.get("annotation").has(iri)) return;
+    const literal = object.term.termType === "Literal";
+    const support = this.#subpropertyCategory(predicate);
+    const scopedData = this.#ruleData.has(predicate);
+    // An admitted object range can qualify this literal without adding a
+    // category to resource assertions or replacing competing link evidence.
+    const objectRangeLiteral =
+      literal &&
+      scopedData &&
+      (support === undefined || support === "object") &&
+      this.#acceptedObjectRanges?.has(predicate);
     const localCategory =
       declared ??
-      (this.objectUse(predicate)
+      (this.objectUse(predicate) || objectRangeLiteral
         ? "object"
-        : this.#ruleData.has(predicate)
+        : scopedData
           ? "data"
           : undefined);
-    const support = this.#subpropertyCategory(predicate);
     const category = localCategory ?? support;
     // Local object evidence comes from declarations or consuming rules.
     if (
@@ -973,7 +982,7 @@ export class JavaRdfPunning {
       return;
     if (category === "data" || category === "annotation") return;
     if (
-      object.term.termType === "Literal" &&
+      literal &&
       (category === "object" || (!support && candidate.objectLiteral))
     ) {
       output.push({

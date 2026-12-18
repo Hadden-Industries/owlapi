@@ -771,6 +771,8 @@ const valueAndSelf =
   valueSubclass +
   ":X rdfs:subClassOf [ owl:onProperty :p; owl:hasSelf true ] . ";
 const objectRange = ":p rdfs:range owl:Thing .";
+const rangeLiteral = objectRange + ' :C :p "v" .';
+const scopedValue = swrl + scoped(valueOperand, "_:x");
 const rangeProbe = { ...residual, object: named(owl + "Thing") };
 const laterLiteral = {
   ...literalWarning,
@@ -888,6 +890,16 @@ test.each([
       ':s a owl:AnnotationProperty,owl:ObjectProperty . :p rdfs:subPropertyOf :s . :C :p "v" .',
     lateObject,
   ].map((body) => [body, [{ ...precedence, iri: iri("s") }, cLiteral]]),
+  ...[
+    scopedValue,
+    swrl + scoped("[owl:onProperty :p; owl:allValuesFrom xsd:string]", "_:x"),
+    "",
+  ].map((rule) => [rule + rangeLiteral, [cLiteral]]),
+  [
+    ":p a owl:DatatypeProperty . " + scopedValue + rangeLiteral,
+    [{ ...classRange, range: owl + "Thing" }],
+  ],
+  [scopedValue + objectRange + " :C a owl:Class; :p :v .", []],
   [valueAndSelf + objectRange, []],
   [valueAndSelf, [reuse]],
   [
