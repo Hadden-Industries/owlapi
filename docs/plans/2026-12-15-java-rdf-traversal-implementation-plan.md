@@ -1,6 +1,6 @@
 # Implement Java-compatible RDF traversal
 
-**OwlAPI 0.2.0 · HISEW R3 · Local implementation in progress · 17 December 2026**
+**OwlAPI 0.2.0 · HISEW R3 · Local implementation in progress · 19 December 2026**
 
 **Make the result of a Java-compatible RDF load depend on the facts available when each Java handler runs.**
 Preserve the broader outcomes selected by the owner.
@@ -28,13 +28,34 @@ The [repository toolchain selector](../../scripts/java-toolchain.mjs) admitted t
 Keep the 25.0.4.1+1-LTS qualification, the later characterization and the new qualification as separate editions.
 Never rewrite a historical identity or treat the new selection as a completed qualification.
 
-| Question                    | Disposition                                                                                                                                                                                                                                      |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| What was inspected?         | Clean `oh-one-oh-plus` checkout at the design revision above. Only design documents changed after signed runtime `04c74ee34fabc7aa26cd69a3724b57ecada40119`. Recheck the real implementation parent and any intervening changes before starting. |
-| What can start technically? | SLICE-133 established the comparison. SLICE-134 completed at signed `38eef168`. Each later slice requires the evidence specified below. SLICE-137 must prove the labelled E6 refusal and both successful neighbors before activation.            |
-| What needs the owner?       | No current scope or compatibility question remains open. Escalate new conflicts under the agreed variability and recovery rules.                                                                                                                 |
-| What is the delivery state? | The owner authorized local implementation, required configuration and signed checkpoints. Keep activation separate from package qualification. Installation, publication and release remain subject to their own authority.                      |
-| What remains independent?   | The [preserve-mode publication hold](2026-12-13-preserve-role-publication.md#review-stopping-and-recovery) survives. A Java repair cannot settle preserve priorities, authorize a second solver or promote the package.                          |
+| Question                    | Disposition                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| What was inspected?         | Branch `oh-one-oh-plus` through signed `d595c84ac21ae7052ec0a0804c9483d70bed34f5` (11 local commits ahead of `origin/oh-one-oh-plus` at `761033f6`), plus the current uncommitted working-tree edits on top of `d595c84a` (10 modified runtime/test files, this plan, and untracked `internal/mapping/repeatedClassExpression.test.js`).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| What can start technically? | SLICE-133 through SLICE-136 are complete (SLICE-136 closed cleanly at signed `c4e18c2c`: 104 suites, 4,323 passing, 1 release-only skip, 2,848 diagnostic comparisons with the 16 intended warning updates, 908 zero-drift public comparisons, and full 27-path cumulative review verdict). SLICE-137 has 6 signed checkpoints (`303a220f`, `e32ec203`, `6e800d1f`, `73350407`, `d8efb7e5`, `d595c84a`; fixed cumulative review base `c4e18c2c`). Signed `d595c84a` passed 118 suites (5,724 passing, 1 release-only skip) and 908 zero-drift public comparisons, with 7 remaining cumulative review findings being resolved in the current working tree. The public Java traversal gate in [`internal/behavior/javaRdfTraversal.js`](../../internal/behavior/javaRdfTraversal.js) remains inactive (`false`). Remaining slices after SLICE-137: SLICE-138, SLICE-139, SLICE-140. |
+| What needs the owner?       | No current scope or compatibility question blocks SLICE-137 closure. Carried-forward holds: (a) resolve the SLICE-136 blocked combined custom-factory cardinality/detached-proof test hold before SLICE-139 public activation (via an ordinary non-security-framed unit test or explicit owner disposition); (b) Mac and Linux measurements for the `normative-v1` defaults (1,024 Turtle-family frames, 16,384 UTF-8 bytes sniffing trivia) remain separately open.                                                                                                                                                                                                                                                                                                                                                                                                              |
+| What is the delivery state? | Local signed commits only; no pushes; no security reviews until explicitly authorized after all ordinary cumulative reviews pass; no external reviews; one cumulative GPT-6.3 Astra Max ordinary review per signed checkpoint from the slice base; clean up spent temporary files when done.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| What remains independent?   | The [preserve-mode publication hold](2026-12-13-preserve-role-publication.md#review-stopping-and-recovery) survives. A Java repair cannot settle preserve priorities, authorize a second solver or promote the package.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+
+### Execution discipline to prevent review churn
+
+Across SLICE-135 (25 checkpoints), SLICE-136 (25 checkpoints; 200,383 cumulative diff lines reviewed, 17.5 times the 11,427-line final diff), and SLICE-137 (6 checkpoints; finding counts `18 -> 12 -> 7 -> 5 -> 4 -> 7`), the cumulative findings were genuine reproducible P1/P2 defects caused by five recurring structural gaps.
+
+1. **Patching individual witnesses instead of closing the whole defect class.**
+   Cancellation precedence recurred across 4 SLICE-137 review rounds, constant-output quadratic work recurred across 5 rounds, unclassified factory `RangeError` leaks recurred across 3 rounds, and authored-versus-canonical identity recurred across 2 rounds.
+2. **Missing compound-AST structural hash memoization and document-scoped canonical interning.**
+   [`internal/collections/structuralHash.js`](../../internal/collections/structuralHash.js) caches digests only for `IRI` nodes via `iriDigests`.
+   Its `hashNative()` and [`structuralComparator.js`](../../internal/collections/structuralComparator.js) `equalNative()` recursively walk every frozen `OWLStructuralObject` on every set, map, and equality check, forcing fragile ad-hoc caches in higher layers.
+3. **Scattered manual cancellation checks.**
+   [`internal/mapping/javaRdfTraversal.js`](../../internal/mapping/javaRdfTraversal.js) contains 46 direct `this.#df.*` call sites, and [`internal/mapping/javaRdfSubjectView.js`](../../internal/mapping/javaRdfSubjectView.js) retains multiple synchronous `subjectIndex()` backdoors alongside cooperative preparation.
+4. **Reactive per-handler verification against released OWLAPI 5.5.1.**
+   Checking handlers only after a review failure repeatedly surfaced unmodeled released behavior instead of settling the handler family upfront under [ADR 0019](../adr/0019-java-profile-source-inspection.md).
+5. **Using cumulative LLM review as a fuzzer instead of shifting discovery left.**
+   `fast-check` is already installed in [`package.json`](../../package.json) (`>=4.11.0`) and required by [the verification contract](../designs/java-rdf-traversal/verification.md#generated-differential-tests), yet zero tests under `internal/mapping/` use it, and no local multi-counter work or proxy-factory cancellation harness runs before signing.
+
+**Governing rule for SLICE-137 closure through SLICE-140.**
+Fix whole defect classes at architectural choke points rather than patching single witnesses.
+Run all four [mandatory shift-left pre-review verification gates](#mandatory-shift-left-pre-review-verification-gates) and the [pre-signing sibling-sweep](#pre-signing-sibling-sweep-checklist) over `git diff <slice-base>` before refreshing provenance or signing a checkpoint.
+Target one clean signed checkpoint per remaining step.
 
 ### Decisions for the compatibility owner
 
@@ -1381,6 +1402,89 @@ A duplicate variant can still remove its bare base after an intervening addition
 A proved suppressed base cannot grant a second quota credit or replace current admission checks on unrelated staged values.
 Retain the single-copy and repeated-admission controls, measure both total admission hashing and replacement hashing, and preserve the cap-1 survivor and no residual or diagnostic drift.
 
+**Paired disposition at `d595c84a`.**
+Use the same ordered authored-subject access for private flat, chain, nested signature and physical eligibility walks.
+Prepare an uncached subject cooperatively at its actual read, after the applicable limit and completed-result checks.
+Keep the inactive path synchronous and preserve the existing first-failure order and all per-copy exclusivity checks.
+Require the exact scheduled abort at both 16,384-row read boundaries and the original axiom cap when uninterrupted.
+
+Keep structural signatures separate from reusable physical eligibility regions.
+Record a contiguous interval of physical traversal ordinals only for a fully checked fresh tree with no reused interior or repeated node.
+A completed valid child can be reused even when its enclosing root later fails.
+On reuse account for the entire region in the current root's coverage and reject overlap with an independently reached blank or region for that root only.
+Preserve the relative limits, ordered checks and ordinary walk where no reusable region applies.
+On the 32-, 64- and 128-member late-repeat cases require bounded aggregate work, one axiom and nine residuals.
+
+Check cancellation immediately after constructing a supplied annotation and before another model callback, payload publication or replacement begins.
+Accumulate surviving literal-reifier payloads in one incremental ordered structural collection.
+Each reifier retains its own payload and replacement postcondition.
+Materialize an array only when an actual handler drains the collection and clear unused resource payload without copying it.
+Keep chronological effects, equality, annotation suppression and exact abort and callback order.
+
+For `owl:sameAs` and `owl:differentFrom`, visit both actual individuals and pass both typed operands to eligible native source-preserving construction when they are equal.
+Both released Java routes admit an annotated singleton for the measured asserted and reifier-only inputs, including annotation publication off.
+Keep the actual axiom kind, source arity 2, the selected annotation payload and the one-survivor limit.
+Unsupported supplied operations refuse an equal pair with the selected predicate and observed 1 before calling that operation.
+Distinct pairs retain their supplied callbacks and ordinary failure behavior.
+Keep the explicit `owl:AllDifferent` list minimum unchanged.
+Include both singleton pair kinds in the private storage family's shared reconstruction check alongside existing equivalences and scoped rules.
+Use the existing same-individual and different-individual self-triple mappings, verify annotated and bare Turtle and RDF/XML readback, and refuse a lossy projection before either sink opens.
+Keep factory and receiver capabilities, public factory minima and inactive public behavior separate.
+
+After successful native singleton construction, retain positive normalization evidence for the exact ordered immutable operand pair and operation.
+Visit and validate both actual operands on every use and keep their effects independent.
+Reuse the normalized representative and that visit's annotations with the original source arity and factory boundaries.
+At admission distinguish a published bare base from an admitted annotation variant and an actual settled removal.
+Let structural removal dominate identity-local presence and retain the structural fallback for unproved operands and foreign inputs.
+Keep last-addition order, the addition count and quota checks for every visit.
+Compare one and many copies for labelled identical operands, bare identical operands and labelled distinct but equal operands at widths 32, 64 and 128.
+Count total physical coverage, pending payload, equality, normalization and admission work, and retain the exact cap-one survivor and residuals.
+
+#### Resumption and structural closure for SLICE-137 (from `d595c84a`)
+
+Fixed cumulative review base: `c4e18c2c`.
+Do not expand SLICE-137 scope into SLICE-138 manager code or refactor `#readerScope()` inside the `c4e18c2c` diff.
+
+**Current working-tree audit for the 7 `d595c84a` cumulative review findings.**
+
+| #   | Priority and area                                                | Observed defect at `d595c84a`                                                                                                                                                                                                                                                                                               | Current working-tree status and remaining gap                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| --- | ---------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | P1 · Cooperative subject-prep bypass                             | Wide chain source and nested repeated-expression subject bypassed cooperative prep in `javaRdfSubjectView.js` (reproduced at 16,384 outgoing rows; timer scheduled at `subjectIndex` lost to `maxAxioms: 0`).                                                                                                               | Uncommitted edit adds `orderedOutgoing` in [`internal/mapping/javaRdfSubjectView.js`](../../internal/mapping/javaRdfSubjectView.js), but still leaves 5 synchronous `subjectIndex(subject)` backdoors (`outgoing`, `hasAuthoredLiteral`, `authoredAnnotationSources`, `constructorOccurrence`, `constructorOutgoing` at lines 88–165) that must be closed on the private view.                                                                                                                                                                                                                                                                                 |
+| 2   | P1 · Post-`getOWLAnnotation` cancellation precedence             | Supplied `getOWLAnnotation` aborts while returning the final label in a `sameAs` reifier; the subsequent annotated-axiom factory throws and masks the original abort reason.                                                                                                                                                | Uncommitted edit adds one `this.#execution.check()` in [`internal/mapping/javaRdfTraversal.js`](../../internal/mapping/javaRdfTraversal.js) (~line 793), leaving the other ~45 direct `this.#df.*` call sites unprotected unless routed through one guarded factory facade.                                                                                                                                                                                                                                                                                                                                                                                    |
+| 3   | P2 · `owl:sameAs` / `owl:differentFrom` self singletons          | Reifier-only and asserted self-relations leaked raw `RangeError`. Released OWLAPI 5.5.1 (`f760b3a4`, `TripleHandlers.java` `TPDifferentFromHandler` 1297–1310 and `TPSameAsHandler` 1927–1940) accepts both on explicit Turtle and automatic Rio (annotations on and off), returning 1 annotated singleton and 0 residuals. | Uncommitted edits across `javaRdfTraversal.js`, [`internal/storage/rdfStorage.js`](../../internal/storage/rdfStorage.js) (`isSingletonRdfRelation`), [`internal/storage/storerRegistry.js`](../../internal/storage/storerRegistry.js), and [`internal/mapping/javaRdf137Representation.test.js`](../../internal/mapping/javaRdf137Representation.test.js) implement native source-preserving admission, foreign-factory `OWLSyntaxError` (`predicate`, `observed: 1`), and pre-sink lossy-projection refusal (keeping `owl:AllDifferent` minimum unchanged). Verify all entry, format, annotation, and storage round-trip combinations.                        |
+| 4   | P2 · Undrained literal-reifier payload rehashing                 | Rebuilding `StructuralSet` per reifier produced 527 / 2,079 / 8,255 insertions at widths 32 / 64 / 128 (1 axiom, 0 residuals).                                                                                                                                                                                              | Uncommitted edit in `javaRdfTraversal.js` changes `#pendingAnnotations` to an incremental `StructuralSet` materialized only in `#takeAnnotations()` and cleared without copying on unused resource payloads. Verify linear work counts across widths.                                                                                                                                                                                                                                                                                                                                                                                                          |
+| 5   | P2 · Repeated blank lookups across shared unions                 | Asserted-root eligibility walk produced 1,293 / 4,621 / 17,421 blank `termId` calls at widths 32 / 64 / 128 (1 axiom, 9 residuals).                                                                                                                                                                                         | Uncommitted edit in [`internal/mapping/repeatedClassExpression.js`](../../internal/mapping/repeatedClassExpression.js) (plus `rdfToOwlTranslator.js` and untracked `internal/mapping/repeatedClassExpression.test.js`) adds a `Coverage` sparse segment tree and `createRepeatedClassExpressionEligibility`, but has an `O(N^2)` bypass at lines 339–352: it caches a node in `index.regions` only when `closing.skips === coverage.count` (zero cached children skipped). If a shared subtree `S` is cached first and `N` later roots share a wrapper chain `W_N -> ... -> W_1 -> S` failing late, none of `W_1...W_N` is cached, reproducing quadratic work. |
+| 6   | P2 · Repeated unlabelled bare singleton admission hashing        | Repeating an unlabelled self-equivalence produced 1,024 / 4,096 / 16,384 complement visits at widths 32 / 64 / 128.                                                                                                                                                                                                         | Uncommitted edit in [`internal/mapping/javaRdfAxiomAdmission.js`](../../internal/mapping/javaRdfAxiomAdmission.js) and [`internal/mapping/javaRdfAxiomAdmission.test.js`](../../internal/mapping/javaRdfAxiomAdmission.test.js) tracks `publishedBare` separately from `removed` and `variants` (38 admission tests reported passing). Verify under the unified structural-hashing layer below.                                                                                                                                                                                                                                                                |
+| 7   | P2 · Repeated labelled equivalences between distinct equal pairs | Distinct physical class operands with equal wide intersections produced 4,096 / 16,384 / 65,536 complement checks under `#equivalentAxiom` at widths 32 / 64 / 128 (1 survivor).                                                                                                                                            | Not yet implemented in the uncommitted working tree.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+
+`docs/provenance/rights-inventory.json` and `docs/provenance/provenance.json` have not yet been refreshed for the uncommitted edits, and the full combined suite has not yet been run on the working tree.
+
+**Required structural fixes to close SLICE-137 in one clean checkpoint.**
+
+1. **Guarded DataFactory facade in [`internal/mapping/javaRdfTraversal.js`](../../internal/mapping/javaRdfTraversal.js).**
+   Wrap all `this.#df.*` operations used by `JavaRdfTraversal` behind a thin private document-local facade (roughly 30 lines, zero new dependencies) that invokes `this.#execution.check()` immediately before and after every factory call whenever a signal or timeout is active or `this.#df` is non-native.
+   This closes all 46 direct factory call sites structurally so a post-abort factory exception can never mask the caller's abort reason.
+2. **Single cooperative subject-preparation seam in [`internal/mapping/javaRdfSubjectView.js`](../../internal/mapping/javaRdfSubjectView.js).**
+   Route every uncached subject lookup on the private Java view (`orderedOutgoing`, `outgoing`, `hasAuthoredLiteral`, `authoredAnnotationSources`, `constructorOccurrence`, `constructorOutgoing`) through one cooperative `ensurePrepared(subject)` seam.
+   Return synchronously when already cached or when `runCooperativeSteps` completes within the 50 ms turn; return a `Promise` only when a host turn triggers.
+   Confine synchronous `subjectIndex()` strictly to the inactive legacy path scheduled for removal in SLICE-139.
+3. **Root-level native structural hash memoization plus document-scoped hash-consing.**
+   In [`internal/collections/structuralHash.js`](../../internal/collections/structuralHash.js) (preserving the `collections-are-leaf-primitives` rule in [`.dependency-cruiser.json`](../../.dependency-cruiser.json)), keep `hashNative()` bit-identical to `hashKeyText()` so foreign-string and native-object lookups always land in the exact same bucket.
+   Memoize the top-level `hashCapturedKey(key, processSalt, body)` result (matching the constant `processSalt` in [`internal/collections/structuralHashTable.js`](../../internal/collections/structuralHashTable.js)) in two `WeakMap`s (`nativeFullHashes`, `nativeBodyHashes`) gated on `isNativeStructuralValue(key)` (proven immutable and frozen via [`model/structural.js`](../../model/structural.js) and [`internal/collections/structuralProjection.js`](../../internal/collections/structuralProjection.js)).
+   In [`internal/collections/structuralComparator.js`](../../internal/collections/structuralComparator.js) (`equalNative`), add an `O(1)` cached-hash inequality short-circuit when both native operands carry differing cached hashes.
+   Inside `JavaRdfTraversal`, maintain a document-local `StructuralHashTable` interner (released in `finally` at the end of `interpret()`) mapping each newly constructed native `OWLClassExpression` or `OWLDataRange` to a canonical representative (or memoized canonical pair proof).
+   When two distinct blank nodes translate to structurally equal wide expressions (Finding 7), still visit both operands and preserve their independent diagnostic effects, while `#equivalentAxiom`, `normalizeStructuralSet` (`model/structural.js`), `StructuralHashTable.#find`, and `JavaRdfAxiomAdmission` resolve equality and deduplication in `O(1)` across equivalence, disjointness, and singleton handlers.
+4. **Graph-theoretic fix for [`internal/mapping/repeatedClassExpression.js`](../../internal/mapping/repeatedClassExpression.js).**
+   Replace the brittle `closing.skips === coverage.count` caching condition with the directed-graph join-node invariant: a walk from root `r` visits a blank node twice if and only if either `r` lies on a cycle or the walk visits some join node (`x` with `in-degree_G(x) >= 2`) twice.
+   Use `CompactRdfGraph`'s incoming-edge index so any verified blank-node subtree containing zero internal join nodes is provably isolated and needs no interval or coverage tracking after its first check.
+   For subtrees reaching join nodes — including single-entry wrapper chains `W_k -> ... -> W_1 -> S` above an already-cached shared subtree `S` — path-compress unary and single-entry chains (`{ chainInterval, targetRegion, deltaDepth, deltaLength }`) so every wrapper resolves in `O(1)` instead of refusing to cache when `closing.skips !== coverage.count`.
+   Preserve `isExclusive` checks for the copied target and exact first-failure limit ordering, and add wrapper-chain-above-shared-subtree tests to `internal/mapping/repeatedClassExpression.test.js`.
+5. **Complete ADR 0019 handler audit table before signing.**
+   Before committing the SLICE-137 checkpoint, verify all roughly 35 RDF handlers in `internal/mapping/javaRdfTraversal.js` in one pass against released OWLAPI 5.5.1 (`f760b3a4`) and unmodified JVM probes (explicit Turtle and automatic Rio, `loadAnnotationAxioms` true and false), covering:
+   - collapsed `[x, x]` operands (native singleton versus foreign typed `OWLSyntaxError` versus `isSingletonRdfRelation` storage round-trip);
+   - reification and redispatch parity (streaming versus ordinary handlers, overwritten slots, 2 or more distinct labels, `lastAddedAxiom` removal, authored versus canonical identity for `daml:`, `owl11:`, `rdf:subject`, and `owl:sourceIndividual`);
+   - dual-role annotation-draining asymmetries (`TPEquivalentPropertyHandler`, `TPPropertyDisjointWithHandler`, `TypeFunctionalPropertyHandler`; see [the external design review](../designs/java-rdf-traversal/review-antigravity.md)).
+
 ### SLICE-138 · Publish the right document through the real manager
 
 **Trace** — REQ-129/133/134, AC-129/133/134, QA-129/133/134, DEC-144/145/147/150.
@@ -1497,6 +1601,22 @@ Release owned evidence once on each path.
 Preserve the caller's dataset and any other live projected view.
 Keep the same primary failure and do not replay publication to recover lost cleanup state.
 
+#### Concrete execution sequence for SLICE-138
+
+1. **Run two upfront probes before editing production code.**
+   - Pin the exact E3 pre-registered `:root`/`:leaf` failure call against released `f760b3a4` `OWLRDFConsumer.chooseAndSetOntologyIRI` (explicitly excluding the contaminated `b61ebe2da` `ontologySubImportIRIs` build).
+   - Run the cyclic import (`A <-> B`) and `NodeID.COUNTER` offset experiment on Eclipse Temurin `25.0.5.1+2-LTS` comparing `loadOntology(IRI)` versus `loadOntologyFromOntologyDocument(IRI)`.
+2. **Implement all five cohesive SLICE-138 seams together in one pass.**
+   - Replace full discovery work with a Phase-1-only Java CP2 discovery scan in [`internal/mapping/rdfToOwlTranslator.js`](../../internal/mapping/rdfToOwlTranslator.js) (`prepare()`), skipping Phases 2–8, pending order indexing, and speculative logical construction.
+   - Widen `deferOntologyIdentity` whenever `ontologyIRIs.size > 1` (for example, whenever any import exists) or unresolved header candidate filtering or collision remains.
+   - Pass an explicit `caller: "manager" | "direct"` distinction so 0-import manager loads never preseed `declarationEntities`, and bypass the eager all-axiom closure declaration walk in [`model/owlOntologyManager.js`](../../model/owlOntologyManager.js) (`#loadPublishedDocument`) whenever Java traversal and `#javaImportSignature` are active.
+   - Implement `javaRdfOntologyIdCandidates()` in [`internal/mapping/javaRdfTraversal.js`](../../internal/mapping/javaRdfTraversal.js) (currently a stub returning `undefined`) following released `f760b3a4` filtering while preserving JS explicit-header, Q4, and DEC-147 rules.
+   - Assign a single disposal owner from syntax admission through preparation handover across import suspension, import failure, abort, and deferred-ID collision while preserving the exact two-transaction authorization sequence (`Authorize leaf -> load leaf -> authorize leaf again`).
+3. **Verify before signing.**
+   Exercise `fc.asyncModelRun` load, abort, collision, retry, and disposal lifecycle histories.
+   Verify zero eager all-axiom closure scans on wide premanaged leaves and diamonds, and verify cancellation during the second import recheck.
+   Run all four [shift-left pre-review verification gates](#mandatory-shift-left-pre-review-verification-gates) and the [pre-signing sibling-sweep](#pre-signing-sibling-sweep-checklist), then sign one checkpoint and run one cumulative GPT-6.3 Astra Max review from SLICE-137's final SHA.
+
 **Exit.**
 Check direct, prepared, reused and failed loads through the real manager.
 Verify metadata lifetime, prior registrations, callback order and no new retrieval.
@@ -1508,6 +1628,14 @@ Keep annotation collection, import authorization, cancellation and document life
 **Trace** — REQ-129 through REQ-135 with matching AC and QA numbers, DEC-144 through DEC-151.
 Integrate only after all consumer paths have an agreed target and passed the isolated comparisons.
 Resolve all material evidence gaps and any new compatibility conflicts before activation.
+
+**Pre-activation hold carried forward from SLICE-136 (`c4e18c2c`).**
+Before flipping `javaTraversalEnabled()` in [`internal/behavior/javaRdfTraversal.js`](../../internal/behavior/javaRdfTraversal.js) to `true`, resolve the blocked combined custom-factory cardinality-overflow and detached-proof-ledger regression test via an ordinary non-security-framed unit test for `RdfToOwlTranslator` cardinality overflow and cache-proof isolation or an explicit owner disposition.
+
+**Architectural simplification milestone.**
+After switching `javaTraversalEnabled()` on, delete all superseded legacy Java interpretation code from [`internal/mapping/rdfToOwlTranslator.js`](../../internal/mapping/rdfToOwlTranslator.js) (`#resolveJavaRdfTypeRoles`, `#replayJavaTypeLinks`, `#replayJavaRangeEvidence`, `#trackJavaResource`, `#javaChainPrecedes`, Java-only `sourceQuads` paths, property snapshots, and reifier heuristics).
+Simplify `#readerScope()` (currently roughly 480 lines of coupling) wherever dead dual-mode branches disappear.
+Update [`docs/compatibility/rdf-parser-metadata.md`](../compatibility/rdf-parser-metadata.md), [`docs/compatibility/behavior-profiles.md`](../compatibility/behavior-profiles.md), [`docs/provenance/provenance.json`](../provenance/provenance.json), [`docs/provenance/rights-inventory.json`](../provenance/rights-inventory.json), and [`governance.test.js`](../../governance.test.js), and verify `npm run verify:architecture` against [`.dependency-cruiser.json`](../../.dependency-cruiser.json).
 
 **Switch rehearsal.**
 Before signing, run the matched input set against the last inactive checkout and the activated reader.
@@ -1575,6 +1703,10 @@ A prior mismatch cannot excuse a new rejected load, changed limit or lost model.
 If the package differs from the verified source, stop promotion at the failing consumer.
 Keep the performance report and manual release facts unchanged.
 Source tests alone cannot establish publication readiness.
+Confirm zero development tooling (`fast-check`, JVM harness, local paths, or traces) enters the published package.
+Verify the quiet-host 320-load paired benchmark (1.20 times wall and peak-heap ceiling).
+Keep the preserve-mode publication hold and the open Mac and Linux `normative-v1` default measurements explicitly separate.
+Run any separately authorized final Codex Security review only after all ordinary cumulative reviews are clean.
 
 ## Verification and evidence
 
@@ -1670,6 +1802,23 @@ If it changes behavior, discard the trace as proof and use the unmodified public
   If only a description survives, distinguish a new reconstruction from verification of the original bytes.
   The earlier totals and stored tests cannot choose a new expected outcome.
 
+#### Mandatory shift-left pre-review verification gates
+
+Run all four reusable development-only harnesses locally before signing any checkpoint commit (SLICE-137 closure through SLICE-140) so defect classes are discovered before cumulative LLM review.
+
+1. **Gate 1 · Multi-counter doubling-width work harness.**
+   Maintain a dedicated test suite (for example, `internal/mapping/javaRdfWorkBounds.test.js`) covering parametrized constant-output adversarial shapes at widths `N` in `{32, 64, 128}`: bare singletons, labelled singletons, distinct physically-equal operands, undrained literal reifiers, shared DAG subtrees and wrapper chains above cached subtrees with late repeats, detached chains at cap, and wide 16,384-row subjects.
+   Instrument all hot counters simultaneously (`CompactRdfGraph.termId`, `outgoing`, `hashCapturedKey`, `capturedKeysEqual`, `StructuralSet.add`, `walkExpression`, `JavaRdfAxiomAdmission.add`) and assert linear scaling (`C(128) / C(32) <= 4.5`).
+2. **Gate 2 · Exhaustive proxy-factory cancellation harness.**
+   Wrap `OWLDataFactory` in a `Proxy` that counts `M` total factory calls across a representative reifier, list, restriction, and annotation corpus.
+   Then run `M` passes aborting `AbortController` immediately inside call `k` (`k = 1 ... M`) and throwing a sentinel error if call `k + 1` executes.
+   Pair this with due-timer injection at every wide-subject accessor (`flat`, `chain`, `nested expression`, `eligibility`, `rule`, `annotation`).
+3. **Gate 3 · Exhaustive handler arity, alias, and reifier matrix.**
+   Maintain table-driven tests generating `[x, x]` (both identical IRIs and distinct structurally-equal blank expressions) for every RDF-reachable binary and N-ary OWL predicate under native and foreign factories, bare and reified, plus Turtle and RDF/XML storage round-trips, DAML and OWL11 aliases, and malformed or multi-valued reifier and nested `owl:Annotation` fields.
+4. **Gate 4 · Seeded `fast-check` differential campaign against unmodified JVM 5.5.1.**
+   Place the generator harness in `util/owlapi-reference/`, strictly outside shipped paths, exercising the `fast-check` (`>=4.11.0`) devDependency already declared in [`package.json`](../../package.json).
+   Use syntax-tree-driven RDF arbitraries (3–12 statements combining declarations, restrictions, shared lists, reifiers, `sameAs`/`differentFrom`, nested annotations, `owl:imports`, and DAML aliases) batched in one JVM invocation, with fresh-JVM re-verification on any mismatch and pinned seed and reduced bytes on failure.
+
 ### Work and performance gates
 
 Measure admitted events E and distinct rows U separately.
@@ -1740,6 +1889,18 @@ Keep the signed history.
 Use the installed `committing-to-git` skill's `commit create` workflow exclusively, with detailed per-file messages and verified signatures.
 Commit each completed slice after its checks and before review.
 No new branch, worktree, push, external review, persistent environment change or release follows from this plan.
+
+### Pre-signing sibling-sweep checklist
+
+Before running `commit create` and launching the cumulative GPT-6.3 Astra Max review, audit `git diff <slice-base>` and verify every item below.
+
+- Every new loop calls `cooperate()`.
+- Every factory or callback invocation crosses the guarded cancellation boundary.
+- Every private `JavaRdfSubjectView` read is cooperative.
+- Every `StructuralSet`, `StructuralHashTable`, or equality check on compound native objects is `O(1)` or bounded across all measured widths.
+- Every changed handler matches released `f760b3a4` and unmodified JVM receipts across both explicit Turtle and automatic Rio routes.
+- All four [shift-left pre-review verification gates](#mandatory-shift-left-pre-review-verification-gates) pass.
+- [`docs/provenance/rights-inventory.json`](../provenance/rights-inventory.json) and [`docs/provenance/provenance.json`](../provenance/provenance.json) are refreshed and verified without `--write` (`node util/generate-third-party-material.mjs`, `node util/refresh-review-facts.mjs`).
 
 **Independent ordinary assurance.**
 The owner's implementation amendment supersedes the [earlier overlapping review subjects](../designs/java-rdf-traversal/verification.md#how-to-verify-and-stop).
