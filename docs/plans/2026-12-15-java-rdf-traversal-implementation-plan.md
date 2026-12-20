@@ -1442,7 +1442,8 @@ Count total physical coverage, pending payload, equality, normalization and admi
 
 #### Resumption and structural closure for SLICE-137 (from `d595c84a`)
 
-Fixed cumulative review base: `c4e18c2c`.
+The fixed comparison base remains `c4e18c2c`.
+The cumulative review through `fd1d46a5` is the anchor for the remaining SLICE-137 correction reviews.
 Do not expand SLICE-137 scope into SLICE-138 manager code or refactor `#readerScope()` inside the `c4e18c2c` diff.
 
 **Current working-tree audit for the 7 `d595c84a` cumulative review findings.**
@@ -1661,6 +1662,19 @@ For detached chain matching retain validated runs and their next unexamined cell
 Each new start can use a known segment within its own remaining list budget.
 Only a completed terminator supplies an exact suffix signature.
 Preserve shorter valid acquisitions, cycle detection and the selected reader's original limit refusal.
+
+#### Facet callbacks and native set construction at `fd1d46a5`
+
+In the private facet decoder observe a due turn after literal construction and again after facet construction.
+Apply the sequence to direct, listed and detached reads, retaining only completed values.
+Empty object unions and intersections invoke the actual class constructor on each use because its override is independent of the Boolean operation.
+
+Validate every physical list independently.
+After a native ordered-vector miss, a set operation may reuse successful normalization for the exact same retained construction IDs, operation, typed owner and physical and retained lengths.
+Select the last occurrence in each logical group before comparing the retained set, including nested source arity.
+Preserve each visit's payload and effects.
+Exclude ordered chains and unproved operations.
+Measure fixed and permuted disjoint lists on both entries, including key preparation and native comparisons.
 
 ### SLICE-138 · Publish the right document through the real manager
 
@@ -2073,7 +2087,7 @@ No new branch, worktree, push, external review, persistent environment change or
 
 ### Pre-signing sibling-sweep checklist
 
-Before running `commit create` and launching the cumulative GPT-6.3 Astra Max review, audit `git diff <slice-base>` and verify every item below.
+Before running `commit create` and launching the GPT-6.3 Astra Max review, audit `git diff <slice-base>` and verify every item below.
 
 - Every new loop calls `cooperate()`.
 - Every factory or callback invocation crosses the guarded cancellation boundary.
@@ -2096,6 +2110,16 @@ Reuse an already running or completed review of the same range.
 Keep the historical comparison baselines, earlier evidence and all genuine findings.
 Keep every attempt and witness, including incomplete reads.
 Exit zero alone grants no credit.
+
+**Owner amendment for the remaining SLICE-137 corrections only.**
+Preserve the verified cumulative receipt and raw evidence from `c4e18c2c1d7d01576ec264f2563746f3e4084ccf` through `fd1d46a5a8d830a5d653ec9475585b6feca01ab9`.
+From that tip, run one ordinary read-only native GPT-6.3 Astra Max review at the repository root per changed signed checkpoint, based on the immediately preceding reviewed checkpoint.
+For a direct child use `review --commit <full-new-SHA>`.
+Verify both endpoints, changed paths, a complete read of the correction, affected callers and dependencies even where unchanged, explicit dispositions of prior findings and the verdict.
+Carry forward unchanged coverage only with prior receipts and Git object or diff evidence.
+Retain the finding register and all verification gates.
+Close on a verified clean correction without another cumulative review.
+Restore the full cumulative rule from SLICE-138 onward, starting at the final verified SLICE-137 tip.
 
 Compare actual public effects with the common base and the correct reference before classifying a finding.
 Distinguish an introduced regression from an older difference and a new policy choice.

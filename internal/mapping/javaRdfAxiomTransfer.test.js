@@ -1773,6 +1773,152 @@ function observeFactoryCalls(invoke) {
   return new Observed(java);
 }
 
+const facetAndBooleanPrefixes =
+  "@prefix old: <http://www.w3.org/2006/12/owl11#>. @prefix daml: <http://www.daml.org/2001/03/daml+oil#>. @prefix swrl: <http://www.w3.org/2003/11/swrl#>. ";
+const listedFacetBody =
+  facetAndBooleanPrefixes +
+  ":p a owl:DatatypeProperty . [] a owl:AllDisjointClasses; owl:members (:C [a owl:Restriction;owl:onProperty :p;owl:someValuesFrom [a rdfs:Datatype; owl:onDatatype xsd:integer; owl:withRestrictions ([xsd:minInclusive 2])]]) .";
+const integerType = [
+  "OWLDatatype",
+  ["IRI", "http://www.w3.org/2001/XMLSchema#integer"],
+];
+const listedFacet = [
+  "OWLFacetRestriction",
+  ["IRI", "http://www.w3.org/2001/XMLSchema#minInclusive"],
+  ["OWLLiteral", "2", "", integerType],
+];
+const restrictedValue = [
+  "OWLDataSomeValuesFrom",
+  [["OWLDataProperty", iri("p")]],
+  ["OWLDatatypeRestriction", integerType, [listedFacet]],
+];
+test.each(
+  readers.flatMap((reader) =>
+    ["abort", "failure", "success"].map((outcome) => ({ ...reader, outcome })),
+  ),
+)(
+  "listed facet literal callback precedes facet construction ($outcome, manager $managed, $transport)",
+  async (reader) => {
+    const controller = new AbortController();
+    const reason = new Error("caller cancellation");
+    const failure = new Error("later facet callback");
+    const calls = [];
+    let timer;
+    const factory = observeFactoryCalls((key, invoke) => {
+      if (timer) {
+        calls.push(key);
+        throw failure;
+      }
+      if (key === "getOWLFacetRestriction") {
+        calls.push(key);
+        if (reader.outcome === "failure") throw failure;
+      }
+      const value = invoke();
+      // The parser converts the literal once before the typed facet visit.
+      if (
+        key === "getOWLLiteral" &&
+        currentFrames().some(
+          (frame) => frame.getFunctionName() === "#readFacet",
+        )
+      ) {
+        calls.push(key);
+        if (reader.outcome === "abort") {
+          timer = setTimeout(() => controller.abort(reason), 0);
+          const due = performance.now() + 70;
+          while (performance.now() < due) {
+            /* The successful literal callback occupies a full host turn. */
+          }
+        }
+      }
+      return value;
+    });
+    const delivered = observeDelivery();
+    try {
+      const read = readAxioms(
+        "listed-facet",
+        listedFacetBody,
+        reader,
+        { signal: controller.signal },
+        factory,
+      );
+      if (reader.outcome === "abort") {
+        await expect(read).rejects.toBe(reason);
+        expect(timer).toBeDefined();
+        expect(controller.signal.aborted).toBe(true);
+        expect(calls).toEqual(["getOWLLiteral"]);
+      } else {
+        if (reader.outcome === "failure")
+          await expect(read).rejects.toBe(failure);
+        else {
+          const result = await read;
+          expect(result.axioms).toEqual([
+            dataDeclaration,
+            ["OWLDisjointClassesAxiom", [cls("C"), restrictedValue], []],
+          ]);
+          expect(result.residual).toEqual([]);
+          expect(result.diagnostics).toEqual([merge]);
+        }
+        expect(calls).toEqual(["getOWLLiteral", "getOWLFacetRestriction"]);
+      }
+      if (reader.outcome !== "success")
+        expect(delivered()).toEqual({ batches: [], individual: [] });
+    } finally {
+      clearTimeout(timer);
+    }
+  },
+);
+
+test.each(
+  readers.flatMap((reader) =>
+    ["unionOf", "intersectionOf"].map((field) => ({ ...reader, field })),
+  ),
+)(
+  "owl:$field dispatches each empty list to the supplied class operation (manager $managed, $transport)",
+  async (reader) => {
+    const { field } = reader;
+    const special = owl + (field === "unionOf" ? "Nothing" : "Thing");
+    const failure = new Error("second supplied empty constructor");
+    const load = async (list, fail) => {
+      const factory = new OWLDataFactory(java);
+      const standard = factory.getOWLClass.bind(factory);
+      let specialCalls = 0;
+      factory.getOWLClass = (name) => {
+        if (name.value === special) {
+          specialCalls++;
+          if (specialCalls === 2 && fail) throw failure;
+        }
+        return standard(name);
+      };
+      const body =
+        facetAndBooleanPrefixes +
+        `:A owl:${field} ${list} . :B owl:${field} ${list} .`;
+      const read = readAxioms("empty-class", body, reader, {}, factory);
+      if (fail && list === "()") {
+        await expect(read).rejects.toBe(failure);
+      } else {
+        const row = await read;
+        const member =
+          field === "unionOf" ? "OWLObjectUnionOf" : "OWLObjectIntersectionOf";
+        const expected = ["A", "B"].map((name) =>
+          list === "()"
+            ? equivalent(["OWLClass", ["IRI", special]], cls(name))
+            : equivalent(cls(name), [member, [cls("C"), cls("D")]]),
+        );
+        expect(row.axioms).toHaveLength(2);
+        expect(row.axioms).toEqual(expect.arrayContaining(expected));
+        expect(row.residual).toEqual([]);
+        expect(row.diagnostics).toEqual([merge]);
+      }
+      expect(specialCalls).toBe(list === "()" ? 2 : 0);
+    };
+    const delivered = observeDelivery();
+    await load("()", true);
+    expect(delivered()).toEqual({ batches: [], individual: [] });
+    await load("()", false);
+    await load("(:C :D)", true);
+  },
+);
+
 const callbackPrefixes =
   "@prefix swrl: <http://www.w3.org/2003/11/swrl#>. @prefix daml: <http://www.daml.org/2001/03/daml+oil#>. @prefix old: <http://www.w3.org/2006/12/owl11#>. ";
 const propertyCall = "getOWLAnnotationProperty",

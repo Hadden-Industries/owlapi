@@ -7505,6 +7505,13 @@ class RdfGraphInterpreter {
 
   async #objectBooleanClassList(edge, memberDepth) {
     const list = await this.#classExpressionList(edge, memberDepth);
+    // Empty compatible Booleans call getOWLClass, which may be overridden
+    // independently of the union or intersection constructor.
+    if (!list.members.length)
+      return this.#normalizedObjectBooleanExpression(
+        edge.predicate.value,
+        list.members,
+      );
     const operation =
       edge.predicate.value === OWL_VOCABULARY.intersectionOf
         ? "getOWLObjectIntersectionOf"
@@ -10138,14 +10145,15 @@ class RdfGraphInterpreter {
           )
         : undefined;
     if (lists?.length === 0) {
-      const direct = Array.from(
-        javaDirectFacets(
-          this.#scopedExpressions?.constructorRead ?? this.#read,
-          this.#execution,
-          term,
-        ),
-        (quad) => this.#readFacet(quad),
-      );
+      const direct = [];
+      for (const quad of javaDirectFacets(
+        scope?.constructorRead ?? this.#read,
+        this.#execution,
+        term,
+      )) {
+        const facet = this.#readFacet(quad);
+        direct.push(facet instanceof Promise ? await facet : facet);
+      }
       if (direct.length)
         return this.#dataFactory.getOWLDatatypeRestriction(datatype, direct);
     }
@@ -10176,7 +10184,7 @@ class RdfGraphInterpreter {
         }
         if (selected) {
           if (item.termType === "Literal") return OMIT_TYPED_MEMBER;
-          const value = this.#javaListedFacet(item);
+          const value = await this.#javaListedFacet(item);
           if (track) {
             const key = this.#termIndexKey(item);
             if (value !== OMIT_TYPED_MEMBER)
@@ -10191,7 +10199,7 @@ class RdfGraphInterpreter {
         if (!validated) return this.#facetRestriction(item);
         const key = this.#termIndexKey(item);
         if (!validated.has(key))
-          validated.set(key, this.#facetRestriction(item));
+          validated.set(key, await this.#facetRestriction(item));
         return validated.get(key);
       },
       "facet restriction",
@@ -10268,10 +10276,16 @@ class RdfGraphInterpreter {
 
   #readFacet(currentQuad) {
     this.#consume(currentQuad);
-    return this.#dataFactory.getOWLFacetRestriction(
-      this.#iri.create(currentQuad.predicate.value),
-      this.#literal(currentQuad.object),
-    );
+    const predicate = this.#iri.create(currentQuad.predicate.value);
+    const literal = this.#literal(currentQuad.object);
+    if (!this.#scopedExpressions)
+      return this.#dataFactory.getOWLFacetRestriction(predicate, literal);
+    const ready = this.#execution.afterFactoryCall(literal);
+    const construct = (value) =>
+      this.#execution.afterFactoryCall(
+        this.#dataFactory.getOWLFacetRestriction(predicate, value),
+      );
+    return ready instanceof Promise ? ready.then(construct) : construct(ready);
   }
 
   async #objectPropertyExpression(term, depth, definitionOnly = false) {

@@ -3074,8 +3074,8 @@ export class JavaRdfTraversal {
       const operation = individuals
         ? "getOWLDifferentIndividualsAxiom"
         : "getOWLDisjointClassesAxiom";
-      // Separate heads owe independent physical checks. Only the exact ordered
-      // sequence of typed values can supply a prior normalization proof.
+      // Separate heads owe independent physical checks even if the native
+      // set constructor will retain the same members.
       this.#input.limits.requireListArity(
         list.members,
         2,
@@ -3132,25 +3132,47 @@ export class JavaRdfTraversal {
       // group. Preserve that witness and every position in a private vector.
       // The physical members remain the authority for validation and effects.
       const last = new Map();
+      const retained = [];
       const inputs = new Array(list.members.length);
       for (let index = list.members.length - 1; index >= 0; index--) {
         const turn = this.#execution.cooperate();
         if (turn) await turn;
         const member = list.members[index];
-        const { logical } = await this.#typedIdentity(member);
-        if (!last.has(logical)) last.set(logical, member);
-        inputs[index] = last.get(logical);
+        const identity = await this.#typedIdentity(member);
+        if (!last.has(identity.logical)) {
+          last.set(identity.logical, member);
+          retained.push(identity.construction);
+        }
+        inputs[index] = last.get(identity.logical);
       }
-      // Only a successfully constructed immutable result can be borrowed.
-      proof = {
-        inputs,
-        logicalIdentity: async (value) =>
-          (await this.#typedIdentity(value)).logical,
-        publish: () => {
-          proof.inputs = undefined;
-          this.#normalizedMemberLists.set(key, proof);
-        },
-      };
+      // Only set-valued operations enter this helper. The ordered chain
+      // projection deliberately uses its own list-local record. Sort compact
+      // IDs only after choosing the retained source witness in authored order.
+      const setKey = JSON.stringify([
+        "set",
+        operation,
+        ownerId,
+        list.physicalCount,
+        list.members.length,
+        retained.sort((a, b) => a - b),
+      ]);
+      const turn = this.#execution.cooperateBatch();
+      if (turn) await turn;
+      proof = this.#normalizedMemberLists.get(setKey);
+      if (proof) this.#normalizedMemberLists.set(key, proof);
+      else {
+        // Only a successfully constructed immutable result can be borrowed.
+        proof = {
+          inputs,
+          logicalIdentity: async (value) =>
+            (await this.#typedIdentity(value)).logical,
+          publish: () => {
+            proof.inputs = undefined;
+            this.#normalizedMemberLists.set(key, proof);
+            this.#normalizedMemberLists.set(setKey, proof);
+          },
+        };
+      }
     }
     if (owner) (local.byOwner ??= new Map()).set(ownerId, proof);
     else local.value = proof;

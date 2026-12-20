@@ -103,8 +103,11 @@ async function measure() {
         pairedUse: "const position = await positionOf(frame);",
         memberChecks: "for (const value of list.members) {",
         memberVector: "const vector = await this.#typedIdentity(list.members);",
-        vectorLookup: "const { logical } = await this.#typedIdentity(member);",
-        vectorWrite: "inputs[index] = last.get(logical);",
+        vectorLookup: "const identity = await this.#typedIdentity(member);",
+        vectorWrite: "inputs[index] = last.get(identity.logical);",
+        retainedKeys: "const retained = [];",
+        retainedMembers: "retained.push(identity.construction);",
+        keyOrdering: "retained.sort((a, b) => a - b)",
         shapeKey: "const key = JSON.stringify(fields);",
         constructionKey: "const evidence = JSON.stringify([",
         identityHits: "if (values.has(value)) {",
@@ -148,7 +151,7 @@ async function measure() {
       'if(left?.kind==="OWLObjectComplementOf") {globalThis.work.equalComplement++; if(globalThis.distinctness) globalThis.work.arityEquality++; if(globalThis.normalizing)globalThis.work.normalizationEquality++;}',
     admission: "globalThis.observeAddition?.(axiom);",
     compareNative:
-      'if(left?.kind==="OWLObjectComplementOf") globalThis.work.compareComplement++; if(left?.kind==="OWLDataProperty") globalThis.work.compareDataProperty++;',
+      'if(left?.kind==="OWLObjectComplementOf"){globalThis.work.compareComplement++; if(globalThis.inDisjoint) globalThis.work.disjointComparisons++;} if(left?.kind==="OWLDataProperty") globalThis.work.compareDataProperty++;',
     ordered: "globalThis.work.orderedInputs += values?.length ?? 0;",
     disjointFactory:
       "globalThis.work.disjointInputs += classExpressions.length;",
@@ -181,6 +184,7 @@ async function measure() {
       "expressionInputs",
       "equalComplement",
       "compareComplement",
+      "disjointComparisons",
       "compareDataProperty",
       "orderedInputs",
       "disjointInputs",
@@ -217,6 +221,26 @@ async function measure() {
           );
           const count =
             " globalThis.work." + name + "++; " + (extra[name] ?? "");
+          if (name === "keyOrdering") {
+            source = source.replace(
+              marker,
+              "retained.sort((a,b)=>{" + count + "return a-b;})",
+            );
+            continue;
+          }
+          if (name === "disjointFactory") {
+            const start = source.indexOf(marker) + marker.length;
+            const end = source.indexOf("\n  }", start);
+            assert.ok(end > start);
+            source =
+              source.slice(0, start) +
+              count +
+              "globalThis.inDisjoint=true;try{" +
+              source.slice(start, end) +
+              "}finally{globalThis.inDisjoint=false;}" +
+              source.slice(end);
+            continue;
+          }
           if (name === "normalizedSets") {
             source = source.replace(
               marker,
@@ -439,6 +463,69 @@ async function measure() {
         return counts;
       }
       const a = named("A");
+      // These short heads permute the six small members around the same
+      // two wide, distinct intersections with a long common prefix.
+      const small = ["A", "B", "C", "D", "E", "F"];
+      function permutation(index) {
+        const remaining = [...small],
+          order = [];
+        while (remaining.length) {
+          const position = index % remaining.length;
+          index = Math.floor(index / remaining.length);
+          order.push(":" + remaining.splice(position, 1)[0]);
+        }
+        return order.join(" ");
+      }
+      const common = names
+        .map((name) => "[owl:complementOf :" + name + "]")
+        .join(" ");
+      const large = (id) =>
+        "_:" +
+        id +
+        " a owl:Class; owl:intersectionOf (" +
+        common +
+        " [owl:complementOf :Z" +
+        id +
+        "]) . ";
+      const wide = (id) =>
+        df.getOWLObjectIntersectionOf([
+          ...operands,
+          df.getOWLObjectComplementOf(named("Z" + id)),
+        ]);
+      const disjoint = df.getOWLDisjointClassesAxiom([
+        wide("x"),
+        wide("y"),
+        ...small.map(named),
+      ]);
+      for (const permuted of [false, true]) {
+        const id = "permutation-" + route + (permuted ? "-varied" : "-fixed");
+        const orders = Array.from({ length: n }, (_, i) =>
+          permutation(permuted ? i : 0),
+        );
+        assert.equal(new Set(orders).size, permuted ? n : 1);
+        const owned = orders
+          .map(
+            (order) =>
+              "[] a owl:AllDisjointClasses; owl:members (_:x _:y " +
+              order +
+              ") . ",
+          )
+          .join("");
+        const counts = await load(large("x") + large("y") + owned, [disjoint]);
+        assert.equal(counts.admission, n, id);
+        assert.equal(counts.physicalCell, 2 * (n + 1) + 8 * n, id);
+        assert.equal(counts.disjointFactory, 1, id);
+        assert.equal(counts.disjointComparisons, n + 1, id);
+        assert.equal(counts.memberVector, n + 2, id);
+        assert.equal(counts.retainedKeys, permuted ? n + 2 : 3, id);
+        assert.equal(
+          counts.retainedMembers,
+          2 * (n + 1) + 8 * (permuted ? n : 1),
+          id,
+        );
+        assert.ok(counts.keyOrdering > 0, id);
+        results.push({ id, width: n, counts });
+      }
       const reversed = names
         .toReversed()
         .map((m) => "[a owl:Class; owl:complementOf :" + m + "]")

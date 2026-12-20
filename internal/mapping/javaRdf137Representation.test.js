@@ -31,6 +31,7 @@ const xsd = "http://www.w3.org/2001/XMLSchema#";
 const iri = (name) => ["IRI", name.includes(":") ? name : "urn:roles:" + name];
 const entity = (kind, name) => ["OWL" + kind, iri(name)];
 const cls = (name) => entity("Class", name);
+const dataProperty = (name) => entity("DataProperty", name);
 const declare = (value) => ["OWLDeclarationAxiom", value, []];
 const equivalent = (owner, left, right) => [
   "OWLEquivalentClassesAxiom",
@@ -127,6 +128,113 @@ async function load(text, format = OWLDocumentFormats.TURTLE, options = {}) {
 }
 const tuples = (ontology) =>
   [...ontology.getAxioms()].map((a) => a.toStructuralTuple());
+
+const disjointOwner = (members, label) =>
+  `[] a owl:AllDisjointClasses; owl:members (${members}); rdfs:label "${label}" . `;
+
+test.each([true, false])(
+  "permuted class sets keep the last nested source arity and each label (annotations %s)",
+  async (loadAnnotationAxioms) => {
+    const text =
+      prefixes +
+      ":p a owl:DatatypeProperty . " +
+      '_:a a owl:Restriction; owl:onProperty :p; owl:someValuesFrom [a rdfs:Datatype; owl:unionOf (xsd:string "skip")] . ' +
+      '_:b a owl:Restriction; owl:onProperty :p; owl:someValuesFrom [a rdfs:Datatype; owl:unionOf (xsd:string "skip" "skip")] . ' +
+      disjointOwner("_:a :C _:b :D", "one") +
+      disjointOwner("_:b :D _:a :C", "two") +
+      disjointOwner(":D _:a :C _:b", "three") +
+      disjointOwner("_:a :E _:b :C", "one");
+    const { manager, ontology } = await load(text, undefined, {
+      loadAnnotationAxioms,
+      maxAxioms: 5,
+    });
+    const literalType = entity("Datatype", xsd + "string");
+    const restriction = [
+      "OWLDataSomeValuesFrom",
+      [dataProperty("p")],
+      ["OWLDataUnionOf", [literalType]],
+    ];
+    const expected = (other, label) => [
+      "OWLDisjointClassesAxiom",
+      [cls("C"), cls(other), restriction],
+      [
+        [
+          "OWLAnnotation",
+          entity(
+            "AnnotationProperty",
+            "http://www.w3.org/2000/01/rdf-schema#label",
+          ),
+          ["OWLLiteral", label, "", literalType],
+          [],
+        ],
+      ],
+    ];
+    expectAxioms(tuples(ontology), [
+      declare(dataProperty("p")),
+      expected("D", "one"),
+      expected("D", "two"),
+      expected("D", "three"),
+      expected("E", "one"),
+    ]);
+    for (const axiom of ontology.getAxiomsByType("OWLDisjointClassesAxiom")) {
+      const label = axiom.annotations[0].value.lexicalForm;
+      expect(readSourceArity(axiom.classExpressions[2].filler)).toEqual({
+        field: "operands",
+        minimum: 2,
+        originalCount: label === "two" ? 2 : 3,
+      });
+    }
+    expect(
+      manager
+        .getOntologyFormat(ontology)
+        .getOntologyLoaderMetaData()
+        .getUnparsedTriples(),
+    ).toEqual([]);
+    await expect(
+      load(text, undefined, { loadAnnotationAxioms, maxAxioms: 4 }),
+    ).rejects.toMatchObject({
+      code: "RESOURCE_LIMIT_EXCEEDED",
+      resource: "maxAxioms",
+      limit: 4,
+    });
+  },
+);
+
+test("a supplied disjoint-class operation sees each physical permutation and label", async () => {
+  const variants = [
+    ["one", ["C", "D", "C", "E"]],
+    ["two", ["E", "C", "D", "C"]],
+    ["one", ["D", "E", "C", "C"]],
+  ];
+  const text =
+    prefixes +
+    variants
+      .map(([label, names]) =>
+        disjointOwner(names.map((name) => ":" + name).join(" "), label),
+      )
+      .join("");
+  const calls = [];
+  class Supplied extends OWLDataFactory {
+    getOWLDisjointClassesAxiom(values, annotations) {
+      calls.push([
+        annotations[0].value.lexicalForm,
+        values.map((v) => v.iri.value.slice("urn:roles:".length)),
+      ]);
+      return super.getOWLDisjointClassesAxiom(values, annotations);
+    }
+  }
+  const manager = OWLManager.createOWLOntologyManager({
+    ...java,
+    dataFactory: new Supplied(java),
+  });
+  const ontology = await manager.loadOntologyFromOntologyDocument(
+    new StringDocumentSource(text, { format: formats[0] }),
+    { ...java, maxAxioms: 2 },
+  );
+  expect(calls).toHaveLength(variants.length);
+  expect(calls).toEqual(expect.arrayContaining(variants));
+  expect(ontology.getAxiomCount()).toBe(2);
+});
 
 test.each(singletons)(
   "two validated equal operands produce one Equivalent%s axiom",
@@ -388,7 +496,6 @@ function facets(second) {
 }
 
 const integer = entity("Datatype", xsd + "integer");
-const dataProperty = (name) => entity("DataProperty", name);
 const minimum = [
   "OWLFacetRestriction",
   iri(xsd + "minInclusive"),
