@@ -1028,8 +1028,6 @@ export class OWLOntologyManager {
     };
     const policy =
       this.#behaviorContext.behaviorProfileDefinition.ontologyIdentityPolicy;
-    const retained = (id) =>
-      this.#managedOntologyIndex.getRegisteredOntology(id, policy, ontology);
     const capture = (target) => {
       if (!completed(target)) return;
       let child = captured.get(target);
@@ -1046,7 +1044,7 @@ export class OWLOntologyManager {
         if (node === root) capture(this.#boundMember(iri.value));
         node.edges.set(
           iri.value,
-          capture(this.#resolveJavaImport(iri, retained)),
+          capture(this.#resolveJavaImport(iri, ontology)),
         );
       }
     }
@@ -1077,7 +1075,7 @@ export class OWLOntologyManager {
       const emitted = key === iri.value ? iri : IRI.create(key);
       const current = this.#managedOntologyIndex.getOntologyByIRI(
         emitted,
-        this.#behaviorContext.behaviorProfileDefinition.ontologyIdentityPolicy,
+        policy,
         ontology,
       );
       // A mapper is not available during verification. Only the exact
@@ -1090,7 +1088,7 @@ export class OWLOntologyManager {
         named: current?.getOntologyID().ontologyIRI?.value === key,
         indexed: current && classify(current),
         requested: this.#requestedImportIRIs.has(key),
-        retained: classify(this.#resolveJavaImport(emitted, retained)),
+        retained: classify(this.#resolveJavaImport(emitted, ontology)),
         fresh: classify(fresh),
       });
     }
@@ -1181,7 +1179,7 @@ export class OWLOntologyManager {
       return previous;
   }
 
-  #resolveJavaImport(importIRI, resolveRetained) {
+  #resolveJavaImport(importIRI, savingRoot) {
     // A withdrawn mapped edge still names its resolved document. Until
     // an authorized resolution supersedes it, a raw alias cannot fill it.
     const binding = this.#bindingOwners.get(importIRI.value);
@@ -1204,14 +1202,23 @@ export class OWLOntologyManager {
       selected && selected.version === flight.version
         ? selected.document
         : importIRI;
+    // Both storage selectors skip the same root before choosing a match.
+    // Only a live lookup may proceed to the public mapper fallback.
+    const policy =
+      this.#behaviorContext.behaviorProfileDefinition.ontologyIdentityPolicy;
     if (retained)
-      return resolveRetained
-        ? resolveRetained(retained.id)
+      return savingRoot
+        ? this.#managedOntologyIndex.getRegisteredOntology(
+            retained.id,
+            policy,
+            savingRoot,
+          )
         : this.getOntology(retained.id);
     return (
       this.#managedOntologyIndex.getOntologyByIRI(
         importIRI,
-        this.#behaviorContext.behaviorProfileDefinition.ontologyIdentityPolicy,
+        policy,
+        savingRoot,
       ) ?? this.#managedOntologyIndex.getOntologyByDocumentIRI(document)
     );
   }

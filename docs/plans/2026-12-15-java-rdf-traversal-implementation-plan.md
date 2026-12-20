@@ -2282,6 +2282,13 @@ The originally bound direct member remains eligible for a separately justified f
 Capturing that member does not activate its signature.
 The [index tests](../../internal/loading/managedOntologyIndex.test.js) check both priorities and the empty selection independently of the unverified deferred-root observation.
 
+#### SLICE-139 storage correction after `340737b0`
+
+Pass the saving registration to both index selectors for every captured edge.
+Without a retained ID, skip that registration before checking alternate names and versions, then use document lookup only on a miss.
+With a retained ID, stop after the permitted name lookup.
+The [pure index controls](../../internal/loading/managedOntologyIndex.test.js) exercise both priorities independently of the unverified deferred-root runtime case.
+
 ### SLICE-140 · Qualify the integrated source and packaged consumer
 
 **Trace** — REQ-128/134/135, AC-128/134/135, QA-128/134/135, DEC-149/150/151.

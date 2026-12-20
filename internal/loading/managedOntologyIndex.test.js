@@ -30,6 +30,30 @@ const countSetIterationsDuring = (operation) => {
 };
 
 describe("ManagedOntologyIndex", () => {
+  it.each([undefined, IRI.create("urn:index:version")])(
+    "unbound lookup can select a version behind an excluded named match (%s)",
+    (version) => {
+      const df = new OWLDataFactory();
+      const key = IRI.create("urn:index:lookup");
+      const named = createOntology(df, key, version);
+      const alternate = createOntology(
+        df,
+        IRI.create("urn:index:alternate"),
+        key,
+      );
+      const index = new ManagedOntologyIndex();
+      const policy = { allowNamedIDFallback: true };
+      index.registerOntology(named);
+      expect(index.getOntologyByIRI(key, policy, named)).toBeUndefined();
+      index.registerOntology(alternate);
+      expect(index.getOntologyByIRI(key, policy)).toBe(named);
+      expect(index.getOntologyByIRI(key, policy, named)).toBe(alternate);
+      expect(
+        index.getRegisteredOntology(named.getOntologyID(), policy, named),
+      ).toBeUndefined();
+      expect(index.getOntologyByIRI(key, policy)).toBe(named);
+    },
+  );
   it("excludes a retained registration before exact and name selection", () => {
     const df = new OWLDataFactory(),
       name = IRI.create("urn:index:retained");
