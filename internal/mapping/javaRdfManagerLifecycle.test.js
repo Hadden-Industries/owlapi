@@ -607,6 +607,154 @@ test.each([true, false])(
   },
 );
 
+// The same registration is first anonymous, then named :x, while its
+// document stays :a. Select the overlap by a real self-import grant or by
+// holding the CP3 callback, independently of parser speed and document size.
+test.each([
+  ["self-import", "allow"],
+  ["self-import", "deny"],
+  ["self-import", "cancel"],
+  ["reconstruction", "allow"],
+  ["published", "allow"],
+])(
+  "provisional rename during %s keeps the registered document (%s)",
+  async (phase, decision) => {
+    const opened = Promise.withResolvers(),
+      resume = Promise.withResolvers();
+    const arrived = Promise.withResolvers(),
+      gate = Promise.withResolvers();
+    const controller = new AbortController();
+    const reason = new Error("cancel the second grant on the renamed import");
+    const grants = [],
+      loads = [];
+    let cGrants = 0;
+    const self = phase === "self-import";
+    if (phase === "reconstruction") {
+      const prepare = RdfToOwlTranslator.prototype.prepare;
+      jest
+        .spyOn(RdfToOwlTranslator.prototype, "prepare")
+        .mockImplementation(async function (...args) {
+          const prepared = await prepare.apply(this, args);
+          if (args[1].documentIRI === roles + "a") {
+            const reconstruct = prepared.reconstruct;
+            jest
+              .spyOn(prepared, "reconstruct")
+              .mockImplementation(async function (...params) {
+                arrived.resolve();
+                await gate.promise;
+                return reconstruct.apply(this, params);
+              });
+          }
+          return prepared;
+        });
+    }
+    const manager = OWLManager.createOWLOntologyManager({
+      ...java,
+      documentLoader: {
+        authorize(i, context) {
+          const by = context.importingDocumentIRI?.value;
+          grants.push([i.value, by, context.importIRI?.value]);
+          if (context.importIRI?.value === roles + "x") {
+            arrived.resolve();
+            return gate.promise;
+          }
+          if (by === roles + "c" && ++cGrants === 2) {
+            if (decision === "cancel") controller.abort(reason);
+            if (decision === "deny") return false;
+          }
+          return true;
+        },
+        load(i) {
+          loads.push(i.value);
+          if (loads.length !== 1)
+            throw new Error("unexpected second acquisition");
+          return new StreamDocumentSource(
+            async function* () {
+              yield new TextEncoder().encode(prefixes);
+              opened.resolve();
+              await resume.promise;
+              yield new TextEncoder().encode(
+                self
+                  ? ":x a owl:Ontology; owl:imports :x ."
+                  : ":x a owl:Ontology . :C a owl:Class .",
+              );
+            },
+            { documentIRI: roles + "a", format: "turtle" },
+          );
+        },
+      },
+    });
+    const index = traceManagerIndex(manager);
+    const loading = manager.loadOntologyFromOntologyDocument(
+      roleIRI("a"),
+      compatible,
+    );
+    const read = (name, options = compatible) =>
+      manager.loadOntologyFromOntologyDocument(
+        reviewedSource(`:${name} a owl:Ontology; owl:imports :a .`, name),
+        options,
+      );
+    const barrier = (signal) =>
+      Promise.race([
+        signal.promise,
+        loading.then(() => {
+          throw new Error("missed overlap");
+        }),
+      ]);
+    let b, provisional, duringB, duringC, outcome;
+    try {
+      await barrier(opened);
+      b = await read("b");
+      provisional = index.getOntologyByDocumentIRI(roleIRI("a"));
+      expect(provisional.getOntologyID().ontologyIRI).toBeUndefined();
+      expectClosureMembers(manager.getImportsClosure(b), b, provisional);
+      resume.resolve();
+      if (phase === "published") await loading;
+      else await barrier(arrived);
+      expect(manager.getOntology(roleID(manager, "x"))).toBe(provisional);
+      duringB = manager.getImportsClosure(b);
+      outcome = await read("c", {
+        ...compatible,
+        signal: controller.signal,
+      }).catch((error) => error);
+      if (outcome.getOntologyID) duringC = manager.getImportsClosure(outcome);
+    } finally {
+      resume.resolve();
+      gate.resolve(true);
+    }
+    const a = await loading;
+    expect(a).toBe(provisional);
+    expect(loads).toEqual([roles + "a"]);
+    const grant = (by, target = "a") => [
+      roles + "a",
+      roles + by,
+      roles + target,
+    ];
+    expect(grants).toEqual([
+      [roles + "a", undefined, undefined],
+      grant("b"),
+      grant("b"),
+      ...(self ? [grant("a", "x")] : []),
+      grant("c"),
+      grant("c"),
+      ...(self ? [grant("a", "x")] : []),
+    ]);
+    expectClosureMembers(duringB, b, a);
+    expectClosureMembers(manager.getImportsClosure(b), b, a);
+    expectClosureMembers(manager.getImportsClosure(a), a);
+    if (decision === "allow") {
+      expectClosureMembers(duringC, outcome, a);
+      expectClosureMembers(manager.getImportsClosure(outcome), outcome, a);
+      expect(unparsed(manager, outcome)).toEqual([]);
+    } else {
+      if (decision === "cancel") expect(outcome).toBe(reason);
+      else expect(outcome).toMatchObject({ code: "SECURITY_POLICY_VIOLATION" });
+      expect(index.getOntologyByDocumentIRI(roleIRI("c"))).toBeUndefined();
+      expect(index.ontologies()).toHaveLength(2);
+    }
+  },
+);
+
 const mapperFor = (name) => ({
   getDocumentIRI(i) {
     return i.value === roles + name ? roles + "a" : undefined;

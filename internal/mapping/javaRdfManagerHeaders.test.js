@@ -140,6 +140,71 @@ const versionOptions = {
   remoteImports: true,
   missingImportHandling: "throw",
 };
+// The quota applies to declaration bodies. A blank callback can supply
+// a named entity, and two labels can produce the same native callback IRI.
+const legacyClass = "owl:declaredAs owl:Class .";
+const generatedClass = "[] " + legacyClass;
+const labelledClass = "_:C " + legacyClass + " ";
+const callbackC = "_:genid-nodeid-_:C";
+const generatedFirst = "_:genid2147483648";
+const generatedSecond = "_:genid2147483649";
+const declared = (name, kind = "Class") => [
+  "OWLDeclarationAxiom",
+  entity(kind, name),
+  [],
+];
+const declarationCases = [
+  ["ordinary named", ":C a owl:Class . ", [declared("urn:roles:C")]],
+  ["legacy named", ":C " + legacyClass, [declared("urn:roles:C")]],
+  ["generated", generatedClass, [declared(generatedFirst)]],
+  ["labelled", labelledClass, [declared(callbackC)]],
+  ["repeated blank", labelledClass + labelledClass, [declared(callbackC)]],
+  // DEC-145 retains the native deterministic name on automatic Turtle.
+  [
+    "callback collision",
+    labelledClass + "_:genidC " + legacyClass,
+    [declared(callbackC)],
+  ],
+  [
+    "distinct generated",
+    generatedClass + " " + generatedClass,
+    [declared(generatedFirst), declared(generatedSecond)],
+  ],
+  [
+    "distinct labelled",
+    labelledClass + "_:D " + legacyClass,
+    [declared(callbackC), declared("_:genid-nodeid-_:D")],
+  ],
+  [
+    "named and blank",
+    labelledClass + ":C " + legacyClass,
+    [declared(callbackC), declared("urn:roles:C")],
+  ],
+  [
+    "two kinds",
+    "_:C owl:declaredAs owl:Class,owl:ObjectProperty .",
+    [declared(callbackC), declared(callbackC, "ObjectProperty")],
+  ],
+  ...[
+    ["ObjectProperty", "ObjectProperty"],
+    ["DatatypeProperty", "DataProperty"],
+    ["Datatype", "Datatype"],
+  ].map(([marker, kind]) => [
+    marker,
+    `_:C owl:declaredAs owl:${marker} .`,
+    [declared(callbackC, kind)],
+  ]),
+  ["ordinary blank class", "_:C a owl:Class .", []],
+  ["unknown marker", "_:C owl:declaredAs :Unknown .", []],
+].map(([name, body, expected]) => ({
+  name,
+  expected,
+  text:
+    prefixes +
+    ":root a owl:Ontology . " +
+    body +
+    " :root owl:imports :leaf .\n",
+}));
 const ruleIRI = "urn:roles:r";
 const swrl = "http://www.w3.org/2003/11/swrl#";
 const rule = ["SWRLRule", [], [], []];
@@ -539,6 +604,50 @@ describe.each(routes)(
       expectSet(tuples(ontology.getAxioms()), [...declarations, rule]);
       expect(metadata(manager, ontology).getUnparsedTriples()).toEqual([]);
     });
+
+    test.each(declarationCases.filter(({ expected }) => expected.length))(
+      "declaration preflight refuses $name before the first import callback",
+      async ({ text, expected }) => {
+        const { manager, index, calls } = versionManager();
+        const maxAxioms = expected.length - 1;
+        await expect(
+          read(manager, text, { ...versionOptions, maxAxioms }, root),
+        ).rejects.toMatchObject({
+          code: "RESOURCE_LIMIT_EXCEEDED",
+          resource: "maxAxioms",
+          limit: maxAxioms,
+        });
+        expect(calls).toEqual([]);
+        expect(index.ontologies()).toEqual([]);
+      },
+    );
+    test.each(declarationCases)(
+      "declaration preflight charges only the actual $name declarations",
+      async ({ text, expected }) => {
+        const { manager, index, calls } = versionManager();
+        const { ontology, importsClosure } = await read(
+          manager,
+          text,
+          { ...versionOptions, maxAxioms: expected.length },
+          root,
+        );
+        registered(manager, ontology, root);
+        const imported = index.getOntologyByDocumentIRI(IRI.create(leaf));
+        registered(manager, imported, leaf);
+        expectClosure(importsClosure, ontology, imported);
+        expectSet(tuples(ontology.getAxioms()), expected);
+        expect([...ontology.getAnnotations()]).toEqual([]);
+        expect(
+          [...ontology.getImportsDeclarations()].map((d) => d.iri.value),
+        ).toEqual([leaf]);
+        expect(metadata(manager, ontology).getUnparsedTriples()).toEqual([]);
+        expect(calls).toEqual([
+          ["authorize", leaf],
+          ["load", leaf],
+          ["authorize", leaf],
+        ]);
+      },
+    );
 
     const multipleVersions = {
       message: "An ontology header has multiple version IRIs",

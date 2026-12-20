@@ -39,6 +39,68 @@ const op = ":p a owl:ObjectProperty . ";
 const assertion = op + "_:i :p :a . ";
 const deferred = "_:i a _:c . _:c a owl:Class; owl:complementOf :C . ";
 
+const seeAlso = "http://www.w3.org/2000/01/rdf-schema#seeAlso";
+const label = "http://www.w3.org/2000/01/rdf-schema#label";
+const note = ns + "note";
+const annotatedNegative = (source, fields) =>
+  negative(source)
+    .replace("; a <", "; " + fields + "; a <")
+    .trimEnd();
+const payload = annotatedNegative(":s", "rdfs:seeAlso _:i");
+const custom = annotatedNegative(":s", ":note _:i");
+const declared = ":note a owl:AnnotationProperty . ";
+const logical = ":note a owl:ObjectProperty . ";
+
+// The released legacy marker maps each eligible annotation value through
+// the same provider as the negative source. The offsets measure allocations
+// before the callback and at root completion, excluding the callback itself.
+const legacyPayloads = [
+  ["fresh", payload, "", 1, 1, [seeAlso]],
+  [
+    "distinct",
+    annotatedNegative("_:s", "rdfs:seeAlso _:i"),
+    "",
+    2,
+    2,
+    [seeAlso],
+  ],
+  ["same", annotatedNegative("_:i", "rdfs:seeAlso _:i"), "", 1, 1, [seeAlso]],
+  ["prior", "_:i a :C . " + payload, "", 1, 1, [seeAlso]],
+  ["named", annotatedNegative(":s", "rdfs:seeAlso :i"), "", 0, 0, [seeAlso]],
+  ["none", negative(":s").trimEnd(), "", 0, 0, []],
+  [
+    "generated",
+    annotatedNegative(":s", "rdfs:seeAlso []"),
+    "",
+    2,
+    2,
+    [seeAlso],
+  ],
+  [
+    "same value",
+    annotatedNegative(":s", "rdfs:seeAlso _:i; rdfs:label _:i"),
+    "",
+    1,
+    1,
+    [seeAlso, label],
+  ],
+  [
+    "other value",
+    annotatedNegative(":s", "rdfs:seeAlso _:i; rdfs:label _:j"),
+    "",
+    2,
+    2,
+    [seeAlso, label],
+  ],
+  ["undeclared", custom, "", 1, 1, [note]],
+  ["annotation before", declared + custom, "", 1, 1, [note]],
+  ["annotation after", custom + " " + declared, "", 1, 1, [note]],
+  ["annotation later", custom, declared, 1, 1, [note]],
+  ["object before", logical + custom, "", 0, 1, []],
+  ["object after", custom + " " + logical, "", 1, 1, [note]],
+  ["object later", custom, logical, 1, 1, [note]],
+];
+
 // The released legacy handler requests its source at the marker. Ordinary
 // property assertions and anonymous class expressions request individuals
 // during endModel. Only first uses spend an ID, across both phases.
@@ -90,17 +152,33 @@ function assertRoot(manager, root, expectedCount, individualCount) {
   expect(anonymous.size).toBe(individualCount);
 }
 
-function setup(form, route) {
+function setup(form, route, ending = "", withRoles = false) {
   const source = (id, text, format = "turtle") =>
-    traversalSource({ documentIRI: ns + id, text, format }, form, [7], []);
+    traversalSource(
+      { documentIRI: ns + id, text: text + ending, format },
+      form,
+      [7],
+      [],
+    );
   const leaf = () =>
     route === "rdfxml"
       ? source("leaf", xmlLeaf, "rdfxml")
       : source("leaf", prefixes + ":leaf a owl:Ontology . " + declaration);
-  const load = jest.fn(leaf);
+  const load = jest.fn(({ value }) =>
+    value === ns + "roles"
+      ? source(
+          "roles",
+          prefixes + ":roles a owl:Ontology . :note a owl:ObjectProperty .",
+        )
+      : leaf(),
+  );
   const manager = OWLManager.createOWLOntologyManager({
     ...java,
-    documentLoader: { authorize: (iri) => iri.value === ns + "leaf", load },
+    documentLoader: {
+      authorize: (iri) =>
+        iri.value === ns + "leaf" || (withRoles && iri.value === ns + "roles"),
+      load,
+    },
   });
   const read = (id, body) =>
     manager.loadOntologyFromOntologyDocument(
@@ -150,6 +228,67 @@ function setup(form, route) {
 }
 
 for (const form of ["string", "stream"]) {
+  test.each([true, false])(
+    form + " imported object-property evidence before the negative marker %s",
+    async (early) => {
+      const { manager, read, lookup, check, load } = setup(
+        form,
+        "turtle",
+        "\n",
+        true,
+      );
+      const edge = ":root owl:imports :roles . ";
+      const marker = custom + " ";
+      const root = await read(
+        "root",
+        (early ? edge + marker : marker + edge) + ":root owl:imports :leaf .",
+      );
+      const axioms = [...root.getAxioms()];
+      assertRoot(manager, root, early ? 2 : 1, 1);
+      const negativeAxiom = axioms.find(
+        (a) => a.kind === "OWLNegativeDataPropertyAssertionAxiom",
+      );
+      expect(
+        negativeAxiom.annotations.map((a) => a.property.iri.value),
+      ).toEqual(early ? [] : [note]);
+      expect(
+        axioms.some((a) => a.kind === "OWLObjectPropertyAssertionAxiom"),
+      ).toBe(early);
+      expect(load.mock.calls.map(([iri]) => iri.value)).toEqual([
+        ns + "roles",
+        ns + "leaf",
+      ]);
+      check(lookup(), early ? 0 : 1);
+      check(await read("next", declaration), 2);
+    },
+  );
+  test(
+    form + " a literal header annotation leaves the first callback unshifted",
+    async () => {
+      const manager = OWLManager.createOWLOntologyManager(java);
+      const text =
+        prefixes +
+        ':root a owl:Ontology; rdfs:label "hi" . ' +
+        declaration +
+        "\n";
+      const root = await manager.loadOntologyFromOntologyDocument(
+        traversalSource(
+          { documentIRI: ns + "root", text, format: "turtle" },
+          form,
+          [7],
+          [],
+        ),
+        config,
+      );
+      expect(
+        [...root.getAnnotations()].map((a) => a.value.lexicalForm),
+      ).toEqual(["hi"]);
+      expect([...root.getAxioms()].map((a) => a.entity.iri.value)).toEqual([
+        "_:genid2147483648",
+      ]);
+      assertRoot(manager, root, 1, 0);
+    },
+  );
   test.each(postRows)(
     form + " post-stream allocation for %s",
     async (_, body, total, count) => {
@@ -161,6 +300,88 @@ for (const form of ["string", "stream"]) {
     },
   );
   for (const route of ["inline", "turtle", "rdfxml"]) {
+    test.each(legacyPayloads)(
+      form + " " + route + " negative annotation allocation for %s",
+      async (kind, before, after, atImport, total, properties) => {
+        const { manager, read, lookup, check, load } = setup(form, route, "\n");
+        const inline = route === "inline";
+        const root = await read(
+          "root",
+          before +
+            " " +
+            (inline ? declaration : ":root owl:imports :leaf .") +
+            " " +
+            after,
+        );
+        const target = inline ? root : lookup();
+        const classes = [...target.getAxioms()].filter(
+          (a) =>
+            a.kind === "OWLDeclarationAxiom" && a.entity.kind === "OWLClass",
+        );
+        expect(classes.map((a) => a.entity.iri.value)).toEqual([
+          "_:genid" + (2147483648 + atImport),
+        ]);
+        if (!inline) check(target, atImport);
+        const axioms = [...root.getAxioms()];
+        const axiom = axioms.find(
+          (a) => a.kind === "OWLNegativeDataPropertyAssertionAxiom",
+        );
+        expect(axiom.property.iri.value).toBe(ns + "p");
+        expect(axiom.value.lexicalForm).toBe("y");
+        if (kind === "same" || kind === "distinct") {
+          expect(axiom.subject.kind).toBe("OWLAnonymousIndividual");
+          expect(axiom.subject.equals(axiom.annotations[0].value)).toBe(
+            kind === "same",
+          );
+        } else expect(axiom.subject.iri.value).toBe(ns + "s");
+        if (kind === "prior")
+          expect(
+            axioms
+              .find((a) => a.kind === "OWLClassAssertionAxiom")
+              .individual.equals(axiom.annotations[0].value),
+          ).toBe(true);
+        expect(
+          axiom.annotations.map((a) => a.property.iri.value).sort(),
+        ).toEqual([...properties].sort());
+        for (const annotation of axiom.annotations)
+          if (kind === "named") expect(annotation.value.value).toBe(ns + "i");
+          else expect(annotation.value.kind).toBe("OWLAnonymousIndividual");
+        const hasDeclaration =
+          kind.startsWith("annotation ") || kind.startsWith("object ");
+        const independent = kind === "object before" || kind === "prior";
+        assertRoot(
+          manager,
+          root,
+          1 + Number(hasDeclaration) + Number(independent) + Number(inline),
+          kind === "generated" ? 1 : total,
+        );
+        expect(
+          axioms.some((a) => a.kind === "OWLObjectPropertyAssertionAxiom"),
+        ).toBe(kind === "object before");
+        expect(load).toHaveBeenCalledTimes(inline ? 0 : 1);
+        check(await read("next", declaration), total + 1);
+      },
+    );
+    test(
+      form +
+        " " +
+        route +
+        " deferred hasValue spends its ID after the callback",
+      async () => {
+        const { manager, read, lookup, check } = setup(form, route, "\n");
+        const inline = route === "inline";
+        const body =
+          op +
+          "_:c a owl:Restriction; owl:onProperty :p; owl:hasValue _:i . _:r owl:onProperty :p; owl:allValuesFrom _:c . :X rdfs:subClassOf _:r . ";
+        const root = await read(
+          "root",
+          body + (inline ? declaration : ":root owl:imports :leaf .") + " ",
+        );
+        assertRoot(manager, root, inline ? 3 : 2, 1);
+        check(inline ? root : lookup(), 0, inline);
+        check(await read("next", declaration), 2);
+      },
+    );
     test.each(negativeRows)(
       form + " " + route + " negative data assertion %s",
       async (kind, before, after, atImport, total) => {

@@ -31,6 +31,88 @@ const document = (id, body, form) =>
   );
 
 for (const form of ["string", "stream"]) {
+  test.each([true, false])(
+    form +
+      " an import withdrawn during authorization supplies no classes (conflict %s)",
+    async (conflict) => {
+      const rootPaused = Promise.withResolvers(),
+        rootResume = Promise.withResolvers();
+      const nextPaused = Promise.withResolvers(),
+        nextResume = Promise.withResolvers();
+      const grants = [],
+        loads = [];
+      const manager = OWLManager.createOWLOntologyManager({
+        behaviorProfileId: "java-owlapi-5.5.1",
+        documentLoader: {
+          authorize(i, c) {
+            if (
+              i.value === ns + "b" &&
+              c.importingDocumentIRI?.value === ns + "next"
+            ) {
+              grants.push(i.value);
+              nextPaused.resolve();
+              return nextResume.promise;
+            }
+            return true;
+          },
+          load(i) {
+            loads.push(i.value);
+            if (i.value === ns + "b")
+              return document("b", ":b a owl:Ontology; owl:imports :a .", form);
+            if (i.value === ns + "pause") {
+              rootPaused.resolve();
+              return rootResume.promise;
+            }
+            throw new Error("Unplanned import " + i.value);
+          },
+        },
+      });
+      const id = (k) =>
+        manager.getOWLDataFactory().getOWLOntologyID(IRI.create(ns + k));
+      const read = (k, body) =>
+        manager.loadOntologyFromOntologyDocument(
+          document(k, body, form),
+          config,
+        );
+      const prior = conflict ? manager.createOntology(id("taken")) : undefined;
+      const a = read(
+        "a",
+        ":taken a owl:Ontology; owl:imports :b, :pause . :C a owl:Class .",
+      );
+      await rootPaused.promise;
+      const b = manager.getOntology(id("b"));
+      expect(manager.getImportsClosure(b).size).toBe(2);
+      const later = (k) =>
+        read(
+          k,
+          `:${k} a owl:Ontology; owl:imports :b . :D a rdfs:Datatype; owl:equivalentClass :C .`,
+        );
+      const next = later("next");
+      await nextPaused.promise;
+      rootResume.resolve(document("pause", ":pause a owl:Ontology .", form));
+      if (conflict) {
+        await expect(a).rejects.toMatchObject({
+          code: "ONTOLOGY_STATE_INVALID",
+        });
+        expect(manager.getOntology(id("taken"))).toBe(prior);
+        expect(manager.getImportsClosure(b)).toEqual(new Set([b]));
+      } else expect(await a).toBe(manager.getOntology(id("taken")));
+      nextResume.resolve(true);
+      for (const result of [await next, await later("later")]) {
+        expect(manager.getImportsClosure(result).size).toBe(conflict ? 2 : 4);
+        expect([...result.getAxioms()].map((a) => a.kind).sort()).toEqual(
+          [
+            "OWLDeclarationAxiom",
+            conflict
+              ? "OWLDatatypeDefinitionAxiom"
+              : "OWLEquivalentClassesAxiom",
+          ].sort(),
+        );
+      }
+      expect(grants).toEqual([ns + "b", ns + "b"]);
+      expect(loads).toEqual([ns + "b", ns + "pause"]);
+    },
+  );
   test.each(["early", "during", "after"])(
     form + " previously visited common target gains a leaf %s",
     async (timing) => {

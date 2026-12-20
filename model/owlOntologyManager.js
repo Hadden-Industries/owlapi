@@ -253,6 +253,68 @@ const requireDocumentFormat = (documentFormat) => {
   return documentFormat;
 };
 
+// A legacy marker between imports may have used a blank annotation value.
+// Resolve only those undecided predicates against earlier admitted snapshots.
+// Each predicate cursor advances monotonically. A later unconditional first
+// use transfers its count to the discovery prefix instead of charging twice.
+class ImportAllocationPrefix {
+  #snapshots = [];
+  #queries = new Map();
+  #extra = new Set();
+  #position = 0;
+  include(members) {
+    if (members.length) this.#snapshots.push(members);
+  }
+  async advance(occurrence, check) {
+    const turn = new CooperativeTurn();
+    for (const { predicate, value, eligible } of occurrence.changes) {
+      if (turn.due()) await turn.wait();
+      check();
+      if (!predicate) {
+        this.#extra.delete(value);
+        continue;
+      }
+      if (this.#extra.has(value)) continue;
+      let role = this.#queries.get(predicate);
+      if (!role)
+        this.#queries.set(
+          predicate,
+          (role = {
+            iri: IRI.create(predicate),
+            next: 0,
+            annotation: false,
+            logical: false,
+          }),
+        );
+      while (role.next < this.#snapshots.length && !role.annotation) {
+        for (const member of this.#snapshots[role.next++]) {
+          if (turn.due()) await turn.wait();
+          check();
+          readOntologyModel(member).forEachEntityFor(role.iri, (entity) => {
+            if (entity.kind === OWLObjectKind.ANNOTATION_PROPERTY)
+              role.annotation = true;
+            if (
+              entity.kind === OWLObjectKind.OBJECT_PROPERTY ||
+              entity.kind === OWLObjectKind.DATA_PROPERTY
+            )
+              role.logical = true;
+          });
+        }
+      }
+      if (role.annotation || (eligible && !role.logical))
+        this.#extra.add(value);
+    }
+    const current =
+      occurrence.parserCount +
+      occurrence.individualCount +
+      occurrence.remapCount +
+      this.#extra.size;
+    const delta = current - this.#position;
+    this.#position = current;
+    return delta;
+  }
+}
+
 class ParseTransaction {
   #annotations = new StructuralSet();
   #axioms;
@@ -1012,6 +1074,14 @@ export class OWLOntologyManager {
     // A withdrawn mapped edge still names its resolved document. Until
     // an authorized resolution supersedes it, a raw alias cannot fill it.
     const binding = this.#bindingOwners.get(importIRI.value);
+    if (binding?.state === "active") {
+      const current = binding.member;
+      return this.#managedOntologyIndex.getOntologyByID(
+        current.getOntologyID(),
+      ) === current
+        ? current
+        : undefined;
+    }
     if (binding && this.#retryEdges.get(binding.document) === binding)
       return this.#managedOntologyIndex.getOntologyByDocumentIRI(
         IRI.create(binding.document),
@@ -1075,52 +1145,48 @@ export class OWLOntologyManager {
   // Capture membership at the authorized edge, before a later acquisition
   // can satisfy a previously unresolved declaration. Signatures stay lazy.
   async #admittedMembers(target, contributed, configuration, approved) {
-    // Reuse the manager's actual authorization traversal when it did not
-    // cross an unfinished document. Retain only newly visible snapshots.
-    if (approved && !approved.barrier) {
-      const members = [];
-      const turn = new CooperativeTurn();
-      for (const current of approved.closure) {
-        if (turn.due()) await turn.wait();
-        this.#throwIfAborted(configuration);
-        if (!contributed.has(current)) {
-          members.push(readOntologySnapshot(current));
-          contributed.add(current);
-        }
-      }
-      return Object.freeze(members);
-    }
-    const members = [],
-      pending = [target];
-    // Reachability can grow between authorizations. Only contributing a
-    // signature is once per attempt. Active registrations include the root.
-    const visited = new Set();
+    // Authorization may have suspended while a provisional member was
+    // published, withdrawn or replaced. Intersect the live traversal with
+    // the authorized objects. Stage the delta until a coherent pass ends.
     const turn = new CooperativeTurn();
-    let work = 0;
-    while (pending.length) {
-      if (++work % 512 === 0 && turn.due()) await turn.wait();
-      this.#throwIfAborted(configuration);
-      const current = pending.pop();
-      if (
-        !current ||
-        visited.has(current) ||
-        this.#activeRdf.has(current) ||
-        (approved && !approved.closureSet.has(current))
-      )
-        continue;
-      visited.add(current);
-      const snapshot = readOntologySnapshot(current);
-      if (!contributed.has(current)) {
-        members.push(snapshot);
-        contributed.add(current);
-      }
-      for (const declaration of snapshot.authoredImportDeclarations) {
+    for (;;) {
+      const revision = this.#managedOntologyIndex.revision;
+      const bindings = this.#importDeclarationsRevision;
+      const pending = [target],
+        reached = new Set(),
+        fresh = new Map();
+      let work = 0;
+      while (pending.length) {
         if (++work % 512 === 0 && turn.due()) await turn.wait();
         this.#throwIfAborted(configuration);
-        pending.push(this.#resolveJavaImport(declaration.iri));
+        const current = pending.pop();
+        if (
+          !current ||
+          reached.has(current) ||
+          this.#activeRdf.has(current) ||
+          (approved && !approved.has(current)) ||
+          this.#managedOntologyIndex.getOntologyByID(
+            current.getOntologyID(),
+          ) !== current
+        )
+          continue;
+        reached.add(current);
+        const snapshot = readOntologySnapshot(current);
+        if (!contributed.has(current)) fresh.set(current, snapshot);
+        for (const declaration of snapshot.authoredImportDeclarations) {
+          if (++work % 512 === 0 && turn.due()) await turn.wait();
+          this.#throwIfAborted(configuration);
+          pending.push(this.#resolveJavaImport(declaration.iri));
+        }
       }
+      if (
+        revision !== this.#managedOntologyIndex.revision ||
+        bindings !== this.#importDeclarationsRevision
+      )
+        continue;
+      for (const member of fresh.keys()) contributed.add(member);
+      return Object.freeze([...fresh.values()]);
     }
-    return Object.freeze(members);
   }
 
   async loadOntologyFromOntologyDocument(source, configuration) {
@@ -1812,10 +1878,12 @@ export class OWLOntologyManager {
       configuration.signal,
     ]);
     try {
-      let barrier = false;
+      // This exact closure was selected before the first authorization
+      // callback. No replacement member inherits any of these checks.
+      const authorized = importingEntry.captureClosure
+        ? retained?.closureSet
+        : undefined;
       for (const member of importsClosure) {
-        if (importingEntry.captureClosure && this.#activeRdf.has(member))
-          barrier = true;
         for (const documentIRI of this.#externalDocumentIRIsByOntology.get(
           member,
         ) ?? []) {
@@ -1828,12 +1896,7 @@ export class OWLOntologyManager {
           );
         }
       }
-      if (retained && importingEntry.captureClosure)
-        importingEntry.approved = {
-          closure: importsClosure,
-          closureSet: retained.closureSet,
-          barrier,
-        };
+      if (authorized) importingEntry.approved = authorized;
     } finally {
       scope.close();
     }
@@ -1874,7 +1937,10 @@ export class OWLOntologyManager {
   #finishRegistration(ontology, published) {
     const active = this.#activeRdf.get(ontology);
     if (!active) return;
+    active.state = published ? "published" : "withdrawn";
+    active.member = undefined;
     this.#activeRdf.delete(ontology);
+    this.#importDeclarationsRevision++;
     // Only keys still owned by this exact binding can move. A later
     // successful lookup may already have superseded the provisional ID.
     const retry = this.#retryEdges.get(active.document);
@@ -1942,6 +2008,8 @@ export class OWLOntologyManager {
         this.#managedOntologyIndex.registerOntology(ontology, { documentIRI });
         if (javaRdf)
           this.#activeRdf.set(ontology, {
+            state: "active",
+            member: ontology,
             document: documentIRI?.value,
             keys: new Set(),
           });
@@ -1975,12 +2043,13 @@ export class OWLOntologyManager {
         let javaHistory,
           authoredImports,
           visible,
-          localPrefix = 0,
+          prefix,
           importedAllocations = 0;
         publication = {
           managedOntology,
           observeJavaImports: ({ imports }) => {
             authoredImports = imports;
+            if (imports.size) prefix = new ImportAllocationPrefix();
             visible = new Set([ontology]);
             const start = session.javaAllocations;
             javaHistory = {
@@ -2008,11 +2077,10 @@ export class OWLOntologyManager {
             this.#importDeclarationsRevision += 1;
             const iri = declaration.iri.value;
             const occurrence = authoredImports?.get(iri);
-            if (occurrence) {
-              const prefix = occurrence.parserCount + occurrence.consumerCount;
-              session.javaAllocations += prefix - localPrefix;
-              localPrefix = prefix;
-            }
+            if (occurrence)
+              session.javaAllocations += await prefix.advance(occurrence, () =>
+                this.#throwIfAborted(configuration),
+              );
             const start = session.javaAllocations;
             const before = session.entries.length;
             let target;
@@ -2034,6 +2102,7 @@ export class OWLOntologyManager {
                 );
                 const count = session.javaAllocations - start;
                 importedAllocations += count;
+                prefix.include(members);
                 javaHistory.imports.set(
                   iri,
                   Object.freeze({

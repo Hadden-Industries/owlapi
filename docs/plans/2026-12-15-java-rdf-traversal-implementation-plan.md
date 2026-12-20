@@ -1918,6 +1918,26 @@ Continue tracking distinct individuals during deferred construction and add only
 The existing import positions remain fixed.
 The [offset tests](../../internal/mapping/javaRdfManagerOffsets.test.js) check the immediate callback and the next load independently.
 
+#### SLICE-138 registration and callback corrections at `5143594e`
+
+An active binding follows the registered object across an early identity change.
+After asynchronous authorization, admit only the same authorized objects still registered and reachable through completed documents.
+Stage the new signature references and restart that local selection if the index or binding revision changes while yielding.
+Keep an authorized member that finishes successfully before admission.
+Never admit its failed snapshot or transfer authority to its replacement.
+
+At the legacy negative assertion marker, count prior eligible blank annotation values and the selected source through the same first-use account.
+Where a prior import can affect classification, decide the outstanding prefix from already admitted signature indexes before the next child load.
+A later property declaration cannot change that earlier use.
+Keep the following document's count independent of whether the blank appeared in a source field, a payload or both.
+
+An ordinary blank type declaration establishes local evidence.
+Supported `owl:declaredAs` on a blank instead constructs a named declaration.
+Include those guaranteed bodies in the preflight minimum without constructing axioms.
+The native labels `_:C` and `_:genidC` produce one callback name.
+Keep that deterministic JS collision distinct from the two provider-generated Rio names.
+Count different entity kinds separately and preserve distinct generated positions without predicting unknown child offsets.
+
 ### SLICE-139 · Activate one complete reader
 
 **Trace** — REQ-129 through REQ-135 with matching AC and QA numbers, DEC-144 through DEC-151.
