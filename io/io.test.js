@@ -260,6 +260,60 @@ describe("document loading interface", () => {
     }
   });
 
+  it("binds public error names independently of the bundled class identifiers", () => {
+    for (const name of [
+      "OWLAPIError",
+      "OWLParserError",
+      "ParserMismatchError",
+      "OWLSyntaxError",
+      "XmlParseError",
+      "UnsupportedConstructError",
+      "ResourceLimitError",
+      "SecurityPolicyError",
+      "DocumentLoadError",
+      "MissingImportError",
+      "UnloadableImportError",
+      "OWLOntologyCreationError",
+      "AmbiguousRdfDatasetError",
+      "GraphSelectionError",
+      "OWLOntologyStateError",
+      "OWLOntologyStorageError",
+      "OWLStorerNotFoundError",
+      "UnparsableOntologyException",
+    ]) {
+      const error =
+        name === "UnparsableOntologyException"
+          ? new io[name]([])
+          : name === "OWLStorerNotFoundError"
+            ? new io[name]({ key: "test" })
+            : new io[name]();
+      expect(error.name).toBe(name);
+      expect(error).toBeInstanceOf(io[name]);
+      expect(Object.hasOwn(error, "line")).toBe(false);
+      expect(Object.hasOwn(error, "column")).toBe(false);
+    }
+    class ApplicationSyntaxError extends OWLSyntaxError {}
+    const cause = new Error("source");
+    const error = new ApplicationSyntaxError("bad input", {
+      line: 7,
+      column: 0,
+      name: "other",
+      cause,
+    });
+    expect(error).toMatchObject({
+      name: "ApplicationSyntaxError",
+      line: 7,
+      column: 0,
+      code: "OWL_SYNTAX_ERROR",
+    });
+    expect(error.cause).toBe(cause);
+    expect(error).toBeInstanceOf(OWLSyntaxError);
+    expect(
+      new OWLSyntaxError("bad term", { line: 3, column: 5 }),
+    ).toMatchObject({ name: "OWLSyntaxError", line: 3, column: 5 });
+    expect(new UnparsableOntologyException([error]).errors[0]).toBe(error);
+  });
+
   it("keeps canonical error identity immutable from detail fields", () => {
     const cause = new Error("cause");
     const error = new ParserMismatchError("canonical message", {

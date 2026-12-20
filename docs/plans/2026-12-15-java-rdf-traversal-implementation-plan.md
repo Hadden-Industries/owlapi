@@ -28,13 +28,13 @@ The [repository toolchain selector](../../scripts/java-toolchain.mjs) admitted t
 Keep the 25.0.4.1+1-LTS qualification, the later characterization and the new qualification as separate editions.
 Never rewrite a historical identity or treat the new selection as a completed qualification.
 
-| Question                    | Disposition                                                                                                                                                                                                                                                                                                                                                         |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| What was inspected?         | Signed inactive checkpoint `c59b7c1f2a5f02d5b45a999a58f07add42be3992` and the SLICE-139 source switch on `oh-one-oh-plus`.                                                                                                                                                                                                                                          |
-| What can start technically? | SLICE-133 through SLICE-138 are complete. SLICE-137 closed at `3dd38346`. SLICE-138 closed at `c59b7c1f` with 129 suites, 7,641 passing tests, one release-only skip, 192 exact differential outcomes and a clean correction verdict. SLICE-139 selects the ordered reader for Java-compatible inputs. Promotion depends on the signed switch checks and SLICE-140. |
-| What needs the owner?       | The combined cardinality observation was verified under the ordinary test contract. No waiver was used. Keep the separate Mac and Linux measurements for the `normative-v1` defaults open.                                                                                                                                                                          |
-| What is the delivery state? | Local signed commits only; no pushes; no security reviews until explicitly authorized after all ordinary cumulative reviews pass; no external reviews; one cumulative GPT-6.3 Astra Max ordinary review per signed checkpoint from the slice base; clean up spent temporary files when done.                                                                        |
-| What remains independent?   | The [preserve-mode publication hold](2026-12-13-preserve-role-publication.md#review-stopping-and-recovery) survives. A Java repair cannot settle preserve priorities, authorize a second solver or promote the package.                                                                                                                                             |
+| Question                    | Disposition                                                                                                                                                                                                                                                                                  |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| What was inspected?         | Signed SLICE-139 checkpoint `e39deda77932d57730a9dc5118fb4c873eed2ca0` and the independent local package comparison on `oh-one-oh-plus`.                                                                                                                                                     |
+| What can start technically? | SLICE-133 through SLICE-139 are complete. The active source matched all 908 released controls. Both installed ESM names matched all 248 consumer cases. SLICE-140 requires a new signed browser comparison after the error portability correction.                                           |
+| What needs the owner?       | The combined cardinality observation was verified under the ordinary test contract. No waiver was used. Keep the separate Mac and Linux measurements for the `normative-v1` defaults open.                                                                                                   |
+| What is the delivery state? | Local signed commits only; no pushes; no security reviews until explicitly authorized after all ordinary cumulative reviews pass; no external reviews; one cumulative GPT-6.3 Astra Max ordinary review per signed checkpoint from the slice base; clean up spent temporary files when done. |
+| What remains independent?   | The [preserve-mode publication hold](2026-12-13-preserve-role-publication.md#review-stopping-and-recovery) survives. A Java repair cannot settle preserve priorities, authorize a second solver or promote the package.                                                                      |
 
 ### Execution discipline to prevent review churn
 
@@ -2290,6 +2290,16 @@ With a retained ID, stop after the permitted name lookup.
 The [pure index controls](../../internal/loading/managedOntologyIndex.test.js) exercise both priorities independently of the unverified deferred-root runtime case.
 
 ### SLICE-140 · Qualify the integrated source and packaged consumer
+
+**Local comparison after `e39deda7`.**
+Default bundling shortened the names of two public errors in the E6 and identity-collision controls.
+A separate name-preserving build isolated that effect.
+WebKit also created configurable nonenumerable numeric line and column fields pointing into the executing script.
+The [error contract](../../io/io.test.js) requires stable package names and preserves actual supplied input coordinates.
+Keep the original mismatches, the plain Error control, default build settings and all comparison fields.
+Requalify the new package bytes independently in every consumer.
+The local pack does not carry the stock release producer's dependency and distribution receipts.
+Keep that qualification open.
 
 **Trace** — REQ-128/134/135, AC-128/134/135, QA-128/134/135, DEC-149/150/151.
 The release maintainer verifies the exact signed candidate.

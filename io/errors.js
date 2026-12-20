@@ -18,13 +18,30 @@ const copyKnownFields = (target, details) => {
   }
 };
 
+// WebKit adds the script location as own properties during construction.
+// In this API these two fields describe input positions supplied by a parser.
+function clearScriptLocation(error) {
+  for (const key of ["line", "column"]) {
+    const field = Object.getOwnPropertyDescriptor(error, key);
+    if (
+      field?.configurable &&
+      !field.enumerable &&
+      typeof field.value === "number"
+    )
+      delete error[key];
+  }
+}
+
+const errorNames = new Map();
+
 export class OWLAPIError extends Error {
   constructor(message, code, details = {}) {
     super(
       message,
       details.cause === undefined ? undefined : { cause: details.cause },
     );
-    this.name = new.target.name;
+    clearScriptLocation(this);
+    this.name = errorNames.get(new.target) ?? new.target.name;
     this.code = code;
     copyKnownFields(this, details);
   }
@@ -157,7 +174,28 @@ export class UnparsableOntologyException extends AggregateError {
     message = "No eligible parser recognized the ontology document",
   ) {
     super(errors, message);
+    clearScriptLocation(this);
     this.name = "UnparsableOntologyException";
     this.code = "UNPARSABLE_ONTOLOGY";
   }
 }
+
+// Bundlers can rename classes. Match the exact package constructor so
+// consumer subclasses still choose their own names.
+errorNames.set(OWLAPIError, "OWLAPIError");
+errorNames.set(OWLParserError, "OWLParserError");
+errorNames.set(ParserMismatchError, "ParserMismatchError");
+errorNames.set(OWLSyntaxError, "OWLSyntaxError");
+errorNames.set(XmlParseError, "XmlParseError");
+errorNames.set(UnsupportedConstructError, "UnsupportedConstructError");
+errorNames.set(ResourceLimitError, "ResourceLimitError");
+errorNames.set(SecurityPolicyError, "SecurityPolicyError");
+errorNames.set(DocumentLoadError, "DocumentLoadError");
+errorNames.set(MissingImportError, "MissingImportError");
+errorNames.set(UnloadableImportError, "UnloadableImportError");
+errorNames.set(OWLOntologyCreationError, "OWLOntologyCreationError");
+errorNames.set(AmbiguousRdfDatasetError, "AmbiguousRdfDatasetError");
+errorNames.set(GraphSelectionError, "GraphSelectionError");
+errorNames.set(OWLOntologyStateError, "OWLOntologyStateError");
+errorNames.set(OWLOntologyStorageError, "OWLOntologyStorageError");
+errorNames.set(OWLStorerNotFoundError, "OWLStorerNotFoundError");
