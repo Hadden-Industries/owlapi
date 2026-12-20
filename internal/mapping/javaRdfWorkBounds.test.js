@@ -55,6 +55,9 @@ async function measure() {
         ordered: "const normalizeOrdered = (values, name, minimum = 1) => {",
         objectOne: "getOWLObjectOneOf(individuals) {",
         objectUnion: "getOWLObjectUnionOf(operands) {",
+        objectIntersection: "getOWLObjectIntersectionOf(operands) {",
+        normalizedSets:
+          "const normalized = normalizeStructuralSet(values, name);",
         dataOne: "getOWLDataOneOf(values) {",
         dataUnion: "getOWLDataUnionOf(operands) {",
         dataIntersection: "getOWLDataIntersectionOf(operands) {",
@@ -91,6 +94,8 @@ async function measure() {
         shapes: "const { value, index, fields } = current;",
         memberChecks: "for (const value of list.members) {",
         memberVector: "const vector = await this.#typedIdentity(list.members);",
+        vectorLookup: "const { logical } = await this.#typedIdentity(member);",
+        vectorWrite: "inputs[index] = last.get(logical);",
         shapeKey: "const key = JSON.stringify(fields);",
         constructionKey: "const evidence = JSON.stringify([",
         identityHits: "if (values.has(value)) {",
@@ -131,7 +136,8 @@ async function measure() {
     hashNative:
       'if(value?.kind==="OWLObjectComplementOf") globalThis.work.complement++;',
     equalNative:
-      'if(left?.kind==="OWLObjectComplementOf") {globalThis.work.equalComplement++; if(globalThis.distinctness) globalThis.work.arityEquality++;}',
+      'if(left?.kind==="OWLObjectComplementOf") {globalThis.work.equalComplement++; if(globalThis.distinctness) globalThis.work.arityEquality++; if(globalThis.normalizing)globalThis.work.normalizationEquality++;}',
+    admission: "globalThis.observeAddition?.(axiom);",
     compareNative:
       'if(left?.kind==="OWLObjectComplementOf") globalThis.work.compareComplement++; if(left?.kind==="OWLDataProperty") globalThis.work.compareDataProperty++;',
     ordered: "globalThis.work.orderedInputs += values?.length ?? 0;",
@@ -147,6 +153,8 @@ async function measure() {
     construction: "globalThis.work.setInputs += values?.length ?? 0;",
     objectOne: "globalThis.work.expressionInputs += individuals.length;",
     objectUnion: "globalThis.work.expressionInputs += operands.length;",
+    objectIntersection:
+      "globalThis.work.intersectionInputs += operands.length;",
     dataOne: "globalThis.work.expressionInputs += values.length;",
     dataUnion: "globalThis.work.expressionInputs += operands.length;",
     dataIntersection: "globalThis.work.expressionInputs += operands.length;",
@@ -168,10 +176,13 @@ async function measure() {
       "disjointInputs",
       "disjointUnionInputs",
       "arityEquality",
+      "normalizationEquality",
+      "intersectionInputs",
       "keyFields",
       "constructionChanges",
     );
   function reset() {
+    globalThis.normalizing = false;
     globalThis.work = Object.fromEntries(keys.map((k) => [k, 0]));
   }
   reset();
@@ -195,6 +206,16 @@ async function measure() {
           );
           const count =
             " globalThis.work." + name + "++; " + (extra[name] ?? "");
+          if (name === "normalizedSets") {
+            source = source.replace(
+              marker,
+              "globalThis.normalizing=true; " +
+                marker +
+                " globalThis.normalizing=false; " +
+                count,
+            );
+            continue;
+          }
           source = source.replace(
             marker,
             name === "fallbackDistinct"
@@ -234,6 +255,9 @@ async function measure() {
     await import("./internal/parsing/rdf/n3SyntaxAdapter.js");
   const { rdfDatasetFactory } = await import("./internal/rdfjs/environment.js");
   const { prefixes } = await import("./test/fixtures/javaRdfTraversal.js");
+  const { readSourceArity } = await import("./internal/model/sourceArity.js");
+  const { createJavaFilteredDataBoolean, createSourcePreservingDataFactory } =
+    await import("./model/owlDataFactory.js");
   const java = {
     behaviorProfileId: "java-owlapi-5.5.1",
     parsingMode: "compatible",
@@ -354,7 +378,7 @@ async function measure() {
       prefixes +
       "@prefix old: <http://www.w3.org/2006/12/owl11#>. @prefix daml: <http://www.daml.org/2001/03/daml+oil#>. @prefix swrl: <http://www.w3.org/2003/11/swrl#>. ";
     for (const route of ["direct", "manager"]) {
-      async function load(body, models, factory, limits = {}) {
+      async function load(body, models, factory, limits = {}, verify) {
         reset();
         const source = new StringDocumentSource(header + body, {
           format: OWLDocumentFormats.TURTLE,
@@ -398,9 +422,225 @@ async function measure() {
         const tuples = (values) =>
           [...values].map((a) => JSON.stringify(a.toStructuralTuple())).sort();
         assert.deepEqual(tuples(ontology.getAxioms()), tuples(models));
+        verify?.([...ontology.getAxioms()]);
         return counts;
       }
       const a = named("A");
+      const reversed = names
+        .toReversed()
+        .map((m) => "[a owl:Class; owl:complementOf :" + m + "]")
+        .join(" ");
+      const reverseBase =
+        "_:x a owl:Class;owl:intersectionOf (" +
+        items +
+        ") . _:y a owl:Class;owl:intersectionOf (" +
+        reversed +
+        ") . ";
+      const otherBase = reverseBase.replace(reversed, reversed + " :other");
+      const other = df.getOWLObjectIntersectionOf([
+        ...operands,
+        named("other"),
+      ]);
+      for (const [family, prefix, build] of [
+        [
+          "disjoint",
+          "[] a owl:AllDisjointClasses;owl:members ",
+          (values) => df.getOWLDisjointClassesAxiom(values),
+        ],
+        [
+          "disjoint-union",
+          ":A owl:disjointUnionOf ",
+          (values) => df.getOWLDisjointUnionAxiom(a, values),
+        ],
+        [
+          "union",
+          ":A owl:unionOf ",
+          (values) =>
+            df.getOWLEquivalentClassesAxiom([
+              a,
+              df.getOWLObjectUnionOf(values),
+            ]),
+        ],
+        [
+          "intersection",
+          ":A owl:intersectionOf ",
+          (values) =>
+            df.getOWLEquivalentClassesAxiom([
+              a,
+              df.getOWLObjectIntersectionOf(values),
+            ]),
+        ],
+      ]) {
+        for (const [variant, repeats, unequal] of [
+          ["one", 1, false],
+          ["many", n / 2, false],
+          ["unequal", n / 2, true],
+        ]) {
+          const id = "alternating-" + family + "-" + route + "-" + variant;
+          const list = "(_:x " + "_:y _:x ".repeat(repeats) + ":C) . ";
+          const body = (unequal ? otherBase : reverseBase) + prefix + list;
+          const models = [build(unequal ? [x, other, c] : [x, c])];
+          const counts = await load(body, models);
+          assert.equal(
+            counts.physicalCell,
+            2 * n + 2 * repeats + 2 + Number(unequal),
+            id,
+          );
+          assert.equal(counts.vectorLookup, counts.physicalCell, id);
+          assert.equal(counts.vectorWrite, counts.physicalCell, id);
+          assert.equal(counts.normalizationEquality, 0, id);
+          assert.equal(counts.admission, 1, id);
+          results.push({ id, width: n, counts });
+          if (variant === "many")
+            await assert.rejects(
+              load(body, models, undefined, { maxAxioms: 0 }),
+              {
+                code: "RESOURCE_LIMIT_EXCEEDED",
+                resource: "maxAxioms",
+                limit: 0,
+              },
+            );
+        }
+      }
+      // A supplied constructor receives the physical members. This also
+      // calibrates the deep comparison hook inside the first normalization.
+      class OriginalMembers extends OWLDataFactory {
+        getOWLDisjointClassesAxiom(values, annotations) {
+          assert.notEqual(values[0], values[1]);
+          assert.equal(values[0], values[2]);
+          return super.getOWLDisjointClassesAxiom(values, annotations);
+        }
+      }
+      const physical = await load(
+        reverseBase +
+          "[] a owl:AllDisjointClasses;owl:members (_:x _:y _:x :C) . ",
+        [expected],
+        new OriginalMembers(java),
+      );
+      assert.ok(physical.normalizationEquality > 0);
+
+      // The label makes the two constructions logically interchangeable.
+      // The first admitted witness must keep its own filtered source arity.
+      const operand = (id, head, extra) =>
+        "_:" +
+        id +
+        " a owl:Class;owl:unionOf (_:" +
+        head +
+        ' [a owl:Restriction;owl:onProperty :p;owl:someValuesFrom [a rdfs:Datatype;owl:unionOf (xsd:string "skip" ' +
+        extra +
+        ")]]) . ";
+      const singleton = createJavaFilteredDataBoolean(
+        createSourcePreservingDataFactory(df),
+        "OWLDataUnionOf",
+        [datatype("string")],
+        2,
+      );
+      const annotated = df.getOWLSubClassOfAxiom(
+        c,
+        df.getOWLObjectUnionOf([
+          x,
+          df.getOWLDataSomeValuesFrom([p], singleton),
+        ]),
+        label,
+      );
+      const arity = (value) =>
+        readSourceArity(
+          value.operands.find((v) => v.kind === "OWLDataSomeValuesFrom").filler,
+        );
+      const metadata = (count) => ({
+        field: "operands",
+        minimum: 2,
+        originalCount: count,
+      });
+      const setup =
+        ":p a owl:DatatypeProperty . " + reverseBase + operand("a", "x", "");
+      for (const [pattern, last] of [
+        ["_:a _:b ", 3],
+        ["_:b _:a ", 2],
+      ]) {
+        const body =
+          setup +
+          operand("b", "y", '"skip"') +
+          "[] a owl:AllDisjointClasses; owl:members (" +
+          pattern.repeat(n / 2) +
+          ":C) . ";
+        const id = "arity-last-" + last + "-" + route;
+        const counts = await load(
+          body,
+          [
+            df.getOWLDeclarationAxiom(p),
+            df.getOWLDisjointClassesAxiom([c, annotated.superClass]),
+          ],
+          undefined,
+          {},
+          (axioms) => {
+            const members = axioms.find(
+              (v) => v.kind === "OWLDisjointClassesAxiom",
+            ).classExpressions;
+            assert.deepEqual(
+              arity(members.find((v) => v.kind === "OWLObjectUnionOf")),
+              metadata(last),
+              id,
+            );
+          },
+        );
+        results.push({ id, width: n, counts });
+      }
+      for (const different of [false, true]) {
+        const id = "same-label-" + route + "-" + (different ? "mixed" : "same");
+        const body =
+          setup +
+          operand("b", "y", different ? '"skip"' : "") +
+          ":C rdfs:subClassOf _:a, _:b . " +
+          Array.from({ length: n }, (_, i) =>
+            reify(i, ":C", "rdfs:subClassOf", i % 2 ? "_:a" : "_:b"),
+          ).join(" ");
+        const observed = [];
+        globalThis.observeAddition = (axiom) => {
+          if (axiom.kind === "OWLSubClassOfAxiom" && axiom.annotations.length)
+            observed.push(arity(axiom.superClass));
+        };
+        try {
+          const counts = await load(
+            body,
+            [df.getOWLDeclarationAxiom(p), annotated],
+            undefined,
+            {},
+            (axioms) => {
+              assert.equal(observed.length, n, id);
+              assert.deepEqual(
+                arity(
+                  axioms.find((v) => v.kind === "OWLSubClassOfAxiom")
+                    .superClass,
+                ),
+                observed[0],
+                id,
+              );
+              assert.deepEqual(
+                observed.toSorted((a, b) => a.originalCount - b.originalCount),
+                Array.from({ length: n }, (_, i) =>
+                  metadata(different && i >= n / 2 ? 3 : 2),
+                ),
+                id,
+              );
+            },
+          );
+          assert.equal(counts.settlements, n, id);
+          results.push({ id, width: n, counts });
+        } finally {
+          globalThis.observeAddition = undefined;
+        }
+        await assert.rejects(
+          load(body, [df.getOWLDeclarationAxiom(p), annotated], undefined, {
+            maxAxioms: 1,
+          }),
+          {
+            code: "RESOURCE_LIMIT_EXCEEDED",
+            resource: "maxAxioms",
+            limit: 1,
+          },
+        );
+      }
       for (const [family, prefix, operation, model] of [
         [
           "heads",
@@ -1360,6 +1600,7 @@ test("private Java reconstruction work stays bounded across doubling widths", ()
     Object.keys(results[0].counts).filter(
       (name) =>
         name !== "arityEquality" &&
+        name !== "normalizationEquality" &&
         !results.some((row) => row.counts[name] > 0),
     ),
   ).toEqual([]);

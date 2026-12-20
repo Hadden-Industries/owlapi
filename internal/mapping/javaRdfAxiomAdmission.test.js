@@ -73,7 +73,7 @@ for (const Sink of [OntologyBuildBuffer, StructuralAxiomSet]) {
         );
       const sink = receiver(2);
       const owner = new JavaRdfAxiomAdmission(sink, 2, true);
-      const add = async (value) => {
+      const prepare = async (value) => {
         // Independent projection for this one-level grammar.
         await owner.prepareRelation(value, (a) => {
           const logical = a.structuralKey();
@@ -85,6 +85,9 @@ for (const Sink of [OntologyBuildBuffer, StructuralAxiomSet]) {
             ]),
           };
         });
+      };
+      const add = async (value) => {
+        await prepare(value);
         owner.add(value);
       };
       const base = build(2);
@@ -92,7 +95,12 @@ for (const Sink of [OntologyBuildBuffer, StructuralAxiomSet]) {
       const duplicate = build(2, "x");
       const second = build(2, "y");
       expect(first.equals(duplicate)).toBe(true);
+      // Neither a prepared bare key nor a prepared variant is an admission.
+      // Insert the other construction of each and use it for later probes.
+      await prepare(build(3));
+      await prepare(duplicate);
       await add(base);
+      expect([...sink][0]).toBe(base);
       const has = jest.spyOn(sink, "has");
       const remove = jest.spyOn(sink, "delete");
       try {
@@ -100,11 +108,18 @@ for (const Sink of [OntologyBuildBuffer, StructuralAxiomSet]) {
           owner.beginReplacement();
           has.mockClear();
           await add(value);
-          expect(has.mock.calls[0][0]).toBe(value);
+          if (value === first) {
+            has.mockClear();
+            await add(duplicate);
+            expect(has.mock.calls[0][0]).toBe(first);
+            expect([...sink]).toEqual([base]);
+          } else if (value === duplicate) {
+            expect(has.mock.calls[0][0]).toBe(first);
+          }
           owner.settleReplacement();
           expect(remove.mock.lastCall[0]).toBe(base);
         }
-        expect(owner.additions).toBe(4);
+        expect(owner.additions).toBe(5);
         expect(
           [...sink].map((a) => readSourceArity(a.superClass).originalCount),
         ).toEqual([3, 2]);

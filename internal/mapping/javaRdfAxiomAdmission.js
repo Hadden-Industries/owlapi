@@ -74,27 +74,35 @@ export class JavaRdfAxiomAdmission {
     return this.#additions;
   }
 
-  // The reader supplies exact tuple IDs after visiting both operands. Only
-  // constructed axioms can represent additions. A stripped copy may lack
-  // source arity and is used exclusively as a membership/removal key.
+  // A logical ID selects a stable search key, never a membership verdict.
+  // Only a construction ID can select a value to publish with source arity.
+  #lookupKey(logical, initial) {
+    const keys = this.#relations.keys;
+    if (!keys.has(logical)) keys.set(logical, { value: initial });
+    return keys.get(logical);
+  }
+
   async prepareRelation(axiom, identify) {
     if (!nativeProjection(axiom)) return;
     const relations = (this.#relations ??= {
-      full: new Map(),
-      bodies: new Map(),
+      constructions: new Map(),
+      keys: new Map(),
       occurrences: new WeakMap(),
     });
     const { logical, construction } = await identify(axiom);
-    let record = relations.full.get(construction);
+    let record = relations.constructions.get(construction);
     if (!record) {
       if (!nativeProjection(axiom)) return;
       const bare = axiom.annotations.length
         ? axiom.getAxiomWithoutAnnotations()
         : axiom;
       const body = bare === axiom ? logical : (await identify(bare)).logical;
-      if (!relations.bodies.has(body)) relations.bodies.set(body, bare);
-      record = { axiom, base: relations.bodies.get(body) };
-      relations.full.set(construction, record);
+      record = {
+        axiom,
+        full: this.#lookupKey(logical, axiom),
+        base: this.#lookupKey(body, bare),
+      };
+      relations.constructions.set(construction, record);
     }
     relations.occurrences.set(axiom, record);
   }
@@ -143,6 +151,8 @@ export class JavaRdfAxiomAdmission {
 
   #publish(axiom) {
     if (!this.#sink.add(axiom)) return;
+    const record = this.#representative(axiom);
+    if (record) record.full.value = axiom;
     const family = this.#family(axiom, true);
     if (!family) return;
     if (!axiom.annotations.length) {
@@ -159,7 +169,8 @@ export class JavaRdfAxiomAdmission {
   }
 
   add(axiom) {
-    const key = this.#representative(axiom)?.axiom ?? axiom;
+    const record = this.#representative(axiom);
+    const key = record?.full.value ?? axiom;
     const insert =
       !this.#skipInsertion(key) &&
       !this.#sink.has(key) &&
@@ -168,8 +179,11 @@ export class JavaRdfAxiomAdmission {
     const base = this.#pending && this.#replacementBase(axiom);
     return this.#admit(this.#count(base).size + Number(insert), () => {
       if (insert) {
-        if (this.#pending) this.#pending.add(key);
-        else this.#publish(key);
+        const candidate = record?.axiom ?? axiom;
+        if (this.#pending) {
+          this.#pending.add(candidate);
+          if (record) record.full.value = candidate;
+        } else this.#publish(candidate);
       }
       // Even a duplicate can supersede an annotated last addition.
       this.#last = axiom;
@@ -207,7 +221,7 @@ export class JavaRdfAxiomAdmission {
     // key is immutable for that lifetime, while its membership may change.
     return (
       (last === this.#last ? this.#lastBase : undefined) ??
-      this.#representative(last)?.base ??
+      this.#representative(last)?.base.value ??
       this.#family(last)?.removedBase ??
       last.getAxiomWithoutAnnotations()
     );

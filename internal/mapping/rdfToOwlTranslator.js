@@ -7433,8 +7433,10 @@ class RdfGraphInterpreter {
           return this.#dataFactory.getOWLClass(
             this.#iri.create(OWL_VOCABULARY.Nothing),
           );
-        return this.#projectExpressionList(list, "getOWLObjectOneOf", () =>
-          this.#dataFactory.getOWLObjectOneOf(list.members),
+        return this.#projectExpressionList(
+          list,
+          "getOWLObjectOneOf",
+          (members) => this.#dataFactory.getOWLObjectOneOf(members),
         );
       }
       const individuals = await this.#rdfList(currentQuad, (item) =>
@@ -7500,11 +7502,8 @@ class RdfGraphInterpreter {
       edge.predicate.value === OWL_VOCABULARY.intersectionOf
         ? "getOWLObjectIntersectionOf"
         : "getOWLObjectUnionOf";
-    return this.#projectExpressionList(list, operation, () =>
-      this.#normalizedObjectBooleanExpression(
-        edge.predicate.value,
-        list.members,
-      ),
+    return this.#projectExpressionList(list, operation, (members) =>
+      this.#normalizedObjectBooleanExpression(edge.predicate.value, members),
     );
   }
 
@@ -7512,15 +7511,15 @@ class RdfGraphInterpreter {
     // The completed list fixes the retained operands and physical count. The
     // typed reader still validates depth, dependencies and effects on each
     // use. Only the live reader shares records, never detached validation.
-    if (!this.#scopedExpressions?.liveLists) return construct();
+    if (!this.#scopedExpressions?.liveLists) return construct(list.members);
     const projection = await this.#scopedExpressions.memberProjection(
       list,
       operation,
       datatype,
     );
-    if (!projection) return construct();
+    if (!projection) return construct(list.members);
     if (projection.expression) return projection.expression;
-    const value = construct();
+    const value = construct(projection.inputs);
     if (isNativeStructuralValue(value)) {
       projection.expression = value;
       projection.publish();
@@ -9388,8 +9387,10 @@ class RdfGraphInterpreter {
             ? this.#dataFactory.getOWLClass(
                 this.#iri.create(OWL_VOCABULARY.Nothing),
               )
-            : await this.#projectExpressionList(list, "getOWLObjectOneOf", () =>
-                this.#dataFactory.getOWLObjectOneOf(list.members),
+            : await this.#projectExpressionList(
+                list,
+                "getOWLObjectOneOf",
+                (members) => this.#dataFactory.getOWLObjectOneOf(members),
               );
       } else {
         expression = await this.#restriction(term, depth, selected);
@@ -9972,17 +9973,20 @@ class RdfGraphInterpreter {
                 createSourcePreservingDataFactory(this.#originalFactory))
             : this.#dataFactory;
         try {
-          dataRange = await this.#projectExpressionList(list, operation, () =>
-            filtered && factory !== this.#dataFactory
-              ? createJavaFilteredDataBoolean(
-                  factory,
-                  intersection
-                    ? OWLObjectKind.DATA_INTERSECTION_OF
-                    : OWLObjectKind.DATA_UNION_OF,
-                  operands,
-                  physicalCount,
-                )
-              : factory[operation](operands),
+          dataRange = await this.#projectExpressionList(
+            list,
+            operation,
+            (members) =>
+              filtered && factory !== this.#dataFactory
+                ? createJavaFilteredDataBoolean(
+                    factory,
+                    intersection
+                      ? OWLObjectKind.DATA_INTERSECTION_OF
+                      : OWLObjectKind.DATA_UNION_OF,
+                    members,
+                    physicalCount,
+                  )
+                : factory[operation](members),
           );
         } catch (error) {
           if (!scope || factory !== this.#dataFactory) throw error;
@@ -10035,7 +10039,7 @@ class RdfGraphInterpreter {
           dataRange = await this.#projectExpressionList(
             list,
             "getOWLDataOneOf",
-            () => this.#dataFactory.getOWLDataOneOf(list.members),
+            (members) => this.#dataFactory.getOWLDataOneOf(members),
           );
         }
       } else {
@@ -10182,7 +10186,8 @@ class RdfGraphInterpreter {
     return this.#projectExpressionList(
       list,
       "getOWLDatatypeRestriction",
-      () => this.#dataFactory.getOWLDatatypeRestriction(datatype, restrictions),
+      (members) =>
+        this.#dataFactory.getOWLDatatypeRestriction(datatype, members),
       datatype,
     );
   }
@@ -10875,7 +10880,7 @@ class RdfGraphInterpreter {
             (annotations) =>
               this.#dataFactory.getOWLDisjointUnionAxiom(
                 owner,
-                list.members,
+                projection?.inputs ?? list.members,
                 annotations,
               ),
           );

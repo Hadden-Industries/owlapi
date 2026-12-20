@@ -1750,6 +1750,99 @@ test.each([false, true])(
   },
 );
 
+test.each(
+  ["E6-label", "E6-prior-label", "J6"].flatMap((id) =>
+    [true, false].map((abort) => ({ id, abort })),
+  ),
+)(
+  "$id checks a full-turn annotation callback before redispatch (abort $abort)",
+  async ({ id, abort }) => {
+    const controller = new AbortController();
+    const reason = new Error("stop in payload");
+    const later = new RangeError("second call before timer");
+    const seen = [];
+    let timer;
+    class Observed extends OWLDataFactory {}
+    // Keep the factory receiver and its Java profile intact. A proxy around
+    // the instance would lose its private profile registration.
+    for (const [key, { value: method }] of Object.entries(
+      Object.getOwnPropertyDescriptors(OWLDataFactory.prototype),
+    )) {
+      if (!key.startsWith("get") || typeof method !== "function") continue;
+      Observed.prototype[key] = function (...args) {
+        if (timer) {
+          seen.push(key);
+          throw later;
+        }
+        const value = Reflect.apply(method, this, args);
+        if (key === "getOWLAnnotation") {
+          seen.push(key);
+          if (abort) timer = setTimeout(() => controller.abort(reason), 0);
+          const due = performance.now() + 65;
+          while (performance.now() < due) {
+            /* The successful callback itself occupies a full host turn. */
+          }
+        }
+        return value;
+      };
+    }
+    const manager = OWLManager.createOWLOntologyManager({
+      ...java,
+      dataFactory: new Observed(java),
+    });
+    const index = traceManagerIndex(manager);
+    const delivered = observeDelivery();
+    try {
+      const read = manager.loadOntologyGraphFromOntologyDocument(source(id), {
+        parsingMode: "compatible",
+        signal: controller.signal,
+      });
+      if (abort || id === "E6-label") {
+        if (abort) {
+          await expect(read).rejects.toBe(reason);
+          expect(timer).toBeDefined();
+          expect(controller.signal.aborted).toBe(true);
+        } else await expect(read).rejects.toMatchObject(refusal);
+        expect(delivered()).toEqual({ batches: [], individual: [] });
+        expect(index.ontologies()).toEqual([]);
+      } else {
+        const { ontology } = await read;
+        const expected =
+          id === "J6"
+            ? expectedSurvivors("J6")
+            : [
+                ["OWLDeclarationAxiom", cls("C"), []],
+                [
+                  "OWLFunctionalObjectPropertyAxiom",
+                  ["OWLObjectProperty", iri("q")],
+                  [],
+                ],
+                [
+                  "OWLSubPropertyChainOfAxiom",
+                  ["q", "p"].map((name) => ["OWLObjectProperty", iri(name)]),
+                  ["OWLObjectProperty", iri("h")],
+                  [],
+                ],
+              ];
+        const actual = tuples(ontology.getAxioms());
+        expect(actual).toHaveLength(expected.length);
+        expect(actual).toEqual(expect.arrayContaining(expected));
+        expect(
+          manager
+            .getOntologyFormat(ontology)
+            .getOntologyLoaderMetaData()
+            .getUnparsedTriples(),
+        ).toEqual([]);
+        expect(delivered()).toEqual({ batches: [], individual: actual });
+        expect(index.ontologies()).toEqual([ontology]);
+      }
+      expect(seen).toEqual(["getOWLAnnotation"]);
+    } finally {
+      clearTimeout(timer);
+    }
+  },
+);
+
 test("E6 fails during reconstruction without retrying another eligible parser or borrowing a previous addition", async () => {
   const fallback = jest.fn(() => ({ parse() {} }));
   const registry = new OWLParserRegistry([

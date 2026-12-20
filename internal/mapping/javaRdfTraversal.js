@@ -872,7 +872,8 @@ export class JavaRdfTraversal {
             value,
             inner,
           );
-          this.#execution.check();
+          const afterAnnotation = this.#execution.cooperateBatch();
+          if (afterAnnotation) await afterAnnotation;
           annotations.push(annotation);
         }
       }
@@ -2065,10 +2066,13 @@ export class JavaRdfTraversal {
         if (pending.membership.size !== before)
           pending.ordered.push(annotation);
       }
+      const afterMerge = this.#execution.cooperateBatch();
+      if (afterMerge) await afterMerge;
     }
     const before = admission.additions;
     await this.#dispatch(operation, true);
-    this.#execution.check();
+    const afterDispatch = this.#execution.cooperateBatch();
+    if (afterDispatch) await afterDispatch;
     if (payload.length) {
       if (!admission.hasAddition)
         throw new OWLSyntaxError("Reified RDF statement has no last axiom", {
@@ -2076,8 +2080,6 @@ export class JavaRdfTraversal {
           phase: "reconstruction",
           cause: new Error("no axiom added yet by the consumer"),
         });
-      const pause = this.#execution.cooperateBatch();
-      if (pause) await pause;
       await admission.settleReplacement();
       if (admission.additions !== before)
         this.#typed.reportReifiedTarget(match, authoredSource, predicate);
@@ -3073,7 +3075,8 @@ export class JavaRdfTraversal {
         projection,
         undefined,
         await this.#axiomAnnotations(e.subject),
-        (annotations) => this.#df[operation](list.members, annotations),
+        (annotations) =>
+          this.#df[operation](projection?.inputs ?? list.members, annotations),
       );
       await this.#emitRelation(axiom, operation);
     });
@@ -3107,11 +3110,28 @@ export class JavaRdfTraversal {
     ]);
     let proof = this.#normalizedMemberLists.get(key);
     if (!proof) {
+      // Native structural sets retain the last occurrence in each logical
+      // group. Preserve that witness and every position in a private vector.
+      // The physical members remain the authority for validation and effects.
+      const last = new Map();
+      const inputs = new Array(list.members.length);
+      for (let index = list.members.length - 1; index >= 0; index--) {
+        const turn = this.#execution.cooperate();
+        if (turn) await turn;
+        const member = list.members[index];
+        const { logical } = await this.#typedIdentity(member);
+        if (!last.has(logical)) last.set(logical, member);
+        inputs[index] = last.get(logical);
+      }
       // Only a successfully constructed immutable result can be borrowed.
       proof = {
+        inputs,
         logicalIdentity: async (value) =>
           (await this.#typedIdentity(value)).logical,
-        publish: () => this.#normalizedMemberLists.set(key, proof),
+        publish: () => {
+          proof.inputs = undefined;
+          this.#normalizedMemberLists.set(key, proof);
+        },
       };
     }
     if (owner) (local.byOwner ??= new Map()).set(ownerId, proof);

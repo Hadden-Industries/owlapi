@@ -1628,6 +1628,21 @@ Check the ordered construction identities of the typed members, their physical c
 Use logical identities during native class-list distinctness checks and retain the actual typed vector for the first successful factory normalization.
 The supplied path keeps its structural checks and calls.
 
+#### First normalization and settled membership at `d345886a`
+
+After an annotation callback returns successfully, honor a due host turn before the next callback.
+Check again after merging the current payload and immediately after redispatch, before a missing-addition refusal or settlement.
+Keep synchronous factory exceptions and uninterrupted refusal details.
+
+On the first eligible native set construction, preserve every typed position in a private working vector.
+For each logically equal group use its last occurrence, preserving the native factory's retained source witness.
+Keep the original members for physical checks and effects and pass the original operands to supplied operations.
+Ordered chains retain every original position.
+
+Use the full logical identity including annotations for stable membership queries and the stripped logical identity for removal.
+Keep the construction representative separate for a real insertion.
+Check actual staged, published and removed values on every admission and preserve the actual last addition even on a duplicate.
+
 ### SLICE-138 · Publish the right document through the real manager
 
 Begin with the reduced seed 137551 control, a declared root importing a preloaded leaf beside a subclass assertion.
