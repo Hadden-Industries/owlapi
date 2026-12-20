@@ -84,17 +84,17 @@ export class JavaRdfAxiomAdmission {
       bodies: new Map(),
       occurrences: new WeakMap(),
     });
-    const id = await identify(axiom);
-    let record = relations.full.get(id);
+    const { logical, construction } = await identify(axiom);
+    let record = relations.full.get(construction);
     if (!record) {
       if (!nativeProjection(axiom)) return;
       const bare = axiom.annotations.length
         ? axiom.getAxiomWithoutAnnotations()
         : axiom;
-      const body = bare === axiom ? id : await identify(bare);
+      const body = bare === axiom ? logical : (await identify(bare)).logical;
       if (!relations.bodies.has(body)) relations.bodies.set(body, bare);
       record = { axiom, base: relations.bodies.get(body) };
-      relations.full.set(id, record);
+      relations.full.set(construction, record);
     }
     relations.occurrences.set(axiom, record);
   }

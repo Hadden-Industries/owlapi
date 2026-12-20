@@ -3,11 +3,17 @@ import { IRI, OWLDataFactory } from "../../model/index.js";
 import { createSourcePreservingDataFactory } from "../../model/owlDataFactory.js";
 import { StructuralAxiomSet } from "../model/axiomSemantics.js";
 import { OntologyBuildBuffer } from "../model/ontologyBuildBuffer.js";
+import { readSourceArity } from "../model/sourceArity.js";
 import { JavaRdfAxiomAdmission } from "./javaRdfAxiomAdmission.js";
 
 const df = new OWLDataFactory({ behaviorProfileId: "java-owlapi-5.5.1" });
 const property = (name) => df.getOWLObjectProperty(IRI.create("urn:" + name));
 const label = df.getOWLAnnotationProperty(IRI.create("urn:label"));
+
+function plainIdentity(axiom) {
+  const logical = axiom.structuralKey();
+  return { logical, construction: logical };
+}
 
 // Each occurrence is rebuilt. The two bodies differ only in chain order.
 function axiom(id) {
@@ -53,6 +59,67 @@ const histories = [
 for (const Sink of [OntologyBuildBuffer, StructuralAxiomSet]) {
   const receiver = (limit) =>
     Sink === OntologyBuildBuffer ? new Sink(limit) : new Sink();
+  test(
+    Sink.name +
+      " preserves constructed operands but settles by the logical body",
+    async () => {
+      const native = createSourcePreservingDataFactory(df);
+      const c = df.getOWLClass(IRI.create("urn:shared"));
+      const build = (count, text) =>
+        df.getOWLSubClassOfAxiom(
+          c,
+          native.getOWLObjectUnionOf(Array(count).fill(c)),
+          text ? [df.getOWLAnnotation(label, df.getOWLLiteral(text))] : [],
+        );
+      const sink = receiver(2);
+      const owner = new JavaRdfAxiomAdmission(sink, 2, true);
+      const add = async (value) => {
+        // Independent projection for this one-level grammar.
+        await owner.prepareRelation(value, (a) => {
+          const logical = a.structuralKey();
+          return {
+            logical,
+            construction: JSON.stringify([
+              logical,
+              readSourceArity(a.superClass),
+            ]),
+          };
+        });
+        owner.add(value);
+      };
+      const base = build(2);
+      const first = build(3, "x");
+      const duplicate = build(2, "x");
+      const second = build(2, "y");
+      expect(first.equals(duplicate)).toBe(true);
+      await add(base);
+      const has = jest.spyOn(sink, "has");
+      const remove = jest.spyOn(sink, "delete");
+      try {
+        for (const value of [first, duplicate, second]) {
+          owner.beginReplacement();
+          has.mockClear();
+          await add(value);
+          expect(has.mock.calls[0][0]).toBe(value);
+          owner.settleReplacement();
+          expect(remove.mock.lastCall[0]).toBe(base);
+        }
+        expect(owner.additions).toBe(4);
+        expect(
+          [...sink].map((a) => readSourceArity(a.superClass).originalCount),
+        ).toEqual([3, 2]);
+        expect([...sink]).toEqual([first, second]);
+        owner.beginReplacement();
+        await expect(add(build(3, "z"))).rejects.toMatchObject({
+          resource: "maxAxioms",
+          limit: 2,
+        });
+      } finally {
+        remove.mockRestore();
+        has.mockRestore();
+      }
+    },
+  );
   test.each([
     ["ordinary publication", 2, [], (owner) => owner.add(axiom("qp"))],
     ["ordinary refusal", 1, [], (owner) => owner.add(axiom("qp"))],
@@ -196,7 +263,7 @@ for (const Sink of [OntologyBuildBuffer, StructuralAxiomSet]) {
       };
       const add = async (value) => {
         // Independent, exact tuple identity for these small histories.
-        await owner.prepareRelation(value, (a) => a.structuralKey());
+        await owner.prepareRelation(value, plainIdentity);
         owner.add(value);
       };
       const bare = build(),
@@ -239,7 +306,7 @@ for (const Sink of [OntologyBuildBuffer, StructuralAxiomSet]) {
       ]);
       owner.beginReplacement();
       for (const value of [bare, variant]) {
-        await owner.prepareRelation(value, (a) => a.structuralKey());
+        await owner.prepareRelation(value, plainIdentity);
         owner.add(value);
       }
       owner.settleReplacement();

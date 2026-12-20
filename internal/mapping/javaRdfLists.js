@@ -30,6 +30,7 @@ export function projectListAxiom(projection, owner, annotations, construct) {
     const bare = axiom.getAxiomWithoutAnnotations();
     if (owner !== undefined) (projection.owners ??= new Map()).set(owner, bare);
     else projection.bare = bare;
+    projection.publish?.();
   }
   return axiom;
 }

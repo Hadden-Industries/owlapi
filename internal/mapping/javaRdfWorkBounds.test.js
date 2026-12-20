@@ -62,11 +62,17 @@ async function measure() {
           "getOWLDatatypeRestriction(datatype, facetRestrictions) {",
         disjointFactory:
           "getOWLDisjointClassesAxiom(classExpressions, annotations = []) {",
+        disjointUnionFactory:
+          "getOWLDisjointUnionAxiom(owlClass, classExpressions, annotations = []) {",
       },
     ],
     [
       "internal/mapping/rdfToOwlTranslator.js",
-      { arity: "distinct.add(value);" },
+      {
+        arity: "if (distinct.size === minimum) break;",
+        logicalDistinct: "distinct.add(await logicalIdentity(value));",
+        fallbackDistinct: "distinct.add(value);",
+      },
     ],
     [
       "internal/mapping/propertyCategoryPunning.js",
@@ -86,6 +92,7 @@ async function measure() {
         memberChecks: "for (const value of list.members) {",
         memberVector: "const vector = await this.#typedIdentity(list.members);",
         shapeKey: "const key = JSON.stringify(fields);",
+        constructionKey: "const evidence = JSON.stringify([",
         identityHits: "if (values.has(value)) {",
         identityDescent: "stack.push({ value: field, index: 0, fields: [] });",
         propertyValidation:
@@ -124,13 +131,17 @@ async function measure() {
     hashNative:
       'if(value?.kind==="OWLObjectComplementOf") globalThis.work.complement++;',
     equalNative:
-      'if(left?.kind==="OWLObjectComplementOf") globalThis.work.equalComplement++;',
+      'if(left?.kind==="OWLObjectComplementOf") {globalThis.work.equalComplement++; if(globalThis.distinctness) globalThis.work.arityEquality++;}',
     compareNative:
       'if(left?.kind==="OWLObjectComplementOf") globalThis.work.compareComplement++; if(left?.kind==="OWLDataProperty") globalThis.work.compareDataProperty++;',
     ordered: "globalThis.work.orderedInputs += values?.length ?? 0;",
     disjointFactory:
       "globalThis.work.disjointInputs += classExpressions.length;",
+    disjointUnionFactory:
+      "globalThis.work.disjointUnionInputs += classExpressions.length;",
     shapeKey: "globalThis.work.keyFields += fields.length;",
+    constructionKey:
+      "globalThis.work.constructionChanges += current.changes?.length ?? 0;",
     prepared:
       'if(["OWLClass","OWLNamedIndividual","OWLDataProperty"].includes(value?.kind)) globalThis.work.member++;',
     construction: "globalThis.work.setInputs += values?.length ?? 0;",
@@ -155,7 +166,10 @@ async function measure() {
       "compareDataProperty",
       "orderedInputs",
       "disjointInputs",
+      "disjointUnionInputs",
+      "arityEquality",
       "keyFields",
+      "constructionChanges",
     );
   function reset() {
     globalThis.work = Object.fromEntries(keys.map((k) => [k, 0]));
@@ -183,9 +197,22 @@ async function measure() {
             " globalThis.work." + name + "++; " + (extra[name] ?? "");
           source = source.replace(
             marker,
-            name === "partition" || name === "propertyValidation"
-              ? count + marker
-              : marker + count,
+            name === "fallbackDistinct"
+              ? "{globalThis.distinctness=true;try {" +
+                  marker +
+                  "}finally{globalThis.distinctness=false;}" +
+                  count +
+                  "}"
+              : name === "logicalDistinct"
+                ? "{" + count + marker + "}"
+                : [
+                      "partition",
+                      "propertyValidation",
+                      "arity",
+                      "constructionKey",
+                    ].includes(name)
+                  ? count + marker
+                  : marker + count,
           );
         }
         return { ...result, source };
@@ -327,12 +354,12 @@ async function measure() {
       prefixes +
       "@prefix old: <http://www.w3.org/2006/12/owl11#>. @prefix daml: <http://www.daml.org/2001/03/daml+oil#>. @prefix swrl: <http://www.w3.org/2003/11/swrl#>. ";
     for (const route of ["direct", "manager"]) {
-      async function load(body, models, factory) {
+      async function load(body, models, factory, limits = {}) {
         reset();
         const source = new StringDocumentSource(header + body, {
           format: OWLDocumentFormats.TURTLE,
         });
-        const options = { ...java, maxAxioms: models.length };
+        const options = { ...java, maxAxioms: models.length, ...limits };
         const supplied = factory ? { dataFactory: factory } : {};
         let ontology, context, metadata;
         if (route === "direct") {
@@ -373,27 +400,95 @@ async function measure() {
         assert.deepEqual(tuples(ontology.getAxioms()), tuples(models));
         return counts;
       }
-      let first;
-      for (const count of [1, n]) {
-        const id = "heads-" + route + (count === 1 ? "-one" : "-many");
-        const counts = await load(base + owner.repeat(count), [expected]);
-        assert.equal(counts.physicalCell, 2 * n + 3 * count, id);
-        assert.equal(counts.decode, counts.physicalCell, id);
-        assert.equal(counts.admission, count, id);
-        assert.equal(counts.memberVector, count, id);
-        assert.equal(counts.memberChecks, 3 * count, id);
-        assert.equal(counts.disjointInputs, 3, id);
-        first ??= counts;
-        for (const field of [
-          "arity",
-          "equalComplement",
-          "compareComplement",
-          "complement",
-          "identityDescent",
-          "setInputs",
-        ])
-          assert.equal(counts[field], first[field], id + " " + field);
-        results.push({ id, width: n, counts });
+      const a = named("A");
+      for (const [family, prefix, operation, model] of [
+        [
+          "heads",
+          "[] a owl:AllDisjointClasses; owl:members ",
+          "getOWLDisjointClassesAxiom",
+          expected,
+        ],
+        [
+          "disjoint-union",
+          ":A owl:disjointUnionOf ",
+          "getOWLDisjointUnionAxiom",
+          df.getOWLDisjointUnionAxiom(a, [x, c]),
+        ],
+        [
+          "named-union",
+          ":A owl:unionOf ",
+          "getOWLObjectUnionOf",
+          df.getOWLEquivalentClassesAxiom([a, df.getOWLObjectUnionOf([x, c])]),
+        ],
+      ]) {
+        const short = prefix + "(_:x _:y :C) . ";
+        const long = prefix + "(_:x " + "_:y ".repeat(n) + ":C) . ";
+        let first;
+        for (const [kind, count, body, length] of [
+          ["one", 1, short, 3],
+          ["many", n, short.repeat(n), 3],
+          ["long", 1, long, n + 2],
+        ]) {
+          const id = family + "-" + route + "-" + kind;
+          const counts = await load(base + body, [model]);
+          assert.equal(counts.physicalCell, 2 * n + length * count, id);
+          assert.equal(counts.decode, counts.physicalCell, id);
+          assert.equal(counts.admission, count, id);
+          assert.equal(counts.memberVector, count + 2, id);
+          assert.equal(counts.memberChecks, 2 * n + length * count, id);
+          assert.equal(counts.arityEquality, 0, id);
+          assert.equal(
+            counts.logicalDistinct,
+            family === "named-union" ? 0 : length,
+            id,
+          );
+          const inputs =
+            family === "heads"
+              ? counts.disjointInputs
+              : family === "named-union"
+                ? counts.expressionInputs
+                : counts.disjointUnionInputs;
+          assert.equal(inputs, length, id);
+          if (kind !== "long") {
+            first ??= counts;
+            for (const field of [
+              "arity",
+              "equalComplement",
+              "compareComplement",
+              "complement",
+              "identityDescent",
+              "setInputs",
+            ])
+              assert.equal(counts[field], first[field], id + " " + field);
+          }
+          results.push({ id, width: n, counts });
+        }
+        await assert.rejects(
+          load(base + long, [model], undefined, { maxRdfListLength: n + 1 }),
+          {
+            code: "RESOURCE_LIMIT_EXCEEDED",
+            resource: "maxRdfListLength",
+            observed: n + 2,
+          },
+        );
+        await load(base + long, [model], undefined, {
+          maxRdfListLength: n + 2,
+        });
+        let calls = 0;
+        class Supplied extends OWLDataFactory {
+          [operation](...args) {
+            const values = args[family === "disjoint-union" ? 1 : 0];
+            assert.equal(values.length, calls === 0 ? n + 2 : 3);
+            calls++;
+            return super[operation](...args);
+          }
+        }
+        const foreign = await load(base + long, [model], new Supplied(java));
+        // Calibrate the deep comparison hook on the supplied path. All
+        // native list checks above use logical IDs and must register zero.
+        if (family !== "named-union") assert.ok(foreign.arityEquality > 0);
+        await load(base + short.repeat(n), [model], new Supplied(java));
+        assert.equal(calls, n + 1);
       }
       const distinctBase =
         base + "_:z a owl:Class;owl:intersectionOf (:other " + items + ") . ";
@@ -417,16 +512,6 @@ async function measure() {
           ),
         ),
       );
-      let calls = 0;
-      class Supplied extends OWLDataFactory {
-        getOWLDisjointClassesAxiom(values, annotations) {
-          calls++;
-          assert.equal(values.length, 3);
-          return super.getOWLDisjointClassesAxiom(values, annotations);
-        }
-      }
-      await load(base + owner.repeat(n), [expected], new Supplied(java));
-      assert.equal(calls, n);
       // The named first owner fires before the malformed second owner.
       const malformed =
         base +
@@ -1273,7 +1358,9 @@ test("private Java reconstruction work stays bounded across doubling widths", ()
   }
   expect(
     Object.keys(results[0].counts).filter(
-      (name) => !results.some((row) => row.counts[name] > 0),
+      (name) =>
+        name !== "arityEquality" &&
+        !results.some((row) => row.counts[name] > 0),
     ),
   ).toEqual([]);
   for (const { width, counts } of groups.get("wide"))

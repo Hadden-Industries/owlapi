@@ -1616,6 +1616,18 @@ Use the same bounded distinctness count for list arity and supplied data-Boolean
 After the decisive insertion observe any due turn before reporting either the unsupported singleton or the supplied error.
 Keep the original caller's abort identity and the physical length checks.
 
+#### Logical identity and retained source counts at `7e3e6d16`
+
+The attempt-local typed walk computes logical identity from the OWL tuple.
+Use it for structural distinctness, diagnostic correspondence, membership and removal credit.
+Reusing a materialized value also requires identical source arity at every nested position, including the presence of the record, field, minimum and original count.
+Keep this construction identity private and preserve each surviving label's own nested counts.
+
+Validate independent physical heads before sharing native projections of class and individual sets, disjoint unions, Boolean lists, enumerations and datatype restrictions.
+Check the ordered construction identities of the typed members, their physical count, operation and any typed owner or datatype.
+Use logical identities during native class-list distinctness checks and retain the actual typed vector for the first successful factory normalization.
+The supplied path keeps its structural checks and calls.
+
 ### SLICE-138 · Publish the right document through the real manager
 
 Begin with the reduced seed 137551 control, a declared root importing a preloaded leaf beside a subclass assertion.

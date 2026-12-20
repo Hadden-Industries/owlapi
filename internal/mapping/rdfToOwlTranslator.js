@@ -23,11 +23,7 @@ import {
 import { OWLObjectKind } from "../../model/kinds.js";
 import { OWLOntology } from "../../model/owlOntology.js";
 import { OWLOntologyLoaderConfiguration } from "../../model/owlOntologyLoaderConfiguration.js";
-import {
-  IRI,
-  StructuralSet,
-  isFactoryStructuralObject,
-} from "../../model/structural.js";
+import { IRI, StructuralSet } from "../../model/structural.js";
 import { normalizeCardinality } from "../model/cardinality.js";
 import { isNativeStructuralValue } from "../collections/structuralProjection.js";
 import {
@@ -55,7 +51,6 @@ import { javaIntegerLexicalForm, javaSynonym } from "./javaRdfVocabulary.js";
 import { isRestrictionOperand, isScopedListHead } from "./javaRdfPending.js";
 import { createJavaSubjectView } from "./javaRdfSubjectView.js";
 import {
-  listProjection,
   projectListAxiom,
   recoverListTerminator,
   requireSingleTriple,
@@ -899,14 +894,15 @@ function requireObservedListArity(observed, minimum, predicate) {
   }
 }
 
-async function countDistinctUpTo(values, minimum, execution) {
+async function countDistinctUpTo(values, minimum, execution, logicalIdentity) {
   // Stop once the factory's structural minimum is established. Pass the
   // original visited operands and order to the factory itself.
-  const distinct = new StructuralSet();
+  const distinct = logicalIdentity ? new Set() : new StructuralSet();
   for (const value of values) {
     const turn = execution.cooperate();
     if (turn) await turn;
-    distinct.add(value);
+    if (logicalIdentity) distinct.add(await logicalIdentity(value));
+    else distinct.add(value);
     if (distinct.size === minimum) break;
   }
   // Even the last of two inputs can hash an arbitrarily large expression.
@@ -915,9 +911,20 @@ async function countDistinctUpTo(values, minimum, execution) {
   return distinct.size;
 }
 
-async function requireDistinctListArity(values, minimum, predicate, execution) {
+async function requireDistinctListArity(
+  values,
+  minimum,
+  predicate,
+  execution,
+  logicalIdentity,
+) {
   requireListArity(values, minimum, predicate);
-  const observed = await countDistinctUpTo(values, minimum, execution);
+  const observed = await countDistinctUpTo(
+    values,
+    minimum,
+    execution,
+    logicalIdentity,
+  );
   requireObservedListArity(observed, minimum, predicate);
 }
 
@@ -7501,27 +7508,22 @@ class RdfGraphInterpreter {
     );
   }
 
-  #projectExpressionList(list, operation, construct, datatype) {
+  async #projectExpressionList(list, operation, construct, datatype) {
     // The completed list fixes the retained operands and physical count. The
     // typed reader still validates depth, dependencies and effects on each
     // use. Only the live reader shares records, never detached validation.
     if (!this.#scopedExpressions?.liveLists) return construct();
-    const projection = listProjection(
+    const projection = await this.#scopedExpressions.memberProjection(
       list,
       operation,
-      hasNativeFactoryOperation(this.#originalFactory, operation) &&
-        (!datatype || isNativeStructuralValue(datatype)),
+      datatype,
     );
     if (!projection) return construct();
-    const prior = datatype
-      ? projection.datatypes?.get(datatype.iri.value)
-      : projection.expression;
-    if (prior) return prior;
+    if (projection.expression) return projection.expression;
     const value = construct();
     if (isNativeStructuralValue(value)) {
-      if (datatype)
-        (projection.datatypes ??= new Map()).set(datatype.iri.value, value);
-      else projection.expression = value;
+      projection.expression = value;
+      projection.publish();
     }
     return value;
   }
@@ -9386,7 +9388,7 @@ class RdfGraphInterpreter {
             ? this.#dataFactory.getOWLClass(
                 this.#iri.create(OWL_VOCABULARY.Nothing),
               )
-            : this.#projectExpressionList(list, "getOWLObjectOneOf", () =>
+            : await this.#projectExpressionList(list, "getOWLObjectOneOf", () =>
                 this.#dataFactory.getOWLObjectOneOf(list.members),
               );
       } else {
@@ -9970,7 +9972,7 @@ class RdfGraphInterpreter {
                 createSourcePreservingDataFactory(this.#originalFactory))
             : this.#dataFactory;
         try {
-          dataRange = this.#projectExpressionList(list, operation, () =>
+          dataRange = await this.#projectExpressionList(list, operation, () =>
             filtered && factory !== this.#dataFactory
               ? createJavaFilteredDataBoolean(
                   factory,
@@ -10030,8 +10032,10 @@ class RdfGraphInterpreter {
           );
         } else {
           this.#requireListArity(list.members, 1, OWL_VOCABULARY.oneOf);
-          dataRange = this.#projectExpressionList(list, "getOWLDataOneOf", () =>
-            this.#dataFactory.getOWLDataOneOf(list.members),
+          dataRange = await this.#projectExpressionList(
+            list,
+            "getOWLDataOneOf",
+            () => this.#dataFactory.getOWLDataOneOf(list.members),
           );
         }
       } else {
@@ -10646,6 +10650,7 @@ class RdfGraphInterpreter {
       beginList: scope.beginList,
       admittedLists: remapped ? undefined : scope.admittedLists,
       liveLists: remapped ? undefined : scope.liveLists,
+      memberProjection: scope.memberProjection,
       consumeConstructorTypes: remapped
         ? undefined
         : scope.consumeConstructorTypes,
@@ -10849,22 +10854,23 @@ class RdfGraphInterpreter {
           const owner = await this.#classExpression(edge.subject, 0);
           const list = await this.#classExpressionList(edge, 1);
           const operation = "getOWLDisjointUnionAxiom";
-          const projection = listProjection(
+          requireListArity(list.members, 2, OWL_VOCABULARY.disjointUnionOf);
+          const projection = await scope.memberProjection(
             list,
             operation,
-            hasNativeFactoryOperation(this.#originalFactory, operation) &&
-              isFactoryStructuralObject(owner),
+            owner,
           );
-          if (!projection?.owners)
+          if (!projection?.bare)
             await requireDistinctListArity(
               list.members,
               2,
               OWL_VOCABULARY.disjointUnionOf,
               this.#execution,
+              projection?.logicalIdentity,
             );
           axiom = projectListAxiom(
             projection,
-            projection ? await scope.typedIdentity(owner) : undefined,
+            undefined,
             scope.annotations(),
             (annotations) =>
               this.#dataFactory.getOWLDisjointUnionAxiom(
@@ -13091,12 +13097,18 @@ export class RdfToOwlTranslator {
         },
         limits: {
           requireListArity,
-          requireDistinctListArity: (values, minimum, predicate) =>
+          requireDistinctListArity: (
+            values,
+            minimum,
+            predicate,
+            logicalIdentity,
+          ) =>
             requireDistinctListArity(
               values,
               minimum,
               predicate,
               input.execution,
+              logicalIdentity,
             ),
           checkRdfListLength,
           checkExpressionDepth,

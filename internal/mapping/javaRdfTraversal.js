@@ -113,7 +113,10 @@ const named = (key) => key.term.termType === "NamedNode";
 /** Intern immutable typed branches by their fields and completed child IDs. */
 function createValueIdentity(execution) {
   const values = new WeakMap(),
-    shapes = new Map();
+    shapes = new Map(),
+    constructions = new Map();
+  // Both maps allocate from the same sequence. A construction ID can
+  // equal a logical ID only when the entire subtree has no source arity.
   let nextValue = 1;
 
   async function valueIdentity(root) {
@@ -129,14 +132,30 @@ function createValueIdentity(execution) {
       }
       if (!Array.isArray(value) && !isFactoryStructuralObject(value)) {
         // Supplied values have no package-owned tuple projection.
-        values.set(value, nextValue++);
+        const logical = nextValue++;
+        values.set(value, { logical, construction: logical });
         stack.pop();
         continue;
       }
       if (index === tupleLength(value, false)) {
         const key = JSON.stringify(fields);
         if (!shapes.has(key)) shapes.set(key, nextValue++);
-        values.set(value, shapes.get(key));
+        const logical = shapes.get(key);
+        const arity = readSourceArity(value);
+        let construction = logical;
+        if (arity || current.changes) {
+          // The logical tuple already fixes every field. Add only its own
+          // metadata and the positions of children carrying extra evidence.
+          const evidence = JSON.stringify([
+            logical,
+            arity ? [arity.field, arity.minimum, arity.originalCount] : null,
+            current.changes ?? [],
+          ]);
+          if (!constructions.has(evidence))
+            constructions.set(evidence, nextValue++);
+          construction = constructions.get(evidence);
+        }
+        values.set(value, { logical, construction });
         stack.pop();
         continue;
       }
@@ -146,7 +165,10 @@ function createValueIdentity(execution) {
           stack.push({ value: field, index: 0, fields: [] });
           continue;
         }
-        fields.push([values.get(field)]);
+        const child = values.get(field);
+        fields.push([child.logical]);
+        if (child.construction !== child.logical)
+          (current.changes ??= []).push([index, child.construction]);
       } else fields.push(field);
       current.index++;
     }
@@ -178,7 +200,8 @@ function equivalentEffectPositions(execution, operands) {
       const next = missing.pop();
       const { role, value } = next.record;
       if (role && value !== root.value) {
-        const child = value === undefined ? 0 : await valueIdentity(value);
+        const child =
+          value === undefined ? 0 : (await valueIdentity(value)).logical;
         const key = JSON.stringify([position, role, child]);
         if (!paths.has(key)) paths.set(key, nextPath++);
         position = paths.get(key);
@@ -1065,6 +1088,8 @@ export class JavaRdfTraversal {
   }
 
   #typedIdentity(value) {
+    // Diagnostic correspondence uses logical identity. Construction reuse
+    // also requires the provenance of each nested operand.
     const identify = (this.#bodyIdentity ??= createValueIdentity(
       this.#execution,
     ));
@@ -1362,8 +1387,8 @@ export class JavaRdfTraversal {
       isFactoryStructuralObject(right) &&
       usesNativeStructuralKeys() &&
       left.equals === nativeEquals;
-    const leftId = reusable && (await this.#typedIdentity(left));
-    const rightId = reusable && (await this.#typedIdentity(right));
+    const leftId = reusable && (await this.#typedIdentity(left)).construction;
+    const rightId = reusable && (await this.#typedIdentity(right)).construction;
     const prior =
       reusable &&
       this.#normalizedPairs.get(operation)?.get(leftId)?.get(rightId);
@@ -1901,7 +1926,9 @@ export class JavaRdfTraversal {
     );
     const axiom = projectListAxiom(
       projection,
-      projection ? await this.#typedIdentity(superProperty) : undefined,
+      projection
+        ? (await this.#typedIdentity(superProperty)).construction
+        : undefined,
       this.#takeAnnotations(),
       (annotations) =>
         this.#df.getOWLSubPropertyChainOfAxiom(
@@ -2210,7 +2237,9 @@ export class JavaRdfTraversal {
         }
       const axiom = projectListAxiom(
         projection,
-        projection ? await this.#typedIdentity(owner) : undefined,
+        projection
+          ? (await this.#typedIdentity(owner)).construction
+          : undefined,
         this.#takeAnnotations(),
         (annotations) =>
           this.#df.getOWLHasKeyAxiom(
@@ -2612,7 +2641,8 @@ export class JavaRdfTraversal {
         this.#atEndOfInput && this.#authored !== undefined,
       admittedRow: scopedRow,
       annotations: () => this.#takeAnnotations(),
-      typedIdentity: (value) => this.#typedIdentity(value),
+      memberProjection: (list, operation, owner) =>
+        this.#memberProjection(list, operation, owner),
       equivalentClasses: (left, right, annotate, predicate) =>
         this.#pairAxiom(
           "getOWLEquivalentClassesAxiom",
@@ -3024,11 +3054,6 @@ export class JavaRdfTraversal {
       const operation = individuals
         ? "getOWLDifferentIndividualsAxiom"
         : "getOWLDisjointClassesAxiom";
-      const projection = listProjection(
-        list,
-        operation,
-        hasNativeFactoryOperation(this.#input.dataFactory, operation),
-      );
       // Separate heads owe independent physical checks. Only the exact ordered
       // sequence of typed values can supply a prior normalization proof.
       this.#input.limits.requireListArity(
@@ -3036,17 +3061,13 @@ export class JavaRdfTraversal {
         2,
         edge.predicate.term.value,
       );
-      let identity;
-      if (projection && !projection.bare) {
-        identity = await this.#memberIdentity(list, operation);
-        if (identity !== undefined)
-          projection.bare = this.#normalizedMemberLists.get(identity);
-      }
+      const projection = await this.#memberProjection(list, operation);
       if (!projection?.bare)
         await this.#input.limits.requireDistinctListArity(
           list.members,
           2,
           edge.predicate.term.value,
+          individuals ? undefined : projection?.logicalIdentity,
         );
       const axiom = projectListAxiom(
         projection,
@@ -3054,21 +3075,48 @@ export class JavaRdfTraversal {
         await this.#axiomAnnotations(e.subject),
         (annotations) => this.#df[operation](list.members, annotations),
       );
-      if (identity !== undefined && projection.bare)
-        this.#normalizedMemberLists.set(identity, projection.bare);
       await this.#emitRelation(axiom, operation);
     });
     this.#consume(e);
   }
 
-  async #memberIdentity(list, operation) {
+  async #memberProjection(list, operation, owner) {
+    const local = listProjection(
+      list,
+      operation,
+      hasNativeFactoryOperation(this.#input.dataFactory, operation) &&
+        (!owner || isFactoryStructuralObject(owner)),
+    );
+    if (!local) return;
+    const ownerId = owner
+      ? (await this.#typedIdentity(owner)).construction
+      : undefined;
+    const existing = owner ? local.byOwner?.get(ownerId) : local.value;
+    if (existing) return existing;
     for (const value of list.members) {
       const turn = this.#execution.cooperate();
       if (turn) await turn;
       if (!isFactoryStructuralObject(value)) return;
     }
     const vector = await this.#typedIdentity(list.members);
-    return JSON.stringify([operation, list.physicalCount, vector]);
+    const key = JSON.stringify([
+      operation,
+      ownerId,
+      list.physicalCount,
+      vector.construction,
+    ]);
+    let proof = this.#normalizedMemberLists.get(key);
+    if (!proof) {
+      // Only a successfully constructed immutable result can be borrowed.
+      proof = {
+        logicalIdentity: async (value) =>
+          (await this.#typedIdentity(value)).logical,
+        publish: () => this.#normalizedMemberLists.set(key, proof),
+      };
+    }
+    if (owner) (local.byOwner ??= new Map()).set(ownerId, proof);
+    else local.value = proof;
+    return proof;
   }
 
   async #negativePropertyAxiom(e) {

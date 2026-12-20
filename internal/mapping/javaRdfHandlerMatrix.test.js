@@ -483,12 +483,135 @@ async function directList(text, options) {
       dataFactory: new OWLDataFactory(java),
     }).translate(parsed.dataset, { configuration });
     expect(context.loaderMetaData.getUnparsedTriples()).toEqual([]);
+    const axioms = [...ontology.getAxioms()];
     return {
-      tuples: [...ontology.getAxioms()].map((a) => a.toStructuralTuple()),
+      axioms,
+      tuples: axioms.map((a) => a.toStructuralTuple()),
     };
   } finally {
     parsed.dataset.release();
   }
+}
+// Literal list cells are omitted from this typed union. Their physical
+// count belongs to each selected filler even when the restrictions compare equal.
+const arityPrefix = prefixes + dp + ":C a owl:Class . ";
+const arityDeclarations = [
+  ["OWLDeclarationAxiom", data, []],
+  ["OWLDeclarationAxiom", cls, []],
+];
+const someString = [
+  "OWLDataSomeValuesFrom",
+  [data],
+  ["OWLDataUnionOf", [xsdString]],
+];
+const restrictionWithArity = (id, count) =>
+  `_:x${id} a owl:Restriction;owl:onProperty :p;owl:someValuesFrom [a rdfs:Datatype;owl:unionOf (xsd:string "skip" ${count === 3 ? '"skip"' : ""})] . `;
+const labelledRestriction = (kind, id, count, label = id) =>
+  restrictionWithArity(id, count) +
+  (kind === "EquivalentClasses"
+    ? `:C owl:equivalentClass _:x${id} . _:r${id} a owl:Axiom;owl:annotatedSource :C; owl:annotatedProperty owl:equivalentClass;owl:annotatedTarget _:x${id}; rdfs:label "${label}" . `
+    : `[] a owl:AllDisjointClasses; owl:members (:C _:x${id}); rdfs:label "${label}" . `);
+const labelledTuple = (kind, label) => [
+  "OWL" + kind + "Axiom",
+  [cls, someString],
+  [["OWLAnnotation", labelTuple[1], ["OWLLiteral", label, "", xsdString], []]],
+];
+async function checkArityModel(read, text, values, loadAnnotationAxioms) {
+  const expected = [...arityDeclarations, ...values];
+  const result = await read(text, {
+    maxAxioms: expected.length,
+    loadAnnotationAxioms,
+  });
+  expect(result.tuples).toHaveLength(expected.length);
+  expect(result.tuples).toEqual(expect.arrayContaining(expected));
+  await expect(
+    read(text, { maxAxioms: expected.length - 1, loadAnnotationAxioms }),
+  ).rejects.toMatchObject({
+    code: "RESOURCE_LIMIT_EXCEEDED",
+    resource: "maxAxioms",
+    limit: expected.length - 1,
+  });
+  return result.axioms.filter((a) => a.classExpressions);
+}
+for (const read of [directList, load]) {
+  for (const kind of ["EquivalentClasses", "DisjointClasses"]) {
+    test.each([
+      ["alone a", { a: 2 }],
+      ["alone b", { b: 3 }],
+      ["a then b", { a: 2, b: 3 }],
+      ["b then a", { b: 3, a: 2 }],
+      ["same provenance", { a: 2, b: 2 }],
+    ])(
+      read.name + " " + kind + " keeps labelled source arity %s",
+      async (_, counts) => {
+        const text =
+          arityPrefix +
+          Object.entries(counts)
+            .map(([id, count]) => labelledRestriction(kind, id, count))
+            .join("");
+        const expected = Object.keys(counts).map((id) =>
+          labelledTuple(kind, id),
+        );
+        for (const loadAnnotationAxioms of modes) {
+          const relations = await checkArityModel(
+            read,
+            text,
+            expected,
+            loadAnnotationAxioms,
+          );
+          const fillers = relations.map((axiom) => {
+            const label = axiom.annotations[0].value.lexicalForm;
+            const filler = axiom.classExpressions[1].filler;
+            expect(readSourceArity(filler)).toEqual({
+              field: "operands",
+              minimum: 2,
+              originalCount: counts[label],
+            });
+            return filler;
+          });
+          if (fillers.length === 2) {
+            expect(fillers[0].equals(fillers[1])).toBe(true);
+            if (counts.a === counts.b) expect(fillers[0]).toBe(fillers[1]);
+          }
+        }
+      },
+    );
+    test(
+      read.name +
+        " " +
+        kind +
+        " counts equal labelled bodies with different source arities once",
+      async () => {
+        const text =
+          arityPrefix +
+          labelledRestriction(kind, "a", 2) +
+          labelledRestriction(kind, "b", 3, "a");
+        await checkArityModel(read, text, [labelledTuple(kind, "a")], true);
+      },
+    );
+  }
+  test(
+    read.name + " distinct source arities still give one logical operand",
+    async () => {
+      const text =
+        arityPrefix +
+        restrictionWithArity("a", 2) +
+        restrictionWithArity("b", 3);
+      await checkArityModel(
+        read,
+        text + "_:xa owl:equivalentClass _:xb .",
+        [["OWLEquivalentClassesAxiom", [someString], []]],
+        true,
+      );
+      await expect(
+        read(text + "_:xa owl:disjointWith _:xb .", {}),
+      ).rejects.toMatchObject({
+        code: "OWL_SYNTAX_ERROR",
+        predicate: owl + "disjointWith",
+        observed: 1,
+      });
+    },
+  );
 }
 const listSource =
   prefixes +
