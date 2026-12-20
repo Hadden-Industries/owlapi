@@ -8837,6 +8837,25 @@
       ]
     },
     {
+      "id": "JAVA-RDF-138-PREFIX-VISIBILITY",
+      "reference": "referenceOwlapi551Release",
+      "question": "When does the legacy annotation reader use a blank resource before the next import?",
+      "publicBasis": "Fifteen unmodified Java 5.5.1 native controls with fresh callback observations, separate provider traces and paired JavaScript string and stream loads.",
+      "implementationSourcesInspected": [
+        "parsers/src/main/java/org/semanticweb/owlapi/rdf/rdfxml/parser/TripleHandlers.java",
+        "parsers/src/main/java/org/semanticweb/owlapi/rdf/rdfxml/parser/OWLRDFConsumer.java"
+      ],
+      "sourceRevision": "f760b3a4c107c6d5f90f856e5680c39b18af646f",
+      "reason": "Distinguish a transferred logical role, a completed callback and a slot exposed by a literal from an ordinary pending annotation value.",
+      "finding": "The inverse and datatype links leave the blank for later use. A mixed onProperty predicate exposes the current blank slot. A declined resource declaredAs callback leaves no payload. Child identities distinguish these events even where the next document receives the same identifier.",
+      "productionUse": "Use shared role precedence and per-document first-use records with an incremental index of admitted signatures. No implementation text or Java control flow was copied.",
+      "evidence": [
+        "docs/plans/2026-12-15-java-rdf-traversal-implementation-plan.md",
+        "internal/mapping/javaRdfManagerOffsets.test.js",
+        "internal/mapping/javaRdfManagerWork.test.js"
+      ]
+    },
+    {
       "id": "PHASE1-RESEARCH-INVERSE-PROPERTY-AXIOM",
       "question": "Whether inverse-object-property axiom operands are order-insensitive while retaining a repeated operand",
       "publicBasis": "W3C OWL 2 Structural Specification section 9.2.4 and public OWLAPI API behavior",

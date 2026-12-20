@@ -15,10 +15,11 @@ async function measure() {
         predicateVisits: "for (const predicate of owner.dirty) {",
         valueVisits: "for (const term of group.values.values()) {",
         stored: "group.values.set(termToId(object), object);",
-        intervals: "async #advance(changes, lookup) {",
+        intervals: "async #advance(changes, lookup, activate) {",
         decisions: "for (const step of changes) {",
-        refreshed: "async #refresh(iri, lookup) {",
+        refreshed: "#refresh(iri, lookup) {",
         refreshedKinds: "for (const kind of kinds) {",
+        wakes: "for (const owner of waiting) {",
         drained: "const changes = this.#changes;",
         activated: "async #activateSignature(entities) {",
         entityVisits: "for (const entity of entities) {",
@@ -29,13 +30,20 @@ async function measure() {
       "model/owlOntologyManager.js",
       {
         advanced: "async advance(occurrence, check) {",
-        queries: "const count = await occurrence.resolveUses(async (name) => {",
-        signatureLookups:
-          "for (const member of this.#snapshots[query.next++]) {",
-        matchedRoles:
-          "readOntologyModel(member).forEachEntityFor(query.iri, (entity) => {",
+        queries: "this.#kinds.get(name)",
+        indexing: "async #index(notify, check) {",
+        snapshots: "for (const members of this.#snapshots) {",
+        signatureLookups: "for (const member of members) {",
+        indexedEntities:
+          "for (const entity of readOntologyModel(member).signature()) {",
+        indexedKinds: "kinds.add(entity.kind);",
+        notifications: "await notify(iri);",
         resolved: "this.#position = current;",
       },
+    ],
+    [
+      "internal/model/ontologyState.js",
+      { publicationStages: "  stageImportAddition(declaration) {" },
     ],
     ["internal/rdfjs/compactRdfGraph.js", { termId: "termId(term) {" }],
     [
@@ -69,6 +77,10 @@ async function measure() {
     ],
   ]);
   const extra = {
+    structuralSetAdd:
+      "if(globalThis.stagingImport)globalThis.work.publishedAdds++;",
+    hashCapturedKey:
+      "if(globalThis.stagingImport)globalThis.work.publishedHashes++;",
     advanced: "globalThis.work.retained+=occurrence.changes.length;",
     resolved: "globalThis.work.individuals=count;",
     drained: "globalThis.work.emitted+=changes.length;",
@@ -86,6 +98,8 @@ async function measure() {
       literals: 0,
       named: 0,
       blanks: 0,
+      publishedAdds: 0,
+      publishedHashes: 0,
     };
   };
   // Count every append independently of the records that survive the
@@ -121,10 +135,28 @@ async function measure() {
             2,
             "Missing or ambiguous operation: " + name,
           );
-          source = source.replace(
-            marker,
-            marker + " globalThis.work." + name + "++; " + (extra[name] ?? ""),
-          );
+          if (name === "publicationStages") {
+            // Separate the existing manager's synchronous import-set copy
+            // from work in the new reader, keeping both raw totals.
+            const start = source.indexOf(marker) + marker.length;
+            const end = source.indexOf("\n  }", start);
+            assert.ok(end > start);
+            source =
+              source.slice(0, start) +
+              " globalThis.stagingImport=true;try{" +
+              source.slice(start, end) +
+              "}finally{globalThis.stagingImport=false;}" +
+              source.slice(end);
+          }
+          const count =
+            " globalThis.work." + name + "++; " + (extra[name] ?? "");
+          const replacement =
+            name === "queries"
+              ? "(globalThis.work.queries++, " + marker + ")"
+              : name === "notifications"
+                ? "{" + count + marker + "}"
+                : marker + count;
+          source = source.replace(marker, replacement);
           instrumented.add(name);
         }
         return { ...result, source };
@@ -139,6 +171,21 @@ async function measure() {
   const marker =
     ':n owl:sourceIndividual :s; owl:assertionProperty :p; owl:targetValue "y"; a <http://www.w3.org/2006/12/owl11#NegativeDataPropertyAssertion> . ';
   const rows = [];
+  async function load(manager, text) {
+    reset();
+    const root = await manager.loadOntologyFromOntologyDocument(
+      new StringDocumentSource(text, {
+        format: "turtle",
+        documentIRI: ns + "root",
+      }),
+      {
+        remoteImports: true,
+        missingImportHandling: "throw",
+        parsingMode: "compatible",
+      },
+    );
+    return { root, counts: { ...globalThis.work } };
+  }
   for (const role of ["local", "object", "annotation"])
     for (const width of [4, 8, 16, 32, 64, 128]) {
       const manager = OWLManager.createOWLOntologyManager({
@@ -175,19 +222,7 @@ async function measure() {
         payload +
         marker.repeat(width) +
         ":root owl:imports :leaf .\n";
-      reset();
-      const root = await manager.loadOntologyFromOntologyDocument(
-        new StringDocumentSource(text, {
-          format: "turtle",
-          documentIRI: ns + "root",
-        }),
-        {
-          remoteImports: true,
-          missingImportHandling: "throw",
-          parsingMode: "compatible",
-        },
-      );
-      const counts = { ...globalThis.work };
+      const { root, counts } = await load(manager, text);
       const closure = [...manager.getImportsClosure(root)];
       assert.ok(
         closure.length === 3 &&
@@ -241,18 +276,177 @@ async function measure() {
           .getUnparsedTriples().length,
       });
     }
+  // One blocked predicate per import. In the two nonempty controls the
+  // second marker observes the first half of the admitted signatures.
+  // Only a new role for p0 changes a retained decision.
+  const imports = [];
+  for (const variant of ["empty", "changed", "unrelated"])
+    for (const width of [16, 32, 64, 128]) {
+      const changed = variant === "changed";
+      const names = Array.from({ length: width }, (_, i) => "p" + i);
+      const leaves = names.map((name) => "leaf" + name);
+      const manager = OWLManager.createOWLOntologyManager({
+        behaviorProfileId: "java-owlapi-5.5.1",
+      });
+      const df = manager.getOWLDataFactory();
+      const members = leaves.map((name) =>
+        manager.createOntology(df.getOWLOntologyID(iri(name))),
+      );
+      const split = width / 2;
+      if (variant === "unrelated")
+        for (const [i, member] of members.entries())
+          manager.addAxiom(
+            member,
+            df.getOWLDeclarationAxiom(
+              df.getOWLAnnotationProperty(iri("other" + i)),
+            ),
+          );
+      if (changed)
+        manager.addAxiom(
+          members[split - 1],
+          df.getOWLDeclarationAxiom(df.getOWLAnnotationProperty(iri("p0"))),
+        );
+      const declarations = names
+        .map(
+          (name) =>
+            ":" + name + " a owl:ObjectProperty . :n :" + name + " _:i . ",
+        )
+        .join("");
+      const links = (items) =>
+        ":root owl:imports " +
+        items.map((name) => ":" + name).join(", ") +
+        " .";
+      const tail =
+        variant !== "empty"
+          ? links(leaves.slice(0, split)) +
+            " " +
+            marker +
+            links(leaves.slice(split))
+          : links(leaves);
+      const { root, counts } = await load(
+        manager,
+        prefixes + ":root a owl:Ontology . " + declarations + marker + tail,
+      );
+      const closure = manager.getImportsClosure(root);
+      assert.equal(closure.size, width + 1);
+      for (const leaf of members) assert.ok(closure.has(leaf));
+      const actual = [...root.getAxioms()];
+      const propertyNames = actual
+        .filter((a) => a.kind === "OWLDeclarationAxiom")
+        .map((a) => a.entity.iri.value);
+      const assertions = actual.filter(
+        (a) => a.kind === "OWLObjectPropertyAssertionAxiom",
+      );
+      const negatives = actual.filter(
+        (a) => a.kind === "OWLNegativeDataPropertyAssertionAxiom",
+      );
+      assert.deepEqual(
+        propertyNames.sort(),
+        names.map((name) => ns + name).sort(),
+      );
+      assert.deepEqual(
+        assertions.map((a) => a.property.iri.value).sort(),
+        names
+          .slice(changed ? 1 : 0)
+          .map((name) => ns + name)
+          .sort(),
+      );
+      assert.ok(
+        assertions.every(
+          (a) =>
+            a.subject.iri.value === ns + "n" &&
+            a.value.kind === "OWLAnonymousIndividual",
+        ),
+      );
+      const payload = negatives.flatMap((a) => a.annotations);
+      assert.deepEqual(
+        payload.map((a) => a.property.iri.value),
+        changed ? [ns + "p0"] : [],
+      );
+      const values = [...assertions, ...payload].map((a) =>
+        JSON.stringify(a.value.toStructuralTuple()),
+      );
+      assert.equal(new Set(values).size, 1);
+      imports.push({
+        variant,
+        width,
+        counts,
+        axioms: actual.length,
+        closure: closure.size,
+        residual: manager
+          .getOntologyFormat(root)
+          .getOntologyLoaderMetaData()
+          .getUnparsedTriples().length,
+      });
+    }
   assert.equal(instrumented.size, keys.length);
-  process.stdout.write(JSON.stringify(rows));
+  process.stdout.write(JSON.stringify({ rows, imports }));
 }
 
 test("legacy marker discovery stays linear across repeated unchanged candidates", () => {
-  const rows = JSON.parse(
+  const { rows, imports } = JSON.parse(
     execFileSync(process.execPath, ["--input-type=module"], {
       input: "await (" + measure.toString() + ")();",
       encoding: "utf8",
     }),
   );
   const failures = [];
+  expect(imports).toHaveLength(12);
+  for (const [variant, group] of Map.groupBy(imports, (row) => row.variant)) {
+    const changed = variant === "changed";
+    expect(group.map((row) => row.width)).toEqual([16, 32, 64, 128]);
+    for (const { width, counts, axioms, closure, residual } of group) {
+      expect(axioms).toBe(2 * width + 1);
+      expect(closure).toBe(width + 1);
+      expect(residual).toBe(0);
+      expect(counts.advanced).toBe(width);
+      expect(counts.activated).toBe(width);
+      expect(counts.markers).toBe(variant === "empty" ? 1 : 2);
+      expect(counts.reconstructed).toBe(counts.markers);
+      expect(counts.indexing).toBe(counts.markers);
+      expect(counts.snapshots).toBe(variant === "empty" ? 0 : width / 2);
+      expect(counts.signatureLookups).toBe(counts.snapshots);
+      expect(counts.entityVisits).toBe(
+        variant === "unrelated" ? width : Number(changed),
+      );
+      expect(counts.indexedEntities).toBe(
+        variant === "unrelated" ? width / 2 : Number(changed),
+      );
+      expect(counts.indexedKinds).toBe(counts.indexedEntities);
+      expect(counts.notifications).toBe(counts.indexedKinds);
+      expect(counts.refreshed).toBe(width + Number(changed));
+      expect(counts.queries).toBe(counts.refreshed);
+      expect(counts.refreshedKinds).toBe(Number(changed));
+      expect(counts.valueVisits).toBe(Number(changed));
+      expect(counts.retained).toBe(2 * width + 4 * counts.markers);
+      expect(counts.decisions).toBe(counts.retained);
+      expect(counts.appended).toBe(counts.retained);
+      expect(counts.emitted).toBe(counts.retained);
+      expect(counts.wakes).toBe(Number(changed));
+      expect(counts.individuals).toBe(Number(changed));
+      expect(counts.publicationStages).toBe(2 * width);
+      // Public 3dd38346 and private 20419ec6 both rebuild the import
+      // set once per first insertion. No additional multiplier is allowed.
+      const baseline = (width * (width + 1)) / 2;
+      expect(counts.publishedAdds).toBeLessThanOrEqual(baseline);
+      expect(counts.publishedHashes).toBeLessThanOrEqual(
+        baseline + 2 * width - 1,
+      );
+    }
+    for (const name of Object.keys(group[0].counts)) {
+      if (name === "publishedAdds" || name === "publishedHashes") continue;
+      const counts = group.map(({ counts }) => {
+        if (name === "structuralSetAdd")
+          return counts[name] - counts.publishedAdds;
+        if (name === "hashCapturedKey")
+          return counts[name] - counts.publishedHashes;
+        return counts[name];
+      });
+      for (const i of [0, 1])
+        if (counts[i + 2] > 4.5 * counts[i])
+          failures.push({ variant, name, counts });
+    }
+  }
   expect(rows).toHaveLength(18);
   for (const [role, group] of Map.groupBy(rows, (row) => row.role)) {
     expect(group.map((r) => r.width)).toEqual([4, 8, 16, 32, 64, 128]);
@@ -270,9 +464,10 @@ test("legacy marker discovery stays linear across repeated unchanged candidates"
       expect(row.counts.queries).toBe(1);
       expect(row.counts.refreshed).toBe(1);
       expect(row.counts.signatureLookups).toBe(1);
-      expect(row.counts.matchedRoles).toBe(role === "local" ? 0 : 1);
-      expect(row.counts.refreshedKinds).toBe(row.counts.matchedRoles);
-      expect(row.counts.entityVisits).toBe(row.counts.matchedRoles);
+      expect(row.counts.indexedEntities).toBe(role === "local" ? 0 : 1);
+      expect(row.counts.indexedKinds).toBe(row.counts.indexedEntities);
+      expect(row.counts.refreshedKinds).toBe(row.counts.indexedEntities);
+      expect(row.counts.entityVisits).toBe(row.counts.indexedEntities);
       expect(row.counts.individuals).toBe(
         role === "annotation" ? row.width : 0,
       );

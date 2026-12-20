@@ -1956,6 +1956,28 @@ Keep unrelated occurrences separate from the selected operands, skipped slots an
 An unchanged blocked predicate waits for a relevant role change instead of revisiting all its values at every marker.
 Measure retained operations and actual visits independently in the [work controls](../../internal/mapping/javaRdfManagerWork.test.js).
 
+#### SLICE-138 measured corrections after `20419ec6`
+
+The ordinary review at `20419ec6` ended without a verdict.
+Keep that run incomplete.
+The owner authorized work on two observations from its transcript, independently checked against the signed reader and the released Java provider.
+
+The [work controls](../../internal/mapping/javaRdfManagerWork.test.js) pair growing sets of blocked properties and imports.
+An import boundary alone cannot wake a blocked predicate.
+Index newly admitted named signature facts once when needed and wake waiting owners only when annotation evidence arrives.
+Keep separate activation of the admitted signatures during reconstruction.
+Measure visits, retained state and actual wakeups, including a late annotation declaration and unrelated nonempty signatures.
+The original manager also copied the growing import declaration set during ordinary publication at `3dd38346`.
+Retain the unfiltered costs and track that separate publication cost for follow-up.
+The prefix measurements establish no linear bound for the whole load.
+
+The [allocation controls](../../internal/mapping/javaRdfManagerOffsets.test.js) compare inline, imported and subsequent declaration callbacks.
+Keep blank inverse properties distinct from named resources and apply type precedence at the equivalent-class visit before the existential.
+An ordinary literal can nominate a predicate whose resource is held in a slot.
+Drain the current slot in that case, and leave an unexposed slot alone.
+The resource `owl:declaredAs` callback completes even when it emits no declaration.
+Across the paired native observations the corrected child suffix is `2147483648` for the inverse, datatype and completed callback cases, and `2147483649` for the exposed slot.
+
 ### SLICE-139 · Activate one complete reader
 
 **Trace** — REQ-129 through REQ-135 with matching AC and QA numbers, DEC-144 through DEC-151.

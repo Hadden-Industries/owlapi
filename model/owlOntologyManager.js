@@ -253,35 +253,41 @@ const requireDocumentFormat = (documentFormat) => {
   return documentFormat;
 };
 
-// A document can query only signatures already admitted by its previous
-// imports. Cache the exact entity kinds by IRI and advance each cursor once.
+// Index only previous admissions, when the next interval needs them. Each
+// snapshot is consumed once, independently of the number of waiting names.
 class ImportAllocationPrefix {
   #snapshots = [];
-  #queries = new Map();
+  #kinds = new Map();
   #position = 0;
   include(members) {
     if (members.length) this.#snapshots.push(members);
   }
-  async advance(occurrence, check) {
+  async #index(notify, check) {
     const turn = new CooperativeTurn();
-    const count = await occurrence.resolveUses(async (name) => {
-      let query = this.#queries.get(name);
-      if (!query)
-        this.#queries.set(
-          name,
-          (query = { iri: IRI.create(name), next: 0, kinds: new Set() }),
-        );
-      while (query.next < this.#snapshots.length) {
-        for (const member of this.#snapshots[query.next++]) {
+    for (const members of this.#snapshots) {
+      for (const member of members) {
+        if (turn.due()) await turn.wait();
+        check();
+        for (const entity of readOntologyModel(member).signature()) {
           if (turn.due()) await turn.wait();
           check();
-          readOntologyModel(member).forEachEntityFor(query.iri, (entity) => {
-            query.kinds.add(entity.kind);
-          });
+          const iri = entity.iri.value;
+          let kinds = this.#kinds.get(iri);
+          if (!kinds) this.#kinds.set(iri, (kinds = new Set()));
+          if (kinds.has(entity.kind)) continue;
+          kinds.add(entity.kind);
+          if (entity.kind === OWLObjectKind.ANNOTATION_PROPERTY)
+            await notify(iri);
         }
       }
-      return query.kinds;
-    });
+    }
+    this.#snapshots.length = 0;
+  }
+  async advance(occurrence, check) {
+    const count = await occurrence.resolveUses(
+      (name) => this.#kinds.get(name),
+      (notify) => this.#index(notify, check),
+    );
     const current = occurrence.parserCount + count + occurrence.remapCount;
     const delta = current - this.#position;
     this.#position = current;

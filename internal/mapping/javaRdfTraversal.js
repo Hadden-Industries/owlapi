@@ -188,6 +188,13 @@ const annotationAllowed = (declared, structural, logical) =>
 
 // Streaming property links transfer one role at the time of the visit.
 // The two passes use different stores but must make the same local choice.
+function inferTypes(s, o, has, record) {
+  if (has("class", o)) record("class", s);
+  else if (has("datatype", o)) record("datatype", s);
+  else if (has("class", s)) record("class", o);
+  else if (has("datatype", s)) record("datatype", o);
+}
+
 function streamSubproperty(s, o, has, record) {
   if (has("object", o)) record("object", s);
   else if (has("data", o)) record("data", o);
@@ -204,7 +211,7 @@ class DiscoveryIndividuals {
   #execution;
   #used = new Set();
   #roles = new Map();
-  #properties = new Map();
+  #blanks = new Map();
   #owners = new Map();
   #blocked = new Map();
   #changes = [];
@@ -212,8 +219,15 @@ class DiscoveryIndividuals {
   constructor(execution) {
     this.#execution = execution;
   }
+  // Symbols keep local blank roles out of the named signature index.
+  key(term) {
+    if (term.termType === "NamedNode") return term.value;
+    let key = this.#blanks.get(term.value);
+    if (!key) this.#blanks.set(term.value, (key = Symbol()));
+    return key;
+  }
   role(iri, role) {
-    if (["annotation", "object", "data", "datatype"].includes(role))
+    if (["annotation", "object", "data", "datatype", "class"].includes(role))
       this.#changes.push({ role, iri });
   }
   use(term) {
@@ -222,14 +236,14 @@ class DiscoveryIndividuals {
   }
   observe(subject, predicate, object) {
     const literal = object.termType === "Literal";
-    const s = subject.termType === "NamedNode" ? subject.value : undefined;
-    const o = object.termType === "NamedNode" ? object.value : undefined;
+    const s = this.key(subject);
+    const o = literal ? undefined : this.key(object);
     if (predicate === R.type && o === legacyNegativeType) {
       this.#changes.push({ marker: termToId(subject) });
       return;
     }
     if (literal) {
-      if (negativeTargets.includes(predicate))
+      if (negativeTargets.includes(predicate) || isRestrictionSlot(predicate))
         this.#changes.push({
           owner: termToId(subject),
           predicate,
@@ -238,19 +252,31 @@ class DiscoveryIndividuals {
         });
       return;
     }
+    if (predicate === declaredAs) return;
     if (predicate === O.inverseOf) {
-      if (s) this.role(s, "object");
-      if (o) this.role(o, "object");
-    } else if (predicate === O.propertyChainAxiom && o) this.role(o, "object");
-    else if (predicate === S.subPropertyOf && s && o)
-      this.#changes.push({ sub: s, super: o });
-    else if (predicate === R.type && s && characteristics.has(o))
       this.role(s, "object");
-    else if (predicate === O.onProperty)
-      this.#properties.set(termToId(subject), o);
-    else if (predicate === O.someValuesFrom && o) {
-      const property = this.#properties.get(termToId(subject));
-      if (property) this.#changes.push({ property, filler: o });
+      this.role(o, "object");
+    } else if (predicate === O.propertyChainAxiom) this.role(o, "object");
+    else if (predicate === S.subPropertyOf)
+      this.#changes.push({ sub: s, super: o });
+    else if (
+      predicate === O.equivalentClass ||
+      predicate === S.range ||
+      predicate === O.propertyDisjointWith
+    )
+      this.#changes.push({ left: s, right: o });
+    else if (predicate === R.type && characteristics.has(o))
+      this.role(s, "object");
+    else if (predicate === O.onClass) this.role(o, "class");
+    else if (predicate === O.onDataRange) this.role(o, "datatype");
+    if (isRestrictionSlot(predicate)) {
+      this.#changes.push({
+        owner: termToId(subject),
+        predicate,
+        object,
+        slot: true,
+      });
+      return;
     }
     // A streaming handler or restriction slot owns these resources. A
     // literal overload does not share the resource's selection.
@@ -259,12 +285,11 @@ class DiscoveryIndividuals {
       predicate === R.rest ||
       predicate === O.versionIRI ||
       predicate === O.sameAs ||
-      predicate === O.differentFrom ||
-      isRestrictionSlot(predicate)
+      predicate === O.differentFrom
     )
       return;
     if (
-      !o ||
+      object.termType === "BlankNode" ||
       negativeSources.includes(predicate) ||
       negativeProperties.includes(predicate)
     )
@@ -280,11 +305,14 @@ class DiscoveryIndividuals {
     this.#changes = [];
     return {
       changes,
-      resolveUses: async (lookup) => this.#advance(changes, lookup),
+      resolveUses: (lookup, activate) =>
+        this.#advance(changes, lookup, activate),
     };
   }
   #has(role, iri) {
     if (this.#roles.get(iri)?.has(role)) return true;
+    if (typeof iri !== "string") return false;
+    if (role === "class") return iri === O.Thing || iri === O.Nothing;
     if (role === "object") return BUILT_IN_OBJECT_PROPERTIES.includes(iri);
     if (role === "data") return BUILT_IN_DATA_PROPERTIES.includes(iri);
     if (role === "datatype") return javaDataRange(iri);
@@ -295,13 +323,14 @@ class DiscoveryIndividuals {
     if (!roles) this.#roles.set(iri, (roles = new Set()));
     roles.add(role);
   }
-  async #refresh(iri, lookup) {
-    const kinds = await lookup(iri);
+  #refresh(iri, lookup) {
+    if (typeof iri !== "string") return;
+    const kinds = lookup(iri);
+    if (!kinds) return;
     for (const kind of kinds) {
       const type = ENTITY_DECLARATION_TYPES[kind];
       if (type) this.#record(declarations.get(type)[1], iri);
     }
-    if (this.#has("annotation", iri)) await this.#wake(iri);
   }
   async #wake(predicate) {
     const waiting = this.#blocked.get(predicate);
@@ -313,7 +342,7 @@ class DiscoveryIndividuals {
       owner.dirty.add(predicate);
     }
   }
-  #store({ owner: key, predicate, object, literal }) {
+  #store({ owner: key, predicate, object, literal, slot }) {
     let owner = this.#owners.get(key);
     if (!owner)
       this.#owners.set(
@@ -324,11 +353,18 @@ class DiscoveryIndividuals {
           dirty: new Set(),
         }),
       );
+    if (slot) {
+      (owner.slots ??= new Map()).set(predicate, object);
+      return;
+    }
     const fields = literal ? owner.literals : owner.resources;
     let group = fields.get(predicate);
     if (!group) fields.set(predicate, (group = { values: new Map() }));
     group.values.set(termToId(object), object);
-    if (!literal && !this.#blocked.get(predicate)?.has(owner))
+    if (
+      (!literal || isRestrictionSlot(predicate)) &&
+      !this.#blocked.get(predicate)?.has(owner)
+    )
       owner.dirty.add(predicate);
   }
   async #marker(owner, lookup) {
@@ -342,8 +378,10 @@ class DiscoveryIndividuals {
       const turn = this.#execution.cooperate();
       if (turn) await turn;
       const group = owner.resources.get(predicate);
-      if (!group) continue;
-      await this.#refresh(predicate, lookup);
+      const exposed =
+        isRestrictionSlot(predicate) && owner.literals.has(predicate);
+      if (!group && !exposed) continue;
+      this.#refresh(predicate, lookup);
       const { namespace } = await javaIriKeyCooperative(
         predicate,
         this.#execution,
@@ -360,43 +398,72 @@ class DiscoveryIndividuals {
         waiting.add(owner);
         continue;
       }
-      for (const term of group.values.values()) {
-        const pause = this.#execution.cooperate();
-        if (pause) await pause;
-        firstIndividual(this.#used, term);
+      // Only a surviving ordinary literal nominates a slot predicate.
+      // The selected predicate drains both overloads at this marker.
+      if (exposed) {
+        const resource = owner.slots?.get(predicate);
+        if (resource) firstIndividual(this.#used, resource);
+        owner.slots?.delete(predicate);
+        owner.literals.delete(predicate);
       }
+      if (group)
+        for (const term of group.values.values()) {
+          const pause = this.#execution.cooperate();
+          if (pause) await pause;
+          firstIndividual(this.#used, term);
+        }
       owner.resources.delete(predicate);
     }
     owner.dirty.clear();
   }
-  async #advance(changes, lookup) {
-    for (const predicate of this.#blocked.keys())
-      await this.#refresh(predicate, lookup);
+  async #advance(changes, lookup, activate) {
+    let indexed = false;
     for (const step of changes) {
       const pause = this.#execution.cooperate();
       if (pause) await pause;
+      if (
+        !indexed &&
+        (step.marker ||
+          step.sub ||
+          step.left ||
+          step.predicate === O.someValuesFrom)
+      ) {
+        await activate((iri) => this.#wake(iri));
+        indexed = true;
+      }
       if (step.marker)
         await this.#marker(this.#owners.get(step.marker), lookup);
       else if (step.individual !== undefined) this.#used.add(step.individual);
       else if (step.role) {
         this.#record(step.role, step.iri);
         if (step.role === "annotation") await this.#wake(step.iri);
-      } else if (step.sub) {
-        await this.#refresh(step.sub, lookup);
-        await this.#refresh(step.super, lookup);
-        streamSubproperty(
-          step.sub,
-          step.super,
+      } else if (step.sub || step.left) {
+        const left = step.sub ?? step.left,
+          right = step.super ?? step.right;
+        this.#refresh(left, lookup);
+        this.#refresh(right, lookup);
+        const transfer = step.sub ? streamSubproperty : inferTypes;
+        transfer(
+          left,
+          right,
           (role, key) => this.#has(role, key),
           (role, key) => this.#record(role, key),
         );
-        for (const iri of [step.sub, step.super])
-          if (this.#has("annotation", iri)) await this.#wake(iri);
-      } else if (step.property) {
-        await this.#refresh(step.filler, lookup);
-        if (this.#has("datatype", step.filler))
-          this.#record("data", step.property);
-      } else this.#store(step);
+        if (step.sub)
+          for (const iri of [left, right])
+            if (this.#has("annotation", iri)) await this.#wake(iri);
+      } else {
+        if (step.slot && step.predicate === O.someValuesFrom) {
+          const property = this.#owners
+            .get(step.owner)
+            ?.slots?.get(O.onProperty);
+          const filler = this.key(step.object);
+          this.#refresh(filler, lookup);
+          if (property && this.#has("datatype", filler))
+            this.#record("data", this.key(property));
+        }
+        this.#store(step);
+      }
     }
     return this.#used.size;
   }
@@ -529,11 +596,11 @@ export async function discoverJavaDocument(input, transaction) {
     }
     if (!declarations.has(type)) continue;
     const blank = target.termType === "BlankNode";
+    const [method, role] = declarations.get(type);
+    if (predicate !== declaredAs)
+      individuals.role(individuals.key(target), role);
     if (blank && (predicate !== declaredAs || !remapsRules(input.sourceSyntax)))
       continue;
-    const [method, role] = declarations.get(type);
-    if (!blank && predicate !== declaredAs)
-      individuals.role(target.value, role);
     const origin = blank && documentBlankNodeName(target);
     const symbolic = blank && (!origin || origin.generated);
     const name = blank && !symbolic ? callbackLabel(target) : target.value;
@@ -1559,10 +1626,12 @@ export class JavaRdfTraversal {
     return true;
   }
   #inferTypes(s, o) {
-    if (this.#has("class", o)) this.#recordRole("class", s);
-    else if (this.#has("datatype", o)) this.#recordRole("datatype", s);
-    else if (this.#has("class", s)) this.#recordRole("class", o);
-    else if (this.#has("datatype", s)) this.#recordRole("datatype", o);
+    inferTypes(
+      s,
+      o,
+      (role, key) => this.#has(role, key),
+      (role, key) => this.#recordRole(role, key),
+    );
   }
   #typed;
   #atEndOfInput = false;

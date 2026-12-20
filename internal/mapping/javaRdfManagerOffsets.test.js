@@ -236,6 +236,105 @@ const edge = ":root owl:imports :roles . ";
 const link = ":note rdfs:subPropertyOf :higher . ";
 const header = ":root a owl:Ontology . ";
 const marker = custom + " ";
+// Native 5.5.1: both the inverse link and the existential leave the note
+// for ordinary handling. A literal beside the onProperty slot exposes
+// both values to the legacy marker. Streaming declaredAs leaves neither.
+const callbackLeads = [
+  ["inverse", "_:pi owl:inverseOf :q; rdfs:subPropertyOf :note .", marker],
+  [
+    "datatype",
+    ":T owl:equivalentClass xsd:string . _:r owl:onProperty :note; owl:someValuesFrom :T . :X rdfs:subClassOf _:r .",
+    marker,
+  ],
+  ["direct", logical, marker],
+  [
+    "slot",
+    "owl:onProperty a owl:AnnotationProperty . ",
+    marker.replace(":note _:i", 'owl:onProperty _:i, "z"'),
+  ],
+  [
+    "consumed",
+    "owl:declaredAs a owl:AnnotationProperty . ",
+    marker.replace(":note", "owl:declaredAs"),
+  ],
+  ["reserved", logical, marker.replace(":note", "owl:declaredAs")],
+];
+
+function negativeModel(kind) {
+  const iri = (value) => ["IRI", value];
+  const entity = (type, value) => ["OWL" + type, iri(value)];
+  const object = (value) => entity("ObjectProperty", ns + value);
+  const individual = (value) => entity("NamedIndividual", ns + value);
+  const string = entity("Datatype", "http://www.w3.org/2001/XMLSchema#string");
+  const literal = (value) => ["OWLLiteral", value, "", string];
+  const blank = [
+    "OWLAnonymousIndividual",
+    expect.any(String),
+    expect.any(String),
+  ];
+  const declare = (value) => ["OWLDeclarationAxiom", value, []];
+  const annotations = [];
+  const result = [
+    [
+      "OWLNegativeDataPropertyAssertionAxiom",
+      entity("DataProperty", ns + "p"),
+      individual("s"),
+      literal("y"),
+      annotations,
+    ],
+  ];
+  if (kind === "datatype") {
+    const data = entity("Datatype", ns + "T");
+    result.push(
+      ["OWLDatatypeDefinitionAxiom", data, string, []],
+      [
+        "OWLAnnotationAssertionAxiom",
+        entity("AnnotationProperty", note),
+        iri(ns + "n"),
+        blank,
+        [],
+      ],
+      [
+        "OWLSubClassOfAxiom",
+        entity("Class", ns + "X"),
+        ["OWLDataSomeValuesFrom", [entity("DataProperty", note)], data],
+        [],
+      ],
+    );
+  } else if (kind === "slot" || kind === "consumed") {
+    const property = entity(
+      "AnnotationProperty",
+      "http://www.w3.org/2002/07/owl#" +
+        (kind === "slot" ? "onProperty" : "declaredAs"),
+    );
+    result.push(declare(property));
+    if (kind === "slot")
+      annotations.push(
+        ["OWLAnnotation", property, blank, []],
+        ["OWLAnnotation", property, literal("z"), []],
+      );
+  } else {
+    result.push(
+      kind === "inverse"
+        ? [
+            "OWLSubObjectPropertyOfAxiom",
+            ["OWLObjectInverseOf", object("q")],
+            object("note"),
+            [],
+          ]
+        : declare(object("note")),
+    );
+    if (kind !== "reserved")
+      result.push([
+        "OWLObjectPropertyAssertionAxiom",
+        object("note"),
+        individual("n"),
+        blank,
+        [],
+      ]);
+  }
+  return result;
+}
 const propagation = [
   [
     "import then link",
@@ -252,6 +351,65 @@ const propagation = [
 ];
 
 for (const form of ["string", "stream"]) {
+  for (const placement of ["inline", "nested", "both"]) {
+    test.each(placement === "both" ? callbackLeads.slice(0, 3) : callbackLeads)(
+      form + " " + placement + " callback with %s evidence",
+      async (kind, before, negativeBody) => {
+        const { manager, read, lookup, load, check } = setup(
+          form,
+          "turtle",
+          " ",
+        );
+        const body =
+          (placement === "both" ? before.trimEnd() : before) +
+          " " +
+          negativeBody;
+        const imp = ":root owl:imports :leaf .";
+        const root = await read(
+          "root",
+          body +
+            (placement === "inline"
+              ? declaration
+              : placement === "nested"
+                ? imp
+                : imp + " " + declaration),
+        );
+        const offset = kind === "slot" ? 1 : 0;
+        const expected = negativeModel(kind);
+        if (placement !== "nested")
+          expected.push([
+            "OWLDeclarationAxiom",
+            [
+              "OWLClass",
+              [
+                "IRI",
+                "_:genid" +
+                  (2147483648 + offset + Number(placement === "both")),
+              ],
+            ],
+            [],
+          ]);
+        const anonymous = kind === "consumed" || kind === "reserved" ? 0 : 1;
+        assertRoot(manager, root, expected.length, anonymous);
+        expect([...root.getAxioms()].map((a) => a.toStructuralTuple())).toEqual(
+          expect.arrayContaining(expected),
+        );
+        expect(load).toHaveBeenCalledTimes(placement === "inline" ? 0 : 1);
+        if (placement !== "inline") {
+          const child = lookup();
+          check(child, offset);
+          expect(child.getAxiomCount()).toBe(1);
+          expect(manager.getImportsClosure(root)).toEqual(
+            new Set([root, child]),
+          );
+        }
+        check(
+          await read("next", declaration),
+          anonymous + 1 + Number(placement === "both"),
+        );
+      },
+    );
+  }
   test.each([true, false])(
     form + " imported object-property evidence before the negative marker %s",
     async (early) => {
