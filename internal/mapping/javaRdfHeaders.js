@@ -102,8 +102,20 @@ export class JavaRdfHeaders {
         for (const row of rows instanceof Promise ? await rows : rows) {
           const turn = execution.cooperate();
           if (turn) await turn;
-          if (this.#properties.has(javaSynonym(row.predicate.value)))
-            referenced.add(termToId(row.object));
+          if (
+            row.object.termType !== "Literal" &&
+            this.#properties.has(javaSynonym(row.predicate.value))
+          )
+            referenced.add(
+              termToId(
+                named(row.object)
+                  ? {
+                      termType: "NamedNode",
+                      value: javaSynonym(row.object.value),
+                    }
+                  : row.object,
+              ),
+            );
         }
       }
     const names = [];

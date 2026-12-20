@@ -1763,6 +1763,10 @@ export class OWLOntologyManager {
         target,
         importIRI,
       );
+    else if (result.recursive)
+      // Reusing a document needs no second acquisition or direct-import
+      // edit. Its active registration still owns this incoming alias.
+      this.#installBinding(importIRI, target);
     const registration = this.#activeRdf.get(target);
     return {
       target,
@@ -1789,6 +1793,15 @@ export class OWLOntologyManager {
       session.managedOntologyIndexSession ?? this.#managedOntologyIndex;
     const reuse = async (target, retained = false) => {
       const owner = this.#activeRdf.get(target);
+      const current = this.#resolving.get(importIRI.value);
+      const selected = current?.selection;
+      const recursive = Boolean(
+        retained &&
+        owner &&
+        selected &&
+        selected.version === current.version &&
+        index.getOntologyByDocumentIRI(selected.document) === target,
+      );
       const approved = await this.#authorizeImportedOntology(
         target,
         importIRI,
@@ -1796,7 +1809,7 @@ export class OWLOntologyManager {
         configuration,
         index,
       );
-      return { target, approved, retained, owner };
+      return { target, approved, retained, owner, recursive };
     };
     let importedOntology = index.getOntologyByIRI(
       importIRI,
@@ -2017,6 +2030,8 @@ export class OWLOntologyManager {
     }
   }
   #installBinding(importIRI, importedOntology) {
+    const owner = this.#activeRdf.get(importedOntology);
+    if (owner && this.#bindingOwners.get(importIRI.value) === owner) return;
     this.#bindingChanged(importIRI.value, importedOntology);
     this.#forgetDeferredBinding(importIRI.value);
     this.#importedOntologyIDsByImportIRI.set(
@@ -2025,7 +2040,6 @@ export class OWLOntologyManager {
     );
     // A back edge can resolve the actual document while its final ID is
     // still deferred. Remember only edges to that active registration.
-    const owner = this.#activeRdf.get(importedOntology);
     if (owner) {
       owner.keys.add(importIRI.value);
       this.#bindingOwners.set(importIRI.value, owner);

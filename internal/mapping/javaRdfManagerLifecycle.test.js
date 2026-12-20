@@ -1195,6 +1195,145 @@ for (const nested of [false, true]) {
   );
 }
 
+// The outer alias has not yet been published when B follows its back edge.
+// The document-name neighbor takes the ordinary active-registration path.
+for (const external of [false, true]) {
+  test.each([
+    ["a", false],
+    ["a", true],
+    ["alias", false],
+    ["alias", true],
+  ])(
+    "recursive withdrawal and " +
+      (external ? "external" : "local") +
+      " retry via :%s (raw %s)",
+    async (back, raw) => {
+      const calls = [];
+      const manager = OWLManager.createOWLOntologyManager({
+        ...java,
+        iriMappers: [
+          {
+            getDocumentIRI(i) {
+              calls.push(["map", i.value]);
+              if (i.value === roles + "alias") return roleIRI("a");
+            },
+          },
+        ],
+        documentLoader: {
+          authorize(i, c) {
+            calls.push([
+              "auth",
+              i.value,
+              c.importingDocumentIRI?.value,
+              c.importIRI?.value,
+            ]);
+            return true;
+          },
+          load(i) {
+            calls.push(["load", i.value]);
+            if (i.value === roles + "a")
+              return importDocument(
+                "a",
+                ":actual a owl:Ontology; owl:imports :b . :Q rdfs:subClassOf :" +
+                  (external ? "C" : "X") +
+                  " .",
+              );
+            if (i.value === roles + "b")
+              return importDocument(
+                "b",
+                `:b a owl:Ontology; owl:imports :${back} .`,
+              );
+            throw new Error("unexpected acquisition " + i.value);
+          },
+        },
+      });
+      const prior = raw
+        ? await importRead(
+            manager,
+            "alias",
+            ":unrelated a owl:Ontology . :C a owl:Class .",
+          )
+        : undefined;
+      const get = (name) => manager.getOntology(roleID(manager, name));
+      await expect(
+        manager.loadOntologyFromOntologyDocument(
+          importDocument(
+            "root",
+            ":root a owl:Ontology . :root owl:imports :alias .",
+          ),
+          { ...compatible, maxAxioms: 0 },
+        ),
+      ).rejects.toMatchObject({
+        code: "RESOURCE_LIMIT_EXCEEDED",
+        resource: "maxAxioms",
+        limit: 0,
+      });
+      const b = get("b");
+      const before = manager.getImportsClosure(b);
+      const auth = (document, by, via) => [
+        "auth",
+        roles + document,
+        by && roles + by,
+        via && roles + via,
+      ];
+      const cycle = [auth("a", "b", back), auth("b", "b", back)];
+      expect(calls).toEqual([
+        ["map", roles + "alias"],
+        auth("a", "root", "alias"),
+        ["load", roles + "a"],
+        ["map", roles + "b"],
+        auth("b", "a", "b"),
+        ["load", roles + "b"],
+        ...(back === "a" ? [["map", roles + "a"]] : []),
+        ...cycle,
+        ...cycle,
+      ]);
+      calls.length = 0;
+      const a = external
+        ? await manager.loadOntologyFromOntologyDocument(
+            roleIRI("a"),
+            compatible,
+          )
+        : await importRead(
+            manager,
+            "a",
+            ":actual a owl:Ontology; owl:imports :b . :C a owl:Class .",
+          );
+      const next = await importRead(
+        manager,
+        "next",
+        `:next a owl:Ontology; owl:imports :${back} . ` + classUse + " ",
+      );
+      const recheck = [
+        auth("b", "a", "b"),
+        ...(external ? [auth("a", "a", "b")] : []),
+      ];
+      const nextGrant = [
+        ...(external ? [auth("a", "next", back)] : []),
+        auth("b", "next", back),
+      ];
+      expect(calls).toEqual([
+        ...(external ? [auth("a"), ["load", roles + "a"]] : []),
+        ...recheck,
+        ...recheck,
+        ...nextGrant,
+        ...nextGrant,
+      ]);
+      expectClosureMembers(before, b);
+      expect(get("b")).toBe(b);
+      expect(get("actual")).toBe(a);
+      if (raw) expect(get("unrelated")).toBe(prior);
+      expectClosureMembers(manager.getImportsClosure(b), b, a);
+      expectClosureMembers(manager.getImportsClosure(a), a, b);
+      expectClosureMembers(manager.getImportsClosure(next), next, a, b);
+      expectDatatypeUse(manager, next, true);
+      expect(types(b)).toEqual([]);
+      expect(unparsed(manager, b)).toEqual([]);
+      expect(unparsed(manager, a)).toEqual([]);
+    },
+  );
+}
+
 for (const external of [false, true]) {
   test.each([
     [false, false],

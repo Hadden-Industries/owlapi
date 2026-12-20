@@ -451,7 +451,7 @@ const classEvidence = [
   ["absent", "", undefined],
 ];
 
-function classModel(evidence, early) {
+function classModel(evidence, early, objectFiller = Boolean(evidence)) {
   const anonymous = [
     "OWLAnonymousIndividual",
     expect.any(String),
@@ -479,7 +479,7 @@ function classModel(evidence, early) {
     [
       "OWLSubClassOfAxiom",
       cls("X"),
-      evidence
+      objectFiller
         ? [
             "OWLObjectSomeValuesFrom",
             namedEntity("ObjectProperty", "note"),
@@ -504,6 +504,38 @@ function classModel(evidence, early) {
     ]);
   return result;
 }
+
+// Released TPAllValuesFromHandler gives the named filler class evidence
+// at the eligible universal, even when no later axiom refers to that owner.
+const objectU = ":u a owl:ObjectProperty . ";
+const dataU = ":u a owl:DatatypeProperty . ";
+const universal = "_:u owl:onProperty :u; owl:allValuesFrom :C . ";
+const refer = ":A rdfs:subClassOf _:u . ";
+const use = ":D a rdfs:Datatype; owl:equivalentClass :C . ";
+const allC = universal + refer;
+const universals = [
+  ["early", objectU + allC + use, "C", true],
+  ["imported early", edge + allC + use, "C", true],
+  ["imported late", allC + edge + use, null, false],
+  ["unreferenced", objectU + universal + use, undefined, true],
+  ["late", objectU + use + allC, "C", false],
+  ["different filler", objectU + allC.replace(":C", ":E") + use, "E", false],
+  ["late declaration", allC + objectU + use, null, false],
+  [
+    "reversed slots",
+    objectU + "_:u owl:allValuesFrom :C; owl:onProperty :u . " + refer + use,
+    null,
+    false,
+  ],
+  ["data", dataU + allC + use, null, false],
+  ["dual", objectU + dataU + allC + use, null, false],
+  [
+    "annotation",
+    objectU + ":u a owl:AnnotationProperty . " + allC + use,
+    null,
+    false,
+  ],
+];
 
 for (const form of ["string", "stream"]) {
   // Class membership of the list head can supply the owner even when
@@ -566,6 +598,93 @@ for (const form of ["string", "stream"]) {
     );
   });
   for (const placement of ["inline", "nested", "both"]) {
+    test.each(universals)(
+      form + " " + placement + " universal filler with %s evidence",
+      async (kind, before, objectClass, early) => {
+        const imported = kind.startsWith("imported");
+        const { manager, read, document, lookup, load, check } = setup(
+          form,
+          "turtle",
+          " \n",
+          imported ? objectU.trimEnd() : undefined,
+        );
+        const existential =
+          "_:r owl:onProperty :note; owl:someValuesFrom :C . :X rdfs:subClassOf _:r . ";
+        const callback =
+          placement === "inline"
+            ? declaration
+            : placement === "nested"
+              ? ":root owl:imports :leaf ."
+              : ":root owl:imports :leaf . " + declaration;
+        const root = await read(
+          "root",
+          before + existential + marker + callback,
+        );
+        const expected = classModel(
+          undefined,
+          early,
+          early || objectClass === "C",
+        );
+        if (!imported && kind !== "data")
+          expected.push(decl(namedEntity("ObjectProperty", "u")));
+        if (kind === "data" || kind === "dual")
+          expected.push(decl(namedEntity("DataProperty", "u")));
+        if (kind === "annotation")
+          expected.push(decl(namedEntity("AnnotationProperty", "u")));
+        if (objectClass !== undefined)
+          expected.push([
+            "OWLSubClassOfAxiom",
+            cls("A"),
+            objectClass
+              ? [
+                  "OWLObjectAllValuesFrom",
+                  namedEntity("ObjectProperty", "u"),
+                  cls(objectClass),
+                ]
+              : [
+                  "OWLDataAllValuesFrom",
+                  [namedEntity("DataProperty", "u")],
+                  type("C"),
+                ],
+            [],
+          ]);
+        if (placement !== "nested")
+          expected.push(
+            decl([
+              "OWLClass",
+              [
+                "IRI",
+                "_:genid" +
+                  (2147483648 + Number(early) + Number(placement === "both")),
+              ],
+            ]),
+          );
+        assertRoot(manager, root, expected.length, 1);
+        expect([...root.getAxioms()].map((a) => a.toStructuralTuple())).toEqual(
+          expect.arrayContaining(expected),
+        );
+        expect(load.mock.calls.map(([iri]) => iri.value)).toEqual([
+          ...(imported ? [ns + "roles"] : []),
+          ...(placement === "inline" ? [] : [ns + "leaf"]),
+        ]);
+        if (imported) {
+          const roles = manager.getOntology(
+            manager
+              .getOWLDataFactory()
+              .getOWLOntologyID(IRI.create(ns + "roles")),
+          );
+          assertRoot(manager, roles, 1, 0);
+          expect([...roles.getAxioms()][0].toStructuralTuple()).toEqual(
+            decl(namedEntity("ObjectProperty", "u")),
+          );
+        }
+        if (placement !== "inline") check(lookup(), Number(early));
+        check(
+          await document("next", declaration),
+          2 + Number(placement === "both"),
+        );
+      },
+    );
     // At the equivalentClass link the released handler honors current class
     // evidence before datatype evidence. A subsequent class use can still
     // affect the filler without changing that earlier decision.

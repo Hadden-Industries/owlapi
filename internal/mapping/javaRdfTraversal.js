@@ -161,6 +161,20 @@ const negativeField = (field, old) => [
 const negativeSources = negativeField(O.sourceIndividual, "subject");
 const negativeProperties = negativeField(O.assertionProperty, "predicate");
 const negativeTargets = negativeField(O.targetValue, "object");
+const reifierFields = new Set([
+  O.annotatedSource,
+  O.annotatedProperty,
+  O.annotatedTarget,
+]);
+function eagerUniversal(property, ready, has) {
+  return (
+    property !== undefined &&
+    ready &&
+    has("object", property) &&
+    !has("data", property) &&
+    !has("annotation", property)
+  );
+}
 
 // The source is selected before the marker drains eligible annotations.
 // Keep an ordered set per source field without a pending-triple index.
@@ -243,6 +257,7 @@ function streamSubproperty(s, o, has, record) {
 // and blank-provider observations. Resolve it once, in source order, using
 // the earlier admitted signatures. No logical axiom is constructed here.
 class DiscoveryIndividuals {
+  #translated = new Set();
   #execution;
   #used = new Set();
   #roles = new Map();
@@ -314,6 +329,7 @@ class DiscoveryIndividuals {
     if (isRestrictionSlot(predicate)) {
       this.#changes.push({
         owner: termToId(subject),
+        subject: s,
         predicate,
         object,
         slot: true,
@@ -332,6 +348,7 @@ class DiscoveryIndividuals {
       return;
     if (
       object.termType === "BlankNode" ||
+      reifierFields.has(predicate) ||
       negativeSources.includes(predicate) ||
       negativeProperties.includes(predicate)
     )
@@ -468,7 +485,8 @@ class DiscoveryIndividuals {
         (step.marker ||
           step.sub ||
           step.left ||
-          step.predicate === O.someValuesFrom)
+          step.predicate === O.someValuesFrom ||
+          step.predicate === O.allValuesFrom)
       ) {
         await activate((iri) => this.#wake(iri));
         indexed = true;
@@ -492,14 +510,63 @@ class DiscoveryIndividuals {
           for (const iri of [left, right])
             if (this.#has("annotation", iri)) await this.#wake(iri);
       } else {
-        if (step.slot && step.predicate === O.someValuesFrom) {
-          const property = this.#owners
-            .get(step.owner)
-            ?.slots?.get(O.onProperty);
+        const owner = this.#owners.get(step.owner);
+        if (reifierFields.has(step.predicate)) {
+          // The marker can drain an ordinary resource field. Test only
+          // the live first values, before inserting the current resource.
+          const effective = priorDeclaration(
+            (name) => owner?.resources.get(name)?.values.values().next().value,
+          );
+          if (effective) {
+            const role = declarations.get(effective.type)[1];
+            const key = this.key(effective.subject);
+            this.#record(role, key);
+            if (role === "annotation") await this.#wake(key);
+          }
+        }
+        if (
+          step.slot &&
+          (step.predicate === O.someValuesFrom ||
+            step.predicate === O.allValuesFrom)
+        ) {
+          const property = owner?.slots?.get(O.onProperty);
           const filler = this.key(step.object);
           this.#refresh(filler, lookup);
-          if (property && this.#has("datatype", filler))
-            this.#record("data", this.key(property));
+          if (property) {
+            const key = this.key(property);
+            if (step.predicate === O.someValuesFrom) {
+              if (this.#has("datatype", filler)) this.#record("data", key);
+            } else {
+              this.#refresh(key, lookup);
+              if (
+                eagerUniversal(
+                  key,
+                  typeof filler === "string" || this.#translated.has(filler),
+                  (role, k) => this.#has(role, k),
+                )
+              ) {
+                this.#record("class", filler);
+                this.#store(step);
+                if (
+                  typeof step.subject !== "string" &&
+                  !this.#translated.has(step.subject)
+                ) {
+                  // Only the first eager read of this blank takes slots.
+                  // A selected existential precedes the universal.
+                  const some = owner.slots.get(O.someValuesFrom);
+                  if (some) this.#refresh(this.key(some), lookup);
+                  owner.slots.delete(
+                    some && this.#has("class", this.key(some))
+                      ? O.someValuesFrom
+                      : O.allValuesFrom,
+                  );
+                  owner.slots.delete(O.onProperty);
+                  this.#translated.add(step.subject);
+                }
+                continue;
+              }
+            }
+          }
         }
         this.#store(step);
       }
@@ -541,6 +608,8 @@ export async function discoverJavaDocument(input, transaction) {
   const declarationsFound = new Set(),
     entities = [],
     fields = new Map(),
+    annotationFields = new Set(),
+    possibleAnnotations = new Set(),
     imports = new Map();
   const runs = read.javaAllocationRuns()[Symbol.iterator]();
   const individuals = new DiscoveryIndividuals(execution),
@@ -567,6 +636,23 @@ export async function discoverJavaDocument(input, transaction) {
         : quad.object;
     headers.observe(subject, predicate, object, quad.object);
     individuals.observe(subject, predicate, object);
+    if (predicate === S.subPropertyOf && object.termType !== "Literal") {
+      if (subject.termType === "NamedNode" && reifierFields.has(subject.value))
+        possibleAnnotations.add(subject.value);
+      if (reifierFields.has(alias)) possibleAnnotations.add(alias);
+    }
+    if (predicate === R.type && alias === legacyNegativeType) {
+      // This is a lower bound only. A prior import might make a field
+      // eligible for annotation consumption. Keep the alternative first
+      // value until an identical reinsertion makes it certain again.
+      const owner = fields.get(termToId(subject));
+      if (owner)
+        for (const [field, prior] of owner) {
+          if (annotationFields.has(field)) owner.delete(field);
+          else if (imports.size || possibleAnnotations.has(field))
+            prior.uncertain = true;
+        }
+    }
     // Predict only the first provider calls that precede an import. CP3
     // still owns the actual visits and the final allocation delta.
     if (predicate === R.type && object.termType !== "Literal") {
@@ -625,23 +711,35 @@ export async function discoverJavaDocument(input, transaction) {
             ? O.ObjectProperty
             : alias;
     else if (predicate === declaredAs) type = legacyDeclaration(object);
-    else if (
-      object.termType !== "Literal" &&
-      (predicate === O.annotatedSource ||
-        predicate === O.annotatedTarget ||
-        predicate === O.annotatedProperty)
-    ) {
+    else if (object.termType !== "Literal" && reifierFields.has(predicate)) {
       const key = termToId(subject);
       let prior = fields.get(key);
       if (!prior) fields.set(key, (prior = new Map()));
-      const effective = priorDeclaration((name) => prior.get(name));
-      if (!prior.has(predicate)) prior.set(predicate, object);
+      const effective = priorDeclaration((name) => {
+        const first = prior.get(name);
+        return first?.uncertain ? undefined : first?.term;
+      });
+      const first = prior.get(predicate);
+      if (!first) prior.set(predicate, { term: object });
+      else if (first.uncertain) {
+        // If a different value arrived after a possible drain it may now
+        // be first. A later repeat cannot establish which branch occurred.
+        if (!first.term.equals(object)) first.alternative = true;
+        else if (!first.alternative) first.uncertain = false;
+      }
       if (effective) ({ subject: target, type } = effective);
     }
     if (!declarations.has(type)) continue;
     const blank = target.termType === "BlankNode";
     const [method, role] = declarations.get(type);
-    if (predicate !== declaredAs)
+    if (
+      predicate !== declaredAs &&
+      role === "annotation" &&
+      !blank &&
+      reifierFields.has(target.value)
+    )
+      annotationFields.add(target.value);
+    if (predicate !== declaredAs && !reifierFields.has(predicate))
       individuals.role(individuals.key(target), role);
     if (blank && (predicate !== declaredAs || !remapsRules(input.sourceSyntax)))
       continue;
@@ -2248,11 +2346,11 @@ export class JavaRdfTraversal {
         this.#recordRole("restriction", s);
         const prop = this.#restrictionResource(s, O.onProperty)?.object;
         if (
-          prop &&
-          (named(o) || this.#typed.translatedClass(o.term)) &&
-          this.#has("object", prop) &&
-          !this.#has("data", prop) &&
-          !this.#has("annotation", prop)
+          eagerUniversal(
+            prop,
+            named(o) || this.#typed.translatedClass(o.term),
+            (role, key) => this.#has(role, key),
+          )
         ) {
           this.#recordRole("class", o);
           return this.#translateUniversal(e);

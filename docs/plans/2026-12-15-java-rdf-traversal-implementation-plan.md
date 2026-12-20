@@ -2010,6 +2010,24 @@ Keep ordinary inference unchanged.
 In both passes record the class roles supplied by subclass and disjointness links and by ordinary type assertions independently of immediate emission.
 The [offset controls](../../internal/mapping/javaRdfManagerOffsets.test.js) compare these events before and after the link with their absent and explicit declaration controls.
 
+#### SLICE-138 corrections after `28eebf63`
+
+A recursive lookup can reuse a mapped document before its outer request completes.
+Once the lookup succeeds, keep its alias with the actual registration even when no new acquisition was needed.
+If publication later fails the completed dependent keeps only the resolved document key for the next retry.
+
+Preflight counts only declarations supported by certain fields.
+The ordered prefix observes the first live annotated source, property and target before insertion.
+A legacy marker can consume a companion value and prevent a later declaration.
+Keep earlier valid triggers, separate owners and actual reinsertions independent.
+Resolve uncertain annotation eligibility from prior admitted signatures at the relevant visit.
+
+At a universal restriction, an eligible object-only property and a named or previously translated filler establish class evidence immediately.
+General class membership alone cannot stand in for translation of a blank.
+The [timing controls](../../internal/mapping/javaRdfManagerOffsets.test.js) compare prior and late declarations and imports with the child and root callback results.
+Use the converted reference object for both custom and built-in ontology properties.
+Keep Q4 label ownership and diagnostic fields separate from the released Java label pooling.
+
 ### SLICE-139 · Activate one complete reader
 
 **Trace** — REQ-129 through REQ-135 with matching AC and QA numbers, DEC-144 through DEC-151.

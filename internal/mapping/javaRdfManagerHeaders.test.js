@@ -250,6 +250,80 @@ const xmlRules = [
   },
 ];
 const damlClass = "http://www.daml.org/2001/03/daml+oil#Class";
+const modernClass = owl + "Class";
+const previous = "urn:roles:previous";
+const annotationAssertion = (property, subject, value) => [
+  "OWLAnnotationAssertionAxiom",
+  entity("AnnotationProperty", property),
+  iri(subject),
+  value,
+  [],
+];
+const references = [
+  [":previous", modernClass, "OntologyProperty", root],
+  [":previous", damlClass, "OntologyProperty", root],
+  ["owl:priorVersion", modernClass, "OntologyProperty", root],
+  ["owl:priorVersion", damlClass, "OntologyProperty", root],
+  [":previous", damlClass, "AnnotationProperty", modernClass],
+  [":previous", "urn:roles:D", "OntologyProperty", modernClass],
+];
+const propertyField = owl + "annotatedProperty";
+function negativeMarker(owner, reinsert, before) {
+  const trigger = before ? `owl:annotatedSource :q${owner}; ` : "";
+  return `:n${owner} owl:annotatedSource :q${owner}; owl:annotatedTarget owl:Class; owl:annotatedProperty rdf:type; ${trigger}owl:sourceIndividual :s; owl:assertionProperty :p; owl:targetValue "y"; a <http://www.w3.org/2006/12/owl11#NegativeDataPropertyAssertion>; ${reinsert ? "owl:annotatedProperty rdf:type; " : ""}owl:annotatedSource :q${owner} . `;
+}
+const markerCases = [
+  ["consumed", [0, 1], true, []],
+  ["single", [0], true, []],
+  ["reversed", [1, 0], true, []],
+  ["retained", [0, 1], false, []],
+  ["reinserted", [0, 1], true, [0, 1]],
+  ["reinserted on one owner", [0, 1], true, [1]],
+  ["fourth field before marker", [0, 1], true, [], true],
+].map(([name, owners, eligible, again, before = false]) => {
+  const text =
+    prefixes +
+    ":root a owl:Ontology . " +
+    (eligible ? "owl:annotatedProperty a owl:AnnotationProperty . " : "") +
+    owners.map((n) => negativeMarker(n, again.includes(n), before)).join("") +
+    "\n";
+  const axioms = [
+    [
+      "OWLNegativeDataPropertyAssertionAxiom",
+      entity("DataProperty", "urn:roles:p"),
+      entity("NamedIndividual", "urn:roles:s"),
+      literal("y"),
+      eligible ? [annotation(propertyField, iri(typeIRI))] : [],
+    ],
+  ];
+  if (eligible) axioms.push(declared(propertyField, "AnnotationProperty"));
+  const pending = [];
+  for (const n of owners) {
+    const subject = named("urn:roles:n" + n);
+    pending.push(
+      {
+        subject,
+        predicate: named(owl + "annotatedSource"),
+        object: named("urn:roles:q" + n),
+      },
+      {
+        subject,
+        predicate: named(owl + "annotatedTarget"),
+        object: named(modernClass),
+      },
+    );
+    if (!eligible || again.includes(n)) {
+      pending.push({
+        subject,
+        predicate: named(propertyField),
+        object: named(typeIRI),
+      });
+    }
+    if (before || !eligible || again.includes(n))
+      axioms.push(declared("urn:roles:q" + n));
+  }
+  return { name, text, axioms, pending };
+});
 const versionBody = (values) =>
   `:root a owl:Ontology; owl:versionIRI ${values}; owl:imports :leaf .`;
 const mixedVersions = [
@@ -396,6 +470,166 @@ describe.each(routes)(
         dataset.release();
       }
     }
+    // Both Java providers normalize the reference value. DEC-147 keeps
+    // the secondary subject's label on its own JS assertion.
+    test.each(references)(
+      "header selection for %s <%s> declared via %s",
+      async (predicate, target, kind, selected) => {
+        const text =
+          prefixes +
+          `:root a owl:Ontology; ${predicate} <${target}>; rdfs:label "root" . owl:Class a owl:Ontology; rdfs:label "class" . :previous a owl:${kind} .\n`;
+        const property =
+          predicate === ":previous" ? previous : owl + "priorVersion";
+        const value = iri(target === damlClass ? modernClass : target);
+        for (const loadAnnotationAxioms of [false, true]) {
+          const { manager, checkPrior } = setup();
+          const { ontology, documents } = await read(
+            manager,
+            text,
+            { loadAnnotationAxioms },
+            modernClass,
+          );
+          registered(manager, ontology, selected);
+          expectSet(
+            tuples(ontology.getAnnotations()),
+            selected === root
+              ? [label("root"), annotation(property, value)]
+              : [label("class")],
+          );
+          const expected = [declared(previous, "AnnotationProperty")];
+          if (loadAnnotationAxioms) {
+            if (selected === root)
+              expected.push(
+                annotationAssertion(
+                  rdfs + "label",
+                  modernClass,
+                  literal("class"),
+                ),
+              );
+            else
+              expected.push(
+                annotationAssertion(property, root, value),
+                annotationAssertion(rdfs + "label", root, literal("root")),
+              );
+          }
+          expectSet(tuples(ontology.getAxioms()), expected);
+          expect(metadata(manager, ontology).getUnparsedTriples()).toEqual([]);
+          const warnings = documents[0].context.diagnostics.filter(
+            (d) => d.code === "RDF_MULTIPLE_ONTOLOGY_HEADERS",
+          );
+          expect(warnings).toEqual(
+            selected === root
+              ? []
+              : [
+                  expect.objectContaining({
+                    selectedOntologyIRI: modernClass,
+                    candidateOntologyIRIs: [root, modernClass],
+                    observed: 2,
+                  }),
+                ],
+          );
+          checkPrior();
+        }
+      },
+    );
+
+    test.each(markerCases)(
+      "declaration quota follows the $name annotatedProperty field",
+      async ({ text, axioms, pending }) => {
+        // Publication and direct reconstruction must agree at the exact
+        // survivor cap even when the last marker consumed a field.
+        const translated = await direct(text, false, axioms.length);
+        expectSet(tuples(translated.ontology.getAxioms()), axioms);
+        expectSet(
+          translated.context.loaderMetaData.getUnparsedTriples(),
+          pending,
+        );
+        for (const maxAxioms of [10, axioms.length, axioms.length - 1]) {
+          const { manager, index, checkPrior } = setup();
+          const loading = read(manager, text, { maxAxioms }, root);
+          if (maxAxioms < axioms.length) {
+            await expect(loading).rejects.toMatchObject({
+              code: "RESOURCE_LIMIT_EXCEEDED",
+              resource: "maxAxioms",
+              limit: maxAxioms,
+            });
+            expect(index.ontologies()).toEqual([]);
+          } else {
+            const { ontology } = await loading;
+            registered(manager, ontology, root);
+            expectSet(tuples(ontology.getAxioms()), axioms);
+            expectSet(
+              metadata(manager, ontology).getUnparsedTriples(),
+              pending,
+            );
+            expect([
+              ...ontology.getAnnotations(),
+              ...ontology.getImportsDeclarations(),
+            ]).toEqual([]);
+          }
+          checkPrior();
+        }
+      },
+    );
+    test("an earlier imported annotation declaration lets both markers consume their fields", async () => {
+      const { text, axioms, pending } = markerCases.find(
+        (row) => row.name === "consumed",
+      );
+      const imported = text.replace(
+        "owl:annotatedProperty a owl:AnnotationProperty .",
+        ":root owl:imports :leaf .",
+      );
+      for (const loadAnnotationAxioms of [false, true]) {
+        const { manager, index, prior, id, load } = setup([leaf]);
+        const dependency = prior.get(leaf);
+        const df = manager.getOWLDataFactory();
+        manager.addAxiom(
+          dependency,
+          df.getOWLDeclarationAxiom(
+            df.getOWLAnnotationProperty(IRI.create(propertyField)),
+          ),
+        );
+        const { ontology, importsClosure } = await read(
+          manager,
+          imported,
+          { maxAxioms: 1, loadAnnotationAxioms },
+          root,
+        );
+        registered(manager, ontology, root);
+        expectClosure(importsClosure, ontology, dependency);
+        expect(tuples(ontology.getAxioms())).toEqual([axioms[0]]);
+        expect(tuples(dependency.getAxioms())).toEqual([
+          declared(propertyField, "AnnotationProperty"),
+        ]);
+        expect(
+          [...ontology.getImportsDeclarations()].map((d) => d.iri.value),
+        ).toEqual([leaf]);
+        expectSet(metadata(manager, ontology).getUnparsedTriples(), pending);
+        expect(manager.getOntology(id(leaf))).toBe(dependency);
+        expect(index.ontologies()).toHaveLength(2);
+        expect(load).not.toHaveBeenCalled();
+      }
+    });
+    test("a fourth field before either marker counts both real declarations before importing", async () => {
+      const { text } = markerCases.find(
+        (row) => row.name === "fourth field before marker",
+      );
+      const { manager, index, calls } = versionManager();
+      await expect(
+        read(
+          manager,
+          text + ":root owl:imports :leaf .",
+          { ...versionOptions, maxAxioms: 2 },
+          root,
+        ),
+      ).rejects.toMatchObject({
+        code: "RESOURCE_LIMIT_EXCEEDED",
+        resource: "maxAxioms",
+        limit: 2,
+      });
+      expect(calls).toEqual([]);
+      expect(index.ontologies()).toEqual([]);
+    });
     test.each(nestedHeaders)(
       "%s keeps its nested header literal and the three annotation fields",
       async (_, property, text, documentIRI) => {
