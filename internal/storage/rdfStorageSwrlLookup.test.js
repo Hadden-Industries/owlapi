@@ -58,6 +58,84 @@ function importOwner(mapped) {
 }
 
 for (const format of formats) {
+  test.each(["Data", "Annotation"])(
+    "Java " +
+      format.key +
+      " sees the imported %s property before a renamed root takes its ID",
+    async (kind) => {
+      const setup = async () => {
+        const state = importOwner(false);
+        const versioned = await state.load(
+          `Ontology(<urn:a> <urn:k> Declaration(${kind}Property(<urn:tag>)))`,
+          "urn:doc:a",
+        );
+        const empty = await state.load("Ontology(<urn:z>)", "urn:doc:z");
+        return { ...state, versioned, empty };
+      };
+      const { owner, calls, load, versioned, empty } = await setup();
+      const root = await load(
+        'Ontology(<urn:root> Import(<urn:k>) Import(<urn:z>) DLSafeRule(Annotation(<urn:tag> "one") Body() Head()))',
+        "urn:doc:root",
+      );
+      const id = owner
+        .getOWLDataFactory()
+        .getOWLOntologyID(IRI.create("urn:k"));
+      owner.applyChange(new SetOntologyID(root, id));
+      expect(owner.getOntology(id)).toBe(root);
+      expect(owner.getOntology(versioned.getOntologyID())).toBe(versioned);
+      const [rule] = root.getAxiomsByType("SWRLRule");
+      expect(rule.annotations).toMatchObject([
+        { value: { lexicalForm: "one" } },
+      ]);
+      const before = [...calls];
+      const text = new StringDocumentTarget();
+      const chunks = [];
+      const open = jest.fn(async (stream) => {
+        for await (const chunk of stream) chunks.push(Buffer.from(chunk));
+      });
+      const bytes = new StreamDocumentTarget(open);
+
+      // The second import defers the root ID on reload. The versioned
+      // library therefore supplies the role for tag during reconstruction.
+      if (kind === "Data") {
+        await owner.saveOntology(root, OWLDocumentFormats.FUNCTIONAL, text);
+        const prior = text.toString();
+        expect(prior).not.toBe("");
+        for (const target of [text, bytes])
+          await expect(
+            owner.saveOntology(root, format, target),
+          ).rejects.toMatchObject({
+            code: "ONTOLOGY_STORAGE_FAILED",
+            reason: "ONTOLOGY_NOT_REPRESENTABLE",
+            message: "RDF reconstruction changes the projected SWRL rules",
+          });
+        expect(text.toString()).toBe(prior);
+        expect(open).not.toHaveBeenCalled();
+      } else {
+        await owner.saveOntology(root, format, text);
+        await owner.saveOntology(root, format, bytes);
+        expect(open).toHaveBeenCalledTimes(1);
+        expect(Buffer.concat(chunks).toString()).toBe(text.toString());
+        const fresh = await setup();
+        const restored = await fresh.load(
+          text.toString(),
+          "urn:doc:root",
+          format,
+        );
+        expect(restored.containsAxiom(rule)).toBe(true);
+        const closure = fresh.owner.importsClosure(restored);
+        expect(closure).toHaveLength(3);
+        for (const member of [restored, fresh.versioned, fresh.empty])
+          expect(closure).toContain(member);
+      }
+      expect(calls).toEqual(before);
+      expect(owner.getOntology(id)).toBe(root);
+      expect(owner.getOntology(versioned.getOntologyID())).toBe(versioned);
+      expect(owner.getOntology(empty.getOntologyID())).toBe(empty);
+      expect(root.containsAxiom(rule)).toBe(true);
+    },
+  );
+
   test.each([false, true])(
     `Java ${format.key} uses the retained descendant binding for rule verification (stale %s)`,
     async (stale) => {
