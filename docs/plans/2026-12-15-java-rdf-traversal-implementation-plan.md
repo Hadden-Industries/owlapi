@@ -1892,6 +1892,32 @@ Keep three separate records for preparation, the signature available at each imp
   The [offset controls](../../internal/mapping/javaRdfManagerOffsets.test.js) check both observable callback names and later document starts.
   An automatically selected RDF4J provider's variable labels are not exact native identifiers.
 
+#### SLICE-138 lifetime corrections at `8f53168f`
+
+Track the pending registration as soon as the manager indexes a Java RDF document.
+An incoming edge can precede syntax completion.
+During withdrawal a retained alias remains bound to its resolved document, even while the document is absent.
+The next actual retry is subject to the same authorization and recheck as an unmapped import.
+Preserve normal precedence for an authorized newer resolution.
+
+Separate reaching a member from adding its signature.
+At each authorized edge a common member can expose a newly completed descendant.
+Record only new signature contributions and keep earlier choices unchanged.
+Unfinished documents remain barriers.
+
+Use the effective receiver at each event in both passes.
+After a named XML rule, later declarations and headers on its redirected owner do not supply named entities or a named ontology.
+Keep earlier declarations and the separate Turtle routing rules.
+Count physical version values before vocabulary conversion.
+One DAML class spelling or its exact repeat selects the converted OWL class.
+JS refuses two distinct authored spellings even where the released reader merges them.
+
+The legacy negative data assertion requests its individual at the marker using the prior source fields.
+Account for that first use before a later import.
+Continue tracking distinct individuals during deferred construction and add only new uses to the completed document count.
+The existing import positions remain fixed.
+The [offset tests](../../internal/mapping/javaRdfManagerOffsets.test.js) check the immediate callback and the next load independently.
+
 ### SLICE-139 · Activate one complete reader
 
 **Trace** — REQ-129 through REQ-135 with matching AC and QA numbers, DEC-144 through DEC-151.

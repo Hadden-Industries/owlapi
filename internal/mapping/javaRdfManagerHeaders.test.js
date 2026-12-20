@@ -20,6 +20,8 @@ const {
 const { RdfToOwlTranslator } = await import("./rdfToOwlTranslator.js");
 const { createTurtleSyntaxAdapter } =
   await import("../parsing/rdf/n3SyntaxAdapter.js");
+const { RdfXmlSyntaxAdapter } =
+  await import("../parsing/rdfxml/rdfXmlSyntaxAdapter.js");
 const { traceManagerIndex } =
   await import("../../util/owlapi-reference/java-traversal-effects.mjs");
 const java = "java-owlapi-5.5.1";
@@ -138,6 +140,68 @@ const versionOptions = {
   remoteImports: true,
   missingImportHandling: "throw",
 };
+const ruleIRI = "urn:roles:r";
+const swrl = "http://www.w3.org/2003/11/swrl#";
+const rule = ["SWRLRule", [], [], []];
+const typeElement = (name) => `<rdf:type rdf:resource="${owl}${name}"/>`;
+const namedRule = (content, owner = ruleIRI) =>
+  `<swrl:Imp rdf:about="${owner}">${content}</swrl:Imp>`;
+const beforeRule = (content) =>
+  `<rdf:Description rdf:about="${ruleIRI}">${content}<rdf:type rdf:resource="${swrl}Imp"/></rdf:Description>`;
+const declarations = [
+  ["OWLDeclarationAxiom", cls("r"), []],
+  ["OWLDeclarationAxiom", entity("ObjectProperty", ruleIRI), []],
+];
+const classAndProperty = typeElement("Class") + typeElement("ObjectProperty");
+const xmlRules = [
+  { name: "two redirected types", body: namedRule(classAndProperty) },
+  {
+    name: "two equal rules",
+    body:
+      namedRule(typeElement("Class")) +
+      namedRule(typeElement("Class"), "urn:roles:s"),
+  },
+  { name: "redirected ontology", body: namedRule(typeElement("Ontology")) },
+  {
+    name: "redirected occupied ontology",
+    body: namedRule(typeElement("Ontology")),
+    preload: [ruleIRI],
+  },
+  {
+    name: "types before the rule",
+    body: beforeRule(classAndProperty),
+    extra: declarations,
+  },
+  {
+    name: "header before the rule",
+    body: beforeRule(typeElement("Ontology")),
+    header: ruleIRI,
+  },
+  {
+    name: "another subject",
+    body:
+      namedRule(typeElement("Class")) + '<owl:Class rdf:about="urn:roles:s"/>',
+    extra: [["OWLDeclarationAxiom", cls("s"), []]],
+  },
+];
+const damlClass = "http://www.daml.org/2001/03/daml+oil#Class";
+const versionBody = (values) =>
+  `:root a owl:Ontology; owl:versionIRI ${values}; owl:imports :leaf .`;
+const mixedVersions = [
+  `owl:Class, <${damlClass}>`,
+  `<${damlClass}>, owl:Class`,
+];
+const xmlRuleText = (body) =>
+  `<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:swrl="${swrl}" xmlns:owl="${owl}">${body}</rdf:RDF>`;
+function expectConvertedVersion(ontology, loader) {
+  expect(ontology.getOntologyID().ontologyIRI.value).toBe(root);
+  expect(ontology.getOntologyID().versionIRI.value).toBe(owl + "Class");
+  expect(
+    [...ontology.getImportsDeclarations()].map((d) => d.iri.value),
+  ).toEqual([leaf]);
+  expect([...ontology.getAxioms(), ...ontology.getAnnotations()]).toEqual([]);
+  expect(loader.getUnparsedTriples()).toEqual([]);
+}
 // The five recorded Brick import identities, in source order. The release
 // selects quantitykind. Its copied IRI set fixes the remaining order.
 const brickImports = [
@@ -216,8 +280,8 @@ function setup(preload = [], behaviorProfileId = java, resolve) {
   return { manager, index, prior, id, checkPrior, load };
 }
 
-function input(text, route, documentIRI) {
-  const metadata = { documentIRI, ...(route.auto ? {} : { format: "turtle" }) };
+function input(text, route, documentIRI, format = "turtle") {
+  const metadata = { documentIRI, ...(route.auto ? {} : { format }) };
   if (!route.stream) return new StringDocumentSource(text, metadata);
   return new StreamDocumentSource(function* () {
     const bytes = new TextEncoder().encode(text);
@@ -244,6 +308,28 @@ describe.each(routes)(
         input(text, route, documentIRI),
         { parsingMode: "compatible", ...options },
       );
+    }
+    async function direct(text, xml = false, maxAxioms = 10) {
+      const documentIRI = xml ? "urn:roles:doc" : root;
+      const configuration = new OWLOntologyLoaderConfiguration({
+        behaviorProfileId: java,
+        parsingMode: "compatible",
+        maxAxioms,
+      });
+      const source = input(text, route, documentIRI, xml ? "rdfxml" : "turtle");
+      const dataset = xml
+        ? await new RdfXmlSyntaxAdapter().parse(source, configuration)
+        : (await createTurtleSyntaxAdapter().parse(source, configuration))
+            .dataset;
+      try {
+        const dataFactory = new OWLDataFactory({ behaviorProfileId: java });
+        return await new RdfToOwlTranslator({ dataFactory }).translate(
+          dataset,
+          { configuration, documentIRI, baseIRI: documentIRI },
+        );
+      } finally {
+        dataset.release();
+      }
     }
     test.each(nestedHeaders)(
       "%s keeps its nested header literal and the three annotation fields",
@@ -401,11 +487,108 @@ describe.each(routes)(
       },
     );
 
+    test.each(xmlRules)(
+      "RDF/XML discovery and reconstruction use the same rule receiver for $name",
+      async ({ body, preload = [], extra = [], header }) => {
+        const text = xmlRuleText(body);
+        const model = [...extra, rule];
+        if (!preload.length) {
+          const { ontology, context } = await direct(text, true, model.length);
+          expect(ontology.getOntologyID().ontologyIRI?.value).toBe(header);
+          expectSet(tuples(ontology.getAxioms()), model);
+          expect(context.loaderMetaData.getUnparsedTriples()).toEqual([]);
+        }
+        for (const maxAxioms of [10, model.length, model.length - 1]) {
+          const { manager, index, checkPrior } = setup(preload);
+          const loading = manager.loadOntologyGraphFromOntologyDocument(
+            input(text, route, "urn:roles:doc", "rdfxml"),
+            { ...versionOptions, parsingMode: "compatible", maxAxioms },
+          );
+          if (maxAxioms < model.length) {
+            await expect(loading).rejects.toMatchObject({
+              code: "RESOURCE_LIMIT_EXCEEDED",
+              resource: "maxAxioms",
+              limit: maxAxioms,
+            });
+            expect(index.ontologies()).toHaveLength(preload.length);
+          } else {
+            const { ontology, importsClosure } = await loading;
+            registered(manager, ontology, header);
+            expect(index.ontologies()).toHaveLength(preload.length + 1);
+            expectClosure(importsClosure, ontology);
+            expectSet(tuples(ontology.getAxioms()), model);
+            expect([
+              ...ontology.getAnnotations(),
+              ...ontology.getImportsDeclarations(),
+            ]).toEqual([]);
+            expect(metadata(manager, ontology).getUnparsedTriples()).toEqual(
+              [],
+            );
+          }
+          checkPrior();
+        }
+      },
+    );
+    test("Turtle keeps named resource declarations after a rule type", async () => {
+      const { manager } = setup();
+      const text =
+        prefixes +
+        `@prefix swrl: <${swrl}>. :r a swrl:Imp, owl:Class, owl:ObjectProperty .`;
+      const { ontology } = await read(manager, text, { maxAxioms: 3 }, root);
+      registered(manager, ontology, undefined);
+      expectSet(tuples(ontology.getAxioms()), [...declarations, rule]);
+      expect(metadata(manager, ontology).getUnparsedTriples()).toEqual([]);
+    });
+
     const multipleVersions = {
       message: "An ontology header has multiple version IRIs",
       observed: 2,
     };
+    test.each(mixedVersions)(
+      "direct version validation distinguishes both spellings in %s",
+      async (values) => {
+        await expect(
+          direct(prefixes + versionBody(values)),
+        ).rejects.toMatchObject({
+          code: "OWL_SYNTAX_ERROR",
+          ...multipleVersions,
+        });
+      },
+    );
+    test.each(["owl:Class", `<${damlClass}>`])(
+      "a single authored version %s uses the converted Java identity even on exact repetition",
+      async (value) => {
+        for (const versions of [value, value + ", " + value]) {
+          const text = prefixes + versionBody(versions);
+          const translated = await direct(text);
+          expectConvertedVersion(
+            translated.ontology,
+            translated.context.loaderMetaData,
+          );
+          const { manager, index, calls } = versionManager();
+          const { ontology, importsClosure } = await read(
+            manager,
+            text,
+            versionOptions,
+            root,
+          );
+          registered(manager, ontology, root, owl + "Class");
+          expectConvertedVersion(ontology, metadata(manager, ontology));
+          expectClosure(
+            importsClosure,
+            ontology,
+            index.getOntologyByDocumentIRI(IRI.create(leaf)),
+          );
+          expect(calls).toEqual([
+            ["authorize", leaf],
+            ["load", leaf],
+            ["authorize", leaf],
+          ]);
+        }
+      },
+    );
     test.each([
+      ...mixedVersions.map((values) => [versionBody(values), multipleVersions]),
       [
         ":other owl:imports :leaf . :root a owl:Ontology; owl:versionIRI :one, :two .",
         multipleVersions,

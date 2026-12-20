@@ -16,6 +16,7 @@ const {
   OWLManager,
   OWLOntology,
   OWLOntologyLoaderConfiguration,
+  StreamDocumentSource,
 } = await import("../../index.js");
 const { traversalSource } =
   await import("../../util/owlapi-reference/java-traversal-observation.mjs");
@@ -545,6 +546,273 @@ const reviewedSource = (body, name = "root", format = "turtle") =>
     [],
   );
 const compatible = { ...config, parsingMode: "compatible" };
+
+function expectClosureMembers(actual, ...members) {
+  expect(actual.size).toBe(members.length);
+  for (const member of members) expect(actual.has(member)).toBe(true);
+}
+
+test.each([true, false])(
+  "a stream registration visible during syntax admission follows publication (success %s)",
+  async (success) => {
+    const begun = Promise.withResolvers(),
+      resume = Promise.withResolvers();
+    const load = jest.fn(() => reviewedSource(":a a owl:Ontology .", "a"));
+    const manager = OWLManager.createOWLOntologyManager({
+      ...java,
+      documentLoader: { authorize: () => true, load },
+    });
+    const index = traceManagerIndex(manager);
+    const reason = new Error("interrupted source");
+    const sourceA = new StreamDocumentSource(
+      async function* () {
+        yield new TextEncoder().encode(prefixes);
+        begun.resolve();
+        await resume.promise;
+        if (!success) throw reason;
+        yield new TextEncoder().encode(":a a owl:Ontology .");
+      },
+      { documentIRI: roles + "a", format: "turtle" },
+    );
+    const first = manager.loadOntologyFromOntologyDocument(sourceA, compatible);
+    await Promise.race([
+      begun.promise,
+      first.then(() => {
+        throw new Error("stream was not opened");
+      }),
+    ]);
+    const provisional = index.getOntologyByDocumentIRI(roleIRI("a"));
+    let b;
+    try {
+      b = await manager.loadOntologyFromOntologyDocument(
+        reviewedSource(":b a owl:Ontology; owl:imports :a .", "b"),
+        compatible,
+      );
+      expect(provisional.getOntologyID().ontologyIRI).toBeUndefined();
+      expectClosureMembers(manager.getImportsClosure(b), b, provisional);
+    } finally {
+      resume.resolve();
+    }
+    if (success) {
+      const a = await first;
+      expect(a).toBe(provisional);
+      expect(manager.getOntology(roleID(manager, "a"))).toBe(a);
+      expectClosureMembers(manager.getImportsClosure(b), b, a);
+    } else {
+      await expect(first).rejects.toBe(reason);
+      expect(index.getOntologyByDocumentIRI(roleIRI("a"))).toBeUndefined();
+      expectClosureMembers(manager.getImportsClosure(b), b);
+    }
+    expect(load).not.toHaveBeenCalled();
+  },
+);
+
+const mapperFor = (name) => ({
+  getDocumentIRI(i) {
+    return i.value === roles + name ? roles + "a" : undefined;
+  },
+});
+for (const back of ["alias", "a"]) {
+  test.each(["allow", "deny", "cancel"])(
+    "an external retry via :" +
+      back +
+      " checks both grants before publication (%s)",
+    async (decision) => {
+      const controller = new AbortController();
+      const reason = new Error("cancel the retry import recheck");
+      const allow = decision === "allow";
+      const begun = Promise.withResolvers(),
+        resume = Promise.withResolvers();
+      const grants = [],
+        loads = [];
+      let retry = false;
+      const manager = OWLManager.createOWLOntologyManager({
+        ...java,
+        iriMappers: [mapperFor("alias")],
+        documentLoader: {
+          authorize(i, c) {
+            if (c.importingDocumentIRI?.value === roles + "n") {
+              grants.push([i.value, c.importIRI.value]);
+              if (grants.length === 3) {
+                if (decision === "cancel") controller.abort(reason);
+                if (decision === "deny") return false;
+              }
+            }
+            return true;
+          },
+          load(i) {
+            loads.push(i.value);
+            if (i.value === roles + "a")
+              return reviewedSource(
+                ":a a owl:Ontology; owl:imports :b" +
+                  (retry ? ", :pause" : "") +
+                  " . :X rdfs:subClassOf :Y .",
+                "a",
+              );
+            if (i.value === roles + "b")
+              return reviewedSource(
+                `:b a owl:Ontology; owl:imports :${back} .`,
+                "b",
+              );
+            if (i.value === roles + "pause") {
+              begun.resolve();
+              return resume.promise;
+            }
+            throw new Error("unexpected acquisition " + i.value);
+          },
+        },
+      });
+      const index = traceManagerIndex(manager);
+      await expect(
+        manager.loadOntologyFromOntologyDocument(roleIRI("a"), {
+          ...compatible,
+          maxAxioms: 0,
+        }),
+      ).rejects.toMatchObject({
+        code: "RESOURCE_LIMIT_EXCEEDED",
+        resource: "maxAxioms",
+      });
+      const b = manager.getOntology(roleID(manager, "b"));
+      expectClosureMembers(manager.getImportsClosure(b), b);
+      retry = true;
+      const loading = manager.loadOntologyFromOntologyDocument(
+        roleIRI("a"),
+        compatible,
+      );
+      await Promise.race([
+        begun.promise,
+        loading.then(() => {
+          throw new Error("retry did not suspend");
+        }),
+      ]);
+      const provisional = index.getOntologyByDocumentIRI(roleIRI("a"));
+      const duringB = manager.getImportsClosure(b);
+      let outcome, duringN;
+      try {
+        outcome = await manager
+          .loadOntologyFromOntologyDocument(
+            reviewedSource(`:n a owl:Ontology; owl:imports :${back} .`, "n"),
+            { ...compatible, signal: controller.signal },
+          )
+          .catch((e) => e);
+        if (outcome.getOntologyID) duringN = manager.getImportsClosure(outcome);
+      } finally {
+        resume.resolve(reviewedSource(":pause a owl:Ontology .", "pause"));
+      }
+      const a = await loading;
+      const pause = manager.getOntology(roleID(manager, "pause"));
+      expect(a).toBe(provisional);
+      expect(loads).toEqual(
+        ["a", "b", "a", "pause"].map((name) => roles + name),
+      );
+      expect(grants).toEqual(
+        (allow ? ["a", "b", "a", "b"] : ["a", "b", "a"]).map((name) => [
+          roles + name,
+          roles + back,
+        ]),
+      );
+      expectClosureMembers(duringB, b, a);
+      expectClosureMembers(manager.getImportsClosure(b), b, a, pause);
+      if (allow) {
+        expectClosureMembers(duringN, outcome, a, b);
+        expectClosureMembers(
+          manager.getImportsClosure(outcome),
+          outcome,
+          a,
+          b,
+          pause,
+        );
+      } else {
+        if (decision === "cancel") expect(outcome).toBe(reason);
+        else
+          expect(outcome).toMatchObject({ code: "SECURITY_POLICY_VIOLATION" });
+        expect(index.getOntologyByDocumentIRI(roleIRI("n"))).toBeUndefined();
+      }
+    },
+  );
+}
+
+test.each([false, true])(
+  "a pending retry keeps its mapped document separate from a raw alias (raw first %s)",
+  async (rawFirst) => {
+    const back = rawFirst ? "back" : "alias",
+      other = rawFirst ? "other" : "unrelated";
+    const grants = [],
+      loads = [];
+    const mapper = mapperFor(back);
+    const mapped = jest.spyOn(mapper, "getDocumentIRI");
+    const manager = OWLManager.createOWLOntologyManager({
+      ...java,
+      iriMappers: [mapper],
+      documentLoader: {
+        authorize(i, c) {
+          grants.push([i.value, c.importIRI?.value]);
+          return true;
+        },
+        load(i) {
+          loads.push(i.value);
+          if (i.value === roles + "b")
+            return reviewedSource(
+              `:b a owl:Ontology; owl:imports :${back} .`,
+              "b",
+            );
+          if (i.value === roles + back)
+            return reviewedSource(
+              `:${other} a owl:Ontology . :C a owl:Class .`,
+              back,
+            );
+          throw new Error("unexpected acquisition " + i.value);
+        },
+      },
+    });
+    const readRaw = () =>
+      manager.loadOntologyFromOntologyDocument(roleIRI(back), compatible);
+    let raw = rawFirst ? await readRaw() : undefined;
+    const body =
+      ":a a owl:Ontology; owl:imports :b . " +
+      (rawFirst ? ":Q rdfs:subClassOf :X ." : classUse);
+    const attempt = (options) =>
+      manager.loadOntologyFromOntologyDocument(reviewedSource(body, "a"), {
+        ...compatible,
+        ...options,
+      });
+    await expect(
+      attempt({ maxAxioms: rawFirst ? 0 : 1 }),
+    ).rejects.toMatchObject({
+      code: "RESOURCE_LIMIT_EXCEEDED",
+      resource: "maxAxioms",
+    });
+    const b = manager.getOntology(roleID(manager, "b"));
+    const aliasResolutions = () =>
+      mapped.mock.calls.filter(([iri]) => iri.value === roles + back).length;
+    expect(aliasResolutions()).toBe(1);
+    raw ??= await readRaw();
+    const before = manager.getImportsClosure(b);
+    grants.length = 0;
+    const n = rawFirst
+      ? await manager.loadOntologyFromOntologyDocument(
+          reviewedSource(
+            ":n a owl:Ontology; owl:imports :b . " + classUse,
+            "n",
+          ),
+          compatible,
+        )
+      : undefined;
+    const a = await attempt();
+    expectDatatypeUse(manager, n ?? a, false);
+    expectClosureMembers(before, b);
+    expectClosureMembers(manager.getImportsClosure(b), b, a);
+    expectClosureMembers(manager.getImportsClosure(a), a, b);
+    expect(manager.getOntology(roleID(manager, other))).toBe(raw);
+    expect(aliasResolutions()).toBe(1);
+    expect(loads).toEqual(
+      (rawFirst ? [back, "b"] : ["b", back]).map((name) => roles + name),
+    );
+    expect(grants).toEqual(
+      Array(rawFirst ? 4 : 2).fill([roles + "b", roles + "b"]),
+    );
+  },
+);
 const childWithVersions =
   ":child a owl:Ontology; owl:imports :leaf; rdfs:isDefinedBy :child . :leaf owl:versionIRI :v1,:v2 .";
 const chainChild = (name) =>

@@ -120,8 +120,52 @@ function firstIndividual(used, term) {
 }
 const remapsRules = (syntax) =>
   syntax === "application/rdf+xml" || syntax === "text/turtle";
+const redirectsReceiver = (input, object) =>
+  input.sourceSyntax === "application/rdf+xml" ||
+  (input.rioTurtle && object.termType === "Literal");
+
+// Each pass has its own cursor. Discovery needs only a collision-free term
+// for grouping, never a provider allocation or a model individual.
+class RuleReceivers {
+  #next = 0;
+  async fresh(input, blanks) {
+    let term;
+    do {
+      const turn = input.execution.cooperate();
+      if (turn) await turn;
+      term = rdfDataFactory.blankNode("rule_" + ++this.#next);
+    } while (
+      input.read.termId?.(term) !== undefined ||
+      blanks?.has(term.value)
+    );
+    return term;
+  }
+}
 const literalHeaderField = (key) =>
   key.term.value === R.type || key.term.value === O.versionIRI;
+const legacyNegativeType = OWL_NAMESPACE + "NegativeDataPropertyAssertion";
+const negativeField = (field, old) => [
+  field,
+  OWL_NAMESPACE + old,
+  RDF_NAMESPACE + old,
+];
+const negativeSources = negativeField(O.sourceIndividual, "subject");
+
+// Only prior source resources can trigger a provider allocation in the
+// legacy streaming handler. Keep an ordered set per field, without a
+// pending-triple index or a second negative assertion constructor.
+function takeNegativeSource(fields) {
+  if (!fields) return;
+  for (const name of negativeSources) {
+    const bucket = fields.get(name);
+    if (!bucket) continue;
+    bucket.cursor ??= bucket.values.entries();
+    const [key, term] = bucket.cursor.next().value;
+    bucket.values.delete(key);
+    if (!bucket.values.size) fields.delete(name);
+    return term;
+  }
+}
 
 // Discovery needs only the first resource in each annotated-declaration
 // field. The handler observes the prior fields before storing this one.
@@ -149,14 +193,20 @@ export async function discoverJavaDocument(input, transaction) {
     imports = new Map();
   const runs = read.javaAllocationRuns()[Symbol.iterator]();
   const individuals = new Set(),
-    remaps = new Set();
+    negativeOwners = new Map(),
+    remaps = new Map(),
+    receivers = new RuleReceivers();
   let run = runs.next(),
     parserCount = 0;
   for (const { quad, position } of read.javaEvents()) {
     const turn = execution.cooperate();
     if (turn) await turn;
     const predicate = javaSynonym(quad.predicate.value);
-    const { subject } = quad;
+    const subject =
+      quad.subject.termType === "NamedNode" &&
+      redirectsReceiver(input, quad.object)
+        ? (remaps.get(quad.subject.value) ?? quad.subject)
+        : quad.subject;
     const alias =
       quad.object.termType === "NamedNode"
         ? javaSynonym(quad.object.value)
@@ -165,16 +215,31 @@ export async function discoverJavaDocument(input, transaction) {
       alias !== undefined && alias !== quad.object.value
         ? rdfDataFactory.namedNode(alias)
         : quad.object;
-    headers.observe(subject, predicate, object);
+    headers.observe(subject, predicate, object, quad.object);
+    if (negativeSources.includes(predicate) && object.termType !== "Literal") {
+      const owner = termToId(subject);
+      let sources = negativeOwners.get(owner);
+      if (!sources) negativeOwners.set(owner, (sources = new Map()));
+      let bucket = sources.get(predicate);
+      if (!bucket) sources.set(predicate, (bucket = { values: new Map() }));
+      bucket.values.set(termToId(object), object);
+    }
     // Predict only the first provider calls that precede an import. CP3
     // still owns the actual visits and the final allocation delta.
     if (predicate === R.type && alias !== undefined) {
+      if (alias === legacyNegativeType) {
+        const source = takeNegativeSource(
+          negativeOwners.get(termToId(subject)),
+        );
+        if (source) firstIndividual(individuals, source);
+      }
       if (
         alias === SWRL.Imp &&
         subject.termType === "NamedNode" &&
-        remapsRules(input.sourceSyntax)
+        remapsRules(input.sourceSyntax) &&
+        !remaps.has(subject.value)
       )
-        remaps.add(subject.value);
+        remaps.set(subject.value, await receivers.fresh(input));
       if (subject.termType === "BlankNode") {
         const key = await javaIriKeyCooperative(alias, execution);
         if (streamsClassAssertion(alias, key.namespace))
@@ -475,7 +540,7 @@ class DocumentKeys {
   #literalValue;
   #native;
   #consumer;
-  #nextOwner = 0;
+  #receivers = new RuleReceivers();
   #supplied;
   #execution;
   #initial;
@@ -510,15 +575,7 @@ class DocumentKeys {
     // Ordering and semantic identity are independent. Check the entire
     // admitted input, including authored nodes later in the event stream.
     // The cursor advances once per attempted ID across all rule owners.
-    let term;
-    do {
-      const turn = this.#execution.cooperate();
-      if (turn) await turn;
-      term = rdfDataFactory.blankNode("rule_" + ++this.#nextOwner);
-    } while (
-      input.read.termId?.(term) !== undefined ||
-      this.#blanks.has(term.value)
-    );
+    const term = await this.#receivers.fresh(input, this.#blanks);
     const { spread, namespace } = javaIriKey(label);
     const owner = { term, spread, namespace, consumerIRI: label };
     this.#blanks.set(term.value, owner);
@@ -657,7 +714,7 @@ export class JavaRdfTraversal {
   #rules;
   #remapped;
   #xml;
-  #streamIndividuals = new Set();
+  #usedIndividuals = new Set();
   #allocatedIndividuals = 0;
   #legacyOwners;
   #legacyWaiting;
@@ -727,10 +784,7 @@ export class JavaRdfTraversal {
   #individual(key, recordDiagnostic = true) {
     if (named(key)) {
       if (recordDiagnostic) this.#punning.structuralUse(key);
-    } else if (
-      this.#streamIndividuals &&
-      firstIndividual(this.#streamIndividuals, key.term)
-    ) {
+    } else if (firstIndividual(this.#usedIndividuals, key.term)) {
       // The released provider allocates once at the first actual use.
       // Keep that private order effect separate from public RDF identity.
       this.#allocatedIndividuals++;
@@ -1084,8 +1138,8 @@ export class JavaRdfTraversal {
   async #negativeDataAssertion(subject) {
     // The historical data-only handler executes at the type marker. It
     // cannot borrow the later fields of a standard negative assertion.
-    const take = (primary, old, literal = false) => {
-      for (const name of [primary, OWL_NAMESPACE + old, RDF_NAMESPACE + old]) {
+    const take = (names, literal = false) => {
+      for (const name of names) {
         const predicate = this.#keys.vocabulary(name);
         const row = literal
           ? this.#pending.firstLiteral(subject, predicate, true)
@@ -1093,12 +1147,12 @@ export class JavaRdfTraversal {
         if (row) return row.object;
       }
       throw new OWLSyntaxError("Missing negative data assertion operand", {
-        predicate: primary,
+        predicate: names[0],
       });
     };
-    const source = take(O.sourceIndividual, "subject");
-    const property = take(O.assertionProperty, "predicate");
-    const target = take(O.targetValue, "object", true);
+    const source = take(negativeSources);
+    const property = take(negativeField(O.assertionProperty, "predicate"));
+    const target = take(negativeField(O.targetValue, "object"), true);
     const individual = await this.#execution.afterFactoryCall(
       this.#individual(source),
     );
@@ -1208,7 +1262,7 @@ export class JavaRdfTraversal {
         return true;
       case OWL_NAMESPACE + "SelfRestriction":
         return this.#selfRestriction(event);
-      case OWL_NAMESPACE + "NegativeDataPropertyAssertion":
+      case legacyNegativeType:
         return this.#negativeDataAssertion(s);
       default:
         this.#recordRole("individual", s);
@@ -1749,7 +1803,7 @@ export class JavaRdfTraversal {
   }
   async #stream(e, authoredOwner) {
     const { subject: s, predicate: p, object: o } = e;
-    this.#headers.observe(s.term, p.term.value, o.term);
+    this.#headers.observe(s.term, p.term.value, o.term, e.quad.object);
     if (p.term.value === O.imports) {
       if (!named(o)) return false;
       const iri = o.term.value;
@@ -3564,11 +3618,7 @@ export class JavaRdfTraversal {
         const authoredOwner = event.subject;
         // Native XML redirects subsequent subjects in both callbacks.
         // Rio Turtle redirects only literals. Preserve the authored quad.
-        if (
-          this.#remapped &&
-          (this.#xml ||
-            (this.#input.rioTurtle && event.object.term.termType === "Literal"))
-        )
+        if (this.#remapped && redirectsReceiver(this.#input, event.object.term))
           event.subject = this.#remapped.get(event.subject) ?? event.subject;
         this.#authored?.observe(
           event,
@@ -3593,7 +3643,6 @@ export class JavaRdfTraversal {
           this.#allocatedIndividuals--;
         }
       }
-      this.#streamIndividuals = undefined;
       this.#original = await this.#headers.select(this.#input.diagnostics);
       if (!this.#annotationOwners) this.#nestedAnnotationSources = undefined;
       this.#legacyOwners =
@@ -3621,9 +3670,14 @@ export class JavaRdfTraversal {
         this.#keys.resource(term),
       );
       this.#input.javaHistory?.complete(
-        this.#input.parserCount + this.#keys.additionalCount,
+        // Streaming first uses already advanced the ordered cursor. Only
+        // first uses during deferred reads remain in this counter.
+        this.#input.parserCount +
+          this.#keys.additionalCount +
+          this.#allocatedIndividuals,
       );
     } finally {
+      this.#usedIndividuals.clear();
       this.#authored = undefined;
       this.#typed?.release();
       this.#normalizedPairs.clear();

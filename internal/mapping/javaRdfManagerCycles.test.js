@@ -8,7 +8,7 @@ const seam = "../behavior/javaRdfTraversal.js";
 jest.unstable_mockModule(seam, () => ({ javaTraversalEnabled: () => true }));
 afterAll(() => jest.unstable_unmockModule(seam));
 afterEach(() => jest.restoreAllMocks());
-const { IRI, OWLManager } = await import("../../index.js");
+const { AddImport, IRI, OWLManager } = await import("../../index.js");
 const { RdfToOwlTranslator } = await import("./rdfToOwlTranslator.js");
 const { traversalSource } =
   await import("../../util/owlapi-reference/java-traversal-observation.mjs");
@@ -31,6 +31,91 @@ const document = (id, body, form) =>
   );
 
 for (const form of ["string", "stream"]) {
+  test.each(["early", "during", "after"])(
+    form + " previously visited common target gains a leaf %s",
+    async (timing) => {
+      const traces = observeLoads();
+      const begun = Promise.withResolvers(),
+        resume = Promise.withResolvers();
+      const grants = [],
+        loads = [];
+      const manager = OWLManager.createOWLOntologyManager({
+        behaviorProfileId: "java-owlapi-5.5.1",
+        documentLoader: {
+          authorize(i, c) {
+            grants.push([i.value, c.importIRI?.value]);
+            return true;
+          },
+          load(i) {
+            loads.push(i.value);
+            if (i.value === ns + "right") {
+              begun.resolve();
+              return resume.promise;
+            }
+            if (i.value === ns + "leaf")
+              return document(
+                "leaf",
+                ":leaf a owl:Ontology . :C a owl:Class .",
+                form,
+              );
+            throw new Error("Unplanned import " + i.value);
+          },
+        },
+      });
+      const df = manager.getOWLDataFactory();
+      const iri = (name) => IRI.create(ns + name);
+      const common = manager.createOntology(df.getOWLOntologyID(iri("common")));
+      manager.applyChange(
+        new AddImport(common, df.getOWLImportsDeclaration(iri("leaf"))),
+      );
+      const loadLeaf = () =>
+        manager.loadOntologyFromOntologyDocument(iri("leaf"), config);
+      if (timing === "early") await loadLeaf();
+      const use = ":D a rdfs:Datatype; owl:equivalentClass :C .";
+      const links =
+        timing === "after"
+          ? ":root a owl:Ontology; owl:imports :common . " +
+            use +
+            " :root owl:imports :right ."
+          : ":root a owl:Ontology; owl:imports :common, :right . " + use;
+      const result = manager.loadOntologyFromOntologyDocument(
+        document("root", links, form),
+        config,
+      );
+      await begun.promise;
+      if (timing !== "early") await loadLeaf();
+      resume.resolve(
+        document("right", ":right a owl:Ontology; owl:imports :common .", form),
+      );
+      const root = await result;
+      expect(manager.getImportsClosure(root).size).toBe(4);
+      expect(loads).toEqual(
+        (timing === "early" ? ["leaf", "right"] : ["right", "leaf"]).map(
+          (x) => ns + x,
+        ),
+      );
+      expect(grants).toContainEqual([ns + "leaf", ns + "right"]);
+      expect([...root.getAxioms()].map((a) => a.kind).sort()).toEqual(
+        [
+          "OWLDeclarationAxiom",
+          timing === "after"
+            ? "OWLDatatypeDefinitionAxiom"
+            : "OWLEquivalentClassesAxiom",
+        ].sort(),
+      );
+      expect(
+        traces
+          .get(ns + "root")
+          .entities.filter(([, name]) => name === ns + "C"),
+      ).toEqual([["OWLClass", ns + "C"]]);
+      expect(
+        manager
+          .getOntologyFormat(root)
+          .getOntologyLoaderMetaData()
+          .getUnparsedTriples(),
+      ).toEqual([]);
+    },
+  );
   test(
     form + " overlapping root publication updates the other session's import",
     async () => {

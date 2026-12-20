@@ -61,6 +61,7 @@ import { OWLParserRegistry } from "../internal/parsing/parserRegistry.js";
 import { streamTextSource } from "../internal/parsing/streamByteReader.js";
 import {
   prepareRdfDocument,
+  preparesJavaRdf,
   registerOntologyBuildReceiver,
 } from "../internal/parsing/rdf/rdfDocumentPreparation.js";
 import {
@@ -1008,6 +1009,13 @@ export class OWLOntologyManager {
   }
 
   #resolveJavaImport(importIRI) {
+    // A withdrawn mapped edge still names its resolved document. Until
+    // an authorized resolution supersedes it, a raw alias cannot fill it.
+    const binding = this.#bindingOwners.get(importIRI.value);
+    if (binding && this.#retryEdges.get(binding.document) === binding)
+      return this.#managedOntologyIndex.getOntologyByDocumentIRI(
+        IRI.create(binding.document),
+      );
     const retainedID = this.#importedOntologyIDsByImportIRI.get(
       importIRI.value,
     );
@@ -1066,20 +1074,46 @@ export class OWLOntologyManager {
 
   // Capture membership at the authorized edge, before a later acquisition
   // can satisfy a previously unresolved declaration. Signatures stay lazy.
-  async #admittedMembers(target, visited, configuration) {
+  async #admittedMembers(target, contributed, configuration, approved) {
+    // Reuse the manager's actual authorization traversal when it did not
+    // cross an unfinished document. Retain only newly visible snapshots.
+    if (approved && !approved.barrier) {
+      const members = [];
+      const turn = new CooperativeTurn();
+      for (const current of approved.closure) {
+        if (turn.due()) await turn.wait();
+        this.#throwIfAborted(configuration);
+        if (!contributed.has(current)) {
+          members.push(readOntologySnapshot(current));
+          contributed.add(current);
+        }
+      }
+      return Object.freeze(members);
+    }
     const members = [],
       pending = [target];
+    // Reachability can grow between authorizations. Only contributing a
+    // signature is once per attempt. Active registrations include the root.
+    const visited = new Set();
     const turn = new CooperativeTurn();
     let work = 0;
     while (pending.length) {
       if (++work % 512 === 0 && turn.due()) await turn.wait();
       this.#throwIfAborted(configuration);
       const current = pending.pop();
-      if (!current || visited.has(current) || this.#activeRdf.has(current))
+      if (
+        !current ||
+        visited.has(current) ||
+        this.#activeRdf.has(current) ||
+        (approved && !approved.closureSet.has(current))
+      )
         continue;
       visited.add(current);
       const snapshot = readOntologySnapshot(current);
-      members.push(snapshot);
+      if (!contributed.has(current)) {
+        members.push(snapshot);
+        contributed.add(current);
+      }
       for (const declaration of snapshot.authoredImportDeclarations) {
         if (++work % 512 === 0 && turn.due()) await turn.wait();
         this.#throwIfAborted(configuration);
@@ -1767,16 +1801,21 @@ export class OWLOntologyManager {
       importingDocumentIRI: importingEntry.context.documentIRI,
       signal: configuration.signal,
     });
-    const importsClosure =
+    const retained =
       this.#behaviorContext.behaviorProfileDefinition.ontologyLoadingPolicy
         .importResolution === "retained-id"
-        ? this.#readImportsClosure(ontology, "authorizeImportedOntology")
-        : index.getImportsClosure(ontology);
+        ? this.#readImportsClosureEntry(ontology, "authorizeImportedOntology")
+        : undefined;
+    const importsClosure =
+      retained?.closure ?? index.getImportsClosure(ontology);
     const scope = documentAcquisitionScope(configuration, [
       configuration.signal,
     ]);
     try {
+      let barrier = false;
       for (const member of importsClosure) {
+        if (importingEntry.captureClosure && this.#activeRdf.has(member))
+          barrier = true;
         for (const documentIRI of this.#externalDocumentIRIsByOntology.get(
           member,
         ) ?? []) {
@@ -1789,6 +1828,12 @@ export class OWLOntologyManager {
           );
         }
       }
+      if (retained && importingEntry.captureClosure)
+        importingEntry.approved = {
+          closure: importsClosure,
+          closureSet: retained.closureSet,
+          barrier,
+        };
     } finally {
       scope.close();
     }
@@ -1889,12 +1934,17 @@ export class OWLOntologyManager {
     const committed = await this.#parseDocument(
       source,
       configuration,
-      (batchAxioms = false) => {
+      (batchAxioms = false, javaRdf = false) => {
         const managedOntology = createManagerOwnedOWLOntology({
           ontologyID: this.#dataFactory.getOWLOntologyID(),
         });
         const { ontology, ontologyState } = managedOntology;
         this.#managedOntologyIndex.registerOntology(ontology, { documentIRI });
+        if (javaRdf)
+          this.#activeRdf.set(ontology, {
+            document: documentIRI?.value,
+            keys: new Set(),
+          });
         this.#rememberExternalDocument(ontology, requested, documentIRI);
         this.#managedOntologyStates.set(ontology, ontologyState);
         bindManagedOntology(
@@ -1931,10 +1981,6 @@ export class OWLOntologyManager {
           managedOntology,
           observeJavaImports: ({ imports }) => {
             authoredImports = imports;
-            this.#activeRdf.set(ontology, {
-              document: documentIRI?.value,
-              keys: new Set(),
-            });
             visible = new Set([ontology]);
             const start = session.javaAllocations;
             javaHistory = {
@@ -1970,6 +2016,7 @@ export class OWLOntologyManager {
             const start = session.javaAllocations;
             const before = session.entries.length;
             let target;
+            entry.captureClosure = Boolean(occurrence);
             try {
               target = await this.#loadImport(
                 declaration.iri,
@@ -1983,6 +2030,7 @@ export class OWLOntologyManager {
                   target,
                   visible,
                   configuration,
+                  entry.approved,
                 );
                 const count = session.javaAllocations - start;
                 importedAllocations += count;
@@ -2015,6 +2063,9 @@ export class OWLOntologyManager {
             } catch (error) {
               if (occurrence) publication.dependencyFailure = true;
               throw error;
+            } finally {
+              entry.captureClosure = false;
+              entry.approved = undefined;
             }
           },
           setOntologyID: (
@@ -2649,7 +2700,15 @@ export class OWLOntologyManager {
         );
       }
       const isBuiltinParser = builtinDescriptors.has(candidate.descriptor);
-      const publication = createPublication?.(isBuiltinParser);
+      const publication = createPublication?.(
+        isBuiltinParser,
+        isBuiltinParser &&
+          preparesJavaRdf(
+            parser,
+            configuration,
+            this.#behaviorContext.behaviorProfileDefinition.behaviorProfileId,
+          ),
+      );
       const transaction = new ParseTransaction(
         this.#dataFactory,
         configuration,

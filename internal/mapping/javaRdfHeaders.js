@@ -52,7 +52,7 @@ export class JavaRdfHeaders {
     this.#input = input;
   }
 
-  observe(subject, predicate, object) {
+  observe(subject, predicate, object, authoredObject) {
     if (predicate === R.type && named(object)) {
       if (object.value === O.Ontology) {
         const key = termToId(subject);
@@ -70,7 +70,9 @@ export class JavaRdfHeaders {
       const key = termToId(subject);
       let versions = this.#versions.get(key);
       if (!versions) this.#versions.set(key, (versions = new Map()));
-      versions.set(termToId(object), object);
+      // The physical count precedes synonym conversion. A single authored
+      // spelling still publishes the converted Java resource.
+      versions.set(termToId(authoredObject), object);
     } else if (references.has(predicate) && object.termType !== "Literal")
       this.#references.push([subject, object]);
   }
