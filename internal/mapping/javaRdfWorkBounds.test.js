@@ -52,6 +52,7 @@ async function measure() {
       {
         construction:
           "const requireStructuralSet = (values, name, minimum) => {",
+        ordered: "const normalizeOrdered = (values, name, minimum = 1) => {",
         objectOne: "getOWLObjectOneOf(individuals) {",
         objectUnion: "getOWLObjectUnionOf(operands) {",
         dataOne: "getOWLDataOneOf(values) {",
@@ -80,6 +81,9 @@ async function measure() {
         annotationInsert: "pending.membership.add(annotation);",
         annotationDrain: "#takeAnnotations() {",
         shapes: "const { value, index, fields } = current;",
+        shapeKey: "const key = JSON.stringify(fields);",
+        identityHits: "if (values.has(value)) {",
+        identityDescent: "stack.push({ value: field, index: 0, fields: [] });",
         propertyValidation:
           "if (member.kind === OWLObjectKind.OBJECT_INVERSE_OF)\n",
       },
@@ -114,6 +118,12 @@ async function measure() {
     termId: 'if(term.termType==="BlankNode") globalThis.work.blank++;',
     hashNative:
       'if(value?.kind==="OWLObjectComplementOf") globalThis.work.complement++;',
+    equalNative:
+      'if(left?.kind==="OWLObjectComplementOf") globalThis.work.equalComplement++;',
+    compareNative:
+      'if(left?.kind==="OWLObjectComplementOf") globalThis.work.compareComplement++; if(left?.kind==="OWLDataProperty") globalThis.work.compareDataProperty++;',
+    ordered: "globalThis.work.orderedInputs += values?.length ?? 0;",
+    shapeKey: "globalThis.work.keyFields += fields.length;",
     prepared:
       'if(["OWLClass","OWLNamedIndividual","OWLDataProperty"].includes(value?.kind)) globalThis.work.member++;',
     construction: "globalThis.work.setInputs += values?.length ?? 0;",
@@ -127,7 +137,18 @@ async function measure() {
   };
   const keys = [...probes.values()]
     .flatMap(Object.keys)
-    .concat("blank", "complement", "member", "setInputs", "expressionInputs");
+    .concat(
+      "blank",
+      "complement",
+      "member",
+      "setInputs",
+      "expressionInputs",
+      "equalComplement",
+      "compareComplement",
+      "compareDataProperty",
+      "orderedInputs",
+      "keyFields",
+    );
   function reset() {
     globalThis.work = Object.fromEntries(keys.map((k) => [k, 0]));
   }
@@ -228,21 +249,29 @@ async function measure() {
       dataset.release();
     }
   }
-  async function run(id, width, body, residuals = 0, limits = {}) {
+  async function run(
+    id,
+    width,
+    body,
+    residuals = 0,
+    limits = {},
+    expectedCount = 1,
+  ) {
     reset();
     const manager = OWLManager.createOWLOntologyManager(java);
     const ontology = await manager.loadOntologyFromOntologyDocument(
       new StringDocumentSource(prefixes + body, {
         format: OWLDocumentFormats.TURTLE,
       }),
-      { ...java, maxAxioms: 1, collectWarnings: false, ...limits },
+      { ...java, maxAxioms: expectedCount, collectWarnings: false, ...limits },
     );
     const metadata = manager
       .getOntologyFormat(ontology)
       .getOntologyLoaderMetaData();
-    assert.equal(ontology.getAxiomCount(), 1, id);
+    assert.equal(ontology.getAxiomCount(), expectedCount, id);
     assert.equal(metadata.getUnparsedTriples().length, residuals, id);
     results.push({ id, width, counts: { ...globalThis.work } });
+    return ontology;
   }
   const reify = (i, s, p, t, label = "hi") =>
     ` _:r${i} a owl:Axiom; owl:annotatedSource ${s}; owl:annotatedProperty ${p}; owl:annotatedTarget ${t}${label ? '; rdfs:label "' + label + '"' : ""} . `;
@@ -269,6 +298,127 @@ async function measure() {
   );
   const restricted = (base) =>
     df.getOWLDatatypeRestriction(datatype(base), facets);
+
+  // Distinct RDF owners choose the same model. Keep the wide operands
+  // fixed while varying wrapper count, then change one real endpoint.
+  async function separateOwners(n, names, items) {
+    const shared = (id) =>
+      id + " a owl:Class;owl:intersectionOf (" + items + ") . ";
+    const head =
+      "_:h rdf:first :first ; rdf:rest (" +
+      names.map((m) => ":" + m).join(" ") +
+      ") . ";
+    const members = ["first", ...names];
+    const negate = (expression) => df.getOWLObjectComplementOf(expression);
+    const wrapped = negate(
+      df.getOWLObjectIntersectionOf(names.map((m) => negate(named(m)))),
+    );
+    const alternate = negate(named("Y"));
+    const chain = members.map(op);
+    const props = members.map((m) => df.getOWLDataProperty(iri(m)));
+    for (const [family, predicate, setup] of [
+      ["equivalence", "owl:equivalentClass", shared("_:x") + shared("_:y")],
+      ["disjoint", "owl:disjointWith", shared("_:x")],
+      ["key", "owl:hasKey", head],
+      ["inverse", "owl:propertyChainAxiom", head],
+    ]) {
+      function owner(i, changed, annotated) {
+        const left = "_:l" + i;
+        const right =
+          family === "equivalence"
+            ? "_:r" + i
+            : family === "disjoint"
+              ? ":C"
+              : "_:h";
+        const operand = changed
+          ? ":Y"
+          : family === "key" || family === "inverse"
+            ? ":X"
+            : "_:x";
+        return (
+          left +
+          (family === "inverse"
+            ? " owl:inverseOf "
+            : " a owl:Class;owl:complementOf ") +
+          operand +
+          ";" +
+          predicate +
+          " " +
+          right +
+          " . " +
+          (family === "equivalence"
+            ? right + " a owl:Class;owl:complementOf _:y . "
+            : "") +
+          (annotated ? reify("label" + i, left, predicate, right) : "")
+        );
+      }
+      function expected(changed, annotations) {
+        const term = changed ? "Y" : "X";
+        if (family === "key")
+          return df.getOWLHasKeyAxiom(
+            negate(named(term)),
+            [],
+            props,
+            annotations,
+          );
+        if (family === "inverse")
+          return df.getOWLSubPropertyChainOfAxiom(
+            chain,
+            df.getOWLObjectInverseOf(op(term)),
+            annotations,
+          );
+        if (family === "disjoint")
+          return df.getOWLDisjointClassesAxiom(
+            [changed ? alternate : wrapped, named("C")],
+            annotations,
+          );
+        return df.getOWLEquivalentClassesAxiom(
+          [alternate, wrapped],
+          annotations,
+        );
+      }
+      for (const variant of ["one", "many", "different", "labelled"]) {
+        const count = variant === "one" ? 1 : n;
+        const labelled = variant === "labelled";
+        const different = variant === "different";
+        const id = "owners-" + family + "-" + variant;
+        const body =
+          setup +
+          Array.from({ length: count }, (_, i) =>
+            owner(i, different && i === count - 1, labelled),
+          ).join("");
+        const extra = different ? [expected(true, [])] : [];
+        const annotations = labelled ? label : [];
+        // The native reader alone can preserve the normalized singleton.
+        const tuple =
+          family === "equivalence"
+            ? [
+                "OWLEquivalentClassesAxiom",
+                [wrapped.toStructuralTuple()],
+                annotations.map((a) => a.toStructuralTuple()),
+              ]
+            : expected(false, annotations).toStructuralTuple();
+        assert.deepEqual(
+          await direct(id, n, body, false, undefined, extra),
+          tuple,
+          id,
+        );
+        const ontology = await run(
+          id + "-manager",
+          n,
+          body,
+          0,
+          {},
+          1 + extra.length,
+        );
+        const survivors = [...ontology.getAxioms()].filter(
+          (a) => !extra.some((other) => other.equals(a)),
+        );
+        assert.equal(survivors.length, 1, id);
+        assert.deepEqual(survivors[0].toStructuralTuple(), tuple, id);
+      }
+    }
+  }
 
   async function sharedExpressions(n) {
     const list = (first, other) =>
@@ -684,6 +834,7 @@ async function measure() {
       }
     }
     const members = many((i) => "[a owl:Class; owl:complementOf :M" + i + "]");
+    await separateOwners(n, common, members);
     const tail = many(() => ":M");
     const head = "_:h rdf:first :first ;rdf:rest (" + tail + ") . ";
     const entities = ["first", "M"];
@@ -939,6 +1090,27 @@ test("private Java reconstruction work stays bounded across doubling widths", ()
   const groups = Map.groupBy(results, (row) => row.id);
   const failures = [];
   for (const { id, width, counts } of results) {
+    if (id.startsWith("owners-")) {
+      expect(counts.admission).toBe(id.includes("-one") ? 1 : width);
+      expect(counts.settlements).toBe(id.includes("-labelled") ? width : 0);
+      expect(counts.identityDescent).toBeGreaterThanOrEqual(width);
+      expect(counts.keyFields).toBeGreaterThanOrEqual(width);
+      if (id.includes("-many")) {
+        expect(counts.identityHits).toBeGreaterThan(0);
+        const first = groups
+          .get(id.replace("-many", "-one"))
+          .find((row) => row.width === width).counts;
+        for (const field of [
+          "setInputs",
+          "orderedInputs",
+          "equalComplement",
+          "compareComplement",
+          "complement",
+          "compareDataProperty",
+        ])
+          expect(counts[field]).toBe(first[field]);
+      }
+    }
     if (id.startsWith("All")) {
       expect(counts.setInputs).toBe(width + 1);
       expect(counts.projectList).toBe(id.includes("-many-") ? width : 1);

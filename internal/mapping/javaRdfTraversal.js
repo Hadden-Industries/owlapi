@@ -1063,6 +1063,20 @@ export class JavaRdfTraversal {
     return this.#emit(axiom);
   }
 
+  #typedIdentity(value) {
+    const identify = (this.#bodyIdentity ??= createValueIdentity(
+      this.#execution,
+    ));
+    return identify(value);
+  }
+
+  async #equalOperands(left, right) {
+    const equal = left.equals(right);
+    const turn = this.#execution.cooperateBatch();
+    if (turn) await turn;
+    return equal;
+  }
+
   async #admitClassEquivalence(construct) {
     const staged = this.#typed.prepareConditionalEffects();
     let admitted;
@@ -1276,7 +1290,7 @@ export class JavaRdfTraversal {
           "getOWLEquivalentClassesAxiom",
           left,
           right,
-          this.#takeAnnotations(),
+          undefined,
           e.predicate.term.value,
         );
       });
@@ -1296,7 +1310,8 @@ export class JavaRdfTraversal {
   }
   async #readEquivalentProperty(e) {
     const { subject: s, object: o } = e;
-    const annotations = this.#takeAnnotations();
+    let annotations;
+    const payload = () => (annotations ??= this.#takeAnnotations());
     let used = false;
     if (this.#has("object", s) && this.#has("object", o)) {
       const left = this.#op(s);
@@ -1305,7 +1320,7 @@ export class JavaRdfTraversal {
         "getOWLEquivalentObjectPropertiesAxiom",
         left,
         right,
-        annotations,
+        payload,
         e.predicate.term.value,
       );
       if (axiom) {
@@ -1322,7 +1337,7 @@ export class JavaRdfTraversal {
         "getOWLEquivalentDataPropertiesAxiom",
         left,
         right,
-        annotations,
+        payload,
         e.predicate.term.value,
       );
       if (axiom) {
@@ -1336,7 +1351,7 @@ export class JavaRdfTraversal {
   }
   // Both typed reads and their effects precede this lookup. Retain the
   // ordered operands' normalization only, never the first visit's labels.
-  async #pairAxiom(operation, left, right, annotations, predicate) {
+  async #pairAxiom(operation, left, right, payload, predicate) {
     const original = this.#input.dataFactory;
     const supported = hasNativeFactoryOperation(original, operation);
     const disjoint = operation === "getOWLDisjointClassesAxiom";
@@ -1346,10 +1361,14 @@ export class JavaRdfTraversal {
       isFactoryStructuralObject(right) &&
       usesNativeStructuralKeys() &&
       left.equals === nativeEquals;
+    const leftId = reusable && (await this.#typedIdentity(left));
+    const rightId = reusable && (await this.#typedIdentity(right));
     const prior =
-      reusable && this.#normalizedPairs.get(operation)?.get(left)?.get(right);
+      reusable &&
+      this.#normalizedPairs.get(operation)?.get(leftId)?.get(rightId);
+    const take = payload ?? (() => this.#takeAnnotations());
     if (prior) {
-      if (disjoint) annotations = this.#takeAnnotations();
+      const annotations = take();
       if (!annotations.length) return prior;
       return this.#copyPairArity(prior, prior.getAnnotatedAxiom(annotations));
     }
@@ -1357,8 +1376,7 @@ export class JavaRdfTraversal {
     let factory = this.#df;
     if (disjoint) {
       await this.#input.limits.requireDistinctListArity(operands, 2, predicate);
-      annotations = this.#takeAnnotations();
-    } else if (left.equals(right)) {
+    } else if (await this.#equalOperands(left, right)) {
       if (!supported)
         throw new OWLSyntaxError(
           "The supplied operation requires two distinct operands",
@@ -1368,17 +1386,15 @@ export class JavaRdfTraversal {
         createSourcePreservingDataFactory(original),
         this.#input,
       );
-    } else if (operation !== "getOWLEquivalentClassesAxiom") {
-      return factory[operation](operands, annotations);
     }
-    const axiom = factory[operation](operands, annotations);
+    const axiom = factory[operation](operands, take());
     if (reusable && isFactoryStructuralObject(axiom)) {
       let pairs = this.#normalizedPairs.get(operation);
-      if (!pairs) this.#normalizedPairs.set(operation, (pairs = new WeakMap()));
-      let rights = pairs.get(left);
-      if (!rights) pairs.set(left, (rights = new WeakMap()));
+      if (!pairs) this.#normalizedPairs.set(operation, (pairs = new Map()));
+      let rights = pairs.get(leftId);
+      if (!rights) pairs.set(leftId, (rights = new Map()));
       rights.set(
-        right,
+        rightId,
         this.#copyPairArity(axiom, axiom.getAxiomWithoutAnnotations()),
       );
     }
@@ -1451,7 +1467,7 @@ export class JavaRdfTraversal {
     let factory = this.#df;
     // Both RDF endpoints were visited. A singleton is representable only
     // through the native source-preserving operation for this pair kind.
-    if (left.equals(right)) {
+    if (await this.#equalOperands(left, right)) {
       if (!hasNativeFactoryOperation(this.#input.dataFactory, operation))
         throw new OWLSyntaxError(
           "The individual relation requires two distinct individuals",
@@ -1884,7 +1900,7 @@ export class JavaRdfTraversal {
     );
     const axiom = projectListAxiom(
       projection,
-      target,
+      projection ? await this.#typedIdentity(superProperty) : undefined,
       this.#takeAnnotations(),
       (annotations) =>
         this.#df.getOWLSubPropertyChainOfAxiom(
@@ -1977,6 +1993,10 @@ export class JavaRdfTraversal {
       property.object,
       target.object,
     );
+    if (candidate && isScopedListHead(predicate.value)) {
+      const count = this.#pending.selectedResourceCount(candidate);
+      if (count > 1) requireSingleTriple(predicate.value, count);
+    }
     const live =
       candidate?.object === target.object &&
       (!isScopedListHead(predicate.value) ||
@@ -2189,7 +2209,7 @@ export class JavaRdfTraversal {
         }
       const axiom = projectListAxiom(
         projection,
-        e.subject,
+        projection ? await this.#typedIdentity(owner) : undefined,
         this.#takeAnnotations(),
         (annotations) =>
           this.#df.getOWLHasKeyAxiom(
@@ -2591,12 +2611,13 @@ export class JavaRdfTraversal {
         this.#atEndOfInput && this.#authored !== undefined,
       admittedRow: scopedRow,
       annotations: () => this.#takeAnnotations(),
+      typedIdentity: (value) => this.#typedIdentity(value),
       equivalentClasses: (left, right, annotate, predicate) =>
         this.#pairAxiom(
           "getOWLEquivalentClassesAxiom",
           left,
           right,
-          annotate ? this.#takeAnnotations() : [],
+          annotate ? undefined : () => [],
           predicate,
         ),
       validateLiveResource: (event) => {

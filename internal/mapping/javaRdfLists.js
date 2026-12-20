@@ -18,16 +18,17 @@ export function listProjection(list, operation, native) {
   return projections.get(operation);
 }
 
-// A chain, key or disjoint union also depends on its owning term. The
+// A chain, key or disjoint union also depends on its typed owner ID. The
 // other n-ary operations depend exclusively on the selected typed members.
 export function projectListAxiom(projection, owner, annotations, construct) {
-  const prior = owner ? projection?.owners?.get(owner) : projection?.bare;
+  const prior =
+    owner !== undefined ? projection?.owners?.get(owner) : projection?.bare;
   if (prior)
     return annotations.length ? prior.getAnnotatedAxiom(annotations) : prior;
   const axiom = construct(annotations);
   if (projection && isNativeStructuralValue(axiom)) {
     const bare = axiom.getAxiomWithoutAnnotations();
-    if (owner) (projection.owners ??= new WeakMap()).set(owner, bare);
+    if (owner !== undefined) (projection.owners ??= new Map()).set(owner, bare);
     else projection.bare = bare;
   }
   return axiom;

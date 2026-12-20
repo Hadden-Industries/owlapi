@@ -10865,7 +10865,7 @@ class RdfGraphInterpreter {
             );
           axiom = projectListAxiom(
             projection,
-            event.subject,
+            projection ? await scope.typedIdentity(owner) : undefined,
             scope.annotations(),
             (annotations) =>
               this.#dataFactory.getOWLDisjointUnionAxiom(

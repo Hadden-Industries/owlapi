@@ -893,6 +893,121 @@ test.each([true, false])(
   60000,
 );
 
+const wideIntersection = Array.from({ length: 256 }, (_, i) => ":M" + i).join(
+  " ",
+);
+const comparisonClasses = (right) =>
+  `_:x a owl:Class; owl:intersectionOf (${wideIntersection});owl:equivalentClass _:y . _:y a owl:Class; owl:intersectionOf (${right}) . `;
+test.each([
+  [
+    "equivalentClass",
+    "OWLObjectIntersectionOf",
+    "getOWLEquivalentClassesAxiom",
+    comparisonClasses(wideIntersection),
+    comparisonClasses(wideIntersection + " :N"),
+  ],
+  [
+    "sameAs",
+    "OWLNamedIndividual",
+    "getOWLSameIndividualAxiom",
+    ":s owl:sameAs :s .",
+    ":s owl:sameAs :t .",
+  ],
+  [
+    "differentFrom",
+    "OWLNamedIndividual",
+    "getOWLDifferentIndividualsAxiom",
+    ":s owl:differentFrom :s .",
+    ":s owl:differentFrom :t .",
+  ],
+])(
+  "owl:%s honors a due abort during the supplied pair comparison",
+  async (field, kind, operation, equal, distinct) => {
+    const { OWLStructuralObject } = await import("../../model/structural.js");
+    const compare = OWLStructuralObject.prototype.equals;
+    const now = performance.now.bind(performance);
+    const factoryFailure = new RangeError("unrelated supplied pair failure");
+    let calls = 0;
+    class Supplied extends OWLDataFactory {
+      [operation]() {
+        calls++;
+        throw factoryFailure;
+      }
+    }
+    const read = async (body, signal) => {
+      const config = new OWLOntologyLoaderConfiguration({
+        ...java,
+        parsingMode: "compatible",
+        signal,
+      });
+      const text =
+        prefixes +
+        "@prefix daml: <http://www.daml.org/2001/03/daml+oil#>. @prefix old: <http://www.w3.org/2006/12/owl11#>. " +
+        body;
+      const parsed = await createTurtleSyntaxAdapter().parse(
+        new StringDocumentSource(text, { format }),
+        config,
+      );
+      try {
+        return await new RdfToOwlTranslator({
+          dataFactory: new Supplied(java),
+        }).translate(parsed.dataset, { configuration: config });
+      } finally {
+        parsed.dataset.release();
+      }
+    };
+    const delivery = observeDelivery();
+    for (const body of [equal, distinct]) {
+      const controller = new AbortController();
+      const reason = new Error("caller cancellation");
+      let timer, clock;
+      try {
+        OWLStructuralObject.prototype.equals = function (other) {
+          if (
+            !timer &&
+            this.kind === kind &&
+            currentFrames().some(
+              (frame) =>
+                frame.getFunctionName() ===
+                (field === "equivalentClass"
+                  ? "#pairAxiom"
+                  : "#readIndividualRelation"),
+            )
+          ) {
+            let time = now();
+            clock = jest
+              .spyOn(performance, "now")
+              .mockImplementation(() => (time += 60));
+            timer = setTimeout(() => controller.abort(reason), 0);
+            const due = now() + 4;
+            while (now() < due) {
+              /* Make the real timer due before the comparison returns. */
+            }
+          }
+          return compare.call(this, other);
+        };
+        await expect(read(body, controller.signal)).rejects.toBe(reason);
+        expect(timer).toBeDefined();
+        expect(controller.signal.aborted).toBe(true);
+        expect(calls).toBe(0);
+      } finally {
+        OWLStructuralObject.prototype.equals = compare;
+        clearTimeout(timer);
+        clock?.mockRestore();
+      }
+    }
+    await expect(read(equal)).rejects.toMatchObject({
+      code: "OWL_SYNTAX_ERROR",
+      predicate: owl + field,
+      observed: 1,
+    });
+    expect(calls).toBe(0);
+    await expect(read(distinct)).rejects.toBe(factoryFailure);
+    expect(calls).toBe(1);
+    expect(delivery()).toEqual({ batches: [], individual: [] });
+  },
+);
+
 test("valid disjoint union preserves an unrelated supplied factory RangeError", async () => {
   const reason = new RangeError("supplied disjoint union failure");
   class RejectingFactory extends OWLDataFactory {

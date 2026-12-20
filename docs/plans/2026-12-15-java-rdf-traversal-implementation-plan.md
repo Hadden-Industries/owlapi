@@ -1593,6 +1593,18 @@ When a direct translator was created without a factory, select the effective Jav
 Use it consistently for ownership, typed construction and transaction state.
 Retain an explicitly supplied factory and each other mode's default behavior across repeated calls.
 
+#### Typed identity and physical validation at `7fd84cb0`
+
+Check the selected canonical list-head group's physical cardinality before deciding whether a reifier represents that exact live event.
+An alias mismatch can deny a claim while leaving a real cardinality error that must precede payload construction and quota.
+Keep independent live heads separate.
+
+After both real operand visits use the attempt's exact typed structural identities for native pair normalization and owner-specific projections.
+Preserve operand order and operation, the completed physical list, the translated class or superproperty and each visit's annotations and diagnostics.
+Equal wrappers can share computation across distinct RDF owners.
+Unequal typed values, anonymous scopes and recovered identifiers remain distinguishable.
+Check for a due cancellation after a direct operand comparison, including when a supplied operation cannot represent a singleton.
+
 ### SLICE-138 · Publish the right document through the real manager
 
 Begin with the reduced seed 137551 control, a declared root importing a preloaded leaf beside a subclass assertion.

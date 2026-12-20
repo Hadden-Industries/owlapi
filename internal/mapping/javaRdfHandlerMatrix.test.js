@@ -10,9 +10,13 @@ const {
   OWLDataFactory,
   OWLDocumentFormats,
   OWLManager,
+  OWLOntologyLoaderConfiguration,
   StringDocumentSource,
   StringDocumentTarget,
 } = await import("../../index.js");
+const { RdfToOwlTranslator } = await import("./rdfToOwlTranslator.js");
+const { createTurtleSyntaxAdapter } =
+  await import("../parsing/rdf/n3SyntaxAdapter.js");
 const { readSourceArity } = await import("../model/sourceArity.js");
 const java = {
   behaviorProfileId: "java-owlapi-5.5.1",
@@ -464,6 +468,108 @@ const eagerRead = (field, link = "") =>
   eagerHead + link + `:C owl:${field} _:h .`;
 const labelledEmpty = [["OWLHasKeyAxiom", cls, [], [], [labelTuple]]];
 const declareQ = ["OWLDeclarationAxiom", second, []];
+
+async function directList(text, options) {
+  const configuration = new OWLOntologyLoaderConfiguration({
+    ...java,
+    ...options,
+  });
+  const parsed = await createTurtleSyntaxAdapter().parse(
+    new StringDocumentSource(text, { format: TURTLE }),
+    configuration,
+  );
+  try {
+    const { ontology, context } = await new RdfToOwlTranslator({
+      dataFactory: new OWLDataFactory(java),
+    }).translate(parsed.dataset, { configuration });
+    expect(context.loaderMetaData.getUnparsedTriples()).toEqual([]);
+    return {
+      tuples: [...ontology.getAxioms()].map((a) => a.toStructuralTuple()),
+    };
+  } finally {
+    parsed.dataset.release();
+  }
+}
+const listSource =
+  prefixes +
+  "@prefix daml: <http://www.daml.org/2001/03/daml+oil#>. " +
+  oldPrefix;
+const listOwner = (field, target, id = "a", label = "hi") =>
+  ` _:${id} a owl:Axiom;owl:annotatedSource :C;owl:annotatedProperty owl:${field};owl:annotatedTarget ${target};rdfs:label "${label}" . `;
+for (const read of [directList, load]) {
+  test.each(["unionOf", "intersectionOf", "hasKey", "oneOf"])(
+    read.name +
+      " checks both authored owl:%s heads before quota or target interpretation",
+    async (field) => {
+      for (const heads of ["old:nil, rdf:nil", "rdf:nil, old:nil"])
+        for (const target of ["rdf:nil", "old:nil"]) {
+          const text =
+            listSource +
+            `:C owl:${field} ${heads} . ` +
+            listOwner(field, target);
+          for (const collectWarnings of modes)
+            for (const maxAxioms of [0, 5])
+              await expect(
+                read(text, { collectWarnings, maxAxioms }),
+              ).rejects.toMatchObject({
+                code: "OWL_SYNTAX_ERROR",
+                predicate: owl + field,
+                observed: 2,
+              });
+        }
+    },
+  );
+  test.each(["unionOf", "intersectionOf", "hasKey", "oneOf"])(
+    read.name + " retains single and exactly repeated owl:%s heads",
+    async (field) => {
+      const emptyClass = [
+        "OWLClass",
+        ["IRI", owl + (field === "intersectionOf" ? "Thing" : "Nothing")],
+      ];
+      const expected =
+        field === "hasKey"
+          ? labelledEmpty
+          : [["OWLEquivalentClassesAxiom", [emptyClass, cls], []]];
+      for (const heads of ["rdf:nil", "rdf:nil, rdf:nil"]) {
+        const text =
+          listSource +
+          `:C owl:${field} ${heads} . ` +
+          listOwner(field, "rdf:nil");
+        const result = await read(text, { maxAxioms: 1 });
+        expect(result.tuples).toEqual(expected);
+        await expect(read(text, { maxAxioms: 0 })).rejects.toMatchObject({
+          code: "RESOURCE_LIMIT_EXCEEDED",
+          resource: "maxAxioms",
+          limit: 0,
+        });
+      }
+    },
+  );
+  test(
+    read.name +
+      " keeps a second key redispatch distinct from an unrelated owner or other physical head",
+    async () => {
+      const text =
+        listSource +
+        ":D owl:hasKey rdf:nil . :C owl:hasKey rdf:nil, _:h . _:h rdf:first :p; rdf:rest rdf:nil . " +
+        listOwner("hasKey", "rdf:nil") +
+        listOwner("hasKey", "rdf:nil", "b", "second");
+      const result = await read(text, { maxAxioms: 4 });
+      const secondLabel = [...labelTuple];
+      secondLabel[2] = ["OWLLiteral", "second", "", xsdString];
+      expect(result.tuples).toHaveLength(4);
+      expect(result.tuples).toEqual(
+        expect.arrayContaining([
+          labelledEmpty[0],
+          ["OWLHasKeyAxiom", cls, [], [], [secondLabel]],
+          ["OWLHasKeyAxiom", cls, [], [data], []],
+          ["OWLHasKeyAxiom", entity("Class", "D"), [], [], []],
+        ]),
+      );
+    },
+  );
+}
+
 test.each([
   ["chain alone", chainHead + chainOwner, null],
   ["after disjoint properties", chainHead + disjointOwner + chainOwner, null],
