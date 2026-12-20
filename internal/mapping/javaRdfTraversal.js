@@ -40,6 +40,7 @@ import {
 import {
   isScopedListHead,
   isRestrictionSlot,
+  isRestrictionOperand,
   JavaRdfPending,
 } from "./javaRdfPending.js";
 import { JavaRdfAuthoredInputs } from "./javaRdfAuthoredInputs.js";
@@ -253,10 +254,93 @@ function streamSubproperty(s, o, has, record) {
   else if (has("annotation", s)) record("annotation", o);
 }
 
+// Both callers ask the same ordered questions. Accessors return a live
+// occurrence or a discovery term. Only the caller may claim or validate it.
+function selectClassInput(access, key) {
+  const { resource, literal, objectOf, lexical, has, allowsClass, allowsData } =
+    access;
+  for (const predicate of classFields) {
+    if (predicate === O.complementOf && !allowsClass(key)) continue;
+    const row = resource(key, predicate);
+    if (row)
+      return {
+        row,
+        predicate,
+        reach:
+          predicate === O.complementOf
+            ? "class"
+            : predicate === O.oneOf
+              ? "individuals"
+              : "classes",
+      };
+  }
+  const property = resource(key, O.onProperty);
+  for (const role of ["object", "data"]) {
+    const object = role === "object";
+    for (const predicate of [O.someValuesFrom, O.allValuesFrom]) {
+      const operand = resource(key, predicate);
+      if (!operand) continue;
+      const eligible = object
+        ? (property && allowsClass(objectOf(operand))) || has("object", key)
+        : property &&
+          (allowsData(objectOf(operand)) || has("data", objectOf(property)));
+      if (eligible)
+        return {
+          role,
+          property,
+          operand,
+          predicate,
+          reach: object ? "class" : undefined,
+        };
+    }
+    const value = (object ? resource : literal)(key, O.hasValue);
+    if (value && (!object || property))
+      return {
+        role,
+        property,
+        operand: value,
+        predicate: O.hasValue,
+        reach: object ? "individual" : undefined,
+      };
+    if (object && property) {
+      const self = literal(key, O.hasSelf);
+      if (self) return { role, property, operand: self, predicate: O.hasSelf };
+    }
+    if (!property || !has(role, objectOf(property))) continue;
+    for (const [predicate, kind, qualified] of restrictionCardinalities) {
+      const operand = literal(key, predicate);
+      if (!operand || javaIntegerLexicalForm(lexical(operand)) === undefined)
+        continue;
+      const qualifier = resource(key, object ? O.onClass : O.onDataRange);
+      if (
+        qualified &&
+        (!qualifier ||
+          !(object
+            ? allowsClass(objectOf(qualifier))
+            : allowsData(objectOf(qualifier))))
+      )
+        continue;
+      return {
+        role,
+        property,
+        operand,
+        kind,
+        qualified,
+        qualifier,
+        predicate,
+        reach: object && qualifier ? "qualifier" : undefined,
+      };
+    }
+  }
+}
+
 // The interval before each import retains only role, structural selection
 // and blank-provider observations. Resolve it once, in source order, using
 // the earlier admitted signatures. No logical axiom is constructed here.
 class DiscoveryIndividuals {
+  #configuration;
+  #cells = new Map();
+  #projectedLists = new Set();
   #translated = new Set();
   #execution;
   #used = new Set();
@@ -266,7 +350,8 @@ class DiscoveryIndividuals {
   #blocked = new Map();
   #changes = [];
 
-  constructor(execution) {
+  constructor(execution, configuration) {
+    this.#configuration = configuration;
     this.#execution = execution;
   }
   // Symbols keep local blank roles out of the named signature index.
@@ -293,7 +378,10 @@ class DiscoveryIndividuals {
       return;
     }
     if (literal) {
-      if (negativeTargets.includes(predicate) || isRestrictionSlot(predicate))
+      if (
+        negativeTargets.includes(predicate) ||
+        isRestrictionOperand(predicate)
+      )
         this.#changes.push({
           owner: termToId(subject),
           predicate,
@@ -329,7 +417,7 @@ class DiscoveryIndividuals {
     if (isRestrictionSlot(predicate)) {
       this.#changes.push({
         owner: termToId(subject),
-        subject: s,
+        term: subject,
         predicate,
         object,
         slot: true,
@@ -348,6 +436,8 @@ class DiscoveryIndividuals {
       return;
     if (
       object.termType === "BlankNode" ||
+      classFields.includes(predicate) ||
+      predicate === O.hasValue ||
       reifierFields.has(predicate) ||
       negativeSources.includes(predicate) ||
       negativeProperties.includes(predicate)
@@ -475,6 +565,149 @@ class DiscoveryIndividuals {
     }
     owner.dirty.clear();
   }
+  cell(subject, predicate, object, quad) {
+    if (subject.termType === "BlankNode")
+      this.#changes.push({
+        cell: this.key(subject),
+        predicate,
+        object,
+        authored: termToId(quad.object),
+      });
+  }
+  #cell(step) {
+    let links = this.#cells.get(step.cell);
+    if (!links) this.#cells.set(step.cell, (links = new Map()));
+    const prior = links.get(step.predicate);
+    if (prior && prior.authored !== step.authored)
+      links.set(step.predicate, {});
+    else if (!prior) links.set(step.predicate, step);
+  }
+  async #listMembers(head) {
+    const members = [],
+      seen = new Set();
+    let cursor = head;
+    while (cursor.termType === "BlankNode") {
+      const turn = this.#execution.cooperate();
+      if (turn) await turn;
+      const key = this.key(cursor);
+      if (seen.has(key) || seen.size >= this.#configuration.maxRdfListLength)
+        return;
+      seen.add(key);
+      const links = this.#cells.get(key);
+      const first = links?.get(R.first)?.object,
+        rest = links?.get(R.rest)?.object;
+      if (!first || !rest || rest.termType === "Literal") return;
+      if (first.termType !== "Literal") members.push(first);
+      cursor = rest;
+    }
+    if (cursor.value === R.nil || seen.size) return members;
+  }
+  // Selection uses the same priority and actual current slot or ordinary
+  // occurrence as the consuming reader. A projection does not build an
+  // expression, report diagnostics or certify detached validation.
+  async #projectClass(root, lookup) {
+    if (root.termType !== "BlankNode" || this.#translated.has(this.key(root)))
+      return;
+    const owner = (term) => this.#owners.get(termToId(term));
+    const has = (role, term) => {
+      const key = this.key(term);
+      this.#refresh(key, lookup);
+      return this.#has(role, key);
+    };
+    const first = (map, predicate) =>
+      map?.get(predicate)?.values.values().next().value;
+    const access = {
+      resource: (term, predicate) =>
+        isRestrictionSlot(predicate)
+          ? owner(term)?.slots?.get(predicate)
+          : first(owner(term)?.resources, predicate),
+      literal: (term, predicate) => first(owner(term)?.literals, predicate),
+      has,
+      allowsClass: (term) => has("class", term),
+      allowsData: () => false,
+      objectOf: (term) => term,
+      lexical: (term) => term.value,
+    };
+    const stack = [{ term: root, depth: 0 }],
+      active = new Set(),
+      completed = new Set(),
+      lists = new Set(),
+      uses = new Set();
+    while (stack.length) {
+      const pause = this.#execution.cooperate();
+      if (pause) await pause;
+      const { term, depth, close, member } = stack.pop();
+      if (close) {
+        active.delete(close);
+        completed.add(close);
+        continue;
+      }
+      if (depth > this.#configuration.maxExpressionDepth) return;
+      const key = this.key(term);
+      if (member) this.#record("class", key);
+      if (
+        term.termType !== "BlankNode" ||
+        this.#translated.has(key) ||
+        completed.has(key)
+      )
+        continue;
+      if (active.has(key)) return;
+      active.add(key);
+      stack.push({ close: key });
+      const selected = selectClassInput(access, term);
+      if (!selected) continue;
+      const { predicate, reach, property, operand, qualifier, row } = selected;
+      const current = owner(term);
+      if (!row) {
+        if (!property || depth + 1 > this.#configuration.maxExpressionDepth)
+          return;
+        current.slots.delete(O.onProperty);
+        if (qualifier)
+          current.slots.delete(
+            selected.role === "object" ? O.onClass : O.onDataRange,
+          );
+      }
+      const input = row ?? operand;
+      if (isRestrictionSlot(predicate)) current.slots.delete(predicate);
+      else {
+        const fields =
+          input.termType === "Literal" ? current.literals : current.resources;
+        const values = fields.get(predicate).values;
+        values.delete(termToId(input));
+        if (!values.size) fields.delete(predicate);
+      }
+      if (reach === "individual") firstIndividual(uses, input);
+      else if (reach === "qualifier" || reach === "class")
+        stack.push({
+          term: reach === "qualifier" ? qualifier : input,
+          depth: depth + 1,
+        });
+      else if (reach === "individuals" || reach === "classes") {
+        const head = this.key(input);
+        if (lists.has(head) || this.#projectedLists.has(head)) continue;
+        const members = await this.#listMembers(input);
+        if (!members) return;
+        lists.add(head);
+        for (let i = members.length - 1; i >= 0; i--) {
+          const turn = this.#execution.cooperate();
+          if (turn) await turn;
+          if (reach === "individuals") firstIndividual(uses, members[i]);
+          else stack.push({ term: members[i], depth: depth + 1, member: true });
+        }
+      }
+    }
+    for (const [from, to] of [
+      [completed, this.#translated],
+      [lists, this.#projectedLists],
+      [uses, this.#used],
+    ]) {
+      for (const value of from) {
+        const turn = this.#execution.cooperate();
+        if (turn) await turn;
+        to.add(value);
+      }
+    }
+  }
   async #advance(changes, lookup, activate) {
     let indexed = false;
     for (const step of changes) {
@@ -491,7 +724,8 @@ class DiscoveryIndividuals {
         await activate((iri) => this.#wake(iri));
         indexed = true;
       }
-      if (step.marker)
+      if (step.cell) this.#cell(step);
+      else if (step.marker)
         await this.#marker(this.#owners.get(step.marker), lookup);
       else if (step.individual !== undefined) this.#used.add(step.individual);
       else if (step.role) {
@@ -547,22 +781,7 @@ class DiscoveryIndividuals {
               ) {
                 this.#record("class", filler);
                 this.#store(step);
-                if (
-                  typeof step.subject !== "string" &&
-                  !this.#translated.has(step.subject)
-                ) {
-                  // Only the first eager read of this blank takes slots.
-                  // A selected existential precedes the universal.
-                  const some = owner.slots.get(O.someValuesFrom);
-                  if (some) this.#refresh(this.key(some), lookup);
-                  owner.slots.delete(
-                    some && this.#has("class", this.key(some))
-                      ? O.someValuesFrom
-                      : O.allValuesFrom,
-                  );
-                  owner.slots.delete(O.onProperty);
-                  this.#translated.add(step.subject);
-                }
+                await this.#projectClass(step.term, lookup);
                 continue;
               }
             }
@@ -612,7 +831,7 @@ export async function discoverJavaDocument(input, transaction) {
     possibleAnnotations = new Set(),
     imports = new Map();
   const runs = read.javaAllocationRuns()[Symbol.iterator]();
-  const individuals = new DiscoveryIndividuals(execution),
+  const individuals = new DiscoveryIndividuals(execution, input.configuration),
     remaps = new Map(),
     receivers = new RuleReceivers();
   let run = runs.next(),
@@ -635,6 +854,8 @@ export async function discoverJavaDocument(input, transaction) {
         ? rdfDataFactory.namedNode(alias)
         : quad.object;
     headers.observe(subject, predicate, object, quad.object);
+    if (predicate === R.first || predicate === R.rest)
+      individuals.cell(subject, predicate, object, quad);
     individuals.observe(subject, predicate, object);
     if (predicate === S.subPropertyOf && object.termType !== "Literal") {
       if (subject.termType === "NamedNode" && reifierFields.has(subject.value))
@@ -1874,62 +2095,18 @@ export class JavaRdfTraversal {
   #allowsDataRange(key) {
     return this.#atEndOfInput && this.#has("datatype", key);
   }
-  #matchRestriction(key, property) {
-    for (const role of ["object", "data"]) {
-      const object = role === "object";
-      for (const predicate of [O.someValuesFrom, O.allValuesFrom]) {
-        const operand = this.#restrictionResource(key, predicate);
-        if (!operand) continue;
-        const eligible = object
-          ? (property && this.#allowsClassExpression(operand.object)) ||
-            this.#has("object", key)
-          : property &&
-            (this.#allowsDataRange(operand.object) ||
-              this.#has("data", property.object));
-        if (eligible) return { role, property, operand };
-      }
-      const value = object
-        ? this.#restrictionResource(key, O.hasValue)
-        : this.#restrictionLiteral(key, O.hasValue);
-      if (value && (!object || property))
-        return { role, property, operand: value };
-      if (object && property) {
-        const self = this.#restrictionLiteral(key, O.hasSelf);
-        if (self) return { role, property, operand: self };
-      }
-      if (!property || !this.#has(role, property.object)) continue;
-      for (const [predicate, kind, qualified] of restrictionCardinalities) {
-        const operand = this.#restrictionLiteral(key, predicate);
-        if (
-          !operand ||
-          javaIntegerLexicalForm(operand.object.value.lexicalForm) === undefined
-        )
-          continue;
-        const qualifier = this.#restrictionResource(
-          key,
-          object ? O.onClass : O.onDataRange,
-        );
-        if (
-          qualified &&
-          (!qualifier ||
-            !(object
-              ? this.#allowsClassExpression(qualifier.object)
-              : this.#allowsDataRange(qualifier.object)))
-        )
-          continue;
-        return { role, property, operand, kind, qualified, qualifier };
-      }
-    }
-  }
+  #classAccess = {
+    resource: (key, predicate) => this.#restrictionResource(key, predicate),
+    literal: (key, predicate) => this.#restrictionLiteral(key, predicate),
+    has: (role, key) => this.#has(role, key),
+    allowsClass: (key) => this.#allowsClassExpression(key),
+    allowsData: (key) => this.#allowsDataRange(key),
+    objectOf: (row) => row.object,
+    lexical: (row) => row.object.value.lexicalForm,
+  };
   #selectClass(key, scopedRow) {
-    for (const predicate of classFields) {
-      if (predicate === O.complementOf && !this.#allowsClassExpression(key))
-        continue;
-      const row = this.#restrictionResource(key, predicate);
-      if (row) return { row: scopedRow(row) };
-    }
-    const property = this.#restrictionResource(key, O.onProperty);
-    const match = this.#matchRestriction(key, property);
+    const match = selectClassInput(this.#classAccess, key);
+    if (match?.row) return { row: scopedRow(match.row) };
     if (match) {
       if (!match.property) requireSingleTriple(O.onProperty, 0);
       const inference = this.#existentialDataInferences.get(key);

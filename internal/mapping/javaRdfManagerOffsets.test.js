@@ -537,7 +537,145 @@ const universals = [
   ],
 ];
 
+// In the released reader the universal triggers translation of the owner.
+// The earlier existential wins and can request an individual in its child.
+// A completed owner, a completed child and a known individual are separate
+// reasons why the trigger need not spend another provider ID.
+const oneOf = "_:c a owl:Class; owl:oneOf (_:i) . ";
+const hasValue =
+  "_:c a owl:Restriction; owl:onProperty :p; owl:hasValue _:i . ";
+const selected =
+  "_:r owl:onProperty :p; owl:someValuesFrom _:c; owl:allValuesFrom :T . :X rdfs:subClassOf _:r .";
+const priorOwner =
+  "_:prior owl:onProperty :p; owl:someValuesFrom _:c; owl:allValuesFrom :U . :Y rdfs:subClassOf _:prior . ";
+const eagerChildren = [oneOf, hasValue].flatMap((child) => [
+  ["selected", child, selected],
+  ["no trigger", child, selected.replace("; owl:allValuesFrom :T", "")],
+  ["prior individual", child, "_:i a :B . " + selected],
+  ["shared child", child, priorOwner + selected],
+  [
+    "cached owner",
+    child,
+    "_:r owl:onProperty :p; owl:allValuesFrom :U . " + selected,
+  ],
+]);
+eagerChildren.push(
+  ["duplicate", oneOf.replace("(_:i)", "(_:i _:i)"), selected],
+  [
+    "unselected",
+    oneOf.replace("(_:i) .", "(_:i); owl:onProperty :p; owl:hasValue _:j ."),
+    selected,
+  ],
+  [
+    "forward",
+    hasValue,
+    selected.replace(
+      "_:r owl:onProperty :p; owl:someValuesFrom _:c;",
+      "_:forward a owl:Restriction; owl:onProperty :p; owl:someValuesFrom _:c . _:r owl:onProperty :p; owl:someValuesFrom _:forward;",
+    ),
+  ],
+  [
+    "shared leaf",
+    hasValue,
+    hasValue.replace("_:c", "_:d") +
+      priorOwner.replace("_:c", "_:d") +
+      selected,
+  ],
+);
+
+function unusedOperand(manager, root, kind, enumeration) {
+  if (kind !== "cached owner" && kind !== "unselected") return [];
+  const [row] = manager
+    .getOntologyFormat(root)
+    .getOntologyLoaderMetaData()
+    .getUnparsedTriples();
+  // Only the fresh document scope varies. The two endpoints must share it.
+  const scope = row.subject.value.match(/^(doc_[a-f0-9]+_)a_c$/)?.[1];
+  expect(scope).toBeDefined();
+  const cell = enumeration && kind === "cached owner";
+  return [
+    {
+      subject: { termType: "BlankNode", value: scope + "a_c" },
+      predicate: {
+        termType: "NamedNode",
+        value: "http://www.w3.org/2002/07/owl#" + (cell ? "oneOf" : "hasValue"),
+      },
+      object: {
+        termType: "BlankNode",
+        value: scope + (cell ? "g_1" : kind === "unselected" ? "a_j" : "a_i"),
+      },
+    },
+  ];
+}
+
 for (const form of ["string", "stream"]) {
+  for (const nested of [false, true]) {
+    test.each(eagerChildren)(
+      form + " " + (nested ? "nested" : "inline") + " eager %s (#%#)",
+      async (kind, child, owner) => {
+        const { manager, read, document, load, lookup, check } = setup(
+          form,
+          "turtle",
+          "\n",
+        );
+        const root = await read(
+          "root",
+          op +
+            child +
+            owner +
+            " " +
+            (nested ? ":root owl:imports :leaf . " : "") +
+            declaration +
+            " ",
+        );
+        const enumeration = child.includes("owl:oneOf");
+        const cached = kind === "cached owner";
+        const cells = kind === "duplicate" ? 2 : Number(enumeration);
+        const offset = cells + Number(!cached && kind !== "no trigger");
+        const property = namedEntity("ObjectProperty", "p");
+        const individual = [
+          "OWLAnonymousIndividual",
+          expect.any(String),
+          expect.stringMatching(/_a_i$/),
+        ];
+        const filler = enumeration
+          ? ["OWLObjectOneOf", [individual]]
+          : ["OWLObjectHasValue", property, individual];
+        const some = (value) => ["OWLObjectSomeValuesFrom", property, value];
+        const expression = cached
+          ? ["OWLObjectAllValuesFrom", property, cls("U")]
+          : some(kind === "forward" ? some(filler) : filler);
+        const expected = [
+          decl(property),
+          decl([
+            "OWLClass",
+            ["IRI", "_:genid" + (2147483648 + offset + Number(nested))],
+          ]),
+          ["OWLSubClassOfAxiom", cls("X"), expression, []],
+        ];
+        if (kind === "prior individual")
+          expected.push(["OWLClassAssertionAxiom", cls("B"), individual, []]);
+        if (kind === "shared child" || kind === "shared leaf")
+          expected.push(["OWLSubClassOfAxiom", cls("Y"), some(filler), []]);
+        assertRoot(
+          manager,
+          root,
+          expected.length,
+          Number(!cached),
+          unusedOperand(manager, root, kind, enumeration),
+        );
+        expect([...root.getAxioms()].map((a) => a.toStructuralTuple())).toEqual(
+          expect.arrayContaining(expected),
+        );
+        expect(load).toHaveBeenCalledTimes(Number(nested));
+        if (nested) check(lookup(), offset);
+        check(
+          await document("next", declaration),
+          cells + Number(!cached) + Number(nested) + 1,
+        );
+      },
+    );
+  }
   // Class membership of the list head can supply the owner even when
   // that owner already has independent datatype membership.
   test.each([

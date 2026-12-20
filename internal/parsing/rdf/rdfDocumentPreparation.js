@@ -1,14 +1,7 @@
 /** Private manager/parser seam; custom parsers retain their public parse contract. */
-import { javaTraversalEnabled } from "../../behavior/javaRdfTraversal.js";
-import { usesJavaRdfHandlerOrder } from "../../behavior/ontologyBehaviorContext.js";
 const preparations = new WeakMap();
 const buildReceivers = new WeakMap();
 const importObservers = new WeakMap();
-
-export const preparesJavaRdf = (parser, configuration, profile) =>
-  preparations.has(parser) &&
-  javaTraversalEnabled(configuration) &&
-  usesJavaRdfHandlerOrder(profile, configuration.parsingMode);
 
 /** Only the manager's own parser transaction may receive an admitted axiom table. */
 export const registerOntologyBuildReceiver = (

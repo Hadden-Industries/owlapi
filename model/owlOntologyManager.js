@@ -61,7 +61,6 @@ import { OWLParserRegistry } from "../internal/parsing/parserRegistry.js";
 import { streamTextSource } from "../internal/parsing/streamByteReader.js";
 import {
   prepareRdfDocument,
-  preparesJavaRdf,
   registerOntologyBuildReceiver,
 } from "../internal/parsing/rdf/rdfDocumentPreparation.js";
 import {
@@ -99,7 +98,11 @@ import {
   StructuralSet,
   usesNativeStructuralKeys,
 } from "./structural.js";
-import { OntologyBehaviorContext } from "../internal/behavior/ontologyBehaviorContext.js";
+import {
+  OntologyBehaviorContext,
+  usesJavaRdfHandlerOrder,
+} from "../internal/behavior/ontologyBehaviorContext.js";
+import { javaTraversalEnabled } from "../internal/behavior/javaRdfTraversal.js";
 
 const DIAGNOSTIC_SEVERITIES = new Set(["info", "warning"]);
 const SOURCE_LOCATION_FIELDS = ["line", "column", "offset"];
@@ -1268,6 +1271,14 @@ export class OWLOntologyManager {
         entries: [],
         importCount: 0,
         javaAllocations: allocationStart,
+        // A whole load, including its non-RDF dependencies and failed
+        // syntax candidates, shares the same publication contract.
+        orderedPublication:
+          javaTraversalEnabled(normalizedConfiguration) &&
+          usesJavaRdfHandlerOrder(
+            this.#behaviorContext.behaviorProfileDefinition.behaviorProfileId,
+            normalizedConfiguration.parsingMode,
+          ),
       };
       const { ontology } = await this.#loadDocument(
         normalizedSource,
@@ -2137,13 +2148,13 @@ export class OWLOntologyManager {
     const committed = await this.#parseDocument(
       source,
       configuration,
-      (batchAxioms = false, javaRdf = false) => {
+      (batchAxioms = false) => {
         const managedOntology = createManagerOwnedOWLOntology({
           ontologyID: this.#dataFactory.getOWLOntologyID(),
         });
         const { ontology, ontologyState } = managedOntology;
         this.#managedOntologyIndex.registerOntology(ontology, { documentIRI });
-        if (javaRdf)
+        if (session.orderedPublication)
           this.#activeRdf.set(ontology, {
             state: "active",
             member: ontology,
@@ -2263,7 +2274,8 @@ export class OWLOntologyManager {
                   authoredImports = undefined;
               }
             } catch (error) {
-              if (occurrence) publication.dependencyFailure = true;
+              if (session.orderedPublication)
+                publication.dependencyFailure = { error };
               throw error;
             }
           },
@@ -2898,15 +2910,7 @@ export class OWLOntologyManager {
         );
       }
       const isBuiltinParser = builtinDescriptors.has(candidate.descriptor);
-      const publication = createPublication?.(
-        isBuiltinParser,
-        isBuiltinParser &&
-          preparesJavaRdf(
-            parser,
-            configuration,
-            this.#behaviorContext.behaviorProfileDefinition.behaviorProfileId,
-          ),
-      );
+      const publication = createPublication?.(isBuiltinParser);
       const transaction = new ParseTransaction(
         this.#dataFactory,
         configuration,
@@ -2960,7 +2964,11 @@ export class OWLOntologyManager {
         prepared?.dispose?.();
         publication?.discard();
         this.#throwIfAborted(configuration);
-        if (publication?.dependencyFailure) throw error;
+        if (
+          publication?.dependencyFailure &&
+          Object.is(publication.dependencyFailure.error, error)
+        )
+          throw error;
         if (
           this.#behaviorContext.behaviorProfileDefinition.parserSelectionPolicy
             .aggregatesParserFailures &&

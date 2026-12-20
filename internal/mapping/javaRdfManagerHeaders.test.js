@@ -135,11 +135,18 @@ function versionManager() {
   });
   return { calls, manager, index: traceManagerIndex(manager) };
 }
-const versionOptions = {
-  maxAxioms: 1,
+const importOptions = {
   remoteImports: true,
   missingImportHandling: "throw",
 };
+const versionOptions = { ...importOptions, maxAxioms: 1 };
+function selfReferencingHeader(versions, importFirst) {
+  const header = `:root a owl:Ontology; owl:priorVersion :root; owl:versionIRI ${versions} . `;
+  const dependency = ":other owl:imports :leaf . ";
+  return (
+    prefixes + (importFirst ? dependency + header : header + dependency) + "\n"
+  );
+}
 // The quota applies to declaration bodies. A blank callback can supply
 // a named entity, and two labels can produce the same native callback IRI.
 const legacyClass = "owl:declaredAs owl:Class .";
@@ -887,6 +894,80 @@ describe.each(routes)(
       message: "An ontology header has multiple version IRIs",
       observed: 2,
     };
+    // Filtering the explicit header from identity selection does not
+    // exempt its own version field from validation during preparation.
+    for (const importFirst of [true, false]) {
+      const order = importFirst ? "import first" : "header first";
+      test.each([
+        [":one, :two", multipleVersions],
+        [
+          "_:anonymous",
+          {
+            message: "owl:versionIRI requires an IRI object",
+            predicate: owl + "versionIRI",
+          },
+        ],
+      ])(
+        "a self-referencing header rejects %s before import authorization (" +
+          order +
+          ")",
+        async (versions, details) => {
+          const { manager, index, calls } = versionManager();
+          await expect(
+            read(
+              manager,
+              selfReferencingHeader(versions, importFirst),
+              importOptions,
+              root,
+            ),
+          ).rejects.toMatchObject({
+            code: "UNPARSABLE_ONTOLOGY",
+            errors: expect.arrayContaining([
+              expect.objectContaining({ code: "OWL_SYNTAX_ERROR", ...details }),
+            ]),
+          });
+          expect(calls).toEqual([]);
+          expect(index.ontologies()).toEqual([]);
+        },
+      );
+      test.each([":one", ":one, :one"])(
+        "a self-referencing header with %s preserves the selected ID (" +
+          order +
+          ")",
+        async (versions) => {
+          const { manager, index, calls } = versionManager();
+          const { ontology, importsClosure } = await read(
+            manager,
+            selfReferencingHeader(versions, importFirst),
+            importOptions,
+            root,
+          );
+          registered(
+            manager,
+            ontology,
+            importFirst ? "urn:roles:other" : root,
+            importFirst ? undefined : "urn:roles:one",
+          );
+          const child = index.getOntologyByDocumentIRI(IRI.create(leaf));
+          registered(manager, child, leaf);
+          expectClosure(importsClosure, ontology, child);
+          expect(index.ontologies()).toHaveLength(2);
+          expect(
+            [...ontology.getImportsDeclarations()].map((d) => d.iri.value),
+          ).toEqual([leaf]);
+          expect(tuples(ontology.getAnnotations())).toEqual([
+            annotation(owl + "priorVersion", iri(root)),
+          ]);
+          expect([...ontology.getAxioms()]).toEqual([]);
+          expect(metadata(manager, ontology).getUnparsedTriples()).toEqual([]);
+          expect(calls).toEqual([
+            ["authorize", leaf],
+            ["load", leaf],
+            ["authorize", leaf],
+          ]);
+        },
+      );
+    }
     test.each(mixedVersions)(
       "direct version validation distinguishes both spellings in %s",
       async (values) => {

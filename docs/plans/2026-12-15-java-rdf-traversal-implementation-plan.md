@@ -2028,6 +2028,24 @@ The [timing controls](../../internal/mapping/javaRdfManagerOffsets.test.js) comp
 Use the converted reference object for both custom and built-in ontology properties.
 Keep Q4 label ownership and diagnostic fields separate from the released Java label pooling.
 
+#### SLICE-138 corrections after `8a1c3a7a`
+
+In the private Java-compatible manager, the document load owns the resolved document key across parser attempts.
+Each parser gets a new unfinished registration.
+Only current incoming aliases may reconnect after a local mismatch.
+Do not use a partial signature or traverse through an unfinished member, including one parsed by Functional Syntax.
+An error escaping a dependency retains its identity through enclosing imports.
+Local syntax mismatches still permit ordinary parser selection.
+The [lifecycle controls](../../internal/mapping/javaRdfManagerLifecycle.test.js) check both behaviors.
+Validate the version fields of a sole explicit header even if a self-reference excludes it from identity selection.
+
+An eligible universal can trigger a read of an earlier existential on the same owner.
+Share the ordered class constructor choice between discovery and the consuming reader.
+Discovery follows the selected object children only to identify first individual uses in resource values and enumerations.
+Use prior physical list cells, current slots and completed selections, without model construction or speculative errors.
+Reconstruction owns validation, diagnostics, actual claims and final allocation totals.
+The [work controls](../../internal/mapping/javaRdfManagerWork.test.js) count each parent, shared child and physical cell across two imports and check zero factory calls during the projection.
+
 ### SLICE-139 · Activate one complete reader
 
 **Trace** — REQ-129 through REQ-135 with matching AC and QA numbers, DEC-144 through DEC-151.

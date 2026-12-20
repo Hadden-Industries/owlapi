@@ -18,6 +18,7 @@ const {
   OWLOntology,
   OWLOntologyLoaderConfiguration,
   StreamDocumentSource,
+  StringDocumentSource,
 } = await import("../../index.js");
 const { traversalSource } =
   await import("../../util/owlapi-reference/java-traversal-observation.mjs");
@@ -1867,6 +1868,294 @@ const childWithVersions =
 const chainChild = (name) =>
   ":leaf a owl:Ontology . " +
   traversalCases.find((f) => f.id === name).text.slice(prefixes.length);
+
+// Each unsuccessful parser gets its own provisional object. Imports follow
+// the registered document through fallback, never the discarded anonymous ID.
+for (const external of [false, true]) {
+  test.each([1, 2, 3])(
+    "mixed parser fallback " +
+      (external ? "external" : "local") +
+      " stream suspended at opening %s",
+    async (phase) => {
+      const paused = Promise.withResolvers(),
+        resume = Promise.withResolvers();
+      const calls = [],
+        loads = [];
+      let opens = 0;
+      const input = new StreamDocumentSource(
+        async function* () {
+          if (++opens === phase) {
+            paused.resolve();
+            await resume.promise;
+          }
+          yield new TextEncoder().encode(
+            prefixes + ":x a owl:Ontology . :C a owl:Class .",
+          );
+        },
+        { documentIRI: roles + "a" },
+      );
+      const manager = OWLManager.createOWLOntologyManager({
+        ...java,
+        documentLoader: {
+          authorize(i, c) {
+            calls.push([i.value, c.importingDocumentIRI?.value]);
+            return true;
+          },
+          load(i) {
+            loads.push(i.value);
+            if (!external || loads.length > 1)
+              throw new Error("unexpected acquisition");
+            return input;
+          },
+        },
+      });
+      const index = traceManagerIndex(manager);
+      const registrations = jest.spyOn(index, "registerOntology");
+      const loading = manager.loadOntologyFromOntologyDocument(
+        external ? roleIRI("a") : input,
+        compatible,
+      );
+      let b, during, provisional;
+      try {
+        await Promise.race([
+          paused.promise,
+          loading.then(() => {
+            throw new Error("missing stream opening");
+          }),
+        ]);
+        provisional = index.getOntologyByDocumentIRI(roleIRI("a"));
+        expect(provisional.getOntologyID().ontologyIRI).toBeUndefined();
+        b = await importRead(
+          manager,
+          "b",
+          ":b a owl:Ontology; owl:imports :a .",
+        );
+        during = manager.getImportsClosure(b);
+      } finally {
+        resume.resolve();
+      }
+      const a = await loading;
+      const d = await importRead(
+        manager,
+        "d",
+        ":d a owl:Ontology; owl:imports :a . " + classUse,
+      );
+      const attempts = registrations.mock.calls
+        .filter(([, options]) => options.documentIRI?.value === roles + "a")
+        .map(([o]) => o);
+      expect(opens).toBe(4);
+      expect(attempts).toHaveLength(4);
+      expect(attempts[phase - 1]).toBe(provisional);
+      expect(attempts[3]).toBe(a);
+      expect(a).not.toBe(provisional);
+      expect(manager.getOntology(roleID(manager, "x"))).toBe(a);
+      expect(index.getOntologyByDocumentIRI(roleIRI("a"))).toBe(a);
+      expectClosureMembers(during, b, provisional);
+      expectClosureMembers(manager.getImportsClosure(b), b, a);
+      expectClosureMembers(manager.getImportsClosure(d), d, a);
+      expectDatatypeUse(manager, d, true);
+      expect(loads).toEqual(external ? [roles + "a"] : []);
+      expect(calls).toEqual(
+        external
+          ? [undefined, "b", "b", "d", "d"].map((by) => [
+              roles + "a",
+              by && roles + by,
+            ])
+          : [],
+      );
+    },
+  );
+}
+
+function functionalDocument(name, imports, automatic = false) {
+  return new StringDocumentSource(
+    `Ontology(<${roles + name}> ${imports.map((value) => "Import(<" + roles + value + ">)").join(" ")})`,
+    {
+      documentIRI: roles + name,
+      ...(automatic ? {} : { format: "functional" }),
+    },
+  );
+}
+
+for (const format of ["turtle", "functional"]) {
+  test.each([false, true])(
+    format +
+      " unfinished import barrier excludes completed descendants (missing %s)",
+    async (missing) => {
+      const grants = [],
+        loads = [];
+      const manager = OWLManager.createOWLOntologyManager({
+        ...java,
+        documentLoader: {
+          authorize(i, c) {
+            grants.push([i.value, c.importingDocumentIRI?.value]);
+            return true;
+          },
+          load(i) {
+            loads.push(i.value);
+            if (i.value === roles + "b") {
+              const names = missing ? ["c", "d", "missing"] : ["c", "d"];
+              return format === "turtle"
+                ? importDocument(
+                    "b",
+                    ":b a owl:Ontology; owl:imports :" +
+                      names.join(",:") +
+                      " .",
+                  )
+                : functionalDocument("b", names);
+            }
+            if (i.value === roles + "c")
+              return importDocument(
+                "c",
+                ":c a owl:Ontology . :C a owl:Class .",
+              );
+            if (i.value === roles + "d")
+              return importDocument(
+                "d",
+                ":d a owl:Ontology; owl:imports :b . " + classUse,
+              );
+            if (missing && i.value === roles + "missing") return;
+            throw new Error("unplanned import");
+          },
+        },
+      });
+      const index = traceManagerIndex(manager);
+      const get = (name) => manager.getOntology(roleID(manager, name));
+      const loading = importRead(
+        manager,
+        "root",
+        ":root a owl:Ontology . :root owl:imports :b .",
+      );
+      if (missing)
+        await expect(loading).rejects.toMatchObject({
+          code: "MISSING_IMPORT",
+          importIRI: roleIRI("missing"),
+        });
+      else await loading;
+      const c = get("c"),
+        d = get("d");
+      expectDatatypeUse(manager, d, false);
+      expect(types(c)).toEqual(["OWLDeclarationAxiom"]);
+      if (missing) {
+        expect(index.ontologies()).toHaveLength(2);
+        expectClosureMembers(manager.getImportsClosure(d), d);
+        expect(get("b")).toBeUndefined();
+      } else {
+        const root = get("root"),
+          b = get("b");
+        expectClosureMembers(manager.getImportsClosure(root), root, b, c, d);
+        expectClosureMembers(manager.getImportsClosure(d), d, b, c);
+      }
+      expect(loads).toEqual(
+        (missing ? ["b", "c", "d", "missing"] : ["b", "c", "d"]).map(
+          (x) => roles + x,
+        ),
+      );
+      const cycle = [
+        ["b", "d"],
+        ["d", "d"],
+        ["c", "d"],
+      ];
+      const published = [
+        ["b", "root"],
+        ["d", "root"],
+        ["c", "root"],
+      ];
+      const second = [
+        ["c", "b"],
+        ["d", "b"],
+        ["b", "b"],
+        ["c", "b"],
+      ];
+      expect(grants).toEqual(
+        [
+          ["b", "root"],
+          ["c", "b"],
+          ["d", "b"],
+          ...cycle,
+          ...cycle,
+          ...(missing
+            ? [["missing", "b"]]
+            : [...(format === "turtle" ? second : []), ...published]),
+        ].map(([to, by]) => [roles + to, roles + by]),
+      );
+    },
+  );
+}
+
+for (const kind of ["turtle", "functional", "auto"]) {
+  test.each([
+    ["leaf", chainChild("E6-label"), "Reified RDF statement has no last axiom"],
+    [
+      "child",
+      childWithVersions.replace(":v1,:v2", ":one,:two"),
+      "An ontology header has multiple version IRIs",
+    ],
+  ])(
+    kind + " mixed middle preserves the exact %s reconstruction error",
+    async (name, body, message) => {
+      const calls = [];
+      const manager = OWLManager.createOWLOntologyManager({
+        ...java,
+        documentLoader: {
+          authorize() {
+            return true;
+          },
+          load(i) {
+            calls.push(i.value);
+            if (i.value === roles + "middle")
+              return kind === "turtle"
+                ? importDocument(
+                    "middle",
+                    `:middle a owl:Ontology; owl:imports :${name} .`,
+                  )
+                : functionalDocument("middle", [name], kind === "auto");
+            return importDocument(name, body);
+          },
+        },
+      });
+      const index = traceManagerIndex(manager);
+      const retained =
+        name === "child"
+          ? manager.createOntology(roleID(manager, "leaf"))
+          : undefined;
+      const registrations = jest.spyOn(index, "registerOntology");
+      const prepare = RdfToOwlTranslator.prototype.prepare;
+      let child;
+      jest
+        .spyOn(RdfToOwlTranslator.prototype, "prepare")
+        .mockImplementation(async function (...args) {
+          const prepared = await prepare.apply(this, args);
+          if (args[1].documentIRI === roles + name)
+            child = jest.spyOn(prepared, "reconstruct");
+          return prepared;
+        });
+      const error = await importRead(
+        manager,
+        "root",
+        ":root a owl:Ontology . :root owl:imports :middle .",
+      ).catch((e) => e);
+      expect(child).toHaveBeenCalledTimes(1);
+      const original = await child.mock.results[0].value.catch((e) => e);
+      expect(original).toMatchObject({ code: "OWL_SYNTAX_ERROR", message });
+      expect(error).toBe(original);
+      expect(calls).toEqual([roles + "middle", roles + name]);
+      // Only the two XML mismatches before the Functional parser are local.
+      expect(
+        registrations.mock.calls.map(
+          ([, options]) => options.documentIRI.value,
+        ),
+      ).toEqual(
+        ["root", ...Array(kind === "auto" ? 3 : 1).fill("middle"), name].map(
+          (x) => roles + x,
+        ),
+      );
+      expect(index.ontologies()).toHaveLength(retained ? 1 : 0);
+      if (retained)
+        expect(manager.getOntology(roleID(manager, "leaf"))).toBe(retained);
+    },
+  );
+}
 
 for (const format of ["auto", "turtle"]) {
   test.each([

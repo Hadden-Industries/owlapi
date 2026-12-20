@@ -24,6 +24,22 @@ async function measure() {
         activated: "async #activateSignature(entities) {",
         entityVisits: "for (const entity of entities) {",
         reconstructed: "async #readLegacyAnnotations(subject) {",
+        guardedCalls: "const result = Reflect.apply(method, factory, args);",
+        eagerParents: "async #translateUniversal(event) {",
+        classSelections: "function selectClassInput(access, key) {",
+        projectedParents: "async #projectClass(root, lookup) {",
+        allocationSelections:
+          "const selected = selectClassInput(access, term);",
+        allocationCells: "const links = this.#cells.get(key);",
+      },
+    ],
+    [
+      "model/owlDataFactory.js",
+      {
+        anonymous: 'getOWLAnonymousIndividual(nodeID, documentScope = "") {',
+        enumeration: "getOWLObjectOneOf(individuals) {",
+        existential: "getOWLObjectSomeValuesFrom(property, filler) {",
+        universal: "getOWLObjectAllValuesFrom(property, filler) {",
       },
     ],
     [
@@ -77,6 +93,12 @@ async function measure() {
     ],
   ]);
   const extra = {
+    allocationSelections:
+      "if(selected?.predicate===O.oneOf)globalThis.work.selectedLists++;if(selected?.predicate===O.someValuesFrom)globalThis.work.selectedParents++;",
+    guardedCalls:
+      "if(globalThis.resolvingUses)globalThis.work.allocationFactoryCalls++;",
+    classSelections:
+      "if(globalThis.resolvingUses)globalThis.work.allocationReads++;else globalThis.work.liveReads++;",
     structuralSetAdd:
       "if(globalThis.stagingImport)globalThis.work.publishedAdds++;",
     hashCapturedKey:
@@ -100,6 +122,12 @@ async function measure() {
       blanks: 0,
       publishedAdds: 0,
       publishedHashes: 0,
+      allocationFactoryCalls: 0,
+      selectedLists: 0,
+      selectedParents: 0,
+      allocationConstructors: 0,
+      allocationReads: 0,
+      liveReads: 0,
     };
   };
   // Count every append independently of the records that survive the
@@ -148,8 +176,27 @@ async function measure() {
               "}finally{globalThis.stagingImport=false;}" +
               source.slice(end);
           }
+          if (name === "intervals") {
+            // The import-position allocation pass must not call a model
+            // factory. Ordinary reconstruction still builds the operands.
+            const start = source.indexOf(marker) + marker.length;
+            const end = source.indexOf("\n  }", start);
+            assert.ok(end > start);
+            source =
+              source.slice(0, start) +
+              " globalThis.resolvingUses=true;try{" +
+              source.slice(start, end) +
+              "}finally{globalThis.resolvingUses=false;}" +
+              source.slice(end);
+          }
           const count =
-            " globalThis.work." + name + "++; " + (extra[name] ?? "");
+            " globalThis.work." +
+            name +
+            "++; " +
+            (extra[name] ?? "") +
+            (path === "model/owlDataFactory.js"
+              ? "if(globalThis.resolvingUses)globalThis.work.allocationConstructors++;"
+              : "");
           const replacement =
             name === "queries"
               ? "(globalThis.work.queries++, " + marker + ")"
@@ -379,18 +426,124 @@ async function measure() {
           .getUnparsedTriples().length,
       });
     }
+  // The universal starts each eager read. Its higher-priority existential
+  // selects the shared enumeration before and after the first import.
+  const eager = [];
+  for (const width of [32, 64, 128]) {
+    const calls = [];
+    const manager = OWLManager.createOWLOntologyManager({
+      behaviorProfileId: "java-owlapi-5.5.1",
+      documentLoader: {
+        authorize(iri) {
+          return iri.value === ns + "leaf";
+        },
+        load(iri) {
+          calls.push(iri.value);
+          assert.equal(iri.value, ns + "leaf");
+          return new StringDocumentSource(
+            prefixes + ":leaf a owl:Ontology . [] owl:declaredAs owl:Class .\n",
+            { documentIRI: iri.value, format: "turtle" },
+          );
+        },
+      },
+    });
+    const df = manager.getOWLDataFactory();
+    const id = (name) => df.getOWLOntologyID(iri(name));
+    const empty = manager.createOntology(id("empty"));
+    const members = Array.from({ length: width }, (_, i) => "_:i" + i).join(
+      " ",
+    );
+    const parents = Array.from(
+      { length: width },
+      (_, i) =>
+        `_:r${i} owl:onProperty :p; owl:someValuesFrom _:c; owl:allValuesFrom :T . `,
+    );
+    const text =
+      prefixes +
+      `:root a owl:Ontology . :p a owl:ObjectProperty . _:c a owl:Class; owl:oneOf (${members}) . ` +
+      parents.slice(0, width / 2).join("") +
+      ":root owl:imports :empty . " +
+      parents.slice(width / 2).join("") +
+      ":X rdfs:subClassOf _:r0 . :root owl:imports :leaf .\n";
+    const { root, counts } = await load(manager, text);
+    const leaf = manager.getOntology(id("leaf"));
+    assert.deepEqual(calls, [ns + "leaf"]);
+    const closure = manager.getImportsClosure(root);
+    assert.ok(closure.size === 3 && closure.has(empty) && closure.has(leaf));
+    const actual = [...root.getAxioms()];
+    const child = [...leaf.getAxioms()];
+    assert.equal(actual.length, 2);
+    assert.equal(child.length, 1);
+    assert.equal(child[0].entity.kind, "OWLClass");
+    const declaration = actual.find((a) => a.kind === "OWLDeclarationAxiom");
+    assert.equal(declaration.entity.kind, "OWLObjectProperty");
+    assert.equal(declaration.entity.iri.value, ns + "p");
+    const relation = actual.find((a) => a.kind === "OWLSubClassOfAxiom");
+    assert.equal(relation.subClass.iri.value, ns + "X");
+    assert.equal(relation.superClass.kind, "OWLObjectSomeValuesFrom");
+    assert.equal(relation.superClass.property.iri.value, ns + "p");
+    const filler = relation.superClass.filler;
+    assert.equal(filler.kind, "OWLObjectOneOf");
+    assert.equal(filler.individuals.length, width);
+    assert.ok(
+      filler.individuals.every(
+        (value) => value.kind === "OWLAnonymousIndividual",
+      ),
+    );
+    assert.equal(
+      new Set(
+        filler.individuals.map((v) => JSON.stringify(v.toStructuralTuple())),
+      ).size,
+      width,
+    );
+    for (const o of [root, leaf])
+      assert.deepEqual(
+        manager
+          .getOntologyFormat(o)
+          .getOntologyLoaderMetaData()
+          .getUnparsedTriples(),
+        [],
+      );
+    eager.push({ width, counts, callback: child[0].entity.iri.value });
+  }
   assert.equal(instrumented.size, keys.length);
-  process.stdout.write(JSON.stringify({ rows, imports }));
+  process.stdout.write(JSON.stringify({ rows, imports, eager }));
 }
 
-test("legacy marker discovery stays linear across repeated unchanged candidates", () => {
-  const { rows, imports } = JSON.parse(
+test("allocation discovery stays linear for repeated markers and shared class expressions", () => {
+  const { rows, imports, eager } = JSON.parse(
     execFileSync(process.execPath, ["--input-type=module"], {
       input: "await (" + measure.toString() + ")();",
       encoding: "utf8",
     }),
   );
   const failures = [];
+  expect(eager.map((row) => row.width)).toEqual([32, 64, 128]);
+  for (const { width, counts, callback } of eager) {
+    expect(counts.allocationFactoryCalls).toBe(0);
+    expect(counts.allocationConstructors).toBe(0);
+    expect(counts.selectedLists).toBe(1);
+    expect(counts.selectedParents).toBe(width);
+    expect(counts.guardedCalls).toBeGreaterThan(width);
+    expect(counts.intervals).toBe(2);
+    expect(counts.individuals).toBe(width);
+    expect(counts.projectedParents).toBe(width);
+    expect(counts.allocationSelections).toBe(width + 1);
+    expect(counts.allocationReads).toBe(counts.allocationSelections);
+    expect(counts.allocationCells).toBe(width);
+    expect(counts.liveReads).toBe(width + 1);
+    expect(counts.anonymous).toBe(width);
+    expect(counts.eagerParents).toBe(width);
+    expect(counts.enumeration).toBe(1);
+    expect(counts.existential).toBe(width);
+    expect(counts.universal).toBe(0);
+    expect(callback).toBe("_:genid" + (2147483648 + 2 * width));
+  }
+  for (const name of Object.keys(eager[0].counts)) {
+    const counts = eager.map((row) => row.counts[name]);
+    if (Math.max(...counts) > 4.5 * counts[0])
+      failures.push({ role: "eager", name, counts });
+  }
   expect(imports).toHaveLength(12);
   for (const [variant, group] of Map.groupBy(imports, (row) => row.variant)) {
     const changed = variant === "changed";

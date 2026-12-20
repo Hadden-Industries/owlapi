@@ -154,7 +154,13 @@ export class JavaRdfHeaders {
       throw new OWLSyntaxError("owl:imports requires an IRI object", {
         predicate: O.imports,
       });
-    if (explicit && explicit !== this.#selected) this.#version(explicit);
+    // A reference can exclude a sole header from the choice without
+    // releasing its own resource fields from physical validation.
+    const versionOwner = this.#multiple
+      ? explicit
+      : this.#explicit.values().next().value;
+    if (versionOwner && versionOwner !== this.#selected)
+      this.#version(versionOwner);
     return execution.afterFactoryCall(this.#id(this.#selected));
   }
 
