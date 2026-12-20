@@ -2194,6 +2194,25 @@ Require no production test hooks, added manager callbacks, unqualified ordering 
 A failure at this stage holds promotion.
 Return to the smallest inconsistent operation with the last passing signed checkpoint available.
 
+#### SLICE-139 storage correction after `c66ac27e`
+
+The initial switch passed all 908 released controls and exposed three stale utility expectations.
+Keep E3 anonymous, test the successful datatype IRI subclass and use the actual E6 labelled refusal for statement and cause checks.
+Use the unlabelled success to demonstrate a deliberately incorrect manager target independently of a direct binding error.
+
+The first signed review found that a mapped graph could preserve a rule while serialized RDF/XML lost its label.
+Check the actual format output for every rule and affected singleton in one reconstruction.
+Keep the mapped literal projection for expected values.
+Capture the owning manager's completed document edges and snapshots synchronously, including aliases.
+Activate each signature once at its actual import, without new acquisition or live reads after capture.
+Compare the complete projected families under one anonymous mapping before touching a target.
+Publish the checked text or replay the same immutable fragment inputs for a stream.
+
+The [paired writer controls](../../internal/mapping/owlToRdfTranslator.swrlRoundTrip.test.js) retain the Turtle label before a later object property declaration and reject the reordered RDF/XML representation.
+An imported use without a declaration can prevent label recovery in either syntax.
+An imported datatype can instead establish a valid unannotated rule predicate.
+Keep the [snapshot and diamond controls](../../internal/storage/rdfStorageSwrlLookup.test.js) separate from the manager's later live state.
+
 ### SLICE-140 · Qualify the integrated source and packaged consumer
 
 **Trace** — REQ-128/134/135, AC-128/134/135, QA-128/134/135, DEC-149/150/151.

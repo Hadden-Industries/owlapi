@@ -821,7 +821,7 @@ test("the normalized public stream cannot silently change the seven-byte partiti
 });
 
 test("a direct binding failure cannot hide a verified manager discrepancy", async () => {
-  const [entry] = traversalInventory([fixture("E6-label")]);
+  const [entry] = traversalInventory([fixture("E6-no-label")]);
   const proto = StringDocumentSource.prototype;
   const get = proto.getText;
   let changed = false;
@@ -829,7 +829,7 @@ test("a direct binding failure cannot hide a verified manager discrepancy", asyn
     proto.getText = function () {
       if (!changed) {
         changed = true;
-        return fixture("E6-no-label").text;
+        return fixture("E6-label").text;
       }
       return get.call(this);
     };
@@ -837,7 +837,7 @@ test("a direct binding failure cannot hide a verified manager discrepancy", asyn
       [entry],
       new Map([
         [
-          "E6-label/with-annotations",
+          "E6-no-label/with-annotations",
           {
             failure: {
               type: "java.lang.IllegalStateException",
@@ -849,6 +849,8 @@ test("a direct binding failure cannot hide a verified manager discrepancy", asyn
       ]),
     );
     expect(row.directError).toBeDefined();
+    expect(row.controlMatch).toBe(true);
+    expect(row.actual.failure).toBeNull();
     expect(row.key).toBe(entry.key);
     expect(row.status).toBe("difference");
     expect(row.managerMatch).toBe(false);

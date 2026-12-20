@@ -4761,7 +4761,7 @@
       "id": "RC2-INTERNAL-STORAGE-RDFSTORAGE",
       "path": "internal/storage/rdfStorage.js",
       "phase": 24,
-      "scope": "Project-authored implementation of the accepted rc.2 member inventory. Selected native behavioral probes and independent structural comparisons define the finite supported contract; Java implementation text and documentation are not incorporated.",
+      "scope": "Verify the Java rule and singleton projection against serialized output and captured import signatures before publication. Retain the independent normative structural comparison.",
       "legacyWebVowlSources": [],
       "provenanceCategory": "A_PROJECT_ORIGINAL",
       "normativePublicSources": [

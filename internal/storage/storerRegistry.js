@@ -25,10 +25,7 @@ import { snapshotAxioms } from "./snapshotValues.js";
 import { OWLObjectKind } from "../../model/kinds.js";
 import { defaultBehaviorProfileDefinition } from "../behavior/ontologyBehaviorContext.js";
 import { readPartialStorageOutput } from "./storageFailureOutput.js";
-import {
-  isSingletonRdfRelation,
-  usesPrivateJavaRdfStorage,
-} from "./rdfStorage.js";
+import { selectRdfProjection } from "./rdfStorage.js";
 
 const swrlRdfFormats = new Set([
   rdfXmlStorer.formatKey,
@@ -38,17 +35,6 @@ const swrlFormats = new Set([
   functionalSyntaxStorer.formatKey,
   ...swrlRdfFormats,
 ]);
-
-function needsRdfProjectionImports(snapshot, behaviorProfileId) {
-  const privateJava = usesPrivateJavaRdfStorage(behaviorProfileId);
-  for (const axiom of snapshotAxioms(snapshot))
-    if (
-      (axiom.kind === OWLObjectKind.SWRL_RULE && axiom.annotations.length) ||
-      (privateJava && isSingletonRdfRelation(axiom))
-    )
-      return true;
-  return false;
-}
 
 const requireDocumentFormat = (format) => {
   if (!(format instanceof OWLDocumentFormat) || !Object.isFrozen(format)) {
@@ -171,19 +157,17 @@ export class StorerRegistry {
             },
           );
       }
-      // Capture the owner's existing declarations before any asynchronous
-      // writer work can observe a different import closure or revision.
-      const swrlImportContext =
-        captureSwrlImportContext &&
+      // Capture exactly the snapshots relevant to this projection before
+      // any asynchronous rendering can observe another revision.
+      const projection =
         documentStoragePolicy.supportsScopedSwrl &&
-        swrlRdfFormats.has(format.key) &&
-        ontologySnapshot.authoredImportDeclarations.length &&
-        needsRdfProjectionImports(
-          ontologySnapshot,
-          behaviorProfileDefinition.behaviorProfileId,
-        )
-          ? captureSwrlImportContext()
-          : undefined;
+        swrlRdfFormats.has(format.key)
+          ? selectRdfProjection(
+              ontologySnapshot,
+              behaviorProfileDefinition.behaviorProfileId,
+              captureSwrlImportContext,
+            )
+          : null;
       if (streamed && storer.renderBytes) {
         const chunks = await storer.renderBytes(
           ontologySnapshot,
@@ -191,7 +175,7 @@ export class StorerRegistry {
           writerContext,
           documentStoragePolicy,
           behaviorProfileDefinition,
-          swrlImportContext,
+          projection,
         );
         await writeStreamDocumentTarget(target, chunks);
         return;
@@ -202,7 +186,7 @@ export class StorerRegistry {
         writerContext,
         documentStoragePolicy,
         behaviorProfileDefinition,
-        swrlImportContext,
+        projection,
       );
       if (streamed)
         await writeStreamDocumentTarget(target, utf8Chunks([completeText]));

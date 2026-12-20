@@ -4,6 +4,7 @@ import {
   prepareRdfStorageConfiguration,
   verifyRdfStorage,
   verifyRdfStorageProjection,
+  selectRdfProjection,
 } from "../rdfStorage.js";
 import { OWLDocumentFormats } from "../../../formats/index.js";
 import {
@@ -28,7 +29,10 @@ import { OWL_NAMESPACE, RDF_VOCABULARY } from "../../rdfjs/vocabulary.js";
 import { readAnonymousIndividualRdfNodes } from "../../mapping/owlToRdfTranslator.js";
 
 import { OntologyStructuralComparisonLimitError } from "../../model/ontologyStructuralIsomorphism.js";
-import { RdfXmlSyntaxAdapter } from "../../parsing/rdfxml/rdfXmlSyntaxAdapter.js";
+import {
+  RdfXmlSyntaxAdapter,
+  readRdfXmlDocumentBase,
+} from "../../parsing/rdfxml/rdfXmlSyntaxAdapter.js";
 import { rdfXmlGraphChunks } from "./rdfXmlGraphWriter.js";
 import {
   preflightEmbeddedXmlBase,
@@ -116,7 +120,10 @@ export const createRdfXmlStorer = ({
     writerContext,
     documentStoragePolicy = defaultDocumentStoragePolicy,
     behaviorProfileDefinition = defaultBehaviorProfileDefinition,
-    swrlImportContext,
+    projection = selectRdfProjection(
+      snapshot,
+      behaviorProfileDefinition.behaviorProfileId,
+    ),
   ) {
     const parameters = readStorageFormatParameters(
       format,
@@ -171,13 +178,7 @@ export const createRdfXmlStorer = ({
             })
           : map(original);
       if (map !== mapStorageOntologyToRdf) complete?.(mappedDataset);
-      if (documentStoragePolicy.supportsScopedSwrl)
-        await verifyRdfStorageProjection(
-          original,
-          mappedDataset,
-          behaviorProfileDefinition.behaviorProfileId,
-          swrlImportContext,
-        );
+
       const ontologyIRI = snapshot.ontologyID.ontologyIRI?.value;
       const context = {
         prefixes,
@@ -195,6 +196,21 @@ export const createRdfXmlStorer = ({
       }
       let fragments = () =>
         rdfXmlGraphChunks(mappedDataset, writerContext, context);
+      if (projection)
+        return await verifyRdfStorageProjection(
+          projection,
+          mappedDataset,
+          OWLDocumentFormats.RDF_XML,
+          fragments,
+          stringTarget,
+          async (source, config) => {
+            const dataset = await new RdfXmlSyntaxAdapter().parse(
+              source,
+              config,
+            );
+            return { dataset, baseIRI: readRdfXmlDocumentBase(dataset) };
+          },
+        );
       if (!documentStoragePolicy.requiresLosslessRdfRoundTrip) return fragments;
       let checkedText;
       if (

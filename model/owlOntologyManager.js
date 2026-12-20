@@ -612,6 +612,30 @@ const isHttpIRI = (iri) => {
   }
 };
 
+function capturedImportSignature(root) {
+  return (check) => {
+    const seen = new Set();
+    return function* (iri) {
+      const start = root.edges.get(iri);
+      if (!start) return;
+      const stack = [start];
+      while (stack.length) {
+        const turn = check();
+        if (turn) yield turn;
+        const current = stack.pop();
+        if (seen.has(current)) continue;
+        seen.add(current);
+        yield* readOntologyModel(current.snapshot).signature();
+        for (const child of current.edges.values()) {
+          const pause = check();
+          if (pause) yield pause;
+          stack.push(child);
+        }
+      }
+    };
+  };
+}
+
 /** Native friend: returns a private closure only for the original public method.
  * Overrides and foreign managers continue through the public iterable contract.
  */
@@ -963,20 +987,26 @@ export class OWLOntologyManager {
   }
 
   #captureSwrlStorageImportContext(ontology) {
-    const declarationEntities = new StructuralSet();
-    const sourceRoles = [];
-    for (const member of this.#readImportsClosure(ontology, "saveOntology")) {
-      if (member === ontology) continue;
-      const model = readOntologyModel(readOntologySnapshot(member));
-      for (const { entity } of model.axioms(OWLObjectKind.DECLARATION_AXIOM))
-        declarationEntities.add(entity);
-      for (const role of readSourceEvidence(member).structure?.roles ?? [])
-        sourceRoles.push(role);
+    // Capture bindings and immutable revisions now. Neither manager nor
+    // mutable ontology handles are consulted when the writer later reads.
+    const root = { edges: new Map() };
+    const captured = new Map([[ontology, root]]);
+    for (const [member, node] of captured) {
+      const snapshot =
+        member === ontology ? readOntologySnapshot(member) : node.snapshot;
+      for (const { iri } of snapshot.authoredImportDeclarations) {
+        const target = this.#resolveJavaImport(iri);
+        if (!target || target === ontology || this.#registrations.has(target))
+          continue;
+        let child = captured.get(target);
+        if (!child) {
+          child = { snapshot: readOntologySnapshot(target), edges: new Map() };
+          captured.set(target, child);
+        }
+        node.edges.set(iri.value, child);
+      }
     }
-    return Object.freeze({
-      declarationEntities: Object.freeze([...declarationEntities]),
-      sourceRoles: Object.freeze(sourceRoles),
-    });
+    return capturedImportSignature(root);
   }
 
   importsClosure(ontology) {

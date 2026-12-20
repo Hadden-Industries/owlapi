@@ -76,15 +76,32 @@ test("direct E3 reads the local header and import without registering a root or 
   expect(direct.profile.unverifiedChecks).toEqual([
     { code: "IMPORT_CLOSURE_INCOMPLETE" },
   ]);
-  expect(direct.ontologyIRI).toBe("urn:roles:root");
+  expect(direct.ontologyIRI).toBeNull();
+  expect(direct.versionIRI).toBeNull();
   expect(direct.imports).toEqual(["urn:roles:leaf"]);
   expect(direct.annotations.map((a) => a[2]).sort()).toEqual([
     ["IRI", "urn:roles:leaf"],
     ["IRI", "urn:roles:root"],
   ]);
-  expect(direct.axioms.map((a) => a[0])).toEqual([
-    "OWLDatatypeDefinitionAxiom",
+  expect(direct.axioms).toEqual([
+    [
+      "OWLDatatypeDefinitionAxiom",
+      ["OWLDatatype", ["IRI", "urn:roles:D"]],
+      ["OWLDatatype", ["IRI", "http://www.w3.org/2001/XMLSchema#string"]],
+      [],
+    ],
   ]);
+  const managed = await observeManager(entry);
+  expect(managed.failure).toBeNull();
+  expect(managed.closure).toEqual([
+    { ontologyIRI: null, versionIRI: null, documentIRI: "urn:roles:document" },
+    {
+      ontologyIRI: "urn:roles:leaf",
+      versionIRI: null,
+      documentIRI: "urn:roles:leaf",
+    },
+  ]);
+  expect(compareShared(direct, managed)).toBe(true);
   for (const field of [
     "retained",
     "closure",
@@ -393,7 +410,7 @@ test("an anonymous assertion and pending warning need one consistent renaming", 
   expect(compareShared(changed, managed)).toBe(false);
 });
 
-test("a direct reconstruction refusal preserves the cause and offending IRI", async () => {
+test("the subclass visit establishes both class roles, including a datatype IRI", async () => {
   const [entry] = traversalInventory([
     {
       id: "datatype",
@@ -402,15 +419,51 @@ test("a direct reconstruction refusal preserves the cause and offending IRI", as
     },
   ]);
   const direct = await observeDirect(entry);
-  expect(direct.failure).toMatchObject({
+  expect(direct.failure).toBeNull();
+  const owner = ["OWLClass", ["IRI", "urn:C"]];
+  expect(direct.axioms).toEqual([
+    ["OWLDeclarationAxiom", owner, []],
+    [
+      "OWLSubClassOfAxiom",
+      owner,
+      ["OWLClass", ["IRI", "http://www.w3.org/2001/XMLSchema#string"]],
+      [],
+    ],
+  ]);
+  expect(direct.unparsed).toEqual([]);
+  expect(compareShared(direct, await observeManager(entry))).toBe(true);
+});
+
+test("a direct reconstruction refusal preserves the cause and offending statement", async () => {
+  const entry = entryFor("E6-label");
+  const direct = await observeDirect(entry);
+  const failure = {
     name: "OWLSyntaxError",
     syntaxError: true,
     code: "OWL_SYNTAX_ERROR",
     phase: "reconstruction",
-    iri: "http://www.w3.org/2001/XMLSchema#string",
-    message: "A datatype cannot be used as a class expression",
+    iri: null,
+    message: "Reified RDF statement has no last axiom",
+    cause: "no axiom added yet by the consumer",
+  };
+  const subject = "urn:roles:a",
+    predicate = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type",
+    object = "http://www.w3.org/2002/07/owl#Axiom";
+  expect(direct.failure).toMatchObject({
+    ...failure,
+    subject,
+    predicate,
+    object,
+    graph: "",
+    quad: {
+      subject: { termType: "NamedNode", value: subject },
+      predicate: { termType: "NamedNode", value: predicate },
+      object: { termType: "NamedNode", value: object },
+      graph: { termType: "DefaultGraph", value: "" },
+    },
   });
   const managed = await observeManager(entry);
+  expect(managed.failure).toMatchObject(failure);
   expect(compareShared(direct, managed)).toBe(true);
   for (const delta of [
     { iri: "urn:other" },

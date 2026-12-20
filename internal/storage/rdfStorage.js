@@ -30,33 +30,17 @@ import {
   compareStoredOntology,
 } from "../model/ontologyStructuralIsomorphism.js";
 import { checkStructuralGraphLimits } from "../model/structuralValidation.js";
-import { isCompactRdfGraph } from "../rdfjs/compactRdfGraph.js";
-import { rdfDataFactory } from "../rdfjs/environment.js";
+import { StreamDocumentSource } from "../../io/streamDocumentSource.js";
+import { StringDocumentSource } from "../../io/stringDocumentSource.js";
+import { utf8Chunks } from "./utf8ChunkWriter.js";
+import { collectStorageText } from "./storageFailureOutput.js";
 import { DataFactory as RdfDataFactory } from "../rdfjs/dataModel.js";
 import { languageTagKind } from "../parsing/languageTag.js";
-import {
-  BUILT_IN_DATA_PROPERTIES,
-  BUILT_IN_OBJECT_PROPERTIES,
-  OWL1_OBJECT_PROPERTY_TYPES,
-  OWL_VOCABULARY,
-  RDF_VOCABULARY,
-  RDFS_VOCABULARY,
-} from "../rdfjs/vocabulary.js";
 import { snapshotAxioms, sortedStructuralValues } from "./snapshotValues.js";
 
 const configurations = new WeakMap();
 const normativeKinds = new Set(OWL_OBJECT_KINDS);
 const swrlKinds = new Set(OWL_OBJECT_KINDS_WITH_SWRL);
-const builtInLogicalProperties = new Set([
-  ...BUILT_IN_DATA_PROPERTIES,
-  ...BUILT_IN_OBJECT_PROPERTIES,
-]);
-const rdfLogicalPropertyTypes = new Set([
-  OWL_VOCABULARY.DatatypeProperty,
-  OWL_VOCABULARY.ObjectProperty,
-  ...OWL1_OBJECT_PROPERTY_TYPES,
-]);
-
 /** Bound recursive mapping before sorting the snapshot or allocating its RDF graph. */
 const checkRdfStorageLimits = (snapshot, configuration, policy) => {
   const axioms = snapshotAxioms(snapshot);
@@ -134,47 +118,6 @@ export const mapStorageOntologyToRdf = (
         : new RdfDataFactory(),
   }).translateForStorage(ontology, options);
 
-const hasPotentialLogicalRuleAnnotation = (
-  dataset,
-  predicates,
-  logicalProperties,
-) => {
-  const type = rdfDataFactory.namedNode(RDF_VOCABULARY.type);
-  const subPropertyOf = rdfDataFactory.namedNode(RDFS_VOCABULARY.subPropertyOf);
-  const compact = isCompactRdfGraph(dataset);
-  const hasSubPropertyTerm =
-    !compact || dataset.namedNodeId(subPropertyOf.value) !== undefined;
-  // The Java RDF reader allows a declared role to propagate over a named
-  // subproperty component. Visiting each reachable IRI once proves that
-  // components without a logical property role need no reconstruction.
-  for (const iri of predicates) {
-    if (logicalProperties.has(iri)) return true;
-    const node = rdfDataFactory.namedNode(iri);
-    for (const { object } of dataset.match(node, type)) {
-      if (
-        object.termType === "NamedNode" &&
-        rdfLogicalPropertyTypes.has(object.value)
-      )
-        return true;
-    }
-    if (!hasSubPropertyTerm) continue;
-    for (const { object } of dataset.match(node, subPropertyOf))
-      if (object.termType === "NamedNode") predicates.add(object.value);
-    // A predicate-and-object match uses the predicate index. An object-only
-    // match instead examines each reachable IRI's incoming rows once.
-    const incoming = compact
-      ? dataset.match(undefined, undefined, node)
-      : dataset.match(undefined, subPropertyOf, node);
-    for (const { subject, predicate } of incoming)
-      if (
-        subject.termType === "NamedNode" &&
-        (!compact || predicate.value === subPropertyOf.value)
-      )
-        predicates.add(subject.value);
-  }
-  return false;
-};
-
 /** Project actual writer terms through the same language/typed overloads as
  * the RDF reader. Both direct annotations and class expressions can carry
  * those literals. Keep each side a set independently of its iteration order. */
@@ -243,40 +186,7 @@ function projectedRules(rules, replacements, factory) {
   return expected;
 }
 
-function needsLegacyRuleCheck(rules, dataset, importContext) {
-  const predicates = new Set();
-  for (const rule of rules) {
-    for (const annotation of rule.annotations) {
-      predicates.add(annotation.property.iri.value);
-    }
-  }
-  if (!predicates.size) return false;
-  const logicalProperties = importContext
-    ? new Set(builtInLogicalProperties)
-    : builtInLogicalProperties;
-  if (importContext) {
-    for (const { kind, iri } of importContext.declarationEntities)
-      if (
-        kind === OWLObjectKind.DATA_PROPERTY ||
-        kind === OWLObjectKind.OBJECT_PROPERTY
-      )
-        logicalProperties.add(iri.value);
-    for (const { type, iri } of importContext.sourceRoles)
-      if (iri !== undefined && rdfLogicalPropertyTypes.has(type))
-        logicalProperties.add(iri);
-  }
-  return hasPotentialLogicalRuleAnnotation(
-    dataset,
-    predicates,
-    logicalProperties,
-  );
-}
-
-export const usesPrivateJavaRdfStorage = (behaviorProfileId) =>
-  javaTraversalEnabled() &&
-  usesJavaRdfHandlerOrder(behaviorProfileId, "compatible");
-
-export const isSingletonRdfRelation = (axiom) => {
+const isSingletonRdfRelation = (axiom) => {
   switch (axiom.kind) {
     case OWLObjectKind.EQUIVALENT_CLASSES_AXIOM:
       return axiom.classExpressions.length === 1;
@@ -291,29 +201,44 @@ export const isSingletonRdfRelation = (axiom) => {
   }
 };
 
-/** Prove round-trip representation of the affected families together before
- * a Turtle or RDF/XML sink can observe the mapped document. */
-export async function verifyRdfStorageProjection(
-  original,
-  dataset,
+export function selectRdfProjection(
+  snapshot,
   behaviorProfileId,
-  importContext,
+  captureImports,
 ) {
-  const traversal = usesPrivateJavaRdfStorage(behaviorProfileId);
+  if (
+    !javaTraversalEnabled() ||
+    !usesJavaRdfHandlerOrder(behaviorProfileId, "compatible")
+  )
+    return null;
   const rules = [],
     singletons = [];
-  for (const axiom of original.getAxioms()) {
+  for (const axiom of snapshotAxioms(snapshot)) {
     if (axiom.kind === OWLObjectKind.SWRL_RULE) rules.push(axiom);
-    else if (traversal && isSingletonRdfRelation(axiom)) singletons.push(axiom);
+    else if (isSingletonRdfRelation(axiom)) singletons.push(axiom);
   }
-  if (!rules.length && !singletons.length) return;
-  const reconstruct =
-    traversal || needsLegacyRuleCheck(rules, dataset, importContext);
+  if (!rules.length && !singletons.length) return null;
+  const signature = snapshot.authoredImportDeclarations.length
+    ? captureImports?.()
+    : undefined;
+  return { rules, singletons, signature, behaviorProfileId };
+}
+
+// Compare the affected families together, in one anonymous-individual
+// mapping. Read the actual storer order before either sink can observe it.
+export async function verifyRdfStorageProjection(
+  projection,
+  dataset,
+  format,
+  fragments,
+  stringTarget,
+  parse,
+) {
+  if (!projection) return fragments;
+  const { rules, singletons, signature, behaviorProfileId } = projection;
   const terms = readMappedRuleLiterals(dataset);
-  if (!reconstruct && !terms) return;
   const dataFactory = new OWLDataFactory({ behaviorProfileId });
   const replacements = mappedRuleReplacements(terms, dataFactory);
-  if (!reconstruct && !replacements.size) return;
   // A folded union or intersection can temporarily contain one operand.
   // Let the projection compare cardinalities before reporting the merge.
   const expected = projectedRules(
@@ -323,10 +248,10 @@ export async function verifyRdfStorageProjection(
       ? createSourcePreservingDataFactory(dataFactory)
       : dataFactory,
   );
-  if (!reconstruct) return;
 
   const configuration = new OWLOntologyLoaderConfiguration({
     behaviorProfileId,
+    format,
     parsingMode: "compatible",
     loadAnnotationAxioms: true,
     rdfDatasetGraphPolicy: "requireSingleGraph",
@@ -334,11 +259,21 @@ export async function verifyRdfStorageProjection(
     remoteImports: false,
     remoteJsonLdContexts: false,
   });
-  let ontology;
+  let ontology, prepared;
+  const checkedText = stringTarget
+    ? collectStorageText(fragments())
+    : undefined;
+  const source = stringTarget
+    ? new StringDocumentSource(checkedText, { format })
+    : new StreamDocumentSource(() => utf8Chunks(fragments()), { format });
   try {
-    ({ ontology } = await new RdfToOwlTranslator({
-      dataFactory,
-    }).translate(dataset, { configuration, ...importContext }));
+    const { dataset: parsed, baseIRI } = await parse(source, configuration);
+    prepared = await new RdfToOwlTranslator({ dataFactory }).prepare(
+      parsed,
+      { baseIRI, configuration },
+      true,
+    );
+    ({ ontology } = await prepared.reconstruct([], [], false, signature));
   } catch (cause) {
     if (!(cause instanceof OWLParserError)) throw cause;
     throw new OWLOntologyStorageError(
@@ -347,41 +282,21 @@ export async function verifyRdfStorageProjection(
         : "The RDF graph cannot reconstruct the scoped SWRL rules",
       { reason: "ONTOLOGY_NOT_REPRESENTABLE", cause },
     );
+  } finally {
+    prepared?.dispose();
   }
-  const reconstructed = ontology.getAxiomsByType(OWLObjectKind.SWRL_RULE);
-  if (singletons.length) {
-    const expectedValues = [...expected.values(), ...singletons];
-    const actualValues = [...reconstructed];
-    for (const axiom of ontology.getAxioms())
-      if (isSingletonRdfRelation(axiom)) actualValues.push(axiom);
-    if (!compareRdfProjectionCollections(expectedValues, actualValues))
-      throw new OWLOntologyStorageError(
-        "RDF reconstruction changes the projected singleton relations or scoped rules",
-        { reason: "ONTOLOGY_NOT_REPRESENTABLE" },
-      );
-    return;
-  }
-  let matches = reconstructed.size === expected.size;
-  if (matches && traversal) {
-    matches = compareRdfProjectionCollections(
-      [...expected.values()],
-      [...reconstructed],
-    );
-  } else if (matches) {
-    for (const rule of reconstructed) {
-      if (!expected.has(rule.structuralKey())) {
-        matches = false;
-        break;
-      }
-    }
-  }
-  if (!matches)
+  const expectedValues = [...expected.values(), ...singletons];
+  const actualValues = [...ontology.getAxiomsByType(OWLObjectKind.SWRL_RULE)];
+  for (const axiom of ontology.getAxioms())
+    if (isSingletonRdfRelation(axiom)) actualValues.push(axiom);
+  if (!compareRdfProjectionCollections(expectedValues, actualValues))
     throw new OWLOntologyStorageError(
-      traversal
-        ? "RDF reconstruction changes the projected SWRL rules"
-        : "An RDF logical property role changes a SWRL rule annotation",
+      singletons.length
+        ? "RDF reconstruction changes the projected singleton relations or scoped rules"
+        : "RDF reconstruction changes the projected SWRL rules",
       { reason: "ONTOLOGY_NOT_REPRESENTABLE" },
     );
+  return stringTarget ? () => [checkedText] : fragments;
 }
 
 export const prepareRdfStorageConfiguration = (

@@ -1,18 +1,9 @@
 import { expect, jest, test } from "@jest/globals";
 
-const seam = "../behavior/javaRdfTraversal.js";
-jest.unstable_mockModule(seam, () => ({ javaTraversalEnabled: () => true }));
-let api, comparison, translator;
-try {
-  await jest.isolateModulesAsync(async () => {
-    api = await import("../../index.js");
-    comparison = await import("../model/ontologyStructuralIsomorphism.js");
-    translator = (await import("../mapping/rdfToOwlTranslator.js"))
-      .RdfToOwlTranslator.prototype;
-  });
-} finally {
-  jest.unstable_unmockModule(seam);
-}
+import * as comparison from "../model/ontologyStructuralIsomorphism.js";
+import { RdfToOwlTranslator } from "../mapping/rdfToOwlTranslator.js";
+import * as api from "../../index.js";
+const translator = RdfToOwlTranslator.prototype;
 const {
   OWLDocumentFormats: formats,
   OWLManager,
@@ -153,7 +144,7 @@ for (const format of [formats.TURTLE, formats.RDF_XML]) {
         " " +
         unlabelled(hasValue("q", "obj"));
       const source = await load(owner, `Ontology(${body})`);
-      const trace = jest.spyOn(translator, "translate");
+      const trace = jest.spyOn(translator, "prepare");
       const target = new StringDocumentTarget();
       try {
         await owner.saveOntology(source, format, target);

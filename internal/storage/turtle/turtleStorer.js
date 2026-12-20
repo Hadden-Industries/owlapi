@@ -30,16 +30,21 @@ import {
   prepareRdfStorageConfiguration,
   verifyRdfStorage,
   verifyRdfStorageProjection,
+  selectRdfProjection,
 } from "../rdfStorage.js";
 
 /** Exact Turtle through the first-party writer and shared lossless gate. */
 async function prepareTurtle(
+  stringTarget,
   snapshot,
   format,
   writerContext,
   documentStoragePolicy = defaultDocumentStoragePolicy,
   behaviorProfileDefinition = defaultBehaviorProfileDefinition,
-  swrlImportContext,
+  projection = selectRdfProjection(
+    snapshot,
+    behaviorProfileDefinition.behaviorProfileId,
+  ),
 ) {
   const parameters = readStorageFormatParameters(format, documentStoragePolicy);
   const forceXsdString = readForceStringDatatype(parameters);
@@ -60,13 +65,7 @@ async function prepareTurtle(
   const { TurtleWriter } = await import("./turtleWriter.js");
   // Reject an unrepresentable term before exposing even the first fragment.
   const createWriter = TurtleWriter.prepareDataset(dataset);
-  if (documentStoragePolicy.supportsScopedSwrl)
-    await verifyRdfStorageProjection(
-      original,
-      dataset,
-      behaviorProfileDefinition.behaviorProfileId,
-      swrlImportContext,
-    );
+
   const subjectSections = new Map();
   const anonymousIndividuals = readAnonymousIndividualRdfNodes(dataset);
   const blankOccurrences = new Map();
@@ -178,6 +177,15 @@ async function prepareTurtle(
     const end = writer.end();
     if (end) yield admitted(end);
   }
+  if (projection)
+    return verifyRdfStorageProjection(
+      projection,
+      dataset,
+      OWLDocumentFormats.TURTLE,
+      fragments,
+      stringTarget,
+      (source, config) => createTurtleSyntaxAdapter().parse(source, config),
+    );
   if (!documentStoragePolicy.requiresLosslessRdfRoundTrip) return fragments;
   const outputLimit = documentStoragePolicy.maxOutputBytes;
   const verificationConfiguration = Number.isFinite(outputLimit)
@@ -200,6 +208,7 @@ async function prepareTurtle(
 export const turtleStorer = Object.freeze({
   formatKey: OWLDocumentFormats.TURTLE.key,
   render: async (...args) =>
-    collectStorageText((await prepareTurtle(...args))()),
-  renderBytes: async (...args) => utf8Chunks((await prepareTurtle(...args))()),
+    collectStorageText((await prepareTurtle(true, ...args))()),
+  renderBytes: async (...args) =>
+    utf8Chunks((await prepareTurtle(false, ...args))()),
 });

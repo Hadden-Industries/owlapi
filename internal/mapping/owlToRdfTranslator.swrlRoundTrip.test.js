@@ -31,7 +31,7 @@ const libraryDocumentIri = "urn:example:mapped-library";
 const tagIri = "urn:example:tag";
 const parentIri = "urn:example:parent";
 
-const createLibraryManager = (declaration, activity) =>
+const createLibraryWithBody = (body, activity) =>
   createManager({
     iriMappers: [
       {
@@ -50,13 +50,16 @@ const createLibraryManager = (declaration, activity) =>
       },
       load(iri) {
         activity.push(["load", iri.value]);
-        return new StringDocumentSource(
-          `Ontology(<${libraryIri}> Declaration(${declaration}))`,
-          { documentIRI: iri, format: OWLDocumentFormats.FUNCTIONAL },
-        );
+        return new StringDocumentSource(`Ontology(<${libraryIri}> ${body})`, {
+          documentIRI: iri,
+          format: OWLDocumentFormats.FUNCTIONAL,
+        });
       },
     },
   });
+
+const createLibraryManager = (declaration, activity) =>
+  createLibraryWithBody(`Declaration(${declaration})`, activity);
 
 const ruleWithLibrary = (localAxiom = "") =>
   `Ontology(<urn:example:root> Import(<${libraryIri}>) ${localAxiom}
@@ -721,6 +724,184 @@ test.each(formats)(
     }
   },
 );
+
+const tagRule = `DLSafeRule(Annotation(<${tagIri}> "value") Body() Head())`;
+const superLink = `Declaration(ObjectProperty(<urn:example:super>)) SubObjectPropertyOf(<${tagIri}> <urn:example:super>)`;
+const datatypeRule =
+  "DLSafeRule(Body(ClassAtom(DataSomeValuesFrom(<urn:example:p> <urn:example:D>) Variable(<urn:example:x>))) Head())";
+const datatypeDeclaration = "Declaration(Datatype(<urn:example:D>))";
+// With or without the earlier label, Turtle emits the subproperty link
+// before the superproperty declaration. RDF/XML visits the declaration first.
+const storageCases = [
+  [
+    "imported use only",
+    tagRule,
+    `DataPropertyAssertion(<${tagIri}> <urn:example:s> "sample")`,
+    [],
+  ],
+  [
+    "imported declaration",
+    tagRule,
+    `Declaration(DataProperty(<${tagIri}>))`,
+    [],
+  ],
+  ["empty import", tagRule, "", formats],
+  [
+    "earlier label",
+    `AnnotationAssertion(rdfs:label <${tagIri}> "label") ${superLink} ${tagRule}`,
+    undefined,
+    [OWLDocumentFormats.TURTLE],
+  ],
+  [
+    "no earlier label",
+    `${superLink} ${tagRule}`,
+    undefined,
+    [OWLDocumentFormats.TURTLE],
+  ],
+  ["imported datatype", datatypeRule, datatypeDeclaration, formats],
+  [
+    "local datatype",
+    `${datatypeDeclaration} ${datatypeRule}`,
+    undefined,
+    formats,
+  ],
+];
+
+function expectSameContent(original, restored) {
+  expect(restored.getOntologyID().equals(original.getOntologyID())).toBe(true);
+  expect(restored.getAxiomCount()).toBe(original.getAxiomCount());
+  for (const axiom of original.getAxioms())
+    expect(restored.containsAxiom(axiom)).toBe(true);
+  expect(
+    [...restored.getImportsDeclarations()].map((d) => d.iri.value),
+  ).toEqual([...original.getImportsDeclarations()].map((d) => d.iri.value));
+  expect([...restored.getAnnotations()]).toEqual([]);
+}
+
+async function checkReadback(fresh, original, library, bytes, format) {
+  for (const options of [{ format }, {}]) {
+    const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    for (const input of [
+      new StringDocumentSource(text, options),
+      new StreamDocumentSource(function* () {
+        for (let i = 0; i < bytes.length; i += 7)
+          yield bytes.subarray(i, i + 7);
+      }, options),
+    ]) {
+      const log = [];
+      const receiver = fresh(log);
+      const { ontology, documents } =
+        await receiver.loadOntologyGraphFromOntologyDocument(
+          input,
+          receiver.getOntologyLoaderConfiguration().setStrict(false),
+        );
+      expectSameContent(original, ontology);
+      const loaded = receiver.getOntologyFormat(ontology);
+      expect(loaded.key).toBe(format.key);
+      const metadata = loaded.getOntologyLoaderMetaData();
+      expect(metadata.getUnparsedTriples()).toEqual([]);
+      expect(metadata.getHeaderState()).toBe("PARSED_ONE_HEADER");
+      expect(metadata.getTripleCount()).toBeGreaterThan(0);
+      const closure = receiver.importsClosure(ontology);
+      expect(closure).toHaveLength(library ? 2 : 1);
+      if (library) {
+        const imported = closure.find((o) => o !== ontology);
+        expectSameContent(library, imported);
+        expect(receiver.getOntology(imported.getOntologyID())).toBe(imported);
+        expect(
+          documents.find((d) => d.ontology === imported).context.documentIRI
+            .value,
+        ).toBe(libraryDocumentIri);
+        expect(log.filter(([action]) => action === "load")).toEqual([
+          ["load", libraryDocumentIri],
+        ]);
+      }
+    }
+  }
+}
+
+for (const [name, body, dependency, accepted] of storageCases)
+  test.each(formats)(
+    "SWRL emitted document with " + name + " in $key",
+    async (format) => {
+      const imported = dependency !== undefined;
+      const fresh = (log) =>
+        imported ? createLibraryWithBody(dependency, log) : createManager();
+      const activity = [];
+      const owner = fresh(activity);
+      const text = `Ontology(<urn:example:root> ${imported ? `Import(<${libraryIri}>) ` : ""}${body})`;
+      const original = await load(owner, text);
+      const rules = [...original.getAxiomsByType("SWRLRule")];
+      expect(rules).toHaveLength(1);
+      if (body.includes(tagRule)) {
+        expect(rules[0].annotations).toMatchObject([
+          {
+            property: { iri: { value: tagIri } },
+            value: { lexicalForm: "value" },
+          },
+        ]);
+      } else {
+        expect(rules[0].annotations).toEqual([]);
+        expect(rules[0].body).toMatchObject([
+          {
+            predicate: {
+              kind: "OWLDataSomeValuesFrom",
+              filler: { iri: { value: "urn:example:D" } },
+            },
+          },
+        ]);
+      }
+      const library = owner
+        .importsClosure(original)
+        .find((o) => o !== original);
+      expect(Boolean(library)).toBe(imported);
+      if (imported) {
+        expect(library.getAxiomCount()).toBe(dependency ? 1 : 0);
+        expect(activity.filter(([action]) => action === "load")).toEqual([
+          ["load", libraryDocumentIri],
+        ]);
+      }
+      const before = [...activity];
+      const foreignActivity = [];
+      const model = [...original.getAxioms()].map((a) => a.toStructuralTuple());
+      for (const writer of [
+        owner,
+        createLibraryWithBody("", foreignActivity),
+      ]) {
+        if (!accepted.includes(format))
+          await expectNoPublication(writer, original, format);
+        else {
+          const target = new StringDocumentTarget();
+          await writer.saveOntology(original, format, target);
+          if (body.includes(superLink)) {
+            const text = target.toString();
+            const link = text.indexOf("subPropertyOf");
+            expect(link).toBeGreaterThanOrEqual(0);
+            expect(text.indexOf("ObjectProperty")).toBeGreaterThan(link);
+          }
+          const chunks = [];
+          await writer.saveOntology(
+            original,
+            format,
+            new StreamDocumentTarget(async (stream) => {
+              for await (const part of stream) chunks.push(Buffer.from(part));
+            }),
+          );
+          const bytes = Buffer.concat(chunks);
+          expect(bytes.length).toBeGreaterThan(0);
+          expect(bytes.equals(Buffer.from(target.toString(), "utf8"))).toBe(
+            true,
+          );
+          await checkReadback(fresh, original, library, bytes, format);
+        }
+        expect(activity).toEqual(before);
+        expect(foreignActivity).toEqual([]);
+        expect(
+          [...original.getAxioms()].map((a) => a.toStructuralTuple()),
+        ).toEqual(model);
+      }
+    },
+  );
 
 // A declared superproperty supports the later subproperty axiom. The
 // earlier rule visit still attaches the literal to the rule itself.

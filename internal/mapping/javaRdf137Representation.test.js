@@ -396,21 +396,21 @@ test("singleton and SWRL projection share one reconstruction per RDF save", asyn
       (text) => load(text),
     ),
   );
-  const translate = jest.spyOn(RdfToOwlTranslator.prototype, "translate");
+  const prepare = jest.spyOn(RdfToOwlTranslator.prototype, "prepare");
   try {
     for (const [index, { manager, ontology }] of inputs.entries()) {
       expect(tuples(ontology)).toHaveLength(index + 1);
       for (const format of formats) {
-        translate.mockClear();
+        prepare.mockClear();
         const target = new StringDocumentTarget();
         await manager.saveOntology(ontology, format, target);
-        expect(translate).toHaveBeenCalledTimes(index ? 1 : 0);
+        expect(prepare).toHaveBeenCalledTimes(index ? 1 : 0);
         const restored = await load(target.toString(), format);
         expectAxioms(tuples(restored.ontology), tuples(ontology));
       }
     }
   } finally {
-    translate.mockRestore();
+    prepare.mockRestore();
   }
 });
 

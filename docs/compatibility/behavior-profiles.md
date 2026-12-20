@@ -142,7 +142,7 @@ Emitted RDF uses separate lists.
 
 For RDF/XML interchange with Java OWLAPI 5.5.1, declare custom rule annotation properties.
 The native RDF reader can return the rule without its annotation when the custom property is undeclared.
-The JavaScript RDF/XML and Turtle writers check the [mapped document](#java-rdf-storage) with the owning manager's current import closure.
+The JavaScript RDF/XML and Turtle writers check the [serialized document](#java-rdf-storage) with the owning manager's loaded imports.
 
 The Java-compatible RDF/XML writer embeds an XML literal on a rule when both readers can recover its exact lexical form.
 If either reader would change the text, saving raises `ONTOLOGY_NOT_REPRESENTABLE` before opening the target.
@@ -163,8 +163,13 @@ Both source operands are validated, and an admitted singleton counts as one axio
 The public factory minima and the distinct-member checks for disjointness and `owl:AllDifferent` still apply.
 A supplied factory that lacks the required representation is never replaced with the package factory.
 
-Before opening a Turtle or RDF/XML target, the Java-profile writer reconstructs the mapped RDF graph once if it contains scoped rules or any of these singleton relations.
-It uses the already-loaded import context without fetching documents.
+Before opening a Turtle or RDF/XML target, the Java-profile writer reads the generated document once if it contains scoped rules or any of these singleton relations.
+It captures the owner's loaded document bindings and revisions before asynchronous rendering.
+Each import makes the corresponding completed signatures available at that point in the output, including property uses without declarations.
+The check neither fetches imports nor invokes a mapper.
+Output order matters.
+For example, an RDF/XML declaration before a subproperty link can give a rule label a logical role that prevents its recovery.
+The same model may still be representable in Turtle when the link comes first.
 The comparison covers those collections together, including annotations and consistent anonymous-individual identity.
 Losing a rule label or an unanchored singleton can raise an ontology storage error with reason `ONTOLOGY_NOT_REPRESENTABLE`.
 This check does not establish that every axiom survives serialization or every statement order gives the same result.
