@@ -4,7 +4,11 @@ import { prefixes } from "../../test/fixtures/javaRdfTraversal.js";
 const seam = "../behavior/javaRdfTraversal.js";
 jest.unstable_mockModule(seam, () => ({ javaTraversalEnabled: () => true }));
 afterAll(() => jest.unstable_unmockModule(seam));
-const { IRI, OWLManager } = await import("../../index.js");
+const { IRI, OWLManager, OWLOntologyLoaderConfiguration } =
+  await import("../../index.js");
+const { RdfToOwlTranslator } = await import("./rdfToOwlTranslator.js");
+const { createTurtleSyntaxAdapter } =
+  await import("../parsing/rdf/n3SyntaxAdapter.js");
 const { traversalSource } =
   await import("../../util/owlapi-reference/java-traversal-observation.mjs");
 
@@ -405,8 +409,221 @@ const propagation = [
   ["link then unseeded import", "", header + link + edge + marker, false],
 ];
 
+const datatypeD = ":D a rdfs:Datatype . ";
+const classHead = "_:h a owl:Class . ";
+const cell = "_:h rdf:first :A; rdf:rest rdf:nil . ";
+const intersection = ":D owl:intersectionOf _:h . ";
+const equivalent = ":D owl:equivalentClass :C .";
+const mixed =
+  datatypeD +
+  "_:h a owl:Class; rdf:first :A; rdf:rest rdf:nil . " +
+  intersection;
+const namedEntity = (kind, name) => ["OWL" + kind, ["IRI", ns + name]];
+const cls = (name) => namedEntity("Class", name);
+const type = (name) => namedEntity("Datatype", name);
+const decl = (entity) => ["OWLDeclarationAxiom", entity, []];
+const definition = (classes) =>
+  classes
+    ? ["OWLEquivalentClassesAxiom", [cls("C"), cls("D")], []]
+    : ["OWLDatatypeDefinitionAxiom", type("D"), type("C"), []];
+const classEvidence = [
+  [
+    "subclass",
+    ":C rdfs:subClassOf :E . ",
+    ["OWLSubClassOfAxiom", cls("C"), cls("E"), []],
+  ],
+  [
+    "disjoint",
+    ":C owl:disjointWith :E . ",
+    ["OWLDisjointClassesAxiom", [cls("C"), cls("E")], []],
+  ],
+  [
+    "assertion",
+    ":i a :C . ",
+    [
+      "OWLClassAssertionAxiom",
+      cls("C"),
+      namedEntity("NamedIndividual", "i"),
+      [],
+    ],
+  ],
+  ["declared", ":C a owl:Class . ", decl(cls("C"))],
+  ["absent", "", undefined],
+];
+
+function classModel(evidence, early) {
+  const anonymous = [
+    "OWLAnonymousIndividual",
+    expect.any(String),
+    expect.any(String),
+  ];
+  const annotationProperty = namedEntity("AnnotationProperty", "note");
+  const attached = early
+    ? [["OWLAnnotation", annotationProperty, anonymous, []]]
+    : [];
+  const result = [
+    decl(type("D")),
+    definition(early),
+    [
+      "OWLNegativeDataPropertyAssertionAxiom",
+      namedEntity("DataProperty", "p"),
+      namedEntity("NamedIndividual", "s"),
+      [
+        "OWLLiteral",
+        "y",
+        "",
+        ["OWLDatatype", ["IRI", "http://www.w3.org/2001/XMLSchema#string"]],
+      ],
+      attached,
+    ],
+    [
+      "OWLSubClassOfAxiom",
+      cls("X"),
+      evidence
+        ? [
+            "OWLObjectSomeValuesFrom",
+            namedEntity("ObjectProperty", "note"),
+            cls("C"),
+          ]
+        : [
+            "OWLDataSomeValuesFrom",
+            [namedEntity("DataProperty", "note")],
+            type("C"),
+          ],
+      [],
+    ],
+  ];
+  if (evidence) result.push(evidence);
+  if (!early)
+    result.push([
+      "OWLAnnotationAssertionAxiom",
+      annotationProperty,
+      ["IRI", ns + "n"],
+      anonymous,
+      [],
+    ]);
+  return result;
+}
+
 for (const form of ["string", "stream"]) {
+  // Class membership of the list head can supply the owner even when
+  // that owner already has independent datatype membership.
+  test.each([
+    ["mixed", mixed, true],
+    ["renamed", mixed.replaceAll("_:h", "_:list"), true],
+    ["untyped", datatypeD + cell + intersection, false],
+    ["late class", datatypeD + cell + intersection + classHead, false],
+    ["class first", classHead + cell + datatypeD + intersection, true],
+    ["late owner", classHead + cell + intersection + datatypeD, true],
+  ])(form + " intersection precedence for %s", async (_, body, classes) => {
+    const request = {
+      documentIRI: ns + "root",
+      format: "turtle",
+      text: prefixes + header + body + equivalent + "\n",
+    };
+    const source = () => traversalSource(request, form, [7], []);
+    const expected = [
+      decl(type("D")),
+      definition(classes),
+      [
+        "OWLEquivalentClassesAxiom",
+        [cls("D"), ["OWLObjectIntersectionOf", [cls("A")]]],
+        [],
+      ],
+    ];
+    const check = (o, metadata) => {
+      expect(o.getAxiomCount()).toBe(3);
+      expect([...o.getAxioms()].map((a) => a.toStructuralTuple())).toEqual(
+        expect.arrayContaining(expected),
+      );
+      expect(metadata.getUnparsedTriples()).toEqual([]);
+    };
+    const configuration = new OWLOntologyLoaderConfiguration({
+      ...java,
+      ...config,
+    });
+    const { dataset } = await createTurtleSyntaxAdapter().parse(
+      source(),
+      configuration,
+    );
+    try {
+      const { ontology, context } = await new RdfToOwlTranslator().translate(
+        dataset,
+        { configuration },
+      );
+      check(ontology, context.loaderMetaData);
+    } finally {
+      dataset.release();
+    }
+    const manager = OWLManager.createOWLOntologyManager(java);
+    const ontology = await manager.loadOntologyFromOntologyDocument(
+      source(),
+      config,
+    );
+    check(
+      ontology,
+      manager.getOntologyFormat(ontology).getOntologyLoaderMetaData(),
+    );
+  });
   for (const placement of ["inline", "nested", "both"]) {
+    // At the equivalentClass link the released handler honors current class
+    // evidence before datatype evidence. A subsequent class use can still
+    // affect the filler without changing that earlier decision.
+    test.each(
+      classEvidence.flatMap(([kind, text, model]) =>
+        text
+          ? [
+              [kind, "before", text, model],
+              [kind, "after", text, model],
+            ]
+          : [[kind, "none", text, model]],
+      ),
+    )(
+      form + " " + placement + " class role from %s (%s link)",
+      async (_, when, text, model) => {
+        const { manager, read, lookup, load, check } = setup(
+          form,
+          "turtle",
+          " \n",
+        );
+        const early = when === "before";
+        const use = ":D a rdfs:Datatype; owl:equivalentClass :C . ";
+        const restriction =
+          "_:r owl:onProperty :note; owl:someValuesFrom :C . :X rdfs:subClassOf _:r . ";
+        const suffix =
+          placement === "inline"
+            ? declaration
+            : placement === "nested"
+              ? ":root owl:imports :leaf ."
+              : ":root owl:imports :leaf . " + declaration;
+        const root = await read(
+          "root",
+          (early ? text + use : use + text) + restriction + marker + suffix,
+        );
+        const expected = classModel(model, early);
+        if (placement !== "nested")
+          expected.push(
+            decl([
+              "OWLClass",
+              [
+                "IRI",
+                "_:genid" +
+                  (2147483648 + Number(early) + Number(placement === "both")),
+              ],
+            ]),
+          );
+        assertRoot(manager, root, expected.length, 1);
+        expect([...root.getAxioms()].map((a) => a.toStructuralTuple())).toEqual(
+          expect.arrayContaining(expected),
+        );
+        expect(load).toHaveBeenCalledTimes(placement === "inline" ? 0 : 1);
+        if (placement !== "inline") check(lookup(), Number(early));
+        check(
+          await read("next", declaration),
+          2 + Number(placement === "both"),
+        );
+      },
+    );
     // Both complement endpoints gain datatype membership at the link.
     // A later link cannot change the prior streaming existential decision.
     const complement = "owl:datatypeComplementOf xsd:string";

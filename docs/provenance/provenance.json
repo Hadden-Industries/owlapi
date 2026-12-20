@@ -8875,6 +8875,25 @@
       ]
     },
     {
+      "id": "JAVA-RDF-138-CLASS-FIRST",
+      "reference": "referenceOwlapi551Release",
+      "question": "Which class memberships take precedence over a datatype at a streaming intersection or an earlier equivalence?",
+      "publicBasis": "Thirty-three pinned Java 5.5.1 public models with separate traces, including 27 cold allocation controls and paired string and stream loads in JavaScript.",
+      "implementationSourcesInspected": [
+        "parsers/src/main/java/org/semanticweb/owlapi/rdf/rdfxml/parser/TripleHandlers.java"
+      ],
+      "sourceRevision": "f760b3a4c107c6d5f90f856e5680c39b18af646f",
+      "reason": "Check mixed intersection roles and the effects of earlier class evidence before the import allocation decision.",
+      "finding": "A class list supplies class membership to a datatype owner. Earlier subclass, disjointness and ordinary type statements change the choice at the subsequent equivalence and move the child callback by one. Later statements do not change the earlier decision.",
+      "productionUse": "Use a shared visit-time role choice in both project passes and preserve the ordinary range rule. No implementation text or Java control flow was copied.",
+      "evidence": [
+        "docs/plans/2026-12-15-java-rdf-traversal-implementation-plan.md",
+        "internal/mapping/javaRdfManagerOffsets.test.js",
+        "internal/mapping/javaRdfManagerWork.test.js",
+        "internal/mapping/javaRdfRuleInputs.test.js"
+      ]
+    },
+    {
       "id": "PHASE1-RESEARCH-INVERSE-PROPERTY-AXIOM",
       "question": "Whether inverse-object-property axiom operands are order-insensitive while retaining a repeated operand",
       "publicBasis": "W3C OWL 2 Structural Specification section 9.2.4 and public OWLAPI API behavior",

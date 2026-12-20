@@ -196,13 +196,15 @@ function inferTypes(s, o, has, record) {
 }
 
 // These resource handlers supply roles without taking their operands.
-// Intersection tests the subject first. The ordinary range rule tests
-// the object first, so keep the two precedence rules distinct.
+// Intersection tests both class positions before either datatype.
+// Ordinary range inference instead checks both roles of the object first.
 function streamTypeLink(predicate, s, o, has, record) {
   switch (predicate) {
+    case S.subClassOf:
+    case O.disjointWith:
     case O.complementOf:
     case O.datatypeComplementOf: {
-      const role = predicate === O.complementOf ? "class" : "datatype";
+      const role = predicate === O.datatypeComplementOf ? "datatype" : "class";
       record(role, s);
       record(role, o);
       break;
@@ -218,7 +220,10 @@ function streamTypeLink(predicate, s, o, has, record) {
       record("class", s);
       break;
     case O.intersectionOf:
-      inferTypes(o, s, has, record);
+      if (has("class", s)) record("class", o);
+      else if (has("class", o)) record("class", s);
+      else if (has("datatype", s)) record("datatype", o);
+      else if (has("datatype", o)) record("datatype", s);
       break;
     default:
       inferTypes(s, o, has, record);
@@ -291,6 +296,8 @@ class DiscoveryIndividuals {
       this.#changes.push({ sub: s, super: o });
     else if (
       predicate === O.equivalentClass ||
+      predicate === S.subClassOf ||
+      predicate === O.disjointWith ||
       predicate === S.range ||
       predicate === O.complementOf ||
       predicate === O.datatypeComplementOf ||
@@ -562,7 +569,7 @@ export async function discoverJavaDocument(input, transaction) {
     individuals.observe(subject, predicate, object);
     // Predict only the first provider calls that precede an import. CP3
     // still owns the actual visits and the final allocation delta.
-    if (predicate === R.type && alias !== undefined) {
+    if (predicate === R.type && object.termType !== "Literal") {
       if (
         alias === SWRL.Imp &&
         subject.termType === "NamedNode" &&
@@ -570,10 +577,15 @@ export async function discoverJavaDocument(input, transaction) {
         !remaps.has(subject.value)
       )
         remaps.set(subject.value, await receivers.fresh(input));
-      if (subject.termType === "BlankNode") {
-        const key = await javaIriKeyCooperative(alias, execution);
-        if (streamsClassAssertion(alias, key.namespace))
-          individuals.use(subject);
+      if (ordinaryClassType(object)) {
+        individuals.role(individuals.key(object), "class");
+        if (subject.termType === "BlankNode" && alias !== undefined) {
+          const key = await javaIriKeyCooperative(alias, execution);
+          if (streamsClassAssertion(alias, key.namespace))
+            individuals.use(subject);
+        }
+      } else if (alias === O.Restriction || alias === O.DeprecatedClass) {
+        individuals.role(individuals.key(subject), "class");
       }
     } else if (
       (predicate === O.sameAs || predicate === O.differentFrom) &&
@@ -801,13 +813,31 @@ const swrlTypes = new Set([
 ]);
 const reserved = (key) => named(key) && reservedNamespaces.has(key.namespace);
 
+// Assertion membership is established even if construction waits for a
+// later phase. Only a named type can select a vocabulary handler.
+const handledTypes = new Set([
+  ...declarations.keys(),
+  ...characteristics.keys(),
+  ...axiomTypes,
+  ...swrlTypes,
+  R.List,
+  R.Property,
+  O.DataRange,
+  O.Ontology,
+  O.OntologyProperty,
+  O.DeprecatedClass,
+  O.DeprecatedProperty,
+  O.FunctionalProperty,
+  O.Annotation,
+  O.Restriction,
+  OWL_NAMESPACE + "SelfRestriction",
+  legacyNegativeType,
+]);
+function ordinaryClassType(term) {
+  return term.termType === "BlankNode" || !handledTypes.has(term.value);
+}
 function streamsClassAssertion(type, namespace) {
-  return (
-    type === O.Thing ||
-    (!reservedNamespaces.has(namespace) &&
-      !swrlTypes.has(type) &&
-      !axiomTypes.has(type))
-  );
+  return type === O.Thing || !reservedNamespaces.has(namespace);
 }
 
 const nativeRelations = {
@@ -1525,10 +1555,13 @@ export class JavaRdfTraversal {
     const { subject: s, object: o } = event;
     // A blank identifier has no vocabulary meaning, even when its spelling
     // is identical to a built-in type. It denotes an expression to be read.
-    if (!named(o)) {
+    if (ordinaryClassType(o.term)) {
       this.#recordRole("individual", s);
       this.#recordRole("class", o);
-      return false;
+      if (!named(o) || !streamsClassAssertion(o.term.value, o.namespace))
+        return false;
+      await this.#classAssertion(event);
+      return true;
     }
     const type = o.term.value;
     if (!named(s) && event.quad.object.value === O.DataRange)
@@ -1605,11 +1638,7 @@ export class JavaRdfTraversal {
       case legacyNegativeType:
         return this.#negativeDataAssertion(s);
       default:
-        this.#recordRole("individual", s);
-        this.#recordRole("class", o);
-        if (!streamsClassAssertion(type, o.namespace)) return false;
-        await this.#classAssertion(event);
-        return true;
+        throw new Error("Missing registered RDF type handler");
     }
   }
   #callbackIRI(key) {
@@ -2275,8 +2304,13 @@ export class JavaRdfTraversal {
         return true;
       case O.disjointWith:
       case S.subClassOf: {
-        this.#recordRole("class", s);
-        this.#recordRole("class", o);
+        streamTypeLink(
+          p.term.value,
+          s,
+          o,
+          (role, key) => this.#has(role, key),
+          (role, key) => this.#recordRole(role, key),
+        );
         if (!named(s) || !named(o)) return false;
         const left = await this.#execution.afterFactoryCall(
           this.#df.getOWLClass(this.#iri(s)),

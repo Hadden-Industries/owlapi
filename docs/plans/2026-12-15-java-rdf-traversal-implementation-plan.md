@@ -1995,6 +1995,21 @@ Share class and datatype role transitions at each resource visit.
 The blank and named datatype complement controls require a child callback suffix of `2147483648` followed by the root's `2147483649`.
 Keep the named residual, literal overload and class-first intersection decision independent.
 
+#### SLICE-138 corrections after `4c26ae9e`
+
+A recursive request for an import that is still loading follows the selected document while the same binding version remains current.
+The selection grants no access.
+Check the actual registered member for each request and keep unfinished signatures out of reconstruction.
+If the selected registration is withdrawn during a successful check, retain its document key for retry only while that edge has no newer binding.
+The [lifecycle controls](../../internal/mapping/javaRdfManagerLifecycle.test.js) compare mapped recursion with and without a preloaded raw alias and test withdrawal on both sides of suspension.
+
+The previous shared intersection rule reversed ordinary inference and let a datatype owner outrank a class list.
+Keep the two [rule-input regressions](../../internal/mapping/javaRdfRuleInputs.test.js) in the pre-signing roster.
+Check class membership on the subject and then the object before checking datatype membership in the same order.
+Keep ordinary inference unchanged.
+In both passes record the class roles supplied by subclass and disjointness links and by ordinary type assertions independently of immediate emission.
+The [offset controls](../../internal/mapping/javaRdfManagerOffsets.test.js) compare these events before and after the link with their absent and explicit declaration controls.
+
 ### SLICE-139 · Activate one complete reader
 
 **Trace** — REQ-129 through REQ-135 with matching AC and QA numbers, DEC-144 through DEC-151.
@@ -2003,6 +2018,12 @@ Resolve all material evidence gaps and any new compatibility conflicts before ac
 
 **Pre-activation hold carried forward from SLICE-136 (`c4e18c2c`).**
 Before flipping `javaTraversalEnabled()` in [`internal/behavior/javaRdfTraversal.js`](../../internal/behavior/javaRdfTraversal.js) to `true`, resolve the blocked combined custom-factory cardinality-overflow and detached-proof-ledger regression test via an ordinary non-security-framed unit test for `RdfToOwlTranslator` cardinality overflow and cache-proof isolation or an explicit owner disposition.
+
+The [supplied factory minimum test](../../internal/mapping/javaRdfRestrictions.test.js) covers both visit orders and detached-only validation at the maximum Java integer and one above it.
+Require all six rows on the signed candidate, each through both readers and input forms.
+Check the supplied factory's actual arguments, original error identity and the successful models and residuals.
+Keep the historical SLICE-136 observation unverified on its own commit.
+Activation still requires signed verification, a clean review and the remaining switch checks.
 
 **Architectural simplification milestone.**
 After switching `javaTraversalEnabled()` on, delete all superseded legacy Java interpretation code from [`internal/mapping/rdfToOwlTranslator.js`](../../internal/mapping/rdfToOwlTranslator.js) (`#resolveJavaRdfTypeRoles`, `#replayJavaTypeLinks`, `#replayJavaRangeEvidence`, `#trackJavaResource`, `#javaChainPrecedes`, Java-only `sourceQuads` paths, property snapshots, and reifier heuristics).

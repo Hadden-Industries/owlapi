@@ -615,7 +615,7 @@ async function loadAtLimit(
     ...options,
   });
   if (manager) {
-    const owner = OWLManager.createOWLOntologyManager(java);
+    const owner = OWLManager.createOWLOntologyManager({ ...java, dataFactory });
     const ontology = await owner.loadOntologyFromOntologyDocument(
       input,
       configuration,
@@ -1151,15 +1151,14 @@ test("plural validation propagates caller cancellation from the list walk", asyn
   });
 });
 
+const restrictionRule = (owner, predicate) =>
+  `${owner} a swrl:Imp; swrl:body ([a swrl:ClassAtom; swrl:classPredicate ${predicate}; swrl:argument1 :v]).`;
 const cardinalityRules = (owner, type, predicate, fields) =>
   control(
     "cardinality-two-rule-orders",
     "@prefix swrl: <http://www.w3.org/2003/11/swrl#>. :v a swrl:Variable .",
-    ":r a swrl:Imp; swrl:body ([a swrl:ClassAtom; swrl:classPredicate " +
-      predicate +
-      "; swrl:argument1 :v]).",
-    owner +
-      " a swrl:Imp; swrl:body ([a swrl:ClassAtom; swrl:classPredicate _:i; swrl:argument1 :v]).",
+    restrictionRule(":r", predicate),
+    restrictionRule(owner, "_:i"),
     ":q a owl:" +
       type +
       " . _:i a owl:Restriction; owl:onProperty :q; " +
@@ -1769,6 +1768,70 @@ test("anonymous onDatatype keeps the owner's callback IRI and leaves the child a
     ]);
   });
 });
+
+// The named rule validates the authored restriction. The blank rule consumes
+// it. Its label changes Java visit order while the source order stays fixed.
+const maxJavaInt = 2_147_483_647;
+const aboveJavaInt = maxJavaInt + 1;
+test.each([
+  ["_:s", aboveJavaInt, [0, aboveJavaInt]],
+  ["_:q", aboveJavaInt, [aboveJavaInt]],
+  [null, aboveJavaInt, [aboveJavaInt]],
+  ["_:s", maxJavaInt, [maxJavaInt]],
+  ["_:q", maxJavaInt, [maxJavaInt, maxJavaInt]],
+  [null, maxJavaInt, [maxJavaInt]],
+])(
+  "supplied factory validates the authored minimum with consuming owner %s and value %i",
+  async (owner, value, expectedCalls) => {
+    const item = {
+      id: "shared-typed-minimum",
+      format: "turtle",
+      text:
+        prefixes +
+        "@prefix swrl: <http://www.w3.org/2003/11/swrl#>. :v a swrl:Variable . :q a owl:ObjectProperty . " +
+        restrictionRule(":r", "_:i") +
+        (owner ? " " + restrictionRule(owner, "_:i") : "") +
+        ` _:i a owl:Restriction; owl:onProperty :q; owl:minCardinality "${value}"^^xsd:nonNegativeInteger .`,
+    };
+    await withReader(item, async (entries, _, source) => {
+      for (const entry of entries)
+        for (const managed of [false, true]) {
+          const calls = [];
+          const refused = new RangeError("Minimum exceeds the factory limit");
+          class BoundedFactory extends api.OWLDataFactory {
+            getOWLObjectMinCardinality(count, property, filler) {
+              calls.push(count);
+              if (count > maxJavaInt) throw refused;
+              return super.getOWLObjectMinCardinality(count, property, filler);
+            }
+          }
+          const result = loadAtLimit(
+            entry,
+            source,
+            { loadAnnotationAxioms: false },
+            managed,
+            (metadata) => expect(metadata.getUnparsedTriples()).toEqual([]),
+            new BoundedFactory(java),
+          );
+          if (value === aboveJavaInt) {
+            await expect(result).rejects.toBe(refused);
+          } else {
+            const ontology = await result;
+            const expected = [declared, ["SWRLRule", [], [], []]];
+            if (owner)
+              expected.push(
+                classAtom(["OWLObjectMinCardinality", value, op(), cls(thing)]),
+              );
+            sameMembers(
+              [...ontology.getAxioms()].map((a) => a.toStructuralTuple()),
+              expected,
+            );
+          }
+          expect(calls).toEqual(expectedCalls);
+        }
+    });
+  },
+);
 
 test.each([
   ["ObjectProperty", 'owl:minCardinality "2147483648"'],

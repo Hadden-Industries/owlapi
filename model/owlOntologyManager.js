@@ -1070,13 +1070,19 @@ export class OWLOntologyManager {
     const retainedID = this.#importedOntologyIDsByImportIRI.get(
       importIRI.value,
     );
+    const flight = this.#resolving.get(importIRI.value);
+    const selected = flight?.selection;
+    const document =
+      selected && selected.version === flight.version
+        ? selected.document
+        : importIRI;
     return retainedID
       ? this.getOntology(retainedID)
       : (this.#managedOntologyIndex.getOntologyByIRI(
           importIRI,
           this.#behaviorContext.behaviorProfileDefinition
             .ontologyIdentityPolicy,
-        ) ?? this.#managedOntologyIndex.getOntologyByDocumentIRI(importIRI));
+        ) ?? this.#managedOntologyIndex.getOntologyByDocumentIRI(document));
   }
 
   // An import contributes its local signature at its own source position.
@@ -1640,6 +1646,7 @@ export class OWLOntologyManager {
       if (existing) {
         // A newly resolved alias can identify an already managed import closure.
         // Its earlier external members require the same current grants as an early hit.
+        const owner = this.#activeRdf.get(existing);
         const approved = await this.#authorizeImportedOntology(
           existing,
           importIRI,
@@ -1650,7 +1657,7 @@ export class OWLOntologyManager {
         this.#rememberExternalDocument(existing, requested, sourceDocumentIRI);
         return session.managedOntologyIndexSession
           ? existing
-          : { ontology: existing, approved };
+          : { ontology: existing, approved, owner };
       }
     }
     if (!session.managedOntologyIndexSession)
@@ -1710,6 +1717,10 @@ export class OWLOntologyManager {
       flight.count++;
     }
     const version = flight?.version;
+    const selection =
+      flight && this.#activeRdf.has(importingEntry.ontology)
+        ? { version }
+        : undefined;
     let result;
     try {
       result = await this.#resolveImportEvent(
@@ -1718,13 +1729,24 @@ export class OWLOntologyManager {
         configuration,
         session,
         depth,
+        selection,
       );
     } finally {
+      if (selection && flight.selection === selection) {
+        flight.selection = undefined;
+        this.#importDeclarationsRevision++;
+      }
       if (flight && --flight.count === 0) this.#resolving.delete(key);
     }
     if (!result) return { iri: importIRI, outcome: "missing" };
-    const { target, retained, dependencies } = result;
+    const { target, retained, dependencies, owner, approved, rechecks } =
+      result;
     const changed = flight?.version !== version;
+    if (owner?.state === "withdrawn") {
+      if (!changed && owner.document !== undefined)
+        this.#rememberRetry(key, owner.document);
+      return { iri: importIRI, outcome: "superseded" };
+    }
     if (
       !session.managedOntologyIndexSession &&
       ((changed && flight.target !== target) ||
@@ -1743,7 +1765,10 @@ export class OWLOntologyManager {
       );
     const registration = this.#activeRdf.get(target);
     return {
-      ...result,
+      target,
+      approved,
+      dependencies,
+      rechecks,
       iri: importIRI,
       document:
         registration?.document ??
@@ -1758,23 +1783,26 @@ export class OWLOntologyManager {
     configuration,
     session,
     depth,
+    selection,
   ) {
     const index =
       session.managedOntologyIndexSession ?? this.#managedOntologyIndex;
-    let importedOntology = index.getOntologyByIRI(
-      importIRI,
-      this.#behaviorContext.behaviorProfileDefinition.ontologyIdentityPolicy,
-    );
-    if (importedOntology) {
+    const reuse = async (target, retained = false) => {
+      const owner = this.#activeRdf.get(target);
       const approved = await this.#authorizeImportedOntology(
-        importedOntology,
+        target,
         importIRI,
         importingEntry,
         configuration,
         index,
       );
-      return { target: importedOntology, approved };
-    }
+      return { target, approved, retained, owner };
+    };
+    let importedOntology = index.getOntologyByIRI(
+      importIRI,
+      this.#behaviorContext.behaviorProfileDefinition.ontologyIdentityPolicy,
+    );
+    if (importedOntology) return reuse(importedOntology);
 
     if (!session.managedOntologyIndexSession) {
       if (this.#requestedImportIRIs.has(importIRI.value)) {
@@ -1782,30 +1810,21 @@ export class OWLOntologyManager {
         // expose earlier content. Recheck authority without changing lookup order.
         const retainedOntology = this.#resolveJavaImport(importIRI);
         if (!retainedOntology) return;
-        const approved = await this.#authorizeImportedOntology(
-          retainedOntology,
-          importIRI,
-          importingEntry,
-          configuration,
-          index,
-        );
-        return { target: retainedOntology, approved, retained: true };
+        return reuse(retainedOntology, true);
       }
       this.#requestedImportIRIs.add(importIRI.value);
     }
 
     const documentIRI = this.#mapDocumentIRI(importIRI);
-    importedOntology = index.getOntologyByDocumentIRI(documentIRI);
-    if (importedOntology) {
-      const approved = await this.#authorizeImportedOntology(
-        importedOntology,
-        importIRI,
-        importingEntry,
-        configuration,
-        index,
-      );
-      return { target: importedOntology, approved };
+    // A recursive request can see this document before the outer edge
+    // commits. Selection conveys no grant and never waits on the outer load.
+    if (selection) {
+      selection.document = documentIRI;
+      this.#resolving.get(importIRI.value).selection = selection;
+      this.#importDeclarationsRevision++;
     }
+    importedOntology = index.getOntologyByDocumentIRI(documentIRI);
+    if (importedOntology) return reuse(importedOntology);
     session.importCount += 1;
     if (session.importCount > configuration.maxImportCount) {
       throw new ResourceLimitError("The ontology import limit was exceeded", {
@@ -1904,6 +1923,15 @@ export class OWLOntologyManager {
         { cause: error, documentIRI, importIRI },
       );
     }
+    const resolvedDocument = importedSource.getDocumentIRI?.();
+    if (
+      selection &&
+      resolvedDocument &&
+      resolvedDocument.value !== selection.document.value
+    ) {
+      selection.document = resolvedDocument;
+      this.#importDeclarationsRevision++;
+    }
     const loadedDocument = await this.#loadDocument(
       importedSource,
       configuration,
@@ -1916,11 +1944,12 @@ export class OWLOntologyManager {
     if (session.managedOntologyIndexSession) return { target: loadedDocument };
     const {
       ontology: target,
+      owner,
       approved,
       dependencies,
       rechecks,
     } = loadedDocument;
-    return { target, approved, dependencies, rechecks };
+    return { target, approved, dependencies, rechecks, owner };
   }
 
   async #authorizeImportedOntology(
@@ -2011,6 +2040,19 @@ export class OWLOntologyManager {
     owner.keys.delete(iri);
     if (!owner.keys.size && this.#retryEdges.get(owner.document) === owner)
       this.#retryEdges.delete(owner.document);
+  }
+
+  #rememberRetry(iri, document) {
+    let retry = this.#retryEdges.get(document);
+    if (!retry)
+      this.#retryEdges.set(
+        document,
+        (retry = { document, state: "withdrawn", keys: new Set() }),
+      );
+    retry.keys.add(iri);
+    this.#bindingOwners.set(iri, retry);
+    this.#bindingChanged(iri);
+    this.#importDeclarationsRevision++;
   }
 
   #finishRegistration(ontology, published) {

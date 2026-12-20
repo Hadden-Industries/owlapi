@@ -547,6 +547,11 @@ const reviewedSource = (body, name = "root", format = "turtle") =>
     [],
   );
 const compatible = { ...config, parsingMode: "compatible" };
+const mapperFor = (name) => ({
+  getDocumentIRI(i) {
+    return i.value === roles + name ? roles + "a" : undefined;
+  },
+});
 
 // Each suspended callback resumes only after a separate public load. Keep
 // the exact source bytes from the controls, including their terminal LF.
@@ -1086,6 +1091,234 @@ function expectClosureMembers(actual, ...members) {
   for (const member of members) expect(actual.has(member)).toBe(true);
 }
 
+for (const nested of [false, true]) {
+  test.each(["document", "alias", "alias with raw"])(
+    "fresh mapped back edge " + (nested ? "via B" : "to self") + " (%s)",
+    async (mode) => {
+      const back = mode === "document" ? "mapped" : "alias";
+      const caller = nested ? "b" : "mapped";
+      const calls = [];
+      const use =
+        `:${nested ? "b" : "actual"} a owl:Ontology; owl:imports :${back} . ` +
+        classUse +
+        " ";
+      const manager = OWLManager.createOWLOntologyManager({
+        ...java,
+        iriMappers: [
+          {
+            getDocumentIRI(i) {
+              calls.push(["map", i.value]);
+              if (i.value === roles + "alias") return roleIRI("mapped");
+            },
+          },
+        ],
+        documentLoader: {
+          authorize(i, c) {
+            calls.push([
+              i.value,
+              c.importIRI?.value,
+              c.importingDocumentIRI?.value,
+            ]);
+            return true;
+          },
+          load(i) {
+            calls.push(["load", i.value]);
+            if (i.value === roles + "mapped")
+              return importDocument(
+                "mapped",
+                nested ? ":actual a owl:Ontology; owl:imports :b ." : use,
+              );
+            if (i.value === roles + "b") return importDocument("b", use);
+            if (i.value === roles + "alias")
+              return importDocument(
+                "alias",
+                ":unrelated a owl:Ontology . :C a owl:Class .",
+              );
+            throw new Error("unexpected acquisition " + i.value);
+          },
+        },
+      });
+      const get = (name) => manager.getOntology(roleID(manager, name));
+      const raw =
+        mode === "alias with raw"
+          ? await manager.loadOntologyFromOntologyDocument(
+              roleIRI("alias"),
+              compatible,
+            )
+          : undefined;
+      calls.length = 0;
+      const root = await importRead(
+        manager,
+        "root",
+        ":root a owl:Ontology . :root owl:imports :alias . ",
+      );
+      const actual = get("actual"),
+        b = nested ? get("b") : undefined;
+      expectClosureMembers(
+        manager.getImportsClosure(root),
+        root,
+        actual,
+        ...(nested ? [b] : []),
+      );
+      expectClosureMembers(
+        manager.getImportsClosure(actual),
+        actual,
+        ...(nested ? [b] : []),
+      );
+      if (nested) expectClosureMembers(manager.getImportsClosure(b), b, actual);
+      if (raw) expect(get("unrelated")).toBe(raw);
+      expectDatatypeUse(manager, b ?? actual, false);
+      expect(types(root)).toEqual([]);
+      expect(unparsed(manager, root)).toEqual([]);
+      const grant = (name, via, by) => [roles + name, roles + via, roles + by];
+      const rootGrant = grant("mapped", "alias", "root");
+      const childGrant = grant("b", "b", "mapped");
+      const cycle = [
+        grant("mapped", back, caller),
+        ...(nested ? [grant("b", back, caller)] : []),
+      ];
+      expect(calls).toEqual([
+        ["map", roles + "alias"],
+        rootGrant,
+        ["load", roles + "mapped"],
+        ...(nested
+          ? [["map", roles + "b"], childGrant, ["load", roles + "b"]]
+          : []),
+        ...(back === "mapped" ? [["map", roles + "mapped"]] : []),
+        ...cycle,
+        ...cycle,
+        ...(nested ? [childGrant, grant("mapped", "b", "mapped")] : []),
+        rootGrant,
+        ...(nested ? [grant("b", "alias", "root")] : []),
+      ]);
+    },
+  );
+}
+
+for (const external of [false, true]) {
+  test.each([
+    [false, false],
+    [false, true],
+    [true, false],
+    [true, true],
+  ])(
+    "withdrawal across a mapped grant, " +
+      (external ? "external" : "local") +
+      " retry (raw %s, suspended %s)",
+    async (raw, suspended) => {
+      const paused = Promise.withResolvers(),
+        missing = Promise.withResolvers();
+      const started = Promise.withResolvers(),
+        granted = Promise.withResolvers();
+      let retry = false,
+        first = true;
+      const calls = [];
+      const manager = OWLManager.createOWLOntologyManager({
+        ...java,
+        iriMappers: [mapperFor("alias")],
+        documentLoader: {
+          authorize(i, c) {
+            calls.push(["auth", i.value, c.importingDocumentIRI?.value]);
+            if (
+              first &&
+              c.importingDocumentIRI?.value === roles + "b" &&
+              i.value === roles + "a"
+            ) {
+              first = false;
+              started.resolve();
+              if (suspended) return granted.promise;
+            }
+            return true;
+          },
+          load(i) {
+            calls.push(["load", i.value]);
+            if (i.value === roles + "a")
+              return importDocument(
+                "a",
+                retry
+                  ? ":a a owl:Ontology; owl:imports :b . :C a owl:Class ."
+                  : ":a a owl:Ontology; owl:imports :slow .",
+              );
+            if (i.value === roles + "slow") {
+              paused.resolve();
+              return missing.promise;
+            }
+            throw new Error("unexpected acquisition " + i.value);
+          },
+        },
+      });
+      const prior = raw
+        ? await importRead(
+            manager,
+            "alias",
+            ":unrelated a owl:Ontology . :C a owl:Class .",
+          )
+        : undefined;
+      const request = () =>
+        manager.loadOntologyFromOntologyDocument(roleIRI("a"), compatible);
+      const loading = request().catch((error) => error);
+      const read = (name) =>
+        importRead(
+          manager,
+          name,
+          `:${name} a owl:Ontology; owl:imports :alias . ` + classUse + " ",
+        );
+      let reading;
+      try {
+        await Promise.race([
+          paused.promise,
+          loading.then(() => {
+            throw new Error("missing slow import");
+          }),
+        ]);
+        reading = read("b");
+        await Promise.race([
+          started.promise,
+          reading.then(() => {
+            throw new Error("missing alias check");
+          }),
+        ]);
+        if (!suspended) await reading;
+        missing.resolve(undefined);
+        expect(await loading).toMatchObject({
+          code: "MISSING_IMPORT",
+          importIRI: roleIRI("slow"),
+        });
+      } finally {
+        missing.resolve(undefined);
+        granted.resolve(true);
+      }
+      const b = await reading;
+      const before = manager.getImportsClosure(b);
+      retry = true;
+      const a = external
+        ? await request()
+        : await importRead(manager, "a", ":a a owl:Ontology; owl:imports :b .");
+      const next = await read("next");
+      expectClosureMembers(before, b);
+      expectClosureMembers(manager.getImportsClosure(a), a, b);
+      expectClosureMembers(manager.getImportsClosure(b), b, a);
+      expectClosureMembers(manager.getImportsClosure(next), next, b, a);
+      if (raw)
+        expect(manager.getOntology(roleID(manager, "unrelated"))).toBe(prior);
+      expectDatatypeUse(manager, b, false);
+      expectDatatypeUse(manager, next, external);
+      const auth = (by) => ["auth", roles + "a", by && roles + by];
+      const fetch = [auth(), ["load", roles + "a"]];
+      expect(calls).toEqual([
+        ...fetch,
+        ["auth", roles + "slow", roles + "a"],
+        ["load", roles + "slow"],
+        auth("b"),
+        ...(suspended ? [] : [auth("b")]),
+        ...(external
+          ? [...fetch, auth("a"), auth("a"), auth("next"), auth("next")]
+          : []),
+      ]);
+    },
+  );
+}
+
 test.each([true, false])(
   "a stream registration visible during syntax admission follows publication (success %s)",
   async (success) => {
@@ -1289,11 +1522,6 @@ test.each([
   },
 );
 
-const mapperFor = (name) => ({
-  getDocumentIRI(i) {
-    return i.value === roles + name ? roles + "a" : undefined;
-  },
-});
 for (const back of ["alias", "a"]) {
   test.each(["allow", "deny", "cancel"])(
     "an external retry via :" +
