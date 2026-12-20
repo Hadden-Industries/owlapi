@@ -59,6 +59,113 @@ function importOwner(mapped) {
 
 for (const format of formats) {
   test.each([
+    ["outside the captured closure", "outside", false, false, false],
+    ["independently imported", "included", false, false, false],
+    ["absent document", "absent", false, true, true],
+    ["previously requested via mapper", "requested", true, false, true],
+    ["retained data role via mapper", "requested", true, true, false],
+    ["mapper with original version hit", "outside", true, false, true],
+  ])(
+    "Java " +
+      format.key +
+      " selects a stale version import by its acquisition history (%s)",
+    async (_name, history, mapped, dataOnA, allowed) => {
+      const { owner, load, calls } = importOwner(mapped);
+      const requested = history === "requested";
+      const declaration = "Declaration(DataProperty(<urn:lookup:tag>))";
+      const a = await load(
+        `Ontology(<urn:a> <urn:${requested ? "old" : "k"}> ${dataOnA ? declaration : ""})`,
+        documentIRI,
+      );
+      const root = await load(
+        'Ontology(<urn:root> Import(<urn:k>) DLSafeRule(Annotation(<urn:lookup:tag> "one") Body() Head()))',
+        "urn:doc:root",
+      );
+      expect(calls.filter(([kind]) => kind === "map")).toEqual(
+        requested ? [["map", "urn:k"]] : [],
+      );
+      const factory = owner.getOWLDataFactory();
+      owner.applyChange(
+        new SetOntologyID(
+          a,
+          factory.getOWLOntologyID(IRI.create("urn:a"), IRI.create("urn:new")),
+        ),
+      );
+      const b =
+        history === "absent"
+          ? undefined
+          : await load(`Ontology(<urn:b> ${declaration})`, "urn:k");
+      if (history === "included")
+        owner.applyChange(
+          new AddImport(
+            root,
+            factory.getOWLImportsDeclaration(IRI.create("urn:b")),
+          ),
+        );
+      const closure = owner.importsClosure(root);
+      expect(closure).toContain(a);
+      expect(closure.includes(b)).toBe(history === "included");
+      const before = [...calls];
+      const target = new StringDocumentTarget();
+      if (!allowed) {
+        const open = jest.fn((chunks) => {
+          for (const chunk of chunks) void chunk;
+        });
+        const refusal = { reason: "ONTOLOGY_NOT_REPRESENTABLE" };
+        await expect(
+          owner.saveOntology(root, format, new StreamDocumentTarget(open)),
+        ).rejects.toMatchObject(refusal);
+        expect(open).not.toHaveBeenCalled();
+        await expect(
+          owner.saveOntology(root, format, target),
+        ).rejects.toMatchObject(refusal);
+        expect(target.toString()).toBe("");
+      } else {
+        await owner.saveOntology(root, format, target);
+        // The stale name still resolves in the original closure. A fresh
+        // manager has only the current version and actual document bindings.
+        const fresh = mapped
+          ? importOwner(true)
+          : {
+              owner: OWLManager.createOWLOntologyManager({
+                behaviorProfileId: "java-owlapi-5.5.1",
+              }),
+            };
+        const current = await fresh.owner.loadOntologyFromOntologyDocument(
+          new StringDocumentSource(
+            `Ontology(<urn:a> <urn:new> ${dataOnA ? declaration : ""})`,
+            { format: OWLDocumentFormats.FUNCTIONAL, documentIRI },
+          ),
+        );
+        if (b) await fresh.load(`Ontology(<urn:b> ${declaration})`, "urn:k");
+        const { ontology, documents } =
+          await fresh.owner.loadOntologyGraphFromOntologyDocument(
+            new StringDocumentSource(target.toString(), {
+              format,
+              documentIRI: "urn:doc:reload",
+            }),
+            { ...options, missingImportHandling: "diagnostic" },
+          );
+        expect(
+          ontology.containsAxiom([...root.getAxiomsByType("SWRLRule")][0]),
+        ).toBe(true);
+        expect(ontology.getAxiomCount()).toBe(1);
+        expect(fresh.owner.importsClosure(ontology)).toEqual(
+          mapped ? [ontology, current] : [ontology],
+        );
+        const missing = documents[0].context.diagnostics.filter(
+          (d) => d.code === "MISSING_IMPORT",
+        );
+        expect(missing.map((d) => d.importIRI.value)).toEqual(
+          mapped ? [] : ["urn:k"],
+        );
+      }
+      expect(calls).toEqual(before);
+      expect(owner.importsClosure(root)).toEqual(closure);
+    },
+  );
+
+  test.each([
     ["rebound before descendant", ["b", "k", "via"], false],
     ["descendant visited first", ["aa", "b", "k"], true],
     ["independent import of A", ["a", "b", "k", "via"], true],

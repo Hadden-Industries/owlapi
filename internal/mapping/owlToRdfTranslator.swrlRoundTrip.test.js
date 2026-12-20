@@ -31,6 +31,50 @@ const libraryDocumentIri = "urn:example:mapped-library";
 const tagIri = "urn:example:tag";
 const parentIri = "urn:example:parent";
 
+test.each(formats)(
+  "a sole self-import takes precedence over a library version in $key",
+  async (format) => {
+    const setup = async () => {
+      const manager = createManager();
+      await load(
+        manager,
+        `Ontology(<urn:example:library> <urn:example:self> Declaration(DataProperty(<${tagIri}>)))`,
+      );
+      return manager;
+    };
+    const manager = await setup();
+    const root = await load(
+      manager,
+      `Ontology(<urn:example:self> Import(<urn:example:self>) DLSafeRule(Annotation(<${tagIri}> "one") Body() Head()))`,
+    );
+    expect(manager.importsClosure(root)).toEqual([root]);
+    const [rule] = root.getAxiomsByType("SWRLRule");
+    const text = new StringDocumentTarget(),
+      chunks = [];
+    await manager.saveOntology(root, format, text);
+    await manager.saveOntology(
+      root,
+      format,
+      new StreamDocumentTarget(async (bytes) => {
+        for await (const part of bytes) chunks.push(Buffer.from(part));
+      }),
+    );
+    expect(Buffer.concat(chunks).toString()).toBe(text.toString());
+    for (const hint of [format, undefined]) {
+      const reader = await setup();
+      const restored = await reader.loadOntologyFromOntologyDocument(
+        new StringDocumentSource(text.toString(), { format: hint }),
+        { parsingMode: "compatible" },
+      );
+      expect(reader.importsClosure(restored)).toEqual([restored]);
+      expect(restored.containsAxiom(rule)).toBe(true);
+      expect(
+        [...restored.getImportsDeclarations()].map((d) => d.iri.value),
+      ).toEqual(["urn:example:self"]);
+    }
+  },
+);
+
 const createLibraryWithBody = (body, activity) =>
   createManager({
     iriMappers: [

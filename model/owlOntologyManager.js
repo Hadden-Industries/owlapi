@@ -614,27 +614,43 @@ const isHttpIRI = (iri) => {
   }
 };
 
+// Replay one root import against the captured index. An exact provisional
+// self hit precedes the outside-closure check. Only previously requested
+// keys are eligible for retained-ID lookup after an identity miss.
+function selectStorageImport(iri, provisional, facts) {
+  if (
+    (provisional?.ontologyIRI?.value === iri &&
+      (!provisional.versionIRI || !facts.named)) ||
+    (provisional?.versionIRI?.value === iri && !facts.indexed)
+  )
+    return { kind: "self" };
+  if (facts.indexed) return facts.indexed;
+  if (facts.requested) return facts.retained;
+  return facts.fresh;
+}
+
 function capturedImportSignature(root) {
   return (check, provisional) => {
     const seen = new Set();
     const installed = new Map();
     return function* (iri) {
-      const selection = root.edges.get(iri);
-      if (!selection) return;
-      // Only an ID actually published before dependency acquisition can
-      // shadow a completed registration. A provisional self edge is a barrier.
-      if (
-        (provisional?.ontologyIRI?.value === iri &&
-          (!provisional.versionIRI || !selection.named)) ||
-        (provisional?.versionIRI?.value === iri && !selection.indexed)
-      ) {
+      const facts = root.edges.get(iri);
+      if (!facts) return;
+      const selection = selectStorageImport(iri, provisional, facts);
+      if (selection.kind === "outside")
+        throw new OWLOntologyStorageError(
+          "The serialized import selects a document outside the captured closure",
+          { reason: "ONTOLOGY_NOT_REPRESENTABLE", effectiveIRI: iri },
+        );
+      if (selection.kind === "self") {
         installed.set(iri, null);
         return;
       }
-      if (!selection.target) return;
+      if (selection.kind === "unavailable") return;
       // An earlier alias can already have contributed this member. The
       // current import still binds its own key for subsequent descendants.
-      if (selection.install) installed.set(iri, selection.target);
+      if (facts.indexed || !facts.requested)
+        installed.set(iri, selection.target);
       const stack = [selection.target];
       while (stack.length) {
         const turn = check();
@@ -1038,38 +1054,45 @@ export class OWLOntologyManager {
     // Only the root will be serialized. Child edges already describe
     // completed imports and retain their original registration identities.
     const effective = new Map();
-    const authored = new Map();
+    const classify = (member) => {
+      if (!completed(member)) return { kind: "unavailable" };
+      const target = captured.get(member);
+      return target ? { kind: "captured", target } : { kind: "outside" };
+    };
     for (const { iri } of snapshot.authoredImportDeclarations) {
       const key = javaSynonym(iri.value);
       const original = root.edges.get(iri.value);
+      const prior = effective.get(key);
+      if (prior) {
+        if (prior.original !== original)
+          throw new OWLOntologyStorageError(
+            "Different import bindings collapse to one RDF identifier",
+            {
+              reason: "ONTOLOGY_NOT_REPRESENTABLE",
+              importIRI: iri,
+              effectiveIRI: key,
+            },
+          );
+        continue;
+      }
       const emitted = key === iri.value ? iri : IRI.create(key);
       const current = this.#managedOntologyIndex.getOntologyByIRI(
         emitted,
         this.#behaviorContext.behaviorProfileDefinition.ontologyIdentityPolicy,
         ontology,
       );
-      const selected = completed(
-        current ?? this.#resolveJavaImport(emitted, true),
-      );
-      if (
-        (selected && !captured.has(selected)) ||
-        (authored.has(key) && authored.get(key) !== original)
-      ) {
-        throw new OWLOntologyStorageError(
-          "The serialized import cannot be verified against the captured documents",
-          {
-            reason: "ONTOLOGY_NOT_REPRESENTABLE",
-            importIRI: iri,
-            effectiveIRI: key,
-          },
-        );
-      }
-      authored.set(key, original);
+      // A mapper is not available during verification. Only the exact
+      // previously bound registration can stand as evidence in that case.
+      const fresh = this.#iriMappers.length
+        ? this.#boundMember(key)
+        : this.#managedOntologyIndex.getOntologyByDocumentIRI(emitted);
       effective.set(key, {
-        target: captured.get(selected),
+        original,
         named: current?.getOntologyID().ontologyIRI?.value === key,
-        indexed: Boolean(current),
-        install: Boolean(current) || !this.#requestedImportIRIs.has(key),
+        indexed: current && classify(current),
+        requested: this.#requestedImportIRIs.has(key),
+        retained: classify(this.#resolveJavaImport(emitted, true)),
+        fresh: classify(fresh),
       });
     }
     root.edges = effective;
@@ -1153,6 +1176,12 @@ export class OWLOntologyManager {
     );
   }
 
+  #boundMember(key) {
+    const previous = this.#retainedImports.get(key)?.member.deref();
+    if (previous && this.#managedOntologyIndex.hasOntology(previous))
+      return previous;
+  }
+
   #resolveJavaImport(importIRI, indexOnly = false) {
     // A withdrawn mapped edge still names its resolved document. Until
     // an authorized resolution supersedes it, a raw alias cannot fill it.
@@ -1183,11 +1212,7 @@ export class OWLOntologyManager {
       // A stale ID is not a document lookup. Without a mapper the actual
       // document registration is independent evidence. With one, keep
       // only the proven member while this manager still owns it.
-      const previous = retained.member.deref();
-      if (this.#iriMappers.length)
-        return previous && this.#managedOntologyIndex.hasOntology(previous)
-          ? previous
-          : undefined;
+      if (this.#iriMappers.length) return this.#boundMember(importIRI.value);
       return this.#managedOntologyIndex.getOntologyByDocumentIRI(importIRI);
     }
     return (

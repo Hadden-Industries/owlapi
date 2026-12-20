@@ -2260,6 +2260,17 @@ Keep the exact runtime observation for the separate renamed root masking a versi
 The signed review, source trace and existing deferral and version controls are separate evidence.
 Do not count them as execution of that blocked observation.
 
+#### SLICE-139 storage correction after `024fd27d`
+
+The proof covers one emitted root against the owner's frozen completed graph.
+Capture the identity, retained and fresh document choices separately for each distinct root import key.
+Choose between them only after the actual preparation establishes provisional self precedence.
+An eligible self-import contributes no unfinished signature.
+When identity lookup misses, use retained-ID fallback only for previously requested keys.
+For a fresh lookup use the exact document without a mapper, or the proven registered member with one.
+Reject an outside target only if that event actually selects it.
+Do not predict future mappings, fetch unavailable targets or rewrite descendant histories.
+
 ### SLICE-140 · Qualify the integrated source and packaged consumer
 
 **Trace** — REQ-128/134/135, AC-128/134/135, QA-128/134/135, DEC-149/150/151.
