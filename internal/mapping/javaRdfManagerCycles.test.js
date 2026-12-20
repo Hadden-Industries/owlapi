@@ -31,6 +31,68 @@ const document = (id, body, form) =>
   );
 
 for (const form of ["string", "stream"]) {
+  test.each([false, true])(
+    form + " manual import of an active document preserves its binding (%s)",
+    async (manual) => {
+      const begun = Promise.withResolvers(),
+        resume = Promise.withResolvers();
+      const load = jest.fn((i) => {
+        expect(i.value).toBe(ns + "slow");
+        begun.resolve();
+        return resume.promise;
+      });
+      const manager = OWLManager.createOWLOntologyManager({
+        behaviorProfileId: "java-owlapi-5.5.1",
+        documentLoader: { authorize: () => true, load },
+      });
+      const df = manager.getOWLDataFactory();
+      const iri = (k) => IRI.create(ns + k);
+      const id = (k) => df.getOWLOntologyID(iri(k));
+      const read = (k, body) =>
+        manager.loadOntologyFromOntologyDocument(
+          document(k, body, form),
+          config,
+        );
+      const c = manager.createOntology(id("c"));
+      const first = read(
+        "a",
+        ":x a owl:Ontology; owl:imports :slow . :C a owl:Class .",
+      );
+      await begun.promise;
+      const b = await read("b", ":b a owl:Ontology; owl:imports :a .");
+      const provisional = [...manager.getImportsClosure(b)].find(
+        (member) => member !== b,
+      );
+      expect(provisional.getOntologyID().ontologyIRI).toBeUndefined();
+      if (manual)
+        manager.applyChange(
+          new AddImport(c, df.getOWLImportsDeclaration(iri("a"))),
+        );
+      const duringB = manager.getImportsClosure(b),
+        duringC = manager.getImportsClosure(c);
+      resume.resolve(document("slow", ":slow a owl:Ontology .", form));
+      const a = await first,
+        slow = manager.getOntology(id("slow"));
+      expect(a).toBe(provisional);
+      expect(a).toBe(manager.getOntology(id("x")));
+      expect(duringB).toEqual(new Set([b, a]));
+      expect(duringC).toEqual(new Set(manual ? [c, a] : [c]));
+      expect(manager.getImportsClosure(b)).toEqual(new Set([b, a, slow]));
+      expect(manager.getImportsClosure(c)).toEqual(
+        new Set(manual ? [c, a, slow] : [c]),
+      );
+      const d = await read(
+        "d",
+        ":d a owl:Ontology; owl:imports :a . :D a rdfs:Datatype; owl:equivalentClass :C .",
+      );
+      expect(manager.getImportsClosure(d)).toEqual(new Set([d, a, slow]));
+      expect([...d.getAxioms()].map((ax) => ax.kind).sort()).toEqual([
+        "OWLDeclarationAxiom",
+        "OWLEquivalentClassesAxiom",
+      ]);
+      expect(load).toHaveBeenCalledTimes(1);
+    },
+  );
   test.each([true, false])(
     form +
       " an import withdrawn during authorization supplies no classes (conflict %s)",

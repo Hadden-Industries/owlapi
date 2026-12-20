@@ -12,6 +12,7 @@ afterAll(() => jest.unstable_unmockModule(seam));
 afterEach(() => jest.restoreAllMocks());
 const {
   AddImport,
+  RemoveImport,
   IRI,
   OWLManager,
   OWLOntology,
@@ -546,6 +547,240 @@ const reviewedSource = (body, name = "root", format = "turtle") =>
     [],
   );
 const compatible = { ...config, parsingMode: "compatible" };
+
+// Each suspended callback resumes only after a separate public load. Keep
+// the exact source bytes from the controls, including their terminal LF.
+const importDocument = (name, body) => reviewedSource(body + "\n", name);
+const importRead = (manager, name, body) =>
+  manager.loadOntologyFromOntologyDocument(
+    importDocument(name, body),
+    compatible,
+  );
+
+test.each([false, true])(
+  "a fresh nested closure contributes only checked members (leaf available early %s)",
+  async (early) => {
+    const paused = Promise.withResolvers(),
+      resume = Promise.withResolvers();
+    const grants = [],
+      loads = [];
+    let slow = 0;
+    const manager = OWLManager.createOWLOntologyManager({
+      ...java,
+      documentLoader: {
+        authorize(i, c) {
+          grants.push([
+            i.value,
+            c.importIRI?.value,
+            c.importingDocumentIRI?.value,
+          ]);
+          if (
+            i.value === roles + "slow" &&
+            c.importingDocumentIRI?.value === roles + "b" &&
+            ++slow === 2
+          ) {
+            paused.resolve();
+            return resume.promise;
+          }
+          return true;
+        },
+        load(i) {
+          loads.push(i.value);
+          if (i.value === roles + "leaf")
+            return importDocument(
+              "leaf",
+              ":leaf a owl:Ontology . :C a owl:Class .",
+            );
+          if (i.value === roles + "b")
+            return importDocument(
+              "b",
+              ":b a owl:Ontology; owl:imports :common, :slow .",
+            );
+          if (i.value === roles + "slow")
+            return importDocument("slow", ":slow a owl:Ontology .");
+          if (i.value === roles + "last") {
+            const member = manager.getOntology(roleID(manager, "common"));
+            const [declaration] = member.getImportsDeclarations();
+            manager.applyChange(new RemoveImport(member, declaration));
+            return importDocument("last", ":last a owl:Ontology .");
+          }
+          throw new Error("unexpected acquisition " + i.value);
+        },
+      },
+    });
+    const get = (name) => manager.getOntology(roleID(manager, name));
+    const common = manager.createOntology(roleID(manager, "common"));
+    const edge = manager
+      .getOWLDataFactory()
+      .getOWLImportsDeclaration(roleIRI("leaf"));
+    manager.applyChange(new AddImport(common, edge));
+    const loadLeaf = () =>
+      manager.loadOntologyFromOntologyDocument(roleIRI("leaf"), compatible);
+    let leaf = early ? await loadLeaf() : undefined;
+    const reading = importRead(
+      manager,
+      "root",
+      ":root a owl:Ontology; owl:imports :b . " +
+        classUse +
+        " :root owl:imports :last .",
+    );
+    try {
+      await Promise.race([
+        paused.promise,
+        reading.then(() => {
+          throw new Error("missed the final B recheck");
+        }),
+      ]);
+      leaf ??= await loadLeaf();
+    } finally {
+      resume.resolve(true);
+    }
+    const root = await reading;
+    const grant = (name, via, by) => [
+      roles + name,
+      via && roles + via,
+      by && roles + by,
+    ];
+    const commonLeaf = grant("leaf", "common", "b");
+    const slowGrant = grant("slow", "slow", "b");
+    const bGrant = grant("b", "b", "root"),
+      lastGrant = grant("last", "last", "root");
+    expect(grants).toEqual([
+      ...(early ? [grant("leaf")] : []),
+      bGrant,
+      ...(early ? [commonLeaf] : []),
+      slowGrant,
+      ...(early ? [commonLeaf] : []),
+      slowGrant,
+      ...(early ? [] : [grant("leaf")]),
+      lastGrant,
+      bGrant,
+      grant("slow", "b", "root"),
+      lastGrant,
+    ]);
+    expect(loads).toEqual(
+      (early
+        ? ["leaf", "b", "slow", "last"]
+        : ["b", "slow", "leaf", "last"]
+      ).map((n) => roles + n),
+    );
+    expect(get("leaf")).toBe(leaf);
+    expect(get("root")).toBe(root);
+    expect(get("common")).toBe(common);
+    expect([...root.getImportsDeclarations()].map((d) => d.iri.value)).toEqual([
+      roles + "b",
+      roles + "last",
+    ]);
+    expectClosureMembers(
+      manager.getImportsClosure(root),
+      root,
+      get("b"),
+      get("last"),
+      get("slow"),
+      common,
+    );
+    expectDatatypeUse(manager, root, early);
+  },
+);
+
+test.each([false, true])(
+  "a retained direct edge revalidates the authorized member (replacement %s)",
+  async (replace) => {
+    const paused = Promise.withResolvers(),
+      resume = Promise.withResolvers();
+    const grants = [],
+      loads = [];
+    const manager = OWLManager.createOWLOntologyManager({
+      ...java,
+      iriMappers: [
+        {
+          getDocumentIRI(i) {
+            if (i.value === roles + "alias") return roleIRI("oldFile");
+          },
+        },
+      ],
+      documentLoader: {
+        authorize(i, c) {
+          grants.push([i.value, c.importingDocumentIRI?.value]);
+          if (
+            c.importingDocumentIRI?.value === roles + "a" &&
+            i.value === roles + "oldFile"
+          ) {
+            paused.resolve();
+            return resume.promise;
+          }
+          return true;
+        },
+        load(i) {
+          loads.push(i.value);
+          if (i.value !== roles + "oldFile")
+            throw new Error("unexpected acquisition " + i.value);
+          return importDocument(
+            "oldFile",
+            ":old a owl:Ontology . :C a owl:Class .",
+          );
+        },
+      },
+    });
+    const p = await importRead(
+      manager,
+      "p",
+      ":p a owl:Ontology ; owl:imports :alias .",
+    );
+    const old = manager.getOntology(roleID(manager, "old"));
+    expectClosureMembers(manager.getImportsClosure(p), p, old);
+    const loading = importRead(
+      manager,
+      "a",
+      ":a a owl:Ontology ; owl:imports :alias . " + classUse,
+    );
+    let target = old;
+    try {
+      await Promise.race([
+        paused.promise,
+        loading.then(() => {
+          throw new Error("missed the retained grant");
+        }),
+      ]);
+      if (replace) {
+        target = await importRead(
+          manager,
+          "newFile",
+          ":alias a owl:Ontology .",
+        );
+        const d = await importRead(
+          manager,
+          "d",
+          ":d a owl:Ontology ; owl:imports :alias . " + classUse,
+        );
+        expectDatatypeUse(manager, d, false);
+        expectClosureMembers(manager.getImportsClosure(d), d, target);
+        expectClosureMembers(manager.getImportsClosure(p), p, target);
+      }
+    } finally {
+      resume.resolve(true);
+    }
+    const a = await loading;
+    expect(grants).toEqual(
+      (replace ? ["p", "p", "a"] : ["p", "p", "a", "a"]).map((by) => [
+        roles + "oldFile",
+        roles + by,
+      ]),
+    );
+    expect(loads).toEqual([roles + "oldFile"]);
+    expect(manager.getOntology(roleID(manager, "a"))).toBe(a);
+    expect(manager.getOntology(roleID(manager, "p"))).toBe(p);
+    expect(manager.getOntology(roleID(manager, "old"))).toBe(old);
+    if (replace)
+      expect(manager.getOntology(roleID(manager, "alias"))).toBe(target);
+    expect([...a.getImportsDeclarations()].map((d) => d.iri.value)).toEqual([
+      roles + "alias",
+    ]);
+    expectClosureMembers(manager.getImportsClosure(p), p, target);
+    expectClosureMembers(manager.getImportsClosure(a), a, target);
+    expectDatatypeUse(manager, a, !replace);
+  },
+);
 
 function expectClosureMembers(actual, ...members) {
   expect(actual.size).toBe(members.length);

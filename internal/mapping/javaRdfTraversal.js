@@ -37,7 +37,11 @@ import {
   BUILT_IN_DATA_PROPERTIES,
   BUILT_IN_OBJECT_PROPERTIES,
 } from "../rdfjs/vocabulary.js";
-import { isScopedListHead, JavaRdfPending } from "./javaRdfPending.js";
+import {
+  isScopedListHead,
+  isRestrictionSlot,
+  JavaRdfPending,
+} from "./javaRdfPending.js";
 import { JavaRdfAuthoredInputs } from "./javaRdfAuthoredInputs.js";
 import { readJavaReifierFields } from "./javaRdfSubjectView.js";
 import {
@@ -155,12 +159,14 @@ const negativeField = (field, old) => [
   RDF_NAMESPACE + old,
 ];
 const negativeSources = negativeField(O.sourceIndividual, "subject");
+const negativeProperties = negativeField(O.assertionProperty, "predicate");
+const negativeTargets = negativeField(O.targetValue, "object");
 
 // The source is selected before the marker drains eligible annotations.
 // Keep an ordered set per source field without a pending-triple index.
-function takeNegativeSource(fields) {
+function takeNegativeOperand(fields, names) {
   if (!fields) return;
-  for (const name of negativeSources) {
+  for (const name of names) {
     const bucket = fields.get(name);
     if (!bucket) continue;
     bucket.cursor ??= bucket.values.entries();
@@ -191,119 +197,208 @@ function streamSubproperty(s, o, has, record) {
   else if (has("annotation", s)) record("annotation", o);
 }
 
-// Keep only blank-valued annotation candidates and count their first uses
-// at the legacy marker. Unknown imported categories are resolved by the
-// manager from the preceding admissions, before the next acquisition.
+// The interval before each import retains only role, structural selection
+// and blank-provider observations. Resolve it once, in source order, using
+// the earlier admitted signatures. No logical axiom is constructed here.
 class DiscoveryIndividuals {
+  #execution;
   #used = new Set();
-  #values = new Map();
-  #annotations = new Set();
-  #objects = new Set();
-  #data = new Set();
-  #datatypes = new Set();
+  #roles = new Map();
   #properties = new Map();
-  #conditional = new Set();
+  #owners = new Map();
+  #blocked = new Map();
   #changes = [];
 
-  role(iri, role) {
-    if (role === "annotation") this.#annotations.add(iri);
-    if (role === "object") this.#objects.add(iri);
-    if (role === "data") this.#data.add(iri);
-    if (role === "datatype") this.#datatypes.add(iri);
+  constructor(execution) {
+    this.#execution = execution;
   }
-  #has(role, iri) {
-    if (role === "object")
-      return this.#objects.has(iri) || BUILT_IN_OBJECT_PROPERTIES.includes(iri);
-    if (role === "data")
-      return this.#data.has(iri) || BUILT_IN_DATA_PROPERTIES.includes(iri);
-    return (
-      this.#annotations.has(iri) || BUILT_IN_ANNOTATION_PROPERTIES.has(iri)
-    );
+  role(iri, role) {
+    if (["annotation", "object", "data", "datatype"].includes(role))
+      this.#changes.push({ role, iri });
   }
   use(term) {
-    if (
-      firstIndividual(this.#used, term) &&
-      this.#conditional.delete(term.value)
-    )
-      this.#changes.push({ value: term.value });
+    if (term.termType === "BlankNode")
+      this.#changes.push({ individual: term.value });
   }
   observe(subject, predicate, object) {
-    if (object.termType === "Literal") return;
+    const literal = object.termType === "Literal";
     const s = subject.termType === "NamedNode" ? subject.value : undefined;
     const o = object.termType === "NamedNode" ? object.value : undefined;
+    if (predicate === R.type && o === legacyNegativeType) {
+      this.#changes.push({ marker: termToId(subject) });
+      return;
+    }
+    if (literal) {
+      if (negativeTargets.includes(predicate))
+        this.#changes.push({
+          owner: termToId(subject),
+          predicate,
+          object,
+          literal,
+        });
+      return;
+    }
     if (predicate === O.inverseOf) {
       if (s) this.role(s, "object");
       if (o) this.role(o, "object");
     } else if (predicate === O.propertyChainAxiom && o) this.role(o, "object");
     else if (predicate === S.subPropertyOf && s && o)
-      streamSubproperty(
-        s,
-        o,
-        (role, iri) => this.#has(role, iri),
-        (role, iri) => this.role(iri, role),
-      );
+      this.#changes.push({ sub: s, super: o });
     else if (predicate === R.type && s && characteristics.has(o))
       this.role(s, "object");
     else if (predicate === O.onProperty)
       this.#properties.set(termToId(subject), o);
-    else if (
-      predicate === O.someValuesFrom &&
-      o &&
-      (this.#datatypes.has(o) || javaDataRange(o))
-    ) {
+    else if (predicate === O.someValuesFrom && o) {
       const property = this.#properties.get(termToId(subject));
-      if (property) this.role(property, "data");
+      if (property) this.#changes.push({ property, filler: o });
     }
+    // A streaming handler or restriction slot owns these resources. A
+    // literal overload does not share the resource's selection.
     if (
-      object.termType !== "BlankNode" ||
-      this.#used.has(object.value) ||
       predicate === R.first ||
       predicate === R.rest ||
+      predicate === O.versionIRI ||
       predicate === O.sameAs ||
       predicate === O.differentFrom ||
-      negativeSources.includes(predicate)
+      isRestrictionSlot(predicate)
     )
       return;
-    const key = termToId(subject);
-    let fields = this.#values.get(key);
-    if (!fields) this.#values.set(key, (fields = new Map()));
-    let values = fields.get(predicate);
-    if (!values) fields.set(predicate, (values = new Map()));
-    values.set(object.value, object);
-  }
-  async marker(subject, afterImport, execution) {
-    const fields = this.#values.get(termToId(subject));
-    if (!fields) return;
-    for (const [predicate, values] of fields) {
-      const turn = execution.cooperate();
-      if (turn) await turn;
-      const annotation = this.#has("annotation", predicate);
-      const logical =
-        this.#has("object", predicate) || this.#has("data", predicate);
-      const { namespace } = await javaIriKeyCooperative(predicate, execution);
-      const eligible = annotationAllowed(
-        annotation,
-        reservedNamespaces.has(namespace),
-        logical,
-      );
-      if (!eligible && !afterImport) continue;
-      for (const term of values.values()) {
-        const pause = execution.cooperate();
-        if (pause) await pause;
-        if (this.#used.has(term.value)) continue;
-        if (annotation || !afterImport) this.use(term);
-        else {
-          this.#conditional.add(term.value);
-          this.#changes.push({ value: term.value, predicate, eligible });
-        }
-      }
-      if (annotation || !afterImport) fields.delete(predicate);
-    }
+    if (
+      !o ||
+      negativeSources.includes(predicate) ||
+      negativeProperties.includes(predicate)
+    )
+      this.#changes.push({
+        owner: termToId(subject),
+        predicate,
+        object,
+        literal,
+      });
   }
   prefix() {
     const changes = this.#changes;
     this.#changes = [];
-    return { individualCount: this.#used.size, changes };
+    return {
+      changes,
+      resolveUses: async (lookup) => this.#advance(changes, lookup),
+    };
+  }
+  #has(role, iri) {
+    if (this.#roles.get(iri)?.has(role)) return true;
+    if (role === "object") return BUILT_IN_OBJECT_PROPERTIES.includes(iri);
+    if (role === "data") return BUILT_IN_DATA_PROPERTIES.includes(iri);
+    if (role === "datatype") return javaDataRange(iri);
+    return BUILT_IN_ANNOTATION_PROPERTIES.has(iri);
+  }
+  #record(role, iri) {
+    let roles = this.#roles.get(iri);
+    if (!roles) this.#roles.set(iri, (roles = new Set()));
+    roles.add(role);
+  }
+  async #refresh(iri, lookup) {
+    const kinds = await lookup(iri);
+    for (const kind of kinds) {
+      const type = ENTITY_DECLARATION_TYPES[kind];
+      if (type) this.#record(declarations.get(type)[1], iri);
+    }
+    if (this.#has("annotation", iri)) await this.#wake(iri);
+  }
+  async #wake(predicate) {
+    const waiting = this.#blocked.get(predicate);
+    if (!waiting) return;
+    this.#blocked.delete(predicate);
+    for (const owner of waiting) {
+      const turn = this.#execution.cooperate();
+      if (turn) await turn;
+      owner.dirty.add(predicate);
+    }
+  }
+  #store({ owner: key, predicate, object, literal }) {
+    let owner = this.#owners.get(key);
+    if (!owner)
+      this.#owners.set(
+        key,
+        (owner = {
+          resources: new Map(),
+          literals: new Map(),
+          dirty: new Set(),
+        }),
+      );
+    const fields = literal ? owner.literals : owner.resources;
+    let group = fields.get(predicate);
+    if (!group) fields.set(predicate, (group = { values: new Map() }));
+    group.values.set(termToId(object), object);
+    if (!literal && !this.#blocked.get(predicate)?.has(owner))
+      owner.dirty.add(predicate);
+  }
+  async #marker(owner, lookup) {
+    if (!owner) return;
+    const source = takeNegativeOperand(owner.resources, negativeSources);
+    const property = takeNegativeOperand(owner.resources, negativeProperties);
+    const target = takeNegativeOperand(owner.literals, negativeTargets);
+    if (!source || !property || !target) return;
+    firstIndividual(this.#used, source);
+    for (const predicate of owner.dirty) {
+      const turn = this.#execution.cooperate();
+      if (turn) await turn;
+      const group = owner.resources.get(predicate);
+      if (!group) continue;
+      await this.#refresh(predicate, lookup);
+      const { namespace } = await javaIriKeyCooperative(
+        predicate,
+        this.#execution,
+      );
+      if (
+        !annotationAllowed(
+          this.#has("annotation", predicate),
+          reservedNamespaces.has(namespace),
+          this.#has("object", predicate) || this.#has("data", predicate),
+        )
+      ) {
+        let waiting = this.#blocked.get(predicate);
+        if (!waiting) this.#blocked.set(predicate, (waiting = new Set()));
+        waiting.add(owner);
+        continue;
+      }
+      for (const term of group.values.values()) {
+        const pause = this.#execution.cooperate();
+        if (pause) await pause;
+        firstIndividual(this.#used, term);
+      }
+      owner.resources.delete(predicate);
+    }
+    owner.dirty.clear();
+  }
+  async #advance(changes, lookup) {
+    for (const predicate of this.#blocked.keys())
+      await this.#refresh(predicate, lookup);
+    for (const step of changes) {
+      const pause = this.#execution.cooperate();
+      if (pause) await pause;
+      if (step.marker)
+        await this.#marker(this.#owners.get(step.marker), lookup);
+      else if (step.individual !== undefined) this.#used.add(step.individual);
+      else if (step.role) {
+        this.#record(step.role, step.iri);
+        if (step.role === "annotation") await this.#wake(step.iri);
+      } else if (step.sub) {
+        await this.#refresh(step.sub, lookup);
+        await this.#refresh(step.super, lookup);
+        streamSubproperty(
+          step.sub,
+          step.super,
+          (role, key) => this.#has(role, key),
+          (role, key) => this.#record(role, key),
+        );
+        for (const iri of [step.sub, step.super])
+          if (this.#has("annotation", iri)) await this.#wake(iri);
+      } else if (step.property) {
+        await this.#refresh(step.filler, lookup);
+        if (this.#has("datatype", step.filler))
+          this.#record("data", step.property);
+      } else this.#store(step);
+    }
+    return this.#used.size;
   }
 }
 
@@ -342,8 +437,7 @@ export async function discoverJavaDocument(input, transaction) {
     fields = new Map(),
     imports = new Map();
   const runs = read.javaAllocationRuns()[Symbol.iterator]();
-  const individuals = new DiscoveryIndividuals(),
-    negativeOwners = new Map(),
+  const individuals = new DiscoveryIndividuals(execution),
     remaps = new Map(),
     receivers = new RuleReceivers();
   let run = runs.next(),
@@ -367,26 +461,9 @@ export async function discoverJavaDocument(input, transaction) {
         : quad.object;
     headers.observe(subject, predicate, object, quad.object);
     individuals.observe(subject, predicate, object);
-    if (negativeSources.includes(predicate) && object.termType !== "Literal") {
-      const owner = termToId(subject);
-      let sources = negativeOwners.get(owner);
-      if (!sources) negativeOwners.set(owner, (sources = new Map()));
-      let bucket = sources.get(predicate);
-      if (!bucket) sources.set(predicate, (bucket = { values: new Map() }));
-      bucket.values.set(termToId(object), object);
-    }
     // Predict only the first provider calls that precede an import. CP3
     // still owns the actual visits and the final allocation delta.
     if (predicate === R.type && alias !== undefined) {
-      if (alias === legacyNegativeType) {
-        const source = takeNegativeSource(
-          negativeOwners.get(termToId(subject)),
-        );
-        if (source) {
-          individuals.use(source);
-          await individuals.marker(subject, imports.size > 0, execution);
-        }
-      }
       if (
         alias === SWRL.Imp &&
         subject.termType === "NamedNode" &&
@@ -1315,8 +1392,8 @@ export class JavaRdfTraversal {
       });
     };
     const source = take(negativeSources);
-    const property = take(negativeField(O.assertionProperty, "predicate"));
-    const target = take(negativeField(O.targetValue, "object"), true);
+    const property = take(negativeProperties);
+    const target = take(negativeTargets, true);
     const individual = await this.#execution.afterFactoryCall(
       this.#individual(source),
     );

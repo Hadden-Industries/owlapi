@@ -1938,6 +1938,24 @@ The native labels `_:C` and `_:genidC` produce one callback name.
 Keep that deterministic JS collision distinct from the two provider-generated Rio names.
 Count different entity kinds separately and preserve distinct generated positions without predicting unknown child offsets.
 
+#### SLICE-138 admission evidence at `f0120cd3`
+
+Keep the result of each actual import operation with its request.
+For reuse, keep the identities covered by the manager's checks.
+For a fresh document, follow its own completed dependency results.
+A missing grant supplies no signature.
+Intersect those facts with current bindings and registrations before admitting a contribution.
+The loader and manual import changes use the same binding installation after their respective successful operations.
+Manual changes confer no loader authorization.
+
+Resolve allocation evidence in source order between import events.
+The manager supplies a keyed view of previously admitted entity kinds.
+The mapping layer decides which roles transfer at each subproperty link and when a legacy marker consumes a blank annotation value.
+Select the structural source, property and target first.
+Keep unrelated occurrences separate from the selected operands, skipped slots and streamed versions.
+An unchanged blocked predicate waits for a relevant role change instead of revisiting all its values at every marker.
+Measure retained operations and actual visits independently in the [work controls](../../internal/mapping/javaRdfManagerWork.test.js).
+
 ### SLICE-139 · Activate one complete reader
 
 **Trace** — REQ-129 through REQ-135 with matching AC and QA numbers, DEC-144 through DEC-151.

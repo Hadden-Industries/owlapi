@@ -152,7 +152,7 @@ function assertRoot(manager, root, expectedCount, individualCount) {
   expect(anonymous.size).toBe(individualCount);
 }
 
-function setup(form, route, ending = "", withRoles = false) {
+function setup(form, route, ending = "", roles) {
   const source = (id, text, format = "turtle") =>
     traversalSource(
       { documentIRI: ns + id, text: text + ending, format },
@@ -168,7 +168,7 @@ function setup(form, route, ending = "", withRoles = false) {
     value === ns + "roles"
       ? source(
           "roles",
-          prefixes + ":roles a owl:Ontology . :note a owl:ObjectProperty .",
+          prefixes + ":roles a owl:Ontology ." + (roles ? " " + roles : ""),
         )
       : leaf(),
   );
@@ -176,15 +176,18 @@ function setup(form, route, ending = "", withRoles = false) {
     ...java,
     documentLoader: {
       authorize: (iri) =>
-        iri.value === ns + "leaf" || (withRoles && iri.value === ns + "roles"),
+        iri.value === ns + "leaf" ||
+        (roles !== undefined && iri.value === ns + "roles"),
       load,
     },
   });
-  const read = (id, body) =>
+  const document = (id, text) =>
     manager.loadOntologyFromOntologyDocument(
-      source(id, prefixes + ":" + id + " a owl:Ontology . " + body),
+      source(id, prefixes + text),
       config,
     );
+  const read = (id, body) =>
+    document(id, ":" + id + " a owl:Ontology . " + body);
   const lookup = () =>
     manager.getOntology(
       manager.getOWLDataFactory().getOWLOntologyID(IRI.create(ns + "leaf")),
@@ -219,6 +222,7 @@ function setup(form, route, ending = "", withRoles = false) {
   };
   return {
     read,
+    document,
     load,
     manager,
     lookup,
@@ -226,6 +230,26 @@ function setup(form, route, ending = "", withRoles = false) {
     preload: () => manager.loadOntologyFromOntologyDocument(leaf(), config),
   };
 }
+
+const higher = ":higher a owl:ObjectProperty .";
+const edge = ":root owl:imports :roles . ";
+const link = ":note rdfs:subPropertyOf :higher . ";
+const header = ":root a owl:Ontology . ";
+const marker = custom + " ";
+const propagation = [
+  [
+    "import then link",
+    higher,
+    ":root a owl:Ontology; owl:imports :roles . " + link + marker,
+    true,
+  ],
+  ["link then import", higher, header + link + edge + marker, false],
+  ["late import", higher, header + link + marker + edge, false],
+  ["late import then link", higher, header + marker + edge + link, false],
+  ["absent import", undefined, header + link + marker, false],
+  ["unseeded import then link", "", header + edge + link + marker, false],
+  ["link then unseeded import", "", header + link + edge + marker, false],
+];
 
 for (const form of ["string", "stream"]) {
   test.each([true, false])(
@@ -235,7 +259,7 @@ for (const form of ["string", "stream"]) {
         form,
         "turtle",
         "\n",
-        true,
+        ":note a owl:ObjectProperty .",
       );
       const edge = ":root owl:imports :roles . ";
       const marker = custom + " ";
@@ -300,6 +324,105 @@ for (const form of ["string", "stream"]) {
     },
   );
   for (const route of ["inline", "turtle", "rdfxml"]) {
+    // Streaming propagation occurs at the link. A later import can change
+    // its eventual axiom without changing the earlier marker's payload.
+    test.each(propagation)(
+      form + " " + route + " negative annotation with %s",
+      async (_, roles, text, propagated) => {
+        const { manager, document, lookup, load, read, check } = setup(
+          form,
+          route,
+          "\n",
+          roles,
+        );
+        const inline = route === "inline";
+        const root = await document(
+          "root",
+          text + (inline ? declaration : ":root owl:imports :leaf ."),
+        );
+        assertRoot(manager, root, 2 + Number(propagated) + Number(inline), 1);
+        const axioms = [...root.getAxioms()];
+        const kind = roles ? "ObjectProperty" : "AnnotationProperty";
+        expect(axioms.map((a) => a.toStructuralTuple())).toContainEqual([
+          "OWLSub" + kind + "OfAxiom",
+          ["OWL" + kind, ["IRI", note]],
+          ["OWL" + kind, ["IRI", ns + "higher"]],
+          [],
+        ]);
+        const negative = axioms.find(
+          (a) => a.kind === "OWLNegativeDataPropertyAssertionAxiom",
+        );
+        expect(negative.annotations.map((a) => a.property.iri.value)).toEqual(
+          propagated ? [] : [note],
+        );
+        const assertion = axioms.find(
+          (a) => a.kind === "OWLObjectPropertyAssertionAxiom",
+        );
+        if (propagated) {
+          expect(assertion.property.iri.value).toBe(note);
+          expect(assertion.subject.iri.value).toBe(ns + "n");
+        } else expect(assertion).toBeUndefined();
+        expect(load.mock.calls.map(([iri]) => iri.value)).toEqual([
+          ...(roles === undefined ? [] : [ns + "roles"]),
+          ...(inline ? [] : [ns + "leaf"]),
+        ]);
+        check(inline ? root : lookup(), propagated ? 0 : 1);
+        check(await read("next", declaration), 2);
+      },
+    );
+
+    // None of these resource fields is available to the annotation drain.
+    // The negative assertion's own property slot exposes a named callback IRI.
+    test.each(["onProperty", "versionIRI", "assertionProperty"])(
+      form + " " + route + " consumed or reserved owl:%s",
+      async (field) => {
+        const { manager, read, lookup, load, check } = setup(form, route, "\n");
+        const inline = route === "inline";
+        const own = field === "assertionProperty";
+        const predicate = "owl:" + field;
+        const body = own
+          ? negative(":s").replace(
+              "owl:assertionProperty :p",
+              "owl:assertionProperty _:i",
+            )
+          : marker.replace(":note", predicate);
+        const root = await read(
+          "root",
+          predicate +
+            " a owl:AnnotationProperty . " +
+            body +
+            (inline ? declaration : ":root owl:imports :leaf ."),
+        );
+        assertRoot(manager, root, 2 + Number(inline), 0);
+        const df = manager.getOWLDataFactory();
+        const expected = [
+          df.getOWLDeclarationAxiom(
+            df.getOWLAnnotationProperty(
+              IRI.create("http://www.w3.org/2002/07/owl#" + field),
+            ),
+          ),
+          df.getOWLNegativeDataPropertyAssertionAxiom(
+            df.getOWLDataProperty(
+              IRI.create(own ? "_:genid-nodeid-_:i" : ns + "p"),
+            ),
+            df.getOWLNamedIndividual(IRI.create(ns + "s")),
+            df.getOWLLiteral("y"),
+          ),
+        ];
+        if (inline)
+          expected.push(
+            df.getOWLDeclarationAxiom(
+              df.getOWLClass(IRI.create("_:genid2147483648")),
+            ),
+          );
+        else check(lookup(), 0);
+        expect([...root.getAxioms()].map((a) => a.toStructuralTuple())).toEqual(
+          expect.arrayContaining(expected.map((a) => a.toStructuralTuple())),
+        );
+        expect(load).toHaveBeenCalledTimes(inline ? 0 : 1);
+        check(await read("next", declaration), 1);
+      },
+    );
     test.each(legacyPayloads)(
       form + " " + route + " negative annotation allocation for %s",
       async (kind, before, after, atImport, total, properties) => {
