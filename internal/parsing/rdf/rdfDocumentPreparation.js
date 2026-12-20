@@ -28,14 +28,26 @@ export const acceptsOntologyBuild = (transaction) =>
 
 /** Apply the published RDF header, imports, axioms and diagnostics in their observable order. */
 export async function publishRdfTranslation(
-  { context, ontology, buildBuffer, checkPublication },
+  {
+    context,
+    ontology,
+    buildBuffer,
+    checkPublication,
+    pauseImports,
+    resumeImports,
+  },
   transaction,
 ) {
   checkPublication?.();
   const candidates = context.javaRdfOntologyIdCandidates;
   if (!candidates) transaction.setOntologyID(ontology.getOntologyID());
   transaction.addAnnotations(ontology.getAnnotations());
-  await transaction.addImportsDeclarations(ontology.getImportsDeclarations());
+  const declarations = ontology.getImportsDeclarations();
+  // Only the manager's dependency submission is outside translation time.
+  // A rejected submission ends this attempt and owns its original failure.
+  pauseImports?.();
+  await transaction.addImportsDeclarations(declarations);
+  resumeImports?.();
   checkPublication?.();
   const receive = buildReceivers.get(transaction);
   if (receive && buildBuffer) receive(buildBuffer);

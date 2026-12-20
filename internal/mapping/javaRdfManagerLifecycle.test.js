@@ -550,12 +550,311 @@ const compatible = { ...config, parsingMode: "compatible" };
 
 // Each suspended callback resumes only after a separate public load. Keep
 // the exact source bytes from the controls, including their terminal LF.
-const importDocument = (name, body) => reviewedSource(body + "\n", name);
+const importDocument = (name, body, form = "string") =>
+  traversalSource(
+    {
+      text: prefixes + body + "\n",
+      documentIRI: roles + name,
+      format: "turtle",
+    },
+    form,
+    [7],
+    [],
+  );
 const importRead = (manager, name, body) =>
   manager.loadOntologyFromOntologyDocument(
     importDocument(name, body),
     compatible,
   );
+
+// The mapper input, retrieval IRI and final ontology ID may all differ.
+// Only a real superseding binding can displace a completed mapped load.
+for (const form of ["string", "stream"]) {
+  test.each(["before", "during", "after", "redirect", "mapped"])(
+    form + " a raw document cannot displace the mapped import (%s)",
+    async (timing) => {
+      const nested = timing === "redirect" || timing === "mapped";
+      const calls = [];
+      let raw;
+      const doc = (name, body) => importDocument(name, body, form);
+      const manager = OWLManager.createOWLOntologyManager({
+        ...java,
+        iriMappers: [
+          {
+            getDocumentIRI(i) {
+              calls.push(["map", i.value]);
+              if (i.value === roles + "alias") return roleIRI("mapped");
+              if (timing === "mapped" && i.value === roles + "other")
+                return roleIRI("alias");
+            },
+          },
+        ],
+        documentLoader: {
+          authorize(i, c) {
+            calls.push([
+              "auth",
+              i.value,
+              c.importIRI?.value,
+              c.importingDocumentIRI?.value,
+            ]);
+            return true;
+          },
+          async load(i) {
+            calls.push(["load", i.value]);
+            if (i.value === roles + "mapped") {
+              if (timing === "during")
+                raw = await manager.loadOntologyFromOntologyDocument(
+                  doc("alias", ":unrelated a owl:Ontology ."),
+                  compatible,
+                );
+              return doc(
+                "mapped",
+                nested
+                  ? ":actual a owl:Ontology; owl:imports :other . :C a owl:Class ."
+                  : ":actual a owl:Ontology . :C a owl:Class .",
+              );
+            }
+            if (
+              nested &&
+              i.value === roles + (timing === "mapped" ? "alias" : "other")
+            )
+              return doc("alias", ":unrelated a owl:Ontology .");
+            throw new Error("unexpected acquisition " + i.value);
+          },
+        },
+      });
+      const index = traceManagerIndex(manager);
+      // Exclude the index tracer's synchronous lookup before any load.
+      calls.length = 0;
+      const readRaw = () =>
+        manager.loadOntologyFromOntologyDocument(
+          doc("alias", ":unrelated a owl:Ontology ."),
+          compatible,
+        );
+      if (timing === "before") raw = await readRaw();
+      const { ontology: root, documents } =
+        await manager.loadOntologyGraphFromOntologyDocument(
+          doc("root", ":root a owl:Ontology; owl:imports :alias . " + classUse),
+          compatible,
+        );
+      if (timing === "after") raw = await readRaw();
+      const actual = manager.getOntology(roleID(manager, "actual"));
+      if (nested) raw = manager.getOntology(roleID(manager, "unrelated"));
+      expect(index.getOntologyByDocumentIRI(roleIRI("alias"))).toBe(raw);
+      expect(index.getOntologyByDocumentIRI(roleIRI("mapped"))).toBe(actual);
+      expect(documents.map((d) => d.context.documentIRI.value)).toEqual(
+        (nested ? ["alias", "mapped", "root"] : ["mapped", "root"]).map(
+          (n) => roles + n,
+        ),
+      );
+      expect(
+        [...root.getImportsDeclarations()].map((d) => d.iri.value),
+      ).toEqual([roles + "alias"]);
+      expect(
+        [...actual.getImportsDeclarations()].map((d) => d.iri.value),
+      ).toEqual(nested ? [roles + "other"] : []);
+      const alias = roles + "alias",
+        mapped = roles + "mapped",
+        other = roles + "other";
+      const target = timing === "mapped" ? alias : other;
+      const grant = ["auth", mapped, alias, roles + "root"];
+      expect(calls).toEqual([
+        ["map", alias],
+        grant,
+        ["load", mapped],
+        ...(nested
+          ? [
+              ["map", other],
+              ["auth", target, other, mapped],
+              ["load", target],
+              ...(timing === "redirect"
+                ? [["auth", alias, other, mapped]]
+                : []),
+              ["auth", target, other, mapped],
+              ...(timing === "redirect"
+                ? [["auth", alias, other, mapped]]
+                : []),
+            ]
+          : []),
+        grant,
+        ...(nested ? [["auth", target, alias, roles + "root"]] : []),
+        ...(timing === "redirect"
+          ? [["auth", alias, alias, roles + "root"]]
+          : []),
+      ]);
+      expectClosureMembers(
+        manager.getImportsClosure(actual),
+        actual,
+        ...(nested ? [raw] : []),
+      );
+      expectClosureMembers(
+        manager.getImportsClosure(root),
+        root,
+        actual,
+        ...(nested ? [raw] : []),
+      );
+      expectDatatypeUse(manager, root, true);
+    },
+  );
+  test.each([
+    "missing",
+    "raw",
+    "loaded",
+    "later",
+    "later-after-use",
+    "deny",
+    "abort",
+  ])(
+    form +
+      " a fresh child's diagnostic miss stays separate from publication (%s)",
+    async (mode) => {
+      const mapped = mode !== "raw";
+      const loaded = mode === "loaded";
+      const later = mode === "later" || mode === "later-after-use";
+      const controller = new AbortController();
+      const reason = new Error("cancel the child's publication recheck");
+      const calls = [];
+      const raw = roles + "raw",
+        target = roles + "mapped",
+        b = roles + "b";
+      const manager = OWLManager.createOWLOntologyManager({
+        ...java,
+        iriMappers: [
+          {
+            getDocumentIRI(i) {
+              return mapped && i.value === raw ? roleIRI("mapped") : undefined;
+            },
+          },
+        ],
+        documentLoader: {
+          authorize(i, c) {
+            calls.push([
+              "auth",
+              i.value,
+              c.importIRI?.value,
+              c.importingDocumentIRI?.value,
+            ]);
+            if (i.value === raw && c.importingDocumentIRI?.value === b) {
+              if (mode === "deny") return false;
+              if (mode === "abort") controller.abort(reason);
+            }
+            return true;
+          },
+          load(i) {
+            calls.push(["load", i.value]);
+            if (i.value === raw)
+              return importDocument(
+                "raw",
+                loaded
+                  ? ":other a owl:Ontology . :X a owl:Class ."
+                  : ":other a owl:Ontology . :C a owl:Class .",
+              );
+            if (i.value === b)
+              return importDocument(
+                "b",
+                ":b a owl:Ontology; owl:imports :raw . ",
+                form,
+              );
+            if (i.value === target)
+              return loaded
+                ? importDocument(
+                    "mapped",
+                    ":actual a owl:Ontology . :C a owl:Class .",
+                    form,
+                  )
+                : undefined;
+            throw new Error("unexpected acquisition " + i.value);
+          },
+        },
+      });
+      const prior = await manager.loadOntologyFromOntologyDocument(
+        roleIRI("raw"),
+        compatible,
+      );
+      const extra = ":root owl:imports :raw .";
+      const reading = manager.loadOntologyGraphFromOntologyDocument(
+        importDocument(
+          "root",
+          ":root a owl:Ontology; owl:imports :b . " +
+            (mode === "later" ? extra + " " : "") +
+            classUse +
+            (mode === "later-after-use" ? " " + extra : ""),
+          form,
+        ),
+        {
+          ...compatible,
+          missingImportHandling: "diagnostic",
+          signal: controller.signal,
+        },
+      );
+      const grant = ["auth", b, b, roles + "root"];
+      const rawGrant = ["auth", raw, raw, b];
+      const directGrant = ["auth", raw, raw, roles + "root"];
+      const childGrant = ["auth", target, raw, b];
+      const beforePublication = [
+        ["auth", raw, undefined, undefined],
+        ["load", raw],
+        grant,
+        ["load", b],
+        ...(mapped ? [childGrant, ["load", target]] : [rawGrant]),
+        loaded ? childGrant : rawGrant,
+      ];
+      if (mode === "deny" || mode === "abort") {
+        if (mode === "deny")
+          await expect(reading).rejects.toMatchObject({
+            code: "SECURITY_POLICY_VIOLATION",
+          });
+        else await expect(reading).rejects.toBe(reason);
+        expect(calls).toEqual(beforePublication);
+        expect(manager.getOntology(roleID(manager, "other"))).toBe(prior);
+        expect(manager.getOntology(roleID(manager, "b"))).toBeUndefined();
+        expect(manager.getOntology(roleID(manager, "root"))).toBeUndefined();
+        return;
+      }
+      const { ontology: root, documents } = await reading;
+      const child = manager.getOntology(roleID(manager, "b"));
+      expect(manager.getOntology(roleID(manager, "other"))).toBe(prior);
+      const member = loaded
+        ? manager.getOntology(roleID(manager, "actual"))
+        : prior;
+      expectClosureMembers(
+        manager.getImportsClosure(root),
+        root,
+        child,
+        member,
+      );
+      expectClosureMembers(manager.getImportsClosure(child), child, member);
+      expect(
+        [...child.getImportsDeclarations()].map((d) => d.iri.value),
+      ).toEqual([raw]);
+      expect(unparsed(manager, child)).toEqual([]);
+      const merged = "RDF_DATASET_GRAPHS_MERGED";
+      expect(
+        documents.map(({ context }) => [
+          context.documentIRI.value,
+          context.diagnostics.map((d) => d.code),
+        ]),
+      ).toEqual([
+        ...(loaded ? [[target, [merged]]] : []),
+        [b, mapped && !loaded ? [merged, "MISSING_IMPORT"] : [merged]],
+        [roles + "root", [merged]],
+      ]);
+      if (mapped && !loaded)
+        expect(documents[0].context.diagnostics[1]).toMatchObject({
+          documentIRI: { value: target },
+          importIRI: { value: raw },
+        });
+      expect(calls).toEqual([
+        ...beforePublication,
+        ...(later ? [directGrant] : []),
+        grant,
+        ["auth", loaded ? target : raw, b, roles + "root"],
+        ...(later ? [directGrant] : []),
+      ]);
+      expectDatatypeUse(manager, root, !mapped || loaded || mode === "later");
+    },
+  );
+}
 
 test.each([false, true])(
   "a fresh nested closure contributes only checked members (leaf available early %s)",

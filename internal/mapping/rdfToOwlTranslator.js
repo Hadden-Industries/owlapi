@@ -1149,7 +1149,7 @@ class OntologyTransaction {
       : [...this.#axioms].reverse();
   }
 
-  commit(context, transfer = false, checkPublication) {
+  commit(context, transfer = false, publicationClock) {
     const buildBuffer = transfer && this.#owned;
     const ontologyID = this.#ontologyID || this.#dataFactory.getOWLOntologyID();
     const ontology =
@@ -1174,7 +1174,13 @@ class OntologyTransaction {
       context: frozenContext,
       ontology,
       ...(buildBuffer ? { buildBuffer: this.#axioms } : {}),
-      ...(checkPublication ? { checkPublication } : {}),
+      ...(publicationClock
+        ? {
+            checkPublication: () => publicationClock.check(),
+            pauseImports: () => publicationClock.pause(),
+            resumeImports: () => publicationClock.resume(),
+          }
+        : {}),
     });
   }
 }
@@ -13307,8 +13313,8 @@ export class RdfToOwlTranslator {
         selectedGraph: input.selectedGraph,
       },
       transfer,
-      input.useJavaEvents && transfer
-        ? input.execution.check.bind(input.execution)
+      input.useJavaEvents && input.caller === "manager" && transfer
+        ? input.execution
         : undefined,
     );
   }

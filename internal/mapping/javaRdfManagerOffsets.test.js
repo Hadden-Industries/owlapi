@@ -133,14 +133,20 @@ const postRows = [
   ],
 ];
 
-function assertRoot(manager, root, expectedCount, individualCount) {
+function assertRoot(
+  manager,
+  root,
+  expectedCount,
+  individualCount,
+  pending = [],
+) {
   expect(root.getAxiomCount()).toBe(expectedCount);
   expect(
     manager
       .getOntologyFormat(root)
       .getOntologyLoaderMetaData()
       .getUnparsedTriples(),
-  ).toEqual([]);
+  ).toEqual(pending);
   const anonymous = new Set();
   function visit(term) {
     if (!Array.isArray(term)) return;
@@ -260,7 +266,7 @@ const callbackLeads = [
   ["reserved", logical, marker.replace(":note", "owl:declaredAs")],
 ];
 
-function negativeModel(kind) {
+function negativeModel(kind, late = false) {
   const iri = (value) => ["IRI", value];
   const entity = (type, value) => ["OWL" + type, iri(value)];
   const object = (value) => entity("ObjectProperty", ns + value);
@@ -283,24 +289,73 @@ function negativeModel(kind) {
       annotations,
     ],
   ];
-  if (kind === "datatype") {
-    const data = entity("Datatype", ns + "T");
-    result.push(
-      ["OWLDatatypeDefinitionAxiom", data, string, []],
-      [
+  if (["datatype", "blank complement", "named complement"].includes(kind)) {
+    const data =
+      kind === "blank complement"
+        ? ["OWLDataComplementOf", string]
+        : entity("Datatype", ns + "T");
+    if (kind === "datatype")
+      result.push(["OWLDatatypeDefinitionAxiom", data, string, []]);
+    if (late)
+      annotations.push([
+        "OWLAnnotation",
+        entity("AnnotationProperty", note),
+        blank,
+        [],
+      ]);
+    else
+      result.push([
         "OWLAnnotationAssertionAxiom",
         entity("AnnotationProperty", note),
         iri(ns + "n"),
         blank,
         [],
-      ],
-      [
-        "OWLSubClassOfAxiom",
-        entity("Class", ns + "X"),
-        ["OWLDataSomeValuesFrom", [entity("DataProperty", note)], data],
+      ]);
+    result.push([
+      "OWLSubClassOfAxiom",
+      entity("Class", ns + "X"),
+      ["OWLDataSomeValuesFrom", [entity("DataProperty", note)], data],
+      [],
+    ]);
+  } else if (["intersection", "literal", "nonmatching"].includes(kind)) {
+    const t = entity("Class", ns + "T");
+    annotations.push([
+      "OWLAnnotation",
+      entity("AnnotationProperty", note),
+      blank,
+      [],
+    ]);
+    result.push([
+      "OWLSubClassOfAxiom",
+      entity("Class", ns + "X"),
+      ["OWLObjectSomeValuesFrom", object("note"), t],
+      [],
+    ]);
+    if (kind === "literal")
+      result.push([
+        "OWLAnnotationAssertionAxiom",
+        entity(
+          "AnnotationProperty",
+          "http://www.w3.org/2002/07/owl#datatypeComplementOf",
+        ),
+        iri(ns + "T"),
+        literal("ignored"),
         [],
-      ],
-    );
+      ]);
+    if (kind === "intersection")
+      result.push([
+        "OWLEquivalentClassesAxiom",
+        [
+          t,
+          [
+            "OWLObjectIntersectionOf",
+            ["integer", "string"].map((name) =>
+              entity("Class", "http://www.w3.org/2001/XMLSchema#" + name),
+            ),
+          ],
+        ],
+        [],
+      ]);
   } else if (kind === "slot" || kind === "consumed") {
     const property = entity(
       "AnnotationProperty",
@@ -352,6 +407,91 @@ const propagation = [
 
 for (const form of ["string", "stream"]) {
   for (const placement of ["inline", "nested", "both"]) {
+    // Both complement endpoints gain datatype membership at the link.
+    // A later link cannot change the prior streaming existential decision.
+    const complement = "owl:datatypeComplementOf xsd:string";
+    const complements = [
+      ["blank complement", "_:T", complement, 0],
+      ["named complement", ":T", complement, 0],
+      ["blank complement", "_:T", complement, 1, true],
+      ["named complement", ":T", complement, 1, true],
+      ["literal", ":T", 'owl:datatypeComplementOf "ignored"', 1],
+      ["nonmatching", ":T", complement, 1],
+    ];
+    if (placement !== "both")
+      complements.push(
+        ["datatype", ":T", "owl:equivalentClass xsd:string", 0],
+        [
+          "intersection",
+          ":T",
+          "owl:intersectionOf (xsd:string xsd:integer)",
+          3,
+        ],
+      );
+    test.each(complements)(
+      form + " " + placement + " existential using %s (#%#)",
+      async (kind, term, expression, offset, late = false) => {
+        const { manager, read, document, lookup, load, check } = setup(
+          form,
+          "turtle",
+          " \n",
+        );
+        const definition =
+          (kind === "nonmatching" ? ":Other" : term) + " " + expression + " . ";
+        const restriction =
+          "_:r owl:onProperty :note; owl:someValuesFrom " + term + " . ";
+        const body =
+          (late ? restriction + definition : definition + restriction) +
+          ":X rdfs:subClassOf _:r . " +
+          marker +
+          " ";
+        const suffix =
+          placement === "inline"
+            ? declaration
+            : placement === "nested"
+              ? ":root owl:imports :leaf ."
+              : ":root owl:imports :leaf . " + declaration;
+        const root = await read("root", body + suffix);
+        const expected = negativeModel(kind, late);
+        if (placement !== "nested")
+          expected.push([
+            "OWLDeclarationAxiom",
+            [
+              "OWLClass",
+              [
+                "IRI",
+                "_:genid" +
+                  (2147483648 + offset + Number(placement === "both")),
+              ],
+            ],
+            [],
+          ]);
+        const named = (value) => ({ termType: "NamedNode", value });
+        const pending =
+          kind === "named complement" || kind === "nonmatching"
+            ? [
+                {
+                  subject: named(ns + (kind === "nonmatching" ? "Other" : "T")),
+                  predicate: named(
+                    "http://www.w3.org/2002/07/owl#datatypeComplementOf",
+                  ),
+                  object: named("http://www.w3.org/2001/XMLSchema#string"),
+                },
+              ]
+            : [];
+        assertRoot(manager, root, expected.length, 1, pending);
+        expect([...root.getAxioms()].map((a) => a.toStructuralTuple())).toEqual(
+          expect.arrayContaining(expected),
+        );
+        expect(load).toHaveBeenCalledTimes(placement === "inline" ? 0 : 1);
+        if (placement !== "inline") check(lookup(), offset);
+        const next = await document("next", declaration);
+        check(
+          next,
+          kind === "intersection" ? 4 : 2 + Number(placement === "both"),
+        );
+      },
+    );
     test.each(placement === "both" ? callbackLeads.slice(0, 3) : callbackLeads)(
       form + " " + placement + " callback with %s evidence",
       async (kind, before, negativeBody) => {

@@ -642,6 +642,7 @@ export class OWLOntologyManager {
   #activeRdf = new WeakMap();
   #retryEdges = new Map();
   #bindingOwners = new Map();
+  #resolving = new Map();
   #importDeclarationsRevision = 0;
   #javaClosureCache = new WeakMap();
   #registeredClosureCache = new WeakMap();
@@ -1132,19 +1133,19 @@ export class OWLOntologyManager {
     for (;;) {
       const revision = this.#managedOntologyIndex.revision;
       const bindings = this.#importDeclarationsRevision;
-      const pending = [result],
+      const pending = [{ edge: result }],
         reached = new Map(),
         fresh = new Map();
       let work = 0;
       while (pending.length) {
         if (++work % 512 === 0 && turn.due()) await turn.wait();
         this.#throwIfAborted(configuration);
-        const edge = pending.pop();
+        const { edge, limits } = pending.pop();
         const { target: current, approved, dependencies } = edge;
-        const authority = approved ?? dependencies;
+        const authority = limits ?? approved ?? dependencies;
         if (
           !current ||
-          !authority ||
+          (!approved && !dependencies) ||
           this.#resolveJavaImport(edge.iri) !== current ||
           reached.get(current)?.has(authority) ||
           this.#activeRdf.has(current) ||
@@ -1154,6 +1155,16 @@ export class OWLOntologyManager {
           ) !== current
         )
           continue;
+        let permitted = true;
+        for (let limit = limits; limit; limit = limit.parent) {
+          if (++work % 512 === 0 && turn.due()) await turn.wait();
+          this.#throwIfAborted(configuration);
+          if (!limit.members.has(current)) {
+            permitted = false;
+            break;
+          }
+        }
+        if (!permitted) continue;
         if (!reached.has(current)) reached.set(current, new Set());
         reached.get(current).add(authority);
         const snapshot = readOntologySnapshot(current);
@@ -1166,13 +1177,24 @@ export class OWLOntologyManager {
           const iri = declaration.iri;
           if (approved)
             pending.push({
-              iri,
-              target: this.#resolveJavaImport(iri),
-              approved,
+              limits,
+              edge: {
+                iri,
+                target: this.#resolveJavaImport(iri),
+                approved,
+              },
             });
           else {
             const nested = dependencies.get(iri.value);
-            if (nested) pending.push(nested);
+            if (!nested?.target) continue;
+            const recheck = edge.rechecks?.get(iri.value);
+            if (recheck && recheck.target !== nested.target) continue;
+            pending.push({
+              edge: nested,
+              limits: recheck?.approved
+                ? { members: recheck.approved, parent: limits }
+                : limits,
+            });
           }
         }
       }
@@ -1677,24 +1699,37 @@ export class OWLOntologyManager {
   }
 
   async #loadImport(importIRI, importingEntry, configuration, session, depth) {
-    const prior = session.managedOntologyIndexSession
-      ? undefined
-      : this.#resolveJavaImport(importIRI);
-    const result = await this.#resolveImportEvent(
-      importIRI,
-      importingEntry,
-      configuration,
-      session,
-      depth,
-    );
+    // Raw document lookup can change as a side effect of loading a mapped
+    // child. Only a binding operation on this import key supersedes it.
+    const key = importIRI.value;
+    let flight;
+    if (!session.managedOntologyIndexSession) {
+      flight = this.#resolving.get(key);
+      if (!flight)
+        this.#resolving.set(key, (flight = { count: 0, version: 0 }));
+      flight.count++;
+    }
+    const version = flight?.version;
+    let result;
+    try {
+      result = await this.#resolveImportEvent(
+        importIRI,
+        importingEntry,
+        configuration,
+        session,
+        depth,
+      );
+    } finally {
+      if (flight && --flight.count === 0) this.#resolving.delete(key);
+    }
     if (!result) return { iri: importIRI, outcome: "missing" };
     const { target, retained, dependencies } = result;
-    const current = session.managedOntologyIndexSession
-      ? undefined
-      : this.#resolveJavaImport(importIRI);
+    const changed = flight?.version !== version;
     if (
       !session.managedOntologyIndexSession &&
-      ((current !== target && (retained || current !== prior)) ||
+      ((changed && flight.target !== target) ||
+        ((changed || retained) &&
+          this.#resolveJavaImport(importIRI) !== target) ||
         this.#managedOntologyIndex.getOntologyByID(target.getOntologyID()) !==
           target)
     )
@@ -1879,8 +1914,13 @@ export class OWLOntologyManager {
       importIRI,
     );
     if (session.managedOntologyIndexSession) return { target: loadedDocument };
-    const { ontology: target, approved, dependencies } = loadedDocument;
-    return { target, approved, dependencies };
+    const {
+      ontology: target,
+      approved,
+      dependencies,
+      rechecks,
+    } = loadedDocument;
+    return { target, approved, dependencies, rechecks };
   }
 
   async #authorizeImportedOntology(
@@ -1940,7 +1980,15 @@ export class OWLOntologyManager {
       this.#installBinding(importIRI, importedOntology);
     }
   }
+  #bindingChanged(iri, target) {
+    const flight = this.#resolving.get(iri);
+    if (flight) {
+      flight.version++;
+      flight.target = target;
+    }
+  }
   #installBinding(importIRI, importedOntology) {
+    this.#bindingChanged(importIRI.value, importedOntology);
     this.#forgetDeferredBinding(importIRI.value);
     this.#importedOntologyIDsByImportIRI.set(
       importIRI.value,
@@ -1980,6 +2028,7 @@ export class OWLOntologyManager {
         if (!binding) continue;
         for (const iri of binding.keys) {
           if (this.#bindingOwners.get(iri) !== binding) continue;
+          this.#bindingChanged(iri, ontology);
           this.#bindingOwners.delete(iri);
           this.#importedOntologyIDsByImportIRI.set(
             iri,
@@ -1995,6 +2044,7 @@ export class OWLOntologyManager {
     // No failed ontology, transient ID, graph or authorization survives.
     for (const iri of active.keys) {
       if (this.#bindingOwners.get(iri) !== active) continue;
+      this.#bindingChanged(iri);
       this.#importedOntologyIDsByImportIRI.delete(iri);
       this.#importDeclarationsRevision++;
       if (active.document === undefined) this.#bindingOwners.delete(iri);
@@ -2126,7 +2176,11 @@ export class OWLOntologyManager {
                 session,
                 depth,
               );
-              entry.dependencies.set(iri, result);
+              // Keep a discovery miss even when the publication transaction
+              // independently authorizes a retained fallback for this IRI.
+              if (javaHistory && !occurrence)
+                (entry.rechecks ??= new Map()).set(iri, result);
+              else entry.dependencies.set(iri, result);
               if (occurrence) {
                 const members = await this.#admittedMembers(
                   result,
@@ -2276,6 +2330,7 @@ export class OWLOntologyManager {
       return {
         ontology: committed.ontology,
         dependencies: publication.entry.dependencies,
+        rechecks: publication.entry.rechecks,
       };
     } catch (error) {
       committed.prepared?.dispose?.();
@@ -2706,6 +2761,7 @@ export class OWLOntologyManager {
     if (usesJavaIndexSemantics)
       for (const descriptor of materializedChanges) {
         if (descriptor.kind === "REMOVE_IMPORT") {
+          this.#bindingChanged(descriptor.value.iri.value);
           this.#forgetDeferredBinding(descriptor.value.iri.value);
           this.#importedOntologyIDsByImportIRI.delete(
             descriptor.value.iri.value,

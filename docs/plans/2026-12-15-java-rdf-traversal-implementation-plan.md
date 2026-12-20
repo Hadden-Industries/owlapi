@@ -1978,6 +1978,23 @@ Drain the current slot in that case, and leave an unexposed slot alone.
 The resource `owl:declaredAs` callback completes even when it emits no declaration.
 Across the paired native observations the corrected child suffix is `2147483648` for the inverse, datatype and completed callback cases, and `2147483649` for the exposed slot.
 
+#### SLICE-138 corrections after `a883f97f`
+
+During an acquisition, track changes to the requested import's explicit binding.
+Registering another document under the raw import IRI does not supersede a mapped load.
+Keep the discovery result and the publication recheck separate.
+A recheck can refuse or narrow the eligible signature but cannot turn a discovery miss into a successful edge.
+The [lifecycle controls](../../internal/mapping/javaRdfManagerLifecycle.test.js) check both authorization sequences, current closures and the class evidence available to the importer.
+
+Pause the same translation clock around publication's import submission.
+Charge the preceding identity and annotation work and check cancellation before transferring axioms.
+Each dependency still has its own deadline.
+The [timing controls](../../internal/mapping/javaRdfManagerCycles.test.js) separate two in-budget waits from one overdue authorization and an exhausted translation budget.
+
+Share class and datatype role transitions at each resource visit.
+The blank and named datatype complement controls require a child callback suffix of `2147483648` followed by the root's `2147483649`.
+Keep the named residual, literal overload and class-first intersection decision independent.
+
 ### SLICE-139 · Activate one complete reader
 
 **Trace** — REQ-129 through REQ-135 with matching AC and QA numbers, DEC-144 through DEC-151.

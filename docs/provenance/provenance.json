@@ -8856,6 +8856,25 @@
       ]
     },
     {
+      "id": "JAVA-RDF-138-COMPLEMENT-TIMING",
+      "reference": "referenceOwlapi551Release",
+      "question": "When does a datatype complement establish the role consulted by a later existential and its annotation payload?",
+      "publicBasis": "Fresh and batched public native Java 5.5.1 controls for named and anonymous complements, with separate provider traces and paired JavaScript transports.",
+      "implementationSourcesInspected": [
+        "parsers/src/main/java/org/semanticweb/owlapi/rdf/rdfxml/parser/TripleHandlers.java",
+        "parsers/src/main/java/org/semanticweb/owlapi/rdf/rdfxml/parser/OWLRDFConsumer.java"
+      ],
+      "sourceRevision": "f760b3a4c107c6d5f90f856e5680c39b18af646f",
+      "reason": "Separate role transfer at a resource callback from consuming the constructor or allocating the later anonymous value.",
+      "finding": "Both endpoints gain datatype membership at the resource visit. An earlier complement changes the subsequent property choice without attaching the anonymous value to the negative assertion. The named constructor remains pending while the selected anonymous constructor is consumed.",
+      "productionUse": "Use a shared project role decision for discovery and construction and retain independent physical, allocation and annotation checks. No implementation text or Java control flow was copied.",
+      "evidence": [
+        "docs/plans/2026-12-15-java-rdf-traversal-implementation-plan.md",
+        "internal/mapping/javaRdfManagerOffsets.test.js",
+        "internal/mapping/javaRdfManagerWork.test.js"
+      ]
+    },
+    {
       "id": "PHASE1-RESEARCH-INVERSE-PROPERTY-AXIOM",
       "question": "Whether inverse-object-property axiom operands are order-insensitive while retaining a repeated operand",
       "publicBasis": "W3C OWL 2 Structural Specification section 9.2.4 and public OWLAPI API behavior",

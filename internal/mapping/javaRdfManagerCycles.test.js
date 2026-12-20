@@ -31,6 +31,142 @@ const document = (id, body, form) =>
   );
 
 for (const form of ["string", "stream"]) {
+  test(
+    form +
+      " manager still enforces the deadline of a single publication recheck",
+    async () => {
+      jest.useFakeTimers({
+        doNotFake: ["queueMicrotask", "setImmediate", "nextTick"],
+      });
+      try {
+        const waiting = Promise.withResolvers();
+        const authorize = jest
+          .fn()
+          .mockReturnValueOnce(true)
+          .mockImplementationOnce(() => {
+            waiting.resolve();
+            return new Promise(() => {});
+          });
+        const manager = OWLManager.createOWLOntologyManager({
+          behaviorProfileId: "java-owlapi-5.5.1",
+          documentLoader: {
+            authorize,
+            load: () => document("leaf", ":leaf a owl:Ontology .", form),
+          },
+        });
+        const failed = manager
+          .loadOntologyFromOntologyDocument(
+            document("root", ":root a owl:Ontology; owl:imports :leaf .", form),
+            { ...config, timeoutMs: 220 },
+          )
+          .catch((error) => error);
+        await waiting.promise;
+        await jest.advanceTimersByTimeAsync(221);
+        expect(await failed).toMatchObject({
+          code: "RESOURCE_LIMIT_EXCEEDED",
+          resource: "deadline",
+          limit: 220,
+        });
+        expect(authorize).toHaveBeenCalledTimes(2);
+        const lookup = (id) =>
+          manager.getOntology(
+            manager.getOWLDataFactory().getOWLOntologyID(IRI.create(ns + id)),
+          );
+        expect(lookup("root")).toBeUndefined();
+        expect(lookup("leaf")).toBeDefined();
+      } finally {
+        jest.useRealTimers();
+      }
+    },
+  );
+  test(
+    form +
+      " elapsed translation work still fails before publication reauthorization",
+    async () => {
+      let time = 0;
+      jest.spyOn(performance, "now").mockImplementation(() => time);
+      const authorize = jest.fn(() => true);
+      const manager = OWLManager.createOWLOntologyManager({
+        behaviorProfileId: "java-owlapi-5.5.1",
+        documentLoader: {
+          authorize,
+          load: () => document("leaf", ":leaf a owl:Ontology .", form),
+        },
+      });
+      const factory = manager.getOWLDataFactory(),
+        make = factory.getOWLSubClassOfAxiom.bind(factory);
+      jest
+        .spyOn(factory, "getOWLSubClassOfAxiom")
+        .mockImplementation((...args) => {
+          const axiom = make(...args);
+          time += 221;
+          return axiom;
+        });
+      await expect(
+        manager.loadOntologyFromOntologyDocument(
+          document(
+            "root",
+            ":root a owl:Ontology; owl:imports :leaf . :C rdfs:subClassOf :D .",
+            form,
+          ),
+          { ...config, timeoutMs: 220 },
+        ),
+      ).rejects.toMatchObject({
+        code: "RESOURCE_LIMIT_EXCEEDED",
+        resource: "timeoutMs",
+        limit: 220,
+        observed: 221,
+      });
+      expect(authorize).toHaveBeenCalledTimes(1);
+    },
+  );
+  test.each([1, 2])(
+    form +
+      " import authorization pass %i does not spend the RDF translation budget",
+    async (slowPass) => {
+      let time = 0;
+      jest.spyOn(performance, "now").mockImplementation(() => time);
+      const calls = [],
+        counts = new Map();
+      const manager = OWLManager.createOWLOntologyManager({
+        behaviorProfileId: "java-owlapi-5.5.1",
+        documentLoader: {
+          async authorize({ value }) {
+            const pass = (counts.get(value) ?? 0) + 1;
+            counts.set(value, pass);
+            calls.push([value, pass]);
+            if (pass === slowPass) {
+              await Promise.resolve();
+              time += 140;
+            }
+            return true;
+          },
+          load({ value }) {
+            return document(
+              value.slice(ns.length),
+              `<${value}> a owl:Ontology .`,
+              form,
+            );
+          },
+        },
+      });
+      const root = await manager.loadOntologyFromOntologyDocument(
+        document(
+          "root",
+          ":root a owl:Ontology; owl:imports :left,:right .",
+          form,
+        ),
+        { ...config, timeoutMs: 220 },
+      );
+      expect(time).toBe(280);
+      expect(calls).toEqual(
+        [1, 2].flatMap((pass) => ["left", "right"].map((x) => [ns + x, pass])),
+      );
+      expect(manager.getImportsClosure(root).size).toBe(3);
+      expect(root.getImportsDeclarations().size).toBe(2);
+      expect(root.getAxiomCount()).toBe(0);
+    },
+  );
   test.each([false, true])(
     form + " manual import of an active document preserves its binding (%s)",
     async (manual) => {

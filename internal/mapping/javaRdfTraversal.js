@@ -195,6 +195,36 @@ function inferTypes(s, o, has, record) {
   else if (has("datatype", s)) record("datatype", o);
 }
 
+// These resource handlers supply roles without taking their operands.
+// Intersection tests the subject first. The ordinary range rule tests
+// the object first, so keep the two precedence rules distinct.
+function streamTypeLink(predicate, s, o, has, record) {
+  switch (predicate) {
+    case O.complementOf:
+    case O.datatypeComplementOf: {
+      const role = predicate === O.complementOf ? "class" : "datatype";
+      record(role, s);
+      record(role, o);
+      break;
+    }
+    case O.onClass:
+      record("class", o);
+      break;
+    case O.onDataRange:
+      record("datatype", o);
+      break;
+    case O.hasKey:
+    case O.disjointUnionOf:
+      record("class", s);
+      break;
+    case O.intersectionOf:
+      inferTypes(o, s, has, record);
+      break;
+    default:
+      inferTypes(s, o, has, record);
+  }
+}
+
 function streamSubproperty(s, o, has, record) {
   if (has("object", o)) record("object", s);
   else if (has("data", o)) record("data", o);
@@ -262,13 +292,18 @@ class DiscoveryIndividuals {
     else if (
       predicate === O.equivalentClass ||
       predicate === S.range ||
+      predicate === O.complementOf ||
+      predicate === O.datatypeComplementOf ||
+      predicate === O.intersectionOf ||
+      predicate === O.onClass ||
+      predicate === O.onDataRange ||
+      predicate === O.hasKey ||
+      predicate === O.disjointUnionOf ||
       predicate === O.propertyDisjointWith
     )
-      this.#changes.push({ left: s, right: o });
+      this.#changes.push({ left: s, right: o, predicate });
     else if (predicate === R.type && characteristics.has(o))
       this.role(s, "object");
-    else if (predicate === O.onClass) this.role(o, "class");
-    else if (predicate === O.onDataRange) this.role(o, "datatype");
     if (isRestrictionSlot(predicate)) {
       this.#changes.push({
         owner: termToId(subject),
@@ -442,13 +477,10 @@ class DiscoveryIndividuals {
           right = step.super ?? step.right;
         this.#refresh(left, lookup);
         this.#refresh(right, lookup);
-        const transfer = step.sub ? streamSubproperty : inferTypes;
-        transfer(
-          left,
-          right,
-          (role, key) => this.#has(role, key),
-          (role, key) => this.#record(role, key),
-        );
+        const has = (role, key) => this.#has(role, key);
+        const record = (role, key) => this.#record(role, key);
+        if (step.sub) streamSubproperty(left, right, has, record);
+        else streamTypeLink(step.predicate, left, right, has, record);
         if (step.sub)
           for (const iri of [left, right])
             if (this.#has("annotation", iri)) await this.#wake(iri);
@@ -2165,33 +2197,20 @@ export class JavaRdfTraversal {
         break;
       case S.range:
       case O.propertyDisjointWith:
-        this.#inferTypes(s, o);
-        break;
       case O.hasKey:
       case O.disjointUnionOf:
-        this.#recordRole("class", s);
-        break;
       case O.intersectionOf:
-        // The intersection handler tests both class roles before either
-        // datatype role. Range inference tests the object first instead.
-        if (this.#has("class", s)) this.#recordRole("class", o);
-        else if (this.#has("class", o)) this.#recordRole("class", s);
-        else if (this.#has("datatype", s)) this.#recordRole("datatype", o);
-        else if (this.#has("datatype", o)) this.#recordRole("datatype", s);
-        break;
       case O.complementOf:
-        this.#recordRole("class", s);
-        this.#recordRole("class", o);
-        break;
       case O.datatypeComplementOf:
-        this.#recordRole("datatype", s);
-        this.#recordRole("datatype", o);
-        break;
       case O.onClass:
-        this.#recordRole("class", o);
-        break;
       case O.onDataRange:
-        this.#recordRole("datatype", o);
+        streamTypeLink(
+          p.term.value,
+          s,
+          o,
+          (role, key) => this.#has(role, key),
+          (role, key) => this.#recordRole(role, key),
+        );
         break;
       case O.onProperty:
         this.#recordRole("restriction", s);
