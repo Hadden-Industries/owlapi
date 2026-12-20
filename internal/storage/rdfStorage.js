@@ -289,7 +289,11 @@ export async function verifyRdfStorageProjection(
       true,
     );
     await checkProjectedImports(projection.imports, prepared.imports);
-    ({ ontology } = await prepared.reconstruct([], [], false, signature));
+    const provisional = prepared.deferOntologyIdentity
+      ? undefined
+      : prepared.ontology.getOntologyID();
+    const visible = signature && ((check) => signature(check, provisional));
+    ({ ontology } = await prepared.reconstruct([], [], false, visible));
   } catch (cause) {
     if (!(cause instanceof OWLParserError)) throw cause;
     throw new OWLOntologyStorageError(

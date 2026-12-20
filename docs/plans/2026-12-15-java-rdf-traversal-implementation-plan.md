@@ -2247,6 +2247,19 @@ Collect preflight text without retaining a publishable XML failure prefix.
 Keep the original writer error and ordinary unprojected Java append behavior.
 Check both target forms and the existing [rule and singleton controls](../../internal/storage/javaRdfRuleStorage.test.js).
 
+#### SLICE-139 storage correction after `6e59bbd9`
+
+Keep the last bound member weakly alongside its retained ID.
+When the ID is stale, use the actual document registration without a mapper or the still-registered bound member when a mapper is configured.
+Capture the index choice excluding the saving root at every identity priority.
+Only a provisional ID actually selected before the emitted imports can act as a self barrier.
+Keep the manager's public lookup unchanged.
+
+The [rename controls](../../internal/storage/rdfStorageSwrlLookup.test.js) check both target forms and the absence of save-time callbacks.
+Keep the exact runtime observation for the separate renamed root masking a versioned import **unverified**.
+The signed review, source trace and existing deferral and version controls are separate evidence.
+Do not count them as execution of that blocked observation.
+
 ### SLICE-140 · Qualify the integrated source and packaged consumer
 
 **Trace** — REQ-128/134/135, AC-128/134/135, QA-128/134/135, DEC-149/150/151.

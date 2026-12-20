@@ -615,12 +615,23 @@ const isHttpIRI = (iri) => {
 };
 
 function capturedImportSignature(root) {
-  return (check) => {
+  return (check, provisional) => {
     const seen = new Set();
     const installed = new Map();
     return function* (iri) {
       const selection = root.edges.get(iri);
       if (!selection) return;
+      // Only an ID actually published before dependency acquisition can
+      // shadow a completed registration. A provisional self edge is a barrier.
+      if (
+        (provisional?.ontologyIRI?.value === iri &&
+          (!provisional.versionIRI || !selection.named)) ||
+        (provisional?.versionIRI?.value === iri && !selection.indexed)
+      ) {
+        installed.set(iri, null);
+        return;
+      }
+      if (!selection.target) return;
       // An earlier alias can already have contributed this member. The
       // current import still binds its own key for subsequent descendants.
       if (selection.install) installed.set(iri, selection.target);
@@ -635,7 +646,8 @@ function capturedImportSignature(root) {
         for (const [key, child] of current.edges) {
           const pause = check();
           if (pause) yield pause;
-          stack.push(installed.get(key) ?? child);
+          const next = installed.has(key) ? installed.get(key) : child;
+          if (next) stack.push(next);
         }
       }
     };
@@ -668,7 +680,7 @@ export class OWLOntologyManager {
   #loaderConfiguration;
   #loaderConfigurationsByOntologyID = new Map();
   #requestedImportIRIs = new Set();
-  #importedOntologyIDsByImportIRI = new Map();
+  #retainedImports = new Map();
   // Only successful private Java RDF publications contribute. Concurrent
   // roots each keep their own start and add deltas rather than end positions.
   #javaPublishedAllocations = 0;
@@ -1034,6 +1046,7 @@ export class OWLOntologyManager {
       const current = this.#managedOntologyIndex.getOntologyByIRI(
         emitted,
         this.#behaviorContext.behaviorProfileDefinition.ontologyIdentityPolicy,
+        ontology,
       );
       const selected = completed(
         current ?? this.#resolveJavaImport(emitted, true),
@@ -1052,11 +1065,12 @@ export class OWLOntologyManager {
         );
       }
       authored.set(key, original);
-      if (selected)
-        effective.set(key, {
-          target: captured.get(selected),
-          install: Boolean(current) || !this.#requestedImportIRIs.has(key),
-        });
+      effective.set(key, {
+        target: captured.get(selected),
+        named: current?.getOntologyID().ontologyIRI?.value === key,
+        indexed: Boolean(current),
+        install: Boolean(current) || !this.#requestedImportIRIs.has(key),
+      });
     }
     root.edges = effective;
     return capturedImportSignature(root);
@@ -1072,7 +1086,7 @@ export class OWLOntologyManager {
         .importResolution === "retained-id"
     ) {
       const indexRevision = this.#managedOntologyIndex.revision;
-      const importedCount = this.#importedOntologyIDsByImportIRI.size;
+      const importedCount = this.#retainedImports.size;
       const importDeclarationsRevision = this.#importDeclarationsRevision;
       const cached = this.#javaClosureCache.get(ontology);
       if (
@@ -1155,24 +1169,33 @@ export class OWLOntologyManager {
       return this.#managedOntologyIndex.getOntologyByDocumentIRI(
         IRI.create(binding.document),
       );
-    const retainedID = this.#importedOntologyIDsByImportIRI.get(
-      importIRI.value,
-    );
+    const retained = this.#retainedImports.get(importIRI.value);
     const flight = this.#resolving.get(importIRI.value);
     const selected = flight?.selection;
     const document =
       selected && selected.version === flight.version
         ? selected.document
         : importIRI;
-    return retainedID
-      ? indexOnly
-        ? this.#registeredOntology(retainedID)
-        : this.getOntology(retainedID)
-      : (this.#managedOntologyIndex.getOntologyByIRI(
-          importIRI,
-          this.#behaviorContext.behaviorProfileDefinition
-            .ontologyIdentityPolicy,
-        ) ?? this.#managedOntologyIndex.getOntologyByDocumentIRI(document));
+    if (retained) {
+      if (!indexOnly) return this.getOntology(retained.id);
+      const registered = this.#registeredOntology(retained.id);
+      if (registered) return registered;
+      // A stale ID is not a document lookup. Without a mapper the actual
+      // document registration is independent evidence. With one, keep
+      // only the proven member while this manager still owns it.
+      const previous = retained.member.deref();
+      if (this.#iriMappers.length)
+        return previous && this.#managedOntologyIndex.hasOntology(previous)
+          ? previous
+          : undefined;
+      return this.#managedOntologyIndex.getOntologyByDocumentIRI(importIRI);
+    }
+    return (
+      this.#managedOntologyIndex.getOntologyByIRI(
+        importIRI,
+        this.#behaviorContext.behaviorProfileDefinition.ontologyIdentityPolicy,
+      ) ?? this.#managedOntologyIndex.getOntologyByDocumentIRI(document)
+    );
   }
 
   // Contributions were selected at the actual import event. Final manager
@@ -1892,7 +1915,7 @@ export class OWLOntologyManager {
       // Prove the ID names this registration before it can be renamed.
       const retainedID =
         session.orderedPublication && retained && owner
-          ? this.#importedOntologyIDsByImportIRI.get(importIRI.value)
+          ? this.#retainedImports.get(importIRI.value)?.id
           : undefined;
       const retainedOwner =
         retainedID && index.getOntologyByID(retainedID) === target
@@ -2146,14 +2169,22 @@ export class OWLOntologyManager {
       flight.target = target;
     }
   }
+  #retainImport(key, member) {
+    this.#retainedImports.set(key, {
+      id: member.getOntologyID(),
+      member: new WeakRef(member),
+    });
+  }
   #installBinding(importIRI, importedOntology, ordered) {
     const registration = this.#registrations.get(importedOntology);
     const owner = (ordered ?? registration?.ordered) ? registration : undefined;
     if (
       !registration &&
       !this.#bindingOwners.has(importIRI.value) &&
-      this.#importedOntologyIDsByImportIRI.get(importIRI.value) ===
-        importedOntology.getOntologyID()
+      this.#retainedImports.get(importIRI.value)?.id ===
+        importedOntology.getOntologyID() &&
+      this.#retainedImports.get(importIRI.value)?.member.deref() ===
+        importedOntology
     )
       return;
     if (
@@ -2163,10 +2194,7 @@ export class OWLOntologyManager {
       return;
     this.#bindingChanged(importIRI.value, importedOntology);
     this.#forgetDeferredBinding(importIRI.value);
-    this.#importedOntologyIDsByImportIRI.set(
-      importIRI.value,
-      importedOntology.getOntologyID(),
-    );
+    this.#retainImport(importIRI.value, importedOntology);
     // A back edge can resolve the actual document while its final ID is
     // still deferred. Remember only edges to that active registration.
     if (owner) {
@@ -2215,10 +2243,7 @@ export class OWLOntologyManager {
           if (this.#bindingOwners.get(iri) !== binding) continue;
           this.#bindingChanged(iri, ontology);
           this.#bindingOwners.delete(iri);
-          this.#importedOntologyIDsByImportIRI.set(
-            iri,
-            ontology.getOntologyID(),
-          );
+          this.#retainImport(iri, ontology);
           this.#importDeclarationsRevision++;
         }
       }
@@ -2230,7 +2255,7 @@ export class OWLOntologyManager {
     for (const iri of active.keys) {
       if (this.#bindingOwners.get(iri) !== active) continue;
       this.#bindingChanged(iri);
-      this.#importedOntologyIDsByImportIRI.delete(iri);
+      this.#retainedImports.delete(iri);
       this.#importDeclarationsRevision++;
       if (active.document === undefined) this.#bindingOwners.delete(iri);
       else if (retry) {
@@ -2948,9 +2973,7 @@ export class OWLOntologyManager {
         if (descriptor.kind === "REMOVE_IMPORT") {
           this.#bindingChanged(descriptor.value.iri.value);
           this.#forgetDeferredBinding(descriptor.value.iri.value);
-          this.#importedOntologyIDsByImportIRI.delete(
-            descriptor.value.iri.value,
-          );
+          this.#retainedImports.delete(descriptor.value.iri.value);
         }
         if (descriptor.kind === "ADD_IMPORT") {
           const iri = descriptor.value.iri;

@@ -373,6 +373,76 @@ for (const format of formats) {
     },
   );
 
+  for (const mapped of [false, true])
+    test.each(["Data", "Annotation", "empty"])(
+      `Java ${format.key} retains the imported document after a rename (mapper ${mapped}, %s library)`,
+      async (kind) => {
+        const declaration =
+          kind === "empty"
+            ? ""
+            : `Declaration(${kind}Property(<urn:lookup:tag>))`;
+        const preload = async () => {
+          const state = importOwner(mapped);
+          const imported = await state.load(
+            `Ontology(<${library}> ${declaration})`,
+            mapped ? documentIRI : library,
+          );
+          const renamed = state.owner
+            .getOWLDataFactory()
+            .getOWLOntologyID(IRI.create("urn:lookup:renamed"));
+          return {
+            ...state,
+            imported,
+            rename: () =>
+              state.owner.applyChange(new SetOntologyID(imported, renamed)),
+          };
+        };
+        const { owner, load, imported, rename, calls } = await preload();
+        const root = await load(
+          `Ontology(<urn:lookup:root> Import(<${library}>) DLSafeRule(Annotation(<urn:lookup:tag> "one") Body() Head()))`,
+          "urn:lookup:root",
+        );
+        expect(owner.importsClosure(root)).toContain(imported);
+        rename();
+        expect(imported.getOntologyID().ontologyIRI.value).toBe(
+          "urn:lookup:renamed",
+        );
+        const before = [...calls];
+        const target = new StringDocumentTarget();
+        if (kind === "Data") {
+          const open = jest.fn((chunks) => {
+            for (const chunk of chunks) void chunk;
+          });
+          const refusal = { reason: "ONTOLOGY_NOT_REPRESENTABLE" };
+          await expect(
+            owner.saveOntology(root, format, new StreamDocumentTarget(open)),
+          ).rejects.toMatchObject(refusal);
+          expect(open).not.toHaveBeenCalled();
+          await expect(
+            owner.saveOntology(root, format, target),
+          ).rejects.toMatchObject(refusal);
+          expect(target.toString()).toBe("");
+        } else {
+          await owner.saveOntology(root, format, target);
+          const fresh = await preload();
+          fresh.rename();
+          const reloaded = await fresh.load(
+            target.toString(),
+            "urn:lookup:root",
+            format,
+          );
+          expect(fresh.owner.importsClosure(reloaded)).toContain(
+            fresh.imported,
+          );
+          expect(
+            reloaded.containsAxiom([...root.getAxiomsByType("SWRLRule")][0]),
+          ).toBe(true);
+          expect(reloaded.getAxiomCount()).toBe(1);
+        }
+        expect(calls).toEqual(before);
+      },
+    );
+
   test.each([false, true])(
     "Java " +
       format.key +

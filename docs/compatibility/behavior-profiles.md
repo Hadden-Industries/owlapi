@@ -172,6 +172,9 @@ An annotation that introduces an import therefore fails before publication.
 It checks the import name the RDF reader will see, including vocabulary aliases.
 If that name selects a different document outside the captured closure, or two incompatible bindings collapse to one name, the writer refuses the projection.
 An old ontology ID alone cannot establish that the renamed document will be available on reload.
+For a stale ID the check can use a current document registration or the same previously bound member still registered with the owner.
+It cannot predict a future mapping change.
+Only a root identity visible during import discovery can mask an existing version match.
 An earlier serialized import can rebind a versioned key for later paths through the captured documents.
 The writer models that change privately, leaving the owner's registrations and earlier signature contributions intact.
 If verification fails, a projected save leaves an existing string unchanged and does not open a stream.

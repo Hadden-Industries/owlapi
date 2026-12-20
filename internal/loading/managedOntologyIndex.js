@@ -275,6 +275,7 @@ const getOntologyByIRIFromStates = (
   states,
   iri,
   { allowNamedIDFallback = false } = {},
+  excluded,
 ) => {
   const key = iriKey(iri, "iri");
   if (allowNamedIDFallback) {
@@ -286,15 +287,16 @@ const getOntologyByIRIFromStates = (
         : structuralKey(OWLObjectKind.ONTOLOGY_ID, [iri, undefined]);
     for (const state of states) {
       const exact = state.ontologyByID.get(exactIDKey);
-      if (exact) return exact;
+      if (exact && exact !== excluded) return exact;
     }
     for (const indexName of [
       "ontologiesByOntologyIRI",
       "ontologiesByVersionIRI",
     ])
       for (const state of states) {
-        const match = state[indexName].get(key)?.values().next().value;
-        if (match) return match;
+        const matches = state[indexName].get(key);
+        if (matches)
+          for (const match of matches) if (match !== excluded) return match;
       }
     return undefined;
   }
@@ -307,6 +309,7 @@ const getOntologyByIRIFromStates = (
       .get(key)
       ?.forEach((ontology) => matches.add(ontology));
   }
+  if (excluded) matches.delete(excluded);
   if (matches.size > 1) {
     throw new OWLOntologyStateError(
       "The IRI identifies more than one managed ontology",
@@ -816,8 +819,13 @@ export class ManagedOntologyIndex {
     return this.#state.ontologyByID.get(ontologyIDKey(ontologyID));
   }
 
-  getOntologyByIRI(iri, identityPolicy) {
-    return getOntologyByIRIFromStates([this.#state], iri, identityPolicy);
+  getOntologyByIRI(iri, identityPolicy, excluded) {
+    return getOntologyByIRIFromStates(
+      [this.#state],
+      iri,
+      identityPolicy,
+      excluded,
+    );
   }
 
   getOntologyByDocumentIRI(documentIRI) {
