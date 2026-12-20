@@ -499,6 +499,77 @@ test.each(["proxy", "subclass", "override"])(
   },
 );
 
+test.each([
+  [
+    ":C owl:hasKey rdf:nil .",
+    ["OWLHasKeyAxiom", cls("C"), [], [], []],
+    "getOWLHasKeyAxiom",
+  ],
+  [
+    ':C owl:oneOf ("x") .',
+    ["OWLEquivalentClassesAxiom", [cls("C"), ["OWLObjectOneOf", []]], []],
+    "getOWLObjectOneOf",
+  ],
+])(
+  "an omitted direct factory follows each call's effective profile for %s",
+  async (body, expected, operation) => {
+    const { createTurtleSyntaxAdapter } =
+      await import("../parsing/rdf/n3SyntaxAdapter.js");
+    const { OWLOntologyLoaderConfiguration } = await import("../../index.js");
+    const configuration = new OWLOntologyLoaderConfiguration(java);
+    const parsed = await createTurtleSyntaxAdapter().parse(
+      new StringDocumentSource(prefixes + body, { format: formats[0] }),
+      configuration,
+    );
+    const defaults = new RdfToOwlTranslator();
+    const explicit = new RdfToOwlTranslator({
+      dataFactory: new OWLDataFactory(java),
+    });
+    const observed = async (reader, settings = configuration) => {
+      const result = await reader.translate(parsed.dataset, {
+        configuration: settings,
+      });
+      return {
+        axioms: [...result.ontology.getAxioms()].map((a) =>
+          a.toStructuralTuple(),
+        ),
+        residual: result.context.loaderMetaData.getUnparsedTriples(),
+      };
+    };
+    try {
+      const target = { axioms: [expected], residual: [] };
+      expect(await observed(explicit)).toEqual(target);
+      expect(await observed(defaults)).toEqual(target);
+      const supplied = new OWLDataFactory();
+      const spy = jest.spyOn(supplied, operation);
+      await expect(
+        observed(new RdfToOwlTranslator({ dataFactory: supplied })),
+      ).rejects.toBeInstanceOf(RangeError);
+      expect(spy).toHaveBeenCalledTimes(1);
+      for (const parsingMode of ["compatible", "strict", "preserve"]) {
+        const settings = new OWLOntologyLoaderConfiguration({
+          behaviorProfileId: "normative-v1",
+          parsingMode,
+        });
+        const observeDefault = (reader) =>
+          observed(reader, settings).catch((e) => ({
+            name: e.name,
+            code: e.code,
+            message: e.message,
+          }));
+        expect(await observeDefault(defaults)).toEqual(
+          await observeDefault(
+            new RdfToOwlTranslator({ dataFactory: new OWLDataFactory() }),
+          ),
+        );
+        expect(await observed(defaults)).toEqual(target);
+      }
+    } finally {
+      parsed.dataset.release();
+    }
+  },
+);
+
 test("private source recovery leaves ordinary factory minima intact", () => {
   const factory = new OWLDataFactory(java);
   const name = IRI.create("urn:roles:q");

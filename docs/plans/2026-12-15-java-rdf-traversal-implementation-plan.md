@@ -1577,6 +1577,22 @@ Keep the checked prefix's length and depth facts, including the first repeat edg
 Use ordered validation when the available budget cannot cover the prefix.
 Keep a separately reachable suffix eligible for its own check.
 
+#### Probe completion and factory selection at `48b87c64`
+
+Decide admission only after the actual membership probes, including pending and removed values and any current replacement credit.
+Honor a due host turn before the first resulting refusal or publication and complete that admission before visiting another callback.
+Check physical arity first.
+After the final structural comparison honor a due turn even for a two-element pair, whose operands may each contain a large expression.
+These checks preserve cancellation precedence across synchronous native work.
+
+The completed typed-list record also supplies projections for anonymous individual and literal enumerations, data Booleans and listed datatype restrictions.
+Scope the result to the operation, physical input and typed context, including the actual datatype for a restriction.
+Keep current validation, claims, effects, filtered arity and supplied operations authoritative at every use.
+
+When a direct translator was created without a factory, select the effective Java factory during private input preparation for that call.
+Use it consistently for ownership, typed construction and transaction state.
+Retain an explicitly supplied factory and each other mode's default behavior across repeated calls.
+
 ### SLICE-138 · Publish the right document through the real manager
 
 Begin with the reduced seed 137551 control, a declared root importing a preloaded leaf beside a subclass assertion.

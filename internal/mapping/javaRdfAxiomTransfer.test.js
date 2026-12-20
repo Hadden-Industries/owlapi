@@ -1115,7 +1115,10 @@ async function singletonWork(reader, body, expected) {
           visits.admission++;
           if (
             frames.some(
-              (frame) => frame.getFunctionName() === "#checkReplacement",
+              (frame) =>
+                frame.getFileName()?.endsWith("javaRdfAxiomAdmission.js") &&
+                (frame.getFunctionName() === "#count" ||
+                  frame.getFunctionName() === "#replacementBase"),
             )
           )
             visits.replacement++;
@@ -1269,6 +1272,96 @@ test.each([12, 512])(
           ]);
         }
   },
+);
+
+// A two-member comparison and a single admission can each span a turn.
+// Trigger the timer inside the expensive operation, after earlier yields.
+test.each([
+  ["admission", 2048, 1],
+  ["distinctness", 1536, 0],
+])(
+  "a due abort during %s of a shared expression wins before refusal",
+  async (boundary, width, maxAxioms) => {
+    const { JavaRdfAxiomAdmission } =
+      await import("./javaRdfAxiomAdmission.js");
+    const { StructuralSet } = await import("../../model/structural.js");
+    const { StructuralAxiomSet } = await import("../model/axiomSemantics.js");
+    const admission = boundary === "admission";
+    const names = Array.from({ length: width }, (_, i) => ":C" + i);
+    const children = names
+      .map(
+        (name, i) =>
+          `_:c${i} a owl:Class; owl:intersectionOf (_:inner ${name}) . `,
+      )
+      .join("");
+    const large = names.map((_, i) => "_:c" + i).join(" ");
+    const body =
+      "@prefix daml: <http://www.daml.org/2001/03/daml+oil#>. @prefix old: <http://www.w3.org/2006/12/owl11#>. " +
+      `_:inner a owl:Class; owl:intersectionOf (${names.join(" ")}) . ` +
+      children +
+      (admission
+        ? `:A a owl:Class; rdfs:subClassOf [ a owl:Class; owl:unionOf (${large}) ] .`
+        : `_:x a owl:Class; owl:disjointWith _:y; owl:unionOf (${large}) . _:y a owl:Class; owl:unionOf (${large}) .`);
+    const controller = new AbortController();
+    const reason = new Error("cancel during " + boundary);
+    const now = performance.now.bind(performance);
+    const proto = admission
+      ? JavaRdfAxiomAdmission.prototype
+      : StructuralSet.prototype;
+    const add = proto.add;
+    let timer, clock, publish, laterFactory;
+    const read = (signal) =>
+      readAxioms("wide-" + boundary, body, readers[0], { signal, maxAxioms });
+    try {
+      proto.add = function (value, ...args) {
+        if (
+          !timer &&
+          (admission
+            ? value?.kind === "OWLSubClassOfAxiom"
+            : value?.kind === "OWLObjectUnionOf" &&
+              new Error().stack.includes("requireDistinctListArity"))
+        ) {
+          // Start observing only after native construction and dispatch.
+          publish = jest.spyOn(StructuralAxiomSet.prototype, "add");
+          laterFactory = jest.spyOn(
+            OWLDataFactory.prototype,
+            admission ? "getOWLSubClassOfAxiom" : "getOWLDisjointClassesAxiom",
+          );
+          let time = now();
+          clock = jest
+            .spyOn(performance, "now")
+            .mockImplementation(() => (time += 60));
+          timer = setTimeout(() => controller.abort(reason), 0);
+          const due = now() + 4;
+          while (now() < due) {
+            /* The callback is due regardless of hashing speed. */
+          }
+        }
+        return add.call(this, value, ...args);
+      };
+      await expect(read(controller.signal)).rejects.toBe(reason);
+      expect(timer).toBeDefined();
+      expect(controller.signal.aborted).toBe(true);
+      expect(laterFactory).not.toHaveBeenCalled();
+      expect(publish).not.toHaveBeenCalled();
+    } finally {
+      proto.add = add;
+      clearTimeout(timer);
+      clock?.mockRestore();
+      laterFactory?.mockRestore();
+      publish?.mockRestore();
+    }
+    await expect(read()).rejects.toMatchObject(
+      admission
+        ? { code: "RESOURCE_LIMIT_EXCEEDED", resource: "maxAxioms", limit: 1 }
+        : {
+            code: "OWL_SYNTAX_ERROR",
+            predicate: owl + "disjointWith",
+            observed: 1,
+          },
+    );
+  },
+  30000,
 );
 
 test("collapsed individual list yields before normalized refusal and preserves its physical limit", async () => {

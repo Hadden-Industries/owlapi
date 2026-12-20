@@ -53,6 +53,85 @@ const histories = [
 for (const Sink of [OntologyBuildBuffer, StructuralAxiomSet]) {
   const receiver = (limit) =>
     Sink === OntologyBuildBuffer ? new Sink(limit) : new Sink();
+  test.each([
+    ["ordinary publication", 2, [], (owner) => owner.add(axiom("qp"))],
+    ["ordinary refusal", 1, [], (owner) => owner.add(axiom("qp"))],
+    ["duplicate", 1, [], (owner) => owner.add(axiom("pq"))],
+    ["staged replacement", 1, ["begin"], (owner) => owner.add(axiom("pq.x"))],
+    ["staged refusal", 1, ["begin"], (owner) => owner.add(axiom("qp.x"))],
+    [
+      "withdrawal of credit",
+      1,
+      ["begin", "pq.x"],
+      (owner) => owner.withholdAnnotation(),
+    ],
+    ["settlement", 1, ["begin", "pq.x"], (owner) => owner.settleReplacement()],
+    [
+      "empty redispatch",
+      2,
+      ["pq.x", "begin"],
+      (owner) => owner.settleReplacement(),
+    ],
+  ])(Sink.name + " waits before %s", async (_, limit, setup, visit) => {
+    const sink = receiver(limit);
+    const execution = { cooperateBatch: jest.fn() };
+    const owner = new JavaRdfAxiomAdmission(sink, limit, false, execution);
+    expect(owner.add(axiom("pq"))).toBeUndefined();
+    for (const step of setup)
+      if (step === "begin") owner.beginReplacement();
+      else expect(owner.add(axiom(step))).toBeUndefined();
+    const before = [...sink];
+    const additions = owner.additions;
+    const turn = Promise.withResolvers();
+    execution.cooperateBatch.mockReturnValueOnce(turn.promise);
+    const result = visit(owner);
+    expect(result).toBeInstanceOf(Promise);
+    expect([...sink]).toEqual(before);
+    expect(owner.additions).toBe(additions);
+    const reason = new Error("cancel at admission");
+    turn.reject(reason);
+    await expect(result).rejects.toBe(reason);
+    expect([...sink]).toEqual(before);
+    expect(owner.additions).toBe(additions);
+  });
+  test(
+    Sink.name + " probes live credit before the turn and commits once after it",
+    async () => {
+      const sink = receiver(1);
+      const execution = { cooperateBatch: jest.fn() };
+      const owner = new JavaRdfAxiomAdmission(sink, 1, false, execution);
+      const bare = axiom("pq"),
+        variant = axiom("pq.x");
+      owner.add(bare);
+      owner.beginReplacement();
+      const has = jest.spyOn(sink, "has");
+      const turn = Promise.withResolvers();
+      execution.cooperateBatch.mockImplementationOnce(() => {
+        expect(has.mock.calls.map(([a]) => a.toStructuralTuple())).toEqual([
+          variant.toStructuralTuple(),
+          bare.toStructuralTuple(),
+        ]);
+        return turn.promise;
+      });
+      try {
+        const admission = owner.add(variant);
+        expect(owner.additions).toBe(1);
+        turn.resolve();
+        await admission;
+        expect(owner.additions).toBe(2);
+        expect([...sink]).toEqual([bare]);
+        const final = Promise.withResolvers();
+        execution.cooperateBatch.mockReturnValueOnce(final.promise);
+        const settlement = owner.settleReplacement();
+        expect([...sink]).toEqual([bare]);
+        final.resolve();
+        await settlement;
+        expect([...sink]).toEqual([variant]);
+      } finally {
+        has.mockRestore();
+      }
+    },
+  );
   test(
     Sink.name +
       " reuses only the unchanged last body's key across empty redispatch",

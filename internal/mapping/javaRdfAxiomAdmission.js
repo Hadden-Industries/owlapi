@@ -57,11 +57,13 @@ export class JavaRdfAxiomAdmission {
   #nativeSingletons;
   #singletons;
   #relations;
+  #execution;
 
-  constructor(sink, limit, nativeSingletons = false) {
+  constructor(sink, limit, nativeSingletons = false, execution) {
     this.#sink = sink;
     this.#limit = limit;
     this.#nativeSingletons = nativeSingletons;
+    this.#execution = execution;
   }
 
   get hasAddition() {
@@ -109,9 +111,10 @@ export class JavaRdfAxiomAdmission {
   withholdAnnotation() {
     // Annotation output is off for the entire attempt. This still supersedes
     // the previous addition, but no corresponding published base can exist.
-    this.#last = null;
-    this.#lastBase = undefined;
-    if (this.#pending) this.#checkReplacement();
+    return this.#admit(this.#count().size, () => {
+      this.#last = null;
+      this.#lastBase = undefined;
+    });
   }
 
   #family(axiom, record = false) {
@@ -156,72 +159,91 @@ export class JavaRdfAxiomAdmission {
   }
 
   add(axiom) {
-    this.#last = axiom;
-    this.#lastBase = undefined;
-    axiom = this.#representative(axiom)?.axiom ?? axiom;
-    if (
-      !this.#skipInsertion(axiom) &&
-      !this.#sink.has(axiom) &&
-      !this.#removed.has(axiom)
-    ) {
-      if (this.#pending) this.#pending.add(axiom);
-      else {
-        this.#check(this.#sink.size + 1);
-        this.#publish(axiom);
+    const key = this.#representative(axiom)?.axiom ?? axiom;
+    const insert =
+      !this.#skipInsertion(key) &&
+      !this.#sink.has(key) &&
+      !this.#removed.has(key) &&
+      !this.#pending?.has(key);
+    const base = this.#pending && this.#replacementBase(axiom);
+    return this.#admit(this.#count(base).size + Number(insert), () => {
+      if (insert) {
+        if (this.#pending) this.#pending.add(key);
+        else this.#publish(key);
       }
-    }
-    // Even a duplicate can supersede an annotated last addition.
-    if (this.#pending) this.#checkReplacement();
-    this.#additions++;
+      // Even a duplicate can supersede an annotated last addition.
+      this.#last = axiom;
+      this.#lastBase = base;
+      this.#additions++;
+    });
   }
 
   beginReplacement() {
     this.#pending = new StructuralSet();
   }
 
-  #check(count) {
+  // Structural probes can themselves consume a complete host turn. The
+  // attempt owns the sink exclusively and waits here before any next visit.
+  #admit(count, commit) {
+    const turn = this.#execution?.cooperateBatch();
+    if (turn) return turn.then(() => this.#commit(count, commit));
+    this.#commit(count, commit);
+  }
+
+  #commit(count, commit) {
     if (count > this.#limit) {
       throw new ResourceLimitError("The ontology axiom limit was exceeded", {
         limit: this.#limit,
         resource: "maxAxioms",
       });
     }
+    commit();
   }
 
-  #replacementBase() {
-    const last = this.#last;
+  #replacementBase(last) {
     if (!last?.annotations.length) return;
     if (!nativeProjection(last)) return last.getAxiomWithoutAnnotations();
     // Empty redispatch retains the actual last addition. A native stripped
     // key is immutable for that lifetime, while its membership may change.
-    return (this.#lastBase ??=
+    return (
+      (last === this.#last ? this.#lastBase : undefined) ??
       this.#representative(last)?.base ??
       this.#family(last)?.removedBase ??
-      last.getAxiomWithoutAnnotations());
+      last.getAxiomWithoutAnnotations()
+    );
   }
 
-  #checkReplacement() {
+  #count(base) {
     // Only the current last addition can justify a credit, even when it
     // belongs to a different family or predates the current redispatch.
-    const base = this.#replacementBase();
-    let count = this.#sink.size + this.#pending.size;
+    let size = this.#sink.size + (this.#pending?.size ?? 0);
     // Only a live base earns credit, never its identity-local history.
-    if (base && (this.#sink.has(base) || this.#pending.has(base))) count--;
-    this.#check(count);
-    return base;
+    const stagedBase = base && this.#pending.has(base);
+    if (base && (stagedBase || this.#sink.has(base))) size--;
+    return { size, stagedBase };
   }
 
   settleReplacement() {
-    const base = this.#checkReplacement();
-    if (base) {
-      // Remember the removal even if the corresponding base arrives later.
-      this.#removed.add(base);
-      this.#sink.delete(base);
-      const family = this.#family(base, true);
-      if (family) family.removedBase = base;
+    const base = this.#replacementBase(this.#last);
+    // Staged entries already exclude previous removals. Only the current
+    // bare body can displace an entry in this redispatch.
+    let survivors = this.#pending;
+    const { size, stagedBase } = this.#count(base);
+    if (stagedBase) {
+      const excluded = new StructuralSet([base]);
+      survivors = [...this.#pending].filter((value) => !excluded.has(value));
     }
-    for (const axiom of this.#pending)
-      if (!this.#removed.has(axiom)) this.#publish(axiom);
-    this.#pending = undefined;
+    return this.#admit(size, () => {
+      if (base) {
+        // Remember the removal even if the corresponding base arrives later.
+        this.#lastBase = base;
+        this.#removed.add(base);
+        this.#sink.delete(base);
+        const family = this.#family(base, true);
+        if (family) family.removedBase = base;
+      }
+      for (const axiom of survivors) this.#publish(axiom);
+      this.#pending = undefined;
+    });
   }
 }

@@ -231,6 +231,7 @@ const nativeRelations = {
   getOWLObjectIntersectionOf:
     OWLDataFactory.prototype.getOWLObjectIntersectionOf,
   getOWLObjectOneOf: OWLDataFactory.prototype.getOWLObjectOneOf,
+  getOWLDataOneOf: OWLDataFactory.prototype.getOWLDataOneOf,
   getOWLDatatypeRestriction: OWLDataFactory.prototype.getOWLDatatypeRestriction,
   getOWLDataUnionOf: OWLDataFactory.prototype.getOWLDataUnionOf,
   getOWLDataIntersectionOf: OWLDataFactory.prototype.getOWLDataIntersectionOf,
@@ -538,7 +539,7 @@ export class JavaRdfTraversal {
   }
   #emit(axiom) {
     this.#execution.check();
-    this.#input.transaction.addAxiom(axiom);
+    return this.#input.transaction.addAxiom(axiom);
   }
   #takeAnnotations() {
     const annotations = this.#pendingAnnotations;
@@ -547,7 +548,7 @@ export class JavaRdfTraversal {
   }
   #withholdAnnotation() {
     this.#execution.check();
-    this.#input.transaction.javaAxiomAdmission?.withholdAnnotation();
+    return this.#input.transaction.javaAxiomAdmission?.withholdAnnotation();
   }
   async #emitLogicalPropertyAxiom(axiom, subject, object, subpropertyCategory) {
     await this.#emitRelation(axiom);
@@ -559,7 +560,7 @@ export class JavaRdfTraversal {
   async #emitAnnotation(axiom) {
     if (this.#input.configuration.loadAnnotationAxioms)
       await this.#emitRelation(axiom);
-    else this.#withholdAnnotation();
+    else await this.#withholdAnnotation();
   }
   #consume(e) {
     if (
@@ -1059,7 +1060,7 @@ export class JavaRdfTraversal {
     }
     const pause = this.#execution.cooperateBatch();
     if (pause) await pause;
-    this.#emit(axiom);
+    return this.#emit(axiom);
   }
 
   async #admitClassEquivalence(construct) {
@@ -1253,7 +1254,7 @@ export class JavaRdfTraversal {
             annotations,
           ),
         );
-      else this.#withholdAnnotation();
+      else await this.#withholdAnnotation();
       if (this.#consume(e)) this.#punning.subpropertyUse(s, o, "annotation");
       return;
     }
@@ -1300,7 +1301,7 @@ export class JavaRdfTraversal {
     if (this.#has("object", s) && this.#has("object", o)) {
       const left = this.#op(s);
       const right = this.#op(o);
-      const axiom = this.#pairAxiom(
+      const axiom = await this.#pairAxiom(
         "getOWLEquivalentObjectPropertiesAxiom",
         left,
         right,
@@ -1317,7 +1318,7 @@ export class JavaRdfTraversal {
     if (this.#has("data", s) && this.#has("data", o)) {
       const left = this.#dp(s);
       const right = this.#dp(o);
-      const axiom = this.#pairAxiom(
+      const axiom = await this.#pairAxiom(
         "getOWLEquivalentDataPropertiesAxiom",
         left,
         right,
@@ -1335,7 +1336,7 @@ export class JavaRdfTraversal {
   }
   // Both typed reads and their effects precede this lookup. Retain the
   // ordered operands' normalization only, never the first visit's labels.
-  #pairAxiom(operation, left, right, annotations, predicate) {
+  async #pairAxiom(operation, left, right, annotations, predicate) {
     const original = this.#input.dataFactory;
     const supported = hasNativeFactoryOperation(original, operation);
     const disjoint = operation === "getOWLDisjointClassesAxiom";
@@ -1355,7 +1356,7 @@ export class JavaRdfTraversal {
     const operands = [left, right];
     let factory = this.#df;
     if (disjoint) {
-      this.#input.limits.requireDistinctListArity(operands, 2, predicate);
+      await this.#input.limits.requireDistinctListArity(operands, 2, predicate);
       annotations = this.#takeAnnotations();
     } else if (left.equals(right)) {
       if (!supported)
@@ -1401,7 +1402,7 @@ export class JavaRdfTraversal {
     const object = this.#has("object", s) && this.#has("object", o);
     if (data) {
       const properties = [this.#dp(s), this.#dp(o)];
-      this.#input.limits.requireDistinctListArity(
+      await this.#input.limits.requireDistinctListArity(
         properties,
         2,
         O.propertyDisjointWith,
@@ -1419,7 +1420,7 @@ export class JavaRdfTraversal {
     }
     if (object) {
       const properties = [this.#op(s), this.#op(o)];
-      this.#input.limits.requireDistinctListArity(
+      await this.#input.limits.requireDistinctListArity(
         properties,
         2,
         O.propertyDisjointWith,
@@ -1600,7 +1601,7 @@ export class JavaRdfTraversal {
         const right = this.#df.getOWLClass(this.#iri(o));
         if (p.term.value === O.disjointWith) {
           const classes = [left, right];
-          this.#input.limits.requireDistinctListArity(
+          await this.#input.limits.requireDistinctListArity(
             classes,
             2,
             O.disjointWith,
@@ -1783,7 +1784,7 @@ export class JavaRdfTraversal {
             annotations,
           ),
         );
-      else this.#withholdAnnotation();
+      else await this.#withholdAnnotation();
     }
     this.#consume(e);
   }
@@ -2029,7 +2030,7 @@ export class JavaRdfTraversal {
         });
       const pause = this.#execution.cooperateBatch();
       if (pause) await pause;
-      admission.settleReplacement();
+      await admission.settleReplacement();
       if (admission.additions !== before)
         this.#typed.reportReifiedTarget(match, authoredSource, predicate);
     }

@@ -29,6 +29,7 @@ import {
   isFactoryStructuralObject,
 } from "../../model/structural.js";
 import { normalizeCardinality } from "../model/cardinality.js";
+import { isNativeStructuralValue } from "../collections/structuralProjection.js";
 import {
   createSwrlRdfRuleBuilder,
   swrlClassAtom,
@@ -898,39 +899,20 @@ function requireObservedListArity(observed, minimum, predicate) {
   }
 }
 
-function requireDistinctListArity(values, minimum, predicate, execution) {
+async function requireDistinctListArity(values, minimum, predicate, execution) {
   requireListArity(values, minimum, predicate);
-  if (values.length > 2)
-    return runCooperativeSteps(
-      requireDistinctListAritySteps(values, minimum, predicate, execution),
-    );
-  return requireDistinctListAritySteps(
-    values,
-    minimum,
-    predicate,
-    execution,
-    false,
-  ).next().value;
-}
-
-function* requireDistinctListAritySteps(
-  values,
-  minimum,
-  predicate,
-  execution,
-  cooperative = true,
-) {
   // Stop once the factory's structural minimum is established. Pass the
   // original visited operands and order to the factory itself.
   const distinct = new StructuralSet();
   for (const value of values) {
-    if (cooperative) {
-      const turn = execution.cooperate();
-      if (turn) yield turn;
-    } else execution.checkEach();
+    const turn = execution.cooperate();
+    if (turn) await turn;
     distinct.add(value);
-    if (distinct.size === minimum) return;
+    if (distinct.size === minimum) break;
   }
+  // Even the last of two inputs can hash an arbitrarily large expression.
+  const pending = execution.cooperateBatch();
+  if (pending) await pending;
   requireObservedListArity(distinct.size, minimum, predicate);
 }
 
@@ -1075,6 +1057,7 @@ class OntologyTransaction {
     owned = false,
     java = false,
     originalFactory,
+    execution,
   ) {
     this.#maxAxioms = configuration.maxAxioms;
     this.#owned = owned;
@@ -1099,6 +1082,7 @@ class OntologyTransaction {
             originalFactory,
             "getOWLEquivalentDataPropertiesAxiom",
           ),
+        execution,
       );
     this.#dataFactory = dataFactory;
   }
@@ -1113,8 +1097,7 @@ class OntologyTransaction {
 
   addAxiom(axiom) {
     if (this.#javaAdmission) {
-      this.#javaAdmission.add(axiom);
-      return;
+      return this.#javaAdmission.add(axiom);
     }
     if (!this.#owned) {
       // Foreign factories and DatasetCore inputs retain their original
@@ -7425,7 +7408,7 @@ class RdfGraphInterpreter {
     }
     if (currentQuad.predicate.value === OWL_VOCABULARY.oneOf) {
       if (this.#scopedExpressions?.selectClass) {
-        const { members, physicalCount } = await this.#typedList(
+        const list = await this.#typedList(
           currentQuad,
           (item) =>
             item.termType === "Literal"
@@ -7434,14 +7417,12 @@ class RdfGraphInterpreter {
           "individual",
           0,
         );
-        if (!physicalCount)
+        if (!list.physicalCount)
           return this.#dataFactory.getOWLClass(
             this.#iri.create(OWL_VOCABULARY.Nothing),
           );
-        return this.#projectExpressionList(
-          currentQuad,
-          "getOWLObjectOneOf",
-          () => this.#dataFactory.getOWLObjectOneOf(members),
+        return this.#projectExpressionList(list, "getOWLObjectOneOf", () =>
+          this.#dataFactory.getOWLObjectOneOf(list.members),
         );
       }
       const individuals = await this.#rdfList(currentQuad, (item) =>
@@ -7502,32 +7483,41 @@ class RdfGraphInterpreter {
   }
 
   async #objectBooleanClassList(edge, memberDepth) {
-    const { members: operands } = await this.#classExpressionList(
-      edge,
-      memberDepth,
-    );
+    const list = await this.#classExpressionList(edge, memberDepth);
     const operation =
       edge.predicate.value === OWL_VOCABULARY.intersectionOf
         ? "getOWLObjectIntersectionOf"
         : "getOWLObjectUnionOf";
-    return this.#projectExpressionList(edge, operation, () =>
-      this.#normalizedObjectBooleanExpression(edge.predicate.value, operands),
+    return this.#projectExpressionList(list, operation, () =>
+      this.#normalizedObjectBooleanExpression(
+        edge.predicate.value,
+        list.members,
+      ),
     );
   }
 
-  #projectExpressionList(edge, operation, construct) {
-    // The typed list reader has already checked this use's physical evidence,
-    // relative depth and effects. Only the immutable expression is reusable.
-    const list = this.#scopedExpressions?.liveLists?.shared(edge.object);
+  #projectExpressionList(list, operation, construct, datatype) {
+    // The completed list fixes the retained operands and physical count. The
+    // typed reader still validates depth, dependencies and effects on each
+    // use. Only the live reader shares records, never detached validation.
+    if (!this.#scopedExpressions?.liveLists) return construct();
     const projection = listProjection(
       list,
       operation,
-      list && hasNativeFactoryOperation(this.#originalFactory, operation),
+      hasNativeFactoryOperation(this.#originalFactory, operation) &&
+        (!datatype || isNativeStructuralValue(datatype)),
     );
-    if (projection?.expression) return projection.expression;
+    if (!projection) return construct();
+    const prior = datatype
+      ? projection.datatypes?.get(datatype.iri.value)
+      : projection.expression;
+    if (prior) return prior;
     const value = construct();
-    if (projection && isFactoryStructuralObject(value))
-      projection.expression = value;
+    if (isNativeStructuralValue(value)) {
+      if (datatype)
+        (projection.datatypes ??= new Map()).set(datatype.iri.value, value);
+      else projection.expression = value;
+    }
     return value;
   }
 
@@ -9375,7 +9365,7 @@ class RdfGraphInterpreter {
         );
       } else if (oneOf) {
         this.#consume(oneOf);
-        const { members: individuals, physicalCount } = await this.#typedList(
+        const list = await this.#typedList(
           oneOf,
           (item) =>
             select && item.termType === "Literal"
@@ -9385,13 +9375,15 @@ class RdfGraphInterpreter {
           depth,
         );
         if (this.#configuration.parsingMode === "preserve")
-          this.#requireListArity(individuals, 1, OWL_VOCABULARY.oneOf);
+          this.#requireListArity(list.members, 1, OWL_VOCABULARY.oneOf);
         expression =
-          physicalCount === 0
+          list.physicalCount === 0
             ? this.#dataFactory.getOWLClass(
                 this.#iri.create(OWL_VOCABULARY.Nothing),
               )
-            : this.#dataFactory.getOWLObjectOneOf(individuals);
+            : this.#projectExpressionList(list, "getOWLObjectOneOf", () =>
+                this.#dataFactory.getOWLObjectOneOf(list.members),
+              );
       } else {
         expression = await this.#restriction(term, depth, selected);
       }
@@ -9946,7 +9938,7 @@ class RdfGraphInterpreter {
       if (intersection || union) {
         const pattern = intersection || union;
         this.#consume(pattern);
-        const { members: operands, physicalCount } = await this.#typedList(
+        const list = await this.#typedList(
           pattern,
           (item) =>
             select && item.termType === "Literal"
@@ -9955,6 +9947,7 @@ class RdfGraphInterpreter {
           "data range",
           depth + 1,
         );
+        const { members: operands, physicalCount } = list;
         this.#requireListArity(
           { length: physicalCount },
           2,
@@ -9972,7 +9965,7 @@ class RdfGraphInterpreter {
                 createSourcePreservingDataFactory(this.#originalFactory))
             : this.#dataFactory;
         try {
-          dataRange =
+          dataRange = this.#projectExpressionList(list, operation, () =>
             filtered && factory !== this.#dataFactory
               ? createJavaFilteredDataBoolean(
                   factory,
@@ -9982,7 +9975,8 @@ class RdfGraphInterpreter {
                   operands,
                   physicalCount,
                 )
-              : factory[operation](operands);
+              : factory[operation](operands),
+          );
         } catch (error) {
           if (!scope || factory !== this.#dataFactory) throw error;
           // A successful factory return can surface the caller's abort
@@ -10015,7 +10009,7 @@ class RdfGraphInterpreter {
         );
       } else if (oneOf) {
         this.#consume(oneOf);
-        const { members: values, physicalCount } = await this.#typedList(
+        const list = await this.#typedList(
           oneOf,
           (item) =>
             select && item.termType !== "Literal"
@@ -10025,7 +10019,7 @@ class RdfGraphInterpreter {
           depth,
         );
         if (
-          physicalCount === 0 &&
+          list.physicalCount === 0 &&
           (this.#owl1DataRangeNodes.has(key) ||
             this.#scopedExpressions?.hasRole("legacyDataRange", term)) &&
           this.#configuration.parsingMode !== "preserve"
@@ -10036,8 +10030,10 @@ class RdfGraphInterpreter {
             ),
           );
         } else {
-          this.#requireListArity(values, 1, OWL_VOCABULARY.oneOf);
-          dataRange = this.#dataFactory.getOWLDataOneOf(values);
+          this.#requireListArity(list.members, 1, OWL_VOCABULARY.oneOf);
+          dataRange = this.#projectExpressionList(list, "getOWLDataOneOf", () =>
+            this.#dataFactory.getOWLDataOneOf(list.members),
+          );
         }
       } else {
         dataRange = await this.#datatypeRestriction(
@@ -10133,7 +10129,7 @@ class RdfGraphInterpreter {
     const head =
       track && this.#termIndexKey(this.#authoredRow(withRestrictions).object);
     let exhausted = 0;
-    const { members: restrictions, physicalCount } = await this.#typedList(
+    const list = await this.#typedList(
       withRestrictions,
       async (item) => {
         if (item.termType !== "Literal" && (!selected || scope.canProve())) {
@@ -10163,6 +10159,7 @@ class RdfGraphInterpreter {
       "facet restriction",
       depth,
     );
+    const { members: restrictions, physicalCount } = list;
     // A cached complete list has already justified its empty translation.
     // A fresh one must account for every physical cell, including omissions.
     if (
@@ -10179,7 +10176,12 @@ class RdfGraphInterpreter {
       );
     }
     this.#requireListArity(restrictions, 1, OWL_VOCABULARY.withRestrictions);
-    return this.#dataFactory.getOWLDatatypeRestriction(datatype, restrictions);
+    return this.#projectExpressionList(
+      list,
+      "getOWLDatatypeRestriction",
+      () => this.#dataFactory.getOWLDatatypeRestriction(datatype, restrictions),
+      datatype,
+    );
   }
 
   #javaListedFacet(term) {
@@ -10843,7 +10845,7 @@ class RdfGraphInterpreter {
         if (edge.predicate.value === OWL_VOCABULARY.disjointWith) {
           const left = await this.#classExpression(edge.subject, 0);
           const right = await this.#classExpression(edge.object, 0);
-          axiom = buildDisjointPair(left, right);
+          axiom = await buildDisjointPair(left, right);
         } else {
           const owner = await this.#classExpression(edge.subject, 0);
           const list = await this.#classExpressionList(edge, 1);
@@ -12781,8 +12783,11 @@ const newDocumentScope = () =>
 
 export class RdfToOwlTranslator {
   #dataFactory;
+  #usesDefault;
 
-  constructor({ dataFactory = new OWLDataFactory() } = {}) {
+  constructor({ dataFactory } = {}) {
+    this.#usesDefault = dataFactory === undefined;
+    if (this.#usesDefault) dataFactory = new OWLDataFactory();
     if (typeof dataFactory?.getOWLOntologyID !== "function") {
       throw new TypeError(
         "dataFactory must implement the OWLDataFactory contract",
@@ -12832,10 +12837,19 @@ export class RdfToOwlTranslator {
       execution,
     );
 
+    const factory =
+      useJavaEvents && this.#usesDefault
+        ? new OWLDataFactory({
+            behaviorProfileId:
+              OWLOntologyLoaderConfiguration.prototype.getBehaviorProfileId.call(
+                normalizedConfiguration,
+              ),
+          })
+        : this.#dataFactory;
     const owned =
       isCompactRdfGraph(graphSelection.dataset) &&
-      readDataFactoryBehaviorDefinition(this.#dataFactory) !== undefined &&
-      Object.getPrototypeOf(this.#dataFactory) === OWLDataFactory.prototype;
+      readDataFactoryBehaviorDefinition(factory) !== undefined &&
+      Object.getPrototypeOf(factory) === OWLDataFactory.prototype;
     return {
       configuration: normalizedConfiguration,
       owned,
@@ -12844,8 +12858,8 @@ export class RdfToOwlTranslator {
       sourceStatementCount: readSourceStatementCount(dataset),
       dataFactory:
         normalizedConfiguration.parsingMode === "preserve"
-          ? createSourcePreservingDataFactory(this.#dataFactory)
-          : this.#dataFactory,
+          ? createSourcePreservingDataFactory(factory)
+          : factory,
       dataset: graphSelection.dataset,
       iriFactory: owned ? parseIriFactory(graphSelection.dataset) : IRI,
       read: createRdfReadView(
@@ -12889,7 +12903,7 @@ export class RdfToOwlTranslator {
     // eslint-disable-next-line no-useless-assignment -- Release the original graph before discovering declarations in the copy.
     dataset = undefined;
     const transaction = new OntologyTransaction(
-      this.#dataFactory,
+      input.useJavaEvents ? input.dataFactory : this.#dataFactory,
       input.configuration,
       input.owned,
     );
@@ -12928,7 +12942,7 @@ export class RdfToOwlTranslator {
           reconsiderImports,
           diagnostics: [],
           transaction: new OntologyTransaction(
-            this.#dataFactory,
+            input.useJavaEvents ? input.dataFactory : this.#dataFactory,
             input.configuration,
             input.owned,
           ),
@@ -13005,6 +13019,7 @@ export class RdfToOwlTranslator {
       input.owned,
       input.useJavaEvents,
       input.dataFactory,
+      input.execution,
     );
     if (ontologyID) transaction.setOntologyID(ontologyID);
     const diagnostics = [...input.diagnostics];

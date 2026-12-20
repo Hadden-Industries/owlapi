@@ -52,6 +52,13 @@ async function measure() {
       {
         construction:
           "const requireStructuralSet = (values, name, minimum) => {",
+        objectOne: "getOWLObjectOneOf(individuals) {",
+        objectUnion: "getOWLObjectUnionOf(operands) {",
+        dataOne: "getOWLDataOneOf(values) {",
+        dataUnion: "getOWLDataUnionOf(operands) {",
+        dataIntersection: "getOWLDataIntersectionOf(operands) {",
+        restrictions:
+          "getOWLDatatypeRestriction(datatype, facetRestrictions) {",
       },
     ],
     [
@@ -72,6 +79,7 @@ async function measure() {
         partition: "if (member.kind === OWLObjectKind.OBJECT_INVERSE_OF) {",
         annotationInsert: "pending.membership.add(annotation);",
         annotationDrain: "#takeAnnotations() {",
+        shapes: "const { value, index, fields } = current;",
         propertyValidation:
           "if (member.kind === OWLObjectKind.OBJECT_INVERSE_OF)\n",
       },
@@ -109,10 +117,17 @@ async function measure() {
     prepared:
       'if(["OWLClass","OWLNamedIndividual","OWLDataProperty"].includes(value?.kind)) globalThis.work.member++;',
     construction: "globalThis.work.setInputs += values?.length ?? 0;",
+    objectOne: "globalThis.work.expressionInputs += individuals.length;",
+    objectUnion: "globalThis.work.expressionInputs += operands.length;",
+    dataOne: "globalThis.work.expressionInputs += values.length;",
+    dataUnion: "globalThis.work.expressionInputs += operands.length;",
+    dataIntersection: "globalThis.work.expressionInputs += operands.length;",
+    restrictions:
+      "globalThis.work.expressionInputs += facetRestrictions.length;",
   };
   const keys = [...probes.values()]
     .flatMap(Object.keys)
-    .concat("blank", "complement", "member", "setInputs");
+    .concat("blank", "complement", "member", "setInputs", "expressionInputs");
   function reset() {
     globalThis.work = Object.fromEntries(keys.map((k) => [k, 0]));
   }
@@ -168,12 +183,20 @@ async function measure() {
     parsingMode: "compatible",
   };
   const results = [];
-  async function direct(id, width, body, supplied, override, additional = []) {
+  async function direct(
+    id,
+    width,
+    body,
+    supplied,
+    override,
+    additional = [],
+    collectWarnings = false,
+  ) {
     reset();
     const configuration = new OWLOntologyLoaderConfiguration({
       ...java,
       maxAxioms: 1 + additional.length,
-      collectWarnings: false,
+      collectWarnings,
     });
     const { dataset, baseIRI } = await createTurtleSyntaxAdapter().parse(
       new StringDocumentSource(prefixes + body, {
@@ -190,6 +213,8 @@ async function measure() {
       }).translate(input, { configuration, baseIRI });
       assert.equal(ontology.getAxiomCount(), 1 + additional.length, id);
       assert.equal(context.loaderMetaData.getUnparsedTriples().length, 0, id);
+      if (collectWarnings)
+        assert.deepEqual(context.diagnostics.slice(1), [], id);
       if (!override)
         results.push({ id, width, counts: { ...globalThis.work } });
       const survivors = [...ontology.getAxioms()];
@@ -228,6 +253,208 @@ async function measure() {
   const label = [
     df.getOWLAnnotation(df.getRDFSLabel(), df.getOWLLiteral("hi")),
   ];
+  const xsd = (name) => IRI.create("http://www.w3.org/2001/XMLSchema#" + name);
+  const datatype = (name) => df.getOWLDatatype(xsd(name));
+  const p = df.getOWLDataProperty(iri("p"));
+  const range = (expression, annotations = []) =>
+    df.getOWLDataPropertyRangeAxiom(p, expression, annotations);
+  const facets = [
+    ["minInclusive", "1"],
+    ["maxInclusive", "2"],
+  ].map(([name, value]) =>
+    df.getOWLFacetRestriction(
+      xsd(name),
+      df.getOWLLiteral(value, datatype("integer")),
+    ),
+  );
+  const restricted = (base) =>
+    df.getOWLDatatypeRestriction(datatype(base), facets);
+
+  async function sharedExpressions(n) {
+    const list = (first, other) =>
+      "_:h rdf:first " +
+      first +
+      "; rdf:rest (" +
+      Array(n).fill(other).join(" ") +
+      ") . ";
+    const resources = list(":first", ":other");
+    const listedFacets = list("[xsd:minInclusive 1]", "[xsd:maxInclusive 2]");
+    const facet = (base) =>
+      "owl:onDatatype xsd:" + base + "; owl:withRestrictions _:h";
+    const names = ["first", "other"];
+    for (const [operation, head, field, expected] of [
+      [
+        "getOWLObjectOneOf",
+        resources,
+        "owl:oneOf _:h",
+        df.getOWLObjectOneOf(
+          names.map((m) => df.getOWLNamedIndividual(iri(m))),
+        ),
+      ],
+      [
+        "getOWLObjectUnionOf",
+        resources,
+        "owl:unionOf _:h",
+        df.getOWLObjectUnionOf(names.map(named)),
+      ],
+      ["getOWLDataUnionOf", resources, "owl:unionOf _:h"],
+      [
+        "getOWLDataIntersectionOf",
+        list("xsd:integer", "xsd:decimal"),
+        "owl:intersectionOf _:h",
+        df.getOWLDataIntersectionOf([datatype("integer"), datatype("decimal")]),
+      ],
+      [
+        "getOWLDataOneOf",
+        list('"one"', '"other"'),
+        "owl:oneOf _:h",
+        df.getOWLDataOneOf(["one", "other"].map((m) => df.getOWLLiteral(m))),
+      ],
+      [
+        "getOWLDatatypeRestriction",
+        listedFacets,
+        facet("integer"),
+        restricted("integer"),
+      ],
+    ]) {
+      const object = operation.startsWith("getOWLObject");
+      const subject = object ? ":C" : ":p";
+      const predicate = object ? "rdfs:subClassOf" : "rdfs:range";
+      const declarations = object ? [] : [df.getOWLDeclarationAxiom(p)];
+      const prefix = head + (object ? "" : ":p a owl:DatatypeProperty . ");
+      const shape =
+        "a " + (object ? "owl:Class" : "rdfs:Datatype") + "; " + field;
+      function verify(tuple, annotated) {
+        let value = expected;
+        if (!value) {
+          // Untyped names recover once per physical item. Only these
+          // generated operands share a process-relative error counter.
+          const operand = annotated ? tuple[2][2] : tuple[2];
+          const ids = operand[1].map((t) =>
+            Number(
+              t[1][1].replace(
+                /^http:\/\/org\.semanticweb\.owlapi\/error#Error/,
+                "",
+              ),
+            ),
+          );
+          assert.equal(ids.length, n + 1);
+          const start = Math.min(...ids);
+          assert.ok(Number.isSafeInteger(start) && start > 0);
+          value = df[operation](
+            Array.from({ length: n + 1 }, (_, i) =>
+              df.getOWLDatatype(
+                IRI.create(
+                  "http://org.semanticweb.owlapi/error#Error" + (start + i),
+                ),
+              ),
+            ),
+          );
+        }
+        const annotations = annotated ? label : [];
+        const axiom =
+          object || annotated
+            ? df.getOWLSubClassOfAxiom(
+                named("C"),
+                object ? value : df.getOWLDataSomeValuesFrom([p], value),
+                annotations,
+              )
+            : range(value);
+        assert.deepEqual(tuple, axiom.toStructuralTuple(), operation);
+      }
+      for (const count of [1, n]) {
+        const body =
+          prefix +
+          subject +
+          " " +
+          predicate +
+          " " +
+          Array(count)
+            .fill("[" + shape + "]")
+            .join(",") +
+          " . ";
+        const id = operation + (count === 1 ? "-one" : "-many");
+        for (const warnings of [false, true]) {
+          const key = id + (warnings ? "-warnings" : "-quiet");
+          verify(
+            await direct(
+              key,
+              n,
+              body,
+              false,
+              undefined,
+              declarations,
+              warnings,
+            ),
+            false,
+          );
+          const { counts } = results.at(-1);
+          assert.equal(counts.expressionInputs, n + 1, key);
+          assert.equal(counts.admission, count + declarations.length, key);
+        }
+        let calls = 0;
+        class Supplied extends OWLDataFactory {
+          [operation](...args) {
+            calls++;
+            assert.equal(args.at(-1).length, n + 1);
+            return super[operation](...args);
+          }
+        }
+        verify(
+          await direct(id, n, body, false, new Supplied(java), declarations),
+          false,
+        );
+        assert.equal(calls, count, id);
+      }
+      const annotated =
+        prefix +
+        Array.from({ length: n }, (_, i) => {
+          const term = "_:v" + i;
+          // A reified range can independently reacquire its data shape.
+          // An enclosing class instead preserves the chosen data operand.
+          const type = object
+            ? shape
+            : "a owl:Restriction;owl:onProperty :p;owl:someValuesFrom [" +
+              shape +
+              "]";
+          return (
+            term +
+            " " +
+            type +
+            " . :C rdfs:subClassOf " +
+            term +
+            " . " +
+            reify(i, ":C", "rdfs:subClassOf", term)
+          );
+        }).join(" ");
+      verify(
+        await direct(
+          operation + "-labelled",
+          n,
+          annotated,
+          false,
+          undefined,
+          declarations,
+        ),
+        true,
+      );
+    }
+    const both =
+      listedFacets +
+      ":p a owl:DatatypeProperty; rdfs:range " +
+      Array.from(
+        { length: n },
+        (_, i) =>
+          "[a rdfs:Datatype; " + facet(i % 2 ? "decimal" : "integer") + "]",
+      ).join(",") +
+      " .";
+    const mixed = await direct("different-bases", n, both, false, undefined, [
+      df.getOWLDeclarationAxiom(p),
+      range(restricted("decimal")),
+    ]);
+    assert.deepEqual(mixed, range(restricted("integer")).toStructuralTuple());
+    assert.equal(results.at(-1).counts.expressionInputs, 2 * (n + 1));
+  }
   // Keep the entire private manager acquisition inside the counters. Model
   // and residual comparisons below run only after the measurement snapshot.
   async function checkOwners(id, width, body, expected, residuals = 0) {
@@ -324,6 +551,7 @@ async function measure() {
     }
   }
   for (const n of [32, 64, 128]) {
+    await sharedExpressions(n);
     const many = (fn, sep = " ") =>
       Array.from({ length: n }, (_, i) => fn(i)).join(sep);
     const common = Array.from({ length: n }, (_, i) => "M" + i);
