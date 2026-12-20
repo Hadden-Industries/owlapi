@@ -8732,6 +8732,32 @@
       ]
     },
     {
+      "id": "JAVA-RDF-138-EVENT-BOUNDARIES",
+      "reference": "referenceOwlapi551Release",
+      "question": "Which import effects are available to a child at its start and which header literals own nested annotations?",
+      "publicBasis": "Pinned 5.5.1 public provider observations for explicit Turtle and RDF/XML child loads, ordered anonymous assertions and literal and resource header reification, paired with manager transaction and lifetime controls.",
+      "implementationSourcesInspected": [
+        "impl/src/main/java/uk/ac/manchester/cs/owl/owlapi/OWLOntologyManagerImpl.java",
+        "api/src/main/java/org/semanticweb/owlapi/model/NodeID.java",
+        "parsers/src/main/java/org/semanticweb/owlapi/rdf/rdfxml/parser/TripleHandlers.java",
+        "parsers/src/main/java/org/semanticweb/owlapi/rdf/rdfxml/parser/OWLRDFConsumer.java",
+        "parsers/src/main/java/org/semanticweb/owlapi/rdf/rdfxml/parser/StartRDF.java",
+        "parsers/src/main/java/org/semanticweb/owlapi/rdf/turtle/parser/TurtleParser.java",
+        "api/src/main/java/org/semanticweb/owlapi/util/CollectionFactory.java"
+      ],
+      "sourceRevision": "f760b3a4c107c6d5f90f856e5680c39b18af646f",
+      "reason": "Distinguish parser allocation from first individual use and the literal payload from a structural header field.",
+      "finding": "A first anonymous class assertion before the import advances the child callback by one. Repeated use does not advance it twice. Declared literal type and version annotations retain the nested comment. The release accepts competing resource versions on a nonpreferred explicit header where JavaScript requires a preparation error.",
+      "productionUse": "Use project event identities, bounded discovery and the existing typed annotation selector. Keep JS manager resolution, failure propagation, physical cardinality and limits independent. No implementation text or Java control flow was copied.",
+      "evidence": [
+        "docs/plans/2026-12-15-java-rdf-traversal-implementation-plan.md",
+        "internal/mapping/javaRdfManagerHeaders.test.js",
+        "internal/mapping/javaRdfManagerCycles.test.js",
+        "internal/mapping/javaRdfManagerLifecycle.test.js",
+        "internal/mapping/javaRdfManagerOffsets.test.js"
+      ]
+    },
+    {
       "id": "PHASE1-RESEARCH-INVERSE-PROPERTY-AXIOM",
       "question": "Whether inverse-object-property axiom operands are order-insensitive while retaining a repeated operand",
       "publicBasis": "W3C OWL 2 Structural Specification section 9.2.4 and public OWLAPI API behavior",

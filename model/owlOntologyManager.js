@@ -1,4 +1,5 @@
 import { RDFXMLDocumentFormat } from "../formats/rdfXMLDocumentFormat.js";
+import { CooperativeTurn } from "../internal/eventLoopTurn.js";
 import { assertDocumentLoaderAuthorization } from "../internal/loading/documentLoaderAuthorization.js";
 import { documentAcquisitionScope } from "../internal/loading/operationDeadline.js";
 import { abortReason } from "../internal/loading/awaitAbortableOperation.js";
@@ -595,6 +596,9 @@ export class OWLOntologyManager {
   // Only successful private Java RDF publications contribute. Concurrent
   // roots each keep their own start and add deltas rather than end positions.
   #javaPublishedAllocations = 0;
+  #activeRdf = new WeakMap();
+  #retryEdges = new Map();
+  #bindingOwners = new Map();
   #importDeclarationsRevision = 0;
   #javaClosureCache = new WeakMap();
   #registeredClosureCache = new WeakMap();
@@ -1022,10 +1026,19 @@ export class OWLOntologyManager {
   #javaImportSignature(root, history) {
     const direct = readOntologySnapshot(root).authoredImportDeclarations;
     if (!direct.length) return undefined;
+    if (history)
+      return (check) =>
+        function* (iri) {
+          for (const snapshot of history.imports.get(iri)?.members ?? []) {
+            const turn = check();
+            if (turn) yield turn;
+            yield* readOntologyModel(snapshot).signature();
+          }
+        };
     let targets;
     const resolve = (iri) => this.#resolveJavaImport(iri);
     return (check) => {
-      if (!history && !targets) {
+      if (!targets) {
         targets = new Map();
         for (const { iri } of direct) {
           check();
@@ -1034,25 +1047,46 @@ export class OWLOntologyManager {
       }
       const visited = new Set([root]);
       return function* (iri) {
-        const pending = [
-          history ? history.imports.get(iri)?.target : targets.get(iri),
-        ];
+        const pending = [targets.get(iri)];
         while (pending.length) {
-          const turn = check();
-          if (history && turn) yield turn;
+          check();
           const member = pending.pop();
           if (!member || visited.has(member)) continue;
           visited.add(member);
           const snapshot = readOntologySnapshot(member);
           yield* readOntologyModel(snapshot).signature();
           for (const declaration of snapshot.authoredImportDeclarations) {
-            const pause = check();
-            if (history && pause) yield pause;
+            check();
             pending.push(resolve(declaration.iri));
           }
         }
       };
     };
+  }
+
+  // Capture membership at the authorized edge, before a later acquisition
+  // can satisfy a previously unresolved declaration. Signatures stay lazy.
+  async #admittedMembers(target, visited, configuration) {
+    const members = [],
+      pending = [target];
+    const turn = new CooperativeTurn();
+    let work = 0;
+    while (pending.length) {
+      if (++work % 512 === 0 && turn.due()) await turn.wait();
+      this.#throwIfAborted(configuration);
+      const current = pending.pop();
+      if (!current || visited.has(current) || this.#activeRdf.has(current))
+        continue;
+      visited.add(current);
+      const snapshot = readOntologySnapshot(current);
+      members.push(snapshot);
+      for (const declaration of snapshot.authoredImportDeclarations) {
+        if (++work % 512 === 0 && turn.due()) await turn.wait();
+        this.#throwIfAborted(configuration);
+        pending.push(this.#resolveJavaImport(declaration.iri));
+      }
+    }
+    return Object.freeze(members);
   }
 
   async loadOntologyFromOntologyDocument(source, configuration) {
@@ -1580,7 +1614,7 @@ export class OWLOntologyManager {
             configuration,
             index,
           );
-        return undefined;
+        return retainedOntology;
       }
       this.#requestedImportIRIs.add(importIRI.value);
     }
@@ -1767,14 +1801,65 @@ export class OWLOntologyManager {
     indexSession.stageDirectImport(ontology, importedOntology, importIRI);
     if (!session.managedOntologyIndexSession) {
       indexSession.commit();
+      this.#forgetDeferredBinding(importIRI.value);
       this.#importedOntologyIDsByImportIRI.set(
         importIRI.value,
         importedOntology.getOntologyID(),
       );
       // A back edge can resolve the actual document while its final ID is
       // still deferred. Remember only edges to that active registration.
-      session.javaPending?.get(importedOntology)?.add(importIRI.value);
+      const owner = this.#activeRdf.get(importedOntology);
+      if (owner) {
+        owner.keys.add(importIRI.value);
+        this.#bindingOwners.set(importIRI.value, owner);
+      }
       this.#importDeclarationsRevision += 1;
+    }
+  }
+
+  #forgetDeferredBinding(iri) {
+    const owner = this.#bindingOwners.get(iri);
+    if (!owner) return;
+    this.#bindingOwners.delete(iri);
+    owner.keys.delete(iri);
+    if (!owner.keys.size && this.#retryEdges.get(owner.document) === owner)
+      this.#retryEdges.delete(owner.document);
+  }
+
+  #finishRegistration(ontology, published) {
+    const active = this.#activeRdf.get(ontology);
+    if (!active) return;
+    this.#activeRdf.delete(ontology);
+    // Only keys still owned by this exact binding can move. A later
+    // successful lookup may already have superseded the provisional ID.
+    const retry = this.#retryEdges.get(active.document);
+    if (published) {
+      for (const binding of [active, retry]) {
+        if (!binding) continue;
+        for (const iri of binding.keys) {
+          if (this.#bindingOwners.get(iri) !== binding) continue;
+          this.#bindingOwners.delete(iri);
+          this.#importedOntologyIDsByImportIRI.set(
+            iri,
+            ontology.getOntologyID(),
+          );
+          this.#importDeclarationsRevision++;
+        }
+      }
+      this.#retryEdges.delete(active.document);
+      return;
+    }
+    // Keep only the resolved document name and its unresolved alias keys.
+    // No failed ontology, transient ID, graph or authorization survives.
+    for (const iri of active.keys) {
+      if (this.#bindingOwners.get(iri) !== active) continue;
+      this.#importedOntologyIDsByImportIRI.delete(iri);
+      this.#importDeclarationsRevision++;
+      if (active.document === undefined) this.#bindingOwners.delete(iri);
+      else if (retry) {
+        retry.keys.add(iri);
+        this.#bindingOwners.set(iri, retry);
+      } else this.#retryEdges.set(active.document, active);
     }
   }
 
@@ -1839,12 +1924,18 @@ export class OWLOntologyManager {
         };
         let javaHistory,
           authoredImports,
+          visible,
+          localPrefix = 0,
           importedAllocations = 0;
         publication = {
           managedOntology,
           observeJavaImports: ({ imports }) => {
             authoredImports = imports;
-            (session.javaPending ??= new Map()).set(ontology, new Set());
+            this.#activeRdf.set(ontology, {
+              document: documentIRI?.value,
+              keys: new Set(),
+            });
+            visible = new Set([ontology]);
             const start = session.javaAllocations;
             javaHistory = {
               start,
@@ -1871,36 +1962,59 @@ export class OWLOntologyManager {
             this.#importDeclarationsRevision += 1;
             const iri = declaration.iri.value;
             const occurrence = authoredImports?.get(iri);
-            if (occurrence)
-              session.javaAllocations +=
-                occurrence.parserCount - (javaHistory.parserCount ?? 0);
+            if (occurrence) {
+              const prefix = occurrence.parserCount + occurrence.consumerCount;
+              session.javaAllocations += prefix - localPrefix;
+              localPrefix = prefix;
+            }
             const start = session.javaAllocations;
             const before = session.entries.length;
-            const resolved = await this.#loadImport(
-              declaration.iri,
-              entry,
-              configuration,
-              session,
-              depth,
-            );
-            if (occurrence) {
-              const target =
-                resolved ?? this.#resolveJavaImport(declaration.iri);
-              const count = session.javaAllocations - start;
-              importedAllocations += count;
-              javaHistory.parserCount = occurrence.parserCount;
-              javaHistory.imports.set(
-                iri,
-                Object.freeze({
-                  position: occurrence.position,
-                  start,
-                  target,
-                  loaded: session.entries.length > before,
-                  count,
-                }),
+            let target;
+            try {
+              target = await this.#loadImport(
+                declaration.iri,
+                entry,
+                configuration,
+                session,
+                depth,
               );
-              if (javaHistory.imports.size === authoredImports.size)
-                authoredImports = undefined;
+              if (occurrence) {
+                const members = await this.#admittedMembers(
+                  target,
+                  visible,
+                  configuration,
+                );
+                const count = session.javaAllocations - start;
+                importedAllocations += count;
+                javaHistory.imports.set(
+                  iri,
+                  Object.freeze({
+                    position: occurrence.position,
+                    start,
+                    target,
+                    members,
+                    document:
+                      target &&
+                      (this.#activeRdf.get(target)?.document ??
+                        readOntologySnapshot(target).documentMetadata
+                          ?.documentIRI?.value),
+                    outcome: !target
+                      ? "missing"
+                      : this.#activeRdf.has(target)
+                        ? "active"
+                        : session.entries.length > before
+                          ? "loaded"
+                          : "reused",
+                    loaded: session.entries.length > before,
+                    count,
+                  }),
+                );
+                if (javaHistory.imports.size === authoredImports.size)
+                  authoredImports = undefined;
+              }
+            } catch (error) {
+              if (occurrence) publication.dependencyFailure = true;
+              throw error;
             }
           },
           setOntologyID: (
@@ -1949,7 +2063,7 @@ export class OWLOntologyManager {
             return ontology.getOntologyID();
           },
           discard: () => {
-            session.javaPending?.delete(ontology);
+            this.#finishRegistration(ontology, false);
             if (pendingDraft) {
               try {
                 ontologyState.discardMutation(pendingDraft);
@@ -2016,14 +2130,7 @@ export class OWLOntologyManager {
         context.sourceStructure,
         committed.sourceTrusted,
       );
-      const incoming = session.javaPending?.get(committed.ontology);
-      if (incoming) {
-        const finalID = committed.ontology.getOntologyID();
-        for (const iri of incoming)
-          this.#importedOntologyIDsByImportIRI.set(iri, finalID);
-        if (incoming.size) this.#importDeclarationsRevision++;
-        session.javaPending.delete(committed.ontology);
-      }
+      this.#finishRegistration(committed.ontology, true);
       session.entries.push({ ontology: committed.ontology, context });
       this.#javaPublishedAllocations += ownAllocations;
       return committed.ontology;
@@ -2455,10 +2562,12 @@ export class OWLOntologyManager {
     }
     if (usesJavaIndexSemantics)
       for (const descriptor of materializedChanges) {
-        if (descriptor.kind === "REMOVE_IMPORT")
+        if (descriptor.kind === "REMOVE_IMPORT") {
+          this.#forgetDeferredBinding(descriptor.value.iri.value);
           this.#importedOntologyIDsByImportIRI.delete(
             descriptor.value.iri.value,
           );
+        }
         if (descriptor.kind === "ADD_IMPORT") {
           const iri = descriptor.value.iri;
           const imported =
@@ -2467,11 +2576,13 @@ export class OWLOntologyManager {
               this.#behaviorContext.behaviorProfileDefinition
                 .ontologyIdentityPolicy,
             ) ?? this.#managedOntologyIndex.getOntologyByDocumentIRI(iri);
-          if (imported)
+          if (imported) {
+            this.#forgetDeferredBinding(iri.value);
             this.#importedOntologyIDsByImportIRI.set(
               iri.value,
               imported.getOntologyID(),
             );
+          }
         }
       }
     return changesState;
@@ -2592,6 +2703,7 @@ export class OWLOntologyManager {
         prepared?.dispose?.();
         publication?.discard();
         this.#throwIfAborted(configuration);
+        if (publication?.dependencyFailure) throw error;
         if (
           this.#behaviorContext.behaviorProfileDefinition.parserSelectionPolicy
             .aggregatesParserFailures &&

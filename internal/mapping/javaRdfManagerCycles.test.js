@@ -22,6 +22,117 @@ const config = {
   parsingMode: "compatible",
 };
 const name = (value) => ({ termType: "NamedNode", value });
+const document = (id, body, form) =>
+  traversalSource(
+    { documentIRI: ns + id, text: prefixes + body, format: "turtle" },
+    form,
+    [7],
+    [],
+  );
+
+for (const form of ["string", "stream"]) {
+  test(
+    form + " overlapping root publication updates the other session's import",
+    async () => {
+      const begun = Promise.withResolvers(),
+        pending = Promise.withResolvers();
+      const load = jest.fn(() => {
+        begun.resolve();
+        return pending.promise;
+      });
+      const manager = OWLManager.createOWLOntologyManager({
+        behaviorProfileId: "java-owlapi-5.5.1",
+        documentLoader: { authorize: () => true, load },
+      });
+      const read = (id, body) =>
+        manager.loadOntologyFromOntologyDocument(
+          document(id, body, form),
+          config,
+        );
+      const first = read("a", ":a a owl:Ontology; owl:imports :slow .");
+      await begun.promise;
+      const b = await read("b", ":b a owl:Ontology; owl:imports :a .");
+      const prior = manager.getImportsClosure(b);
+      pending.resolve(document("slow", ":slow a owl:Ontology .", form));
+      const a = await first;
+      const slow = manager.getOntology(
+        manager.getOWLDataFactory().getOWLOntologyID(IRI.create(ns + "slow")),
+      );
+      expect(load).toHaveBeenCalledTimes(1);
+      expect(prior).toEqual(new Set([b, a]));
+      expect(manager.getImportsClosure(b)).toEqual(new Set([b, a, slow]));
+    },
+  );
+
+  test.each([true, false])(
+    form + " a retained cycle reconnects after root rejection (alias %s)",
+    async (alias) => {
+      const forward = alias ? "mappedB" : "b",
+        back = alias ? "mappedA" : "a";
+      const { manager, source, get, loads } = graph(
+        form,
+        {
+          [ns + "a"]:
+            prefixes +
+            `:a a owl:Ontology; owl:imports :${forward} . :q rdfs:subClassOf :X .`,
+          [ns + "b"]: prefixes + `:b a owl:Ontology; owl:imports :${back} .`,
+        },
+        { [ns + back]: ns + "a", [ns + forward]: ns + "b" },
+        ns + "a",
+      );
+      const load = (maxAxioms) =>
+        manager.loadOntologyFromOntologyDocument(source(ns + "a"), {
+          ...config,
+          maxAxioms,
+        });
+      await expect(load(0)).rejects.toMatchObject({
+        code: "RESOURCE_LIMIT_EXCEEDED",
+        resource: "maxAxioms",
+      });
+      const b = get(ns + "b");
+      expect(b).toBeDefined();
+      expect(get(ns + "a")).toBeUndefined();
+      expect(manager.getImportsClosure(b)).toEqual(new Set([b]));
+      const a = await load(5);
+      expect(get(ns + "b")).toBe(b);
+      expect(loads).toEqual([ns + "b"]);
+      expect(a.getAxiomCount()).toBe(1);
+      expect(manager.getImportsClosure(a)).toEqual(new Set([a, b]));
+      expect(manager.getImportsClosure(b)).toEqual(new Set([b, a]));
+    },
+  );
+
+  test(
+    form + " finishing a deferred ID preserves a newer named resolution",
+    async () => {
+      const { manager, source, get, loads } = graph(
+        form,
+        {
+          [ns + "a"]:
+            prefixes + ":a a owl:Ontology; owl:imports :b, :c, :back .",
+          [ns + "b"]: prefixes + ":b a owl:Ontology; owl:imports :back .",
+          [ns + "c"]: prefixes + ":back a owl:Ontology . :C a owl:Class .",
+          [ns + "next"]: prefixes + ":next a owl:Ontology; owl:imports :b .",
+        },
+        { [ns + "back"]: ns + "a" },
+      );
+      const a = await manager.loadOntologyFromOntologyDocument(
+        source(ns + "a"),
+        config,
+      );
+      const b = get(ns + "b"),
+        back = get(ns + "back");
+      expect(manager.getImportsClosure(a)).toEqual(new Set([a, b, back]));
+      expect(manager.getImportsClosure(b)).toEqual(new Set([b, back]));
+      const next = await manager.loadOntologyFromOntologyDocument(
+        source(ns + "next"),
+        config,
+      );
+      expect(manager.getImportsClosure(next)).toEqual(new Set([next, b, back]));
+      expect(loads).toEqual([ns + "b", ns + "c"]);
+    },
+  );
+}
 const functional = {
   subject: name(ns + "q"),
   predicate: name(rdf + "type"),
@@ -34,7 +145,7 @@ const generated = traversalCases
 
 // Observe the actual CP3 inputs and completion. Keep the manager's resolver,
 // reconstruction, result transfer and accounting callbacks in the call path.
-function observeLoads() {
+function observeLoads(retry) {
   const traces = new Map();
   const prepare = RdfToOwlTranslator.prototype.prepare;
   jest
@@ -54,7 +165,7 @@ function observeLoads() {
               entities: [],
               contributions: new Map(),
             };
-            expect(traces.has(iri)).toBe(false);
+            if (iri !== retry) expect(traces.has(iri)).toBe(false);
             traces.set(iri, trace);
             const bind =
               signature &&
@@ -95,8 +206,8 @@ function observeLoads() {
   return traces;
 }
 
-function graph(form, files, mappings = {}) {
-  const traces = observeLoads();
+function graph(form, files, mappings = {}, retry) {
+  const traces = observeLoads(retry);
   const loads = [];
   const source = (documentIRI) => {
     const text = files[documentIRI];

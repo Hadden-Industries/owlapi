@@ -1,4 +1,4 @@
-import { OWLSyntaxError } from "../../io/errors.js";
+import { OWLSyntaxError, ResourceLimitError } from "../../io/errors.js";
 import {
   RDFParserMetaData,
   RDFOntologyHeaderStatus,
@@ -113,6 +113,15 @@ const characteristics = new Map([
   [O.IrreflexiveProperty, ["getOWLIrreflexiveObjectPropertyAxiom", false]],
 ]);
 const named = (key) => key.term.termType === "NamedNode";
+function firstIndividual(used, term) {
+  if (term.termType !== "BlankNode" || used.has(term.value)) return false;
+  used.add(term.value);
+  return true;
+}
+const remapsRules = (syntax) =>
+  syntax === "application/rdf+xml" || syntax === "text/turtle";
+const literalHeaderField = (key) =>
+  key.term.value === R.type || key.term.value === O.versionIRI;
 
 // Discovery needs only the first resource in each annotated-declaration
 // field. The handler observes the prior fields before storing this one.
@@ -139,6 +148,8 @@ export async function discoverJavaDocument(input, transaction) {
     fields = new Map(),
     imports = new Map();
   const runs = read.javaAllocationRuns()[Symbol.iterator]();
+  const individuals = new Set(),
+    remaps = new Set();
   let run = runs.next(),
     parserCount = 0;
   for (const { quad, position } of read.javaEvents()) {
@@ -155,6 +166,27 @@ export async function discoverJavaDocument(input, transaction) {
         ? rdfDataFactory.namedNode(alias)
         : quad.object;
     headers.observe(subject, predicate, object);
+    // Predict only the first provider calls that precede an import. CP3
+    // still owns the actual visits and the final allocation delta.
+    if (predicate === R.type && alias !== undefined) {
+      if (
+        alias === SWRL.Imp &&
+        subject.termType === "NamedNode" &&
+        remapsRules(input.sourceSyntax)
+      )
+        remaps.add(subject.value);
+      if (subject.termType === "BlankNode") {
+        const key = await javaIriKeyCooperative(alias, execution);
+        if (streamsClassAssertion(alias, key.namespace))
+          firstIndividual(individuals, subject);
+      }
+    } else if (
+      (predicate === O.sameAs || predicate === O.differentFrom) &&
+      object.termType !== "Literal"
+    ) {
+      firstIndividual(individuals, subject);
+      firstIndividual(individuals, object);
+    }
     if (predicate === O.imports && alias !== undefined && !imports.has(alias)) {
       while (!run.done && run.value.after < position) {
         const pause = execution.cooperate();
@@ -171,13 +203,19 @@ export async function discoverJavaDocument(input, transaction) {
         Object.freeze({
           position,
           parserCount: input.rioTurtle ? 0 : parserCount,
+          consumerCount: individuals.size + remaps.size,
         }),
       );
     }
     let target = subject,
       type;
     if (predicate === R.type)
-      type = alias === O.OntologyProperty ? O.AnnotationProperty : alias;
+      type =
+        alias === O.OntologyProperty
+          ? O.AnnotationProperty
+          : characteristics.get(alias)?.[1]
+            ? O.ObjectProperty
+            : alias;
     else if (predicate === OWL_NAMESPACE + "declaredAs")
       type = legacyDeclarations.get(alias);
     else if (
@@ -198,6 +236,13 @@ export async function discoverJavaDocument(input, transaction) {
     const id = JSON.stringify([method, target.value]);
     if (!declarationsFound.has(id)) {
       declarationsFound.add(id);
+      // These distinct declaration bodies survive any later replacement.
+      // Bound the certain minimum without publishing a provisional axiom.
+      if (declarationsFound.size > input.configuration.maxAxioms)
+        throw new ResourceLimitError("The ontology axiom limit was exceeded", {
+          limit: input.configuration.maxAxioms,
+          resource: "maxAxioms",
+        });
       entities.push(
         await execution.afterFactoryCall(
           factory[method](iriFactory.create(target.value)),
@@ -350,6 +395,15 @@ const reservedNamespaces = new Set([
   XSD_NAMESPACE,
 ]);
 const reserved = (key) => named(key) && reservedNamespaces.has(key.namespace);
+
+function streamsClassAssertion(type, namespace) {
+  return (
+    type === O.Thing ||
+    (!reservedNamespaces.has(namespace) &&
+      !swrlTypes.has(type) &&
+      !axiomTypes.has(type))
+  );
+}
 
 const nativeRelations = {
   ...Object.fromEntries(
@@ -603,7 +657,7 @@ export class JavaRdfTraversal {
   #rules;
   #remapped;
   #xml;
-  #streamIndividuals = new WeakSet();
+  #streamIndividuals = new Set();
   #allocatedIndividuals = 0;
   #legacyOwners;
   #legacyWaiting;
@@ -673,10 +727,12 @@ export class JavaRdfTraversal {
   #individual(key, recordDiagnostic = true) {
     if (named(key)) {
       if (recordDiagnostic) this.#punning.structuralUse(key);
-    } else if (this.#streamIndividuals && !this.#streamIndividuals.has(key)) {
+    } else if (
+      this.#streamIndividuals &&
+      firstIndividual(this.#streamIndividuals, key.term)
+    ) {
       // The released provider allocates once at the first actual use.
       // Keep that private order effect separate from public RDF identity.
-      this.#streamIndividuals.add(key);
       this.#allocatedIndividuals++;
     }
     return named(key)
@@ -748,10 +804,7 @@ export class JavaRdfTraversal {
   async #registerRule(event) {
     const { subject } = event;
     let owner = subject;
-    if (
-      (this.#xml || this.#input.sourceSyntax === "text/turtle") &&
-      named(subject)
-    ) {
+    if (remapsRules(this.#input.sourceSyntax) && named(subject)) {
       this.#remapped ??= new Map();
       owner = this.#remapped.get(subject);
       if (!owner) {
@@ -883,6 +936,7 @@ export class JavaRdfTraversal {
         if (
           predicate &&
           (!header ||
+            (literal && literalHeaderField(predicate)) ||
             !reserved(predicate) ||
             BUILT_IN_ANNOTATION_PROPERTIES.has(predicate.term.value)) &&
           this.#allowsAnnotation(predicate)
@@ -962,6 +1016,10 @@ export class JavaRdfTraversal {
         const { owner, property, target } = child;
         const selected =
           frame.depth !== undefined &&
+          (!header ||
+            frames.length !== 1 ||
+            !literalHeaderField(property) ||
+            target.term.termType === "Literal") &&
           frame.predicates.has(property) &&
           frame.matches.get(property)?.get(target) === owner &&
           this.#pending.exact(frame.owner, property, target)?.object === target;
@@ -973,6 +1031,7 @@ export class JavaRdfTraversal {
         frame.predicates,
         frame.payloads,
         frame.depth !== undefined,
+        header && frames.length === 1,
       );
       active.delete(frame.owner);
       frames.pop();
@@ -981,7 +1040,13 @@ export class JavaRdfTraversal {
     }
   }
 
-  async #collectAnnotations(subject, predicates, payloads, keep = true) {
+  async #collectAnnotations(
+    subject,
+    predicates,
+    payloads,
+    keep = true,
+    header = false,
+  ) {
     const annotations = keep ? [] : undefined;
     const matches = payloads?.size
       ? this.#nestedAnnotations.get(subject)?.matches
@@ -992,6 +1057,7 @@ export class JavaRdfTraversal {
         [false, this.#pending.firstResource],
         [true, this.#pending.firstLiteral],
       ]) {
+        if (header && !literal && literalHeaderField(predicate)) continue;
         let row;
         while ((row = read.call(this.#pending, subject, predicate, true))) {
           const turn = this.#execution.cooperate();
@@ -1147,7 +1213,7 @@ export class JavaRdfTraversal {
       default:
         this.#recordRole("individual", s);
         this.#recordRole("class", o);
-        if (reserved(o) && type !== O.Thing) return false;
+        if (!streamsClassAssertion(type, o.namespace)) return false;
         await this.#classAssertion(event);
         return true;
     }
@@ -1699,7 +1765,8 @@ export class JavaRdfTraversal {
           this.#df.getOWLImportsDeclaration(this.#iri(o)),
         ),
       );
-      if (this.#imported) await this.#activateSignature(this.#imported(iri));
+      if (this.#imported && (!occurrence || occurrence.position === e.position))
+        await this.#activateSignature(this.#imported(iri));
       return true;
     }
     if (p.term.value === R.first || p.term.value === R.rest) {

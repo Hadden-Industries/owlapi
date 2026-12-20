@@ -27,6 +27,7 @@ const root = "urn:roles:root";
 const leaf = "urn:roles:leaf";
 const retrieval = "urn:roles:document";
 const rdfs = "http://www.w3.org/2000/01/rdf-schema#";
+const typeIRI = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
 const owl = "http://www.w3.org/2002/07/owl#";
 const iri = (value) => ["IRI", value];
 const entity = (kind, value) => ["OWL" + kind, iri(value)];
@@ -51,6 +52,92 @@ function expectClosure(closure, ...members) {
   for (const member of members) expect(actual).toContain(member);
 }
 const fixtures = new Map(traversalCases.map((f) => [f.id, f]));
+const named = (value) => ({ termType: "NamedNode", value });
+const literal = (value) => ["OWLLiteral", value, "", string];
+// Same bytes and retrieval IRI as the maintained Java consumer test.
+const maintainedHeader =
+  prefixes.replace("urn:roles:", "urn:consumer:").trimEnd() +
+  `:root a owl:Ontology, "catalog" . <${typeIRI}> a owl:AnnotationProperty .
+        [] a owl:Annotation; owl:annotatedSource :root;
+          owl:annotatedProperty <${typeIRI}>; owl:annotatedTarget "catalog";
+          rdfs:comment "reviewed" .`;
+const nestedHeaders = [
+  ["maintained rdf:type", typeIRI, maintainedHeader, "urn:consumer:root"],
+  ...[
+    ["rdf:type", typeIRI],
+    ["rdfs:label", rdfs + "label"],
+    ["owl:versionIRI", owl + "versionIRI"],
+  ].map(([key, property]) => [
+    key,
+    property,
+    prefixes +
+      `:root a owl:Ontology; ${key} "catalog" . ${key} a owl:AnnotationProperty . [] a owl:Annotation; owl:annotatedSource :root; owl:annotatedProperty ${key}; owl:annotatedTarget "catalog"; rdfs:comment "reviewed" .`,
+    root,
+  ]),
+];
+const mixedHeaders = [
+  ["rdf:type", typeIRI, ":C"],
+  ["owl:versionIRI", owl + "versionIRI", ":v"],
+].flatMap(([key, property, resource]) =>
+  [true, false].map((attached) => ({
+    key,
+    property,
+    resource,
+    attached,
+    text:
+      prefixes +
+      `:root a owl:Ontology; ${key} ${resource}, "catalog" . ${key} a owl:AnnotationProperty . [] a owl:Annotation; owl:annotatedSource :root; owl:annotatedProperty ${key}; owl:annotatedTarget ${attached ? '"catalog"' : resource}; rdfs:comment "reviewed" .`,
+  })),
+);
+const catalogTerm = {
+  termType: "Literal",
+  value: "catalog",
+  language: "",
+  datatype: named("http://www.w3.org/2001/XMLSchema#string"),
+};
+function expectReifier(pending, owner, property, target) {
+  expect(pending).toHaveLength(3);
+  const subject = pending[0].subject;
+  expect(subject.termType).toBe("BlankNode");
+  expectSet(pending, [
+    {
+      subject,
+      predicate: named(owl + "annotatedSource"),
+      object: named(owner),
+    },
+    {
+      subject,
+      predicate: named(owl + "annotatedProperty"),
+      object: named(property),
+    },
+    { subject, predicate: named(owl + "annotatedTarget"), object: target },
+  ]);
+}
+function versionManager() {
+  const calls = [];
+  const manager = OWLManager.createOWLOntologyManager({
+    behaviorProfileId: java,
+    documentLoader: {
+      authorize(iri) {
+        calls.push(["authorize", iri.value]);
+        return true;
+      },
+      load(iri) {
+        calls.push(["load", iri.value]);
+        return new StringDocumentSource(prefixes + ":leaf a owl:Ontology .", {
+          documentIRI: leaf,
+          format: "turtle",
+        });
+      },
+    },
+  });
+  return { calls, manager, index: traceManagerIndex(manager) };
+}
+const versionOptions = {
+  maxAxioms: 1,
+  remoteImports: true,
+  missingImportHandling: "throw",
+};
 // The five recorded Brick import identities, in source order. The release
 // selects quantitykind. Its copied IRI set fixes the remaining order.
 const brickImports = [
@@ -158,6 +245,242 @@ describe.each(routes)(
         { parsingMode: "compatible", ...options },
       );
     }
+    test.each(nestedHeaders)(
+      "%s keeps its nested header literal and the three annotation fields",
+      async (_, property, text, documentIRI) => {
+        for (const loadAnnotationAxioms of [false, true]) {
+          const { manager, checkPrior } = setup();
+          const { ontology } = await read(
+            manager,
+            text,
+            { loadAnnotationAxioms, maxAnnotationDepth: 1 },
+            documentIRI,
+          );
+          registered(manager, ontology, documentIRI);
+          expect(tuples(ontology.getAxioms())).toEqual([
+            ["OWLDeclarationAxiom", entity("AnnotationProperty", property), []],
+          ]);
+          expect(tuples(ontology.getAnnotations())).toEqual([
+            [
+              "OWLAnnotation",
+              entity("AnnotationProperty", property),
+              literal("catalog"),
+              [annotation(rdfs + "comment", literal("reviewed"))],
+            ],
+          ]);
+          expectReifier(
+            metadata(manager, ontology).getUnparsedTriples(),
+            documentIRI,
+            property,
+            catalogTerm,
+          );
+          checkPrior();
+        }
+      },
+    );
+    test.each(mixedHeaders)(
+      "mixed $key keeps the structural resource and nests only on the literal (attached $attached)",
+      async ({ property, resource, text, attached }) => {
+        const expected = [
+          ["OWLDeclarationAxiom", entity("AnnotationProperty", property), []],
+        ];
+        if (property === typeIRI)
+          expected.push([
+            "OWLClassAssertionAxiom",
+            cls("C"),
+            entity("NamedIndividual", root),
+            [],
+          ]);
+        for (const loadAnnotationAxioms of [false, true]) {
+          const { manager, index, checkPrior } = setup();
+          if (attached) {
+            await expect(
+              read(
+                manager,
+                text,
+                { loadAnnotationAxioms, maxAnnotationDepth: 0 },
+                root,
+              ),
+            ).rejects.toMatchObject({
+              code: "RESOURCE_LIMIT_EXCEEDED",
+              resource: "maxAnnotationDepth",
+              limit: 0,
+              observed: 1,
+            });
+            expect(index.ontologies()).toEqual([]);
+          }
+          const { ontology } = await read(
+            manager,
+            text,
+            { loadAnnotationAxioms, maxAnnotationDepth: attached ? 1 : 0 },
+            root,
+          );
+          registered(
+            manager,
+            ontology,
+            root,
+            property === typeIRI ? undefined : "urn:roles:v",
+          );
+          expectSet(tuples(ontology.getAxioms()), expected);
+          expect(tuples(ontology.getAnnotations())).toEqual([
+            [
+              "OWLAnnotation",
+              entity("AnnotationProperty", property),
+              literal("catalog"),
+              attached
+                ? [annotation(rdfs + "comment", literal("reviewed"))]
+                : [],
+            ],
+          ]);
+          expectReifier(
+            metadata(manager, ontology).getUnparsedTriples(),
+            root,
+            property,
+            attached ? catalogTerm : named("urn:roles" + resource),
+          );
+          checkPrior();
+        }
+      },
+    );
+    test.each(nestedHeaders)(
+      "%s charges the attached child at depth one",
+      async (_name, _property, text, documentIRI) => {
+        for (const loadAnnotationAxioms of [false, true]) {
+          const { manager, index, checkPrior } = setup();
+          await expect(
+            read(
+              manager,
+              text,
+              { loadAnnotationAxioms, maxAnnotationDepth: 0 },
+              documentIRI,
+            ),
+          ).rejects.toMatchObject({
+            code: "RESOURCE_LIMIT_EXCEEDED",
+            resource: "maxAnnotationDepth",
+            limit: 0,
+            observed: 1,
+          });
+          expect(index.ontologies()).toEqual([]);
+          checkPrior();
+        }
+      },
+    );
+    test.each([
+      [
+        ':root a owl:Ontology, "catalog" .',
+        [annotation(typeIRI, literal("catalog"))],
+        [],
+      ],
+      [
+        ":root a owl:Ontology, :C . rdf:type a owl:AnnotationProperty .",
+        [],
+        [
+          ["OWLDeclarationAxiom", entity("AnnotationProperty", typeIRI), []],
+          [
+            "OWLClassAssertionAxiom",
+            cls("C"),
+            entity("NamedIndividual", root),
+            [],
+          ],
+        ],
+      ],
+    ])(
+      "rdf:type keeps the literal and resource roles separate for %s",
+      async (body, annotations, axioms) => {
+        const { manager } = setup();
+        const { ontology } = await read(
+          manager,
+          prefixes + body,
+          { maxAnnotationDepth: 0, loadAnnotationAxioms: false },
+          root,
+        );
+        registered(manager, ontology, root);
+        expect(tuples(ontology.getAnnotations())).toEqual(annotations);
+        expectSet(tuples(ontology.getAxioms()), axioms);
+        expect(metadata(manager, ontology).getUnparsedTriples()).toEqual([]);
+      },
+    );
+
+    const multipleVersions = {
+      message: "An ontology header has multiple version IRIs",
+      observed: 2,
+    };
+    test.each([
+      [
+        ":other owl:imports :leaf . :root a owl:Ontology; owl:versionIRI :one, :two .",
+        multipleVersions,
+      ],
+      [
+        ":root a owl:Ontology; owl:versionIRI :one, :two . :other owl:imports :leaf .",
+        multipleVersions,
+      ],
+      [
+        ":other owl:imports :leaf . :root a owl:Ontology; owl:versionIRI _:anonymous .",
+        {
+          message: "owl:versionIRI requires an IRI object",
+          predicate: owl + "versionIRI",
+        },
+      ],
+    ])(
+      "validates the explicit header before import authorization for %s",
+      async (body, details) => {
+        const { manager, index, calls } = versionManager();
+        await expect(
+          read(manager, prefixes + body, versionOptions, root),
+        ).rejects.toMatchObject({
+          code: "UNPARSABLE_ONTOLOGY",
+          errors: expect.arrayContaining([
+            expect.objectContaining({ code: "OWL_SYNTAX_ERROR", ...details }),
+          ]),
+        });
+        expect(calls).toEqual([]);
+        expect(index.ontologies()).toEqual([]);
+      },
+    );
+    test.each([
+      [
+        ":other owl:imports :leaf . :root a owl:Ontology; owl:versionIRI :one .",
+        undefined,
+      ],
+      [
+        ":other owl:imports :leaf . :root a owl:Ontology; owl:versionIRI :one, :one .",
+        undefined,
+      ],
+      [
+        ":other owl:imports :leaf; owl:versionIRI :v . :root a owl:Ontology; owl:versionIRI :one .",
+        "urn:roles:v",
+      ],
+    ])(
+      "validating the explicit version preserves the earlier candidate for %s",
+      async (body, version) => {
+        const { manager, index, calls } = versionManager();
+        const { ontology, importsClosure } = await read(
+          manager,
+          prefixes + body,
+          versionOptions,
+          root,
+        );
+        registered(manager, ontology, "urn:roles:other", version);
+        expect(index.ontologies()).toHaveLength(2);
+        expectClosure(
+          importsClosure,
+          ontology,
+          index.getOntologyByDocumentIRI(IRI.create(leaf)),
+        );
+        expect(
+          [...ontology.getImportsDeclarations()].map((d) => d.iri.value),
+        ).toEqual([leaf]);
+        expect(calls).toEqual([
+          ["authorize", leaf],
+          ["load", leaf],
+          ["authorize", leaf],
+        ]);
+        expect([...ontology.getAxioms(), ...ontology.getAnnotations()]).toEqual(
+          [],
+        );
+        expect(metadata(manager, ontology).getUnparsedTriples()).toEqual([]);
+      },
+    );
     test("E3 filters both occupied candidates before publishing an anonymous ontology", async () => {
       const fixture = fixtures.get("E3");
       const { manager, index, prior, checkPrior } = setup(fixture.preload);

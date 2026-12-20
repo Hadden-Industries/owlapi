@@ -1867,6 +1867,31 @@ XML root cells before and after the import cost five, plus the actual new subtre
 The observed Rio Turtle root contributes no native parser cells.
 Check both ordering-sensitive disjointness and generated callback IRIs while keeping RDF blank identity document-local.
 
+#### SLICE-138 correction at `4abb0424`
+
+Keep three separate records for preparation, the signature available at each import, and the manager's current resolution.
+
+- A dependency failure escapes its enclosing attempt unchanged after disposal and cancellation checks.
+  Never offer a failed child reconstruction to the importing document's next parser.
+  A local mismatch still belongs to the local syntax selector.
+- Count distinct effective named declaration families in discovery.
+  Refuse a certain excess before resolving any import without precharging reconstruction.
+  Validate the explicit header's version even if an earlier import established the preferred identity.
+  This stricter JS check applies to resource values.
+  Eligible literal `rdf:type` and `owl:versionIRI` annotations keep their nested payloads and depth checks independently of structural resource uses.
+- A successful import captures references to newly visible completed member snapshots at that event.
+  Enumerate those signatures during reconstruction.
+  A diagnostic miss has no target to activate, even when the public closure or a later authorization can resolve an alias.
+- Track a pending edge by the actual active registration across manager sessions.
+  Only update a still-current binding.
+  Withdrawal keeps the resolved document key needed for a later successful retry, with no permission or failed ontology attached.
+  Check both closure directions after overlapping publication, retry and superseding alias resolution.
+- At each import include the preceding anonymous individual provider uses and remapped owners as well as native parser allocations.
+  Repeated uses of the same anonymous individual advance the prefix once.
+  Count the actual child interval once and settle the parent's own delta after reconstruction.
+  The [offset controls](../../internal/mapping/javaRdfManagerOffsets.test.js) check both observable callback names and later document starts.
+  An automatically selected RDF4J provider's variable labels are not exact native identifiers.
+
 ### SLICE-139 · Activate one complete reader
 
 **Trace** — REQ-129 through REQ-135 with matching AC and QA numbers, DEC-144 through DEC-151.

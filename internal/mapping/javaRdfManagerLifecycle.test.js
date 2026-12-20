@@ -1,7 +1,10 @@
 import { afterAll, afterEach, expect, jest, test } from "@jest/globals";
 import { createHash } from "node:crypto";
 import fc from "fast-check";
-import { prefixes } from "../../test/fixtures/javaRdfTraversal.js";
+import {
+  prefixes,
+  traversalCases,
+} from "../../test/fixtures/javaRdfTraversal.js";
 
 const seam = "../behavior/javaRdfTraversal.js";
 jest.unstable_mockModule(seam, () => ({ javaTraversalEnabled: () => true }));
@@ -505,7 +508,8 @@ function signatureTrace(members) {
             return function* (name) {
               trace.imports.push(name);
               for (const entity of visit(name)) {
-                trace.entities.push([entity.kind, entity.iri.value]);
+                if (!(entity instanceof Promise))
+                  trace.entities.push([entity.kind, entity.iri.value]);
                 yield entity;
               }
             };
@@ -523,6 +527,349 @@ function signatureTrace(members) {
     });
   return trace;
 }
+
+// Preserve the reviewed bytes, including the generated fixture namespace.
+const roles = "urn:roles:";
+const roleIRI = (name) => IRI.create(roles + name);
+const roleID = (m, name) =>
+  m.getOWLDataFactory().getOWLOntologyID(roleIRI(name));
+const reviewedSource = (body, name = "root", format = "turtle") =>
+  traversalSource(
+    {
+      documentIRI: roles + name,
+      text: prefixes + body,
+      format,
+    },
+    "string",
+    [7],
+    [],
+  );
+const compatible = { ...config, parsingMode: "compatible" };
+const childWithVersions =
+  ":child a owl:Ontology; owl:imports :leaf; rdfs:isDefinedBy :child . :leaf owl:versionIRI :v1,:v2 .";
+const chainChild = (name) =>
+  ":leaf a owl:Ontology . " +
+  traversalCases.find((f) => f.id === name).text.slice(prefixes.length);
+
+for (const format of ["auto", "turtle"]) {
+  test.each([
+    [
+      "filtered versions",
+      "child",
+      childWithVersions,
+      "An ontology header has multiple version IRIs",
+    ],
+    [
+      "last addition",
+      "leaf",
+      chainChild("E6-label"),
+      "Reified RDF statement has no last axiom",
+    ],
+    [
+      "grandchild",
+      "leaf",
+      chainChild("E6-label"),
+      "Reified RDF statement has no last axiom",
+      true,
+    ],
+    ["valid versions", "child", childWithVersions.replace(",:v2", ""), null],
+    ["unlabelled neighbor", "leaf", chainChild("E6-no-label"), null],
+  ])(
+    format + " dependency reconstruction: %s",
+    async (_, name, body, message, grandchild = false) => {
+      const calls = [];
+      const imported = grandchild ? "middle" : name;
+      const manager = OWLManager.createOWLOntologyManager({
+        ...java,
+        documentLoader: {
+          authorize() {
+            return true;
+          },
+          load(iri) {
+            calls.push(iri.value);
+            if (iri.value === roles + "middle")
+              return reviewedSource(
+                ":middle a owl:Ontology; owl:imports :leaf .",
+                "middle",
+                "auto",
+              );
+            return reviewedSource(body, name);
+          },
+        },
+      });
+      const index = traceManagerIndex(manager);
+      const leaf =
+        name === "child"
+          ? manager.createOntology(roleID(manager, "leaf"))
+          : undefined;
+      const prepare = RdfToOwlTranslator.prototype.prepare;
+      let child;
+      const attempted = [];
+      jest
+        .spyOn(RdfToOwlTranslator.prototype, "prepare")
+        .mockImplementation(async function (...args) {
+          const document = args[1].documentIRI;
+          attempted.push(document);
+          const prepared = await prepare.apply(this, args);
+          if (document === roles + name)
+            child = jest.spyOn(prepared, "reconstruct");
+          return prepared;
+        });
+      const trace = disposalTrace();
+      const loading = manager.loadOntologyFromOntologyDocument(
+        reviewedSource(
+          `:root a owl:Ontology; owl:imports :${imported} .`,
+          "root",
+          format,
+        ),
+        compatible,
+      );
+      if (message) {
+        const error = await loading.catch((reason) => reason);
+        expect(error).toMatchObject({ code: "OWL_SYNTAX_ERROR", message });
+        expect(error).toBe(
+          await child.mock.results[0].value.catch((reason) => reason),
+        );
+        expect(index.ontologies()).toEqual(leaf ? [leaf] : []);
+      } else {
+        const root = await loading;
+        expect(unparsed(manager, root)).toEqual([]);
+        expect(
+          [...root.getImportsDeclarations()].map((d) => d.iri.value),
+        ).toEqual([roles + name]);
+        expect(manager.getImportsClosure(root).size).toBe(leaf ? 3 : 2);
+      }
+      const dependencies = (grandchild ? ["middle", name] : [name]).map(
+        (n) => roles + n,
+      );
+      expect(attempted).toEqual([roles + "root", ...dependencies]);
+      expect(child).toHaveBeenCalledTimes(1);
+      expect(calls).toEqual(dependencies);
+      trace.disposed(1 + dependencies.length);
+    },
+  );
+}
+
+const priorFields =
+  " :a owl:annotatedTarget owl:AnnotationProperty; owl:annotatedProperty rdf:type; owl:annotatedSource :q,:q .";
+test.each([
+  [":a a owl:Class . :b a owl:Class . " + rootBody, 1, false],
+  [rootBody + " :a a owl:Class . :b a owl:Class .", 1, false],
+  [rootBody + " :a a owl:Class . :b a owl:Class .", 2, true],
+  [rootBody + " :a a owl:Class . :a a owl:Class .", 1, true],
+  [
+    rootBody +
+      " :a a owl:Class, <http://www.daml.org/2001/03/daml+oil#Class> .",
+    1,
+    true,
+  ],
+  [rootBody + " :a a owl:AnnotationProperty, owl:OntologyProperty .", 1, true],
+  [rootBody + " :q a owl:AnnotationProperty ." + priorFields, 1, true],
+  [rootBody + " :q a owl:Class ." + priorFields, 1, false],
+  [rootBody + " :q a owl:Class ." + priorFields, 2, true],
+])(
+  "discovery checks declaration budget for %s at %i",
+  async (body, maxAxioms, success) => {
+    const calls = [];
+    const manager = OWLManager.createOWLOntologyManager({
+      ...java,
+      documentLoader: {
+        authorize(iri) {
+          calls.push("authorize " + iri.value);
+          return true;
+        },
+        load(iri) {
+          calls.push("load " + iri.value);
+          return reviewedSource(":leaf a owl:Ontology .", "leaf");
+        },
+      },
+    });
+    const index = traceManagerIndex(manager);
+    const trace = disposalTrace();
+    const read = manager.loadOntologyFromOntologyDocument(
+      reviewedSource(body),
+      { ...compatible, maxAxioms },
+    );
+    if (success) {
+      const o = await read;
+      expect(types(o)).toEqual(Array(maxAxioms).fill("OWLDeclarationAxiom"));
+      expect(calls).toEqual([
+        "authorize urn:roles:leaf",
+        "load urn:roles:leaf",
+        "authorize urn:roles:leaf",
+      ]);
+      expect(manager.getImportsClosure(o).size).toBe(2);
+      expect(
+        unparsed(manager, o)
+          .map((row) => row.predicate.value)
+          .sort(),
+      ).toEqual(
+        body.endsWith(priorFields)
+          ? ["annotatedProperty", "annotatedSource", "annotatedTarget"].map(
+              (p) => "http://www.w3.org/2002/07/owl#" + p,
+            )
+          : [],
+      );
+    } else {
+      await expect(read).rejects.toMatchObject({
+        code: "RESOURCE_LIMIT_EXCEEDED",
+        resource: "maxAxioms",
+        limit: maxAxioms,
+      });
+      expect(calls).toEqual([]);
+      expect(index.ontologies()).toHaveLength(0);
+    }
+    trace.disposed(success ? 2 : 1);
+  },
+);
+
+function expectDatatypeUse(manager, o, asClasses) {
+  const entity = (kind, name) => ["OWL" + kind, ["IRI", roles + name]];
+  const datatype = entity("Datatype", "D");
+  expect([...o.getAxioms()].map((a) => a.toStructuralTuple())).toEqual([
+    ["OWLDeclarationAxiom", datatype, []],
+    asClasses
+      ? [
+          "OWLEquivalentClassesAxiom",
+          [entity("Class", "C"), entity("Class", "D")],
+          [],
+        ]
+      : ["OWLDatatypeDefinitionAxiom", datatype, entity("Datatype", "C"), []],
+  ]);
+  expect(unparsed(manager, o)).toEqual([]);
+}
+
+test.each([
+  [false, false],
+  [true, false],
+  [true, true],
+])(
+  "transitive signature at each event (left link %s, leaf already present %s)",
+  async (link, early) => {
+    const calls = [];
+    const manager = OWLManager.createOWLOntologyManager({
+      ...java,
+      documentLoader: {
+        authorize(i, c) {
+          calls.push(["authorize", i.value, c.importIRI?.value]);
+          return true;
+        },
+        load(i) {
+          calls.push(["load", i.value]);
+          return reviewedSource(
+            ":leaf a owl:Ontology . :C a owl:Class .",
+            "leaf",
+          );
+        },
+      },
+    });
+    const left = manager.createOntology(roleID(manager, "left"));
+    if (link)
+      manager.applyChange(
+        new AddImport(
+          left,
+          manager.getOWLDataFactory().getOWLImportsDeclaration(roleIRI("leaf")),
+        ),
+      );
+    if (early)
+      await manager.loadOntologyFromOntologyDocument(
+        reviewedSource(":leaf a owl:Ontology . :C a owl:Class .", "leaf"),
+        compatible,
+      );
+    const root = await manager.loadOntologyFromOntologyDocument(
+      reviewedSource(
+        ":root a owl:Ontology; owl:imports :left . " +
+          classUse +
+          " :root owl:imports :leaf .",
+      ),
+      compatible,
+    );
+    expectDatatypeUse(manager, root, early);
+    expect([...root.getImportsDeclarations()].map((d) => d.iri.value)).toEqual([
+      roles + "left",
+      roles + "leaf",
+    ]);
+    expect(manager.getImportsClosure(root)).toEqual(
+      new Set([root, left, manager.getOntology(roleID(manager, "leaf"))]),
+    );
+    const leaf = roles + "leaf";
+    expect(calls).toEqual(
+      early
+        ? []
+        : [
+            ["authorize", leaf, leaf],
+            ["load", leaf],
+            ...(link ? [["authorize", leaf, roles + "left"]] : []),
+            ["authorize", leaf, leaf],
+          ],
+    );
+  },
+);
+
+test.each([true, false])(
+  "mapped missing import does not borrow a raw document signature (mapped %s)",
+  async (mapped) => {
+    const calls = [];
+    const raw = roles + "raw",
+      target = roles + "mapped";
+    const manager = OWLManager.createOWLOntologyManager({
+      ...java,
+      iriMappers: [
+        {
+          getDocumentIRI(i) {
+            return mapped && i.value === raw ? target : undefined;
+          },
+        },
+      ],
+      documentLoader: {
+        authorize(i) {
+          calls.push(["authorize", i.value]);
+          return true;
+        },
+        load(i) {
+          calls.push(["load", i.value]);
+          return i.value === raw
+            ? reviewedSource(":other a owl:Ontology . :C a owl:Class .", "raw")
+            : undefined;
+        },
+      },
+    });
+    const prior = await manager.loadOntologyFromOntologyDocument(
+      roleIRI("raw"),
+      compatible,
+    );
+    calls.length = 0;
+    const { ontology, documents } =
+      await manager.loadOntologyGraphFromOntologyDocument(
+        reviewedSource(":root a owl:Ontology; owl:imports :raw . " + classUse),
+        { ...compatible, missingImportHandling: "diagnostic" },
+      );
+    expectDatatypeUse(manager, ontology, !mapped);
+    expect(manager.getOntology(roleID(manager, "other"))).toBe(prior);
+    expect(manager.getImportsClosure(ontology)).toEqual(
+      new Set([ontology, prior]),
+    );
+    expect(
+      [...ontology.getImportsDeclarations()].map((d) => d.iri.value),
+    ).toEqual([raw]);
+    expect(documents[0].context.diagnostics.map((d) => d.code)).toEqual([
+      "RDF_DATASET_GRAPHS_MERGED",
+      ...(mapped ? ["MISSING_IMPORT"] : []),
+    ]);
+    expect(calls).toEqual(
+      mapped
+        ? [
+            ["authorize", target],
+            ["load", target],
+            ["authorize", raw],
+          ]
+        : [
+            ["authorize", raw],
+            ["authorize", raw],
+          ],
+    );
+  },
+);
 
 function preload(manager, width = 1) {
   const leaf = manager.createOntology(id(manager, "leaf"));

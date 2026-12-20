@@ -140,11 +140,11 @@ export class JavaRdfHeaders {
       throw new OWLSyntaxError("owl:imports requires an IRI object", {
         predicate: O.imports,
       });
+    if (explicit && explicit !== this.#selected) this.#version(explicit);
     return execution.afterFactoryCall(this.#id(this.#selected));
   }
 
-  #id(term) {
-    const { iriFactory, guardedFactory, ontologyID } = this.#input;
+  #version(term) {
     const versions = term && this.#versions.get(termToId(term));
     if (versions?.size > 1)
       throw new OWLSyntaxError("An ontology header has multiple version IRIs", {
@@ -156,14 +156,22 @@ export class JavaRdfHeaders {
         throw new OWLSyntaxError(
           "An anonymous ontology cannot declare a version IRI",
         );
-      return ontologyID && ontologyID.ontologyIRI === undefined
-        ? ontologyID
-        : guardedFactory.getOWLOntologyID();
+      return;
     }
     if (version && !named(version))
       throw new OWLSyntaxError("owl:versionIRI requires an IRI object", {
         predicate: O.versionIRI,
       });
+    return version;
+  }
+
+  #id(term) {
+    const { iriFactory, guardedFactory, ontologyID } = this.#input;
+    const version = this.#version(term);
+    if (!term || !named(term))
+      return ontologyID && ontologyID.ontologyIRI === undefined
+        ? ontologyID
+        : guardedFactory.getOWLOntologyID();
     if (
       ontologyID?.ontologyIRI?.value === term.value &&
       ontologyID.versionIRI?.value === version?.value
