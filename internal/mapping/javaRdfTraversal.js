@@ -12,6 +12,7 @@ import {
 } from "../../model/structural.js";
 import { OWLObjectKind } from "../../model/kinds.js";
 import { readSourceArity, retainSourceArity } from "../model/sourceArity.js";
+import { normalizeJavaTypedLiteralIfNeeded } from "../model/javaLiteralConstruction.js";
 import {
   OWLDataFactory,
   createSourcePreservingDataFactory,
@@ -354,6 +355,7 @@ function selectClassInput(access, key) {
 // and blank-provider observations. Resolve it once, in source order, using
 // the earlier admitted signatures. No logical axiom is constructed here.
 class DiscoveryIndividuals {
+  #normalizeTyped;
   #configuration;
   #cells = new Map();
   #projectedLists = new Set();
@@ -367,7 +369,11 @@ class DiscoveryIndividuals {
   #blocked = new Map();
   #changes = [];
 
-  constructor(execution, configuration) {
+  constructor(execution, configuration, factory) {
+    this.#normalizeTyped =
+      readDataFactoryBehaviorDefinition(
+        factory,
+      )?.literalConstructionPolicy.normalizesTypedLiterals;
     this.#configuration = configuration;
     this.#execution = execution;
   }
@@ -645,7 +651,13 @@ class DiscoveryIndividuals {
       allowsClass: (term) => has("class", term),
       allowsData: () => false,
       objectOf: (term) => term,
-      lexical: (term) => term.value,
+      // Match the typed factory overload without invoking it during discovery.
+      // Claims and physical identity still use the authored term.
+      lexical: (term) =>
+        this.#normalizeTyped && !term.language
+          ? (normalizeJavaTypedLiteralIfNeeded(term.value, term.datatype.value)
+              ?.lexicalForm ?? term.value)
+          : term.value,
     };
     const stack = [{ term: root, depth: 0 }],
       active = new Set(),
@@ -885,7 +897,11 @@ export async function discoverJavaDocument(input, transaction) {
     possibleAnnotations = new Set(),
     imports = new Map();
   const runs = read.javaAllocationRuns()[Symbol.iterator]();
-  const individuals = new DiscoveryIndividuals(execution, input.configuration),
+  const individuals = new DiscoveryIndividuals(
+      execution,
+      input.configuration,
+      input.dataFactory,
+    ),
     remaps = new Map(),
     receivers = new RuleReceivers();
   let run = runs.next(),

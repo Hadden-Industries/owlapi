@@ -1567,6 +1567,120 @@ for (const form of ["string", "stream"]) {
   );
 }
 
+for (const producer of ["compatible", "strict"]) {
+  test.each([
+    ["compatible", false],
+    ["strict", false],
+    ["compatible", true],
+    ["strict", true],
+  ])(
+    producer +
+      " producer retains the provisional import after a %s first reader (publish during grant %s)",
+    async (first, during) => {
+      const begun = Promise.withResolvers(),
+        resume = Promise.withResolvers();
+      const checking = Promise.withResolvers(),
+        grant = Promise.withResolvers();
+      const calls = [];
+      const manager = OWLManager.createOWLOntologyManager({
+        ...java,
+        documentLoader: {
+          authorize(i, c) {
+            const by = c.importingDocumentIRI?.value;
+            calls.push(["auth", i.value, by]);
+            if (during && by === roles + "c") {
+              checking.resolve();
+              return grant.promise;
+            }
+            return true;
+          },
+          load(i) {
+            calls.push(["load", i.value]);
+            if (i.value !== roles + "a")
+              throw new Error("unexpected acquisition");
+            return new StreamDocumentSource(
+              async function* () {
+                yield new TextEncoder().encode(prefixes);
+                begun.resolve();
+                await resume.promise;
+                yield new TextEncoder().encode(
+                  ":x a owl:Ontology . :C a owl:Class .",
+                );
+              },
+              { documentIRI: roles + "a", format: "turtle" },
+            );
+          },
+        },
+      });
+      const index = traceManagerIndex(manager);
+      const loading = manager.loadOntologyFromOntologyDocument(roleIRI("a"), {
+        ...compatible,
+        parsingMode: producer,
+      });
+      const read = (name, parsingMode = "compatible") =>
+        manager.loadOntologyFromOntologyDocument(
+          importDocument(
+            name,
+            `:${name} a owl:Ontology; owl:imports :a . ` +
+              (name === "d" ? " " + classUse + " " : ""),
+          ),
+          { ...compatible, parsingMode },
+        );
+      let b, c, active;
+      try {
+        await Promise.race([
+          begun.promise,
+          loading.then(() => {
+            throw new Error("stream did not suspend");
+          }),
+        ]);
+        active = index.getOntologyByDocumentIRI(roleIRI("a"));
+        b = await read("b", first);
+        expect(active.getOntologyID().ontologyIRI).toBeUndefined();
+        expectClosureMembers(manager.getImportsClosure(b), b, active);
+        const importing = read("c");
+        if (during) {
+          await Promise.race([
+            checking.promise,
+            importing.then(() => {
+              throw new Error("C skipped authorization");
+            }),
+          ]);
+          resume.resolve();
+          await loading;
+          grant.resolve(true);
+        }
+        c = await importing;
+        if (!during)
+          expectClosureMembers(manager.getImportsClosure(c), c, active);
+      } finally {
+        resume.resolve();
+        grant.resolve(true);
+      }
+      const x = await loading;
+      const afterB = manager.getImportsClosure(b),
+        afterC = manager.getImportsClosure(c);
+      const d = await read("d");
+      expect(x).toBe(active);
+      expect(manager.getOntology(roleID(manager, "x"))).toBe(x);
+      expect(index.getOntologyByDocumentIRI(roleIRI("a"))).toBe(x);
+      expect(calls).toEqual([
+        ["auth", roles + "a", undefined],
+        ["load", roles + "a"],
+        ...["b", "b", "c", "c", "d", "d"].map((by) => [
+          "auth",
+          roles + "a",
+          roles + by,
+        ]),
+      ]);
+      expectClosureMembers(afterB, b, x);
+      expectClosureMembers(afterC, c, x);
+      expectClosureMembers(manager.getImportsClosure(d), d, x);
+      expectDatatypeUse(manager, d, true);
+    },
+  );
+}
+
 test.each(["compatible", "strict", "preserve"])(
   "compatible DAML import follows a provisional %s producer through its ID change",
   async (parsingMode) => {

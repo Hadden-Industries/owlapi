@@ -2088,6 +2088,18 @@ Account for that first use before the next import.
 The pinned JVM TriG provider supplies a generated IRI and spends no such individual ID.
 Record this route difference separately from native Turtle, where both readers use an IRI.
 
+#### SLICE-138 corrections after `a931d784`
+
+An ordered reader can find a provisional object by the exact ID an earlier strict reader retained.
+Capture that match before authorization and follow the same registration through a rename during the check.
+Only a successful check and a still-current binding allow adoption.
+Keep ordinary completed lookups, withdrawal and supersession rules intact.
+
+Discovery applies the registered factory's typed literal policy before testing a cardinality in an eager restriction.
+The language overload keeps its lexical form.
+For example, the Boolean spelling `"1"` becomes `true` and leaves the competing value pending, whereas integer one admits the qualified minimum.
+Keep the original term for claims and leave all factory calls to their existing visits.
+
 ### SLICE-139 · Activate one complete reader
 
 **Trace** — REQ-129 through REQ-135 with matching AC and QA numbers, DEC-144 through DEC-151.
@@ -2395,7 +2407,14 @@ Verify both endpoints, changed paths, a complete read of the correction, affecte
 Carry forward unchanged coverage only with prior receipts and Git object or diff evidence.
 Retain the finding register and all verification gates.
 Close on a verified clean correction without another cumulative review.
-Restore the full cumulative rule from SLICE-138 onward, starting at the final verified SLICE-137 tip.
+SLICE-138 restored the full cumulative rule from the final verified SLICE-137 tip through `a931d784`.
+The owner approved a narrower scope for the remaining SLICE-138 corrections.
+Use that full review as the anchor and the immediately preceding reviewed tip as each correction's parent.
+In one ordinary read-only native GPT-6.3 Astra Max review at the repository root, read the entire signed correction, affected callers and dependencies even when unchanged, and the cumulative changes since `3dd38346` in `model/owlOntologyManager.js`, `internal/mapping/javaRdfTraversal.js` and `internal/mapping/javaRdfHeaders.js`.
+Verify coverage, prior finding dispositions and the explicit verdict.
+Carry forward only unchanged work established by Git identities and prior receipts.
+Keep all validation gates and close on a clean result without a second review.
+Restore full cumulative reviews from SLICE-139 onward, starting at the final verified SLICE-138 tip.
 
 Compare actual public effects with the common base and the correct reference before classifying a finding.
 Distinguish an introduced regression from an older difference and a new policy choice.

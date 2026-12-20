@@ -875,8 +875,65 @@ function selfModel(selection, drained) {
   return expected;
 }
 
+const pendingHasValue = [
+  {
+    subject: { termType: "BlankNode", value: expect.stringMatching(/_a_d$/) },
+    predicate: {
+      termType: "NamedNode",
+      value: "http://www.w3.org/2002/07/owl#hasValue",
+    },
+    object: { termType: "BlankNode", value: expect.stringMatching(/_a_i$/) },
+  },
+];
+
 for (const form of ["string", "stream"]) {
   for (const nested of [false, true]) {
+    test.each([
+      ['"1"^^xsd:boolean', 0],
+      ["true", 0],
+      ["1", 1],
+    ])(
+      form +
+        " " +
+        (nested ? "nested" : "inline") +
+        " converted qualified minimum %s",
+      async (term, before) => {
+        const { manager, read, document, load, lookup, check } = setup(
+          form,
+          "turtle",
+          " \n",
+        );
+        const root = await read(
+          "root",
+          op +
+            "_:c a owl:Restriction; owl:onProperty :p; owl:minQualifiedCardinality " +
+            term +
+            "; owl:onClass _:d . _:d a owl:Restriction; owl:onProperty :p; owl:hasValue _:i .  " +
+            trigger +
+            ":X rdfs:subClassOf _:r . " +
+            (nested ? " :root owl:imports :leaf . " : "") +
+            " " +
+            declaration,
+        );
+        expect(
+          [...root.getAxioms()]
+            .filter((a) => a.entity?.kind === "OWLClass")
+            .map((a) => a.entity.iri.value),
+        ).toEqual(["_:genid" + (2147483648 + before + Number(nested))]);
+        // The rejected minimum is retained as a blank-owner annotation.
+        // Its individual is allocated after the import rather than in _:d.
+        assertRoot(
+          manager,
+          root,
+          before ? 3 : 4,
+          1,
+          before ? [] : pendingHasValue,
+        );
+        if (nested) check(lookup(), before);
+        expect(load).toHaveBeenCalledTimes(Number(nested));
+        check(await document("next", declaration), 2 + Number(nested));
+      },
+    );
     test.each(selfCases)(
       form + " " + (nested ? "nested" : "inline") + " live restriction %s",
       async (_, body, selection, drained, before) => {
@@ -901,22 +958,7 @@ for (const form of ["string", "stream"]) {
           ]),
         );
         const pending = ["self", "universal", "error"].includes(selection)
-          ? [
-              {
-                subject: {
-                  termType: "BlankNode",
-                  value: expect.stringMatching(/_a_d$/),
-                },
-                predicate: {
-                  termType: "NamedNode",
-                  value: "http://www.w3.org/2002/07/owl#hasValue",
-                },
-                object: {
-                  termType: "BlankNode",
-                  value: expect.stringMatching(/_a_i$/),
-                },
-              },
-            ]
+          ? pendingHasValue
           : [];
         const count = Number(selection !== "error");
         assertRoot(manager, root, expected.length, count, pending);

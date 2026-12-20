@@ -1789,7 +1789,8 @@ export class OWLOntologyManager {
           this.#managedOntologyIndex.getOntologyByDocumentIRI(
             result.selectedDocument,
           ) !== target) ||
-        ((changed || (retained && !result.selectedDocument)) &&
+        ((changed ||
+          (retained && !result.selectedDocument && !result.retainedOwner)) &&
           this.#resolveJavaImport(importIRI) !== target) ||
         this.#managedOntologyIndex.getOntologyByID(target.getOntologyID()) !==
           target)
@@ -1802,7 +1803,7 @@ export class OWLOntologyManager {
         target,
         importIRI,
       );
-    else if (result.selectedDocument)
+    else if (result.selectedDocument || result.retainedOwner)
       this.#installBinding(importIRI, target, true);
     const registration = this.#registrations.get(target);
     return {
@@ -1832,6 +1833,16 @@ export class OWLOntologyManager {
       const owner = this.#registrations.get(target);
       const current = this.#resolving.get(importIRI.value);
       const selected = current?.selection;
+      // A different reader may have retained only the provisional ID.
+      // Prove the ID names this registration before it can be renamed.
+      const retainedID =
+        session.orderedPublication && retained && owner
+          ? this.#importedOntologyIDsByImportIRI.get(importIRI.value)
+          : undefined;
+      const retainedOwner =
+        retainedID && index.getOntologyByID(retainedID) === target
+          ? owner
+          : undefined;
       // Capture the document used for this check. Its selecting request
       // may finish before our independent authorization returns.
       const selectedDocument =
@@ -1849,7 +1860,14 @@ export class OWLOntologyManager {
         configuration,
         index,
       );
-      return { target, approved, retained, owner, selectedDocument };
+      return {
+        target,
+        approved,
+        retained,
+        owner,
+        selectedDocument,
+        retainedOwner,
+      };
     };
     let importedOntology = index.getOntologyByIRI(
       importIRI,
