@@ -1516,6 +1516,28 @@ The fixed private reader at `c4e18c2c`, predecessor `d595c84a` and candidate ret
 Use a separate SLICE-137 scope check requiring exact frozen inputs, complete matching model, closure and other fields, and the precise verified residual difference.
 Keep those rows marked as differences in the raw comparison.
 
+#### Cumulative correction at `16ca1386`
+
+Only a pending internal promise suspends an expression read.
+Arrays and synchronous compact row collections both provide complete provenance immediately.
+Require completion before the inactive synchronous driver returns its result.
+Share one completed incoming-edge observation between exact matching, copy exclusivity and join classification.
+Count physical graph edges before grouping predicate and subject keys.
+Yield during wide incoming reads and long distinct-member checks, preserving prior physical limits.
+
+The released chain and key sharing one labelled head retain a previously translated inverse expression.
+Use that completed expression at its actual depth when borrowing the head.
+A fresh key still uses the callback IRI for the blank property position.
+Record named key members for residual significance after admission and retain the triggering predicate on unsupported singleton operations.
+The streaming key fixture now verifies the completed key, both object readings of q, the data range and the declaration.
+
+Prove native operation support from the original registered factory, including exhausted facets and data Booleans.
+Buffer ownership remains a separate transfer decision.
+Use verified immutable full and stripped representatives for repeated subclass, equivalence and disjointness additions.
+Check actual current membership for each possible removal credit.
+For repeated physical regions, coalesce exact spans independent of visitation order and retain exact coverage across holes.
+Measure reversed and gapped regions, both graph providers and all three repeated class operations alongside the earlier controls.
+
 ### SLICE-138 · Publish the right document through the real manager
 
 Begin with the reduced seed 137551 control, a declared root importing a preloaded leaf beside a subclass assertion.

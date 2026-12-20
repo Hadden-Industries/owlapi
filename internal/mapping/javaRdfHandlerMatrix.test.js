@@ -96,6 +96,23 @@ const complement = ["OWLObjectComplementOf", cls];
 const inverse = ["OWLObjectInverseOf", prop];
 
 test.each([
+  ["Thing", "intersectionOf"],
+  ["Nothing", "oneOf"],
+])(
+  "the supplied factory refusal for owl:%s names owl:%s",
+  async (name, field) => {
+    for (const predicate of ["owl:", "old:"]) {
+      const text = prefixes + aliases + `owl:${name} ${predicate}${field} () .`;
+      await expect(load(text, { supplied: true })).rejects.toMatchObject({
+        code: "OWL_SYNTAX_ERROR",
+        predicate: owl + field,
+        observed: 1,
+      });
+    }
+  },
+);
+
+test.each([
   [
     "EquivalentClasses",
     ":C a owl:Class . ",
@@ -423,6 +440,132 @@ test.each(["unionOf", "intersectionOf"])(
 
 const ap = ":p a owl:AnnotationProperty . ";
 const keyHead = "_:h rdf:first :p; rdf:rest (:p) . ";
+const inverseHead =
+  "_:h rdf:first _:inv; rdf:rest (:q) . _:inv owl:inverseOf :p . ";
+const namedHead = "_:h rdf:first :p; rdf:rest (:q) . ";
+const labelledChain =
+  ':chain owl:propertyChainAxiom _:h .  _:a0 a owl:Axiom;owl:annotatedSource :chain;owl:annotatedProperty owl:propertyChainAxiom;owl:annotatedTarget _:h;rdfs:label "hi" . ';
+const borrowedKey = " :C owl:hasKey _:h .";
+const second = entity("ObjectProperty", "q");
+test.each([
+  ["chain alone", inverseHead, "", inverse],
+  ["inverse", inverseHead, borrowedKey, inverse],
+  ["named", namedHead, borrowedKey, prop],
+])(
+  "key acquisition shares validated chain members — %s",
+  async (_, head, key, first) => {
+    const text = prefixes + head + labelledChain + key;
+    const depth = first === inverse ? 2 : 1;
+    for (const loadAnnotationAxioms of modes) {
+      const result = await load(text, {
+        loadAnnotationAxioms,
+        maxExpressionDepth: depth,
+        maxRdfListLength: 2,
+        maxAxioms: key ? 2 : 1,
+      });
+      const expected = [
+        [
+          "OWLSubPropertyChainOfAxiom",
+          [first, second],
+          entity("ObjectProperty", "chain"),
+          [labelTuple],
+        ],
+      ];
+      if (key) {
+        // The key is a set. Only the chain prescribes member order.
+        expected.push([
+          "OWLHasKeyAxiom",
+          cls,
+          expect.arrayContaining([first, second]),
+          [],
+          [],
+        ]);
+        const chain = result.axioms.find((a) => a.chain);
+        const admitted = result.axioms.find((a) => a.objectProperties);
+        expect(admitted.objectProperties).toHaveLength(2);
+        for (const member of chain.chain)
+          expect(admitted.objectProperties).toContain(member);
+      }
+      expect(result.tuples).toHaveLength(expected.length);
+      expect(result.tuples).toEqual(expect.arrayContaining(expected));
+    }
+    for (const [resource, limit] of [
+      ["maxExpressionDepth", depth - 1],
+      ["maxRdfListLength", 1],
+    ])
+      await expect(load(text, { [resource]: limit })).rejects.toMatchObject({
+        code: "RESOURCE_LIMIT_EXCEEDED",
+        resource,
+        limit,
+        observed: limit + 1,
+      });
+  },
+);
+
+test("a fresh key uses the blank's callback IRI and leaves its inverse for the later axiom", async () => {
+  const result = await load(prefixes + inverseHead + borrowedKey);
+  expect(result.tuples).toHaveLength(2);
+  expect(result.tuples).toEqual(
+    expect.arrayContaining([
+      [
+        "OWLHasKeyAxiom",
+        cls,
+        [["OWLObjectProperty", ["IRI", "_:genid-nodeid-_:inv"]]],
+        [entity("DataProperty", "q")],
+        [],
+      ],
+      ["OWLInverseObjectPropertiesAxiom", [inverse, prop], []],
+    ]),
+  );
+});
+
+test.each(modes)(
+  "an admitted key alone changes residual significance (key %s)",
+  async (key) => {
+    const text =
+      prefixes + ":x rdf:value :v ." + (key ? " :C owl:hasKey (:x) ." : "");
+    for (const collectWarnings of modes) {
+      const manager = OWLManager.createOWLOntologyManager(java);
+      const { ontology, documents } =
+        await manager.loadOntologyGraphFromOntologyDocument(
+          new StringDocumentSource(text, { format: TURTLE }),
+          { ...java, collectWarnings },
+        );
+      expect(
+        [...ontology.getAxioms()].map((a) => a.toStructuralTuple()),
+      ).toEqual(
+        key
+          ? [["OWLHasKeyAxiom", cls, [], [entity("DataProperty", "x")], []]]
+          : [],
+      );
+      const term = (value) => ({ termType: "NamedNode", value });
+      const quad = {
+        subject: term("urn:roles:x"),
+        predicate: term(rdf + "value"),
+        object: term("urn:roles:v"),
+      };
+      expect(
+        manager
+          .getOntologyFormat(ontology)
+          .getOntologyLoaderMetaData()
+          .getUnparsedTriples(),
+      ).toEqual([quad]);
+      expect(documents[0].context.diagnostics).toEqual([
+        expect.objectContaining({ code: "RDF_DATASET_GRAPHS_MERGED" }),
+        ...(collectWarnings
+          ? [
+              expect.objectContaining({
+                code: key
+                  ? "RDF_UNCONSUMED_OWL_TRIPLE"
+                  : "RDF_UNCONSUMED_TRIPLE",
+                quad: expect.objectContaining(quad),
+              }),
+            ]
+          : []),
+      ]);
+    }
+  },
+);
 test.each([
   ["sameAs", "OWLSameIndividualAxiom"],
   ["differentFrom", "OWLDifferentIndividualsAxiom"],

@@ -364,9 +364,15 @@ function currentFrames() {
 
 test.each(
   readers.flatMap((reader) =>
-    ["flat", "chain", "nested", "eligibility", "rule", "annotation"].map(
-      (lane) => ({ ...reader, lane }),
-    ),
+    [
+      "flat",
+      "chain",
+      "nested",
+      "eligibility",
+      "incoming",
+      "rule",
+      "annotation",
+    ].map((lane) => ({ ...reader, lane })),
   ),
 )(
   "$lane detached index honors a due abort before the axiom cap (manager $managed, $transport)",
@@ -381,6 +387,21 @@ test.each(
       reifier(":C", "rdfs:subClassOf", flat(0));
     const swrl = "@prefix swrl: <http://www.w3.org/2003/11/swrl#> . ";
     const [target, body] = {
+      incoming: [
+        "wide",
+        reader.lane === "incoming"
+          ? Array.from(
+              { length: 16384 },
+              (_, i) => "_:extra" + i + " rdf:rest _:wide . ",
+            ).join("") +
+            ":C rdfs:subClassOf [ a owl:Class; owl:complementOf :Y ] . " +
+            reifier(
+              ":C",
+              "rdfs:subClassOf",
+              "[a owl:Class; owl:complementOf _:wide]",
+            )
+          : "",
+      ],
       flat: ["urn:roles:C", flatBody],
       chain: [
         "urn:roles:z",
@@ -435,7 +456,9 @@ test.each(
           !timer &&
           term.value.endsWith(target) &&
           currentFrames().some(
-            (frame) => frame.getFunctionName() === "ensurePrepared",
+            (frame) =>
+              frame.getFunctionName() ===
+              (reader.lane === "incoming" ? "incoming" : "ensurePrepared"),
           )
         ) {
           let elapsed = realNow();
@@ -1034,6 +1057,59 @@ test.each([false, true])(
     }
   },
 );
+
+test("collapsed individual list yields before normalized refusal and preserves its physical limit", async () => {
+  const { StructuralSet } = await import("../../model/structural.js");
+  const body =
+    "[] a owl:AllDifferent;owl:members (" +
+    Array(16384).fill(":x").join(" ") +
+    ") .";
+  const read = (opts) =>
+    readAxioms("collapsed", body, readers[0], {
+      maxAxioms: 0,
+      collectWarnings: false,
+      ...opts,
+    });
+  const controller = new AbortController();
+  const reason = new Error("cancel during distinctness");
+  const now = performance.now.bind(performance);
+  const add = StructuralSet.prototype.add;
+  let timer, clock;
+  try {
+    StructuralSet.prototype.add = function (value) {
+      if (
+        !timer &&
+        value?.kind === "OWLNamedIndividual" &&
+        new Error().stack.includes("requireDistinctListArity")
+      ) {
+        let time = now();
+        clock = jest
+          .spyOn(performance, "now")
+          .mockImplementation(() => (time += 60));
+        timer = setTimeout(() => controller.abort(reason), 0);
+        const due = now() + 3;
+        while (now() < due) {
+          /* Make the timer due during this call. */
+        }
+      }
+      return add.call(this, value);
+    };
+    await expect(read({ signal: controller.signal })).rejects.toBe(reason);
+    expect(timer).toBeDefined();
+  } finally {
+    clearTimeout(timer);
+    clock?.mockRestore();
+    StructuralSet.prototype.add = add;
+  }
+  await expect(read({})).rejects.toMatchObject({
+    code: "OWL_SYNTAX_ERROR",
+    observed: 1,
+  });
+  await expect(read({ maxRdfListLength: 16383 })).rejects.toMatchObject({
+    resource: "maxRdfListLength",
+    observed: 16384,
+  });
+}, 30000);
 
 const detachedWorkCases = readers.flatMap((reader) =>
   [false, true].map((asserted) => ({ ...reader, asserted })),

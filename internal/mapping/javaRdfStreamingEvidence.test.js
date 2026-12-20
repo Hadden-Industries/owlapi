@@ -132,8 +132,19 @@ test.each([
     ":p a owl:ObjectProperty . :D " + edge + range("D"),
     (row, events) => {
       expectQ(row, "D", !!predicate);
+      expect(row.axioms).toHaveLength(predicate ? 5 : 4);
+      expect(row.axioms).toEqual(
+        expect.arrayContaining([
+          ax("Declaration", op("p")),
+          ax(
+            "DataPropertyRange",
+            entity("DataProperty", "D"),
+            entity("Datatype", "http://www.w3.org/2001/XMLSchema#string"),
+          ),
+        ]),
+      );
+      expect(row.unparsed).toEqual([]);
       if (!predicate) {
-        expect(row.unparsed).toEqual([]);
         return;
       }
       const links = events.filter(
@@ -147,16 +158,11 @@ test.each([
             entity("Class", "B"),
           ]),
         );
-        expect(row.unparsed).toEqual([]);
         return;
       }
-      expect(row.unparsed).toEqual([
-        {
-          subject: named("D"),
-          predicate: named(owl + predicate),
-          object: { termType: "BlankNode", value: links[0].object.term.value },
-        },
-      ]);
+      expect(row.axioms).toContainEqual(
+        ax("HasKey", entity("Class", "D"), [op("p")], []),
+      );
     },
   );
 });

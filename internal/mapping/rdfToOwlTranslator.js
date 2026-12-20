@@ -40,7 +40,11 @@ import {
   OntologyBehaviorContext,
   usesJavaRdfHandlerOrder,
 } from "../behavior/ontologyBehaviorContext.js";
-import { guardedFactory, JavaRdfTraversal } from "./javaRdfTraversal.js";
+import {
+  guardedFactory,
+  JavaRdfTraversal,
+  hasNativeFactoryOperation,
+} from "./javaRdfTraversal.js";
 import { JavaRdfAxiomAdmission } from "./javaRdfAxiomAdmission.js";
 import { javaIntegerLexicalForm, javaSynonym } from "./javaRdfVocabulary.js";
 import { isRestrictionOperand, isScopedListHead } from "./javaRdfPending.js";
@@ -887,11 +891,34 @@ function requireObservedListArity(observed, minimum, predicate) {
 
 function requireDistinctListArity(values, minimum, predicate, execution) {
   requireListArity(values, minimum, predicate);
+  if (values.length > 2)
+    return runCooperativeSteps(
+      requireDistinctListAritySteps(values, minimum, predicate, execution),
+    );
+  return requireDistinctListAritySteps(
+    values,
+    minimum,
+    predicate,
+    execution,
+    false,
+  ).next().value;
+}
+
+function* requireDistinctListAritySteps(
+  values,
+  minimum,
+  predicate,
+  execution,
+  cooperative = true,
+) {
   // Stop once the factory's structural minimum is established. Pass the
   // original visited operands and order to the factory itself.
   const distinct = new StructuralSet();
   for (const value of values) {
-    execution.checkEach();
+    if (cooperative) {
+      const turn = execution.cooperate();
+      if (turn) yield turn;
+    } else execution.checkEach();
     distinct.add(value);
     if (distinct.size === minimum) return;
   }
@@ -1033,7 +1060,13 @@ class OntologyTransaction {
   #ontologyID;
   #javaAdmission;
 
-  constructor(dataFactory, configuration, owned = false, java = false) {
+  constructor(
+    dataFactory,
+    configuration,
+    owned = false,
+    java = false,
+    originalFactory,
+  ) {
     this.#maxAxioms = configuration.maxAxioms;
     this.#owned = owned;
     this.#axioms = owned
@@ -1045,7 +1078,18 @@ class OntologyTransaction {
       this.#javaAdmission = new JavaRdfAxiomAdmission(
         this.#axioms,
         this.#maxAxioms,
-        owned,
+        hasNativeFactoryOperation(
+          originalFactory,
+          "getOWLEquivalentClassesAxiom",
+        ) &&
+          hasNativeFactoryOperation(
+            originalFactory,
+            "getOWLEquivalentObjectPropertiesAxiom",
+          ) &&
+          hasNativeFactoryOperation(
+            originalFactory,
+            "getOWLEquivalentDataPropertiesAxiom",
+          ),
       );
     this.#dataFactory = dataFactory;
   }
@@ -6228,12 +6272,11 @@ class RdfGraphInterpreter {
     // Both readers make the same ordered selections. Only the private Java
     // reader supplies pending turns and asynchronous authored preparation.
     const interpreter = this;
-    const exclusiveCopies = new Map();
-    function* isAsserted(source, predicate, target) {
+    function* incoming(target) {
       const key = interpreter.#termIndexKey(target);
       let sources = assertedSourcesByTarget.get(key);
       if (!sources) {
-        sources = new Map();
+        sources = { byPredicate: new Map(), count: 0 };
         // An object-only match selects the incoming-edge index on compact graphs.
         // Keep the predicate in the index so multiple reader kinds can share it.
         const dataset = interpreter.#dataset;
@@ -6252,16 +6295,22 @@ class RdfGraphInterpreter {
             if (turn) yield turn;
           } else interpreter.#execution.checkEach();
           const predicate = canonicalPredicate(quad.predicate.value);
-          let byPredicate = sources.get(predicate);
-          if (!byPredicate) sources.set(predicate, (byPredicate = new Set()));
+          sources.count++;
+          let byPredicate = sources.byPredicate.get(predicate);
+          if (!byPredicate)
+            sources.byPredicate.set(predicate, (byPredicate = new Set()));
           byPredicate.add(interpreter.#termIndexKey(quad.subject));
         }
         assertedSourcesByTarget.set(key, sources);
-        if (compact) exclusiveCopies.set(target.value, matches.size === 1);
       }
+      return sources;
+    }
+    function* isAsserted(source, predicate, target) {
+      const sources = yield* incoming(target);
       return (
-        sources.get(predicate.value)?.has(interpreter.#termIndexKey(source)) ??
-        false
+        sources.byPredicate
+          .get(predicate.value)
+          ?.has(interpreter.#termIndexKey(source)) ?? false
       );
     }
     const subclassTargetShapes = new Map();
@@ -6292,12 +6341,10 @@ class RdfGraphInterpreter {
     const checkedSubclassTargets = new Set();
     const classExpressionTargets = new Map();
     const isExclusiveCopy = (term) => {
-      let exclusive = exclusiveCopies.get(term.value);
-      if (exclusive === undefined) {
-        exclusive = this.#dataset.match(null, null, term, null).size === 1;
-        exclusiveCopies.set(term.value, exclusive);
-      }
-      return exclusive;
+      const rows = runCooperativeSteps(incoming(term));
+      return rows instanceof Promise
+        ? rows.then((entry) => entry.count === 1)
+        : rows.count === 1;
     };
     const repeatedExpression = compact
       ? this.#compactRepeatedExpressionMatcher(isExclusiveCopy)
@@ -6673,7 +6720,11 @@ class RdfGraphInterpreter {
     )
       return undefined;
     checkedSubclassTargets.add(target.value);
-    if (!nativeSelfTarget && !isExclusiveCopy(target)) return undefined;
+    if (!nativeSelfTarget) {
+      const exclusive = isExclusiveCopy(target);
+      if (!(exclusive instanceof Promise ? yield exclusive : exclusive))
+        return undefined;
+    }
     const { signature, quads: targetQuads } = yield* shapeOf(target);
     if (signature === undefined) return undefined;
     // An RDF/XML exporter can repeat a restriction under owl:annotatedTarget.
@@ -7349,7 +7400,12 @@ class RdfGraphInterpreter {
     const expression = await operand(() =>
       this.#owl1NamedClassOperand(currentQuad),
     );
-    return this.#equivalentClassesAxiom(namedClass, expression, annotate);
+    return this.#equivalentClassesAxiom(
+      namedClass,
+      expression,
+      annotate,
+      currentQuad.predicate.value,
+    );
   }
 
   async #owl1NamedClassOperand(currentQuad) {
@@ -7392,9 +7448,19 @@ class RdfGraphInterpreter {
     return this.#objectBooleanClassList(currentQuad, 1);
   }
 
-  #equivalentClassesAxiom(left, right, annotate = true) {
+  #equivalentClassesAxiom(
+    left,
+    right,
+    annotate = true,
+    predicate = OWL_VOCABULARY.equivalentClass,
+  ) {
     if (this.#scopedExpressions?.equivalentClasses)
-      return this.#scopedExpressions.equivalentClasses(left, right, annotate);
+      return this.#scopedExpressions.equivalentClasses(
+        left,
+        right,
+        annotate,
+        predicate,
+      );
     return left.equals(right) && this.#configuration.parsingMode !== "preserve"
       ? undefined
       : this.#dataFactory.getOWLEquivalentClassesAxiom([left, right]);
@@ -9867,10 +9933,7 @@ class RdfGraphInterpreter {
           ? "getOWLDataIntersectionOf"
           : "getOWLDataUnionOf";
         const factory =
-          scope &&
-          Object.getPrototypeOf(this.#originalFactory) ===
-            OWLDataFactory.prototype &&
-          !Object.hasOwn(this.#originalFactory, operation)
+          scope && hasNativeFactoryOperation(this.#originalFactory, operation)
             ? (this.#javaDataBooleanFactory ??=
                 createSourcePreservingDataFactory(this.#originalFactory))
             : this.#dataFactory;
@@ -10020,9 +10083,10 @@ class RdfGraphInterpreter {
     const validated = scope && !selected ? new Map() : undefined;
     const track =
       selected &&
-      Object.getPrototypeOf(this.#originalFactory) ===
-        OWLDataFactory.prototype &&
-      !Object.hasOwn(this.#originalFactory, "getOWLDatatypeRestriction");
+      hasNativeFactoryOperation(
+        this.#originalFactory,
+        "getOWLDatatypeRestriction",
+      );
     const head =
       track && this.#termIndexKey(this.#authoredRow(withRestrictions).object);
     let exhausted = 0;
@@ -10749,7 +10813,7 @@ class RdfGraphInterpreter {
         } else {
           const owner = await this.#classExpression(edge.subject, 0);
           const members = await this.#classExpressionList(edge, 1);
-          requireDistinctListArity(
+          await requireDistinctListArity(
             members,
             2,
             OWL_VOCABULARY.disjointUnionOf,
@@ -12886,6 +12950,7 @@ export class RdfToOwlTranslator {
       input.configuration,
       input.owned,
       input.useJavaEvents,
+      input.dataFactory,
     );
     if (ontologyID) transaction.setOntologyID(ontologyID);
     const diagnostics = [...input.diagnostics];

@@ -53,6 +53,82 @@ const histories = [
 for (const Sink of [OntologyBuildBuffer, StructuralAxiomSet]) {
   const receiver = (limit) =>
     Sink === OntologyBuildBuffer ? new Sink(limit) : new Sink();
+  test.each(["subclass", "equivalence", "disjoint"])(
+    Sink.name + " rechecks the live %s base on each represented replacement",
+    async (kind) => {
+      const sink = receiver(3);
+      const owner = new JavaRdfAxiomAdmission(sink, 3, true);
+      const build = (text) => {
+        const left = df.getOWLClass(IRI.create("urn:left"));
+        const right = df.getOWLObjectComplementOf(
+          df.getOWLClass(IRI.create("urn:right")),
+        );
+        const notes = text
+          ? [df.getOWLAnnotation(label, df.getOWLLiteral(text))]
+          : [];
+        if (kind === "subclass")
+          return df.getOWLSubClassOfAxiom(left, right, notes);
+        return kind === "equivalence"
+          ? df.getOWLEquivalentClassesAxiom([left, right], notes)
+          : df.getOWLDisjointClassesAxiom([left, right], notes);
+      };
+      const add = async (value) => {
+        // Independent, exact tuple identity for these small histories.
+        await owner.prepareClassAxiom(value, (a) => a.structuralKey());
+        owner.add(value);
+      };
+      const bare = build(),
+        first = build("x"),
+        other = axiom("pq");
+      await add(first);
+      await add(bare);
+      owner.add(other);
+      expect([...sink][1]).toBe(bare);
+      owner.beginReplacement();
+      await add(build("x"));
+      owner.settleReplacement();
+      expect([...sink]).toEqual([first, other]);
+      await add(build());
+      const second = build("y");
+      owner.beginReplacement();
+      await add(second);
+      await add(build("x"));
+      owner.settleReplacement();
+      expect(owner.additions).toBe(7);
+      expect([...sink]).toEqual([first, other, second]);
+      owner.beginReplacement();
+      await expect(add(build("z"))).rejects.toMatchObject({
+        resource: "maxAxioms",
+        limit: 3,
+      });
+      expect([...sink]).toEqual([first, other, second]);
+    },
+  );
+  test(
+    Sink.name + " counts a staged class base only while it is actually live",
+    async () => {
+      const sink = receiver(1);
+      const owner = new JavaRdfAxiomAdmission(sink, 1, true);
+      const left = df.getOWLClass(IRI.create("urn:left"));
+      const right = df.getOWLClass(IRI.create("urn:right"));
+      const bare = df.getOWLSubClassOfAxiom(left, right);
+      const variant = bare.getAnnotatedAxiom([
+        df.getOWLAnnotation(label, df.getOWLLiteral("x")),
+      ]);
+      owner.beginReplacement();
+      for (const value of [bare, variant]) {
+        await owner.prepareClassAxiom(value, (a) => a.structuralKey());
+        owner.add(value);
+      }
+      owner.settleReplacement();
+      expect([...sink]).toEqual([variant]);
+      owner.beginReplacement();
+      owner.add(variant);
+      expect(() => owner.add(axiom("qp"))).toThrow(
+        expect.objectContaining({ resource: "maxAxioms", limit: 1 }),
+      );
+    },
+  );
   test(
     Sink.name + " reuses a bare singleton without lending stale removal credit",
     () => {

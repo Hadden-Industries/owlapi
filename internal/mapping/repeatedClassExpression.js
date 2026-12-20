@@ -188,7 +188,7 @@ export function createRepeatedClassExpressionReader(
       const rows = outgoing(term);
       const fields = constructorFields(
         role,
-        Array.isArray(rows) ? rows : await rows,
+        rows instanceof Promise ? await rows : rows,
       );
       if (!fields) {
         // The rejected constructor itself was checked, but none of its
@@ -232,31 +232,36 @@ export function repeatedClassExpression(
   { check, validateOnly = false } = {},
 ) {
   // No turn provider on this path: the walk completes synchronously.
-  return walkExpression(
+  const step = walkExpression(
     root,
     outgoing,
     termKey,
     isExclusive,
     check,
     validateOnly,
-  ).next().value;
+  ).next();
+  if (!step.done) throw new Error("Synchronous RDF matching cannot suspend");
+  return step.value;
 }
 
 // The first repeated blank either closes an active cycle or has two
 // incoming edges. A completed tree has no cycles, so a skip need account
 // only for joins. Give those physical nodes consecutive postorder numbers.
-// A single-entry wrapper inherits its child's coverage by reference. Keep
-// disjoint runs separate when a previously cached child interrupts a run.
+// The children have already passed the repeated-node check. Their disjoint
+// union fills its span exactly when its cardinality equals the span length,
+// independently of the order in which the joins were encountered.
+function span(first, last = first) {
+  return { first, last, count: last - first + 1 };
+}
+
 function appendJoins(left, right) {
   if (!left || !right) return left ?? right;
-  if (!right.left && left.last + 1 === right.first)
-    return { first: left.first, last: right.last };
-  if (!right.left && left.right?.last + 1 === right.first)
-    return {
-      left: left.left,
-      right: { first: left.right.first, last: right.last },
-    };
-  return { left, right };
+  const first = Math.min(left.first, right.first);
+  const last = Math.max(left.last, right.last);
+  const count = left.count + right.count;
+  return count === last - first + 1
+    ? span(first, last)
+    : { first, last, count, left, right };
 }
 
 function includeChild(parent, child) {
@@ -271,58 +276,134 @@ function includeChild(parent, child) {
     parent.spine += child.spine;
 }
 
-// Track only skipped regions for this root: an ordinary visit is already in visited.
-// The common single skip needs no index. For further skips, store the
-// largest covered end for each block of starts in a sparse segment tree.
-class Coverage {
-  #initial;
-  #ends;
-  #base;
+// On first reuse index a gapped set by the highest differing ordinal bit.
+// A prepared branch crossing this split already has exactly this partition.
+// Whole subtrees pass by reference, including the first skip in a new root.
+function prefixLevel(first, last) {
+  // eslint-disable-next-line no-bitwise -- XOR locates the highest differing bit of two graph ordinals.
+  return 32 - Math.clz32(first ^ last);
+}
 
-  constructor(size) {
-    this.#base = 2 ** Math.ceil(Math.log2(Math.max(1, size)));
+function partition(block, split) {
+  if (block.last < split) return [block, undefined];
+  if (block.first >= split) return [undefined, block];
+  return block.left
+    ? [block.left, block.right]
+    : [span(block.first, split - 1), span(split, block.last)];
+}
+
+// Recursion is bounded by the 32 bits of a physical graph index. Return
+// false on overlap; an absent branch contributes no nodes.
+function* mergeCoverage(a, b, cooperate) {
+  if (!a || !b) return a ?? b;
+  const turn = cooperate?.();
+  if (turn) yield turn;
+  if (a === b) return false;
+  const first = Math.min(a.first, b.first);
+  const last = Math.max(a.last, b.last);
+  if (!a.left && !b.left) {
+    if (a.first <= b.last && b.first <= a.last) return false;
+    if (a.count + b.count === last - first + 1) return span(first, last);
   }
+  const size = 2 ** prefixLevel(first, last);
+  const split = Math.floor(first / size) * size + size / 2;
+  const [aLeft, aRight] = partition(a, split);
+  const [bLeft, bRight] = partition(b, split);
+  const left =
+    aLeft && bLeft
+      ? yield* mergeCoverage(aLeft, bLeft, cooperate)
+      : (aLeft ?? bLeft);
+  if (left === false) return false;
+  const right =
+    aRight && bRight
+      ? yield* mergeCoverage(aRight, bRight, cooperate)
+      : (aRight ?? bRight);
+  return right === false ? false : appendJoins(left, right);
+}
 
-  overlaps(first, last) {
-    if (!this.#initial) return false;
-    if (this.#initial.first <= last && this.#initial.last >= first) return true;
-    if (!this.#ends) return false;
-    // Is there a covered start <= last whose end reaches first?
-    let node = this.#base + last;
-    if (this.#ends.get(node) >= first) return true;
-    while (node > 1) {
-      if (node % 2 && this.#ends.get(node - 1) >= first) return true;
-      node = Math.floor(node / 2);
-    }
-    return false;
+function* prepareCoverage(joins, cooperate) {
+  if (!joins?.left) return joins;
+  if (joins.index) return joins.index;
+  // Combine neighbors by ordinal prefix, not by branch visit order. This
+  // builds one index for the requested region, without copying an expanding
+  // index into every enclosing list cell. Reused children stay compressed.
+  const levels = [];
+  const enqueue = (block, level) => {
+    (levels[level] ??= []).push(block);
+  };
+  const stack = [joins];
+  while (stack.length) {
+    const turn = cooperate?.();
+    if (turn) yield turn;
+    const block = stack.pop();
+    if (block.left && !block.index) stack.push(block.right, block.left);
+    else enqueue(block.index ?? block, prefixLevel(block.first, block.last));
   }
-
-  add(first, last) {
-    if (!this.#initial) {
-      this.#initial = { first, last };
-      return;
-    }
-    this.#ends ??= new Map();
-    for (let node = this.#base + first; node; node = Math.floor(node / 2)) {
-      if (this.#ends.get(node) >= last) break;
-      this.#ends.set(node, last);
-    }
-  }
-
-  *cover(joins, cooperate) {
-    if (!joins) return true;
-    const stack = [joins];
-    while (stack.length) {
+  for (let level = 0; level < levels.length; ++level) {
+    if (!levels[level]) continue;
+    const parents = new Map();
+    for (const block of levels[level]) {
       const turn = cooperate?.();
       if (turn) yield turn;
-      const block = stack.pop();
-      if (block.left) stack.push(block.right, block.left);
-      else {
-        if (this.overlaps(block.first, block.last)) return false;
-        this.add(block.first, block.last);
-      }
+      const key = Math.floor(block.first / 2 ** (level + 1));
+      parents.set(
+        key,
+        yield* mergeCoverage(parents.get(key), block, cooperate),
+      );
     }
-    return true;
+    if (parents.size === 1 && level === levels.length - 1) {
+      joins.index = parents.values().next().value;
+      break;
+    }
+    for (const block of parents.values()) {
+      const turn = cooperate?.();
+      if (turn) yield turn;
+      enqueue(block, level + 1);
+    }
+    levels[level] = undefined;
+  }
+  return joins.index;
+}
+
+function containsJoin(block, id) {
+  while (block && block.first <= id && id <= block.last) {
+    if (!block.left) return true;
+    block = id <= block.left.last ? block.left : block.right;
+  }
+  return false;
+}
+
+// Keep scattered single-node skips in a set. They only need a range index
+// if a later nontrivial subtree in this same root can intersect them.
+class Coverage {
+  #indexed;
+  #points;
+  #pending;
+
+  has(id) {
+    return this.#points?.has(id) || containsJoin(this.#indexed, id);
+  }
+
+  addPoint(id) {
+    (this.#points ??= new Set()).add(id);
+    this.#pending = appendJoins(this.#pending, span(id));
+  }
+
+  *cover(block, cooperate) {
+    if (!block) return true;
+    if (block.count === 1) {
+      if (this.has(block.first)) return false;
+      this.addPoint(block.first);
+      return true;
+    }
+    if (this.#pending) {
+      const points = yield* prepareCoverage(this.#pending, cooperate);
+      this.#indexed = yield* mergeCoverage(this.#indexed, points, cooperate);
+      this.#pending = this.#points = undefined;
+    }
+    const region = yield* prepareCoverage(block, cooperate);
+    this.#indexed = yield* mergeCoverage(this.#indexed, region, cooperate);
+    return this.#indexed !== false;
   }
 }
 
@@ -375,7 +456,7 @@ function* walkExpression(
 ) {
   const pending = [[root, "class", 0, 0]];
   const visited = new Set();
-  const coverage = index && new Coverage(index.joins);
+  const coverage = index && new Coverage();
   const tokens = validateOnly ? undefined : [];
   const quads = validateOnly ? undefined : [];
   while (pending.length) {
@@ -384,10 +465,11 @@ function* walkExpression(
     const [term, role, depth, precedingCells, parent, closing] = pending.pop();
     if (closing) {
       check?.(term);
-      if (!index.isSingleEntry?.(term)) {
+      const single = index.isSingleEntry?.(term);
+      if (!(single instanceof Promise ? yield single : single)) {
         const id = index.joins++;
         closing.id = id;
-        closing.joins = appendJoins(closing.joins, { first: id, last: id });
+        closing.joins = appendJoins(closing.joins, span(id));
       }
       closing.longest = Math.max(closing.longest, closing.spine);
       index.regions.set(term.value, closing);
@@ -399,7 +481,7 @@ function* walkExpression(
     const repeated =
       blank &&
       (visited.has(term.value) ||
-        (prior?.id !== undefined && coverage.overlaps(prior.id, prior.id)));
+        (prior?.id !== undefined && coverage.has(prior.id)));
     // Still charge execution for the edge, never a second list member.
     const listLength =
       role === "list" && term.termType === "BlankNode" && !repeated
@@ -413,12 +495,12 @@ function* walkExpression(
       tokens?.push(termKey(term));
       continue;
     }
-    if (
-      (role !== "class" && role !== "list") ||
-      repeated ||
-      (isExclusive && !isExclusive(term))
-    )
-      return undefined;
+    if ((role !== "class" && role !== "list") || repeated) return undefined;
+    if (isExclusive) {
+      const exclusive = isExclusive(term);
+      if (!(exclusive instanceof Promise ? yield exclusive : exclusive))
+        return undefined;
+    }
     visited.add(term.value);
     if (prior) {
       if (prior.role !== role) return undefined;
@@ -435,10 +517,10 @@ function* walkExpression(
       }
       // A limit might precede an overlap or vice versa. Enter this node
       // normally and let ordered child visits establish the first outcome.
-      if (prior.id !== undefined) coverage.add(prior.id, prior.id);
+      if (prior.id !== undefined) coverage.addPoint(prior.id);
     }
     const rows = outgoing(term);
-    const statements = Array.isArray(rows) ? rows : yield rows;
+    const statements = rows instanceof Promise ? yield rows : rows;
     const fields = constructorFields(role, statements);
     if (!fields) return undefined;
     const { values, predicates } = fields;

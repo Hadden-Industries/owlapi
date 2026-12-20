@@ -4,7 +4,11 @@ import {
   OWL_VOCABULARY as owl,
   RDF_VOCABULARY as rdf,
 } from "../rdfjs/vocabulary.js";
-import { createRepeatedClassExpressionEligibility } from "./repeatedClassExpression.js";
+import {
+  createRepeatedClassExpressionEligibility,
+  createRepeatedClassExpressionReader,
+  repeatedClassExpression,
+} from "./repeatedClassExpression.js";
 
 function fixture() {
   const factory = new DataFactory();
@@ -44,6 +48,115 @@ function fixture() {
   const isSingleEntry = (term) => incoming.get(term.value) === 1;
   return { complement, list, union, expression, read, isSingleEntry };
 }
+
+test("synchronous row views retain provenance and only a pending read suspends", async () => {
+  const { complement, read } = fixture();
+  const root = complement("root");
+  const rows = await read(root);
+  const view = {
+    length: rows.length,
+    map: rows.map.bind(rows),
+    [Symbol.iterator]: rows[Symbol.iterator].bind(rows),
+  };
+  const key = (term) => term.value;
+  const expected = repeatedClassExpression(root, () => rows, key);
+  expect(expected.quads).toEqual(rows);
+  expect(repeatedClassExpression(root, () => view, key)).toEqual(expected);
+  expect(() => repeatedClassExpression(root, read, key)).toThrow(
+    "cannot suspend",
+  );
+  for (const get of [() => rows, () => view, read]) {
+    expect(await createRepeatedClassExpressionEligibility(get)(root)).toBe(
+      true,
+    );
+    expect(
+      await createRepeatedClassExpressionReader(get, key)(root),
+    ).toBeDefined();
+  }
+});
+
+test("pending incoming-edge checks complete before a region or copy is accepted", async () => {
+  const { complement, union, read, isSingleEntry } = fixture();
+  const leaf = complement("leaf");
+  const branch = complement("branch", leaf);
+  const repeated = union("repeated", branch, leaf);
+  const eligible = createRepeatedClassExpressionEligibility(read, {
+    isSingleEntry: async (term) => isSingleEntry(term),
+  });
+  expect(await eligible(branch)).toBe(true);
+  expect(await eligible(repeated)).toBe(false);
+  expect(await eligible(branch, async (term) => term.value !== "leaf")).toBe(
+    false,
+  );
+  const reason = new Error("incoming stopped");
+  await expect(eligible(branch, () => Promise.reject(reason))).rejects.toBe(
+    reason,
+  );
+  const rows = await read(leaf);
+  const syncCopy = repeatedClassExpression(
+    leaf,
+    () => rows,
+    (term) => term.value,
+    () => true,
+  );
+  expect(syncCopy.quads).toEqual(rows);
+  expect(() =>
+    repeatedClassExpression(
+      leaf,
+      () => rows,
+      (term) => term.value,
+      async () => true,
+    ),
+  ).toThrow("cannot suspend");
+});
+
+test.each(["ascending", "reverse", "permuted", "gapped"])(
+  "a %s cached region retains exact physical membership without replaying the span index",
+  async (order) => {
+    const { complement, union, read, isSingleEntry } = fixture();
+    const size = 128;
+    const leaves = Array.from({ length: size }, (_, i) =>
+      complement("leaf" + i),
+    );
+    const seed = union("seed", ...leaves);
+    const selected =
+      order === "ascending"
+        ? leaves
+        : order === "reverse"
+          ? leaves.toReversed()
+          : Array.from(
+              { length: order === "gapped" ? size / 2 : size },
+              (_, i) => leaves[(i * (order === "gapped" ? 6 : 3)) % size],
+            );
+    const region = union("region", ...selected);
+    const probes = leaves.map((leaf, i) =>
+      union("probe" + i + "-", region, leaf),
+    );
+    let turns = 0,
+      stop = false;
+    const reason = new Error("interrupted during index construction");
+    const eligible = createRepeatedClassExpressionEligibility(read, {
+      isSingleEntry,
+      cooperate() {
+        turns++;
+        if (stop && turns === 10) return Promise.reject(reason);
+      },
+    });
+    expect(await eligible(seed)).toBe(true);
+    expect(await eligible(region)).toBe(true);
+    if (order === "gapped") {
+      turns = 0;
+      stop = true;
+      await expect(eligible(region)).rejects.toBe(reason);
+      stop = false;
+    }
+    expect(await eligible(region)).toBe(true);
+    turns = 0;
+    for (const [i, probe] of probes.entries())
+      expect(await eligible(probe)).toBe(!selected.includes(leaves[i]));
+    expect(turns).toBeLessThan(20 * size);
+  },
+);
 
 test.each([32, 64, 128])(
   "a cached union under %i wrappers shares its physical joins across late failures",

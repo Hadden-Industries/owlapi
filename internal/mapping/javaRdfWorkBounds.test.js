@@ -36,7 +36,10 @@ async function measure() {
       {
         walkExpression:
           "const [term, role, depth, precedingCells, parent, closing] = pending.pop();",
-        joinBlocks: "const block = stack.pop();",
+        joinBlocks: "*cover(block, cooperate) {",
+        normalization: "const block = stack.pop();",
+        indexEntries: "for (const block of levels[level]) {",
+        merge: "function* mergeCoverage(a, b, cooperate) {",
       },
     ],
     [
@@ -77,14 +80,52 @@ async function measure() {
       return result;
     },
   });
-  const { OWLManager, StringDocumentSource, OWLDocumentFormats } =
-    await import("./index.js");
+  const {
+    OWLManager,
+    StringDocumentSource,
+    OWLDocumentFormats,
+    OWLDataFactory,
+    OWLOntologyLoaderConfiguration,
+  } = await import("./index.js");
+  const { RdfToOwlTranslator } =
+    await import("./internal/mapping/rdfToOwlTranslator.js");
+  const { createTurtleSyntaxAdapter } =
+    await import("./internal/parsing/rdf/n3SyntaxAdapter.js");
+  const { rdfDatasetFactory } = await import("./internal/rdfjs/environment.js");
   const { prefixes } = await import("./test/fixtures/javaRdfTraversal.js");
   const java = {
     behaviorProfileId: "java-owlapi-5.5.1",
     parsingMode: "compatible",
   };
   const results = [];
+  async function direct(id, width, body, supplied) {
+    reset();
+    const configuration = new OWLOntologyLoaderConfiguration({
+      ...java,
+      maxAxioms: 1,
+      collectWarnings: false,
+    });
+    const { dataset, baseIRI } = await createTurtleSyntaxAdapter().parse(
+      new StringDocumentSource(prefixes + body, {
+        format: OWLDocumentFormats.TURTLE,
+      }),
+      configuration,
+    );
+    try {
+      const input = supplied
+        ? rdfDatasetFactory.dataset([...dataset])
+        : dataset;
+      const { ontology, context } = await new RdfToOwlTranslator({
+        dataFactory: new OWLDataFactory(java),
+      }).translate(input, { configuration, baseIRI });
+      assert.equal(ontology.getAxiomCount(), 1, id);
+      assert.equal(context.loaderMetaData.getUnparsedTriples().length, 0, id);
+      results.push({ id, width, counts: globalThis.work });
+      return [...ontology.getAxioms()][0].toStructuralTuple();
+    } finally {
+      dataset.release();
+    }
+  }
   async function run(id, width, body, residuals = 0, limits = {}) {
     reset();
     const manager = OWLManager.createOWLOntologyManager(java);
@@ -124,6 +165,25 @@ async function measure() {
         reify(i, "_:x", "owl:equivalentClass", target, label);
       await run(id + "-one", n, setup + payload(0));
       await run(id, n, setup + many(payload));
+      if (target === "_:x") {
+        const body = setup + many(payload);
+        const compact = await direct(id + "-compact", n, body, false);
+        const supplied = await direct(id + "-supplied", n, body, true);
+        assert.deepEqual(supplied, compact);
+      }
+    }
+    for (const predicate of [
+      "rdfs:subClassOf",
+      "owl:equivalentClass",
+      "owl:disjointWith",
+    ]) {
+      const body =
+        cls("_:x") +
+        ":C " +
+        predicate +
+        " _:x . " +
+        many((i) => reify(i, ":C", predicate, "_:x"));
+      await run(predicate, n, body);
     }
     await run(
       "undrained",
@@ -169,6 +229,44 @@ async function measure() {
         wrappers ? n + 9 : 9,
       );
     }
+    const member =
+      "a owl:Restriction; owl:onProperty :p; owl:someValuesFrom :V";
+    const items = Array.from({ length: n }, (_, i) => "_:aL" + i);
+    const definitions = items.map((s) => s + " " + member + " . ").join("");
+    const copied = union(
+      union(many(() => "[" + member + "]")) + " [" + member + "]",
+    );
+    const owner = (s, children) =>
+      s + " a owl:Class; owl:unionOf (" + children.join(" ") + ") . ";
+    for (const order of ["ascending", "reverse", "gapped"]) {
+      // Seed all ordinals before the late repeated leaf. In the sparse case
+      // an extra owner gives the odd ordinals their second incoming edge.
+      const gapped = order === "gapped";
+      const selected =
+        order === "ascending"
+          ? items
+          : order === "reverse"
+            ? items.toReversed()
+            : items.map((_, i) =>
+                i % 2 ? "[" + member + "]" : items[(i * 3) % n],
+              );
+      const body =
+        definitions +
+        owner("_:u", items) +
+        owner("_:v", selected) +
+        (gapped ? owner("_:seed", items.toReversed()) : "") +
+        ":C rdfs:subClassOf " +
+        many(
+          (i) =>
+            union(
+              (i < 2 ? "_:u" : gapped && i < 4 ? "_:seed" : "_:v") + " _:aL0",
+            ),
+          ",",
+        ) +
+        " . " +
+        reify(0, ":C", "rdfs:subClassOf", copied);
+      await run(order, n, body, 7);
+    }
     await run(
       "capped",
       n,
@@ -209,7 +307,11 @@ test("private Java reconstruction work stays bounded across doubling widths", ()
   ).toEqual([]);
   for (const { width, counts } of groups.get("wide"))
     expect(counts.indexedRows).toBeGreaterThanOrEqual(width);
-  for (const id of ["dag", "wrappers"]) {
+  for (const { width, counts } of groups.get("gapped")) {
+    expect(counts.normalization).toBeGreaterThanOrEqual(width / 2);
+    expect(counts.indexEntries).toBeGreaterThanOrEqual(width / 2);
+  }
+  for (const id of ["dag", "wrappers", "ascending", "reverse", "gapped"]) {
     for (const { width, counts } of groups.get(id)) {
       expect(counts.walkExpression).toBeGreaterThanOrEqual(width);
       expect(counts.joinBlocks).toBeGreaterThan(0);

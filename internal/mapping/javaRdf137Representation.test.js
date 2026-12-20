@@ -437,6 +437,68 @@ test.each([
   },
 );
 
+test.each(["proxy", "subclass", "override"])(
+  "exhausted facets respect the original %s factory",
+  async (mode) => {
+    const { createTurtleSyntaxAdapter } =
+      await import("../parsing/rdf/n3SyntaxAdapter.js");
+    const { OWLOntologyLoaderConfiguration } = await import("../../index.js");
+    const configuration = new OWLOntologyLoaderConfiguration(java);
+    const calls = [];
+    class Supplied extends OWLDataFactory {
+      getOWLDatatypeRestriction(datatype, facets) {
+        calls.push(facets.length);
+        return super.getOWLDatatypeRestriction(datatype, facets);
+      }
+    }
+    const factory = new OWLDataFactory(java);
+    const observed = Supplied.prototype.getOWLDatatypeRestriction.bind(factory);
+    if (mode === "override") factory.getOWLDatatypeRestriction = observed;
+    const dataFactory =
+      mode === "proxy"
+        ? new Proxy(factory, {
+            get(target, key) {
+              if (key === "getOWLDatatypeRestriction") return observed;
+              const method = Reflect.get(target, key);
+              return typeof method === "function"
+                ? method.bind(target)
+                : method;
+            },
+          })
+        : mode === "subclass"
+          ? new Supplied(java)
+          : factory;
+    const body =
+      "_:f xsd:minInclusive 2 . " +
+      ["p", "q"]
+        .map(
+          (p) =>
+            ":" +
+            p +
+            " a owl:DatatypeProperty ; rdfs:range [a rdfs:Datatype; owl:onDatatype xsd:integer; owl:withRestrictions (_:f)] .",
+        )
+        .join(" ");
+    const parsed = await createTurtleSyntaxAdapter().parse(
+      new StringDocumentSource(prefixes + body, { format: formats[0] }),
+      configuration,
+    );
+    try {
+      await expect(
+        new RdfToOwlTranslator({ dataFactory }).translate(parsed.dataset, {
+          configuration,
+        }),
+      ).rejects.toMatchObject({
+        code: "OWL_SYNTAX_ERROR",
+        observed: 0,
+        predicate: "http://www.w3.org/2002/07/owl#withRestrictions",
+      });
+      expect(calls).toEqual([1]);
+    } finally {
+      parsed.dataset.release();
+    }
+  },
+);
+
 test("private source recovery leaves ordinary factory minima intact", () => {
   const factory = new OWLDataFactory(java);
   const name = IRI.create("urn:roles:q");
