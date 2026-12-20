@@ -55,11 +55,42 @@ async function measure() {
         indexedKinds: "kinds.add(entity.kind);",
         notifications: "await notify(iri);",
         resolved: "this.#position = current;",
+        grantedMembers: "for (const member of importsClosure) {",
+        admitting:
+          "async #admittedMembers(result, contributed, configuration, proofs) {",
+        frames: "const frame = pending.pop();",
+        leaves: "if (frame.leave) {",
+        receipts: "const { edge, iri, target: current, recheck } = frame;",
+        pathChecks: "ancestors.has(current)",
+        unfinished: "this.#unfinished.has(current)",
+        resolutions: "this.#resolveJavaImport(iri) !== current",
+        authority: "!approved.has(current)",
+        targets: "recheck.target !== current",
+        limitsPushed: "limits.push(limit)",
+        limitsPopped: "if (frame.limit) limits.pop();",
+        grantWalks: "for (const receipt of limits) {",
+        grantChecks: "receipt.approved.has(current)",
+        proofReads: "let proof = proofs.get(edge);",
+        proofWrites: "proof.set(current, limits[0]);",
+        pathAdds: "ancestors.add(current)",
+        pathDeletes: "ancestors.delete(frame.document)",
+        childReads: "const nested = dependencies.get(child.value);",
+        snapshotReads: "const snapshot = readOntologySnapshot(current);",
+        contributions: "contributed.add(member)",
+        receiptCopies: "return Object.freeze([...fresh.values()]);",
+        closureCopies: "const closure = Object.freeze([...result]);",
       },
     ],
     [
       "internal/model/ontologyState.js",
       { publicationStages: "  stageImportAddition(declaration) {" },
+    ],
+    [
+      "internal/loading/managedOntologyIndex.js",
+      {
+        identityKeys:
+          'const ontologyIDKey = (ontologyID, name = "ontologyID") => {',
+      },
     ],
     ["internal/rdfjs/compactRdfGraph.js", { termId: "termId(term) {" }],
     [
@@ -93,6 +124,9 @@ async function measure() {
     ],
   ]);
   const extra = {
+    receiptCopies: "globalThis.work.receiptElements+=fresh.size;",
+    identityKeys: "if(globalThis.admitting)globalThis.work.receiptKeys++;",
+    closureCopies: "globalThis.work.closureElements+=result.size;",
     allocationSelections:
       "if(selected?.predicate===O.oneOf)globalThis.work.selectedLists++;if(selected?.predicate===O.someValuesFrom)globalThis.work.selectedParents++;",
     guardedCalls:
@@ -102,7 +136,7 @@ async function measure() {
     structuralSetAdd:
       "if(globalThis.stagingImport)globalThis.work.publishedAdds++;",
     hashCapturedKey:
-      "if(globalThis.stagingImport)globalThis.work.publishedHashes++;",
+      "if(globalThis.stagingImport)globalThis.work.publishedHashes++; if(globalThis.admitting)globalThis.work.receiptHashes++;",
     advanced: "globalThis.work.retained+=occurrence.changes.length;",
     resolved: "globalThis.work.individuals=count;",
     drained: "globalThis.work.emitted+=changes.length;",
@@ -128,6 +162,10 @@ async function measure() {
       allocationConstructors: 0,
       allocationReads: 0,
       liveReads: 0,
+      receiptElements: 0,
+      closureElements: 0,
+      receiptKeys: 0,
+      receiptHashes: 0,
     };
   };
   // Count every append independently of the records that survive the
@@ -138,6 +176,19 @@ async function measure() {
   };
   reset();
   const instrumented = new Set();
+  const expressionProbes = new Set([
+    "queries",
+    "pathChecks",
+    "unfinished",
+    "resolutions",
+    "authority",
+    "targets",
+    "limitsPushed",
+    "grantChecks",
+    "pathAdds",
+    "pathDeletes",
+    "contributions",
+  ]);
   registerHooks({
     load(url, context, next) {
       if (url.endsWith("/internal/behavior/javaRdfTraversal.js"))
@@ -163,30 +214,26 @@ async function measure() {
             2,
             "Missing or ambiguous operation: " + name,
           );
-          if (name === "publicationStages") {
-            // Separate the existing manager's synchronous import-set copy
-            // from work in the new reader, keeping both raw totals.
+          // Measure the legacy publication copy, allocation projection
+          // and receipt membership checks independently in these serial loads.
+          const phase = {
+            publicationStages: "stagingImport",
+            intervals: "resolvingUses",
+            admitting: "admitting",
+          }[name];
+          if (phase) {
             const start = source.indexOf(marker) + marker.length;
             const end = source.indexOf("\n  }", start);
             assert.ok(end > start);
             source =
               source.slice(0, start) +
-              " globalThis.stagingImport=true;try{" +
+              " globalThis." +
+              phase +
+              "=true;try{" +
               source.slice(start, end) +
-              "}finally{globalThis.stagingImport=false;}" +
-              source.slice(end);
-          }
-          if (name === "intervals") {
-            // The import-position allocation pass must not call a model
-            // factory. Ordinary reconstruction still builds the operands.
-            const start = source.indexOf(marker) + marker.length;
-            const end = source.indexOf("\n  }", start);
-            assert.ok(end > start);
-            source =
-              source.slice(0, start) +
-              " globalThis.resolvingUses=true;try{" +
-              source.slice(start, end) +
-              "}finally{globalThis.resolvingUses=false;}" +
+              "}finally{globalThis." +
+              phase +
+              "=false;}" +
               source.slice(end);
           }
           const count =
@@ -197,12 +244,15 @@ async function measure() {
             (path === "model/owlDataFactory.js"
               ? "if(globalThis.resolvingUses)globalThis.work.allocationConstructors++;"
               : "");
-          const replacement =
-            name === "queries"
-              ? "(globalThis.work.queries++, " + marker + ")"
-              : name === "notifications"
-                ? "{" + count + marker + "}"
-                : marker + count;
+          const replacement = expressionProbes.has(name)
+            ? "(globalThis.work." + name + "++, " + marker + ")"
+            : name === "limitsPopped"
+              ? "if (frame.limit) {" + count + "limits.pop();}"
+              : name === "receiptCopies"
+                ? count + marker
+                : name === "notifications"
+                  ? "{" + count + marker + "}"
+                  : marker + count;
           source = source.replace(marker, replacement);
           instrumented.add(name);
         }
@@ -506,17 +556,156 @@ async function measure() {
       );
     eager.push({ width, counts, callback: child[0].entity.iri.value });
   }
+  // Each parent requests the complete suffix of its fresh child again
+  // during publication. Record the actual grant order independently of
+  // the traversal's internal checks against those grants.
+  const chains = [];
+  for (const depth of [16, 32, 64, 128]) {
+    const name = (i) => ns + "d" + i;
+    const doc = (i) =>
+      new StringDocumentSource(
+        prefixes +
+          ":d" +
+          i +
+          " a owl:Ontology" +
+          (i === depth ? "" : "; owl:imports :d" + (i + 1)) +
+          " .\n",
+        { documentIRI: name(i), format: "turtle" },
+      );
+    const events = [];
+    const manager = OWLManager.createOWLOntologyManager({
+      behaviorProfileId: "java-owlapi-5.5.1",
+      documentLoader: {
+        authorize(iri, context) {
+          events.push([
+            "grant",
+            iri.value,
+            context.importIRI.value,
+            context.importingDocumentIRI.value,
+          ]);
+          return true;
+        },
+        load(iri) {
+          events.push(["load", iri.value]);
+          return doc(Number(iri.value.slice(ns.length + 1)));
+        },
+      },
+    });
+    reset();
+    const { ontology, documents, importsClosure } =
+      await manager.loadOntologyGraphFromOntologyDocument(doc(0), {
+        remoteImports: true,
+        missingImportHandling: "throw",
+        parsingMode: "compatible",
+      });
+    const counts = { ...globalThis.work };
+    let cursor = 0;
+    for (let i = 1; i <= depth; i++) {
+      assert.deepEqual(events[cursor++], [
+        "grant",
+        name(i),
+        name(i),
+        name(i - 1),
+      ]);
+      assert.deepEqual(events[cursor++], ["load", name(i)]);
+    }
+    for (let i = depth; i >= 1; i--)
+      for (let j = i; j <= depth; j++)
+        assert.deepEqual(events[cursor++], [
+          "grant",
+          name(j),
+          name(i),
+          name(i - 1),
+        ]);
+    assert.equal(cursor, events.length);
+    assert.equal(ontology, importsClosure[0]);
+    assert.equal(documents.length, depth + 1);
+    assert.equal(importsClosure.length, depth + 1);
+    for (const [i, member] of importsClosure.entries()) {
+      assert.equal(member.getOntologyID().ontologyIRI.value, name(i));
+      assert.equal(documents[depth - i].ontology, member);
+      assert.equal(documents[depth - i].context.documentIRI.value, name(i));
+      assert.deepEqual(
+        [...member.getImportsDeclarations()].map((d) => d.iri.value),
+        i === depth ? [] : [name(i + 1)],
+      );
+      assert.equal(member.getAxiomCount(), 0);
+      assert.equal(member.getAnnotations().size, 0);
+      assert.deepEqual(
+        manager
+          .getOntologyFormat(member)
+          .getOntologyLoaderMetaData()
+          .getUnparsedTriples(),
+        [],
+      );
+    }
+    const loads = events.filter(([kind]) => kind === "load").length;
+    chains.push({ depth, loads, grants: events.length - loads, counts });
+  }
   assert.equal(instrumented.size, keys.length);
-  process.stdout.write(JSON.stringify({ rows, imports, eager }));
+  process.stdout.write(JSON.stringify({ rows, imports, eager, chains }));
 }
 
-test("allocation discovery stays linear for repeated markers and shared class expressions", () => {
-  const { rows, imports, eager } = JSON.parse(
+let measured;
+function observations() {
+  return (measured ??= JSON.parse(
     execFileSync(process.execPath, ["--input-type=module"], {
       input: "await (" + measure.toString() + ")();",
       encoding: "utf8",
     }),
-  );
+  ));
+}
+
+test("fresh chain receipt work is bounded by the quadratic grant history", () => {
+  const { chains } = observations();
+  expect(chains.map((r) => r.depth)).toEqual([16, 32, 64, 128]);
+  for (const { depth, loads, grants, counts } of chains) {
+    // At 16→64 and 32→128 the grant history itself grows quadratically.
+    // Bound actual receipt operations per grant at every depth, without
+    // assuming a linear bound for the complete manager load.
+    const receipts = (depth * (depth + 1)) / 2;
+    const nested = receipts - depth;
+    expect(loads).toBe(depth);
+    expect(grants).toBe(depth + receipts);
+    expect(counts.grantedMembers).toBe(receipts);
+    expect(counts.admitting).toBe(depth);
+    expect(counts.frames).toBe(2 * receipts);
+    expect(counts.leaves).toBe(receipts);
+    expect(counts.receipts).toBe(receipts);
+    for (const name of [
+      "pathChecks",
+      "unfinished",
+      "resolutions",
+      "pathAdds",
+      "pathDeletes",
+      "snapshotReads",
+      "contributions",
+    ])
+      expect(counts[name]).toBe(receipts);
+    for (const name of [
+      "childReads",
+      "targets",
+      "limitsPushed",
+      "limitsPopped",
+      "proofReads",
+      "proofWrites",
+      "grantChecks",
+    ])
+      expect(counts[name]).toBe(nested);
+    expect(counts.receiptCopies).toBe(depth);
+    expect(counts.receiptElements).toBe(receipts);
+    expect(counts.closureCopies).toBe(depth + 1);
+    expect(counts.closureElements).toBe(receipts + depth + 1);
+    expect(counts.grantWalks).toBeGreaterThanOrEqual(nested);
+    expect(counts.grantWalks).toBeLessThanOrEqual(2 * nested);
+    expect(counts.receiptKeys).toBe(2 * receipts);
+    expect(counts.receiptHashes).toBe(0);
+    expect(counts.authority).toBe(0);
+  }
+});
+
+test("allocation discovery stays linear for repeated markers and shared class expressions", () => {
+  const { rows, imports, eager } = observations();
   const failures = [];
   expect(eager.map((row) => row.width)).toEqual([32, 64, 128]);
   for (const { width, counts, callback } of eager) {
@@ -553,6 +742,8 @@ test("allocation discovery stays linear for repeated markers and shared class ex
       expect(closure).toBe(width + 1);
       expect(residual).toBe(0);
       expect(counts.advanced).toBe(width);
+      // Unlike a fresh dependency, each reused import checks its own grant.
+      expect(counts.authority).toBe(width);
       expect(counts.activated).toBe(width);
       expect(counts.markers).toBe(variant === "empty" ? 1 : 2);
       expect(counts.reconstructed).toBe(counts.markers);

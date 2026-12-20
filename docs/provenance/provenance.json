@@ -8936,6 +8936,29 @@
       ]
     },
     {
+      "id": "JAVA-RDF-138-RECEIVER-EVIDENCE",
+      "reference": "referenceOwlapi551Release",
+      "question": "When does an inverse property gain a role, and which subject receives an XML ontology-property reference around a named rule?",
+      "publicBasis": "Pinned 5.5.1 public models and separate traces for ten native timing cases and four RDF/XML reference cases, with independent JS selection and manager histories.",
+      "implementationSourcesInspected": [
+        "parsers/src/main/java/org/semanticweb/owlapi/rdf/rdfxml/parser/TripleHandlers.java",
+        "parsers/src/main/java/org/semanticweb/owlapi/rdf/rdfxml/parser/Translators.java",
+        "parsers/src/main/java/org/semanticweb/owlapi/rdf/rdfxml/parser/OWLRDFConsumer.java"
+      ],
+      "sourceRevision": "f760b3a4c107c6d5f90f856e5680c39b18af646f",
+      "reason": "Separate actual object-property use from allocating an individual, and distinguish the event receiver from the original statement subject.",
+      "finding": "A selected blank property gains object membership without spending a provider ID. In XML a reference after a named rule goes to an anonymous owner. The release pools header labels, whereas the project keeps the selected label and secondary assertions separate.",
+      "productionUse": "Use the project streaming selector, registration lifetime, per-event receiver and authorization evidence. No implementation text or Java control flow was copied.",
+      "evidence": [
+        "docs/plans/2026-12-15-java-rdf-traversal-implementation-plan.md",
+        "internal/mapping/javaRdfManagerOffsets.test.js",
+        "internal/mapping/javaRdfManagerWork.test.js",
+        "internal/mapping/javaRdfManagerHeaders.test.js",
+        "internal/mapping/javaRdfManagerLifecycle.test.js",
+        "internal/mapping/javaRdfManagerWork.test.js"
+      ]
+    },
+    {
       "id": "PHASE1-RESEARCH-INVERSE-PROPERTY-AXIOM",
       "question": "Whether inverse-object-property axiom operands are order-insensitive while retaining a repeated operand",
       "publicBasis": "W3C OWL 2 Structural Specification section 9.2.4 and public OWLAPI API behavior",

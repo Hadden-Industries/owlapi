@@ -341,6 +341,7 @@ class DiscoveryIndividuals {
   #configuration;
   #cells = new Map();
   #projectedLists = new Set();
+  #projectedInverses = new Set();
   #translated = new Set();
   #execution;
   #used = new Set();
@@ -436,6 +437,7 @@ class DiscoveryIndividuals {
       return;
     if (
       object.termType === "BlankNode" ||
+      predicate === O.inverseOf ||
       classFields.includes(predicate) ||
       predicate === O.hasValue ||
       reifierFields.has(predicate) ||
@@ -609,8 +611,13 @@ class DiscoveryIndividuals {
     if (root.termType !== "BlankNode" || this.#translated.has(this.key(root)))
       return;
     const owner = (term) => this.#owners.get(termToId(term));
+    const classes = new Set(),
+      inverses = new Set(),
+      claims = [];
     const has = (role, term) => {
       const key = this.key(term);
+      if (role === "object" && inverses.has(key)) return true;
+      if (role === "class" && classes.has(key)) return true;
       this.#refresh(key, lookup);
       return this.#has(role, key);
     };
@@ -644,7 +651,7 @@ class DiscoveryIndividuals {
       }
       if (depth > this.#configuration.maxExpressionDepth) return;
       const key = this.key(term);
-      if (member) this.#record("class", key);
+      if (member) classes.add(key);
       if (
         term.termType !== "BlankNode" ||
         this.#translated.has(key) ||
@@ -661,21 +668,31 @@ class DiscoveryIndividuals {
       if (!row) {
         if (!property || depth + 1 > this.#configuration.maxExpressionDepth)
           return;
-        current.slots.delete(O.onProperty);
+        claims.push([current, O.onProperty, property]);
         if (qualifier)
-          current.slots.delete(
+          claims.push([
+            current,
             selected.role === "object" ? O.onClass : O.onDataRange,
-          );
+            qualifier,
+          ]);
+        if (selected.role === "object" && property.termType === "BlankNode") {
+          if (depth + 2 > this.#configuration.maxExpressionDepth) return;
+          const propertyKey = this.key(property);
+          if (
+            !this.#projectedInverses.has(propertyKey) &&
+            !inverses.has(propertyKey)
+          ) {
+            const inverse = access.resource(property, O.inverseOf);
+            if (inverse) {
+              if (inverse.termType !== "NamedNode") return;
+              claims.push([owner(property), O.inverseOf, inverse]);
+            }
+            inverses.add(propertyKey);
+          }
+        }
       }
       const input = row ?? operand;
-      if (isRestrictionSlot(predicate)) current.slots.delete(predicate);
-      else {
-        const fields =
-          input.termType === "Literal" ? current.literals : current.resources;
-        const values = fields.get(predicate).values;
-        values.delete(termToId(input));
-        if (!values.size) fields.delete(predicate);
-      }
+      claims.push([current, predicate, input]);
       if (reach === "individual") firstIndividual(uses, input);
       else if (reach === "qualifier" || reach === "class")
         stack.push({
@@ -696,7 +713,32 @@ class DiscoveryIndividuals {
         }
       }
     }
+    // Only completed projections can affect later source events. In
+    // particular an inverse is an object use, never an individual use.
+    for (const [current, predicate, input] of claims) {
+      const turn = this.#execution.cooperate();
+      if (turn) await turn;
+      if (isRestrictionSlot(predicate)) current.slots.delete(predicate);
+      else {
+        const fields =
+          input.termType === "Literal" ? current.literals : current.resources;
+        const values = fields.get(predicate).values;
+        values.delete(termToId(input));
+        if (!values.size) fields.delete(predicate);
+      }
+    }
+    for (const [role, keys] of [
+      ["object", inverses],
+      ["class", classes],
+    ]) {
+      for (const key of keys) {
+        const turn = this.#execution.cooperate();
+        if (turn) await turn;
+        this.#record(role, key);
+      }
+    }
     for (const [from, to] of [
+      [inverses, this.#projectedInverses],
       [completed, this.#translated],
       [lists, this.#projectedLists],
       [uses, this.#used],

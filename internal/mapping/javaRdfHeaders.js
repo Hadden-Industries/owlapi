@@ -1,14 +1,12 @@
 import { OWLSyntaxError } from "../../io/errors.js";
 import { OWLObjectKind } from "../../model/kinds.js";
 import { documentBlankNodeName } from "../rdfjs/dataModel.js";
-import { isCompactRdfGraph } from "../rdfjs/compactRdfGraph.js";
 import { termToId } from "../rdfjs/datasetCore.js";
 import {
   OWL_VOCABULARY as O,
   RDF_VOCABULARY as R,
 } from "../rdfjs/vocabulary.js";
 import { JavaRdfOrder } from "./javaRdfOrder.js";
-import { javaSynonym } from "./javaRdfVocabulary.js";
 
 const named = (term) => term.termType === "NamedNode";
 const references = new Set([
@@ -42,8 +40,8 @@ export class JavaRdfHeaders {
   #candidates = new Map();
   #versions = new Map();
   #malformed = new Set();
-  #references = [];
-  #properties = new Set();
+  #references = new Map();
+  #properties = new Set(references);
   #selected;
   #excluded = new Set();
   #collected = new WeakSet();
@@ -53,6 +51,13 @@ export class JavaRdfHeaders {
   }
 
   observe(subject, predicate, object, authoredObject) {
+    // Roles may be declared later. Retain the actual receiver and converted
+    // resource together, even across a redirect of an identical source row.
+    if (object.termType !== "Literal") {
+      let pairs = this.#references.get(predicate);
+      if (!pairs) this.#references.set(predicate, (pairs = []));
+      pairs.push(subject, object);
+    }
     if (predicate === R.type && named(object)) {
       if (object.value === O.Ontology) {
         const key = termToId(subject);
@@ -73,8 +78,7 @@ export class JavaRdfHeaders {
       // The physical count precedes synonym conversion. A single authored
       // spelling still publishes the converted Java resource.
       versions.set(termToId(authoredObject), object);
-    } else if (references.has(predicate) && object.termType !== "Literal")
-      this.#references.push([subject, object]);
+    }
   }
 
   get deferred() {
@@ -84,40 +88,20 @@ export class JavaRdfHeaders {
   async select(diagnostics) {
     const { execution, documentIRI, retrievalIRI, configuration } = this.#input;
     const referenced = new Set();
-    for (const [s, o] of this.#references) {
-      const turn = execution.cooperate();
-      if (turn) await turn;
-      if (this.#explicit.has(termToId(s))) referenced.add(termToId(o));
-    }
-    // A user-defined ontology property can be declared after its uses.
-    // Restrict the lookup to the explicit headers it could disqualify.
-    if (this.#properties.size)
-      for (const term of this.#explicit.values()) {
-        const pause = execution.cooperate();
-        if (pause) await pause;
-        const { dataset } = this.#input;
-        const rows = isCompactRdfGraph(dataset)
-          ? dataset.matchingStatementsJava(term, undefined, execution)
-          : dataset.match(term, null, null, null);
-        for (const row of rows instanceof Promise ? await rows : rows) {
-          const turn = execution.cooperate();
-          if (turn) await turn;
-          if (
-            row.object.termType !== "Literal" &&
-            this.#properties.has(javaSynonym(row.predicate.value))
-          )
-            referenced.add(
-              termToId(
-                named(row.object)
-                  ? {
-                      termType: "NamedNode",
-                      value: javaSynonym(row.object.value),
-                    }
-                  : row.object,
-              ),
-            );
+    if (this.#explicit.size > 1)
+      for (const predicate of this.#properties) {
+        const turn = execution.cooperate();
+        if (turn) await turn;
+        const pairs = this.#references.get(predicate);
+        if (!pairs) continue;
+        for (let index = 0; index < pairs.length; index += 2) {
+          const pause = execution.cooperate();
+          if (pause) await pause;
+          if (this.#explicit.has(termToId(pairs[index])))
+            referenced.add(termToId(pairs[index + 1]));
         }
       }
+    this.#references.clear();
     const names = [];
     let best, base, retrieval;
     for (const [key, term] of this.#explicit) {

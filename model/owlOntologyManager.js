@@ -643,6 +643,9 @@ export class OWLOntologyManager {
   // roots each keep their own start and add deltas rather than end positions.
   #javaPublishedAllocations = 0;
   #activeRdf = new WeakMap();
+  // A compatible reader can encounter another parsing mode's provisional
+  // registration. This barrier does not opt that producer into RDF policy.
+  #unfinished = new WeakSet();
   #retryEdges = new Map();
   #bindingOwners = new Map();
   #resolving = new Map();
@@ -1132,78 +1135,102 @@ export class OWLOntologyManager {
     };
   }
 
-  // Capture membership at the authorized edge, before a later acquisition
-  // can satisfy a previously unresolved declaration. Signatures stay lazy.
-  async #admittedMembers(result, contributed, configuration) {
-    // Authorization may have suspended while a provisional member was
-    // published, withdrawn or replaced. Intersect the live traversal with
-    // the authorized objects. Stage the delta until a coherent pass ends.
+  // A fresh receipt owns one immutable dependency tree. As ancestors
+  // finish, each admission prepends constraints to the same inner path.
+  // Only successful set membership can be reused, never reachability.
+  async #admittedMembers(result, contributed, configuration, proofs) {
     const turn = new CooperativeTurn();
     for (;;) {
       const revision = this.#managedOntologyIndex.revision;
       const bindings = this.#importDeclarationsRevision;
-      const pending = [{ edge: result }],
-        reached = new Map(),
+      const pending = [
+        { edge: result, iri: result.iri, target: result.target },
+      ];
+      const ancestors = new Set(),
+        limits = [],
         fresh = new Map();
       let work = 0;
       while (pending.length) {
         if (++work % 512 === 0 && turn.due()) await turn.wait();
         this.#throwIfAborted(configuration);
-        const { edge, limits } = pending.pop();
-        const { target: current, approved, dependencies } = edge;
-        const authority = limits ?? approved ?? dependencies;
+        const frame = pending.pop();
+        if (frame.leave) {
+          if (frame.limit) limits.pop();
+          if (frame.document) ancestors.delete(frame.document);
+          continue;
+        }
+        const { edge, iri, target: current, recheck } = frame;
+        const { approved, dependencies } = edge;
         if (
           !current ||
           (!approved && !dependencies) ||
-          this.#resolveJavaImport(edge.iri) !== current ||
-          reached.get(current)?.has(authority) ||
-          this.#activeRdf.has(current) ||
-          (approved && !approved.has(current)) ||
+          ancestors.has(current) ||
+          this.#unfinished.has(current) ||
+          frame.visited?.has(current) ||
+          this.#resolveJavaImport(iri) !== current ||
           this.#managedOntologyIndex.getOntologyByID(
             current.getOntologyID(),
-          ) !== current
+          ) !== current ||
+          (approved && !approved.has(current))
         )
           continue;
-        let permitted = true;
-        for (let limit = limits; limit; limit = limit.parent) {
-          if (++work % 512 === 0 && turn.due()) await turn.wait();
-          this.#throwIfAborted(configuration);
-          if (!limit.members.has(current)) {
-            permitted = false;
-            break;
+        if (recheck && recheck.target !== current) continue;
+        const limit = recheck?.approved ? recheck : undefined;
+        if (limit) limits.push(limit);
+        if (limits.length) {
+          let proof = proofs.get(edge);
+          const suffix = proof?.get(current);
+          let permitted = true;
+          for (const receipt of limits) {
+            if (++work % 512 === 0 && turn.due()) await turn.wait();
+            this.#throwIfAborted(configuration);
+            if (receipt === suffix) break;
+            if (!receipt.approved.has(current)) {
+              permitted = false;
+              break;
+            }
           }
+          if (!permitted) {
+            if (limit) limits.pop();
+            continue;
+          }
+          if (!proof) proofs.set(edge, (proof = new WeakMap()));
+          proof.set(current, limits[0]);
         }
-        if (!permitted) continue;
-        if (!reached.has(current)) reached.set(current, new Set());
-        reached.get(current).add(authority);
+        // A reused branch has its own grant and visited set. Its descendants
+        // share that origin. Never reopen an enclosing fresh document using
+        // a live predicate lookup in place of its original child receipts.
+        const visited = approved ? (frame.visited ?? new Set()) : undefined;
+        if (visited) visited.add(current);
+        else ancestors.add(current);
+        if (!visited || limit)
+          pending.push({
+            leave: true,
+            limit,
+            document: visited ? undefined : current,
+          });
         const snapshot = readOntologySnapshot(current);
         if (!contributed.has(current)) fresh.set(current, snapshot);
         for (const declaration of snapshot.authoredImportDeclarations) {
           if (++work % 512 === 0 && turn.due()) await turn.wait();
           this.#throwIfAborted(configuration);
-          // A fresh dependency supplies its own successful edge receipts.
-          // A reuse covers exactly the identities checked by the manager.
-          const iri = declaration.iri;
-          if (approved)
+          const child = declaration.iri;
+          if (visited) {
             pending.push({
-              limits,
-              edge: {
-                iri,
-                target: this.#resolveJavaImport(iri),
-                approved,
-              },
+              edge,
+              iri: child,
+              target: this.#resolveJavaImport(child),
+              visited,
             });
-          else {
-            const nested = dependencies.get(iri.value);
-            if (!nested?.target) continue;
-            const recheck = edge.rechecks?.get(iri.value);
-            if (recheck && recheck.target !== nested.target) continue;
-            pending.push({
-              edge: nested,
-              limits: recheck?.approved
-                ? { members: recheck.approved, parent: limits }
-                : limits,
-            });
+          } else {
+            const nested = dependencies.get(child.value);
+            if (nested?.target)
+              pending.push({
+                edge: nested,
+                iri: child,
+                target: nested.target,
+                recheck: edge.rechecks?.get(child.value),
+              });
           }
         }
       }
@@ -2081,12 +2108,12 @@ export class OWLOntologyManager {
   }
 
   #finishRegistration(ontology, published) {
+    if (this.#unfinished.delete(ontology)) this.#importDeclarationsRevision++;
     const active = this.#activeRdf.get(ontology);
     if (!active) return;
     active.state = published ? "published" : "withdrawn";
     active.member = undefined;
     this.#activeRdf.delete(ontology);
-    this.#importDeclarationsRevision++;
     // Only keys still owned by this exact binding can move. A later
     // successful lookup may already have superseded the provisional ID.
     const retry = this.#retryEdges.get(active.document);
@@ -2154,6 +2181,7 @@ export class OWLOntologyManager {
         });
         const { ontology, ontologyState } = managedOntology;
         this.#managedOntologyIndex.registerOntology(ontology, { documentIRI });
+        this.#unfinished.add(ontology);
         if (session.orderedPublication)
           this.#activeRdf.set(ontology, {
             state: "active",
@@ -2253,6 +2281,7 @@ export class OWLOntologyManager {
                   result,
                   visible,
                   configuration,
+                  (session.grantProofs ??= new WeakMap()),
                 );
                 const count = session.javaAllocations - start;
                 importedAllocations += count;

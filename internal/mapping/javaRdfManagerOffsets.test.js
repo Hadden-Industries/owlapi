@@ -270,7 +270,7 @@ const callbackLeads = [
   ["reserved", logical, marker.replace(":note", "owl:declaredAs")],
 ];
 
-function negativeModel(kind, late = false) {
+function negativeModel(kind, late = false, inverse = undefined) {
   const iri = (value) => ["IRI", value];
   const entity = (type, value) => ["OWL" + type, iri(value)];
   const object = (value) => entity("ObjectProperty", ns + value);
@@ -377,7 +377,7 @@ function negativeModel(kind, late = false) {
       kind === "inverse"
         ? [
             "OWLSubObjectPropertyOfAxiom",
-            ["OWLObjectInverseOf", object("q")],
+            inverse ?? ["OWLObjectInverseOf", object("q")],
             object("note"),
             [],
           ]
@@ -608,8 +608,140 @@ function unusedOperand(manager, root, kind, enumeration) {
   ];
 }
 
+// Released 5.5.1 records the role of a translated blank property even
+// without an inverse operand. That role can affect the next eager visit.
+const firstInverse =
+  op +
+  "_:c a owl:Restriction; owl:onProperty _:inv; owl:hasValue :named . _:r owl:onProperty :p; owl:someValuesFrom _:c; owl:allValuesFrom :T . ";
+const secondInverse =
+  "_:d a owl:Restriction; owl:onProperty :p; owl:hasValue _:i . _:r2 owl:onProperty _:inv; owl:someValuesFrom _:d; owl:allValuesFrom :U . ";
+const inverseUse =
+  ":X rdfs:subClassOf _:r . " + secondInverse + ":Y rdfs:subClassOf _:r2 .";
+const explicitInverse = "_:inv owl:inverseOf :q .";
+const noTrigger = firstInverse.replace("; owl:allValuesFrom :T", "");
+const inverseCases = [
+  ["selected", firstInverse + inverseUse, 1],
+  ["later inverse", firstInverse + secondInverse + explicitInverse, 1],
+  [
+    "subproperty",
+    firstInverse + "_:inv rdfs:subPropertyOf :note . " + marker,
+    0,
+  ],
+  ["no trigger", noTrigger + inverseUse, 0],
+  ["explicit", explicitInverse + " " + firstInverse + inverseUse, 1],
+  [
+    "cached",
+    firstInverse.replace(
+      "_:r owl:onProperty :p;",
+      "_:r owl:onProperty :p; owl:allValuesFrom :Prior . _:r owl:onProperty :p;",
+    ) + inverseUse,
+    0,
+  ],
+  ["late", noTrigger + inverseUse + " " + explicitInverse, 0],
+];
+
 for (const form of ["string", "stream"]) {
   for (const nested of [false, true]) {
+    test.each(inverseCases)(
+      form + " " + (nested ? "nested" : "inline") + " inverse property %s",
+      async (kind, body, offset) => {
+        const { manager, read, document, load, lookup, check } = setup(
+          form,
+          "turtle",
+          " \n",
+        );
+        const root = await read(
+          "root",
+          body +
+            " " +
+            (nested ? ":root owl:imports :leaf . " : "") +
+            declaration,
+        );
+        const p = namedEntity("ObjectProperty", "p");
+        const q = namedEntity("ObjectProperty", "q");
+        const inverse = [
+          "OWLObjectInverseOf",
+          kind === "explicit" || kind === "late"
+            ? q
+            : ["OWLObjectProperty", ["IRI", "_:genid-nodeid-_:inv"]],
+        ];
+        const expected = [
+          decl(p),
+          decl([
+            "OWLClass",
+            ["IRI", "_:genid" + (2147483648 + offset + Number(nested))],
+          ]),
+        ];
+        if (kind === "later inverse")
+          expected.push(["OWLInverseObjectPropertiesAxiom", [inverse, q], []]);
+        else if (kind === "subproperty")
+          expected.push(...negativeModel("inverse", false, inverse));
+        else {
+          const blank = [
+            "OWLAnonymousIndividual",
+            expect.any(String),
+            expect.stringMatching(/_a_i$/),
+          ];
+          expected.push(
+            [
+              "OWLSubClassOfAxiom",
+              cls("X"),
+              kind === "cached"
+                ? ["OWLObjectAllValuesFrom", p, cls("Prior")]
+                : [
+                    "OWLObjectSomeValuesFrom",
+                    p,
+                    [
+                      "OWLObjectHasValue",
+                      inverse,
+                      namedEntity("NamedIndividual", "named"),
+                    ],
+                  ],
+              [],
+            ],
+            [
+              "OWLSubClassOfAxiom",
+              cls("Y"),
+              [
+                "OWLObjectSomeValuesFrom",
+                inverse,
+                ["OWLObjectHasValue", p, blank],
+              ],
+              [],
+            ],
+          );
+        }
+        const pending =
+          kind === "cached"
+            ? [
+                {
+                  subject: {
+                    termType: "BlankNode",
+                    value: expect.stringMatching(/_a_c$/),
+                  },
+                  predicate: {
+                    termType: "NamedNode",
+                    value: "http://www.w3.org/2002/07/owl#hasValue",
+                  },
+                  object: { termType: "NamedNode", value: ns + "named" },
+                },
+              ]
+            : [];
+        assertRoot(
+          manager,
+          root,
+          expected.length,
+          Number(kind !== "later inverse"),
+          pending,
+        );
+        expect([...root.getAxioms()].map((a) => a.toStructuralTuple())).toEqual(
+          expect.arrayContaining(expected),
+        );
+        expect(load).toHaveBeenCalledTimes(Number(nested));
+        if (nested) check(lookup(), offset);
+        check(await document("next", declaration), 2 + Number(nested));
+      },
+    );
     test.each(eagerChildren)(
       form + " " + (nested ? "nested" : "inline") + " eager %s (#%#)",
       async (kind, child, owner) => {

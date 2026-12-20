@@ -2046,6 +2046,28 @@ Use prior physical list cells, current slots and completed selections, without m
 Reconstruction owns validation, diagnostics, actual claims and final allocation totals.
 The [work controls](../../internal/mapping/javaRdfManagerWork.test.js) count each parent, shared child and physical cell across two imports and check zero factory calls during the projection.
 
+#### SLICE-138 corrections after `cdf2e93e`
+
+An unfinished manager registration blocks signature lookup through that vertex in every producer mode.
+Only the selected consumer uses the ordered Java reader.
+A fresh dependency follows its recorded edges, with its active ancestors as cycle boundaries.
+A reused branch checks the members covered by its own grant under the current enclosing rechecks.
+Two grants that reach a common document can expose different descendants.
+Deduplicate signature contributions independently of those traversals.
+Keep the [mixed-mode, cycle and branch-order cases](../../internal/mapping/javaRdfManagerLifecycle.test.js) separate from the public closure policy.
+
+On a fresh chain, later ancestors add new rechecks outside the same immutable receipt path.
+Reuse only successful membership checks for the same receipt and member.
+Revalidate current resolution, reachability and publication every time.
+Measure frames, checks, proof writes and copies against the [quadratic receipt count](../../internal/mapping/javaRdfManagerWork.test.js) at depths 16, 32, 64 and 128.
+The loader still performs every required authorization.
+
+An actually selected blank object property acquires its role during eager translation without spending an individual ID.
+Commit projected uses only after the selected walk completes.
+Resolve custom ontology-property references against the receiver that saw each resource event.
+Before and after XML rule redirection the same authored statement can reach different receivers.
+Use the released provider to verify receiver identity and Q4 to verify JS header selection and label placement.
+
 ### SLICE-139 · Activate one complete reader
 
 **Trace** — REQ-129 through REQ-135 with matching AC and QA numbers, DEC-144 through DEC-151.

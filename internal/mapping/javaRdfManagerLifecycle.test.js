@@ -1087,6 +1087,357 @@ test.each([false, true])(
   },
 );
 
+// The grants name the acquired document, importing document and authored
+// edge separately. A load is recorded in the same sequence as its grants.
+function grantTrace(open) {
+  const calls = [];
+  const name = (iri) => iri?.value.slice(roles.length) ?? "";
+  const documentLoader = {
+    authorize(i, c) {
+      calls.push(
+        [name(i), name(c.importingDocumentIRI), name(c.importIRI)].join("/"),
+      );
+      return true;
+    },
+    load(i) {
+      calls.push("+" + name(i));
+      return open(name(i));
+    },
+  };
+  return { calls, documentLoader };
+}
+
+for (const cycle of ["self", "loop"]) {
+  test.each(["absent", "present", "direct grant"])(
+    "a fresh diagnostic miss survives the " + cycle + " back edge (%s)",
+    async (mode) => {
+      const enabled = mode !== "absent";
+      const direct = mode === "direct grant";
+      const loop = cycle === "loop";
+      const suffix = enabled ? (loop ? ",:loop" : ",:b") : "";
+      const { calls, documentLoader } = grantTrace((name) => {
+        if (name === "raw")
+          return importDocument(
+            name,
+            ":other a owl:Ontology . :C a owl:Class .",
+          );
+        if (name === "b")
+          return importDocument(
+            name,
+            ":b a owl:Ontology; owl:imports :raw" + suffix + " .",
+          );
+        if (name === "loop")
+          return importDocument(name, ":loop a owl:Ontology; owl:imports :b .");
+        if (name !== "missing") throw new Error(name);
+      });
+      const manager = OWLManager.createOWLOntologyManager({
+        ...java,
+        documentLoader,
+        iriMappers: [
+          {
+            getDocumentIRI(i) {
+              if (i.value === roles + "raw") return roleIRI("missing");
+            },
+          },
+        ],
+      });
+      const raw = loop
+        ? await manager.loadOntologyFromOntologyDocument(
+            roleIRI("raw"),
+            compatible,
+          )
+        : await importRead(
+            manager,
+            "raw",
+            ":other a owl:Ontology . :C a owl:Class .",
+          );
+      const { ontology, documents } =
+        await manager.loadOntologyGraphFromOntologyDocument(
+          importDocument(
+            "root",
+            ":root a owl:Ontology; owl:imports :b . " +
+              (direct ? ":root owl:imports :raw . " : "") +
+              classUse,
+          ),
+          { ...compatible, missingImportHandling: "diagnostic" },
+        );
+      const get = (name) => manager.getOntology(roleID(manager, name));
+      const b = get("b");
+      const nested = enabled && loop;
+      const edge = ["b/loop/b", "loop/loop/b", "raw/loop/b"];
+      expect(calls).toEqual([
+        ...(loop ? ["raw//", "+raw"] : []),
+        "b/root/b",
+        "+b",
+        "missing/b/raw",
+        "+missing",
+        ...(nested ? ["loop/b/loop", "+loop", ...edge, ...edge] : []),
+        ...(loop ? ["raw/b/raw"] : enabled ? ["b/b/b", "b/b/b"] : []),
+        ...(nested ? ["loop/b/loop", "b/b/loop", "raw/b/loop"] : []),
+        ...(direct && loop ? ["raw/root/raw"] : []),
+        "b/root/b",
+        ...(nested ? ["loop/root/b"] : []),
+        ...(loop ? ["raw/root/b"] : []),
+        ...(direct && loop ? ["raw/root/raw"] : []),
+      ]);
+      const merge = "RDF_DATASET_GRAPHS_MERGED";
+      expect(
+        documents.map(({ context }) => [
+          context.documentIRI.value,
+          context.diagnostics.map((d) => d.code),
+        ]),
+      ).toEqual([
+        ...(nested ? [[roles + "loop", [merge]]] : []),
+        [roles + "b", [merge, "MISSING_IMPORT"]],
+        [roles + "root", [merge]],
+      ]);
+      expectClosureMembers(
+        manager.getImportsClosure(ontology),
+        ontology,
+        b,
+        raw,
+        ...(nested ? [get("loop")] : []),
+      );
+      expect(types(b)).toEqual([]);
+      expect(unparsed(manager, b)).toEqual([]);
+      expectDatatypeUse(manager, ontology, direct);
+    },
+  );
+}
+
+for (const succeeds of [false, true])
+  test.each([
+    ["functional", "compatible"],
+    ["functional", "strict"],
+    ["functional", "preserve"],
+    ["turtle", "compatible"],
+    ["turtle", "strict"],
+  ])(
+    "the suspended %s producer in %s mode cannot supply descendants before " +
+      (succeeds ? "completion" : "withdrawal"),
+    async (format, parsingMode) => {
+      const stopped = Promise.withResolvers(),
+        resume = Promise.withResolvers();
+      const { calls, documentLoader } = grantTrace((name) => {
+        if (name === "stop") {
+          stopped.resolve();
+          return resume.promise;
+        }
+        if (name === "c")
+          return importDocument(name, ":c a owl:Ontology . :C a owl:Class .");
+        throw new Error(name);
+      });
+      const manager = OWLManager.createOWLOntologyManager({
+        ...java,
+        documentLoader,
+      });
+      const index = traceManagerIndex(manager);
+      const input =
+        format === "functional"
+          ? new StringDocumentSource(
+              "Ontology(<urn:roles:a> Import(<urn:roles:c>) Import(<urn:roles:stop>))\n",
+              { documentIRI: roles + "a", format },
+            )
+          : importDocument("a", ":x a owl:Ontology; owl:imports :c,:stop .");
+      const loading = manager
+        .loadOntologyFromOntologyDocument(input, { ...compatible, parsingMode })
+        .catch((e) => e);
+      let b;
+      try {
+        await Promise.race([
+          stopped.promise,
+          loading.then(() => {
+            throw new Error("producer did not suspend");
+          }),
+        ]);
+        b = await importRead(
+          manager,
+          "b",
+          ":b a owl:Ontology; owl:imports :a . " + classUse,
+        );
+        const active = index.getOntologyByDocumentIRI(roleIRI("a"));
+        const c = manager.getOntology(roleID(manager, "c"));
+        expectClosureMembers(manager.getImportsClosure(b), b, active, c);
+      } finally {
+        resume.resolve(
+          succeeds
+            ? importDocument("stop", ":stop a owl:Ontology .")
+            : undefined,
+        );
+      }
+      const outcome = await loading;
+      if (succeeds) {
+        expect(index.getOntologyByDocumentIRI(roleIRI("a"))).toBe(outcome);
+        expectClosureMembers(
+          manager.getImportsClosure(b),
+          b,
+          outcome,
+          manager.getOntology(roleID(manager, "c")),
+          manager.getOntology(roleID(manager, "stop")),
+        );
+      } else {
+        expect(outcome).toMatchObject({
+          code: "MISSING_IMPORT",
+          importIRI: roleIRI("stop"),
+        });
+        expect(index.getOntologyByDocumentIRI(roleIRI("a"))).toBeUndefined();
+        expectClosureMembers(manager.getImportsClosure(b), b);
+      }
+      expect(calls).toEqual([
+        "c/a/c",
+        "+c",
+        "stop/a/stop",
+        "+stop",
+        "c/b/a",
+        "c/b/a",
+        ...(succeeds && format === "turtle" ? ["c/a/c", "stop/a/stop"] : []),
+      ]);
+      expectDatatypeUse(manager, b, false);
+    },
+  );
+
+for (const middle of [false, true]) {
+  test.each([
+    "both",
+    "left",
+    "right",
+    "neither",
+    ...(middle ? ["right-first", "narrow recheck"] : []),
+  ])(
+    (middle ? "nested" : "direct") +
+      " common dependency accepts the checked path (%s)",
+    async (path) => {
+      const narrow = path === "narrow recheck";
+      const left = path !== "neither" && path !== "right",
+        right = path === "right" || path === "both" || narrow;
+      const [first, second] =
+        path === "right-first" ? ["right", "left"] : ["left", "right"];
+      const { calls, documentLoader } = grantTrace(open);
+      const manager = OWLManager.createOWLOntologyManager({
+        ...java,
+        documentLoader,
+      });
+      function open(name) {
+        if (name === "b")
+          return importDocument(name, ":b a owl:Ontology; owl:imports :c .");
+        if (name === "c")
+          return new StringDocumentSource(
+            `Ontology(<urn:roles:c> Import(<urn:roles:${first}>) Import(<urn:roles:pause>) Import(<urn:roles:${second}>) Import(<urn:roles:resume>))\n`,
+            { documentIRI: roles + "c", format: "functional" },
+          );
+        if (name === "leaf")
+          return importDocument(
+            name,
+            ":leaf a owl:Ontology . :C a owl:Class .",
+          );
+        if (name === "pause" || name === "resume") {
+          const member = manager.getOntology(roleID(manager, "common"));
+          const edge = manager
+            .getOWLDataFactory()
+            .getOWLImportsDeclaration(roleIRI("leaf"));
+          if (name === "pause" && left !== right)
+            manager.applyChange(
+              right
+                ? new AddImport(member, edge)
+                : new RemoveImport(member, edge),
+            );
+          if (name === "resume" && !right)
+            manager.applyChange(new AddImport(member, edge));
+          if (name === "resume" && narrow)
+            manager.applyChange(new RemoveImport(member, edge));
+          return importDocument(name, ":" + name + " a owl:Ontology .");
+        }
+        throw new Error(name);
+      }
+      const df = manager.getOWLDataFactory();
+      const leaf = await manager.loadOntologyFromOntologyDocument(
+        roleIRI("leaf"),
+        compatible,
+      );
+      const common = manager.createOntology(roleID(manager, "common"));
+      // Restore the edge after the enclosing recheck has captured its
+      // narrower closure. Final public reachability is identical either way.
+      if (narrow) {
+        const authorize = documentLoader.authorize;
+        documentLoader.authorize = (i, c) => {
+          if (
+            i.value === roles + "c" &&
+            c.importingDocumentIRI?.value === roles + "b" &&
+            calls.includes("+resume")
+          )
+            manager.applyChange(
+              new AddImport(
+                common,
+                df.getOWLImportsDeclaration(roleIRI("leaf")),
+              ),
+            );
+          return authorize(i, c);
+        };
+      }
+      if (left)
+        manager.applyChange(
+          new AddImport(common, df.getOWLImportsDeclaration(roleIRI("leaf"))),
+        );
+      for (const name of ["left", "right"])
+        manager.applyChange(
+          new AddImport(
+            manager.createOntology(roleID(manager, name)),
+            df.getOWLImportsDeclaration(roleIRI("common")),
+          ),
+        );
+      const root = await importRead(
+        manager,
+        "root",
+        ":root a owl:Ontology; owl:imports :" +
+          (middle ? "b" : "c") +
+          " . " +
+          classUse,
+      );
+      const via = (by, edge) =>
+        ["c", "resume", "leaf", "pause"].map((name) =>
+          [name, by, edge].join("/"),
+        );
+      expect(calls).toEqual([
+        "leaf//",
+        "+leaf",
+        ...(middle ? ["b/root/b", "+b", "c/b/c"] : ["c/root/c"]),
+        "+c",
+        ...(left ? ["leaf/c/" + first] : []),
+        "pause/c/pause",
+        "+pause",
+        ...(right ? ["leaf/c/" + second] : []),
+        "resume/c/resume",
+        "+resume",
+        ...(middle
+          ? [
+              ...via("b", "c").filter(
+                (grant) => !narrow || grant !== "leaf/b/c",
+              ),
+              "b/root/b",
+              ...via("root", "b"),
+            ]
+          : via("root", "c")),
+      ]);
+      const names = [
+        "c",
+        "left",
+        "pause",
+        "right",
+        "resume",
+        ...(middle ? ["b"] : []),
+      ];
+      expectClosureMembers(
+        manager.getImportsClosure(root),
+        root,
+        common,
+        leaf,
+        ...names.map((name) => manager.getOntology(roleID(manager, name))),
+      );
+      expectDatatypeUse(manager, root, (left || right) && !narrow);
+    },
+  );
+}
+
 function expectClosureMembers(actual, ...members) {
   expect(actual.size).toBe(members.length);
   for (const member of members) expect(actual.has(member)).toBe(true);

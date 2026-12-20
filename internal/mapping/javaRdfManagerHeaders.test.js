@@ -259,6 +259,49 @@ const xmlRules = [
 const damlClass = "http://www.daml.org/2001/03/daml+oil#Class";
 const modernClass = owl + "Class";
 const previous = "urn:roles:previous";
+const receiverCases = ["before", "after", "both"].flatMap((position) =>
+  [false, true].map((early) => ({
+    position,
+    early,
+    property: previous,
+    custom: true,
+  })),
+);
+for (const custom of [false, true])
+  receiverCases.push({
+    position: "after",
+    early: false,
+    property: owl + "priorVersion",
+    custom,
+  });
+
+function referenceXml({ position, early, property, custom }) {
+  const builtIn = property !== previous;
+  const predicate = builtIn ? "owl:priorVersion" : "r:previous";
+  const link = `<${predicate} rdf:resource="urn:roles:b"/>`;
+  const annotation = custom
+    ? `<owl:OntologyProperty rdf:about="${property}"/>`
+    : "";
+  const object = `<owl:ObjectProperty rdf:about="${property}"/>`;
+  const declarations = builtIn ? object + annotation : annotation + object;
+  const a = builtIn
+    ? '<owl:Ontology rdf:about="urn:roles:a"/>'
+    : '<owl:Ontology rdf:about="urn:roles:a">' +
+      (position === "after" ? "" : link) +
+      "</owl:Ontology>";
+  return (
+    "<rdf:RDF " +
+    (builtIn ? "" : 'xmlns:r="urn:roles:" ') +
+    `xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:swrl="${swrl}" xmlns:owl="${owl}" xmlns:rdfs="${rdfs}">` +
+    (early ? declarations : "") +
+    a +
+    namedRule(position === "before" ? "" : link, "urn:roles:a") +
+    '<owl:Ontology rdf:about="urn:roles:b"><rdfs:label>B</rdfs:label></owl:Ontology>' +
+    (early ? "" : declarations) +
+    "</rdf:RDF>" +
+    (builtIn ? "\n" : "")
+  );
+}
 const annotationAssertion = (property, subject, value) => [
   "OWLAnnotationAssertionAxiom",
   entity("AnnotationProperty", property),
@@ -455,8 +498,12 @@ describe.each(routes)(
         { parsingMode: "compatible", ...options },
       );
     }
-    async function direct(text, xml = false, maxAxioms = 10) {
-      const documentIRI = xml ? "urn:roles:doc" : root;
+    async function direct(
+      text,
+      xml = false,
+      maxAxioms = 10,
+      documentIRI = xml ? "urn:roles:doc" : root,
+    ) {
       const configuration = new OWLOntologyLoaderConfiguration({
         behaviorProfileId: java,
         parsingMode: "compatible",
@@ -793,6 +840,80 @@ describe.each(routes)(
       },
     );
 
+    // Both released XML variants redirect later references to the rule.
+    // Java pools labels on A. Q4 instead selects retrieval B when no
+    // reference from the original A receiver disqualifies it.
+    test.each(receiverCases)(
+      "RDF/XML $property reference $position rule (early declaration $early, custom $custom)",
+      async (fixture) => {
+        const { property, position, custom } = fixture;
+        const a = "urn:roles:a",
+          b = "urn:roles:b";
+        const text = referenceXml(fixture);
+        const selected = position === "after" ? b : a;
+        const assertion = (subject) => [
+          "OWLObjectPropertyAssertionAxiom",
+          entity("ObjectProperty", property),
+          subject,
+          entity("NamedIndividual", b),
+          [],
+        ];
+        const expected = [rule, declared(property, "ObjectProperty")];
+        if (custom) expected.push(declared(property, "AnnotationProperty"));
+        if (position !== "after")
+          expected.push(assertion(entity("NamedIndividual", a)));
+        if (position !== "before")
+          expected.push(
+            assertion(["OWLAnonymousIndividual", expect.any(String), "rule_1"]),
+          );
+        if (selected === a)
+          expected.push(annotationAssertion(rdfs + "label", b, literal("B")));
+        function check(ontology, diagnostics, loader) {
+          expect(ontology.getOntologyID().ontologyIRI.value).toBe(selected);
+          expectSet(tuples(ontology.getAxioms()), expected);
+          expect(tuples(ontology.getAnnotations())).toEqual(
+            selected === b ? [label("B")] : [],
+          );
+          expect(loader.getUnparsedTriples()).toEqual([]);
+          expect(
+            diagnostics.filter(
+              (d) => d.code === "RDF_MULTIPLE_ONTOLOGY_HEADERS",
+            ),
+          ).toEqual(
+            selected === b
+              ? [
+                  expect.objectContaining({
+                    candidateOntologyIRIs: [a, b],
+                    selectedOntologyIRI: b,
+                    observed: 2,
+                    severity: "warning",
+                  }),
+                ]
+              : [],
+          );
+        }
+        const translated = await direct(text, true, expected.length, b);
+        check(
+          translated.ontology,
+          translated.context.diagnostics,
+          translated.context.loaderMetaData,
+        );
+        const { manager, index, checkPrior } = setup();
+        const { ontology, documents } =
+          await manager.loadOntologyGraphFromOntologyDocument(
+            input(text, route, b, "rdfxml"),
+            { parsingMode: "compatible", maxAxioms: expected.length },
+          );
+        registered(manager, ontology, selected);
+        expect(index.getOntologyByDocumentIRI(IRI.create(b))).toBe(ontology);
+        check(
+          ontology,
+          documents[0].context.diagnostics,
+          metadata(manager, ontology),
+        );
+        checkPrior();
+      },
+    );
     test.each(xmlRules)(
       "RDF/XML discovery and reconstruction use the same rule receiver for $name",
       async ({ body, preload = [], extra = [], header }) => {
