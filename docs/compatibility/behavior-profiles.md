@@ -167,6 +167,8 @@ Before opening a Turtle or RDF/XML target, the Java-profile writer reads the gen
 It captures the owner's loaded document bindings and revisions before asynchronous rendering.
 Each import makes the corresponding completed signatures available at that point in the output, including property uses without declarations.
 The check neither fetches imports nor invokes a mapper.
+For these projected families the serialized document must have the same distinct effective imports as the source, including declared imports with no loaded target.
+An annotation that introduces an import therefore fails before publication.
 It checks the import name the RDF reader will see, including vocabulary aliases.
 If that name selects a different document outside the captured closure, or two incompatible bindings collapse to one name, the writer refuses the projection.
 An old ontology ID alone cannot establish that the renamed document will be available on reload.

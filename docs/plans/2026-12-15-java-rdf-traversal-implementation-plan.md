@@ -2227,6 +2227,15 @@ Use the [actual writer literal terms](../../internal/storage/javaRdfRuleStorage.
 Verify nested operands as well as annotations, retaining source arity and rejecting collisions within a set or across projected axioms.
 No case folding changes structural equality outside this projection.
 
+#### SLICE-139 storage correction after `5c63cfa8`
+
+For rules and singleton relations, capture the effective root import keys independently of the available signature snapshots.
+Check both directions of set membership against discovery of the actual output before reconstruction.
+An annotation can generate a new import, including through a predicate alias.
+Reject that change before either sink opens, even if the new dependency is absent.
+Repeating an existing effective import does not add a dependency.
+Keep ordinary saves outside the projection unchanged.
+
 ### SLICE-140 · Qualify the integrated source and packaged consumer
 
 **Trace** — REQ-128/134/135, AC-128/134/135, QA-128/134/135, DEC-149/150/151.

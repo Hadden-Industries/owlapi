@@ -23,6 +23,8 @@ import { transformObject } from "../model/objectTransform.js";
 import { structuralFields } from "../model/structuralFields.js";
 import { swrlClassAtom, swrlRule } from "../model/swrl.js";
 import { RdfToOwlTranslator } from "../mapping/rdfToOwlTranslator.js";
+import { javaSynonym } from "../mapping/javaRdfVocabulary.js";
+import { CooperativeTurn } from "../eventLoopTurn.js";
 import { javaTraversalEnabled } from "../behavior/javaRdfTraversal.js";
 import { usesJavaRdfHandlerOrder } from "../behavior/ontologyBehaviorContext.js";
 import { hasNormalizedSingleton } from "../model/setConstructs.js";
@@ -206,10 +208,34 @@ export function selectRdfProjection(
     else if (isSingletonRdfRelation(axiom)) singletons.push(axiom);
   }
   if (!rules.length && !singletons.length) return null;
-  const signature = snapshot.authoredImportDeclarations.length
-    ? captureImports?.()
-    : undefined;
-  return { rules, singletons, signature, behaviorProfileId };
+  // Capture before the first await. Even an unresolved authored import
+  // belongs to the expected set, independently of any visible signature.
+  const imports = new Set();
+  for (const { iri } of snapshot.authoredImportDeclarations)
+    imports.add(javaSynonym(iri.value));
+  const signature = imports.size ? captureImports?.() : undefined;
+  return { rules, singletons, signature, imports, behaviorProfileId };
+}
+
+async function checkProjectedImports(expected, actual) {
+  const turn = new CooperativeTurn();
+  for (const [keys, other, change] of [
+    [actual, expected, "introduced"],
+    [expected, actual, "omitted"],
+  ]) {
+    for (const iri of keys.keys()) {
+      if (turn.due()) await turn.wait();
+      if (!other.has(iri))
+        throw new OWLOntologyStorageError(
+          "The serialized RDF document changed the effective imports",
+          {
+            reason: "ONTOLOGY_NOT_REPRESENTABLE",
+            importIRI: iri,
+            cause: new Error(`The writer ${change} import ${iri}`),
+          },
+        );
+    }
+  }
 }
 
 // Compare the affected families together, in one anonymous-individual
@@ -262,6 +288,7 @@ export async function verifyRdfStorageProjection(
       { baseIRI, configuration },
       true,
     );
+    await checkProjectedImports(projection.imports, prepared.imports);
     ({ ontology } = await prepared.reconstruct([], [], false, signature));
   } catch (cause) {
     if (!(cause instanceof OWLParserError)) throw cause;

@@ -57,6 +57,83 @@ function importOwner(mapped) {
 }
 
 for (const format of formats) {
+  test.each([
+    ["unavailable", false, "owl:imports", false, false],
+    ["preloaded", true, "owl:imports", false, false],
+    [
+      "legacy",
+      true,
+      "<http://www.daml.org/2001/03/daml+oil#imports>",
+      false,
+      false,
+    ],
+    ["different key", true, "owl:imports", true, false],
+    ["duplicate", false, "owl:imports", true, true],
+    ["ordinary", true, "rdfs:seeAlso", false, true],
+  ])(
+    "Java " +
+      format.key +
+      " checks emitted import keys before reconstruction (%s)",
+    async (kind, conflict, predicate, declared, allowed) => {
+      const { owner, load, calls } = importOwner(true);
+      if (kind !== "unavailable")
+        await load(
+          `Ontology(<${library}> ${conflict ? 'DataPropertyAssertion(<urn:lookup:tag> <urn:lookup:s> "sample")' : ""})`,
+          documentIRI,
+        );
+      const targetIRI = kind === "different key" ? "urn:lookup:other" : library;
+      const root = await load(
+        `Ontology(<urn:lookup:root> ${declared ? "Import(<" + library + ">)" : ""}
+      Annotation(${predicate} <${targetIRI}>)
+      DLSafeRule(Annotation(<urn:lookup:tag> "one") Body() Head()))`,
+        "urn:lookup:root",
+      );
+      const before = [...calls];
+      for (const streamed of [false, true]) {
+        const open = jest.fn(async (chunks) => {
+          for await (const chunk of chunks) void chunk;
+        });
+        const sink = streamed
+          ? new StreamDocumentTarget(open)
+          : new StringDocumentTarget();
+        const prepare = RdfToOwlTranslator.prototype.prepare;
+        const observed = [];
+        const spy = jest
+          .spyOn(RdfToOwlTranslator.prototype, "prepare")
+          .mockImplementation(async function (...args) {
+            const prepared = await prepare.apply(this, args);
+            observed.push({
+              reconstruct: jest.spyOn(prepared, "reconstruct"),
+              dispose: jest.spyOn(prepared, "dispose"),
+            });
+            return prepared;
+          });
+        try {
+          const save = owner.saveOntology(root, format, sink);
+          if (allowed) await save;
+          else
+            await expect(save).rejects.toMatchObject({
+              code: "ONTOLOGY_STORAGE_FAILED",
+              reason: "ONTOLOGY_NOT_REPRESENTABLE",
+              importIRI: targetIRI,
+              cause: expect.objectContaining({
+                message: expect.stringContaining(targetIRI),
+              }),
+            });
+          expect(observed).toHaveLength(1);
+          expect(observed[0].reconstruct).toHaveBeenCalledTimes(
+            Number(allowed),
+          );
+          expect(observed[0].dispose).toHaveBeenCalledTimes(1);
+          expect(calls).toEqual(before);
+          if (streamed) expect(open).toHaveBeenCalledTimes(Number(allowed));
+          else expect(sink.toString().length > 0).toBe(allowed);
+        } finally {
+          spy.mockRestore();
+        }
+      }
+    },
+  );
   test(
     "Java " +
       format.key +
