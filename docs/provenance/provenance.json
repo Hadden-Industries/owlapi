@@ -4761,7 +4761,7 @@
       "id": "RC2-INTERNAL-STORAGE-RDFSTORAGE",
       "path": "internal/storage/rdfStorage.js",
       "phase": 24,
-      "scope": "Verify the Java rule and singleton projection against serialized output and captured import signatures before publication. Retain the independent normative structural comparison.",
+      "scope": "Project rule and singleton literals through actual mapped terms, reject collisions and compare serialized output using effective import bindings. Retain the independent normative structural comparison.",
       "legacyWebVowlSources": [],
       "provenanceCategory": "A_PROJECT_ORIGINAL",
       "normativePublicSources": [

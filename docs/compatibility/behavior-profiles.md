@@ -167,10 +167,15 @@ Before opening a Turtle or RDF/XML target, the Java-profile writer reads the gen
 It captures the owner's loaded document bindings and revisions before asynchronous rendering.
 Each import makes the corresponding completed signatures available at that point in the output, including property uses without declarations.
 The check neither fetches imports nor invokes a mapper.
+It checks the import name the RDF reader will see, including vocabulary aliases.
+If that name selects a different document outside the captured closure, or two incompatible bindings collapse to one name, the writer refuses the projection.
+An old ontology ID alone cannot establish that the renamed document will be available on reload.
 Output order matters.
 For example, an RDF/XML declaration before a subproperty link can give a rule label a logical role that prevents its recovery.
 The same model may still be representable in Turtle when the link comes first.
 The comparison covers those collections together, including annotations and consistent anonymous-individual identity.
+It compares language tags as emitted, including those on singleton annotations and nested operands.
+Lowercasing a tag can preserve a single value but must never merge distinct annotations, operands or axioms.
 Losing a rule label or an unanchored singleton can raise an ontology storage error with reason `ONTOLOGY_NOT_REPRESENTABLE`.
 This check does not establish that every axiom survives serialization or every statement order gives the same result.
 The [round-trip tests](../../internal/mapping/javaRdf137Representation.test.js) exercise both serializers with declaration and subclass anchors.

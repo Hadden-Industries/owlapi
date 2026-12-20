@@ -1,6 +1,9 @@
 import { expect, jest, test } from "@jest/globals";
 
 import * as comparison from "../model/ontologyStructuralIsomorphism.js";
+import { createSourcePreservingDataFactory } from "../../model/owlDataFactory.js";
+import { readSourceArity } from "../model/sourceArity.js";
+import { swrlRule } from "../model/swrl.js";
 import { RdfToOwlTranslator } from "../mapping/rdfToOwlTranslator.js";
 import * as api from "../../index.js";
 const translator = RdfToOwlTranslator.prototype;
@@ -32,6 +35,178 @@ const unlabelled = (predicate) =>
 const hasValue = (property, id) => `ObjectHasValue(<urn:${property}> _:${id})`;
 const declaration = "Declaration(DataProperty(<urn:p>)) ";
 const existential = unlabelled("DataSomeValuesFrom(<urn:p> <urn:D>)");
+
+const plainType = api.IRI.create(
+  "http://www.w3.org/1999/02/22-rdf-syntax-ns#PlainLiteral",
+);
+const stringType = api.IRI.create("http://www.w3.org/2001/XMLSchema#string");
+const upper = "en-GB";
+const lower = "en-gb";
+
+// The typed PlainLiteral overload retains the tag spelling. Build the
+// expected model separately with the RDF language overload.
+function literalDocument(kind, tags, mapped = false) {
+  const owner = manager();
+  const ontology = owner.createOntology();
+  const factory = createSourcePreservingDataFactory(owner.getOWLDataFactory());
+  const who = factory.getOWLNamedIndividual(api.IRI.create("urn:example:s"));
+  const property = factory.getOWLAnnotationProperty(api.IRI.create(label));
+  const literals = tags.map((tag) => {
+    if (kind === "string")
+      return factory.getOWLLiteral("note@" + tag, stringType);
+    if (mapped) return factory.getOWLLiteral("note", tag.toLowerCase());
+    const literal = factory.getOWLLiteral("note@" + tag, plainType);
+    expect(literal.toStructuralTuple().slice(1, 3)).toEqual(["note", tag]);
+    return literal;
+  });
+  const notes = literals.map((literal) =>
+    factory.getOWLAnnotation(property, literal),
+  );
+  const add = (axiom) => owner.addAxiom(ontology, axiom);
+  const same = (annotations) =>
+    factory.getOWLSameIndividualAxiom([who, who], annotations);
+  if (kind === "nested") {
+    const p = factory.getOWLDataProperty(api.IRI.create("urn:example:p"));
+    add(factory.getOWLDeclarationAxiom(p));
+    const choices = factory.getOWLDataOneOf(literals);
+    expect(choices.values).toHaveLength(tags.length);
+    const restriction = factory.getOWLDataSomeValuesFrom([p], choices);
+    add(factory.getOWLEquivalentClassesAxiom([restriction, restriction]));
+  } else if (kind === "variants") {
+    for (const note of notes) add(same([note]));
+    expect(ontology.getAxiomCount()).toBe(tags.length);
+  } else if (kind === "binary") {
+    const other = factory.getOWLNamedIndividual(
+      api.IRI.create("urn:example:t"),
+    );
+    add(factory.getOWLSameIndividualAxiom([who, other], notes));
+  } else {
+    if (kind !== "rule") {
+      const relation = same(notes);
+      expect(relation.annotations).toHaveLength(tags.length);
+      add(relation);
+    }
+    if (kind === "shared" || kind === "rule") add(swrlRule([], [], notes));
+    if (kind === "unrelated")
+      add(
+        swrlRule(
+          [],
+          [],
+          [factory.getOWLAnnotation(property, factory.getOWLLiteral("other"))],
+        ),
+      );
+  }
+  if (kind !== "rule" && kind !== "binary") {
+    const field = kind === "nested" ? "classExpressions" : "individuals";
+    const relations = [...ontology.getAxioms()].filter((a) => a[field]);
+    expect(relations).toHaveLength(kind === "variants" ? tags.length : 1);
+    for (const relation of relations) {
+      expect(relation[field]).toHaveLength(1);
+      expect(readSourceArity(relation)).toEqual({
+        field,
+        originalCount: 2,
+        minimum: 2,
+      });
+    }
+  }
+  return { owner, ontology };
+}
+
+for (const format of [formats.TURTLE, formats.RDF_XML]) {
+  test.each([
+    ["same", [upper]],
+    ["same", [lower]],
+    ["rule", [upper]],
+    ["shared", [upper]],
+    ["shared", [lower]],
+    ["unrelated", [upper]],
+    ["string", [upper]],
+    ["binary", [upper]],
+    ["same", [lower, "fr"]],
+    ["variants", [lower, "fr"]],
+    ["nested", [upper]],
+    ["nested", [lower]],
+    ["nested", [lower, "fr"]],
+  ])(
+    format.key + " projects %s literals %j on both targets",
+    async (kind, tags) => {
+      const { owner, ontology } = literalDocument(kind, tags);
+      const expected = literalDocument(kind, tags, true).ontology;
+      const before = [...ontology.getAxioms()].map((a) =>
+        a.toStructuralTuple(),
+      );
+      const string = new StringDocumentTarget(),
+        chunks = [];
+      const stream = new StreamDocumentTarget(async (parts) => {
+        for await (const part of parts) chunks.push(Buffer.from(part));
+      });
+      const prepare = jest.spyOn(translator, "prepare");
+      try {
+        for (const target of [string, stream]) {
+          prepare.mockClear();
+          await owner.saveOntology(ontology, format, target);
+          expect(prepare).toHaveBeenCalledTimes(kind === "binary" ? 0 : 1);
+        }
+      } finally {
+        prepare.mockRestore();
+      }
+      expect(
+        [...ontology.getAxioms()].map((a) => a.toStructuralTuple()),
+      ).toEqual(before);
+      const bytes = Buffer.concat(chunks);
+      expect(bytes.length).toBeGreaterThan(0);
+      expect(bytes.equals(Buffer.from(string.toString(), "utf8"))).toBe(true);
+      for (const options of [{ format }, {}]) {
+        for (const source of [
+          new StringDocumentSource(string.toString(), options),
+          new api.StreamDocumentSource(function* () {
+            for (let offset = 0; offset < bytes.length; offset += 7)
+              yield bytes.subarray(offset, offset + 7);
+          }, options),
+        ]) {
+          const reader = manager();
+          const actual = await reader.loadOntologyFromOntologyDocument(source, {
+            parsingMode: "compatible",
+          });
+          expect(actual.getAxiomCount()).toBe(expected.getAxiomCount());
+          for (const axiom of expected.getAxioms())
+            expect(actual.containsAxiom(axiom)).toBe(true);
+          expect(
+            reader
+              .getOntologyFormat(actual)
+              .getOntologyLoaderMetaData()
+              .getUnparsedTriples(),
+          ).toEqual([]);
+        }
+      }
+    },
+  );
+
+  test.each(["same", "variants", "nested"])(
+    format.key + " refuses folded %s members before opening either target",
+    async (kind) => {
+      const { owner, ontology } = literalDocument(kind, [upper, lower]);
+      const before = [...ontology.getAxioms()].map((a) =>
+        a.toStructuralTuple(),
+      );
+      const string = new StringDocumentTarget(),
+        sink = jest.fn();
+      for (const target of [string, new StreamDocumentTarget(sink)]) {
+        await expect(
+          owner.saveOntology(ontology, format, target),
+        ).rejects.toMatchObject({
+          code: "ONTOLOGY_STORAGE_FAILED",
+          reason: "ONTOLOGY_NOT_REPRESENTABLE",
+        });
+      }
+      expect(string.toString()).toBe("");
+      expect(sink).not.toHaveBeenCalled();
+      expect(
+        [...ontology.getAxioms()].map((a) => a.toStructuralTuple()),
+      ).toEqual(before);
+    },
+  );
+}
 
 for (const format of [formats.TURTLE, formats.RDF_XML]) {
   test.each([

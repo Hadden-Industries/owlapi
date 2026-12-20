@@ -13,6 +13,7 @@ import {
   UnloadableImportError,
   UnparsableOntologyException,
   OWLOntologyStateError,
+  OWLOntologyStorageError,
   OWLParserError,
   OWLSyntaxError,
   UnsupportedConstructError,
@@ -26,6 +27,7 @@ import {
 } from "../io/streamDocumentSource.js";
 import { readDocumentSourceMetadata } from "../io/documentSourceMetadata.js";
 import { ManagedOntologyIndex } from "../internal/loading/managedOntologyIndex.js";
+import { javaSynonym } from "../internal/mapping/javaRdfVocabulary.js";
 import {
   equalRoleEvidence,
   ImportRoleCycle,
@@ -862,7 +864,7 @@ export class OWLOntologyManager {
     return ontology;
   }
 
-  getOntology(ontologyID) {
+  #registeredOntology(ontologyID) {
     const exact = this.#managedOntologyIndex.getOntologyByID(ontologyID);
     if (
       exact ||
@@ -870,11 +872,20 @@ export class OWLOntologyManager {
         .allowNamedIDFallback
     )
       return exact;
-    if (ontologyID.ontologyIRI) {
-      const version = this.#managedOntologyIndex.getFirstOntologyByOntologyIRI(
+    if (ontologyID.ontologyIRI)
+      return this.#managedOntologyIndex.getFirstOntologyByOntologyIRI(
         ontologyID.ontologyIRI,
       );
-      if (version) return version;
+  }
+
+  getOntology(ontologyID) {
+    const registered = this.#registeredOntology(ontologyID);
+    if (registered) return registered;
+    if (
+      this.#behaviorContext.behaviorProfileDefinition.ontologyIdentityPolicy
+        .allowNamedIDFallback &&
+      ontologyID.ontologyIRI
+    ) {
       const documentIRI = this.#mapDocumentIRI(
         ontologyID.versionIRI ?? ontologyID.ontologyIRI,
       );
@@ -976,28 +987,40 @@ export class OWLOntologyManager {
     const writerContext = readOntologyWriterConfiguration(
       owner.#writerConfiguration,
     );
+    const snapshot = state.createSnapshot();
     await this.#storerRegistry.store(
-      state.createSnapshot(),
+      snapshot,
       format,
       target,
       writerContext,
       this.#behaviorContext.behaviorProfileDefinition,
-      () => owner.#captureSwrlStorageImportContext(ontology),
+      () => owner.#captureSwrlStorageImportContext(ontology, snapshot),
     );
   }
 
-  #captureSwrlStorageImportContext(ontology) {
+  #captureSwrlStorageImportContext(ontology, snapshot) {
     // Capture bindings and immutable revisions now. Neither manager nor
     // mutable ontology handles are consulted when the writer later reads.
-    const root = { edges: new Map() };
+    const root = { snapshot, edges: new Map() };
     const captured = new Map([[ontology, root]]);
-    for (const [member, node] of captured) {
-      const snapshot =
-        member === ontology ? readOntologySnapshot(member) : node.snapshot;
-      for (const { iri } of snapshot.authoredImportDeclarations) {
-        const target = this.#resolveJavaImport(iri);
-        if (!target || target === ontology || this.#registrations.has(target))
-          continue;
+    const loaded = (iri, serialized = false) => {
+      // Reload tries the current ontology/version registration before
+      // reusing an earlier binding. Captured descendants keep their edges.
+      const current = serialized
+        ? this.#managedOntologyIndex.getOntologyByIRI(
+            iri,
+            this.#behaviorContext.behaviorProfileDefinition
+              .ontologyIdentityPolicy,
+          )
+        : undefined;
+      const target = current ?? this.#resolveJavaImport(iri, true);
+      if (target !== ontology && !this.#registrations.has(target))
+        return target;
+    };
+    for (const node of captured.values()) {
+      for (const { iri } of node.snapshot.authoredImportDeclarations) {
+        const target = loaded(iri);
+        if (!target) continue;
         let child = captured.get(target);
         if (!child) {
           child = { snapshot: readOntologySnapshot(target), edges: new Map() };
@@ -1006,6 +1029,31 @@ export class OWLOntologyManager {
         node.edges.set(iri.value, child);
       }
     }
+    // Only the root will be serialized. Child edges already describe
+    // completed imports and retain their original registration identities.
+    const effective = new Map();
+    const authored = new Map();
+    for (const { iri } of snapshot.authoredImportDeclarations) {
+      const key = javaSynonym(iri.value);
+      const original = root.edges.get(iri.value);
+      const selected = loaded(key === iri.value ? iri : IRI.create(key), true);
+      if (
+        (selected && !captured.has(selected)) ||
+        (authored.has(key) && authored.get(key) !== original)
+      ) {
+        throw new OWLOntologyStorageError(
+          "The serialized import cannot be verified against the captured documents",
+          {
+            reason: "ONTOLOGY_NOT_REPRESENTABLE",
+            importIRI: iri,
+            effectiveIRI: key,
+          },
+        );
+      }
+      authored.set(key, original);
+      if (selected) effective.set(key, captured.get(selected));
+    }
+    root.edges = effective;
     return capturedImportSignature(root);
   }
 
@@ -1086,7 +1134,7 @@ export class OWLOntologyManager {
     );
   }
 
-  #resolveJavaImport(importIRI) {
+  #resolveJavaImport(importIRI, indexOnly = false) {
     // A withdrawn mapped edge still names its resolved document. Until
     // an authorized resolution supersedes it, a raw alias cannot fill it.
     const binding = this.#bindingOwners.get(importIRI.value);
@@ -1112,7 +1160,9 @@ export class OWLOntologyManager {
         ? selected.document
         : importIRI;
     return retainedID
-      ? this.getOntology(retainedID)
+      ? indexOnly
+        ? this.#registeredOntology(retainedID)
+        : this.getOntology(retainedID)
       : (this.#managedOntologyIndex.getOntologyByIRI(
           importIRI,
           this.#behaviorContext.behaviorProfileDefinition

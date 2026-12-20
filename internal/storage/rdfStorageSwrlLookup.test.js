@@ -3,6 +3,8 @@ import {
   IRI,
   OWLDocumentFormats,
   OWLManager,
+  SetOntologyID,
+  StreamDocumentTarget,
   StringDocumentSource,
   StringDocumentTarget,
 } from "../../index.js";
@@ -11,6 +13,235 @@ import { CompactRdfGraph } from "../rdfjs/compactRdfGraph.js";
 import { createTurtleSyntaxAdapter } from "../parsing/rdf/n3SyntaxAdapter.js";
 
 const formats = [OWLDocumentFormats.TURTLE, OWLDocumentFormats.RDF_XML];
+const daml = "http://www.daml.org/2001/03/daml+oil#Class";
+const owl = "http://www.w3.org/2002/07/owl#Class";
+const library = "urn:lookup:library";
+const request = "urn:lookup:request";
+const documentIRI = "urn:lookup:document";
+const options = {
+  remoteImports: true,
+  missingImportHandling: "throw",
+  parsingMode: "compatible",
+};
+function importOwner(mapped) {
+  const calls = [];
+  const owner = OWLManager.createOWLOntologyManager({
+    behaviorProfileId: "java-owlapi-5.5.1",
+    iriMappers: mapped
+      ? [
+          {
+            getDocumentIRI(iri) {
+              calls.push(["map", iri.value]);
+              return IRI.create(documentIRI);
+            },
+          },
+        ]
+      : [],
+    documentLoader: {
+      authorize(iri) {
+        calls.push(["authorize", iri.value]);
+        return true;
+      },
+      load(iri) {
+        calls.push(["load", iri.value]);
+        throw new Error("expected a preloaded document");
+      },
+    },
+  });
+  const load = (text, iri, format = OWLDocumentFormats.FUNCTIONAL) =>
+    owner.loadOntologyFromOntologyDocument(
+      new StringDocumentSource(text, { documentIRI: iri, format }),
+      options,
+    );
+  return { owner, calls, load };
+}
+
+for (const format of formats) {
+  test(
+    "Java " +
+      format.key +
+      " uses only the effective target when both libraries are independently captured",
+    async () => {
+      const setup = async () => {
+        const state = importOwner(false);
+        await state.load(`Ontology(<${owl}>)`, "urn:lookup:canonical");
+        await state.load(
+          `Ontology(<${daml}> Declaration(DataProperty(<urn:lookup:tag>)))`,
+          "urn:lookup:authored",
+        );
+        await state.load(
+          `Ontology(<urn:lookup:via> Import(<${owl}>))`,
+          "urn:lookup:via",
+        );
+        return state;
+      };
+      const { owner, load, calls } = await setup();
+      const root = await load(
+        `Ontology(<urn:lookup:root> Import(<${daml}>) Import(<urn:lookup:via>) DLSafeRule(Annotation(<urn:lookup:tag> "one") Body() Head()))`,
+        "urn:lookup:root",
+      );
+      expect(owner.importsClosure(root)).toHaveLength(4);
+      const before = [...calls];
+      const target = new StringDocumentTarget();
+      await owner.saveOntology(root, format, target);
+      expect(calls).toEqual(before);
+      const fresh = await setup();
+      const reloaded = await fresh.load(
+        target.toString(),
+        "urn:lookup:root",
+        format,
+      );
+      expect(fresh.owner.importsClosure(reloaded)).toHaveLength(3);
+      expect(
+        reloaded.containsAxiom([...root.getAxiomsByType("SWRLRule")][0]),
+      ).toBe(true);
+    },
+  );
+  test.each([
+    ["version alias", [daml], [`<${owl}> <${daml}>`], "Data", false],
+    ["canonical", [owl], [`<${owl}> <${daml}>`], "Data", false],
+    ["ordinary", [library], [`<${library}>`], "Data", false],
+    [
+      "nonconflicting version alias",
+      [daml],
+      [`<${owl}> <${daml}>`],
+      "Annotation",
+      true,
+    ],
+    [
+      "competing canonical target outside closure",
+      [daml],
+      [`<${daml}>`, `<${owl}>`],
+      "Annotation",
+      false,
+    ],
+    [
+      "incompatible collapsed imports",
+      [daml, owl],
+      [`<${daml}>`, `<${owl}>`],
+      "Annotation",
+      false,
+    ],
+    ["mapped data property", [request], [`<${library}>`], "Data", false],
+    [
+      "mapped annotation property",
+      [request],
+      [`<${library}>`],
+      "Annotation",
+      true,
+    ],
+  ])(
+    "Java " + format.key + " uses the captured import target for %s",
+    async (_name, edges, ids, kind, success) => {
+      const mapped = edges.includes(request);
+      async function preload() {
+        const state = importOwner(mapped);
+        for (const [i, id] of ids.entries())
+          await state.load(
+            `Ontology(${id} Declaration(${kind}Property(<urn:lookup:tag>)))`,
+            i === 0 ? documentIRI : "urn:lookup:second",
+          );
+        return state;
+      }
+      const { owner, calls, load } = await preload();
+      const root = await load(
+        `Ontology(<urn:lookup:root> ${edges.map((id) => `Import(<${id}>)`).join(" ")}
+      DLSafeRule(Annotation(<urn:lookup:tag> "value") Body() Head()))`,
+        "urn:lookup:root",
+      );
+      const closure = owner.importsClosure(root);
+      expect(closure).toHaveLength(edges.length + 1);
+      if (ids.length === 2 && edges.length === 1)
+        expect(closure.map((o) => o.getOntologyID().ontologyIRI.value)).toEqual(
+          ["urn:lookup:root", daml],
+        );
+      if (mapped) expect(calls).toContainEqual(["map", request]);
+      const before = [...calls];
+      if (success) {
+        const target = new StringDocumentTarget();
+        await owner.saveOntology(root, format, target);
+        const fresh = await preload();
+        const loaded = await fresh.load(
+          target.toString(),
+          "urn:lookup:root",
+          format,
+        );
+        expect(
+          [...loaded.getImportsDeclarations()].map((d) => d.iri.value),
+        ).toEqual([mapped ? request : owl]);
+        expect(
+          fresh.owner
+            .importsClosure(loaded)
+            .map((o) => o.getOntologyID().ontologyIRI.value),
+        ).toEqual(["urn:lookup:root", mapped ? library : owl]);
+        const [rule] = root.getAxiomsByType("SWRLRule");
+        expect(loaded.containsAxiom(rule)).toBe(true);
+        expect(loaded.getAxiomCount()).toBe(1);
+      } else {
+        const open = jest.fn((chunks) => {
+          for (const chunk of chunks) void chunk;
+        });
+        await expect(
+          owner.saveOntology(root, format, new StreamDocumentTarget(open)),
+        ).rejects.toMatchObject({ reason: "ONTOLOGY_NOT_REPRESENTABLE" });
+        expect(open).not.toHaveBeenCalled();
+        const target = new StringDocumentTarget();
+        await expect(
+          owner.saveOntology(root, format, target),
+        ).rejects.toMatchObject({ reason: "ONTOLOGY_NOT_REPRESENTABLE" });
+        expect(target.toString()).toBe("");
+      }
+      expect(calls).toEqual(before);
+    },
+  );
+
+  test.each([false, true])(
+    "Java " +
+      format.key +
+      " never remaps stale retained IDs during save (mapper %s)",
+    async (mapped) => {
+      const { owner, calls, load } = importOwner(mapped);
+      const imported = await load(
+        `Ontology(<${library}>)`,
+        mapped ? documentIRI : library,
+      );
+      const root = await load(
+        `Ontology(<urn:lookup:root> Import(<${library}>) DLSafeRule(Body() Head()))`,
+        "urn:lookup:root",
+      );
+      expect(owner.importsClosure(root)).toContain(imported);
+      const before = [...calls];
+      const first = new StringDocumentTarget();
+      await owner.saveOntology(root, format, first);
+      expect(calls).toEqual(before);
+      const newID = owner
+        .getOWLDataFactory()
+        .getOWLOntologyID(IRI.create("urn:lookup:renamed"));
+      owner.applyChange(new SetOntologyID(imported, newID));
+      expect(owner.getOntology(newID)).toBe(imported);
+      const renamedCalls = [...calls];
+      const after = new StringDocumentTarget();
+      await owner.saveOntology(root, format, after);
+      expect(calls).toEqual(renamedCalls);
+      const fresh = importOwner(mapped);
+      await fresh.load(
+        `Ontology(<${library}>)`,
+        mapped ? documentIRI : library,
+      );
+      const loaded = await fresh.load(
+        after.toString(),
+        "urn:lookup:root",
+        format,
+      );
+      expect(
+        [...loaded.getImportsDeclarations()].map((d) => d.iri.value),
+      ).toEqual([library]);
+      expect(
+        loaded.containsAxiom([...root.getAxiomsByType("SWRLRule")][0]),
+      ).toBe(true);
+    },
+  );
+}
 const observeProof = () => {
   const prototype = RdfToOwlTranslator.prototype;
   const prepare = prototype.prepare;

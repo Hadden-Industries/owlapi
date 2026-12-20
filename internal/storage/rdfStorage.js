@@ -16,8 +16,9 @@ import {
 import {
   OwlToRdfTranslator,
   readMappedRuleLiterals,
+  isSingletonRdfRelation,
 } from "../mapping/owlToRdfTranslator.js";
-import { IRI } from "../../model/structural.js";
+import { IRI, StructuralSet } from "../../model/structural.js";
 import { transformObject } from "../model/objectTransform.js";
 import { structuralFields } from "../model/structuralFields.js";
 import { swrlClassAtom, swrlRule } from "../model/swrl.js";
@@ -121,7 +122,7 @@ export const mapStorageOntologyToRdf = (
 /** Project actual writer terms through the same language/typed overloads as
  * the RDF reader. Both direct annotations and class expressions can carry
  * those literals. Keep each side a set independently of its iteration order. */
-function mappedRuleReplacements(terms, factory) {
+function mappedLiteralReplacements(terms, factory) {
   const replacements = new Map();
   for (const [literal, term] of terms ?? []) {
     const mapped = factory.getOWLLiteral(
@@ -133,15 +134,16 @@ function mappedRuleReplacements(terms, factory) {
   return replacements;
 }
 
-function mergedRuleMembers() {
+function mergedProjectionMembers() {
   throw new OWLOntologyStorageError(
-    "RDF literal mapping merges scoped SWRL rules, atoms, predicate operands or annotations",
+    "RDF literal mapping merges rules, singleton relations, atoms, operands or annotations",
     { reason: "ONTOLOGY_NOT_REPRESENTABLE" },
   );
 }
 
-function projectedRules(rules, replacements, factory) {
-  const expected = new Map();
+function projectedFamilies(rules, singletons, replacements, factory) {
+  if (!replacements.size) return [...rules, ...singletons];
+  const expected = new StructuralSet();
   const transformed = new Map();
   const replace = (value) => replacements.get(value);
   const project = (value) =>
@@ -155,23 +157,24 @@ function projectedRules(rules, replacements, factory) {
       : swrlClassAtom(predicate, value.argument);
   };
   for (const rule of rules) {
-    const candidate = replacements.size
-      ? swrlRule(
-          rule.body.map(atom),
-          rule.head.map(atom),
-          rule.annotations.map(project),
-        )
-      : rule;
-    const key = candidate.structuralKey();
+    const candidate = swrlRule(
+      rule.body.map(atom),
+      rule.head.map(atom),
+      rule.annotations.map(project),
+    );
     if (
       candidate.body.length !== rule.body.length ||
       candidate.head.length !== rule.head.length ||
-      candidate.annotations.length !== rule.annotations.length ||
-      expected.has(key)
+      candidate.annotations.length !== rule.annotations.length
     )
-      mergedRuleMembers();
-    expected.set(key, candidate);
+      mergedProjectionMembers();
+    expected.add(candidate);
   }
+  for (const relation of singletons) {
+    expected.add(project(relation));
+  }
+  if (expected.size !== rules.length + singletons.length)
+    mergedProjectionMembers();
   // Rebuilding a set often preserves the containing atom while merging two
   // of its operands. Check each rebuilt node once, including shared predicates.
   for (const [original, projected] of transformed) {
@@ -181,25 +184,10 @@ function projectedRules(rules, replacements, factory) {
         Array.isArray(original[field]) &&
         original[field].length !== projected[field].length
       )
-        mergedRuleMembers();
+        mergedProjectionMembers();
   }
-  return expected;
+  return [...expected];
 }
-
-const isSingletonRdfRelation = (axiom) => {
-  switch (axiom.kind) {
-    case OWLObjectKind.EQUIVALENT_CLASSES_AXIOM:
-      return axiom.classExpressions.length === 1;
-    case OWLObjectKind.EQUIVALENT_OBJECT_PROPERTIES_AXIOM:
-    case OWLObjectKind.EQUIVALENT_DATA_PROPERTIES_AXIOM:
-      return axiom.properties.length === 1;
-    case OWLObjectKind.SAME_INDIVIDUAL_AXIOM:
-    case OWLObjectKind.DIFFERENT_INDIVIDUALS_AXIOM:
-      return axiom.individuals.length === 1;
-    default:
-      return false;
-  }
-};
 
 export function selectRdfProjection(
   snapshot,
@@ -238,11 +226,12 @@ export async function verifyRdfStorageProjection(
   const { rules, singletons, signature, behaviorProfileId } = projection;
   const terms = readMappedRuleLiterals(dataset);
   const dataFactory = new OWLDataFactory({ behaviorProfileId });
-  const replacements = mappedRuleReplacements(terms, dataFactory);
+  const replacements = mappedLiteralReplacements(terms, dataFactory);
   // A folded union or intersection can temporarily contain one operand.
   // Let the projection compare cardinalities before reporting the merge.
-  const expected = projectedRules(
+  const expected = projectedFamilies(
     rules,
+    singletons,
     replacements,
     replacements.size
       ? createSourcePreservingDataFactory(dataFactory)
@@ -285,11 +274,10 @@ export async function verifyRdfStorageProjection(
   } finally {
     prepared?.dispose();
   }
-  const expectedValues = [...expected.values(), ...singletons];
   const actualValues = [...ontology.getAxiomsByType(OWLObjectKind.SWRL_RULE)];
   for (const axiom of ontology.getAxioms())
     if (isSingletonRdfRelation(axiom)) actualValues.push(axiom);
-  if (!compareRdfProjectionCollections(expectedValues, actualValues))
+  if (!compareRdfProjectionCollections(expected, actualValues))
     throw new OWLOntologyStorageError(
       singletons.length
         ? "RDF reconstruction changes the projected singleton relations or scoped rules"

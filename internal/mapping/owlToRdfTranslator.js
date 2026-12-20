@@ -104,9 +104,24 @@ const assertTranslatorTaxonomyCoverage = () => {
   }
 };
 
+export const isSingletonRdfRelation = (axiom) => {
+  switch (axiom.kind) {
+    case OWLObjectKind.EQUIVALENT_CLASSES_AXIOM:
+      return axiom.classExpressions.length === 1;
+    case OWLObjectKind.EQUIVALENT_OBJECT_PROPERTIES_AXIOM:
+    case OWLObjectKind.EQUIVALENT_DATA_PROPERTIES_AXIOM:
+      return axiom.properties.length === 1;
+    case OWLObjectKind.SAME_INDIVIDUAL_AXIOM:
+    case OWLObjectKind.DIFFERENT_INDIVIDUALS_AXIOM:
+      return axiom.individuals.length === 1;
+    default:
+      return false;
+  }
+};
+
 const anonymousIndividualNodes = new WeakMap();
 const mappedRuleLiterals = new WeakMap();
-/** Mapped language and PlainLiteral terms, scoped to one writer graph. */
+/** Rule and singleton language and PlainLiteral terms, scoped to one writer graph. */
 export const readMappedRuleLiterals = (dataset) =>
   mappedRuleLiterals.get(dataset);
 export const readAnonymousIndividualRdfNodes = (dataset) =>
@@ -126,6 +141,7 @@ class TranslationSession {
   #graph;
   #hasSwrlRule = false;
   #mappingRule = false;
+  #mappingSingleton = false;
   #embeddedXml;
   #hasOrdinarySwrlVariableType = false;
   #individualHandlers;
@@ -561,6 +577,9 @@ class TranslationSession {
       direct ? direct.annotations : ontology.getAnnotations(),
     );
     for (const axiom of direct ? direct.axioms : ontology.getAxioms()) {
+      this.#mappingSingleton =
+        this.#axiomKinds === AXIOM_KINDS_WITH_SWRL &&
+        isSingletonRdfRelation(axiom);
       dispatchAxiom(axiom, this.#axiomHandlers, this.#axiomKinds);
     }
 
@@ -1014,7 +1033,7 @@ class TranslationSession {
     // Capture the term after PlainLiteral splitting and writer-specific case
     // folding. Ordinary RDF mapping does not need a reverse index.
     if (
-      this.#mappingRule &&
+      (this.#mappingRule || this.#mappingSingleton) &&
       (term.language || literal.datatype.iri.value === RDF_PLAIN_LITERAL)
     ) {
       let terms = mappedRuleLiterals.get(this.#dataset);

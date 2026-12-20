@@ -2213,6 +2213,20 @@ An imported use without a declaration can prevent label recovery in either synta
 An imported datatype can instead establish a valid unannotated rule predicate.
 Keep the [snapshot and diamond controls](../../internal/storage/rdfStorageSwrlLookup.test.js) separate from the manager's later live state.
 
+#### SLICE-139 storage correction after `78398a83`
+
+Keep the authored closure and the effective root import keys separate.
+Only the root is serialized.
+Check the emitted key against the owner's loaded index, retaining the actual child edges of each captured member.
+A missing retained ID cannot trigger a mapper during save.
+Refuse competing collapsed imports or a redirected target outside the captured set before either sink opens.
+When the effective member is independently captured, follow only that path at that event.
+A successful check cannot guarantee future availability of an absent dependency.
+
+Use the [actual writer literal terms](../../internal/storage/javaRdfRuleStorage.test.js) for both rules and singleton relations.
+Verify nested operands as well as annotations, retaining source arity and rejecting collisions within a set or across projected axioms.
+No case folding changes structural equality outside this projection.
+
 ### SLICE-140 · Qualify the integrated source and packaged consumer
 
 **Trace** — REQ-128/134/135, AC-128/134/135, QA-128/134/135, DEC-149/150/151.
