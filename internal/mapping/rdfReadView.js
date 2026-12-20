@@ -381,33 +381,19 @@ export function createRdfReadView(
       },
       rowOf: (quad) => dataset.rowOf(quad),
       sourceOrdinalOf: (quad) => dataset.sourceOrdinalAt(dataset.rowOf(quad)),
-      // Only repeated qualifying events need additional order coordinates.
-      // Decode the selected rows on demand in authored evidence order.
-      *sourceQuads({ predicates, typeValues, includeRepeats = true }) {
+      // Range diagnostics need each selected row once in first-source order.
+      // The Java event stream independently retains every occurrence.
+      *sourceQuads({ predicates, typeValues }) {
         const rows = [];
         for (const position of dispatch.positions(predicates, typeValues)) {
           checkRow();
-          const row = dataset.providerRowAt(position);
-          rows.push(row);
-          const repeats = includeRepeats && dataset.evidenceRepeatsAt(row);
-          if (repeats)
-            for (let i = 0; i < repeats.length; i += 2) {
-              checkRow();
-              rows.push({ row, ordinal: repeats[i], order: repeats[i + 1] });
-            }
+          rows.push(dataset.providerRowAt(position));
         }
-        const ordinal = (event) =>
-          typeof event === "number"
-            ? dataset.sourceOrdinalAt(event)
-            : event.ordinal;
         rows.sort((a, b) => {
           checkRow();
-          return ordinal(a) - ordinal(b) || (a.order ?? 0) - (b.order ?? 0);
+          return dataset.sourceOrdinalAt(a) - dataset.sourceOrdinalAt(b);
         });
-        for (const event of rows)
-          yield dataset.statementAt(
-            typeof event === "number" ? event : event.row,
-          );
+        for (const row of rows) yield dataset.statementAt(row);
       },
       createRowMarks: () => dataset.createRowMarks(),
       termId: (term) => dataset.termId(term),

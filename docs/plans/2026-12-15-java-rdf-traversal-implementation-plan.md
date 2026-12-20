@@ -1,6 +1,6 @@
 # Implement Java-compatible RDF traversal
 
-**OwlAPI 0.2.0 · HISEW R3 · Local implementation in progress · 19 December 2026**
+**OwlAPI 0.2.0 · HISEW R3 · Local implementation in progress · 20 December 2026**
 
 **Make the result of a Java-compatible RDF load depend on the facts available when each Java handler runs.**
 Preserve the broader outcomes selected by the owner.
@@ -28,17 +28,17 @@ The [repository toolchain selector](../../scripts/java-toolchain.mjs) admitted t
 Keep the 25.0.4.1+1-LTS qualification, the later characterization and the new qualification as separate editions.
 Never rewrite a historical identity or treat the new selection as a completed qualification.
 
-| Question                    | Disposition                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| What was inspected?         | Branch `oh-one-oh-plus` through signed `d595c84ac21ae7052ec0a0804c9483d70bed34f5` (11 local commits ahead of `origin/oh-one-oh-plus` at `761033f6`), plus the current uncommitted working-tree edits on top of `d595c84a` (10 modified runtime/test files, this plan, and untracked `internal/mapping/repeatedClassExpression.test.js`).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| What can start technically? | SLICE-133 through SLICE-136 are complete (SLICE-136 closed cleanly at signed `c4e18c2c`: 104 suites, 4,323 passing, 1 release-only skip, 2,848 diagnostic comparisons with the 16 intended warning updates, 908 zero-drift public comparisons, and full 27-path cumulative review verdict). SLICE-137 has 6 signed checkpoints (`303a220f`, `e32ec203`, `6e800d1f`, `73350407`, `d8efb7e5`, `d595c84a`; fixed cumulative review base `c4e18c2c`). Signed `d595c84a` passed 118 suites (5,724 passing, 1 release-only skip) and 908 zero-drift public comparisons, with 7 remaining cumulative review findings being resolved in the current working tree. The public Java traversal gate in [`internal/behavior/javaRdfTraversal.js`](../../internal/behavior/javaRdfTraversal.js) remains inactive (`false`). Remaining slices after SLICE-137: SLICE-138, SLICE-139, SLICE-140. |
-| What needs the owner?       | No current scope or compatibility question blocks SLICE-137 closure. Carried-forward holds: (a) resolve the SLICE-136 blocked combined custom-factory cardinality/detached-proof test hold before SLICE-139 public activation (via an ordinary non-security-framed unit test or explicit owner disposition); (b) Mac and Linux measurements for the `normative-v1` defaults (1,024 Turtle-family frames, 16,384 UTF-8 bytes sniffing trivia) remain separately open.                                                                                                                                                                                                                                                                                                                                                                                                              |
-| What is the delivery state? | Local signed commits only; no pushes; no security reviews until explicitly authorized after all ordinary cumulative reviews pass; no external reviews; one cumulative GPT-6.3 Astra Max ordinary review per signed checkpoint from the slice base; clean up spent temporary files when done.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| What remains independent?   | The [preserve-mode publication hold](2026-12-13-preserve-role-publication.md#review-stopping-and-recovery) survives. A Java repair cannot settle preserve priorities, authorize a second solver or promote the package.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| Question                    | Disposition                                                                                                                                                                                                                                                                                                                                                         |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| What was inspected?         | Signed inactive checkpoint `c59b7c1f2a5f02d5b45a999a58f07add42be3992` and the SLICE-139 source switch on `oh-one-oh-plus`.                                                                                                                                                                                                                                          |
+| What can start technically? | SLICE-133 through SLICE-138 are complete. SLICE-137 closed at `3dd38346`. SLICE-138 closed at `c59b7c1f` with 129 suites, 7,641 passing tests, one release-only skip, 192 exact differential outcomes and a clean correction verdict. SLICE-139 selects the ordered reader for Java-compatible inputs. Promotion depends on the signed switch checks and SLICE-140. |
+| What needs the owner?       | The combined cardinality observation was verified under the ordinary test contract. No waiver was used. Keep the separate Mac and Linux measurements for the `normative-v1` defaults open.                                                                                                                                                                          |
+| What is the delivery state? | Local signed commits only; no pushes; no security reviews until explicitly authorized after all ordinary cumulative reviews pass; no external reviews; one cumulative GPT-6.3 Astra Max ordinary review per signed checkpoint from the slice base; clean up spent temporary files when done.                                                                        |
+| What remains independent?   | The [preserve-mode publication hold](2026-12-13-preserve-role-publication.md#review-stopping-and-recovery) survives. A Java repair cannot settle preserve priorities, authorize a second solver or promote the package.                                                                                                                                             |
 
 ### Execution discipline to prevent review churn
 
-Across SLICE-135 (25 checkpoints), SLICE-136 (25 checkpoints; 200,383 cumulative diff lines reviewed, 17.5 times the 11,427-line final diff), and SLICE-137 (6 checkpoints; finding counts `18 -> 12 -> 7 -> 5 -> 4 -> 7`), the cumulative findings were genuine reproducible P1/P2 defects caused by five recurring structural gaps.
+At the original planning checkpoint, across SLICE-135 (25 checkpoints), SLICE-136 (25 checkpoints; 200,383 cumulative diff lines reviewed, 17.5 times the 11,427-line final diff), and SLICE-137 (6 checkpoints; finding counts `18 -> 12 -> 7 -> 5 -> 4 -> 7`), the cumulative findings were genuine reproducible P1/P2 defects caused by five recurring structural gaps.
 
 1. **Patching individual witnesses instead of closing the whole defect class.**
    Cancellation precedence recurred across 4 SLICE-137 review rounds, constant-output quadratic work recurred across 5 rounds, unclassified factory `RangeError` leaks recurred across 3 rounds, and authored-versus-canonical identity recurred across 2 rounds.
@@ -2106,14 +2106,47 @@ Keep the original term for claims and leave all factory calls to their existing 
 Integrate only after all consumer paths have an agreed target and passed the isolated comparisons.
 Resolve all material evidence gaps and any new compatibility conflicts before activation.
 
-**Pre-activation hold carried forward from SLICE-136 (`c4e18c2c`).**
-Before flipping `javaTraversalEnabled()` in [`internal/behavior/javaRdfTraversal.js`](../../internal/behavior/javaRdfTraversal.js) to `true`, resolve the blocked combined custom-factory cardinality-overflow and detached-proof-ledger regression test via an ordinary non-security-framed unit test for `RdfToOwlTranslator` cardinality overflow and cache-proof isolation or an explicit owner disposition.
+**Pre-activation observation verified on `c59b7c1f`.**
+The signed inactive test blob `bfbd925f188975af90aff5957390d29192d5be5f` passed all 24 executions in shard 3.
+The qualification receipt `qualification-c59b7c1f.json` and the verified review receipt `carry-c59b7c1f.json` bind the result to that tip.
+The active suite uses public selection without a gate override.
 
 The [supplied factory minimum test](../../internal/mapping/javaRdfRestrictions.test.js) covers both visit orders and detached-only validation at the maximum Java integer and one above it.
 Require all six rows on the signed candidate, each through both readers and input forms.
 Check the supplied factory's actual arguments, original error identity and the successful models and residuals.
 Keep the historical SLICE-136 observation unverified on its own commit.
 Activation still requires signed verification, a clean review and the remaining switch checks.
+
+**Switch evidence and decisions.**
+
+The inactive public reader matched 224 of 908 released outcomes.
+The isolated rehearsal and the active working reader matched all 908, including the 224 retained results.
+Twelve occupied-ID cases have no shared direct comparison.
+Each route has 908 requests.
+The manager enters discovery once per request, stops 12 collisions there and enters reconstruction 896 times.
+The 24 E6 refusals transfer nothing.
+The remaining 872 attempts each transfer once.
+All 908 direct requests skip discovery.
+Keep the unmodified public observations separate from the instrumented counts.
+
+- The manager's default property repair explains the difference between the released raw handlers and the published model.
+  Compare with the [local normalization controls](../../internal/mapping/javaRdfPunning.test.js).
+  Apply the same rule to the direct compatible reader after actual settlement.
+  Require a unique local surviving declaration and a supported range or literal assertion.
+  Preserve the original when imported property identity is uncertain.
+  Keep annotations, surviving subproperty axioms and the diagnostics at their original visits.
+- Named subclass redispatch requires both class roles.
+  Keep the independent checked blank-expression matches and the negative detached match with unrelated constructors.
+  All six ordinary residuals remain observable on that nonmatch.
+  The explicit JS empty intersection normalization can admit a singleton with a real label where the JVM refuses an empty operand set.
+- An ordinary data property range using the direct facet encoding can have zero facets.
+  A label remains independent.
+  The native value retains the established pre-sink writer refusal.
+  Keep scoped minimum checks, supplied operations and explicit list validation separate.
+- The [storage rehearsal](../../internal/mapping/owlToRdfTranslator.swrlRoundTrip.test.js) recovered the complete annotated rule when only its superproperty was declared logical, locally or through imports.
+  Require both serializers and reloads for these successes, and keep the other conflicts as pre-sink refusals.
+  The declared singleton of Thing round-trips with its annotation in both formats.
+  Keep the separate unanchored loss controls.
 
 **Architectural simplification milestone.**
 After switching `javaTraversalEnabled()` on, delete all superseded legacy Java interpretation code from [`internal/mapping/rdfToOwlTranslator.js`](../../internal/mapping/rdfToOwlTranslator.js) (`#resolveJavaRdfTypeRoles`, `#replayJavaTypeLinks`, `#replayJavaRangeEvidence`, `#trackJavaResource`, `#javaChainPrecedes`, Java-only `sourceQuads` paths, property snapshots, and reifier heuristics).

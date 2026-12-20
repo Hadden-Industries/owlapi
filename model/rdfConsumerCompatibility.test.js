@@ -2,8 +2,10 @@ import { Worker } from "node:worker_threads";
 
 import {
   OWLManager,
+  OWLDataFactory,
   OWLDocumentFormats,
   StreamDocumentSource,
+  StreamDocumentTarget,
   StringDocumentSource,
   StringDocumentTarget,
   IRI,
@@ -612,14 +614,144 @@ describe("bounded RDF consumer compatibility", () => {
     },
   );
 
-  it("does not mistake a Java annotation for a directly attached facet", async () => {
-    const ontology =
-      await loadJavaType(`${toType} ${typeProperty} rdfs:range _:r .
-      _:r owl:onDatatype xsd:string; rdfs:label "note" .`);
-    expect(ontology.getAxiomsByType(K.DATA_PROPERTY_RANGE_AXIOM).size).toBe(0);
-    expect([
-      ...ontology.getAxiomsByType(K.ANNOTATION_ASSERTION_AXIOM),
-    ]).toMatchObject([{ value: { lexicalForm: "note" } }]);
+  const pendingOf = (manager, ontology) =>
+    manager
+      .getOntologyFormat(ontology)
+      .getOntologyLoaderMetaData()
+      .getUnparsedTriples();
+  const namedTerm = (value) => ({ termType: "NamedNode", value });
+  const owlNS = "http://www.w3.org/2002/07/owl#";
+  const javaOptions = { behaviorProfileId: "java-owlapi-5.5.1" };
+  const linkedRange = (suffix) =>
+    source(`:root a owl:Ontology . ${toType} ${typeProperty} rdfs:range _:r .
+      _:r owl:onDatatype xsd:string${suffix} .`);
+  const noteSuffix = '; rdfs:label "note"';
+  const xsdNS = "http://www.w3.org/2001/XMLSchema#";
+  it.each(["", noteSuffix, "; xsd:minLength 1"])(
+    "retains Java ordinary range facets separately from annotations (%s)",
+    async (suffix) => {
+      for (const loadAnnotationAxioms of [true, false]) {
+        const manager = OWLManager.createOWLOntologyManager(javaOptions);
+        const ontology = await manager.loadOntologyFromOntologyDocument(
+          linkedRange(suffix),
+          { parsingMode: "compatible", loadAnnotationAxioms },
+        );
+        const facets =
+          suffix === "; xsd:minLength 1"
+            ? [
+                [
+                  "OWLFacetRestriction",
+                  ["IRI", xsdNS + "minLength"],
+                  [
+                    "OWLLiteral",
+                    "1",
+                    "",
+                    ["OWLDatatype", ["IRI", xsdNS + "integer"]],
+                  ],
+                ],
+              ]
+            : [];
+        const property = ["OWLDataProperty", ["IRI", typeIri]];
+        const expected = [
+          [
+            "OWLDataPropertyRangeAxiom",
+            property,
+            [
+              "OWLDatatypeRestriction",
+              ["OWLDatatype", ["IRI", xsdNS + "string"]],
+              facets,
+            ],
+            [],
+          ],
+          [
+            "OWLSubDataPropertyOfAxiom",
+            ["OWLDataProperty", ["IRI", "urn:consumer:p"]],
+            property,
+            [],
+          ],
+        ];
+        if (loadAnnotationAxioms && suffix === noteSuffix)
+          expected.push([
+            "OWLAnnotationAssertionAxiom",
+            [
+              "OWLAnnotationProperty",
+              ["IRI", "http://www.w3.org/2000/01/rdf-schema#label"],
+            ],
+            [
+              "OWLAnonymousIndividual",
+              expect.any(String),
+              expect.stringMatching(/_a_r$/),
+            ],
+            [
+              "OWLLiteral",
+              "note",
+              "",
+              ["OWLDatatype", ["IRI", xsdNS + "string"]],
+            ],
+            [],
+          ]);
+        expect(ontology.getAxiomCount()).toBe(expected.length);
+        expect(
+          [...ontology.getAxioms()].map((a) => a.toStructuralTuple()),
+        ).toEqual(expect.arrayContaining(expected));
+        expect(pendingOf(manager, ontology)).toEqual([]);
+        if (facets.length) continue;
+        for (const format of [
+          OWLDocumentFormats.TURTLE,
+          OWLDocumentFormats.RDF_XML,
+        ]) {
+          let opened = false;
+          const sink = new StreamDocumentTarget(() => {
+            opened = true;
+          });
+          const target = new StringDocumentTarget();
+          for (const output of [sink, target])
+            await expect(
+              manager.saveOntology(ontology, format, output),
+            ).rejects.toMatchObject({
+              code: "ONTOLOGY_STORAGE_FAILED",
+              reason: "ONTOLOGY_NOT_REPRESENTABLE",
+            });
+          expect(opened).toBe(false);
+          expect(target.toString()).toBe("");
+        }
+      }
+    },
+  );
+  it.each(["()", "_:missing"])(
+    "keeps physical validation for an explicit facet list %s",
+    async (list) => {
+      const manager = OWLManager.createOWLOntologyManager(javaOptions);
+      await expect(
+        manager.loadOntologyFromOntologyDocument(
+          linkedRange("; owl:withRestrictions " + list),
+          { parsingMode: "compatible" },
+        ),
+      ).rejects.toMatchObject({ code: "OWL_SYNTAX_ERROR" });
+    },
+  );
+  it("respects the supplied factory minimum for an ordinary range without facets", async () => {
+    let calls = 0;
+    class Supplied extends OWLDataFactory {
+      getOWLDatatypeRestriction(...args) {
+        calls++;
+        return super.getOWLDatatypeRestriction(...args);
+      }
+    }
+    const manager = OWLManager.createOWLOntologyManager({
+      ...javaOptions,
+      dataFactory: new Supplied(javaOptions),
+    });
+    await expect(
+      manager.loadOntologyFromOntologyDocument(linkedRange(noteSuffix), {
+        parsingMode: "compatible",
+      }),
+    ).rejects.toMatchObject({
+      code: "OWL_SYNTAX_ERROR",
+      predicate: owlNS + "withRestrictions",
+      observed: 0,
+    });
+    expect(calls).toBe(0);
   });
 
   it("retains existing Java endpoint evidence when a different restriction slot is cleared", async () => {
@@ -1082,14 +1214,69 @@ describe("bounded RDF consumer compatibility", () => {
     },
   );
 
-  it.each(["owl:Axiom, owl:Annotation", "owl:Annotation, owl:Axiom"])(
-    "keeps axiom ownership for a Java node typed %s",
+  it.each([
+    "owl:Axiom",
+    "owl:Axiom, owl:Annotation",
+    "owl:Annotation, owl:Axiom",
+    "owl:Annotation",
+  ])(
+    "keeps Java reifier ownership distinct for a node typed %s",
     async (markers) => {
-      const ontology = await loadJavaType(`${declaredType}
+      for (const loadAnnotationAxioms of [true, false])
+        for (const note of ["", '; rdfs:comment "note"']) {
+          const manager = OWLManager.createOWLOntologyManager(javaOptions);
+          const ontology = await manager.loadOntologyFromOntologyDocument(
+            source(`:root a owl:Ontology . ${declaredType}
       :n a ${markers}, xsd:string; owl:annotatedSource :x;
-        owl:annotatedProperty rdfs:subClassOf; owl:annotatedTarget :C .`);
-      expect(ontology.getAxiomCount()).toBe(1);
-      expect(ontology.getAxiomsByType(K.CLASS_ASSERTION_AXIOM).size).toBe(0);
+        owl:annotatedProperty rdfs:subClassOf; owl:annotatedTarget :C ${note} .`),
+            { parsingMode: "compatible", loadAnnotationAxioms },
+          );
+          const expected = [
+            [
+              "OWLDeclarationAxiom",
+              ["OWLAnnotationProperty", ["IRI", typeIri]],
+              [],
+            ],
+          ];
+          const pending = [];
+          if (markers === "owl:Annotation") {
+            expected.push([
+              "OWLClassAssertionAxiom",
+              ["OWLClass", ["IRI", xsdNS + "string"]],
+              ["OWLNamedIndividual", ["IRI", "urn:consumer:n"]],
+              [],
+            ]);
+            const edge = (property, object) => ({
+              subject: namedTerm("urn:consumer:n"),
+              predicate: namedTerm(property),
+              object,
+            });
+            pending.push(
+              edge(owlNS + "annotatedSource", namedTerm("urn:consumer:x")),
+              edge(
+                owlNS + "annotatedProperty",
+                namedTerm("http://www.w3.org/2000/01/rdf-schema#subClassOf"),
+              ),
+              edge(owlNS + "annotatedTarget", namedTerm("urn:consumer:C")),
+            );
+            if (note)
+              pending.push(
+                edge("http://www.w3.org/2000/01/rdf-schema#comment", {
+                  termType: "Literal",
+                  value: "note",
+                  language: "",
+                  datatype: namedTerm(xsdNS + "string"),
+                }),
+              );
+          }
+          expect(ontology.getAxiomCount()).toBe(expected.length);
+          expect(
+            [...ontology.getAxioms()].map((a) => a.toStructuralTuple()),
+          ).toEqual(expect.arrayContaining(expected));
+          const actual = pendingOf(manager, ontology);
+          expect(actual).toHaveLength(pending.length);
+          expect(actual).toEqual(expect.arrayContaining(pending));
+        }
     },
   );
 
@@ -1312,7 +1499,7 @@ describe("bounded RDF consumer compatibility", () => {
               property: {
                 iri: { value: "http://www.w3.org/2002/07/owl#deprecated" },
               },
-              subject: { kind: K.ANONYMOUS_INDIVIDUAL },
+              subject: { value: "_:genid-nodeid-_:ax" },
               value: { lexicalForm: "true" },
             });
         }
@@ -2416,57 +2603,149 @@ describe("bounded RDF consumer compatibility", () => {
     },
   );
 
-  it.each([
-    [
-      "an ignored reflexive equivalence",
-      "owl:Thing",
-      "[a owl:Class; owl:intersectionOf ()]",
-      false,
-    ],
-    [
-      "an expression with unrelated constructor triples",
-      ":A",
-      "[a owl:Class; owl:complementOf :B; owl:someValuesFrom :A]",
-      true,
-    ],
-  ])(
-    "keeps the copied annotation unparsed for %s",
-    async (_, subject, expression, emitsAxiom) => {
-      const manager = OWLManager.createOWLOntologyManager({
-        behaviorProfileId: "java-owlapi-5.5.1",
-      });
-      const ontology = await manager.loadOntologyFromOntologyDocument(
-        source(`
+  const copiedClass = (subject, expression) =>
+    source(`
         :root a owl:Ontology .
         :A a owl:Class . :B a owl:Class . :note a owl:AnnotationProperty .
         ${subject} a owl:Class; owl:equivalentClass ${expression} .
         [] a owl:Axiom; owl:annotatedSource ${subject};
           owl:annotatedProperty owl:equivalentClass;
           owl:annotatedTarget ${expression}; :note "origin" .
-      `),
-        { parsingMode: "compatible" },
+      `);
+  const thingCopy = () =>
+    copiedClass("owl:Thing", "[a owl:Class; owl:intersectionOf ()]");
+
+  // JS normalizes the empty intersection to Thing. The released parser
+  // rejects the empty operands before it can construct this equivalence.
+  it.each([true, false])(
+    "admits the copied Thing singleton with its label (annotations %s)",
+    async (loadAnnotationAxioms) => {
+      const manager = OWLManager.createOWLOntologyManager(javaOptions);
+      const ontology = await manager.loadOntologyFromOntologyDocument(
+        thingCopy(),
+        { parsingMode: "compatible", loadAnnotationAxioms, maxAxioms: 5 },
       );
-      const axioms = [...ontology.getAxiomsByType(K.EQUIVALENT_CLASSES_AXIOM)];
-      expect(axioms).toHaveLength(emitsAxiom ? 1 : 0);
-      expect(axioms.flatMap(({ annotations }) => annotations)).toEqual([]);
-      const unparsed = manager
-        .getOntologyFormat(ontology)
-        .getOntologyLoaderMetaData()
-        .getUnparsedTriples();
-      expect(
-        unparsed.some(
-          ({ predicate }) => predicate.value === "urn:consumer:note",
-        ),
-      ).toBe(true);
-      if (emitsAxiom) {
-        expect(
-          unparsed.filter(
-            ({ predicate }) =>
-              predicate.value ===
-              "http://www.w3.org/2002/07/owl#someValuesFrom",
-          ),
-        ).toHaveLength(2);
+      expect(ontology.getAxiomCount()).toBe(5);
+      expect(ontology.getAxiomsByType(K.DECLARATION_AXIOM).size).toBe(4);
+      const [axiom] = ontology.getAxiomsByType(K.EQUIVALENT_CLASSES_AXIOM);
+      expect(axiom.toStructuralTuple()).toEqual([
+        "OWLEquivalentClassesAxiom",
+        [["OWLClass", ["IRI", owlNS + "Thing"]]],
+        [
+          [
+            "OWLAnnotation",
+            ["OWLAnnotationProperty", ["IRI", "urn:consumer:note"]],
+            [
+              "OWLLiteral",
+              "origin",
+              "",
+              [
+                "OWLDatatype",
+                ["IRI", "http://www.w3.org/2001/XMLSchema#string"],
+              ],
+            ],
+            [],
+          ],
+        ],
+      ]);
+      expect(pendingOf(manager, ontology)).toEqual([]);
+      for (const format of [
+        OWLDocumentFormats.TURTLE,
+        OWLDocumentFormats.RDF_XML,
+      ]) {
+        const target = new StringDocumentTarget();
+        await manager.saveOntology(ontology, format, target);
+        const reader = OWLManager.createOWLOntologyManager(javaOptions);
+        const restored = await reader.loadOntologyFromOntologyDocument(
+          new StringDocumentSource(target.toString(), { format }),
+          { loadAnnotationAxioms, parsingMode: "compatible" },
+        );
+        expect(restored.getAxiomCount()).toBe(5);
+        expect(pendingOf(reader, restored)).toEqual([]);
+        for (const member of ontology.getAxioms())
+          expect(restored.containsAxiom(member)).toBe(true);
       }
+    },
+  );
+
+  it("checks the copied Thing singleton quota and supplied factory minimum", async () => {
+    const load = (options, dataFactory) =>
+      OWLManager.createOWLOntologyManager({
+        ...javaOptions,
+        dataFactory,
+      }).loadOntologyFromOntologyDocument(thingCopy(), {
+        parsingMode: "compatible",
+        ...options,
+      });
+    await expect(load({ maxAxioms: 4 })).rejects.toMatchObject({
+      code: "RESOURCE_LIMIT_EXCEEDED",
+      resource: "maxAxioms",
+      limit: 4,
+    });
+    class Supplied extends OWLDataFactory {}
+    await expect(load({}, new Supplied(javaOptions))).rejects.toMatchObject({
+      code: "OWL_SYNTAX_ERROR",
+      predicate: owlNS + "equivalentClass",
+      observed: 1,
+    });
+  });
+
+  it.each([true, false])(
+    "keeps the copied annotation unparsed for unrelated constructor triples (annotations %s)",
+    async (loadAnnotationAxioms) => {
+      const manager = OWLManager.createOWLOntologyManager(javaOptions);
+      const ontology = await manager.loadOntologyFromOntologyDocument(
+        copiedClass(
+          ":A",
+          "[a owl:Class; owl:complementOf :B; owl:someValuesFrom :A]",
+        ),
+        { parsingMode: "compatible", loadAnnotationAxioms },
+      );
+      expect(ontology.getAxiomCount()).toBe(4);
+      const [axiom] = ontology.getAxiomsByType(K.EQUIVALENT_CLASSES_AXIOM);
+      expect(axiom.toStructuralTuple()).toEqual([
+        "OWLEquivalentClassesAxiom",
+        [
+          ["OWLClass", ["IRI", "urn:consumer:A"]],
+          ["OWLObjectComplementOf", ["OWLClass", ["IRI", "urn:consumer:B"]]],
+        ],
+        [],
+      ]);
+      // The unmatched reifier retains its own target's ordinary edge. The
+      // asserted complement was consumed and neither special slot is pending.
+      const pending = pendingOf(manager, ontology);
+      const reifier = pending[0].subject;
+      const copy = pending[1].object;
+      expect(reifier).toEqual({
+        termType: "BlankNode",
+        value: expect.stringMatching(/_g_2$/),
+      });
+      expect(copy).toEqual({
+        termType: "BlankNode",
+        value: reifier.value.replace(/_g_2$/, "_g_3"),
+      });
+      const edge = (subject, property, object) => ({
+        subject,
+        predicate: namedTerm(property),
+        object,
+      });
+      expect(pending).toEqual([
+        edge(reifier, owlNS + "annotatedSource", namedTerm("urn:consumer:A")),
+        edge(reifier, owlNS + "annotatedTarget", copy),
+        edge(
+          reifier,
+          owlNS + "annotatedProperty",
+          namedTerm(owlNS + "equivalentClass"),
+        ),
+        edge(reifier, typeIri, namedTerm(owlNS + "Axiom")),
+        edge(copy, owlNS + "complementOf", namedTerm("urn:consumer:B")),
+        edge(reifier, "urn:consumer:note", {
+          termType: "Literal",
+          value: "origin",
+          language: "",
+          datatype: namedTerm("http://www.w3.org/2001/XMLSchema#string"),
+        }),
+      ]);
     },
   );
 
@@ -2730,40 +3009,99 @@ describe("bounded RDF consumer compatibility", () => {
       expect(
         ontology.getAxiomsByType(K.EQUIVALENT_OBJECT_PROPERTIES_AXIOM).size,
       ).toBe(Number(typedOtherEnd));
+      expect(ontology.getAxiomCount()).toBe(typedOtherEnd ? 3 : 1);
       expect(
-        manager
-          .getOntologyFormat(ontology)
-          .getOntologyLoaderMetaData()
-          .getUnparsedTriples(),
-      ).toHaveLength(typedOtherEnd ? 0 : 2);
+        ontology.getAxiomsByType(K.EQUIVALENT_DATA_PROPERTIES_AXIOM).size,
+      ).toBe(0);
+      expect(
+        [...ontology.getAxiomsByType(K.DECLARATION_AXIOM)].map(
+          (a) => a.toStructuralTuple()[1],
+        ),
+      ).toEqual(
+        (typedOtherEnd ? ["p", "q"] : ["p"]).map((name) => [
+          "OWLObjectProperty",
+          ["IRI", "urn:consumer:" + name],
+        ]),
+      );
+      expect(pendingOf(manager, ontology)).toEqual(
+        typedOtherEnd
+          ? []
+          : [
+              {
+                subject: namedTerm("urn:consumer:p"),
+                predicate: namedTerm(owlNS + "equivalentProperty"),
+                object: namedTerm("urn:consumer:q"),
+              },
+            ],
+      );
       if (typedOtherEnd) {
         const [equivalence] = ontology.getAxiomsByType(
           K.EQUIVALENT_OBJECT_PROPERTIES_AXIOM,
         );
-        expect(equivalence.annotations).toHaveLength(1);
+        expect(equivalence.annotations).toMatchObject([
+          {
+            property: {
+              iri: { value: "http://www.w3.org/2000/01/rdf-schema#comment" },
+            },
+            value: { lexicalForm: "Evidence" },
+          },
+        ]);
       }
     },
   );
-  it("leaves an unclaimed resource on a negative assertion node in RDF metadata", async () => {
-    const manager = OWLManager.createOWLOntologyManager({
-      behaviorProfileId: "java-owlapi-5.5.1",
-    });
-    const ontology = await manager.loadOntologyFromOntologyDocument(
-      source(`:root a owl:Ontology . :p a owl:ObjectProperty .
+  it.each([true, false])(
+    "retains a resource on the negative assertion node independently of metadata (annotations %s)",
+    async (loadAnnotationAxioms) => {
+      const manager = OWLManager.createOWLOntologyManager({
+        behaviorProfileId: "java-owlapi-5.5.1",
+      });
+      const ontology = await manager.loadOntologyFromOntologyDocument(
+        source(`:root a owl:Ontology . :p a owl:ObjectProperty .
         [] a owl:NegativePropertyAssertion; owl:sourceIndividual :a;
           owl:assertionProperty :p; owl:targetIndividual :b; :unclaimed :value .
         :C a owl:Class . [] a :C; :metadata :value .`),
-      { parsingMode: "compatible" },
-    );
-    const [annotation] = ontology.getAxiomsByType(K.ANNOTATION_ASSERTION_AXIOM);
-    expect(annotation.property.iri.value).toBe("urn:consumer:metadata");
-    expect(
-      manager
-        .getOntologyFormat(ontology)
-        .getOntologyLoaderMetaData()
-        .getUnparsedTriples(),
-    ).toHaveLength(1);
-  });
+        { parsingMode: "compatible", loadAnnotationAxioms },
+      );
+      expect(ontology.getAxiomCount()).toBe(4 + Number(loadAnnotationAxioms));
+      const [negative] = ontology.getAxiomsByType(
+        K.NEGATIVE_OBJECT_PROPERTY_ASSERTION_AXIOM,
+      );
+      expect(negative.toStructuralTuple()).toEqual([
+        "OWLNegativeObjectPropertyAssertionAxiom",
+        ["OWLObjectProperty", ["IRI", "urn:consumer:p"]],
+        ["OWLNamedIndividual", ["IRI", "urn:consumer:a"]],
+        ["OWLNamedIndividual", ["IRI", "urn:consumer:b"]],
+        [
+          [
+            "OWLAnnotation",
+            ["OWLAnnotationProperty", ["IRI", "urn:consumer:unclaimed"]],
+            ["IRI", "urn:consumer:value"],
+            [],
+          ],
+        ],
+      ]);
+      const [assertion] = ontology.getAxiomsByType(K.CLASS_ASSERTION_AXIOM);
+      expect(assertion.classExpression.iri.value).toBe("urn:consumer:C");
+      expect(assertion.individual.kind).toBe(K.ANONYMOUS_INDIVIDUAL);
+      const annotations = [
+        ...ontology.getAxiomsByType(K.ANNOTATION_ASSERTION_AXIOM),
+      ];
+      expect(annotations.map((a) => a.toStructuralTuple())).toEqual(
+        loadAnnotationAxioms
+          ? [
+              [
+                "OWLAnnotationAssertionAxiom",
+                ["OWLAnnotationProperty", ["IRI", "urn:consumer:metadata"]],
+                assertion.individual.toStructuralTuple(),
+                ["IRI", "urn:consumer:value"],
+                [],
+              ],
+            ]
+          : [],
+      );
+      expect(pendingOf(manager, ontology)).toEqual([]);
+    },
+  );
 
   it.each([
     ["unique existential", "owl:someValuesFrom :C", "owl:someValuesFrom :C", 1],

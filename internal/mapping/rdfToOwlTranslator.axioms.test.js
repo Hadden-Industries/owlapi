@@ -216,13 +216,84 @@ describe("RdfToOwlTranslator axiom reconstruction", () => {
     expect(ontology.getAxiomCount()).toBe(4);
   });
 
-  it("does not grant a second logical role to an unpunned restriction property", async () => {
-    await expect(
-      loadProperties(
-        "java-owlapi-5.5.1",
-        ":p a owl:ObjectProperty; rdfs:range [ a owl:Restriction; owl:onProperty :p; owl:hasValue 42 ] .",
+  const entity = (kind, iri) => ["OWL" + kind, ["IRI", iri]];
+  const op = (name) => entity("ObjectProperty", EX + name);
+  const dp = (name) => entity("DataProperty", EX + name);
+  const datatype = (iri) => entity("Datatype", iri);
+  const ax = (kind, ...args) => ["OWL" + kind + "Axiom", ...args, []];
+  const decl = (value) => ax("Declaration", value);
+  const recoveredRange = () =>
+    ax(
+      "ObjectPropertyRange",
+      op("p"),
+      entity(
+        "Class",
+        expect.stringMatching(
+          /^http:\/\/org\.semanticweb\.owlapi\/error#Error\d+$/,
+        ),
       ),
-    ).rejects.toMatchObject({ code: "OWL_SYNTAX_ERROR" });
+    );
+  const untyped = (name, resolvedCategory) => ({
+    code: "RDF_UNTYPED_PROPERTY",
+    iri: EX + name,
+    resolvedCategory,
+  });
+  const punned = (resolvedCategory) => ({
+    code: "RDF_PROPERTY_CATEGORY_PUNNING",
+    iri: EX + "p",
+    declaredCategories: ["data", "object"],
+    evidence: "range",
+    resolvedCategory,
+  });
+  const expectJavaRanges = (
+    { manager, ontology, diagnostics },
+    expected,
+    warnings = [],
+    plural = false,
+  ) => {
+    const tuples = [...ontology.getAxioms()].map((a) => a.toStructuralTuple());
+    expect(tuples).toHaveLength(expected.length);
+    expect(tuples).toEqual(expect.arrayContaining(expected));
+    const pending = manager
+      .getOntologyFormat(ontology)
+      .getOntologyLoaderMetaData()
+      .getUnparsedTriples();
+    const ordered = [
+      { code: "RDF_DATASET_GRAPHS_MERGED", sourceGraphCount: 1 },
+      ...warnings,
+    ];
+    if (plural) {
+      expect(pending).toEqual([
+        {
+          subject: {
+            termType: "BlankNode",
+            value: expect.stringMatching(/_g_1$/),
+          },
+          predicate: { termType: "NamedNode", value: OWL + "onProperties" },
+          object: {
+            termType: "BlankNode",
+            value: expect.stringMatching(/_g_2$/),
+          },
+        },
+      ]);
+      ordered.push({ code: "RDF_UNCONSUMED_OWL_TRIPLE", quad: pending[0] });
+    } else expect(pending).toEqual([]);
+    expect(diagnostics).toMatchObject(ordered);
+  };
+
+  it("keeps the Java object range and reads its literal hasValue as data", async () => {
+    const result = await loadProperties(
+      "java-owlapi-5.5.1",
+      ":p a owl:ObjectProperty; rdfs:range [ a owl:Restriction; owl:onProperty :p; owl:hasValue 42 ] .",
+    );
+    expectJavaRanges(result, [
+      decl(op("p")),
+      ax("ObjectPropertyRange", op("p"), [
+        "OWLDataHasValue",
+        dp("p"),
+        ["OWLLiteral", "42", "", datatype(XSD + "integer")],
+      ]),
+    ]);
   });
 
   it.each(["owl:Thing, rdfs:Literal", "rdfs:Literal, owl:Thing"])(
@@ -288,37 +359,28 @@ describe("RdfToOwlTranslator axiom reconstruction", () => {
   );
 
   it.each(["rdfs:Resource, rdfs:Literal", "rdfs:Literal, rdfs:Resource"])(
-    "retains individual Java range roles for %s independent of domain order",
+    "retains both Java data ranges for %s independent of domain order",
     async (ranges) => {
       const property = `:p a owl:DatatypeProperty, owl:ObjectProperty; rdfs:range ${ranges} .`;
       const domain = ":q a owl:ObjectProperty; rdfs:domain rdfs:Resource .";
       for (const body of [property + " " + domain, domain + " " + property]) {
-        const { ontology, factory, resolution } = await loadProperties(
-          "java-owlapi-5.5.1",
-          body,
+        const result = await loadProperties("java-owlapi-5.5.1", body);
+        expectJavaRanges(
+          result,
+          [
+            decl(dp("p")),
+            decl(op("p")),
+            decl(op("q")),
+            ax("DataPropertyRange", dp("p"), datatype(RDFS + "Resource")),
+            ax("DataPropertyRange", dp("p"), datatype(RDFS + "Literal")),
+            ax(
+              "ObjectPropertyDomain",
+              op("q"),
+              entity("Class", RDFS + "Resource"),
+            ),
+          ],
+          [punned("data")],
         );
-        expect(resolution).toMatchObject({
-          resolvedCategory: "data",
-          evidence: "range",
-        });
-        const p = IRI.create(EX + "p");
-        const resource = factory.getOWLClass(IRI.create(RDFS + "Resource"));
-        for (const axiom of [
-          factory.getOWLObjectPropertyRangeAxiom(
-            factory.getOWLObjectProperty(p),
-            resource,
-          ),
-          factory.getOWLDataPropertyRangeAxiom(
-            factory.getOWLDataProperty(p),
-            factory.getOWLDatatype(IRI.create(RDFS + "Literal")),
-          ),
-          factory.getOWLObjectPropertyDomainAxiom(
-            factory.getOWLObjectProperty(IRI.create(EX + "q")),
-            resource,
-          ),
-        ])
-          expect(ontology.containsAxiom(axiom)).toBe(true);
-        expect(ontology.getAxiomCount()).toBe(6);
       }
     },
   );
@@ -347,8 +409,8 @@ describe("RdfToOwlTranslator axiom reconstruction", () => {
     expect(ontology.getAxiomCount()).toBe(3);
   });
 
-  it("treats a typed multi-property restriction as Java object range evidence", async () => {
-    const { ontology, factory } = await loadProperties(
+  it("recovers a Java object range and retains the unmatched plural property link", async () => {
+    const result = await loadProperties(
       "java-owlapi-5.5.1",
       `
       :p a rdf:Property; rdfs:subPropertyOf :other; rdfs:domain :C; rdfs:range [
@@ -356,32 +418,19 @@ describe("RdfToOwlTranslator axiom reconstruction", () => {
       ] . :other a owl:ObjectProperty . :d a owl:DatatypeProperty . :e a owl:DatatypeProperty .
     `,
     );
-    const p = factory.getOWLObjectProperty(IRI.create(EX + "p"));
-    const d = (name) => factory.getOWLDataProperty(IRI.create(EX + name));
-    for (const axiom of [
-      factory.getOWLObjectPropertyDomainAxiom(
-        p,
-        factory.getOWLClass(IRI.create(EX + "C")),
-      ),
-      factory.getOWLSubObjectPropertyOfAxiom(
-        p,
-        factory.getOWLObjectProperty(IRI.create(EX + "other")),
-      ),
-      factory.getOWLObjectPropertyRangeAxiom(
-        p,
-        factory.getOWLDataSomeValuesFrom(
-          [d("d"), d("e")],
-          factory.getOWLDatatype(IRI.create(XSD + "string")),
-        ),
-      ),
-    ])
-      expect(ontology.containsAxiom(axiom)).toBe(true);
-    expectAxiomCount(
-      ontology,
-      OWLObjectKind.ANNOTATION_PROPERTY_DOMAIN_AXIOM,
-      0,
+    expectJavaRanges(
+      result,
+      [
+        decl(op("other")),
+        decl(dp("d")),
+        decl(dp("e")),
+        recoveredRange(),
+        ax("ObjectPropertyDomain", op("p"), entity("Class", EX + "C")),
+        ax("SubObjectPropertyOf", op("p"), op("other")),
+      ],
+      [untyped("p", "object")],
+      true,
     );
-    expect(ontology.getAxiomCount()).toBe(6);
   });
 
   const javaProfile = "java-owlapi-5.5.1";
@@ -1360,9 +1409,27 @@ describe("RdfToOwlTranslator axiom reconstruction", () => {
   const sharedRange =
     ":p a owl:ObjectProperty, owl:DatatypeProperty; rdfs:range :D, rdfs:Literal .";
 
+  it("uses the shared Java datatype range for the declared object property in either order", async () => {
+    const q = ":q a owl:ObjectProperty; rdfs:range :D .";
+    for (const body of inOrders(sharedRange, q)) {
+      const result = await loadProperties(javaProfile, body + " ");
+      expectJavaRanges(
+        result,
+        [
+          decl(op("p")),
+          decl(dp("p")),
+          decl(op("q")),
+          ax("DataPropertyRange", dp("p"), datatype(EX + "D")),
+          ax("DataPropertyRange", dp("p"), datatype(RDFS + "Literal")),
+          ax("DataPropertyRange", dp("q"), datatype(EX + "D")),
+        ],
+        [punned("data")],
+      );
+    }
+  });
+
   it.each([
     ["", "DatatypeProperty", ["p", "q"]],
-    ["", "ObjectProperty", ["p"]],
     [":D a owl:Class .", "DatatypeProperty", []],
     [":D a owl:Class, rdfs:Datatype .", "DatatypeProperty", ["q"]],
     [":D a rdfs:Datatype .", "ObjectProperty", ["p", "q"]],
@@ -1787,14 +1854,34 @@ describe("RdfToOwlTranslator axiom reconstruction", () => {
     ]);
   });
 
-  it("retains direct Java datatype evidence on a generic subproperty", async () => {
+  it("retains the data assertion and selects the Java subproperty role at its visit", async () => {
     const q =
       ':q a rdf:Property; rdfs:subPropertyOf :p; rdfs:range xsd:string . :s :q "hello" .';
-    for (const body of [q + " " + pluralRange, pluralRange + " " + q]) {
-      const { ontology } = await loadProperties(javaProfile, body);
-      expectAxiomCount(ontology, OWLObjectKind.DATA_PROPERTY_ASSERTION_AXIOM);
-      expectAxiomCount(ontology, OWLObjectKind.ANNOTATION_ASSERTION_AXIOM, 0);
-      expectAxiomCount(ontology, OWLObjectKind.SUB_OBJECT_PROPERTY_AXIOM);
+    for (const [body, link] of [
+      [q + " " + pluralRange, ax("SubDataPropertyOf", dp("q"), dp("p"))],
+      [pluralRange + " " + q, ax("SubObjectPropertyOf", op("q"), op("p"))],
+    ]) {
+      const result = await loadProperties(javaProfile, body);
+      expectJavaRanges(
+        result,
+        [
+          decl(op("p")),
+          decl(dp("p")),
+          decl(dp("d")),
+          decl(dp("e")),
+          recoveredRange(),
+          link,
+          ax("DataPropertyRange", dp("q"), datatype(XSD + "string")),
+          ax(
+            "DataPropertyAssertion",
+            dp("q"),
+            entity("NamedIndividual", EX + "s"),
+            ["OWLLiteral", "hello", "", datatype(XSD + "string")],
+          ),
+        ],
+        [untyped("q", "data"), punned("object")],
+        true,
+      );
     }
   });
 
@@ -1829,21 +1916,17 @@ describe("RdfToOwlTranslator axiom reconstruction", () => {
     },
   );
 
-  it("keeps the Java profile's domain fallback when a blank range supplies no role", async () => {
-    const { factory, ontology } = await loadProperties(
+  it("retains the Java object domain when a blank range recovers an error class", async () => {
+    const result = await loadProperties(
       "java-owlapi-5.5.1",
       `
       :p a rdf:Property; rdfs:domain :C; rdfs:range [ owl:onProperty :p ] .
     `,
     );
-    expect(
-      ontology.containsAxiom(
-        factory.getOWLAnnotationPropertyDomainAxiom(
-          factory.getOWLAnnotationProperty(IRI.create(EX + "p")),
-          IRI.create(EX + "C"),
-        ),
-      ),
-    ).toBe(true);
+    expectJavaRanges(result, [
+      recoveredRange(),
+      ax("ObjectPropertyDomain", op("p"), entity("Class", EX + "C")),
+    ]);
   });
 
   it("uses an anonymous class range to type a generic RDF property", async () => {

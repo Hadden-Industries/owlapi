@@ -1,4 +1,4 @@
-import { afterAll, expect, jest, test } from "@jest/globals";
+import { expect, jest, test } from "@jest/globals";
 import { readSourceArity } from "../model/sourceArity.js";
 import {
   prefixes,
@@ -477,8 +477,6 @@ const cases = [
   return { id: item.id, item, count, axioms, residual };
 });
 
-const seam = "../behavior/javaRdfTraversal.js";
-jest.unstable_mockModule(seam, () => ({ javaTraversalEnabled: () => true }));
 const api = await import("../../index.js");
 const { createTurtleSyntaxAdapter } =
   await import("../parsing/rdf/n3SyntaxAdapter.js");
@@ -491,7 +489,6 @@ const { observeDirect } =
   await import("../../util/owlapi-reference/java-traversal-direct.mjs");
 const { observeManager, traversalInventory, traversalSource } =
   await import("../../util/owlapi-reference/java-traversal-observation.mjs");
-afterAll(() => jest.unstable_unmockModule(seam));
 
 function withReader(item, check, mode = "compatible") {
   const entries = traversalInventory([item]).filter(

@@ -2507,6 +2507,7 @@ export class JavaRdfTraversal {
     await this.#typed.classExpression(event.subject.term);
     return true;
   }
+  #externalProperties;
   async #activateSignature(entities) {
     for (const entity of entities) {
       // An empty transitive import can still owe a task turn. No entity is
@@ -2519,6 +2520,12 @@ export class JavaRdfTraversal {
       if (pause) await pause;
       const type = ENTITY_DECLARATION_TYPES[entity.kind];
       if (!type) continue;
+      if (
+        type === O.DatatypeProperty ||
+        type === O.ObjectProperty ||
+        type === O.AnnotationProperty
+      )
+        (this.#externalProperties ??= new Set()).add(entity.iri.value);
       const key = await this.#keys.vocabulary(entity.iri.value);
       this.#recordRole(declarations.get(type)[1], key);
     }
@@ -2833,7 +2840,7 @@ export class JavaRdfTraversal {
               )
             : this.#df.getOWLDataPropertyRangeAxiom(
                 await this.#execution.afterFactoryCall(this.#dp(s)),
-                await this.#typed.dataRange(o.term),
+                await this.#typed.propertyRange(o.term),
                 this.#takeAnnotations(),
               ),
         );
@@ -3124,6 +3131,14 @@ export class JavaRdfTraversal {
   async #ordinary(e, redispatch = false) {
     switch (e.predicate.term.value) {
       case S.subClassOf:
+        // A named target needs the class roles normally established by the
+        // streaming event. Blank targets have their own checked match proof.
+        if (
+          redispatch &&
+          named(e.object) &&
+          !(this.#has("class", e.subject) && this.#has("class", e.object))
+        )
+          return;
         return this.#subClass(e);
       case O.equivalentClass:
         return this.#equivalenceOrAssertion(e);
@@ -4383,6 +4398,10 @@ export class JavaRdfTraversal {
       await this.#visit(pending.literals(512), this.#unparsed);
       this.#candidates = await this.#headers.finish(this.#original, (term) =>
         this.#keys.resource(term),
+      );
+      await this.#input.transaction.javaAxiomAdmission.repairPropertyUses(
+        this.#df,
+        this.#externalProperties,
       );
       this.#input.javaHistory?.complete(
         // Streaming first uses already advanced the ordered cursor. Only

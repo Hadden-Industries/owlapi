@@ -1,9 +1,6 @@
-import { afterAll, expect, jest, test } from "@jest/globals";
+import { expect, jest, test } from "@jest/globals";
 import { prefixes } from "../../test/fixtures/javaRdfTraversal.js";
 
-const seam = "../behavior/javaRdfTraversal.js";
-jest.unstable_mockModule(seam, () => ({ javaTraversalEnabled: () => true }));
-afterAll(() => jest.unstable_unmockModule(seam));
 const { observeDirect } =
   await import("../../util/owlapi-reference/java-traversal-direct.mjs");
 const { observeManager, traversalInventory } =

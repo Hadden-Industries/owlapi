@@ -45,14 +45,54 @@ With the normative profile's default strict parsing, each load fails on an undec
 The Gregorian time comparison uses the same pinned OWL-Time import in both profiles.
 [Pinned W3C OWL-Time](https://github.com/w3c/sdw-time/blob/0ce7630471f2053cb4116d3361f90a9188ff04f6/rdf/time.rdf) · [W3C SKOS vocabulary](https://www.w3.org/2004/02/skos/vocabs) · [Pinned W3C Gregorian time](https://github.com/w3c/sdw-time/blob/0ce7630471f2053cb4116d3361f90a9188ff04f6/rdf/time-gregorian.ttl)
 
+## Java compatible RDF reading
+
+Select `java-owlapi-5.5.1` and `parsingMode: "compatible"` to use the ordered RDF reader.
+The manager and direct translator use the same reconstruction rules.
+The manager first discovers imports and makes their signatures available at the corresponding import statements.
+Direct translation starts with any declarations the caller supplies.
+A reconstruction failure ends that attempt.
+Strict parsing, preserve mode and `normative-v1` retain their own rules.
+
+The reader decides which handler can use a statement when it visits that statement.
+Roles can change as the reader processes declarations, restrictions and property links.
+Reordering statements can therefore change the model even when the RDF graph is unchanged.
+For example, the [generic subproperty case](../../internal/mapping/rdfToOwlTranslator.axioms.test.js) keeps the data assertion in both orders but produces a data or object subproperty axiom depending on when the link is handled.
+The [parser metadata](rdf-parser-metadata.md#reading-the-java-profiles-unparsed-triples) records the remaining statements.
+
+After reconstruction, the released manager normalizes certain surviving annotation axioms.
+JavaScript applies this step on both the manager and direct routes.
+It requires exactly one surviving local declaration for the IRI.
+That declaration must identify an object or data property, and external property evidence for the same IRI prevents the replacement.
+An annotation property range then becomes an object property range over a class or a data property range over a datatype.
+A literal annotation assertion becomes a data property assertion only for a data property.
+The replacement keeps its axiom annotations.
+
+An annotation role acquired through `rdfs:subPropertyOf rdfs:label` alone does not count as an annotation declaration.
+An actual annotation declaration alongside an object or data declaration preserves the annotation readings.
+Even two differently annotated declarations for the same property prevent the replacement.
+This step leaves nested annotations, annotation subproperty links and SWRL rules alone.
+It cannot restore annotation axioms suppressed by `loadAnnotationAxioms: false`.
+See the [property normalization cases](../../internal/mapping/javaRdfPunning.test.js).
+
+Parser routes also differ in how they identify anonymous resources.
+For a blank deprecated class or property, native Turtle can supply a generated IRI as the subject of the deprecation annotation.
+When TriG supplies no such IRI, the JavaScript reader allocates an anonymous individual on first use, even if annotation axioms are disabled.
+This can shift a later imported document's generated identifiers.
+In the [TriG examples](../../internal/mapping/javaRdfManagerHeaders.test.js), the released Java provider supplies an IRI and skips the individual allocation.
+
 ## RDF axiom annotations
 
-For an OWL axiom encoded by a main RDF triple, each matching `owl:Axiom` node supplies the annotations for one axiom.
-Both profiles use this grouping in strict and compatible parsing.
+For an OWL axiom encoded by a main RDF triple, each matching `owl:Axiom` node can supply the annotations for one axiom.
+Both profiles use this grouping in strict and compatible parsing where the handler accepts the annotations.
 Normative v1 also preserves it for OWL axioms in source-preserving parsing.
 For example, two nodes citing different sources on the same OHD subproperty statement produce two independently retrievable and removable axioms.
 One node carrying both citations produces one axiom with both annotations.
 The same distinction applies to annotation assertions in FOVT and the BFO comment imported by OMIT, and survives an RDF/XML round trip.
+In Java compatible mode the named `owl:unionOf`, `owl:intersectionOf` and `owl:complementOf` handlers produce bare class equivalences even when the constructor link is reified.
+An ordinary `owl:equivalentClass` link can retain its own annotations.
+The Java reader can also attach a resource-valued annotation directly to a negative assertion while leaving an unrelated subject's metadata as a separate annotation assertion.
+Disabling standalone annotation axioms preserves accepted logical axiom annotations.
 [OWL 2 RDF mapping, annotated axioms](https://www.w3.org/TR/owl2-mapping-to-rdf/#Parsing_of_Axioms)
 
 ## RDF/XML compatible recovery
@@ -78,7 +118,7 @@ The Java profile follows its own documented behavior.
 
 ## Structural SWRL rules
 
-In `java-owlapi-5.5.1`, compatible RDF/XML and Functional Syntax recognize `SWRLRule`, `SWRLClassAtom`, `SWRLObjectPropertyAtom`, `SWRLSameIndividualAtom`, `SWRLDifferentIndividualsAtom` and `SWRLVariable`.
+In `java-owlapi-5.5.1`, compatible RDF/XML, Turtle and Functional Syntax recognize `SWRLRule`, `SWRLClassAtom`, `SWRLObjectPropertyAtom`, `SWRLSameIndividualAtom`, `SWRLDifferentIndividualsAtom` and `SWRLVariable`.
 These are structural values corresponding to the Java model interfaces.
 Read them through `getAxiomsByType("SWRLRule")` and `getLogicalAxioms()`.
 A variable's `iri` retains its full identifier.
@@ -90,7 +130,7 @@ Each rule exposes frozen `body`, `head` and `annotations` arrays.
 The two sides retain first encounter order for iteration.
 Equality compares each side as a distinct set and includes the direct literal annotations.
 Annotation-insensitive axiom queries and ordinary add/remove operations accept rules.
-RDF/XML and Functional Syntax render the edited values.
+RDF/XML, Turtle and Functional Syntax render supported edits.
 General factory methods for rule authoring and rule execution are deferred.
 
 The parser rejects the affected document for an unsupported rule, atom, constant or annotation value.
@@ -102,9 +142,7 @@ Emitted RDF uses separate lists.
 
 For RDF/XML interchange with Java OWLAPI 5.5.1, declare custom rule annotation properties.
 The native RDF reader can return the rule without its annotation when the custom property is undeclared.
-The JavaScript RDF/XML and Turtle writers check property roles in the direct ontology and its already-loaded imports.
-If reloading would remove an annotation from the rule, saving raises `ONTOLOGY_NOT_REPRESENTABLE` before opening the target.
-This check reads the owning manager's current import closure without fetching documents.
+The JavaScript RDF/XML and Turtle writers check the [mapped document](#java-rdf-storage) with the owning manager's current import closure.
 
 The Java-compatible RDF/XML writer embeds an XML literal on a rule when both readers can recover its exact lexical form.
 If either reader would change the text, saving raises `ONTOLOGY_NOT_REPRESENTABLE` before opening the target.
@@ -116,6 +154,28 @@ The named Java DL checker accepts the declared supported example.
 EL, QL and RL reject a rule.
 The normative OWL 2 grammar excludes SWRL.
 A normative destination can own a rule passed through a merger and refuses to write it.
+
+## Java RDF storage
+
+The native Java-compatible reader can normalize two equal operands to one member of an equivalence between classes, object properties or data properties.
+It can do the same for pairwise `owl:sameAs` and `owl:differentFrom`.
+Both source operands are validated, and an admitted singleton counts as one axiom.
+The public factory minima and the distinct-member checks for disjointness and `owl:AllDifferent` still apply.
+A supplied factory that lacks the required representation is never replaced with the package factory.
+
+Before opening a Turtle or RDF/XML target, the Java-profile writer reconstructs the mapped RDF graph once if it contains scoped rules or any of these singleton relations.
+It uses the already-loaded import context without fetching documents.
+The comparison covers those collections together, including annotations and consistent anonymous-individual identity.
+Losing a rule label or an unanchored singleton can raise an ontology storage error with reason `ONTOLOGY_NOT_REPRESENTABLE`.
+This check does not establish that every axiom survives serialization or every statement order gives the same result.
+The [round-trip tests](../../internal/mapping/javaRdf137Representation.test.js) exercise both serializers with declaration and subclass anchors.
+
+An ordinary property range can contain a datatype restriction with zero facets when `owl:onDatatype` has no facet values.
+A second list referring to an already consumed facet can also yield an empty restriction.
+An independent label stays separate from the facets.
+An explicit empty or malformed facet list still fails JavaScript validation.
+Both writers refuse the recovered zero-facet value before opening the target.
+The [data range tests](../../internal/mapping/javaRdfRestrictions.test.js) also distinguish ordinary singleton data Boolean round trips from the unsupported singleton data union inside a rule.
 
 ## Selection and authority
 
@@ -321,7 +381,10 @@ Normative metadata reports actual distinct header count and selected unique trip
 Both describe the original parse, not later edits or complete source preservation.
 
 In the Java profile, compatible RDF parsing retains object unions and intersections with a single distinct operand.
-Its data factory accepts those constructors, so their structure survives serialization and reload.
+For a data union or intersection the reader checks at least two physical list cells and at least one retained typed member.
+It can keep a single distinct member after filtering literal entries or normalizing equal datatypes.
+The native reader retains the constructor and original list length.
+An unsupported supplied factory can fail with `UNSUPPORTED_CONSTRUCT`.
 Source-preservation mode requires at least two entries in the original Boolean list.
 Strict RDF parsing in both profiles and compatible parsing in `normative-v1` reduce a one-item list to its operand.
 [OWL 2 RDF mapping, Table 15](https://www.w3.org/TR/owl2-mapping-to-rdf/#Parsing_of_Expressions)
@@ -352,10 +415,10 @@ Normative compatible mode preserves the named restriction as a definition under 
 Strict mapping has no such recovery.
 The Java annotation-loading setting still controls whether recovered annotations are retained.
 
-For resource assertions, Java compatible mode uses the predicate roles available before class restrictions are reconstructed.
+For resource assertions, Java compatible mode uses the predicate roles available at the assertion visit.
 A property expression recovered inside a restriction can coexist with an annotation assertion using the same IRI.
 An object-property declaration in the document or its imports, an explicit inverse-property link, or a known class range can still identify an object-property assertion.
-An `owl:equivalentProperty` link requires an established role on both sides and remains in the unparsed RDF metadata when a role is missing.
+An `owl:equivalentProperty` link requires a common logical role on both sides and can remain in the unparsed RDF metadata when a role is missing.
 When a property has both object and annotation declarations, the Java profile reads an IRI range as an annotation property range and still uses the object role where a logical axiom requires it.
 In compatible mode the released Java domain handler prefers an available object role even when the same property has a literal range.
 FOAF and SIOC therefore retain object-property domains alongside data-property ranges.
@@ -375,10 +438,10 @@ Missing, ambiguous and different targets remain visible as unparsed RDF.
 Strict mapping requires the original RDF term identity specified in [Table 17 of the OWL 2 RDF mapping](https://www.w3.org/TR/owl2-mapping-to-rdf/#Parsing_of_Annotated_Axioms).
 
 The Java-compatible RDF loader can discard a sole declared header's IRI when an ontology annotation refers to that IRI and the header has imports.
-It adopts a sole remaining candidate or stays anonymous when every candidate is filtered out.
-If every remaining candidate collides with a loaded ontology, the load fails and retains the completed imports.
+It adopts a sole remaining candidate or stays anonymous when every candidate is filtered out, even if those discarded IDs are already registered.
+A surviving ID that collides with a loaded ontology can still fail the load and leave completed imports registered.
 When several candidates survive, Java's choice is unspecified.
-An occupied original ID leaves the JavaScript load anonymous when a candidate is available.
+JavaScript can retain an available original ID or leave the load anonymous if the original is occupied.
 The normative loader selects the header under [Table 4 of the OWL 2 RDF mapping](https://www.w3.org/TR/owl2-mapping-to-rdf/#Parsing_of_the_Ontology_Header_and_Declarations).
 
 In the Java profile, unqualified DL Syntax names use a fresh `http://www.semanticweb.org/ontologies/Ontology<number>#` namespace per parse.
@@ -393,6 +456,9 @@ Closure providers query current membership on each call and return that call's d
 The ledger and public API registry distinguish these timing contracts from Java/JS collection shapes.
 
 ## Qualification and recovery
+
+The ordered compatible reader is enabled in the current source under the existing Java profile identifier.
+The [activation and package qualification plan](../plans/2026-12-15-java-rdf-traversal-implementation-plan.md) separates this source change from installed-package checks and authorization to publish.
 
 Use the [comparison report](../../README.md#compare-java-and-javascript) to find the Java release, the measured JS subject, the parsing mode, and the outcome on the ontology or API workload you use.
 A checkout observation is labelled `SOURCE`.

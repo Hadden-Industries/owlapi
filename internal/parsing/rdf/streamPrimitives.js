@@ -3,7 +3,7 @@ import { usesJavaRdfHandlerOrder } from "../../behavior/ontologyBehaviorContext.
 import { javaTraversalEnabled } from "../../behavior/javaRdfTraversal.js";
 import { CompactRdfGraph } from "../../rdfjs/compactRdfGraph.js";
 
-/** Repeated role tests are needed only by the compatible Java RDF consumer.
+/** Only the compatible Java RDF consumer needs the full occurrence stream.
  * Other readers still record the independent statement occurrence count. */
 export function createParserGraph(configuration) {
   const compatible = usesJavaRdfHandlerOrder(
@@ -12,11 +12,8 @@ export function createParserGraph(configuration) {
     ),
     configuration.parsingMode,
   );
-  const captureJavaOccurrences =
-    compatible && javaTraversalEnabled(configuration);
   return new CompactRdfGraph({
-    trackRoleEvidence: compatible && !captureJavaOccurrences,
-    captureJavaOccurrences,
+    captureJavaOccurrences: compatible && javaTraversalEnabled(configuration),
     sourceConfiguration: configuration,
   });
 }

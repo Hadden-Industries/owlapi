@@ -1,10 +1,7 @@
-import { afterAll, expect, jest, test } from "@jest/globals";
+import { expect, jest, test } from "@jest/globals";
 import { prefixes } from "../../test/fixtures/javaRdfTraversal.js";
 
-const gate = "../behavior/javaRdfTraversal.js";
-jest.unstable_mockModule(gate, () => ({ javaTraversalEnabled: () => true }));
 const api = await import("../../index.js");
-afterAll(() => jest.unstable_unmockModule(gate));
 
 const swrl = "http://www.w3.org/2003/11/swrl#";
 const owl = "http://www.w3.org/2002/07/owl#";

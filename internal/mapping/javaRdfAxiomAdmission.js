@@ -9,6 +9,14 @@ import {
 import { StructuralHashTable } from "../collections/structuralHashTable.js";
 import { isNativeStructuralValue } from "../collections/structuralProjection.js";
 
+function repairCandidate(axiom) {
+  return (
+    axiom.kind === OWLObjectKind.ANNOTATION_PROPERTY_RANGE_AXIOM ||
+    (axiom.kind === OWLObjectKind.ANNOTATION_ASSERTION_AXIOM &&
+      axiom.value.kind === OWLObjectKind.LITERAL)
+  );
+}
+
 const prototype = OWLStructuralObject.prototype;
 const stripGetter = Object.getOwnPropertyDescriptor(
   prototype,
@@ -48,6 +56,7 @@ function singletonOperand(axiom) {
 /** One attempt's settled output and the additions of at most one redispatch. */
 export class JavaRdfAxiomAdmission {
   #sink;
+  #hasRepairCandidate = false;
   #limit;
   #removed = new StructuralSet();
   #pending;
@@ -151,6 +160,7 @@ export class JavaRdfAxiomAdmission {
 
   #publish(axiom) {
     if (!this.#sink.add(axiom)) return;
+    if (repairCandidate(axiom)) this.#hasRepairCandidate = true;
     const record = this.#representative(axiom);
     if (record) record.full.value = axiom;
     const family = this.#family(axiom, true);
@@ -194,6 +204,69 @@ export class JavaRdfAxiomAdmission {
 
   beginReplacement() {
     this.#pending = new StructuralSet();
+  }
+
+  // Only final local survivors can establish a unique declaration. In
+  // particular two differently annotated declarations remain distinct.
+  async repairPropertyUses(factory, externalProperties) {
+    if (!this.#hasRepairCandidate) return;
+    const declarations = new Map(),
+      candidates = [];
+    for (const axiom of this.#sink) {
+      const turn = this.#execution.cooperate();
+      if (turn) await turn;
+      if (axiom.kind === OWLObjectKind.DECLARATION_AXIOM) {
+        const iri = axiom.entity.iri.value;
+        declarations.set(iri, declarations.has(iri) ? undefined : axiom.entity);
+      } else if (repairCandidate(axiom)) candidates.push(axiom);
+    }
+    for (const axiom of candidates) {
+      const turn = this.#execution.cooperate();
+      if (turn) await turn;
+      const iri = axiom.property.iri.value;
+      const property = declarations.get(iri);
+      if (!property || externalProperties?.has(iri)) continue;
+      const data = property.kind === OWLObjectKind.DATA_PROPERTY;
+      if (!data && property.kind !== OWLObjectKind.OBJECT_PROPERTY) continue;
+      let replacement;
+      if (axiom.kind === OWLObjectKind.ANNOTATION_PROPERTY_RANGE_AXIOM) {
+        const range = await this.#execution.afterFactoryCall(
+          data
+            ? factory.getOWLDatatype(axiom.range)
+            : factory.getOWLClass(axiom.range),
+        );
+        replacement = data
+          ? factory.getOWLDataPropertyRangeAxiom(
+              property,
+              range,
+              axiom.annotations,
+            )
+          : factory.getOWLObjectPropertyRangeAxiom(
+              property,
+              range,
+              axiom.annotations,
+            );
+      } else {
+        if (!data) continue;
+        const subject =
+          axiom.subject.kind === OWLObjectKind.IRI
+            ? await this.#execution.afterFactoryCall(
+                factory.getOWLNamedIndividual(axiom.subject),
+              )
+            : axiom.subject;
+        replacement = factory.getOWLDataPropertyAssertionAxiom(
+          property,
+          subject,
+          axiom.value,
+          axiom.annotations,
+        );
+      }
+      await this.#execution.afterFactoryCall(replacement);
+      // Remove before insertion so the structural sink can coalesce a
+      // duplicate without transiently charging an additional survivor.
+      this.#sink.delete(axiom);
+      this.#sink.add(replacement);
+    }
   }
 
   // Structural probes can themselves consume a complete host turn. The

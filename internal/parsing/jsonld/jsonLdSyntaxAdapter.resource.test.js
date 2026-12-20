@@ -8,6 +8,7 @@ import {
 
 import processor from "./provider/jsonld.js";
 import { JsonLdSyntaxAdapter } from "./jsonLdSyntaxAdapter.js";
+import { readSourceStatementCount } from "../../rdfjs/sourceStatementCount.js";
 
 const contextDocument = JSON.stringify({
   "@context": { ex: "urn:test:" },
@@ -369,7 +370,7 @@ describe("JSON-LD producer quad budget", () => {
   });
 });
 
-test("private Java capture follows admitted JSON-LD emissions, including repeated mutable records", async () => {
+test("Java capture follows admitted JSON-LD emissions, including repeated mutable records", async () => {
   const type = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
   const label = { "@value": "Café 🦉", "@language": "fr" };
   const input = {
@@ -394,79 +395,63 @@ test("private Java capture follows admitted JSON-LD emissions, including repeate
     behaviorProfileId: "java-owlapi-5.5.1",
     parsingMode: "compatible",
   };
-  const ordinary = await new JsonLdSyntaxAdapter().parse(
-    new StringDocumentSource(text),
-    java,
-  );
-  expect(ordinary.dataset.capturesJavaOccurrences).toBe(false);
-
-  const policy = "../../behavior/javaRdfTraversal.js";
-  jest.unstable_mockModule(policy, () => ({
-    javaTraversalEnabled: () => true,
-  }));
-  try {
-    await jest.isolateModulesAsync(async () => {
-      const { JsonLdSyntaxAdapter: Adapter } =
-        await import("./jsonLdSyntaxAdapter.js");
-      const { readSourceStatementCount } =
-        await import("../../rdfjs/sourceStatementCount.js");
-      const doc = new StringDocumentSource(text);
-      const native = new Adapter();
-      const selected = new Adapter({
-        loadImplementation: async () => ({
-          ...processor,
-          async toRDF(document, options) {
-            const emitted = await processor.toRDF(document, options);
-            // Interleave the duplicate and reuse a single provider object.
-            return (function* () {
-              const record = {};
-              for (const i of [1, 0, 2, 3, 4])
-                yield Object.assign(record, emitted[i]);
-              record.object = null;
-            })();
-          },
-        }),
-      });
-      for (const config of [
-        { behaviorProfileId: "normative-v1", parsingMode: "compatible" },
-        { ...java, parsingMode: "strict" },
-        { ...java, parsingMode: "preserve" },
-      ]) {
-        const { dataset } = await native.parse(doc, config);
-        expect(dataset.capturesJavaOccurrences).toBe(false);
-        expect(dataset.size).toBe(4);
-        expect(readSourceStatementCount(dataset)).toBe(5);
-      }
-      const observed = [];
-      for (const adapter of [native, selected]) {
-        await expect(
-          adapter.parse(doc, { ...java, maxQuads: 4 }),
-        ).rejects.toMatchObject({
-          code: "RESOURCE_LIMIT_EXCEEDED",
-          resource: "maxQuads",
-          limit: 4,
-          observed: 5,
-        });
-        const { dataset } = await adapter.parse(doc, { ...java, maxQuads: 5 });
-        expect(dataset.capturesJavaOccurrences).toBe(true);
-        expect(dataset.size).toBe(4);
-        expect(readSourceStatementCount(dataset)).toBe(5);
-        expect([...dataset.javaBlankAllocations()]).toEqual([]);
-        observed.push(dataset);
-      }
-      for (const [dataset, order, rows] of [
-        [observed[0], [0, 1, 2, 3, 4], [0, 1, 1, 2, 3]],
-        [observed[1], [1, 0, 2, 3, 4], [0, 1, 0, 2, 3]],
-      ]) {
-        const events = [...dataset.javaEvents()];
-        expect(events.map((e) => e.row)).toEqual(rows);
-        expect(events.map((e) => e.position)).toEqual([1, 2, 3, 4, 5]);
-        for (const [i, event] of events.entries()) {
-          expect(event.quad).toMatchObject(quads[order[i]]);
-        }
-      }
+  const doc = new StringDocumentSource(text);
+  const native = new JsonLdSyntaxAdapter();
+  const selected = new JsonLdSyntaxAdapter({
+    loadImplementation: async () => ({
+      ...processor,
+      async toRDF(document, options) {
+        const emitted = await processor.toRDF(document, options);
+        // Interleave the duplicate and reuse a single provider object.
+        return (function* () {
+          const record = {};
+          for (const i of [1, 0, 2, 3, 4])
+            yield Object.assign(record, emitted[i]);
+          record.object = null;
+        })();
+      },
+    }),
+  });
+  for (const config of [
+    { behaviorProfileId: "normative-v1", parsingMode: "compatible" },
+    { ...java, parsingMode: "strict" },
+    { ...java, parsingMode: "preserve" },
+  ]) {
+    const { dataset } = await native.parse(doc, config);
+    try {
+      expect(dataset.capturesJavaOccurrences).toBe(false);
+      expect(dataset.size).toBe(4);
+      expect(readSourceStatementCount(dataset)).toBe(5);
+    } finally {
+      dataset.release();
+    }
+  }
+  for (const [adapter, order, rows] of [
+    [native, [0, 1, 2, 3, 4], [0, 1, 1, 2, 3]],
+    [selected, [1, 0, 2, 3, 4], [0, 1, 0, 2, 3]],
+  ]) {
+    await expect(
+      adapter.parse(doc, { ...java, maxQuads: 4 }),
+    ).rejects.toMatchObject({
+      code: "RESOURCE_LIMIT_EXCEEDED",
+      resource: "maxQuads",
+      limit: 4,
+      observed: 5,
     });
-  } finally {
-    jest.unstable_unmockModule(policy);
+    const { dataset } = await adapter.parse(doc, { ...java, maxQuads: 5 });
+    try {
+      expect(dataset.capturesJavaOccurrences).toBe(true);
+      expect(dataset.size).toBe(4);
+      expect(readSourceStatementCount(dataset)).toBe(5);
+      expect([...dataset.javaBlankAllocations()]).toEqual([]);
+      const events = [...dataset.javaEvents()];
+      expect(events.map((e) => e.row)).toEqual(rows);
+      expect(events.map((e) => e.position)).toEqual([1, 2, 3, 4, 5]);
+      for (const [i, event] of events.entries()) {
+        expect(event.quad).toMatchObject(quads[order[i]]);
+      }
+    } finally {
+      dataset.release();
+    }
   }
 });

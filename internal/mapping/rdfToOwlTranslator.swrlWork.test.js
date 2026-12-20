@@ -50,7 +50,7 @@ function sharedRuleDataset() {
   ]);
 }
 
-test("reconstructs each shared atom and rule side once in source order", async () => {
+test("visits each shared predicate once in handler order and preserves rule body order", async () => {
   const dataFactory = new OWLDataFactory(profile);
   const getClass = jest.spyOn(dataFactory, "getOWLClass");
   const { ontology } = await new RdfToOwlTranslator({ dataFactory }).translate(
@@ -76,7 +76,7 @@ test("reconstructs each shared atom and rule side once in source order", async (
     sharedAtom: first.head[0] === first.body[1],
     sharedVariable: first.body[0].argument === first.body[1].argument,
   }).toEqual({
-    requestedClasses: [nn("Zebra").value, nn("Animal").value],
+    requestedClasses: [nn("Animal").value, nn("Zebra").value],
     sharedBody: true,
     sharedAtom: true,
     sharedVariable: true,

@@ -1,74 +1,68 @@
 import { expect, jest, test } from "@jest/globals";
 import { prefixes } from "../../test/fixtures/javaRdfTraversal.js";
 
-const gate = "../behavior/javaRdfTraversal.js";
 const prefix = prefixes + "@prefix swrl: <http://www.w3.org/2003/11/swrl#>.\n";
 const java = { behaviorProfileId: "java-owlapi-5.5.1" };
 const documentIRI = "urn:roles:document";
 const xsd = "http://www.w3.org/2001/XMLSchema#";
 
 async function withRules(route, run) {
-  jest.unstable_mockModule(gate, () => ({ javaTraversalEnabled: () => true }));
-  try {
-    await jest.isolateModulesAsync(async () => {
-      const {
-        OWLManager,
-        StringDocumentSource,
-        OWLOntologyLoaderConfiguration,
-        OWLDataFactory,
-      } = await import("../../index.js");
-      const { createTurtleSyntaxAdapter } =
-        await import("../parsing/rdf/n3SyntaxAdapter.js");
-      const { RdfToOwlTranslator } = await import("./rdfToOwlTranslator.js");
-      async function load(body, options = {}) {
-        const source = new StringDocumentSource(prefix + body + "\n", {
-          documentIRI,
-          format: "turtle",
-        });
-        const configuration = new OWLOntologyLoaderConfiguration({
-          ...java,
-          parsingMode: "compatible",
-          ...options,
-        });
-        let ontology, metadata;
-        if (route === "direct") {
-          const { dataset } = await createTurtleSyntaxAdapter().parse(
-            source,
-            configuration,
-          );
-          try {
-            const result = await new RdfToOwlTranslator({
-              dataFactory: new OWLDataFactory(java),
-            }).translate(dataset, { configuration, documentIRI });
-            ontology = result.ontology;
-            metadata = result.context.loaderMetaData;
-          } finally {
-            dataset.release();
-          }
-        } else {
-          const manager = OWLManager.createOWLOntologyManager(java);
-          ontology = await manager.loadOntologyFromOntologyDocument(
-            source,
-            configuration,
-          );
-          metadata = manager
-            .getOntologyFormat(ontology)
-            .getOntologyLoaderMetaData();
+  await jest.isolateModulesAsync(async () => {
+    const {
+      OWLManager,
+      StringDocumentSource,
+      OWLOntologyLoaderConfiguration,
+      OWLDataFactory,
+    } = await import("../../index.js");
+    const { createTurtleSyntaxAdapter } =
+      await import("../parsing/rdf/n3SyntaxAdapter.js");
+    const { RdfToOwlTranslator } = await import("./rdfToOwlTranslator.js");
+    async function load(body, options = {}) {
+      const source = new StringDocumentSource(prefix + body + "\n", {
+        documentIRI,
+        format: "turtle",
+      });
+      const configuration = new OWLOntologyLoaderConfiguration({
+        ...java,
+        parsingMode: "compatible",
+        ...options,
+      });
+      let ontology, metadata;
+      if (route === "direct") {
+        const { dataset } = await createTurtleSyntaxAdapter().parse(
+          source,
+          configuration,
+        );
+        try {
+          const result = await new RdfToOwlTranslator({
+            dataFactory: new OWLDataFactory(java),
+          }).translate(dataset, { configuration, documentIRI });
+          ontology = result.ontology;
+          metadata = result.context.loaderMetaData;
+        } finally {
+          dataset.release();
         }
-        const rules = [...ontology.getAxiomsByType("SWRLRule")];
-        expect(rules).toHaveLength(1);
-        expect(metadata.getUnparsedTriples()).toEqual([]);
-        return {
-          rule: rules[0],
-          ontology,
-          statements: metadata.getTripleCount(),
-        };
+      } else {
+        const manager = OWLManager.createOWLOntologyManager(java);
+        ontology = await manager.loadOntologyFromOntologyDocument(
+          source,
+          configuration,
+        );
+        metadata = manager
+          .getOntologyFormat(ontology)
+          .getOntologyLoaderMetaData();
       }
-      await run(load);
-    });
-  } finally {
-    jest.unstable_unmockModule(gate);
-  }
+      const rules = [...ontology.getAxiomsByType("SWRLRule")];
+      expect(rules).toHaveLength(1);
+      expect(metadata.getUnparsedTriples()).toEqual([]);
+      return {
+        rule: rules[0],
+        ontology,
+        statements: metadata.getTripleCount(),
+      };
+    }
+    await run(load);
+  });
 }
 
 const self = "owl:hasSelf a owl:AnnotationProperty . _:r a swrl:Imp";

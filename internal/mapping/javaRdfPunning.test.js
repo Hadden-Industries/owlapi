@@ -486,6 +486,7 @@ const anonymous = (row) =>
         "An assertion used an undeclared property and was kept as an annotation",
     }));
 const rdf = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
+const rdfs = "http://www.w3.org/2000/01/rdf-schema#";
 const owl = "http://www.w3.org/2002/07/owl#";
 const string = "http://www.w3.org/2001/XMLSchema#string";
 const xml = (children) =>
@@ -774,6 +775,330 @@ const objectRange = ":p rdfs:range owl:Thing .";
 const rangeLiteral = objectRange + ' :C :p "v" .';
 const scopedValue = swrl + scoped(valueOperand, "_:x");
 const rangeProbe = { ...residual, object: named(owl + "Thing") };
+
+// The released default manager normalizes surviving annotation uses after
+// dispatch. The no-repair observer retains their original annotation kinds.
+const rangeUse =
+  ':p rdfs:subPropertyOf rdfs:label; rdfs:range xsd:string . :x :p "val" .';
+const dataRole = ":p a owl:DatatypeProperty . ";
+const dataUse = dataRole + rangeUse;
+const noteOn = (id, source, property, target) =>
+  ` _:${id} a owl:Axiom; owl:annotatedSource ${source}; owl:annotatedProperty ${property}; owl:annotatedTarget ${target}; rdfs:comment "${id}" .`;
+const declarationNote = (id) =>
+  noteOn(id, ":p", "rdf:type", "owl:DatatypeProperty");
+const normalIRI = (value) => ["IRI", value];
+const normalEntity = (kind, value = iri("p")) => [
+  "OWL" + kind,
+  normalIRI(value),
+];
+const normalText = (text) => [
+  "OWLLiteral",
+  text,
+  "",
+  normalEntity("Datatype", string),
+];
+const comment = (id) => [
+  [
+    "OWLAnnotation",
+    normalEntity("AnnotationProperty", rdfs + "comment"),
+    normalText(id),
+    [],
+  ],
+];
+const roleDeclaration = (kind, notes = []) => [
+  "OWLDeclarationAxiom",
+  normalEntity(kind + "Property"),
+  notes,
+];
+const annotationLink = [
+  "OWLSubAnnotationPropertyOfAxiom",
+  normalEntity("AnnotationProperty"),
+  normalEntity("AnnotationProperty", rdfs + "label"),
+  [],
+];
+const originalRange = [
+  "OWLAnnotationPropertyRangeAxiom",
+  normalEntity("AnnotationProperty"),
+  normalIRI(string),
+  [],
+];
+const originalAssertion = [
+  "OWLAnnotationAssertionAxiom",
+  normalEntity("AnnotationProperty"),
+  normalIRI(iri("x")),
+  normalText("val"),
+  [],
+];
+const normalizedRange = (kind, notes = []) => [
+  "OWL" + kind + "PropertyRangeAxiom",
+  normalEntity(kind + "Property"),
+  normalEntity(kind === "Data" ? "Datatype" : "Class", string),
+  notes,
+];
+const normalizedAssertion = (notes = [], property = iri("p")) => [
+  "OWLDataPropertyAssertionAxiom",
+  normalEntity("DataProperty", property),
+  normalEntity("NamedIndividual", iri("x")),
+  normalText("val"),
+  notes,
+];
+
+test.each([
+  [
+    "data",
+    dataUse,
+    [roleDeclaration("Data")],
+    [annotationLink, normalizedRange("Data"), normalizedAssertion()],
+  ],
+  [
+    "object",
+    ":p a owl:ObjectProperty . " + rangeUse,
+    [roleDeclaration("Object")],
+    [annotationLink, normalizedRange("Object"), originalAssertion],
+  ],
+  [
+    "dual",
+    ":p a owl:DatatypeProperty, owl:AnnotationProperty . " + rangeUse,
+    [roleDeclaration("Data"), roleDeclaration("Annotation")],
+    [annotationLink, originalRange, originalAssertion],
+  ],
+  [
+    "undeclared",
+    rangeUse,
+    [],
+    [annotationLink, originalRange, originalAssertion],
+  ],
+  [
+    "implicit data",
+    rangeUse + " :r owl:onProperty :p; owl:someValuesFrom xsd:string .",
+    [],
+    [annotationLink, originalRange, originalAssertion],
+  ],
+  [
+    "one labelled declaration",
+    dataUse + declarationNote("one"),
+    [roleDeclaration("Data", comment("one"))],
+    [annotationLink, normalizedRange("Data"), normalizedAssertion()],
+  ],
+  [
+    "two surviving declarations",
+    dataUse + declarationNote("one") + declarationNote("two"),
+    [
+      roleDeclaration("Data", comment("one")),
+      roleDeclaration("Data", comment("two")),
+    ],
+    [annotationLink, originalRange, originalAssertion],
+  ],
+  [
+    "reified range and assertion",
+    dataUse +
+      noteOn("first", ":p", "rdfs:range", "xsd:string") +
+      noteOn("second", ":x", ":p", '"val"'),
+    [roleDeclaration("Data")],
+    [
+      annotationLink,
+      normalizedRange("Data", comment("first")),
+      normalizedAssertion(comment("second")),
+    ],
+  ],
+  [
+    "reserved predicate in chron1",
+    ':root a owl:Ontology . rdfs:label rdfs:subPropertyOf rdf:type . rdf:type a owl:DatatypeProperty . :x a "val" .',
+    [
+      ["OWLDeclarationAxiom", normalEntity("DataProperty", rdf + "type"), []],
+      [
+        "OWLSubDataPropertyOfAxiom",
+        normalEntity("DataProperty", rdfs + "label"),
+        normalEntity("DataProperty", rdf + "type"),
+        [],
+      ],
+    ],
+    [normalizedAssertion([], rdf + "type")],
+  ],
+])(
+  "final property normalization respects %s",
+  async (_, body, always, enabled) => {
+    await observeRecovery(body, ({ annotations, axioms, unparsed }) => {
+      const expected = annotations ? [...always, ...enabled] : always;
+      expect(axioms).toHaveLength(expected.length);
+      expect(axioms).toEqual(expect.arrayContaining(expected));
+      expect(unparsed).toEqual([]);
+    });
+  },
+);
+test("final property normalization coalesces a typed duplicate only after admission", async () => {
+  const { IRI, OWLDataFactory } = await import("../../index.js");
+  const { JavaRdfAxiomAdmission } = await import("./javaRdfAxiomAdmission.js");
+  const { OntologyBuildBuffer } =
+    await import("../model/ontologyBuildBuffer.js");
+  const { StructuralAxiomSet } = await import("../model/axiomSemantics.js");
+  const df = new OWLDataFactory({ behaviorProfileId: "java-owlapi-5.5.1" });
+  const name = IRI.create(iri("p")),
+    subject = IRI.create(iri("x"));
+  const dp = df.getOWLDataProperty(name),
+    literal = df.getOWLLiteral("val");
+  const declaration = df.getOWLDeclarationAxiom(dp);
+  const typed = df.getOWLDataPropertyAssertionAxiom(
+    dp,
+    df.getOWLNamedIndividual(subject),
+    literal,
+  );
+  const annotation = df.getOWLAnnotationAssertionAxiom(
+    df.getOWLAnnotationProperty(name),
+    subject,
+    literal,
+  );
+  const execution = {
+    cooperate() {},
+    cooperateBatch() {},
+    afterFactoryCall: (value) => value,
+  };
+  for (const Sink of [OntologyBuildBuffer, StructuralAxiomSet]) {
+    const make = (limit) =>
+      Sink === OntologyBuildBuffer ? new Sink(limit) : new Sink();
+    const sink = make(3);
+    const admitted = new JavaRdfAxiomAdmission(sink, 3, true, execution);
+    const limited = new JavaRdfAxiomAdmission(make(2), 2, true, execution);
+    for (const value of [declaration, typed]) {
+      admitted.add(value);
+      limited.add(value);
+    }
+    expect(() => limited.add(annotation)).toThrow(
+      expect.objectContaining({ resource: "maxAxioms", limit: 2 }),
+    );
+    admitted.add(annotation);
+    expect(sink.size).toBe(3);
+    await admitted.repairPropertyUses(df);
+    expect([...sink]).toEqual([declaration, typed]);
+    expect([...sink][1]).toBe(typed);
+    expect(admitted.additions).toBe(3);
+  }
+});
+
+test("final property normalization requires local evidence and preserves callback failures before transfer", async () => {
+  await candidate(async () => {
+    const {
+      IRI,
+      OWLDataFactory,
+      OWLManager,
+      OWLOntologyLoaderConfiguration,
+      StringDocumentSource,
+    } = await import("../../index.js");
+    const { OntologyState } = await import("../model/ontologyState.js");
+    const { createTurtleSyntaxAdapter } =
+      await import("../parsing/rdf/n3SyntaxAdapter.js");
+    const { RdfToOwlTranslator } = await import("./rdfToOwlTranslator.js");
+    const java = { behaviorProfileId: "java-owlapi-5.5.1" };
+    const input = (body) =>
+      new StringDocumentSource(prefixes + body, { format: "turtle" });
+    for (const managerEntry of [true, false]) {
+      const read = async (
+        dataFactory,
+        body,
+        options = {},
+        external = false,
+      ) => {
+        const declaration = dataFactory.getOWLDataProperty(
+          IRI.create(iri("p")),
+        );
+        if (managerEntry) {
+          const manager = OWLManager.createOWLOntologyManager({
+            ...java,
+            dataFactory,
+          });
+          if (external) {
+            const imported = manager.createOntology(
+              dataFactory.getOWLOntologyID(IRI.create(iri("leaf"))),
+            );
+            manager.addAxiom(
+              imported,
+              dataFactory.getOWLDeclarationAxiom(declaration),
+            );
+            body = ":root a owl:Ontology; owl:imports :leaf . " + body;
+          }
+          return manager.loadOntologyFromOntologyDocument(input(body), {
+            parsingMode: "compatible",
+            ...options,
+          });
+        }
+        const configuration = new OWLOntologyLoaderConfiguration({
+          ...java,
+          parsingMode: "compatible",
+          ...options,
+        });
+        const { dataset } = await createTurtleSyntaxAdapter().parse(
+          input(body),
+          configuration,
+        );
+        try {
+          const reader = new RdfToOwlTranslator({ dataFactory });
+          const { ontology } = await reader.translate(dataset, {
+            configuration,
+            declarationEntities: external ? [declaration] : [],
+          });
+          return ontology;
+        } finally {
+          dataset.release();
+        }
+      };
+      const external = await read(new OWLDataFactory(java), rangeUse, {}, true);
+      const values = [...external.getAxioms()].map((a) =>
+        a.toStructuralTuple(),
+      );
+      expect(values).toHaveLength(3);
+      expect(values).toEqual(
+        expect.arrayContaining([
+          annotationLink,
+          originalRange,
+          originalAssertion,
+        ]),
+      );
+      expect(
+        (
+          await read(new OWLDataFactory(java), dataUse, { maxAxioms: 4 })
+        ).getAxiomCount(),
+      ).toBe(4);
+      await expect(
+        read(new OWLDataFactory(java), dataUse, { maxAxioms: 3 }),
+      ).rejects.toMatchObject({
+        code: "RESOURCE_LIMIT_EXCEEDED",
+        resource: "maxAxioms",
+        limit: 3,
+      });
+      for (const abort of [false, true]) {
+        const reason = new Error("stop final property normalization");
+        const controller = new AbortController();
+        const seen = [];
+        const proto = Object.getPrototypeOf(
+          new OntologyState().createMutationDraft(),
+        );
+        const batch = jest.spyOn(proto, "stageBuiltAxioms");
+        const individual = jest.spyOn(proto, "stageAxiomAddition");
+        const factory = new OWLDataFactory(java);
+        const original = factory.getOWLDataPropertyAssertionAxiom;
+        factory.getOWLDataPropertyAssertionAxiom = function (...args) {
+          seen.push(args[0].iri.value);
+          if (!abort) throw reason;
+          const value = original.apply(this, args);
+          controller.abort(reason);
+          return value;
+        };
+        try {
+          await expect(
+            read(factory, dataUse, { signal: controller.signal }),
+          ).rejects.toBe(reason);
+          expect(seen).toEqual([iri("p")]);
+          expect(batch).not.toHaveBeenCalled();
+          expect(individual).not.toHaveBeenCalled();
+        } finally {
+          batch.mockRestore();
+          individual.mockRestore();
+        }
+      }
+    }
+  });
+});
+
 const laterLiteral = {
   ...literalWarning,
   object: "foo",

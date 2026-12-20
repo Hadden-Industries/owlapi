@@ -1,6 +1,7 @@
 import { expect, test } from "@jest/globals";
 import { rdfDataFactory as data, rdfDatasetFactory } from "./environment.js";
 import { CompactRdfGraph, isCompactRdfGraph } from "./compactRdfGraph.js";
+import { readSourceStatementCount } from "./sourceStatementCount.js";
 import { createRdfReadView } from "../mapping/rdfReadView.js";
 import { selectOntologyGraph } from "./graphPolicy.js";
 import { createTurtleSyntaxAdapter } from "../parsing/rdf/n3SyntaxAdapter.js";
@@ -9,7 +10,7 @@ import { StringDocumentSource } from "../../io/stringDocumentSource.js";
 import { JsonLdSyntaxAdapter } from "../parsing/jsonld/jsonLdSyntaxAdapter.js";
 
 test.each(["normative-v1", "java-owlapi-5.5.1"])(
-  "records repeated links only for compatible Java reconstruction (%s)",
+  "replays every physical link in order only for compatible Java reconstruction (%s)",
   async (behaviorProfileId) => {
     const sub = "http://www.w3.org/2000/01/rdf-schema#subPropertyOf";
     const turtle =
@@ -48,14 +49,35 @@ test.each(["normative-v1", "java-owlapi-5.5.1"])(
       );
       const json = await jsonld.parse(new StringDocumentSource("{}"), options);
       for (const graph of [dataset, rdfxml, json.dataset]) {
-        expect(graph.size).toBe(2);
-        const tracked =
-          behaviorProfileId === "java-owlapi-5.5.1" &&
-          parsingMode === "compatible";
-        for (const row of [0, 1])
-          expect(graph.evidenceRepeatsAt(row)?.length ?? 0).toBe(
-            tracked ? 14 : 0,
-          );
+        try {
+          expect(graph.size).toBe(2);
+          expect(readSourceStatementCount(graph)).toBe(16);
+          const tracked =
+            behaviorProfileId === "java-owlapi-5.5.1" &&
+            parsingMode === "compatible";
+          expect(graph.capturesJavaOccurrences).toBe(tracked);
+          expect(graph.usesJavaRdfHandlerOrder).toBe(tracked);
+          if (!tracked) continue;
+          const events = [...graph.javaEvents()];
+          expect(events).toHaveLength(16);
+          for (const [i, { row, position, quad }] of events.entries()) {
+            expect(row).toBe(i % 2);
+            expect(position).toBe(i + 1);
+            expect([
+              quad.subject,
+              quad.predicate,
+              quad.object,
+              quad.graph,
+            ]).toEqual([
+              data.namedNode(i % 2 ? "urn:b" : "urn:a"),
+              data.namedNode(sub),
+              data.namedNode(i % 2 ? "urn:a" : "urn:b"),
+              data.defaultGraph(),
+            ]);
+          }
+        } finally {
+          graph.release();
+        }
       }
     }
   },
@@ -74,8 +96,15 @@ test("deduplicates ordinary graph insertions and projected duplicates without a 
   graph.add(data.quad(a.subject, predicate, a.object, data.namedNode("urn:g")));
   const merged = graph.seal().project();
   expect(merged.size).toBe(2);
-  for (const item of [a, b])
-    expect(merged.evidenceRepeatsAt(merged.rowOf(item))).toBeUndefined();
+  expect(merged.hasJavaEvents).toBe(false);
+  const read = createRdfReadView(merged, { check() {} }, false, new Set());
+  expect(read.javaEventSource).toBe("iteration");
+  expect([...read.javaEvents()].map(({ quad }) => quad.subject)).toEqual([
+    a.subject,
+    b.subject,
+  ]);
+  expect(read.sourceOrdinalOf(a)).toBe(0);
+  expect(read.sourceOrdinalOf(b)).toBe(1);
 });
 
 test.each([
@@ -84,9 +113,9 @@ test.each([
   ["http://www.w3.org/2000/01/rdf-schema#range", true],
   ["http://www.w3.org/2000/01/rdf-schema#range", false],
 ])(
-  "tracks repeated %s only with role replay enabled (%s)",
-  (predicate, trackRoleEvidence) => {
-    const graph = new CompactRdfGraph({ trackRoleEvidence });
+  "keeps unique source rows separate from physical %s events (capture %s)",
+  (predicate, captureJavaOccurrences) => {
+    const graph = new CompactRdfGraph({ captureJavaOccurrences });
     const s = data.blankNode("restriction");
     const on = data.namedNode(predicate);
     const named = data.namedNode("urn:catalog");
@@ -98,15 +127,23 @@ test.each([
         ...read.sourceQuads({ predicates: [on.value], typeValues: [] }),
       ];
       expect(view.size).toBe(2);
-      expect(rows.map((q) => q.object.value)).toEqual(
-        trackRoleEvidence ? ["urn:a", "urn:b", "urn:a"] : ["urn:a", "urn:b"],
+      expect(rows.map((q) => q.object.value)).toEqual(["urn:a", "urn:b"]);
+      expect(read.javaEventSource).toBe(
+        captureJavaOccurrences ? "parser" : "iteration",
+      );
+      expect(
+        [...read.javaEvents()].map(({ quad }) => quad.object.value),
+      ).toEqual(
+        captureJavaOccurrences
+          ? ["urn:a", "urn:b", "urn:a"]
+          : ["urn:a", "urn:b"],
       );
     }
   },
 );
 
 test("replays separated existential tests without moving the first row or changing graph identity", () => {
-  const graph = new CompactRdfGraph({ trackRoleEvidence: true });
+  const graph = new CompactRdfGraph({ captureJavaOccurrences: true });
   const named = data.namedNode("urn:catalog");
   const s = data.blankNode("restriction");
   const owl = "http://www.w3.org/2002/07/owl#";
@@ -134,31 +171,41 @@ test("replays separated existential tests without moving the first row or changi
     expect(read.sourceOrdinalOf(data.quad(s, some, filler))).toBe(0);
     expect(
       [...read.sourceQuads(selection)].map((q) => q.predicate.value),
-    ).toEqual(
-      view === selected
-        ? [some.value, on.value, some.value]
-        : [some.value, on.value, some.value, some.value],
+    ).toEqual([some.value, on.value]);
+    const events = [...read.javaEvents()];
+    const count = view === selected ? 34 : 35;
+    expect(events.map(({ position }) => position)).toEqual(
+      Array.from({ length: count }, (_, i) => i + 1),
     );
+    expect(events.map(({ quad }) => quad.predicate.value)).toEqual([
+      some.value,
+      on.value,
+      ...Array(count - 2).fill(some.value),
+    ]);
     expect([...view.match(s, some)]).toHaveLength(1);
   }
 });
 
 test("keeps the order of interleaved repeated role links while projecting graph names", () => {
-  const graph = new CompactRdfGraph({ trackRoleEvidence: true });
+  const graph = new CompactRdfGraph({ captureJavaOccurrences: true });
   const p = data.namedNode(
     "http://www.w3.org/2000/01/rdf-schema#subPropertyOf",
   );
   const g = data.namedNode("urn:catalog");
   const link = (name) =>
     data.quad(data.namedNode("urn:" + name), p, data.namedNode("urn:type"), g);
-  for (const name of ["b", "a", "b", "a", "b", "a", "a"]) graph.add(link(name));
+  const names = ["b", "a", "b", "a", "b", "a", "a"];
+  for (const name of names) graph.add(link(name));
   graph.seal();
   for (const view of [graph, graph.project(g), graph.project()]) {
     const read = createRdfReadView(view, { check() {} }, false, new Set());
     const selection = { predicates: [p.value], typeValues: [] };
     expect(
       [...read.sourceQuads(selection)].map((q) => q.subject.value),
-    ).toEqual(["urn:b", "urn:a", "urn:b", "urn:a", "urn:b", "urn:a"]);
+    ).toEqual(["urn:b", "urn:a"]);
+    expect(
+      [...read.javaEvents()].map(({ quad }) => quad.subject.value),
+    ).toEqual(names.map((name) => "urn:" + name));
     expect(view.size).toBe(2);
     expect([...view.match()]).toHaveLength(2);
   }

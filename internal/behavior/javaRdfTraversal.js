@@ -1,5 +1,5 @@
-// The private assembly binds this seam before constructing its syntax
-// adapters. Enable the production path only with discovery and reconstruction.
+// The syntax adapters, discovery, reconstruction and storage proof share
+// the same activation. Callers still select the profile and parsing mode.
 export function javaTraversalEnabled() {
-  return false;
+  return true;
 }

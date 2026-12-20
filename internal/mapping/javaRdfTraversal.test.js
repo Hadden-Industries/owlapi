@@ -4,7 +4,7 @@ import {
   prefixes,
 } from "../../test/fixtures/javaRdfTraversal.js";
 import { traversalInventory } from "../../util/owlapi-reference/java-traversal-observation.mjs";
-import { observeDirect as original } from "../../util/owlapi-reference/java-traversal-direct.mjs";
+import { observeDirect } from "../../util/owlapi-reference/java-traversal-direct.mjs";
 import {
   OWL_VOCABULARY as owl,
   RDF_VOCABULARY as rdf,
@@ -91,19 +91,7 @@ for (const [id, kind] of [
 }
 const fixtures = traversalCases.filter((f) => expected.has(f.id));
 const routes = traversalInventory(fixtures);
-const seam = "../behavior/javaRdfTraversal.js";
-async function withCandidate(run) {
-  jest.unstable_mockModule(seam, () => ({ javaTraversalEnabled: () => true }));
-  try {
-    await jest.isolateModulesAsync(async () => {
-      const { observeDirect } =
-        await import("../../util/owlapi-reference/java-traversal-direct.mjs");
-      await run(observeDirect);
-    });
-  } finally {
-    jest.unstable_unmockModule(seam);
-  }
-}
+const withCandidate = (run) => run(observeDirect);
 
 function requireModel(row, axioms, pending, quiet = false) {
   expect(row.failure).toBeNull();
@@ -123,8 +111,11 @@ function requireModel(row, axioms, pending, quiet = false) {
 
 test("a repeat that added no RDF row resizes the actual pending map before functional dispatch", async () => {
   const entry = routes.find((x) => x.request.id === "J10-f2");
-  const predecessor = await original(entry);
+  const predecessor = await observeDirect(
+    routes.find((x) => x.request.id === "J10-none"),
+  );
   requireModel(predecessor, ...expected.get("J10-none"));
+  expect(predecessor.tripleCount).toBe(17);
   await withCandidate(async (observe) => {
     const { JavaRdfPending: Pending } = await import("./javaRdfPending.js");
     const add = Pending.prototype.add;

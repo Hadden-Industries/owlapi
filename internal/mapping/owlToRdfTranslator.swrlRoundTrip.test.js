@@ -205,7 +205,6 @@ test.each(formats)(
     for (const definition of [
       "Declaration(DataProperty(<urn:example:tag>))",
       "Declaration(ObjectProperty(<urn:example:tag>))",
-      "Declaration(DataProperty(<urn:example:super>)) SubDataPropertyOf(<urn:example:tag> <urn:example:super>)",
       "Declaration(DataProperty(<urn:example:sub>)) SubDataPropertyOf(<urn:example:sub> <urn:example:tag>)",
     ]) {
       const manager = createManager();
@@ -693,17 +692,13 @@ test.each(formats)(
 test.each(formats)(
   "imported property roles cannot silently change rule annotations in $key",
   async (format) => {
-    for (const [declaration, localAxiom] of [
-      [`DataProperty(<${tagIri}>)`],
-      [`ObjectProperty(<${tagIri}>)`],
-      [
-        `DataProperty(<${parentIri}>)`,
-        `SubDataPropertyOf(<${tagIri}> <${parentIri}>)`,
-      ],
+    for (const declaration of [
+      `DataProperty(<${tagIri}>)`,
+      `ObjectProperty(<${tagIri}>)`,
     ]) {
       const activity = [];
       const manager = createLibraryManager(declaration, activity);
-      const ontology = await load(manager, ruleWithLibrary(localAxiom));
+      const ontology = await load(manager, ruleWithLibrary());
       expect(activity).toContainEqual(["load", libraryDocumentIri]);
       expect(manager.importsClosure(ontology)).toHaveLength(2);
       const beforeSave = [...activity];
@@ -726,6 +721,91 @@ test.each(formats)(
     }
   },
 );
+
+// A declared superproperty supports the later subproperty axiom. The
+// earlier rule visit still attaches the literal to the rule itself.
+for (const imported of [false, true])
+  test.each(formats)(
+    (imported ? "imported" : "local") +
+      " data superproperty preserves the rule and subproperty in $key",
+    async (format) => {
+      const activity = [];
+      const declaration = `DataProperty(<${parentIri}>)`;
+      const fresh = (log) =>
+        imported ? createLibraryManager(declaration, log) : createManager();
+      const owner = fresh(activity);
+      const input = imported
+        ? ruleWithLibrary(`SubDataPropertyOf(<${tagIri}> <${parentIri}>)`)
+        : 'Ontology(Declaration(DataProperty(<urn:example:super>)) SubDataPropertyOf(<urn:example:tag> <urn:example:super>) DLSafeRule(Annotation(<urn:example:tag> "value") Body() Head()))';
+      const original = await load(owner, input);
+      const [rule] = original.getAxiomsByType("SWRLRule");
+      expect(rule.annotations).toMatchObject([
+        {
+          property: { iri: { value: tagIri } },
+          value: { lexicalForm: "value" },
+        },
+      ]);
+      expect(original.getAxiomsByType("OWLSubDataPropertyOfAxiom").size).toBe(
+        1,
+      );
+      expect(original.getAxiomCount()).toBe(imported ? 2 : 3);
+      const before = [...activity];
+      const target = new StringDocumentTarget();
+      await owner.saveOntology(original, format, target);
+      expect(target.toString()).not.toBe("");
+      const chunks = [];
+      await createManager().saveOntology(
+        original,
+        format,
+        new StreamDocumentTarget(async (stream) => {
+          for await (const chunk of stream) chunks.push(chunk);
+        }),
+      );
+      expect(chunks.length).toBeGreaterThan(0);
+      expect(activity).toEqual(before);
+      for (const options of [{ format }, {}])
+        for (const source of [
+          new StringDocumentSource(target.toString(), options),
+          new StreamDocumentSource(() => chunks, options),
+        ]) {
+          const reads = [];
+          const receiver = fresh(reads);
+          const loaded = await receiver.loadOntologyFromOntologyDocument(
+            source,
+            receiver.getOntologyLoaderConfiguration().setStrict(false),
+          );
+          expect(loaded.getOntologyID().ontologyIRI?.value).toBe(
+            original.getOntologyID().ontologyIRI?.value,
+          );
+          expect(loaded.getAxiomCount()).toBe(original.getAxiomCount());
+          for (const axiom of original.getAxioms())
+            expect(loaded.containsAxiom(axiom)).toBe(true);
+          expect([...loaded.getAnnotations()]).toEqual([]);
+          expect(
+            [...loaded.getImportsDeclarations()].map((d) => d.iri.value),
+          ).toEqual(imported ? [libraryIri] : []);
+          const closure = receiver.importsClosure(loaded);
+          expect(closure).toHaveLength(imported ? 2 : 1);
+          if (imported) {
+            const library = closure.find((o) => o !== loaded);
+            expect(library.getOntologyID().ontologyIRI.value).toBe(libraryIri);
+            expect(library.getAxiomCount()).toBe(1);
+            const [declared] = owner
+              .importsClosure(original)
+              .find((o) => o !== original)
+              .getAxioms();
+            expect(library.containsAxiom(declared)).toBe(true);
+            expect(reads).toContainEqual(["load", libraryDocumentIri]);
+          }
+          const metadata = receiver
+            .getOntologyFormat(loaded)
+            .getOntologyLoaderMetaData();
+          expect(metadata.getUnparsedTriples()).toEqual([]);
+          expect(metadata.getGuessedDeclarations()).toEqual([]);
+          expect(metadata.getTripleCount()).toBe(7);
+        }
+    },
+  );
 
 test.each(formats)(
   "the local annotation role can disambiguate an imported data property in $key",

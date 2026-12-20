@@ -1645,8 +1645,11 @@ describe("owlapi governance artifacts", () => {
     const records = manifest.compatibilityResearch.filter(
       (record) => record.reference === "referenceOwlapi551Release",
     );
-    expect(records.map(({ id }) => id)).toContain(
-      "JAVA-RDF-136-CONSUMING-READS",
+    expect(records.map(({ id }) => id)).toEqual(
+      expect.arrayContaining([
+        "JAVA-RDF-136-CONSUMING-READS",
+        "JAVA-RDF-139-ACTIVATION",
+      ]),
     );
     for (const record of records) {
       expect(record.sourceRevision).toBe(reference.revision);

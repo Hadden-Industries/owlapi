@@ -1,14 +1,15 @@
 # RDF parser metadata and consumer compatibility
 
 This contract implements the [bounded consumer plan](../plans/2026-10-02-rdf-consumer-compatibility.md) within the Java OWLAPI surface.
-The [behavior profiles](behavior-profiles.md) now distinguish released Java metadata from the retained normative reconstruction metadata.
-The table below describes `normative-v1`.
-For `java-owlapi-5.5.1`, `getTripleCount()` counts source statement occurrences before dataset deduplication, and `getHeaderState()` keeps the released Java consumer's constant `PARSED_ONE_HEADER`, even for zero or multiple explicit ontology headers.
-`getGuessedDeclarations()` returns an empty collection after the Java parser clears its state.
+Record the manager's [behavior profile](behavior-profiles.md) alongside each document's metadata.
+The [accessor table](#public-access) describes `normative-v1`.
+It counts distinct triples after graph selection or merging and reports the observed explicit headers.
 
-The independently replayed `ObserveParserSelection` rows and `model/behaviorParserSelection.test.js` bind these results.
-Record the manager's profile alongside metadata when comparing it.
-It adds no VOWL model, second OWL interpreter or `compatible-view` parsing mode.
+For `java-owlapi-5.5.1`, `getTripleCount()` counts source statement occurrences before graph projection and deduplication.
+An identical statement can count twice even when the ontology contains only one axiom.
+The Java profile reports `PARSED_ONE_HEADER` even for zero or multiple explicit ontology headers and returns an empty `getGuessedDeclarations()` collection.
+Neither accessor tells you which roles the reader used to reconstruct an axiom.
+The independently replayed `ObserveParserSelection` rows and [parser selection tests](../../model/behaviorParserSelection.test.js) bind these results.
 Existing `strict`, `compatible` and `preserve` modes remain distinct.
 
 ## Public access
@@ -55,31 +56,53 @@ Blank-node identifiers belong to the containing document metadata.
 Keep that association when copying records into a consumer model; matching labels from separate documents are not an identity guarantee.
 Metadata survives `collectWarnings: false`; optional explanatory diagnostics do not.
 
+## Reading the Java profile's unparsed triples
+
+In compatible mode, `getUnparsedTriples()` reports the ordinary statements still pending after the Java reader's final passes.
+Resource objects precede literals in this snapshot.
+The reader can consume a statement without emitting an axiom, and a field such as `owl:someValuesFrom` can occupy a constructor slot outside the ordinary statements.
+For example, when only `:p` is declared as an object property, an unmatched `:p owl:equivalentProperty :q` can remain as one triple even after the reader has handled its reifier.
+
+The snapshot uses recognized vocabulary aliases in their canonical form for predicates and resource objects.
+A pending literal retains its selected source spelling, language and datatype.
+The optional `RDF_UNCONSUMED_TRIPLE` and `RDF_UNCONSUMED_OWL_TRIPLE` diagnostics identify the original selected terms and the first applicable source location when available.
+A merged graph can leave the position ambiguous.
+Use the metadata for the pending terms even when warning collection or annotation-axiom loading is disabled.
+
 ## Interpretation and imports
 
-Compatible mode retains the existing deterministic header selection and its `RDF_MULTIPLE_ONTOLOGY_HEADERS` diagnostic: `candidateOntologyIRIs`, `selectedOntologyIRI`, `observed` and `severity`.
-When no named header matches the document IRI or its embedded base, compatible mode compares the lengths of the candidate names and then breaks ties by Unicode code point.
+When multiple explicit headers compete, both JavaScript profiles in compatible mode prefer a named header matching the embedded base, then one matching the retrieval IRI.
+Otherwise the reader compares candidate name lengths and breaks ties by Unicode code point.
+The `RDF_MULTIPLE_ONTOLOGY_HEADERS` diagnostic includes `candidateOntologyIRIs`, `selectedOntologyIRI`, `observed` and `severity`.
 For blank headers from the bundled Turtle-family and RDF/XML readers, the candidate name is the authored label or a local generated ordinal prefixed with zero.
 A named header wins a tie with a blank header.
 If an authored blank label matches a generated ordinal, the generated header wins that tie.
 All IRI-valued `owl:imports` statements participate in ordinary manager discovery and recursive loading, including secondary headers and headerless import statements, as in Java's imports handler.
 
-The same resolver authorization, graph selection, import limits, cancellation and atomic publication apply.
-Selected-header annotations belong to the ontology; declared secondary-header annotations remain annotation assertions with their subject.
-This preserves the existing JavaScript association policy.
-The pinned Java parser can instead combine annotations from multiple headers; this change does not copy that behavior.
+Resolver authorization, graph selection, import limits and cancellation apply to both profiles.
+The normative manager publishes a complete graph atomically.
+The Java manager publishes per document, so a failed root can leave successfully loaded imports available for a retry.
+Selected-header annotations belong to the ontology, while declared secondary-header annotations remain annotation assertions with their subject.
+The pinned Java parser can instead combine annotations from multiple headers.
+The [header examples](../../internal/mapping/javaRdfManagerHeaders.test.js) distinguish this JavaScript choice from filtering possible ontology IDs derived from imports.
 
-Non-IRI imports outside the selected header remain unparsed, preserving existing compatible behavior; malformed selected-header imports still fail.
-The Java oracle treats a secondary-header literal import as an annotation, not an import declaration; that annotation recovery is outside this change.
+Non-IRI imports outside the selected header remain unparsed, while malformed selected-header imports still fail.
+The Java oracle can treat a secondary-header literal import as an annotation.
+
+In Java compatible mode the manager discovers dependencies before reconstruction.
+The reader sees a loaded dependency's signature at the corresponding import statement.
+An authorization recheck when publishing the completed imports need not fetch the dependency again.
+Direct translation skips discovery and can start with declarations supplied by the caller.
 
 Compatible property-category selection retains its existing diagnostics, including `declaredCategories`, `resolvedCategory` and `evidence` for `RDF_PROPERTY_CATEGORY_PUNNING`.
 Explicit declarations remain structural axioms even when interpretation selects a role for a use.
+In the Java profile these diagnostic fields cannot predict every subsequent use of a property.
+Consult the [ordered reader and property normalization rules](behavior-profiles.md#java-compatible-rdf-reading) when comparing the returned axioms.
 Preserve mode still rejects unresolved multi-role uses.
-Inverse links and object-only characteristics now seed otherwise untyped compatible properties before connected-property propagation and axiom reconstruction.
 
-This repairs missed ordinary inverse, functional, domain and range axioms without inventing a neutral axiom kind or manufacturing declarations for those uses.
+In normative compatible mode, inverse links and object-only characteristics seed otherwise untyped properties before connected-property propagation and axiom reconstruction.
 Existing recovery of explicit `rdf:Property` remains unchanged.
-Range-only predicates retain existing annotation recovery or remain unparsed; a range alone does not trigger new property inference.
+Range-only predicates retain existing annotation recovery or remain unparsed.
 
 ## Resolving competing property roles in preserve mode
 

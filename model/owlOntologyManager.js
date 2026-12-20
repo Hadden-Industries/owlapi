@@ -1090,48 +1090,18 @@ export class OWLOntologyManager {
         ) ?? this.#managedOntologyIndex.getOntologyByDocumentIRI(document));
   }
 
-  // An import contributes its local signature at its own source position.
-  // Traverse loaded members once per replay, even through diamonds or cycles,
-  // without allowing a cycle back to the root to reveal a later import.
-  #javaImportSignature(root, history) {
-    const direct = readOntologySnapshot(root).authoredImportDeclarations;
-    if (!direct.length) return undefined;
-    if (history)
-      return (check) =>
-        function* (iri) {
-          for (const snapshot of history.imports.get(iri)?.members ?? []) {
-            const turn = check();
-            if (turn) yield turn;
-            yield* readOntologyModel(snapshot).signature();
-          }
-        };
-    let targets;
-    const resolve = (iri) => this.#resolveJavaImport(iri);
-    return (check) => {
-      if (!targets) {
-        targets = new Map();
-        for (const { iri } of direct) {
-          check();
-          targets.set(iri.value, resolve(iri));
-        }
-      }
-      const visited = new Set([root]);
-      return function* (iri) {
-        const pending = [targets.get(iri)];
-        while (pending.length) {
-          check();
-          const member = pending.pop();
-          if (!member || visited.has(member)) continue;
-          visited.add(member);
-          const snapshot = readOntologySnapshot(member);
+  // Contributions were selected at the actual import event. Final manager
+  // bindings cannot grant retroactive access to later registrations.
+  #javaImportSignature(history) {
+    if (!history?.imports.size) return undefined;
+    return (check) =>
+      function* (iri) {
+        for (const snapshot of history.imports.get(iri)?.members ?? []) {
+          const turn = check();
+          if (turn) yield turn;
           yield* readOntologyModel(snapshot).signature();
-          for (const declaration of snapshot.authoredImportDeclarations) {
-            check();
-            pending.push(resolve(declaration.iri));
-          }
         }
       };
-    };
   }
 
   // A fresh receipt owns one immutable dependency tree. As ancestors
@@ -2426,10 +2396,7 @@ export class OWLOntologyManager {
           declarations,
           reconstructed,
           undefined,
-          this.#javaImportSignature(
-            committed.ontology,
-            committed.prepared.javaHistory,
-          ),
+          this.#javaImportSignature(committed.prepared.javaHistory),
         );
         committed.prepared = undefined;
         committed.context = reconstructed.commit(

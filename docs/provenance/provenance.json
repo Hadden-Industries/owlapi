@@ -7933,7 +7933,7 @@
       "id": "JAVA-RDF-TRAVERSAL-POLICY",
       "path": "internal/behavior/javaRdfTraversal.js",
       "phase": 25,
-      "scope": "Bind the private Java-compatible traversal assembly independently of the profile and parsing mode checks.",
+      "scope": "Select the ordered Java-compatible RDF reader across adapters, discovery, reconstruction and writer verification.",
       "legacyWebVowlSources": [],
       "provenanceCategory": "A_PROJECT_ORIGINAL",
       "normativePublicSources": [
@@ -7955,7 +7955,7 @@
       "legacyDerivedImplementationDisposition": "not-applicable",
       "decisionRef": "JAVA-RDF-TRAVERSAL-2026-12-15",
       "recordedOn": "2026-12-16",
-      "origin": "Project-owned integration seam. The ordinary parser continues to use the previous reader until the replacement is qualified for activation."
+      "origin": "Project-owned activation shared by the public parser, translator, manager and RDF storage proof. Profile and mode checks remain independent."
     },
     {
       "id": "JAVA-RDF-OCCURRENCES",
@@ -8976,6 +8976,29 @@
         "docs/plans/2026-12-15-java-rdf-traversal-implementation-plan.md",
         "internal/mapping/javaRdfManagerOffsets.test.js",
         "internal/mapping/javaRdfManagerHeaders.test.js"
+      ]
+    },
+    {
+      "id": "JAVA-RDF-139-ACTIVATION",
+      "reference": "referenceOwlapi551Release",
+      "question": "Which compatible RDF outcomes depend on streaming dispatch, typed redispatch or default post-load repair?",
+      "publicBasis": "Pinned 5.5.1 explicit and automatic Turtle loads with both annotation settings, default and disabled punning repair, the independent 908 outcomes, actual writer readbacks and the unchanged inactive controls.",
+      "implementationSourcesInspected": [
+        "parsers/src/main/java/org/semanticweb/owlapi/rdf/rdfxml/parser/TripleHandlers.java",
+        "parsers/src/main/java/org/semanticweb/owlapi/rdf/rdfxml/parser/OWLRDFConsumer.java",
+        "impl/src/main/java/uk/ac/manchester/cs/owl/owlapi/OWLOntologyManagerImpl.java"
+      ],
+      "sourceRevision": "f760b3a4c107c6d5f90f856e5680c39b18af646f",
+      "reason": "Separate roles at a handler visit from final property normalization, rejected named subclass redispatch and the legacy direct facet fallback.",
+      "finding": "Both providers retain a logical declaration but can first create annotation ranges and literal assertions. The default manager can replace these after parsing. Untyped named subclass endpoints do not authorize a new base. A direct datatype range can have no facet values and an independent label.",
+      "productionUse": "Activate the project event reader. Normalize supported surviving local uses with one logical declaration before transfer on both JavaScript routes. Retain the checked blank-target recovery, scoped facet minimum and pre-sink writer refusals. No implementation text or Java control flow was copied.",
+      "evidence": [
+        "docs/plans/2026-12-15-java-rdf-traversal-implementation-plan.md",
+        "internal/mapping/javaRdfPunning.test.js",
+        "model/rdfConsumerCompatibility.test.js",
+        "internal/mapping/rdfToOwlTranslator.axioms.test.js",
+        "internal/mapping/owlToRdfTranslator.swrlRoundTrip.test.js",
+        "model/javaRdfTraversal.test.js"
       ]
     },
     {

@@ -2,6 +2,7 @@ import { expect, test } from "@jest/globals";
 import { StreamDocumentSource } from "../../../io/streamDocumentSource.js";
 import { StringDocumentSource } from "../../../io/stringDocumentSource.js";
 import { OWLOntologyLoaderConfiguration } from "../../../model/owlOntologyLoaderConfiguration.js";
+import { readSourceStatementCount } from "../../rdfjs/sourceStatementCount.js";
 import { RdfXmlSyntaxAdapter } from "./rdfXmlSyntaxAdapter.js";
 const rdf = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
 const header =
@@ -21,62 +22,145 @@ const fallback = () =>
     loadImplementation: () => import("rdfxml-streaming-parser"),
   });
 
-const rdfTerms = (dataset) => {
+// Each list cell and parseType Resource in this fixture has exactly one
+// named incoming edge. Use that edge to align the two providers' blanks
+// independently of the order in which either provider emitted statements.
+const graphTerms = (dataset, unordered) => {
   const blanks = new Map();
+  for (const { subject, predicate, object } of dataset) {
+    if (object.termType === "BlankNode")
+      blanks.set(object.value, [subject.value, predicate.value]);
+  }
+  expect(blanks.size).toBe(2000);
+  expect(
+    new Set([...blanks.values()].map((edge) => JSON.stringify(edge))).size,
+  ).toBe(2000);
   const value = (term) => {
     if (term.termType !== "BlankNode")
-      return [term.termType, term.value, term.language, term.datatype?.value];
-    if (!blanks.has(term.value)) blanks.set(term.value, blanks.size);
+      return [
+        term.termType,
+        term.value,
+        term.language,
+        term.datatype?.value,
+        term.direction,
+      ];
+    if (!blanks.has(term.value)) throw new Error("Missing RDF/XML owner");
     return ["BlankNode", blanks.get(term.value)];
   };
-  return [...dataset].map((q) =>
-    [q.subject, q.predicate, q.object, q.graph].map(value),
+  const rows = [...dataset].map((q) =>
+    JSON.stringify([q.subject, q.predicate, q.object, q.graph].map(value)),
   );
+  return unordered ? rows.sort() : rows;
 };
 
-test.each(["java-owlapi-5.5.1", "normative-v1"])(
-  "%s retains ordinary RDF/XML parse types under the authored root",
-  async (behaviorProfileId) => {
+test.each([
+  ["java-owlapi-5.5.1", "compatible"],
+  ["java-owlapi-5.5.1", "strict"],
+  ["java-owlapi-5.5.1", "preserve"],
+  ["normative-v1", "compatible"],
+])(
+  "%s retains ordinary RDF/XML parse types under the authored root (%s)",
+  async (behaviorProfileId, parsingMode) => {
     const xml = header + body + footer;
-    const config = new OWLOntologyLoaderConfiguration({ behaviorProfileId });
+    const config = new OWLOntologyLoaderConfiguration({
+      behaviorProfileId,
+      parsingMode,
+    });
     const source = new StringDocumentSource(xml);
     const actual = await new RdfXmlSyntaxAdapter().parse(source, config);
     const expected = await fallback().parse(source, config);
-    expect(expected.size).toBe(5000);
-    // Released OWLAPI additionally types every list cell. The comparison
-    // parser supplies just the five shared statements per description.
-    const java = behaviorProfileId === "java-owlapi-5.5.1";
-    expect(actual.size).toBe(java ? 6000 : 5000);
-    const quads = [...actual];
-    const types = quads.filter(
-      ({ predicate }) => predicate.value === rdf + "type",
-    );
-    const heads = quads.filter(
-      ({ predicate }) => predicate.value === "urn:batch:list",
-    );
-    expect(heads).toHaveLength(1000);
-    expect(
-      types.map(({ subject, object, graph }) => [
-        subject,
-        object.termType,
-        object.value,
-        graph.termType,
-      ]),
-    ).toEqual(
-      java
-        ? heads.map(({ object }) => [
-            object,
-            "NamedNode",
-            rdf + "List",
-            "DefaultGraph",
-          ])
-        : [],
-    );
-    expect(
-      rdfTerms(
-        quads.filter(({ predicate }) => predicate.value !== rdf + "type"),
-      ),
-    ).toEqual(rdfTerms(expected));
+    try {
+      expect(expected.size).toBe(5000);
+      // Released OWLAPI additionally types every list cell. The comparison
+      // parser supplies just the five shared statements per description.
+      const java = behaviorProfileId === "java-owlapi-5.5.1";
+      const tracked = java && parsingMode === "compatible";
+      expect(actual.size).toBe(java ? 6000 : 5000);
+      expect(readSourceStatementCount(actual)).toBe(actual.size);
+      expect(readSourceStatementCount(expected)).toBe(5000);
+      expect(actual.capturesJavaOccurrences).toBe(tracked);
+      expect(expected.capturesJavaOccurrences).toBe(tracked);
+      const quads = [...actual];
+      const types = quads.filter(
+        ({ predicate }) => predicate.value === rdf + "type",
+      );
+      const heads = quads.filter(
+        ({ predicate }) => predicate.value === "urn:batch:list",
+      );
+      expect(heads).toHaveLength(1000);
+      expect(
+        types.map(({ subject, object, graph }) => [
+          subject,
+          object.termType,
+          object.value,
+          graph.termType,
+        ]),
+      ).toEqual(
+        java
+          ? heads.map(({ object }) => [
+              object,
+              "NamedNode",
+              rdf + "List",
+              "DefaultGraph",
+            ])
+          : [],
+      );
+      expect(
+        graphTerms(
+          quads.filter(({ predicate }) => predicate.value !== rdf + "type"),
+          tracked,
+        ),
+      ).toEqual(graphTerms(expected, tracked));
+      if (tracked) {
+        // Check physical events independently of compact dataset iteration.
+        // A native Java list emits first and type before the owner's link.
+        const events = [...actual.javaEvents()];
+        expect(events).toHaveLength(6000);
+        expect(events.map((e) => e.position)).toEqual(
+          Array.from({ length: 6000 }, (_, i) => i + 1),
+        );
+        expect(events.map((e) => e.row)).toEqual(
+          Array.from({ length: 6000 }, (_, i) => i),
+        );
+        const records = events.map(({ quad }) => [
+          quad.subject.value,
+          quad.predicate.value,
+          quad.object.value,
+        ]);
+        const base = "https://example.org/batch/";
+        const allocations = [...actual.javaBlankAllocations()];
+        expect(allocations).toHaveLength(2000);
+        const sourceOrder = [];
+        const physical = [];
+        for (let i = 0; i < 1000; i++) {
+          const owner = base + "id" + i;
+          const cell = allocations[2 * i].term.value;
+          const item = allocations[2 * i + 1].term.value;
+          sourceOrder.push(
+            "urn:batch:list",
+            rdf + "first",
+            rdf + "rest",
+            "urn:batch:item",
+            "urn:batch:v",
+          );
+          physical.push(
+            [cell, rdf + "first", base + "member"],
+            [cell, rdf + "type", rdf + "List"],
+            [owner, "urn:batch:list", cell],
+            [cell, rdf + "rest", rdf + "nil"],
+            [owner, "urn:batch:item", item],
+            [item, "urn:batch:v", "ok"],
+          );
+        }
+        expect(
+          [...expected.javaEvents()].map(({ quad }) => quad.predicate.value),
+        ).toEqual(sourceOrder);
+        expect(records).toEqual(physical);
+      }
+    } finally {
+      actual.release();
+      expected.release();
+    }
   },
 );
 

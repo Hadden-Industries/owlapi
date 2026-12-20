@@ -1,3 +1,4 @@
+import { RdfToOwlTranslator } from "../internal/mapping/rdfToOwlTranslator.js";
 import { jest } from "@jest/globals";
 import { OWLManager } from "../apibinding/owlManager.js";
 import { StringDocumentSource } from "../io/stringDocumentSource.js";
@@ -50,36 +51,66 @@ describe("canonical parsing with imported declarations", () => {
     });
     const controller = new AbortController();
     const reason = new Error("stop signature replay");
-    // The manager first obtains the complete closure for declarations.
-    // Cancel at the first transitive edge resolved during source replay.
-    const closure = manager.importsClosure.bind(manager);
-    let replay = false;
-    jest.spyOn(manager, "importsClosure").mockImplementation((ontology) => {
-      const members = closure(ontology);
-      if (ontology.getOntologyID().ontologyIRI?.value === "urn:root")
-        replay = true;
-      return members;
-    });
-    const resolved = [];
-    const lookup = manager.getOntology.bind(manager);
-    jest.spyOn(manager, "getOntology").mockImplementation((id) => {
-      const member = lookup(id);
-      if (replay && ["urn:left", "urn:right"].includes(id.ontologyIRI?.value)) {
-        resolved.push(id.ontologyIRI.value);
-        controller.abort(reason);
-      }
-      return member;
-    });
-    await expect(
-      manager.loadOntologyFromOntologyDocument(
-        turtle(
-          "<urn:root> a owl:Ontology; owl:imports <urn:middle> . <urn:p> rdfs:range xsd:string .",
-          "urn:root",
+    // Interrupt the actual signature iterator between the empty middle and
+    // its first descendant. No entity is needed to trigger a checkpoint.
+    const original = RdfToOwlTranslator.prototype.prepare;
+    let visits = 0;
+    const spy = jest
+      .spyOn(RdfToOwlTranslator.prototype, "prepare")
+      .mockImplementation(async function (...args) {
+        const prepared = await original.apply(this, args);
+        const reconstruct = prepared.reconstruct;
+        prepared.reconstruct = function (
+          declarations,
+          roles,
+          transfer,
+          signature,
+          ...rest
+        ) {
+          const bind =
+            signature &&
+            ((check) => {
+              let current;
+              const visit = signature(() => {
+                if (current === "urn:middle" && ++visits === 2)
+                  controller.abort(reason);
+                return check();
+              });
+              return (iri) => {
+                current = iri;
+                return visit(iri);
+              };
+            });
+          return reconstruct.call(
+            this,
+            declarations,
+            roles,
+            transfer,
+            bind,
+            ...rest,
+          );
+        };
+        return prepared;
+      });
+    try {
+      await expect(
+        manager.loadOntologyFromOntologyDocument(
+          turtle(
+            "<urn:root> a owl:Ontology; owl:imports <urn:middle> . <urn:p> rdfs:range xsd:string .",
+            "urn:root",
+          ),
+          { parsingMode: "compatible", signal: controller.signal },
         ),
-        { parsingMode: "compatible", signal: controller.signal },
-      ),
-    ).rejects.toBe(reason);
-    expect(resolved).toHaveLength(1);
+      ).rejects.toBe(reason);
+      expect(visits).toBe(2);
+      expect(
+        manager.getOntology(
+          manager.getOWLDataFactory().getOWLOntologyID(IRI.create("urn:root")),
+        ),
+      ).toBeUndefined();
+    } finally {
+      spy.mockRestore();
+    }
   });
   test.each([false, true])(
     "replays Java signatures independently across a cyclic diamond (imports first=%s)",

@@ -1,7 +1,7 @@
 import { expect, test } from "@jest/globals";
 import { execFileSync } from "node:child_process";
 
-// Keep source probes and private Java activation in a fresh module graph.
+// Keep source probes in a fresh module graph with the public reader.
 // Count recursive work too: a single table lookup can hash a whole axiom.
 async function measure() {
   const { registerHooks } = await import("node:module");
@@ -203,12 +203,6 @@ async function measure() {
   reset();
   registerHooks({
     load(url, context, next) {
-      if (url.endsWith("/internal/behavior/javaRdfTraversal.js"))
-        return {
-          format: "module",
-          shortCircuit: true,
-          source: "export const javaTraversalEnabled = () => true;",
-        };
       const result = next(url, context);
       for (const [path, hooks] of probes) {
         if (!url.endsWith("/" + path)) continue;

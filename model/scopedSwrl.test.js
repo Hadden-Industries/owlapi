@@ -47,7 +47,7 @@ const read = (manager, entry, options = {}) =>
   );
 
 test.each(["rdf:List", '"http://www.w3.org/1999/02/22-rdf-syntax-ns#List"'])(
-  "inactive Turtle keeps the established list marker claim for %s",
+  "Turtle consumes a resource marker and preserves an independent literal assertion for %s",
   async (object) => {
     const text = `
       @prefix : <urn:rule:> .
@@ -60,21 +60,40 @@ test.each(["rdf:List", '"http://www.w3.org/1999/02/22-rdf-syntax-ns#List"'])(
         rdf:type ${object} ] .`;
     const bytes = new TextEncoder().encode(text);
     for (const transport of [StringDocumentSource, StreamDocumentSource]) {
-      const source = new transport(
-        transport === StringDocumentSource
-          ? text
-          : function* () {
-              for (let offset = 0; offset < bytes.length; offset += 7)
-                yield bytes.subarray(offset, offset + 7);
-            },
-        { format: "turtle" },
-      );
+      const source = () =>
+        new transport(
+          transport === StringDocumentSource
+            ? text
+            : function* () {
+                for (let offset = 0; offset < bytes.length; offset += 7)
+                  yield bytes.subarray(offset, offset + 7);
+              },
+          { format: "turtle" },
+        );
       const manager = createManager();
-      const ontology = await manager.loadOntologyFromOntologyDocument(source, {
-        parsingMode: "compatible",
-        maxAxioms: 2,
-      });
-      expect(ontology.getAxiomCount()).toBe(2);
+      const literal = object.startsWith('"');
+      if (literal)
+        await expect(
+          manager.loadOntologyFromOntologyDocument(source(), {
+            parsingMode: "compatible",
+            maxAxioms: 2,
+          }),
+        ).rejects.toMatchObject({
+          code: "RESOURCE_LIMIT_EXCEEDED",
+          resource: "maxAxioms",
+          limit: 2,
+        });
+      const ontology = await manager.loadOntologyFromOntologyDocument(
+        source(),
+        {
+          parsingMode: "compatible",
+          maxAxioms: literal ? 3 : 2,
+        },
+      );
+      expect(ontology.getAxiomCount()).toBe(literal ? 3 : 2);
+      expect(
+        ontology.getAxiomsByType("OWLDataPropertyAssertionAxiom").size,
+      ).toBe(Number(literal));
       expect(ontology.getAxiomsByType("SWRLRule").size).toBe(1);
       expect(
         manager
@@ -475,7 +494,7 @@ function manyRules(count) {
 }
 
 test("more rules and ordinary axioms use a bounded number of whole-graph traversals", async () => {
-  const scans = jest.spyOn(CompactRdfGraph.prototype, "statements");
+  const scans = jest.spyOn(CompactRdfGraph.prototype, "javaEvents");
   try {
     const counts = [];
     for (const n of [4, 64]) {
