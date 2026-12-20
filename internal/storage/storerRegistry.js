@@ -26,7 +26,7 @@ import { OWLObjectKind } from "../../model/kinds.js";
 import { defaultBehaviorProfileDefinition } from "../behavior/ontologyBehaviorContext.js";
 import { readPartialStorageOutput } from "./storageFailureOutput.js";
 import {
-  isSingletonRdfEquivalence,
+  isSingletonRdfRelation,
   usesPrivateJavaRdfStorage,
 } from "./rdfStorage.js";
 
@@ -44,7 +44,7 @@ function needsRdfProjectionImports(snapshot, behaviorProfileId) {
   for (const axiom of snapshotAxioms(snapshot))
     if (
       (axiom.kind === OWLObjectKind.SWRL_RULE && axiom.annotations.length) ||
-      (privateJava && isSingletonRdfEquivalence(axiom))
+      (privateJava && isSingletonRdfRelation(axiom))
     )
       return true;
   return false;

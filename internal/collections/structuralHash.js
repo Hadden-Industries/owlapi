@@ -50,6 +50,21 @@ function hashText(hash, text) {
   return hash;
 }
 
+export const processSalt = globalThis.crypto.getRandomValues(
+  new Uint32Array(1),
+)[0];
+const nativeFullHashes = new WeakMap();
+const nativeBodyHashes = new WeakMap();
+
+// Only root hashes share a seed. Nested fields continue the enclosing stream.
+export function cachedNativeHashesDiffer(left, right, body) {
+  const hashes = body ? nativeBodyHashes : nativeFullHashes;
+  const a = hashes.get(left);
+  if (a === undefined) return false;
+  const b = hashes.get(right);
+  return b !== undefined && a !== b;
+}
+
 // Few distinct IRIs recur across many axioms, so an IRI node contributes one
 // digest of its value instead of its code units: native nodes, tuple arrays and
 // exact key text all reach the stream [IRI token, ",", digest, "]"]. The digest
@@ -62,9 +77,7 @@ function digestIriValue(value) {
   for (let i = 0; i < value.length; i++) {
     hash = mix(hash, value.charCodeAt(i));
   }
-  hash = (hash + (hash << 3)) | 0;
-  hash ^= hash >>> 11;
-  return (hash + (hash << 15)) >>> 0;
+  return finishHash(hash);
 }
 function iriDigest(iri) {
   let digest = iriDigests.get(iri);
@@ -234,6 +247,14 @@ function hashNative(hash, value, body) {
   return mix(hash, 93);
 }
 export function hashCapturedKey(key, seed, body = false) {
+  if (seed === processSalt && isNativeStructuralValue(key)) {
+    const hashes = body ? nativeBodyHashes : nativeFullHashes;
+    const cached = hashes.get(key);
+    if (cached !== undefined) return cached;
+    const hash = finishHash(hashNative(seed, key, body));
+    hashes.set(key, hash);
+    return hash;
+  }
   let hash;
   if (key instanceof ProtocolKey) {
     hash = hashProtocolValue(seed, key.value);
@@ -243,6 +264,9 @@ export function hashCapturedKey(key, seed, body = false) {
         ? hashKeyText(seed, key)
         : hashNative(seed, key, body);
   }
+  return finishHash(hash);
+}
+function finishHash(hash) {
   hash = (hash + (hash << 3)) | 0;
   hash ^= hash >>> 11;
   return (hash + (hash << 15)) >>> 0;

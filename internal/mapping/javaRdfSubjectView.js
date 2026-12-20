@@ -19,17 +19,16 @@ export function createJavaSubjectView(
   const subjects = new Map();
   const origins = new WeakMap();
 
-  function* index(rows, cooperative = false) {
+  function* index(rows) {
     const seen = new Map();
     const all = [];
+    const kinds = { literal: [], resource: [] };
     const predicates = new Map();
     const occurrences = new Map();
     let authoredSources, sourcePositions;
     for (const raw of rows) {
-      if (cooperative) {
-        const turn = execution.cooperate();
-        if (turn) yield turn;
-      } else execution.checkEach();
+      const turn = execution.cooperate();
+      if (turn) yield turn;
       const { predicate, object } = canonical(raw);
       if (
         authoredOperand &&
@@ -75,10 +74,17 @@ export function createJavaSubjectView(
       let typed = occurrences.get(row.predicate.value);
       if (!typed) occurrences.set(row.predicate.value, (typed = {}));
       const kind = row.object.termType === "Literal" ? "literal" : "resource";
+      kinds[kind].push(row);
+      const prior = typed[kind];
+      if (prior !== undefined) {
+        const byKind = (typed.rows ??= {});
+        (byKind[kind] ??= [prior]).push(row);
+      }
       typed[kind] = typed[kind] === undefined ? row : null;
     }
     return {
       all,
+      kinds,
       predicates,
       occurrences,
       authoredSources: authoredSources ?? empty,
@@ -88,9 +94,9 @@ export function createJavaSubjectView(
   function subjectIndex(subject) {
     execution.checkEach();
     const key = read.termId?.(subject) ?? termToId(subject);
-    let entry = subjects.get(key);
+    const entry = subjects.get(key);
     if (!entry)
-      subjects.set(key, (entry = index(read.outgoing(subject)).next().value));
+      throw new Error("Unprepared Java RDF subject: " + subject.value);
     return entry;
   }
 
@@ -99,7 +105,7 @@ export function createJavaSubjectView(
       ? authoredMatches(subject)
       : read.outgoing(subject);
     const selected = rows instanceof Promise ? yield rows : rows;
-    subjects.set(key, yield* index(selected, true));
+    subjects.set(key, yield* index(selected));
   }
 
   function outgoing(subject, predicate) {
@@ -120,14 +126,24 @@ export function createJavaSubjectView(
       : (entry.predicates.get(predicate) ?? empty);
   }
 
+  function ensurePrepared(subject) {
+    execution.checkEach();
+    const key = read.termId?.(subject) ?? termToId(subject);
+    if (!subjects.has(key)) return runCooperativeSteps(prepare(subject, key));
+  }
+
+  function orderedOutgoing(subject, predicate) {
+    const ready = ensurePrepared(subject);
+    return ready
+      ? ready.then(() => outgoing(subject, predicate))
+      : outgoing(subject, predicate);
+  }
+
   return {
     ...read,
     outgoing,
-    prepareOutgoing(subject) {
-      execution.checkEach();
-      const key = read.termId?.(subject) ?? termToId(subject);
-      if (!subjects.has(key)) return runCooperativeSteps(prepare(subject, key));
-    },
+    ensurePrepared,
+    orderedOutgoing,
     hasAuthoredLiteral: (subject, predicate) =>
       subjectIndex(subject).occurrences.get(predicate)?.literal !== undefined,
     authoredAnnotationSources: (subject) =>
@@ -146,17 +162,17 @@ export function createJavaSubjectView(
       return subjectIndex(subject).occurrences.get(predicate)?.[kind];
     },
     constructorOutgoing(subject, predicate, kind) {
+      if (predicate === undefined) return subjectIndex(subject).kinds[kind];
       const rows = outgoing(subject, predicate);
       if (kind === "restriction" || !rows.length) return rows;
-      const entry = subjectIndex(subject);
-      const views = (entry.typedRows ??= new Map());
-      let typed = views.get(predicate);
-      if (!typed) views.set(predicate, (typed = {}));
-      const literal = kind === "literal";
-      return (typed[kind] ??= rows.filter(({ object }) => {
-        execution.checkEach();
-        return (object.termType === "Literal") === literal;
-      }));
+      if (authoredOperand && isRestrictionOperand(predicate))
+        return (rows[0].object.termType === "Literal") === (kind === "literal")
+          ? rows
+          : empty;
+      const typed = subjectIndex(subject).occurrences.get(predicate);
+      const one = typed?.[kind];
+      if (one === undefined) return empty;
+      return one === null ? typed.rows[kind] : [one];
     },
     origin: (row) => origins.get(row) ?? row,
     release: () => subjects.clear(),

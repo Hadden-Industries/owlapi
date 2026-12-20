@@ -14,6 +14,7 @@ import {
   tupleFields,
   tupleLength,
 } from "./structuralProjection.js";
+import { cachedNativeHashesDiffer } from "./structuralHash.js";
 
 const AXIOM_KIND_SET = new Set(AXIOM_KINDS);
 const SINGLE_IRI_ENTITY_KINDS = new Set(ENTITY_KINDS);
@@ -196,6 +197,7 @@ function equalNative(left, right, body) {
     if (left.kind === OWLObjectKind.IRI) {
       return (left.value ?? null) === (right.value ?? null);
     }
+    if (cachedNativeHashesDiffer(left, right, body)) return false;
     if (
       SINGLE_IRI_ENTITY_KINDS.has(left.kind) &&
       left.iri?.kind === OWLObjectKind.IRI &&

@@ -6,12 +6,16 @@ import {
 import { documentBlankNodeName } from "../rdfjs/dataModel.js";
 import {
   isFactoryStructuralObject,
+  OWLStructuralObject,
+  usesNativeStructuralKeys,
   StructuralSet,
 } from "../../model/structural.js";
 import { OWLObjectKind } from "../../model/kinds.js";
+import { retainSourceArity } from "../model/sourceArity.js";
 import {
   OWLDataFactory,
   createSourcePreservingDataFactory,
+  readDataFactoryBehaviorDefinition,
 } from "../../model/owlDataFactory.js";
 import { rdfDataFactory } from "../rdfjs/environment.js";
 import { StructuralHashTable } from "../collections/structuralHashTable.js";
@@ -102,13 +106,10 @@ const characteristics = new Map([
 const named = (key) => key.term.termType === "NamedNode";
 
 /** Intern only the typed branches encountered while pairing live effects. */
-function equivalentEffectPositions(execution, operands) {
+function createValueIdentity(execution) {
   const values = new WeakMap(),
-    shapes = new Map(),
-    paths = new Map(),
-    positions = new WeakMap();
-  let nextValue = 1,
-    nextPath = 1;
+    shapes = new Map();
+  let nextValue = 1;
 
   async function valueIdentity(root) {
     const stack = [{ value: root, index: 0, fields: [] }];
@@ -146,6 +147,14 @@ function equivalentEffectPositions(execution, operands) {
     }
     return values.get(root);
   }
+  return valueIdentity;
+}
+
+function equivalentEffectPositions(execution, operands) {
+  const valueIdentity = createValueIdentity(execution);
+  const paths = new Map(),
+    positions = new WeakMap();
+  let nextPath = 1;
 
   return async (frame) => {
     const root = operands[frame.side - 1];
@@ -203,6 +212,47 @@ const reservedNamespaces = new Set([
   XSD_NAMESPACE,
 ]);
 const reserved = (key) => named(key) && reservedNamespaces.has(key.namespace);
+
+const nativeRelations = {
+  getOWLSubClassOfAxiom: OWLDataFactory.prototype.getOWLSubClassOfAxiom,
+  getOWLEquivalentClassesAxiom:
+    OWLDataFactory.prototype.getOWLEquivalentClassesAxiom,
+  getOWLEquivalentDataPropertiesAxiom:
+    OWLDataFactory.prototype.getOWLEquivalentDataPropertiesAxiom,
+  getOWLEquivalentObjectPropertiesAxiom:
+    OWLDataFactory.prototype.getOWLEquivalentObjectPropertiesAxiom,
+  getOWLSameIndividualAxiom: OWLDataFactory.prototype.getOWLSameIndividualAxiom,
+  getOWLDifferentIndividualsAxiom:
+    OWLDataFactory.prototype.getOWLDifferentIndividualsAxiom,
+};
+
+const nativeEquals = OWLStructuralObject.prototype.equals;
+function supportsSingleton(factory, operation) {
+  return (
+    readDataFactoryBehaviorDefinition(factory) !== undefined &&
+    Object.getPrototypeOf(factory) === OWLDataFactory.prototype &&
+    !Object.hasOwn(factory, operation) &&
+    Object.getOwnPropertyDescriptor(OWLDataFactory.prototype, operation)
+      ?.value === nativeRelations[operation]
+  );
+}
+
+export function guardedFactory(factory, { execution }) {
+  // Use an independent target so frozen supplied methods can still be guarded.
+  return new Proxy(Object.create(null), {
+    get(_, name) {
+      execution.check();
+      const method = Reflect.get(factory, name, factory);
+      if (typeof method !== "function") return method;
+      return (...args) => {
+        execution.check();
+        const result = Reflect.apply(method, factory, args);
+        execution.check();
+        return result;
+      };
+    },
+  });
+}
 
 function normalizedQuad({ subject, predicate, object, quad }) {
   // Converted equality controls pending membership. Syntax checks need
@@ -407,6 +457,9 @@ export class JavaRdfTraversal {
   #authored;
   #pendingAnnotations;
   #sourcePreservingFactory;
+  #normalizedPairs = new Map();
+  #bodyIdentity;
+  #subclasses = new Map();
   #inverseCache = new Map();
   #residual = [];
   #details;
@@ -419,7 +472,7 @@ export class JavaRdfTraversal {
     this.#punning = new JavaRdfPunning(input, (quad) =>
       this.#keys.event({ quad }),
     );
-    this.#df = input.dataFactory;
+    this.#df = input.guardedFactory;
     this.#pending = new JavaRdfPending({
       check: () => this.#execution.checkEach(),
     });
@@ -478,9 +531,9 @@ export class JavaRdfTraversal {
     this.#input.transaction.addAxiom(axiom);
   }
   #takeAnnotations() {
-    const annotations = this.#pendingAnnotations ?? [];
+    const annotations = this.#pendingAnnotations;
     this.#pendingAnnotations = undefined;
-    return annotations;
+    return annotations ? [...annotations] : [];
   }
   #withholdAnnotation() {
     this.#execution.check();
@@ -778,9 +831,13 @@ export class JavaRdfTraversal {
             ? row.object.value
             : this.#annotationValue(row.object);
           const inner = nested && payloads.get(nested.get(row.object));
-          annotations.push(
-            this.#df.getOWLAnnotation(this.#ap(predicate), value, inner),
+          const annotation = this.#df.getOWLAnnotation(
+            this.#ap(predicate),
+            value,
+            inner,
           );
+          this.#execution.check();
+          annotations.push(annotation);
         }
       }
     }
@@ -1245,19 +1302,64 @@ export class JavaRdfTraversal {
     if (used) this.#consume(e);
   }
   #equivalentAxiom(operation, left, right, annotations) {
-    let factory = this.#df;
-    if (left.equals(right)) {
-      // Both selected operands still reach construction. The native source
-      // factory can retain a Java singleton after structural deduplication.
-      if (
-        Object.getPrototypeOf(factory) !== OWLDataFactory.prototype ||
-        Object.hasOwn(factory, operation)
-      )
-        return undefined;
-      factory = this.#sourcePreservingFactory ??=
-        createSourcePreservingDataFactory(factory);
+    const original = this.#input.dataFactory;
+    const supported = supportsSingleton(original, operation);
+    const reusable =
+      supported &&
+      isFactoryStructuralObject(left) &&
+      isFactoryStructuralObject(right) &&
+      usesNativeStructuralKeys() &&
+      left.equals === nativeEquals;
+    const prior =
+      reusable && this.#normalizedPairs.get(operation)?.get(left)?.get(right);
+    if (prior) {
+      if (!annotations.length) return prior;
+      return retainSourceArity(
+        prior.getAnnotatedAxiom(annotations),
+        operation === "getOWLEquivalentClassesAxiom"
+          ? "classExpressions"
+          : "properties",
+        2,
+        2,
+      );
     }
-    return factory[operation]([left, right], annotations);
+    if (!left.equals(right))
+      return this.#df[operation]([left, right], annotations);
+    if (!supported)
+      throw new OWLSyntaxError(
+        "The supplied operation requires two distinct operands",
+        {
+          predicate:
+            operation === "getOWLEquivalentClassesAxiom"
+              ? O.equivalentClass
+              : O.equivalentProperty,
+          observed: 1,
+        },
+      );
+    const factory = (this.#sourcePreservingFactory ??= guardedFactory(
+      createSourcePreservingDataFactory(original),
+      this.#input,
+    ));
+    const axiom = factory[operation]([left, right], annotations);
+    if (reusable && isFactoryStructuralObject(axiom)) {
+      let pairs = this.#normalizedPairs.get(operation);
+      if (!pairs) this.#normalizedPairs.set(operation, (pairs = new WeakMap()));
+      let rights = pairs.get(left);
+      if (!rights) pairs.set(left, (rights = new WeakMap()));
+      const bare = axiom.getAxiomWithoutAnnotations();
+      rights.set(
+        right,
+        retainSourceArity(
+          bare,
+          operation === "getOWLEquivalentClassesAxiom"
+            ? "classExpressions"
+            : "properties",
+          2,
+          2,
+        ),
+      );
+    }
+    return axiom;
   }
   #readPropertyDisjointness(e) {
     const { subject: s, object: o } = e;
@@ -1303,13 +1405,29 @@ export class JavaRdfTraversal {
     else this.#assertion(e);
   }
   #readIndividualRelation({ subject, predicate, object }) {
-    const individuals = [this.#individual(subject), this.#individual(object)];
-    const annotations = this.#takeAnnotations();
-    this.#emit(
+    const left = this.#individual(subject);
+    this.#execution.check();
+    const right = this.#individual(object);
+    this.#execution.check();
+    const operation =
       predicate.term.value === O.sameAs
-        ? this.#df.getOWLSameIndividualAxiom(individuals, annotations)
-        : this.#df.getOWLDifferentIndividualsAxiom(individuals, annotations),
-    );
+        ? "getOWLSameIndividualAxiom"
+        : "getOWLDifferentIndividualsAxiom";
+    let factory = this.#df;
+    // Both RDF endpoints were visited. A singleton is representable only
+    // through the native source-preserving operation for this pair kind.
+    if (left.equals(right)) {
+      if (!supportsSingleton(this.#input.dataFactory, operation))
+        throw new OWLSyntaxError(
+          "The individual relation requires two distinct individuals",
+          { predicate: predicate.term.value, observed: 1 },
+        );
+      factory = this.#sourcePreservingFactory ??= guardedFactory(
+        createSourcePreservingDataFactory(this.#input.dataFactory),
+        this.#input,
+      );
+    }
+    this.#emit(factory[operation]([left, right], this.#takeAnnotations()));
   }
   async #translateUniversal(event) {
     await this.#pending.add(event, this.#execution);
@@ -1728,13 +1846,26 @@ export class JavaRdfTraversal {
   }
   async #subClass(e) {
     await this.#acceptExpressions(async () => {
-      this.#emit(
-        this.#df.getOWLSubClassOfAxiom(
-          await this.#typed.classExpression(e.subject.term),
-          await this.#typed.classExpression(e.object.term),
-          this.#takeAnnotations(),
-        ),
-      );
+      const left = await this.#typed.classExpression(e.subject.term);
+      const right = await this.#typed.classExpression(e.object.term);
+      const annotations = this.#takeAnnotations();
+      let axiom = this.#df.getOWLSubClassOfAxiom(left, right, annotations);
+      if (
+        supportsSingleton(this.#input.dataFactory, "getOWLSubClassOfAxiom") &&
+        isFactoryStructuralObject(axiom) &&
+        usesNativeStructuralKeys()
+      ) {
+        // Intern the complete immutable tuple, including annotations. The
+        // child identities avoid re-hashing a shared tree for each wrapper.
+        const identify = (this.#bodyIdentity ??= createValueIdentity(
+          this.#execution,
+        ));
+        const id = await identify(axiom);
+        const prior = this.#subclasses.get(id);
+        if (prior) axiom = prior;
+        else this.#subclasses.set(id, axiom);
+      }
+      this.#emit(axiom);
     });
     this.#consume(e);
   }
@@ -1748,9 +1879,9 @@ export class JavaRdfTraversal {
     // Literal dispatch owns its separate annotation-consumption decisions.
     if (result instanceof Promise)
       return result.then(() => {
-        this.#takeAnnotations();
+        this.#pendingAnnotations = undefined;
       });
-    this.#takeAnnotations();
+    this.#pendingAnnotations = undefined;
   }
   #reifierOperand(owner, first, fallback, required = false) {
     for (const name of [first, fallback]) {
@@ -1837,10 +1968,16 @@ export class JavaRdfTraversal {
     const payload = await this.#axiomAnnotations(owner);
     const admission = this.#input.transaction.javaAxiomAdmission;
     if (payload.length) {
+      this.#execution.check();
       admission.beginReplacement();
-      this.#pendingAnnotations = this.#pendingAnnotations
-        ? [...new StructuralSet([...this.#pendingAnnotations, ...payload])]
-        : payload;
+      // Literal redispatch can leave earlier annotations pending. Append
+      // only this owner's values and keep its own postcondition separate.
+      const pending = (this.#pendingAnnotations ??= new StructuralSet());
+      for (const annotation of payload) {
+        const turn = this.#execution.cooperate();
+        if (turn) await turn;
+        pending.add(annotation);
+      }
     }
     const before = admission.additions;
     await this.#dispatch(operation, true);
@@ -1910,13 +2047,16 @@ export class JavaRdfTraversal {
       case O.annotatedSource:
       case O.annotatedProperty:
       case O.annotatedTarget:
-      case O.hasKey:
       case O.onProperty:
       case O.someValuesFrom:
       case O.allValuesFrom:
         // The registered resource handler accepts these visits even when
         // it leaves a row for the later owner. Literal dispatch is separate.
         this.#inferTypes(e.subject, e.object);
+        break;
+      case O.hasKey:
+        this.#inferTypes(e.subject, e.object);
+        if (this.#has("class", e.subject)) return this.#keyAxiom(e, redispatch);
         break;
       case O.disjointWith:
         this.#inferTypes(e.subject, e.object);
@@ -1926,6 +2066,7 @@ export class JavaRdfTraversal {
       case O.intersectionOf:
       case O.unionOf:
       case O.complementOf:
+      case O.oneOf:
         this.#inferTypes(e.subject, e.object);
         if (named(e.subject))
           return this.#admitClassEquivalence((operand) =>
@@ -1939,10 +2080,6 @@ export class JavaRdfTraversal {
           return this.#classDisjointness(e, redispatch);
         this.#assertion(e);
         break;
-      case O.oneOf:
-        this.#inferTypes(e.subject, e.object);
-        if (!named(e.subject)) this.#assertion(e);
-        break;
       case O.propertyDisjointWith:
         this.#inferTypes(e.subject, e.object);
         this.#readPropertyDisjointness(e);
@@ -1950,6 +2087,54 @@ export class JavaRdfTraversal {
       default:
         this.#assertion(e);
     }
+  }
+  async #keyAxiom(e, redispatch) {
+    const count = this.#pending.selectedResourceCount(e);
+    if (!count && !redispatch) return;
+    if (count) requireSingleTriple(O.hasKey, count);
+    this.#consume(e);
+    await this.#acceptExpressions(async () => {
+      const owner = await this.#typed.classExpression(e.subject.term);
+      const { members } = await this.#lists.readList(
+        e.object,
+        (member) => {
+          if (member.term.termType === "Literal") return undefined;
+          if (this.#has("object", member))
+            return this.#df.getOWLObjectProperty(this.#requiredIRI(member));
+          if (!this.#has("data", member) && this.#has("annotation", member))
+            throw new OWLSyntaxError(
+              "An annotation property cannot supply a logical key",
+              {
+                predicate: O.hasKey,
+                object: member.term.value,
+              },
+            );
+          return this.#dp(member);
+        },
+        e.quad.object,
+      );
+      const objects = [],
+        data = [];
+      for (const member of members) {
+        const turn = this.#execution.cooperate();
+        if (turn) await turn;
+        if (member.kind === OWLObjectKind.OBJECT_PROPERTY) objects.push(member);
+        else if (member.kind === OWLObjectKind.DATA_PROPERTY) data.push(member);
+        else
+          throw new OWLSyntaxError(
+            "Shared RDF list has incompatible key members",
+            { predicate: O.hasKey },
+          );
+      }
+      this.#emit(
+        this.#df.getOWLHasKeyAxiom(
+          owner,
+          objects,
+          data,
+          this.#takeAnnotations(),
+        ),
+      );
+    });
   }
   #classDisjointness(e, redispatch) {
     return this.#acceptExpressions(async () => {
@@ -2818,7 +3003,10 @@ export class JavaRdfTraversal {
       const detachedRules = await this.#detachedRuleCandidates();
       if (detachedRules.size)
         this.#authored = new JavaRdfAuthoredInputs(detachedRules);
-      this.#typed = this.#input.prepareJavaTypedReader(this.#readerScope());
+      this.#typed = this.#input.prepareJavaTypedReader(
+        this.#readerScope(),
+        this.#df,
+      );
       for (const source of this.#input.read.javaEvents()) {
         const pause = this.#execution.cooperate();
         if (pause) await pause;
@@ -2882,6 +3070,9 @@ export class JavaRdfTraversal {
     } finally {
       this.#authored = undefined;
       this.#typed?.release();
+      this.#normalizedPairs.clear();
+      this.#bodyIdentity = undefined;
+      this.#subclasses.clear();
       this.#typed = undefined;
       pending.release();
     }

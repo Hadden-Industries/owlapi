@@ -1,4 +1,4 @@
-import { expect, test } from "@jest/globals";
+import { expect, jest, test } from "@jest/globals";
 import { IRI, OWLDataFactory } from "../../model/index.js";
 import { createSourcePreservingDataFactory } from "../../model/owlDataFactory.js";
 import { StructuralAxiomSet } from "../model/axiomSemantics.js";
@@ -53,6 +53,73 @@ const histories = [
 for (const Sink of [OntologyBuildBuffer, StructuralAxiomSet]) {
   const receiver = (limit) =>
     Sink === OntologyBuildBuffer ? new Sink(limit) : new Sink();
+  test(
+    Sink.name + " reuses a bare singleton without lending stale removal credit",
+    () => {
+      const native = createSourcePreservingDataFactory(df);
+      const operand = () =>
+        native.getOWLObjectComplementOf(
+          native.getOWLClass(IRI.create("urn:shared")),
+        );
+      const left = operand(),
+        right = operand();
+      expect(left).not.toBe(right);
+      const singleton = (member, text) =>
+        native.getOWLEquivalentClassesAxiom(
+          [member, member],
+          text
+            ? [native.getOWLAnnotation(label, native.getOWLLiteral(text))]
+            : [],
+        );
+      const sink = receiver(1);
+      const owner = new JavaRdfAxiomAdmission(sink, 1, true);
+      const bare = singleton(left);
+      owner.add(bare);
+      const lookup = jest.spyOn(sink, "has");
+      try {
+        owner.add(singleton(left));
+        expect(lookup).not.toHaveBeenCalled();
+      } finally {
+        lookup.mockRestore();
+      }
+      expect([...sink]).toEqual([bare]);
+      const variant = singleton(right, "x");
+      owner.beginReplacement();
+      owner.add(variant);
+      owner.settleReplacement();
+      owner.add(singleton(left));
+      owner.add(singleton(right));
+      expect(owner.additions).toBe(5);
+      expect([...sink]).toEqual([variant]);
+      owner.beginReplacement();
+      expect(() => owner.add(singleton(left, "y"))).toThrow(
+        expect.objectContaining({ resource: "maxAxioms", limit: 1 }),
+      );
+      expect([...sink]).toEqual([variant]);
+    },
+  );
+
+  test(
+    Sink.name +
+      " a repeated bare addition cancels another family's pending credit",
+    () => {
+      const native = createSourcePreservingDataFactory(df);
+      const operand = native.getOWLClass(IRI.create("urn:shared"));
+      const bare = () =>
+        native.getOWLEquivalentClassesAxiom([operand, operand]);
+      const sink = receiver(2);
+      const owner = new JavaRdfAxiomAdmission(sink, 2, true);
+      owner.add(bare());
+      owner.add(axiom("pq"));
+      owner.beginReplacement();
+      owner.add(axiom("pq.x"));
+      expect(() => owner.add(bare())).toThrow(
+        expect.objectContaining({ resource: "maxAxioms", limit: 2 }),
+      );
+      expect([...sink]).toEqual([bare(), axiom("pq")]);
+    },
+  );
+
   test(
     Sink.name +
       " separates admitted singleton variants from settled base removal",

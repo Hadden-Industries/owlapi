@@ -185,7 +185,11 @@ export function createRepeatedClassExpressionReader(
         }
       }
 
-      const fields = constructorFields(role, outgoing(term));
+      const rows = outgoing(term);
+      const fields = constructorFields(
+        role,
+        Array.isArray(rows) ? rows : await rows,
+      );
       if (!fields) {
         // The rejected constructor itself was checked, but none of its
         // operands were. In particular a malformed cell visits no class.
@@ -238,28 +242,125 @@ export function repeatedClassExpression(
   ).next().value;
 }
 
-/** Recheck physical ownership without materializing a signature or provenance. */
-export async function isRepeatedClassExpressionEligible(
-  root,
-  outgoing,
-  isExclusive,
-  { check, cooperate } = {},
-) {
-  const walk = walkExpression(
-    root,
-    outgoing,
-    undefined,
-    isExclusive,
-    check,
-    true,
-    cooperate,
+// The first repeated blank either closes an active cycle or has two
+// incoming edges. A completed tree has no cycles, so a skip need account
+// only for joins. Give those physical nodes consecutive postorder numbers.
+// A single-entry wrapper inherits its child's coverage by reference. Keep
+// disjoint runs separate when a previously cached child interrupts a run.
+function appendJoins(left, right) {
+  if (!left || !right) return left ?? right;
+  if (!right.left && left.last + 1 === right.first)
+    return { first: left.first, last: right.last };
+  if (!right.left && left.right?.last + 1 === right.first)
+    return {
+      left: left.left,
+      right: { first: left.right.first, last: right.last },
+    };
+  return { left, right };
+}
+
+function includeChild(parent, child) {
+  if (!parent) return;
+  parent.joins = appendJoins(parent.joins, child.joins);
+  parent.height = Math.max(
+    parent.height,
+    child.height + (parent.role === "class" ? 1 : 0),
   );
-  let step = walk.next();
-  while (!step.done) {
-    await step.value;
-    step = walk.next();
+  parent.longest = Math.max(parent.longest, child.longest);
+  if (parent.role === "list" && child.role === "list")
+    parent.spine += child.spine;
+}
+
+// Track only skipped regions for this root: an ordinary visit is already in visited.
+// The common single skip needs no index. For further skips, store the
+// largest covered end for each block of starts in a sparse segment tree.
+class Coverage {
+  #initial;
+  #ends;
+  #base;
+
+  constructor(size) {
+    this.#base = 2 ** Math.ceil(Math.log2(Math.max(1, size)));
   }
-  return step.value === true;
+
+  overlaps(first, last) {
+    if (!this.#initial) return false;
+    if (this.#initial.first <= last && this.#initial.last >= first) return true;
+    if (!this.#ends) return false;
+    // Is there a covered start <= last whose end reaches first?
+    let node = this.#base + last;
+    if (this.#ends.get(node) >= first) return true;
+    while (node > 1) {
+      if (node % 2 && this.#ends.get(node - 1) >= first) return true;
+      node = Math.floor(node / 2);
+    }
+    return false;
+  }
+
+  add(first, last) {
+    if (!this.#initial) {
+      this.#initial = { first, last };
+      return;
+    }
+    this.#ends ??= new Map();
+    for (let node = this.#base + first; node; node = Math.floor(node / 2)) {
+      if (this.#ends.get(node) >= last) break;
+      this.#ends.set(node, last);
+    }
+  }
+
+  *cover(joins, cooperate) {
+    if (!joins) return true;
+    const stack = [joins];
+    while (stack.length) {
+      const turn = cooperate?.();
+      if (turn) yield turn;
+      const block = stack.pop();
+      if (block.left) stack.push(block.right, block.left);
+      else {
+        if (this.overlaps(block.first, block.last)) return false;
+        this.add(block.first, block.last);
+      }
+    }
+    return true;
+  }
+}
+
+/** Reuse physical regions only for asserted roots after signature matching.
+ * A copied occurrence always proves exclusivity on its own complete walk.
+ */
+export function createRepeatedClassExpressionEligibility(
+  outgoing,
+  {
+    check,
+    cooperate,
+    isSingleEntry,
+    maxExpressionDepth = Infinity,
+    maxRdfListLength = Infinity,
+  } = {},
+) {
+  const index = {
+    regions: new Map(),
+    joins: 0,
+    isSingleEntry,
+    maxExpressionDepth,
+    maxRdfListLength,
+  };
+  return async (root, isExclusive) => {
+    const walk = walkExpression(
+      root,
+      outgoing,
+      undefined,
+      isExclusive,
+      check,
+      true,
+      cooperate,
+      isExclusive ? undefined : index,
+    );
+    let step = walk.next();
+    while (!step.done) step = walk.next(await step.value);
+    return step.value === true;
+  };
 }
 
 function* walkExpression(
@@ -270,16 +371,35 @@ function* walkExpression(
   check,
   validateOnly,
   cooperate,
+  index,
 ) {
   const pending = [[root, "class", 0, 0]];
   const visited = new Set();
+  const coverage = index && new Coverage(index.joins);
   const tokens = validateOnly ? undefined : [];
   const quads = validateOnly ? undefined : [];
   while (pending.length) {
     const turn = cooperate?.();
     if (turn) yield turn;
-    const [term, role, depth, precedingCells] = pending.pop();
-    const repeated = term.termType === "BlankNode" && visited.has(term.value);
+    const [term, role, depth, precedingCells, parent, closing] = pending.pop();
+    if (closing) {
+      check?.(term);
+      if (!index.isSingleEntry?.(term)) {
+        const id = index.joins++;
+        closing.id = id;
+        closing.joins = appendJoins(closing.joins, { first: id, last: id });
+      }
+      closing.longest = Math.max(closing.longest, closing.spine);
+      index.regions.set(term.value, closing);
+      includeChild(parent, closing);
+      continue;
+    }
+    const blank = term.termType === "BlankNode";
+    const prior = blank && index?.regions.get(term.value);
+    const repeated =
+      blank &&
+      (visited.has(term.value) ||
+        (prior?.id !== undefined && coverage.overlaps(prior.id, prior.id)));
     // Still charge execution for the edge, never a second list member.
     const listLength =
       role === "list" && term.termType === "BlankNode" && !repeated
@@ -288,6 +408,8 @@ function* walkExpression(
     check?.(term, role === "class" ? depth : undefined, listLength);
     if (term.termType !== "BlankNode") {
       if (!isTerminalOperand(term, role)) return undefined;
+      if (parent?.role === "class" && role === "class")
+        parent.height = Math.max(parent.height, 1);
       tokens?.push(termKey(term));
       continue;
     }
@@ -298,11 +420,39 @@ function* walkExpression(
     )
       return undefined;
     visited.add(term.value);
-    const statements = outgoing(term);
+    if (prior) {
+      if (prior.role !== role) return undefined;
+      const deepest = depth + prior.height;
+      const longest = Math.max(prior.longest, precedingCells + prior.spine);
+      if (
+        deepest <= index.maxExpressionDepth &&
+        longest <= index.maxRdfListLength
+      ) {
+        if (!(yield* coverage.cover(prior.joins, cooperate))) return undefined;
+        check?.(term, deepest, longest || undefined);
+        includeChild(parent, prior);
+        continue;
+      }
+      // A limit might precede an overlap or vice versa. Enter this node
+      // normally and let ordered child visits establish the first outcome.
+      if (prior.id !== undefined) coverage.add(prior.id, prior.id);
+    }
+    const rows = outgoing(term);
+    const statements = Array.isArray(rows) ? rows : yield rows;
     const fields = constructorFields(role, statements);
     if (!fields) return undefined;
     const { values, predicates } = fields;
     tokens?.push(predicates);
+    let region;
+    if (index && !prior) {
+      region = {
+        role,
+        height: 0,
+        longest: 0,
+        spine: role === "list" ? 1 : 0,
+      };
+      pending.push([term, role, depth, precedingCells, parent, region]);
+    }
     for (let index = predicates.length - 1; index >= 0; index--) {
       const predicate = predicates[index];
       pending.push([
@@ -310,6 +460,7 @@ function* walkExpression(
         operandRoles.get(predicate),
         role === "class" ? depth + 1 : depth,
         predicate === RDF.rest ? listLength : 0,
+        region,
       ]);
     }
     if (quads) for (const statement of statements) quads.push(statement);

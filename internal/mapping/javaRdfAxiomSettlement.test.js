@@ -17,6 +17,8 @@ const {
 const { OWLDataFactory, OWLOntologyLoaderConfiguration, OWLManager } =
   await import("../../index.js");
 const { RdfToOwlTranslator } = await import("./rdfToOwlTranslator.js");
+const { StructuralSet } = await import("../../model/structural.js");
+const { readSourceArity } = await import("../model/sourceArity.js");
 const { createTurtleSyntaxAdapter } =
   await import("../parsing/rdf/n3SyntaxAdapter.js");
 afterAll(() => jest.unstable_unmockModule(seam));
@@ -702,6 +704,7 @@ async function cappedRead(
   maxAxioms,
   limits = {},
   observeDiagnostics = false,
+  dataFactory,
 ) {
   const { request, transport } = entry;
   const source = traversalSource(request, transport, [7], []);
@@ -712,7 +715,9 @@ async function cappedRead(
     ...limits,
   };
   if (manager) {
-    const owner = OWLManager.createOWLOntologyManager(java);
+    const owner = OWLManager.createOWLOntologyManager(
+      dataFactory ? { ...java, dataFactory } : java,
+    );
     const { ontology, documents } = observeDiagnostics
       ? await owner.loadOntologyGraphFromOntologyDocument(source, options)
       : {
@@ -740,7 +745,7 @@ async function cappedRead(
   );
   try {
     const reader = new RdfToOwlTranslator({
-      dataFactory: new OWLDataFactory(java),
+      dataFactory: dataFactory ?? new OWLDataFactory(java),
     });
     const { ontology, context } = await reader.translate(dataset, {
       configuration,
@@ -966,6 +971,242 @@ for (const observe of [observeDirect, observeManager])
       expect(unparsed).toEqual([]);
     },
   );
+
+const represented = (owner, source, predicate, target, note = "hi") =>
+  ` _:${owner} a owl:Axiom; owl:annotatedSource ${source};owl:annotatedProperty ${predicate};owl:annotatedTarget ${target};rdfs:label "${note}" . `;
+const pairCases = [
+  ["sameAs", "OWLSameIndividualAxiom"],
+  ["differentFrom", "OWLDifferentIndividualsAxiom"],
+].flatMap(([field, kind]) =>
+  ["self", "asserted-self", "distinct", "bare"].map((mode) => {
+    const target = mode === "distinct" ? ":t" : ":s";
+    const asserted = mode === "asserted-self" || mode === "bare";
+    return [
+      field + "-" + mode,
+      (asserted ? `:s owl:${field} :s . ` : "") +
+        (mode === "bare" ? "" : represented("a", ":s", "owl:" + field, target)),
+      field,
+      kind,
+      mode,
+    ];
+  }),
+);
+const pairEntries = claimEntries(pairCases);
+for (const managed of [false, true]) {
+  const route = managed ? "manager" : "direct";
+  test.each(pairEntries)(
+    route +
+      " $request.id $transport $mode preserves the visited individual pair",
+    async (entry) => {
+      const [, , field, kind, mode] = pairCases.find(
+        ([id]) => id === entry.request.id,
+      );
+      const distinct = mode === "distinct";
+      const members = distinct
+        ? [individual("s"), individual("t")]
+        : [individual("s")];
+      const expectedPair = [
+        kind,
+        members,
+        mode === "bare" ? [] : [label("hi")],
+      ];
+      const { ontology, unparsed } = await cappedRead(entry, managed, 1);
+      const axioms = [...ontology.getAxioms()];
+      expect(axioms.map((a) => a.toStructuralTuple())).toEqual([expectedPair]);
+      expect(unparsed).toEqual([]);
+      if (!distinct) {
+        expect(readSourceArity(axioms[0])).toEqual({
+          field: "individuals",
+          minimum: 2,
+          originalCount: 2,
+        });
+        await expect(capped(entry, managed, 0)).rejects.toMatchObject({
+          code: "RESOURCE_LIMIT_EXCEEDED",
+          resource: "maxAxioms",
+          limit: 0,
+        });
+      }
+
+      const calls = [];
+      const visits = [];
+      const operation = "get" + kind;
+      class PairFactory extends OWLDataFactory {
+        getOWLNamedIndividual(...args) {
+          const value = super.getOWLNamedIndividual(...args);
+          visits.push(value.toStructuralTuple());
+          return value;
+        }
+        [operation](values, annotations) {
+          calls.push(values.map((value) => value.toStructuralTuple()));
+          return super[operation](values, annotations);
+        }
+      }
+      const supplied = cappedRead(
+        entry,
+        managed,
+        1,
+        {},
+        false,
+        new PairFactory(java),
+      );
+      if (!distinct) {
+        await expect(supplied).rejects.toMatchObject({
+          code: "OWL_SYNTAX_ERROR",
+          predicate: owl + field,
+          observed: 1,
+        });
+        expect(calls).toEqual([]);
+      } else {
+        const result = await supplied;
+        expect(
+          [...result.ontology.getAxioms()].map((a) => a.toStructuralTuple()),
+        ).toEqual([expectedPair]);
+        expect(calls).toEqual([members]);
+      }
+      expect(visits).toEqual([
+        individual("s"),
+        individual(distinct ? "t" : "s"),
+      ]);
+    },
+  );
+  test.each(["sameAs", "differentFrom"])(
+    route + " preserves the supplied failure on a distinct owl:%s pair",
+    async (field) => {
+      const entry = pairEntries.find(
+        ({ request }) => request.id === field + "-distinct",
+      );
+      const reason = new RangeError("supplied relation failed");
+      const operation =
+        "get" + pairCases.find(([, , name]) => name === field)[3];
+      class RejectingFactory extends OWLDataFactory {
+        [operation]() {
+          throw reason;
+        }
+      }
+      await expect(
+        cappedRead(entry, managed, 1, {}, false, new RejectingFactory(java)),
+      ).rejects.toBe(reason);
+    },
+  );
+  test.each(
+    claimEntries([
+      [
+        "annotation-return",
+        ":s owl:sameAs :t . " + represented("ax", ":s", "owl:sameAs", ":t"),
+      ],
+    ]),
+  )(
+    route +
+      " $transport $mode checks cancellation immediately after a payload annotation",
+    async (entry) => {
+      for (const abort of [true, false]) {
+        const controller = new AbortController();
+        const reason = new Error("stop at annotation");
+        const calls = [];
+        class ObservedFactory extends OWLDataFactory {
+          getOWLAnnotation(...args) {
+            const value = super.getOWLAnnotation(...args);
+            calls.push("annotation");
+            if (abort) controller.abort(reason);
+            return value;
+          }
+          getOWLSameIndividualAxiom(...args) {
+            calls.push(args[1]?.length ? "annotated" : "bare");
+            if (controller.signal.aborted)
+              throw new Error("later factory call");
+            return super.getOWLSameIndividualAxiom(...args);
+          }
+        }
+        const result = cappedRead(
+          entry,
+          managed,
+          1,
+          { signal: controller.signal },
+          false,
+          new ObservedFactory(java),
+        );
+        if (abort) {
+          await expect(result).rejects.toBe(reason);
+          expect(calls).toEqual(["bare", "annotation"]);
+        } else {
+          const { ontology, unparsed } = await result;
+          expect(
+            [...ontology.getAxioms()].map((a) => a.toStructuralTuple()),
+          ).toEqual([
+            [
+              "OWLSameIndividualAxiom",
+              [individual("s"), individual("t")],
+              [label("hi")],
+            ],
+          ]);
+          expect(unparsed).toEqual([]);
+          expect(calls).toEqual(["bare", "annotation", "annotated"]);
+        }
+      }
+    },
+  );
+}
+
+const pendingLiterals = (n) =>
+  ":C a owl:Class . _:s a owl:Annotation . " +
+  Array.from({ length: n }, (_, i) =>
+    represented("r" + i, "_:s", ":note", '"v"', "L" + i),
+  ).join(" ");
+const literalDrains = [
+  ["pending-owned-target", pendingLiterals(3)],
+  [
+    "drained-literal-target",
+    ':C a owl:Class . :n a owl:AnnotationProperty . :C :n "v" . ' +
+      represented("a", ":C", ":n", '"v"'),
+  ],
+];
+for (const observe of [observeDirect, observeManager])
+  test.each(claimEntries(literalDrains))(
+    observe.name +
+      " $request.id $transport $mode drains only handled literal payloads",
+    async (entry) => {
+      const row = await observe(entry);
+      const model = [ax("Declaration", cls("C"))];
+      if (entry.request.id === "drained-literal-target") {
+        const property = entity("AnnotationProperty", "n");
+        model.push(ax("Declaration", property));
+        if (entry.request.loadAnnotationAxioms)
+          model.push([
+            "OWLAnnotationAssertionAxiom",
+            property,
+            iri("C"),
+            ["OWLLiteral", "v", "", string],
+            [label("hi")],
+          ]);
+      }
+      expect(row.failure).toBeNull();
+      expect(row.axioms).toHaveLength(model.length);
+      expect(row.axioms).toEqual(expect.arrayContaining(model));
+      expect(row.unparsed).toEqual([]);
+    },
+  );
+test("pending literal payload installation scales with actual annotations", async () => {
+  for (const n of [32, 64, 128]) {
+    const [entry] = claimEntries([["pending-annotations", pendingLiterals(n)]]);
+    const add = StructuralSet.prototype.add;
+    let inserts = 0;
+    try {
+      StructuralSet.prototype.add = function (value) {
+        if (value?.kind === "OWLAnnotation") inserts++;
+        return add.call(this, value);
+      };
+      const { ontology, unparsed } = await cappedRead(entry, false, 1);
+      expect(
+        [...ontology.getAxioms()].map((a) => a.toStructuralTuple()),
+      ).toEqual([ax("Declaration", cls("C"))]);
+      expect(unparsed).toEqual([]);
+    } finally {
+      StructuralSet.prototype.add = add;
+    }
+    expect(inserts).toBeGreaterThanOrEqual(n);
+    expect(inserts).toBeLessThanOrEqual(2 * n);
+  }
+});
 
 const claimCases = [...reifiedClaims, ...recoveryClaims];
 for (const observe of [observeDirect, observeManager])

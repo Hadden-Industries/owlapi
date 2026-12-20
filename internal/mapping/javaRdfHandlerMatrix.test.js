@@ -1,0 +1,688 @@
+import { afterAll, expect, jest, test } from "@jest/globals";
+import { prefixes } from "../../test/fixtures/javaRdfTraversal.js";
+
+// Keep the public reader inactive outside this module. The handler audit
+// records the independent JVM observations and the stricter JS minima.
+const seam = "../behavior/javaRdfTraversal.js";
+jest.unstable_mockModule(seam, () => ({ javaTraversalEnabled: () => true }));
+afterAll(() => jest.unstable_unmockModule(seam));
+const {
+  OWLDataFactory,
+  OWLDocumentFormats,
+  OWLManager,
+  StringDocumentSource,
+  StringDocumentTarget,
+} = await import("../../index.js");
+const { readSourceArity } = await import("../model/sourceArity.js");
+const java = {
+  behaviorProfileId: "java-owlapi-5.5.1",
+  parsingMode: "compatible",
+};
+const { TURTLE, RDF_XML } = OWLDocumentFormats;
+class Supplied extends OWLDataFactory {}
+const owl = "http://www.w3.org/2002/07/owl#";
+const rdf = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
+const aliases =
+  "@prefix old: <http://www.w3.org/2006/12/owl11#>. @prefix daml: <http://www.daml.org/2001/03/daml+oil#>. ";
+const op = ":p a owl:ObjectProperty . ";
+const dp = ":p a owl:DatatypeProperty . ";
+const dual =
+  ":p a owl:ObjectProperty,owl:DatatypeProperty . :q a owl:ObjectProperty,owl:DatatypeProperty . ";
+const complements =
+  "_:x a owl:Class; owl:complementOf :C . _:y a owl:Class; owl:complementOf :C . ";
+const inverses = "_:x owl:inverseOf :p . _:y owl:inverseOf :p . ";
+const reify = (s, p, o) =>
+  ` _:r a owl:Axiom; owl:annotatedSource ${s}; owl:annotatedProperty ${p}; owl:annotatedTarget ${o}; rdfs:label "hi" .`;
+function relation(pre, s, p, o, label) {
+  return pre + `${s} ${p} ${o} .` + (label ? reify(s, p, o) : "");
+}
+const modes = [false, true];
+async function load(
+  text,
+  { format = TURTLE, supplied = false, ...options } = {},
+) {
+  const manager = OWLManager.createOWLOntologyManager({
+    ...java,
+    ...(supplied && { dataFactory: new Supplied(java) }),
+  });
+  const ontology = await manager.loadOntologyFromOntologyDocument(
+    new StringDocumentSource(text, { format }),
+    { ...java, ...options },
+  );
+  expect(
+    manager
+      .getOntologyFormat(ontology)
+      .getOntologyLoaderMetaData()
+      .getUnparsedTriples(),
+  ).toEqual([]);
+  const axioms = [...ontology.getAxioms()];
+  return {
+    manager,
+    ontology,
+    axioms,
+    tuples: axioms.map((a) => a.toStructuralTuple()),
+  };
+}
+async function roundTrip({ manager, ontology, tuples }) {
+  for (const format of [TURTLE, RDF_XML]) {
+    const target = new StringDocumentTarget();
+    await manager.saveOntology(ontology, format, target);
+    const restored = await load(target.toString(), { format });
+    expect(restored.tuples).toHaveLength(tuples.length);
+    expect(restored.tuples).toEqual(expect.arrayContaining(tuples));
+  }
+}
+const iri = (id) => ["IRI", "urn:roles:" + id];
+const entity = (kind, id) => ["OWL" + kind, iri(id)];
+const labelTuple = [
+  "OWLAnnotation",
+  [
+    "OWLAnnotationProperty",
+    ["IRI", "http://www.w3.org/2000/01/rdf-schema#label"],
+  ],
+  [
+    "OWLLiteral",
+    "hi",
+    "",
+    ["OWLDatatype", ["IRI", "http://www.w3.org/2001/XMLSchema#string"]],
+  ],
+  [],
+];
+const cls = entity("Class", "C");
+const prop = entity("ObjectProperty", "p");
+const data = entity("DataProperty", "p");
+const individual = entity("NamedIndividual", "s");
+const complement = ["OWLObjectComplementOf", cls];
+const inverse = ["OWLObjectInverseOf", prop];
+
+test.each([
+  [
+    "EquivalentClasses",
+    ":C a owl:Class . ",
+    ":C",
+    "owl:equivalentClass",
+    ":C",
+    cls,
+  ],
+  [
+    "EquivalentClasses",
+    aliases + ":C a old:Class . ",
+    ":C",
+    "old:equivalentClass",
+    ":C",
+    cls,
+  ],
+  [
+    "EquivalentClasses",
+    complements,
+    "_:x",
+    "owl:equivalentClass",
+    "_:y",
+    complement,
+  ],
+  [
+    "EquivalentObjectProperties",
+    op,
+    ":p",
+    "owl:equivalentProperty",
+    ":p",
+    prop,
+  ],
+  [
+    "EquivalentObjectProperties",
+    aliases + ":p a daml:ObjectProperty . ",
+    ":p",
+    "daml:samePropertyAs",
+    ":p",
+    prop,
+  ],
+  [
+    "EquivalentObjectProperties",
+    inverses,
+    "_:x",
+    "owl:equivalentProperty",
+    "_:y",
+    inverse,
+  ],
+  ["EquivalentDataProperties", dp, ":p", "owl:equivalentProperty", ":p", data],
+  ["SameIndividual", "", ":s", "owl:sameAs", ":s", individual],
+  ["DifferentIndividuals", "", ":s", "owl:differentFrom", ":s", individual],
+])(
+  "%s normalizes the actual pair from %s%s %s %s",
+  async (kind, pre, s, p, o, value) => {
+    for (const label of modes) {
+      const text = prefixes + relation(pre, s, p, o, label);
+      const result = await load(text);
+      const type = "OWL" + kind + "Axiom";
+      const expected = [[type, [value], label ? [labelTuple] : []]];
+      if (pre && s.startsWith(":"))
+        expected.push(["OWLDeclarationAxiom", value, []]);
+      expect(result.tuples).toHaveLength(expected.length);
+      expect(result.tuples).toEqual(expect.arrayContaining(expected));
+      const actual = result.axioms.find(
+        (a) => a.toStructuralTuple()[0] === type,
+      );
+      expect(readSourceArity(actual)).toMatchObject({
+        originalCount: 2,
+        minimum: 2,
+      });
+      await roundTrip(result);
+      const field =
+        kind === "EquivalentClasses"
+          ? "equivalentClass"
+          : kind.startsWith("Equivalent")
+            ? "equivalentProperty"
+            : p.split(":")[1];
+      await expect(load(text, { supplied: true })).rejects.toMatchObject({
+        code: "OWL_SYNTAX_ERROR",
+        predicate: owl + field,
+        observed: 1,
+      });
+    }
+  },
+);
+
+test.each([
+  ["disjointWith", "", ":C", ":C"],
+  ["disjointWith", complements, "_:x", "_:y"],
+  ["propertyDisjointWith", op, ":p", ":p"],
+  ["propertyDisjointWith", dp, ":p", ":p"],
+  ["propertyDisjointWith", inverses, "_:x", "_:y"],
+  ["disjointUnionOf", "_:h rdf:first :C; rdf:rest (:C) . ", ":A", "_:h"],
+  [
+    "disjointUnionOf",
+    complements + "_:h rdf:first _:x; rdf:rest (_:y) . ",
+    ":A",
+    "_:h",
+  ],
+])("%s refuses a collapsed pair from %s%s and %s", async (field, pre, s, o) => {
+  for (const label of modes)
+    for (const supplied of modes)
+      await expect(
+        load(prefixes + relation(pre, s, "owl:" + field, o, label), {
+          supplied,
+        }),
+      ).rejects.toMatchObject({
+        code: "OWL_SYNTAX_ERROR",
+        predicate: owl + field,
+        observed: 1,
+      });
+});
+test.each([
+  ["AllDifferent", "", ":s :s"],
+  ["AllDisjointClasses", "", ":C :C"],
+  ["AllDisjointClasses", complements, "_:x _:y"],
+  ["AllDisjointProperties", op, ":p :p"],
+  ["AllDisjointProperties", dp, ":p :p"],
+  ["AllDisjointProperties", inverses, "_:x _:y"],
+])("%s preserves its list minimum for %s%s", async (kind, pre, items) => {
+  for (const label of modes)
+    for (const supplied of modes) {
+      const text =
+        prefixes +
+        pre +
+        `[] a owl:${kind}; owl:members (${items})` +
+        (label ? ';rdfs:label "hi"' : "") +
+        " .";
+      await expect(load(text, { supplied })).rejects.toMatchObject({
+        code: "OWL_SYNTAX_ERROR",
+        predicate: owl + "members",
+        observed: 1,
+      });
+    }
+});
+
+test.each([
+  ["hasKey", ["OWLHasKeyAxiom", cls, [], [data]]],
+  [
+    "oneOf",
+    [
+      "OWLEquivalentClassesAxiom",
+      [cls, ["OWLObjectOneOf", [entity("NamedIndividual", "p")]]],
+    ],
+  ],
+  [
+    "propertyChainAxiom",
+    ["OWLSubPropertyChainOfAxiom", [prop, prop], entity("ObjectProperty", "C")],
+  ],
+])(
+  "owl:%s charges both physical members before normalization",
+  async (field, body) => {
+    for (const label of modes)
+      for (const supplied of modes) {
+        const text =
+          prefixes +
+          relation(
+            "_:h rdf:first :p; rdf:rest (:p) . ",
+            ":C",
+            "owl:" + field,
+            "_:h",
+            label,
+          );
+        for (const loadAnnotationAxioms of modes) {
+          const read = await load(text, {
+            supplied,
+            loadAnnotationAxioms,
+            maxAxioms: 1,
+            maxRdfListLength: 2,
+          });
+          expect(read.tuples).toEqual([
+            [...body, label && field !== "oneOf" ? [labelTuple] : []],
+          ]);
+          if (!supplied && loadAnnotationAxioms) await roundTrip(read);
+        }
+        for (const [resource, limit] of [
+          ["maxAxioms", 0],
+          ["maxRdfListLength", 1],
+        ])
+          await expect(
+            load(text, { supplied, [resource]: limit }),
+          ).rejects.toMatchObject({
+            code: "RESOURCE_LIMIT_EXCEEDED",
+            resource,
+            limit,
+            ...(resource === "maxRdfListLength" && { observed: 2 }),
+          });
+      }
+  },
+);
+
+test.each([
+  ["SubClassOf", "", ":C", "rdfs:subClassOf", ":C", [cls, cls]],
+  [
+    "SubClassOf",
+    complements,
+    "_:x",
+    "rdfs:subClassOf",
+    "_:y",
+    [complement, complement],
+  ],
+  ["SubObjectPropertyOf", op, ":p", "rdfs:subPropertyOf", ":p", [prop, prop]],
+  [
+    "SubObjectPropertyOf",
+    inverses,
+    "_:x",
+    "rdfs:subPropertyOf",
+    "_:y",
+    [inverse, inverse],
+  ],
+  ["SubDataPropertyOf", dp, ":p", "rdfs:subPropertyOf", ":p", [data, data]],
+  [
+    "SubAnnotationPropertyOf",
+    ":p a owl:AnnotationProperty . ",
+    ":p",
+    "rdfs:subPropertyOf",
+    ":p",
+    Array(2).fill(entity("AnnotationProperty", "p")),
+  ],
+  ["InverseObjectProperties", op, ":p", "owl:inverseOf", ":p", [[prop, prop]]],
+  [
+    "DatatypeDefinition",
+    ":d a rdfs:Datatype . ",
+    ":d",
+    "owl:equivalentClass",
+    ":d",
+    Array(2).fill(entity("Datatype", "d")),
+  ],
+  [
+    "ObjectPropertyAssertion",
+    op,
+    ":s",
+    ":p",
+    ":s",
+    [prop, individual, individual],
+  ],
+  [
+    "ClassAssertion",
+    "",
+    ":s",
+    "rdf:type",
+    ":s",
+    [entity("Class", "s"), individual],
+  ],
+])(
+  "%s keeps both positions of %s%s %s %s",
+  async (kind, pre, s, p, o, fields) => {
+    for (const label of modes)
+      for (const supplied of modes) {
+        const result = await load(prefixes + relation(pre, s, p, o, label), {
+          supplied,
+        });
+        expect(
+          result.tuples.filter((a) => a[0] !== "OWLDeclarationAxiom"),
+        ).toEqual([
+          [
+            "OWL" + kind + "Axiom",
+            ...fields,
+            label && p !== "owl:inverseOf" ? [labelTuple] : [],
+          ],
+        ]);
+      }
+  },
+);
+
+const xsdString = [
+  "OWLDatatype",
+  ["IRI", "http://www.w3.org/2001/XMLSchema#string"],
+];
+const dataComplement = ["OWLDataComplementOf", xsdString];
+const dataNode = "[a rdfs:Datatype;owl:datatypeComplementOf xsd:string]";
+test.each(["unionOf", "intersectionOf"])(
+  "owl:%s keeps an equal-operand Boolean wrapper",
+  async (field) => {
+    const suffix = field === "unionOf" ? "UnionOf" : "IntersectionOf";
+    for (const label of modes)
+      for (const [pre, left, right, member] of [
+        ["", ":C", ":C", cls],
+        [complements, "_:x", "_:y", complement],
+      ]) {
+        const text =
+          prefixes +
+          relation(
+            pre + `_:h rdf:first ${left}; rdf:rest (${right}) . `,
+            ":C",
+            "owl:" + field,
+            "_:h",
+            label,
+          );
+        const result = await load(text);
+        expect(result.tuples).toEqual([
+          [
+            "OWLEquivalentClassesAxiom",
+            [cls, ["OWLObject" + suffix, [member]]],
+            [],
+          ],
+        ]);
+        await roundTrip(result);
+        const supplied = await load(text, { supplied: true });
+        expect(supplied.tuples).toEqual(result.tuples);
+      }
+    for (const [item, member] of [
+      ["xsd:string", xsdString],
+      [dataNode, dataComplement],
+    ]) {
+      const text =
+        prefixes +
+        dp +
+        `:p rdfs:range [a rdfs:Datatype;owl:${field} (${item} ${item})] .`;
+      const result = await load(text);
+      expect(result.tuples).toContainEqual([
+        "OWLDataPropertyRangeAxiom",
+        data,
+        ["OWLData" + suffix, [member]],
+        [],
+      ]);
+      await roundTrip(result);
+      await expect(load(text, { supplied: true })).rejects.toMatchObject({
+        code: "UNSUPPORTED_CONSTRUCT",
+        construct: owl + field,
+      });
+    }
+  },
+);
+
+const ap = ":p a owl:AnnotationProperty . ";
+const keyHead = "_:h rdf:first :p; rdf:rest (:p) . ";
+test.each([
+  ["sameAs", "OWLSameIndividualAxiom"],
+  ["differentFrom", "OWLDifferentIndividualsAxiom"],
+])(
+  "owl:%s retains one anonymous individual through either writer",
+  async (field, kind) => {
+    for (const label of modes) {
+      const text = prefixes + relation("", "_:x", "owl:" + field, "_:x", label);
+      const result = await load(text);
+      // Each read has a fresh document scope. Only one anonymous individual
+      // occurs in this entire model and the complete annotation is ground.
+      const model = [
+        [
+          kind,
+          [["OWLAnonymousIndividual", expect.any(String), expect.any(String)]],
+          label ? [labelTuple] : [],
+        ],
+      ];
+      expect(result.tuples).toEqual(model);
+      for (const format of [TURTLE, RDF_XML]) {
+        const target = new StringDocumentTarget();
+        await result.manager.saveOntology(result.ontology, format, target);
+        expect((await load(target.toString(), { format })).tuples).toEqual(
+          model,
+        );
+      }
+      await expect(load(text, { supplied: true })).rejects.toMatchObject({
+        code: "OWL_SYNTAX_ERROR",
+        predicate: owl + field,
+        observed: 1,
+      });
+    }
+  },
+);
+test.each([
+  [
+    dp + ':p rdfs:range [a rdfs:Datatype;owl:oneOf ("x" "x")] .',
+    [
+      "OWLDataPropertyRangeAxiom",
+      data,
+      ["OWLDataOneOf", [["OWLLiteral", "x", "", xsdString]]],
+      [],
+    ],
+  ],
+  [
+    ":s a [a owl:Class; owl:oneOf (:x :x)] .",
+    [
+      "OWLClassAssertionAxiom",
+      ["OWLObjectOneOf", [entity("NamedIndividual", "x")]],
+      individual,
+      [],
+    ],
+  ],
+])(
+  "a repeated enumeration member is retained once in %s",
+  async (body, expected) => {
+    for (const supplied of modes) {
+      const result = await load(prefixes + body, { supplied });
+      expect(
+        result.tuples.filter((a) => a[0] !== "OWLDeclarationAxiom"),
+      ).toEqual([expected]);
+      if (!supplied) await roundTrip(result);
+    }
+  },
+);
+
+// Java's functional renderer omits annotation properties. The released
+// getPropertyExpressions() nevertheless returns p in all three documents.
+test.each([
+  [":C owl:hasKey (:p) ."],
+  [":q a owl:ObjectProperty . :C owl:hasKey (:p :q) ."],
+  [relation(keyHead, ":C", "owl:hasKey", "_:h", true)],
+])(
+  "an annotation-only key member cannot silently disappear from %s",
+  async (body) => {
+    for (const supplied of modes)
+      for (const loadAnnotationAxioms of modes)
+        await expect(
+          load(prefixes + ap + body, { supplied, loadAnnotationAxioms }),
+        ).rejects.toMatchObject({
+          code: "OWL_SYNTAX_ERROR",
+          predicate: owl + "hasKey",
+          object: "urn:roles:p",
+        });
+  },
+);
+test.each([
+  [dual, [prop], []],
+  [ap + op, [prop], []],
+  [ap + dp, [], [data]],
+])("a logical key role remains usable for %s", async (pre, objects, values) => {
+  for (const supplied of modes)
+    for (const label of modes) {
+      const result = await load(
+        prefixes + relation(pre + keyHead, ":C", "owl:hasKey", "_:h", label),
+        { supplied },
+      );
+      expect(
+        result.tuples.filter((a) => a[0] !== "OWLDeclarationAxiom"),
+      ).toEqual([
+        ["OWLHasKeyAxiom", cls, objects, values, label ? [labelTuple] : []],
+      ]);
+    }
+});
+test.each([
+  [":C owl:hasKey rdf:nil .", ["OWLHasKeyAxiom", cls, [], [], []]],
+  [
+    ':C owl:hasKey ("foo" :q) .',
+    ["OWLHasKeyAxiom", cls, [], [entity("DataProperty", "q")], []],
+  ],
+  [
+    ':C owl:oneOf ("foo" :q) .',
+    [
+      "OWLEquivalentClassesAxiom",
+      [cls, ["OWLObjectOneOf", [entity("NamedIndividual", "q")]]],
+      [],
+    ],
+  ],
+])("only applicable members survive in %s", async (body, expected) => {
+  for (const supplied of modes)
+    expect((await load(prefixes + body, { supplied })).tuples).toEqual([
+      expected,
+    ]);
+});
+
+test.each(["onClass", "onDataRange"])(
+  "a reified owl:%s names the target independently of the current slot",
+  async (field) => {
+    const p = "owl:" + field;
+    const text =
+      prefixes +
+      p +
+      " a owl:ObjectProperty, owl:DatatypeProperty . :s " +
+      p +
+      " :a, :b ." +
+      reify(":s", p, ":a");
+    for (const loadAnnotationAxioms of modes) {
+      const result = await load(text, { loadAnnotationAxioms });
+      expect(result.tuples).toHaveLength(3);
+      expect(result.tuples).toContainEqual([
+        "OWLObjectPropertyAssertionAxiom",
+        ["OWLObjectProperty", ["IRI", owl + field]],
+        individual,
+        entity("NamedIndividual", "a"),
+        [labelTuple],
+      ]);
+    }
+  },
+);
+
+test.each([
+  [
+    "rdf:subject",
+    '_:a a owl:Axiom; rdf:subject daml:Thing,owl:Thing; rdf:predicate rdfs:subClassOf; rdf:object :D; rdfs:label "hi" .',
+    rdf + "subject",
+  ],
+  [
+    "owl:sourceIndividual",
+    "[] a owl:NegativePropertyAssertion; owl:sourceIndividual owl:Thing,daml:Thing; owl:assertionProperty :p;owl:targetIndividual :o .",
+    owl + "sourceIndividual",
+  ],
+])(
+  "%s requires one authored source before alias collapse",
+  async (_, body, predicate) => {
+    for (const loadAnnotationAxioms of modes)
+      await expect(
+        load(prefixes + aliases + body, { loadAnnotationAxioms }),
+      ).rejects.toMatchObject({
+        code: "OWL_SYNTAX_ERROR",
+        predicate,
+        observed: 2,
+      });
+  },
+);
+
+for (const nested of modes) {
+  const base = ":C rdfs:subClassOf :D . ";
+  const pre = nested
+    ? base + reify(":C", "rdfs:subClassOf", ":D") + " _:n a owl:Annotation; "
+    : base + "_:r a owl:Axiom; ";
+  const source = nested ? "_:r" : ":C";
+  const property = nested ? "rdfs:label" : "rdfs:subClassOf";
+  const target = nested ? '"hi"' : ":D";
+  const fields = {
+    annotatedSource: source,
+    annotatedProperty: property,
+    annotatedTarget: target,
+  };
+  test.each([
+    ["annotatedSource", source + ", :other", 2],
+    ["annotatedProperty", "", 0],
+    ["annotatedProperty", property + ", :other", 2],
+    ["annotatedTarget", "", 0],
+    ["annotatedTarget", target + (nested ? ', "other"' : ", :other"), 2],
+  ])(
+    (nested ? "nested" : "ordinary") + " %s with %s fails before redispatch",
+    async (field, value, observed) => {
+      const body = Object.entries({ ...fields, [field]: value })
+        .filter(([, term]) => term)
+        .map(([name, term]) => "owl:" + name + " " + term)
+        .join("; ");
+      for (const loadAnnotationAxioms of modes)
+        await expect(
+          load(prefixes + pre + body + ';rdfs:comment "note" .', {
+            loadAnnotationAxioms,
+          }),
+        ).rejects.toMatchObject({
+          code: "OWL_SYNTAX_ERROR",
+          predicate: owl + field,
+          observed,
+        });
+    },
+  );
+}
+
+test.each([
+  [
+    "owl:equivalentProperty",
+    ":q",
+    "EquivalentObjectProperties",
+    "EquivalentDataProperties",
+  ],
+  [
+    "owl:propertyDisjointWith",
+    ":q",
+    "DisjointDataProperties",
+    "DisjointObjectProperties",
+  ],
+  [
+    "rdf:type",
+    "owl:FunctionalProperty",
+    "FunctionalObjectProperty",
+    "FunctionalDataProperty",
+  ],
+])(
+  "redispatch of %s preserves the handler's payload ownership",
+  async (p, o, first, second) => {
+    for (const supplied of modes)
+      for (const loadAnnotationAxioms of modes)
+        for (const label of modes) {
+          const { tuples } = await load(
+            prefixes + relation(dual, ":p", p, o, label),
+            { supplied, loadAnnotationAxioms },
+          );
+          const expected = [first, second].map((kind, i) => {
+            const property = kind.includes("Object")
+              ? "ObjectProperty"
+              : "DataProperty";
+            const operand = entity(property, "p");
+            const payload = label && (!i || kind.startsWith("Equivalent"));
+            return [
+              "OWL" + kind + "Axiom",
+              kind.startsWith("Functional")
+                ? operand
+                : [operand, entity(property, "q")],
+              payload ? [labelTuple] : [],
+            ];
+          });
+          expect(tuples).toHaveLength(6);
+          expect(tuples).toEqual(expect.arrayContaining(expected));
+        }
+  },
+);

@@ -1485,7 +1485,42 @@ Do not expand SLICE-137 scope into SLICE-138 manager code or refactor `#readerSc
    - reification and redispatch parity (streaming versus ordinary handlers, overwritten slots, 2 or more distinct labels, `lastAddedAxiom` removal, authored versus canonical identity for `daml:`, `owl11:`, `rdf:subject`, and `owl:sourceIndividual`);
    - dual-role annotation-draining asymmetries (`TPEquivalentPropertyHandler`, `TPPropertyDisjointWithHandler`, `TypeFunctionalPropertyHandler`; see [the external design review](../designs/java-rdf-traversal/review-antigravity.md)).
 
+#### SLICE-137 closure decisions after the structural audit
+
+The [handler audit](../designs/java-rdf-traversal/handler-audit-137.md) records the released observations underlying the following private reader decisions.
+The working-tree table above describes the starting point for this correction.
+
+- Prepare each reached authored subject once before synchronous grammar projections.
+  The private matcher, rule visitor, detached validation and aliased diagnostic evidence share the cooperative preparation boundary.
+  Preserve the existing early live-only reads until authored evidence is final.
+- Guard the actual factory receiver across literal conversion, typed reads, payload construction and final admission.
+  An abort at a successful return takes precedence over any later factory call.
+- Keep the normalized singleton for supported native equivalence and binary individual operations.
+  Unsupported supplied operations refuse equal operands with the active RDF predicate and observed 1.
+  Preserve the explicit list minima, including `owl:AllDifferent`.
+- Use cached exact ordered operand pairs for native singleton construction and document-local structural identities for shared subclass results.
+  Measure nested hashing and comparison work as well as root lookups.
+  Retain physical join coverage through a cached child's single-entry wrappers, and preserve independent checks on each detached copy.
+- Translate `owl:hasKey` at the eligible owner visit with actual list cells and the pending annotation payload.
+  Prefer the observed object role, retain data members and use data for undeclared properties.
+  The public Java model exposes an annotation-only member even when its renderer shows empty property lists.
+  Refuse that unsupported JS representation with the predicate and member identity.
+  A genuine empty key remains valid.
+- Named `owl:oneOf` uses the ordinary named equivalent-class operation and individual list reader.
+  The verified redispatch returns the bare equivalence and clears unused resource payload.
+
+The [seeded differential](../../util/owlapi-reference/java-traversal-differential.mjs) uses seed 137551.
+The frozen 192 observations contain 168 exact matches and 24 differences on six import inputs across two routes and two annotation settings.
+Fresh JVM runs confirm all 24 differences.
+The fixed private reader at `c4e18c2c`, predecessor `d595c84a` and candidate retain the same extra original import triple and its warning.
+Use a separate SLICE-137 scope check requiring exact frozen inputs, complete matching model, closure and other fields, and the precise verified residual difference.
+Keep those rows marked as differences in the raw comparison.
+
 ### SLICE-138 · Publish the right document through the real manager
+
+Begin with the reduced seed 137551 control, a declared root importing a preloaded leaf beside a subclass assertion.
+Resolve all 24 inherited import differences before activation.
+Claim the exact accepted import at its authorized visit while preserving missing and declined imports, registration, reuse, cancellation and authorization.
 
 **Trace** — REQ-129/133/134, AC-129/133/134, QA-129/133/134, DEC-144/145/147/150.
 After 137, the manager maintainer runs the entire prepared path in an isolated test assembly.

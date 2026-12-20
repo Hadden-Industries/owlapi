@@ -9,6 +9,9 @@ const { observeDirect } =
 const { observeManager, traversalInventory } =
   await import("../../util/owlapi-reference/java-traversal-observation.mjs");
 const { RdfToOwlTranslator } = await import("./rdfToOwlTranslator.js");
+const { createSourcePreservingDataFactory } =
+  await import("../../model/owlDataFactory.js");
+const { readSourceArity } = await import("../model/sourceArity.js");
 const {
   IRI,
   OWLDataFactory,
@@ -152,6 +155,91 @@ test.each(singletons)(
   },
 );
 
+const pairKinds = [
+  ["sameAs", "OWLSameIndividualAxiom"],
+  ["differentFrom", "OWLDifferentIndividualsAxiom"],
+];
+test.each(pairKinds)(
+  "singleton owl:%s keeps both RDF visits and the same payload after either writer",
+  async (field, kind) => {
+    for (const annotated of [false, true]) {
+      const body = annotated
+        ? ` _:a a owl:Axiom; owl:annotatedSource :s;owl:annotatedProperty owl:${field};owl:annotatedTarget :s;rdfs:label "hi" . `
+        : `:s owl:${field} :s .`;
+      const annotations = annotated
+        ? [
+            [
+              "OWLAnnotation",
+              entity(
+                "AnnotationProperty",
+                "http://www.w3.org/2000/01/rdf-schema#label",
+              ),
+              ["OWLLiteral", "hi", "", entity("Datatype", xsd + "string")],
+              [],
+            ],
+          ]
+        : [];
+      const expected = [[kind, [entity("NamedIndividual", "s")], annotations]];
+      const { manager, ontology } = await load(prefixes + body, undefined, {
+        maxAxioms: 1,
+      });
+      expect(tuples(ontology)).toEqual(expected);
+      for (const format of formats) {
+        const target = new StringDocumentTarget();
+        await manager.saveOntology(ontology, format, target);
+        for (const loadAnnotationAxioms of [true, false]) {
+          const restored = await load(target.toString(), format, {
+            loadAnnotationAxioms,
+            maxAxioms: 1,
+          });
+          expect(tuples(restored.ontology)).toEqual(expected);
+          const [axiom] = restored.ontology.getAxioms();
+          expect(readSourceArity(axiom)).toEqual({
+            field: "individuals",
+            minimum: 2,
+            originalCount: 2,
+          });
+          expect(
+            restored.manager
+              .getOntologyFormat(restored.ontology)
+              .getOntologyLoaderMetaData()
+              .getUnparsedTriples(),
+          ).toEqual([]);
+        }
+      }
+    }
+  },
+);
+
+test.each(pairKinds)(
+  "a lossy owl:%s singleton projection refuses before opening either RDF sink",
+  async (_, kind) => {
+    const manager = OWLManager.createOWLOntologyManager(java);
+    const factory = createSourcePreservingDataFactory(
+      manager.getOWLDataFactory(),
+    );
+    // The consumer rewrites the object of this self-triple to owl:Thing.
+    const individual = factory.getOWLNamedIndividual(
+      IRI.create("http://www.daml.org/2001/03/daml+oil#Thing"),
+    );
+    const ontology = manager.createOntology();
+    manager.addAxiom(ontology, factory["get" + kind]([individual, individual]));
+    for (const format of formats) {
+      const target = new StringDocumentTarget();
+      const sink = jest.fn();
+      for (const output of [target, new StreamDocumentTarget(sink)])
+        await expect(
+          manager.saveOntology(ontology, format, output),
+        ).rejects.toMatchObject({
+          code: "ONTOLOGY_STORAGE_FAILED",
+          reason: "ONTOLOGY_NOT_REPRESENTABLE",
+        });
+      expect(sink).not.toHaveBeenCalled();
+      expect(target.toString()).toBe("");
+    }
+  },
+);
+
 test("an unanchored singleton remains readable and both RDF writers refuse it before publication", async () => {
   const expected = [["OWLEquivalentClassesAxiom", [cls("A")], []]];
   const text = prefixes + ":A a owl:Restriction; owl:equivalentClass :A .";
@@ -196,8 +284,12 @@ test("singleton and SWRL projection share one reconstruction per RDF save", asyn
   const withRule =
     withSingleton +
     "@prefix swrl: <http://www.w3.org/2003/11/swrl#>. _:r a swrl:Imp; swrl:body rdf:nil; swrl:head rdf:nil .";
+  const withSame = withRule + " :s owl:sameAs :s .";
+  const withDifferent = withSame + " :t owl:differentFrom :t .";
   const inputs = await Promise.all(
-    [declaration, withSingleton, withRule].map((text) => load(text)),
+    [declaration, withSingleton, withRule, withSame, withDifferent].map(
+      (text) => load(text),
+    ),
   );
   const translate = jest.spyOn(RdfToOwlTranslator.prototype, "translate");
   try {
@@ -351,6 +443,11 @@ test("private source recovery leaves ordinary factory minima intact", () => {
   const c = factory.getOWLClass(name);
   const op = factory.getOWLObjectProperty(name);
   const dp = factory.getOWLDataProperty(name);
+  const individual = factory.getOWLNamedIndividual(name);
+  for (const [, kind] of pairKinds)
+    expect(() => factory["get" + kind]([individual, individual])).toThrow(
+      RangeError,
+    );
   expect(() => factory.getOWLEquivalentClassesAxiom([c, c])).toThrow(
     RangeError,
   );

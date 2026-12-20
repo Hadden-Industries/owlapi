@@ -8654,6 +8654,28 @@
       ]
     },
     {
+      "id": "JAVA-RDF-137-HANDLER-AUDIT",
+      "reference": "referenceOwlapi551Release",
+      "question": "Which registered RDF handlers preserve repeated operand positions, admit a normalized singleton, share annotations between readings or consume the payload only once?",
+      "publicBasis": "Unmodified OWLAPI 5.5.1 manager loads of 195 Turtle fixtures through explicit native Turtle and automatic Rio with both annotation settings. Independent getPropertyExpressions observations on 15 of those fixtures distinguish annotation properties from genuinely empty keys.",
+      "implementationSourcesInspected": [
+        "parsers/src/main/java/org/semanticweb/owlapi/rdf/rdfxml/parser/OptimisedListTranslator.java",
+        "parsers/src/main/java/org/semanticweb/owlapi/rdf/rdfxml/parser/OWLRDFConsumer.java",
+        "parsers/src/main/java/org/semanticweb/owlapi/rdf/rdfxml/parser/Translators.java",
+        "parsers/src/main/java/org/semanticweb/owlapi/rdf/rdfxml/parser/TripleHandlers.java"
+      ],
+      "sourceRevision": "f760b3a4c107c6d5f90f856e5680c39b18af646f",
+      "reason": "Audit sibling handlers before signing the inactive Java reader and distinguish model changes from project validation and factory constraints.",
+      "finding": "Named enumerations produce bare equivalence on redispatch. Keys retain labels and can include a real annotation property hidden by the Java renderer. Dual property equivalence shares the payload, disjointness labels the data reading, and functional labels the object reading. Binary individual relations admit a singleton. The Java class-disjointness rewrite and collapsed disjoint and AllDifferent members remain outside the JavaScript arity contract.",
+      "productionUse": "Use the existing typed list and admission operations for keys, enumerations and native singleton pairs. Refuse an unrepresentable annotation key member and unsupported equal pairs before silently losing information. Preserve actual ordered operands, source arity and the shared RDF storage proof. No implementation text or Java control flow was copied.",
+      "evidence": [
+        "docs/designs/java-rdf-traversal/handler-audit-137.md",
+        "internal/mapping/javaRdfHandlerMatrix.test.js",
+        "internal/mapping/javaRdf137Representation.test.js",
+        "internal/mapping/javaRdfAxiomSettlement.test.js"
+      ]
+    },
+    {
       "id": "PHASE1-RESEARCH-INVERSE-PROPERTY-AXIOM",
       "question": "Whether inverse-object-property axiom operands are order-insensitive while retaining a repeated operand",
       "publicBasis": "W3C OWL 2 Structural Specification section 9.2.4 and public OWLAPI API behavior",

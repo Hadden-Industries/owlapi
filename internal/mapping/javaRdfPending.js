@@ -42,6 +42,7 @@ const scopedListHeads = new Set([
   owl.unionOf,
   owl.disjointUnionOf,
   owl.oneOf,
+  owl.hasKey,
   owl.onProperties,
   owl.withRestrictions,
   owl.members,

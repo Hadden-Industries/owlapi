@@ -81,30 +81,30 @@ export class JavaRdfAxiomAdmission {
     let family = this.#singletons?.get(operand);
     if (family?.kind === axiom.kind) return family;
     if (record) {
-      family = { kind: axiom.kind, removed: false };
+      family = { kind: axiom.kind, publishedBare: false, removed: false };
       (this.#singletons ??= new WeakMap()).set(operand, family);
       return family;
     }
   }
 
-  #known(axiom) {
+  #skipInsertion(axiom) {
     const family = this.#family(axiom);
     if (!family) return false;
+    // Publication is history, not proof of current membership. Even if an
+    // equal, separately allocated operand removed this base, that structural
+    // removal is permanent. Neither case permits another bare insertion.
     return axiom.annotations.length
       ? family.variants?.idOfCapturedKey(axiom.annotations) >= 0
-      : family.removed;
+      : family.removed || family.publishedBare;
   }
 
   #publish(axiom) {
-    this.#sink.add(axiom);
-    if (
-      !this.#nativeSingletons ||
-      !isNativeStructuralValue(axiom) ||
-      !axiom.annotations.length
-    )
-      return;
+    if (!this.#sink.add(axiom)) return;
     const family = this.#family(axiom, true);
-    if (family) {
+    if (!family) return;
+    if (!axiom.annotations.length) {
+      family.publishedBare = true;
+    } else {
       // The normalized array is itself a native tuple. Hash and compare only
       // its entries, even if a fresh annotation was constructed on each visit.
       const { annotations } = axiom;
@@ -118,7 +118,7 @@ export class JavaRdfAxiomAdmission {
   add(axiom) {
     this.#last = axiom;
     if (
-      !this.#known(axiom) &&
+      !this.#skipInsertion(axiom) &&
       !this.#sink.has(axiom) &&
       !this.#removed.has(axiom)
     ) {
@@ -154,6 +154,7 @@ export class JavaRdfAxiomAdmission {
         ? this.#last.getAxiomWithoutAnnotations()
         : undefined;
     let count = this.#sink.size + this.#pending.size;
+    // Only a live base earns credit, never its identity-local history.
     if (base && (this.#sink.has(base) || this.#pending.has(base))) count--;
     this.#check(count);
     return base;

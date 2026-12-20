@@ -55,6 +55,68 @@ const text = (id) => traversalCases.find((fixture) => fixture.id === id).text;
 const source = (id) => new StringDocumentSource(text(id), { format });
 const tuples = (axioms) => [...axioms].map((a) => a.toStructuralTuple());
 
+test.each([
+  [
+    "reifier",
+    ':s owl:sameAs :t . _:a a owl:Axiom; owl:annotatedSource :s; owl:annotatedProperty owl:sameAs; owl:annotatedTarget :t; rdfs:label "hi" .',
+  ],
+  ["list", ":C a owl:Class; owl:unionOf (:A :B) ."],
+  [
+    "restriction",
+    ":C rdfs:subClassOf [a owl:Restriction; owl:onProperty :p; owl:someValuesFrom :D] .",
+  ],
+  ["annotation", ':C a owl:Class; rdfs:label "hi" .'],
+])(
+  "every supplied %s factory return observes cancellation before further callbacks",
+  async (id, body) => {
+    const calls = [];
+    async function run(stop) {
+      const controller = new AbortController();
+      const reason = new Error("cancel at " + stop);
+      const seen = [];
+      const factory = new Proxy(new OWLDataFactory(java), {
+        get(target, key) {
+          const method = Reflect.get(target, key);
+          if (typeof method !== "function") return method;
+          return (...args) => {
+            if (controller.signal.aborted)
+              throw new Error("factory called after cancellation");
+            seen.push(key);
+            const result = Reflect.apply(method, target, args);
+            if (seen.length === stop) controller.abort(reason);
+            return result;
+          };
+        },
+      });
+      const configuration = new OWLOntologyLoaderConfiguration({
+        ...java,
+        signal: controller.signal,
+      });
+      const parsed = await createTurtleSyntaxAdapter().parse(
+        new StringDocumentSource(prefixes + body, { format }),
+        configuration,
+      );
+      try {
+        const result = new RdfToOwlTranslator({
+          dataFactory: factory,
+        }).translate(parsed.dataset, { configuration });
+        if (stop) {
+          await expect(result).rejects.toBe(reason);
+          expect(seen).toEqual(calls.slice(0, stop));
+        } else {
+          expect((await result).ontology.getAxioms().size).toBeGreaterThan(0);
+          calls.push(...seen);
+        }
+      } finally {
+        parsed.dataset.release();
+      }
+    }
+    await run();
+    expect(calls.length).toBeGreaterThan(1);
+    for (let stop = 1; stop <= calls.length; stop++) await run(stop);
+  },
+);
+
 // Observe the actual manager draft before the native path takes the table.
 // The individual path must visit each survivor exactly once even if the draft
 // would silently deduplicate a second identical addition.
@@ -300,16 +362,67 @@ function currentFrames() {
   }
 }
 
-test.each(readers)(
-  "flat detached index honors a due abort before the axiom cap (manager $managed, $transport)",
+test.each(
+  readers.flatMap((reader) =>
+    ["flat", "chain", "nested", "eligibility", "rule", "annotation"].map(
+      (lane) => ({ ...reader, lane }),
+    ),
+  ),
+)(
+  "$lane detached index honors a due abort before the axiom cap (manager $managed, $transport)",
   async (reader) => {
     const flat = (i) =>
       "[a owl:Restriction;owl:onProperty :p;owl:someValuesFrom :T" + i + "]";
-    const body =
+    const values = Array.from({ length: 16384 }, (_, i) => ":v" + i).join(",");
+    const flatBody =
       ":C rdfs:subClassOf " +
       Array.from({ length: 16384 }, (_, i) => flat(i)).join(",") +
       " . " +
       reifier(":C", "rdfs:subClassOf", flat(0));
+    const swrl = "@prefix swrl: <http://www.w3.org/2003/11/swrl#> . ";
+    const [target, body] = {
+      flat: ["urn:roles:C", flatBody],
+      chain: [
+        "urn:roles:z",
+        ":z rdf:value " +
+          values +
+          ";owl:propertyChainAxiom (:p :q) . " +
+          reifier(":z", "owl:propertyChainAxiom", "(:p :q)"),
+      ],
+      nested: [
+        "wide",
+        "_:wide rdf:value " +
+          values +
+          " . :C rdfs:subClassOf [a owl:Class; owl:complementOf :Y] . " +
+          reifier(
+            ":C",
+            "rdfs:subClassOf",
+            "[a owl:Class; owl:complementOf _:wide]",
+          ),
+      ],
+      eligibility: [
+        "wide",
+        "_:wide rdf:value " +
+          values +
+          " . :C rdfs:subClassOf [a owl:Class; owl:complementOf :Y] . " +
+          reifier(
+            ":C",
+            "owl:equivalentClass",
+            "[a owl:Class; owl:complementOf _:wide]",
+          ),
+      ],
+      rule: [
+        "urn:roles:rule",
+        swrl + ":rule a swrl:Imp; rdf:value " + values + " .",
+      ],
+      annotation: [
+        "wide",
+        swrl +
+          ":rule a swrl:Imp . _:wide a owl:Annotation; rdf:value " +
+          values +
+          " .",
+      ],
+    }[reader.lane];
     const settings = { collectWarnings: false, maxAxioms: 0 };
     const controller = new AbortController();
     const reason = new Error("cancel during flat candidate indexing");
@@ -320,10 +433,9 @@ test.each(readers)(
       CompactRdfGraph.prototype.termId = function (term) {
         if (
           !timer &&
-          term.value === "urn:roles:C" &&
+          term.value.endsWith(target) &&
           currentFrames().some(
-            (frame) =>
-              frame.getFunctionName() === "#findDetachedSubclassRestriction",
+            (frame) => frame.getFunctionName() === "ensurePrepared",
           )
         ) {
           let elapsed = realNow();

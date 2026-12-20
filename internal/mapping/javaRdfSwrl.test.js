@@ -436,13 +436,13 @@ test.each([true, false])(
       ["urn:end", 0],
       ["urn:atom", 0],
     ]);
-    const read = CompactRdfGraph.prototype.subjectTuples;
+    const read = CompactRdfGraph.prototype.matchingStatementsJava;
     const hook = jest
-      .spyOn(CompactRdfGraph.prototype, "subjectTuples")
-      .mockImplementation(function (id) {
-        const iri = id === undefined ? undefined : this.termById(id).value;
+      .spyOn(CompactRdfGraph.prototype, "matchingStatementsJava")
+      .mockImplementation(function (subject, ...args) {
+        const iri = subject?.value;
         if (scans.has(iri)) scans.set(iri, scans.get(iri) + 1);
-        return read.call(this, id);
+        return read.call(this, subject, ...args);
       });
     try {
       const ontology = await load(

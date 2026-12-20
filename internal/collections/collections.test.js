@@ -10,8 +10,10 @@ import {
   compareStructuralValues,
 } from "./structuralComparator.js";
 import {
+  cachedNativeHashesDiffer,
   hashStructuralValue,
   hashAxiomBodyWithoutAnnotations,
+  processSalt,
 } from "./structuralHash.js";
 import { StructuralHashTable } from "./structuralHashTable.js";
 import { buildCsrPostingIndex } from "./csrPostingIndex.js";
@@ -519,7 +521,7 @@ test("native hashing matches JSON structuralKey streams for ASCII, escaped, and 
     ax2,
     ax3,
   ];
-  for (const seed of [0, 123456789, 0xdeadbeef]) {
+  for (const seed of [processSalt, 0, 123456789, 0xdeadbeef, processSalt]) {
     for (const sample of samples) {
       expect(hashCapturedKey(sample, seed, false)).toBe(
         hashCapturedKey(sample.structuralKey(), seed, false),
@@ -531,6 +533,33 @@ test("native hashing matches JSON structuralKey streams for ASCII, escaped, and 
       }
     }
   }
+});
+
+test("the table memo separates full and body hashes and ignores custom seeds", () => {
+  const c = owlClass("urn:start");
+  const d = owlClass("urn:end");
+  const bare = factory.getOWLSubClassOfAxiom(c, d);
+  const labelled = factory.getOWLSubClassOfAxiom(c, d, [
+    factory.getOWLAnnotation(
+      factory.getRDFSLabel(),
+      factory.getOWLLiteral("a"),
+    ),
+  ]);
+  const table = new StructuralHashTable();
+  const seed = processSalt ^ 1;
+  hashCapturedKey(bare, seed);
+  table.add(labelled);
+  expect(cachedNativeHashesDiffer(bare, labelled, false)).toBe(false);
+  table.add(bare);
+  expect(cachedNativeHashesDiffer(bare, labelled, false)).toBe(
+    hashCapturedKey(bare.structuralKey(), processSalt) !==
+      hashCapturedKey(labelled.structuralKey(), processSalt),
+  );
+  expect(hashCapturedKey(bare, processSalt, true)).toBe(
+    hashCapturedKey(labelled, processSalt, true),
+  );
+  expect(capturedKeysEqual(bare, labelled, true)).toBe(true);
+  expect(capturedKeysEqual(bare, labelled)).toBe(false);
 });
 
 test("hashes an IRI node by its digest alike as native value, tuple and key text", () => {

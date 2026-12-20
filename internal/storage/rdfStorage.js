@@ -276,13 +276,16 @@ export const usesPrivateJavaRdfStorage = (behaviorProfileId) =>
   javaTraversalEnabled() &&
   usesJavaRdfHandlerOrder(behaviorProfileId, "compatible");
 
-export const isSingletonRdfEquivalence = (axiom) => {
+export const isSingletonRdfRelation = (axiom) => {
   switch (axiom.kind) {
     case OWLObjectKind.EQUIVALENT_CLASSES_AXIOM:
       return axiom.classExpressions.length === 1;
     case OWLObjectKind.EQUIVALENT_OBJECT_PROPERTIES_AXIOM:
     case OWLObjectKind.EQUIVALENT_DATA_PROPERTIES_AXIOM:
       return axiom.properties.length === 1;
+    case OWLObjectKind.SAME_INDIVIDUAL_AXIOM:
+    case OWLObjectKind.DIFFERENT_INDIVIDUALS_AXIOM:
+      return axiom.individuals.length === 1;
     default:
       return false;
   }
@@ -301,8 +304,7 @@ export async function verifyRdfStorageProjection(
     singletons = [];
   for (const axiom of original.getAxioms()) {
     if (axiom.kind === OWLObjectKind.SWRL_RULE) rules.push(axiom);
-    else if (traversal && isSingletonRdfEquivalence(axiom))
-      singletons.push(axiom);
+    else if (traversal && isSingletonRdfRelation(axiom)) singletons.push(axiom);
   }
   if (!rules.length && !singletons.length) return;
   const reconstruct =
@@ -341,7 +343,7 @@ export async function verifyRdfStorageProjection(
     if (!(cause instanceof OWLParserError)) throw cause;
     throw new OWLOntologyStorageError(
       singletons.length
-        ? "The RDF graph cannot reconstruct the singleton equivalences"
+        ? "The RDF graph cannot reconstruct the singleton relations"
         : "The RDF graph cannot reconstruct the scoped SWRL rules",
       { reason: "ONTOLOGY_NOT_REPRESENTABLE", cause },
     );
@@ -351,10 +353,10 @@ export async function verifyRdfStorageProjection(
     const expectedValues = [...expected.values(), ...singletons];
     const actualValues = [...reconstructed];
     for (const axiom of ontology.getAxioms())
-      if (isSingletonRdfEquivalence(axiom)) actualValues.push(axiom);
+      if (isSingletonRdfRelation(axiom)) actualValues.push(axiom);
     if (!compareRdfProjectionCollections(expectedValues, actualValues))
       throw new OWLOntologyStorageError(
-        "RDF reconstruction changes the projected singleton equivalences or scoped rules",
+        "RDF reconstruction changes the projected singleton relations or scoped rules",
         { reason: "ONTOLOGY_NOT_REPRESENTABLE" },
       );
     return;

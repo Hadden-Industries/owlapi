@@ -1,9 +1,8 @@
 import { DenseBitSet } from "./denseBitSet.js";
 import { capturedKeysEqual } from "./structuralComparator.js";
-import { hashCapturedKey } from "./structuralHash.js";
+import { hashCapturedKey, processSalt } from "./structuralHash.js";
 import { captureStructuralKey } from "./structuralProjection.js";
 
-const processSalt = globalThis.crypto.getRandomValues(new Uint32Array(1))[0];
 const ordinary = Object.freeze({
   key: captureStructuralKey,
   hash: hashCapturedKey,

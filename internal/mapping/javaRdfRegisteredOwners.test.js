@@ -1104,7 +1104,12 @@ test.each([
         expect(
           row.axioms.some((a) => a[0] === "OWLObjectPropertyAssertionAxiom"),
         ).toBe(false);
-        if (row.axioms.some((a) => a[0] === kind))
+        if (predicate === "hasKey") {
+          expect(row.axioms).toContainEqual(
+            ax("HasKey", entity("Class", "D"), [op("p")], []),
+          );
+          expect(row.unparsed).toEqual([]);
+        } else if (row.axioms.some((a) => a[0] === kind))
           expect(row.unparsed).toEqual([]);
         else
           expect(row.unparsed).toEqual([
