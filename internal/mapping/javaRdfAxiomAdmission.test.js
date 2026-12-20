@@ -53,6 +53,49 @@ const histories = [
 for (const Sink of [OntologyBuildBuffer, StructuralAxiomSet]) {
   const receiver = (limit) =>
     Sink === OntologyBuildBuffer ? new Sink(limit) : new Sink();
+  test(
+    Sink.name +
+      " reuses only the unchanged last body's key across empty redispatch",
+    () => {
+      const sink = receiver(2);
+      const owner = new JavaRdfAxiomAdmission(sink, 2);
+      const empty = () => {
+        owner.beginReplacement();
+        owner.settleReplacement();
+      };
+      owner.add(axiom("pq"));
+      owner.add(axiom("pq.x"));
+      const deletion = jest.spyOn(sink, "delete");
+      try {
+        empty();
+        empty();
+        const first = deletion.mock.calls[0][0];
+        expect(deletion.mock.calls[1][0]).toBe(first);
+        expect(first.toStructuralTuple()).toEqual(
+          axiom("pq").toStructuralTuple(),
+        );
+        expect(sink.size).toBe(1);
+        owner.add(axiom("qp.y"));
+        empty();
+        const second = deletion.mock.calls[2][0];
+        expect(second.toStructuralTuple()).toEqual(
+          axiom("qp").toStructuralTuple(),
+        );
+        expect(second).not.toBe(first);
+        owner.withholdAnnotation();
+        empty();
+        expect(deletion).toHaveBeenCalledTimes(3);
+        expect(owner.additions).toBe(3);
+        expect(sink.size).toBe(2);
+        owner.beginReplacement();
+        expect(() => owner.add(axiom("qp.z"))).toThrow(
+          expect.objectContaining({ resource: "maxAxioms", limit: 2 }),
+        );
+      } finally {
+        deletion.mockRestore();
+      }
+    },
+  );
   test.each(["subclass", "equivalence", "disjoint"])(
     Sink.name + " rechecks the live %s base on each represented replacement",
     async (kind) => {
@@ -74,7 +117,7 @@ for (const Sink of [OntologyBuildBuffer, StructuralAxiomSet]) {
       };
       const add = async (value) => {
         // Independent, exact tuple identity for these small histories.
-        await owner.prepareClassAxiom(value, (a) => a.structuralKey());
+        await owner.prepareRelation(value, (a) => a.structuralKey());
         owner.add(value);
       };
       const bare = build(),
@@ -117,7 +160,7 @@ for (const Sink of [OntologyBuildBuffer, StructuralAxiomSet]) {
       ]);
       owner.beginReplacement();
       for (const value of [bare, variant]) {
-        await owner.prepareClassAxiom(value, (a) => a.structuralKey());
+        await owner.prepareRelation(value, (a) => a.structuralKey());
         owner.add(value);
       }
       owner.settleReplacement();

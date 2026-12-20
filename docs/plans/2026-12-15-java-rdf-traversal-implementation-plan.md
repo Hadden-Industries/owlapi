@@ -1538,6 +1538,27 @@ Check actual current membership for each possible removal credit.
 For repeated physical regions, coalesce exact spans independent of visitation order and retain exact coverage across holes.
 Measure reversed and gapped regions, both graph providers and all three repeated class operations alongside the earlier controls.
 
+#### Shared-list validation and projections at `4e3db01c`
+
+A completed list records its physical count, the first omitted literal and any provisional cell and tail dependencies.
+Every subsequent use must validate its own type, depth and physical requirements before admission.
+Legacy chains may omit literal members.
+Modern chains keep the JS syntax refusal even when another consumer omitted the literal and the released reader accepts a shorter chain.
+Only the selected live list event may be claimed during redispatch.
+Distinct authored heads that normalize to the same term and late duplicate first or rest links retain their JS cardinality errors in both warning modes.
+
+On successful admission resolve diagnostic property keys in member order and yield during long lists.
+Wait for callback IRIs before reporting them.
+Keep named key significance separate from disjoint-property category warnings.
+
+Within one reconstruction reuse the normalized native operand pair, list projection and exact bare body for the applicable operation and owner.
+Preserve ordered chain positions and repeated properties.
+Apply the current payload and settlement on every visit, including a duplicate or an empty redispatch that leaves the last addition in place.
+Only current membership permits quota credit.
+Supplied operations retain their calls.
+In the shared two-member chain work control, one successful borrowing check now covers subsequent uses with the same mode and limits.
+At width 4,096 this reduces 8,190 member checks to two while retaining every superproperty visit.
+
 ### SLICE-138 · Publish the right document through the real manager
 
 Begin with the reduced seed 137551 control, a declared root importing a preloaded leaf beside a subclass assertion.

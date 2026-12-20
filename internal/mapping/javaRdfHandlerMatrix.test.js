@@ -447,6 +447,93 @@ const labelledChain =
   ':chain owl:propertyChainAxiom _:h .  _:a0 a owl:Axiom;owl:annotatedSource :chain;owl:annotatedProperty owl:propertyChainAxiom;owl:annotatedTarget _:h;rdfs:label "hi" . ';
 const borrowedKey = " :C owl:hasKey _:h .";
 const second = entity("ObjectProperty", "q");
+// A successful translation for one reader cannot waive the next reader's
+// checks on the physical list. In particular a modern chain rejects literals.
+const disjointOwner = "[] a owl:AllDisjointProperties; owl:members _:h . ";
+const labelledKeyOwner =
+  ' :q a owl:ObjectProperty . :C owl:hasKey _:h .  _:a a owl:Axiom; owl:annotatedSource :C;owl:annotatedProperty owl:hasKey;owl:annotatedTarget _:h;rdfs:label "hi" . ';
+const chainOwner = ":z owl:propertyChainAxiom _:h .";
+const chainHead = op + '_:h rdf:first :p; rdf:rest ("wrong" :q) . ';
+const oldPrefix = "@prefix old: <http://www.w3.org/2006/12/owl11#>. ";
+const keyWithHeads = (heads) =>
+  oldPrefix +
+  `:C owl:hasKey ${heads} .  _:a a owl:Axiom; owl:annotatedSource :C;owl:annotatedProperty owl:hasKey;owl:annotatedTarget rdf:nil;rdfs:label "hi" . `;
+const eagerHead =
+  ':q a owl:ObjectProperty . _:h rdf:first "x"; rdf:rest rdf:nil . _:s owl:oneOf _:h;owl:onProperty :q;owl:allValuesFrom :A . ';
+const eagerRead = (field, link = "") =>
+  eagerHead + link + `:C owl:${field} _:h .`;
+const labelledEmpty = [["OWLHasKeyAxiom", cls, [], [], [labelTuple]]];
+const declareQ = ["OWLDeclarationAxiom", second, []];
+test.each([
+  ["chain alone", chainHead + chainOwner, null],
+  ["after disjoint properties", chainHead + disjointOwner + chainOwner, null],
+  ["after reified key", chainHead + labelledKeyOwner + chainOwner, null],
+  ["alias first", keyWithHeads("old:nil, rdf:nil"), owl + "hasKey"],
+  ["alias last", keyWithHeads("rdf:nil, old:nil"), owl + "hasKey"],
+  ...["hasKey", "oneOf"].flatMap((field) => [
+    [
+      field + " after extra first",
+      eagerRead(field, "_:h rdf:first :Bad . "),
+      rdf + "first",
+    ],
+    [
+      field + " after extra rest",
+      eagerRead(field, "_:h rdf:rest :end . "),
+      rdf + "rest",
+    ],
+  ]),
+])("physical list checks refuse %s", async (_, body, predicate) => {
+  for (const collectWarnings of modes)
+    for (const loadAnnotationAxioms of modes)
+      await expect(
+        load(prefixes + body, { collectWarnings, loadAnnotationAxioms }),
+      ).rejects.toMatchObject({
+        code: "OWL_SYNTAX_ERROR",
+        ...(predicate && { predicate, observed: 2 }),
+      });
+});
+test.each([
+  [
+    "shared properties",
+    op + namedHead + disjointOwner + chainOwner,
+    [
+      ["OWLDeclarationAxiom", prop, []],
+      ["OWLDisjointObjectPropertiesAxiom", [prop, second], []],
+      [
+        "OWLSubPropertyChainOfAxiom",
+        [prop, second],
+        entity("ObjectProperty", "z"),
+        [],
+      ],
+    ],
+  ],
+  ["single nil", keyWithHeads("rdf:nil"), labelledEmpty],
+  ["repeated nil", keyWithHeads("rdf:nil, rdf:nil"), labelledEmpty],
+  [
+    "empty key",
+    eagerRead("hasKey"),
+    [declareQ, ["OWLHasKeyAxiom", cls, [], [], []]],
+  ],
+  [
+    "empty enumeration",
+    eagerRead("oneOf"),
+    [
+      declareQ,
+      ["OWLEquivalentClassesAxiom", [cls, ["OWLObjectOneOf", []]], []],
+    ],
+  ],
+])("physical list checks retain %s", async (_, body, expected) => {
+  for (const collectWarnings of modes)
+    for (const loadAnnotationAxioms of modes) {
+      const result = await load(prefixes + body, {
+        collectWarnings,
+        loadAnnotationAxioms,
+      });
+      expect(result.tuples).toHaveLength(expected.length);
+      expect(result.tuples).toEqual(expect.arrayContaining(expected));
+    }
+});
+
 test.each([
   ["chain alone", inverseHead, "", inverse],
   ["inverse", inverseHead, borrowedKey, inverse],

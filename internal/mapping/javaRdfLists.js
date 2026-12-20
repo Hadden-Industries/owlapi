@@ -1,5 +1,6 @@
 import { OWLSyntaxError } from "../../io/errors.js";
 import { OWLObjectKind } from "../../model/kinds.js";
+import { isNativeStructuralValue } from "../collections/structuralProjection.js";
 import { documentBlankNodeName } from "../rdfjs/dataModel.js";
 import { termToId } from "../rdfjs/datasetCore.js";
 import {
@@ -125,6 +126,7 @@ export class JavaRdfLists {
   #activeHeads = new Set();
   #translatedKinds = new WeakMap();
   #translated = new Map();
+  #reuse;
   #namedLinkSubjects;
   #input;
 
@@ -225,6 +227,10 @@ export class JavaRdfLists {
     return this.#translated.get(head);
   }
 
+  onReuse(reuse) {
+    this.#reuse = reuse;
+  }
+
   typedAs(head, kind) {
     return this.#translatedKinds.get(head) === kind;
   }
@@ -271,7 +277,11 @@ export class JavaRdfLists {
 
   async readList(head, decode, authoredHead = head.term, typed) {
     const shared = this.sharedList(head);
-    if (shared) return shared;
+    if (shared) {
+      const pending = this.#reuse?.(shared);
+      if (pending) await pending;
+      return shared;
+    }
     const release = this.beginList(head);
     try {
       const result = await this.#readUnsharedList(
@@ -292,6 +302,7 @@ export class JavaRdfLists {
       members = [];
     let cell = head;
     let authored = authoredHead;
+    let firstOmittedLiteral;
     while (!(authored.termType === "NamedNode" && authored.value === rdf.nil)) {
       const pause = execution.cooperate();
       if (pause) await pause;
@@ -320,6 +331,12 @@ export class JavaRdfLists {
       if (item) {
         const member = await decode(item);
         if (member !== undefined) members.push(member);
+        else if (item.term.termType === "Literal")
+          firstOmittedLiteral ??= {
+            cell,
+            position: path.size,
+            preceding: members.length,
+          };
       }
       // Nested translation can itself take the rest link. Never reconnect
       // a consumed tail from the immutable validation index.
@@ -327,13 +344,13 @@ export class JavaRdfLists {
       if (!cell) break;
       authored = next.authoredObject ?? cell.term;
     }
-    return { members, physicalCount: path.size };
+    return { members, physicalCount: path.size, firstOmittedLiteral };
   }
 
   async readChain(head, decode, authoredHead = head.term, legacy = false) {
     const { configuration, execution, limits } = this.#input;
     const shared = this.sharedList(head);
-    const { members: properties } = await this.readList(
+    const result = await this.readList(
       head,
       (item) => {
         if (legacy && item.term.termType === "Literal") return;
@@ -349,22 +366,48 @@ export class JavaRdfLists {
       },
       authoredHead,
     );
+    const { members: properties, firstOmittedLiteral } = result;
+    const mode = legacy ? "legacyChain" : "modernChain";
+    if (shared && shared[mode]) {
+      limits.checkExpressionDepth(configuration, shared[mode].depth);
+      limits.requireListArity(properties, 2, owl.propertyChainAxiom);
+      return properties;
+    }
+    let depth = 1;
+    let immutable = true;
     if (shared) {
       // Another translator may have populated this head at a different
       // depth. Check the actual results without retyping the RDF members.
+      const omittedAt = !legacy ? firstOmittedLiteral?.preceding : undefined;
+      let checked = 0;
       for (const property of properties) {
+        immutable &&= isNativeStructuralValue(property);
         const pause = execution.cooperate();
         if (pause) await pause;
         limits.checkExpressionDepth(configuration, 1);
-        if (property.kind === OWLObjectKind.OBJECT_INVERSE_OF)
+        if (omittedAt === checked++)
+          throw new OWLSyntaxError(
+            "Invalid RDF term for an object property expression",
+          );
+        if (property.kind === OWLObjectKind.OBJECT_INVERSE_OF) {
+          depth = 2;
           limits.checkExpressionDepth(configuration, 2);
-        else if (property.kind !== OWLObjectKind.OBJECT_PROPERTY)
+        } else if (property.kind !== OWLObjectKind.OBJECT_PROPERTY)
           throw new OWLSyntaxError(
             "Invalid shared RDF list for an object property chain",
           );
       }
+      if (omittedAt === checked) {
+        limits.checkExpressionDepth(configuration, 1);
+        throw new OWLSyntaxError(
+          "Invalid RDF term for an object property expression",
+        );
+      }
     }
     limits.requireListArity(properties, 2, owl.propertyChainAxiom);
+    // The configuration is fixed for this attempt. Each borrowing mode
+    // proves its own ordered member and omission checks on first reuse.
+    if (shared && immutable) shared[mode] = { depth };
     return properties;
   }
 }

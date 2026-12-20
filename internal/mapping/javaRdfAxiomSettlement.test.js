@@ -14,8 +14,13 @@ const {
   traversalSource,
   matchesReconstructionRefusal,
 } = await import("../../util/owlapi-reference/java-traversal-observation.mjs");
-const { OWLDataFactory, OWLOntologyLoaderConfiguration, OWLManager } =
-  await import("../../index.js");
+const {
+  OWLDataFactory,
+  OWLOntologyLoaderConfiguration,
+  OWLManager,
+  StringDocumentSource,
+  OWLDocumentFormats,
+} = await import("../../index.js");
 const { RdfToOwlTranslator } = await import("./rdfToOwlTranslator.js");
 const { StructuralSet } = await import("../../model/structural.js");
 const { readSourceArity } = await import("../model/sourceArity.js");
@@ -2032,3 +2037,73 @@ for (const route of ["direct", "manager"])
       });
     },
   );
+test.each([
+  "hasKey",
+  "disjointUnionOf",
+  "unionOf",
+  "intersectionOf",
+  "propertyChainAxiom",
+])(
+  "shared %s projections retain each current owner and payload",
+  async (field) => {
+    const body =
+      "_:cells rdf:first :A; rdf:rest (:B) . " +
+      [":First", ":Second"]
+        .map(
+          (owner, index) =>
+            owner +
+            " owl:" +
+            field +
+            " _:cells . " +
+            ["alpha", "beta", "alpha"]
+              .map(
+                (label, i) =>
+                  " _:visit" +
+                  index +
+                  "_" +
+                  i +
+                  " a owl:Axiom; owl:annotatedSource " +
+                  owner +
+                  "; owl:annotatedProperty owl:" +
+                  field +
+                  '; owl:annotatedTarget _:cells; rdfs:label "' +
+                  label +
+                  '" . ',
+              )
+              .join(""),
+        )
+        .join("");
+    const labelled =
+      field === "hasKey" ||
+      field === "disjointUnionOf" ||
+      field === "propertyChainAxiom";
+    const count = labelled ? 4 : 2;
+    for (const loadAnnotationAxioms of [true, false]) {
+      const manager = OWLManager.createOWLOntologyManager(java);
+      const ontology = await manager.loadOntologyFromOntologyDocument(
+        new StringDocumentSource(prefixes + body, {
+          format: OWLDocumentFormats.TURTLE,
+        }),
+        { ...java, loadAnnotationAxioms, maxAxioms: count },
+      );
+      const axioms = [...ontology.getAxioms()];
+      expect(axioms).toHaveLength(count);
+      for (const name of ["First", "Second"]) {
+        const selected = axioms.filter((a) =>
+          JSON.stringify(a.toStructuralTuple()).includes("urn:roles:" + name),
+        );
+        expect(
+          selected
+            .map((a) => a.annotations.map((note) => note.value.lexicalForm))
+            .sort(),
+        ).toEqual(labelled ? [["alpha"], ["beta"]] : [[]]);
+      }
+      expect(
+        manager
+          .getOntologyFormat(ontology)
+          .getOntologyLoaderMetaData()
+          .getUnparsedTriples(),
+      ).toEqual([]);
+    }
+  },
+);

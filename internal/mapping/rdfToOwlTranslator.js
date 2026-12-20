@@ -23,7 +23,12 @@ import {
 import { OWLObjectKind } from "../../model/kinds.js";
 import { OWLOntology } from "../../model/owlOntology.js";
 import { OWLOntologyLoaderConfiguration } from "../../model/owlOntologyLoaderConfiguration.js";
-import { IRI, StructuralSet } from "../../model/structural.js";
+import {
+  IRI,
+  StructuralSet,
+  isFactoryStructuralObject,
+  usesNativeStructuralKeys,
+} from "../../model/structural.js";
 import { normalizeCardinality } from "../model/cardinality.js";
 import {
   createSwrlRdfRuleBuilder,
@@ -7425,11 +7430,15 @@ class RdfGraphInterpreter {
           "individual",
           0,
         );
-        return physicalCount
-          ? this.#dataFactory.getOWLObjectOneOf(members)
-          : this.#dataFactory.getOWLClass(
-              this.#iri.create(OWL_VOCABULARY.Nothing),
-            );
+        if (!physicalCount)
+          return this.#dataFactory.getOWLClass(
+            this.#iri.create(OWL_VOCABULARY.Nothing),
+          );
+        return this.#projectExpressionList(
+          currentQuad,
+          "getOWLObjectOneOf",
+          () => this.#dataFactory.getOWLObjectOneOf(members),
+        );
       }
       const individuals = await this.#rdfList(currentQuad, (item) =>
         this.#individual(
@@ -7491,10 +7500,30 @@ class RdfGraphInterpreter {
 
   async #objectBooleanClassList(edge, memberDepth) {
     const operands = await this.#classExpressionList(edge, memberDepth);
-    return this.#normalizedObjectBooleanExpression(
-      edge.predicate.value,
-      operands,
+    const operation =
+      edge.predicate.value === OWL_VOCABULARY.intersectionOf
+        ? "getOWLObjectIntersectionOf"
+        : "getOWLObjectUnionOf";
+    return this.#projectExpressionList(edge, operation, () =>
+      this.#normalizedObjectBooleanExpression(edge.predicate.value, operands),
     );
+  }
+
+  #projectExpressionList(edge, operation, construct) {
+    // The typed list reader has already checked this use's physical evidence,
+    // relative depth and effects. Only the immutable expression is reusable.
+    const list = this.#scopedExpressions?.liveLists?.shared(edge.object);
+    if (
+      !list ||
+      !hasNativeFactoryOperation(this.#originalFactory, operation) ||
+      !usesNativeStructuralKeys()
+    )
+      return construct();
+    const projections = (list.expressions ??= new Map());
+    if (projections.has(operation)) return projections.get(operation);
+    const value = construct();
+    if (isFactoryStructuralObject(value)) projections.set(operation, value);
+    return value;
   }
 
   #normalizedObjectBooleanExpression(predicate, operands) {
@@ -10792,40 +10821,51 @@ class RdfGraphInterpreter {
         if (!live || this.#consume(edge))
           return this.#owl1CompatibleNamedClassAxiom(edge, false, operand);
       },
-      classDisjointness: async (event, redispatch) => {
-        if (!scope.validateLiveResource(event) && !redispatch) return;
+      classDisjointness: async (event, redispatch, buildDisjointPair) => {
+        const live = scope.validateLiveResource(event);
+        if (!live && !redispatch) return;
         const edge = scope.admittedRow(event);
         let axiom;
         if (edge.predicate.value === OWL_VOCABULARY.disjointWith) {
           const left = await this.#classExpression(edge.subject, 0);
           const right = await this.#classExpression(edge.object, 0);
-          const classes = [left, right];
-          requireDistinctListArity(
-            classes,
-            2,
-            OWL_VOCABULARY.disjointWith,
-            this.#execution,
-          );
-          axiom = this.#dataFactory.getOWLDisjointClassesAxiom(
-            classes,
-            scope.annotations(),
-          );
+          axiom = buildDisjointPair(left, right);
         } else {
           const owner = await this.#classExpression(edge.subject, 0);
           const members = await this.#classExpressionList(edge, 1);
-          await requireDistinctListArity(
-            members,
-            2,
-            OWL_VOCABULARY.disjointUnionOf,
-            this.#execution,
-          );
-          axiom = this.#dataFactory.getOWLDisjointUnionAxiom(
-            owner,
-            members,
-            scope.annotations(),
-          );
+          const shared =
+            hasNativeFactoryOperation(
+              this.#originalFactory,
+              "getOWLDisjointUnionAxiom",
+            ) &&
+            isFactoryStructuralObject(owner) &&
+            usesNativeStructuralKeys() &&
+            scope.liveLists.shared(edge.object);
+          const prior = shared && shared.disjointUnions?.get(event.subject);
+          if (prior) {
+            const annotations = scope.annotations();
+            axiom = annotations.length
+              ? prior.getAnnotatedAxiom(annotations)
+              : prior;
+          } else {
+            await requireDistinctListArity(
+              members,
+              2,
+              OWL_VOCABULARY.disjointUnionOf,
+              this.#execution,
+            );
+            axiom = this.#dataFactory.getOWLDisjointUnionAxiom(
+              owner,
+              members,
+              scope.annotations(),
+            );
+            if (shared && isFactoryStructuralObject(axiom)) {
+              const bodies = (shared.disjointUnions ??= new WeakMap());
+              bodies.set(event.subject, axiom.getAxiomWithoutAnnotations());
+            }
+          }
         }
-        this.#consume(edge);
+        if (live) this.#consume(edge);
         return axiom;
       },
       translatedClass: (term) => this.#classExpressionCache.has(termKey(term)),

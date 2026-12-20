@@ -103,7 +103,11 @@ test.each([
       expect(item).toBe(literal);
       expect(index.firstLiteral(tail)).toBe(literal);
     });
-    expect(first).toEqual({ members: ["translated"], physicalCount: 2 });
+    expect(first).toEqual({
+      members: ["translated"],
+      physicalCount: 2,
+      firstOmittedLiteral: { cell: tail, position: 2, preceding: 1 },
+    });
     expect(index.restResource(head)).toBeUndefined();
     expect(index.restResource(tail)).toBeUndefined();
     expect(index.firstLiteral(tail)).toBe(literal);

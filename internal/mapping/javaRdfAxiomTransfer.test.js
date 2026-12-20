@@ -1058,6 +1058,92 @@ test.each([false, true])(
   },
 );
 
+test.each([false, true])(
+  "disjoint member diagnostics yield before a later key exceeds the axiom limit (manager %s)",
+  async (managed) => {
+    const { JavaRdfPunning } = await import("./propertyCategoryPunning.js");
+    const body =
+      "[] a owl:AllDisjointProperties;owl:members (:p " +
+      Array(16383).fill(":q").join(" ") +
+      ") . :C owl:hasKey rdf:nil .";
+    const read = (signal) =>
+      readAxioms(
+        "disjoint-turn",
+        body,
+        { managed, transport: "string" },
+        { maxAxioms: 1, signal },
+      );
+    const controller = new AbortController();
+    const reason = new Error("cancel during disjoint member diagnostics");
+    const now = performance.now.bind(performance);
+    const report = JavaRdfPunning.prototype.disjointPropertyUse;
+    let timer,
+      clock,
+      visits = 0;
+    const observe = jest
+      .spyOn(JavaRdfPunning.prototype, "disjointPropertyUse")
+      .mockImplementation(function (...args) {
+        if (!timer) {
+          let time = now();
+          clock = jest
+            .spyOn(performance, "now")
+            .mockImplementation(() => (time += 60));
+          timer = setTimeout(() => controller.abort(reason), 0);
+          const due = now() + 4;
+          while (now() < due) {
+            /* Make the abort due before the next cooperative turn. */
+          }
+        }
+        visits++;
+        return report.apply(this, args);
+      });
+    try {
+      await expect(read(controller.signal)).rejects.toBe(reason);
+      expect(timer).toBeDefined();
+      expect(visits).toBeGreaterThan(0);
+      expect(visits).toBeLessThan(16384);
+    } finally {
+      clearTimeout(timer);
+      clock?.mockRestore();
+      observe.mockRestore();
+    }
+    await expect(read()).rejects.toMatchObject({
+      code: "RESOURCE_LIMIT_EXCEEDED",
+      resource: "maxAxioms",
+      limit: 1,
+    });
+  },
+  30000,
+);
+
+test.each([12, 512])(
+  "a %i-character blank label keeps its disjoint data axiom with warnings enabled",
+  async (width) => {
+    const label = "x".repeat(width);
+    const body = `[] a owl:AllDisjointProperties;owl:members (:p _:${label}) .`;
+    const callback = ["OWLDataProperty", ["IRI", "_:genid-nodeid-_:" + label]];
+    const expected = [
+      "OWLDisjointDataPropertiesAxiom",
+      [callback, ["OWLDataProperty", iri("p")]],
+      [],
+    ];
+    for (const reader of readers)
+      for (const collectWarnings of [false, true])
+        for (const loadAnnotationAxioms of [false, true]) {
+          const row = await readAxioms("disjoint-label", body, reader, {
+            collectWarnings,
+            loadAnnotationAxioms,
+            maxAxioms: 1,
+          });
+          expect(row.axioms).toEqual([expected]);
+          expect(row.residual).toEqual([]);
+          expect(row.diagnostics.map(({ code }) => code)).toEqual([
+            "RDF_DATASET_GRAPHS_MERGED",
+          ]);
+        }
+  },
+);
+
 test("collapsed individual list yields before normalized refusal and preserves its physical limit", async () => {
   const { StructuralSet } = await import("../../model/structural.js");
   const body =

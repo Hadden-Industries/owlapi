@@ -52,10 +52,11 @@ export class JavaRdfAxiomAdmission {
   #removed = new StructuralSet();
   #pending;
   #last;
+  #lastBase;
   #additions = 0;
   #nativeSingletons;
   #singletons;
-  #classes;
+  #relations;
 
   constructor(sink, limit, nativeSingletons = false) {
     this.#sink = sink;
@@ -74,34 +75,34 @@ export class JavaRdfAxiomAdmission {
   // The reader supplies exact tuple IDs after visiting both operands. Only
   // constructed axioms can represent additions. A stripped copy may lack
   // source arity and is used exclusively as a membership/removal key.
-  async prepareClassAxiom(axiom, identify) {
+  async prepareRelation(axiom, identify) {
     if (!nativeProjection(axiom)) return;
-    const classes = (this.#classes ??= {
+    const relations = (this.#relations ??= {
       full: new Map(),
       bodies: new Map(),
       occurrences: new WeakMap(),
     });
     const id = await identify(axiom);
-    let record = classes.full.get(id);
+    let record = relations.full.get(id);
     if (!record) {
       if (!nativeProjection(axiom)) return;
       const bare = axiom.annotations.length
         ? axiom.getAxiomWithoutAnnotations()
         : axiom;
       const body = bare === axiom ? id : await identify(bare);
-      if (!classes.bodies.has(body)) classes.bodies.set(body, bare);
-      record = { axiom, base: classes.bodies.get(body) };
-      classes.full.set(id, record);
+      if (!relations.bodies.has(body)) relations.bodies.set(body, bare);
+      record = { axiom, base: relations.bodies.get(body) };
+      relations.full.set(id, record);
     }
-    classes.occurrences.set(axiom, record);
+    relations.occurrences.set(axiom, record);
   }
 
-  releaseClassAxioms() {
-    this.#classes = undefined;
+  releaseRelations() {
+    this.#relations = undefined;
   }
 
   #representative(axiom) {
-    const record = this.#classes?.occurrences.get(axiom);
+    const record = this.#relations?.occurrences.get(axiom);
     return record && nativeProjection(axiom) ? record : undefined;
   }
 
@@ -109,6 +110,7 @@ export class JavaRdfAxiomAdmission {
     // Annotation output is off for the entire attempt. This still supersedes
     // the previous addition, but no corresponding published base can exist.
     this.#last = null;
+    this.#lastBase = undefined;
     if (this.#pending) this.#checkReplacement();
   }
 
@@ -155,6 +157,7 @@ export class JavaRdfAxiomAdmission {
 
   add(axiom) {
     this.#last = axiom;
+    this.#lastBase = undefined;
     axiom = this.#representative(axiom)?.axiom ?? axiom;
     if (
       !this.#skipInsertion(axiom) &&
@@ -185,14 +188,22 @@ export class JavaRdfAxiomAdmission {
     }
   }
 
+  #replacementBase() {
+    const last = this.#last;
+    if (!last?.annotations.length) return;
+    if (!nativeProjection(last)) return last.getAxiomWithoutAnnotations();
+    // Empty redispatch retains the actual last addition. A native stripped
+    // key is immutable for that lifetime, while its membership may change.
+    return (this.#lastBase ??=
+      this.#representative(last)?.base ??
+      this.#family(last)?.removedBase ??
+      last.getAxiomWithoutAnnotations());
+  }
+
   #checkReplacement() {
     // Only the current last addition can justify a credit, even when it
     // belongs to a different family or predates the current redispatch.
-    const base = this.#last?.annotations.length
-      ? (this.#representative(this.#last)?.base ??
-        this.#family(this.#last)?.removedBase ??
-        this.#last.getAxiomWithoutAnnotations())
-      : undefined;
+    const base = this.#replacementBase();
     let count = this.#sink.size + this.#pending.size;
     // Only a live base earns credit, never its identity-local history.
     if (base && (this.#sink.has(base) || this.#pending.has(base))) count--;

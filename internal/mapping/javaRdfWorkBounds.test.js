@@ -28,9 +28,29 @@ async function measure() {
         capturedKeysEqual:
           "function capturedKeysEqual(left, right, body = false) {",
         equalNative: "function equalNative(left, right, body) {",
+        compareNative:
+          "function compareNative(left, right, aTail, bTail, body) {",
       },
     ],
-    ["model/structural.js", { structuralSetAdd: "  add(value) {" }],
+    [
+      "model/structural.js",
+      {
+        structuralSetAdd: "  add(value) {",
+        strip: "function getAxiomWithoutAnnotations() {",
+      },
+    ],
+    [
+      "internal/collections/structuralHashTable.js",
+      { prepared: "  addPrepared(value, key, replace = false) {" },
+    ],
+    [
+      "internal/mapping/javaRdfTraversal.js",
+      { partition: "if (member.kind === OWLObjectKind.OBJECT_INVERSE_OF) {" },
+    ],
+    [
+      "internal/mapping/javaRdfLists.js",
+      { chainValidation: "for (const property of properties) {" },
+    ],
     [
       "internal/mapping/repeatedClassExpression.js",
       {
@@ -44,7 +64,7 @@ async function measure() {
     ],
     [
       "internal/mapping/javaRdfAxiomAdmission.js",
-      { admission: "  add(axiom) {" },
+      { admission: "  add(axiom) {", settlements: "  settleReplacement() {" },
     ],
   ]);
   const keys = [...probes.values()].flatMap(Object.keys);
@@ -72,7 +92,9 @@ async function measure() {
           );
           source = source.replace(
             marker,
-            marker + " globalThis.work." + name + "++;",
+            name === "partition"
+              ? "globalThis.work.partition++; " + marker
+              : marker + " globalThis.work." + name + "++;",
           );
         }
         return { ...result, source };
@@ -85,6 +107,7 @@ async function measure() {
     StringDocumentSource,
     OWLDocumentFormats,
     OWLDataFactory,
+    IRI,
     OWLOntologyLoaderConfiguration,
   } = await import("./index.js");
   const { RdfToOwlTranslator } =
@@ -98,11 +121,11 @@ async function measure() {
     parsingMode: "compatible",
   };
   const results = [];
-  async function direct(id, width, body, supplied) {
+  async function direct(id, width, body, supplied, override, additional = []) {
     reset();
     const configuration = new OWLOntologyLoaderConfiguration({
       ...java,
-      maxAxioms: 1,
+      maxAxioms: 1 + additional.length,
       collectWarnings: false,
     });
     const { dataset, baseIRI } = await createTurtleSyntaxAdapter().parse(
@@ -116,12 +139,19 @@ async function measure() {
         ? rdfDatasetFactory.dataset([...dataset])
         : dataset;
       const { ontology, context } = await new RdfToOwlTranslator({
-        dataFactory: new OWLDataFactory(java),
+        dataFactory: override ?? new OWLDataFactory(java),
       }).translate(input, { configuration, baseIRI });
-      assert.equal(ontology.getAxiomCount(), 1, id);
+      assert.equal(ontology.getAxiomCount(), 1 + additional.length, id);
       assert.equal(context.loaderMetaData.getUnparsedTriples().length, 0, id);
-      results.push({ id, width, counts: globalThis.work });
-      return [...ontology.getAxioms()][0].toStructuralTuple();
+      if (!override)
+        results.push({ id, width, counts: { ...globalThis.work } });
+      const survivors = [...ontology.getAxioms()];
+      for (const axiom of additional) {
+        const index = survivors.findIndex((a) => a.equals(axiom));
+        assert.ok(index >= 0, id);
+        survivors.splice(index, 1);
+      }
+      return survivors[0].toStructuralTuple();
     } finally {
       dataset.release();
     }
@@ -140,13 +170,206 @@ async function measure() {
       .getOntologyLoaderMetaData();
     assert.equal(ontology.getAxiomCount(), 1, id);
     assert.equal(metadata.getUnparsedTriples().length, residuals, id);
-    results.push({ id, width, counts: globalThis.work });
+    results.push({ id, width, counts: { ...globalThis.work } });
   }
   const reify = (i, s, p, t, label = "hi") =>
     ` _:r${i} a owl:Axiom; owl:annotatedSource ${s}; owl:annotatedProperty ${p}; owl:annotatedTarget ${t}${label ? '; rdfs:label "' + label + '"' : ""} . `;
+  const df = new OWLDataFactory(java);
+  const iri = (name) => IRI.create("urn:roles:" + name);
+  const named = (name) => df.getOWLClass(iri(name));
+  const op = (name) => df.getOWLObjectProperty(iri(name));
+  const label = [
+    df.getOWLAnnotation(df.getRDFSLabel(), df.getOWLLiteral("hi")),
+  ];
+  // Supplied operations remain observable on every visit. Check those
+  // independently of the native-only work bound.
+  async function compare(
+    id,
+    n,
+    setup,
+    payload,
+    expected,
+    operation,
+    unchanged = false,
+    additional = [],
+  ) {
+    const tuple = expected.toStructuralTuple();
+    let first;
+    for (const count of [1, n]) {
+      const body =
+        setup + Array.from({ length: count }, (_, i) => payload(i)).join(" ");
+      const key = count === 1 ? id + "-one" : id;
+      assert.deepEqual(
+        await direct(key, n, body, false, undefined, additional),
+        tuple,
+        key,
+      );
+      const { counts } = results.at(-1);
+      assert.equal(
+        counts.admission,
+        unchanged ? 1 : count + additional.length,
+        key,
+      );
+      assert.equal(counts.settlements, unchanged ? 1 + count : count, key);
+      first ??= counts;
+      if (unchanged) assert.equal(counts.strip, first.strip, key);
+      if (operation === "getOWLHasKeyAxiom")
+        assert.equal(counts.partition, n + 1, key);
+      if (operation === "getOWLSubPropertyChainOfAxiom") {
+        assert.ok(counts.chainValidation <= n + 1, key);
+        if (additional.length) assert.equal(counts.chainValidation, n + 1, key);
+      }
+      if (id.startsWith("prefix-")) {
+        assert.equal(counts.compareNative, first.compareNative, key);
+        assert.equal(counts.equalNative, first.equalNative, key);
+      }
+      let calls = 0;
+      class Supplied extends OWLDataFactory {
+        [operation](...args) {
+          calls++;
+          return super[operation](...args);
+        }
+      }
+      assert.deepEqual(
+        await direct(key, n, body, false, new Supplied(java), additional),
+        tuple,
+        key,
+      );
+      assert.equal(calls, unchanged ? 1 : count, key);
+    }
+  }
   for (const n of [32, 64, 128]) {
     const many = (fn, sep = " ") =>
       Array.from({ length: n }, (_, i) => fn(i)).join(sep);
+    const common = Array.from({ length: n }, (_, i) => "M" + i);
+    const branch = (id, end) =>
+      id +
+      " a owl:Class; owl:intersectionOf (" +
+      common.map((m) => ":" + m).join(" ") +
+      " :" +
+      end +
+      ") . ";
+    const operands = ["Z1", "Z2"].map((end) =>
+      df.getOWLObjectIntersectionOf([...common, end].map(named)),
+    );
+    for (const [predicate, operation] of [
+      ["owl:equivalentClass", "getOWLEquivalentClassesAxiom"],
+      ["owl:disjointWith", "getOWLDisjointClassesAxiom"],
+    ]) {
+      await compare(
+        "prefix-" + predicate,
+        n,
+        branch("_:x", "Z1") +
+          branch("_:y", "Z2") +
+          "_:x " +
+          predicate +
+          " _:y . ",
+        (i) => reify(i, "_:x", predicate, "_:y"),
+        df[operation](operands, label),
+        operation,
+      );
+    }
+    for (const repeated of [false, true]) {
+      const terms = [
+        "first",
+        ...Array.from({ length: n }, (_, i) => (repeated ? "p" : "p" + i)),
+      ];
+      const head =
+        "_:h rdf:first :first; rdf:rest (" +
+        terms
+          .slice(1)
+          .map((m) => ":" + m)
+          .join(" ") +
+        ") . ";
+      const classes = terms.map(named);
+      const owner = named("C");
+      const chain = df.getOWLSubPropertyChainOfAxiom(
+        terms.map(op),
+        op("C"),
+        label,
+      );
+      for (const [predicate, operation, expected] of [
+        [
+          "owl:hasKey",
+          "getOWLHasKeyAxiom",
+          df.getOWLHasKeyAxiom(
+            owner,
+            [],
+            terms.map((t) => df.getOWLDataProperty(iri(t))),
+            label,
+          ),
+        ],
+        [
+          "owl:disjointUnionOf",
+          "getOWLDisjointUnionAxiom",
+          df.getOWLDisjointUnionAxiom(owner, classes, label),
+        ],
+        ["owl:propertyChainAxiom", "getOWLSubPropertyChainOfAxiom", chain],
+        [
+          "owl:unionOf",
+          "getOWLObjectUnionOf",
+          df.getOWLEquivalentClassesAxiom([
+            owner,
+            df.getOWLObjectUnionOf(classes),
+          ]),
+        ],
+        [
+          "owl:intersectionOf",
+          "getOWLObjectIntersectionOf",
+          df.getOWLEquivalentClassesAxiom([
+            owner,
+            df.getOWLObjectIntersectionOf(classes),
+          ]),
+        ],
+      ]) {
+        await compare(
+          predicate + (repeated ? "-duplicate" : "-distinct"),
+          n,
+          head + ":C " + predicate + " _:h . ",
+          (i) => reify(i, ":C", predicate, "_:h"),
+          expected,
+          operation,
+        );
+      }
+      if (repeated) {
+        const predicate = "owl:propertyChainAxiom";
+        const ownerReifier = (...args) => reify(...args).replace("_:r", ":");
+        // These named owners put the disjoint list before the chain reads.
+        // The borrowed-head control must actually enter chain validation.
+        await compare(
+          "borrowed-chain",
+          n,
+          head +
+            ":first a owl:ObjectProperty . :first22090 a owl:AllDisjointProperties; owl:members _:h . :C owl:propertyChainAxiom _:h . ",
+          (i) => ownerReifier("late" + i, ":C", predicate, "_:h"),
+          chain,
+          "getOWLSubPropertyChainOfAxiom",
+          false,
+          [
+            df.getOWLDeclarationAxiom(op("first")),
+            df.getOWLDisjointObjectPropertiesAxiom([op("first"), op("p")]),
+          ],
+        );
+        const initial =
+          head +
+          ":C owl:propertyChainAxiom _:h . " +
+          ownerReifier("first22090", ":C", "owl:propertyChainAxiom", "_:h") +
+          " _:s a owl:Annotation . ";
+        assert.deepEqual(
+          await direct("unchanged-baseline", n, initial, false),
+          chain.toStructuralTuple(),
+        );
+        await compare(
+          "unchanged",
+          n,
+          initial,
+          (i) => ownerReifier("late" + i, "_:s", ":note", '"v"'),
+          chain,
+          "getOWLSubPropertyChainOfAxiom",
+          true,
+        );
+      }
+    }
     const members = many((i) => "[a owl:Class; owl:complementOf :M" + i + "]");
     const cls = (id) =>
       id + " a owl:Class; owl:intersectionOf (" + members + ") . ";
