@@ -4284,6 +4284,7 @@ test.each(unmatchedCardinalities)(
                     : [],
                 );
                 const subjects = new Set(
+                  // json-identity-contract: ordered-tuple; owner: restriction tests; reason: The subject tuple keeps the entity kind and its identifier components in structural order.
                   annotations.map(([, , subject]) => JSON.stringify(subject)),
                 );
                 expect(subjects.size).toBe(annotations.length ? 1 : 0);

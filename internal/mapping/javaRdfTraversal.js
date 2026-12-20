@@ -1042,6 +1042,7 @@ export async function discoverJavaDocument(input, transaction) {
     const origin = blank && documentBlankNodeName(target);
     const symbolic = blank && (!origin || origin.generated);
     const name = blank && !symbolic ? callbackLabel(target) : target.value;
+    // json-identity-contract: ordered-tuple; owner: declaration preflight; reason: Method, symbolic status and effective name distinguish guaranteed declaration bodies.
     const id = JSON.stringify([method, symbolic, name]);
     if (!declarationsFound.has(id)) {
       declarationsFound.add(id);
@@ -1111,6 +1112,7 @@ function createValueIdentity(execution) {
         continue;
       }
       if (index === tupleLength(value, false)) {
+        // json-identity-contract: ordered-tuple; owner: native value identity; reason: Each scalar or child ID occupies its declared structural field position.
         const key = JSON.stringify(fields);
         if (!shapes.has(key)) shapes.set(key, nextValue++);
         const logical = shapes.get(key);
@@ -1119,6 +1121,7 @@ function createValueIdentity(execution) {
         if (arity || current.changes) {
           // The logical tuple already fixes every field. Add only its own
           // metadata and the positions of children carrying extra evidence.
+          // json-identity-contract: ordered-tuple; owner: native construction identity; reason: Logical ID, source arity and indexed child changes distinguish retained source witnesses.
           const evidence = JSON.stringify([
             logical,
             arity ? [arity.field, arity.minimum, arity.originalCount] : null,
@@ -1174,6 +1177,7 @@ function equivalentEffectPositions(execution, operands, valueIdentity) {
       if (role && value !== root.value) {
         const child =
           value === undefined ? 0 : (await valueIdentity(value)).logical;
+        // json-identity-contract: ordered-tuple; owner: equivalent operand effects; reason: Parent position, role and logical child ID define one corresponding occurrence path.
         const key = JSON.stringify([position, role, child]);
         if (!paths.has(key)) paths.set(key, nextPath++);
         position = paths.get(key);

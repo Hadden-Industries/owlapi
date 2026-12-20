@@ -155,6 +155,7 @@ function assertRoot(
   function visit(term) {
     if (!Array.isArray(term)) return;
     if (term[0] === "OWLAnonymousIndividual")
+      // json-identity-contract: ordered-tuple; owner: manager offset tests; reason: The kind, document scope and local identifier together identify one anonymous individual.
       anonymous.add(JSON.stringify(term));
     else term.forEach(visit);
   }

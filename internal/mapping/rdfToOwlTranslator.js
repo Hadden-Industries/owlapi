@@ -5624,6 +5624,7 @@ class RdfGraphInterpreter {
       if (!(await isEligible(target, isExclusiveCopy))) return false;
       const signature = await signatureOf(target);
       if (signature === undefined) return false;
+      // json-identity-contract: ordered-tuple; owner: reified target matching; reason: Source term identity and predicate select the asserted bucket in that order.
       const key = JSON.stringify([termKey(source), predicate]);
       let candidates = assertions.get(key);
       if (!candidates) {

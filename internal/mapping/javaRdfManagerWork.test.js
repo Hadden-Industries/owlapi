@@ -335,6 +335,7 @@ async function measure() {
           assert.equal(axiom.subject.iri.value, ns + "n");
           assert.equal(axiom.property.iri.value, ns + "note");
           assert.equal(axiom.value.kind, "OWLAnonymousIndividual");
+          // json-identity-contract: ordered-tuple; owner: manager work tests; reason: Count distinct annotation values by the ordered kind, scope and blank identifier.
           blanks.add(JSON.stringify(axiom.value.toStructuralTuple()));
         } else {
           assert.equal(axiom.kind, "OWLNegativeDataPropertyAssertionAxiom");
@@ -344,6 +345,7 @@ async function measure() {
           for (const a of axiom.annotations) {
             assert.equal(a.property.iri.value, ns + "note");
             assert.equal(a.value.kind, "OWLAnonymousIndividual");
+            // json-identity-contract: ordered-tuple; owner: manager work tests; reason: Use the same kind, scope and blank identifier positions for nested payload membership.
             blanks.add(JSON.stringify(a.value.toStructuralTuple()));
           }
         }
@@ -455,6 +457,7 @@ async function measure() {
         changed ? [ns + "p0"] : [],
       );
       const values = [...assertions, ...payload].map((a) =>
+        // json-identity-contract: ordered-tuple; owner: manager work tests; reason: Compare assertion and payload identities by matching all structural tuple positions.
         JSON.stringify(a.value.toStructuralTuple()),
       );
       assert.equal(new Set(values).size, 1);
@@ -536,6 +539,7 @@ async function measure() {
     );
     assert.equal(
       new Set(
+        // json-identity-contract: ordered-tuple; owner: manager work tests; reason: Count distinct enumeration members by the scope and identifier slots of each individual tuple.
         filler.individuals.map((v) => JSON.stringify(v.toStructuralTuple())),
       ).size,
       width,

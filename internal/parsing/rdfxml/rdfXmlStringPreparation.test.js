@@ -33,6 +33,7 @@ const graphTerms = (dataset, unordered) => {
   }
   expect(blanks.size).toBe(2000);
   expect(
+    // json-identity-contract: ordered-tuple; owner: RDF/XML preparation tests; reason: A named subject and predicate form a directed incoming edge that identifies one blank.
     new Set([...blanks.values()].map((edge) => JSON.stringify(edge))).size,
   ).toBe(2000);
   const value = (term) => {
