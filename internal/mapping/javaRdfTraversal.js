@@ -470,6 +470,7 @@ export class JavaRdfTraversal {
   #pendingAnnotations;
   #sourcePreservingFactory;
   #normalizedPairs = new Map();
+  #normalizedMemberLists = new Map();
   #bodyIdentity;
   #inverseCache = new Map();
   #residual = [];
@@ -3028,6 +3029,19 @@ export class JavaRdfTraversal {
         operation,
         hasNativeFactoryOperation(this.#input.dataFactory, operation),
       );
+      // Separate heads owe independent physical checks. Only the exact ordered
+      // sequence of typed values can supply a prior normalization proof.
+      this.#input.limits.requireListArity(
+        list.members,
+        2,
+        edge.predicate.term.value,
+      );
+      let identity;
+      if (projection && !projection.bare) {
+        identity = await this.#memberIdentity(list, operation);
+        if (identity !== undefined)
+          projection.bare = this.#normalizedMemberLists.get(identity);
+      }
       if (!projection?.bare)
         await this.#input.limits.requireDistinctListArity(
           list.members,
@@ -3040,9 +3054,21 @@ export class JavaRdfTraversal {
         await this.#axiomAnnotations(e.subject),
         (annotations) => this.#df[operation](list.members, annotations),
       );
+      if (identity !== undefined && projection.bare)
+        this.#normalizedMemberLists.set(identity, projection.bare);
       await this.#emitRelation(axiom, operation);
     });
     this.#consume(e);
+  }
+
+  async #memberIdentity(list, operation) {
+    for (const value of list.members) {
+      const turn = this.#execution.cooperate();
+      if (turn) await turn;
+      if (!isFactoryStructuralObject(value)) return;
+    }
+    const vector = await this.#typedIdentity(list.members);
+    return JSON.stringify([operation, list.physicalCount, vector]);
   }
 
   async #negativePropertyAxiom(e) {
@@ -3217,6 +3243,7 @@ export class JavaRdfTraversal {
       this.#authored = undefined;
       this.#typed?.release();
       this.#normalizedPairs.clear();
+      this.#normalizedMemberLists.clear();
       this.#bodyIdentity = undefined;
       this.#input.transaction.javaAxiomAdmission?.releaseRelations();
       this.#typed = undefined;

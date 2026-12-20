@@ -60,6 +60,8 @@ async function measure() {
         dataIntersection: "getOWLDataIntersectionOf(operands) {",
         restrictions:
           "getOWLDatatypeRestriction(datatype, facetRestrictions) {",
+        disjointFactory:
+          "getOWLDisjointClassesAxiom(classExpressions, annotations = []) {",
       },
     ],
     [
@@ -81,6 +83,8 @@ async function measure() {
         annotationInsert: "pending.membership.add(annotation);",
         annotationDrain: "#takeAnnotations() {",
         shapes: "const { value, index, fields } = current;",
+        memberChecks: "for (const value of list.members) {",
+        memberVector: "const vector = await this.#typedIdentity(list.members);",
         shapeKey: "const key = JSON.stringify(fields);",
         identityHits: "if (values.has(value)) {",
         identityDescent: "stack.push({ value: field, index: 0, fields: [] });",
@@ -93,6 +97,7 @@ async function measure() {
       {
         chainValidation: "for (const property of properties) {",
         decode: "const member = await decode(item);",
+        physicalCell: "this.claimListCell(cell, head);",
         projectList:
           "function projectListAxiom(projection, owner, annotations, construct) {",
       },
@@ -123,6 +128,8 @@ async function measure() {
     compareNative:
       'if(left?.kind==="OWLObjectComplementOf") globalThis.work.compareComplement++; if(left?.kind==="OWLDataProperty") globalThis.work.compareDataProperty++;',
     ordered: "globalThis.work.orderedInputs += values?.length ?? 0;",
+    disjointFactory:
+      "globalThis.work.disjointInputs += classExpressions.length;",
     shapeKey: "globalThis.work.keyFields += fields.length;",
     prepared:
       'if(["OWLClass","OWLNamedIndividual","OWLDataProperty"].includes(value?.kind)) globalThis.work.member++;',
@@ -147,6 +154,7 @@ async function measure() {
       "compareComplement",
       "compareDataProperty",
       "orderedInputs",
+      "disjointInputs",
       "keyFields",
     );
   function reset() {
@@ -298,6 +306,140 @@ async function measure() {
   );
   const restricted = (base) =>
     df.getOWLDatatypeRestriction(datatype(base), facets);
+
+  // Every owner acquires three fresh RDF cells. Only the logical members
+  // are shared, so the physical work must grow even on a projection hit.
+  async function independentHeads(n, names, items) {
+    const base =
+      "_:x a owl:Class;owl:intersectionOf (" +
+      items +
+      ") . _:y a owl:Class;owl:intersectionOf (" +
+      items +
+      ") . ";
+    const owner = "[] a owl:AllDisjointClasses;owl:members (_:x _:y :C) . ";
+    const operands = names.map((name) =>
+      df.getOWLObjectComplementOf(named(name)),
+    );
+    const x = df.getOWLObjectIntersectionOf(operands);
+    const c = named("C");
+    const expected = df.getOWLDisjointClassesAxiom([x, c]);
+    const header =
+      prefixes +
+      "@prefix old: <http://www.w3.org/2006/12/owl11#>. @prefix daml: <http://www.daml.org/2001/03/daml+oil#>. @prefix swrl: <http://www.w3.org/2003/11/swrl#>. ";
+    for (const route of ["direct", "manager"]) {
+      async function load(body, models, factory) {
+        reset();
+        const source = new StringDocumentSource(header + body, {
+          format: OWLDocumentFormats.TURTLE,
+        });
+        const options = { ...java, maxAxioms: models.length };
+        const supplied = factory ? { dataFactory: factory } : {};
+        let ontology, context, metadata;
+        if (route === "direct") {
+          const configuration = new OWLOntologyLoaderConfiguration(options);
+          const { dataset } = await createTurtleSyntaxAdapter().parse(
+            source,
+            configuration,
+          );
+          try {
+            ({ ontology, context } = await new RdfToOwlTranslator(
+              supplied,
+            ).translate(dataset, { configuration }));
+            metadata = context.loaderMetaData;
+          } finally {
+            dataset.release();
+          }
+        } else {
+          const manager = OWLManager.createOWLOntologyManager({
+            ...java,
+            ...supplied,
+          });
+          const result = await manager.loadOntologyGraphFromOntologyDocument(
+            source,
+            options,
+          );
+          ontology = result.ontology;
+          context = result.documents[0].context;
+          metadata = manager
+            .getOntologyFormat(ontology)
+            .getOntologyLoaderMetaData();
+        }
+        const counts = { ...globalThis.work };
+        assert.deepEqual(metadata.getUnparsedTriples(), []);
+        assert.deepEqual(context.diagnostics.slice(1), []);
+        assert.equal(ontology.getAxiomCount(), models.length);
+        const tuples = (values) =>
+          [...values].map((a) => JSON.stringify(a.toStructuralTuple())).sort();
+        assert.deepEqual(tuples(ontology.getAxioms()), tuples(models));
+        return counts;
+      }
+      let first;
+      for (const count of [1, n]) {
+        const id = "heads-" + route + (count === 1 ? "-one" : "-many");
+        const counts = await load(base + owner.repeat(count), [expected]);
+        assert.equal(counts.physicalCell, 2 * n + 3 * count, id);
+        assert.equal(counts.decode, counts.physicalCell, id);
+        assert.equal(counts.admission, count, id);
+        assert.equal(counts.memberVector, count, id);
+        assert.equal(counts.memberChecks, 3 * count, id);
+        assert.equal(counts.disjointInputs, 3, id);
+        first ??= counts;
+        for (const field of [
+          "arity",
+          "equalComplement",
+          "compareComplement",
+          "complement",
+          "identityDescent",
+          "setInputs",
+        ])
+          assert.equal(counts[field], first[field], id + " " + field);
+        results.push({ id, width: n, counts });
+      }
+      const distinctBase =
+        base + "_:z a owl:Class;owl:intersectionOf (:other " + items + ") . ";
+      const y = df.getOWLObjectIntersectionOf([named("other"), ...operands]);
+      await load(distinctBase + owner + owner.replace("_:y", "_:z"), [
+        expected,
+        df.getOWLDisjointClassesAxiom([x, y, c]),
+      ]);
+      const labels = ["one", "two"];
+      await load(
+        base +
+          labels
+            .map((value) =>
+              owner.replace(" . ", ';rdfs:label "' + value + '" . '),
+            )
+            .join(""),
+        labels.map((value) =>
+          df.getOWLDisjointClassesAxiom(
+            [x, c],
+            [df.getOWLAnnotation(df.getRDFSLabel(), df.getOWLLiteral(value))],
+          ),
+        ),
+      );
+      let calls = 0;
+      class Supplied extends OWLDataFactory {
+        getOWLDisjointClassesAxiom(values, annotations) {
+          calls++;
+          assert.equal(values.length, 3);
+          return super.getOWLDisjointClassesAxiom(values, annotations);
+        }
+      }
+      await load(base + owner.repeat(n), [expected], new Supplied(java));
+      assert.equal(calls, n);
+      // The named first owner fires before the malformed second owner.
+      const malformed =
+        base +
+        owner.replace("[]", ":first22090") +
+        ":late0 a owl:AllDisjointClasses;owl:members [rdf:first _:x; rdf:rest [rdf:first _:y; rdf:rest [rdf:first :C,:D; rdf:rest rdf:nil]]] .";
+      await assert.rejects(load(malformed, [expected]), {
+        code: "OWL_SYNTAX_ERROR",
+        predicate: "http://www.w3.org/1999/02/22-rdf-syntax-ns#first",
+        observed: 2,
+      });
+      assert.equal(globalThis.work.admission, 1);
+    }
+  }
 
   // Distinct RDF owners choose the same model. Keep the wide operands
   // fixed while varying wrapper count, then change one real endpoint.
@@ -835,6 +977,7 @@ async function measure() {
     }
     const members = many((i) => "[a owl:Class; owl:complementOf :M" + i + "]");
     await separateOwners(n, common, members);
+    await independentHeads(n, common, members);
     const tail = many(() => ":M");
     const head = "_:h rdf:first :first ;rdf:rest (" + tail + ") . ";
     const entities = ["first", "M"];

@@ -1605,6 +1605,17 @@ Equal wrappers can share computation across distinct RDF owners.
 Unequal typed values, anonymous scopes and recovered identifiers remain distinguishable.
 Check for a due cancellation after a direct operand comparison, including when a supplied operation cannot represent a singleton.
 
+#### Independent physical heads at `c86cd2da`
+
+For class and individual list axioms, acquire and validate each physical list before sharing native normalization.
+Use the operation, physical count and exact ordered vector of typed identities, including repeated positions.
+Only a successful native construction can supply an unannotated body for a later equivalent vector.
+Keep claims, local effects, annotations, supplied callbacks and current admission independent for each owner.
+
+Use the same bounded distinctness count for list arity and supplied data-Boolean error classification.
+After the decisive insertion observe any due turn before reporting either the unsupported singleton or the supplied error.
+Keep the original caller's abort identity and the physical length checks.
+
 ### SLICE-138 · Publish the right document through the real manager
 
 Begin with the reduced seed 137551 control, a declared root importing a preloaded leaf beside a subclass assertion.

@@ -899,8 +899,7 @@ function requireObservedListArity(observed, minimum, predicate) {
   }
 }
 
-async function requireDistinctListArity(values, minimum, predicate, execution) {
-  requireListArity(values, minimum, predicate);
+async function countDistinctUpTo(values, minimum, execution) {
   // Stop once the factory's structural minimum is established. Pass the
   // original visited operands and order to the factory itself.
   const distinct = new StructuralSet();
@@ -913,7 +912,13 @@ async function requireDistinctListArity(values, minimum, predicate, execution) {
   // Even the last of two inputs can hash an arbitrarily large expression.
   const pending = execution.cooperateBatch();
   if (pending) await pending;
-  requireObservedListArity(distinct.size, minimum, predicate);
+  return distinct.size;
+}
+
+async function requireDistinctListArity(values, minimum, predicate, execution) {
+  requireListArity(values, minimum, predicate);
+  const observed = await countDistinctUpTo(values, minimum, execution);
+  requireObservedListArity(observed, minimum, predicate);
 }
 
 function checkRdfListLength(configuration, observed) {
@@ -9989,14 +9994,8 @@ class RdfGraphInterpreter {
             throw error;
           // A supplied operation can also reject an unrelated argument.
           // Only a genuinely singleton operand set has this limitation.
-          const distinct = new StructuralSet();
-          for (const operand of operands) {
-            const turn = this.#execution.cooperate();
-            if (turn) await turn;
-            distinct.add(operand);
-            if (distinct.size > 1) throw error;
-          }
-          if (distinct.size !== 1) throw error;
+          if ((await countDistinctUpTo(operands, 2, this.#execution)) !== 1)
+            throw error;
           throw new UnsupportedConstructError(
             "The supplied data factory cannot represent a Java singleton data range",
             { construct: pattern.predicate.value },

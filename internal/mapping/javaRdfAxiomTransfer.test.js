@@ -362,6 +362,12 @@ function currentFrames() {
   }
 }
 
+function countingDistinctOperands() {
+  return currentFrames().some(
+    (frame) => frame.getFunctionName() === "countDistinctUpTo",
+  );
+}
+
 test.each(
   readers.flatMap((reader) =>
     [
@@ -766,10 +772,11 @@ test.each(readers)(
   },
 );
 
-test.each([
+const booleanOperations = [
   ["unionOf", "getOWLDataUnionOf"],
   ["intersectionOf", "getOWLDataIntersectionOf"],
-])(
+];
+test.each(booleanOperations)(
   "owl:%s distinguishes factory cancellation and failure from an unsupported singleton",
   async (field, operation) => {
     const native = new OWLDataFactory(java);
@@ -824,6 +831,104 @@ test.each([
         );
       expect(calls).toBe(1);
       expect(index.ontologies()).toEqual([]);
+    }
+  },
+);
+
+test.each(
+  booleanOperations.flatMap(([field, operation]) =>
+    [false, true].flatMap((distinct) =>
+      ["none", "factory", "insertion"].map((boundary) => ({
+        field,
+        operation,
+        distinct,
+        boundary,
+      })),
+    ),
+  ),
+)(
+  "owl:$field checks a due abort before classifying a supplied arity error (distinct $distinct, timer $boundary)",
+  async ({ field, operation, distinct, boundary }) => {
+    const { StructuralSet } = await import("../../model/structural.js");
+    const add = StructuralSet.prototype.add;
+    const controller = new AbortController();
+    const reason = new Error("caller cancellation");
+    const failure = new RangeError("operands requires at least 2 value(s)");
+    const now = performance.now.bind(performance);
+    let timer,
+      clock,
+      comparisons = 0,
+      calls = 0,
+      checking = false;
+    function schedule() {
+      let time = now();
+      clock = jest
+        .spyOn(performance, "now")
+        .mockImplementation(() => (time += 60));
+      timer = setTimeout(() => controller.abort(reason), 0);
+      const due = now() + 4;
+      while (now() < due) {
+        /* Make the real timer due independently of comparison speed. */
+      }
+    }
+    class Supplied extends OWLDataFactory {
+      [operation](members) {
+        calls++;
+        if (boundary === "factory") schedule();
+        try {
+          if (distinct) throw failure;
+          return super[operation](members);
+        } finally {
+          // Exclude the supplied operation's own structural normalization.
+          checking = true;
+        }
+      }
+    }
+    const manager = OWLManager.createOWLOntologyManager({
+      ...java,
+      dataFactory: new Supplied(java),
+    });
+    const index = traceManagerIndex(manager);
+    const delivery = observeDelivery();
+    const text =
+      prefixes +
+      "@prefix old: <http://www.w3.org/2006/12/owl11#>. @prefix daml: <http://www.daml.org/2001/03/daml+oil#>. @prefix swrl: <http://www.w3.org/2003/11/swrl#>. " +
+      `:p a owl:DatatypeProperty ; rdfs:range [a rdfs:Datatype;owl:${field} (xsd:string ${distinct ? "xsd:integer" : "xsd:string"})] .`;
+    try {
+      StructuralSet.prototype.add = function (value) {
+        const result = add.call(this, value);
+        if (
+          checking &&
+          value?.kind === "OWLDatatype" &&
+          countingDistinctOperands()
+        ) {
+          comparisons++;
+          if (boundary === "insertion" && comparisons === 2) schedule();
+        }
+        return result;
+      };
+      const result = manager.loadOntologyGraphFromOntologyDocument(
+        new StringDocumentSource(text, { format }),
+        { parsingMode: "compatible", signal: controller.signal },
+      );
+      if (boundary !== "none") {
+        await expect(result).rejects.toBe(reason);
+        expect(timer).toBeDefined();
+        expect(controller.signal.aborted).toBe(true);
+      } else if (distinct) await expect(result).rejects.toBe(failure);
+      else
+        await expect(result).rejects.toMatchObject({
+          code: "UNSUPPORTED_CONSTRUCT",
+          construct: owl + field,
+        });
+      if (boundary !== "factory") expect(comparisons).toBe(2);
+      expect(calls).toBe(1);
+      expect(index.ontologies()).toEqual([]);
+      expect(delivery()).toEqual({ batches: [], individual: [] });
+    } finally {
+      StructuralSet.prototype.add = add;
+      clearTimeout(timer);
+      clock?.mockRestore();
     }
   },
 );
@@ -1433,8 +1538,7 @@ test.each([
           !timer &&
           (admission
             ? value?.kind === "OWLSubClassOfAxiom"
-            : value?.kind === "OWLObjectUnionOf" &&
-              new Error().stack.includes("requireDistinctListArity"))
+            : value?.kind === "OWLObjectUnionOf" && countingDistinctOperands())
         ) {
           // Start observing only after native construction and dispatch.
           publish = jest.spyOn(StructuralAxiomSet.prototype, "add");
@@ -1501,7 +1605,7 @@ test("collapsed individual list yields before normalized refusal and preserves i
       if (
         !timer &&
         value?.kind === "OWLNamedIndividual" &&
-        new Error().stack.includes("requireDistinctListArity")
+        countingDistinctOperands()
       ) {
         let time = now();
         clock = jest
