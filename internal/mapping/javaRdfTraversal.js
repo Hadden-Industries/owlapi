@@ -39,6 +39,7 @@ import {
 } from "../rdfjs/vocabulary.js";
 import { isScopedListHead, JavaRdfPending } from "./javaRdfPending.js";
 import { JavaRdfAuthoredInputs } from "./javaRdfAuthoredInputs.js";
+import { readJavaReifierFields } from "./javaRdfSubjectView.js";
 import {
   JavaRdfLists,
   listProjection,
@@ -177,8 +178,7 @@ function createValueIdentity(execution) {
   return valueIdentity;
 }
 
-function equivalentEffectPositions(execution, operands) {
-  const valueIdentity = createValueIdentity(execution);
+function equivalentEffectPositions(execution, operands, valueIdentity) {
   const paths = new Map(),
     positions = new WeakMap();
   let nextPath = 1;
@@ -536,8 +536,8 @@ export class JavaRdfTraversal {
     if (!named(key)) throw new OWLSyntaxError("Expected a named resource");
     return this.#input.iriFactory.create(key.term.value);
   }
-  #op(key) {
-    return this.#property(key, 0).value;
+  async #op(key) {
+    return (await this.#property(key, 0)).value;
   }
   #dp(key) {
     return this.#df.getOWLDataProperty(this.#requiredIRI(key));
@@ -600,7 +600,7 @@ export class JavaRdfTraversal {
     const [make] = declarations.get(type);
     await this.#emitRelation(
       this.#df.getOWLDeclarationAxiom(
-        this.#df[make](iri),
+        await this.#execution.afterFactoryCall(this.#df[make](iri)),
         this.#takeAnnotations(),
       ),
     );
@@ -865,16 +865,16 @@ export class JavaRdfTraversal {
           if (!annotations) continue;
           const value = literal
             ? row.object.value
-            : this.#annotationValue(row.object);
+            : await this.#execution.afterFactoryCall(
+                this.#annotationValue(row.object),
+              );
           const inner = nested && payloads.get(nested.get(row.object));
           const annotation = this.#df.getOWLAnnotation(
-            this.#ap(predicate),
+            await this.#execution.afterFactoryCall(this.#ap(predicate)),
             value,
             inner,
           );
-          const afterAnnotation = this.#execution.cooperateBatch();
-          if (afterAnnotation) await afterAnnotation;
-          annotations.push(annotation);
+          annotations.push(await this.#execution.afterFactoryCall(annotation));
         }
       }
     }
@@ -899,8 +899,12 @@ export class JavaRdfTraversal {
     const source = take(O.sourceIndividual, "subject");
     const property = take(O.assertionProperty, "predicate");
     const target = take(O.targetValue, "object", true);
-    const individual = this.#individual(source);
-    const expression = this.#dp(property);
+    const individual = await this.#execution.afterFactoryCall(
+      this.#individual(source),
+    );
+    const expression = await this.#execution.afterFactoryCall(
+      this.#dp(property),
+    );
     const annotations = await this.#readLegacyAnnotations(subject);
     await this.#emitRelation(
       this.#df.getOWLNegativeDataPropertyAssertionAxiom(
@@ -974,13 +978,20 @@ export class JavaRdfTraversal {
         }
         await this.#emitAnnotation(
           this.#df.getOWLAnnotationAssertionAxiom(
-            this.#df.getOWLAnnotationProperty(
-              this.#input.iriFactory.create(O.deprecated),
+            await this.#execution.afterFactoryCall(
+              this.#df.getOWLAnnotationProperty(
+                this.#input.iriFactory.create(O.deprecated),
+              ),
             ),
-            this.#callbackIRI(s) ?? this.#annotationValue(s),
-            this.#df.getOWLLiteral(
-              "true",
-              this.#input.iriFactory.create(XSD_NAMESPACE + "boolean"),
+            this.#callbackIRI(s) ??
+              (await this.#execution.afterFactoryCall(
+                this.#annotationValue(s),
+              )),
+            await this.#execution.afterFactoryCall(
+              this.#df.getOWLLiteral(
+                "true",
+                this.#input.iriFactory.create(XSD_NAMESPACE + "boolean"),
+              ),
             ),
           ),
         );
@@ -1019,10 +1030,11 @@ export class JavaRdfTraversal {
   }
   #classAssertion({ subject, object }) {
     const emit = async (expression) => {
+      await this.#execution.afterFactoryCall(expression);
       await this.#emitRelation(
         this.#df.getOWLClassAssertionAxiom(
           expression,
-          this.#individual(subject),
+          await this.#execution.afterFactoryCall(this.#individual(subject)),
           this.#takeAnnotations(),
         ),
       );
@@ -1045,7 +1057,7 @@ export class JavaRdfTraversal {
       if (!named(e.subject)) return false;
     }
     await this.#emitRelation(
-      this.#df[make](this.#op(e.subject), this.#takeAnnotations()),
+      this.#df[make](await this.#op(e.subject), this.#takeAnnotations()),
     );
     this.#punning.characteristicUse(e);
     if (!streaming) this.#consume(e);
@@ -1266,8 +1278,8 @@ export class JavaRdfTraversal {
     if (obj && (this.#has("object", s) || !(data && this.#has("data", s)))) {
       await this.#emitLogicalPropertyAxiom(
         this.#df.getOWLSubObjectPropertyOfAxiom(
-          this.#op(s),
-          this.#op(o),
+          await this.#op(s),
+          await this.#op(o),
           this.#takeAnnotations(),
         ),
         s,
@@ -1277,8 +1289,8 @@ export class JavaRdfTraversal {
     } else if (data) {
       await this.#emitLogicalPropertyAxiom(
         this.#df.getOWLSubDataPropertyOfAxiom(
-          this.#dp(s),
-          this.#dp(o),
+          await this.#execution.afterFactoryCall(this.#dp(s)),
+          await this.#execution.afterFactoryCall(this.#dp(o)),
           this.#takeAnnotations(),
         ),
         s,
@@ -1290,8 +1302,8 @@ export class JavaRdfTraversal {
       if (this.#input.configuration.loadAnnotationAxioms)
         await this.#emitAnnotation(
           this.#df.getOWLSubAnnotationPropertyOfAxiom(
-            this.#ap(s),
-            this.#ap(o),
+            await this.#execution.afterFactoryCall(this.#ap(s)),
+            await this.#execution.afterFactoryCall(this.#ap(o)),
             annotations,
           ),
         );
@@ -1325,7 +1337,9 @@ export class JavaRdfTraversal {
       await this.#acceptExpressions(async () => {
         await this.#emitRelation(
           this.#df.getOWLDatatypeDefinitionAxiom(
-            this.#df.getOWLDatatype(this.#requiredIRI(s)),
+            await this.#execution.afterFactoryCall(
+              this.#df.getOWLDatatype(this.#requiredIRI(s)),
+            ),
             await this.#typed.dataRange(o.term),
             this.#takeAnnotations(),
           ),
@@ -1341,8 +1355,8 @@ export class JavaRdfTraversal {
     const payload = () => (annotations ??= this.#takeAnnotations());
     let used = false;
     if (this.#has("object", s) && this.#has("object", o)) {
-      const left = this.#op(s);
-      const right = this.#op(o);
+      const left = await this.#op(s);
+      const right = await this.#op(o);
       const axiom = await this.#pairAxiom(
         "getOWLEquivalentObjectPropertiesAxiom",
         left,
@@ -1358,8 +1372,8 @@ export class JavaRdfTraversal {
       used = true;
     }
     if (this.#has("data", s) && this.#has("data", o)) {
-      const left = this.#dp(s);
-      const right = this.#dp(o);
+      const left = await this.#execution.afterFactoryCall(this.#dp(s));
+      const right = await this.#execution.afterFactoryCall(this.#dp(o));
       const axiom = await this.#pairAxiom(
         "getOWLEquivalentDataPropertiesAxiom",
         left,
@@ -1444,7 +1458,10 @@ export class JavaRdfTraversal {
     const data = this.#has("data", s) && this.#has("data", o);
     const object = this.#has("object", s) && this.#has("object", o);
     if (data) {
-      const properties = [this.#dp(s), this.#dp(o)];
+      const properties = [
+        await this.#execution.afterFactoryCall(this.#dp(s)),
+        await this.#execution.afterFactoryCall(this.#dp(o)),
+      ];
       await this.#input.limits.requireDistinctListArity(
         properties,
         2,
@@ -1462,7 +1479,7 @@ export class JavaRdfTraversal {
       if (s !== o) this.#punning.disjointPropertyUse(o, "data");
     }
     if (object) {
-      const properties = [this.#op(s), this.#op(o)];
+      const properties = [await this.#op(s), await this.#op(o)];
       await this.#input.limits.requireDistinctListArity(
         properties,
         2,
@@ -1483,9 +1500,13 @@ export class JavaRdfTraversal {
     else await this.#assertion(e);
   }
   async #readIndividualRelation({ subject, predicate, object }) {
-    const left = this.#individual(subject);
+    const left = await this.#execution.afterFactoryCall(
+      this.#individual(subject),
+    );
     this.#execution.check();
-    const right = this.#individual(object);
+    const right = await this.#execution.afterFactoryCall(
+      this.#individual(object),
+    );
     this.#execution.check();
     const operation =
       predicate.term.value === O.sameAs
@@ -1640,8 +1661,12 @@ export class JavaRdfTraversal {
         this.#recordRole("class", s);
         this.#recordRole("class", o);
         if (!named(s) || !named(o)) return false;
-        const left = this.#df.getOWLClass(this.#iri(s));
-        const right = this.#df.getOWLClass(this.#iri(o));
+        const left = await this.#execution.afterFactoryCall(
+          this.#df.getOWLClass(this.#iri(s)),
+        );
+        const right = await this.#execution.afterFactoryCall(
+          this.#df.getOWLClass(this.#iri(o)),
+        );
         if (p.term.value === O.disjointWith) {
           const classes = [left, right];
           await this.#input.limits.requireDistinctListArity(
@@ -1676,17 +1701,17 @@ export class JavaRdfTraversal {
     if (!literal && this.#has("object", p)) {
       await this.#emitRelation(
         this.#df.getOWLObjectPropertyAssertionAxiom(
-          this.#op(p),
-          this.#individual(s),
-          this.#individual(o),
+          await this.#op(p),
+          await this.#execution.afterFactoryCall(this.#individual(s)),
+          await this.#execution.afterFactoryCall(this.#individual(o)),
           this.#takeAnnotations(),
         ),
       );
     } else if (literal && this.#has("data", p) && !this.#has("annotation", p)) {
       await this.#emitRelation(
         this.#df.getOWLDataPropertyAssertionAxiom(
-          this.#dp(p),
-          this.#individual(s),
+          await this.#execution.afterFactoryCall(this.#dp(p)),
+          await this.#execution.afterFactoryCall(this.#individual(s)),
           o.value,
           this.#takeAnnotations(),
         ),
@@ -1699,11 +1724,13 @@ export class JavaRdfTraversal {
         !BUILT_IN_ANNOTATION_PROPERTIES.has(p.term.value)
       )
         return;
-      const value = literal ? o.value : this.#annotationValue(o);
+      const value = literal
+        ? o.value
+        : await this.#execution.afterFactoryCall(this.#annotationValue(o));
       await this.#emitAnnotation(
         this.#df.getOWLAnnotationAssertionAxiom(
-          this.#ap(p),
-          this.#annotationValue(s),
+          await this.#execution.afterFactoryCall(this.#ap(p)),
+          await this.#execution.afterFactoryCall(this.#annotationValue(s)),
           value,
           this.#takeAnnotations(),
         ),
@@ -1740,8 +1767,8 @@ export class JavaRdfTraversal {
       return;
     await this.#emitRelation(
       this.#df.getOWLInverseObjectPropertiesAxiom(
-        this.#property(e.subject, 0).value,
-        this.#property(e.object, 0).value,
+        await this.#op(e.subject),
+        await this.#op(e.object),
         this.#takeAnnotations(),
       ),
     );
@@ -1765,7 +1792,7 @@ export class JavaRdfTraversal {
     if (role === "annotation") {
       await this.#emitAnnotation(
         this.#df.getOWLAnnotationPropertyRangeAxiom(
-          this.#ap(s),
+          await this.#execution.afterFactoryCall(this.#ap(s)),
           this.#iri(o),
           this.#takeAnnotations(),
         ),
@@ -1775,12 +1802,12 @@ export class JavaRdfTraversal {
         await this.#emitRelation(
           role === "object"
             ? this.#df.getOWLObjectPropertyRangeAxiom(
-                this.#op(s),
+                await this.#op(s),
                 await this.#typed.classExpression(o.term),
                 this.#takeAnnotations(),
               )
             : this.#df.getOWLDataPropertyRangeAxiom(
-                this.#dp(s),
+                await this.#execution.afterFactoryCall(this.#dp(s)),
                 await this.#typed.dataRange(o.term),
                 this.#takeAnnotations(),
               ),
@@ -1802,12 +1829,12 @@ export class JavaRdfTraversal {
         await this.#emitLogicalPropertyAxiom(
           this.#has("object", s)
             ? this.#df.getOWLObjectPropertyDomainAxiom(
-                this.#op(s),
+                await this.#op(s),
                 domain,
                 this.#takeAnnotations(),
               )
             : this.#df.getOWLDataPropertyDomainAxiom(
-                this.#dp(s),
+                await this.#execution.afterFactoryCall(this.#dp(s)),
                 domain,
                 this.#takeAnnotations(),
               ),
@@ -1822,7 +1849,7 @@ export class JavaRdfTraversal {
       if (this.#input.configuration.loadAnnotationAxioms)
         await this.#emitAnnotation(
           this.#df.getOWLAnnotationPropertyDomainAxiom(
-            this.#ap(s),
+            await this.#execution.afterFactoryCall(this.#ap(s)),
             this.#requiredIRI(o),
             annotations,
           ),
@@ -1837,7 +1864,7 @@ export class JavaRdfTraversal {
     if (object) {
       await this.#emitLogicalPropertyAxiom(
         this.#df.getOWLFunctionalObjectPropertyAxiom(
-          this.#op(s),
+          await this.#op(s),
           this.#takeAnnotations(),
         ),
         s,
@@ -1847,7 +1874,7 @@ export class JavaRdfTraversal {
     if (this.#has("data", s)) {
       await this.#emitLogicalPropertyAxiom(
         this.#df.getOWLFunctionalDataPropertyAxiom(
-          this.#dp(s),
+          await this.#execution.afterFactoryCall(this.#dp(s)),
           this.#takeAnnotations(),
         ),
         s,
@@ -1857,12 +1884,14 @@ export class JavaRdfTraversal {
       this.#punning.acceptedObjectUse(s, "functional");
     }
   }
-  #property(key, depth, consume = true) {
+  async #property(key, depth, consume = true) {
     const { configuration, limits } = this.#input;
     limits.checkExpressionDepth(configuration, depth);
     if (named(key))
       return {
-        value: this.#df.getOWLObjectProperty(this.#iri(key)),
+        value: await this.#execution.afterFactoryCall(
+          this.#df.getOWLObjectProperty(this.#iri(key)),
+        ),
         height: 0,
       };
     // A reference to a cached inverse owes the same operand depth.
@@ -1883,10 +1912,14 @@ export class JavaRdfTraversal {
         "An inverse property expression requires a named property",
       );
     const operand = inverse
-      ? this.#op(inverse)
-      : this.#df.getOWLObjectProperty(this.#requiredIRI(key));
+      ? await this.#op(inverse)
+      : await this.#execution.afterFactoryCall(
+          this.#df.getOWLObjectProperty(this.#requiredIRI(key)),
+        );
     const result = {
-      value: this.#df.getOWLObjectInverseOf(operand),
+      value: await this.#execution.afterFactoryCall(
+        this.#df.getOWLObjectInverseOf(operand),
+      ),
       height: 1,
       inverse,
     };
@@ -1904,12 +1937,12 @@ export class JavaRdfTraversal {
       authoredHead: e.quad.object,
     },
   ) {
-    const superProperty = this.#property(target, 0).value;
+    const superProperty = await this.#op(target);
     const properties = await this.#lists.readChain(
       head,
-      (item) => {
+      async (item) => {
         this.#recordRole("object", item);
-        const property = this.#property(item, 1).value;
+        const property = (await this.#property(item, 1)).value;
         this.#punning.structuralUse(item);
         return property;
       },
@@ -1961,45 +1994,21 @@ export class JavaRdfTraversal {
     // Literal dispatch owns its separate annotation-consumption decisions.
     this.#pendingAnnotations = undefined;
   }
-  #reifierOperand(owner, first, fallback, required = false) {
-    for (const name of [first, fallback]) {
-      if (name === undefined) break;
-      const predicate = this.#keys.vocabulary(name);
-      const count = this.#pending.ordinaryCount(owner, predicate);
-      if (count > 1) requireSingleTriple(name, count);
-      if (count === 1)
-        return (
-          this.#pending.firstResource(owner, predicate) ??
-          this.#pending.firstLiteral(owner, predicate)
-        );
-    }
-    if (required) requireSingleTriple(first, 0);
-  }
-
   #readReifierFields(owner, legacy = false) {
-    const source = this.#reifierOperand(
-      owner,
-      O.annotatedSource,
-      legacy ? RDF_NAMESPACE + "subject" : undefined,
+    return readJavaReifierFields(
+      legacy,
+      (name) => {
+        const predicate = this.#keys.vocabulary(name);
+        const count = this.#pending.ordinaryCount(owner, predicate);
+        const value =
+          count === 1
+            ? (this.#pending.firstResource(owner, predicate) ??
+              this.#pending.firstLiteral(owner, predicate))
+            : undefined;
+        return { count, value };
+      },
+      (event) => event.object.term,
     );
-    if (!source || source.object.term.termType === "Literal") return;
-    const property = this.#reifierOperand(
-      owner,
-      O.annotatedProperty,
-      legacy ? RDF_NAMESPACE + "predicate" : undefined,
-      true,
-    );
-    if (!named(property.object))
-      throw new OWLSyntaxError("An annotated property must be an IRI", {
-        predicate: O.annotatedProperty,
-      });
-    const target = this.#reifierOperand(
-      owner,
-      O.annotatedTarget,
-      legacy ? RDF_NAMESPACE + "object" : undefined,
-      true,
-    );
-    return { source, property, target };
   }
 
   async #reifiedAxiom(e) {
@@ -2186,12 +2195,15 @@ export class JavaRdfTraversal {
     if (count) this.#consume(e);
     await this.#acceptExpressions(async () => {
       const owner = await this.#typed.classExpression(e.subject.term);
+      await this.#execution.afterFactoryCall(owner);
       const list = await this.#lists.readList(
         e.object,
         (member) => {
           if (member.term.termType === "Literal") return undefined;
           if (this.#has("object", member))
-            return this.#df.getOWLObjectProperty(this.#requiredIRI(member));
+            return this.#execution.afterFactoryCall(
+              this.#df.getOWLObjectProperty(this.#requiredIRI(member)),
+            );
           if (!this.#has("data", member) && this.#has("annotation", member))
             throw new OWLSyntaxError(
               "An annotation property cannot supply a logical key",
@@ -2200,7 +2212,7 @@ export class JavaRdfTraversal {
                 object: member.term.value,
               },
             );
-          return this.#dp(member);
+          return this.#execution.afterFactoryCall(this.#dp(member));
         },
         e.quad.object,
       );
@@ -2557,7 +2569,11 @@ export class JavaRdfTraversal {
       const paired = async (byPosition, key, frame) => {
         if (!frame.side || (frame.side === 1 && rightRecords.has(frame.record)))
           return false;
-        positionOf ??= equivalentEffectPositions(this.#execution, operands);
+        positionOf ??= equivalentEffectPositions(
+          this.#execution,
+          operands,
+          (value) => this.#typedIdentity(value),
+        );
         const position = await positionOf(frame);
         let counts = byPosition.get(position);
         if (frame.side === 1) {
@@ -2865,9 +2881,9 @@ export class JavaRdfTraversal {
         return this.#individual(this.#keys.resource(term), false);
       },
       authoredRow: (quad) => liveFields.get(quad)?.quad,
-      objectProperty: (term, depth, consume) => {
+      objectProperty: async (term, depth, consume) => {
         const owner = this.#keys.resource(term);
-        const result = this.#property(owner, depth, consume);
+        const result = await this.#property(owner, depth, consume);
         return {
           ...result,
           agreesWithAuthored:
@@ -2960,7 +2976,9 @@ export class JavaRdfTraversal {
       (member) => {
         if (member.term.termType === "Literal") return undefined;
         this.#recordRole(object ? "object" : "data", member);
-        return object ? this.#op(member) : this.#dp(member);
+        return object
+          ? this.#op(member)
+          : this.#execution.afterFactoryCall(this.#dp(member));
       },
       edge.quad.object,
     );
@@ -3169,19 +3187,23 @@ export class JavaRdfTraversal {
     this.#consume(property);
     this.#consume(target);
     const annotations = await this.#axiomAnnotations(owner);
-    const individual = this.#individual(source.object);
+    const individual = await this.#execution.afterFactoryCall(
+      this.#individual(source.object),
+    );
     await this.#emitRelation(
       target.object.term.termType === "Literal"
         ? this.#df.getOWLNegativeDataPropertyAssertionAxiom(
-            this.#dp(property.object),
+            await this.#execution.afterFactoryCall(this.#dp(property.object)),
             individual,
             target.object.value,
             annotations,
           )
         : this.#df.getOWLNegativeObjectPropertyAssertionAxiom(
-            this.#op(property.object),
+            await this.#op(property.object),
             individual,
-            this.#individual(target.object),
+            await this.#execution.afterFactoryCall(
+              this.#individual(target.object),
+            ),
             annotations,
           ),
     );
@@ -3252,6 +3274,8 @@ export class JavaRdfTraversal {
         if (pause) await pause;
         const keys = this.#keys.event(source);
         const event = keys instanceof Promise ? await keys : keys;
+        if (event.object.term.termType === "Literal")
+          await this.#execution.afterFactoryCall(event.object.value);
         const authoredOwner = event.subject;
         // Native XML redirects subsequent subjects in both callbacks.
         // Rio Turtle redirects only literals. Preserve the authored quad.

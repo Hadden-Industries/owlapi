@@ -75,6 +75,14 @@ async function measure() {
         arity: "if (distinct.size === minimum) break;",
         logicalDistinct: "distinct.add(await logicalIdentity(value));",
         fallbackDistinct: "distinct.add(value);",
+        chainProbe: "const known = chainCells.get(key);",
+        chainJump: "while (run.parent) {",
+        chainMerge: "segment.parent = run;",
+        chainAdvance: "chainCells.set(key, cell);",
+        chainLookup: "const chainShape = async (head) => {",
+        chainCompletion: "path.push(cursor);",
+        chainIntern: "cell.suffix = suffix;",
+        chainCompression: "run.parent = run.parent.parent;",
       },
     ],
     [
@@ -92,6 +100,7 @@ async function measure() {
         annotationInsert: "pending.membership.add(annotation);",
         annotationDrain: "#takeAnnotations() {",
         shapes: "const { value, index, fields } = current;",
+        pairedUse: "const position = await positionOf(frame);",
         memberChecks: "for (const value of list.members) {",
         memberVector: "const vector = await this.#typedIdentity(list.members);",
         vectorLookup: "const { logical } = await this.#typedIdentity(member);",
@@ -145,7 +154,8 @@ async function measure() {
       "globalThis.work.disjointInputs += classExpressions.length;",
     disjointUnionFactory:
       "globalThis.work.disjointUnionInputs += classExpressions.length;",
-    shapeKey: "globalThis.work.keyFields += fields.length;",
+    shapeKey:
+      "globalThis.work.keyFields += fields.length; if(fields.length===globalThis.effectWidth && Array.isArray(fields[0]) && fields[0].length===1) globalThis.work.wideFields += fields.length;",
     constructionKey:
       "globalThis.work.constructionChanges += current.changes?.length ?? 0;",
     prepared:
@@ -179,6 +189,7 @@ async function measure() {
       "normalizationEquality",
       "intersectionInputs",
       "keyFields",
+      "wideFields",
       "constructionChanges",
     );
   function reset() {
@@ -255,6 +266,8 @@ async function measure() {
     await import("./internal/parsing/rdf/n3SyntaxAdapter.js");
   const { rdfDatasetFactory } = await import("./internal/rdfjs/environment.js");
   const { prefixes } = await import("./test/fixtures/javaRdfTraversal.js");
+  const { JavaRdfOrder } = await import("./internal/mapping/javaRdfOrder.js");
+  const { javaIriKey } = await import("./internal/mapping/javaRdfKeys.js");
   const { readSourceArity } = await import("./internal/model/sourceArity.js");
   const { createJavaFilteredDataBoolean, createSourcePreservingDataFactory } =
     await import("./model/owlDataFactory.js");
@@ -1167,11 +1180,251 @@ async function measure() {
       assert.equal(calls, unchanged ? 1 : count, key);
     }
   }
+  async function shiftedChains(n) {
+    const predicate = "owl:propertyChainAxiom";
+    const bare = df.getOWLSubPropertyChainOfAxiom([op("p"), op("q")], op("z"));
+    const short = ":z owl:propertyChainAxiom (:p :q) . ";
+    function schedule(size) {
+      const owners = Array.from({ length: size }, (_, i) => "r" + i);
+      // Make the visits progress one cell at a time in actual owner order.
+      const order = new JavaRdfOrder();
+      for (const name of ["z", ...owners])
+        order.ensure(name, javaIriKey("urn:roles:" + name).spread, () => name);
+      const positions = new Map(
+        [...order.entries()]
+          .filter(([name]) => name !== "z")
+          .map(([name], i) => [name, i]),
+      );
+      return { owners, positions };
+    }
+    const { owners, positions } = schedule(n);
+    const detached = (name, head) =>
+      reify(name, ":z", predicate, head).replace(
+        "_:r" + name + " a",
+        ":" + name + " a",
+      );
+    const links = Array.from(
+      { length: 2 * n },
+      (_, i) =>
+        "_:a" +
+        i +
+        " rdf:first :p; rdf:rest " +
+        (i === 2 * n - 1 ? "rdf:nil" : "_:a" + (i + 1)) +
+        " . ",
+    ).join("");
+    const asserted =
+      ":z owl:propertyChainAxiom " +
+      owners.map((_, i) => "_:a" + i).join(",") +
+      " . " +
+      links;
+    const copies =
+      short +
+      links +
+      owners
+        .map((name) => detached(name, "_:a" + positions.get(name)))
+        .join(" ");
+    for (const managed of [false, true]) {
+      async function load(body, limit) {
+        reset();
+        const options = {
+          ...java,
+          maxRdfListLength: limit,
+          collectWarnings: false,
+        };
+        const source = new StringDocumentSource(prefixes + body, {
+          format: OWLDocumentFormats.TURTLE,
+        });
+        if (managed) {
+          const manager = OWLManager.createOWLOntologyManager(java);
+          const ontology = await manager.loadOntologyFromOntologyDocument(
+            source,
+            options,
+          );
+          return {
+            ontology,
+            metadata: manager
+              .getOntologyFormat(ontology)
+              .getOntologyLoaderMetaData(),
+          };
+        }
+        const configuration = new OWLOntologyLoaderConfiguration(options);
+        const { dataset } = await createTurtleSyntaxAdapter().parse(
+          source,
+          configuration,
+        );
+        try {
+          const { ontology, context } =
+            await new RdfToOwlTranslator().translate(dataset, {
+              configuration,
+            });
+          return { ontology, metadata: context.loaderMetaData };
+        } finally {
+          dataset.release();
+        }
+      }
+      const lane = managed ? "manager" : "direct";
+      for (const match of [true, false]) {
+        await assert.rejects(
+          load(
+            asserted + (match ? reify("", ":z", predicate, "(:p :q)") : ""),
+            n,
+          ),
+          {
+            code: "RESOURCE_LIMIT_EXCEEDED",
+            resource: "maxRdfListLength",
+            limit: n,
+            observed: n + 1,
+          },
+        );
+        const counts = { ...globalThis.work };
+        assert.equal(counts.chainAdvance, match ? 2 * n - 1 : 0);
+        results.push({
+          id: "asserted-" + lane + (match ? "-match" : "-control"),
+          width: n,
+          counts,
+        });
+      }
+      for (const [kind, limit] of [
+        ["two", 2],
+        ["shift", n],
+        ["full", 2 * n],
+      ]) {
+        const { ontology, metadata } = await load(copies, limit);
+        const counts = { ...globalThis.work };
+        assert.deepEqual(
+          [...ontology.getAxioms()].map((a) => a.toStructuralTuple()),
+          [bare.toStructuralTuple()],
+        );
+        assert.equal(metadata.getUnparsedTriples().length, 5 * n);
+        assert.equal(counts.chainAdvance, 2 + Math.min(n - 1 + limit, 2 * n));
+        results.push({ id: "detached-" + lane + "-" + kind, width: n, counts });
+      }
+      // The first two starts truncate at different distances. A later
+      // exact suffix succeeds at two, even after its prefix was truncated.
+      // Joining the runs then permits a jump through both old frontiers.
+      const heads = [
+        "i",
+        "k",
+        "tail",
+        "j",
+        "k",
+        "cycle",
+        "bad",
+        "end",
+        "before",
+        "partial",
+      ];
+      const suffixes = schedule(heads.length + n);
+      const cases =
+        short +
+        "_:k rdf:first :k; rdf:rest _:i . _:i rdf:first :i; rdf:rest _:j . _:j rdf:first :j; rdf:rest _:tail . " +
+        "_:tail rdf:first :p; rdf:rest _:end . _:end rdf:first :q; rdf:rest rdf:nil . " +
+        // The first use of partial consumes its remaining budget before
+        // reaching its tail. Starting there independently leaves one more cell.
+        "_:before rdf:first :k; rdf:rest _:partial . _:partial rdf:first :p; rdf:rest _:last . _:last rdf:first :q; rdf:rest rdf:nil . " +
+        "_:cycle rdf:first :p; rdf:rest _:cycle . _:bad rdf:first :p,:q; rdf:rest _:end . " +
+        suffixes.owners
+          .map((name) =>
+            detached(name, "_:" + (heads[suffixes.positions.get(name)] ?? "k")),
+          )
+          .join(" ");
+      const { ontology, metadata } = await load(cases, 2);
+      const counts = { ...globalThis.work };
+      assert.deepEqual(
+        [...ontology.getAxioms()].map((a) => a.toStructuralTuple()),
+        [
+          df
+            .getOWLSubPropertyChainOfAxiom([op("p"), op("q")], op("z"), label)
+            .toStructuralTuple(),
+        ],
+      );
+      assert.equal(
+        metadata.getUnparsedTriples().length,
+        5 * (suffixes.owners.length - 2),
+      );
+      assert.ok(counts.chainCompression > 0);
+      assert.equal(counts.chainIntern, 6);
+      results.push({ id: "suffix-" + lane, width: n, counts });
+    }
+  }
   for (const n of [32, 64, 128]) {
+    await shiftedChains(n);
     await sharedExpressions(n);
     const many = (fn, sep = " ") =>
       Array.from({ length: n }, (_, i) => fn(i)).join(sep);
     const common = Array.from({ length: n }, (_, i) => "M" + i);
+    const wide = df.getOWLObjectUnionOf(common.map(named));
+    const equal = df.getOWLObjectComplementOf(
+      df.getOWLObjectIntersectionOf([wide, df.getOWLObjectHasSelf(op("p"))]),
+    );
+    const fields =
+      "a owl:Class; owl:complementOf [a owl:Class;owl:intersectionOf (_:wide [a owl:Restriction; owl:onProperty :p;owl:hasSelf true])]";
+    const paired =
+      "_:wide a owl:Class; owl:unionOf (" +
+      common.map((m) => ":" + m).join(" ") +
+      ") . " +
+      many(
+        (i) =>
+          "_:l" +
+          i +
+          " " +
+          fields +
+          "; owl:equivalentClass _:r" +
+          i +
+          " . _:r" +
+          i +
+          " " +
+          fields +
+          " . ",
+      );
+    globalThis.effectWidth = n;
+    const expectedPair = [
+      "OWLEquivalentClassesAxiom",
+      [equal.toStructuralTuple()],
+      [],
+    ];
+    for (const collectWarnings of [false, true]) {
+      const suffix = collectWarnings ? "-warnings" : "-quiet";
+      assert.deepEqual(
+        await direct(
+          "effects-direct" + suffix,
+          n,
+          paired,
+          false,
+          undefined,
+          [],
+          collectWarnings,
+        ),
+        expectedPair,
+      );
+      reset();
+      const manager = OWLManager.createOWLOntologyManager(java);
+      const { ontology, documents } =
+        await manager.loadOntologyGraphFromOntologyDocument(
+          new StringDocumentSource(prefixes + paired, {
+            format: OWLDocumentFormats.TURTLE,
+          }),
+          { ...java, maxAxioms: 1, collectWarnings },
+        );
+      results.push({
+        id: "effects-manager" + suffix,
+        width: n,
+        counts: { ...globalThis.work },
+      });
+      assert.deepEqual(
+        [...ontology.getAxioms()].map((a) => a.toStructuralTuple()),
+        [expectedPair],
+      );
+      assert.deepEqual(
+        manager
+          .getOntologyFormat(ontology)
+          .getOntologyLoaderMetaData()
+          .getUnparsedTriples(),
+        [],
+      );
+      assert.deepEqual(documents[0].context.diagnostics.slice(1), []);
+    }
+    globalThis.effectWidth = undefined;
     const branch = (id, end) =>
       id +
       " a owl:Class; owl:intersectionOf (" +
@@ -1558,6 +1811,11 @@ test("private Java reconstruction work stays bounded across doubling widths", ()
   const groups = Map.groupBy(results, (row) => row.id);
   const failures = [];
   for (const { id, width, counts } of results) {
+    if (id.startsWith("effects-")) {
+      expect(counts.wideFields).toBe(2 * width);
+      expect(counts.pairedUse).toBe(id.endsWith("-warnings") ? 2 * width : 0);
+      expect(counts.admission).toBe(width);
+    }
     if (id.startsWith("owners-")) {
       expect(counts.admission).toBe(id.includes("-one") ? 1 : width);
       expect(counts.settlements).toBe(id.includes("-labelled") ? width : 0);

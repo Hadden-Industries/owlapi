@@ -53,10 +53,9 @@ test.each(["inline", "turn", "abort"])(
     expect(view.ensurePrepared(subject)).toBeUndefined();
     expect(view.orderedOutgoing(subject, predicate.value)).toBe(read());
     expect(read()).toEqual([first, second]);
-    expect(view.authoredAnnotationSources(subject)).toEqual([
-      named,
-      second.object,
-    ]);
+    expect(() => view.authoredReifierFields(subject, false)).toThrow(
+      expect.objectContaining({ predicate: owl.annotatedSource, observed: 2 }),
+    );
     expect(view.hasAuthoredLiteral(subject, predicate.value)).toBe(true);
     expect(
       view.constructorOccurrence(subject, predicate.value, "resource"),

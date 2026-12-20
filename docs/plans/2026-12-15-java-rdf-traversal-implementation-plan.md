@@ -1643,6 +1643,25 @@ Use the full logical identity including annotations for stable membership querie
 Keep the construction representative separate for a real insertion.
 Check actual staged, published and removed values on every admission and preserve the actual last addition even on a duplicate.
 
+#### Private callback sequencing and evidence reuse at `6b31a704`
+
+Keep the synchronous factory interface and the existing `#readerScope()` boundary.
+Use the document execution controller at resumable handler and iterator boundaries to honor a due turn after a successful supplied call and before another dependent call.
+Apply this to ordinary and rule annotations, including property creation, and to successive list members.
+Preserve the receiver, argument order, exact errors, claims and admission order.
+The later SLICE-139 cleanup still owns extraction of the reader scope.
+
+Select modern reifier fields first, allowing the corresponding legacy RDF field only when that modern field is absent and the owner supports fallback.
+Use the same selection and cardinality rules for live redispatch and the read-only SWRL exclusion check.
+Keep the authored source and compare the normalized property and converted literal without claims in the exclusion check.
+
+Use the current document's logical value identities for singleton effect matching.
+Each pair retains independent occurrence paths, counts and diagnostic publication.
+For detached chain matching retain validated runs and their next unexamined cell.
+Each new start can use a known segment within its own remaining list budget.
+Only a completed terminator supplies an exact suffix signature.
+Preserve shorter valid acquisitions, cycle detection and the selected reader's original limit refusal.
+
 ### SLICE-138 · Publish the right document through the real manager
 
 Begin with the reduced seed 137551 control, a declared root importing a preloaded leaf beside a subclass assertion.

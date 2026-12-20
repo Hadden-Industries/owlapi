@@ -1051,6 +1051,13 @@ class ExecutionController {
     if (!this.#turn.due()) return undefined;
     return this.#turn.wait().then(() => this.check());
   }
+
+  // Use only at a resumable handler boundary. The factory itself remains
+  // synchronous, and a thrown callback never enters this continuation.
+  afterFactoryCall(value) {
+    const turn = this.cooperateBatch();
+    return turn ? turn.then(() => value) : value;
+  }
 }
 
 class OntologyTransaction {
@@ -9248,7 +9255,10 @@ class RdfGraphInterpreter {
       }
       this.#classIris.add(term.value);
       this.#scopedExpressions?.structuralUse?.(term, "class");
-      return this.#dataFactory.getOWLClass(this.#iri.create(term.value));
+      const value = this.#dataFactory.getOWLClass(this.#iri.create(term.value));
+      return this.#scopedExpressions
+        ? this.#execution.afterFactoryCall(value)
+        : value;
     }
     if (term.termType !== "BlankNode") {
       throw new OWLSyntaxError("Invalid RDF term for an OWL class expression", {
@@ -9346,6 +9356,8 @@ class RdfGraphInterpreter {
           "http://org.semanticweb.owlapi/error#Error" + ++javaParseErrorNumber,
         );
         const recovered = this.#dataFactory.getOWLClass(iri);
+        if (this.#scopedExpressions)
+          await this.#execution.afterFactoryCall(recovered);
         this.#classExpressionCache.set(key, recovered);
         if (select) (this.#javaRecoveredClasses ??= new Set()).add(key);
         if (this.#scopedExpressions) this.#scopedExpressions.validated = false;
@@ -9395,6 +9407,8 @@ class RdfGraphInterpreter {
       } else {
         expression = await this.#restriction(term, depth, selected);
       }
+      if (this.#scopedExpressions)
+        await this.#execution.afterFactoryCall(expression);
       this.#consumeConstructorTypes(term, [OWL_VOCABULARY.Class]);
       this.#classExpressionCache.set(key, expression);
       completed = expression;
@@ -9713,6 +9727,8 @@ class RdfGraphInterpreter {
             this.#iri.create(propertyTerm.value),
           )
         : this.#dataProperty(propertyTerm, false, depth + 1);
+      if (this.#scopedExpressions)
+        await this.#execution.afterFactoryCall(property);
       let filler;
       if (qualifier) {
         this.#consume(qualifier);
@@ -9750,15 +9766,22 @@ class RdfGraphInterpreter {
 
   async #hasValueExpression(propertyTerm, value, depth) {
     if (value.termType === "Literal") {
-      return this.#dataFactory.getOWLDataHasValue(
-        this.#dataProperty(propertyTerm, false, depth + 1),
-        this.#literal(value),
-      );
+      const property = this.#dataProperty(propertyTerm, false, depth + 1);
+      if (this.#scopedExpressions)
+        await this.#execution.afterFactoryCall(property);
+      const literal = this.#literal(value);
+      if (this.#scopedExpressions)
+        await this.#execution.afterFactoryCall(literal);
+      return this.#dataFactory.getOWLDataHasValue(property, literal);
     }
-    return this.#dataFactory.getOWLObjectHasValue(
-      await this.#objectPropertyExpression(propertyTerm, depth + 1),
-      this.#typedIndividual(value),
+    const property = await this.#objectPropertyExpression(
+      propertyTerm,
+      depth + 1,
     );
+    const individual = this.#typedIndividual(value);
+    if (this.#scopedExpressions)
+      await this.#execution.afterFactoryCall(individual);
+    return this.#dataFactory.getOWLObjectHasValue(property, individual);
   }
 
   async #hasSelfExpression(propertyTerm, value, depth) {
@@ -9833,6 +9856,8 @@ class RdfGraphInterpreter {
         ownDataInference,
         depth + 1,
       );
+      if (this.#scopedExpressions)
+        await this.#execution.afterFactoryCall(property);
       const filler = await this.#dataRange(operand, depth + 1);
       return someValuesFrom
         ? this.#dataFactory.getOWLDataSomeValuesFrom([property], filler)
@@ -9863,7 +9888,10 @@ class RdfGraphInterpreter {
     if (named && (!scope || scope.hasRole("datatype", term))) {
       this.#datatypeIris.add(term.value);
       this.#scopedExpressions?.structuralUse?.(term, "datatype");
-      return this.#dataFactory.getOWLDatatype(this.#iri.create(term.value));
+      const value = this.#dataFactory.getOWLDatatype(
+        this.#iri.create(term.value),
+      );
+      return scope ? this.#execution.afterFactoryCall(value) : value;
     }
     if (!named && term.termType !== "BlankNode") {
       throw new OWLSyntaxError("Invalid RDF term for an OWL data range", {
@@ -9932,7 +9960,9 @@ class RdfGraphInterpreter {
                 ++javaParseErrorNumber
             : term.value,
         );
-        completed = this.#dataFactory.getOWLDatatype(iri);
+        completed = await this.#execution.afterFactoryCall(
+          this.#dataFactory.getOWLDatatype(iri),
+        );
         this.#scopedExpressions.validated = false;
         return completed;
       }
@@ -10049,6 +10079,7 @@ class RdfGraphInterpreter {
           select ? onDatatype : undefined,
         );
       }
+      if (scope) await this.#execution.afterFactoryCall(dataRange);
       this.#consumeConstructorTypes(term, [
         OWL_VOCABULARY.DataRange,
         RDFS_VOCABULARY.Datatype,
@@ -10247,7 +10278,7 @@ class RdfGraphInterpreter {
     if (this.#scopedExpressions) {
       // The traversal owns both the destructive inverse read and its cache.
       const { value, height, agreesWithAuthored } =
-        this.#scopedExpressions.objectProperty(term, depth);
+        await this.#scopedExpressions.objectProperty(term, depth);
       if (!agreesWithAuthored) this.#scopedExpressions.validated = false;
       this.#scopedExpressions.structuralUse?.(term, "object");
       this.#scopedExpressions.deepest = Math.max(
@@ -10688,87 +10719,106 @@ class RdfGraphInterpreter {
     this.#prepareScopedExpressions(scope, false);
     const targets = this.#reificationTargets(javaSynonym, true);
     const outgoing = this.#read.orderedOutgoing;
-    const chainSuffixes = new Map(),
+    const chainCells = new Map(),
       suffixIds = new Map(),
       assertedChains = new Map();
-    let chainLowerBounds;
     const empty = { length: 0 };
-    const rememberPrefixBound = async (path, tailLength) => {
-      if (!path.length) return;
-      const bounds = (chainLowerBounds ??= new Map());
-      while (path.length) {
-        const pause = this.#execution.cooperate();
-        if (pause) await pause;
-        const [key] = path.pop();
-        tailLength++;
-        bounds.set(key, Math.max(bounds.get(key) ?? 0, tailLength));
-      }
-    };
-    // Intern each named member plus its exact suffix. Complete signatures
-    // are cheap to compare even when many detached heads share a long tail.
+    // Cells in one validated run share a moving frontier. A cap applies to
+    // the distance from this start, never to the frontier or a later start.
+    // Joined runs translate their offsets into the downstream coordinates.
     const chainShape = async (head) => {
-      const path = [];
-      const active = new Set();
-      const limit = this.#configuration.maxRdfListLength;
+      let remaining = this.#configuration.maxRdfListLength;
       let node = head;
-      let suffix;
+      let start, segment;
       while (node.termType === "BlankNode") {
+        if (!remaining) return;
         const pause = this.#execution.cooperate();
         if (pause) await pause;
-        const remaining = limit - path.length;
-        if (!remaining) {
-          await rememberPrefixBound(path, 1);
-          return;
-        }
         const key = this.#termIndexKey(node);
-        if (chainSuffixes.has(key)) {
-          suffix = chainSuffixes.get(key);
-          if (suffix?.length > remaining) {
-            await rememberPrefixBound(path, suffix.length);
+        const known = chainCells.get(key);
+        if (known) {
+          let { run, offset } = known;
+          while (run.parent) {
+            const turn = this.#execution.cooperate();
+            if (turn) await turn;
+            // Halve a path of joined runs without revisiting their cells.
+            if (run.parent.parent) {
+              run.shift += run.parent.shift;
+              run.parent = run.parent.parent;
+            }
+            offset += run.shift;
+            run = run.parent;
+          }
+          if (segment === run) {
+            // Every cell of this component reaches the same frontier.
+            run.invalid = true;
             return;
           }
-          break;
+          if (segment) {
+            segment.last.next = known;
+            segment.parent = run;
+            segment.shift = offset - segment.length;
+          }
+          if (run.invalid || run.length - offset > remaining) return;
+          remaining -= run.length - offset;
+          start ??= known;
+          segment = run;
+          node = run.frontier;
+          continue;
         }
-        const lowerBound = chainLowerBounds?.get(key);
-        if (lowerBound > remaining) {
-          await rememberPrefixBound(path, lowerBound);
-          return;
-        }
-        if (active.has(key)) break;
         const firstRows = outgoing(node, RDF_VOCABULARY.first);
         const first =
           firstRows instanceof Promise ? await firstRows : firstRows;
         const restRows = outgoing(node, RDF_VOCABULARY.rest);
         const rest = restRows instanceof Promise ? await restRows : restRows;
+        segment ??= { length: 0 };
         if (
           first.length !== 1 ||
           rest.length !== 1 ||
           first[0].object.termType !== "NamedNode"
         ) {
-          chainSuffixes.set(key, undefined);
-          break;
+          segment.invalid = true;
+          chainCells.set(key, { run: segment, offset: segment.length });
+          return;
         }
-        active.add(key);
-        path.push([key, first[0].object.value]);
+        const cell = {
+          run: segment,
+          offset: segment.length++,
+          member: first[0].object.value,
+        };
+        chainCells.set(key, cell);
+        start ??= cell;
+        if (segment.last) segment.last.next = cell;
+        segment.last = cell;
         node = rest[0].object;
+        segment.frontier = node;
+        remaining--;
       }
-      if (node.termType === "NamedNode" && node.value === RDF_VOCABULARY.nil)
-        suffix = empty;
+      if (node.termType !== "NamedNode" || node.value !== RDF_VOCABULARY.nil)
+        return;
+      // Only a proved terminator earns an exact signature. Intern each
+      // physical suffix once, including a shorter use of a truncated run.
+      const path = [];
+      let cursor = start;
+      while (cursor && !cursor.suffix) {
+        const turn = this.#execution.cooperate();
+        if (turn) await turn;
+        path.push(cursor);
+        cursor = cursor.next;
+      }
+      let suffix = cursor?.suffix ?? empty;
       while (path.length) {
         const pause = this.#execution.cooperate();
         if (pause) await pause;
-        const [key, member] = path.pop();
-        if (suffix) {
-          let byTail = suffixIds.get(member);
-          if (!byTail) suffixIds.set(member, (byTail = new Map()));
-          if (!byTail.has(suffix))
-            byTail.set(suffix, { length: suffix.length + 1 });
-          suffix = byTail.get(suffix);
-        }
-        chainSuffixes.set(key, suffix);
-        chainLowerBounds?.delete(key);
+        const cell = path.pop();
+        let byTail = suffixIds.get(cell.member);
+        if (!byTail) suffixIds.set(cell.member, (byTail = new Map()));
+        if (!byTail.has(suffix))
+          byTail.set(suffix, { length: suffix.length + 1 });
+        suffix = byTail.get(suffix);
+        cell.suffix = suffix;
       }
-      if (suffix?.length >= 2) return suffix;
+      if (suffix.length >= 2) return suffix;
     };
     return {
       matchReifiedTarget: async (source, predicate, target) => {
@@ -10932,26 +10982,26 @@ class RdfGraphInterpreter {
       if (turn) await turn;
       const preparation = this.#read.ensurePrepared(term);
       if (preparation) await preparation;
-      const source = this.#read.authoredAnnotationSources(term);
-      if (
-        !source.length ||
-        !this.#outgoing(term, RDF_VOCABULARY.type).some(
-          ({ object }) =>
-            object.termType === "NamedNode" &&
-            REIFICATION_TYPE_VALUES.includes(object.value),
+      let marker;
+      for (const { object } of this.#outgoing(term, RDF_VOCABULARY.type)) {
+        const pause = this.#execution.cooperate();
+        if (pause) await pause;
+        if (
+          object.termType !== "NamedNode" ||
+          !REIFICATION_TYPE_VALUES.includes(object.value)
         )
-      )
-        continue;
-      requireSingleTriple(OWL_VOCABULARY.annotatedSource, source.length);
-      const property = this.#exactlyOne(term, OWL_VOCABULARY.annotatedProperty);
-      const target = this.#exactlyOne(term, OWL_VOCABULARY.annotatedTarget);
-      requireNamedNode(
-        property.object,
-        "owl:annotatedProperty requires an IRI object",
+          continue;
+        marker = object.value;
+        if (marker === OWL_VOCABULARY.Axiom) break;
+      }
+      if (!marker) continue;
+      const fields = this.#read.authoredReifierFields(
+        term,
+        marker === OWL_VOCABULARY.Axiom,
       );
-      if (target.object.termType === "Literal")
+      if (fields?.target.termType === "Literal")
         nested.add(
-          this.#reificationKey(source[0], property.object, target.object),
+          this.#reificationKey(fields.source, fields.property, fields.target),
         );
     }
     return this.#ruleVisitor(bindings, nested, scope, remapped);
@@ -11039,14 +11089,14 @@ class RdfGraphInterpreter {
           this.#axiomReifications.has(key)
         )
           this.#unsupportedRuleMember(predicate, subject);
-        annotations.push(
-          this.#dataFactory.getOWLAnnotation(
-            this.#annotationProperty(row.predicate, category),
-            scope
-              ? scope.claimLiteral(subject, row)
-              : this.#annotationValue(row.object),
-          ),
-        );
+        const property = this.#annotationProperty(row.predicate, category);
+        if (scope) await this.#execution.afterFactoryCall(property);
+        const value = scope
+          ? scope.claimLiteral(subject, row)
+          : this.#annotationValue(row.object);
+        const annotation = this.#dataFactory.getOWLAnnotation(property, value);
+        if (scope) await this.#execution.afterFactoryCall(annotation);
+        annotations.push(annotation);
         if (!scope) claimed.push(row);
       }
       const side = async (predicate) => {
@@ -11217,13 +11267,15 @@ class RdfGraphInterpreter {
         predicate.termType === "NamedNode"
           ? this.#dataFactory.getOWLClass(this.#iri.create(predicate.value))
           : await this.#classExpression(predicate, 0, Boolean(live));
+      if (this.#scopedExpressions)
+        await this.#execution.afterFactoryCall(expression);
       return swrlClassAtom(expression, first);
     }
     const second = variable(SWRL.argument2);
     if (isProperty)
       return swrlObjectPropertyAtom(
         this.#scopedExpressions
-          ? this.#scopedExpressions.objectProperty(predicate, 0).value
+          ? (await this.#scopedExpressions.objectProperty(predicate, 0)).value
           : this.#dataFactory.getOWLObjectProperty(
               this.#iri.create(predicate.value),
             ),
@@ -11303,6 +11355,7 @@ class RdfGraphInterpreter {
         head,
         async (item) => {
           const value = await decodeItem(item);
+          await this.#execution.afterFactoryCall(value);
           return value === OMIT_TYPED_MEMBER ? undefined : value;
         },
         authoredHead,

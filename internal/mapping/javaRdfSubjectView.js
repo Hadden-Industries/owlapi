@@ -1,9 +1,43 @@
 import { termToId } from "../rdfjs/datasetCore.js";
-import { OWL_VOCABULARY } from "../rdfjs/vocabulary.js";
+import { OWL_VOCABULARY, RDF_NAMESPACE } from "../rdfjs/vocabulary.js";
+import { OWLSyntaxError } from "../../io/errors.js";
+import { requireSingleTriple } from "./javaRdfLists.js";
 import { runCooperativeSteps } from "../eventLoopTurn.js";
 import { isRestrictionOperand, isScopedListHead } from "./javaRdfPending.js";
 
 const empty = Object.freeze([]);
+const legacySource = RDF_NAMESPACE + "subject";
+
+// Each field falls back independently, only for an axiom owner. The two
+// adapters return either physical terms or pending events without claiming.
+export function readJavaReifierFields(legacy, lookup, termOf) {
+  function select(modern, alternate, required = true) {
+    let predicate = modern;
+    let entry = lookup(predicate);
+    if (!entry.count && legacy) {
+      predicate = alternate;
+      entry = lookup(predicate);
+    }
+    if (entry.count) requireSingleTriple(predicate, entry.count);
+    else if (required) requireSingleTriple(modern, 0);
+    return entry.value;
+  }
+  const source = select(OWL_VOCABULARY.annotatedSource, legacySource, false);
+  if (!source || termOf(source).termType === "Literal") return;
+  const property = select(
+    OWL_VOCABULARY.annotatedProperty,
+    RDF_NAMESPACE + "predicate",
+  );
+  if (termOf(property).termType !== "NamedNode")
+    throw new OWLSyntaxError("An annotated property must be an IRI", {
+      predicate: OWL_VOCABULARY.annotatedProperty,
+    });
+  const target = select(
+    OWL_VOCABULARY.annotatedTarget,
+    RDF_NAMESPACE + "object",
+  );
+  return { source, property, target };
+}
 
 // Each structural pass visits only the subjects it reaches. Index references
 // to their existing statements, including an empty index for a missing subject.
@@ -25,24 +59,21 @@ export function createJavaSubjectView(
     const kinds = { literal: [], resource: [] };
     const predicates = new Map();
     const occurrences = new Map();
-    let authoredSources, sourcePositions;
+    let authoredSources;
     for (const raw of rows) {
       const turn = execution.cooperate();
       if (turn) yield turn;
       const { predicate, object } = canonical(raw);
       if (
         authoredOperand &&
-        predicate.term.value === OWL_VOCABULARY.annotatedSource
+        (predicate.term.value === OWL_VOCABULARY.annotatedSource ||
+          predicate.term.value === legacySource)
       ) {
-        authoredSources ??= [];
-        sourcePositions ??= new Map();
-        const key = termToId(raw.object);
-        let position = sourcePositions.get(key);
-        if (position === undefined) {
-          position = authoredSources.length;
-          sourcePositions.set(key, position);
-        }
-        authoredSources[position] = raw.object;
+        authoredSources ??= new Map();
+        let sources = authoredSources.get(predicate.term.value);
+        if (!sources)
+          authoredSources.set(predicate.term.value, (sources = new Map()));
+        sources.set(termToId(raw.object), raw.object);
       }
       let objects = seen.get(predicate);
       if (!objects) seen.set(predicate, (objects = new Set()));
@@ -87,7 +118,7 @@ export function createJavaSubjectView(
       kinds,
       predicates,
       occurrences,
-      authoredSources: authoredSources ?? empty,
+      authoredSources,
     };
   }
 
@@ -146,8 +177,20 @@ export function createJavaSubjectView(
     orderedOutgoing,
     hasAuthoredLiteral: (subject, predicate) =>
       subjectIndex(subject).occurrences.get(predicate)?.literal !== undefined,
-    authoredAnnotationSources: (subject) =>
-      subjectIndex(subject).authoredSources,
+    authoredReifierFields(subject, legacy) {
+      const { authoredSources, predicates } = subjectIndex(subject);
+      return readJavaReifierFields(
+        legacy,
+        (predicate) => {
+          const terms = authoredSources?.get(predicate);
+          if (terms)
+            return { count: terms.size, value: terms.values().next().value };
+          const rows = predicates.get(predicate) ?? empty;
+          return { count: rows.length, value: rows[0]?.object };
+        },
+        (term) => term,
+      );
+    },
     constructorOccurrence(subject, predicate, kind) {
       if (authoredOperand && isRestrictionOperand(predicate)) {
         const row = outgoing(subject, predicate)[0];

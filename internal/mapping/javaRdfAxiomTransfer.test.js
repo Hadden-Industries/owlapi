@@ -147,7 +147,13 @@ const refusal = {
   cause: { message: "no axiom added yet by the consumer" },
 };
 
-async function readAxioms(id, body, { managed, transport }, settings = {}) {
+async function readAxioms(
+  id,
+  body,
+  { managed, transport },
+  settings = {},
+  dataFactory,
+) {
   const [entry] = traversalInventory(
     [{ id, format: "turtle", text: prefixes + body }],
     [7],
@@ -160,7 +166,9 @@ async function readAxioms(id, body, { managed, transport }, settings = {}) {
   const document = traversalSource(entry.request, transport, [7], []);
   const options = { ...java, parsingMode: "compatible", ...settings };
   if (managed) {
-    const owner = OWLManager.createOWLOntologyManager(java);
+    const owner = OWLManager.createOWLOntologyManager(
+      dataFactory ? { ...java, dataFactory } : java,
+    );
     const loaded = await owner.loadOntologyGraphFromOntologyDocument(
       document,
       options,
@@ -181,7 +189,7 @@ async function readAxioms(id, body, { managed, transport }, settings = {}) {
   );
   try {
     const { ontology, context } = await new RdfToOwlTranslator({
-      dataFactory: new OWLDataFactory(java),
+      dataFactory: dataFactory ?? new OWLDataFactory(java),
     }).translate(parsed.dataset, {
       configuration,
       baseIRI: parsed.baseIRI,
@@ -1750,6 +1758,135 @@ test.each([false, true])(
   },
 );
 
+function observeFactoryCalls(invoke) {
+  class Observed extends OWLDataFactory {}
+  // Keep the factory receiver and its Java profile intact. A proxy around
+  // the instance would lose its private profile registration.
+  for (const [key, { value: method }] of Object.entries(
+    Object.getOwnPropertyDescriptors(OWLDataFactory.prototype),
+  )) {
+    if (!key.startsWith("get") || typeof method !== "function") continue;
+    Observed.prototype[key] = function (...args) {
+      return invoke(key, () => Reflect.apply(method, this, args));
+    };
+  }
+  return new Observed(java);
+}
+
+const callbackPrefixes =
+  "@prefix swrl: <http://www.w3.org/2003/11/swrl#>. @prefix daml: <http://www.daml.org/2001/03/daml+oil#>. @prefix old: <http://www.w3.org/2006/12/owl11#>. ";
+const propertyCall = "getOWLAnnotationProperty",
+  annotationCall = "getOWLAnnotation",
+  dataCall = "getOWLDataProperty";
+const callbackLabel = (value) => [
+  "OWLAnnotation",
+  [
+    "OWLAnnotationProperty",
+    ["IRI", "http://www.w3.org/2000/01/rdf-schema#label"],
+  ],
+  [
+    "OWLLiteral",
+    value,
+    "",
+    ["OWLDatatype", ["IRI", "http://www.w3.org/2001/XMLSchema#string"]],
+  ],
+  [],
+];
+const callbackCases = [
+  {
+    lane: "annotation property",
+    body: ':s owl:sameAs :t .  _:r a owl:Axiom;owl:annotatedSource :s;owl:annotatedProperty owl:sameAs;owl:annotatedTarget :t;rdfs:label "hi" . ',
+    stop: propertyCall,
+    calls: [propertyCall, annotationCall],
+    axiom: [
+      "OWLSameIndividualAxiom",
+      [individual("s"), individual("t")],
+      [callbackLabel("hi")],
+    ],
+  },
+  {
+    lane: "rule",
+    body: '_:r a swrl:Imp;swrl:body rdf:nil;swrl:head rdf:nil;rdfs:label "hi","bye" .',
+    stop: annotationCall,
+    calls: [propertyCall, annotationCall, propertyCall, annotationCall],
+    axiom: ["SWRLRule", [], [], [callbackLabel("bye"), callbackLabel("hi")]],
+  },
+  {
+    lane: "key",
+    body: ":C owl:hasKey (:p :q) .",
+    stop: dataCall,
+    calls: [dataCall, dataCall],
+    axiom: [
+      "OWLHasKeyAxiom",
+      cls("C"),
+      [],
+      ["p", "q"].map((name) => ["OWLDataProperty", iri(name)]),
+      [],
+    ],
+  },
+];
+for (const managed of [false, true]) {
+  test.each(
+    callbackCases.flatMap((row) =>
+      [true, false].map((abort) => ({ ...row, abort })),
+    ),
+  )(
+    (managed ? "manager" : "direct") +
+      " honors a full-turn $lane callback before the next operation (abort $abort)",
+    async ({ lane, body, stop, calls, axiom, abort }) => {
+      const controller = new AbortController();
+      const reason = new Error("stop");
+      const late = new Error("called late");
+      const seen = [];
+      let timer,
+        triggered = false;
+      const factory = observeFactoryCalls((key, invoke) => {
+        if (timer) {
+          seen.push(key);
+          throw late;
+        }
+        const result = invoke();
+        if (calls.includes(key)) seen.push(key);
+        if (!triggered && key === stop) {
+          triggered = true;
+          if (abort) timer = setTimeout(() => controller.abort(reason), 0);
+          const due = performance.now() + 68;
+          while (performance.now() < due) {
+            /* The callback completes successfully with a host turn due. */
+          }
+        }
+        return result;
+      });
+      const delivered = observeDelivery();
+      try {
+        const read = readAxioms(
+          lane,
+          callbackPrefixes + body,
+          { managed, transport: "string" },
+          { signal: controller.signal },
+          factory,
+        );
+        if (abort) {
+          await expect(read).rejects.toBe(reason);
+          expect(timer).toBeDefined();
+          expect(controller.signal.aborted).toBe(true);
+          expect(seen).toEqual(calls.slice(0, calls.indexOf(stop) + 1));
+          expect(delivered()).toEqual({ batches: [], individual: [] });
+        } else {
+          const row = await read;
+          expect(row.axioms).toEqual([axiom]);
+          expect(row.residual).toEqual([]);
+          expect(row.diagnostics).toEqual([merge]);
+          expect(seen).toEqual(calls);
+        }
+        expect(triggered).toBe(true);
+      } finally {
+        clearTimeout(timer);
+      }
+    },
+  );
+}
+
 test.each(
   ["E6-label", "E6-prior-label", "J6"].flatMap((id) =>
     [true, false].map((abort) => ({ id, abort })),
@@ -1762,33 +1899,25 @@ test.each(
     const later = new RangeError("second call before timer");
     const seen = [];
     let timer;
-    class Observed extends OWLDataFactory {}
-    // Keep the factory receiver and its Java profile intact. A proxy around
-    // the instance would lose its private profile registration.
-    for (const [key, { value: method }] of Object.entries(
-      Object.getOwnPropertyDescriptors(OWLDataFactory.prototype),
-    )) {
-      if (!key.startsWith("get") || typeof method !== "function") continue;
-      Observed.prototype[key] = function (...args) {
-        if (timer) {
-          seen.push(key);
-          throw later;
+    const factory = observeFactoryCalls((key, invoke) => {
+      if (timer) {
+        seen.push(key);
+        throw later;
+      }
+      const value = invoke();
+      if (key === "getOWLAnnotation") {
+        seen.push(key);
+        if (abort) timer = setTimeout(() => controller.abort(reason), 0);
+        const due = performance.now() + 65;
+        while (performance.now() < due) {
+          /* The successful callback itself occupies a full host turn. */
         }
-        const value = Reflect.apply(method, this, args);
-        if (key === "getOWLAnnotation") {
-          seen.push(key);
-          if (abort) timer = setTimeout(() => controller.abort(reason), 0);
-          const due = performance.now() + 65;
-          while (performance.now() < due) {
-            /* The successful callback itself occupies a full host turn. */
-          }
-        }
-        return value;
-      };
-    }
+      }
+      return value;
+    });
     const manager = OWLManager.createOWLOntologyManager({
       ...java,
-      dataFactory: new Observed(java),
+      dataFactory: factory,
     });
     const index = traceManagerIndex(manager);
     const delivered = observeDelivery();
