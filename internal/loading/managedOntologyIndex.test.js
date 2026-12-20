@@ -30,6 +30,41 @@ const countSetIterationsDuring = (operation) => {
 };
 
 describe("ManagedOntologyIndex", () => {
+  it("excludes a retained registration before exact and name selection", () => {
+    const df = new OWLDataFactory(),
+      name = IRI.create("urn:index:retained");
+    const first = createOntology(df, name, IRI.create("urn:index:first"));
+    const second = createOntology(df, name, IRI.create("urn:index:second"));
+    const index = new ManagedOntologyIndex();
+    index.registerOntology(first);
+    const policy = { allowNamedIDFallback: true };
+    const missing = df.getOWLOntologyID(name, IRI.create("urn:index:absent"));
+    expect(
+      index.getRegisteredOntology(first.getOntologyID(), policy, first),
+    ).toBeUndefined();
+    index.registerOntology(second);
+    for (const [id, excluded, expected] of [
+      [first.getOntologyID(), undefined, first],
+      [first.getOntologyID(), first, second],
+      [missing, first, second],
+      [missing, second, first],
+      [second.getOntologyID(), first, second],
+      [
+        df.getOWLOntologyID(IRI.create("urn:index:first")),
+        undefined,
+        undefined,
+      ],
+    ])
+      expect(index.getRegisteredOntology(id, policy, excluded)).toBe(expected);
+    expect(
+      index.getRegisteredOntology(
+        first.getOntologyID(),
+        { allowNamedIDFallback: false },
+        first,
+      ),
+    ).toBeUndefined();
+    expect(index.getOntologyByID(first.getOntologyID())).toBe(first);
+  });
   it("registers and resolves every retained ontology identity", () => {
     const dataFactory = new OWLDataFactory();
     const ontologyIRI = IRI.create("urn:index:ontology");

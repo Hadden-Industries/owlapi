@@ -2271,6 +2271,17 @@ For a fresh lookup use the exact document without a mapper, or the proven regist
 Reject an outside target only if that event actually selects it.
 Do not predict future mappings, fetch unavailable targets or rewrite descendant histories.
 
+#### SLICE-139 storage correction after `44ae530f`
+
+Share the [registered-ID lookup](../../internal/loading/managedOntologyIndex.js) between manager reads and storage capture.
+Only the manager may continue to a mapper.
+Exclude the saving root at exact and first-name selection during capture.
+A failed retained-ID lookup leaves a descendant edge unavailable.
+Retain the edge key for later binding changes.
+The originally bound direct member remains eligible for a separately justified fresh root lookup.
+Capturing that member does not activate its signature.
+The [index tests](../../internal/loading/managedOntologyIndex.test.js) check both priorities and the empty selection independently of the unverified deferred-root observation.
+
 ### SLICE-140 · Qualify the integrated source and packaged consumer
 
 **Trace** — REQ-128/134/135, AC-128/134/135, QA-128/134/135, DEC-149/150/151.

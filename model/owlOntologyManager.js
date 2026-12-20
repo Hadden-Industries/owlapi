@@ -896,28 +896,15 @@ export class OWLOntologyManager {
     return ontology;
   }
 
-  #registeredOntology(ontologyID) {
-    const exact = this.#managedOntologyIndex.getOntologyByID(ontologyID);
-    if (
-      exact ||
-      !this.#behaviorContext.behaviorProfileDefinition.ontologyIdentityPolicy
-        .allowNamedIDFallback
-    )
-      return exact;
-    if (ontologyID.ontologyIRI)
-      return this.#managedOntologyIndex.getFirstOntologyByOntologyIRI(
-        ontologyID.ontologyIRI,
-      );
-  }
-
   getOntology(ontologyID) {
-    const registered = this.#registeredOntology(ontologyID);
+    const policy =
+      this.#behaviorContext.behaviorProfileDefinition.ontologyIdentityPolicy;
+    const registered = this.#managedOntologyIndex.getRegisteredOntology(
+      ontologyID,
+      policy,
+    );
     if (registered) return registered;
-    if (
-      this.#behaviorContext.behaviorProfileDefinition.ontologyIdentityPolicy
-        .allowNamedIDFallback &&
-      ontologyID.ontologyIRI
-    ) {
+    if (policy.allowNamedIDFallback && ontologyID.ontologyIRI) {
       const documentIRI = this.#mapDocumentIRI(
         ontologyID.versionIRI ?? ontologyID.ontologyIRI,
       );
@@ -1039,16 +1026,28 @@ export class OWLOntologyManager {
       if (target !== ontology && !this.#registrations.has(target))
         return target;
     };
+    const policy =
+      this.#behaviorContext.behaviorProfileDefinition.ontologyIdentityPolicy;
+    const retained = (id) =>
+      this.#managedOntologyIndex.getRegisteredOntology(id, policy, ontology);
+    const capture = (target) => {
+      if (!completed(target)) return;
+      let child = captured.get(target);
+      if (!child) {
+        child = { snapshot: readOntologySnapshot(target), edges: new Map() };
+        captured.set(target, child);
+      }
+      return child;
+    };
     for (const node of captured.values()) {
       for (const { iri } of node.snapshot.authoredImportDeclarations) {
-        const target = completed(this.#resolveJavaImport(iri, true));
-        if (!target) continue;
-        let child = captured.get(target);
-        if (!child) {
-          child = { snapshot: readOntologySnapshot(target), edges: new Map() };
-          captured.set(target, child);
-        }
-        node.edges.set(iri.value, child);
+        // A directly bound member can support a fresh root lookup. Its
+        // presence in the pool cannot grant a stale descendant edge.
+        if (node === root) capture(this.#boundMember(iri.value));
+        node.edges.set(
+          iri.value,
+          capture(this.#resolveJavaImport(iri, retained)),
+        );
       }
     }
     // Only the root will be serialized. Child edges already describe
@@ -1091,7 +1090,7 @@ export class OWLOntologyManager {
         named: current?.getOntologyID().ontologyIRI?.value === key,
         indexed: current && classify(current),
         requested: this.#requestedImportIRIs.has(key),
-        retained: classify(this.#resolveJavaImport(emitted, true)),
+        retained: classify(this.#resolveJavaImport(emitted, retained)),
         fresh: classify(fresh),
       });
     }
@@ -1182,7 +1181,7 @@ export class OWLOntologyManager {
       return previous;
   }
 
-  #resolveJavaImport(importIRI, indexOnly = false) {
+  #resolveJavaImport(importIRI, resolveRetained) {
     // A withdrawn mapped edge still names its resolved document. Until
     // an authorized resolution supersedes it, a raw alias cannot fill it.
     const binding = this.#bindingOwners.get(importIRI.value);
@@ -1205,16 +1204,10 @@ export class OWLOntologyManager {
       selected && selected.version === flight.version
         ? selected.document
         : importIRI;
-    if (retained) {
-      if (!indexOnly) return this.getOntology(retained.id);
-      const registered = this.#registeredOntology(retained.id);
-      if (registered) return registered;
-      // A stale ID is not a document lookup. Without a mapper the actual
-      // document registration is independent evidence. With one, keep
-      // only the proven member while this manager still owns it.
-      if (this.#iriMappers.length) return this.#boundMember(importIRI.value);
-      return this.#managedOntologyIndex.getOntologyByDocumentIRI(importIRI);
-    }
+    if (retained)
+      return resolveRetained
+        ? resolveRetained(retained.id)
+        : this.getOntology(retained.id);
     return (
       this.#managedOntologyIndex.getOntologyByIRI(
         importIRI,

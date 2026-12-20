@@ -178,6 +178,8 @@ Only a root identity visible during import discovery can mask an existing versio
 An exact provisional self-import wins before checking alternative documents.
 After an identity miss a fresh import without a mapper uses its document IRI.
 Only a previously requested key can reuse the retained-ID lookup.
+For a retained ID, the check tries that exact ID and then a permitted ontology-name match, excluding the saving root at both steps.
+An unresolved retained dependency of an imported document cannot supply a signature merely because the document remains registered.
 When a mapper is configured, a fresh lookup can rely on a previously established member still registered by identity.
 An earlier serialized import can rebind a versioned key for later paths through the captured documents.
 The writer models that change privately, leaving the owner's registrations and earlier signature contributions intact.

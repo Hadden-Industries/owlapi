@@ -58,6 +58,78 @@ function importOwner(mapped) {
 }
 
 for (const format of formats) {
+  test.each([false, true])(
+    `Java ${format.key} uses the retained descendant binding for rule verification (stale %s)`,
+    async (stale) => {
+      async function preload() {
+        const state = importOwner(false);
+        const leaf = await state.load(
+          "Ontology(<urn:old> Declaration(Datatype(<urn:D>)))",
+          "urn:k",
+        );
+        const middle = await state.load(
+          "Ontology(<urn:middle> Import(<urn:k>))",
+          "urn:doc:middle",
+        );
+        expect(state.owner.importsClosure(middle)).toEqual([middle, leaf]);
+        return { ...state, middle, leaf };
+      }
+      const { owner, calls, load, middle, leaf } = await preload();
+      const root = await load(
+        "Ontology(<urn:root> Import(<urn:middle>) DLSafeRule(Body(ClassAtom(DataSomeValuesFrom(<urn:p> <urn:D>) Variable(<urn:v>))) Head()))",
+        "urn:doc:root",
+      );
+      if (stale) {
+        const newID = owner
+          .getOWLDataFactory()
+          .getOWLOntologyID(IRI.create("urn:new"));
+        owner.applyChange(new SetOntologyID(leaf, newID));
+        expect(owner.getOntology(newID)).toBe(leaf);
+      }
+      // The document at urn:k remains registered, but middle's retained
+      // edge can follow only a library still identified by urn:old.
+      const closure = stale ? [root, middle] : [root, middle, leaf];
+      expect(owner.importsClosure(root)).toEqual(closure);
+      const before = [...calls];
+      for (const streamed of [false, true]) {
+        const bytes = [];
+        const open = jest.fn((chunks) => {
+          for (const chunk of chunks) bytes.push(chunk);
+        });
+        const target = streamed
+          ? new StreamDocumentTarget(open)
+          : new StringDocumentTarget();
+        const save = owner.saveOntology(root, format, target);
+        if (stale) {
+          await expect(save).rejects.toMatchObject({
+            reason: "ONTOLOGY_NOT_REPRESENTABLE",
+          });
+          expect(open).not.toHaveBeenCalled();
+          if (!streamed) expect(target.toString()).toBe("");
+        } else {
+          await save;
+          if (streamed) expect(open).toHaveBeenCalledTimes(1);
+          const text = streamed
+            ? Buffer.concat(bytes).toString()
+            : target.toString();
+          const fresh = await preload();
+          const loaded = await fresh.load(text, "urn:doc:root", format);
+          expect(fresh.owner.importsClosure(loaded)).toEqual([
+            loaded,
+            fresh.middle,
+            fresh.leaf,
+          ]);
+          expect(loaded.getAxiomCount()).toBe(1);
+          expect(
+            loaded.containsAxiom([...root.getAxiomsByType("SWRLRule")][0]),
+          ).toBe(true);
+        }
+        expect(calls).toEqual(before);
+        expect(owner.importsClosure(root)).toEqual(closure);
+      }
+    },
+  );
+
   test.each([
     ["outside the captured closure", "outside", false, false, false],
     ["independently imported", "included", false, false, false],

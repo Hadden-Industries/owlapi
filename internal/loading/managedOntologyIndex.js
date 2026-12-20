@@ -808,15 +808,25 @@ export class ManagedOntologyIndex {
   }
 
   /** Java's named-ID lookup permits any registered version when no exact ID exists. */
-  getFirstOntologyByOntologyIRI(iri) {
-    return this.#state.ontologiesByOntologyIRI
+  getFirstOntologyByOntologyIRI(iri, excluded) {
+    const matches = this.#state.ontologiesByOntologyIRI
       .get(iriKey(iri, "ontologyIRI"))
-      ?.values()
-      .next().value;
+      ?.values();
+    const first = matches?.next().value;
+    return first && first === excluded ? matches.next().value : first;
   }
 
   getOntologyByID(ontologyID) {
     return this.#state.ontologyByID.get(ontologyIDKey(ontologyID));
+  }
+
+  // Retained ID lookup has no document or version-as-name fallback.
+  // Excluding one registration costs at most two entries in the name bucket.
+  getRegisteredOntology(ontologyID, policy, excluded) {
+    const exact = this.getOntologyByID(ontologyID);
+    if (exact && exact !== excluded) return exact;
+    if (!policy.allowNamedIDFallback || !ontologyID.ontologyIRI) return;
+    return this.getFirstOntologyByOntologyIRI(ontologyID.ontologyIRI, excluded);
   }
 
   getOntologyByIRI(iri, identityPolicy, excluded) {
