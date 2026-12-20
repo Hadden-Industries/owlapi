@@ -274,6 +274,7 @@ function scanTag(text, offset, state, shift = 0) {
 class XmlStartTagLimits {
   #maxAttributes;
   #maxNameLength;
+  #opening;
   #position;
   #phase = "name";
   #attribute = false;
@@ -289,12 +290,23 @@ class XmlStartTagLimits {
   constructor(maxAttributes, maxNameLength, position) {
     this.#maxAttributes = maxAttributes;
     this.#maxNameLength = maxNameLength;
-    this.#position = position?.copy();
-    this.#position?.advance("<");
+    this.#opening = position;
+  }
+
+  // A complete, in-budget start tag never needs an interior position.
+  // Snapshot before returning for more input, while the caller's cursor
+  // still points at the opening delimiter.
+  #cursor() {
+    if (this.#opening) {
+      this.#position = this.#opening.copy();
+      this.#position.advance("<");
+      this.#opening = undefined;
+    }
+    return this.#position;
   }
 
   #positionAt(text, start, index) {
-    const position = this.#position?.copy();
+    const position = this.#cursor()?.copy();
     position?.advance(text.slice(start, index));
     return position;
   }
@@ -412,7 +424,7 @@ class XmlStartTagLimits {
     }
     if (index === text.length || this.#pendingHighSurrogate) {
       this.#consumed += index - start;
-      this.#position?.advance(text.slice(start, index));
+      this.#cursor()?.advance(text.slice(start, index));
       return -1;
     }
     // The regular tokenizer owns closing markup and the rest of a malformed
@@ -535,7 +547,10 @@ export class XmlChunkTokens {
     this.#maxAttributesPerElement = maxAttributesPerElement;
     this.#maxXmlNameCodeUnits = maxXmlNameCodeUnits;
     this.#sourceLocations = sourceLocations;
-    this.#position = position?.copy() ?? new XmlPosition();
+    // The prepared stream supplies the markup cursor. Only callers that
+    // request authored origins also need a second, pre-expansion cursor.
+    if (!markupPosition || sourceOrigins)
+      this.#position = position?.copy() ?? new XmlPosition();
     this.#markupPosition = markupPosition;
     this.#sourceOrigins = sourceOrigins;
     this.#trackDtdOutputFloor = trackDtdOutputFloor;
@@ -581,7 +596,7 @@ export class XmlChunkTokens {
           const authoredPosition = this.#sourceOrigins
             ? this.#position.copy()
             : undefined;
-          this.#position.advance(value);
+          this.#position?.advance(value);
           yield {
             kind: "text",
             text: value,
@@ -804,7 +819,7 @@ export class XmlChunkTokens {
         markup = state.parts.join("");
       }
       this.#markup = undefined;
-      this.#position.advance(markup);
+      this.#position?.advance(markup);
       yield {
         kind: state.kind,
         text: markup,

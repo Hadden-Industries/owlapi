@@ -9,6 +9,7 @@ import {
 import { ResourceLimitError } from "../../../io/errors.js";
 import { OWLOntologyLoaderConfiguration } from "../../../model/owlOntologyLoaderConfiguration.js";
 import { XmlPosition } from "./xmlDiagnostics.js";
+import { createXmlPreparation } from "./xmlPreparation.js";
 import { readPreparedXml, XmlEventReader } from "./xmlEventReader.js";
 import {
   dtdAttributeOutput,
@@ -20,6 +21,64 @@ describe("XML entity preparation boundaries", () => {
     new OWLOntologyLoaderConfiguration({
       behaviorProfileId: "java-owlapi-5.5.1",
     });
+
+  it("uses the prepared cursor once for plain DTD text and still tracks entity placement", () => {
+    const advance = jest.spyOn(XmlPosition.prototype, "advance");
+    const read = createXmlPreparation(javaDtd());
+    const dtd = '<!DOCTYPE r [<!ENTITY x "ok">]>';
+    try {
+      const tokens = [...read(dtd + "<r><c/>plain"), ...read("&x;</r>")];
+      expect(tokens.map((t) => t.text).join("")).toBe("<r><c/>plainok</r>");
+      expect(
+        advance.mock.calls.filter(([text]) => text === "plain"),
+      ).toHaveLength(1);
+      expect(() => [...read("&x;", true)]).toThrow(
+        /inside the document element/u,
+      );
+    } finally {
+      advance.mockRestore();
+    }
+  });
+
+  it("retains DTD attribute normalization, defaults and split references on ordinary tags", () => {
+    const read = createXmlPreparation(javaDtd());
+    const dtd =
+      '<!DOCTYPE r [<!ENTITY x "ok"><!ATTLIST c value CDATA "&x;" tags NMTOKENS #IMPLIED>]>';
+    const text = dtd + '<r><c tags=" a  b "/><c value="&x;"/>&x;</r>';
+    const tokens = [...text]
+      .flatMap((c) => [...read(c)])
+      .concat([...read("", true)]);
+    expect(tokens.map((t) => t.text).join("")).toBe(
+      '<r><c tags="a b" value="ok"/><c value="ok"/>ok</r>',
+    );
+  });
+
+  it("charges unchanged UTF-8 bytes before the next entity on a DTD stream", () => {
+    const read = createXmlPreparation(
+      new OWLOntologyLoaderConfiguration({
+        behaviorProfileId: "java-owlapi-5.5.1",
+        maxExpandedXmlBytes: 4,
+      }),
+    );
+    expect(() => [...read("<!DOCTYPE r []><r>é&missing;</r>", true)]).toThrow(
+      expect.objectContaining({
+        resource: "maxExpandedXmlBytes",
+        limit: 4,
+        observed: 5,
+      }),
+    );
+  });
+
+  it("keeps authored and prepared tag origins distinct across a split DTD stream", () => {
+    const dtd = '<!DOCTYPE r [<!ENTITY x "expanded">]>';
+    const read = createXmlPreparation(javaDtd(), { trackOrigins: true });
+    const before = dtd + "<r>plain&x;";
+    const tokens = [...read(before + "<ch"), ...read("ild/></r>", true)];
+    expect(tokens.find((token) => token.text === "<child/>")).toMatchObject({
+      authoredPosition: { offset: before.length },
+      preparedPosition: { offset: "<r>plainexpanded".length },
+    });
+  });
 
   it("checks configured name limits before a later malformed prolog comment", () => {
     const text = `<?${"p".repeat(1001)}?><!-- wrong -- comment --><!DOCTYPE r []><r/>`;

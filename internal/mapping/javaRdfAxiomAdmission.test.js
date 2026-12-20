@@ -60,6 +60,95 @@ for (const Sink of [OntologyBuildBuffer, StructuralAxiomSet]) {
   const receiver = (limit) =>
     Sink === OntologyBuildBuffer ? new Sink(limit) : new Sink();
   test(
+    Sink.name + " admits flat native assertions without interning their trees",
+    async () => {
+      const subject = df.getOWLNamedIndividual(IRI.create("urn:s"));
+      const type = df.getOWLClass(IRI.create("urn:C"));
+      const p = property("p");
+      const d = df.getOWLDataProperty(IRI.create("urn:d"));
+      const literal = df.getOWLLiteral("value");
+      const bare = () => [
+        df.getOWLClassAssertionAxiom(type, subject),
+        df.getOWLObjectPropertyAssertionAxiom(p, subject, subject),
+        df.getOWLDataPropertyAssertionAxiom(d, subject, literal),
+        df.getOWLAnnotationAssertionAxiom(label, subject.iri, literal),
+      ];
+      const sink = receiver(4);
+      const owner = new JavaRdfAxiomAdmission(sink, 4, true);
+      const identify = jest.fn(plainIdentity);
+      for (const value of [...bare(), ...bare()]) {
+        await owner.prepareRelation(value, identify);
+        owner.add(value);
+      }
+      expect(identify).not.toHaveBeenCalled();
+      expect(owner.additions).toBe(8);
+      expect([...sink]).toEqual(bare());
+      const complex = df.getOWLClassAssertionAxiom(
+        df.getOWLObjectComplementOf(type),
+        subject,
+      );
+      await owner.prepareRelation(complex, identify);
+      expect(identify).toHaveBeenCalledWith(complex);
+      expect(() => owner.add(complex)).toThrow(
+        expect.objectContaining({ resource: "maxAxioms" }),
+      );
+      const variant = bare()[2].getAnnotatedAxiom([
+        df.getOWLAnnotation(label, literal),
+      ]);
+      owner.beginReplacement();
+      await owner.prepareRelation(variant, identify);
+      expect(identify).toHaveBeenCalledWith(variant);
+      owner.add(variant);
+      owner.settleReplacement();
+      expect([...sink]).toEqual([...bare().filter((_, i) => i !== 2), variant]);
+    },
+  );
+  test(
+    Sink.name + " preserves assertion scope, literal identity and redispatch",
+    async () => {
+      const sink = receiver(4);
+      const owner = new JavaRdfAxiomAdmission(sink, 4, true);
+      const identify = jest.fn(plainIdentity);
+      const first = df.getOWLAnonymousIndividual("a", "first");
+      const second = df.getOWLAnonymousIndividual("a", "second");
+      const english = df.getOWLLiteral("name", "en");
+      const values = [
+        df.getOWLAnnotationAssertionAxiom(label, first, english),
+        df.getOWLAnnotationAssertionAxiom(label, second, english),
+        df.getOWLAnnotationAssertionAxiom(
+          label,
+          first,
+          df.getOWLLiteral("name", "fr"),
+        ),
+      ];
+      for (const value of values) {
+        await owner.prepareRelation(value, identify);
+        owner.add(value);
+      }
+      expect(identify).not.toHaveBeenCalled();
+      const inverse = df.getOWLObjectPropertyAssertionAxiom(
+        df.getOWLObjectInverseOf(property("p")),
+        first,
+        second,
+      );
+      await owner.prepareRelation(inverse, identify);
+      expect(identify).toHaveBeenCalledWith(inverse);
+      owner.add(inverse);
+      owner.beginReplacement();
+      const redispatched = df.getOWLAnnotationAssertionAxiom(
+        label,
+        first,
+        english,
+      );
+      await owner.prepareRelation(redispatched, identify);
+      expect(identify).toHaveBeenCalledWith(redispatched);
+      owner.add(redispatched);
+      owner.settleReplacement();
+      expect([...sink]).toEqual([...values, inverse]);
+      expect(owner.additions).toBe(5);
+    },
+  );
+  test(
     Sink.name +
       " preserves constructed operands but settles by the logical body",
     async () => {

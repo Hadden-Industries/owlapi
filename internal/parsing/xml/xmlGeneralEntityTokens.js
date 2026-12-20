@@ -58,6 +58,12 @@ export class XmlGeneralEntityTokens {
         continue;
       }
 
+      // The reader can consume plain text directly. A pending reference
+      // must still see the next chunk even when it contains no ampersand.
+      if (!this.#pending && !token.text.includes("&")) {
+        if (token.text.length) yield token;
+        continue;
+      }
       const { text, authoredPosition } = token;
       const location = authoredPosition?.copy();
       let locationOffset = 0;

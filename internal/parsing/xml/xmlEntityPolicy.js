@@ -1071,6 +1071,16 @@ function chargeEntityUse(entity, policy, counters) {
 const textReferenceDelimiter = /[;&<> \t\r\n]/gu;
 const quotedReferenceDelimiter = /[;&<>"' \t\r\n]/gu;
 
+// Entity placement follows authored tags even when expansion leaves their
+// spelling alone. The XML reader still validates nesting and tag names.
+function finishTag(documentPlacement, text, start, end) {
+  if (!documentPlacement) return;
+  if (text[start + 1] === "/")
+    documentPlacement.depth = Math.max(0, documentPlacement.depth - 1);
+  else if (text[start + 1] !== "!" && text[end - 2] !== "/")
+    documentPlacement.depth += 1;
+}
+
 const expandDocumentEntities = (
   text,
   resolveEntity,
@@ -1149,14 +1159,6 @@ const expandDocumentEntities = (
       }
     );
   };
-  function finishTag(start, end) {
-    if (!documentPlacement) return;
-    if (text[start + 1] === "/")
-      documentPlacement.depth = Math.max(0, documentPlacement.depth - 1);
-    else if (text[start + 1] !== "!" && text[end - 2] !== "/")
-      documentPlacement.depth += 1;
-  }
-
   function appendDtdTag(tag) {
     for (const part of dtdAttributeParts(tag)) {
       if (typeof part === "string") {
@@ -1318,7 +1320,7 @@ const expandDocumentEntities = (
             chunkStart = tag.end;
             return terminalFault();
           }
-          finishTag(offset, tag.end);
+          finishTag(documentPlacement, text, offset, tag.end);
           offset = tag.end;
           chunkStart = offset;
           continue;
@@ -1336,7 +1338,7 @@ const expandDocumentEntities = (
       quote = character;
     } else if (insideTag && character === ">") {
       insideTag = false;
-      finishTag(authoredTagStart, offset + 1);
+      finishTag(documentPlacement, text, authoredTagStart, offset + 1);
     }
 
     if (character !== "&" || (insideTag && !quote)) {
@@ -1707,6 +1709,28 @@ export function* xmlEntityPreparationSteps(
     longestEntityName = Math.max(longestEntityName, name.length);
   return {
     prepare,
+    // Only the stream knows that this is a complete authored token. Its
+    // caller owns the byte cursor. Keep partial tags, ATTLIST processing
+    // and references on the full path, including the original limit errors.
+    prepareToken(token, position, bytes, unit, deferMalformedAttribute) {
+      const { kind, text } = token;
+      if (
+        (kind === "text" ||
+          kind === "close" ||
+          (kind === "open" && counters.attributeDeclarations.size === 0)) &&
+        !text.includes("&") &&
+        3 * text.length <= limits.maxExpandedXmlBytes - bytes
+      ) {
+        if (kind !== "text") finishTag(documentPlacement, text, 0, text.length);
+        return text;
+      }
+      return prepare(text, position, {
+        precedingBytes: bytes,
+        precedingUnit: unit,
+        openingToken: kind === "open" ? token : undefined,
+        deferMalformedAttribute: kind === "open" && deferMalformedAttribute,
+      });
+    },
     prepareContentReference,
     longestEntityName,
   };

@@ -34,10 +34,29 @@ function nativeProjection(axiom) {
   );
 }
 
+// Ordinary assertions with fixed fields have no nested source arity to
+// preserve. The structural sink already checks their full typed values,
+// including literal spelling and anonymous scope. Redispatch still prepares
+// representatives for its own replacement and removal history.
+function flatAssertion(axiom) {
+  if (!isNativeStructuralValue(axiom) || axiom.annotations.length) return false;
+  switch (axiom.kind) {
+    case OWLObjectKind.CLASS_ASSERTION_AXIOM:
+      return axiom.classExpression.kind === OWLObjectKind.CLASS;
+    case OWLObjectKind.OBJECT_PROPERTY_ASSERTION_AXIOM:
+      return axiom.property.kind === OWLObjectKind.OBJECT_PROPERTY;
+    case OWLObjectKind.DATA_PROPERTY_ASSERTION_AXIOM:
+    case OWLObjectKind.ANNOTATION_ASSERTION_AXIOM:
+      return true;
+    default:
+      return false;
+  }
+}
+
 // Only these axiom bodies consist of the kind and a single normalized set.
 // The native projection proof covers its immutable operands and annotations.
 function singletonOperand(axiom) {
-  if (!nativeProjection(axiom)) return;
+  if (!isNativeStructuralValue(axiom)) return;
   let members;
   switch (axiom.kind) {
     case OWLObjectKind.EQUIVALENT_CLASSES_AXIOM:
@@ -50,7 +69,7 @@ function singletonOperand(axiom) {
     default:
       return;
   }
-  if (members.length === 1) return members[0];
+  if (members.length === 1 && nativeProjection(axiom)) return members[0];
 }
 
 /** One attempt's settled output and the additions of at most one redispatch. */
@@ -92,6 +111,7 @@ export class JavaRdfAxiomAdmission {
   }
 
   async prepareRelation(axiom, identify) {
+    if (!this.#pending && flatAssertion(axiom)) return;
     if (!nativeProjection(axiom)) return;
     const relations = (this.#relations ??= {
       constructions: new Map(),

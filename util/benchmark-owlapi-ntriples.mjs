@@ -1,5 +1,6 @@
 import {
   median,
+  medianEventLoopTimes,
   RUN_COUNT,
   WARMUP_COUNT,
   SAMPLE_INTERVAL_MS,
@@ -148,7 +149,7 @@ for (const benchmark of benchmarks) {
           ({ retainedHeapDeltaBytes }) => retainedHeapDeltaBytes,
         ),
       ),
-      wallMs: median(measurements.map(({ wallMs }) => wallMs)),
+      ...medianEventLoopTimes(measurements),
     },
   });
 }

@@ -41,6 +41,8 @@ const predefined = new Map([
   ["quot", '"'],
 ]);
 const empty = Object.freeze([]);
+const noAttributes = Object.freeze({ raw: empty, selfClosing: false });
+const emptyElement = Object.freeze({ raw: empty, selfClosing: true });
 const cachedNamesPerKind = 2048;
 const cachedNameCodeUnits = 512;
 
@@ -297,9 +299,12 @@ export class XmlEventReader {
   }
 
   #scanAttributes(text, name, terminal, normalize, defaultStart) {
+    let position = name.length + 1;
+    if (text.length === position + 1 && text.endsWith(">")) return noAttributes;
+    if (text.length === position + 2 && text.endsWith("/>"))
+      return emptyElement;
     const raw = [];
     let seen;
-    let position = name.length + 1;
     for (;;) {
       attributeName.lastIndex = position;
       const match = attributeName.exec(text);

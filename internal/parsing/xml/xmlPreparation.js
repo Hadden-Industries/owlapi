@@ -299,13 +299,13 @@ export function createXmlPreparation(
           }
         }
         if (hasDoctype || (resolveUndeclaredReferences && text.includes("&"))) {
-          text = entities.prepare(text, position, {
-            precedingBytes: expandedBytes,
-            precedingUnit: lastUnit,
-            openingToken: kind === "open" ? token : undefined,
-            deferMalformedAttribute:
-              kind === "open" && !replacement?.hasPendingMarkup(),
-          });
+          text = entities.prepareToken(
+            token,
+            position,
+            expandedBytes,
+            lastUnit,
+            !replacement?.hasPendingMarkup(),
+          );
         }
       }
 

@@ -44,8 +44,9 @@ export const sampleHeap = async (operation) => {
   };
 };
 
-/** Preserved sampling mode used by benchmark-owlapi-jsonld.mjs. */
-export const sampleJsonLdEventLoop = async (operation) => {
+// Preserve the final turn for delay and peak sampling. Capture the operation
+// boundary first so timer scheduling cannot be mistaken for parser work.
+const sampleWithFinalTurn = async (operation, wallAfterHeap) => {
   globalThis.gc?.();
   const startHeapBytes = process.memoryUsage().heapUsed;
   let peakHeapBytes = startHeapBytes;
@@ -58,54 +59,42 @@ export const sampleJsonLdEventLoop = async (operation) => {
     peakHeapBytes = Math.max(peakHeapBytes, process.memoryUsage().heapUsed);
   }, SAMPLE_INTERVAL_MS);
   const startedAt = performance.now();
+  let operationMs;
   try {
     await operation();
+    operationMs = performance.now() - startedAt;
     await new Promise((resolve) => setTimeout(resolve, 0));
   } finally {
     clearInterval(sampler);
   }
+  // The established JSON-LD wall clock includes the last heap observation.
+  let wallMs = wallAfterHeap ? undefined : performance.now() - startedAt;
   const endHeapBytes = process.memoryUsage().heapUsed;
   peakHeapBytes = Math.max(peakHeapBytes, endHeapBytes);
-  return {
-    maxEventLoopDelayMs,
-    peakHeapBytes,
-    peakHeapDeltaBytes: Math.max(0, peakHeapBytes - startHeapBytes),
-    retainedHeapDeltaBytes: endHeapBytes - startHeapBytes,
-    wallMs: performance.now() - startedAt,
-  };
-};
-
-/** Preserved sampling mode used by benchmark-owlapi-nquads.mjs, benchmark-owlapi-ntriples.mjs, benchmark-owlapi-trig.mjs, benchmark-owlapi-turtle.mjs. */
-export const sampleEventLoop = async (operation) => {
-  globalThis.gc?.();
-  const startHeapBytes = process.memoryUsage().heapUsed;
-  let peakHeapBytes = startHeapBytes;
-  let maxEventLoopDelayMs = 0;
-  let expectedSampleAt = performance.now() + SAMPLE_INTERVAL_MS;
-  const sampler = setInterval(() => {
-    const now = performance.now();
-    maxEventLoopDelayMs = Math.max(maxEventLoopDelayMs, now - expectedSampleAt);
-    expectedSampleAt = now + SAMPLE_INTERVAL_MS;
-    peakHeapBytes = Math.max(peakHeapBytes, process.memoryUsage().heapUsed);
-  }, SAMPLE_INTERVAL_MS);
-  const startedAt = performance.now();
-  try {
-    await operation();
-    await new Promise((resolve) => setTimeout(resolve, 0));
-  } finally {
-    clearInterval(sampler);
-  }
-  const wallMs = performance.now() - startedAt;
-  const endHeapBytes = process.memoryUsage().heapUsed;
-  peakHeapBytes = Math.max(peakHeapBytes, endHeapBytes);
+  wallMs ??= performance.now() - startedAt;
   return {
     maxEventLoopDelayMs,
     peakHeapBytes,
     peakHeapDeltaBytes: Math.max(0, peakHeapBytes - startHeapBytes),
     retainedHeapDeltaBytes: endHeapBytes - startHeapBytes,
     wallMs,
+    operationMs,
+    postOperationMs: wallMs - operationMs,
   };
 };
+
+export const sampleJsonLdEventLoop = (operation) =>
+  sampleWithFinalTurn(operation, true);
+export const sampleEventLoop = (operation) =>
+  sampleWithFinalTurn(operation, false);
+
+export const medianEventLoopTimes = (measurements) => ({
+  wallMs: median(measurements.map(({ wallMs }) => wallMs)),
+  operationMs: median(measurements.map(({ operationMs }) => operationMs)),
+  postOperationMs: median(
+    measurements.map(({ postOperationMs }) => postOperationMs),
+  ),
+});
 
 /** Preserved sampling mode used by benchmark-owlapi-owl-to-rdf.mjs. */
 export const sampleObservedHeap = async (operation) => {
