@@ -31,10 +31,10 @@ const load = (format, text, parsingMode = "preserve") =>
     { parsingMode },
   );
 
-const expressions = (ontology, kind) => {
+const expressionsIn = (roots, kind) => {
   const found = [];
   const seen = new Set();
-  const pending = [...ontology.getAxioms()];
+  const pending = [...roots];
   while (pending.length) {
     const value = pending.pop();
     if (!value || typeof value !== "object" || seen.has(value)) continue;
@@ -44,6 +44,8 @@ const expressions = (ontology, kind) => {
   }
   return found;
 };
+const expressions = (ontology, kind) =>
+  expressionsIn(ontology.getAxioms(), kind);
 
 describe.each(["dl", "krss1", "krss2"])("%s Boolean source arity", (format) => {
   test.each(booleanKinds)(
@@ -178,9 +180,30 @@ describe("RDF Boolean constructor arity", () => {
       { parsingMode },
     );
   const operandCounts = (ontology, kind) =>
-    expressions(ontology, kind)
+    // Equal constructors may share a value across different axioms.
+    // Count each owner while visiting a shared subtree only once per axiom.
+    [...ontology.getAxioms()]
+      .flatMap((axiom) => expressionsIn([axiom], kind))
       .map(({ operands }) => operands.length)
       .sort((left, right) => left - right);
+
+  const checkJavaOwners = (ontology) => {
+    const cls = (name) => ["OWLClass", ["IRI", "urn:owlapi:singleton:" + name]];
+    const union = (...names) => ["OWLObjectUnionOf", names.map(cls)];
+    expect([...ontology.getAxioms()].map((a) => a.toStructuralTuple())).toEqual(
+      expect.arrayContaining([
+        ["OWLSubClassOfAxiom", cls("UnionSubject"), union("B"), []],
+        ["OWLEquivalentClassesAxiom", [cls("LegacySubject"), union("B")], []],
+        ["OWLSubClassOfAxiom", cls("PairSubject"), union("B", "C"), []],
+        [
+          "OWLSubClassOfAxiom",
+          cls("IntersectionSubject"),
+          ["OWLObjectIntersectionOf", [cls("C")]],
+          [],
+        ],
+      ]),
+    );
+  };
 
   test.each([
     ["java-owlapi-5.5.1", "compatible", [1, 1, 2], [1]],
@@ -202,6 +225,11 @@ describe("RDF Boolean constructor arity", () => {
       expect(operandCounts(ontology, "OWLObjectIntersectionOf")).toEqual(
         intersection,
       );
+      if (
+        behaviorProfileId === "java-owlapi-5.5.1" &&
+        parsingMode === "compatible"
+      )
+        checkJavaOwners(ontology);
     },
   );
 
@@ -232,7 +260,11 @@ describe("RDF Boolean constructor arity", () => {
     );
   });
 
-  test.each([OWLDocumentFormats.FUNCTIONAL, OWLDocumentFormats.RDF_XML])(
+  test.each([
+    OWLDocumentFormats.FUNCTIONAL,
+    OWLDocumentFormats.RDF_XML,
+    OWLDocumentFormats.TURTLE,
+  ])(
     "Java-compatible singleton constructors survive storage in %s",
     async (format) => {
       const options = { behaviorProfileId: "java-owlapi-5.5.1" };
@@ -244,6 +276,7 @@ describe("RDF Boolean constructor arity", () => {
         "compatible",
       );
       expect(operandCounts(original, "OWLObjectUnionOf")).toEqual([1, 1, 2]);
+      checkJavaOwners(original);
       const destination = new StringDocumentTarget();
       await manager.saveOntology(original, format, destination);
       const restored = await read(
@@ -255,6 +288,7 @@ describe("RDF Boolean constructor arity", () => {
       const keys = (ontology) =>
         [...ontology.getAxioms()].map((axiom) => axiom.structuralKey()).sort();
       expect(keys(restored)).toEqual(keys(original));
+      checkJavaOwners(restored);
     },
   );
 });
