@@ -27,7 +27,6 @@ import {
   IRI,
   StructuralSet,
   isFactoryStructuralObject,
-  usesNativeStructuralKeys,
 } from "../../model/structural.js";
 import { normalizeCardinality } from "../model/cardinality.js";
 import {
@@ -54,7 +53,12 @@ import { JavaRdfAxiomAdmission } from "./javaRdfAxiomAdmission.js";
 import { javaIntegerLexicalForm, javaSynonym } from "./javaRdfVocabulary.js";
 import { isRestrictionOperand, isScopedListHead } from "./javaRdfPending.js";
 import { createJavaSubjectView } from "./javaRdfSubjectView.js";
-import { recoverListTerminator, requireSingleTriple } from "./javaRdfLists.js";
+import {
+  listProjection,
+  projectListAxiom,
+  recoverListTerminator,
+  requireSingleTriple,
+} from "./javaRdfLists.js";
 import { javaTraversalEnabled } from "../behavior/javaRdfTraversal.js";
 import { ncNameSuffix } from "../parsing/xml/xmlNames.js";
 import {
@@ -7476,7 +7480,7 @@ class RdfGraphInterpreter {
   }
 
   #classExpressionList(edge, memberDepth) {
-    return this.#rdfList(
+    return this.#typedList(
       edge,
       (item) => {
         if (
@@ -7492,14 +7496,16 @@ class RdfGraphInterpreter {
         this.#scopedExpressions?.classListMember?.(item);
         return this.#classExpression(item, memberDepth);
       },
-      undefined,
-      undefined,
-      { kind: "class expression", depth: memberDepth },
+      "class expression",
+      memberDepth,
     );
   }
 
   async #objectBooleanClassList(edge, memberDepth) {
-    const operands = await this.#classExpressionList(edge, memberDepth);
+    const { members: operands } = await this.#classExpressionList(
+      edge,
+      memberDepth,
+    );
     const operation =
       edge.predicate.value === OWL_VOCABULARY.intersectionOf
         ? "getOWLObjectIntersectionOf"
@@ -7513,16 +7519,15 @@ class RdfGraphInterpreter {
     // The typed list reader has already checked this use's physical evidence,
     // relative depth and effects. Only the immutable expression is reusable.
     const list = this.#scopedExpressions?.liveLists?.shared(edge.object);
-    if (
-      !list ||
-      !hasNativeFactoryOperation(this.#originalFactory, operation) ||
-      !usesNativeStructuralKeys()
-    )
-      return construct();
-    const projections = (list.expressions ??= new Map());
-    if (projections.has(operation)) return projections.get(operation);
+    const projection = listProjection(
+      list,
+      operation,
+      list && hasNativeFactoryOperation(this.#originalFactory, operation),
+    );
+    if (projection?.expression) return projection.expression;
     const value = construct();
-    if (isFactoryStructuralObject(value)) projections.set(operation, value);
+    if (projection && isFactoryStructuralObject(value))
+      projection.expression = value;
     return value;
   }
 
@@ -9979,16 +9984,25 @@ class RdfGraphInterpreter {
                 )
               : factory[operation](operands);
         } catch (error) {
-          // A supplied factory still receives the physically validated
-          // operands through its own operation. Report its known arity
-          // limitation without replacing its result or hiding other errors.
+          if (!scope || factory !== this.#dataFactory) throw error;
+          // A successful factory return can surface the caller's abort
+          // reason here, even when it is itself a factory arity error.
+          this.#execution.check();
           if (
-            !scope ||
-            factory !== this.#dataFactory ||
             !(error instanceof RangeError) ||
             error.message !== "operands requires at least 2 value(s)"
           )
             throw error;
+          // A supplied operation can also reject an unrelated argument.
+          // Only a genuinely singleton operand set has this limitation.
+          const distinct = new StructuralSet();
+          for (const operand of operands) {
+            const turn = this.#execution.cooperate();
+            if (turn) await turn;
+            distinct.add(operand);
+            if (distinct.size > 1) throw error;
+          }
+          if (distinct.size !== 1) throw error;
           throw new UnsupportedConstructError(
             "The supplied data factory cannot represent a Java singleton data range",
             { construct: pattern.predicate.value },
@@ -10832,38 +10846,32 @@ class RdfGraphInterpreter {
           axiom = buildDisjointPair(left, right);
         } else {
           const owner = await this.#classExpression(edge.subject, 0);
-          const members = await this.#classExpressionList(edge, 1);
-          const shared =
-            hasNativeFactoryOperation(
-              this.#originalFactory,
-              "getOWLDisjointUnionAxiom",
-            ) &&
-            isFactoryStructuralObject(owner) &&
-            usesNativeStructuralKeys() &&
-            scope.liveLists.shared(edge.object);
-          const prior = shared && shared.disjointUnions?.get(event.subject);
-          if (prior) {
-            const annotations = scope.annotations();
-            axiom = annotations.length
-              ? prior.getAnnotatedAxiom(annotations)
-              : prior;
-          } else {
+          const list = await this.#classExpressionList(edge, 1);
+          const operation = "getOWLDisjointUnionAxiom";
+          const projection = listProjection(
+            list,
+            operation,
+            hasNativeFactoryOperation(this.#originalFactory, operation) &&
+              isFactoryStructuralObject(owner),
+          );
+          if (!projection?.owners)
             await requireDistinctListArity(
-              members,
+              list.members,
               2,
               OWL_VOCABULARY.disjointUnionOf,
               this.#execution,
             );
-            axiom = this.#dataFactory.getOWLDisjointUnionAxiom(
-              owner,
-              members,
-              scope.annotations(),
-            );
-            if (shared && isFactoryStructuralObject(axiom)) {
-              const bodies = (shared.disjointUnions ??= new WeakMap());
-              bodies.set(event.subject, axiom.getAxiomWithoutAnnotations());
-            }
-          }
+          axiom = projectListAxiom(
+            projection,
+            event.subject,
+            scope.annotations(),
+            (annotations) =>
+              this.#dataFactory.getOWLDisjointUnionAxiom(
+                owner,
+                list.members,
+                annotations,
+              ),
+          );
         }
         if (live) this.#consume(edge);
         return axiom;
@@ -10879,7 +10887,7 @@ class RdfGraphInterpreter {
       listAxiomMembers: async (event, individuals) => {
         const edge = scope.admittedRow(event);
         if (!individuals) return this.#classExpressionList(edge, 0);
-        const { members } = await this.#typedList(
+        return this.#typedList(
           edge,
           (item) =>
             item.termType === "Literal"
@@ -10888,7 +10896,6 @@ class RdfGraphInterpreter {
           "individual",
           0,
         );
-        return members;
       },
     };
   }
@@ -11104,7 +11111,10 @@ class RdfGraphInterpreter {
         if (yielded) await yielded;
       }
       this.#execution.check();
-      if (!validateOnly) this.#transaction.addAxiom(rule);
+      if (!validateOnly) {
+        const admission = this.#transaction.addAxiom(rule);
+        if (admission instanceof Promise) await admission;
+      }
       const pause = this.#execution.cooperate();
       if (pause) await pause;
     };
@@ -11247,7 +11257,9 @@ class RdfGraphInterpreter {
       undefined,
       evaluation,
     );
-    return { members, physicalCount: evaluation.physicalCount };
+    return (
+      evaluation.list ?? { members, physicalCount: evaluation.physicalCount }
+    );
   }
 
   async #liveTypedList(edge, decodeItem, evaluation) {
@@ -11266,6 +11278,7 @@ class RdfGraphInterpreter {
       await scope.reuseListEffects(shared);
       scope.validated &&= Boolean(shared.proven);
       evaluation.physicalCount = shared.physicalCount;
+      evaluation.list = shared;
       return shared.members;
     }
     // The prospective child depth is not a visited depth for an empty list.
@@ -11298,6 +11311,7 @@ class RdfGraphInterpreter {
       result.proven = scope.validated && scope.canProve();
       lists.recordKind(head, evaluation.kind);
       evaluation.physicalCount = result.physicalCount;
+      evaluation.list = result;
       return result.members;
     } finally {
       scope.deepest = Math.max(scope.deepest, previous.deepest);

@@ -95,15 +95,16 @@ export function createRepeatedClassExpressionReader(
   }
 
   async function read(root, allowHits) {
-    const seen = new Set();
+    const seen = new Map();
     let skipped = false;
     let unsupported = false;
+    let firstOccurrence = Infinity;
     const pending = [{ term: root, role: "class", depth: 0, preceding: 0 }];
     const results = [];
     while (pending.length) {
       const frame = pending.pop();
       const { term, role, depth, preceding, predicates } = frame;
-      // Only an intrinsic grammar miss unwinds through the active parents.
+      // A failure unwinds only the prefix inspected in predicate order.
       // Unvisited siblings contribute neither work nor validation facts.
       if (unsupported && !predicates) continue;
       const turn = cooperate?.();
@@ -134,13 +135,17 @@ export function createRepeatedClassExpressionReader(
           spine,
           longest: Math.max(longest, spine),
         };
-        completed[role].set(term.value, result);
+        // A repeat is intrinsic only for open frames containing both
+        // visits. A later sibling can still be a valid independent tree.
+        if (frame.entry <= firstOccurrence)
+          completed[role].set(term.value, result);
         results.push(result);
         continue;
       }
 
       const blank = term.termType === "BlankNode";
-      const repeated = blank && seen.has(term.value);
+      const priorEntry = blank ? seen.get(term.value) : undefined;
+      const repeated = priorEntry !== undefined;
       const length =
         role === "list" && blank && !repeated ? preceding + 1 : undefined;
       // An earlier hit may hide a repeated physical node in a sibling.
@@ -153,9 +158,11 @@ export function createRepeatedClassExpressionReader(
       )
         return read(root, false);
       check?.(term, role === "class" ? depth : undefined, length);
-      if (repeated) return undefined;
-      if (!blank || (role !== "class" && role !== "list")) {
-        unsupported = !isTerminalOperand(term, role);
+      if (repeated || !blank || (role !== "class" && role !== "list")) {
+        if (repeated) firstOccurrence = priorEntry;
+        // The repeated class edge was charged above. A repeated list
+        // cell was not entered and adds no length to the checked spine.
+        unsupported = repeated || !isTerminalOperand(term, role);
         results.push({
           id: unsupported ? undefined : intern(terminals, termKey(term)),
           height: role === "class" ? 0 : undefined,
@@ -164,7 +171,8 @@ export function createRepeatedClassExpressionReader(
         });
         continue;
       }
-      seen.add(term.value);
+      frame.entry = seen.size;
+      seen.set(term.value, frame.entry);
       const prior = allowHits && completed[role].get(term.value);
       if (prior) {
         // A prefix extends only the current rest spine, not any nested list.

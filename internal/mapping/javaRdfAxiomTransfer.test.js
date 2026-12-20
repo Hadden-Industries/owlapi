@@ -766,6 +766,133 @@ test.each(readers)(
   },
 );
 
+test.each([
+  ["unionOf", "getOWLDataUnionOf"],
+  ["intersectionOf", "getOWLDataIntersectionOf"],
+])(
+  "owl:%s distinguishes factory cancellation and failure from an unsupported singleton",
+  async (field, operation) => {
+    const native = new OWLDataFactory(java);
+    let reason;
+    try {
+      native[operation]([]);
+    } catch (error) {
+      reason = error;
+    }
+    expect(reason).toBeInstanceOf(RangeError);
+    const unrelated = new RangeError(
+      "other operands requires at least 2 value(s)",
+    );
+    for (const action of [
+      "cancel",
+      "same message",
+      "other failure",
+      "singleton",
+    ]) {
+      const controller = new AbortController();
+      const distinct = action === "cancel" || action === "same message";
+      const member = distinct ? "xsd:integer" : "xsd:string";
+      const body = `:p a owl:DatatypeProperty ; rdfs:range [a rdfs:Datatype;owl:${field} (xsd:string ${member})] . `;
+      let calls = 0;
+      class Supplied extends OWLDataFactory {
+        [operation](members) {
+          calls++;
+          if (action === "same message") throw reason;
+          if (action === "other failure") throw unrelated;
+          const result = super[operation](members);
+          if (action === "cancel") controller.abort(reason);
+          return result;
+        }
+      }
+      const manager = OWLManager.createOWLOntologyManager({
+        ...java,
+        dataFactory: new Supplied(java),
+      });
+      const index = traceManagerIndex(manager);
+      const result = manager.loadOntologyFromOntologyDocument(
+        new StringDocumentSource(prefixes + body, { format }),
+        { parsingMode: "compatible", signal: controller.signal },
+      );
+      if (action === "singleton")
+        await expect(result).rejects.toMatchObject({
+          code: "UNSUPPORTED_CONSTRUCT",
+          construct: owl + field,
+        });
+      else
+        await expect(result).rejects.toBe(
+          action === "other failure" ? unrelated : reason,
+        );
+      expect(calls).toBe(1);
+      expect(index.ontologies()).toEqual([]);
+    }
+  },
+);
+
+test.each([true, false])(
+  "a large sameAs payload reaches the cancellation boundary before admission (abort %s)",
+  async (abort) => {
+    const size = 131072;
+    const text =
+      prefixes +
+      "_:r a owl:Axiom;owl:annotatedSource :s;owl:annotatedProperty owl:sameAs;owl:annotatedTarget :t;rdfs:label " +
+      Array.from({ length: size }, (_, i) => '"note' + i + '"').join(",") +
+      " . ";
+    const controller = new AbortController();
+    const reason = new Error("cancel during payload drain");
+    const now = performance.now.bind(performance);
+    let timer, clock, received;
+    class ObservePayload extends OWLDataFactory {
+      getOWLSameIndividualAxiom(individuals, annotations) {
+        received = annotations.length;
+        if (abort) {
+          let time = now();
+          clock = jest
+            .spyOn(performance, "now")
+            .mockImplementation(() => (time += 60));
+          timer = setTimeout(() => controller.abort(reason), 0);
+          const due = now() + 4;
+          while (now() < due) {
+            /* Ensure that the timer is due independently of normalization speed. */
+          }
+        }
+        return super.getOWLSameIndividualAxiom(individuals, annotations);
+      }
+    }
+    const manager = OWLManager.createOWLOntologyManager({
+      ...java,
+      dataFactory: new ObservePayload(java),
+    });
+    const index = traceManagerIndex(manager);
+    const delivery = observeDelivery();
+    try {
+      const read = manager.loadOntologyFromOntologyDocument(
+        new StringDocumentSource(text, { format }),
+        {
+          parsingMode: "compatible",
+          maxAxioms: 0,
+          collectWarnings: false,
+          signal: controller.signal,
+        },
+      );
+      if (abort) await expect(read).rejects.toBe(reason);
+      else
+        await expect(read).rejects.toMatchObject({
+          code: "RESOURCE_LIMIT_EXCEEDED",
+          resource: "maxAxioms",
+          limit: 0,
+        });
+      expect(received).toBe(size);
+      expect(controller.signal.aborted).toBe(abort);
+      expect(delivery()).toEqual({ batches: [], individual: [] });
+      expect(index.ontologies()).toEqual([]);
+    } finally {
+      clearTimeout(timer);
+      clock?.mockRestore();
+    }
+  },
+  60000,
+);
+
 test("valid disjoint union preserves an unrelated supplied factory RangeError", async () => {
   const reason = new RangeError("supplied disjoint union failure");
   class RejectingFactory extends OWLDataFactory {

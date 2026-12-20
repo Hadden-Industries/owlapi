@@ -977,6 +977,119 @@ for (const observe of [observeDirect, observeManager])
     },
   );
 
+for (const [family, kind, member] of [
+  ["AllDifferent", "DifferentIndividuals", individual],
+  ["AllDisjointClasses", "DisjointClasses", cls],
+  ["AllDisjointProperties", "DisjointDataProperties", dp],
+]) {
+  const properties = family === "AllDisjointProperties";
+  const fixture = {
+    id: family,
+    format: "turtle",
+    text:
+      prefixes +
+      (properties
+        ? ":z a owl:ObjectProperty . :a a owl:AnnotationProperty . "
+        : "") +
+      "_:h rdf:first :p; rdf:rest (:z :a :z) . " +
+      ["one", "two", "one"]
+        .map(
+          (text, i) =>
+            `_:r${i} a owl:${family}; owl:members _:h; rdfs:label "${text}" .`,
+        )
+        .join(" "),
+  };
+  for (const manager of [false, true])
+    test.each(explicitEntries([fixture]))(
+      (manager ? "manager" : "direct") +
+        " $request.id $transport $mode preserves each shared owner's payload and member uses",
+      async (entry) => {
+        const cap = properties ? 4 : 2;
+        const { ontology, diagnostics, unparsed } = await cappedRead(
+          entry,
+          manager,
+          cap,
+          {},
+          true,
+        );
+        const values = [...ontology.getAxioms()].map((a) =>
+          a.toStructuralTuple(),
+        );
+        expect(values).toHaveLength(cap);
+        expect(values).toEqual(
+          expect.arrayContaining(
+            ["one", "two"].map((text) => [
+              "OWL" + kind + "Axiom",
+              ["a", "p", "z"].map(member),
+              [label(text)],
+            ]),
+          ),
+        );
+        expect(unparsed).toEqual([]);
+        const conflicts = properties
+          ? [
+              ["z", "object"],
+              ["a", "annotation"],
+              ["z", "object"],
+            ]
+          : [];
+        expect(
+          diagnostics
+            .slice(1)
+            .map((d) => [
+              d.code,
+              d.iri,
+              d.existingCategories,
+              d.requestedCategory,
+            ]),
+        ).toEqual(
+          [0, 1, 2].flatMap(() =>
+            conflicts.map(([name, role]) => [
+              "RDF_PROPERTY_CATEGORY_REUSE",
+              "urn:roles:" + name,
+              [role],
+              "data",
+            ]),
+          ),
+        );
+        await expect(cappedRead(entry, manager, cap - 1)).rejects.toMatchObject(
+          {
+            code: "RESOURCE_LIMIT_EXCEEDED",
+            resource: "maxAxioms",
+            limit: cap - 1,
+          },
+        );
+      },
+    );
+  test(
+    family + " still calls the supplied operation at every owner",
+    async () => {
+      const operation = "getOWL" + kind + "Axiom";
+      const calls = [];
+      class Supplied extends OWLDataFactory {
+        [operation](members, annotations) {
+          calls.push([members.length, annotations[0].value.lexicalForm]);
+          return super[operation](members, annotations);
+        }
+      }
+      await cappedRead(
+        explicitEntries([fixture])[0],
+        false,
+        4,
+        {},
+        false,
+        new Supplied(java),
+      );
+      expect(calls.map(([length]) => length)).toEqual([4, 4, 4]);
+      expect(calls.map(([, text]) => text).sort()).toEqual([
+        "one",
+        "one",
+        "two",
+      ]);
+    },
+  );
+}
+
 const represented = (owner, source, predicate, target, note = "hi") =>
   ` _:${owner} a owl:Axiom; owl:annotatedSource ${source};owl:annotatedProperty ${predicate};owl:annotatedTarget ${target};rdfs:label "${note}" . `;
 const pairCases = [

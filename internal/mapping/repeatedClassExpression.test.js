@@ -46,8 +46,113 @@ function fixture() {
   const union = (id, ...items) => expression(id, owl.unionOf, list(id, items));
   const read = async (term) => rows.get(term.value);
   const isSingleEntry = (term) => incoming.get(term.value) === 1;
-  return { complement, list, union, expression, read, isSingleEntry };
+  return { complement, list, union, expression, read, isSingleEntry, named };
 }
+
+test("a repeat certifies only frames enclosing both occurrences", async () => {
+  const { complement, union, read } = fixture();
+  const leaf = complement("leaf");
+  const sibling = union("sibling", leaf, complement("valid"));
+  const root = union("repeat", leaf, sibling, complement("unvisited"));
+  const visits = [];
+  const signature = createRepeatedClassExpressionReader(
+    (term) => {
+      visits.push(term.value);
+      return read(term);
+    },
+    (term) => term.value,
+  );
+  expect(await signature(root)).toBeUndefined();
+  expect(visits).not.toContain("unvisited");
+  visits.length = 0;
+  expect(await signature(root)).toBeUndefined();
+  expect(visits).toEqual([]);
+  expect(await signature(leaf)).toBeDefined();
+  expect(await signature(sibling)).toBeDefined();
+  expect(visits).toContain("valid");
+});
+
+test("an intrinsic repeat checks only its inspected list spine, at the new depth and length", async () => {
+  const { complement, list, expression, read } = fixture();
+  const leaf = complement("leaf");
+  const tail = list("cell", [leaf, leaf, complement("ignored")]);
+  const root = expression("root", owl.unionOf, tail);
+  const signature = createRepeatedClassExpressionReader(
+    read,
+    (term) => term.value,
+    {
+      maxExpressionDepth: 2,
+      maxRdfListLength: 2,
+      check(_term, depth, length) {
+        if (depth > 2) throw new Error("depth " + depth);
+        if (length > 2) throw new Error("length " + length);
+      },
+    },
+  );
+  expect(await signature(root)).toBeUndefined();
+  await expect(signature(complement("deep", root))).rejects.toThrow("depth 3");
+  const longer = expression(
+    "longer",
+    owl.unionOf,
+    list("extra", [complement("start")], tail),
+  );
+  await expect(signature(longer)).rejects.toThrow("length 3");
+  expect(await signature(root)).toBeUndefined();
+});
+
+test("a cycle charges the repeated edge but an interruption cannot finish its proof", async () => {
+  const { complement, read } = fixture();
+  const cycle = complement("cycle", new DataFactory().blankNode("cycle"));
+  let visits = 0,
+    stop = true;
+  const signature = createRepeatedClassExpressionReader(
+    (term) => {
+      visits++;
+      return read(term);
+    },
+    (term) => term.value,
+    {
+      maxExpressionDepth: 1,
+      check(_term, depth) {
+        if (depth === 1 && stop) throw new Error("stop");
+        if (depth > 1) throw new Error("depth " + depth);
+      },
+    },
+  );
+  await expect(signature(cycle)).rejects.toThrow("stop");
+  stop = false;
+  expect(await signature(cycle)).toBeUndefined();
+  expect(await signature(cycle)).toBeUndefined();
+  expect(visits).toBe(2);
+  await expect(signature(complement("outer", cycle))).rejects.toThrow(
+    "depth 2",
+  );
+});
+
+test.each([32, 64, 128])(
+  "a late repeat at width %i is inspected once under independent wrappers",
+  async (width) => {
+    const { complement, union, named, read } = fixture();
+    const leaf = complement("leaf");
+    const shared = union(
+      "shared",
+      leaf,
+      ...Array(width).fill(named("urn:A")),
+      leaf,
+    );
+    let visits = 0;
+    const signature = createRepeatedClassExpressionReader(
+      (term) => {
+        visits++;
+        return read(term);
+      },
+      (term) => term.value,
+    );
+    for (let i = 0; i < width; i++)
+      expect(await signature(complement("outer" + i, shared))).toBeUndefined();
+    expect(visits).toBe(2 * width + 4);
+  },
+);
 
 test("synchronous row views retain provenance and only a pending read suspends", async () => {
   const { complement, read } = fixture();

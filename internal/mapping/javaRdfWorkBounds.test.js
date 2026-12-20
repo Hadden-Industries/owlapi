@@ -44,12 +44,46 @@ async function measure() {
       { prepared: "  addPrepared(value, key, replace = false) {" },
     ],
     [
+      "internal/collections/structuralProjection.js",
+      { identity: "function captureStructuralKey(value, body = false) {" },
+    ],
+    [
+      "model/owlDataFactory.js",
+      {
+        construction:
+          "const requireStructuralSet = (values, name, minimum) => {",
+      },
+    ],
+    [
+      "internal/mapping/rdfToOwlTranslator.js",
+      { arity: "distinct.add(value);" },
+    ],
+    [
+      "internal/mapping/propertyCategoryPunning.js",
+      {
+        report: "report.keys.push(key);",
+        listUse: "disjointListUse(report) {",
+        resolvedMember: "for (const key of report.keys) {",
+      },
+    ],
+    [
       "internal/mapping/javaRdfTraversal.js",
-      { partition: "if (member.kind === OWLObjectKind.OBJECT_INVERSE_OF) {" },
+      {
+        partition: "if (member.kind === OWLObjectKind.OBJECT_INVERSE_OF) {",
+        annotationInsert: "pending.membership.add(annotation);",
+        annotationDrain: "#takeAnnotations() {",
+        propertyValidation:
+          "if (member.kind === OWLObjectKind.OBJECT_INVERSE_OF)\n",
+      },
     ],
     [
       "internal/mapping/javaRdfLists.js",
-      { chainValidation: "for (const property of properties) {" },
+      {
+        chainValidation: "for (const property of properties) {",
+        decode: "const member = await decode(item);",
+        projectList:
+          "function projectListAxiom(projection, owner, annotations, construct) {",
+      },
     ],
     [
       "internal/mapping/repeatedClassExpression.js",
@@ -60,6 +94,7 @@ async function measure() {
         normalization: "const block = stack.pop();",
         indexEntries: "for (const block of levels[level]) {",
         merge: "function* mergeCoverage(a, b, cooperate) {",
+        signatureSteps: "const frame = pending.pop();",
       },
     ],
     [
@@ -67,7 +102,17 @@ async function measure() {
       { admission: "  add(axiom) {", settlements: "  settleReplacement() {" },
     ],
   ]);
-  const keys = [...probes.values()].flatMap(Object.keys);
+  const extra = {
+    termId: 'if(term.termType==="BlankNode") globalThis.work.blank++;',
+    hashNative:
+      'if(value?.kind==="OWLObjectComplementOf") globalThis.work.complement++;',
+    prepared:
+      'if(["OWLClass","OWLNamedIndividual","OWLDataProperty"].includes(value?.kind)) globalThis.work.member++;',
+    construction: "globalThis.work.setInputs += values?.length ?? 0;",
+  };
+  const keys = [...probes.values()]
+    .flatMap(Object.keys)
+    .concat("blank", "complement", "member", "setInputs");
   function reset() {
     globalThis.work = Object.fromEntries(keys.map((k) => [k, 0]));
   }
@@ -83,18 +128,20 @@ async function measure() {
       const result = next(url, context);
       for (const [path, hooks] of probes) {
         if (!url.endsWith("/" + path)) continue;
-        let source = result.source.toString();
+        let source = result.source.toString().replaceAll("\r\n", "\n");
         for (const [name, marker] of Object.entries(hooks)) {
           assert.equal(
             source.split(marker).length,
             2,
             "Missing or ambiguous operation: " + name,
           );
+          const count =
+            " globalThis.work." + name + "++; " + (extra[name] ?? "");
           source = source.replace(
             marker,
-            name === "partition"
-              ? "globalThis.work.partition++; " + marker
-              : marker + " globalThis.work." + name + "++;",
+            name === "partition" || name === "propertyValidation"
+              ? count + marker
+              : marker + count,
           );
         }
         return { ...result, source };
@@ -181,6 +228,44 @@ async function measure() {
   const label = [
     df.getOWLAnnotation(df.getRDFSLabel(), df.getOWLLiteral("hi")),
   ];
+  // Keep the entire private manager acquisition inside the counters. Model
+  // and residual comparisons below run only after the measurement snapshot.
+  async function checkOwners(id, width, body, expected, residuals = 0) {
+    for (const collectWarnings of [false, true]) {
+      reset();
+      const manager = OWLManager.createOWLOntologyManager(java);
+      const { ontology, documents } =
+        await manager.loadOntologyGraphFromOntologyDocument(
+          new StringDocumentSource(prefixes + body, {
+            format: OWLDocumentFormats.TURTLE,
+          }),
+          { ...java, maxAxioms: expected.length, collectWarnings },
+        );
+      const triples = manager
+        .getOntologyFormat(ontology)
+        .getOntologyLoaderMetaData()
+        .getUnparsedTriples();
+      results.push({
+        id: id + (collectWarnings ? "-warnings" : "-quiet"),
+        width,
+        counts: { ...globalThis.work },
+      });
+      assert.deepEqual(
+        [...ontology.getAxioms()].map((a) => a.toStructuralTuple()),
+        expected.map((a) => a.toStructuralTuple()),
+        id,
+      );
+      assert.equal(triples.length, residuals, id);
+      const diagnostics = documents[0].context.diagnostics.slice(1);
+      assert.deepEqual(
+        diagnostics.map((d) => d.code),
+        Array(collectWarnings ? residuals : 0).fill(
+          "RDF_UNCONSUMED_OWL_TRIPLE",
+        ),
+        id,
+      );
+    }
+  }
   // Supplied operations remain observable on every visit. Check those
   // independently of the native-only work bound.
   async function compare(
@@ -371,6 +456,108 @@ async function measure() {
       }
     }
     const members = many((i) => "[a owl:Class; owl:complementOf :M" + i + "]");
+    const tail = many(() => ":M");
+    const head = "_:h rdf:first :first ;rdf:rest (" + tail + ") . ";
+    const entities = ["first", "M"];
+    const assertion = df.getOWLNamedIndividual(iri("s"));
+    const expression = df.getOWLObjectIntersectionOf(
+      common.map((m) => df.getOWLObjectComplementOf(named(m))),
+    );
+    for (const count of [1, n]) {
+      const suffix = count === 1 ? "-one" : "-many";
+      for (const [family, expected] of [
+        [
+          "AllDisjointClasses",
+          df.getOWLDisjointClassesAxiom(entities.map(named)),
+        ],
+        [
+          "AllDifferent",
+          df.getOWLDifferentIndividualsAxiom(
+            entities.map((m) => df.getOWLNamedIndividual(iri(m))),
+          ),
+        ],
+        [
+          "AllDisjointProperties",
+          df.getOWLDisjointDataPropertiesAxiom(
+            entities.map((m) => df.getOWLDataProperty(iri(m))),
+          ),
+        ],
+      ]) {
+        await checkOwners(
+          family + suffix,
+          n,
+          head + ("[] a owl:" + family + ";owl:members _:h . ").repeat(count),
+          [expected],
+        );
+      }
+      const declaration = df.getOWLDeclarationAxiom(op("s"));
+      for (const [predicate, expected] of [
+        [
+          "rdfs:domain",
+          [
+            declaration,
+            df.getOWLObjectPropertyDomainAxiom(op("s"), expression, label),
+          ],
+        ],
+        [
+          "rdfs:range",
+          [
+            declaration,
+            df.getOWLObjectPropertyRangeAxiom(op("s"), expression, label),
+          ],
+        ],
+        [
+          "rdf:type",
+          [df.getOWLClassAssertionAxiom(expression, assertion, label)],
+        ],
+        [
+          "rdfs:subClassOf",
+          [df.getOWLSubClassOfAxiom(named("s"), expression, label)],
+        ],
+      ]) {
+        const body =
+          (expected.length === 2 ? ":s a owl:ObjectProperty . " : "") +
+          "_:x a owl:Class; owl:intersectionOf (" +
+          members +
+          ") . :s " +
+          predicate +
+          " _:x . " +
+          Array.from({ length: count }, (_, i) =>
+            reify(i, ":s", predicate, "_:x"),
+          ).join(" ");
+        await checkOwners(predicate + suffix, n, body, expected);
+      }
+      const leaf = df.getOWLObjectComplementOf(named("X"));
+      const expected = df.getOWLSubClassOfAxiom(
+        named("C"),
+        df.getOWLObjectComplementOf(df.getOWLObjectUnionOf([named("A"), leaf])),
+      );
+      for (const repeat of [true, false]) {
+        const body =
+          "_:i a owl:Class;owl:complementOf :X . _:shared a owl:Class;owl:unionOf (_:i " +
+          many(() => ":A") +
+          " " +
+          (repeat ? "_:i" : "[a owl:Class;owl:complementOf :X]") +
+          ") . :C rdfs:subClassOf " +
+          Array(count)
+            .fill("[a owl:Class;owl:complementOf _:shared]")
+            .join(",") +
+          " . " +
+          reify(
+            0,
+            ":C",
+            "rdfs:subClassOf",
+            "[a owl:Class;owl:complementOf :Different]",
+          );
+        await checkOwners(
+          (repeat ? "repeat" : "unique") + suffix,
+          n,
+          body,
+          [expected],
+          6,
+        );
+      }
+    }
     const cls = (id) =>
       id + " a owl:Class; owl:intersectionOf (" + members + ") . ";
     for (const [id, target, label] of [
@@ -523,6 +710,24 @@ test("private Java reconstruction work stays bounded across doubling widths", ()
   );
   const groups = Map.groupBy(results, (row) => row.id);
   const failures = [];
+  for (const { id, width, counts } of results) {
+    if (id.startsWith("All")) {
+      expect(counts.setInputs).toBe(width + 1);
+      expect(counts.projectList).toBe(id.includes("-many-") ? width : 1);
+      expect(counts.admission).toBe(counts.projectList);
+      if (id.startsWith("AllDisjointProperties")) {
+        expect(counts.propertyValidation).toBe(width + 1);
+        expect(counts.report).toBe(id.endsWith("-quiet") ? 0 : width + 1);
+        expect(counts.resolvedMember).toBe(counts.report);
+      }
+    }
+    if (id === "repeat-many-quiet" || id === "repeat-many-warnings")
+      expect(counts.signatureSteps).toBeGreaterThan(width);
+    if (/^rdfs?:(domain|range|subClassOf|type)-many-/.test(id)) {
+      expect(counts.annotationInsert).toBe(width);
+      expect(counts.complement).toBeGreaterThanOrEqual(width);
+    }
+  }
   expect(
     Object.keys(results[0].counts).filter(
       (name) => !results.some((row) => row.counts[name] > 0),

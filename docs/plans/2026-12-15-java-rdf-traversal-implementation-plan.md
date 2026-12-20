@@ -1559,6 +1559,24 @@ Supplied operations retain their calls.
 In the shared two-member chain work control, one successful borrowing check now covers subsequent uses with the same mode and limits.
 At width 4,096 this reduces 8,190 member checks to two while retaining every superproperty visit.
 
+#### Construction and admission boundary at `2f15b34f`
+
+Use the same private admission operation for native class assertions, domains, ranges, list axioms and annotated values.
+After construction and before charging, honor a due host turn and preserve the original abort reason.
+Wait for the current admission before the next factory callback, removal or second reading.
+Maintain the ordered payload during cooperative structural insertion and detach it in constant time.
+Before translating a supplied Boolean arity error, recheck cancellation and confirm the actual retained operand set is a singleton.
+
+Use the completed physical list's operation-specific projection for every supported list owner.
+Check the current category and validated input before using a normalized bare body.
+Apply the current owner's annotations and report its ordered diagnostic occurrences after admission.
+Share the settled member classification across owners while preserving each actual conflict.
+
+A repeated physical blank proves an invalid signature only for an open frame containing both visits.
+Keep the checked prefix's length and depth facts, including the first repeat edge.
+Use ordered validation when the available budget cannot cover the prefix.
+Keep a separately reachable suffix eligible for its own check.
+
 ### SLICE-138 · Publish the right document through the real manager
 
 Begin with the reduced seed 137551 control, a declared root importing a preloaded leaf beside a subclass assertion.

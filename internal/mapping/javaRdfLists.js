@@ -1,5 +1,6 @@
 import { OWLSyntaxError } from "../../io/errors.js";
 import { OWLObjectKind } from "../../model/kinds.js";
+import { usesNativeStructuralKeys } from "../../model/structural.js";
 import { isNativeStructuralValue } from "../collections/structuralProjection.js";
 import { documentBlankNodeName } from "../rdfjs/dataModel.js";
 import { termToId } from "../rdfjs/datasetCore.js";
@@ -7,6 +8,30 @@ import {
   OWL_VOCABULARY as owl,
   RDF_VOCABULARY as rdf,
 } from "../rdfjs/vocabulary.js";
+
+// Only a completed acquisition can own a projection. The caller first
+// validates this use's physical links, effects, depth and requested kind.
+export function listProjection(list, operation, native) {
+  if (!list || !native || !usesNativeStructuralKeys()) return;
+  const projections = (list.projections ??= new Map());
+  if (!projections.has(operation)) projections.set(operation, {});
+  return projections.get(operation);
+}
+
+// A chain, key or disjoint union also depends on its owning term. The
+// other n-ary operations depend exclusively on the selected typed members.
+export function projectListAxiom(projection, owner, annotations, construct) {
+  const prior = owner ? projection?.owners?.get(owner) : projection?.bare;
+  if (prior)
+    return annotations.length ? prior.getAnnotatedAxiom(annotations) : prior;
+  const axiom = construct(annotations);
+  if (projection && isNativeStructuralValue(axiom)) {
+    const bare = axiom.getAxiomWithoutAnnotations();
+    if (owner) (projection.owners ??= new WeakMap()).set(owner, bare);
+    else projection.bare = bare;
+  }
+  return axiom;
+}
 
 /** Both reconstruction paths check distinct RDF statements, before Java conversion. */
 export function requireSingleTriple(predicate, observed) {

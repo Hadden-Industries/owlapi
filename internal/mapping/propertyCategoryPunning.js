@@ -610,7 +610,7 @@ export class JavaRdfPunning {
   }
 
   /** Accepted disjointness can diagnose a local reuse without adding a role. */
-  disjointPropertyUse(key, requestedCategory, listed = false) {
+  disjointPropertyUse(key, requestedCategory, listed = false, report) {
     if (
       !this.#input.configuration.collectWarnings ||
       key.term.termType !== "NamedNode"
@@ -619,12 +619,27 @@ export class JavaRdfPunning {
     this.structuralUse(key);
     if (listed && requestedCategory === "object")
       (this.#acceptedDisjointObjects ??= new WeakSet()).add(key);
+    if (report) {
+      report.keys.push(key);
+      return;
+    }
     this.#recordWarning({
       kind: "disjoint-property",
       key,
       requestedCategory,
       listed,
     });
+  }
+
+  disjointListUse(report) {
+    this.#recordWarning({ kind: "disjoint-list", report });
+  }
+
+  #disjointCategory(key, listed) {
+    return (
+      this.ruleCategory(key.term.value) ??
+      (listed && this.#acceptedDisjointObjects?.has(key) ? "object" : undefined)
+    );
   }
 
   #subpropertyEndpoint(key, category) {
@@ -962,11 +977,7 @@ export class JavaRdfPunning {
     if (candidate.kind === "disjoint-property") {
       const { key, requestedCategory, listed } = candidate;
       const iri = key.term.value;
-      const category =
-        this.ruleCategory(iri) ??
-        (listed && this.#acceptedDisjointObjects?.has(key)
-          ? "object"
-          : undefined);
+      const category = this.#disjointCategory(key, listed);
       if (category && category !== requestedCategory)
         warnCategoryReuse(output, iri, [category], requestedCategory);
       return;
@@ -1079,6 +1090,28 @@ export class JavaRdfPunning {
       if (pause) await pause;
       if (candidate.kind === "annotation") continue;
       current = candidate;
+      if (candidate.kind === "disjoint-list") {
+        // The entire ordered member sequence has one settled interpretation.
+        // Each owner retains its own position and all conflicting occurrences.
+        const { report } = candidate;
+        if (!report.conflicts) {
+          report.conflicts = [];
+          for (const key of report.keys) {
+            const turn = execution.cooperate();
+            if (turn) await turn;
+            const category = this.#disjointCategory(key, true);
+            if (category && category !== report.category)
+              report.conflicts.push([key.term.value, category]);
+          }
+          report.keys = undefined;
+        }
+        for (const [iri, category] of report.conflicts) {
+          const turn = execution.cooperate();
+          if (turn) await turn;
+          warnCategoryReuse(output, iri, [category], report.category);
+        }
+        continue;
+      }
       this.#resolveWarning(candidate, output);
     }
     if (count) {
