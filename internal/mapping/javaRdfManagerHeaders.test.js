@@ -486,6 +486,129 @@ function registered(manager, ontology, name, version) {
   expect(id.versionIRI?.value).toBe(version);
   expect(manager.getOntology(id)).toBe(ontology);
 }
+
+// The private TriG reader represents a blank deprecation subject as an
+// anonymous individual. Native Turtle retains the parser's callback IRI.
+// The imported and following Turtle loads expose both allocation boundaries.
+const deprecationCases = [
+  ...["DeprecatedClass", "DeprecatedProperty"].flatMap((marker) =>
+    ["before", "after", "repeat"].map((position) => ({
+      name: marker + " " + position,
+      marker,
+      position,
+    })),
+  ),
+  { name: "ordinary assertion", position: "class" },
+  { name: "no marker", position: "none" },
+];
+for (const format of ["trig", "turtle"])
+  for (const stream of [false, true]) {
+    test.each(deprecationCases)(
+      format +
+        " $name accounts for the first anonymous use (stream " +
+        stream +
+        ")",
+      async ({ marker, position }) => {
+        const route = { auto: false, stream };
+        const dep = marker ? `_:b a owl:${marker} . ` : "";
+        const before = position === "before" || position === "repeat";
+        const after = position === "after" || position === "repeat";
+        const ordinary = position === "class";
+        const text =
+          prefixes +
+          (before ? dep : ordinary ? "_:b a :Class . " : "") +
+          ":root a owl:Ontology; owl:imports :leaf . " +
+          (after ? dep : "") +
+          "\n";
+        for (const loadAnnotationAxioms of [true, false]) {
+          const calls = [];
+          const manager = OWLManager.createOWLOntologyManager({
+            behaviorProfileId: java,
+            documentLoader: {
+              authorize(iri) {
+                calls.push(["authorize", iri.value]);
+                return iri.value === leaf;
+              },
+              load(iri) {
+                calls.push(["load", iri.value]);
+                return input(
+                  prefixes + ":leaf a owl:Ontology . " + generatedClass + "\n",
+                  route,
+                  leaf,
+                );
+              },
+            },
+          });
+          const options = {
+            ...importOptions,
+            parsingMode: "compatible",
+            loadAnnotationAxioms,
+          };
+          const { ontology, importsClosure } =
+            await manager.loadOntologyGraphFromOntologyDocument(
+              input(text, route, root, format),
+              options,
+            );
+          const child = manager.getOntology(
+            manager.getOWLDataFactory().getOWLOntologyID(IRI.create(leaf)),
+          );
+          const next = await manager.loadOntologyFromOntologyDocument(
+            input(
+              prefixes + " " + generatedClass + "\n",
+              route,
+              "urn:roles:next",
+            ),
+            options,
+          );
+          registered(manager, ontology, root);
+          registered(manager, child, leaf);
+          expectClosure(importsClosure, ontology, child);
+          expect(calls).toEqual([
+            ["authorize", leaf],
+            ["load", leaf],
+            ["authorize", leaf],
+          ]);
+          const blank = [
+            "OWLAnonymousIndividual",
+            expect.any(String),
+            expect.any(String),
+          ];
+          const expected = [];
+          if (ordinary)
+            expected.push(["OWLClassAssertionAxiom", cls("Class"), blank, []]);
+          else if (marker && loadAnnotationAxioms)
+            expected.push([
+              "OWLAnnotationAssertionAxiom",
+              entity("AnnotationProperty", owl + "deprecated"),
+              format === "trig" ? blank : iri("_:genid-nodeid-_:b"),
+              [
+                "OWLLiteral",
+                "true",
+                "",
+                entity("Datatype", "http://www.w3.org/2001/XMLSchema#boolean"),
+              ],
+              [],
+            ]);
+          expect(tuples(ontology.getAxioms())).toEqual(expected);
+          const anonymous = ordinary || (format === "trig" && Boolean(marker));
+          expect(tuples(child.getAxioms())).toEqual([
+            declared(
+              anonymous && (ordinary || before)
+                ? generatedSecond
+                : generatedFirst,
+            ),
+          ]);
+          expect(tuples(next.getAxioms())).toEqual([
+            declared(anonymous ? "_:genid2147483650" : generatedSecond),
+          ]);
+          for (const member of [ontology, child, next]) {
+            expect(metadata(manager, member).getUnparsedTriples()).toEqual([]);
+            expect([...member.getAnnotations()]).toEqual([]);
+          }
+        }
+      },
+    );
+  }
 const routes = [false, true].flatMap((auto) =>
   [false, true].map((stream) => ({ auto, stream })),
 );

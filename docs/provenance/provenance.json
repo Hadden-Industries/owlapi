@@ -8959,6 +8959,26 @@
       ]
     },
     {
+      "id": "JAVA-RDF-138-PENDING-INSERTIONS",
+      "reference": "referenceOwlapi551Release",
+      "question": "Which pending operands and deprecated subjects affect provider use before an import?",
+      "publicBasis": "Pinned OWLAPI 5.5.1 cold self, annotation drain and reinsertion controls plus native Turtle and TriG deprecation loads.",
+      "implementationSourcesInspected": [
+        "parsers/src/main/java/org/semanticweb/owlapi/rdf/rdfxml/parser/TripleHandlers.java",
+        "parsers/src/main/java/org/semanticweb/owlapi/rdf/rdfxml/parser/Translators.java",
+        "api/src/main/java/org/semanticweb/owlapi/util/RemappingIndividualProvider.java"
+      ],
+      "sourceRevision": "f760b3a4c107c6d5f90f856e5680c39b18af646f",
+      "reason": "Separate synthetic input and literal consumption timing from the provider choice for anonymous annotation subjects.",
+      "finding": "A legacy self marker supplies a true literal. A negative assertion can drain an eligible restriction literal before eager selection. The JVM TriG provider supplies an IRI where the JavaScript reader requests an individual.",
+      "productionUse": "Project the same operand and drain events at discovery, counting only actual individual use on the selected JavaScript route. No implementation text or Java control flow was copied.",
+      "evidence": [
+        "docs/plans/2026-12-15-java-rdf-traversal-implementation-plan.md",
+        "internal/mapping/javaRdfManagerOffsets.test.js",
+        "internal/mapping/javaRdfManagerHeaders.test.js"
+      ]
+    },
+    {
       "id": "PHASE1-RESEARCH-INVERSE-PROPERTY-AXIOM",
       "question": "Whether inverse-object-property axiom operands are order-insensitive while retaining a repeated operand",
       "publicBasis": "W3C OWL 2 Structural Specification section 9.2.4 and public OWLAPI API behavior",

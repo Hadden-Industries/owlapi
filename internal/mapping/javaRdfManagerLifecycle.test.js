@@ -1438,6 +1438,203 @@ for (const middle of [false, true]) {
   );
 }
 
+for (const form of ["string", "stream"]) {
+  test.each([
+    [false, "deny after"],
+    [false, "allow after"],
+    [false, "deny during"],
+    [true, "deny after"],
+    [true, "allow after"],
+    [true, "deny during"],
+  ])(
+    form + " concurrent mapped reuse outlives the paused lookup (raw %s, %s)",
+    async (raw, timing) => {
+      const accept = timing === "allow after";
+      const during = timing === "deny during";
+      const started = Promise.withResolvers(),
+        granted = Promise.withResolvers();
+      const paused = Promise.withResolvers(),
+        resume = Promise.withResolvers();
+      const calls = [];
+      const manager = OWLManager.createOWLOntologyManager({
+        ...java,
+        iriMappers: [
+          {
+            getDocumentIRI(i) {
+              if (i.value === roles + "alias") {
+                calls.push("map alias");
+                return roleIRI("mapped");
+              }
+            },
+          },
+        ],
+        documentLoader: {
+          authorize(i, c) {
+            const by = c.importingDocumentIRI?.value;
+            calls.push([i.value, by, c.importIRI?.value]);
+            if (by === roles + "a") {
+              paused.resolve();
+              return resume.promise;
+            }
+            if (during && by === roles + "b") {
+              started.resolve();
+              return granted.promise;
+            }
+            return true;
+          },
+          load(i) {
+            calls.push(["load", i.value]);
+            return importDocument(
+              "mapped",
+              ":x a owl:Ontology . :C a owl:Class .",
+              form,
+            );
+          },
+        },
+      });
+      const index = traceManagerIndex(manager);
+      const read = (name, body) =>
+        manager.loadOntologyFromOntologyDocument(
+          importDocument(name, body, form),
+          compatible,
+        );
+      const prior = raw
+        ? await read("alias", ":raw a owl:Ontology .")
+        : undefined;
+      const x = await manager.loadOntologyFromOntologyDocument(
+        roleIRI("mapped"),
+        compatible,
+      );
+      const importing = (name) =>
+        read(name, `:${name} a owl:Ontology; owl:imports :alias . ` + classUse);
+      const loading = importing("a").catch((e) => e);
+      let b;
+      try {
+        await Promise.race([
+          paused.promise,
+          loading.then(() => {
+            throw new Error("grant did not suspend");
+          }),
+        ]);
+        const second = importing("b");
+        if (during) {
+          await Promise.race([
+            started.promise,
+            second.then(() => {
+              throw new Error("B skipped authorization");
+            }),
+          ]);
+          resume.resolve(false);
+          await loading;
+          granted.resolve(true);
+        }
+        b = await second;
+        expectClosureMembers(manager.getImportsClosure(b), b, x);
+        expectDatatypeUse(manager, b, true);
+      } finally {
+        resume.resolve(accept);
+        granted.resolve(true);
+      }
+      const result = await loading;
+      const after = manager.getImportsClosure(b);
+      const d = await importing("d");
+      const grant = (name) => [roles + "mapped", roles + name, roles + "alias"];
+      expect(calls).toEqual([
+        [roles + "mapped", undefined, undefined],
+        ["load", roles + "mapped"],
+        "map alias",
+        grant("a"),
+        grant("b"),
+        grant("b"),
+        ...(accept ? [grant("a")] : []),
+        grant("d"),
+        grant("d"),
+      ]);
+      if (accept) {
+        expectClosureMembers(manager.getImportsClosure(result), result, x);
+        expectDatatypeUse(manager, result, true);
+      } else {
+        expect(result).toMatchObject({ code: "SECURITY_POLICY_VIOLATION" });
+        expect(index.getOntologyByDocumentIRI(roleIRI("a"))).toBeUndefined();
+      }
+      expect(index.getOntologyByDocumentIRI(roleIRI("alias"))).toBe(prior);
+      expect(manager.getOntology(roleID(manager, "x"))).toBe(x);
+      expectClosureMembers(after, b, x);
+      expectClosureMembers(manager.getImportsClosure(b), b, x);
+      expectClosureMembers(manager.getImportsClosure(d), d, x);
+      expectDatatypeUse(manager, d, true);
+    },
+  );
+}
+
+test.each(["compatible", "strict", "preserve"])(
+  "compatible DAML import follows a provisional %s producer through its ID change",
+  async (parsingMode) => {
+    const opened = Promise.withResolvers(),
+      release = Promise.withResolvers();
+    const { calls, documentLoader } = grantTrace(
+      () =>
+        new StreamDocumentSource(
+          async function* () {
+            yield new TextEncoder().encode(prefixes);
+            opened.resolve();
+            await release.promise;
+            yield new TextEncoder().encode(
+              ":x a owl:Ontology . :C a owl:Class .",
+            );
+          },
+          { documentIRI: roles + "a", format: "turtle" },
+        ),
+    );
+    const manager = OWLManager.createOWLOntologyManager({
+      ...java,
+      documentLoader,
+    });
+    const index = traceManagerIndex(manager);
+    const loading = manager.loadOntologyFromOntologyDocument(roleIRI("a"), {
+      ...compatible,
+      parsingMode,
+    });
+    let b, provisional;
+    try {
+      await Promise.race([
+        opened.promise,
+        loading.then(() => {
+          throw new Error("stream did not suspend");
+        }),
+      ]);
+      provisional = index.getOntologyByDocumentIRI(roleIRI("a"));
+      expect(provisional.getOntologyID().ontologyIRI).toBeUndefined();
+      b = await importRead(
+        manager,
+        "b",
+        "@prefix daml: <http://www.daml.org/2001/03/daml+oil#> . :b a owl:Ontology; daml:imports :a .",
+      );
+      expect([...b.getImportsDeclarations()].map((d) => d.iri.value)).toEqual([
+        roles + "a",
+      ]);
+      expectClosureMembers(manager.getImportsClosure(b), b, provisional);
+      expect(unparsed(manager, b)).toEqual([]);
+    } finally {
+      release.resolve();
+    }
+    const x = await loading;
+    const after = manager.getImportsClosure(b);
+    const d = await importRead(
+      manager,
+      "d",
+      ":d a owl:Ontology; owl:imports :a . " + classUse,
+    );
+    expect(x).toBe(provisional);
+    expect(manager.getOntology(roleID(manager, "x"))).toBe(x);
+    expect(calls).toEqual(["a//", "+a", "a/b/a", "a/b/a", "a/d/a", "a/d/a"]);
+    expectClosureMembers(after, b, x);
+    expectClosureMembers(manager.getImportsClosure(b), b, x);
+    expectClosureMembers(manager.getImportsClosure(d), d, x);
+    expectDatatypeUse(manager, d, true);
+  },
+);
+
 function expectClosureMembers(actual, ...members) {
   expect(actual.size).toBe(members.length);
   for (const member of members) expect(actual.has(member)).toBe(true);

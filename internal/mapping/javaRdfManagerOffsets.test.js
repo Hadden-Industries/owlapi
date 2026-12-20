@@ -640,8 +640,298 @@ const inverseCases = [
   ["late", noTrigger + inverseUse + " " + explicitInverse, 0],
 ];
 
+// Native 5.5.1 converts the legacy self types into live literals. A prior
+// negative assertion may take a literal before the eager restriction sees it.
+const negativeFields =
+  'owl:sourceIndividual :s; owl:assertionProperty :q; owl:targetValue "y"; a <http://www.w3.org/2006/12/owl11#NegativeDataPropertyAssertion>';
+const selfLiteral = "owl:hasSelf true";
+const minimumLiteral = "owl:minQualifiedCardinality 1";
+const trigger =
+  "_:r owl:onProperty :p; owl:someValuesFrom _:c; owl:allValuesFrom :T . ";
+const selfChild = (term) =>
+  op + "_:c a owl:Restriction; owl:onProperty _:inv; " + term + " . ";
+const inverseLink = "_:inv rdfs:subPropertyOf :note . ";
+const noteMarker =
+  ':n owl:sourceIndividual :s; owl:assertionProperty :q; owl:targetValue "y"; :note _:i; a <http://www.w3.org/2006/12/owl11#NegativeDataPropertyAssertion> . ';
+const drainChild = (property, term) =>
+  (property ? "owl:" + property + " a owl:AnnotationProperty . " : "") +
+  op +
+  "_:c a owl:Restriction; owl:onProperty " +
+  term +
+  "; " +
+  negativeFields +
+  " . ";
+const drainedLink = (property) =>
+  drainChild(property, "_:inv; " + selfLiteral) +
+  " " +
+  trigger +
+  inverseLink +
+  ":n :note _:i; " +
+  negativeFields +
+  " . ";
+const minimumChild = (self, property, again = "") =>
+  drainChild(
+    property,
+    ":p; " +
+      (self ? selfLiteral + "; " : "") +
+      minimumLiteral +
+      "; owl:onClass _:d",
+  ) +
+  (again ? "_:c " + again + " . " : "") +
+  " _:d a owl:Restriction; owl:onProperty :p; owl:hasValue _:i . " +
+  trigger +
+  ":X rdfs:subClassOf _:r . ";
+// Body, observed selection, drained predicate, allocations before import.
+const selfCases = [
+  ...[
+    selfLiteral,
+    "a owl:SelfRestriction",
+    "a <http://www.w3.org/2006/12/owl11#SelfRestriction>",
+  ].map((term) => [
+    term,
+    selfChild(term) + trigger + inverseUse + " ",
+    "inverse",
+    "",
+    1,
+  ]),
+  [
+    "explicit",
+    explicitInverse + " " + selfChild(selfLiteral) + trigger + inverseUse + " ",
+    "explicit",
+    "",
+    1,
+  ],
+  ...[selfLiteral, "a owl:SelfRestriction"].map((term) => [
+    "link " + term,
+    selfChild(term) + trigger + inverseLink + noteMarker,
+    "logical",
+    "",
+    0,
+  ]),
+  [
+    "late trigger",
+    selfChild(selfLiteral) +
+      "_:r owl:onProperty :p; owl:someValuesFrom _:c . " +
+      inverseLink +
+      noteMarker +
+      "_:r owl:allValuesFrom :T . ",
+    "annotation",
+    "",
+    1,
+  ],
+  ["link after drain", drainedLink("hasSelf"), "annotation", "hasSelf", 1],
+  ["link without drain", drainedLink(""), "logical", "", 0],
+  ["self drained", minimumChild(true, "hasSelf"), "minimum", "hasSelf", 1],
+  ["self held", minimumChild(true, ""), "self", "", 0],
+  [
+    "self reinserted",
+    minimumChild(true, "hasSelf", selfLiteral),
+    "self",
+    "hasSelf",
+    0,
+  ],
+  [
+    "minimum drained",
+    minimumChild(false, "minQualifiedCardinality"),
+    "error",
+    "minQualifiedCardinality",
+    0,
+  ],
+  ["minimum held", minimumChild(false, ""), "minimum", "", 1],
+  [
+    "minimum reinserted",
+    minimumChild(false, "minQualifiedCardinality", minimumLiteral),
+    "minimum",
+    "minQualifiedCardinality",
+    1,
+  ],
+  [
+    "unselected",
+    minimumChild(true, "hasSelf").replace(
+      "owl:someValuesFrom _:c",
+      "owl:someValuesFrom :C",
+    ),
+    "universal",
+    "hasSelf",
+    0,
+  ],
+];
+
+function selfModel(selection, drained) {
+  const p = namedEntity("ObjectProperty", "p");
+  const inverseIRI = ["IRI", "_:genid-nodeid-_:inv"];
+  const inverse = [
+    "OWLObjectInverseOf",
+    selection === "explicit"
+      ? namedEntity("ObjectProperty", "q")
+      : ["OWLObjectProperty", inverseIRI],
+  ];
+  const individual = (name) => [
+    "OWLAnonymousIndividual",
+    expect.any(String),
+    expect.stringMatching(new RegExp("_a_" + name + "$")),
+  ];
+  const value = ["OWLObjectHasValue", p, individual("i")];
+  const owl = "http://www.w3.org/2002/07/owl#";
+  const annotation = (name) => ["OWLAnnotationProperty", ["IRI", owl + name]];
+  const literal = (text, kind) => [
+    "OWLLiteral",
+    text,
+    "",
+    ["OWLDatatype", ["IRI", "http://www.w3.org/2001/XMLSchema#" + kind]],
+  ];
+  const minimum = literal("1", "integer");
+  const assertion = (annotations) => [
+    "OWLNegativeDataPropertyAssertionAxiom",
+    namedEntity("DataProperty", "q"),
+    namedEntity("NamedIndividual", "s"),
+    literal("y", "string"),
+    annotations,
+  ];
+  const expected = [decl(p)];
+  if (drained)
+    expected.push(
+      decl(annotation(drained)),
+      assertion([
+        [
+          "OWLAnnotation",
+          annotation(drained),
+          drained === "hasSelf" ? literal("true", "boolean") : minimum,
+          [],
+        ],
+      ]),
+    );
+  if (selection === "inverse" || selection === "explicit") {
+    expected.push(
+      [
+        "OWLSubClassOfAxiom",
+        cls("X"),
+        ["OWLObjectSomeValuesFrom", p, ["OWLObjectHasSelf", inverse]],
+        [],
+      ],
+      [
+        "OWLSubClassOfAxiom",
+        cls("Y"),
+        ["OWLObjectSomeValuesFrom", inverse, value],
+        [],
+      ],
+    );
+  } else if (selection === "logical") {
+    const property = namedEntity("ObjectProperty", "note");
+    expected.push(
+      assertion([]),
+      [
+        "OWLObjectPropertyAssertionAxiom",
+        property,
+        namedEntity("NamedIndividual", "n"),
+        individual("i"),
+        [],
+      ],
+      ["OWLSubObjectPropertyOfAxiom", inverse, property, []],
+    );
+  } else if (selection === "annotation") {
+    const property = namedEntity("AnnotationProperty", "note");
+    expected.push(
+      assertion([["OWLAnnotation", property, individual("i"), []]]),
+      [
+        "OWLSubAnnotationPropertyOfAxiom",
+        ["OWLAnnotationProperty", inverseIRI],
+        property,
+        [],
+      ],
+    );
+  } else {
+    if (!drained) expected.push(assertion([]));
+    if (selection === "self" || selection === "universal")
+      expected.push([
+        "OWLAnnotationAssertionAxiom",
+        annotation("minQualifiedCardinality"),
+        individual("c"),
+        minimum,
+        [],
+      ]);
+    const filler = {
+      minimum: ["OWLObjectMinCardinality", 1, p, value],
+      self: ["OWLObjectHasSelf", p],
+      error: [
+        "OWLClass",
+        [
+          "IRI",
+          expect.stringMatching(
+            /^http:\/\/org\.semanticweb\.owlapi\/error#Error\d+$/,
+          ),
+        ],
+      ],
+    };
+    expected.push([
+      "OWLSubClassOfAxiom",
+      cls("X"),
+      selection === "universal"
+        ? ["OWLObjectAllValuesFrom", p, cls("T")]
+        : ["OWLObjectSomeValuesFrom", p, filler[selection]],
+      [],
+    ]);
+  }
+  return expected;
+}
+
 for (const form of ["string", "stream"]) {
   for (const nested of [false, true]) {
+    test.each(selfCases)(
+      form + " " + (nested ? "nested" : "inline") + " live restriction %s",
+      async (_, body, selection, drained, before) => {
+        const { manager, read, document, load, lookup, check } = setup(
+          form,
+          "turtle",
+          "\n",
+        );
+        const root = await read(
+          "root",
+          body +
+            " " +
+            (nested ? ":root owl:imports :leaf ." : "") +
+            " " +
+            declaration,
+        );
+        const expected = selfModel(selection, drained);
+        expected.push(
+          decl([
+            "OWLClass",
+            ["IRI", "_:genid" + (2147483648 + before + Number(nested))],
+          ]),
+        );
+        const pending = ["self", "universal", "error"].includes(selection)
+          ? [
+              {
+                subject: {
+                  termType: "BlankNode",
+                  value: expect.stringMatching(/_a_d$/),
+                },
+                predicate: {
+                  termType: "NamedNode",
+                  value: "http://www.w3.org/2002/07/owl#hasValue",
+                },
+                object: {
+                  termType: "BlankNode",
+                  value: expect.stringMatching(/_a_i$/),
+                },
+              },
+            ]
+          : [];
+        const count = Number(selection !== "error");
+        assertRoot(manager, root, expected.length, count, pending);
+        expect([...root.getAxioms()].map((a) => a.toStructuralTuple())).toEqual(
+          expect.arrayContaining(expected),
+        );
+        if (nested) {
+          const leaf = lookup();
+          assertRoot(manager, leaf, 1, 0);
+          check(leaf, before);
+        }
+        check(await document("next", declaration), 1 + count + Number(nested));
+        expect(load).toHaveBeenCalledTimes(Number(nested));
+      },
+    );
     test.each(inverseCases)(
       form + " " + (nested ? "nested" : "inline") + " inverse property %s",
       async (kind, body, offset) => {

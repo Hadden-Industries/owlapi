@@ -2068,6 +2068,26 @@ Resolve custom ontology-property references against the receiver that saw each r
 Before and after XML rule redirection the same authored statement can reach different receivers.
 Use the released provider to verify receiver identity and Q4 to verify JS header selection and label placement.
 
+#### SLICE-138 corrections after `55399709`
+
+Keep the document selected by a concurrent import separate from its authorization.
+A second request that uses that selection and passes its own check binds the same registered document even if the first request fails.
+Revalidate the selected document, object and binding version before installing the alias.
+Ordinary retained lookups still need their current target.
+Track every provisional registration through publication or withdrawal, including strict and preserve producers.
+The [requesting reader](../../internal/mapping/javaRdfManagerLifecycle.test.js) determines whether to follow an alias through a change of ontology ID.
+No unfinished registration contributes a signature.
+
+Feed the synthetic true `hasSelf` operand into the ordinary pending literal lane at the legacy self marker.
+After structural selection the negative assertion handler drains both lanes of each eligible ordinary predicate.
+A resource slot alone cannot nominate its predicate.
+Preserve [first use and reinsertion order](../../internal/mapping/javaRdfManagerOffsets.test.js) without counting a synthetic insertion as a source statement.
+
+For deprecated classes and properties the [TriG reader](../../internal/mapping/javaRdfManagerHeaders.test.js) requests an anonymous individual when there is no callback IRI, even with annotation publication disabled.
+Account for that first use before the next import.
+The pinned JVM TriG provider supplies a generated IRI and spends no such individual ID.
+Record this route difference separately from native Turtle, where both readers use an IRI.
+
 ### SLICE-139 · Activate one complete reader
 
 **Trace** — REQ-129 through REQ-135 with matching AC and QA numbers, DEC-144 through DEC-151.

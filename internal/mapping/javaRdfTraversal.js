@@ -125,6 +125,22 @@ function firstIndividual(used, term) {
 }
 const remapsRules = (syntax) =>
   syntax === "application/rdf+xml" || syntax === "text/turtle";
+const selfRestrictionType = OWL_NAMESPACE + "SelfRestriction";
+function selfOperand() {
+  return rdfDataFactory.literal(
+    "true",
+    rdfDataFactory.namedNode(XSD_NAMESPACE + "boolean"),
+  );
+}
+
+function usesIndividualSubject(term, syntax, consumerIRI) {
+  return (
+    term.termType === "BlankNode" &&
+    !consumerIRI &&
+    syntax !== "application/rdf+xml" &&
+    syntax !== "text/turtle"
+  );
+}
 const declaredAs = OWL_NAMESPACE + "declaredAs";
 const legacyDeclaration = (object) =>
   object.termType === "NamedNode"
@@ -374,6 +390,8 @@ class DiscoveryIndividuals {
     const literal = object.termType === "Literal";
     const s = this.key(subject);
     const o = literal ? undefined : this.key(object);
+    if (predicate === R.type && o === selfRestrictionType)
+      return this.observe(subject, O.hasSelf, selfOperand());
     if (predicate === R.type && o === legacyNegativeType) {
       this.#changes.push({ marker: termToId(subject) });
       return;
@@ -512,11 +530,7 @@ class DiscoveryIndividuals {
     let group = fields.get(predicate);
     if (!group) fields.set(predicate, (group = { values: new Map() }));
     group.values.set(termToId(object), object);
-    if (
-      (!literal || isRestrictionSlot(predicate)) &&
-      !this.#blocked.get(predicate)?.has(owner)
-    )
-      owner.dirty.add(predicate);
+    if (!this.#blocked.get(predicate)?.has(owner)) owner.dirty.add(predicate);
   }
   async #marker(owner, lookup) {
     if (!owner) return;
@@ -529,9 +543,7 @@ class DiscoveryIndividuals {
       const turn = this.#execution.cooperate();
       if (turn) await turn;
       const group = owner.resources.get(predicate);
-      const exposed =
-        isRestrictionSlot(predicate) && owner.literals.has(predicate);
-      if (!group && !exposed) continue;
+      if (!group && !owner.literals.has(predicate)) continue;
       this.#refresh(predicate, lookup);
       const { namespace } = await javaIriKeyCooperative(
         predicate,
@@ -551,12 +563,12 @@ class DiscoveryIndividuals {
       }
       // Only a surviving ordinary literal nominates a slot predicate.
       // The selected predicate drains both overloads at this marker.
-      if (exposed) {
+      if (isRestrictionSlot(predicate)) {
         const resource = owner.slots?.get(predicate);
         if (resource) firstIndividual(this.#used, resource);
         owner.slots?.delete(predicate);
-        owner.literals.delete(predicate);
       }
+      owner.literals.delete(predicate);
       if (group)
         for (const term of group.values.values()) {
           const pause = this.#execution.cooperate();
@@ -926,6 +938,11 @@ export async function discoverJavaDocument(input, transaction) {
         !remaps.has(subject.value)
       )
         remaps.set(subject.value, await receivers.fresh(input));
+      if (
+        (alias === O.DeprecatedClass || alias === O.DeprecatedProperty) &&
+        usesIndividualSubject(subject, input.sourceSyntax, undefined)
+      )
+        individuals.use(subject);
       if (ordinaryClassType(object)) {
         individuals.role(individuals.key(object), "class");
         if (subject.termType === "BlankNode" && alias !== undefined) {
@@ -1191,7 +1208,7 @@ const handledTypes = new Set([
   O.FunctionalProperty,
   O.Annotation,
   O.Restriction,
-  OWL_NAMESPACE + "SelfRestriction",
+  selfRestrictionType,
   legacyNegativeType,
 ]);
 function ordinaryClassType(term) {
@@ -1611,10 +1628,7 @@ export class JavaRdfTraversal {
   }
   async #selfRestriction(event) {
     this.#recordRole("restriction", event.subject);
-    const value = rdfDataFactory.literal(
-      "true",
-      rdfDataFactory.namedNode(XSD_NAMESPACE + "boolean"),
-    );
+    const value = selfOperand();
     const quad = rdfDataFactory.quad(
       event.subject.term,
       rdfDataFactory.namedNode(O.hasSelf),
@@ -1994,7 +2008,7 @@ export class JavaRdfTraversal {
         this.#recordRole("restriction", s);
         this.#recordRole("class", s);
         return true;
-      case OWL_NAMESPACE + "SelfRestriction":
+      case selfRestrictionType:
         return this.#selfRestriction(event);
       case legacyNegativeType:
         return this.#negativeDataAssertion(s);
@@ -2005,9 +2019,11 @@ export class JavaRdfTraversal {
   #callbackIRI(key) {
     if (named(key)) return this.#iri(key);
     if (key.consumerIRI) return this.#input.iriFactory.create(key.consumerIRI);
-    if (this.#xml || this.#input.sourceSyntax === "text/turtle")
-      return this.#input.iriFactory.create(key.callbackIRI);
-    return undefined;
+    if (
+      usesIndividualSubject(key.term, this.#input.sourceSyntax, key.consumerIRI)
+    )
+      return undefined;
+    return this.#input.iriFactory.create(key.callbackIRI);
   }
   #requiredIRI(key) {
     return this.#callbackIRI(key) ?? this.#iri(key);

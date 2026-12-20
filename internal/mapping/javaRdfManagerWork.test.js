@@ -62,7 +62,7 @@ async function measure() {
         leaves: "if (frame.leave) {",
         receipts: "const { edge, iri, target: current, recheck } = frame;",
         pathChecks: "ancestors.has(current)",
-        unfinished: "this.#unfinished.has(current)",
+        unfinished: "this.#registrations.has(current)",
         resolutions: "this.#resolveJavaImport(iri) !== current",
         authority: "!approved.has(current)",
         targets: "recheck.target !== current",

@@ -642,10 +642,9 @@ export class OWLOntologyManager {
   // Only successful private Java RDF publications contribute. Concurrent
   // roots each keep their own start and add deltas rather than end positions.
   #javaPublishedAllocations = 0;
-  #activeRdf = new WeakMap();
   // A compatible reader can encounter another parsing mode's provisional
   // registration. This barrier does not opt that producer into RDF policy.
-  #unfinished = new WeakSet();
+  #registrations = new WeakMap();
   #retryEdges = new Map();
   #bindingOwners = new Map();
   #resolving = new Map();
@@ -1165,7 +1164,7 @@ export class OWLOntologyManager {
           !current ||
           (!approved && !dependencies) ||
           ancestors.has(current) ||
-          this.#unfinished.has(current) ||
+          this.#registrations.has(current) ||
           frame.visited?.has(current) ||
           this.#resolveJavaImport(iri) !== current ||
           this.#managedOntologyIndex.getOntologyByID(
@@ -1684,7 +1683,7 @@ export class OWLOntologyManager {
       if (existing) {
         // A newly resolved alias can identify an already managed import closure.
         // Its earlier external members require the same current grants as an early hit.
-        const owner = this.#activeRdf.get(existing);
+        const owner = this.#registrations.get(existing);
         const approved = await this.#authorizeImportedOntology(
           existing,
           importIRI,
@@ -1756,9 +1755,7 @@ export class OWLOntologyManager {
     }
     const version = flight?.version;
     const selection =
-      flight && this.#activeRdf.has(importingEntry.ontology)
-        ? { version }
-        : undefined;
+      flight && session.orderedPublication ? { version } : undefined;
     let result;
     try {
       result = await this.#resolveImportEvent(
@@ -1780,7 +1777,7 @@ export class OWLOntologyManager {
     const { target, retained, dependencies, owner, approved, rechecks } =
       result;
     const changed = flight?.version !== version;
-    if (owner?.state === "withdrawn") {
+    if (session.orderedPublication && owner?.state === "withdrawn") {
       if (!changed && owner.document !== undefined)
         this.#rememberRetry(key, owner.document);
       return { iri: importIRI, outcome: "superseded" };
@@ -1788,7 +1785,11 @@ export class OWLOntologyManager {
     if (
       !session.managedOntologyIndexSession &&
       ((changed && flight.target !== target) ||
-        ((changed || retained) &&
+        (result.selectedDocument &&
+          this.#managedOntologyIndex.getOntologyByDocumentIRI(
+            result.selectedDocument,
+          ) !== target) ||
+        ((changed || (retained && !result.selectedDocument)) &&
           this.#resolveJavaImport(importIRI) !== target) ||
         this.#managedOntologyIndex.getOntologyByID(target.getOntologyID()) !==
           target)
@@ -1801,11 +1802,9 @@ export class OWLOntologyManager {
         target,
         importIRI,
       );
-    else if (result.recursive)
-      // Reusing a document needs no second acquisition or direct-import
-      // edit. Its active registration still owns this incoming alias.
-      this.#installBinding(importIRI, target);
-    const registration = this.#activeRdf.get(target);
+    else if (result.selectedDocument)
+      this.#installBinding(importIRI, target, true);
+    const registration = this.#registrations.get(target);
     return {
       target,
       approved,
@@ -1830,16 +1829,19 @@ export class OWLOntologyManager {
     const index =
       session.managedOntologyIndexSession ?? this.#managedOntologyIndex;
     const reuse = async (target, retained = false) => {
-      const owner = this.#activeRdf.get(target);
+      const owner = this.#registrations.get(target);
       const current = this.#resolving.get(importIRI.value);
       const selected = current?.selection;
-      const recursive = Boolean(
+      // Capture the document used for this check. Its selecting request
+      // may finish before our independent authorization returns.
+      const selectedDocument =
+        session.orderedPublication &&
         retained &&
-        owner &&
         selected &&
         selected.version === current.version &&
-        index.getOntologyByDocumentIRI(selected.document) === target,
-      );
+        index.getOntologyByDocumentIRI(selected.document) === target
+          ? selected.document
+          : undefined;
       const approved = await this.#authorizeImportedOntology(
         target,
         importIRI,
@@ -1847,7 +1849,7 @@ export class OWLOntologyManager {
         configuration,
         index,
       );
-      return { target, approved, retained, owner, recursive };
+      return { target, approved, retained, owner, selectedDocument };
     };
     let importedOntology = index.getOntologyByIRI(
       importIRI,
@@ -2057,7 +2059,11 @@ export class OWLOntologyManager {
     indexSession.stageDirectImport(ontology, importedOntology, importIRI);
     if (!session.managedOntologyIndexSession) {
       indexSession.commit();
-      this.#installBinding(importIRI, importedOntology);
+      this.#installBinding(
+        importIRI,
+        importedOntology,
+        session.orderedPublication,
+      );
     }
   }
   #bindingChanged(iri, target) {
@@ -2067,9 +2073,21 @@ export class OWLOntologyManager {
       flight.target = target;
     }
   }
-  #installBinding(importIRI, importedOntology) {
-    const owner = this.#activeRdf.get(importedOntology);
-    if (owner && this.#bindingOwners.get(importIRI.value) === owner) return;
+  #installBinding(importIRI, importedOntology, ordered) {
+    const registration = this.#registrations.get(importedOntology);
+    const owner = (ordered ?? registration?.ordered) ? registration : undefined;
+    if (
+      !registration &&
+      !this.#bindingOwners.has(importIRI.value) &&
+      this.#importedOntologyIDsByImportIRI.get(importIRI.value) ===
+        importedOntology.getOntologyID()
+    )
+      return;
+    if (
+      registration &&
+      this.#bindingOwners.get(importIRI.value) === registration
+    )
+      return;
     this.#bindingChanged(importIRI.value, importedOntology);
     this.#forgetDeferredBinding(importIRI.value);
     this.#importedOntologyIDsByImportIRI.set(
@@ -2108,12 +2126,12 @@ export class OWLOntologyManager {
   }
 
   #finishRegistration(ontology, published) {
-    if (this.#unfinished.delete(ontology)) this.#importDeclarationsRevision++;
-    const active = this.#activeRdf.get(ontology);
+    const active = this.#registrations.get(ontology);
     if (!active) return;
     active.state = published ? "published" : "withdrawn";
     active.member = undefined;
-    this.#activeRdf.delete(ontology);
+    this.#registrations.delete(ontology);
+    this.#importDeclarationsRevision++;
     // Only keys still owned by this exact binding can move. A later
     // successful lookup may already have superseded the provisional ID.
     const retry = this.#retryEdges.get(active.document);
@@ -2181,14 +2199,14 @@ export class OWLOntologyManager {
         });
         const { ontology, ontologyState } = managedOntology;
         this.#managedOntologyIndex.registerOntology(ontology, { documentIRI });
-        this.#unfinished.add(ontology);
-        if (session.orderedPublication)
-          this.#activeRdf.set(ontology, {
-            state: "active",
-            member: ontology,
-            document: documentIRI?.value,
-            keys: new Set(),
-          });
+
+        this.#registrations.set(ontology, {
+          state: "active",
+          ordered: session.orderedPublication,
+          member: ontology,
+          document: documentIRI?.value,
+          keys: new Set(),
+        });
         this.#rememberExternalDocument(ontology, requested, documentIRI);
         this.#managedOntologyStates.set(ontology, ontologyState);
         bindManagedOntology(
