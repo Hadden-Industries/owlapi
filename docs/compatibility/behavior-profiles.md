@@ -172,6 +172,10 @@ An annotation that introduces an import therefore fails before publication.
 It checks the import name the RDF reader will see, including vocabulary aliases.
 If that name selects a different document outside the captured closure, or two incompatible bindings collapse to one name, the writer refuses the projection.
 An old ontology ID alone cannot establish that the renamed document will be available on reload.
+An earlier serialized import can rebind a versioned key for later paths through the captured documents.
+The writer models that change privately, leaving the owner's registrations and earlier signature contributions intact.
+If verification fails, a projected save leaves an existing string unchanged and does not open a stream.
+The ordinary Java XML prefix behavior still applies outside this verification.
 Output order matters.
 For example, an RDF/XML declaration before a subproperty link can give a rule label a logical role that prevents its recovery.
 The same model may still be representable in Turtle when the link comes first.

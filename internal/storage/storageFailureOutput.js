@@ -18,12 +18,15 @@ export function failAfterStoragePrefix(error, formatPrefix) {
 }
 
 /** Only string targets need to own the cumulative text or retain a failed prefix. */
-export function collectStorageText(fragments) {
+export function collectStorageText(
+  fragments,
+  { retainFailurePrefix = true } = {},
+) {
   let text = "";
   try {
     for (const fragment of fragments) text += fragment;
   } catch (error) {
-    if (prefixFailures.has(error)) {
+    if (retainFailurePrefix && prefixFailures.has(error)) {
       const formatPrefix = prefixFailures.get(error);
       retainPartialStorageOutput(
         error,

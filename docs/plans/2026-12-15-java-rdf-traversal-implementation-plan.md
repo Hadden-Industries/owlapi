@@ -2236,6 +2236,17 @@ Reject that change before either sink opens, even if the new dependency is absen
 Repeating an existing effective import does not add a dependency.
 Keep ordinary saves outside the projection unchanged.
 
+#### SLICE-139 storage correction after `b9535df3`
+
+Simulate the effect of an earlier serialized root import on the same key in a later captured path.
+Apply only the current event's binding and keep already admitted signature facts.
+The [version-key controls](../../internal/storage/rdfStorageSwrlLookup.test.js) distinguish two output orders with the same final closure and different rule operands.
+Keep this state private to one verification.
+
+Collect preflight text without retaining a publishable XML failure prefix.
+Keep the original writer error and ordinary unprojected Java append behavior.
+Check both target forms and the existing [rule and singleton controls](../../internal/storage/javaRdfRuleStorage.test.js).
+
 ### SLICE-140 · Qualify the integrated source and packaged consumer
 
 **Trace** — REQ-128/134/135, AC-128/134/135, QA-128/134/135, DEC-149/150/151.

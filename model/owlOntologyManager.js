@@ -617,10 +617,14 @@ const isHttpIRI = (iri) => {
 function capturedImportSignature(root) {
   return (check) => {
     const seen = new Set();
+    const installed = new Map();
     return function* (iri) {
-      const start = root.edges.get(iri);
-      if (!start) return;
-      const stack = [start];
+      const selection = root.edges.get(iri);
+      if (!selection) return;
+      // An earlier alias can already have contributed this member. The
+      // current import still binds its own key for subsequent descendants.
+      if (selection.install) installed.set(iri, selection.target);
+      const stack = [selection.target];
       while (stack.length) {
         const turn = check();
         if (turn) yield turn;
@@ -628,10 +632,10 @@ function capturedImportSignature(root) {
         if (seen.has(current)) continue;
         seen.add(current);
         yield* readOntologyModel(current.snapshot).signature();
-        for (const child of current.edges.values()) {
+        for (const [key, child] of current.edges) {
           const pause = check();
           if (pause) yield pause;
-          stack.push(child);
+          stack.push(installed.get(key) ?? child);
         }
       }
     };
@@ -1003,23 +1007,13 @@ export class OWLOntologyManager {
     // mutable ontology handles are consulted when the writer later reads.
     const root = { snapshot, edges: new Map() };
     const captured = new Map([[ontology, root]]);
-    const loaded = (iri, serialized = false) => {
-      // Reload tries the current ontology/version registration before
-      // reusing an earlier binding. Captured descendants keep their edges.
-      const current = serialized
-        ? this.#managedOntologyIndex.getOntologyByIRI(
-            iri,
-            this.#behaviorContext.behaviorProfileDefinition
-              .ontologyIdentityPolicy,
-          )
-        : undefined;
-      const target = current ?? this.#resolveJavaImport(iri, true);
+    const completed = (target) => {
       if (target !== ontology && !this.#registrations.has(target))
         return target;
     };
     for (const node of captured.values()) {
       for (const { iri } of node.snapshot.authoredImportDeclarations) {
-        const target = loaded(iri);
+        const target = completed(this.#resolveJavaImport(iri, true));
         if (!target) continue;
         let child = captured.get(target);
         if (!child) {
@@ -1036,7 +1030,14 @@ export class OWLOntologyManager {
     for (const { iri } of snapshot.authoredImportDeclarations) {
       const key = javaSynonym(iri.value);
       const original = root.edges.get(iri.value);
-      const selected = loaded(key === iri.value ? iri : IRI.create(key), true);
+      const emitted = key === iri.value ? iri : IRI.create(key);
+      const current = this.#managedOntologyIndex.getOntologyByIRI(
+        emitted,
+        this.#behaviorContext.behaviorProfileDefinition.ontologyIdentityPolicy,
+      );
+      const selected = completed(
+        current ?? this.#resolveJavaImport(emitted, true),
+      );
       if (
         (selected && !captured.has(selected)) ||
         (authored.has(key) && authored.get(key) !== original)
@@ -1051,7 +1052,11 @@ export class OWLOntologyManager {
         );
       }
       authored.set(key, original);
-      if (selected) effective.set(key, captured.get(selected));
+      if (selected)
+        effective.set(key, {
+          target: captured.get(selected),
+          install: Boolean(current) || !this.#requestedImportIRIs.has(key),
+        });
     }
     root.edges = effective;
     return capturedImportSignature(root);

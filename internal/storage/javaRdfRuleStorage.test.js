@@ -36,6 +36,105 @@ const hasValue = (property, id) => `ObjectHasValue(<urn:${property}> _:${id})`;
 const declaration = "Declaration(DataProperty(<urn:p>)) ";
 const existential = unlabelled("DataSomeValuesFrom(<urn:p> <urn:D>)");
 
+const ordinaryPrefix = `<?xml version="1.0"?>
+<rdf:RDF xmlns="urn:prefix:o#"
+     xml:base="urn:prefix:o"
+     xmlns:owl="http://www.w3.org/2002/07/owl#"
+     xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+     xmlns:rdfs="http://www.w3.org/2000/01/rdf-schema#">
+    <owl:Ontology rdf:about="urn:prefix:o">
+        <rdfs:comment rdf:parseType="Literal">`;
+
+const annotatedRule = rule("urn:example:tag", "value");
+const ordinaryBody = "Declaration(Class(<urn:prefix:C>))";
+test.each([
+  ["ordinary", ordinaryBody],
+  [
+    "conflicting rule",
+    "Declaration(DataProperty(<urn:example:tag>)) " + annotatedRule,
+  ],
+  [
+    "supported rule",
+    "Declaration(AnnotationProperty(<urn:example:tag>)) " + annotatedRule,
+  ],
+  ["singleton", ordinaryBody],
+])("RDF/XML failure prefix and publication for %s", async (kind, body) => {
+  for (const xml of ["<invalid>", "<valid/>", ""]) {
+    const owner = manager();
+    const annotation = xml
+      ? `Annotation(rdfs:comment "${xml}"^^rdf:XMLLiteral) `
+      : "";
+    const original = await load(
+      owner,
+      `Ontology(<urn:prefix:o> ${annotation}${body})`,
+    );
+    if (kind === "singleton") {
+      const factory = createSourcePreservingDataFactory(
+        owner.getOWLDataFactory(),
+      );
+      const s = factory.getOWLNamedIndividual(api.IRI.create("urn:example:s"));
+      owner.addAxiom(original, factory.getOWLSameIndividualAxiom([s, s]));
+    }
+    expect(original.getAxiomsByType("SWRLRule").size).toBe(
+      Number(kind.endsWith("rule")),
+    );
+    expect(
+      [...original.getAnnotations()].map((a) => a.value.lexicalForm),
+    ).toEqual(xml ? [xml] : []);
+    const primed = new StringDocumentTarget(),
+      empty = new StringDocumentTarget();
+    await owner.saveOntology(original, formats.FUNCTIONAL, primed);
+    const prior = primed.toString();
+    expect(prior).not.toBe("");
+    const chunks = [];
+    const sink = jest.fn(async (stream) => {
+      for await (const part of stream) chunks.push(Buffer.from(part));
+    });
+    const targets = [primed, empty, new StreamDocumentTarget(sink)];
+    const save = (target) =>
+      owner.saveOntology(original, formats.RDF_XML, target);
+    const malformed = xml === "<invalid>";
+    if (malformed || kind === "conflicting rule") {
+      const refusal = malformed
+        ? {
+            code: "ONTOLOGY_STORAGE_FAILED",
+            message: "XML literal is not self contained",
+            cause: { code: "XML_PARSE_ERROR" },
+          }
+        : {
+            code: "ONTOLOGY_STORAGE_FAILED",
+            reason: "ONTOLOGY_NOT_REPRESENTABLE",
+          };
+      for (const target of targets)
+        await expect(save(target)).rejects.toMatchObject(refusal);
+      // Only a writing pass outside projection owns a publishable prefix.
+      const ordinary = kind === "ordinary";
+      expect(empty.toString()).toBe(ordinary ? ordinaryPrefix : "");
+      expect(primed.toString()).toBe(prior + empty.toString());
+      expect(sink).toHaveBeenCalledTimes(Number(ordinary));
+      expect(chunks).toHaveLength(0);
+    } else {
+      for (const target of targets) await save(target);
+      expect(sink).toHaveBeenCalledTimes(1);
+      expect(empty.toString()).not.toBe("");
+      expect(primed.toString()).toBe(prior + empty.toString());
+      expect(Buffer.concat(chunks).toString("utf8")).toBe(empty.toString());
+      const reader = manager();
+      const actual = await load(reader, empty.toString(), formats.RDF_XML);
+      expect(actual.getAxiomCount()).toBe(original.getAxiomCount());
+      for (const axiom of original.getAxioms())
+        expect(actual.containsAxiom(axiom)).toBe(true);
+      expect([...actual.getAnnotations()]).toHaveLength(Number(Boolean(xml)));
+      expect(
+        reader
+          .getOntologyFormat(actual)
+          .getOntologyLoaderMetaData()
+          .getUnparsedTriples(),
+      ).toEqual([]);
+    }
+  }
+});
+
 const plainType = api.IRI.create(
   "http://www.w3.org/1999/02/22-rdf-syntax-ns#PlainLiteral",
 );

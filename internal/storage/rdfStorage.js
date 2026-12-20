@@ -276,7 +276,7 @@ export async function verifyRdfStorageProjection(
   });
   let ontology, prepared;
   const checkedText = stringTarget
-    ? collectStorageText(fragments())
+    ? collectStorageText(fragments(), { retainFailurePrefix: false })
     : undefined;
   const source = stringTarget
     ? new StringDocumentSource(checkedText, { format })

@@ -1,5 +1,6 @@
 import { expect, jest, test } from "@jest/globals";
 import {
+  AddImport,
   IRI,
   OWLDocumentFormats,
   OWLManager,
@@ -57,6 +58,106 @@ function importOwner(mapped) {
 }
 
 for (const format of formats) {
+  test.each([
+    ["rebound before descendant", ["b", "k", "via"], false],
+    ["descendant visited first", ["aa", "b", "k"], true],
+    ["independent import of A", ["a", "b", "k", "via"], true],
+    ["B also declares the datatype", ["b", "k", "via"], true, true],
+    ["stable version binding", ["k", "via"], true],
+  ])(
+    "Java " + format.key + " follows emitted import order for %s",
+    async (_name, order, allowed, declared = false) => {
+      const via = order.includes("aa") ? "aa" : "via";
+      const datatype = "Declaration(Datatype(<urn:D>))";
+      // At capture, k is a retained version of A. B subsequently owns k
+      // as its ontology IRI. Only the emitted order determines when k rebinds.
+      async function setup(includeRoot) {
+        const state = importOwner(false);
+        const { owner, load } = state;
+        const a = await load(
+          `Ontology(<urn:a> <urn:k> ${datatype})`,
+          "urn:doc:a",
+        );
+        const middle = await load(
+          `Ontology(<urn:${via}> Import(<urn:k>))`,
+          "urn:doc:via",
+        );
+        const root = includeRoot
+          ? await load(
+              `Ontology(<urn:root> Import(<urn:k>) Import(<urn:${via}>)
+        ${order.includes("a") ? "Import(<urn:a>)" : ""}
+        DLSafeRule(Body(ClassAtom(DataSomeValuesFrom(<urn:p> <urn:D>) Variable(<urn:v>))) Head()))`,
+              "urn:doc:root",
+            )
+          : undefined;
+        let b;
+        if (order.includes("b")) {
+          b = await load(
+            `Ontology(<urn:k> <urn:b> ${declared ? datatype : ""})`,
+            "urn:doc:b",
+          );
+          if (root)
+            owner.applyChange(
+              new AddImport(
+                root,
+                owner
+                  .getOWLDataFactory()
+                  .getOWLImportsDeclaration(IRI.create("urn:b")),
+              ),
+            );
+        }
+        expect(owner.importsClosure(middle)).toEqual([middle, a]);
+        return { ...state, a, b, middle, root };
+      }
+      const { owner, calls, a, middle, root } = await setup(true);
+      const foreign = importOwner(false);
+      const before = [...calls];
+      const [rule] = root.getAxiomsByType("SWRLRule");
+      for (const saver of [owner, foreign.owner]) {
+        const bytes = [];
+        const open = jest.fn((chunks) => {
+          for (const chunk of chunks) bytes.push(chunk);
+        });
+        const target =
+          saver === owner
+            ? new StringDocumentTarget()
+            : new StreamDocumentTarget(open);
+        const proof = observeProof();
+        try {
+          const save = saver.saveOntology(root, format, target);
+          if (allowed) await save;
+          else
+            await expect(save).rejects.toMatchObject({
+              reason: "ONTOLOGY_NOT_REPRESENTABLE",
+            });
+          expect(await proof.importKeys()).toEqual(
+            order.map((key) => "urn:" + key),
+          );
+        } finally {
+          proof.restore();
+        }
+        expect(calls).toEqual(before);
+        expect(foreign.calls).toEqual([]);
+        expect(owner.importsClosure(middle)).toEqual([middle, a]);
+        expect(open).toHaveBeenCalledTimes(Number(allowed && saver !== owner));
+        const text =
+          saver === owner ? target.toString() : Buffer.concat(bytes).toString();
+        if (!allowed) {
+          expect(text).toBe("");
+          continue;
+        }
+        const fresh = await setup(false);
+        const loaded = await fresh.load(text, "urn:doc:root", format);
+        expect(loaded.containsAxiom(rule)).toBe(true);
+        expect(loaded.getAxiomCount()).toBe(1);
+        expect(fresh.owner.importsClosure(fresh.middle)).toEqual([
+          fresh.middle,
+          fresh.b ?? fresh.a,
+        ]);
+      }
+    },
+  );
+
   test.each([
     ["unavailable", false, "owl:imports", false, false],
     ["preloaded", true, "owl:imports", false, false],
@@ -319,7 +420,7 @@ for (const format of formats) {
     },
   );
 }
-const observeProof = () => {
+function observeProof() {
   const prototype = RdfToOwlTranslator.prototype;
   const prepare = prototype.prepare;
   const reconstructions = [];
@@ -331,6 +432,10 @@ const observeProof = () => {
       return prepared;
     });
   return {
+    async importKeys() {
+      expect(preparations).toHaveBeenCalledTimes(1);
+      return [...(await preparations.mock.results[0].value).imports.keys()];
+    },
     signature() {
       return reconstructions[0].mock.calls[0][3];
     },
@@ -346,7 +451,7 @@ const observeProof = () => {
       preparations.mockRestore();
     },
   };
-};
+}
 
 for (const format of formats)
   test.each([
