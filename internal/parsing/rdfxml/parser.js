@@ -2,6 +2,7 @@ import { OWLDocumentFormats } from "../../../formats/owlDocumentFormats.js";
 import { RdfToOwlTranslator } from "../../mapping/rdfToOwlTranslator.js";
 import {
   acceptsOntologyBuild,
+  handOffRdfDocument,
   publishRdfTranslation,
   registerRdfDocumentPreparation,
 } from "../rdf/rdfDocumentPreparation.js";
@@ -82,38 +83,13 @@ export class RDFXMLParser {
     );
     // eslint-disable-next-line no-useless-assignment -- Release this reference while declaration discovery runs on the projected graph.
     syntax = undefined;
-    const prepared = await preparation;
-    if (!prepared.deferOntologyIdentity)
-      transaction.setOntologyID(prepared.ontology.getOntologyID());
-    await transaction.addImportsDeclarations(
-      prepared.ontology.getImportsDeclarations(),
+    return handOffRdfDocument(
+      await preparation,
+      transaction,
+      OWLDocumentFormats.RDF_XML,
+      (translated, completed) =>
+        this.#populateTransaction(translated, completed, prefixes),
     );
-    transaction.setDocumentFormat(OWLDocumentFormats.RDF_XML);
-    const reconstruct = acceptsOntologyBuild(transaction)
-      ? prepared.reconstruct
-      : prepared.reconstruct.bind(prepared);
-    return {
-      declarations: prepared.declarations,
-      sourceComplete: prepared.sourceComplete,
-      sourceRoles: prepared.sourceRoles,
-      discoverSourceRoles: prepared.discoverSourceRoles,
-      reconstruct: async (
-        declarations,
-        completedTransaction,
-        sourceRoles,
-        javaImportedSignature,
-      ) =>
-        this.#populateTransaction(
-          await reconstruct(
-            declarations,
-            sourceRoles,
-            acceptsOntologyBuild(completedTransaction),
-            javaImportedSignature,
-          ),
-          completedTransaction,
-          prefixes,
-        ),
-    };
   }
 
   async parse(source, transaction, configuration) {

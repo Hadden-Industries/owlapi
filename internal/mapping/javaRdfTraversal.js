@@ -48,6 +48,9 @@ import {
 } from "./javaRdfLists.js";
 import { JavaRdfPunning } from "./propertyCategoryPunning.js";
 import { JavaRdfOrder } from "./javaRdfOrder.js";
+import { JavaRdfHeaders } from "./javaRdfHeaders.js";
+import { ENTITY_DECLARATION_TYPES } from "./entityDeclarations.js";
+import { termToId } from "../rdfjs/datasetCore.js";
 import {
   javaIriKey,
   javaIriKeyCooperative,
@@ -110,6 +113,113 @@ const characteristics = new Map([
   [O.IrreflexiveProperty, ["getOWLIrreflexiveObjectPropertyAxiom", false]],
 ]);
 const named = (key) => key.term.termType === "NamedNode";
+
+// Discovery needs only the first resource in each annotated-declaration
+// field. The handler observes the prior fields before storing this one.
+function priorDeclaration(get) {
+  const property = get(O.annotatedProperty);
+  if (property?.termType !== "NamedNode" || property.value !== R.type) return;
+  const type = get(O.annotatedTarget);
+  const subject = get(O.annotatedSource);
+  if (
+    subject &&
+    type?.termType === "NamedNode" &&
+    type.value !== S.Class &&
+    declarations.has(type.value)
+  )
+    return { subject, type: type.value };
+}
+
+export async function discoverJavaDocument(input, transaction) {
+  const { execution, iriFactory, read } = input;
+  const factory = guardedFactory(input.dataFactory, input);
+  const headers = new JavaRdfHeaders({ ...input, guardedFactory: factory });
+  const declarationsFound = new Set(),
+    entities = [],
+    fields = new Map(),
+    imports = new Map();
+  const runs = read.javaAllocationRuns()[Symbol.iterator]();
+  let run = runs.next(),
+    parserCount = 0;
+  for (const { quad, position } of read.javaEvents()) {
+    const turn = execution.cooperate();
+    if (turn) await turn;
+    const predicate = javaSynonym(quad.predicate.value);
+    const { subject } = quad;
+    const alias =
+      quad.object.termType === "NamedNode"
+        ? javaSynonym(quad.object.value)
+        : undefined;
+    const object =
+      alias !== undefined && alias !== quad.object.value
+        ? rdfDataFactory.namedNode(alias)
+        : quad.object;
+    headers.observe(subject, predicate, object);
+    if (predicate === O.imports && alias !== undefined && !imports.has(alias)) {
+      while (!run.done && run.value.after < position) {
+        const pause = execution.cooperate();
+        if (pause) await pause;
+        parserCount += run.value.count;
+        run = runs.next();
+      }
+      const declaration = await execution.afterFactoryCall(
+        factory.getOWLImportsDeclaration(iriFactory.create(alias)),
+      );
+      transaction.addImportsDeclaration(declaration);
+      imports.set(
+        alias,
+        Object.freeze({
+          position,
+          parserCount: input.rioTurtle ? 0 : parserCount,
+        }),
+      );
+    }
+    let target = subject,
+      type;
+    if (predicate === R.type)
+      type = alias === O.OntologyProperty ? O.AnnotationProperty : alias;
+    else if (predicate === OWL_NAMESPACE + "declaredAs")
+      type = legacyDeclarations.get(alias);
+    else if (
+      object.termType !== "Literal" &&
+      (predicate === O.annotatedSource ||
+        predicate === O.annotatedTarget ||
+        predicate === O.annotatedProperty)
+    ) {
+      const key = termToId(subject);
+      let prior = fields.get(key);
+      if (!prior) fields.set(key, (prior = new Map()));
+      const effective = priorDeclaration((name) => prior.get(name));
+      if (!prior.has(predicate)) prior.set(predicate, object);
+      if (effective) ({ subject: target, type } = effective);
+    }
+    if (target.termType !== "NamedNode" || !declarations.has(type)) continue;
+    const [method] = declarations.get(type);
+    const id = JSON.stringify([method, target.value]);
+    if (!declarationsFound.has(id)) {
+      declarationsFound.add(id);
+      entities.push(
+        await execution.afterFactoryCall(
+          factory[method](iriFactory.create(target.value)),
+        ),
+      );
+    }
+  }
+  while (!run.done) {
+    const pause = execution.cooperate();
+    if (pause) await pause;
+    parserCount += run.value.count;
+    run = runs.next();
+  }
+  const original = await headers.select();
+  if (original) transaction.setOntologyID(original);
+  return {
+    declarations: Object.freeze(entities),
+    deferOntologyIdentity: headers.deferred,
+    imports,
+    parserCount: input.rioTurtle ? 0 : parserCount,
+  };
+}
 
 /** Intern immutable typed branches by their fields and completed child IDs. */
 function createValueIdentity(execution) {
@@ -314,11 +424,14 @@ class DocumentKeys {
   #nextOwner = 0;
   #supplied;
   #execution;
-  constructor({ read, execution, literalValue, sourceSyntax }) {
+  #initial;
+  constructor({ read, execution, literalValue, sourceSyntax, javaHistory }) {
     this.#literalValue = literalValue;
     this.#execution = execution;
     const check = () => execution.checkEach();
+    this.#initial = javaHistory?.start ?? 0;
     this.#native = javaBlankLabels(read, {
+      counterBefore: 2147483647 + this.#initial,
       route: sourceSyntax === "application/rdf+xml" ? "rdfxml" : "turtle",
       check,
       offset: (ordinal) => this.#consumer?.offset(ordinal),
@@ -328,8 +441,15 @@ class DocumentKeys {
   allocate({ read }, position) {
     // Both Turtle entries use the captured parser allocation history for
     // deterministic ordering. Receiver routing is independent of it.
-    this.#consumer ??= new JavaConsumerBlanks(read, false);
+    this.#consumer ??= new JavaConsumerBlanks(read, false, this.#initial);
     return this.#consumer.allocate(position, this.#execution);
+  }
+  async includeImport({ read }, position, count) {
+    this.#consumer ??= new JavaConsumerBlanks(read, false, this.#initial);
+    await this.#consumer.includeImport(position, count, this.#execution);
+  }
+  get additionalCount() {
+    return this.#consumer?.additionalCount ?? 0;
   }
   async ruleOwner(input, position) {
     const label = await this.allocate(input, position);
@@ -498,8 +618,13 @@ export class JavaRdfTraversal {
   #inverseCache = new Map();
   #residual = [];
   #details;
+  #headers;
+  #candidates;
+  #original;
+  #imported;
   constructor(input) {
     this.#input = input;
+    this.#headers = new JavaRdfHeaders(input);
     this.#xml = input.sourceSyntax === "application/rdf+xml";
     this.#execution = input.execution;
     this.#keys = new DocumentKeys(input);
@@ -743,7 +868,7 @@ export class JavaRdfTraversal {
     return this.#collectAnnotations(subject, snapshot);
   }
 
-  async #annotationPredicates(subject) {
+  async #annotationPredicates(subject, header = false) {
     const predicates = new Set();
     for (const literal of [false, true]) {
       for (const predicate of this.#pending.ordinaryPredicates(
@@ -755,7 +880,13 @@ export class JavaRdfTraversal {
           ? this.#execution.cooperate()
           : this.#execution.cooperateBatch();
         if (turn) await turn;
-        if (predicate && this.#allowsAnnotation(predicate))
+        if (
+          predicate &&
+          (!header ||
+            !reserved(predicate) ||
+            BUILT_IN_ANNOTATION_PROPERTIES.has(predicate.term.value)) &&
+          this.#allowsAnnotation(predicate)
+        )
           predicates.add(predicate);
       }
     }
@@ -792,7 +923,7 @@ export class JavaRdfTraversal {
     this.#nestedAnnotationSources = undefined;
   }
 
-  async #axiomAnnotations(subject) {
+  async #axiomAnnotations(subject, header = false) {
     const frames = [],
       active = new Set();
     const enter = async (owner, depth) => {
@@ -800,7 +931,10 @@ export class JavaRdfTraversal {
         throw new OWLSyntaxError("Cyclic RDF annotation reification");
       active.add(owner);
       const nested = this.#nestedAnnotations?.get(owner);
-      const predicates = await this.#annotationPredicates(owner);
+      const predicates = await this.#annotationPredicates(
+        owner,
+        header && frames.length === 0,
+      );
       if (frames.length && !predicates.size) depth = undefined;
       if (depth !== undefined)
         this.#input.limits.checkAnnotationDepth(
@@ -1229,18 +1363,14 @@ export class JavaRdfTraversal {
     }
   }
   async #declareFromPriorFields(s) {
-    const property = this.#restrictionResource(s, O.annotatedProperty)?.object;
-    if (!property || !named(property) || property.term.value !== R.type) return;
-    const target = this.#restrictionResource(s, O.annotatedTarget)?.object;
-    const source = this.#restrictionResource(s, O.annotatedSource)?.object;
-    if (
-      source &&
-      target &&
-      named(target) &&
-      declarations.has(target.term.value) &&
-      target.term.value !== S.Class
-    )
-      await this.#declare(source, target.term.value);
+    const declaration = priorDeclaration(
+      (name) => this.#restrictionResource(s, name)?.object.term,
+    );
+    if (declaration)
+      await this.#declare(
+        this.#keys.resource(declaration.subject),
+        declaration.type,
+      );
   }
   #observeSubproperty(s, o) {
     if (this.#has("object", o)) this.#recordRole("object", s);
@@ -1535,8 +1665,43 @@ export class JavaRdfTraversal {
     await this.#typed.classExpression(event.subject.term);
     return true;
   }
+  async #activateSignature(entities) {
+    for (const entity of entities) {
+      // An empty transitive import can still owe a task turn. No entity is
+      // visible or installed until the manager resumes that exact cursor.
+      if (entity instanceof Promise) {
+        await entity;
+        continue;
+      }
+      const pause = this.#execution.cooperate();
+      if (pause) await pause;
+      const type = ENTITY_DECLARATION_TYPES[entity.kind];
+      if (!type) continue;
+      const key = await this.#keys.vocabulary(entity.iri.value);
+      this.#recordRole(declarations.get(type)[1], key);
+    }
+  }
   async #stream(e, authoredOwner) {
     const { subject: s, predicate: p, object: o } = e;
+    this.#headers.observe(s.term, p.term.value, o.term);
+    if (p.term.value === O.imports) {
+      if (!named(o)) return false;
+      const iri = o.term.value;
+      const occurrence = this.#input.javaHistory?.imports.get(iri);
+      if (occurrence?.position === e.position && occurrence.count)
+        await this.#keys.includeImport(
+          this.#input,
+          e.position,
+          occurrence.count,
+        );
+      this.#input.transaction.addImportsDeclaration(
+        await this.#execution.afterFactoryCall(
+          this.#df.getOWLImportsDeclaration(this.#iri(o)),
+        ),
+      );
+      if (this.#imported) await this.#activateSignature(this.#imported(iri));
+      return true;
+    }
     if (p.term.value === R.first || p.term.value === R.rest) {
       this.#lists.add(e);
       // Validation needs every distinct link. Only the resource overload
@@ -1697,6 +1862,7 @@ export class JavaRdfTraversal {
   }
   async #assertion(e) {
     const { subject: s, predicate: p, object: o } = e;
+    if (p.term.value === O.imports) return;
     const literal = o.term.termType === "Literal";
     if (!literal && this.#has("object", p)) {
       await this.#emitRelation(
@@ -1724,6 +1890,30 @@ export class JavaRdfTraversal {
         !BUILT_IN_ANNOTATION_PROPERTIES.has(p.term.value)
       )
         return;
+      if (this.#headers.owns(s.term)) {
+        if (this.#annotationOwners) await this.#prepareNestedAnnotations();
+        const attached = this.#headers.beginCollection(s)
+          ? await this.#axiomAnnotations(s, true)
+          : [];
+        for (const annotation of attached) {
+          const turn = this.#execution.cooperate();
+          if (turn) await turn;
+          this.#headers.attach(annotation);
+        }
+        if (!attached.length) {
+          const property = await this.#execution.afterFactoryCall(this.#ap(p));
+          const value = literal
+            ? o.value
+            : await this.#execution.afterFactoryCall(this.#annotationValue(o));
+          this.#headers.attach(
+            await this.#execution.afterFactoryCall(
+              this.#df.getOWLAnnotation(property, value),
+            ),
+          );
+        }
+        this.#consume(e);
+        return;
+      }
       const value = literal
         ? o.value
         : await this.#execution.afterFactoryCall(this.#annotationValue(o));
@@ -3285,6 +3475,12 @@ export class JavaRdfTraversal {
   async interpret() {
     const pending = this.#pending;
     try {
+      if (this.#input.caller === "direct")
+        await this.#activateSignature(this.#input.declarationEntities);
+      else
+        this.#imported = this.#input.javaImportedSignature?.(() =>
+          this.#execution.cooperate(),
+        );
       const detachedRules = await this.#detachedRuleCandidates();
       if (detachedRules.size)
         this.#authored = new JavaRdfAuthoredInputs(detachedRules);
@@ -3331,6 +3527,7 @@ export class JavaRdfTraversal {
         }
       }
       this.#streamIndividuals = undefined;
+      this.#original = await this.#headers.select(this.#input.diagnostics);
       if (!this.#annotationOwners) this.#nestedAnnotationSources = undefined;
       this.#legacyOwners =
         this.#legacyWaiting =
@@ -3353,6 +3550,12 @@ export class JavaRdfTraversal {
       await this.#punning.settle();
       await this.#visit(pending.resources(512), this.#unparsed);
       await this.#visit(pending.literals(512), this.#unparsed);
+      this.#candidates = await this.#headers.finish(this.#original, (term) =>
+        this.#keys.resource(term),
+      );
+      this.#input.javaHistory?.complete(
+        this.#input.parserCount + this.#keys.additionalCount,
+      );
     } finally {
       this.#authored = undefined;
       this.#typed?.release();
@@ -3373,6 +3576,6 @@ export class JavaRdfTraversal {
     });
   }
   javaRdfOntologyIdCandidates() {
-    return undefined;
+    return this.#candidates;
   }
 }

@@ -166,6 +166,147 @@ test("Rio requires actual supplied IDs, including generated prefixes", () => {
   expect(() => javaBlankLabels({}, { route: "rio" })(term)).toThrow();
 });
 
+test.each(["turtle", "rdfxml"])(
+  "%s keeps earlier allocations when first used after the import",
+  async (route) => {
+    const first = generated("parent", 1),
+      after = generated("parent", 3),
+      last = generated("parent", 5);
+    const read = {
+      *javaAllocationRuns() {
+        yield { after: 0, count: 2 };
+        yield { after: 1, count: 1 };
+        yield { after: 4, count: 2 };
+      },
+      *javaBlankAllocations() {
+        yield { term: first, ordinal: 1 };
+        yield { term: after, ordinal: 3 };
+        yield { term: last, ordinal: 5 };
+      },
+    };
+    const execution = { cooperate() {} };
+    const history = new JavaConsumerBlanks(read, false, 6);
+    const label = javaBlankLabels(read, {
+      route,
+      counterBefore: 2147483647 + 6,
+      offset: (ordinal) => history.offset(ordinal),
+    });
+    expect(history.additionalCount).toBe(0);
+    await history.includeImport(1, 2, execution);
+    expect(label(after)).toBe("_:genid2147483658");
+    expect(label(first)).toBe("_:genid2147483654");
+    expect(await history.allocate(2, execution)).toBe("_:genid2147483659");
+    await history.includeImport(3, 0, execution);
+    await history.includeImport(4, 3, execution);
+    expect(label(last)).toBe("_:genid2147483664");
+    expect(history.offset(2)).toBe(0);
+    expect(history.offset(3)).toBe(2);
+    expect(history.offset(4)).toBe(6);
+    expect(history.additionalCount).toBe(6);
+    expect(await history.allocate(5, execution)).toBe("_:genid2147483665");
+    expect(history.additionalCount).toBe(7);
+    expect(label(after)).toBe("_:genid2147483658");
+  },
+);
+
+test.each([
+  [1, 2147483654],
+  [2, 2147483648],
+])(
+  "an import at event %i shifts only later parser allocations",
+  async (position, suffix) => {
+    const term = generated("root", 1);
+    const read = {
+      javaAllocationRuns: () => [{ after: 1, count: 6 }],
+      javaBlankAllocations: () => [{ term, ordinal: 1 }],
+    };
+    const history = new JavaConsumerBlanks(read, false);
+    const execution = { cooperate() {} };
+    await history.includeImport(position, 6, execution);
+    const label = javaBlankLabels(read, {
+      route: "turtle",
+      offset: (ordinal) => history.offset(ordinal),
+    });
+    expect(label(term)).toBe("_:genid" + suffix);
+    expect(history.additionalCount).toBe(6);
+    expect(await history.allocate(3, execution)).toBe("_:genid2147483660");
+    expect(history.additionalCount).toBe(7);
+  },
+);
+
+test("counted imports advance consumer IDs without allocating one entry per child cell", async () => {
+  const execution = {
+    cooperate() {
+      throw new Error("no parser runs");
+    },
+  };
+  const huge = 2 ** 32;
+  for (const rio of [false, true]) {
+    const read = rio ? {} : { javaAllocationRuns: () => [] };
+    const history = new JavaConsumerBlanks(read, rio, 3);
+    await history.includeImport(1, huge, execution);
+    await history.includeImport(1, 5, execution);
+    expect(history.additionalCount).toBe(huge + 5);
+    expect(await history.allocate(2, execution)).toBe(
+      "_:genid" + (2147483647 + 3 + huge + 6),
+    );
+    expect(history.offset(1)).toBe(rio ? 0 : huge + 6);
+  }
+});
+
+test("import offsets advance through each parser run once and honor an interrupted turn", async () => {
+  const read = {
+    *javaAllocationRuns() {
+      for (let i = 0; i < 1024; i++) yield { after: i, count: 1 };
+    },
+  };
+  const history = new JavaConsumerBlanks(read, false);
+  let visits = 0;
+  const execution = {
+    cooperate() {
+      visits++;
+    },
+  };
+  for (let i = 1; i <= 1024; i++) await history.includeImport(i, 2, execution);
+  expect(visits).toBe(1024);
+  expect(history.offset(1024)).toBe(2046);
+  expect(history.offset(1025)).toBe(2048);
+  const stopped = new JavaConsumerBlanks(read, false);
+  const reason = new Error("stop before import offset");
+  await expect(
+    stopped.includeImport(1024, 6, {
+      cooperate() {
+        return Promise.reject(reason);
+      },
+    }),
+  ).rejects.toBe(reason);
+  expect(stopped.additionalCount).toBe(0);
+});
+
+test("invalid or imprecise counts cannot create an allocation identity", async () => {
+  const read = { javaAllocationRuns: () => [] };
+  const history = new JavaConsumerBlanks(read, false);
+  for (const value of [-1, 0.5, Infinity, Number.MAX_SAFE_INTEGER]) {
+    expect(() => new JavaConsumerBlanks(read, false, value)).toThrow(
+      RangeError,
+    );
+    await expect(history.includeImport(1, value, {})).rejects.toThrow(
+      RangeError,
+    );
+  }
+  expect(history.additionalCount).toBe(0);
+  const term = generated("root", 1);
+  const label = javaBlankLabels(
+    { javaBlankAllocations: () => [{ term, ordinal: 1 }] },
+    {
+      route: "turtle",
+      counterBefore: Number.MAX_SAFE_INTEGER - 1,
+      offset: () => 1,
+    },
+  );
+  expect(() => label(term)).toThrow(RangeError);
+});
+
 test("missing or interrupted generation history cannot silently choose an ordering", () => {
   const term = generated("d", 1);
   const read = { javaBlankAllocations: () => [{ term, ordinal: 1, after: 0 }] };

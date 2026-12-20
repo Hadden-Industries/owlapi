@@ -1,0 +1,436 @@
+import { afterAll, afterEach, expect, jest, test } from "@jest/globals";
+import {
+  prefixes,
+  traversalCases,
+} from "../../test/fixtures/javaRdfTraversal.js";
+
+const seam = "../behavior/javaRdfTraversal.js";
+jest.unstable_mockModule(seam, () => ({ javaTraversalEnabled: () => true }));
+afterAll(() => jest.unstable_unmockModule(seam));
+afterEach(() => jest.restoreAllMocks());
+const { IRI, OWLManager } = await import("../../index.js");
+const { RdfToOwlTranslator } = await import("./rdfToOwlTranslator.js");
+const { traversalSource } =
+  await import("../../util/owlapi-reference/java-traversal-observation.mjs");
+
+const ns = "urn:roles:";
+const rdf = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
+const owl = "http://www.w3.org/2002/07/owl#";
+const config = {
+  remoteImports: true,
+  missingImportHandling: "throw",
+  parsingMode: "compatible",
+};
+const name = (value) => ({ termType: "NamedNode", value });
+const functional = {
+  subject: name(ns + "q"),
+  predicate: name(rdf + "type"),
+  object: name(owl + "FunctionalProperty"),
+};
+const keys = (values) => [...values].map((a) => a.structuralKey()).sort();
+const generated = traversalCases
+  .find((f) => f.id === "E8-generated-turtle")
+  .text.slice(prefixes.length);
+
+// Observe the actual CP3 inputs and completion. Keep the manager's resolver,
+// reconstruction, result transfer and accounting callbacks in the call path.
+function observeLoads() {
+  const traces = new Map();
+  const prepare = RdfToOwlTranslator.prototype.prepare;
+  jest
+    .spyOn(RdfToOwlTranslator.prototype, "prepare")
+    .mockImplementation(async function (...args) {
+      const prepared = await prepare.apply(this, args);
+      const iri = args[1].documentIRI;
+      const reconstruct = prepared.reconstruct;
+      jest
+        .spyOn(prepared, "reconstruct")
+        .mockImplementation(
+          function (declarations, roles, transfer, signature, history) {
+            const trace = {
+              start: history?.start,
+              totals: [],
+              visits: [],
+              entities: [],
+              contributions: new Map(),
+            };
+            expect(traces.has(iri)).toBe(false);
+            traces.set(iri, trace);
+            const bind =
+              signature &&
+              ((...params) => {
+                const visit = signature(...params);
+                return function* (target) {
+                  trace.visits.push(target);
+                  for (const entity of visit(target)) {
+                    trace.entities.push([entity.kind, entity.iri.value]);
+                    yield entity;
+                  }
+                };
+              });
+            const accounting = history && {
+              ...history,
+              complete(total) {
+                trace.totals.push(total);
+                for (const [
+                  key,
+                  { count, loaded, position },
+                ] of history.imports)
+                  trace.contributions.set(key, { count, loaded, position });
+                return history.complete(total);
+              },
+            };
+            return reconstruct.call(
+              this,
+              declarations,
+              roles,
+              transfer,
+              bind,
+              accounting,
+            );
+          },
+        );
+      return prepared;
+    });
+  return traces;
+}
+
+function graph(form, files, mappings = {}) {
+  const traces = observeLoads();
+  const loads = [];
+  const source = (documentIRI) => {
+    const text = files[documentIRI];
+    if (!text) throw new Error("Unplanned document " + documentIRI);
+    return traversalSource(
+      {
+        text,
+        documentIRI,
+        format: text.startsWith("<rdf:") ? "rdfxml" : "turtle",
+      },
+      form,
+      [7],
+      [],
+    );
+  };
+  const manager = OWLManager.createOWLOntologyManager({
+    behaviorProfileId: "java-owlapi-5.5.1",
+    iriMappers: [{ getDocumentIRI: (iri) => mappings[iri.value] }],
+    documentLoader: {
+      authorize: ({ value }) => Object.hasOwn(files, value),
+      load({ value }) {
+        loads.push(value);
+        return source(value);
+      },
+    },
+  });
+  const df = manager.getOWLDataFactory();
+  const op = (id) => df.getOWLObjectProperty(IRI.create(ns + id));
+  const get = (iri) =>
+    manager.getOntology(df.getOWLOntologyID(IRI.create(iri)));
+  const pending = (o) =>
+    manager
+      .getOntologyFormat(o)
+      .getOntologyLoaderMetaData()
+      .getUnparsedTriples();
+  const account = (document, start, total) => {
+    expect(traces.get(document)).toMatchObject({ start, totals: [total] });
+    return traces.get(document);
+  };
+  return { manager, source, loads, df, op, get, pending, account, traces };
+}
+
+const xml = (id, body) =>
+  `<rdf:RDF xmlns:rdf="${rdf}" xmlns:owl="${owl}"><owl:Ontology rdf:about="${ns + id}"/>${body}</rdf:RDF>`;
+const edge = (id, target) =>
+  `<rdf:Description rdf:about="${ns + id}"><owl:imports rdf:resource="${ns + target}"/></rdf:Description>`;
+const chain = (id, n) =>
+  n
+    ? `<owl:ObjectProperty rdf:about="${ns + id}"><owl:propertyChainAxiom rdf:parseType="Collection">${Array.from({ length: n }, (_, i) => `<rdf:Description rdf:about="${ns + id + i}"/>`).join("")}</owl:propertyChainAxiom></owl:ObjectProperty>`
+    : "";
+const root = ns + "root",
+  leaf = ns + "leaf";
+const declareQ = '<owl:ObjectProperty rdf:about="urn:roles:q"/>';
+const functionalQ = '<owl:FunctionalProperty rdf:about="urn:roles:q"/>';
+
+for (const form of ["string", "stream"]) {
+  // Released document-IRI loads can read a second A before B completes.
+  // The JS manager retains one in-progress A. Its unfinished signature is
+  // not evidence for B, even when A's declaration precedes the import.
+  test.each(
+    ["same", "distinct", "alias"].flatMap((kind) =>
+      [true, false].map((before) => [kind, before]),
+    ),
+  )(
+    form +
+      " reciprocal imports with %s identities and declaration before import %s",
+    async (kind, before) => {
+      const a = ns + "a",
+        b = ns + "b";
+      const docA = kind === "same" ? a : ns + "a.ttl",
+        docB = kind === "same" ? b : ns + "b.ttl";
+      const back = kind === "alias" ? ns + "otherA" : a;
+      const forward = kind === "alias" ? ns + "otherB" : b;
+      const declaration = ":q a owl:ObjectProperty . ";
+      const link = `:a owl:imports <${forward}> . `;
+      const { manager, loads, df, op, get, pending, account, traces } = graph(
+        form,
+        {
+          [docA]:
+            prefixes +
+            ":a a owl:Ontology . " +
+            (before ? declaration + link : link + declaration),
+          [docB]:
+            prefixes +
+            `:b a owl:Ontology; owl:imports <${back}> . :q a owl:FunctionalProperty .`,
+        },
+        { [back]: docA, [forward]: docB },
+      );
+      const { ontology, importsClosure } =
+        await manager.loadOntologyGraphFromOntologyDocument(
+          IRI.create(docA),
+          config,
+        );
+      const child = get(b);
+      expect(ontology).toBe(get(a));
+      expect(loads).toEqual([docA, docB]);
+      expect(
+        [...ontology.getImportsDeclarations()].map((d) => d.iri.value),
+      ).toEqual([forward]);
+      expect(
+        [...child.getImportsDeclarations()].map((d) => d.iri.value),
+      ).toEqual([back]);
+      expect(new Set(importsClosure)).toEqual(new Set([ontology, child]));
+      expect(keys(ontology.getAxioms())).toEqual(
+        keys([df.getOWLDeclarationAxiom(op("q"))]),
+      );
+      expect(child.getAxiomCount()).toBe(0);
+      expect(pending(ontology)).toEqual([]);
+      expect(pending(child)).toEqual([functional]);
+      expect([...traces.keys()]).toEqual([docB, docA]);
+      const nested = account(docB, 0, 0);
+      expect(nested.visits).toEqual([back]);
+      expect(nested.entities).toEqual([]);
+      expect(nested.contributions.get(back)).toEqual({
+        position: 2,
+        count: 0,
+        loaded: false,
+      });
+      expect(account(docA, 0, 0).contributions.get(forward)).toEqual({
+        position: before ? 3 : 2,
+        count: 0,
+        loaded: true,
+      });
+      expect(manager.getImportsClosure(child)).toEqual(
+        new Set([child, ontology]),
+      );
+    },
+  );
+
+  test.each(
+    [0, 2, 6].flatMap((k) =>
+      ["new", "managed", "diamond", "diamond-managed", "back"].map((kind) => [
+        kind,
+        k,
+      ]),
+    ),
+  )(
+    form + " XML %s counts %i generated leaf cells at their import",
+    async (kind, k) => {
+      const diamond = kind.startsWith("diamond");
+      const managed = kind.endsWith("managed");
+      const back = kind === "back";
+      const links = diamond
+        ? edge("root", "left") + edge("root", "right")
+        : edge("root", "leaf");
+      const { manager, source, loads, get, pending, account, traces, df, op } =
+        graph(form, {
+          [root]: xml(
+            "root",
+            chain("early", 2) + declareQ + links + chain("late", 3),
+          ),
+          [leaf]: xml(
+            "leaf",
+            chain("h", k) + (back ? edge("leaf", "root") + functionalQ : ""),
+          ),
+          [ns + "left"]: xml("left", edge("left", "leaf")),
+          [ns + "right"]: xml("right", edge("right", "leaf")),
+        });
+      const prior = managed
+        ? await manager.loadOntologyFromOntologyDocument(source(leaf), config)
+        : undefined;
+      if (managed) account(leaf, 0, k);
+      const { ontology, importsClosure } =
+        await manager.loadOntologyGraphFromOntologyDocument(
+          source(root),
+          config,
+        );
+      const child = get(leaf);
+      expect(ontology).toBe(get(root));
+      if (managed) expect(child).toBe(prior);
+      expect(new Set(importsClosure).size).toBe(diamond ? 4 : 2);
+      expect(loads).toEqual([
+        ...(diamond ? [ns + "left"] : []),
+        ...(managed ? [] : [leaf]),
+        ...(diamond ? [ns + "right"] : []),
+      ]);
+      const local = (id, count) =>
+        count
+          ? [
+              df.getOWLDeclarationAxiom(op(id)),
+              df.getOWLSubPropertyChainOfAxiom(
+                Array.from({ length: count }, (_, i) => op(id + i)),
+                op(id),
+              ),
+            ]
+          : [];
+      expect(keys(ontology.getAxioms())).toEqual(
+        keys([
+          ...local("early", 2),
+          df.getOWLDeclarationAxiom(op("q")),
+          ...local("late", 3),
+        ]),
+      );
+      expect(keys(child.getAxioms())).toEqual(keys(local("h", k)));
+      expect(pending(ontology)).toEqual([]);
+      expect(pending(child)).toEqual(back ? [functional] : []);
+      const delta = managed ? 0 : k;
+      const start = managed ? k : 0;
+      const observed = account(root, start, 5 + delta);
+      const nested = account(leaf, managed ? 0 : 2, k);
+      if (back) {
+        expect(nested.visits).toEqual([root]);
+        expect(nested.entities).toEqual([]);
+        expect(nested.contributions.get(root)).toMatchObject({
+          loaded: false,
+          count: 0,
+        });
+        expect(manager.getImportsClosure(child)).toEqual(
+          new Set([child, ontology]),
+        );
+      }
+      expect(traces.size).toBe(diamond ? 4 : 2);
+      if (diamond) {
+        const left = account(ns + "left", start + 2, delta);
+        const right = account(ns + "right", start + 2 + delta, 0);
+        expect(left.contributions.get(leaf)).toMatchObject({
+          loaded: !managed,
+          count: delta,
+        });
+        expect(right.contributions.get(leaf)).toMatchObject({
+          loaded: false,
+          count: 0,
+        });
+        expect(observed.visits).toEqual([ns + "left", ns + "right"]);
+        expect(observed.contributions.get(ns + "left")?.count).toBe(delta);
+        expect(observed.contributions.get(ns + "right")?.count).toBe(0);
+      } else
+        expect(observed.contributions.get(leaf)).toMatchObject({
+          loaded: !managed,
+          count: delta,
+        });
+    },
+  );
+
+  // The cold native control exposes the ordering decision in the model.
+  // A completed preload advances this manager's starting count. Reusing the
+  // same leaf at an import incurs no further allocations.
+  const placements = [true, false].flatMap((early) =>
+    [true, false].map((managed) => [early, managed]),
+  );
+  test.each(placements)(
+    form + " generated disjointness with early import %s and preloaded XML %s",
+    async (early, managed) => {
+      const imp = ":root owl:imports :leaf . ";
+      const { manager, source, loads, account, get, op, df, pending } = graph(
+        form,
+        {
+          [root]:
+            prefixes +
+            ":root a owl:Ontology . " +
+            (early ? imp + generated : generated + imp),
+          [leaf]: xml("leaf", chain("h", 6)),
+        },
+      );
+      const prior = managed
+        ? await manager.loadOntologyFromOntologyDocument(source(leaf), config)
+        : undefined;
+      const ontology = await manager.loadOntologyFromOntologyDocument(
+        source(root),
+        config,
+      );
+      expect(loads).toEqual(managed ? [] : [leaf]);
+      if (prior) expect(get(leaf)).toBe(prior);
+      const dp = (id) => df.getOWLDataProperty(IRI.create(ns + id));
+      const objects = (a, b) =>
+        df.getOWLDisjointObjectPropertiesAxiom([op(a), op(b)]);
+      const pq =
+        early || managed
+          ? df.getOWLDisjointDataPropertiesAxiom([dp("p"), dp("q")])
+          : objects("p", "q");
+      expect(keys(ontology.getAxioms())).toEqual(
+        keys([df.getOWLDeclarationAxiom(op("r")), objects("r", "q"), pq]),
+      );
+      expect(pending(ontology)).toEqual([]);
+      const observed = account(root, managed ? 6 : 0, managed ? 6 : 12);
+      expect(observed.contributions.get(leaf)).toMatchObject({
+        loaded: !managed,
+        count: managed ? 0 : 6,
+      });
+      account(leaf, managed || early ? 0 : 6, 6);
+    },
+  );
+
+  // Fresh released Java 5.5.1 explicit Turtle loads with the same six-cell
+  // RDF/XML leaf. Both named positions expose the allocated callback IRI.
+  test.each(placements)(
+    form + " callback IRIs with early import %s and preloaded XML %s",
+    async (early, managed) => {
+      const imp = ":root owl:imports :leaf . ";
+      const callbacks =
+        "[] owl:declaredAs owl:Class . [] a owl:DeprecatedClass . ";
+      const { manager, source, loads, account, get, df, pending } = graph(
+        form,
+        {
+          [root]:
+            prefixes +
+            ":root a owl:Ontology . " +
+            (early ? imp + callbacks : callbacks + imp),
+          [leaf]: xml("leaf", chain("h", 6)),
+        },
+      );
+      const prior = managed
+        ? await manager.loadOntologyFromOntologyDocument(source(leaf), config)
+        : undefined;
+      const ontology = await manager.loadOntologyFromOntologyDocument(
+        source(root),
+        config,
+      );
+      expect(loads).toEqual(managed ? [] : [leaf]);
+      if (prior) expect(get(leaf)).toBe(prior);
+      const first = early || managed ? 2147483654 : 2147483648;
+      expect(keys(ontology.getAxioms())).toEqual(
+        keys([
+          df.getOWLDeclarationAxiom(
+            df.getOWLClass(IRI.create("_:genid" + first)),
+          ),
+          df.getOWLAnnotationAssertionAxiom(
+            df.getOWLAnnotationProperty(IRI.create(owl + "deprecated")),
+            IRI.create("_:genid" + (first + 1)),
+            df.getOWLLiteral(
+              "true",
+              IRI.create("http://www.w3.org/2001/XMLSchema#boolean"),
+            ),
+          ),
+        ]),
+      );
+      expect(pending(ontology)).toEqual([]);
+      const observed = account(root, managed ? 6 : 0, managed ? 2 : 8);
+      expect(observed.contributions.get(leaf)).toEqual({
+        position: early ? 2 : 4,
+        loaded: !managed,
+        count: managed ? 0 : 6,
+      });
+      account(leaf, managed || early ? 0 : 2, 6);
+    },
+  );
+}

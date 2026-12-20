@@ -1,6 +1,7 @@
 import { RdfToOwlTranslator } from "../../mapping/rdfToOwlTranslator.js";
 import {
   acceptsOntologyBuild,
+  handOffRdfDocument,
   publishRdfTranslation,
   registerRdfDocumentPreparation,
 } from "./rdfDocumentPreparation.js";
@@ -74,39 +75,16 @@ export class RdfSyntaxParser {
     );
     // eslint-disable-next-line no-useless-assignment -- Retain syntax metadata only in the CP 3 closure.
     syntax = undefined;
-    const prepared = await preparation;
-    if (!prepared.deferOntologyIdentity)
-      transaction.setOntologyID(prepared.ontology.getOntologyID());
-    await transaction.addImportsDeclarations(
-      prepared.ontology.getImportsDeclarations(),
+    return handOffRdfDocument(
+      await preparation,
+      transaction,
+      this.#documentFormat,
+      (translated, completed) =>
+        this.#populateTransaction(translated, completed, configuration, {
+          prefixes,
+          jsonLdContexts,
+        }),
     );
-    transaction.setDocumentFormat(this.#documentFormat);
-    const reconstruct = acceptsOntologyBuild(transaction)
-      ? prepared.reconstruct
-      : prepared.reconstruct.bind(prepared);
-    return {
-      declarations: prepared.declarations,
-      sourceComplete: prepared.sourceComplete,
-      sourceRoles: prepared.sourceRoles,
-      discoverSourceRoles: prepared.discoverSourceRoles,
-      reconstruct: async (
-        declarations,
-        completedTransaction,
-        sourceRoles,
-        javaImportedSignature,
-      ) =>
-        this.#populateTransaction(
-          await reconstruct(
-            declarations,
-            sourceRoles,
-            acceptsOntologyBuild(completedTransaction),
-            javaImportedSignature,
-          ),
-          completedTransaction,
-          configuration,
-          { prefixes, jsonLdContexts },
-        ),
-    };
   }
 
   async parse(source, transaction, configuration) {

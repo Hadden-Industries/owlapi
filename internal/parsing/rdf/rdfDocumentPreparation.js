@@ -1,11 +1,20 @@
 /** Private manager/parser seam; custom parsers retain their public parse contract. */
 const preparations = new WeakMap();
 const buildReceivers = new WeakMap();
+const importObservers = new WeakMap();
 
 /** Only the manager's own parser transaction may receive an admitted axiom table. */
-export const registerOntologyBuildReceiver = (transaction, receive) => {
+export const registerOntologyBuildReceiver = (
+  transaction,
+  receive,
+  observe,
+) => {
   buildReceivers.set(transaction, receive);
+  if (observe) importObservers.set(transaction, observe);
 };
+
+const observeJavaImports = (transaction, prepared) =>
+  importObservers.get(transaction)?.(prepared);
 
 export const acceptsOntologyBuild = (transaction) =>
   buildReceivers.has(transaction);
@@ -24,8 +33,15 @@ export async function publishRdfTranslation(
   const receive = buildReceivers.get(transaction);
   if (receive && buildBuffer) receive(buildBuffer);
   else transaction.addAxioms(ontology.getAxioms());
-  if (candidates)
-    transaction.setOntologyID(ontology.getOntologyID(), candidates);
+  if (candidates) {
+    if (context.javaRdfOriginalID)
+      transaction.setOntologyID(
+        ontology.getOntologyID(),
+        candidates,
+        context.javaRdfOriginalID,
+      );
+    else transaction.setOntologyID(ontology.getOntologyID(), candidates);
+  }
   if (context.sourceStructure)
     transaction.setSourceStructure(context.sourceStructure);
   for (const diagnostic of context.diagnostics)
@@ -43,3 +59,54 @@ export const prepareRdfDocument = (
   transaction,
   configuration,
 ) => preparations.get(parser)?.(source, transaction, configuration);
+
+/** Transfer a prepared projection only after the manager accepts its imports. */
+export async function handOffRdfDocument(
+  prepared,
+  transaction,
+  documentFormat,
+  populate,
+) {
+  try {
+    const javaHistory = prepared.javaPrepared
+      ? observeJavaImports(transaction, prepared)
+      : undefined;
+    if (!prepared.deferOntologyIdentity)
+      transaction.setOntologyID(prepared.ontology.getOntologyID());
+    await transaction.addImportsDeclarations(
+      prepared.ontology.getImportsDeclarations(),
+    );
+    transaction.setDocumentFormat(documentFormat);
+    const reconstruct = acceptsOntologyBuild(transaction)
+      ? prepared.reconstruct
+      : prepared.reconstruct.bind(prepared);
+    return {
+      javaPrepared: prepared.javaPrepared,
+      dispose: prepared.dispose,
+      javaHistory,
+      declarations: prepared.declarations,
+      sourceComplete: prepared.sourceComplete,
+      sourceRoles: prepared.sourceRoles,
+      discoverSourceRoles: prepared.discoverSourceRoles,
+      reconstruct: async (
+        declarations,
+        completedTransaction,
+        sourceRoles,
+        javaImportedSignature,
+      ) =>
+        populate(
+          await reconstruct(
+            declarations,
+            sourceRoles,
+            acceptsOntologyBuild(completedTransaction),
+            javaImportedSignature,
+            javaHistory,
+          ),
+          completedTransaction,
+        ),
+    };
+  } catch (error) {
+    prepared.dispose?.();
+    throw error;
+  }
+}

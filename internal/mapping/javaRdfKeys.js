@@ -95,6 +95,7 @@ async function longKey(text, execution) {
 /* eslint-enable no-bitwise */
 
 const sharedPrefix = "_:genid-nodeid-";
+const freshCounter = 2147483647;
 
 // Native Turtle and the consumer draw from the same Java counter. A
 // parser allocation can precede its first RDF use by several statements.
@@ -102,52 +103,95 @@ const sharedPrefix = "_:genid-nodeid-";
 export class JavaConsumerBlanks {
   #runs;
   #next;
-  #count = 0;
+  #initial;
+  #parserCount = 0;
+  #additionalCount = 0;
   #before = [];
   #offset = 0;
 
-  constructor(read, rio) {
+  constructor(read, rio, initialOffset = 0) {
+    if (
+      !Number.isSafeInteger(initialOffset) ||
+      initialOffset < 0 ||
+      !Number.isSafeInteger(freshCounter + initialOffset)
+    )
+      throw new RangeError("Invalid Java allocation offset");
+    this.#initial = freshCounter + initialOffset;
     // RDF4J assigns its own identifiers outside the consumer counter.
     if (!rio) this.#runs = read.javaAllocationRuns()[Symbol.iterator]();
   }
 
-  async allocate(position, execution) {
+  // The caller accounts for the parser's complete history separately,
+  // including any cells allocated after the last consumer operation.
+  get additionalCount() {
+    return this.#additionalCount;
+  }
+
+  async #advance(position, count, execution) {
     if (this.#runs) {
       this.#next ??= this.#runs.next();
       while (!this.#next.done && this.#next.value.after < position) {
         const turn = execution.cooperate();
         if (turn) await turn;
-        this.#count += this.#next.value.count;
+        this.#parserCount += this.#next.value.count;
         this.#next = this.#runs.next();
       }
     }
-    this.#before.push(this.#count);
-    return "_:genid" + (2147483647 + this.#count + this.#before.length);
+    const number =
+      this.#initial + this.#parserCount + this.#additionalCount + count;
+    if (!Number.isSafeInteger(number))
+      throw new RangeError("Invalid Java allocation counter");
+    this.#additionalCount += count;
+    // Every allocation in the same parser gap shifts the same ordinals.
+    // A nested load contributes a count, never its document's blank terms.
+    if (this.#runs) {
+      const last = this.#before.at(-1);
+      if (last?.parserCount === this.#parserCount)
+        last.total = this.#additionalCount;
+      else
+        this.#before.push({
+          parserCount: this.#parserCount,
+          total: this.#additionalCount,
+        });
+    }
+    return number;
+  }
+
+  async allocate(position, execution) {
+    return "_:genid" + (await this.#advance(position, 1, execution));
+  }
+
+  async includeImport(position, count, execution) {
+    if (!Number.isSafeInteger(count) || count < 0)
+      throw new RangeError("Invalid Java import allocation count");
+    if (count) await this.#advance(position, count, execution);
   }
 
   // javaBlankLabels visits retained parser allocations in ordinal order.
   offset(ordinal) {
     // Bound a single lookup even after a long run of named rules.
-    if (this.#before[this.#offset] < ordinal) {
+    if (this.#offset && this.#before[this.#offset - 1].parserCount >= ordinal)
+      this.#offset = 0;
+    if (this.#before[this.#offset]?.parserCount < ordinal) {
       let end = this.#before.length;
       while (this.#offset < end) {
         const mid = Math.floor((this.#offset + end) / 2);
-        if (this.#before[mid] < ordinal) this.#offset = mid + 1;
+        if (this.#before[mid].parserCount < ordinal) this.#offset = mid + 1;
         else end = mid;
       }
     }
-    return this.#offset;
+    return this.#offset ? this.#before[this.#offset - 1].total : 0;
   }
 }
 
 /** One document's ordering labels. Keep RDF identity in the read view.
  * The default is the fresh native history only. A witnessed advanced
- * counter is explicit. Interleaved import offsets require separate evidence.
+ * counter is explicit. Interleaved offsets come from the consuming history.
  * Rio callers must supply the actual RDF4J stringValue for each node.
  */
 export function javaBlankLabels(
   read,
-  { route, counterBefore = 2147483647, suppliedId, check, offset },
+  { route, counterBefore = freshCounter, suppliedId, check, offset },
 ) {
   if (!["turtle", "rdfxml", "rio"].includes(route))
     throw new TypeError("Unknown Java blank-node route");
@@ -183,6 +227,8 @@ export function javaBlankLabels(
             throw new RangeError("Invalid Java allocation ordinal");
           check?.();
           const number = counterBefore + ordinal + (offset?.(ordinal) ?? 0);
+          if (!Number.isSafeInteger(number))
+            throw new RangeError("Invalid Java allocation ordinal");
           labels.set(allocated, "_:genid" + number);
         }
       } else {

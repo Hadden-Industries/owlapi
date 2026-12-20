@@ -223,8 +223,15 @@ export async function selectJavaOntologyGraph(
       await dataset.graphCountsJava(execution),
     );
     const projected = await dataset.projectJava(target(choice), execution);
-    execution.check();
-    return result({ ...choice, dataset: projected });
+    try {
+      execution.check();
+      return result({ ...choice, dataset: projected });
+    } catch (error) {
+      // Until return the selection owns its view. Other projections and
+      // the parser's source retain their own references to the rows.
+      if (projected !== dataset) projected.release();
+      throw error;
+    }
   }
 
   const policy = configuration.rdfDatasetGraphPolicy;

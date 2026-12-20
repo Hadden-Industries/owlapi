@@ -8166,6 +8166,36 @@
       "origin": "Original mapping of public vocabulary names and historical aliases checked against the compatible 5.5.1 consumer."
     },
     {
+      "id": "JAVA-RDF-HEADERS",
+      "path": "internal/mapping/javaRdfHeaders.js",
+      "phase": 25,
+      "scope": "Resolve explicit headers, versions and import-derived ontology candidates from actual annotation values.",
+      "legacyWebVowlSources": [],
+      "provenanceCategory": "A_PROJECT_ORIGINAL",
+      "normativePublicSources": [
+        "https://www.w3.org/TR/owl2-mapping-to-rdf/",
+        "https://rdf.js.org/dataset-spec/",
+        "https://rdf.js.org/data-model-spec/"
+      ],
+      "compatibilityReferences": [
+        "docs/compatibility/behavior-profiles.md",
+        "docs/designs/java-rdf-traversal/design.md",
+        "docs/plans/2026-12-15-java-rdf-traversal-implementation-plan.md",
+        "docs/compatibility/profiles/java-owlapi-5.5.1/provenance.json"
+      ],
+      "referenceOwlapiRevision": "f760b3a4c107c6d5f90f856e5680c39b18af646f",
+      "focusedEvidence": [
+        "internal/mapping/javaRdfManagerHeaders.test.js",
+        "internal/mapping/javaRdfManagerCycles.test.js",
+        "internal/mapping/javaRdfManagerLifecycle.test.js"
+      ],
+      "thirdPartyDependencies": [],
+      "legacyDerivedImplementationDisposition": "not-applicable",
+      "decisionRef": "JAVA-RDF-TRAVERSAL-2026-12-15",
+      "recordedOn": "2026-12-20",
+      "origin": "Original selection over RDF terms and the project ordering index. Manager collision and reuse remain separate from the direct reader choice."
+    },
+    {
       "id": "JAVA-RDF-INTERPRETER",
       "path": "internal/mapping/javaRdfTraversal.js",
       "phase": 25,
@@ -8673,6 +8703,32 @@
         "internal/mapping/javaRdfHandlerMatrix.test.js",
         "internal/mapping/javaRdf137Representation.test.js",
         "internal/mapping/javaRdfAxiomSettlement.test.js"
+      ]
+    },
+    {
+      "id": "JAVA-RDF-138-PUBLICATION",
+      "reference": "referenceOwlapi551Release",
+      "question": "Which identity can be committed after imported signatures and ontology annotations have been admitted, and how does actual document reuse affect a cyclic load?",
+      "publicBasis": "Java OWLAPI 5.5.1 public native and automatic E3, E10, E11 and five-candidate loads, plus independent recursive document and ontology entry observations on Eclipse Temurin 25.0.5.1+2-LTS.",
+      "implementationSourcesInspected": [
+        "impl/src/main/java/uk/ac/manchester/cs/owl/owlapi/OWLOntologyManagerImpl.java",
+        "api/src/main/java/org/semanticweb/owlapi/model/NodeID.java",
+        "parsers/src/main/java/org/semanticweb/owlapi/rdf/rdfxml/parser/TripleHandlers.java",
+        "parsers/src/main/java/org/semanticweb/owlapi/rdf/rdfxml/parser/OWLRDFConsumer.java",
+        "parsers/src/main/java/org/semanticweb/owlapi/rdf/rdfxml/parser/StartRDF.java",
+        "parsers/src/main/java/org/semanticweb/owlapi/rdf/turtle/parser/TurtleParser.java",
+        "api/src/main/java/org/semanticweb/owlapi/util/CollectionFactory.java"
+      ],
+      "sourceRevision": "f760b3a4c107c6d5f90f856e5680c39b18af646f",
+      "reason": "Separate provisional identity from actual attachment and registration, and determine when a completed imported signature and new blank allocations can affect reconstruction.",
+      "finding": "E3 filters both occupied names. E10 keeps the existing label and E11 retains a subclass. A completed inner reload can supply the functional property role in a cycle. The two-document route leaves the functional type pending. Only newly loaded documents advance the import interval.",
+      "productionUse": "Project-owned discovery, dispatch and manager publication preserve the two authorization checks and use the actual import topology. Multiple explicit headers and occupied registrations keep the JavaScript policy. No implementation text or Java control flow was copied.",
+      "evidence": [
+        "docs/plans/2026-12-15-java-rdf-traversal-implementation-plan.md",
+        "internal/mapping/javaRdfManagerHeaders.test.js",
+        "internal/mapping/javaRdfManagerCycles.test.js",
+        "internal/mapping/javaRdfManagerLifecycle.test.js",
+        "internal/mapping/javaRdfRestrictions.test.js"
       ]
     },
     {

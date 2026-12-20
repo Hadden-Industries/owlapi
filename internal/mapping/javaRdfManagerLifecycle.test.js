@@ -1,0 +1,878 @@
+import { afterAll, afterEach, expect, jest, test } from "@jest/globals";
+import { createHash } from "node:crypto";
+import fc from "fast-check";
+import { prefixes } from "../../test/fixtures/javaRdfTraversal.js";
+
+const seam = "../behavior/javaRdfTraversal.js";
+jest.unstable_mockModule(seam, () => ({ javaTraversalEnabled: () => true }));
+afterAll(() => jest.unstable_unmockModule(seam));
+afterEach(() => jest.restoreAllMocks());
+const {
+  AddImport,
+  IRI,
+  OWLManager,
+  OWLOntology,
+  OWLOntologyLoaderConfiguration,
+} = await import("../../index.js");
+const { traversalSource } =
+  await import("../../util/owlapi-reference/java-traversal-observation.mjs");
+const { traceManagerIndex } =
+  await import("../../util/owlapi-reference/java-traversal-effects.mjs");
+const { createTurtleSyntaxAdapter } =
+  await import("../parsing/rdf/n3SyntaxAdapter.js");
+const { CompactRdfGraph } = await import("../rdfjs/compactRdfGraph.js");
+const { RdfToOwlTranslator } = await import("./rdfToOwlTranslator.js");
+const { JavaRdfPending } = await import("./javaRdfPending.js");
+const { JavaRdfTraversal } = await import("./javaRdfTraversal.js");
+
+const java = { behaviorProfileId: "java-owlapi-5.5.1" };
+const config = { remoteImports: true, missingImportHandling: "throw" };
+const demo = "urn:demo:";
+const iri = (name) => IRI.create(demo + name);
+const source = (body, name = "root", form = "string") =>
+  traversalSource(
+    {
+      text: prefixes.replace("urn:roles:", demo) + body + "\n",
+      documentIRI: demo + name,
+      format: "turtle",
+    },
+    form,
+    [7],
+    [],
+  );
+const rootBody = ":root a owl:Ontology; owl:imports :leaf .";
+const leafBody = ":leaf a owl:Ontology . :X a owl:Class .";
+const id = (manager, name) =>
+  manager.getOWLDataFactory().getOWLOntologyID(iri(name));
+const lookup = (manager, name) => manager.getOntology(id(manager, name));
+const unparsed = (manager, o) =>
+  manager.getOntologyFormat(o).getOntologyLoaderMetaData().getUnparsedTriples();
+const classUse = ":D a rdfs:Datatype; owl:equivalentClass :C .";
+const types = (o) => [...o.getAxioms()].map((a) => a.kind).sort();
+
+function allocationStarts() {
+  const starts = [];
+  const prepare = RdfToOwlTranslator.prototype.prepare;
+  jest
+    .spyOn(RdfToOwlTranslator.prototype, "prepare")
+    .mockImplementation(async function (...args) {
+      const prepared = await prepare.apply(this, args);
+      const reconstruct = prepared.reconstruct;
+      jest.spyOn(prepared, "reconstruct").mockImplementation(function (
+        ...values
+      ) {
+        starts.push([args[1].documentIRI, values[4]?.start]);
+        return reconstruct.apply(this, values);
+      });
+      return prepared;
+    });
+  return starts;
+}
+
+const allocated = (name, count, tail = "") =>
+  source(
+    `:${name} a owl:Ontology . :h owl:propertyChainAxiom (${":q ".repeat(count)}) . ${tail}`,
+    name,
+  );
+
+test("overlapping roots snapshot before fetch and commit their own allocation deltas", async () => {
+  const starts = allocationStarts();
+  const slow = Promise.withResolvers(),
+    begun = Promise.withResolvers();
+  const manager = OWLManager.createOWLOntologyManager({
+    ...java,
+    documentLoader: {
+      authorize: () => true,
+      load() {
+        begun.resolve();
+        return slow.promise;
+      },
+    },
+  });
+  const first = manager.loadOntologyFromOntologyDocument(iri("first"), config);
+  await begun.promise;
+  await manager.loadOntologyFromOntologyDocument(
+    allocated("second", 3),
+    config,
+  );
+  slow.resolve(allocated("first", 2));
+  await first;
+  await manager.loadOntologyFromOntologyDocument(allocated("third", 2), config);
+  await OWLManager.createOWLOntologyManager(
+    java,
+  ).loadOntologyFromOntologyDocument(allocated("other", 2), config);
+  expect(starts).toEqual([
+    [demo + "second", 0],
+    [demo + "first", 0],
+    [demo + "third", 5],
+    [demo + "other", 0],
+  ]);
+});
+
+test("only the completed dependency advances history after a denied publication", async () => {
+  const starts = allocationStarts();
+  let calls = 0;
+  const load = jest.fn(() => allocated("leaf", 3));
+  const manager = OWLManager.createOWLOntologyManager({
+    ...java,
+    documentLoader: { authorize: () => ++calls !== 2, load },
+  });
+  const attempt = () =>
+    manager.loadOntologyFromOntologyDocument(
+      allocated("root", 2, ":root owl:imports :leaf ."),
+      config,
+    );
+  await expect(attempt()).rejects.toMatchObject({
+    code: "SECURITY_POLICY_VIOLATION",
+  });
+  const leaf = lookup(manager, "leaf");
+  expect(leaf).toBeDefined();
+  expect(lookup(manager, "root")).toBeUndefined();
+  await attempt();
+  await manager.loadOntologyFromOntologyDocument(allocated("next", 2), config);
+  expect(lookup(manager, "leaf")).toBe(leaf);
+  expect(load).toHaveBeenCalledTimes(1);
+  expect(calls).toBe(4);
+  expect(starts).toEqual([
+    [demo + "leaf", 2],
+    [demo + "root", 0],
+    [demo + "root", 3],
+    [demo + "next", 5],
+  ]);
+});
+
+// Fast-check seed 137551, reduction of row 24. Both released providers
+// return the declaration of the import without an unparsed copy of its edge.
+const reduced =
+  prefixes +
+  "@prefix daml: <http://www.daml.org/2001/03/daml+oil#> .\n" +
+  ":root a owl:Ontology .\n:root owl:imports :leaf .\n:C rdfs:subClassOf :D .\n";
+
+test.each(["auto", "turtle"])(
+  "the %s preloaded import consumes exactly its own edge",
+  async (format) => {
+    expect(createHash("sha256").update(reduced).digest("hex")).toBe(
+      "9ae3e2c5acc8711cbe8d409a9422c879dc5bc81dfbd229fbea1beb8cdaa2ecfb",
+    );
+    for (const form of ["string", "stream"]) {
+      const calls = [];
+      const manager = OWLManager.createOWLOntologyManager({
+        ...java,
+        documentLoader: {
+          authorize() {
+            calls.push("authorize");
+            return false;
+          },
+          load() {
+            calls.push("load");
+            throw new Error("unexpected acquisition");
+          },
+        },
+      });
+      const leaf = manager.createOntology(
+        manager
+          .getOWLDataFactory()
+          .getOWLOntologyID(IRI.create("urn:roles:leaf")),
+      );
+      const input = traversalSource(
+        { text: reduced, format, documentIRI: "urn:roles:document" },
+        form,
+        [7],
+        [],
+      );
+      const { ontology, documents } =
+        await manager.loadOntologyGraphFromOntologyDocument(input, {
+          parsingMode: "compatible",
+        });
+      expect(calls).toEqual([]);
+      expect(ontology.getOntologyID().ontologyIRI.value).toBe("urn:roles:root");
+      expect(
+        [...ontology.getImportsDeclarations()].map((d) => d.iri.value),
+      ).toEqual(["urn:roles:leaf"]);
+      expect(manager.getImportsClosure(ontology)).toEqual(
+        new Set([ontology, leaf]),
+      );
+      expect(
+        [...ontology.getAxioms()].map((a) => a.toStructuralTuple()),
+      ).toEqual([
+        [
+          "OWLSubClassOfAxiom",
+          ["OWLClass", ["IRI", "urn:roles:C"]],
+          ["OWLClass", ["IRI", "urn:roles:D"]],
+          [],
+        ],
+      ]);
+      expect(unparsed(manager, ontology)).toEqual([]);
+      expect(documents[0].context.diagnostics.map((d) => d.code)).toEqual([
+        "RDF_DATASET_GRAPHS_MERGED",
+      ]);
+    }
+  },
+);
+
+// Trace object identity: releasing the syntax graph twice must not hide a
+// leaked projection. The original methods still perform every operation.
+function disposalTrace(onProjection) {
+  const proto = CompactRdfGraph.prototype;
+  const project = proto.projectJava;
+  const acquisitions = [];
+  jest.spyOn(proto, "projectJava").mockImplementation(async function (...args) {
+    const selected = await project.apply(this, args);
+    acquisitions.push({ source: this, selected });
+    onProjection?.();
+    return selected;
+  });
+  const release = jest.spyOn(proto, "release");
+  function count(graph) {
+    return release.mock.contexts.filter((value) => value === graph).length;
+  }
+  function disposed(expected) {
+    expect(acquisitions).toHaveLength(expected);
+    for (const { source, selected } of acquisitions) {
+      expect(count(source)).toBe(1);
+      expect(count(selected)).toBe(1);
+    }
+  }
+  return { acquisitions, count, disposed };
+}
+
+test("cancellation at projection handover releases both graphs before discovery", async () => {
+  const controller = new AbortController();
+  const reason = new Error("cancel when the selected graph is ready");
+  const trace = disposalTrace(() => controller.abort(reason));
+  const events = jest.spyOn(CompactRdfGraph.prototype, "javaEvents");
+  const manager = OWLManager.createOWLOntologyManager(java);
+  const index = traceManagerIndex(manager);
+  await expect(
+    manager.loadOntologyFromOntologyDocument(source(rootBody), {
+      ...config,
+      signal: controller.signal,
+    }),
+  ).rejects.toBe(reason);
+  expect(events).not.toHaveBeenCalled();
+  expect(index.ontologies()).toHaveLength(0);
+  trace.disposed(1);
+});
+
+test("one discovery scan selects only effective named declarations and canonical imports", async () => {
+  const input =
+    "@prefix daml: <http://www.daml.org/2001/03/daml+oil#> .\n" +
+    ":root a owl:Ontology; daml:imports :leaf . " +
+    ":p a owl:ObjectProperty . _:b a owl:ObjectProperty . " +
+    ":a owl:annotatedTarget owl:AnnotationProperty; owl:annotatedProperty rdf:type; owl:annotatedSource :fired,:fired . " +
+    ":b owl:annotatedTarget owl:AnnotationProperty; owl:annotatedProperty rdf:type; owl:annotatedSource :late . " +
+    ":C rdfs:subClassOf :D . :D rdfs:subClassOf [ owl:onProperty :p; owl:someValuesFrom :E ] .";
+  const manager = OWLManager.createOWLOntologyManager(java);
+  const leaf = manager.createOntology(id(manager, "leaf"));
+  const proto = CompactRdfGraph.prototype;
+  const javaEvents = proto.javaEvents;
+  const passes = [];
+  jest.spyOn(proto, "javaEvents").mockImplementation(function* () {
+    const positions = [];
+    passes.push(positions);
+    for (const event of javaEvents.call(this)) {
+      positions.push(event.position);
+      yield event;
+    }
+  });
+  const interpret = jest.spyOn(JavaRdfTraversal.prototype, "interpret");
+  const pending = jest.spyOn(JavaRdfPending.prototype, "add");
+  const prepare = RdfToOwlTranslator.prototype.prepare;
+  const discover = jest
+    .spyOn(RdfToOwlTranslator.prototype, "prepare")
+    .mockImplementation(async function (...args) {
+      // Intercept only during CP2. Restore the exact native descriptors before
+      // reconstruction so native operation eligibility remains observable.
+      const factory = manager.getOWLDataFactory();
+      const methods = Object.getOwnPropertyNames(
+        Object.getPrototypeOf(factory),
+      ).filter(
+        (name) =>
+          name.startsWith("getOWL") &&
+          name.endsWith("Axiom") &&
+          !name.startsWith("getOWLAnnotation") &&
+          name !== "getOWLDeclarationAxiom" &&
+          name !== "getOWLSubAnnotationPropertyOfAxiom",
+      );
+      expect(methods).toContain("getOWLSubClassOfAxiom");
+      const spies = methods.map((name) => jest.spyOn(factory, name));
+      const imports = jest.spyOn(factory, "getOWLImportsDeclaration");
+      try {
+        const prepared = await prepare.apply(this, args);
+        expect(passes).toEqual([Array.from({ length: 15 }, (_, i) => i + 1)]);
+        expect(interpret).not.toHaveBeenCalled();
+        expect(pending).not.toHaveBeenCalled();
+        expect(imports).toHaveBeenCalledTimes(1);
+        expect(spies.every((spy) => spy.mock.calls.length === 0)).toBe(true);
+        expect(prepared.declarations.map((e) => [e.kind, e.iri.value])).toEqual(
+          [
+            ["OWLObjectProperty", demo + "p"],
+            ["OWLAnnotationProperty", demo + "fired"],
+          ],
+        );
+        expect(
+          [...prepared.ontology.getImportsDeclarations()].map(
+            (d) => d.iri.value,
+          ),
+        ).toEqual([demo + "leaf"]);
+        expect(prepared.deferOntologyIdentity).toBe(true);
+        return prepared;
+      } finally {
+        imports.mockRestore();
+        for (const spy of spies) spy.mockRestore();
+      }
+    });
+  const o = await manager.loadOntologyFromOntologyDocument(source(input));
+  expect(discover).toHaveBeenCalledTimes(1);
+  expect(interpret).toHaveBeenCalledTimes(1);
+  expect(pending).toHaveBeenCalled();
+  expect(passes).toEqual([passes[0], passes[0]]);
+  expect(manager.getImportsClosure(o)).toEqual(new Set([o, leaf]));
+  expect(types(o)).toEqual([
+    "OWLDeclarationAxiom",
+    "OWLDeclarationAxiom",
+    "OWLSubClassOfAxiom",
+    "OWLSubClassOfAxiom",
+  ]);
+  const configuration = new OWLOntologyLoaderConfiguration({
+    ...java,
+    parsingMode: "compatible",
+  });
+  const { dataset } = await createTurtleSyntaxAdapter().parse(
+    source(input),
+    configuration,
+  );
+  try {
+    const result = await new RdfToOwlTranslator().translate(dataset, {
+      configuration,
+    });
+    expect(types(result.ontology)).toEqual(types(o));
+    expect(discover).toHaveBeenCalledTimes(1);
+    expect(interpret).toHaveBeenCalledTimes(2);
+    expect(passes).toEqual([passes[0], passes[0], passes[0]]);
+  } finally {
+    dataset.release();
+  }
+});
+
+for (const form of ["string", "stream"]) {
+  test.each(["allow", "deny", "cancel", "cached"])(
+    form + " import recheck %s retains the completed leaf without another load",
+    async (decision) => {
+      const trace = disposalTrace();
+      const controller = new AbortController();
+      const reason = new Error("cancel during the second import grant");
+      const calls = [];
+      const manager = OWLManager.createOWLOntologyManager({
+        ...java,
+        documentLoader: {
+          authorize(value, context) {
+            calls.push(["authorize", value.value, context.purpose]);
+            if (calls.length === 1) return true;
+            if (decision === "cancel") controller.abort(reason);
+            return decision !== "deny";
+          },
+          load(value, context) {
+            calls.push(["load", value.value, context.purpose]);
+            return source(leafBody, "leaf", form);
+          },
+        },
+      });
+      const index = traceManagerIndex(manager);
+      const cached =
+        decision === "cached"
+          ? await manager.loadOntologyFromOntologyDocument(iri("leaf"), config)
+          : undefined;
+      calls.length = 0;
+      const loading = manager.loadOntologyFromOntologyDocument(
+        source(rootBody, "root", form),
+        { ...config, signal: controller.signal },
+      );
+      if (decision === "allow" || cached) {
+        const o = await loading;
+        expect(lookup(manager, "root")).toBe(o);
+        expect([...o.getImportsDeclarations()].map((d) => d.iri.value)).toEqual(
+          [demo + "leaf"],
+        );
+        expect(manager.getImportsClosure(o)).toEqual(
+          new Set([o, lookup(manager, "leaf")]),
+        );
+        expect(unparsed(manager, o)).toEqual([]);
+      } else {
+        if (decision === "cancel") await expect(loading).rejects.toBe(reason);
+        else
+          await expect(loading).rejects.toMatchObject({
+            code: "SECURITY_POLICY_VIOLATION",
+          });
+        expect(lookup(manager, "root")).toBeUndefined();
+        expect(index.ontologies()).toHaveLength(1);
+      }
+      expect(calls).toEqual(
+        (cached
+          ? ["authorize", "authorize"]
+          : ["authorize", "load", "authorize"]
+        ).map((action) => [action, demo + "leaf", "ontology-import"]),
+      );
+      const leaf = lookup(manager, "leaf");
+      if (cached) expect(leaf).toBe(cached);
+      expect(types(leaf)).toEqual(["OWLDeclarationAxiom"]);
+      expect(unparsed(manager, leaf)).toEqual([]);
+      trace.disposed(2);
+    },
+  );
+  test.each(["throw", "diagnostic"])(
+    form + " missing import uses %s handling",
+    async (missingImportHandling) => {
+      const calls = [];
+      const manager = OWLManager.createOWLOntologyManager({
+        ...java,
+        documentLoader: {
+          authorize(value) {
+            calls.push(["authorize", value.value]);
+            return true;
+          },
+          load(value) {
+            calls.push(["load", value.value]);
+            return undefined;
+          },
+        },
+      });
+      const index = traceManagerIndex(manager);
+      const trace = disposalTrace();
+      const loading = manager.loadOntologyGraphFromOntologyDocument(
+        source(rootBody, "root", form),
+        { ...config, missingImportHandling },
+      );
+      if (missingImportHandling === "throw") {
+        await expect(loading).rejects.toMatchObject({
+          code: "MISSING_IMPORT",
+          importIRI: iri("leaf"),
+        });
+        expect(index.ontologies()).toHaveLength(0);
+      } else {
+        const { ontology, documents } = await loading;
+        expect(lookup(manager, "root")).toBe(ontology);
+        expect(lookup(manager, "leaf")).toBeUndefined();
+        expect([...manager.getImportsClosure(ontology)]).toEqual([ontology]);
+        expect(
+          [...ontology.getImportsDeclarations()].map((d) => d.iri.value),
+        ).toEqual([demo + "leaf"]);
+        expect(unparsed(manager, ontology)).toEqual([]);
+        expect(documents[0].context.diagnostics.map((d) => d.code)).toEqual([
+          "RDF_DATASET_GRAPHS_MERGED",
+          "MISSING_IMPORT",
+        ]);
+      }
+      expect(calls).toEqual([
+        ["authorize", demo + "leaf"],
+        ["load", demo + "leaf"],
+      ]);
+      trace.disposed(1);
+    },
+  );
+}
+
+// Count actual visits on the manager's resolver, not the cardinality of a
+// signature inferred from the ontology after the load.
+function signatureTrace(members) {
+  const trace = { eager: 0, bindings: 0, imports: [], entities: [], seeds: [] };
+  const all = OWLOntology.prototype.getAxioms;
+  jest.spyOn(OWLOntology.prototype, "getAxioms").mockImplementation(function (
+    ...args
+  ) {
+    if (members.has(this)) trace.eager++;
+    return all.apply(this, args);
+  });
+  const prepare = RdfToOwlTranslator.prototype.prepare;
+  jest
+    .spyOn(RdfToOwlTranslator.prototype, "prepare")
+    .mockImplementation(async function (...args) {
+      const prepared = await prepare.apply(this, args);
+      const reconstruct = prepared.reconstruct;
+      jest.spyOn(prepared, "reconstruct").mockImplementation(function (
+        declarations,
+        roles,
+        transfer,
+        signature,
+        ...rest
+      ) {
+        trace.seeds.push([...(declarations ?? [])].length);
+        const bind =
+          signature &&
+          ((...parameters) => {
+            trace.bindings++;
+            const visit = signature(...parameters);
+            return function* (name) {
+              trace.imports.push(name);
+              for (const entity of visit(name)) {
+                trace.entities.push([entity.kind, entity.iri.value]);
+                yield entity;
+              }
+            };
+          });
+        return reconstruct.call(
+          this,
+          declarations,
+          roles,
+          transfer,
+          bind,
+          ...rest,
+        );
+      });
+      return prepared;
+    });
+  return trace;
+}
+
+function preload(manager, width = 1) {
+  const leaf = manager.createOntology(id(manager, "leaf"));
+  const df = manager.getOWLDataFactory();
+  const c = df.getOWLClass(iri("C"));
+  manager.addAxioms(
+    leaf,
+    Array.from({ length: width }, (_, i) =>
+      df.getOWLDeclarationAxiom(c, [
+        df.getOWLAnnotation(df.getRDFSLabel(), df.getOWLLiteral(String(i))),
+      ]),
+    ),
+  );
+  expect(leaf.getAxiomCount()).toBe(width);
+  return leaf;
+}
+
+test.each([false, true])(
+  "imports contribute once at the named event (early %s)",
+  async (early) => {
+    const manager = OWLManager.createOWLOntologyManager(java);
+    const leaf = preload(manager);
+    const trace = signatureTrace(new Set([leaf]));
+    const link = ":root owl:imports :leaf . ";
+    const o = await manager.loadOntologyFromOntologyDocument(
+      source(
+        ":root a owl:Ontology . " +
+          (early ? link : "") +
+          classUse +
+          (early ? "" : link),
+      ),
+    );
+    expect(types(o)).toEqual(
+      [
+        "OWLDeclarationAxiom",
+        early ? "OWLEquivalentClassesAxiom" : "OWLDatatypeDefinitionAxiom",
+      ].sort(),
+    );
+    expect(trace.entities.filter(([kind]) => kind === "OWLClass")).toEqual([
+      ["OWLClass", demo + "C"],
+    ]);
+    expect(trace.imports).toEqual([demo + "leaf"]);
+    expect(trace.bindings).toBe(1);
+    expect(trace.seeds).toEqual([0]);
+    expect(trace.eager).toBe(0);
+    expect(unparsed(manager, o)).toEqual([]);
+  },
+);
+
+test.each([false, true])(
+  "a wide premanaged signature avoids all-axiom walks (diamond %s)",
+  async (diamond) => {
+    const manager = OWLManager.createOWLOntologyManager(java);
+    const df = manager.getOWLDataFactory();
+    const leaf = preload(manager, 128);
+    const members = new Set([leaf]);
+    const targets = diamond ? ["left", "right"] : ["leaf"];
+    if (diamond)
+      for (const name of targets) {
+        const o = manager.createOntology(id(manager, name));
+        manager.applyChange(
+          new AddImport(o, df.getOWLImportsDeclaration(iri("leaf"))),
+        );
+        members.add(o);
+      }
+    const trace = signatureTrace(members);
+    const o = await manager.loadOntologyFromOntologyDocument(
+      source(
+        ":root a owl:Ontology; owl:imports " +
+          targets.map((name) => ":" + name).join(", ") +
+          " . " +
+          classUse,
+      ),
+    );
+    expect(trace.eager).toBe(0);
+    expect(trace.seeds).toEqual([0]);
+    expect(trace.bindings).toBe(1);
+    expect(trace.imports).toEqual(targets.map((name) => demo + name));
+    expect(trace.entities.toSorted()).toEqual(
+      [...leaf.getSignature()].map((e) => [e.kind, e.iri.value]).sort(),
+    );
+    expect(trace.entities.filter(([kind]) => kind === "OWLClass")).toEqual([
+      ["OWLClass", demo + "C"],
+    ]);
+    expect(manager.getImportsClosure(o)).toEqual(new Set([...members, o]));
+    expect(types(o)).toContain("OWLEquivalentClassesAxiom");
+  },
+);
+
+test("the next importing attempt observes the leaf's current signature", async () => {
+  const manager = OWLManager.createOWLOntologyManager(java);
+  const leaf = preload(manager);
+  const [declaration] = leaf.getAxioms();
+  const trace = signatureTrace(new Set([leaf]));
+  const read = (name) =>
+    manager.loadOntologyFromOntologyDocument(
+      source(`:${name} a owl:Ontology; owl:imports :leaf . ` + classUse, name),
+    );
+  const first = await read("first");
+  expect(types(first)).toContain("OWLEquivalentClassesAxiom");
+  expect(trace.entities.filter(([kind]) => kind === "OWLClass")).toEqual([
+    ["OWLClass", demo + "C"],
+  ]);
+  manager.removeAxiom(leaf, declaration);
+  trace.entities.length = 0;
+  const second = await read("second");
+  expect(types(second)).toContain("OWLDatatypeDefinitionAxiom");
+  expect(types(first)).toContain("OWLEquivalentClassesAxiom");
+  expect(trace.entities).toEqual([]);
+  expect(trace.imports).toEqual([demo + "leaf", demo + "leaf"]);
+  expect(trace.bindings).toBe(2);
+  expect(trace.eager).toBe(0);
+});
+
+test("a zero-import manager never borrows direct declaration seeds", async () => {
+  const manager = OWLManager.createOWLOntologyManager(java);
+  const leaf = preload(manager);
+  const trace = signatureTrace(new Set([leaf]));
+  const input = ":root a owl:Ontology . " + classUse;
+  const o = await manager.loadOntologyFromOntologyDocument(source(input));
+  expect(types(o)).toContain("OWLDatatypeDefinitionAxiom");
+  expect(trace).toEqual({
+    eager: 0,
+    bindings: 0,
+    imports: [],
+    entities: [],
+    seeds: [0],
+  });
+  const configuration = new OWLOntologyLoaderConfiguration({
+    ...java,
+    parsingMode: "compatible",
+  });
+  const { dataset } = await createTurtleSyntaxAdapter().parse(
+    source(input),
+    configuration,
+  );
+  const df = manager.getOWLDataFactory();
+  try {
+    const direct = await new RdfToOwlTranslator({ dataFactory: df }).translate(
+      dataset,
+      { configuration, declarationEntities: [df.getOWLClass(iri("C"))] },
+    );
+    expect(types(direct.ontology)).toContain("OWLEquivalentClassesAxiom");
+    expect(dataset.size).toBe(3);
+  } finally {
+    dataset.release();
+  }
+});
+
+test("a malformed selected import releases both graphs before reconstruction", async () => {
+  const trace = disposalTrace();
+  const manager = OWLManager.createOWLOntologyManager(java);
+  const index = traceManagerIndex(manager);
+  await expect(
+    manager.loadOntologyFromOntologyDocument(
+      source(':root a owl:Ontology; owl:imports "not an IRI" .'),
+    ),
+  ).rejects.toMatchObject({
+    code: "UNPARSABLE_ONTOLOGY",
+    errors: [
+      {
+        code: "OWL_SYNTAX_ERROR",
+        message: "owl:imports requires an IRI object",
+        predicate: "http://www.w3.org/2002/07/owl#imports",
+      },
+    ],
+  });
+  expect(index.ontologies()).toHaveLength(0);
+  trace.disposed(1);
+});
+
+test("disposing a direct preparation preserves the caller graph and an independent projection", async () => {
+  const configuration = new OWLOntologyLoaderConfiguration({
+    ...java,
+    parsingMode: "compatible",
+  });
+  const { dataset } = await createTurtleSyntaxAdapter().parse(
+    source(leafBody, "leaf"),
+    configuration,
+  );
+  const other = dataset.project();
+  const trace = disposalTrace();
+  try {
+    const prepared = await new RdfToOwlTranslator().prepare(dataset, {
+      configuration,
+    });
+    expect(trace.acquisitions).toHaveLength(1);
+    const [{ selected }] = trace.acquisitions;
+    expect(trace.count(selected)).toBe(0);
+    prepared.dispose();
+    expect(trace.count(selected)).toBe(1);
+    for (const graph of [dataset, other]) {
+      expect(trace.count(graph)).toBe(0);
+      expect([...graph].map((q) => q.subject.value).sort()).toEqual([
+        demo + "X",
+        demo + "leaf",
+      ]);
+    }
+  } finally {
+    other.release();
+    dataset.release();
+  }
+});
+
+function lifecycleCommand(kind, form) {
+  return {
+    toString: () => kind + "/" + form,
+    check: (model) => kind !== "retry" || model.failed !== undefined,
+    async run(model, real) {
+      const { manager, index, trace } = real;
+      const name = kind === "retry" ? model.failed : "r" + model.attempts;
+      model.attempts++;
+      const load = (text, options = {}) =>
+        manager.loadOntologyFromOntologyDocument(source(text, name, form), {
+          ...config,
+          ...options,
+        });
+      if (kind === "abort") {
+        const controller = new AbortController();
+        const reason = new Error("stop suspended dependency");
+        const start = Promise.withResolvers(),
+          pending = Promise.withResolvers();
+        real.loader.load = () => {
+          start.resolve();
+          return pending.promise;
+        };
+        const result = load(
+          `:${name} a owl:Ontology; owl:imports :missing${name} .`,
+          { signal: controller.signal },
+        );
+        try {
+          await Promise.race([
+            start.promise,
+            result.then(() => {
+              throw new Error("load skipped import");
+            }),
+          ]);
+          const current = trace.acquisitions.at(-1);
+          expect(trace.count(current.selected)).toBe(0);
+          controller.abort(reason);
+          await expect(result).rejects.toBe(reason);
+        } finally {
+          pending.resolve(undefined);
+          real.loader.load = real.unexpected;
+        }
+        model.failed = name;
+      } else if (kind === "collision") {
+        const before = real.reconstructions;
+        await expect(
+          load(":taken a owl:Ontology; owl:imports :leaf . :Y a owl:Class ."),
+        ).rejects.toMatchObject({
+          code: "ONTOLOGY_STATE_INVALID",
+          operation: "loadOntologyDocument",
+        });
+        expect(real.reconstructions).toBe(before + 1);
+        model.failed = name;
+      } else {
+        const o = await load(`:${name} a owl:Ontology . :Y a owl:Class .`);
+        expect(types(o)).toEqual(["OWLDeclarationAxiom"]);
+        expect(unparsed(manager, o)).toEqual([]);
+        model.registered.add(name);
+        real.retained.set(name, o);
+        if (kind === "retry") model.failed = undefined;
+      }
+      // Disposal is an observable transition of every manager attempt,
+      // including interruptions before the reconstruction callback.
+      trace.disposed(model.attempts);
+      expect(index.ontologies()).toHaveLength(model.registered.size);
+      for (const saved of model.registered)
+        expect(lookup(manager, saved)).toBe(real.retained.get(saved));
+      if (model.failed)
+        expect(
+          index.getOntologyByDocumentIRI(iri(model.failed)),
+        ).toBeUndefined();
+    },
+  };
+}
+
+test("the private manager disposes each attempt and accepts retries on the same document", async () => {
+  const trace = disposalTrace();
+  let real;
+  const prepare = RdfToOwlTranslator.prototype.prepare;
+  jest
+    .spyOn(RdfToOwlTranslator.prototype, "prepare")
+    .mockImplementation(async function (...args) {
+      const prepared = await prepare.apply(this, args);
+      const reconstruct = prepared.reconstruct;
+      jest.spyOn(prepared, "reconstruct").mockImplementation(function (
+        ...parameters
+      ) {
+        real.reconstructions++;
+        return reconstruct.apply(this, parameters);
+      });
+      return prepared;
+    });
+  const form = fc.constantFrom("stream", "string");
+  await fc.assert(
+    fc.asyncProperty(
+      form,
+      fc.array(
+        fc.tuple(fc.constantFrom("load", "abort", "collision", "retry"), form),
+        { maxLength: 4 },
+      ),
+      async (first, extra) => {
+        trace.acquisitions.length = 0;
+        const unexpected = () => {
+          throw new Error("unexpected acquisition");
+        };
+        const loader = { authorize: () => true, load: unexpected };
+        const manager = OWLManager.createOWLOntologyManager({
+          ...java,
+          documentLoader: loader,
+        });
+        const index = traceManagerIndex(manager);
+        const retained = new Map();
+        const df = manager.getOWLDataFactory();
+        for (const name of ["taken", "leaf"]) {
+          const o = manager.createOntology(id(manager, name));
+          manager.addAxiom(
+            o,
+            df.getOWLDeclarationAxiom(df.getOWLClass(iri("X"))),
+          );
+          retained.set(name, o);
+        }
+        real = {
+          manager,
+          index,
+          trace,
+          loader,
+          unexpected,
+          retained,
+          reconstructions: 0,
+        };
+        const prefix = ["load", "abort", "retry", "collision", "retry"].map(
+          (name) => lifecycleCommand(name, first),
+        );
+        await fc.asyncModelRun(
+          () => ({
+            model: { attempts: 0, registered: new Set(retained.keys()) },
+            real,
+          }),
+          [
+            ...prefix,
+            ...extra.map(([kind, transport]) =>
+              lifecycleCommand(kind, transport),
+            ),
+          ],
+        );
+      },
+    ),
+    { seed: 138551, numRuns: 8 },
+  );
+});

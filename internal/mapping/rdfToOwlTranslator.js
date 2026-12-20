@@ -42,10 +42,12 @@ import {
   usesJavaRdfHandlerOrder,
 } from "../behavior/ontologyBehaviorContext.js";
 import {
+  discoverJavaDocument,
   guardedFactory,
   JavaRdfTraversal,
   hasNativeFactoryOperation,
 } from "./javaRdfTraversal.js";
+import { compareHeaders } from "./javaRdfHeaders.js";
 import { JavaRdfAxiomAdmission } from "./javaRdfAxiomAdmission.js";
 import { javaIntegerLexicalForm, javaSynonym } from "./javaRdfVocabulary.js";
 import { isRestrictionOperand, isScopedListHead } from "./javaRdfPending.js";
@@ -5644,28 +5646,8 @@ class RdfGraphInterpreter {
           { observed: ontologyTypeQuads.length },
         );
       }
-      const shortestThenCodePoint = ({ subject: left }, { subject: right }) => {
-        const leftLocal = documentBlankNodeName(left);
-        const rightLocal = documentBlankNodeName(right);
-        const leftName = leftLocal?.name ?? left.value;
-        const rightName = rightLocal?.name ?? right.value;
-        const lengthOrder = leftName.length - rightName.length;
-        if (lengthOrder) return lengthOrder;
-        for (let offset = 0; offset < leftName.length;) {
-          const a = leftName.codePointAt(offset);
-          const b = rightName.codePointAt(offset);
-          if (a !== b) return a - b;
-          offset += a > 0xffff ? 2 : 1;
-        }
-        if (left.termType === right.termType)
-          return (
-            Number(Boolean(rightLocal?.generated)) -
-            Number(Boolean(leftLocal?.generated))
-          );
-        // A named candidate supplies an ontology IRI even when its spelling
-        // matches a blank-node label.
-        return left.termType === "NamedNode" ? -1 : 1;
-      };
+      const shortestThenCodePoint = ({ subject: left }, { subject: right }) =>
+        compareHeaders(left, right);
       const matchingHeader = (iri) =>
         iri === undefined
           ? undefined
@@ -12876,6 +12858,7 @@ export class RdfToOwlTranslator {
   async #prepareReconstructionInput(
     dataset,
     { baseIRI, configuration, documentIRI } = {},
+    selected,
   ) {
     const normalizedConfiguration = normalizeConfiguration(configuration);
     // Resolve against the embedded base first (RFC 3986 section 5.1).
@@ -12905,6 +12888,7 @@ export class RdfToOwlTranslator {
           execution,
         )
       : selectOntologyGraph(dataset, normalizedConfiguration);
+    if (useJavaEvents) selected?.(graphSelection.dataset);
     execution.check();
     const diagnostics = [...graphSelection.diagnostics];
     const sourceLocationsByTriple = await reconstructionInputSourceLocations(
@@ -12969,13 +12953,34 @@ export class RdfToOwlTranslator {
 
   /** Prepare a document once; the manager supplies AllDecl after resolving imports. */
   async prepare(dataset, options = {}, transfer = false) {
-    let input = await this.#prepareReconstructionInput(dataset, options);
+    let input, projection;
+    try {
+      input = await this.#prepareReconstructionInput(
+        dataset,
+        options,
+        (value) => {
+          projection = value;
+        },
+      );
+    } catch (error) {
+      if (projection !== dataset && isCompactRdfGraph(projection))
+        projection.release();
+      if (transfer && isCompactRdfGraph(dataset)) dataset.release();
+      throw error;
+    }
     // The manager has folded a source format into the configuration.
     // Direct translation never runs the automatic Java parser selection.
     input.rioTurtle =
       input.sourceSyntax === "text/turtle" &&
       input.configuration.format === undefined;
-    if (transfer && input.owned && dataset !== input.dataset) dataset.release();
+    if (
+      transfer &&
+      (input.owned || input.useJavaEvents) &&
+      dataset !== input.dataset &&
+      isCompactRdfGraph(dataset)
+    )
+      dataset.release();
+    if (input.useJavaEvents) return this.#prepareJava(input, transfer);
     // The input owns a projected graph and the source evidence still needed.
     // eslint-disable-next-line no-useless-assignment -- Release the original graph before discovering declarations in the copy.
     dataset = undefined;
@@ -13067,16 +13072,89 @@ export class RdfToOwlTranslator {
     };
   }
 
+  async #prepareJava(input, transfer) {
+    let active = input;
+    const dispose = () => {
+      if (!active) return;
+      const current = active;
+      active = undefined;
+      if (current.owned) current.iriFactory.release();
+      if (isCompactRdfGraph(current.dataset)) current.dataset.release();
+      current.propertyEvidence.index = undefined;
+      current.read = current.dataset = current.iriFactory = undefined;
+    };
+    try {
+      const transaction = new OntologyTransaction(
+        input.dataFactory,
+        input.configuration,
+        input.owned,
+      );
+      const discovery = await discoverJavaDocument(input, transaction);
+      const { ontology } = transaction.commit({ diagnostics: [] }, transfer);
+      const ontologyID = ontology.getOntologyID();
+      input.execution.pause();
+      return {
+        ...discovery,
+        javaPrepared: true,
+        sourceComplete: input.sourceComplete,
+        ontology,
+        dispose,
+        reconstruct: async (
+          declarations,
+          sourceRoles,
+          transferResult = false,
+          signature,
+          javaHistory,
+        ) => {
+          if (!active)
+            throw new Error("RDF document preparation has been released");
+          try {
+            active.execution.resume();
+            return await this.#reconstruct(
+              {
+                ...active,
+                javaHistory,
+                parserCount: discovery.parserCount,
+                caller: "manager",
+              },
+              [],
+              ontologyID,
+              sourceRoles,
+              transferResult,
+              signature,
+            );
+          } finally {
+            if (transferResult) dispose();
+          }
+        },
+      };
+    } catch (error) {
+      dispose();
+      throw error;
+    }
+  }
+
   async translate(dataset, options = {}) {
-    const input = await this.#prepareReconstructionInput(dataset, options);
-    // eslint-disable-next-line no-useless-assignment -- Release the original graph before reconstructing from the projection.
-    dataset = undefined;
-    return this.#reconstruct(
-      input,
-      options.declarationEntities,
-      undefined,
-      options.sourceRoles,
-    );
+    let projection;
+    try {
+      const input = await this.#prepareReconstructionInput(
+        dataset,
+        options,
+        (value) => {
+          projection = value;
+        },
+      );
+      input.caller = "direct";
+      dataset = undefined;
+      return await this.#reconstruct(
+        input,
+        options.declarationEntities,
+        undefined,
+        options.sourceRoles,
+      );
+    } finally {
+      if (isCompactRdfGraph(projection)) projection.release();
+    }
   }
 
   async #reconstruct(
@@ -13212,7 +13290,15 @@ export class RdfToOwlTranslator {
       {
         diagnostics,
         loaderMetaData,
-        ...(javaRdfOntologyIdCandidates ? { javaRdfOntologyIdCandidates } : {}),
+        ...(javaRdfOntologyIdCandidates
+          ? {
+              javaRdfOntologyIdCandidates,
+              ...(input.useJavaEvents &&
+                javaRdfOntologyIdCandidates.length > 1 && {
+                  javaRdfOriginalID: ontologyID,
+                }),
+            }
+          : {}),
         ...(input.configuration.parsingMode === "preserve"
           ? { sourceStructure: interpreter.sourceStructure() }
           : {}),

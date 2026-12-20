@@ -1818,6 +1818,55 @@ Verify metadata lifetime, prior registrations, callback order and no new retriev
 Exercise collision refusal, failure followed by retry and disposal even if reconstruction never starts.
 Keep annotation collection, import authorization, cancellation and document lifetime under their owners.
 
+#### SLICE-138 observations and decisions from `3dd38346`
+
+The original seed 137551 run retained an extra import and warning in 24 of 192 rows.
+The reduced root, preloaded leaf and subclass pinpointed the missing consumption independently of identity selection.
+Keep the original results intact and compare all 192 against the same released batch, with no exception for an import.
+The E3 trace on the same baseline showed that CP2 already deferred the occupied root.
+CP3 supplied no candidate decision, so publication tried the original ID before adding the completed payload.
+Distinguish a completed filter with zero survivors from an absent decision.
+The former publishes the anonymous result with both annotations and the datatype definition.
+
+The compatible manager now uses one discovery scan and a fresh consuming reader.
+The declaration-only discovery failure for `restriction-object-role` recorded in SLICE-136 is superseded.
+Both released providers with both annotation settings produced the object existential without a declaration or residual.
+Keep the anonymous role local to the consuming visit.
+The [lifecycle controls](../../internal/mapping/javaRdfManagerLifecycle.test.js) check the two transactions, prior-field declarations, zero eager closure enumeration, scheduled signature activation, interruption and retry.
+An authorized import that loads a new dependency still requires the separate publication check.
+Neither that check nor traversal initiates another retrieval to obtain allocation evidence.
+
+The [header controls](../../internal/mapping/javaRdfManagerHeaders.test.js) separate direct selection from registration.
+If the preferred original survives, check that definite ID even if alternatives exist.
+When the original is removed, zero or one survivor determines the result.
+For several survivors direct reconstruction follows the copied candidate order.
+The JS manager rejects a wholly conflicting set after evaluating the staged model.
+Otherwise it retains the free original versioned ID or stays anonymous if the original is occupied.
+On the reduced five-import Brick case with empty equal models, Java replaces the quantitykind registration and retains five closure members.
+JS preserves all five registrations and the root, giving six members.
+With a distinct root declaration the conflict remains a refusal.
+This decision does not change manual alias replacement or Q4.
+
+The [cycle controls](../../internal/mapping/javaRdfManagerCycles.test.js) bind evidence to actual acquisitions.
+Both declaration placements left B's functional type pending on the released A,B route.
+The document and backed-string A,B,A route completed the inner A and gave B functional object q.
+The released missing-file controls failed.
+JS reuses the active resolved document, exposes no unfinished declaration summary and never invents a second read.
+Mapped aliases follow the document actually resolved.
+These are separate route histories.
+
+Count only observed Java-compatible allocations.
+Snapshot a manager's committed count before each root fetch and advance that attempt at the relevant import events.
+Publish each successful document's own contribution once, excluding child intervals.
+Concurrent roots use their separate starts and add their successful deltas.
+Failure contributes no root delta and keeps the deltas of completed dependencies.
+This is JS isolation, with no claim about concurrent JVM interleaving or JVM counter state after failure.
+Direct loads and fresh managers start independently.
+A preloaded six-cell XML member advances the next start by six and adds zero at reuse.
+XML root cells before and after the import cost five, plus the actual new subtree on a fresh acquisition.
+The observed Rio Turtle root contributes no native parser cells.
+Check both ordering-sensitive disjointness and generated callback IRIs while keeping RDF blank identity document-local.
+
 ### SLICE-139 · Activate one complete reader
 
 **Trace** — REQ-129 through REQ-135 with matching AC and QA numbers, DEC-144 through DEC-151.

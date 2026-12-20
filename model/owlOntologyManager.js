@@ -277,10 +277,14 @@ class ParseTransaction {
       ? new OntologyBuildBuffer(configuration.maxAxioms)
       : new StructuralSet();
     if (builtinParser)
-      registerOntologyBuildReceiver(this, (buffer) => {
-        this.#axioms = buffer;
-        this.#publication?.addBuiltAxioms(buffer);
-      });
+      registerOntologyBuildReceiver(
+        this,
+        (buffer) => {
+          this.#axioms = buffer;
+          this.#publication?.addBuiltAxioms(buffer);
+        },
+        publication?.observeJavaImports,
+      );
   }
 
   getOWLDataFactory() {
@@ -358,10 +362,13 @@ class ParseTransaction {
     this.#diagnostics.push(freezeDiagnostic(diagnostic));
   }
 
-  setOntologyID(ontologyID, rdfHeaderCandidates) {
+  setOntologyID(ontologyID, rdfHeaderCandidates, originalID) {
     this.#ontologyID =
-      this.#publication?.setOntologyID(ontologyID, rdfHeaderCandidates) ??
-      ontologyID;
+      this.#publication?.setOntologyID(
+        ontologyID,
+        rdfHeaderCandidates,
+        originalID,
+      ) ?? ontologyID;
   }
 
   setDocumentFormat(documentFormat) {
@@ -585,6 +592,9 @@ export class OWLOntologyManager {
   #loaderConfigurationsByOntologyID = new Map();
   #requestedImportIRIs = new Set();
   #importedOntologyIDsByImportIRI = new Map();
+  // Only successful private Java RDF publications contribute. Concurrent
+  // roots each keep their own start and add deltas rather than end positions.
+  #javaPublishedAllocations = 0;
   #importDeclarationsRevision = 0;
   #javaClosureCache = new WeakMap();
   #registeredClosureCache = new WeakMap();
@@ -1009,13 +1019,13 @@ export class OWLOntologyManager {
   // An import contributes its local signature at its own source position.
   // Traverse loaded members once per replay, even through diamonds or cycles,
   // without allowing a cycle back to the root to reveal a later import.
-  #javaImportSignature(root) {
+  #javaImportSignature(root, history) {
     const direct = readOntologySnapshot(root).authoredImportDeclarations;
     if (!direct.length) return undefined;
     let targets;
     const resolve = (iri) => this.#resolveJavaImport(iri);
     return (check) => {
-      if (!targets) {
+      if (!history && !targets) {
         targets = new Map();
         for (const { iri } of direct) {
           check();
@@ -1024,16 +1034,20 @@ export class OWLOntologyManager {
       }
       const visited = new Set([root]);
       return function* (iri) {
-        const pending = [targets.get(iri)];
+        const pending = [
+          history ? history.imports.get(iri)?.target : targets.get(iri),
+        ];
         while (pending.length) {
-          check();
+          const turn = check();
+          if (history && turn) yield turn;
           const member = pending.pop();
           if (!member || visited.has(member)) continue;
           visited.add(member);
           const snapshot = readOntologySnapshot(member);
           yield* readOntologyModel(snapshot).signature();
           for (const declaration of snapshot.authoredImportDeclarations) {
-            check();
+            const pause = check();
+            if (history && pause) yield pause;
             pending.push(resolve(declaration.iri));
           }
         }
@@ -1055,6 +1069,7 @@ export class OWLOntologyManager {
       this.#behaviorContext.behaviorProfileDefinition.behaviorProfileId,
     );
     this.#throwIfAborted(normalizedConfiguration);
+    const allocationStart = this.#javaPublishedAllocations;
     let documentIRI;
     if (source instanceof IRI) {
       documentIRI = IRI.create(source);
@@ -1090,7 +1105,11 @@ export class OWLOntologyManager {
       this.#behaviorContext.behaviorProfileDefinition.ontologyLoadingPolicy
         .publication === "document"
     ) {
-      const session = { entries: [], importCount: 0 };
+      const session = {
+        entries: [],
+        importCount: 0,
+        javaAllocations: allocationStart,
+      };
       const ontology = await this.#loadDocument(
         normalizedSource,
         normalizedConfiguration,
@@ -1752,6 +1771,9 @@ export class OWLOntologyManager {
         importIRI.value,
         importedOntology.getOntologyID(),
       );
+      // A back edge can resolve the actual document while its final ID is
+      // still deferred. Remember only edges to that active registration.
+      session.javaPending?.get(importedOntology)?.add(importIRI.value);
       this.#importDeclarationsRevision += 1;
     }
   }
@@ -1778,6 +1800,7 @@ export class OWLOntologyManager {
   ) {
     const documentIRI = source.getDocumentIRI?.();
     let publication;
+    let ownAllocations = 0;
     const committed = await this.#parseDocument(
       source,
       configuration,
@@ -1814,8 +1837,25 @@ export class OWLOntologyManager {
           ontologyState.preflightMutation(draft);
           ontologyState.commitMutation(draft);
         };
+        let javaHistory,
+          authoredImports,
+          importedAllocations = 0;
         publication = {
           managedOntology,
+          observeJavaImports: ({ imports }) => {
+            authoredImports = imports;
+            (session.javaPending ??= new Map()).set(ontology, new Set());
+            const start = session.javaAllocations;
+            javaHistory = {
+              start,
+              imports: new Map(),
+              complete: (count) => {
+                session.javaAllocations = start + count;
+                ownAllocations = count - importedAllocations;
+              },
+            };
+            return javaHistory;
+          },
           flush,
           addAxiom: batchAxioms
             ? (axiom) => {
@@ -1829,15 +1869,45 @@ export class OWLOntologyManager {
           addImport: async (declaration) => {
             mutate("stageImportAddition", declaration);
             this.#importDeclarationsRevision += 1;
-            await this.#loadImport(
+            const iri = declaration.iri.value;
+            const occurrence = authoredImports?.get(iri);
+            if (occurrence)
+              session.javaAllocations +=
+                occurrence.parserCount - (javaHistory.parserCount ?? 0);
+            const start = session.javaAllocations;
+            const before = session.entries.length;
+            const resolved = await this.#loadImport(
               declaration.iri,
               entry,
               configuration,
               session,
               depth,
             );
+            if (occurrence) {
+              const target =
+                resolved ?? this.#resolveJavaImport(declaration.iri);
+              const count = session.javaAllocations - start;
+              importedAllocations += count;
+              javaHistory.parserCount = occurrence.parserCount;
+              javaHistory.imports.set(
+                iri,
+                Object.freeze({
+                  position: occurrence.position,
+                  start,
+                  target,
+                  loaded: session.entries.length > before,
+                  count,
+                }),
+              );
+              if (javaHistory.imports.size === authoredImports.size)
+                authoredImports = undefined;
+            }
           },
-          setOntologyID: (ontologyID, rdfHeaderCandidates) => {
+          setOntologyID: (
+            ontologyID,
+            rdfHeaderCandidates,
+            originalID = ontologyID,
+          ) => {
             flush();
             // Native fallback ordering among several candidates is unspecified.
             // If every candidate would collide, the root must fail either way.
@@ -1857,9 +1927,13 @@ export class OWLOntologyManager {
                   },
                 );
               const original =
-                this.#managedOntologyIndex.getOntologyByID(ontologyID);
+                this.#managedOntologyIndex.getOntologyByID(originalID);
               if (original && original !== ontology)
                 return ontology.getOntologyID();
+              // A direct reader can choose the first surviving candidate.
+              // Document publication cannot displace an existing registration,
+              // even when that candidate has an identical local axiom set.
+              ontologyID = originalID;
             }
             this.#commitAtomicChanges(
               [
@@ -1872,8 +1946,10 @@ export class OWLOntologyManager {
               ],
               "loadOntologyDocument",
             );
+            return ontology.getOntologyID();
           },
           discard: () => {
+            session.javaPending?.delete(ontology);
             if (pendingDraft) {
               try {
                 ontologyState.discardMutation(pendingDraft);
@@ -1892,12 +1968,13 @@ export class OWLOntologyManager {
     try {
       if (committed.prepared) {
         const declarations = new StructuralSet();
-        for (const member of this.importsClosure(committed.ontology)) {
-          if (member === committed.ontology) continue;
-          for (const axiom of member.getAxioms())
-            if (axiom.kind === OWLObjectKind.DECLARATION_AXIOM)
-              declarations.add(axiom.entity);
-        }
+        if (!committed.prepared.javaPrepared)
+          for (const member of this.importsClosure(committed.ontology)) {
+            if (member === committed.ontology) continue;
+            for (const axiom of member.getAxioms())
+              if (axiom.kind === OWLObjectKind.DECLARATION_AXIOM)
+                declarations.add(axiom.entity);
+          }
         const reconstructed = new ParseTransaction(
           this.#dataFactory,
           configuration,
@@ -1908,7 +1985,10 @@ export class OWLOntologyManager {
           declarations,
           reconstructed,
           undefined,
-          this.#javaImportSignature(committed.ontology),
+          this.#javaImportSignature(
+            committed.ontology,
+            committed.prepared.javaHistory,
+          ),
         );
         committed.prepared = undefined;
         committed.context = reconstructed.commit(
@@ -1936,9 +2016,19 @@ export class OWLOntologyManager {
         context.sourceStructure,
         committed.sourceTrusted,
       );
+      const incoming = session.javaPending?.get(committed.ontology);
+      if (incoming) {
+        const finalID = committed.ontology.getOntologyID();
+        for (const iri of incoming)
+          this.#importedOntologyIDsByImportIRI.set(iri, finalID);
+        if (incoming.size) this.#importDeclarationsRevision++;
+        session.javaPending.delete(committed.ontology);
+      }
       session.entries.push({ ontology: committed.ontology, context });
+      this.#javaPublishedAllocations += ownAllocations;
       return committed.ontology;
     } catch (error) {
+      committed.prepared?.dispose?.();
       publication.discard();
       throw error;
     }
@@ -2456,6 +2546,7 @@ export class OWLOntologyManager {
         isBuiltinParser,
       );
 
+      let prepared;
       try {
         // XML parsers own decoding, including the single encoding signature
         // and the order in which the parser sees valid prefix bytes.
@@ -2472,7 +2563,7 @@ export class OWLOntologyManager {
           (streamed && !byteStreamDescriptors.has(candidate.descriptor)
             ? await streamTextSource(source, configuration)
             : source);
-        const prepared = await prepareRdfDocument(
+        prepared = await prepareRdfDocument(
           parser,
           parserSource,
           transaction,
@@ -2498,6 +2589,7 @@ export class OWLOntologyManager {
             prepared?.sourceComplete !== false,
         };
       } catch (error) {
+        prepared?.dispose?.();
         publication?.discard();
         this.#throwIfAborted(configuration);
         if (

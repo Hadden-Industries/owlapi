@@ -515,17 +515,7 @@ test.each(cases)(
         const observations = [];
         for (const entry of entries) {
           observations.push(await observeDirect(entry));
-          const manager = await observeManager(entry);
-          if (item.id === "restriction-object-role") {
-            // The signed base also rejects during manager preparation. The
-            // direct reader isolates the restriction matcher from discovery.
-            expect(manager.failure).toMatchObject({
-              code: "UNPARSABLE_ONTOLOGY",
-              phase: "preparation",
-            });
-          } else {
-            observations.push(manager);
-          }
+          observations.push(await observeManager(entry));
         }
         for (const result of observations) {
           expect(result.failure).toBeNull();
