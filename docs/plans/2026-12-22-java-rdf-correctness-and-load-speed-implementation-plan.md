@@ -1,6 +1,6 @@
 # Restore Java-compatible RDF annotations and speed up loading
 
-**OwlAPI 0.2.0 · 22 December 2026 · HISEW R3 · Reviewed draft · Q1 settled**
+**OwlAPI 0.2.0 · 22 December 2026 · HISEW R3 · Accepted · Implementation authorized · Q1 settled**
 
 ## Direction and readiness
 
@@ -18,7 +18,7 @@ Later commits up to this revision change only this document.
 The release reference is `v0.1.0` at `e2850685cc81cd434fc6b1a1bf0e6c47fbf4b9c7`.
 Do not silently rebase observations when the implementation base advances.
 
-- **Technically ready after acceptance.**
+- **Technically ready.**
   Start with SLICE-141.
   Its first falsifier is an asserted intersection and a separately serialized copy under `owl:annotatedTarget`.
   The label must belong to the equivalence.
@@ -29,9 +29,9 @@ Do not silently rebase observations when the implementation base advances.
   The measurements below describe the two historical builds or diagnostic experiments.
   No proposed production fix is verified.
 - **Authority.**
-  This is a planning document.
-  Await shared understanding and explicit implementation authority.
-  Drafting grants no implementation, migration, commit or release authority.
+  The owner accepted this plan at `34c20e05` and authorized implementation on the direct HISEW route.
+  The implementation request governs signed checkpoints, native reviews and push.
+  Migration and release remain outside scope.
 
 No further design choices are open.
 If a controlled experiment falsifies a proposed optimization, follow its named fallback.
