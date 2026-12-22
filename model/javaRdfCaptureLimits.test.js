@@ -131,3 +131,35 @@ test.each([false, true])(
     });
   },
 );
+
+test.each(["string", "stream"])(
+  "a one-cell collection charges its generated List marker (%s)",
+  async (transport) => {
+    const { OWLManager } = await import("../index.js");
+    const { traversalSource } =
+      await import("../util/owlapi-reference/java-traversal-observation.mjs");
+    const text = `<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:owl="http://www.w3.org/2002/07/owl#">
+ <rdf:Description rdf:about="urn:test:C"><owl:intersectionOf rdf:parseType="Collection"><rdf:Description rdf:about="urn:test:A"/></owl:intersectionOf></rdf:Description></rdf:RDF>`;
+    const manager = OWLManager.createOWLOntologyManager({
+      behaviorProfileId: "java-owlapi-5.5.1",
+    });
+    const load = (maxQuads) =>
+      manager.loadOntologyFromOntologyDocument(
+        traversalSource({ ...options, text }, transport, [7], []),
+        { parsingMode: "compatible", maxQuads },
+      );
+    await expect(load(3)).rejects.toMatchObject({
+      code: "RESOURCE_LIMIT_EXCEEDED",
+      resource: "maxQuads",
+      limit: 3,
+      observed: 4,
+    });
+    const root = await load(4);
+    expect(
+      manager
+        .getOntologyFormat(root)
+        .getOntologyLoaderMetaData()
+        .getTripleCount(),
+    ).toBe(4);
+  },
+);

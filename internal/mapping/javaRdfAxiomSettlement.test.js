@@ -2220,3 +2220,189 @@ test.each([
     }
   },
 );
+
+const intersectionModel = [
+  "OWLEquivalentClassesAxiom",
+  [cls("S"), ["OWLObjectIntersectionOf", [cls("A"), cls("B")]]],
+  [label("x")],
+];
+const markerNamespaces = {
+  rdf,
+  daml: "http://www.daml.org/2001/03/daml+oil#",
+  owl11: "http://www.w3.org/2006/12/owl11#",
+  owl2: "http://www.w3.org/2006/12/owl2#",
+};
+function intersectionXml(base, copy) {
+  function expression(markers) {
+    const list =
+      markers === "collection"
+        ? '<owl:intersectionOf rdf:parseType="Collection"><rdf:Description rdf:about="urn:roles:A"/><rdf:Description rdf:about="urn:roles:B"/></owl:intersectionOf>'
+        : `<owl:intersectionOf><rdf:Description>${markers}<rdf:first rdf:resource="urn:roles:A"/>
+      <rdf:rest><rdf:Description>${markers}<rdf:first rdf:resource="urn:roles:B"/>
+      <rdf:rest rdf:resource="${rdf}nil"/></rdf:Description></rdf:rest></rdf:Description></owl:intersectionOf>`;
+    return `<owl:Class>${list}</owl:Class>`;
+  }
+  return `<rdf:RDF xmlns:owl="${owl}" xmlns:rdfs="${rdfs}" ${Object.entries(
+    markerNamespaces,
+  )
+    .map(([prefix, iri]) => `xmlns:${prefix}="${iri}"`)
+    .join(" ")}>
+    <rdf:Description rdf:about="urn:roles:S"><owl:equivalentClass>${expression(base)}</owl:equivalentClass></rdf:Description>
+    <owl:Axiom><owl:annotatedSource rdf:resource="urn:roles:S"/>
+      <owl:annotatedProperty rdf:resource="${owl}equivalentClass"/>
+      <owl:annotatedTarget>${expression(copy)}</owl:annotatedTarget>
+      <rdfs:label rdf:datatype="http://www.w3.org/2001/XMLSchema#string">x</rdfs:label>
+    </owl:Axiom></rdf:RDF>`;
+}
+const listMarker = `<rdf:type rdf:resource="${rdf}List"/>`;
+const intersections = [
+  ["collection", "collection", "collection"],
+  ["plain", "", ""],
+  ["base", listMarker, ""],
+  ["copy", "", listMarker],
+].map(([id, base, copy]) => ({
+  id,
+  format: "rdfxml",
+  text: intersectionXml(base, copy),
+}));
+for (const observe of [observeDirect, observeManager])
+  test.each(
+    traversalInventory(intersections).filter(
+      ({ mode, request }) =>
+        mode !== "default" &&
+        (observe === observeManager || request.format !== "auto"),
+    ),
+  )(
+    observe.name +
+      " $request.id $request.format $mode $transport settles a copied intersection",
+    async (entry) => {
+      const row = await observe(entry);
+      expect(row.failure).toBeNull();
+      expect(row.axioms).toEqual([intersectionModel]);
+      expect(row.unparsed).toEqual([]);
+    },
+  );
+
+// Released Java keeps the typed label for every folded marker, in either order.
+for (const predicate of Object.keys(markerNamespaces))
+  test.each(["rdf", "owl11", "owl2"])(
+    predicate + ":type %s:List folds before matching a copied class",
+    async (object) => {
+      const marker = `<${predicate}:type rdf:resource="${markerNamespaces[object]}List"/>`;
+      for (const fields of new Set([
+        marker,
+        marker + marker,
+        marker + listMarker,
+        listMarker + marker,
+      ])) {
+        const [entry] = explicitXmlEntriesForMarker(fields);
+        const row = await observeManager(entry);
+        expect(row.failure).toBeNull();
+        expect(row.axioms).toEqual([intersectionModel]);
+        expect(row.unparsed).toEqual([]);
+      }
+    },
+  );
+function explicitXmlEntriesForMarker(fields) {
+  return traversalInventory([
+    { id: "folded", format: "rdfxml", text: intersectionXml("", fields) },
+  ]).filter(
+    ({ mode, request }) => mode === "compatible" && request.format === "rdfxml",
+  );
+}
+
+const markedTurtle = [
+  ["shared", "_:base", ""],
+  ["detached", "_:copy", "_:copy a owl:Class; owl:intersectionOf (:A :B) ."],
+].map(([id, target, definition]) => ({
+  id,
+  format: "turtle",
+  text:
+    prefixes +
+    `
+  :S owl:equivalentClass _:base .
+  _:base a owl:Class; owl:intersectionOf [ a rdf:List; rdf:first :A; rdf:rest (:B) ] .
+  ${definition}
+  [] a owl:Axiom; owl:annotatedSource :S; owl:annotatedProperty owl:equivalentClass;
+     owl:annotatedTarget ${target}; rdfs:label "x"^^xsd:string .`,
+}));
+for (const manager of [true, false])
+  test.each(explicitEntries(markedTurtle))(
+    (manager ? "manager" : "direct") +
+      " $request.id $transport $mode counts marked cells at the list boundary",
+    async (entry) => {
+      const { ontology, unparsed } = await cappedRead(entry, manager, 1, {
+        maxRdfListLength: 2,
+      });
+      expect(
+        [...ontology.getAxioms()].map((a) => a.toStructuralTuple()),
+      ).toEqual([intersectionModel]);
+      expect(unparsed).toEqual([]);
+      await expect(
+        cappedRead(entry, manager, 1, { maxRdfListLength: 1 }),
+      ).rejects.toMatchObject({
+        code: "RESOURCE_LIMIT_EXCEEDED",
+        resource: "maxRdfListLength",
+        limit: 1,
+        observed: 2,
+      });
+    },
+  );
+test("a supplied DatasetCore preserves the marked base and settles its copy", async () => {
+  const { DatasetCore } = await import("../rdfjs/datasetCore.js");
+  const configuration = new OWLOntologyLoaderConfiguration({
+    ...java,
+    parsingMode: "compatible",
+  });
+  const [entry] = explicitEntries([markedTurtle[1]]);
+  const { dataset } = await createTurtleSyntaxAdapter().parse(
+    traversalSource(entry.request, "string", [7], []),
+    configuration,
+  );
+  try {
+    const supplied = new DatasetCore(dataset);
+    const reader = new RdfToOwlTranslator({
+      dataFactory: new OWLDataFactory(java),
+    });
+    const { ontology, context } = await reader.translate(supplied, {
+      configuration,
+      documentIRI: entry.request.documentIRI,
+    });
+    expect([...ontology.getAxioms()].map((a) => a.toStructuralTuple())).toEqual(
+      [intersectionModel],
+    );
+    expect(context.loaderMetaData.getUnparsedTriples()).toEqual([]);
+    expect(
+      [...supplied].filter((q) => q.object.value === rdf + "List"),
+    ).toHaveLength(1);
+  } finally {
+    dataset.release();
+  }
+});
+
+test.each([
+  ["shared copy", ":Other owl:equivalentClass _:copy ."],
+  [
+    "ambiguous base",
+    ":S owl:equivalentClass [a owl:Class; owl:intersectionOf (:A :B)] .",
+  ],
+  ["second constructor", "_:copy owl:complementOf :C ."],
+])("a marked intersection leaves a %s unclaimed", async (id, extra) => {
+  const [entry] = explicitEntries([
+    { id, format: "turtle", text: markedTurtle[1].text + " " + extra },
+  ]);
+  for (const observe of [observeManager, observeDirect]) {
+    const row = await observe(entry);
+    expect(row.failure).toBeNull();
+    expect(row.axioms).toContainEqual([...intersectionModel.slice(0, 2), []]);
+    expect(row.unparsed).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ predicate: named(owl + "annotatedTarget") }),
+        expect.objectContaining({
+          predicate: named(rdfs + "label"),
+          object: rdfLiteral("x"),
+        }),
+      ]),
+    );
+  }
+});

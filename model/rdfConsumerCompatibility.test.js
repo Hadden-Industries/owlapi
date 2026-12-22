@@ -2603,6 +2603,44 @@ describe("bounded RDF consumer compatibility", () => {
     },
   );
 
+  for (const loadAnnotationAxioms of [true, false])
+    it.each([
+      ["literal type", 'a "http://www.w3.org/1999/02/22-rdf-syntax-ns#List"'],
+      ["second type", "a rdf:List, :Other"],
+      ["comment", 'a rdf:List; rdfs:comment "independent"'],
+    ])(
+      "rejects a copied cell with %s (annotations " +
+        loadAnnotationAxioms +
+        ")",
+      async (kind, extra) => {
+        const manager = OWLManager.createOWLOntologyManager(javaOptions);
+        const ontology = await manager.loadOntologyFromOntologyDocument(
+          source(`
+      @prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+      :S owl:equivalentClass [a owl:Class; owl:intersectionOf (:A :B)] .
+      [] a owl:Axiom; owl:annotatedSource :S; owl:annotatedProperty owl:equivalentClass;
+        owl:annotatedTarget [a owl:Class; owl:intersectionOf [rdf:first :A; rdf:rest (:B); ${extra}]];
+        rdfs:label "unclaimed" .`),
+          { parsingMode: "compatible", loadAnnotationAxioms },
+        );
+        const equivalents = [
+          ...ontology.getAxiomsByType(K.EQUIVALENT_CLASSES_AXIOM),
+        ];
+        expect(equivalents).toHaveLength(1);
+        expect(equivalents[0].annotations).toEqual([]);
+        expect(pendingOf(manager, ontology)).toContainEqual(
+          expect.objectContaining({
+            predicate: namedTerm(owlNS + "annotatedTarget"),
+          }),
+        );
+        if (kind === "comment")
+          expect(
+            [...ontology.getAxiomsByType(K.ANNOTATION_ASSERTION_AXIOM)].map(
+              (a) => a.value.lexicalForm,
+            ),
+          ).toEqual(loadAnnotationAxioms ? ["independent"] : []);
+      },
+    );
   const copiedClass = (subject, expression) =>
     source(`
         :root a owl:Ontology .

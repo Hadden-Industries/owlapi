@@ -358,3 +358,18 @@ test.each(["rdf:List", "swrl:AtomList"])(
       }
     }),
 );
+
+test("each authored List marker still counts before streaming claims it", () =>
+  withReader(async (load) => {
+    const text = "_:h a rdf:List, rdf:List .";
+    for (const route of ["direct", "manager"]) {
+      const row = await load(text, route, { maxQuads: 2 });
+      expect(row).toMatchObject({ count: 2, pending: [], axioms: [] });
+      await expect(load(text, route, { maxQuads: 1 })).rejects.toMatchObject({
+        code: "RESOURCE_LIMIT_EXCEEDED",
+        resource: "maxQuads",
+        limit: 1,
+        observed: 2,
+      });
+    }
+  }));

@@ -56,15 +56,19 @@ function isTerminalOperand(term, role) {
 }
 
 function constructorFields(role, statements) {
-  if (statements.length > (role === "list" ? 2 : 4)) return undefined;
+  if (statements.length > (role === "list" ? 3 : 4)) return undefined;
   const values = new Map(
     statements.map(({ predicate, object }) => [predicate.value, object]),
   );
-  if (
-    values.size !== statements.length ||
-    !isSupportedConstructor(role, values)
-  )
-    return undefined;
+  if (values.size !== statements.length) return undefined;
+  // The authored view retains folded List markers after streaming claims
+  // them. Omit only that marker from the local shape, after checking duplicates.
+  if (role === "list") {
+    const type = values.get(RDF.type);
+    if (type?.termType === "NamedNode" && type.value === RDF.List)
+      values.delete(RDF.type);
+  }
+  if (!isSupportedConstructor(role, values)) return undefined;
   return { values, predicates: [...values.keys()].sort() };
 }
 

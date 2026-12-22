@@ -9002,6 +9002,27 @@
       ]
     },
     {
+      "id": "JAVA-RDF-141-COPIED-LIST-MARKERS",
+      "reference": "referenceOwlapi551Release",
+      "question": "Does a list type marker change the class expression identified by a copied annotated target?",
+      "publicBasis": "OWL 2 RDF Mapping Table 17 and OWLAPI 5.5.1 public manager observations of separately serialized intersections in Turtle, automatic RDF/XML and explicit RDF/XML.",
+      "implementationSourcesInspected": [
+        "parsers/src/main/java/org/semanticweb/owlapi/rdf/rdfxml/parser/StartRDF.java",
+        "parsers/src/main/java/org/semanticweb/owlapi/rdf/rdfxml/parser/TripleHandlers.java"
+      ],
+      "sourceRevision": "f760b3a4c107c6d5f90f856e5680c39b18af646f",
+      "reason": "Distinguish physical collection events from the fields that determine a copied expression's shape.",
+      "finding": "The collection reader emits a list type and a separate handler consumes it. The released manager kept the typed label on the equivalence with markers on either side. Explicit RDF/XML probes also retained it across all twelve folded spellings, repeats and both orders with the standard marker. Those positive observations do not establish that arbitrary extra fields are safe.",
+      "productionUse": "Ignore only the folded list type in the shared comparison of complete cells. Keep physical validation, quotas and exclusive ownership with the existing readers. No implementation text or Java control flow was copied.",
+      "evidence": [
+        "docs/plans/2026-12-22-java-rdf-correctness-and-load-speed-implementation-plan.md",
+        "internal/mapping/javaRdfAxiomSettlement.test.js",
+        "internal/mapping/repeatedClassExpression.test.js",
+        "model/rdfConsumerCompatibility.test.js",
+        "model/javaRdfCaptureLimits.test.js"
+      ]
+    },
+    {
       "id": "PHASE1-RESEARCH-INVERSE-PROPERTY-AXIOM",
       "question": "Whether inverse-object-property axiom operands are order-insensitive while retaining a repeated operand",
       "publicBasis": "W3C OWL 2 Structural Specification section 9.2.4 and public OWLAPI API behavior",

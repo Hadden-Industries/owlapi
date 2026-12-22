@@ -459,7 +459,13 @@ Java processes inverse object property axioms after the annotation pass, so thei
 Compatible RDF parsing retains subclass annotations when an exporter repeats a flat existential or qualified minimum-cardinality restriction under `owl:annotatedTarget`.
 The repeated target must be used only by the reification and match exactly one asserted restriction on the same named subclass.
 The Java profile applies the same recovery when the asserted subclass is anonymous.
-Missing, ambiguous and different targets remain visible as unparsed RDF.
+In compatible mode it also recognizes a separate copy of a supported class expression in a subclass, equivalence, domain or range axiom.
+The copy must belong exclusively to the reification and match one eligible expression on the same subject and predicate.
+For an intersection or union, each list cell must have one first and one rest.
+An optional `rdf:type rdf:List` marker on either side does not affect the match.
+The parser still counts that statement against the input limit.
+Other cell fields prevent this recovery.
+Missing, ambiguous and different copied expressions remain visible as unparsed RDF.
 Strict mapping requires the original RDF term identity specified in [Table 17 of the OWL 2 RDF mapping](https://www.w3.org/TR/owl2-mapping-to-rdf/#Parsing_of_Annotated_Axioms).
 
 The Java-compatible RDF loader can discard a sole declared header's IRI when an ontology annotation refers to that IRI and the header has imports.

@@ -45,7 +45,17 @@ function fixture() {
   const union = (id, ...items) => expression(id, owl.unionOf, list(id, items));
   const read = async (term) => rows.get(term.value);
   const isSingleEntry = (term) => incoming.get(term.value) === 1;
-  return { complement, list, union, expression, read, isSingleEntry, named };
+  return {
+    node,
+    factory,
+    complement,
+    list,
+    union,
+    expression,
+    read,
+    isSingleEntry,
+    named,
+  };
 }
 
 test("a repeat certifies only frames enclosing both occurrences", async () => {
@@ -384,4 +394,42 @@ test("a deeper use of a complete region preserves the first violating class or r
   );
   expect(await eligible(repeated)).toBe(false);
   expect(await eligible(root)).toBe(true);
+});
+
+test("both walks omit only a named List marker on a complete cell", async () => {
+  const { node, factory, named, read, expression, list } = fixture();
+  const signature = createRepeatedClassExpressionReader(
+    read,
+    (term) => term.value,
+  );
+  const eligible = createRepeatedClassExpressionEligibility(read);
+  const member = named("urn:C");
+  const plain = expression(
+    "plain",
+    owl.intersectionOf,
+    list("plainCell", [member]),
+  );
+  const expected = await signature(plain);
+  expect(expected).toBeDefined();
+  const first = [rdf.first, member];
+  const rest = [rdf.rest, named(rdf.nil)];
+  const marker = [rdf.type, named(rdf.List)];
+  for (const [id, links] of [
+    ["marked", [marker, first, rest]],
+    ["cycle", [marker, first, [rdf.rest, factory.blankNode("cycle")]]],
+    ["missingFirst", [marker, rest]],
+    ["missingRest", [marker, first]],
+    ["otherType", [[rdf.type, named(owl.Class)], first, rest]],
+    ["literalType", [[rdf.type, factory.literal(rdf.List)], first, rest]],
+    ["duplicateType", [marker, marker, first, rest]],
+    ["firstConflict", [first, [rdf.first, named("urn:D")], rest]],
+    ["restConflict", [first, rest, [rdf.rest, named("urn:end")]]],
+    ["extra", [first, rest, ["urn:p", member]]],
+  ]) {
+    const cell = node(id, links);
+    const root = expression(id + "Root", owl.intersectionOf, cell);
+    expect(await eligible(root)).toBe(id === "marked");
+    expect(await signature(root)).toBe(id === "marked" ? expected : undefined);
+    expect(await read(cell)).toHaveLength(links.length);
+  }
 });
