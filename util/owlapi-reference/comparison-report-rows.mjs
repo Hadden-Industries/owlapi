@@ -264,9 +264,16 @@ export function comparisonReportRows({
       const sourceIssue =
         sourceClock && sourceLoadPairIssue(index, shard, c, { trialsAttested });
       const sourceComparable = Boolean(sourceClock?.javaSeries && !sourceIssue);
-      const diagnosticHost = (run) =>
-        (run?.measurement || index.protocols?.[run?.protocol]?.measurement) &&
-        reportTimingDisposition(run)?.status !== "timing-review";
+      const diagnosticHost = (run) => {
+        const method = index.protocols?.[run?.protocol];
+        // The fixed reserve has no historical, unmeasured form on either arm.
+        return (
+          (run?.measurement ||
+            method?.measurement ||
+            method?.envelope?.name === "javaRdfLoad") &&
+          reportTimingDisposition(run)?.status !== "timing-review"
+        );
+      };
       const hostDiagnostic =
         diagnosticHost(source) ||
         diagnosticHost(index.executions[series?.executionId]);

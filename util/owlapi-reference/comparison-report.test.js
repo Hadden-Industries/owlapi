@@ -157,6 +157,38 @@ function verifiedHost(executionId, caseId, budgetMiB = null, trials = []) {
 // parallel run, so the slow cases below set 30 s timeouts.
 
 describe("portable Java and JavaScript report", () => {
+  it("never gives unmeasured javaRdfLoad runs legacy credit on either side", async () => {
+    const snapshot = await readComparisonReport();
+    const observed = snapshot.ontologies
+      .find(({ id }) => id === "obo-ado")
+      .cases.find(
+        (row) =>
+          row.work.status === "qualified" &&
+          row.javaSeries &&
+          row.executionId !== row.javaSeries.executionId,
+      );
+    const row = () =>
+      comparisonReportRows(snapshot).ont.find(
+        ({ id }) => id === observed.caseId,
+      );
+    expect(row().comparable).toBe(true);
+    for (const id of [observed.executionId, observed.javaSeries.executionId]) {
+      const run = snapshot.index.executions[id];
+      const original = run.protocol;
+      const protocol = {
+        ...snapshot.index.protocols[original],
+        envelope: { name: "javaRdfLoad" },
+      };
+      run.protocol = comparisonIdentity(protocol);
+      snapshot.index.protocols[run.protocol] = protocol;
+      expect(row()).toMatchObject({
+        comparable: false,
+        hasJavaDenominator: false,
+        ratios: { cold: null, warm: null, peak: null },
+      });
+      run.protocol = original;
+    }
+  }, 30000);
   it("rejects a redeclared manager-load pair with a different activity policy", async () => {
     const snapshot = await readComparisonReport();
     const shard = snapshot.ontologies.find(({ id }) => id === "obo-ado");

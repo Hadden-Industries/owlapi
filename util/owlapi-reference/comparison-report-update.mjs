@@ -1,3 +1,4 @@
+import { assertMeasurementEnvelope } from "./comparison-measurement.mjs";
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
 import {
@@ -212,6 +213,7 @@ async function readNativeReportUpdate(directory, options, delta) {
       measurements,
     } = attempt,
     binding = protocols.reportCampaign;
+  assertMeasurementEnvelope(protocols);
   assert.ok(
     binding &&
       proof.action === "verify-native" &&

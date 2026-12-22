@@ -2,7 +2,10 @@ import assert from "node:assert/strict";
 import { lstat, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { comparisonIdentity, sha256 } from "./comparison-evidence.mjs";
-import { assessCampaignMeasurement } from "./comparison-measurement.mjs";
+import {
+  assertMeasurementEnvelope,
+  assessCampaignMeasurement,
+} from "./comparison-measurement.mjs";
 import {
   projectApiWorkload,
   projectOntologyObservation,
@@ -163,6 +166,7 @@ export async function readVerifiedReportAttempt(directory) {
     [...attempt.required].sort(),
     "Incomplete attempt selection",
   );
+  assertMeasurementEnvelope(protocols);
   if (proof.measurement) {
     assert.ok(
       protocols.measurement,

@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { readControllerBlob } from "../../scripts/release-controller-blob.mjs";
 import { analyzeBalancedLoads } from "./comparison-blocks.mjs";
 import {
+  assertMeasurementEnvelope,
   admitsFixedReserve,
   assessCampaignMeasurement,
   declaresPerformanceAffinity,
@@ -470,6 +471,7 @@ export function reportTrialVerifier(index) {
 
 function assertPortableHost(executionId, run, protocol) {
   const plan = protocol?.measurement;
+  assertMeasurementEnvelope(protocol);
   if (Object.hasOwn(plan ?? {}, "backgroundCpuLimit")) {
     const pilot = protocol.balanced?.pilot;
     assert.ok(

@@ -23,6 +23,8 @@ import {
   referenceCaptureVerdicts,
 } from "./comparison-reference-captures.mjs";
 import {
+  assertJavaRdfLoadJob,
+  earlyMeasurementPlan,
   runNodeHeapComparison,
   runWindowsComparisonJob,
 } from "./comparison-job.mjs";
@@ -531,6 +533,9 @@ test("javaRdfLoad freezes only the explicitly requested Job and heap limits", as
 test.each([
   [{ action: "list" }, {}],
   [{ suite: "other" }, {}],
+  [{ scenario: "api-semantics" }, {}],
+  [{ scenario: "closure-roundtrip" }, {}],
+  [{ imports: "unmapped" }, {}],
   [{ measurements: ["structure"] }, {}],
   [{ jsPerformanceOnly: false }, {}],
   [{ jsPerformanceOnly: false }, { balancedKind: "js-java" }],
@@ -558,7 +563,7 @@ test.each([
 const windowsTest = process.platform === "win32" ? test : test.skip;
 
 windowsTest(
-  "javaRdfLoad checks the resolved run schedule before starting the Job",
+  "javaRdfLoad binds action and selectors and requires a measured run",
   async () => {
     const selected = await selectComparisonEnvelope(
       { campaignAttempt: "probe", envelopeName: "javaRdfLoad" },
@@ -567,101 +572,211 @@ windowsTest(
     const request = {
       action: "run",
       suite: "paired-corpus",
+      scenario: "direct-load",
+      imports: "mapped",
+      input: "w3c-time-gregorian",
       measurements: ["performance"],
+      jsPerformanceOnly: true,
     };
-    // This sentinel stops valid plans at serialization, before any native launch.
-    const run = (balanced, only = false, settings = {}) =>
+    const launch = (changes, settings = {}) =>
       runWindowsComparisonJob(
-        { ...request, jsPerformanceOnly: only },
+        { ...request, ...changes },
+        { ...selected, ...settings },
+        "unused\0",
+      );
+    for (const changes of [
+      { scenario: "api-semantics" },
+      { scenario: "closure-roundtrip" },
+      { imports: "recorded" },
+    ])
+      await expect(launch(changes)).rejects.toThrow(/javaRdfLoad requires/u);
+    await expect(launch({})).rejects.toThrow(/protected measurement/u);
+    await expect(launch({ action: "verify" })).rejects.toThrow(/javaRdfLoad/u);
+    await expect(launch({}, { fetchImpl: jest.fn() })).rejects.toThrow(
+      /fetchImpl/u,
+    );
+    for (const action of ["prepare", "run"]) {
+      await expect(
+        launch({
+          action,
+          toJSON() {
+            this.action = action === "run" ? "prepare" : "run";
+            return { ...request, action: this.action };
+          },
+        }),
+      ).rejects.toThrow(/toJSON|selection changed/u);
+    }
+    await expect(
+      launch({
+        action: "prepare",
+        toJSON: () => ({ ...request, action: "prepare", input: "obo-ado" }),
+      }),
+    ).rejects.toThrow(/toJSON|selection changed/u);
+  },
+);
+
+windowsTest(
+  "javaRdfLoad checks the resolved run schedule before starting the Job",
+  () =>
+    withScratch(async (outputDirectory) => {
+      const selected = await selectComparisonEnvelope(
         {
+          campaignDirectory: outputDirectory,
+          outputDirectory,
+          envelopeName: "javaRdfLoad",
+          backgroundCpuLimit: "off",
+          campaignRevision: "a".repeat(40),
+        },
+        [],
+      );
+      const request = {
+        action: "run",
+        suite: "paired-corpus",
+        input: "w3c-time-gregorian",
+        profile: "normative-v1",
+        parsingMode: "compatible",
+        measurements: ["performance"],
+      };
+      const run = async (balanced, only = false, settings = {}, alter) => {
+        const selection = { ...request, jsPerformanceOnly: only };
+        const environment = {
           ...selected,
+          campaignPacked: true,
           balancedKind: only ? undefined : "js-js",
           balanced,
+          ...(!only &&
+            (balanced?.plan?.mode === "pilot"
+              ? { balancedPilot: true }
+              : balanced?.plan?.mode === "confirmation"
+                ? { pilotAttempt: "pilot" }
+                : { balancedBlocks: 4 })),
           ...settings,
-          localSeeds: {},
-        },
-        "unused",
-      );
-    const pilot = balancedLoadPlan({
-      kind: "js-js",
-      mode: "pilot",
-      blocks: 4,
-      processes: 2,
-      warmups: 0,
-      repetitions: 12,
-      maxBlocks: 20,
-      delta: 0.03,
-    });
-    for (const mode of ["pilot", "control", "confirmation"]) {
-      const plan = balancedLoadPlan({
-        ...pilot,
-        mode,
-        processes: mode === "pilot" ? 2 : 1,
+        };
+        if (only || Array.isArray(balanced?.plan?.roster)) {
+          const expectedMeasurement = earlyMeasurementPlan(
+            selection,
+            environment,
+          );
+          const plan = {
+            ...expectedMeasurement,
+            launchId: "01234567-89ab-cdef-0123-456789abcdef",
+          };
+          await writeFile(
+            join(outputDirectory, "measurement-start.json"),
+            JSON.stringify({ plan, sha256: comparisonIdentity(plan) }),
+          );
+          Object.assign(environment, {
+            expectedMeasurement,
+            measurement: plan,
+            measurementHostPath: join(
+              outputDirectory,
+              "host-observations.jsonl",
+            ),
+          });
+        }
+        alter?.(environment);
+        return assertJavaRdfLoadJob(selection, environment);
+      };
+      const pilot = balancedLoadPlan({
+        kind: "js-js",
+        mode: "pilot",
+        blocks: 4,
+        processes: 2,
+        warmups: 0,
+        repetitions: 12,
+        maxBlocks: 20,
+        delta: 0.03,
       });
-      await expect(run({ plan })).rejects.toThrow(/iterable/u);
-    }
-    const source = {
-      loadClock: "source-through-load",
-      sourceTiming: { clock: "source-through-load" },
-    };
-    const sourcePlan = balancedLoadPlan({
-      ...pilot,
-      metric: "sourceToLoadNanos",
-    });
-    await expect(run({ plan: sourcePlan }, false, source)).rejects.toThrow(
-      /iterable/u,
-    );
-    await expect(run({ plan: pilot }, false, source)).rejects.toThrow(
-      /balanced/iu,
-    );
-    await expect(
-      run({ plan: sourcePlan }, false, {
-        ...source,
-        sourceTiming: { clock: "unknown" },
-      }),
-    ).rejects.toThrow(/balanced/iu);
-    await expect(run(undefined, true)).rejects.toThrow(/iterable/u);
-    for (const action of ["prepare", "verify"])
+      for (const mode of ["pilot", "control", "confirmation"]) {
+        const plan = balancedLoadPlan({
+          ...pilot,
+          mode,
+          processes: mode === "pilot" ? 2 : 1,
+        });
+        await expect(run({ plan })).resolves.toBeUndefined();
+      }
+      const source = {
+        loadClock: "source-through-load",
+        sourceTiming: { clock: "source-through-load" },
+      };
+      const sourcePlan = balancedLoadPlan({
+        ...pilot,
+        metric: "sourceToLoadNanos",
+      });
+      await expect(
+        run({ plan: sourcePlan }, false, source),
+      ).resolves.toBeUndefined();
+      await expect(run({ plan: pilot }, false, source)).rejects.toThrow(
+        /balanced/iu,
+      );
+      await expect(
+        run({ plan: sourcePlan }, false, {
+          ...source,
+          sourceTiming: { clock: "unknown" },
+        }),
+      ).rejects.toThrow(/balanced/iu);
+      await expect(run(undefined, true)).resolves.toBeUndefined();
+      for (const alter of [
+        (env) => {
+          env.measurementHostPath = join(outputDirectory, "other.jsonl");
+        },
+        (env) => {
+          env.measurement = { ...env.measurement, launchId: "0".repeat(36) };
+        },
+        (env) => {
+          env.expectedMeasurement = {
+            ...env.expectedMeasurement,
+            protectedJob: false,
+          };
+        },
+        (env) => {
+          env.measurement = { ...env.measurement, roster: [] };
+        },
+        (env) => {
+          env.measurement = { ...env.measurement, envelope: null };
+        },
+      ])
+        await expect(run(undefined, true, {}, alter)).rejects.toThrow(
+          /host observation path|measurement launch/u,
+        );
+      await expect(
+        run({ plan: pilot }, false, {}, (env) => {
+          delete env.measurement;
+        }),
+      ).rejects.toThrow(/protected measurement/u);
       await expect(
         runWindowsComparisonJob(
-          { ...request, action },
-          { ...selected, balancedKind: "js-js", localSeeds: {} },
-          "unused",
+          { ...request, jsPerformanceOnly: true, toJSON: () => request },
+          selected,
+          "unused\0",
         ),
-      ).rejects.toThrow(/iterable/u);
-    // A NUL in the path also prevents process creation if wire validation regresses.
-    await expect(
-      runWindowsComparisonJob(
-        { ...request, jsPerformanceOnly: true, toJSON: () => request },
-        selected,
-        "unused\0",
-      ),
-    ).rejects.toThrow(/javaRdfLoad requires/u);
-    const foreign = balancedLoadPlan({ ...pilot, kind: "js-java" });
-    for (const plan of [
-      undefined,
-      {},
-      foreign,
-      { ...pilot, mode: "unknown" },
-      { ...pilot, roster: [] },
-      { ...pilot, roster: [...pilot.roster].reverse() },
-      { ...pilot, metric: "sourceToLoadNanos" },
-    ])
-      await expect(run(plan && { plan })).rejects.toThrow(/balanced/iu);
-    await expect(run({ plan: foreign }, true)).rejects.toThrow(/javaRdfLoad/u);
-    await expect(
-      runComparison(
-        { ...request, jsPerformanceOnly: true },
-        { ...selected, balanced: { plan: foreign }, localSeeds: {} },
-      ),
-    ).rejects.toThrow(/javaRdfLoad/u);
-  },
+      ).rejects.toThrow(/javaRdfLoad requires/u);
+      const foreign = balancedLoadPlan({ ...pilot, kind: "js-java" });
+      for (const plan of [
+        undefined,
+        {},
+        foreign,
+        { ...pilot, mode: "unknown" },
+        { ...pilot, roster: [] },
+        { ...pilot, roster: [...pilot.roster].reverse() },
+        { ...pilot, metric: "sourceToLoadNanos" },
+      ])
+        await expect(run(plan && { plan })).rejects.toThrow(/balanced/iu);
+      await expect(run({ plan: foreign }, true)).rejects.toThrow(
+        /javaRdfLoad/u,
+      );
+      await expect(
+        runComparison(
+          { ...request, jsPerformanceOnly: true },
+          { ...selected, balanced: { plan: foreign }, localSeeds: {} },
+        ),
+      ).rejects.toThrow(/javaRdfLoad/u);
+    }),
 );
 
 windowsTest(
   "protected preparation accepts only the complete javaRdfLoad selection",
   async () => {
-    const { isProtectedPreparation } = await import("./comparison-job.mjs");
     const request = {
       action: "prepare",
       suite: "paired-corpus",
@@ -682,15 +797,17 @@ windowsTest(
       ),
     ).rejects.toThrow("fetchImpl");
     expect(fetchImpl).not.toHaveBeenCalled();
-    await expect(isProtectedPreparation(request, selected)).resolves.toBe(true);
     await expect(
-      isProtectedPreparation({ ...request, action: "verify" }, selected),
-    ).resolves.toBe(false);
+      assertJavaRdfLoadJob(request, selected),
+    ).resolves.toBeUndefined();
     await expect(
-      isProtectedPreparation(request, { envelopeName: "standard" }),
-    ).resolves.toBe(false);
+      assertJavaRdfLoadJob({ ...request, action: "verify" }, selected),
+    ).rejects.toThrow("javaRdfLoad verification belongs to the controller");
     await expect(
-      isProtectedPreparation(request, {
+      assertJavaRdfLoadJob(request, { envelopeName: "standard" }),
+    ).rejects.toThrow("Missing javaRdfLoad selection");
+    await expect(
+      assertJavaRdfLoadJob(request, {
         ...selected,
         envelope: { ...selected.envelope, windowsReserveMiB: 1 },
       }),

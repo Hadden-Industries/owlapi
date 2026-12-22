@@ -1,17 +1,132 @@
 import {
+  comparisonCampaignPaths,
+  currentComparisonRevision,
+} from "./comparison-campaign.mjs";
+import { comparisonCases } from "./comparison-cases.mjs";
+import { comparisonIdentity } from "./comparison-evidence.mjs";
+import { planJavaLoadSeries } from "./comparison-performance.mjs";
+import {
+  backgroundCpuProtocol,
+  plannedLoadWorkers,
+} from "./comparison-measurement.mjs";
+import {
   assertBalancedRoster,
   balancedLoadPlan,
 } from "./comparison-blocks.mjs";
 import { execFile } from "node:child_process";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual, promisify } from "node:util";
 import {
+  measuresCampaign,
   usesJavaRdfLoad,
   selectComparisonEnvelope,
 } from "./comparison-envelopes.mjs";
+
+const repository = fileURLToPath(new URL("../../", import.meta.url));
+/** Apply the shared sampling defaults before freezing the launch. */
+export function measurementProtocol(environment) {
+  return {
+    coldSamples: 3,
+    warmups: 2,
+    repetitions: 5,
+    ...environment.performanceProtocol,
+  };
+}
+
+/** Enumerate the manager, optional source and balanced worker slots. */
+export function measurementRoster(entries, environment) {
+  const legacy = plannedLoadWorkers(
+    entries.map(({ caseId }) => caseId),
+    environment.performanceProtocol.coldSamples,
+    (caseId) =>
+      environment.jsPerformanceOnly ||
+      (environment.javaLoadSeries?.has(caseId) &&
+        environment.javaLoadSeries.get(caseId).caseId !== caseId)
+        ? ["js"]
+        : ["js", "java"],
+  );
+  return entries.flatMap(({ caseId }) => [
+    ...legacy.filter((slot) => slot.caseId === caseId),
+    ...(environment.sourceTiming
+      ? legacy
+          .filter((slot) => slot.caseId === caseId)
+          .map((slot) => ({ ...slot, sampleId: "source-" + slot.sampleId }))
+      : []),
+    ...(environment.balanced?.plan.roster.flat() ?? []).map(({ sampleId }) => ({
+      caseId,
+      sampleId,
+    })),
+  ]);
+}
+
+/** Freeze or reconstruct the requested measurement before any candidate work. */
+export function earlyMeasurementPlan(request, environment) {
+  const entries = comparisonCases(request, environment.catalogue);
+  const jsPerformanceOnly = request.jsPerformanceOnly === true;
+  const performanceProtocol = measurementProtocol(environment);
+  if (
+    !Number.isSafeInteger(performanceProtocol.coldSamples) ||
+    performanceProtocol.coldSamples < 1
+  )
+    throw Error("Invalid comparison measurement sampling counts");
+  return {
+    platform: process.platform,
+    protectedJob:
+      process.platform === "win32" && environment.memoryGuard !== false,
+    reservedHost: environment.reservedHost === true,
+    backgroundCpuLimit: environment.backgroundCpuLimit,
+    backgroundCpuProtocol,
+    ...(environment.balanced?.pilot
+      ? { pilotTimingEligible: environment.balanced.pilot.timingEligible }
+      : {}),
+    packed: Boolean(
+      environment.campaignPacked || environment.candidateDirectory,
+    ),
+    measurementScope: environment.sourceTiming
+      ? "manager-and-source-through-load"
+      : "manager-load",
+    roster: measurementRoster(entries, {
+      performanceProtocol,
+      jsPerformanceOnly,
+      javaLoadSeries: jsPerformanceOnly ? null : planJavaLoadSeries(entries),
+      balanced: environment.balanced,
+      sourceTiming: environment.sourceTiming,
+    }),
+    requestedProtocol: performanceProtocol,
+    sourceTiming: environment.sourceTiming ?? null,
+    requestedSubject:
+      environment.campaignRevision ?? currentComparisonRevision(repository),
+    attemptName: basename(
+      comparisonCampaignPaths(environment, repository).output ?? "",
+    ),
+    envelope: environment.envelope ?? null,
+    requestedMemory: {
+      jobMiB: environment.memoryBudgetMiB ?? null,
+      nodeHeapMiB: environment.nodeHeapMiB ?? null,
+      javaHeapMiB: environment.javaHeapMiB ?? null,
+    },
+  };
+}
+
+/** Bind the retained launch to its original requested selection. */
+export async function verifyMeasurementStart(directory, expected) {
+  const { plan, sha256 } = JSON.parse(
+    await readFile(join(directory, "measurement-start.json"), "utf8"),
+  );
+  const { launchId, ...selection } = plan;
+  if (
+    !/^[a-f0-9-]{36}$/u.test(launchId ?? "") ||
+    sha256 !== comparisonIdentity(plan) ||
+    comparisonIdentity(selection) !== comparisonIdentity(expected)
+  )
+    throw Error(
+      "The measurement selection differs from the original invocation",
+    );
+  return plan;
+}
 
 const execute = promisify(execFile);
 const launcher = fileURLToPath(
@@ -36,15 +151,81 @@ async function assertJavaRdfLoadEnvelope(environment) {
     );
 }
 
+/** Resolve the same packed, single-case selection in the controller and guarded worker. */
+export function balancedSelection(request, environment) {
+  const controls = [
+    environment.balancedPilot,
+    environment.pilotAttempt,
+    environment.balancedBlocks,
+  ].filter((value) => value !== undefined && value !== false);
+  if (!environment.balancedKind && !controls.length) return null;
+  if (
+    !measuresCampaign(request, environment) ||
+    !(environment.campaignPacked || environment.candidateDirectory) ||
+    controls.length !== 1 ||
+    request.jsPerformanceOnly
+  )
+    throw Error(
+      "Select a packed paired-corpus measurement and one balanced pilot, prior pilot or control block count",
+    );
+  const entries = comparisonCases(request, environment.catalogue);
+  if (entries.length !== 1)
+    throw Error(
+      "Select one fixture, profile and parsing mode for a balanced measurement",
+    );
+
+  return entries;
+}
+
 /** Run workers bypass campaign configuration, so verify their actual schedule. */
 export async function assertJavaRdfLoadJob(request, environment) {
   if (!usesJavaRdfLoad(request, environment))
     throw Error("Missing javaRdfLoad selection");
   await assertJavaRdfLoadEnvelope(environment);
-  if (request.action !== "run" || request.jsPerformanceOnly === true) return;
+  const entries = balancedSelection(request, environment);
+  if (request.action === "prepare") {
+    if (
+      environment.balanced ||
+      environment.measurement ||
+      environment.measurementHostPath
+    )
+      throw Error("Invalid javaRdfLoad preparation");
+    if (!entries) comparisonCases(request, environment.catalogue);
+    return;
+  }
+  if (request.action !== "run")
+    throw Error("javaRdfLoad verification belongs to the controller");
+  if (!request.jsPerformanceOnly) assertBalancedJob(environment);
+  if (!environment.measurement || !environment.expectedMeasurement)
+    throw Error("javaRdfLoad requires a protected measurement launch");
+  const { output } = comparisonCampaignPaths(environment, repository);
+  if (
+    !output ||
+    !isAbsolute(output) ||
+    environment.measurementHostPath !== join(output, "host-observations.jsonl")
+  )
+    throw Error("javaRdfLoad requires the selected host observation path");
+  const expected = earlyMeasurementPlan(request, environment);
+  const recorded = await verifyMeasurementStart(output, expected);
+  if (
+    comparisonIdentity(expected) !==
+      comparisonIdentity(environment.expectedMeasurement) ||
+    comparisonIdentity(recorded) !== comparisonIdentity(environment.measurement)
+  )
+    throw Error("The worker received a different measurement launch");
+}
+
+function assertBalancedJob(environment) {
   const plan = environment.balanced?.plan;
   if (
     plan?.kind !== "js-js" ||
+    plan.mode !==
+      (environment.balancedPilot
+        ? "pilot"
+        : environment.pilotAttempt
+          ? "confirmation"
+          : "control") ||
+    (plan.mode === "control" && plan.blocks !== environment.balancedBlocks) ||
     plan.metric !==
       (environment.sourceTiming ? "sourceToLoadNanos" : "wallNanos") ||
     (environment.sourceTiming &&
@@ -58,17 +239,48 @@ export async function assertJavaRdfLoadJob(request, environment) {
     throw Error("Invalid balanced comparison plan");
 }
 
-/** Preparation is a protected worker action only for this explicit campaign. */
-export async function isProtectedPreparation(request, environment) {
-  if (request.action !== "prepare" || !usesJavaRdfLoad(request, environment))
-    return false;
-  await assertJavaRdfLoadEnvelope(environment);
-  return true;
+/** Transfer only plain data so callbacks, inherited selectors and JSON hooks cannot change the approved action. */
+export function snapshotCampaign(request, environment) {
+  function copy(value) {
+    if (!value || typeof value !== "object") return value;
+    if (Array.isArray(value)) return value.map(copy);
+    const prototype = Object.getPrototypeOf(value);
+    if (
+      (prototype && Object.getPrototypeOf(prototype)) ||
+      typeof value.toJSON === "function"
+    )
+      throw Error("javaRdfLoad requires plain data without toJSON");
+    return Object.fromEntries(
+      Object.entries(value)
+        .filter(([, v]) => v !== undefined)
+        .map(([key, v]) => [key, copy(v)]),
+    );
+  }
+  const action = request.action;
+  const snapshot = copy({
+    request,
+    environment: {
+      ...environment,
+      localSeeds: [...(environment.localSeeds ?? [])],
+    },
+  });
+  // Reject remaining non-JSON values (including nested callbacks) before transport.
+  comparisonIdentity(snapshot);
+  if (
+    action !== snapshot.request.action ||
+    !usesJavaRdfLoad(snapshot.request, snapshot.environment)
+  )
+    throw Error("javaRdfLoad selection changed");
+  return snapshot;
 }
 
 export async function runWindowsComparisonJob(request, environment, worker) {
   const javaRdfLoad = usesJavaRdfLoad(request, environment);
-  if (javaRdfLoad) await assertJavaRdfLoadJob(request, environment);
+  if (javaRdfLoad) {
+    // Capture data before the first await. Never invoke caller serialization hooks.
+    ({ request, environment } = snapshotCampaign(request, environment));
+    await assertJavaRdfLoadJob(request, environment);
+  }
   const budgetMiB = environment.memoryBudgetMiB ?? 3072;
   if (
     !Number.isSafeInteger(budgetMiB) ||

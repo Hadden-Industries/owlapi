@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { lstat, mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
-import { basename, dirname, isAbsolute, join, posix, resolve } from "node:path";
+import { dirname, isAbsolute, join, posix, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { readControllerBlob } from "../../scripts/release-controller-blob.mjs";
@@ -14,7 +14,6 @@ import {
   campaignToolchain,
   campaignSubject,
   comparisonCampaignPaths,
-  currentComparisonRevision,
   matchingPilotHost,
   publishCampaignRecord,
   retainedCampaignSubject,
@@ -75,12 +74,12 @@ import {
   reportSourceLoadSummary,
 } from "./comparison-performance.mjs";
 import {
+  assertMeasurementEnvelope,
   admitsFixedReserve,
   assessCampaignMeasurement,
   backgroundCpuProtocol,
   declaresPerformanceAffinity,
   normalizeBackgroundCpuLimit,
-  plannedLoadWorkers,
   sealMeasurementHost,
 } from "./comparison-measurement.mjs";
 import {
@@ -101,7 +100,12 @@ import {
 import {
   assertJavaRdfLoadJob,
   comparisonNodeHeapFlag,
-  isProtectedPreparation,
+  balancedSelection,
+  snapshotCampaign,
+  earlyMeasurementPlan,
+  measurementProtocol,
+  measurementRoster,
+  verifyMeasurementStart,
   runNodeHeapComparison,
   runWindowsComparisonJob,
 } from "./comparison-job.mjs";
@@ -1648,22 +1652,6 @@ async function nativeHostObservations(directory) {
     .map((line) => JSON.parse(line));
 }
 
-async function verifyMeasurementStart(directory, expected) {
-  const { plan, sha256 } = await readJson(
-    join(directory, "measurement-start.json"),
-  );
-  const { launchId, ...selection } = plan;
-  if (
-    !/^[a-f0-9-]{36}$/u.test(launchId ?? "") ||
-    sha256 !== comparisonIdentity(plan) ||
-    comparisonIdentity(selection) !== comparisonIdentity(expected)
-  )
-    throw Error(
-      "The measurement selection differs from the original invocation",
-    );
-  return plan;
-}
-
 // Hosted archives retain verdicts and pins. Detailed worker data stays in the attempt.
 function publicCorpusRow({
   input,
@@ -1972,6 +1960,7 @@ async function verifyNativeObservations(entries, measurements, options) {
     harnessSha256,
     executionId,
   } = attempt;
+  assertMeasurementEnvelope(protocols, options.envelope ?? null);
   if (
     !protocols.reportCampaign ||
     attempt.schemaVersion !== 2 ||
@@ -2212,6 +2201,7 @@ async function verifyComparison(entries, measurements, options) {
     harnessSha256,
   } = attempt;
   const expectedIds = entries.map(({ caseId }) => caseId);
+  assertMeasurementEnvelope(protocols, options.envelope ?? null);
   const plan = protocols?.measurement;
   const verifiedSamples = new Map();
   const equivalent = new Set();
@@ -2225,6 +2215,9 @@ async function verifyComparison(entries, measurements, options) {
     );
     const roster = measurementRoster(entries, options);
     if (
+      (options.envelope?.name === "javaRdfLoad" &&
+        comparisonIdentity({ ...selection, toolchain: plan.toolchain }) !==
+          comparisonIdentity(plan)) ||
       plan.launchId !== selection.launchId ||
       plan.reservedHost !== selection.reservedHost ||
       plan.backgroundCpuLimit !== selection.backgroundCpuLimit ||
@@ -3652,88 +3645,6 @@ function nodeHeapArguments(environment) {
   return [comparisonNodeHeapFlag(environment.nodeHeapMiB)];
 }
 
-function measurementProtocol(environment) {
-  return {
-    coldSamples: 3,
-    warmups: 2,
-    repetitions: 5,
-    ...environment.performanceProtocol,
-  };
-}
-
-function measurementRoster(entries, environment) {
-  const legacy = plannedLoadWorkers(
-    entries.map(({ caseId }) => caseId),
-    environment.performanceProtocol.coldSamples,
-    (caseId) =>
-      environment.jsPerformanceOnly ||
-      (environment.javaLoadSeries?.has(caseId) &&
-        environment.javaLoadSeries.get(caseId).caseId !== caseId)
-        ? ["js"]
-        : ["js", "java"],
-  );
-  return entries.flatMap(({ caseId }) => [
-    ...legacy.filter((slot) => slot.caseId === caseId),
-    ...(environment.sourceTiming
-      ? legacy
-          .filter((slot) => slot.caseId === caseId)
-          .map((slot) => ({ ...slot, sampleId: "source-" + slot.sampleId }))
-      : []),
-    ...(environment.balanced?.plan.roster.flat() ?? []).map(({ sampleId }) => ({
-      caseId,
-      sampleId,
-    })),
-  ]);
-}
-
-function earlyMeasurementPlan(request, environment) {
-  const entries = comparisonCases(request, environment.catalogue);
-  const jsPerformanceOnly = request.jsPerformanceOnly === true;
-  const performanceProtocol = measurementProtocol(environment);
-  if (
-    !Number.isSafeInteger(performanceProtocol.coldSamples) ||
-    performanceProtocol.coldSamples < 1
-  )
-    throw Error("Invalid comparison measurement sampling counts");
-  return {
-    platform: process.platform,
-    protectedJob:
-      process.platform === "win32" && environment.memoryGuard !== false,
-    reservedHost: environment.reservedHost === true,
-    backgroundCpuLimit: environment.backgroundCpuLimit,
-    backgroundCpuProtocol,
-    ...(environment.balanced?.pilot
-      ? { pilotTimingEligible: environment.balanced.pilot.timingEligible }
-      : {}),
-    packed: Boolean(
-      environment.campaignPacked || environment.candidateDirectory,
-    ),
-    measurementScope: environment.sourceTiming
-      ? "manager-and-source-through-load"
-      : "manager-load",
-    roster: measurementRoster(entries, {
-      performanceProtocol,
-      jsPerformanceOnly,
-      javaLoadSeries: jsPerformanceOnly ? null : planJavaLoadSeries(entries),
-      balanced: environment.balanced,
-      sourceTiming: environment.sourceTiming,
-    }),
-    requestedProtocol: performanceProtocol,
-    sourceTiming: environment.sourceTiming ?? null,
-    requestedSubject:
-      environment.campaignRevision ?? currentComparisonRevision(repository),
-    attemptName: basename(
-      comparisonCampaignPaths(environment, repository).output ?? "",
-    ),
-    envelope: environment.envelope ?? null,
-    requestedMemory: {
-      jobMiB: environment.memoryBudgetMiB ?? null,
-      nodeHeapMiB: environment.nodeHeapMiB ?? null,
-      javaHeapMiB: environment.javaHeapMiB ?? null,
-    },
-  };
-}
-
 async function balancedBaseline(options, candidate) {
   if (candidate.mode !== "INSTALLED_CANDIDATE")
     throw Error("Balanced comparison requires an installed packed candidate");
@@ -3776,26 +3687,8 @@ function checkPilotHost(options, toolchain, observations) {
 }
 
 async function configureBalancedCampaign(request, environment) {
-  const controls = [
-    environment.balancedPilot,
-    environment.pilotAttempt,
-    environment.balancedBlocks,
-  ].filter((value) => value !== undefined && value !== false);
-  if (!environment.balancedKind && !controls.length) return environment;
-  if (
-    !measuresCampaign(request, environment) ||
-    !(environment.campaignPacked || environment.candidateDirectory) ||
-    controls.length !== 1 ||
-    request.jsPerformanceOnly
-  )
-    throw Error(
-      "Select a packed paired-corpus measurement and one balanced pilot, prior pilot or control block count",
-    );
-  const entries = comparisonCases(request, environment.catalogue);
-  if (entries.length !== 1)
-    throw Error(
-      "Select one fixture, profile and parsing mode for a balanced measurement",
-    );
+  const entries = balancedSelection(request, environment);
+  if (!entries) return environment;
   if (request.action === "prepare") return environment;
   const { caseId } = entries[0];
   const kind = environment.balancedKind;
@@ -3856,6 +3749,7 @@ async function configureBalancedCampaign(request, environment) {
   const proof = await readJson(join(output, "independent-verification.json"));
   const retained = proof.balanced;
   const originalPlan = attempt.protocols?.balanced?.plan;
+  assertMeasurementEnvelope(attempt.protocols, environment.envelope ?? null);
   const original = attempt.protocols?.measurement;
   if (
     schemaVersion !== 2 ||
@@ -4118,6 +4012,10 @@ async function runMeasuredCampaign(request, environment) {
 /** Run the same plan, workers and report protocol from CLI and programmatic callers. */
 export async function runComparison(request, environment = {}) {
   const javaRdfLoad = usesJavaRdfLoad(request, environment);
+  if (javaRdfLoad && request.action !== "verify") {
+    ({ request, environment } = snapshotCampaign(request, environment));
+    environment.localSeeds = new Map(environment.localSeeds);
+  }
   const measured = measuresCampaign(request, environment);
   if (!measured && environment.backgroundCpuLimit !== undefined)
     throw Error("Background CPU limit requires a paired-corpus measurement");
@@ -4425,9 +4323,11 @@ if (
 ) {
   try {
     if (
-      ["--protected-comparison", "--node-heap-comparison"].includes(
-        process.argv[2],
-      )
+      [
+        "--protected-java-rdf-load",
+        "--protected-comparison",
+        "--node-heap-comparison",
+      ].includes(process.argv[2])
     ) {
       const { request, environment } = await readJson(process.argv[3]);
       if (process.argv[2] === "--node-heap-comparison") {
@@ -4445,14 +4345,27 @@ if (
         process.env.OWLAPI_COMPARISON_NODE_HEAP_MIB !==
           String(environment.nodeHeapMiB) ||
         (request.action !== "run" &&
-          !(await isProtectedPreparation(request, environment)))
+          process.argv[2] !== "--protected-java-rdf-load")
       ) {
         throw new Error(
           "A Windows memory job is required for the comparison worker",
         );
       }
-      if (request.action === "run" && usesJavaRdfLoad(request, environment))
+      const guarded = process.argv[2] === "--protected-java-rdf-load";
+      if (guarded !== usesJavaRdfLoad(request, environment))
+        throw Error(
+          "The native javaRdfLoad switch must match the selected campaign",
+        );
+      if (guarded) {
+        if (
+          environment.measurementHostPath !==
+          process.env.OWLAPI_COMPARISON_HOST_PATH
+        )
+          throw Error(
+            "The javaRdfLoad Job requires the selected host observation path",
+          );
         await assertJavaRdfLoadJob(request, environment);
+      }
       environment.localSeeds = new Map(environment.localSeeds);
       const result = await executeComparison(request, environment);
       await publishComparisonJson(

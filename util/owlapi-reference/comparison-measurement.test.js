@@ -1,9 +1,37 @@
 import { expect, test } from "@jest/globals";
 import {
+  assertMeasurementEnvelope,
   assessCampaignMeasurement,
   backgroundCpuProtocol,
   sealMeasurementHost,
 } from "./comparison-measurement.mjs";
+
+test("javaRdfLoad requires the same guarded plan on selection and replay", () => {
+  const envelope = { name: "javaRdfLoad" };
+  const measurement = { platform: "win32", protectedJob: true, envelope };
+  expect(() =>
+    assertMeasurementEnvelope({ envelope, measurement }, envelope),
+  ).not.toThrow();
+  expect(() =>
+    assertMeasurementEnvelope({ envelope: { name: "standard" } }),
+  ).not.toThrow();
+  for (const changed of [
+    null,
+    { ...measurement, platform: "linux" },
+    { ...measurement, protectedJob: false },
+    { ...measurement, envelope: { name: "standard" } },
+    { ...measurement, envelope: undefined },
+  ])
+    expect(() =>
+      assertMeasurementEnvelope({ envelope, measurement: changed }),
+    ).toThrow(/javaRdfLoad/u);
+  expect(() => assertMeasurementEnvelope({ measurement }, envelope)).toThrow(
+    /javaRdfLoad/u,
+  );
+  expect(() =>
+    assertMeasurementEnvelope({ envelope, measurement }, null),
+  ).toThrow(/javaRdfLoad/u);
+});
 
 const processor = {
   classification: "performance-only",

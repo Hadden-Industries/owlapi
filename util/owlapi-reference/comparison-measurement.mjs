@@ -251,6 +251,29 @@ function backgroundActivity(limit, events, windows, protocol) {
   };
 }
 
+/** Bind the retained Job to its protocol, including when a guarded plan was stripped or relabelled. */
+export function assertMeasurementEnvelope(
+  protocol,
+  selected = protocol?.envelope,
+) {
+  const plan = protocol?.measurement;
+  if (
+    ![selected, protocol?.envelope, plan?.envelope].some(
+      (e) => e?.name === "javaRdfLoad",
+    )
+  )
+    return;
+  if (
+    selected?.name !== "javaRdfLoad" ||
+    plan?.platform !== "win32" ||
+    plan.protectedJob !== true ||
+    comparisonIdentity(selected) !==
+      comparisonIdentity(protocol.envelope ?? null) ||
+    comparisonIdentity(selected) !== comparisonIdentity(plan.envelope ?? null)
+  )
+    throw Error("javaRdfLoad requires a matching protected measurement plan");
+}
+
 /** Only javaRdfLoad requires a fixed reserve attested by the native launcher. */
 export function admitsFixedReserve(envelope, observations) {
   if (envelope?.name !== "javaRdfLoad") return true;

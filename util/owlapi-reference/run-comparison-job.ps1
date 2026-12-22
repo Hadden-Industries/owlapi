@@ -15,10 +15,28 @@ $ErrorActionPreference = 'Stop'
 if ($JavaRdfLoad -and ($BudgetMiB -ne 2048 -or $NodeHeapMiB -ne 1408)) {
     throw 'javaRdfLoad requires a 2048 MiB Windows Job and a 1408 MiB Node heap.'
 }
+if ($JavaRdfLoad -and ![string]::Equals($Worker, (Join-Path $PSScriptRoot 'compare-java-js.mjs'), [StringComparison]::OrdinalIgnoreCase)) {
+    throw 'javaRdfLoad requires the comparison campaign worker.'
+}
 if (![Environment]::Is64BitProcess) { throw 'Comparison memory protection requires 64-bit PowerShell.' }
 foreach ($file in @($NodeExecutable, $Worker, $RequestFile)) {
     if (![IO.Path]::IsPathRooted($file) -or ![IO.File]::Exists($file) -or $file.Contains('"')) {
         throw 'Comparison memory protection requires ordinary absolute executable and input paths.'
+    }
+}
+# Refuse an absent campaign before admission. The pinned worker revalidates the
+# full selection, schedule and measurement start before doing any campaign work.
+if ($JavaRdfLoad) {
+    $payload = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText($RequestFile, [Text.Encoding]::UTF8))
+    $request = $payload.request
+    $selection = $payload.environment
+    if ($request.action -isnot [string] -or $request.action -cnotin @('prepare', 'run') -or
+        $request.suite -isnot [string] -or $request.suite -cne 'paired-corpus' -or
+        $selection.envelopeName -isnot [string] -or $selection.envelopeName -cne 'javaRdfLoad' -or
+        $selection.envelope.name -isnot [string] -or $selection.envelope.name -cne 'javaRdfLoad' -or
+        (!$selection.campaignAttempt -and !$selection.campaignDirectory) -or
+        ($request.action -ceq 'run' -and (!$HostObservationPath -or $selection.measurementHostPath -cne $HostObservationPath))) {
+        throw 'The native javaRdfLoad switch must match the selected campaign.'
     }
 }
 if ($PSBoundParameters.ContainsKey('HostObservationPath')) {
@@ -693,7 +711,15 @@ try {
     $start.EnvironmentVariables['OWLAPI_COMPARISON_JOB_MIB'] = [string]$BudgetMiB
     $start.EnvironmentVariables['OWLAPI_COMPARISON_NODE_HEAP_MIB'] = [string]$heapMiB
     $gcFlag = if ($ExposeGc) { '--expose-gc ' } else { '' }
-    $start.Arguments = $gcFlag + '"' + $Worker + '" --protected-comparison "' + $RequestFile + '"'
+    $start.EnvironmentVariables.Remove('OWLAPI_COMPARISON_HOST_PATH')
+    $mode = '--protected-comparison'
+    if ($JavaRdfLoad) {
+        $mode = '--protected-java-rdf-load'
+        if ($HostObservationPath) {
+            $start.EnvironmentVariables['OWLAPI_COMPARISON_HOST_PATH'] = $observationPath
+        }
+    }
+    $start.Arguments = $gcFlag + '"' + $Worker + '" ' + $mode + ' "' + $RequestFile + '"'
     $child = [Diagnostics.Process]::Start($start)
     $wallTime = [Diagnostics.Stopwatch]::StartNew()
     $reason = 'launcher-error'

@@ -28,15 +28,25 @@ export function usesJavaRdfLoad(request, environment) {
     environment.memoryGuard === false ||
     !["prepare", "run", "verify"].includes(request.action) ||
     !measuresCampaign(request, environment) ||
+    !Array.isArray(request.measurements) ||
+    request.loadOnly ||
+    (request.scenario !== undefined && request.scenario !== "direct-load") ||
+    (request.imports !== undefined && request.imports !== "mapped") ||
     !(request.jsPerformanceOnly === true
-      ? !environment.balancedKind && !environment.balanced
-      : environment.balancedKind === "js-js")
+      ? !environment.balancedKind &&
+        !environment.balanced &&
+        !environment.balancedPilot &&
+        !environment.pilotAttempt &&
+        environment.balancedBlocks === undefined
+      : !request.jsPerformanceOnly &&
+        environment.balancedKind === "js-js" &&
+        (environment.campaignPacked || environment.candidateDirectory))
   )
     throw Error(
       "javaRdfLoad requires a guarded Windows paired-corpus JS-only or balanced JS/JS measurement",
     );
   // A JSON worker request would silently discard caller-controlled acquisition.
-  if (request.action === "prepare") {
+  if (request.action !== "verify") {
     const callback =
       environment.fetchImpl !== undefined
         ? "fetchImpl"
@@ -45,7 +55,7 @@ export function usesJavaRdfLoad(request, environment) {
           );
     if (callback !== undefined)
       throw Error(
-        "Protected preparation cannot transfer " +
+        "Protected javaRdfLoad requires serializable options and cannot transfer " +
           callback +
           " to the Windows Job",
       );
