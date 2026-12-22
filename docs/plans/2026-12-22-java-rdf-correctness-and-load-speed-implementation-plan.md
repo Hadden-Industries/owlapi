@@ -1,6 +1,6 @@
 # Restore Java-compatible RDF annotations and speed up loading
 
-**OwlAPI 0.2.0 · 22 December 2026 · HISEW R3 · Draft · Q1 settled**
+**OwlAPI 0.2.0 · 22 December 2026 · HISEW R3 · Reviewed draft · Q1 settled**
 
 ## Direction and readiness
 
@@ -13,7 +13,8 @@ Do not optimize for a JavaScript-to-Java memory ratio.
 
 This plan follows the [Java traversal plan](2026-12-15-java-rdf-traversal-implementation-plan.md) on the same direct HISEW route.
 Use the existing design, [verification contract](../designs/java-rdf-traversal/verification.md), [behavior profiles](../compatibility/behavior-profiles.md) and [ADR 0019](../adr/0019-java-profile-source-inspection.md).
-The signed starting point is `a85b79307d27420d2ba4084874e285fc9abcca56` on `oh-one-oh-plus`, initially clean.
+The signed starting point for code is `a85b79307d27420d2ba4084874e285fc9abcca56` on `oh-one-oh-plus`, initially clean.
+Later commits up to this revision change only this document.
 The release reference is `v0.1.0` at `e2850685cc81cd434fc6b1a1bf0e6c47fbf4b9c7`.
 Do not silently rebase observations when the implementation base advances.
 
@@ -52,9 +53,14 @@ The owner answered “Yes” to Q1 in the first decision round.
 A named superproperty has two well-formed lists with the same named properties in the same order.
 A third list is the reified target and carries a label.
 The [current test](../../internal/mapping/javaRdfAxiomSettlement.test.js) deliberately keeps a bare chain and visible unparsed metadata.
-The released Java reader and 0.1.0 retain the annotation in the reduced RDF/XML case.
-The maintained adverse case is Turtle.
-Reproduce both spellings through the real routes before moving the test.
+
+| Equal asserted heads | Java 5.5.1 and 0.1.0         | Starting point                       |
+| -------------------- | ---------------------------- | ------------------------------------ |
+| One                  | Label kept, nothing unparsed | Label kept, nothing unparsed         |
+| Two or three         | Label kept, nothing unparsed | Label lost, five statements unparsed |
+
+RDF/XML and Turtle agree in every row of this comparison, which was made for this plan.
+Reproduce both syntaxes through the real routes before moving the test, and keep both as maintained cases.
 Apply the decision to equivalent RDF inputs across syntaxes.
 
 **Approved behavior.**
@@ -65,8 +71,24 @@ Do not select a physical winner.
 [OWL annotations affect structural equality](https://www.w3.org/TR/owl2-syntax/#Axioms), so a merge into one axiom with the union of all labels is also wrong.
 
 This supersedes physical uniqueness only for equivalent named property chains in the selected Java-compatible path.
-Document that narrow exception in the [behavior profiles](../compatibility/behavior-profiles.md) with SLICE-142.
 Keep existing rules for missing or reversed targets, ambiguous expressions, strict mode and normative behavior.
+
+**Record the decision with the code.**
+The [normative-change procedure](../governance.md#normative-change-procedure) keeps the old rule in force until every step is complete.
+The owner's approval completes one step.
+Land the rest with SLICE-142 as one accepted change.
+
+- Write an ADR for DEC-155 under the next free number, 0020 at this revision.
+  Add its row to the [ADR index](../adr/README.md).
+- Revise the paragraph on repeated targets in the [behavior profiles](../compatibility/behavior-profiles.md#failure-metadata-and-query-contracts).
+  It covers only subclass restrictions and requires exactly one asserted match.
+  Add property chains and say when several equal heads qualify.
+- Revise step 1 of [reification, lists and retries](../designs/java-rdf-traversal/design.md#reification-lists-and-retries) and the Annotations row of the [verification contract](../designs/java-rdf-traversal/verification.md#earlier-controls-that-remain-binding).
+  Both name ambiguous targets without an exception for equal chain heads.
+- Add the tests that SLICE-142 lists.
+
+The [0.1.0 notes](../../CHANGELOG.md#010) already promise annotations on repeated property chains, and 0.2.0 is unreleased.
+Add no changelog entry unless a 0.2.0 note describes the loss as intended.
 
 ## Evidence and acceptance ledger
 
@@ -80,6 +102,8 @@ The results SHA-256 is `6d0cfe6426e094999f39e79e49c0438f107a31ef0e08f3d76fa0046f
 Keep local artifacts outside the package.
 A clean checkout must be able to rerun the maintained suite from the pinned inputs.
 Recover unavailable evidence through [custody](../development/evidence-retention.md) or generate a separately identified observation.
+Some counts and small comparisons in this document were made for it and say so.
+They are not in that receipt, so reproduce them before relying on them.
 
 Use the [catalogue](../../util/owlapi-reference/comparison-fixtures.json) IDs with prefix `obo-` and the Java profile with compatible parsing.
 Numbers below are root axiom counts and unparsed statement counts with annotations enabled.
@@ -112,13 +136,16 @@ Check anonymous correspondence, diagnostics and residuals.
 Use one consistent bijection of anonymous individuals within each document scope.
 Explain ordering or serialization differences separately.
 Equal totals are insufficient.
+Under `normative-v1` compatible loading, the five roots give identical results in 0.1.0 and at the starting point.
+Keep those results as the isolation control for both repairs.
 
 ### Evidence hierarchy
 
 1. Preserve the existing JS contract and owner dispositions, including stricter failure behavior.
    The [OWL mapping, Table 17](https://www.w3.org/TR/owl2-mapping-to-rdf/#Parsing_of_Annotated_Axioms) uses the same RDF target.
    Recovery of a distinct copy is a profile extension.
-2. Inspect the pinned [collection producer](https://github.com/owlcs/owlapi/blob/f760b3a4c107c6d5f90f856e5680c39b18af646f/parsers/src/main/java/org/semanticweb/owlapi/rdf/rdfxml/parser/StartRDF.java#L440-L497), [chain reader](https://github.com/owlcs/owlapi/blob/f760b3a4c107c6d5f90f856e5680c39b18af646f/parsers/src/main/java/org/semanticweb/owlapi/rdf/rdfxml/parser/TripleHandlers.java#L1733-L1755) and [reification handler](https://github.com/owlcs/owlapi/blob/f760b3a4c107c6d5f90f856e5680c39b18af646f/parsers/src/main/java/org/semanticweb/owlapi/rdf/rdfxml/parser/TripleHandlers.java#L2368-L2398).
+2. Inspect the pinned [collection producer](https://github.com/owlcs/owlapi/blob/f760b3a4c107c6d5f90f856e5680c39b18af646f/parsers/src/main/java/org/semanticweb/owlapi/rdf/rdfxml/parser/StartRDF.java#L440-L497), [list type handler](https://github.com/owlcs/owlapi/blob/f760b3a4c107c6d5f90f856e5680c39b18af646f/parsers/src/main/java/org/semanticweb/owlapi/rdf/rdfxml/parser/TripleHandlers.java#L2630-L2640), [chain reader](https://github.com/owlcs/owlapi/blob/f760b3a4c107c6d5f90f856e5680c39b18af646f/parsers/src/main/java/org/semanticweb/owlapi/rdf/rdfxml/parser/TripleHandlers.java#L1733-L1755) and [reification handler](https://github.com/owlcs/owlapi/blob/f760b3a4c107c6d5f90f856e5680c39b18af646f/parsers/src/main/java/org/semanticweb/owlapi/rdf/rdfxml/parser/TripleHandlers.java#L2368-L2398).
+   The list type handler consumes `rdf:type rdf:List` without inspecting the cell, so the marker says nothing about whether a copy matches.
    Record the questions, independent observations and limitations in [compatibilityResearch](../provenance/provenance.json) with each adopted change.
    No translation or copying of upstream code.
 3. Independently use the unmodified [locked OWLAPI 5.5.1 distribution](../compatibility/profiles/java-owlapi-5.5.1/java-dependencies.lock.json), the selected Temurin 25.0.5.1+2 and the actual public reader.
@@ -148,6 +175,9 @@ Freeze their accepted result as the oracle for subsequent optimizations.
 The marker-only checkpoint is intermediate.
 The integrated correctness baseline includes the chain repair.
 Run the performance slices separately so the marginal benefit and rollback unit are known.
+None of the four depends on another.
+Take SLICE-143 first, because it has the largest [measured ceiling](#where-the-time-goes).
+Take SLICE-144 next for its demonstrated memory relief, then SLICE-146 and SLICE-145.
 Compare each retained optimization against its own parent and then against the combined build.
 Do not add estimated savings.
 If the same ownership failure recurs after redesign, freeze a minimal paired witness.
@@ -206,20 +236,33 @@ Keep an exact shared blank target as a positive.
 A second constructor or extra cell field must leave the unsafe copy unclaimed.
 A fix limited to the XML writer or the first eligibility check can pass an exact-target test while failing the copy.
 
-Apply a single bounded rule to both eligibility and signature construction in the Java-compatible path.
-A complete list cell may contribute exactly one first and one rest plus at most one exact named `rdf:type rdf:List`.
-Check physical multiplicity before collapsing fields.
+**Remove the unreachable matcher first.**
+The repeated expression module also exports a synchronous matcher that no production path reaches.
+The normative reader uses only the flat restriction match.
+Confirm both by search, then delete that matcher and its wiring in a separate commit that changes no behavior.
+Where a test uses it as a reference, write out the expected value instead.
+The remaining code serves only the Java-compatible path, so the repair needs no mode flag.
+If a production caller has appeared, keep the matcher and pass its owning mode explicitly.
+
+**Change one rule in one place.**
+Eligibility and signature construction both count fields through the private helper `constructorFields`.
+Change that helper so the two walks cannot disagree.
+A complete list cell contributes exactly one first and one rest, plus at most one `rdf:type rdf:List` marker.
+Check the multiplicity of first and rest before collapsing fields.
 Preserve exact repeats, literal and resource lanes, source handles, allocation history and original charges.
 Exclude just that optional marker from shape comparison.
-Use original RDF terms at the physical boundary.
-The [vocabulary](../../internal/mapping/javaRdfVocabulary.js) can fold a DAML predicate into rdf:type before the subject view deduplicates it.
-Keep a bounded distinction during the existing cooperative pass so an alias cannot disappear behind the first origin.
-Check a lone DAML spelling, both orders with the real marker, and an exact repeat.
-An alias alone or an additional distinct alias must not gain the optional-marker allowance on this repair.
-If this conflicts with a prior alias control, preserve that outcome and isolate the pair before widening.
 Preserve [physical cell checks](../../internal/mapping/javaRdfLists.js) for first/rest and both lanes.
-A projection at the matcher or a private adapter supplying the same evidence is acceptable.
 Do not filter the whole dataset or mutate the live slot store.
+
+**Accept every spelling that folds to the marker.**
+Eleven small RDF/XML loads made for this plan compared the released Java reader with the starting point.
+Java keeps the label for DAML and draft spellings of the marker, for either order beside the real one, and for `owl2` spellings of first and rest.
+The starting point already accepts those first and rest spellings but loses the label for every marker.
+Twelve combinations of predicate and object fold to the marker, the real one included.
+The authored view folds them through the [vocabulary](../../internal/mapping/javaRdfVocabulary.js) and keeps one row per folded statement.
+The rule therefore needs no extra state to tell spellings apart.
+Cover `daml:type`, `owl11:type`, `owl2:type` and `owl2:List`, both orders beside the real marker, and an exact repeat.
+Take each expected value from the released Java reader.
 
 Reject recovery for other types, literal type objects, extra fields or conflicting first/rest.
 Also reject shared copies, cycles, crossing joins, ambiguous bases and over-budget walks.
@@ -242,14 +285,34 @@ Check actual label values and first failure.
 Confirm marker charges in [streaming roles](../../internal/mapping/javaRdfStreamingRoles.test.js) and [capture limits](../../model/javaRdfCaptureLimits.test.js).
 Replay all five roots against the marker-only column before implementing DEC-155.
 
+Document the covered targets in the [behavior profiles](../compatibility/behavior-profiles.md#failure-metadata-and-query-contracts).
+The Java profile already recovers copied equivalences, domains and ranges without a marker, but the guide names only subclass restrictions.
+
+**Predicted edits.**
+The repeated expression module, the translator wiring of the removed matcher, their tests and that profile paragraph.
+Reassess the design if another production file has to change.
+
+**Exit.**
+All five roots match the marker-only column.
+Every marker spelling above keeps its label with nothing unparsed.
+Every listed refusal still refuses, and normative results are unchanged.
+
+**Rollback.**
+Revert the rule change alone.
+The removal of unreachable code can stay.
+
 ### SLICE-142 · Recover duplicate named chains under DEC-155
 
 Retain the exact-live-first rule and the [existing ordered chain signature walk](../../internal/mapping/rdfToOwlTranslator.js).
 Change only the decision at a detached chain miss.
-The current index marks the second physical match ambiguous.
+For each superproperty the index records whether a signature is unique, and a match requires that.
+Record only that the signature is present, so one equal asserted head is enough and more do no harm.
 Prove the same named superproperty and ordered named members, including repeats, at the relevant use.
 Unrelated sequences on that superproperty remain independent.
-Use the exact signature of a validated, nil-terminated, named RDF vector, including a hash collision control.
+Use the exact signature of a validated, nil-terminated, named RDF vector.
+The walk interns each suffix by member IRI and exact tail, so two signatures are equal only when the chains are.
+Add a hash collision control only if a change introduces hashing.
+The walk reads only first and rest, so the list marker of SLICE-141 never affects it.
 That evidence can authorize redispatch of the represented operation only.
 It cannot prove equal future factory returns or transfer validation between physical heads.
 Do not speculate on a supplier to decide the match.
@@ -301,23 +364,60 @@ One final variant fits at one.
 Two unequal variants fit at two and fail at the second distinct admission with cap one.
 Check duplicate last addition, late bare suppression and no transient double charge.
 
+**Predicted edits.**
+The chain index in the translator, the settlement tests, and the ADR and documents listed under [Q1](#q1--when-do-duplicate-chain-heads-denote-one-recoverable-axiom).
+Reassess the design if another production file has to change.
+
+**Exit.**
+All five roots match the combined column, with 49 variants restored and nothing unparsed.
+One, two and three equal heads give the same annotated chain in both syntaxes.
+The policy discriminator and every refusal listed above keep their outcome.
+The ADR and documents are in the same accepted change.
+
+**Rollback.**
+Revert code, tests and documents together so the written rule always matches the reader.
+
 ### SLICE-143 · Speed up the common assertion and declaration path
 
 **DEC-157 · Reuse the structural sink.**
 The tip already bypasses full identity preparation for ordinary unannotated fixed-shape assertions.
-Extend [admission](../../internal/mapping/javaRdfAxiomAdmission.js) only for native bare declarations and named-to-named subclasses outside replacement.
+Extend [admission](../../internal/mapping/javaRdfAxiomAdmission.js) with two candidates, and measure, keep or drop each one alone.
+
+1. **Shallow annotated assertions.**
+   Native annotation assertions with one or two annotations that carry none of their own.
+2. **Ground values.**
+   Native bare declarations and named-to-named subclasses.
+
+| Root | Offered | Already bypassed | Prepared | Shallow annotated | Ground values |
+| ---- | ------: | ---------------: | -------: | ----------------: | ------------: |
+| cdno |  52,406 |           30,555 |   21,851 |               67% |           22% |
+| vbo  | 337,953 |          209,503 |  128,450 |               45% |           33% |
+| iceo | 366,127 |          263,861 |  102,266 |                0% |           61% |
+| mro  | 420,165 |          283,945 |  136,220 |                0% |           79% |
+
+Offered counts axiom visits that reach admission, and prepared counts those that need a full identity.
+The last two columns are shares of the prepared axioms.
+The counts were made for this plan at the starting point and repeat exactly between loads.
+Of these roots, CDNO and VBO slowed most against 0.1.0, by 40% and 27%, and only they have such annotated assertions.
+A diagnostic CDNO trial put the annotated candidate about 10% below its control and could not separate the ground candidate from it.
+The host was busy, so use that trial only to order the work.
+
+**Prove the annotated candidate during replacement.**
+Ground values apply only outside replacement.
+Annotated assertions cannot have that limit, because all 71,946 counted on CDNO and VBO arrive during the replacement that their own reifier opens.
+Admission prepares an identity there on purpose, to track what each redispatch replaces and removes.
+Without that identity it must still find the same bare base, remove it once, keep it suppressed when it arrives later and publish the same representative.
+Treat this candidate as discovery until it also has a cost bound across long literals, repeated labels and shared children.
+The sink compares whole values, so a crowded bucket of long labels with equal prefixes is the adverse case.
+If either proof fails, keep annotated values on the established path and record the cost that remains.
+
 Require proof that no nested construction evidence can be lost.
 Keep the [emission owner](../../internal/mapping/javaRdfTraversal.js) responsible for capability, callback completion and the due-turn check.
 Recheck actual pending, removed and sink membership at every visit.
 Keep repair of property uses after settlement and before publication.
-
-First compare the narrow ground-only change on MRO, ICEO and VBO with a same-session unchanged control.
-Separate the earlier experiment's bypass for shallow annotated assertions.
-That shortcut does not follow from the evidence.
-Keep annotated values on the established path in this slice.
-If the ground-only trial leaves a material cost, measure shallow annotations as separate discovery.
-Require a bound across long literals, repeated labels and shared children before proposing that extension.
-Exclude inverses, nested expressions, unknown structural protocols and overridden operations.
+Exclude inverses, nested annotations, nested expressions, unknown structural protocols and overridden operations from both candidates.
+Screen annotated assertions on CDNO, then VBO.
+Screen ground values on MRO, then ICEO.
 
 In [admission tests](../../internal/mapping/javaRdfAxiomAdmission.test.js) check both sink types, count every actual addition and verify the exact published representative.
 Test replacement at cap one and duplicate admission at cap.
@@ -332,22 +432,41 @@ Two distinct surviving declarations cannot.
 Check the final axiom and annotation owners, even when the candidate count is unchanged.
 Demonstrate the avoided work through direct and manager paths, then apply the speed decision below.
 
+**Predicted edits.**
+The early return in admission and its tests.
+
+**Exit.**
+A kept candidate meets [the retention rule](#how-a-candidate-is-kept) and publishes the same axioms, representatives and order.
+A dropped candidate leaves no code behind.
+
+**Rollback.**
+One commit per candidate, each revertible alone.
+
 ### SLICE-144 · Validate rule labels without retaining unrelated subjects
 
 **DEC-158 · Keep the authored selector, narrow its retained result.**
+Treat this as a memory repair first.
+Headers and rules together take about 6% of a warm load on VBO and CDNO, which caps any time saving.
 The [rule visitor](../../internal/mapping/rdfToOwlTranslator.js) walks reifiers before ruling out nested rule annotations.
 The [subject index](../../internal/mapping/javaRdfSubjectView.js) retains multiple structures for each.
 On VBO, 25 rules induced inspection of 85,740 reifiers.
 A release-after-read experiment reduced live heap at the rule boundary from 846 to 576 MiB.
 On CDNO, discarding entries alone barely changed time.
-Optimize construction first.
+Avoid building them in the first place.
 Check retained cost at the rule boundary and at return with the same model alive.
 At 2,048 owners the historical index count grew from zero without rules to 2,049 for one rule.
 Do not infer a per-rule full rescan from that observation.
 
+**Keep only the keys a rule can look up.**
+The complete rule list is known before either visitor walks the reifiers.
+A key is looked up only for a literal on one of those rule subjects.
+Keep an exclusion key when a reifier's source is such a subject and its target is a literal, and in no other case.
+Still read and validate the fields of every reifier, because a malformed one has to fail at its current position.
+Do not start from the rules and find reifiers through incoming edges.
+That order skips unrelated malformed reifiers or reports them later.
+
 Use the existing authored row iterator and shared reifier field selector.
 Collect just enough evidence for the marker choice, source, predicate and target in one cooperative visit.
-Retain relevant exclusion keys for actual rule payloads or a demonstrably cheaper equivalent.
 Preserve the authored owner across remapping and the distinction between absent and invalid input.
 Give `owl:Axiom` priority.
 Select modern fields independently before their supported legacy fallbacks.
@@ -358,6 +477,7 @@ Resolve a pending preparation before use, publish only a complete result and pre
 Never claim during exclusion, evict a shared entry indiscriminately or build another full-graph index.
 
 Share completed immutable exclusion evidence across both visitors within one `readRules` call.
+Both visitors read the same authored view, so one completed result serves both.
 Include detached validation.
 Keep per-visitor bindings, actual claims and payload eligibility local.
 Do not lift errors ahead of an earlier rule or reuse a negative result from an incomplete read.
@@ -385,20 +505,35 @@ Require no full entry just for an unrelated reifier and no multiplication by rul
 Keep the same non-rule digest, rule annotations and zero leftovers on the positive fixture.
 Test VBO, FOVT and CDNO with MRO and ADO as no-rule controls.
 
+**Predicted edits.**
+The rule visitor and its caller in the translator, the subject view and their tests.
+
+**Exit.**
+With 2,048 unrelated reifiers the walk builds no full entry for any of them, for zero, one and four rules alike.
+Live heap after forced collection at the VBO rule boundary is repeatably below its parent.
+The 846 to 576 MiB experiment shows the scale and is not a target.
+Rule annotations, refusals and first failures are unchanged.
+
+**Rollback.**
+One commit, revertible alone.
+
 ### SLICE-145 · Avoid work that cannot affect a diagnostic
 
 **DEC-159 · Establish finality at the existing owner.**
 Test two independent candidates separately through public loads.
 
-1. In the [punning ledger](../../internal/mapping/propertyCategoryPunning.js), prove when the current local declaration already makes a candidate permanently ineligible.
-   Share the sufficient condition with final resolution.
-   Use the monotonic explicit annotation-declaration set at the visit.
-   Prove the result even when final resolution chooses object, data or annotation.
+1. In the [punning ledger](../../internal/mapping/propertyCategoryPunning.js), drop an annotation candidate when its property is already in the explicit annotation-declaration set.
+   That set only grows during a load, and final resolution discards such a candidate whether it chooses object, data or annotation.
+   Share the condition with final resolution so the two cannot drift apart.
    Keep the separate declaration-conflict notice.
    A current inferred category cannot supply this proof.
    Preserve warning order, counts, recovered indexes, fallback owners and other dependencies.
    Do not backdate later declarations or suppress inferred, mixed or unresolved evidence.
-2. In [the existing scope](../../internal/mapping/javaRdfTraversal.js), allocate provisional cell and tail sets only when unresolved validation can still need them.
+   A trial made for this plan on a busy host dropped 263,829 ICEO candidates without a visible change in time.
+   Judge this candidate on memory.
+2. In [the existing scope](../../internal/mapping/javaRdfTraversal.js), allocate the cell and tail sets only for effect records created before the end of input.
+   Later records start validated, and nothing adds to their cell or tail sets.
+   Keep the dependency set on every record.
    Completion, validation, structural use and reporting to rules are different facts.
    Check the individual record's validation state before dropping evidence.
    A record started before end of input may need validation after it.
@@ -414,21 +549,37 @@ Require the earlier disjoint-branch diagnostic multiplicities 2/1/2 and original
 Measure surviving candidates and allocated sets on ICEO, MRO, VBO and CDNO.
 Keep or drop each change on its own evidence.
 
+**Predicted edits.**
+The punning ledger for the first candidate, the effect records in the traversal for the second, and their tests.
+
+**Exit.**
+Every warning keeps its code, order, terms and count on the listed fixtures.
+A kept candidate lowers its measured count and meets [the retention rule](#how-a-candidate-is-kept).
+
+**Rollback.**
+One commit per candidate, each revertible alone.
+
 ### SLICE-146 · Decide whether a smaller pending representation earns its cost
 
 **DEC-160 · Conditional experiment.**
 The [pending values](../../internal/mapping/javaRdfPending.js) already store the first event inline.
 The proposed change targets the predicate group under a subject and typed lane.
 VBO had 192,656 of 212,695 nonempty groups with at most four predicates.
-That distribution justifies a trial, not a threshold or a rewrite.
+That distribution justifies a trial, not a rewrite.
+The order engine and pending store together take 6 to 9% of sampled CPU time on the four profiled roots, which limits the direct saving.
 
-Start with a single-entry representation or another measured small layout under the existing [order engine](../../internal/mapping/javaRdfOrder.js).
+**Use the simplest form that reproduces the order.**
+Hold up to four predicates in insertion order under the existing [order engine](../../internal/mapping/javaRdfOrder.js).
+Below eight entries that engine keeps its first sixteen slots and builds no tree.
+A group that has never held more than four predicates therefore needs no record of capacity or collisions.
+Visit its entries by the low four bits of the spread, newest first within one slot.
+On the fifth predicate, insert the entries oldest first into a fresh engine.
+Never convert a group back, because a promoted group may have grown and its capacity affects later order.
+Each group then copies at most four entries, once.
+
 Keep one authority for lookup, iteration and promotion.
 Use existing compact graph handles where stable and keep actual foreign handles elsewhere.
-Promote with the same prior capacity, encounter order, key identities, collision history and current values.
-Do not reset historical capacity when shrinking.
-A hit can cause growth.
-Keep tree transitions, deletion and reinsertion and the first-literal empty subject.
+Preserve key identities, current values, deletion and reinsertion, and the first-literal empty subject.
 Preserve physical head conflicts and exact event origins.
 Promotion must preserve both the captured child and its PendingValues leaf identities.
 The iterator snapshots subjects when a pass starts, predicates upon reaching that child, then its values at the leaf.
@@ -439,14 +590,25 @@ Keep an authored alias conflict observable after promotion and check repeated wi
 Maintain cooperative progress and discard unfinished state on failure.
 
 Compare the small representation against the existing store and an independent expected visit ledger.
+Generate insert, hit, delete, reinsert and snapshot histories with the installed `fast-check`, and compare every visit with the existing engine.
 Use [pending](../../internal/mapping/javaRdfPending.test.js), [order](../../internal/mapping/javaRdfOrder.test.js), [hash](../../internal/mapping/javaRdfHash.test.js), [dispatch](../../internal/mapping/javaRdfDispatch.test.js) and actual public mixed histories.
 Test promotion boundaries, distinct and equal spreads, treeification, split, grow-on-hit and stale keys.
 Exercise resource and literal lanes, failed construction and abort during active snapshots.
 Grow subjects separately from width, collision depth, reinsertions and emitted values.
 Charge retained capacity and promotion copies.
-Bound total migration by actual entries and avoid promotion churn.
+Count promotions and copied entries against the one-time bound.
 Retain the current store if a candidate skips checks, slows common inputs or adds complexity only to save memory.
 A measured no-change decision closes the experiment without an empty commit.
+
+**Predicted edits.**
+The pending store, a small form beside the order engine, and their tests.
+
+**Exit.**
+Every generated history visits the same entries in the same order as the existing engine.
+A kept form also meets [the retention rule](#how-a-candidate-is-kept).
+
+**Rollback.**
+One commit, revertible alone.
 
 ### SLICE-147 · Qualify the integrated reader
 
@@ -476,6 +638,17 @@ No internal import establishes a public boundary.
 Bind the actual tarball, installed graph, lock, runtime and loaded modules.
 Follow [ADR 0014](../adr/0014-browser-provider-integrity.md) for the browser graph.
 Keep the original default Vite error names, coordinate omission, cancellation identity and explicit parser locations.
+
+**Predicted edits.**
+Receipts, reports and documentation only.
+Return any production change this slice finds necessary to the slice that owns it.
+
+**Exit.**
+All 356 IDs are reconciled, with 89 of 89 Java-profile compatible matches and all 49 variants present.
+The report states the remaining gap to 0.1.0 by root and phase.
+
+**Rollback.**
+Follow [checkpoints and recovery](#integration-checkpoints-and-recovery).
 
 ## Speed and resource decision
 
@@ -523,6 +696,63 @@ Do not add a second implementation solely to beat the JVM on memory.
   Recheck a wall or sampled-heap ratio above 1.20 in either order in both orders.
   A confirmed excess holds promotion under that rule.
   A busy diagnostic cannot establish a quiet-host claim.
+
+### Where the time goes
+
+| Root and build      | Total | Before mapping | Mapping | Streaming | Headers and rules | Range and general passes | Reified axioms and dispatch |
+| ------------------- | ----: | -------------: | ------: | --------: | ----------------: | -----------------------: | --------------------------: |
+| CDNO 0.1.0          | 1,227 |            708 |     517 |       n/a |               n/a |                      n/a |                         n/a |
+| CDNO starting point | 1,656 |            588 |   1,060 |       211 |               101 |                      185 |                         505 |
+| VBO 0.1.0           | 6,893 |          3,906 |   2,970 |       n/a |               n/a |                      n/a |                         n/a |
+| VBO starting point  | 9,374 |          3,149 |   6,281 |     1,283 |               582 |                    1,270 |                       3,042 |
+| MRO starting point  | 8,709 |          3,532 |   5,121 |     2,082 |                 0 |                    1,191 |                       1,741 |
+
+Values are median milliseconds over five warm loads from the retained phase probe.
+Each column has its own median, so a row need not add up.
+0.1.0 maps in a single phase, and the probe did not cover it on MRO.
+
+**The regression is in mapping.**
+Parsing and discovery are already faster than in 0.1.0 on both compared roots, while mapping takes about twice as long.
+Reified axioms and dispatch form the largest mapping phase on CDNO and VBO, and streaming forms the largest on MRO.
+Rank each candidate by the phase it can shorten.
+That share is a ceiling, because no candidate removes its whole phase.
+
+### How a candidate is kept
+
+The [December performance plan](2026-12-01-ontology-load-performance-and-benchmark-evidence.md) adopts a change made only for speed on confirmed balanced-block evidence.
+The steps below apply that rule here.
+Their thresholds are engineering defaults, not release limits.
+
+1. **Estimate.**
+   Write down the candidate's ceiling before building it.
+   If the host cannot resolve an effect that small, do not build it for speed.
+2. **Screen.**
+   Run fresh workers on one primary root in the order control, candidate, candidate, control.
+   Check for other running jobs first, and pin the workers to performance cores as [DEC-001](2026-12-01-ontology-load-performance-and-benchmark-evidence.md#dec-001--own-the-measurement-window-the-processor-class-and-host-telemetry) requires of the maintained runner.
+   On this host, unpinned background workers beside another job ran 2 to 2.5 times slower.
+   Go on only when both candidate workers beat both control workers.
+   Chance alone gives that result one time in six, so a screen never supports a claim.
+3. **Confirm.**
+   Run the [DEC-003 comparison](#separate-speed-claims-from-diagnostic-screening) once on that root.
+   Prefer the fastest root that exercises the change.
+   The default pilot makes 192 loads, about 5 minutes of load time on CDNO, 14 on ICEO, 27 on MRO and 29 on VBO.
+4. **Protect the controls.**
+   On each control root, the upper bound of the 95% interval for candidate over parent must be at most 1.03.
+   That matches the runner's default minimum log effect of 0.03.
+   Choose the smallest root that exercises the risk.
+   If the host cannot resolve that margin, the control is unresolved and has not passed.
+5. **Judge memory candidates on memory.**
+   Without a speed gain, keep one only when it repeatably lowers live or peak memory, passes the controls and leaves the code no more complex.
+6. **Count fairly.**
+   When stating how many candidates or roots improved, apply Holm's step-down method.
+
+### What closes the speed work
+
+No accepted requirement sets a target for closing the gap to 0.1.0, so do not invent one.
+The work closes when every candidate has been kept or dropped on its own evidence.
+Report the warm gap to 0.1.0 that remains, by root and phase.
+An open gap does not hold back the two annotation repairs.
+The owner decides whether it deserves another slice.
 
 ## Verification and release
 
@@ -604,15 +834,16 @@ Use Java-profile compatible loading for the targets.
 Keep the same roots under unaffected modes for isolation.
 Select controls for what could regress, including roots where a phase currently saves time.
 
-| Candidate            | Primary discrimination                                                      | Controls and reason                                              |
-| -------------------- | --------------------------------------------------------------------------- | ---------------------------------------------------------------- |
-| 143 · Identity work  | MRO for named bodies, ICEO for large simple assertions                      | VBO for mixed annotations, repeated wide reifiers for lost reuse |
-| 144 · Rule exclusion | VBO and CDNO for many reifiers with few rules                               | FOVT as another rule root, MRO without rules                     |
-| 145 · Diagnostics    | ICEO for warning selection, MRO for effect sets                             | Positive punning fixtures and VBO for replacement                |
-| 146 · Pending groups | VBO and MRO for narrow groups                                               | ADO, wide crowded buckets, deletion and growth                   |
-| 147 · Combined       | The same targets plus UO Extended, Core, Reference Data and ISO/IEC 11179-3 | Small Gregorian, GoodRelations, full OntoViBe, Wine and GeoNames |
+| Candidate                  | Ceiling as a share of a warm load                             | Primary discrimination                                                      | Controls and reason                                              |
+| -------------------------- | ------------------------------------------------------------- | --------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| 143 · Annotated assertions | Reified axioms and dispatch, about 30% on CDNO and 32% on VBO | CDNO, then VBO for many annotated assertions                                | MRO without them, long and repeated labels for collision cost    |
+| 143 · Ground values        | Streaming, about 24% on MRO                                   | MRO for named bodies, ICEO for large simple assertions                      | VBO for mixed annotations, repeated wide reifiers for lost reuse |
+| 144 · Rule exclusion       | Headers and rules, about 6% on VBO and CDNO                   | VBO and CDNO for many reifiers with few rules                               | FOVT as another rule root, MRO without rules                     |
+| 145 · Diagnostics          | Punning ledger, 1 to 2% of sampled CPU time                   | ICEO for warning selection, MRO for effect sets                             | Positive punning fixtures and VBO for replacement                |
+| 146 · Pending groups       | Order and pending code, 6 to 9% of sampled CPU time           | VBO and MRO for narrow groups                                               | ADO, wide crowded buckets, deletion and growth                   |
+| 147 · Combined             | Measured on the combined build, never summed                  | The same targets plus UO Extended, Core, Reference Data and ISO/IEC 11179-3 | Small Gregorian, GoodRelations, full OntoViBe, Wine and GeoNames |
 
-Use a focused work and timing screen before investing in a candidate.
+Use a focused work count and the [timing screen](#how-a-candidate-is-kept) before investing in a candidate.
 Record the end of syntax, discovery, streaming, rule preparation, assertion handling, dispatch and publication.
 For nested imports account for the per-document intervals once.
 Use an unchanged control through the same public caller.
@@ -672,8 +903,8 @@ A missing cache may be restored with an authorized, digest-identical seed.
 Keep oracle preparation outside timed loads.
 Block unmapped imports and record actual loader requests.
 
-The default reservation failed.
-The local diagnostic used a 2,304 MiB Windows Job, 1,536 MiB Node heap and 1,024 MiB Java heap.
+The local diagnostic used a smaller envelope than the runner's default 3,072 MiB Windows Job.
+It gave the Job 2,304 MiB, the Node heap 1,536 MiB and the Java heap 1,024 MiB.
 Record `--memory-budget-mib 2304 --node-heap-mib 1536 --java-heap-mib 1024` for that diagnostic only.
 Keep the memory guard active.
 Stop or reschedule the affected measurement if the host cannot safely admit it.
@@ -713,7 +944,7 @@ Preserve independent test and rights evidence.
 Record the actual digest of every reused input and any material change.
 Keep local JS, matched Java, installed/hosted consumers and formal release readiness as distinct outcomes.
 
-After acceptance and implementation authority, sign the accepted plan separately if still uncommitted.
+After acceptance and implementation authority, record both in the status line as a signed commit of their own before the first code change.
 Use only the installed committing-to-git skill's `commit create` with detailed per-file messages and verify the signature.
 Follow the [standing cumulative review and evidence procedure](2026-12-15-java-rdf-traversal-implementation-plan.md#delivery-recovery-and-closure).
 Each changed signed implementation checkpoint gets one ordinary native read-only GPT-6.3 Astra Max review.
