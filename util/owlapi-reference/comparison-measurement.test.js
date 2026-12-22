@@ -63,6 +63,8 @@ function assess(
     firstInterval = interval(12_000_000, 2_000_000),
     earlyReadFailed = false,
     workerWindow,
+    envelope,
+    admission,
   } = {},
 ) {
   const executionId = "checked-attempt";
@@ -73,13 +75,18 @@ function assess(
     reservedHost: true,
     packed: true,
     roster,
+    ...(envelope ? { envelope } : {}),
     ...(limit === undefined ? {} : { backgroundCpuLimit: limit }),
     ...(pilotTimingEligible === undefined ? {} : { pilotTimingEligible }),
     ...(protocol === undefined ? {} : { backgroundCpuProtocol: protocol }),
   };
   const observations = [
     observation("start", 1000, null, { intervalMs: 1000 }),
-    observation("admission", 1100, null, { status: "admitted", processor }),
+    observation("admission", 1100, null, {
+      status: "admitted",
+      processor,
+      ...admission,
+    }),
     ...(earlyReadFailed
       ? [
           observation("periodic", 1500, null),
@@ -124,6 +131,31 @@ function assess(
     pairedWork: true,
   });
 }
+
+test("javaRdfLoad requires both native limits while preserving typed refusals", () => {
+  const envelope = {
+    name: "javaRdfLoad",
+    windowsJobMiB: 2048,
+    windowsReserveMiB: 1024,
+  };
+  const admission = { budgetMiB: 2048, reserveBytes: 1073741824 };
+  expect(assess("off", { envelope, admission }).status).toBe("timing-review");
+  for (const fields of [
+    {},
+    { ...admission, budgetMiB: 2047 },
+    { ...admission, reserveBytes: 1073741823 },
+  ])
+    expect(assess("off", { envelope, admission: fields })).toMatchObject({
+      status: "diagnostic",
+      reasons: ["memory-envelope-mismatch"],
+    });
+  expect(
+    assess("off", {
+      envelope,
+      admission: { status: "refused", reason: "memory-admission" },
+    }).reasons,
+  ).toEqual(["memory-admission"]);
+});
 
 test("activity reporting accepts measured outside-Job usage and scopes limits to worker intervals", () => {
   expect(assess("off")).toMatchObject({

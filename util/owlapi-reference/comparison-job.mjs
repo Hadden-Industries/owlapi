@@ -3,14 +3,46 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { promisify } from "node:util";
+import { isDeepStrictEqual, promisify } from "node:util";
+import {
+  usesJavaRdfLoad,
+  selectComparisonEnvelope,
+} from "./comparison-envelopes.mjs";
 
 const execute = promisify(execFile);
 const launcher = fileURLToPath(
   new URL("./run-comparison-job.ps1", import.meta.url),
 );
 
+/** Recheck the frozen profile on both sides of the worker boundary. */
+async function assertJavaRdfLoadEnvelope(environment) {
+  const selected = await selectComparisonEnvelope(environment, []);
+  if (
+    !isDeepStrictEqual(environment.envelope, selected.envelope) ||
+    selected.envelope.windowsJobMiB !== 2048 ||
+    selected.envelope.windowsReserveMiB !== 1024 ||
+    environment.memoryBudgetMiB !== selected.memoryBudgetMiB ||
+    environment.nodeHeapMiB !== selected.nodeHeapMiB ||
+    environment.javaInitialHeapMiB !== selected.javaInitialHeapMiB ||
+    environment.javaHeapMiB !== selected.javaHeapMiB ||
+    environment.javaCollector !== selected.javaCollector
+  )
+    throw Error(
+      "The javaRdfLoad Job requires the selected comparison envelope",
+    );
+}
+
+/** Preparation is a protected worker action only for this explicit campaign. */
+export async function isProtectedPreparation(request, environment) {
+  if (request.action !== "prepare" || !usesJavaRdfLoad(request, environment))
+    return false;
+  await assertJavaRdfLoadEnvelope(environment);
+  return true;
+}
+
 export async function runWindowsComparisonJob(request, environment, worker) {
+  const javaRdfLoad = usesJavaRdfLoad(request, environment);
+  if (javaRdfLoad) await assertJavaRdfLoadEnvelope(environment);
   const budgetMiB = environment.memoryBudgetMiB ?? 3072;
   if (
     !Number.isSafeInteger(budgetMiB) ||
@@ -67,6 +99,7 @@ export async function runWindowsComparisonJob(request, environment, worker) {
           path,
           "-BudgetMiB",
           String(budgetMiB),
+          ...(javaRdfLoad ? ["-JavaRdfLoad"] : []),
           "-NodeHeapMiB",
           String(nodeHeapMiB),
           "-ParentProcessId",

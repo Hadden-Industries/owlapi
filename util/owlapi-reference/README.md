@@ -137,6 +137,15 @@ Use `--envelope standard` for the pinned 2,048 MiB heaps and 4,096 MiB Windows J
 `--envelope constrainedHost` selects the separately reported 384 MiB control.
 Preparation with a selected JDK fills the oracle build cache before measurements.
 
+For the Java RDF load campaign on Windows, pass `--envelope javaRdfLoad` to `prepare`, `run` and `verify` with the same campaign selection.
+Use `--suite paired-corpus --measure structure,behavior,performance --js-performance-only` or the packed `--balanced js-js` protocol below with performance enabled.
+The guarded Job requires at least 3 GiB each of available RAM and commit headroom at admission.
+It limits the process tree to 2 GiB and continuously protects a 1 GiB reserve for both resources.
+Node uses a 1,408 MiB heap limit and Java uses G1 with a 256 MiB initial and 1,024 MiB maximum heap.
+With this selection, both `prepare` and `run` launch a protected Windows Job.
+Verification checks the recorded admission limits outside the Job.
+Keep results separate from other envelopes.
+
 For a packed, direct-load selection with one fixture, profile and parsing mode, `--balanced js-js --balanced-pilot` runs the starting package against itself.
 Use `--balanced js-js --pilot-attempt NAME` to take the frozen plan from a complete, independently verified pilot and compare its installed package with the selected candidate.
 A diagnostic pilot supports a diagnostic follow-up under its recorded activity policy.

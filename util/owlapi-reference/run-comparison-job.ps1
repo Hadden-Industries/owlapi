@@ -7,10 +7,14 @@ param(
     [ValidateRange(0, 65535)][int] $NodeHeapMiB = 0,
     [ValidateRange(0, 86400)][int] $MaxSeconds = 0,
     [switch] $ExposeGc,
+    [switch] $JavaRdfLoad,
     [string] $HostObservationPath
 )
 
 $ErrorActionPreference = 'Stop'
+if ($JavaRdfLoad -and ($BudgetMiB -ne 2048 -or $NodeHeapMiB -ne 1408)) {
+    throw 'javaRdfLoad requires a 2048 MiB Windows Job and a 1408 MiB Node heap.'
+}
 if (![Environment]::Is64BitProcess) { throw 'Comparison memory protection requires 64-bit PowerShell.' }
 foreach ($file in @($NodeExecutable, $Worker, $RequestFile)) {
     if (![IO.Path]::IsPathRooted($file) -or ![IO.File]::Exists($file) -or $file.Contains('"')) {
@@ -526,7 +530,7 @@ public static class OwlApiComparisonJob {
         }
     }
 
-    public static void Admit(int budgetMiB) {
+    public static void Admit(int budgetMiB, bool javaRdfLoad) {
         admission = new Mutex(false, @"Local\OwlApiComparisonMemoryAdmission");
         bool acquired;
         try {
@@ -542,7 +546,8 @@ public static class OwlApiComparisonJob {
         var memory = ReadMemory();
         const ulong MiB = 1024UL * 1024;
         var budget = (ulong)budgetMiB * MiB;
-        reserve = Math.Max(2048UL * MiB, Math.Min(6144UL * MiB, memory.TotalPhysical / 5));
+        reserve = javaRdfLoad ? 1024UL * MiB :
+            Math.Max(2048UL * MiB, Math.Min(6144UL * MiB, memory.TotalPhysical / 5));
         if (memory.AvailablePhysical < budget + reserve || memory.AvailablePageFile < budget + reserve) {
             AdmissionFailure = "memory-admission";
             throw new InvalidOperationException(String.Format(
@@ -658,7 +663,7 @@ try {
     [OwlApiComparisonJob]::ReadTopology()
     Write-HostObservation 'start' @{ intervalMs = $intervalMs }
     try {
-        [OwlApiComparisonJob]::Admit($BudgetMiB)
+        [OwlApiComparisonJob]::Admit($BudgetMiB, $JavaRdfLoad.IsPresent)
     } catch {
         $status = 'refused'
         $reason = [OwlApiComparisonJob]::AdmissionFailure

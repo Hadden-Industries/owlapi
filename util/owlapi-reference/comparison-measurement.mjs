@@ -259,6 +259,14 @@ function checkWindowsHost(plan, windows, host, activity) {
     return "host-observation-unavailable";
   if (admission.status === "refused")
     return admission.reason ?? "native-refusal";
+  if (
+    plan.envelope?.name === "javaRdfLoad" &&
+    (plan.envelope.windowsJobMiB !== 2048 ||
+      plan.envelope.windowsReserveMiB !== 1024 ||
+      admission.budgetMiB !== plan.envelope.windowsJobMiB ||
+      admission.reserveBytes !== plan.envelope.windowsReserveMiB * 1024 ** 2)
+  )
+    return "memory-envelope-mismatch";
   if (final?.kind !== "final") return "launcher-did-not-settle";
   if (final.status !== "exited" || final.exitCode !== 0)
     return final.reason ?? "launcher-did-not-settle";

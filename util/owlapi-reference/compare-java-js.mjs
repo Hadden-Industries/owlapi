@@ -24,7 +24,11 @@ import {
   balancedLoadPlan,
   balancedPilotDesign,
 } from "./comparison-blocks.mjs";
-import { selectComparisonEnvelope } from "./comparison-envelopes.mjs";
+import {
+  measuresCampaign,
+  usesJavaRdfLoad,
+  selectComparisonEnvelope,
+} from "./comparison-envelopes.mjs";
 import {
   ontologyTimePosition,
   peakWorkingSetVerdict,
@@ -95,6 +99,7 @@ import {
 } from "./comparison-release-evidence.mjs";
 import {
   comparisonNodeHeapFlag,
+  isProtectedPreparation,
   runNodeHeapComparison,
   runWindowsComparisonJob,
 } from "./comparison-job.mjs";
@@ -3650,14 +3655,6 @@ function measurementProtocol(environment) {
   };
 }
 
-function measuresCampaign(request, environment) {
-  return (
-    request.suite === "paired-corpus" &&
-    request.measurements?.includes("performance") &&
-    Boolean(environment.campaignDirectory || environment.campaignAttempt)
-  );
-}
-
 function measurementRoster(entries, environment) {
   const legacy = plannedLoadWorkers(
     entries.map(({ caseId }) => caseId),
@@ -4114,6 +4111,7 @@ async function runMeasuredCampaign(request, environment) {
 
 /** Run the same plan, workers and report protocol from CLI and programmatic callers. */
 export async function runComparison(request, environment = {}) {
+  const javaRdfLoad = usesJavaRdfLoad(request, environment);
   const measured = measuresCampaign(request, environment);
   if (!measured && environment.backgroundCpuLimit !== undefined)
     throw Error("Background CPU limit requires a paired-corpus measurement");
@@ -4183,7 +4181,13 @@ export async function runComparison(request, environment = {}) {
     };
     if (request.action === "verify" || request.action === "prepare")
       return withComparisonHostProducerLock(() =>
-        executeComparison(request, environment),
+        request.action === "prepare" && javaRdfLoad
+          ? runWindowsComparisonJob(
+              request,
+              environment,
+              fileURLToPath(import.meta.url),
+            )
+          : executeComparison(request, environment),
       );
   }
   if (request.action === "run" && measured)
@@ -4434,7 +4438,8 @@ if (
           String(environment.memoryBudgetMiB) ||
         process.env.OWLAPI_COMPARISON_NODE_HEAP_MIB !==
           String(environment.nodeHeapMiB) ||
-        request.action !== "run"
+        (request.action !== "run" &&
+          !(await isProtectedPreparation(request, environment)))
       ) {
         throw new Error(
           "A Windows memory job is required for the comparison worker",

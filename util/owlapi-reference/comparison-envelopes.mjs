@@ -6,6 +6,38 @@ const file = new URL(
   import.meta.url,
 );
 
+/** Only performance attempts have a campaign measurement plan. */
+export function measuresCampaign(request, environment) {
+  return (
+    request.suite === "paired-corpus" &&
+    request.measurements?.includes("performance") &&
+    Boolean(environment.campaignDirectory || environment.campaignAttempt)
+  );
+}
+
+/** Check the opt-in before dispatch and again for direct Windows Job callers. */
+export function usesJavaRdfLoad(request, environment) {
+  if (
+    environment.envelopeName !== "javaRdfLoad" &&
+    environment.envelope?.name !== "javaRdfLoad"
+  )
+    return false;
+  if (
+    environment.envelopeName !== "javaRdfLoad" ||
+    process.platform !== "win32" ||
+    environment.memoryGuard === false ||
+    !["prepare", "run", "verify"].includes(request.action) ||
+    !measuresCampaign(request, environment) ||
+    !(request.jsPerformanceOnly === true
+      ? !environment.balancedKind
+      : environment.balancedKind === "js-js")
+  )
+    throw Error(
+      "javaRdfLoad requires a guarded Windows paired-corpus JS-only or balanced JS/JS measurement",
+    );
+  return true;
+}
+
 /** Read the budget original independently of the parser regression budget. */
 export async function readComparisonBudgets() {
   const bytes = await readFile(file);

@@ -15,6 +15,15 @@
       "javaCollector": "G1",
       "processorClass": "performance"
     },
+    "javaRdfLoad": {
+      "windowsJobMiB": 2048,
+      "windowsReserveMiB": 1024,
+      "nodeHeapMiB": 1408,
+      "javaInitialHeapMiB": 256,
+      "javaMaxHeapMiB": 1024,
+      "javaCollector": "G1",
+      "processorClass": "performance"
+    },
     "constrainedHost": {
       "role": "Optional control; never pooled with standard rows",
       "windowsJobMiB": 1024,

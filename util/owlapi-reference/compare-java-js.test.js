@@ -474,6 +474,7 @@ test("named envelopes reproduce heap limits without permitting manual drift", as
     javaCollector: "G1",
     envelope: { name: "standard" },
   });
+  expect(standard.envelope).not.toHaveProperty("windowsReserveMiB");
   expect(
     await selectComparisonEnvelope({ envelopeName: "constrainedHost" }, [
       "universal-ontology/extended",
@@ -490,6 +491,174 @@ test("named envelopes reproduce heap limits without permitting manual drift", as
     ]),
   ).rejects.toThrow("manual heap or Job value conflicts");
 });
+
+test("javaRdfLoad freezes only the explicitly requested Job and heap limits", async () => {
+  const environment = await selectComparisonEnvelope(
+    { envelopeName: "javaRdfLoad" },
+    [],
+  );
+  expect(environment).toMatchObject({
+    memoryBudgetMiB: 2048,
+    nodeHeapMiB: 1408,
+    javaInitialHeapMiB: 256,
+    javaHeapMiB: 1024,
+    javaCollector: "G1",
+    envelope: {
+      name: "javaRdfLoad",
+      windowsJobMiB: 2048,
+      windowsReserveMiB: 1024,
+      processorClass: "performance",
+    },
+  });
+  await expect(
+    runWindowsComparisonJob(
+      {
+        action: "prepare",
+        suite: "paired-corpus",
+        measurements: ["performance"],
+        jsPerformanceOnly: true,
+      },
+      { ...environment, campaignAttempt: "probe", memoryBudgetMiB: 2047 },
+      "unused",
+    ),
+  ).rejects.toThrow(
+    process.platform === "win32"
+      ? "manual heap or Job value conflicts"
+      : "javaRdfLoad requires",
+  );
+});
+
+test.each([
+  [{ action: "list" }, {}],
+  [{ suite: "other" }, {}],
+  [{ measurements: ["structure"] }, {}],
+  [{ jsPerformanceOnly: false }, {}],
+  [{ jsPerformanceOnly: false }, { balancedKind: "js-java" }],
+  [{}, { balancedKind: "js-js" }],
+  [{}, { memoryGuard: false }],
+  [{}, { campaignAttempt: undefined }],
+])(
+  "javaRdfLoad refuses unrelated requests %j %j before dispatch",
+  async (changes, settings) => {
+    await expect(
+      runComparison(
+        {
+          action: "verify",
+          suite: "paired-corpus",
+          measurements: ["performance"],
+          jsPerformanceOnly: true,
+          ...changes,
+        },
+        { envelopeName: "javaRdfLoad", campaignAttempt: "probe", ...settings },
+      ),
+    ).rejects.toThrow("javaRdfLoad requires");
+  },
+);
+
+const windowsTest = process.platform === "win32" ? test : test.skip;
+
+windowsTest(
+  "protected preparation accepts only the complete javaRdfLoad selection",
+  async () => {
+    const { isProtectedPreparation } = await import("./comparison-job.mjs");
+    const request = {
+      action: "prepare",
+      suite: "paired-corpus",
+      measurements: ["performance"],
+      jsPerformanceOnly: true,
+    };
+    const selected = await selectComparisonEnvelope(
+      { campaignAttempt: "probe", envelopeName: "javaRdfLoad" },
+      [],
+    );
+    await expect(isProtectedPreparation(request, selected)).resolves.toBe(true);
+    await expect(
+      isProtectedPreparation({ ...request, action: "verify" }, selected),
+    ).resolves.toBe(false);
+    await expect(
+      isProtectedPreparation(request, { envelopeName: "standard" }),
+    ).resolves.toBe(false);
+    await expect(
+      isProtectedPreparation(request, {
+        ...selected,
+        envelope: { ...selected.envelope, windowsReserveMiB: 1 },
+      }),
+    ).rejects.toThrow("requires the selected comparison envelope");
+  },
+);
+
+windowsTest(
+  "only javaRdfLoad preparation enters the selected Windows Job under the producer lock",
+  async () => {
+    const request = {
+      action: "prepare",
+      suite: "paired-corpus",
+      input: "w3c-time-gregorian",
+      measurements: ["performance"],
+      jsPerformanceOnly: true,
+    };
+    const environment = {
+      campaignAttempt: "probe",
+      envelopeName: "javaRdfLoad",
+      registryVersion: "invalid",
+    };
+    const jobs = await import("./comparison-job.mjs");
+    const locks = await import("../../scripts/comparison-host-lock.mjs");
+    const events = [];
+    try {
+      jest.unstable_mockModule("./comparison-job.mjs", () => ({
+        ...jobs,
+        runWindowsComparisonJob: async (selected, options) => {
+          events.push([
+            selected.action,
+            options.envelope.name,
+            options.memoryBudgetMiB,
+          ]);
+          return "protected";
+        },
+      }));
+      jest.unstable_mockModule(
+        "../../scripts/comparison-host-lock.mjs",
+        () => ({
+          ...locks,
+          withComparisonHostProducerLock: async (operation) => {
+            events.push("locked");
+            try {
+              return await operation();
+            } finally {
+              events.push("released");
+            }
+          },
+        }),
+      );
+      await jest.isolateModulesAsync(async () => {
+        const { runComparison: dispatch } =
+          await import("./compare-java-js.mjs");
+        await expect(dispatch(request, environment)).resolves.toBe("protected");
+        expect(events).toEqual([
+          "locked",
+          ["prepare", "javaRdfLoad", 2048],
+          "released",
+        ]);
+        await expect(
+          dispatch(request, { ...environment, envelopeName: "standard" }),
+        ).rejects.toThrow("Public registry qualification");
+        await expect(
+          dispatch({ ...request, action: "verify" }, environment),
+        ).rejects.toThrow("measurement-start.json");
+        expect(events.slice(3)).toEqual([
+          "locked",
+          "released",
+          "locked",
+          "released",
+        ]);
+      });
+    } finally {
+      jest.unstable_unmockModule("./comparison-job.mjs");
+      jest.unstable_unmockModule("../../scripts/comparison-host-lock.mjs");
+    }
+  },
+);
 
 test("a performance-only diagnostic requires the requested offline worker settings", () => {
   const input = { documentIRI: "urn:probe", syntax: "turtle" };
