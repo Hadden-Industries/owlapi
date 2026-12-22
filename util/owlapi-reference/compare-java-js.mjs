@@ -99,6 +99,7 @@ import {
   reconcileCorpusReceipts,
 } from "./comparison-release-evidence.mjs";
 import {
+  assertJavaRdfLoadJob,
   comparisonNodeHeapFlag,
   isProtectedPreparation,
   runNodeHeapComparison,
@@ -4450,6 +4451,8 @@ if (
           "A Windows memory job is required for the comparison worker",
         );
       }
+      if (request.action === "run" && usesJavaRdfLoad(request, environment))
+        await assertJavaRdfLoadJob(request, environment);
       environment.localSeeds = new Map(environment.localSeeds);
       const result = await executeComparison(request, environment);
       await publishComparisonJson(

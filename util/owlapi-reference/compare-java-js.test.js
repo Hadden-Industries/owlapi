@@ -558,6 +558,107 @@ test.each([
 const windowsTest = process.platform === "win32" ? test : test.skip;
 
 windowsTest(
+  "javaRdfLoad checks the resolved run schedule before starting the Job",
+  async () => {
+    const selected = await selectComparisonEnvelope(
+      { campaignAttempt: "probe", envelopeName: "javaRdfLoad" },
+      [],
+    );
+    const request = {
+      action: "run",
+      suite: "paired-corpus",
+      measurements: ["performance"],
+    };
+    // This sentinel stops valid plans at serialization, before any native launch.
+    const run = (balanced, only = false, settings = {}) =>
+      runWindowsComparisonJob(
+        { ...request, jsPerformanceOnly: only },
+        {
+          ...selected,
+          balancedKind: only ? undefined : "js-js",
+          balanced,
+          ...settings,
+          localSeeds: {},
+        },
+        "unused",
+      );
+    const pilot = balancedLoadPlan({
+      kind: "js-js",
+      mode: "pilot",
+      blocks: 4,
+      processes: 2,
+      warmups: 0,
+      repetitions: 12,
+      maxBlocks: 20,
+      delta: 0.03,
+    });
+    for (const mode of ["pilot", "control", "confirmation"]) {
+      const plan = balancedLoadPlan({
+        ...pilot,
+        mode,
+        processes: mode === "pilot" ? 2 : 1,
+      });
+      await expect(run({ plan })).rejects.toThrow(/iterable/u);
+    }
+    const source = {
+      loadClock: "source-through-load",
+      sourceTiming: { clock: "source-through-load" },
+    };
+    const sourcePlan = balancedLoadPlan({
+      ...pilot,
+      metric: "sourceToLoadNanos",
+    });
+    await expect(run({ plan: sourcePlan }, false, source)).rejects.toThrow(
+      /iterable/u,
+    );
+    await expect(run({ plan: pilot }, false, source)).rejects.toThrow(
+      /balanced/iu,
+    );
+    await expect(
+      run({ plan: sourcePlan }, false, {
+        ...source,
+        sourceTiming: { clock: "unknown" },
+      }),
+    ).rejects.toThrow(/balanced/iu);
+    await expect(run(undefined, true)).rejects.toThrow(/iterable/u);
+    for (const action of ["prepare", "verify"])
+      await expect(
+        runWindowsComparisonJob(
+          { ...request, action },
+          { ...selected, balancedKind: "js-js", localSeeds: {} },
+          "unused",
+        ),
+      ).rejects.toThrow(/iterable/u);
+    // A NUL in the path also prevents process creation if wire validation regresses.
+    await expect(
+      runWindowsComparisonJob(
+        { ...request, jsPerformanceOnly: true, toJSON: () => request },
+        selected,
+        "unused\0",
+      ),
+    ).rejects.toThrow(/javaRdfLoad requires/u);
+    const foreign = balancedLoadPlan({ ...pilot, kind: "js-java" });
+    for (const plan of [
+      undefined,
+      {},
+      foreign,
+      { ...pilot, mode: "unknown" },
+      { ...pilot, roster: [] },
+      { ...pilot, roster: [...pilot.roster].reverse() },
+      { ...pilot, metric: "sourceToLoadNanos" },
+    ])
+      await expect(run(plan && { plan })).rejects.toThrow(/balanced/iu);
+    await expect(run({ plan: foreign }, true)).rejects.toThrow(/javaRdfLoad/u);
+    await expect(
+      runComparison(
+        { ...request, jsPerformanceOnly: true },
+        { ...selected, balanced: { plan: foreign }, localSeeds: {} },
+      ),
+    ).rejects.toThrow(/javaRdfLoad/u);
+  },
+);
+
+windowsTest(
   "protected preparation accepts only the complete javaRdfLoad selection",
   async () => {
     const { isProtectedPreparation } = await import("./comparison-job.mjs");

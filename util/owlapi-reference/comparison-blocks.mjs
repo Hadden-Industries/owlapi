@@ -152,12 +152,8 @@ const ratioBlock = ([a, b]) => ({
   differenceMs: (b - a) / 1e6,
 });
 
-/** Analyze only the frozen block roster. A failed process never supplies a successful pair. */
-export function analyzeBalancedLoads(
-  plan,
-  samples,
-  { sameInstalledSubject = false } = {},
-) {
+/** Validate dimensions before allocating or executing any caller-supplied schedule. */
+export function assertBalancedRoster(plan) {
   if (
     !Array.isArray(plan.roster) ||
     plan.blocks < 2 ||
@@ -176,7 +172,6 @@ export function analyzeBalancedLoads(
     throw Error(
       "Balanced plan dimensions differ from the frozen worker roster",
     );
-  const slots = plan.roster.flat();
   for (const [block, positions] of plan.roster.entries()) {
     const order = blockOrder[block % blockOrder.length];
     if (
@@ -196,6 +191,16 @@ export function analyzeBalancedLoads(
     )
       throw Error("Balanced plan worker order differs from its A/B slots");
   }
+}
+
+/** Analyze only the frozen block roster. A failed process never supplies a successful pair. */
+export function analyzeBalancedLoads(
+  plan,
+  samples,
+  { sameInstalledSubject = false } = {},
+) {
+  assertBalancedRoster(plan);
+  const slots = plan.roster.flat();
   const positions = new Map(slots.map((slot, index) => [slot.sampleId, index]));
   const byId = new Map();
   let prior = -1;

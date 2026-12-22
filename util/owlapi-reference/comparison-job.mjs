@@ -1,3 +1,7 @@
+import {
+  assertBalancedRoster,
+  balancedLoadPlan,
+} from "./comparison-blocks.mjs";
 import { execFile } from "node:child_process";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -32,6 +36,28 @@ async function assertJavaRdfLoadEnvelope(environment) {
     );
 }
 
+/** Run workers bypass campaign configuration, so verify their actual schedule. */
+export async function assertJavaRdfLoadJob(request, environment) {
+  if (!usesJavaRdfLoad(request, environment))
+    throw Error("Missing javaRdfLoad selection");
+  await assertJavaRdfLoadEnvelope(environment);
+  if (request.action !== "run" || request.jsPerformanceOnly === true) return;
+  const plan = environment.balanced?.plan;
+  if (
+    plan?.kind !== "js-js" ||
+    plan.metric !==
+      (environment.sourceTiming ? "sourceToLoadNanos" : "wallNanos") ||
+    (environment.sourceTiming &&
+      environment.sourceTiming.clock !== "source-through-load")
+  )
+    throw Error(
+      "javaRdfLoad requires a resolved balanced JS/JS plan for the selected clock",
+    );
+  assertBalancedRoster(plan);
+  if (!isDeepStrictEqual(plan, balancedLoadPlan(plan)))
+    throw Error("Invalid balanced comparison plan");
+}
+
 /** Preparation is a protected worker action only for this explicit campaign. */
 export async function isProtectedPreparation(request, environment) {
   if (request.action !== "prepare" || !usesJavaRdfLoad(request, environment))
@@ -42,7 +68,7 @@ export async function isProtectedPreparation(request, environment) {
 
 export async function runWindowsComparisonJob(request, environment, worker) {
   const javaRdfLoad = usesJavaRdfLoad(request, environment);
-  if (javaRdfLoad) await assertJavaRdfLoadEnvelope(environment);
+  if (javaRdfLoad) await assertJavaRdfLoadJob(request, environment);
   const budgetMiB = environment.memoryBudgetMiB ?? 3072;
   if (
     !Number.isSafeInteger(budgetMiB) ||
@@ -111,6 +137,7 @@ export async function runWindowsComparisonJob(request, environment, worker) {
         ],
         { windowsHide: true, encoding: "utf8", maxBuffer: 32 * 1024 * 1024 },
       ),
+    javaRdfLoad ? assertJavaRdfLoadJob : undefined,
   );
 }
 
@@ -148,21 +175,24 @@ export function comparisonNodeHeapFlag(heap) {
   return "--max-old-space-size=" + heap;
 }
 
-async function comparisonChild(request, environment, launch) {
+async function comparisonChild(request, environment, launch, validateWire) {
   const directory = await mkdtemp(join(tmpdir(), "owlapi-comparison-job-"));
   try {
     const path = join(directory, "request.json");
-    await writeFile(
-      path,
+    const payload =
       JSON.stringify({
         request,
         environment: {
           ...environment,
           localSeeds: [...(environment.localSeeds ?? [])],
         },
-      }) + "\n",
-      { flag: "wx" },
-    );
+      }) + "\n";
+    // JSON can omit inherited selectors or replace a plan through toJSON.
+    if (validateWire) {
+      const wire = JSON.parse(payload);
+      await validateWire(wire.request, wire.environment);
+    }
+    await writeFile(path, payload, { flag: "wx" });
     const { stderr } = await launch(path);
     try {
       return JSON.parse(await readFile(join(directory, "result.json"), "utf8"));

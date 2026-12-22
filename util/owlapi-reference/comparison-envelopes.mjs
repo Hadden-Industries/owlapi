@@ -29,7 +29,7 @@ export function usesJavaRdfLoad(request, environment) {
     !["prepare", "run", "verify"].includes(request.action) ||
     !measuresCampaign(request, environment) ||
     !(request.jsPerformanceOnly === true
-      ? !environment.balancedKind
+      ? !environment.balancedKind && !environment.balanced
       : environment.balancedKind === "js-js")
   )
     throw Error(

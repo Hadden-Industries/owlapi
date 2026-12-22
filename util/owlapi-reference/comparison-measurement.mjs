@@ -254,7 +254,9 @@ function backgroundActivity(limit, events, windows, protocol) {
 /** Only javaRdfLoad requires a fixed reserve attested by the native launcher. */
 export function admitsFixedReserve(envelope, observations) {
   if (envelope?.name !== "javaRdfLoad") return true;
-  const [start, admission] = observations ?? [];
+  if (!Array.isArray(observations)) return false;
+  const [start, admission] = observations;
+  const final = observations.at(-1);
   return (
     start?.kind === "start" &&
     admission?.kind === "admission" &&
@@ -262,7 +264,22 @@ export function admitsFixedReserve(envelope, observations) {
     envelope.windowsJobMiB === 2048 &&
     envelope.windowsReserveMiB === 1024 &&
     admission.budgetMiB === envelope.windowsJobMiB &&
-    admission.reserveBytes === envelope.windowsReserveMiB * 1024 ** 2
+    admission.reserveBytes === envelope.windowsReserveMiB * 1024 ** 2 &&
+    final?.kind === "final" &&
+    final.status === "exited" &&
+    final.exitCode === 0 &&
+    // The start snapshot precedes admission. The launcher retains the Job through final.
+    observations.every(
+      (event, index) =>
+        index === 0 ||
+        ((index === 1 ||
+          index === observations.length - 1 ||
+          event?.kind === "periodic") &&
+          counter(event.availableRamBytes) &&
+          event.availableRamBytes >= admission.reserveBytes &&
+          counter(event.commitHeadroomBytes) &&
+          event.commitHeadroomBytes >= admission.reserveBytes),
+    )
   );
 }
 
@@ -274,11 +291,11 @@ function checkWindowsHost(plan, windows, host, activity) {
     return "host-observation-unavailable";
   if (admission.status === "refused")
     return admission.reason ?? "native-refusal";
-  if (!admitsFixedReserve(plan.envelope, events))
-    return "memory-envelope-mismatch";
   if (final?.kind !== "final") return "launcher-did-not-settle";
   if (final.status !== "exited" || final.exitCode !== 0)
     return final.reason ?? "launcher-did-not-settle";
+  if (!admitsFixedReserve(plan.envelope, events))
+    return "memory-envelope-mismatch";
   const processor = admission.processor;
   if (processor?.classification === "includes-efficiency")
     return "efficiency-core-affinity";

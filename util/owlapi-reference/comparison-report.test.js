@@ -440,6 +440,7 @@ describe("portable Java and JavaScript report", () => {
       hostMeasurement = measurement,
       selected = envelope,
       admission,
+      later = [],
     ) => {
       observed.sourceThroughLoad = {
         protocol: sourceProtocol,
@@ -478,7 +479,7 @@ describe("portable Java and JavaScript report", () => {
         verdict,
         envelope: selected,
         policy: { ...policy, admissionBudgetMiB: selected.windowsJobMiB },
-        observations: [{ kind: "start" }, admission],
+        observations: [{ kind: "start" }, admission, ...later],
         protocol: { ...probe, envelope: selected },
         observation: observed,
         definition,
@@ -491,21 +492,68 @@ describe("portable Java and JavaScript report", () => {
       budgetSha256: sha256(budget),
       ...JSON.parse(budget).envelopes.javaRdfLoad,
     };
-    const accepted = { kind: "admission", status: "admitted", budgetMiB: 2048 };
+    const limits = {
+      availableRamBytes: 1073741824,
+      commitHeadroomBytes: 1073741824,
+    };
+    const accepted = {
+      kind: "admission",
+      status: "admitted",
+      budgetMiB: 2048,
+      ...limits,
+    };
+    const admitted = { ...accepted, reserveBytes: 1073741824 };
+    const final = { kind: "final", status: "exited", exitCode: 0, ...limits };
+    for (const kind of ["admission", "periodic", "final"])
+      for (const field of ["availableRamBytes", "commitHeadroomBytes"])
+        for (const value of [1073741823, null]) {
+          const events = [
+            { ...admitted },
+            { kind: "periodic", ...limits },
+            { ...final },
+          ];
+          events.find((event) => event.kind === kind)[field] = value;
+          expect(
+            memory(
+              1700,
+              "unassessed",
+              java,
+              false,
+              measurement,
+              guarded,
+              events[0],
+              events.slice(1),
+            ).verdict.status,
+          ).toBe("unassessed");
+        }
     for (const admission of [
       accepted,
       { ...accepted, reserveBytes: 1073741823 },
     ]) {
       expect(
-        memory(1700, "unassessed", java, false, measurement, guarded, admission)
-          .verdict.status,
+        memory(
+          1700,
+          "unassessed",
+          java,
+          false,
+          measurement,
+          guarded,
+          admission,
+          [final],
+        ).verdict.status,
       ).toBe("unassessed");
     }
     expect(
-      memory(1700, "within-budget", java, false, measurement, guarded, {
-        ...accepted,
-        reserveBytes: 1073741824,
-      }).verdict.ratio,
+      memory(
+        1700,
+        "within-budget",
+        java,
+        false,
+        measurement,
+        guarded,
+        admitted,
+        [{ kind: "periodic", ...limits }, final],
+      ).verdict.ratio,
     ).toBe(1.7);
     expect(memory(1700, "within-budget").verdict.ratio).toBe(1.7);
     expect(memory(2000, "within-budget").verdict.ratio).toBe(2);

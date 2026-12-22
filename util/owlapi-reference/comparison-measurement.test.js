@@ -65,6 +65,7 @@ function assess(
     workerWindow,
     envelope,
     admission,
+    memorySample,
   } = {},
 ) {
   const executionId = "checked-attempt";
@@ -106,6 +107,11 @@ function assess(
       { status: "exited", exitCode: 0 },
     ),
   ];
+  if (memorySample)
+    Object.assign(
+      observations.find((event) => event.kind === memorySample.kind),
+      memorySample,
+    );
   if (protocol !== undefined) {
     for (const point of observations.slice(1)) {
       const stamp = Date.parse(point.timestamp);
@@ -140,6 +146,47 @@ test("javaRdfLoad requires both native limits while preserving typed refusals", 
   };
   const admission = { budgetMiB: 2048, reserveBytes: 1073741824 };
   expect(assess("off", { envelope, admission }).status).toBe("timing-review");
+  for (const kind of ["admission", "periodic", "final"]) {
+    for (const field of ["availableRamBytes", "commitHeadroomBytes"]) {
+      const memorySample = { kind, [field]: 1073741824 };
+      expect(assess("off", { envelope, admission, memorySample }).status).toBe(
+        "timing-review",
+      );
+      for (const value of [1073741823, null, "1073741824"]) {
+        expect(
+          assess("off", {
+            envelope,
+            admission,
+            memorySample: { kind, [field]: value },
+          }).status,
+        ).toBe("diagnostic");
+      }
+    }
+  }
+  expect(
+    assess("off", {
+      envelope,
+      admission,
+      memorySample: {
+        kind: "final",
+        status: "interrupted",
+        reason: "memory-reserve",
+        exitCode: null,
+        availableRamBytes: 1,
+      },
+    }).reasons,
+  ).toEqual(["memory-reserve"]);
+  const low = { availableRamBytes: 1, commitHeadroomBytes: 1 };
+  expect(
+    assess("off", {
+      envelope,
+      admission,
+      memorySample: { kind: "start", ...low },
+    }).status,
+  ).toBe("timing-review");
+  expect(
+    assess("off", { memorySample: { kind: "periodic", ...low } }).status,
+  ).toBe("timing-review");
   for (const fields of [
     {},
     { budgetMiB: 2048 },

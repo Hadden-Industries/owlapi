@@ -601,11 +601,12 @@ public static class OwlApiComparisonJob {
         }
     }
 
-    public static void CheckReserve() {
+    public static ulong[] CheckReserve() {
         var memory = ReadMemory();
         if (memory.AvailablePhysical < reserve || memory.AvailablePageFile < reserve) {
             throw new InvalidOperationException("Comparison stopped to preserve the Windows RAM and commit reserve.");
         }
+        return new[] { memory.AvailablePhysical, memory.AvailablePageFile };
     }
 
     public static void Retain() {
@@ -626,9 +627,8 @@ if ($heapMiB -lt 64 -or $heapMiB -ge $BudgetMiB) {
 $observations = [IO.File]::Open($observationPath, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::Read)
 $intervalMs = 1000
 
-function Write-HostObservation([string] $Kind, [System.Collections.IDictionary] $Fields) {
+function Write-HostObservation([string] $Kind, [System.Collections.IDictionary] $Fields, [UInt64[]] $Memory = [OwlApiComparisonJob]::SampleMemory()) {
     $timestamp = [DateTimeOffset]::UtcNow.ToString('o')
-    $memory = [OwlApiComparisonJob]::SampleMemory()
     $ram = $null
     $commit = $null
     if ($memory) {
@@ -709,9 +709,9 @@ try {
             throw 'Comparison reached its requested wall-time limit.'
         }
         $reason = 'memory-reserve'
-        [OwlApiComparisonJob]::CheckReserve()
+        $checkedMemory = [OwlApiComparisonJob]::CheckReserve()
         $reason = 'launcher-error'
-        Write-HostObservation 'periodic' @{}
+        Write-HostObservation 'periodic' @{} $checkedMemory
     }
     [void]$stdout.GetAwaiter().GetResult()
     [void]$stderr.GetAwaiter().GetResult()
