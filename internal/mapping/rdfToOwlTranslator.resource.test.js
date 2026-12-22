@@ -4,7 +4,10 @@ import { IRI, OWLObjectKind } from "../../model/index.js";
 import { rdfDataFactory, rdfDatasetFactory } from "../rdfjs/environment.js";
 import { CompactRdfGraph } from "../rdfjs/compactRdfGraph.js";
 import { RdfToOwlTranslator } from "./rdfToOwlTranslator.js";
-import { repeatedClassExpression } from "./repeatedClassExpression.js";
+import {
+  createRepeatedClassExpressionReader,
+  createRepeatedClassExpressionEligibility,
+} from "./repeatedClassExpression.js";
 import { createPreserveRoleListReader } from "./preserveRoleList.js";
 import { createRdfReadView } from "./rdfReadView.js";
 
@@ -362,50 +365,59 @@ test("preserve discovery keeps reconstruction's separate list owners", async () 
   });
 });
 
-test("checks repeated-expression depth and list lengths before visiting the next node", () => {
-  const root = bn("intersection");
-  const first = bn("first-list-cell");
-  const second = bn("second-list-cell");
-  const nested = bn("complement");
-  const graph = datasetOf(
-    declaration(root, `${OWL}Class`),
-    q(root, nn(`${OWL}intersectionOf`), first),
-    q(first, nn(`${RDF}first`), nested),
-    q(first, nn(`${RDF}rest`), second),
-    q(second, nn(`${RDF}first`), nn(`${EX}B`)),
-    q(second, nn(`${RDF}rest`), nn(`${RDF}nil`)),
-    declaration(nested, `${OWL}Class`),
-    q(nested, nn(`${OWL}complementOf`), nn(`${EX}A`)),
-  );
-  const read = jest.fn((term) => [...graph.match(term)]);
-  const signature = (options) =>
-    repeatedClassExpression(
-      root,
-      read,
-      ({ termType, value }) => `${termType}:${value}`,
-      undefined,
-      options,
+test.each(["signature", "eligibility"])(
+  "the repeated-expression %s walk checks depth and list length before continuing",
+  async (walk) => {
+    const root = bn("intersection");
+    const first = bn("first-list-cell");
+    const second = bn("second-list-cell");
+    const nested = bn("complement");
+    const graph = datasetOf(
+      declaration(root, `${OWL}Class`),
+      q(root, nn(`${OWL}intersectionOf`), first),
+      q(first, nn(`${RDF}first`), nested),
+      q(first, nn(`${RDF}rest`), second),
+      q(second, nn(`${RDF}first`), nn(`${EX}B`)),
+      q(second, nn(`${RDF}rest`), nn(`${RDF}nil`)),
+      declaration(nested, `${OWL}Class`),
+      q(nested, nn(`${OWL}complementOf`), nn(`${EX}A`)),
     );
-  expect(signature({ check() {} }).quads).toHaveLength(8);
-  const depth = new Error("depth limit");
-  expect(() =>
-    signature({
-      check(_term, expressionDepth) {
+    const read = jest.fn((term) => [...graph.match(term)]);
+    const run = (check) => {
+      const visit =
+        walk === "signature"
+          ? createRepeatedClassExpressionReader(
+              read,
+              ({ termType, value }) => `${termType}:${value}`,
+              { check },
+            )
+          : createRepeatedClassExpressionEligibility(read, { check });
+      return visit(root);
+    };
+    const accepted = await run((_term, depth, length) => {
+      if (depth > 2 || length > 2) throw new Error("unexpected overflow");
+    });
+    if (walk === "signature") expect(accepted).toBeDefined();
+    else expect(accepted).toBe(true);
+    expect(read.mock.calls).toEqual([[root], [first], [nested], [second]]);
+    read.mockClear();
+    const depth = new Error("depth limit");
+    await expect(
+      run((_term, expressionDepth) => {
         if (expressionDepth > 1) throw depth;
-      },
-    }),
-  ).toThrow(depth);
-  read.mockClear();
-  const length = new Error("list length limit");
-  expect(() =>
-    signature({
-      check(_term, _expressionDepth, listLength) {
+      }),
+    ).rejects.toBe(depth);
+    expect(read.mock.calls).toEqual([[root], [first], [nested]]);
+    read.mockClear();
+    const length = new Error("list length limit");
+    await expect(
+      run((_term, _expressionDepth, listLength) => {
         if (listLength > 1) throw length;
-      },
-    }),
-  ).toThrow(length);
-  expect(read).not.toHaveBeenCalledWith(second);
-});
+      }),
+    ).rejects.toBe(length);
+    expect(read.mock.calls).toEqual([[root], [first], [nested]]);
+  },
+);
 
 describe("RdfToOwlTranslator finite-resource and failure contracts", () => {
   it.each([

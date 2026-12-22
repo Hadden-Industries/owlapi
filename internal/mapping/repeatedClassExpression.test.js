@@ -7,7 +7,6 @@ import {
 import {
   createRepeatedClassExpressionEligibility,
   createRepeatedClassExpressionReader,
-  repeatedClassExpression,
 } from "./repeatedClassExpression.js";
 
 function fixture() {
@@ -154,7 +153,7 @@ test.each([32, 64, 128])(
   },
 );
 
-test("synchronous row views retain provenance and only a pending read suspends", async () => {
+test("both walks accept arrays, synchronous row views and pending reads", async () => {
   const { complement, read } = fixture();
   const root = complement("root");
   const rows = await read(root);
@@ -164,12 +163,6 @@ test("synchronous row views retain provenance and only a pending read suspends",
     [Symbol.iterator]: rows[Symbol.iterator].bind(rows),
   };
   const key = (term) => term.value;
-  const expected = repeatedClassExpression(root, () => rows, key);
-  expect(expected.quads).toEqual(rows);
-  expect(repeatedClassExpression(root, () => view, key)).toEqual(expected);
-  expect(() => repeatedClassExpression(root, read, key)).toThrow(
-    "cannot suspend",
-  );
   for (const get of [() => rows, () => view, read]) {
     expect(await createRepeatedClassExpressionEligibility(get)(root)).toBe(
       true,
@@ -197,22 +190,8 @@ test("pending incoming-edge checks complete before a region or copy is accepted"
   await expect(eligible(branch, () => Promise.reject(reason))).rejects.toBe(
     reason,
   );
-  const rows = await read(leaf);
-  const syncCopy = repeatedClassExpression(
-    leaf,
-    () => rows,
-    (term) => term.value,
-    () => true,
-  );
-  expect(syncCopy.quads).toEqual(rows);
-  expect(() =>
-    repeatedClassExpression(
-      leaf,
-      () => rows,
-      (term) => term.value,
-      async () => true,
-    ),
-  ).toThrow("cannot suspend");
+  expect(await eligible(branch, () => true)).toBe(true);
+  expect(await eligible(branch, async () => true)).toBe(true);
 });
 
 test.each(["ascending", "reverse", "permuted", "gapped"])(

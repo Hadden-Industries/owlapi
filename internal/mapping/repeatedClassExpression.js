@@ -231,27 +231,6 @@ export function createRepeatedClassExpressionReader(
   return (root) => read(root, true);
 }
 
-/** Identify an authored class-expression tree independent of its blank node labels. */
-export function repeatedClassExpression(
-  root,
-  outgoing,
-  termKey,
-  isExclusive,
-  { check, validateOnly = false } = {},
-) {
-  // No turn provider on this path: the walk completes synchronously.
-  const step = walkExpression(
-    root,
-    outgoing,
-    termKey,
-    isExclusive,
-    check,
-    validateOnly,
-  ).next();
-  if (!step.done) throw new Error("Synchronous RDF matching cannot suspend");
-  return step.value;
-}
-
 // The first repeated blank either closes an active cycle or has two
 // incoming edges. A completed tree has no cycles, so a skip need account
 // only for joins. Give those physical nodes consecutive postorder numbers.
@@ -439,10 +418,8 @@ export function createRepeatedClassExpressionEligibility(
     const walk = walkExpression(
       root,
       outgoing,
-      undefined,
       isExclusive,
       check,
-      true,
       cooperate,
       isExclusive ? undefined : index,
     );
@@ -452,21 +429,10 @@ export function createRepeatedClassExpressionEligibility(
   };
 }
 
-function* walkExpression(
-  root,
-  outgoing,
-  termKey,
-  isExclusive,
-  check,
-  validateOnly,
-  cooperate,
-  index,
-) {
+function* walkExpression(root, outgoing, isExclusive, check, cooperate, index) {
   const pending = [[root, "class", 0, 0]];
   const visited = new Set();
   const coverage = index && new Coverage();
-  const tokens = validateOnly ? undefined : [];
-  const quads = validateOnly ? undefined : [];
   while (pending.length) {
     const turn = cooperate?.();
     if (turn) yield turn;
@@ -500,7 +466,6 @@ function* walkExpression(
       if (!isTerminalOperand(term, role)) return undefined;
       if (parent?.role === "class" && role === "class")
         parent.height = Math.max(parent.height, 1);
-      tokens?.push(termKey(term));
       continue;
     }
     if ((role !== "class" && role !== "list") || repeated) return undefined;
@@ -532,7 +497,6 @@ function* walkExpression(
     const fields = constructorFields(role, statements);
     if (!fields) return undefined;
     const { values, predicates } = fields;
-    tokens?.push(predicates);
     let region;
     if (index && !prior) {
       region = {
@@ -553,7 +517,6 @@ function* walkExpression(
         region,
       ]);
     }
-    if (quads) for (const statement of statements) quads.push(statement);
   }
-  return validateOnly ? true : { signature: JSON.stringify(tokens), quads };
+  return true;
 }

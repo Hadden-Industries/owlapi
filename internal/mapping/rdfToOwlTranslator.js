@@ -69,7 +69,6 @@ import { createRdfReadView } from "./rdfReadView.js";
 import {
   createRepeatedClassExpressionReader,
   createRepeatedClassExpressionEligibility,
-  repeatedClassExpression,
 } from "./repeatedClassExpression.js";
 import { createPreserveRoleListReader } from "./preserveRoleList.js";
 import { selectPreserveRoles } from "./preserveRoleSelection.js";
@@ -5463,23 +5462,12 @@ class RdfGraphInterpreter {
       return shape;
     }
     const checkedSubclassTargets = new Set();
-    const classExpressionTargets = new Map();
     const isExclusiveCopy = (term) => {
       const rows = runCooperativeSteps(incoming(term));
       return rows instanceof Promise
         ? rows.then((entry) => entry.count === 1)
         : rows.count === 1;
     };
-    const repeatedExpression = compact
-      ? this.#compactRepeatedExpressionMatcher(isExclusiveCopy)
-      : (source, predicate, target) =>
-          this.#findRepeatedClassExpressionTarget(
-            source,
-            predicate,
-            target,
-            classExpressionTargets,
-            isExclusiveCopy,
-          );
     return {
       isAsserted: (...args) => runCooperativeSteps(isAsserted(...args)),
       shapeOf: (term) => runCooperativeSteps(shapeOf(term)),
@@ -5497,7 +5485,9 @@ class RdfGraphInterpreter {
             cooperate,
           ),
         ),
-      repeatedExpression,
+      repeatedExpression: compact
+        ? this.#compactRepeatedExpressionMatcher(isExclusiveCopy)
+        : undefined,
     };
   }
 
@@ -5578,16 +5568,13 @@ class RdfGraphInterpreter {
     }
   }
 
-  #checkRepeatedClassExpression(_term, depth, listLength) {
-    this.#execution.checkEach();
-    if (depth !== undefined) this.#checkExpressionDepth(depth);
-    if (listLength !== undefined) this.#checkRdfListLength(listLength);
-  }
-
   #compactRepeatedExpressionMatcher(isExclusiveCopy) {
     const outgoing = this.#read.orderedOutgoing;
-    const check = (term, depth, listLength) =>
-      this.#checkRepeatedClassExpression(term, depth, listLength);
+    const check = (_term, depth, listLength) => {
+      this.#execution.checkEach();
+      if (depth !== undefined) this.#checkExpressionDepth(depth);
+      if (listLength !== undefined) this.#checkRdfListLength(listLength);
+    };
     const cooperate = () => this.#execution.cooperate();
     const traversal = {
       check,
@@ -5653,54 +5640,6 @@ class RdfGraphInterpreter {
       }
       return bucket.decision.kind === "unique";
     };
-  }
-
-  #findRepeatedClassExpressionTarget(
-    source,
-    predicate,
-    target,
-    targetCache,
-    isExclusiveCopy,
-  ) {
-    const outgoing = (term) => this.#outgoing(term);
-    const traversal = {
-      check: (term, depth, listLength) =>
-        this.#checkRepeatedClassExpression(term, depth, listLength),
-    };
-    const copied = repeatedClassExpression(
-      target,
-      outgoing,
-      termKey,
-      isExclusiveCopy,
-      traversal,
-    );
-    if (!copied) return undefined;
-    const key = JSON.stringify([termKey(source), predicate]);
-    let targets = targetCache.get(key);
-    if (!targets) {
-      targets = new Map();
-      for (const { object } of this.#outgoing(source, predicate)) {
-        this.#execution.checkEach();
-        if (object.termType !== "BlankNode") continue;
-        const authored = repeatedClassExpression(
-          object,
-          outgoing,
-          termKey,
-          undefined,
-          traversal,
-        );
-        if (!authored) continue;
-        targets.set(
-          authored.signature,
-          targets.has(authored.signature)
-            ? null
-            : { baseTarget: object, baseQuads: authored.quads },
-        );
-      }
-      targetCache.set(key, targets);
-    }
-    const base = targets.get(copied.signature);
-    return base && { ...base, targetQuads: copied.quads };
   }
 
   *#findDetachedSubclassRestriction(
