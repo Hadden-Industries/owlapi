@@ -2456,6 +2456,116 @@ for (const observe of [observeDirect, observeManager])
     },
   );
 
+const draftPrefixes =
+  prefixes +
+  `@prefix owl2: <${markerNamespaces.owl2}> . @prefix owl11: <${markerNamespaces.owl11}> . `;
+const physicalChain = (end, extra = "") =>
+  `[rdf:first :q; rdf:rest [rdf:first :p; rdf:rest ${end} ${extra}]]`;
+const validChain = "(:q :p)";
+const legacyChain = physicalChain("owl2:nil");
+const equalHeads = [validChain, validChain];
+for (const observe of [observeDirect, observeManager]) {
+  test.each([
+    ["legacy copy", equalHeads, legacyChain, false],
+    [
+      "legacy assertions",
+      [legacyChain, physicalChain("owl11:nil")],
+      validChain,
+      false,
+    ],
+    ["valid first", [validChain, legacyChain], validChain, true],
+    ["valid last", [legacyChain, validChain], validChain, true],
+    ["single assertion", [legacyChain], validChain, true],
+    ["single copy", [validChain], legacyChain, true],
+    [
+      "identical links",
+      equalHeads,
+      physicalChain("rdf:nil, rdf:nil", "; rdf:first :p"),
+      true,
+    ],
+    ["conflicting rest", equalHeads, physicalChain("rdf:nil, owl2:nil"), false],
+    [
+      "conflicting rest reversed",
+      equalHeads,
+      physicalChain("owl2:nil, rdf:nil"),
+      false,
+    ],
+    [
+      "conflicting first predicates",
+      equalHeads,
+      physicalChain("rdf:nil", "; owl2:first :p"),
+      false,
+    ],
+    [
+      "conflicting rest predicates",
+      equalHeads,
+      physicalChain("rdf:nil", "; owl11:rest rdf:nil"),
+      false,
+    ],
+    ["alias predicates", equalHeads, "[owl2:first :q; owl11:rest (:p)]", true],
+    [
+      "exact legacy",
+      ["_:live", validChain],
+      "_:live",
+      true,
+      "_:live rdf:first :q; rdf:rest [rdf:first :p; rdf:rest owl11:nil] . ",
+    ],
+    [
+      "cached legacy tail",
+      equalHeads,
+      "[rdf:first :q; rdf:rest _:tail]",
+      false,
+      "_:tail rdf:first :p; rdf:rest owl11:nil . " +
+        chainCopy('rdfs:label "other"', "[rdf:first :other; rdf:rest _:tail]"),
+    ],
+  ])(
+    observe.name + " checks physical chain eligibility for %s",
+    async (id, heads, target, recovered, before = "") => {
+      const text =
+        draftPrefixes +
+        before +
+        `:z owl:propertyChainAxiom ${heads.join(", ")} . ` +
+        chainCopy('rdfs:label "hi"', target);
+      const row = await observe(
+        explicitEntries([{ id, format: "turtle", text }])[0],
+      );
+      expect(row.failure).toBeNull();
+      expect(row.axioms).toEqual([recovered ? chain("z", "hi") : chain("z")]);
+      if (!recovered)
+        expect(row.unparsed).toContainEqual(
+          expect.objectContaining({
+            predicate: named(rdfs + "label"),
+            object: rdfLiteral("hi"),
+          }),
+        );
+    },
+  );
+  test.each([
+    [
+      "assertion",
+      physicalChain("rdf:nil, owl2:nil") + ", " + validChain,
+      validChain,
+    ],
+    ["single copy", validChain, physicalChain("rdf:nil, owl2:nil")],
+  ])(
+    observe.name + " reports physical chain acquisition errors on %s",
+    async (id, heads, target) => {
+      const text =
+        draftPrefixes +
+        `:z owl:propertyChainAxiom ${heads} . ` +
+        chainCopy('rdfs:label "hi"', target);
+      const entry = explicitEntries([{ id, format: "turtle", text }])[0];
+      await expect(
+        capped(entry, observe === observeManager, 2),
+      ).rejects.toMatchObject({
+        code: "OWL_SYNTAX_ERROR",
+        predicate: rdf + "rest",
+        observed: 2,
+      });
+    },
+  );
+}
+
 const chainVariants = [
   ["same", repeatedHeads + hiCopy + hiCopy, [chain("z", "hi")]],
   ["empty", repeatedHeads + chainCopy(""), [chain("z")]],

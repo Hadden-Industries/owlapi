@@ -3863,6 +3863,8 @@ export class JavaRdfTraversal {
           this.#recordRole("class", this.#keys.resource(term));
       },
       checkCell: (term) => this.#lists.checkCell(this.#keys.resource(term)),
+      hasSingleLinks: (term) =>
+        this.#lists.hasSingleLinks(this.#keys.resource(term)),
       consumeConstructorTypes: (term, types) => {
         const owner = this.#keys.resource(term);
         const predicate = this.#keys.vocabulary(R.type);

@@ -8723,6 +8723,10 @@ class RdfGraphInterpreter {
           run: segment,
           offset: segment.length++,
           member: first[0].object.value,
+          eligible:
+            scope.hasSingleLinks(node) &&
+            (rest[0].object.termType === "BlankNode" ||
+              this.#read.origin(rest[0]).object.value === RDF_VOCABULARY.nil),
         };
         chainCells.set(key, cell);
         start ??= cell;
@@ -8745,6 +8749,8 @@ class RdfGraphInterpreter {
         cursor = cursor.next;
       }
       let suffix = cursor?.suffix ?? empty;
+      // Physical evidence belongs to this path, never to an interned signature.
+      let eligible = cursor?.eligible ?? true;
       while (path.length) {
         const pause = this.#execution.cooperate();
         if (pause) await pause;
@@ -8755,8 +8761,10 @@ class RdfGraphInterpreter {
           byTail.set(suffix, { length: suffix.length + 1 });
         suffix = byTail.get(suffix);
         cell.suffix = suffix;
+        eligible &&= cell.eligible;
+        cell.eligible = eligible;
       }
-      if (suffix.length >= 2) return suffix;
+      if (suffix.length >= 2) return start;
     };
     return {
       matchReifiedTarget: async (source, predicate, target) => {
@@ -8772,7 +8780,7 @@ class RdfGraphInterpreter {
           let signatures = assertedChains.get(key);
           if (!signatures) {
             // A signature permits dispatch on the copy. No asserted head supplies its result.
-            signatures = new Set();
+            signatures = new Map();
             const selected = outgoing(source, predicate.value);
             const rows =
               selected instanceof Promise ? await selected : selected;
@@ -8780,11 +8788,25 @@ class RdfGraphInterpreter {
               const pause = this.#execution.cooperate();
               if (pause) await pause;
               const shape = await chainShape(object);
-              if (shape !== undefined) signatures.add(shape);
+              if (!shape) continue;
+              const prior = signatures.get(shape.suffix);
+              if (prior) {
+                prior.unique = false;
+                prior.hasEligible ||= shape.eligible;
+              } else {
+                signatures.set(shape.suffix, {
+                  unique: true,
+                  hasEligible: shape.eligible,
+                });
+              }
             }
             assertedChains.set(key, signatures);
           }
-          if (signatures.size > 0 && signatures.has(await chainShape(target)))
+          if (!signatures.size) return;
+          const copy = await chainShape(target);
+          const match = copy && signatures.get(copy.suffix);
+          // Preserve the original single-match rule, including Java aliases.
+          if (match && (match.unique || (match.hasEligible && copy.eligible)))
             return "copied-chain";
           return;
         }

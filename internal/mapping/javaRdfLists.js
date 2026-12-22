@@ -202,6 +202,11 @@ export class JavaRdfLists {
     }
   }
 
+  // Matching must neither consume links nor raise an acquisition error.
+  hasSingleLinks(cell) {
+    return this.#first.count(cell) === 1 && this.#rest.count(cell) === 1;
+  }
+
   // Structural readers project aliases and converted literals together.
   // Validate against the same physical links as the chain reader first.
   checkCell(cell) {

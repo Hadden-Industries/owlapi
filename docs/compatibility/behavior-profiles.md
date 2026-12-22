@@ -470,6 +470,8 @@ Missing, ambiguous and different copied expressions remain visible as unparsed R
 For `owl:propertyChainAxiom`, Java-compatible mapping first looks for the original target.
 If the target is a separate list, the same named superproperty must have an asserted chain of the same named properties in the same order, including repeated members.
 Several matching list heads qualify under [ADR 0020](../adr/0020-repeated-named-property-chains.md).
+In that case the copy and at least one matching assertion need unambiguous list links and an original `rdf:nil` terminator.
+The legacy terminator recovery for a single match is unchanged.
 Each occurrence still undergoes its own validation.
 Different annotation sets produce separate axioms.
 Missing or reversed chains remain unmatched unless that exact sequence is also asserted.
