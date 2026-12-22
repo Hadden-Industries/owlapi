@@ -571,6 +571,16 @@ windowsTest(
       { campaignAttempt: "probe", envelopeName: "javaRdfLoad" },
       [],
     );
+    const fetchImpl = jest.fn();
+    // An invalid seed iterable prevents even a regressed guard from launching PowerShell.
+    await expect(
+      runWindowsComparisonJob(
+        request,
+        { ...selected, fetchImpl, localSeeds: {} },
+        "unused",
+      ),
+    ).rejects.toThrow("fetchImpl");
+    expect(fetchImpl).not.toHaveBeenCalled();
     await expect(isProtectedPreparation(request, selected)).resolves.toBe(true);
     await expect(
       isProtectedPreparation({ ...request, action: "verify" }, selected),
@@ -589,75 +599,88 @@ windowsTest(
 
 windowsTest(
   "only javaRdfLoad preparation enters the selected Windows Job under the producer lock",
-  async () => {
-    const request = {
-      action: "prepare",
-      suite: "paired-corpus",
-      input: "w3c-time-gregorian",
-      measurements: ["performance"],
-      jsPerformanceOnly: true,
-    };
-    const environment = {
-      campaignAttempt: "probe",
-      envelopeName: "javaRdfLoad",
-      registryVersion: "invalid",
-    };
-    const jobs = await import("./comparison-job.mjs");
-    const locks = await import("../../scripts/comparison-host-lock.mjs");
-    const events = [];
-    try {
-      jest.unstable_mockModule("./comparison-job.mjs", () => ({
-        ...jobs,
-        runWindowsComparisonJob: async (selected, options) => {
-          events.push([
-            selected.action,
-            options.envelope.name,
-            options.memoryBudgetMiB,
-          ]);
-          return "protected";
-        },
-      }));
-      jest.unstable_mockModule(
-        "../../scripts/comparison-host-lock.mjs",
-        () => ({
-          ...locks,
-          withComparisonHostProducerLock: async (operation) => {
-            events.push("locked");
-            try {
-              return await operation();
-            } finally {
-              events.push("released");
-            }
+  () =>
+    withScratch(async (campaignDirectory) => {
+      const request = {
+        action: "prepare",
+        suite: "paired-corpus",
+        input: "w3c-time-gregorian",
+        measurements: ["performance"],
+        jsPerformanceOnly: true,
+      };
+      const environment = {
+        campaignDirectory,
+        campaignAttempt: "probe",
+        envelopeName: "javaRdfLoad",
+        registryVersion: "invalid",
+      };
+      const jobs = await import("./comparison-job.mjs");
+      const locks = await import("../../scripts/comparison-host-lock.mjs");
+      const events = [];
+      try {
+        jest.unstable_mockModule("./comparison-job.mjs", () => ({
+          ...jobs,
+          runWindowsComparisonJob: async (selected, options) => {
+            events.push([
+              selected.action,
+              options.envelope.name,
+              options.memoryBudgetMiB,
+            ]);
+            return "protected";
           },
-        }),
-      );
-      await jest.isolateModulesAsync(async () => {
-        const { runComparison: dispatch } =
-          await import("./compare-java-js.mjs");
-        await expect(dispatch(request, environment)).resolves.toBe("protected");
-        expect(events).toEqual([
-          "locked",
-          ["prepare", "javaRdfLoad", 2048],
-          "released",
-        ]);
-        await expect(
-          dispatch(request, { ...environment, envelopeName: "standard" }),
-        ).rejects.toThrow("Public registry qualification");
-        await expect(
-          dispatch({ ...request, action: "verify" }, environment),
-        ).rejects.toThrow("measurement-start.json");
-        expect(events.slice(3)).toEqual([
-          "locked",
-          "released",
-          "locked",
-          "released",
-        ]);
-      });
-    } finally {
-      jest.unstable_unmockModule("./comparison-job.mjs");
-      jest.unstable_unmockModule("../../scripts/comparison-host-lock.mjs");
-    }
-  },
+        }));
+        jest.unstable_mockModule(
+          "../../scripts/comparison-host-lock.mjs",
+          () => ({
+            ...locks,
+            withComparisonHostProducerLock: async (operation) => {
+              events.push("locked");
+              try {
+                return await operation();
+              } finally {
+                events.push("released");
+              }
+            },
+          }),
+        );
+        await jest.isolateModulesAsync(async () => {
+          const { runComparison: dispatch } =
+            await import("./compare-java-js.mjs");
+          const fetchImpl = jest.fn();
+          await expect(
+            dispatch(request, { ...environment, fetchImpl }),
+          ).rejects.toThrow("fetchImpl");
+          await expect(
+            dispatch(request, { ...environment, acquire: fetchImpl }),
+          ).rejects.toThrow("cannot transfer acquire");
+          expect(fetchImpl).not.toHaveBeenCalled();
+          expect(events).toEqual([]);
+          await expect(dispatch(request, environment)).resolves.toBe(
+            "protected",
+          );
+          expect(events).toEqual([
+            "locked",
+            ["prepare", "javaRdfLoad", 2048],
+            "released",
+          ]);
+          await expect(
+            dispatch(request, { ...environment, envelopeName: "standard" }),
+          ).rejects.toThrow("Public registry qualification");
+          await expect(
+            dispatch({ ...request, action: "verify" }, environment),
+          ).rejects.toThrow("measurement-start.json");
+          expect(events.slice(3)).toEqual([
+            "locked",
+            "released",
+            "locked",
+            "released",
+          ]);
+        });
+      } finally {
+        jest.unstable_unmockModule("./comparison-job.mjs");
+        jest.unstable_unmockModule("../../scripts/comparison-host-lock.mjs");
+      }
+    }),
 );
 
 test("a performance-only diagnostic requires the requested offline worker settings", () => {

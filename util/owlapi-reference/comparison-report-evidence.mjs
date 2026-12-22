@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { readControllerBlob } from "../../scripts/release-controller-blob.mjs";
 import { analyzeBalancedLoads } from "./comparison-blocks.mjs";
 import {
+  admitsFixedReserve,
   assessCampaignMeasurement,
   declaresPerformanceAffinity,
   normalizeBackgroundCpuLimit,
@@ -198,6 +199,7 @@ export function projectPeakReportObservation({
   definition,
   javaSeries,
   measurement,
+  observations,
   hostTrialsAvailable = true,
 }) {
   const source = observation.sourceThroughLoad;
@@ -265,6 +267,7 @@ export function projectPeakReportObservation({
       ) &&
       policy?.budget &&
       protocol.measurement?.protectedJob === true &&
+      admitsFixedReserve(envelope, observations) &&
       policy.admissionBudgetMiB === envelope?.windowsJobMiB,
     budget: policy?.budget,
     envelope,
@@ -1213,7 +1216,10 @@ function assertPortableBenchmark(index, c, base, nativeSeries, trialsAttested) {
       execution.measurementEvidence?.seal.original.observations.find(
         ({ kind, status }) => kind === "admission" && status === "admitted",
       );
+    const observations =
+      execution.measurementEvidence?.seal.original.observations;
     const hostTrialsAvailable =
+      admitsFixedReserve(protocol.envelope, observations) &&
       admittedPerformanceCores({ processor: admission?.processor }) &&
       admission?.budgetMiB === protocol.envelope?.windowsJobMiB &&
       trialsAttested(
@@ -1243,6 +1249,7 @@ function assertPortableBenchmark(index, c, base, nativeSeries, trialsAttested) {
       definition,
       javaSeries,
       measurement: execution.measurement,
+      observations,
       hostTrialsAvailable,
     });
     if (embedded || downgrade) {

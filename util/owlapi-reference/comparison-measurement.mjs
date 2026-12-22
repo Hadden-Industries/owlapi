@@ -251,6 +251,21 @@ function backgroundActivity(limit, events, windows, protocol) {
   };
 }
 
+/** Only javaRdfLoad requires a fixed reserve attested by the native launcher. */
+export function admitsFixedReserve(envelope, observations) {
+  if (envelope?.name !== "javaRdfLoad") return true;
+  const [start, admission] = observations ?? [];
+  return (
+    start?.kind === "start" &&
+    admission?.kind === "admission" &&
+    admission.status === "admitted" &&
+    envelope.windowsJobMiB === 2048 &&
+    envelope.windowsReserveMiB === 1024 &&
+    admission.budgetMiB === envelope.windowsJobMiB &&
+    admission.reserveBytes === envelope.windowsReserveMiB * 1024 ** 2
+  );
+}
+
 function checkWindowsHost(plan, windows, host, activity) {
   const events = host.observations;
   const [start, admission] = events;
@@ -259,13 +274,7 @@ function checkWindowsHost(plan, windows, host, activity) {
     return "host-observation-unavailable";
   if (admission.status === "refused")
     return admission.reason ?? "native-refusal";
-  if (
-    plan.envelope?.name === "javaRdfLoad" &&
-    (plan.envelope.windowsJobMiB !== 2048 ||
-      plan.envelope.windowsReserveMiB !== 1024 ||
-      admission.budgetMiB !== plan.envelope.windowsJobMiB ||
-      admission.reserveBytes !== plan.envelope.windowsReserveMiB * 1024 ** 2)
-  )
+  if (!admitsFixedReserve(plan.envelope, events))
     return "memory-envelope-mismatch";
   if (final?.kind !== "final") return "launcher-did-not-settle";
   if (final.status !== "exited" || final.exitCode !== 0)

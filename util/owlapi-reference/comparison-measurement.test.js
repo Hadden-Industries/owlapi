@@ -142,6 +142,7 @@ test("javaRdfLoad requires both native limits while preserving typed refusals", 
   expect(assess("off", { envelope, admission }).status).toBe("timing-review");
   for (const fields of [
     {},
+    { budgetMiB: 2048 },
     { ...admission, budgetMiB: 2047 },
     { ...admission, reserveBytes: 1073741823 },
   ])

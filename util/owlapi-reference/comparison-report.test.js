@@ -438,6 +438,8 @@ describe("portable Java and JavaScript report", () => {
       javaSeries = java,
       warmFailed = false,
       hostMeasurement = measurement,
+      selected = envelope,
+      admission,
     ) => {
       observed.sourceThroughLoad = {
         protocol: sourceProtocol,
@@ -469,20 +471,42 @@ describe("portable Java and JavaScript report", () => {
               jsPeakBytes,
               javaPeakBytes: 1000,
               ratio: jsPeakBytes / 1000,
-              envelope: envelope.name,
-              budgetSha256: envelope.budgetSha256,
+              envelope: selected.name,
+              budgetSha256: selected.budgetSha256,
             };
       return projectPeakReportObservation({
         verdict,
-        envelope,
-        policy,
-        protocol: probe,
+        envelope: selected,
+        policy: { ...policy, admissionBudgetMiB: selected.windowsJobMiB },
+        observations: [{ kind: "start" }, admission],
+        protocol: { ...probe, envelope: selected },
         observation: observed,
         definition,
         javaSeries,
         measurement: hostMeasurement,
       });
     };
+    const guarded = {
+      name: "javaRdfLoad",
+      budgetSha256: sha256(budget),
+      ...JSON.parse(budget).envelopes.javaRdfLoad,
+    };
+    const accepted = { kind: "admission", status: "admitted", budgetMiB: 2048 };
+    for (const admission of [
+      accepted,
+      { ...accepted, reserveBytes: 1073741823 },
+    ]) {
+      expect(
+        memory(1700, "unassessed", java, false, measurement, guarded, admission)
+          .verdict.status,
+      ).toBe("unassessed");
+    }
+    expect(
+      memory(1700, "within-budget", java, false, measurement, guarded, {
+        ...accepted,
+        reserveBytes: 1073741824,
+      }).verdict.ratio,
+    ).toBe(1.7);
     expect(memory(1700, "within-budget").verdict.ratio).toBe(1.7);
     expect(memory(2000, "within-budget").verdict.ratio).toBe(2);
     expect(() => memory(2004, "within-budget")).toThrow(

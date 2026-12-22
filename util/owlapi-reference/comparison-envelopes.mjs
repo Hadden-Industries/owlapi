@@ -35,6 +35,21 @@ export function usesJavaRdfLoad(request, environment) {
     throw Error(
       "javaRdfLoad requires a guarded Windows paired-corpus JS-only or balanced JS/JS measurement",
     );
+  // A JSON worker request would silently discard caller-controlled acquisition.
+  if (request.action === "prepare") {
+    const callback =
+      environment.fetchImpl !== undefined
+        ? "fetchImpl"
+        : Object.keys(environment).find(
+            (key) => typeof environment[key] === "function",
+          );
+    if (callback !== undefined)
+      throw Error(
+        "Protected preparation cannot transfer " +
+          callback +
+          " to the Windows Job",
+      );
+  }
   return true;
 }
 

@@ -567,6 +567,7 @@ export async function readComparisonUpdate(directory, options = {}) {
           : { status: "unassessed" },
         envelope,
         policy: peakPolicy,
+        observations: run.measurementEvidence?.seal.original.observations,
         protocol: attempt.protocols,
         observation,
         definition: { ...base, ...observation.settings },

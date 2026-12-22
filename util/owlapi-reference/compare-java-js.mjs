@@ -75,6 +75,7 @@ import {
   reportSourceLoadSummary,
 } from "./comparison-performance.mjs";
 import {
+  admitsFixedReserve,
   assessCampaignMeasurement,
   backgroundCpuProtocol,
   declaresPerformanceAffinity,
@@ -2572,6 +2573,10 @@ async function verifyComparison(entries, measurements, options) {
             comparable:
               sourceReport.comparison.coldComplete &&
               plan?.protectedJob &&
+              admitsFixedReserve(
+                options.envelope,
+                seal?.original.observations,
+              ) &&
               admission?.budgetMiB === options.envelope?.windowsJobMiB &&
               admission?.processor?.classification === "performance-only" &&
               declaresPerformanceAffinity(admission.processor),
