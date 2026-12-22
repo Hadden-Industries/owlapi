@@ -8771,7 +8771,8 @@ class RdfGraphInterpreter {
           const key = this.#termIndexKey(source);
           let signatures = assertedChains.get(key);
           if (!signatures) {
-            signatures = new Map();
+            // A signature permits dispatch on the copy. No asserted head supplies its result.
+            signatures = new Set();
             const selected = outgoing(source, predicate.value);
             const rows =
               selected instanceof Promise ? await selected : selected;
@@ -8779,15 +8780,11 @@ class RdfGraphInterpreter {
               const pause = this.#execution.cooperate();
               if (pause) await pause;
               const shape = await chainShape(object);
-              if (shape !== undefined)
-                signatures.set(shape, !signatures.has(shape));
+              if (shape !== undefined) signatures.add(shape);
             }
             assertedChains.set(key, signatures);
           }
-          if (
-            signatures.size > 0 &&
-            signatures.get(await chainShape(target)) === true
-          )
+          if (signatures.size > 0 && signatures.has(await chainShape(target)))
             return "copied-chain";
           return;
         }

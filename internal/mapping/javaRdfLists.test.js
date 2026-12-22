@@ -389,3 +389,19 @@ test.each([
     );
   },
 );
+
+test("a borrowed chain rejects a literal omitted by its first reader", async () => {
+  const { index, head, member, limits } = listFixture();
+  await index.readList(head, (item) =>
+    item === member ? { kind: "OWLObjectProperty" } : undefined,
+  );
+  const decode = jest.fn();
+  await expect(index.readChain(head, decode)).rejects.toThrow(
+    "Invalid RDF term for an object property expression",
+  );
+  expect(decode).not.toHaveBeenCalled();
+  expect(
+    limits.checkExpressionDepth.mock.calls.map(([, depth]) => depth),
+  ).toEqual([1, 1]);
+  expect(limits.requireListArity).not.toHaveBeenCalled();
+});

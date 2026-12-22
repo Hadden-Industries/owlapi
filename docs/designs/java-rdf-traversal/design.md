@@ -556,6 +556,10 @@ An eligibility cache must still reflect the current evidence.
    Redispatch the represented statement through ordinary dispatch at that instant.
    It may have a structurally equal but physically separate list head.
    Keep the repository's [detached target conditions](../../compatibility/behavior-profiles.md) for missing, ambiguous or nonmatching structures.
+   For a named superproperty, [equal ordered chains of named properties](../../adr/0020-repeated-named-property-chains.md) can have several asserted heads.
+   An exact target takes priority.
+   Otherwise, membership of the validated sequence permits redispatch on the copy.
+   It gives no authority to claim an asserted neighbour or reuse another visit's factory result.
 2. A matching reified `onClass` or `onDataRange` can fall through to a declared object assertion, even for an object/data pair.
    The other three resource slots have their own handlers.
    Keep the original slots out of the root sweep.

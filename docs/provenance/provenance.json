@@ -9023,6 +9023,24 @@
       ]
     },
     {
+      "id": "JAVA-RDF-142-EQUIVALENT-CHAIN-HEADS",
+      "reference": "referenceOwlapi551Release",
+      "question": "Can different asserted list heads support an annotated copy of the same named property chain?",
+      "publicBasis": "DEC-155 and public OWLAPI 5.5.1 manager loads of one, two and three equal chains in Turtle and RDF/XML, with annotation axioms enabled and disabled.",
+      "implementationSourcesInspected": [
+        "parsers/src/main/java/org/semanticweb/owlapi/rdf/rdfxml/parser/TripleHandlers.java"
+      ],
+      "sourceRevision": "f760b3a4c107c6d5f90f856e5680c39b18af646f",
+      "reason": "Separate redispatch of a represented ordered list from the choice of a particular asserted list head.",
+      "finding": "The released reader kept the labelled chain regardless of the number of equal heads. Distinct string and boolean payloads stayed separate. It also constructed an unasserted A/D chain alongside asserted A/B chains. DEC-155 excludes that broader recovery.",
+      "productionUse": "Require an exact ordered chain signature on the named superproperty after an exact-target miss. Keep acquisition and annotation settlement local to each occurrence. No implementation text or Java control flow was copied.",
+      "evidence": [
+        "docs/adr/0020-repeated-named-property-chains.md",
+        "docs/plans/2026-12-22-java-rdf-correctness-and-load-speed-implementation-plan.md",
+        "internal/mapping/javaRdfAxiomSettlement.test.js"
+      ]
+    },
+    {
       "id": "PHASE1-RESEARCH-INVERSE-PROPERTY-AXIOM",
       "question": "Whether inverse-object-property axiom operands are order-insensitive while retaining a repeated operand",
       "publicBasis": "W3C OWL 2 Structural Specification section 9.2.4 and public OWLAPI API behavior",

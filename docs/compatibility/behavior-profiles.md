@@ -466,6 +466,14 @@ An optional `rdf:type rdf:List` marker on either side does not affect the match.
 The parser still counts that statement against the input limit.
 Other cell fields prevent this recovery.
 Missing, ambiguous and different copied expressions remain visible as unparsed RDF.
+
+For `owl:propertyChainAxiom`, Java-compatible mapping first looks for the original target.
+If the target is a separate list, the same named superproperty must have an asserted chain of the same named properties in the same order, including repeated members.
+Several matching list heads qualify under [ADR 0020](../adr/0020-repeated-named-property-chains.md).
+Each occurrence still undergoes its own validation.
+Different annotation sets produce separate axioms.
+Missing or reversed chains remain unmatched unless that exact sequence is also asserted.
+
 Strict mapping requires the original RDF term identity specified in [Table 17 of the OWL 2 RDF mapping](https://www.w3.org/TR/owl2-mapping-to-rdf/#Parsing_of_Annotated_Axioms).
 
 The Java-compatible RDF loader can discard a sole declared header's IRI when an ontology annotation refers to that IRI and the header has imports.

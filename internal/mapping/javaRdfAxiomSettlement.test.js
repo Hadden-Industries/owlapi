@@ -648,7 +648,6 @@ const detachedChainEntries = traversalInventory(
   [
     ["missing", ""],
     ["different", ":z owl:propertyChainAxiom (:p :q) . "],
-    ["ambiguous", ":z owl:propertyChainAxiom (:q :p), (:q :p) . "],
   ].map(([id, base]) => ({
     id,
     format: "turtle",
@@ -2406,3 +2405,403 @@ test.each([
     );
   }
 });
+
+function chainCopy(payload, target = "(:q :p)", owner = "[]", source = ":z") {
+  return `${owner} a owl:Axiom; owl:annotatedSource ${source}; owl:annotatedProperty owl:propertyChainAxiom;
+    owl:annotatedTarget ${target}; ${payload} . `;
+}
+const repeatedHeads = ":z owl:propertyChainAxiom (:q :p), (:q :p) . ";
+const hiCopy = chainCopy('rdfs:label "hi"');
+
+function chainXml(count) {
+  const members =
+    '<rdf:Description rdf:about="urn:roles:q"/><rdf:Description rdf:about="urn:roles:p"/>';
+  return `<rdf:RDF xmlns:rdf="${rdf}" xmlns:owl="${owl}" xmlns:rdfs="${rdfs}">
+    <rdf:Description rdf:about="urn:roles:z">
+    ${`<owl:propertyChainAxiom rdf:parseType="Collection">${members}</owl:propertyChainAxiom>`.repeat(count)}
+    </rdf:Description>
+    <owl:Axiom><owl:annotatedSource rdf:resource="urn:roles:z"/>
+    <owl:annotatedProperty rdf:resource="${owl}propertyChainAxiom"/>
+    <owl:annotatedTarget rdf:parseType="Collection">${members}</owl:annotatedTarget>
+    <rdfs:label>hi</rdfs:label></owl:Axiom></rdf:RDF>`;
+}
+
+const headCounts = traversalInventory(
+  [1, 2, 3].flatMap((count) => [
+    {
+      id: "heads-" + count,
+      format: "turtle",
+      text:
+        prefixes +
+        ":z owl:propertyChainAxiom " +
+        Array(count).fill("(:q :p)").join(", ") +
+        " . " +
+        hiCopy,
+    },
+    { id: "heads-" + count, format: "rdfxml", text: chainXml(count) },
+  ]),
+).filter(
+  ({ request, mode }) => request.format !== "auto" && mode !== "default",
+);
+
+for (const observe of [observeDirect, observeManager])
+  test.each(headCounts)(
+    observe.name +
+      " $request.format $request.id $transport $mode recovers one copied chain",
+    async (entry) => {
+      const row = await observe(entry);
+      expect(row.failure).toBeNull();
+      expect(row.axioms).toEqual([chain("z", "hi")]);
+      expect(row.unparsed).toEqual([]);
+    },
+  );
+
+const chainVariants = [
+  ["same", repeatedHeads + hiCopy + hiCopy, [chain("z", "hi")]],
+  ["empty", repeatedHeads + chainCopy(""), [chain("z")]],
+  ["late-bare", hiCopy + hiCopy + repeatedHeads, [chain("z", "hi")]],
+  [
+    "distinct",
+    repeatedHeads + hiCopy + chainCopy('rdfs:label "bye"') + hiCopy,
+    [chain("z", "hi"), chain("z", "bye")],
+  ],
+  [
+    "distinct-reversed",
+    chainCopy('rdfs:label "bye"') + hiCopy + repeatedHeads,
+    [chain("z", "hi"), chain("z", "bye")],
+  ],
+  [
+    "typed",
+    repeatedHeads +
+      chainCopy("rdfs:label true") +
+      chainCopy('rdfs:label "true"'),
+    [
+      chain("z", "true"),
+      [
+        "OWLSubPropertyChainOfAxiom",
+        [op("q"), op("p")],
+        op("z"),
+        [
+          [
+            "OWLAnnotation",
+            entity("AnnotationProperty", rdfs + "label"),
+            [
+              "OWLLiteral",
+              "true",
+              "",
+              entity("Datatype", "http://www.w3.org/2001/XMLSchema#boolean"),
+            ],
+            [],
+          ],
+        ],
+      ],
+    ],
+  ],
+  [
+    "properties",
+    repeatedHeads + hiCopy + chainCopy('rdfs:comment "hi"'),
+    [
+      chain("z", "hi"),
+      [
+        "OWLSubPropertyChainOfAxiom",
+        [op("q"), op("p")],
+        op("z"),
+        [
+          [
+            "OWLAnnotation",
+            entity("AnnotationProperty", rdfs + "comment"),
+            ["OWLLiteral", "hi", "", string],
+            [],
+          ],
+        ],
+      ],
+    ],
+  ],
+  [
+    "independent",
+    repeatedHeads + ":z owl:propertyChainAxiom (:p :q) . " + hiCopy,
+    [chain("z", "hi"), ax("SubPropertyChainOf", [op("p"), op("q")], op("z"))],
+  ],
+  [
+    "live",
+    ":z owl:propertyChainAxiom _:live, (:q :p) . _:live rdf:first :q; rdf:rest (:p) . " +
+      chainCopy('rdfs:label "hi"', "_:live"),
+    [chain("z", "hi")],
+  ],
+  [
+    "repeated",
+    ":z owl:propertyChainAxiom (:q :q :p), (:q :q :p) . " +
+      chainCopy('rdfs:label "hi"', "(:q :q :p)"),
+    [
+      [
+        "OWLSubPropertyChainOfAxiom",
+        [op("q"), op("q"), op("p")],
+        op("z"),
+        [label("hi")],
+      ],
+    ],
+  ],
+];
+for (const managed of [true, false]) {
+  const route = managed ? "manager" : "direct";
+  for (const [id, body, expected] of chainVariants)
+    test.each(
+      explicitEntries([{ id, format: "turtle", text: prefixes + body }]),
+    )(
+      route +
+        " settles copied chain $request.id $transport $mode at its exact quota",
+      async (entry) => {
+        const cap = expected.length;
+        const { ontology, unparsed } = await cappedRead(entry, managed, cap);
+        const actual = [...ontology.getAxioms()].map((a) =>
+          a.toStructuralTuple(),
+        );
+        expect(actual).toHaveLength(cap);
+        expect(actual).toEqual(expect.arrayContaining(expected));
+        expect(unparsed).toEqual([]);
+        await expect(capped(entry, managed, cap - 1)).rejects.toMatchObject({
+          code: "RESOURCE_LIMIT_EXCEEDED",
+          resource: "maxAxioms",
+          limit: cap - 1,
+        });
+      },
+    );
+  test.each(["return", "throw", "abort"])(
+    route + " calls the supplied chain factory in order (%s)",
+    async (action) => {
+      const entry = explicitEntries([
+        {
+          id: "supplier",
+          format: "turtle",
+          text: prefixes + repeatedHeads + hiCopy,
+        },
+      ])[0];
+      const controller = new AbortController();
+      const reason = new Error("second chain");
+      const calls = [];
+      const factory = new (class extends OWLDataFactory {
+        getOWLSubPropertyChainOfAxiom(members, owner, annotations) {
+          expect(this).toBe(factory);
+          calls.push([
+            members.map((p) => p.iri.value),
+            owner.iri.value,
+            [...annotations].map((a) => a.value.lexicalForm),
+          ]);
+          if (calls.length === 2) {
+            if (action === "throw") throw reason;
+            if (action === "abort") controller.abort(reason);
+            return super.getOWLSubPropertyChainOfAxiom(
+              members,
+              members[0],
+              annotations,
+            );
+          }
+          return super.getOWLSubPropertyChainOfAxiom(
+            members,
+            owner,
+            annotations,
+          );
+        }
+      })(java);
+      const load = cappedRead(
+        entry,
+        managed,
+        3,
+        { signal: controller.signal },
+        false,
+        factory,
+      );
+      const bare = [["urn:roles:q", "urn:roles:p"], "urn:roles:z", []];
+      const annotated = [bare[0], bare[1], ["hi"]];
+      if (action === "return") {
+        const { ontology } = await load;
+        expect(calls).toEqual([annotated, bare, bare]);
+        const actual = [...ontology.getAxioms()].map((a) =>
+          a.toStructuralTuple(),
+        );
+        expect(actual).toHaveLength(2);
+        expect(actual).toEqual(
+          expect.arrayContaining([chain("z", "hi"), chain("q")]),
+        );
+      } else {
+        await expect(load).rejects.toBe(reason);
+        expect(calls).toEqual([annotated, bare]);
+      }
+    },
+  );
+}
+
+const unrelatedCopy = explicitEntries([
+  {
+    id: "chain-equal-count-unrelated",
+    format: "turtle",
+    text:
+      prefixes +
+      ":S owl:propertyChainAxiom (:A :B), (:A :B) . " +
+      chainCopy('rdfs:label "x"', "(:A :B)", "_:good", ":S") +
+      chainCopy('rdfs:label "other"', "_:ad", "_:bad", ":S") +
+      "_:ad rdf:first :A; rdf:rest (:D) . ",
+  },
+]);
+for (const observe of [observeManager, observeDirect])
+  test.each(unrelatedCopy)(
+    observe.name + " $request.id $transport $mode preserves only A/D metadata",
+    async (entry) => {
+      const row = await observe(entry);
+      expect(row.failure).toBeNull();
+      expect(row.axioms).toEqual([
+        [
+          "OWLSubPropertyChainOfAxiom",
+          [op("A"), op("B")],
+          op("S"),
+          [label("x")],
+        ],
+      ]);
+      const subject = {
+        termType: "BlankNode",
+        value: expect.stringMatching(/_a_bad$/u),
+      };
+      const target = {
+        termType: "BlankNode",
+        value: expect.stringMatching(/_a_ad$/u),
+      };
+      expect(row.unparsed).toHaveLength(5);
+      expect(row.unparsed).toEqual(
+        expect.arrayContaining(
+          [
+            [rdf + "type", named(owl + "Axiom")],
+            [owl + "annotatedSource", named("urn:roles:S")],
+            [owl + "annotatedProperty", named(owl + "propertyChainAxiom")],
+            [owl + "annotatedTarget", target],
+            [rdfs + "label", rdfLiteral("other")],
+          ].map(([predicate, object]) => ({
+            subject,
+            predicate: named(predicate),
+            object,
+          })),
+        ),
+      );
+    },
+  );
+
+for (const managed of [true, false]) {
+  const route = managed ? "manager" : "direct";
+  test(
+    route +
+      " preserves the physical shared-tail failure across equal chain heads",
+    async () => {
+      const entry = explicitEntries([
+        {
+          id: "shared-tail",
+          format: "turtle",
+          text:
+            prefixes +
+            "_:tail rdf:first :p; rdf:rest rdf:nil . :z owl:propertyChainAxiom [rdf:first :q; rdf:rest _:tail], [rdf:first :q; rdf:rest _:tail] . " +
+            hiCopy,
+        },
+      ])[0];
+      await expect(capped(entry, managed, 2)).rejects.toMatchObject({
+        code: "OWL_SYNTAX_ERROR",
+        message: "Shared or crossed RDF list tails are not allowed",
+      });
+    },
+  );
+  test.each([
+    ["inverse", "([owl:inverseOf :q] :p)", ":z"],
+    ["missing-tail", "[rdf:first :q; rdf:rest [rdf:first :p]]", ":z"],
+    ["owner", "(:q :p)", ":other"],
+    ["repeat", "(:q :q :p)", ":z"],
+  ])(
+    route + " leaves an unproved %s chain copy unmatched",
+    async (id, target, source) => {
+      const entry = explicitEntries([
+        {
+          id,
+          format: "turtle",
+          text:
+            prefixes +
+            repeatedHeads +
+            chainCopy('rdfs:label "hi"', target, "_:bad", source),
+        },
+      ])[0];
+      const row = await (managed ? observeManager : observeDirect)(entry);
+      expect(row.failure).toBeNull();
+      expect(row.axioms).toEqual(
+        id === "inverse"
+          ? [
+              chain("z"),
+              ax("InverseObjectProperties", [
+                ["OWLObjectInverseOf", op("q")],
+                op("q"),
+              ]),
+            ]
+          : [chain("z")],
+      );
+      expect(row.unparsed).toContainEqual({
+        subject: {
+          termType: "BlankNode",
+          value: expect.stringMatching(/_a_bad$/u),
+        },
+        predicate: named(rdfs + "label"),
+        object: rdfLiteral("hi"),
+      });
+    },
+  );
+}
+
+test.each(["Object", "Datatype"])(
+  "a detached chain revalidates borrowed %sProperty members in list order",
+  async (kind) => {
+    // The named owners schedule disjoint translation before the copied chain.
+    const entry = explicitEntries([
+      {
+        id: "borrowed",
+        format: "turtle",
+        text:
+          prefixes +
+          "_:h rdf:first :p; rdf:rest (:first) . :first a owl:ObjectProperty . " +
+          `:p a owl:${kind}Property . :first22090 a owl:AllDisjointProperties; owl:members _:h . :C owl:propertyChainAxiom (:p :first), (:p :first) . ` +
+          chainCopy('rdfs:label "hi"', "_:h", ":late0", ":C"),
+      },
+    ])[0];
+    const calls = [];
+    class Factory extends OWLDataFactory {
+      getOWLDisjointDataPropertiesAxiom(...args) {
+        calls.push("data");
+        return super.getOWLDisjointDataPropertiesAxiom(...args);
+      }
+      getOWLDisjointObjectPropertiesAxiom(...args) {
+        calls.push("disjoint");
+        return super.getOWLDisjointObjectPropertiesAxiom(...args);
+      }
+      getOWLSubPropertyChainOfAxiom(...args) {
+        if (args[2].length) calls.push(args[0].map((p) => p.iri.value));
+        return super.getOWLSubPropertyChainOfAxiom(...args);
+      }
+    }
+    const load = cappedRead(entry, false, 4, {}, false, new Factory(java));
+    if (kind === "Datatype") {
+      await expect(load).rejects.toMatchObject({
+        code: "OWL_SYNTAX_ERROR",
+        message: "Invalid shared RDF list for an object property chain",
+      });
+      expect(calls).toEqual(["data"]);
+      return;
+    }
+    const { ontology, unparsed } = await load;
+    expect(calls).toEqual(["disjoint", ["urn:roles:p", "urn:roles:first"]]);
+    expect(
+      [...ontology.getAxiomsByType("OWLSubPropertyChainOfAxiom")].map((a) =>
+        a.toStructuralTuple(),
+      ),
+    ).toEqual([
+      [
+        "OWLSubPropertyChainOfAxiom",
+        [op("p"), op("first")],
+        op("C"),
+        [label("hi")],
+      ],
+    ]);
+    expect(unparsed).toEqual([]);
+  },
+);
