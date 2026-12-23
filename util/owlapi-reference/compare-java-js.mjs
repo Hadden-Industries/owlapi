@@ -3677,7 +3677,6 @@ async function configureBalancedCampaign(request, environment) {
   const entries = balancedSelection(request, environment);
   if (!entries) return environment;
   if (request.action === "prepare") return environment;
-  const { caseId } = entries[0];
   const transport = balancedTransport(
     entries[0],
     environment.sourceTiming?.jsTransport,
@@ -3687,11 +3686,16 @@ async function configureBalancedCampaign(request, environment) {
       ...environment,
       sourceTiming: { ...environment.sourceTiming, jsTransport: transport },
     };
-  const { evidence, ...resolved } = await resolveBalancedSchedule(
+  const resolved = await resolveBalancedSchedule(
     environment,
     entries[0],
+    (evidence) => replayBalancedPilot(entries, evidence),
   );
-  if (!evidence) return { ...environment, ...resolved };
+  return { ...environment, ...resolved };
+}
+
+async function replayBalancedPilot(entries, evidence) {
+  const { caseId } = entries[0];
   const { attempt, proof, output, report } = evidence;
   const { executionId } = attempt;
   const retained = proof.balanced;
@@ -3785,7 +3789,7 @@ async function configureBalancedCampaign(request, environment) {
     throw Error(
       "The pilot decisions differ from their worker and host originals",
     );
-  return { ...environment, ...resolved };
+  return analysis.pilot;
 }
 
 /** Keep the host window reserved through launcher settlement and evidence capture. */

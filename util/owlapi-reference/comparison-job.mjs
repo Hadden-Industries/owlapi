@@ -305,8 +305,18 @@ export async function assertJavaRdfLoadJob(request, environment) {
     throw Error("The worker received a different measurement launch");
 }
 
+function assertPilotProcesses(pilot, originalPlan) {
+  if (
+    pilot.status === "planned" &&
+    (!Number.isSafeInteger(pilot.processes) ||
+      pilot.processes < 1 ||
+      pilot.processes > originalPlan.processes)
+  )
+    throw Error("Invalid balanced pilot process count");
+}
+
 /** Resolve the same retained proof in the controller, launcher and guarded worker. */
-export async function resolveBalancedSchedule(environment, entry) {
+export async function resolveBalancedSchedule(environment, entry, replayPilot) {
   const { caseId } = entry;
   const backgroundCpuLimit = requestedCpuLimit(environment);
   const kind = environment.balancedKind;
@@ -386,8 +396,10 @@ export async function resolveBalancedSchedule(environment, entry) {
     );
   const { launchId, toolchain, ...pilotSelection } = original;
   // Replay the pilot's own sampling design before deriving confirmation inputs.
+  assertBalancedRoster(originalPlan);
+  const saved = retained.analysis.pilot;
+  assertPilotProcesses(saved, originalPlan);
   if (environment.envelope?.name === "javaRdfLoad") {
-    assertBalancedRoster(originalPlan);
     if (
       original.attemptName !== environment.pilotAttempt ||
       !isDeepStrictEqual(
@@ -410,7 +422,6 @@ export async function resolveBalancedSchedule(environment, entry) {
     throw Error("The verified pilot differs from its original launch");
   const report = await readJson(join(output, "report.json"));
   const measurement = proof.measurement;
-  const pilot = retained.analysis.pilot;
   if (
     report.executionId !== executionId ||
     (environment.envelope?.name === "javaRdfLoad" &&
@@ -421,23 +432,21 @@ export async function resolveBalancedSchedule(environment, entry) {
         !measurement.hostEvidenceSha256 ||
         report.measurementHostSha256 !== measurement.hostEvidenceSha256 ||
         retained.analysis.status !== "pilot" ||
-        (pilot.status === "planned" &&
-          (!Number.isSafeInteger(pilot.processes) ||
-            pilot.processes > originalPlan.processes ||
-            pilot.repetitions < 4 ||
-            pilot.repetitions + pilot.warmups > originalPlan.repetitions))))
+        (saved.status === "planned" &&
+          (saved.repetitions < 4 ||
+            saved.repetitions + saved.warmups > originalPlan.repetitions))))
   )
     throw Error("The balanced pilot report differs from the verified attempt");
   if (attempt.harnessSha256 !== (await currentHarnessIdentity()))
     throw Error("The verified pilot differs from the requested harness");
-  const evidence = { attempt, proof, report, output };
+  if (!replayPilot) throw Error("Balanced confirmation requires pilot replay");
+  const pilot = await replayPilot({ attempt, proof, report, output });
+  assertPilotProcesses(pilot, originalPlan);
   if (pilot.status !== "planned")
     return {
-      evidence,
       pilotClosure: { caseId, pilot, executionId: attempt.executionId },
     };
   return {
-    evidence,
     balanced: {
       transport,
       baseline: kind === "js-js" ? attempt.candidate : null,
@@ -489,7 +498,12 @@ async function assertBalancedJob(environment, entry) {
     balancedTransport(entry, environment.sourceTiming?.jsTransport)
   )
     throw Error("Invalid balanced transport");
-  const { balanced } = await resolveBalancedSchedule(environment, entry);
+  // Guarded Jobs check the controller's selection against the retained proof.
+  const { balanced } = await resolveBalancedSchedule(
+    environment,
+    entry,
+    ({ proof }) => proof.balanced.analysis.pilot,
+  );
   if (!balanced || !isDeepStrictEqual(environment.balanced, balanced))
     throw Error("Invalid balanced measurement selection or pilot identities");
 }

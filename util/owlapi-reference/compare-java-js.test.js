@@ -28,6 +28,7 @@ import {
 import {
   assertJavaRdfLoadJob,
   earlyMeasurementPlan,
+  resolveBalancedSchedule,
   runNodeHeapComparison,
   runWindowsComparisonJob,
   snapshotCampaign,
@@ -71,6 +72,7 @@ import {
 } from "./comparison-performance.mjs";
 import {
   assessCampaignMeasurement,
+  backgroundCpuProtocol,
   plannedLoadWorkers,
   sealMeasurementHost,
 } from "./comparison-measurement.mjs";
@@ -619,6 +621,104 @@ windowsTest(
   },
 );
 
+test.each(["standard", "constrainedHost", null])(
+  "%s confirmation bounds the pilot decision and waits for replay before building a roster",
+  (name) =>
+    withScratch(async (campaignDirectory) => {
+      const envelope = name && { name };
+      const environment = {
+        campaignDirectory,
+        pilotAttempt: "pilot",
+        balancedKind: "js-js",
+        envelope,
+      };
+      const entry = {
+        caseId: "example",
+        definition: { input: { syntax: "turtle" } },
+      };
+      const prior = join(campaignDirectory, "runs", "pilot");
+      await mkdir(prior, { recursive: true });
+      const retain = (name, value) =>
+        writeFile(join(prior, name + ".json"), JSON.stringify(value));
+      const plan = {
+        launchId: "01234567-89ab-cdef-0123-456789abcdef",
+        backgroundCpuProtocol,
+        envelope,
+      };
+      await retain("measurement-start", {
+        plan,
+        sha256: comparisonIdentity(plan),
+      });
+      const { balanced } = await resolveBalancedSchedule(
+        { ...environment, pilotAttempt: undefined, balancedPilot: true },
+        entry,
+      );
+      const inputs = {
+        candidate: { mode: "INSTALLED_CANDIDATE" },
+        node: process.version,
+        harnessSha256: await captureHarnessIdentity(),
+        oracle: {},
+        protocols: {
+          measurement: plan,
+          balanced,
+          envelope,
+          reportCampaign: {},
+        },
+      };
+      const executionId = comparisonIdentity(inputs);
+      await retain("attempt", {
+        ...inputs,
+        schemaVersion: 2,
+        executionId,
+        required: [entry.caseId],
+      });
+      await retain("report", { executionId });
+      const save = (pilot) =>
+        retain("independent-verification", {
+          executionId,
+          cases: [{ caseId: entry.caseId, status: "passed" }],
+          measurement: { status: "diagnostic" },
+          balanced: {
+            caseId: entry.caseId,
+            mode: "pilot",
+            analysis: { status: "pilot", pilot },
+          },
+        });
+      const decision = {
+        status: "planned",
+        processes: 2,
+        blocks: 2,
+        warmups: 0,
+        repetitions: 4,
+      };
+      const replay = jest.fn(async () => decision);
+      const resolvePilot = () =>
+        resolveBalancedSchedule(environment, entry, replay);
+      await save({ ...decision, processes: 3 });
+      await expect(resolvePilot()).rejects.toThrow(/pilot process count/iu);
+      expect(replay).not.toHaveBeenCalled();
+
+      // An eager builder would reject the invalid block count before replay.
+      await save({ ...decision, blocks: 1 });
+      replay.mockRejectedValueOnce(Error("worker mismatch"));
+      await expect(resolvePilot()).rejects.toThrow("worker mismatch");
+      await save(decision);
+      await expect(resolveBalancedSchedule(environment, entry)).rejects.toThrow(
+        /replay/iu,
+      );
+      await expect(resolvePilot()).resolves.toMatchObject({
+        balanced: { plan: { mode: "confirmation", processes: 2 } },
+      });
+      const closure = { status: "below-resolution" };
+      await save(closure);
+      replay.mockResolvedValueOnce(closure);
+      await expect(resolvePilot()).resolves.toMatchObject({
+        pilotClosure: { pilot: closure },
+      });
+      expect(replay).toHaveBeenCalledTimes(3);
+    }),
+);
+
 function withGuardedSchedule(operation) {
   return withScratch(async (outputDirectory) => {
     const selected = await selectComparisonEnvelope(
@@ -877,6 +977,10 @@ windowsTest(
           },
         ])
           await expect(run(invalid)).rejects.toThrow(/balanced/iu);
+        proof.balanced.analysis.pilot.processes = 3;
+        await retain("independent-verification", proof);
+        await expect(run(resolved)).rejects.toThrow(/pilot process count/iu);
+        proof.balanced.analysis.pilot.processes = 1;
         proof.balanced.analysis.pilot.status = "below-resolution";
         await retain("independent-verification", proof);
         await expect(run(resolved)).rejects.toThrow(/balanced/iu);
