@@ -55,18 +55,20 @@ function isTerminalOperand(term, role) {
   );
 }
 
-function constructorFields(role, statements) {
+function constructorFields(role, statements, term, hasSingleLinks) {
   if (statements.length > (role === "list" ? 3 : 4)) return undefined;
   const values = new Map(
     statements.map(({ predicate, object }) => [predicate.value, object]),
   );
   if (values.size !== statements.length) return undefined;
-  // The authored view retains folded List markers after streaming claims
-  // them. Omit only that marker from the local shape, after checking duplicates.
+  // The authored view folds aliases, so distinct physical links can look
+  // identical. Check the intact links before omitting a folded List marker.
   if (role === "list") {
     const type = values.get(RDF.type);
-    if (type?.termType === "NamedNode" && type.value === RDF.List)
+    if (type?.termType === "NamedNode" && type.value === RDF.List) {
+      if (!hasSingleLinks?.(term)) return undefined;
       values.delete(RDF.type);
+    }
   }
   if (!isSupportedConstructor(role, values)) return undefined;
   return { values, predicates: [...values.keys()].sort() };
@@ -81,6 +83,7 @@ export function createRepeatedClassExpressionReader(
   {
     check,
     cooperate,
+    hasSingleLinks,
     maxExpressionDepth = Infinity,
     maxRdfListLength = Infinity,
   } = {},
@@ -201,6 +204,8 @@ export function createRepeatedClassExpressionReader(
       const fields = constructorFields(
         role,
         rows instanceof Promise ? await rows : rows,
+        term,
+        hasSingleLinks,
       );
       if (!fields) {
         // The rejected constructor itself was checked, but none of its
@@ -406,6 +411,7 @@ export function createRepeatedClassExpressionEligibility(
   {
     check,
     cooperate,
+    hasSingleLinks,
     isSingleEntry,
     maxExpressionDepth = Infinity,
     maxRdfListLength = Infinity,
@@ -425,6 +431,7 @@ export function createRepeatedClassExpressionEligibility(
       isExclusive,
       check,
       cooperate,
+      hasSingleLinks,
       isExclusive ? undefined : index,
     );
     let step = walk.next();
@@ -433,7 +440,15 @@ export function createRepeatedClassExpressionEligibility(
   };
 }
 
-function* walkExpression(root, outgoing, isExclusive, check, cooperate, index) {
+function* walkExpression(
+  root,
+  outgoing,
+  isExclusive,
+  check,
+  cooperate,
+  hasSingleLinks,
+  index,
+) {
   const pending = [[root, "class", 0, 0]];
   const visited = new Set();
   const coverage = index && new Coverage();
@@ -498,7 +513,7 @@ function* walkExpression(root, outgoing, isExclusive, check, cooperate, index) {
     }
     const rows = outgoing(term);
     const statements = rows instanceof Promise ? yield rows : rows;
-    const fields = constructorFields(role, statements);
+    const fields = constructorFields(role, statements, term, hasSingleLinks);
     if (!fields) return undefined;
     const { values, predicates } = fields;
     let region;

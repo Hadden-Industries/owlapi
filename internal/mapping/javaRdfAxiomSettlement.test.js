@@ -2596,6 +2596,67 @@ for (const observe of [observeDirect, observeManager])
 const draftPrefixes =
   prefixes +
   `@prefix owl2: <${markerNamespaces.owl2}> . @prefix owl11: <${markerNamespaces.owl11}> . `;
+
+// Annotation-property domains use callback IRIs without acquiring the list.
+// Matching itself must reject competing physical links hidden by folding.
+for (const observe of [observeDirect, observeManager])
+  test.each([
+    [
+      "two rests",
+      "a rdf:List; rdf:first :B; rdf:rest rdf:nil, owl2:nil",
+      false,
+    ],
+    [
+      "two firsts",
+      "a rdf:List; rdf:first :B; owl2:first :B; rdf:rest rdf:nil",
+      false,
+    ],
+    [
+      "exact repeats",
+      "a rdf:List; rdf:first :B, :B; rdf:rest rdf:nil, rdf:nil",
+      true,
+    ],
+    [
+      "aliases",
+      "owl11:type owl2:List; owl2:first :B; owl11:rest owl2:nil",
+      true,
+    ],
+    ["unmarked", "rdf:first :B; rdf:rest rdf:nil, owl2:nil", true],
+  ])(
+    observe.name + " matches domain list cells with %s",
+    async (id, fields, matches) => {
+      const marked = `[rdf:first :A; rdf:rest [${fields}]]`;
+      const plain = "(:A :B)";
+      for (const [base, copy] of [
+        [plain, marked],
+        [marked, plain],
+      ]) {
+        const text =
+          draftPrefixes +
+          `
+        :p a owl:AnnotationProperty; rdfs:domain _:base .
+        _:base a owl:Class; owl:intersectionOf ${base} .
+        [] a owl:Axiom; owl:annotatedSource :p; owl:annotatedProperty rdfs:domain;
+           owl:annotatedTarget [a owl:Class; owl:intersectionOf ${copy}]; rdfs:label "test" .`;
+        const row = await observe(
+          explicitEntries([{ id, format: "turtle", text }])[0],
+        );
+        expect(row.failure).toBeNull();
+        const domains = row.axioms.filter(
+          ([kind]) => kind === "OWLAnnotationPropertyDomainAxiom",
+        );
+        expect(domains.map((domain) => domain[3])).toEqual(
+          matches ? [[label("test")], []] : [[]],
+        );
+        expect(
+          row.unparsed.some(
+            ({ predicate }) => predicate.value === owl + "annotatedTarget",
+          ),
+        ).toBe(!matches);
+      }
+    },
+  );
+
 const physicalChain = (end, extra = "") =>
   `[rdf:first :q; rdf:rest [rdf:first :p; rdf:rest ${end} ${extra}]]`;
 const validChain = "(:q :p)";

@@ -398,11 +398,15 @@ test("a deeper use of a complete region preserves the first violating class or r
 
 test("both walks omit only a named List marker on a complete cell", async () => {
   const { node, factory, named, read, expression, list } = fixture();
+  const traversal = {
+    hasSingleLinks: (term) => term.value !== "foldedConflict",
+  };
   const signature = createRepeatedClassExpressionReader(
     read,
     (term) => term.value,
+    traversal,
   );
-  const eligible = createRepeatedClassExpressionEligibility(read);
+  const eligible = createRepeatedClassExpressionEligibility(read, traversal);
   const member = named("urn:C");
   const plain = expression(
     "plain",
@@ -416,6 +420,7 @@ test("both walks omit only a named List marker on a complete cell", async () => 
   const marker = [rdf.type, named(rdf.List)];
   for (const [id, links] of [
     ["marked", [marker, first, rest]],
+    ["foldedConflict", [marker, first, rest]],
     ["cycle", [marker, first, [rdf.rest, factory.blankNode("cycle")]]],
     ["missingFirst", [marker, rest]],
     ["missingRest", [marker, first]],
@@ -429,6 +434,7 @@ test("both walks omit only a named List marker on a complete cell", async () => 
     const cell = node(id, links);
     const root = expression(id + "Root", owl.intersectionOf, cell);
     expect(await eligible(root)).toBe(id === "marked");
+    expect(await eligible(root, () => true)).toBe(id === "marked");
     expect(await signature(root)).toBe(id === "marked" ? expected : undefined);
     expect(await read(cell)).toHaveLength(links.length);
   }

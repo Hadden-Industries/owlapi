@@ -5385,7 +5385,8 @@ class RdfGraphInterpreter {
     }
   }
 
-  #reificationTargets(canonicalPredicate = (value) => value, compact = false) {
+  #reificationTargets(canonicalPredicate = (value) => value, scope) {
+    const compact = scope !== undefined;
     const subclassTargetsBySource = new Map();
     const assertedSourcesByTarget = new Map();
     const cooperate = compact ? () => this.#execution.cooperate() : undefined;
@@ -5486,7 +5487,10 @@ class RdfGraphInterpreter {
           ),
         ),
       repeatedExpression: compact
-        ? this.#compactRepeatedExpressionMatcher(isExclusiveCopy)
+        ? this.#compactRepeatedExpressionMatcher(
+            isExclusiveCopy,
+            scope.hasSingleLinks,
+          )
         : undefined,
     };
   }
@@ -5568,7 +5572,7 @@ class RdfGraphInterpreter {
     }
   }
 
-  #compactRepeatedExpressionMatcher(isExclusiveCopy) {
+  #compactRepeatedExpressionMatcher(isExclusiveCopy, hasSingleLinks) {
     const outgoing = this.#read.orderedOutgoing;
     const check = (_term, depth, listLength) => {
       this.#execution.checkEach();
@@ -5579,6 +5583,7 @@ class RdfGraphInterpreter {
     const traversal = {
       check,
       cooperate,
+      hasSingleLinks,
       isSingleEntry: isExclusiveCopy,
       maxExpressionDepth: this.#configuration.maxExpressionDepth,
       maxRdfListLength: this.#configuration.maxRdfListLength,
@@ -8655,7 +8660,7 @@ class RdfGraphInterpreter {
 
   prepareJavaTypedReads(scope) {
     this.#prepareScopedExpressions(scope, false);
-    const targets = this.#reificationTargets(javaSynonym, true);
+    const targets = this.#reificationTargets(javaSynonym, scope);
     const outgoing = this.#read.orderedOutgoing;
     const chainCells = new Map(),
       suffixIds = new Map(),

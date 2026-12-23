@@ -463,7 +463,9 @@ In compatible mode it also recognizes a separate copy of a supported class expre
 The copy must belong exclusively to the reification and match one eligible expression on the same subject and predicate.
 For an intersection or union, each list cell must have one first and one rest.
 An optional `rdf:type rdf:List` marker on either side does not affect the match.
-The parser still counts that statement against the input limit.
+Before ignoring a marker, the reader checks the original first and rest links on that cell.
+Exact repeats count once, but distinct links still conflict if vocabulary conversion maps them to the same value.
+The parser still counts the marker against the input limit.
 Other cell fields prevent this recovery.
 Missing, ambiguous and different copied expressions remain visible as unparsed RDF.
 
