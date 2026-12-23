@@ -310,13 +310,22 @@ function assertPilotDecision(pilot, originalPlan) {
     !["planned", "below-resolution", "warmup-unsettled"].includes(pilot?.status)
   )
     throw Error("Missing or invalid balanced pilot decision");
+  if (pilot.status !== "planned") return;
+  const { processes, warmups, repetitions } = pilot;
   if (
-    pilot.status === "planned" &&
-    (!Number.isSafeInteger(pilot.processes) ||
-      pilot.processes < 1 ||
-      pilot.processes > originalPlan.processes)
+    !Number.isSafeInteger(processes) ||
+    processes < 1 ||
+    processes > originalPlan.processes
   )
     throw Error("Invalid balanced pilot process count");
+  if (
+    !Number.isSafeInteger(warmups) ||
+    warmups < 0 ||
+    !Number.isSafeInteger(repetitions) ||
+    repetitions < 4 ||
+    warmups + repetitions > originalPlan.repetitions
+  )
+    throw Error("Invalid balanced pilot iteration window");
 }
 
 /** Resolve the same retained proof in the controller, launcher and guarded worker. */
@@ -435,10 +444,7 @@ export async function resolveBalancedSchedule(environment, entry, replayPilot) {
       ) ||
         measurement.completedWorkers !== original.roster.length ||
         !measurement.hostEvidenceSha256 ||
-        report.measurementHostSha256 !== measurement.hostEvidenceSha256 ||
-        (saved.status === "planned" &&
-          (saved.repetitions < 4 ||
-            saved.repetitions + saved.warmups > originalPlan.repetitions))))
+        report.measurementHostSha256 !== measurement.hostEvidenceSha256))
   )
     throw Error("The balanced pilot report differs from the verified attempt");
   if (attempt.harnessSha256 !== (await currentHarnessIdentity()))

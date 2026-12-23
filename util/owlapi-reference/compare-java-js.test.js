@@ -653,6 +653,10 @@ test.each(["standard", "constrainedHost", null])(
         { ...environment, pilotAttempt: undefined, balancedPilot: true },
         entry,
       );
+      // Historical pilots can have fewer iterations than today's design.
+      if (!envelope)
+        balanced.plan = balancedLoadPlan({ ...balanced.plan, repetitions: 6 });
+      const limit = balanced.plan.repetitions;
       const inputs = {
         candidate: { mode: "INSTALLED_CANDIDATE" },
         node: process.version,
@@ -689,7 +693,7 @@ test.each(["standard", "constrainedHost", null])(
         status: "planned",
         processes: 2,
         blocks: 2,
-        warmups: 0,
+        warmups: limit - 4,
         repetitions: 4,
       };
       const replay = jest.fn(async () => decision);
@@ -708,6 +712,21 @@ test.each(["standard", "constrainedHost", null])(
       }
       await save({ ...decision, processes: 3 });
       await expect(resolvePilot()).rejects.toThrow(/pilot process count/iu);
+      const invalidWindows = [
+        { warmups: 1, repetitions: limit },
+        { warmups: 0, repetitions: 3 },
+        { warmups: -1 },
+        { warmups: 0.5 },
+        { warmups: 0, repetitions: 4.5 },
+        { warmups: null },
+        { repetitions: "4" },
+      ];
+      for (const window of invalidWindows) {
+        await save({ ...decision, ...window });
+        await expect(resolvePilot()).rejects.toThrow(
+          /pilot iteration window/iu,
+        );
+      }
       expect(replay).not.toHaveBeenCalled();
 
       // An eager builder would reject the invalid block count before replay.
@@ -721,15 +740,33 @@ test.each(["standard", "constrainedHost", null])(
       replay.mockResolvedValueOnce(undefined);
       await expect(resolvePilot()).rejects.toThrow(/balanced pilot decision/iu);
       await expect(resolvePilot()).resolves.toMatchObject({
-        balanced: { plan: { mode: "confirmation", processes: 2 } },
+        balanced: {
+          plan: {
+            mode: "confirmation",
+            processes: 2,
+            warmups: limit - 4,
+            repetitions: 4,
+          },
+        },
       });
-      const closure = { status: "below-resolution" };
-      await save(closure);
-      replay.mockResolvedValueOnce(closure);
-      await expect(resolvePilot()).resolves.toMatchObject({
-        pilotClosure: { pilot: closure },
-      });
-      expect(replay).toHaveBeenCalledTimes(4);
+      for (const window of invalidWindows) {
+        replay.mockResolvedValueOnce({ ...decision, ...window });
+        await expect(resolvePilot()).rejects.toThrow(
+          /pilot iteration window/iu,
+        );
+      }
+      // The builder would reject one block if reached before validation.
+      replay.mockResolvedValueOnce({ ...decision, repetitions: 5, blocks: 1 });
+      await expect(resolvePilot()).rejects.toThrow(/pilot iteration window/iu);
+      for (const status of ["below-resolution", "warmup-unsettled"]) {
+        const closure = { status };
+        await save(closure);
+        replay.mockResolvedValueOnce(closure);
+        await expect(resolvePilot()).resolves.toMatchObject({
+          pilotClosure: { pilot: closure },
+        });
+      }
+      expect(replay).toHaveBeenCalledTimes(6 + invalidWindows.length);
     }),
 );
 
