@@ -673,7 +673,7 @@ test.each(["standard", "constrainedHost", null])(
         required: [entry.caseId],
       });
       await retain("report", { executionId });
-      const save = (pilot) =>
+      const saveAnalysis = (analysis) =>
         retain("independent-verification", {
           executionId,
           cases: [{ caseId: entry.caseId, status: "passed" }],
@@ -681,9 +681,10 @@ test.each(["standard", "constrainedHost", null])(
           balanced: {
             caseId: entry.caseId,
             mode: "pilot",
-            analysis: { status: "pilot", pilot },
+            analysis,
           },
         });
+      const save = (pilot) => saveAnalysis({ status: "pilot", pilot });
       const decision = {
         status: "planned",
         processes: 2,
@@ -694,6 +695,17 @@ test.each(["standard", "constrainedHost", null])(
       const replay = jest.fn(async () => decision);
       const resolvePilot = () =>
         resolveBalancedSchedule(environment, entry, replay);
+      for (const analysis of [
+        analyzeBalancedLoads(balanced.plan, []),
+        { status: "incomplete", pilot: { ...decision, processes: 3 } },
+        { status: "pilot" },
+        undefined,
+      ]) {
+        await saveAnalysis(analysis);
+        await expect(resolvePilot()).rejects.toThrow(
+          /balanced pilot decision/iu,
+        );
+      }
       await save({ ...decision, processes: 3 });
       await expect(resolvePilot()).rejects.toThrow(/pilot process count/iu);
       expect(replay).not.toHaveBeenCalled();
@@ -706,6 +718,8 @@ test.each(["standard", "constrainedHost", null])(
       await expect(resolveBalancedSchedule(environment, entry)).rejects.toThrow(
         /replay/iu,
       );
+      replay.mockResolvedValueOnce(undefined);
+      await expect(resolvePilot()).rejects.toThrow(/balanced pilot decision/iu);
       await expect(resolvePilot()).resolves.toMatchObject({
         balanced: { plan: { mode: "confirmation", processes: 2 } },
       });
@@ -715,7 +729,7 @@ test.each(["standard", "constrainedHost", null])(
       await expect(resolvePilot()).resolves.toMatchObject({
         pilotClosure: { pilot: closure },
       });
-      expect(replay).toHaveBeenCalledTimes(3);
+      expect(replay).toHaveBeenCalledTimes(4);
     }),
 );
 
@@ -977,6 +991,16 @@ windowsTest(
           },
         ])
           await expect(run(invalid)).rejects.toThrow(/balanced/iu);
+        await retain("independent-verification", {
+          ...proof,
+          balanced: {
+            ...proof.balanced,
+            analysis: analyzeBalancedLoads(pilot, []),
+          },
+        });
+        await expect(run(resolved)).rejects.toThrow(
+          /balanced pilot decision/iu,
+        );
         proof.balanced.analysis.pilot.processes = 3;
         await retain("independent-verification", proof);
         await expect(run(resolved)).rejects.toThrow(/pilot process count/iu);

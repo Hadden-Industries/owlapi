@@ -305,7 +305,11 @@ export async function assertJavaRdfLoadJob(request, environment) {
     throw Error("The worker received a different measurement launch");
 }
 
-function assertPilotProcesses(pilot, originalPlan) {
+function assertPilotDecision(pilot, originalPlan) {
+  if (
+    !["planned", "below-resolution", "warmup-unsettled"].includes(pilot?.status)
+  )
+    throw Error("Missing or invalid balanced pilot decision");
   if (
     pilot.status === "planned" &&
     (!Number.isSafeInteger(pilot.processes) ||
@@ -397,8 +401,9 @@ export async function resolveBalancedSchedule(environment, entry, replayPilot) {
   const { launchId, toolchain, ...pilotSelection } = original;
   // Replay the pilot's own sampling design before deriving confirmation inputs.
   assertBalancedRoster(originalPlan);
-  const saved = retained.analysis.pilot;
-  assertPilotProcesses(saved, originalPlan);
+  const saved =
+    retained.analysis?.status === "pilot" ? retained.analysis.pilot : null;
+  assertPilotDecision(saved, originalPlan);
   if (environment.envelope?.name === "javaRdfLoad") {
     if (
       original.attemptName !== environment.pilotAttempt ||
@@ -431,7 +436,6 @@ export async function resolveBalancedSchedule(environment, entry, replayPilot) {
         measurement.completedWorkers !== original.roster.length ||
         !measurement.hostEvidenceSha256 ||
         report.measurementHostSha256 !== measurement.hostEvidenceSha256 ||
-        retained.analysis.status !== "pilot" ||
         (saved.status === "planned" &&
           (saved.repetitions < 4 ||
             saved.repetitions + saved.warmups > originalPlan.repetitions))))
@@ -441,7 +445,7 @@ export async function resolveBalancedSchedule(environment, entry, replayPilot) {
     throw Error("The verified pilot differs from the requested harness");
   if (!replayPilot) throw Error("Balanced confirmation requires pilot replay");
   const pilot = await replayPilot({ attempt, proof, report, output });
-  assertPilotProcesses(pilot, originalPlan);
+  assertPilotDecision(pilot, originalPlan);
   if (pilot.status !== "planned")
     return {
       pilotClosure: { caseId, pilot, executionId: attempt.executionId },
