@@ -7,7 +7,7 @@ import { analyzeBalancedLoads } from "./comparison-blocks.mjs";
 import {
   measurementEnvelopePass,
   admitsFixedReserve,
-  assessCampaignMeasurement,
+  assessCampaignHost,
   declaresPerformanceAffinity,
   normalizeBackgroundCpuLimit,
 } from "./comparison-measurement.mjs";
@@ -191,7 +191,22 @@ export function projectBalancedReportObservation({
 }
 
 /** Independently rebuild the exact, unrounded cold working-set verdict. */
-export function projectPeakReportObservation({
+export function projectPeakReportObservation(options) {
+  return peakReportProjector(options.envelope, options.observations)(options);
+}
+
+/** Bind one unchanged acquisition's envelope and native history to its rows. */
+export function peakReportProjector(envelope, observations) {
+  const fixedReserve = admitsFixedReserve(envelope, observations);
+  return ({ hostTrialsAvailable = true, ...options }) =>
+    projectPeak({
+      ...options,
+      envelope,
+      hostTrialsAvailable: fixedReserve && hostTrialsAvailable,
+    });
+}
+
+function projectPeak({
   verdict,
   envelope,
   policy,
@@ -200,8 +215,7 @@ export function projectPeakReportObservation({
   definition,
   javaSeries,
   measurement,
-  observations,
-  hostTrialsAvailable = true,
+  hostTrialsAvailable,
 }) {
   const source = observation.sourceThroughLoad;
   const java = javaSeries
@@ -268,7 +282,6 @@ export function projectPeakReportObservation({
       ) &&
       policy?.budget &&
       protocol.measurement?.protectedJob === true &&
-      admitsFixedReserve(envelope, observations) &&
       policy.admissionBudgetMiB === envelope?.windowsJobMiB,
     budget: policy?.budget,
     envelope,
@@ -483,7 +496,7 @@ function assertPortableHost(executionId, run, protocol, assertProtocol) {
     );
   }
   const original = run.measurementEvidence;
-  if (!original) return;
+  if (!original) return Object.freeze({ fixedReserve: false });
   assert.ok(
     plan && run.measurement,
     "Host evidence has no frozen measurement protocol",
@@ -498,7 +511,7 @@ function assertPortableHost(executionId, run, protocol, assertProtocol) {
     "Host evidence differs from the frozen case roster",
   );
   for (const { sampleSha256 } of workers) assert.match(sampleSha256, hexDigest);
-  const rebuilt = assessCampaignMeasurement({
+  const { measurement, fixedReserve } = assessCampaignHost({
     executionId,
     plan,
     seal,
@@ -510,9 +523,17 @@ function assertPortableHost(executionId, run, protocol, assertProtocol) {
   });
   assert.deepEqual(
     reportMeasurement(run.measurement),
-    reportMeasurement(rebuilt),
+    reportMeasurement(measurement),
     "Portable host disposition differs from the retained originals",
   );
+  const admission = seal.original.observations.find(
+    ({ kind, status }) => kind === "admission" && status === "admitted",
+  );
+  return Object.freeze({
+    fixedReserve,
+    budgetMiB: admission?.budgetMiB,
+    performanceCores: admittedPerformanceCores(admission),
+  });
 }
 
 function assertAttestedCase(index, observation) {
@@ -1140,7 +1161,47 @@ export async function readReportFile(root, relative) {
   return JSON.parse(await readReportBytes(root, relative));
 }
 
-function assertPortableBenchmark(index, c, base, nativeSeries, trialsAttested) {
+/** Share only verified host results within one immutable report replay. */
+export function reportBenchmarkVerifier(index) {
+  const hosts = new Map();
+  const { envelopeId, assertProtocol } = measurementEnvelopePass();
+  const trialsAttested = reportTrialVerifier(index);
+  function verifyHost(executionId) {
+    if (!hosts.has(executionId)) {
+      const run = index.executions[executionId];
+      hosts.set(
+        executionId,
+        assertPortableHost(
+          executionId,
+          run,
+          index.protocols?.[run.protocol],
+          assertProtocol,
+        ),
+      );
+    }
+    return hosts.get(executionId);
+  }
+  return {
+    envelopeId,
+    trialsAttested,
+    verifyHost,
+    verifyBenchmark: assertPortableBenchmark.bind(
+      null,
+      index,
+      trialsAttested,
+      verifyHost,
+    ),
+  };
+}
+
+function assertPortableBenchmark(
+  index,
+  trialsAttested,
+  verifyHost,
+  c,
+  base,
+  nativeSeries,
+) {
   if (!c.balancedTiming && !c.peakWorkingSet) return;
   const execution = index.executions[c.executionId];
   assert.ok(execution, "Unknown benchmark verdict execution");
@@ -1198,7 +1259,7 @@ function assertPortableBenchmark(index, c, base, nativeSeries, trialsAttested) {
         c.sourceThroughLoad?.trials.cold ?? [],
         { compact: true },
       );
-      c.peakWorkingSet = projectPeakReportObservation({
+      c.peakWorkingSet = projectPeak({
         verdict: { status: "unassessed" },
         envelope: protocol.envelope,
         protocol,
@@ -1235,16 +1296,13 @@ function assertPortableBenchmark(index, c, base, nativeSeries, trialsAttested) {
       );
       reportSourceLoadSummary(javaSeries, definition, "java");
     }
-    const admission =
-      execution.measurementEvidence?.seal.original.observations.find(
-        ({ kind, status }) => kind === "admission" && status === "admitted",
-      );
-    const observations =
-      execution.measurementEvidence?.seal.original.observations;
+    const { budgetMiB, performanceCores, fixedReserve } = verifyHost(
+      c.executionId,
+    );
     const hostTrialsAvailable =
-      admitsFixedReserve(protocol.envelope, observations) &&
-      admittedPerformanceCores({ processor: admission?.processor }) &&
-      admission?.budgetMiB === protocol.envelope?.windowsJobMiB &&
+      fixedReserve &&
+      performanceCores &&
+      budgetMiB === protocol.envelope?.windowsJobMiB &&
       trialsAttested(
         c.caseId,
         c.executionId,
@@ -1263,7 +1321,7 @@ function assertPortableBenchmark(index, c, base, nativeSeries, trialsAttested) {
         (embedded ||
           c.sourceThroughLoad?.work.coldComplete === undefined ||
           !execution.measurementEvidence));
-    const rebuilt = projectPeakReportObservation({
+    const rebuilt = projectPeak({
       verdict: downgrade ? { status: "unassessed" } : c.peakWorkingSet.verdict,
       envelope: protocol.envelope,
       protocol,
@@ -1272,7 +1330,6 @@ function assertPortableBenchmark(index, c, base, nativeSeries, trialsAttested) {
       definition,
       javaSeries,
       measurement: execution.measurement,
-      observations,
       hostTrialsAvailable,
     });
     if (embedded || downgrade) {
@@ -1349,8 +1406,8 @@ export async function readComparisonReportForProjection(
       commit: selection.baseCommit,
       ...selection.javascriptComparison,
     };
-  const trialsAttested = reportTrialVerifier(index);
-  const { envelopeId, assertProtocol } = measurementEnvelopePass();
+  const { trialsAttested, envelopeId, verifyHost, verifyBenchmark } =
+    reportBenchmarkVerifier(index);
   const policies = reviewedReportSourceTexts(repository);
   assertPublicReportText(index, policies);
   assert.equal(index.schemaVersion, 1);
@@ -1360,12 +1417,7 @@ export async function readComparisonReportForProjection(
   );
   for (const [executionId, run] of Object.entries(index.executions)) {
     if (run.measurement) reportMeasurement(run.measurement);
-    assertPortableHost(
-      executionId,
-      run,
-      index.protocols?.[run.protocol],
-      assertProtocol,
-    );
+    const { budgetMiB } = verifyHost(executionId);
     if (run.peakWorkingSetPolicy) {
       const { budget, admissionBudgetMiB } = run.peakWorkingSetPolicy;
       const policy = reportPeakBudget(
@@ -1383,13 +1435,9 @@ export async function readComparisonReportForProjection(
           (Number.isSafeInteger(admissionBudgetMiB) && admissionBudgetMiB > 0),
       );
       if (run.measurementEvidence) {
-        const admission =
-          run.measurementEvidence.seal.original.observations.find(
-            ({ kind, status }) => kind === "admission" && status === "admitted",
-          );
         assert.equal(
           admissionBudgetMiB,
-          admission?.budgetMiB ?? null,
+          budgetMiB ?? null,
           "Peak working-set admission differs from the retained native observation",
         );
       }
@@ -1644,13 +1692,7 @@ export async function readComparisonReportForProjection(
               );
             }
           }
-          assertPortableBenchmark(
-            index,
-            c,
-            row.definition,
-            nativeSeries,
-            trialsAttested,
-          );
+          verifyBenchmark(c, row.definition, nativeSeries);
           assertAttestedCase(index, c);
         } else {
           assert.ok(

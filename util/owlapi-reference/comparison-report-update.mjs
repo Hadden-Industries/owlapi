@@ -44,7 +44,7 @@ import {
   nativeReportBasis,
   nativeSourceReportBasis,
   projectOntologyObservation,
-  projectPeakReportObservation,
+  peakReportProjector,
   readComparisonReport,
   readReportFile,
   reportRepository,
@@ -412,6 +412,12 @@ export async function readComparisonUpdate(directory, options = {}) {
     budget: reportPeakBudget(envelope, context.methodCommit, repository),
     admissionBudgetMiB: run.admissionBudgetMiB ?? null,
   };
+  const projectPeak =
+    peakPolicy &&
+    peakReportProjector(
+      envelope,
+      run.measurementEvidence?.seal.original.observations,
+    );
   delta.subjects[context.subjectId] = context.subject;
   delta.methods[attempt.harnessSha256] = { base: context.methodCommit };
   const groups = new Map();
@@ -564,13 +570,11 @@ export async function readComparisonUpdate(directory, options = {}) {
       };
     }
     if (peakPolicy) {
-      observation.peakWorkingSet = projectPeakReportObservation({
+      observation.peakWorkingSet = projectPeak({
         verdict: Object.hasOwn(run.peakWorkingSet, row.caseId)
           ? run.peakWorkingSet[row.caseId]
           : { status: "unassessed" },
-        envelope,
         policy: peakPolicy,
-        observations: run.measurementEvidence?.seal.original.observations,
         protocol: attempt.protocols,
         observation,
         definition: { ...base, ...observation.settings },

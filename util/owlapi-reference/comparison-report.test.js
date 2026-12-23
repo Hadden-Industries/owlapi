@@ -16,6 +16,7 @@ import {
   projectBalancedReportObservation,
   projectPeakReportObservation,
   readComparisonReport,
+  reportBenchmarkVerifier,
   reportPeakBudget,
   reportTrialVerifier,
   reportShardPath,
@@ -158,6 +159,88 @@ function verifiedHost(executionId, caseId, budgetMiB = null, trials = []) {
 // parallel run, so the slow cases below set 30 s timeouts.
 
 describe("portable Java and JavaScript report", () => {
+  it("checks reserve and finds admission once per execution on each replay", () => {
+    const envelope = {
+      name: "javaRdfLoad",
+      windowsJobMiB: 2048,
+      windowsReserveMiB: 1024,
+    };
+    const caseId = "c".repeat(64);
+    const index = { protocols: {}, executions: {} };
+    const counts = {};
+    const reserveBytes = 1024 ** 3;
+    const hosts = {
+      a: verifiedHost("a", caseId, 2048),
+      b: verifiedHost("b", caseId, 2048),
+    };
+    const plan = { ...hosts.a.plan, envelope: { ...envelope } };
+    index.protocols.p = { envelope, measurement: plan };
+    function install(executionId, valid) {
+      const { measurementEvidence } = hosts[executionId];
+      const events = measurementEvidence.seal.original.observations;
+      events[1].reserveBytes = reserveBytes;
+      for (const event of events.slice(1)) {
+        event.availableRamBytes = reserveBytes;
+        event.commitHeadroomBytes = reserveBytes;
+      }
+      if (!valid) events[2].commitHeadroomBytes--;
+      const seal = sealMeasurementHost(executionId, plan, events, "exited");
+      measurementEvidence.seal = seal;
+      const measurement = assessCampaignMeasurement({
+        executionId,
+        plan,
+        seal,
+        samples: measurementEvidence.workers,
+        pairedWork: true,
+      });
+      index.executions[executionId] = {
+        protocol: "p",
+        measurementEvidence,
+        measurement,
+        peakWorkingSetPolicy: {},
+      };
+      const count = { every: 0, find: 0 };
+      counts[executionId] = count;
+      for (const method of ["every", "find"])
+        Object.defineProperty(events, method, {
+          configurable: true,
+          value(...args) {
+            count[method]++;
+            return Array.prototype[method].apply(this, args);
+          },
+        });
+    }
+    for (const [rows, valid] of [
+      [1, true],
+      [4, false],
+      [8, true],
+    ]) {
+      install("a", valid);
+      install("b", !valid);
+      const pass = reportBenchmarkVerifier(index);
+      for (const executionId of ["a", "b"]) {
+        const { fixedReserve, budgetMiB } = pass.verifyHost(executionId);
+        expect(fixedReserve).toBe(executionId === "a" ? valid : !valid);
+        expect(budgetMiB).toBe(2048);
+        for (let i = 0; i < rows; i++) {
+          const row = {
+            executionId,
+            caseId: i.toString(16).padStart(64, "0"),
+            peakWorkingSet: {
+              java: null,
+              envelope,
+              verdict: { status: "unassessed" },
+            },
+          };
+          pass.verifyBenchmark(row, {}, new Map());
+          expect(row.peakWorkingSet.verdict.status).toBe("unassessed");
+        }
+        // The processor and the admitted budget have independent lookup rules.
+        expect(counts[executionId]).toEqual({ every: 1, find: 2 });
+      }
+    }
+  });
+
   it("reuses guarded plan identities only within a single admission pass", () => {
     let reads = 0;
     const envelope = {

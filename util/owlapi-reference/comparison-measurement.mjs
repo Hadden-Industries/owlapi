@@ -327,7 +327,7 @@ export function admitsFixedReserve(envelope, observations) {
   );
 }
 
-function checkWindowsHost(plan, windows, host, activity) {
+function checkWindowsHost(plan, windows, host, activity, fixedReserve) {
   const events = host.observations;
   const [start, admission] = events;
   const final = events.at(-1);
@@ -338,8 +338,7 @@ function checkWindowsHost(plan, windows, host, activity) {
   if (final?.kind !== "final") return "launcher-did-not-settle";
   if (final.status !== "exited" || final.exitCode !== 0)
     return final.reason ?? "launcher-did-not-settle";
-  if (!admitsFixedReserve(plan.envelope, events))
-    return "memory-envelope-mismatch";
+  if (!fixedReserve) return "memory-envelope-mismatch";
   const processor = admission.processor;
   if (processor?.classification === "includes-efficiency")
     return "efficiency-core-affinity";
@@ -400,7 +399,12 @@ function checkWindowsHost(plan, windows, host, activity) {
 }
 
 /** Rebuild the attempt disposition from retained worker results and native observation. */
-export function assessCampaignMeasurement({
+export function assessCampaignMeasurement(options) {
+  return assessCampaignHost(options).measurement;
+}
+
+/** Retain the reserve check for peak projections without changing sealed evidence. */
+export function assessCampaignHost({
   executionId,
   plan,
   seal,
@@ -453,9 +457,10 @@ export function assessCampaignMeasurement({
           windows,
           plan.backgroundCpuProtocol,
         );
+  const fixedReserve = admitsFixedReserve(plan.envelope, original.observations);
   const hostReason =
     plan.platform === "win32" && plan.protectedJob
-      ? checkWindowsHost(plan, windows, original, activity)
+      ? checkWindowsHost(plan, windows, original, activity, fixedReserve)
       : "exclusive-runner-unattested";
   const reasons = [
     ...(hostReason ? [hostReason] : []),
@@ -468,7 +473,7 @@ export function assessCampaignMeasurement({
     ...(!plan.packed ? ["source-subject"] : []),
     ...(plan.pilotTimingEligible === false ? ["pilot-timing-unverified"] : []),
   ];
-  return {
+  const measurement = {
     status: !samples.length
       ? "unavailable"
       : missing.length
@@ -487,4 +492,5 @@ export function assessCampaignMeasurement({
       original.observations.find(({ kind }) => kind === "admission")
         ?.processor ?? null,
   };
+  return { measurement, fixedReserve };
 }
