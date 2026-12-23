@@ -11,7 +11,10 @@ import {
   comparisonCases,
   runComparison,
 } from "./compare-java-js.mjs";
-import { matchingPilotHost } from "./comparison-campaign.mjs";
+import {
+  campaignToolchain,
+  matchingPilotHost,
+} from "./comparison-campaign.mjs";
 import {
   assertFunctionalWitnessObservation,
   iceoCorpusWitnessLimit,
@@ -615,88 +618,235 @@ windowsTest(
   },
 );
 
+function withGuardedSchedule(operation) {
+  return withScratch(async (outputDirectory) => {
+    const selected = await selectComparisonEnvelope(
+      {
+        campaignDirectory: outputDirectory,
+        outputDirectory,
+        envelopeName: "javaRdfLoad",
+        backgroundCpuLimit: "off",
+        campaignRevision: "a".repeat(40),
+      },
+      [],
+    );
+    const request = {
+      action: "run",
+      suite: "paired-corpus",
+      input: "w3c-time-gregorian",
+      profile: "normative-v1",
+      parsingMode: "compatible",
+      measurements: ["performance"],
+    };
+    const run = async (
+      balanced,
+      only = false,
+      settings = {},
+      alter,
+      selectors = {},
+    ) => {
+      const selection = { ...request, jsPerformanceOnly: only, ...selectors };
+      const environment = {
+        ...selected,
+        campaignPacked: true,
+        balancedKind: only ? undefined : "js-js",
+        balanced,
+        ...(!only &&
+          (balanced?.plan?.mode === "pilot"
+            ? { balancedPilot: true }
+            : balanced?.plan?.mode === "confirmation"
+              ? { pilotAttempt: "pilot" }
+              : { balancedBlocks: 4 })),
+        ...settings,
+      };
+      if (only || Array.isArray(balanced?.plan?.roster)) {
+        const expectedMeasurement = earlyMeasurementPlan(
+          selection,
+          environment,
+        );
+        const plan = {
+          ...expectedMeasurement,
+          launchId: "01234567-89ab-cdef-0123-456789abcdef",
+        };
+        await writeFile(
+          join(outputDirectory, "measurement-start.json"),
+          JSON.stringify({ plan, sha256: comparisonIdentity(plan) }),
+        );
+        Object.assign(environment, {
+          expectedMeasurement,
+          measurement: plan,
+          measurementHostPath: join(outputDirectory, "host-observations.jsonl"),
+        });
+      }
+      alter?.(environment);
+      return assertJavaRdfLoadJob(selection, environment);
+    };
+    const pilot = balancedLoadPlan({
+      kind: "js-js",
+      mode: "pilot",
+      blocks: 4,
+      processes: 2,
+      warmups: 0,
+      repetitions: 12,
+      maxBlocks: 20,
+      delta: 0.03,
+    });
+    return operation({ run, pilot, request, selected, outputDirectory });
+  });
+}
+windowsTest(
+  "javaRdfLoad checks the resolved run schedule against the verified pilot",
+  () =>
+    withGuardedSchedule(
+      async ({ run, pilot, request, selected, outputDirectory }) => {
+        const transport = "stream";
+        const confirmation = balancedLoadPlan({
+          ...pilot,
+          mode: "confirmation",
+          blocks: 2,
+          processes: 1,
+          repetitions: 4,
+        });
+        const prior = join(outputDirectory, "runs", "pilot");
+        await mkdir(prior, { recursive: true });
+        const original = {
+          ...earlyMeasurementPlan(request, {
+            ...selected,
+            outputDirectory: prior,
+            campaignPacked: true,
+            balancedKind: "js-js",
+            balancedPilot: true,
+            balanced: { plan: pilot, transport },
+          }),
+          launchId: "01234567-89ab-cdef-0123-456789abcdef",
+        };
+        const retain = (name, value) =>
+          writeFile(join(prior, name + ".json"), JSON.stringify(value));
+        await retain("measurement-start", {
+          plan: original,
+          sha256: comparisonIdentity(original),
+        });
+        const baseline = {
+          mode: "INSTALLED_CANDIDATE",
+          sourceCommit: selected.campaignRevision,
+          contentSha256: "b".repeat(64),
+        };
+        const toolchain = { node: process.version, npm: null };
+        const host = { cohort: null };
+        const jdk = { version: "21" };
+        const [{ caseId }] = comparisonCases(request);
+        const inputs = {
+          candidate: baseline,
+          node: process.version,
+          oracle: { jdk },
+          harnessSha256: await captureHarnessIdentity(),
+          protocols: {
+            measurement: { ...original, toolchain },
+            envelope: selected.envelope,
+            performance: original.requestedProtocol,
+            balanced: { plan: pilot, transport },
+            reportCampaign: { host },
+          },
+        };
+        const executionId = comparisonIdentity(inputs);
+        const cases = [{ caseId, status: "passed" }];
+        await retain("attempt", {
+          ...inputs,
+          schemaVersion: 2,
+          executionId,
+          required: [caseId],
+        });
+        const measurementHostSha256 = "e".repeat(64);
+        await retain("report", { executionId, cases, measurementHostSha256 });
+        const proof = {
+          executionId,
+          cases,
+          measurement: {
+            status: "diagnostic",
+            processor: null,
+            completedWorkers: original.roster.length,
+            hostEvidenceSha256: measurementHostSha256,
+          },
+          balanced: {
+            caseId,
+            mode: "pilot",
+            analysis: {
+              status: "pilot",
+              pilot: {
+                status: "planned",
+                blocks: 2,
+                processes: 1,
+                warmups: 0,
+                repetitions: 4,
+              },
+            },
+          },
+        };
+        await retain("independent-verification", proof);
+        const identities = {
+          executionId,
+          host,
+          toolchain,
+          processor: null,
+          jdk,
+          timingEligible: false,
+        };
+        const resolved = {
+          plan: confirmation,
+          transport,
+          pilot: identities,
+          baseline,
+        };
+        await expect(run(resolved)).resolves.toBeUndefined();
+        for (const settings of [
+          { pilotAttempt: "" },
+          { pilotAttempt: null },
+          { pilotAttempt: 1 },
+          { pilotClosure: {} },
+        ])
+          await expect(run(resolved, false, settings)).rejects.toThrow(
+            /balanced/iu,
+          );
+        for (const invalid of [
+          { plan: confirmation, transport },
+          { plan: confirmation, transport, baseline },
+          { plan: confirmation, transport, pilot: identities },
+          {
+            ...resolved,
+            pilot: { ...identities, executionId: "c".repeat(64) },
+          },
+          {
+            ...resolved,
+            baseline: { ...baseline, contentSha256: "d".repeat(64) },
+          },
+          {
+            ...resolved,
+            plan: balancedLoadPlan({ ...confirmation, blocks: 3 }),
+          },
+        ])
+          await expect(run(invalid)).rejects.toThrow(/balanced/iu);
+        proof.balanced.analysis.pilot.status = "below-resolution";
+        await retain("independent-verification", proof);
+        await expect(run(resolved)).rejects.toThrow(/balanced/iu);
+      },
+    ),
+);
+windowsTest.each([undefined, "lazy-stream", "string"])(
+  "javaRdfLoad rejects manager transport %s",
+  (transport) =>
+    withGuardedSchedule(async ({ run, pilot: plan }) => {
+      await expect(
+        run(transport ? { plan, transport } : { plan }),
+      ).rejects.toThrow(/transport/iu);
+    }),
+);
 windowsTest(
   "javaRdfLoad checks the resolved run schedule before starting the Job",
   () =>
-    withScratch(async (outputDirectory) => {
-      const selected = await selectComparisonEnvelope(
-        {
-          campaignDirectory: outputDirectory,
-          outputDirectory,
-          envelopeName: "javaRdfLoad",
-          backgroundCpuLimit: "off",
-          campaignRevision: "a".repeat(40),
-        },
-        [],
-      );
-      const request = {
-        action: "run",
-        suite: "paired-corpus",
-        input: "w3c-time-gregorian",
-        profile: "normative-v1",
-        parsingMode: "compatible",
-        measurements: ["performance"],
-      };
-      const run = async (
-        balanced,
-        only = false,
-        settings = {},
-        alter,
-        selectors = {},
-      ) => {
-        const selection = { ...request, jsPerformanceOnly: only, ...selectors };
-        const environment = {
-          ...selected,
-          campaignPacked: true,
-          balancedKind: only ? undefined : "js-js",
-          balanced,
-          ...(!only &&
-            (balanced?.plan?.mode === "pilot"
-              ? { balancedPilot: true }
-              : balanced?.plan?.mode === "confirmation"
-                ? { pilotAttempt: "pilot" }
-                : { balancedBlocks: 4 })),
-          ...settings,
-        };
-        if (only || Array.isArray(balanced?.plan?.roster)) {
-          const expectedMeasurement = earlyMeasurementPlan(
-            selection,
-            environment,
-          );
-          const plan = {
-            ...expectedMeasurement,
-            launchId: "01234567-89ab-cdef-0123-456789abcdef",
-          };
-          await writeFile(
-            join(outputDirectory, "measurement-start.json"),
-            JSON.stringify({ plan, sha256: comparisonIdentity(plan) }),
-          );
-          Object.assign(environment, {
-            expectedMeasurement,
-            measurement: plan,
-            measurementHostPath: join(
-              outputDirectory,
-              "host-observations.jsonl",
-            ),
-          });
-        }
-        alter?.(environment);
-        return assertJavaRdfLoadJob(selection, environment);
-      };
-      const pilot = balancedLoadPlan({
-        kind: "js-js",
-        mode: "pilot",
-        blocks: 4,
-        processes: 2,
-        warmups: 0,
-        repetitions: 12,
-        maxBlocks: 20,
-        delta: 0.03,
-      });
+    withGuardedSchedule(async ({ run, pilot, request, selected }) => {
       for (const change of [
         { plan: balancedLoadPlan({ ...pilot, repetitions: 6 }) },
         { plan: balancedLoadPlan({ ...pilot, delta: 0.05 }) },
-        { transport: "string" },
       ])
         await expect(
           run({ plan: pilot, transport: "stream" }, false, {}, (env) => {
@@ -709,13 +859,25 @@ windowsTest(
           transport: "stream",
         }),
       ).resolves.toBeUndefined();
-      for (const mode of ["pilot", "control", "confirmation"]) {
+      for (const mode of ["pilot", "control"]) {
         const plan = balancedLoadPlan({
           ...pilot,
           mode,
           processes: mode === "pilot" ? 2 : 1,
+          repetitions: mode === "pilot" ? 12 : 5,
+          warmups: mode === "pilot" ? 0 : 2,
         });
-        await expect(run({ plan })).resolves.toBeUndefined();
+        await expect(
+          run({ plan, transport: "stream" }),
+        ).resolves.toBeUndefined();
+
+        for (const extra of [
+          { pilot: { timingEligible: false } },
+          { baseline: {} },
+        ])
+          await expect(
+            run({ plan, transport: "stream", ...extra }),
+          ).rejects.toThrow(/balanced/iu);
       }
       const source = {
         loadClock: "source-through-load",
@@ -798,7 +960,10 @@ windowsTest(
       ).rejects.toThrow(/plannedCases/u);
       for (const alter of [
         (env) => {
-          env.measurementHostPath = join(outputDirectory, "other.jsonl");
+          env.measurementHostPath = join(
+            selected.outputDirectory,
+            "other.jsonl",
+          );
         },
         (env) => {
           env.measurement = { ...env.measurement, launchId: "0".repeat(36) };
@@ -820,7 +985,7 @@ windowsTest(
           /host observation path|measurement launch/u,
         );
       await expect(
-        run({ plan: pilot }, false, {}, (env) => {
+        run({ plan: pilot, transport: "stream" }, false, {}, (env) => {
           delete env.measurement;
         }),
       ).rejects.toThrow(/protected measurement/u);
@@ -841,7 +1006,9 @@ windowsTest(
         { ...pilot, roster: [...pilot.roster].reverse() },
         { ...pilot, metric: "sourceToLoadNanos" },
       ])
-        await expect(run(plan && { plan })).rejects.toThrow(/balanced/iu);
+        await expect(
+          run(plan && { plan, transport: "stream" }),
+        ).rejects.toThrow(/balanced/iu);
       await expect(run({ plan: foreign }, true)).rejects.toThrow(
         /javaRdfLoad/u,
       );
@@ -851,6 +1018,120 @@ windowsTest(
           { ...selected, balanced: { plan: foreign }, localSeeds: {} },
         ),
       ).rejects.toThrow(/javaRdfLoad/u);
+    }),
+);
+
+windowsTest(
+  "interrupted javaRdfLoad native verification binds the original balanced selection",
+  () =>
+    withScratch(async (directory) => {
+      const request = {
+        action: "verify",
+        suite: "paired-corpus",
+        input: "w3c-time-gregorian",
+        profile: "normative-v1",
+        parsingMode: "compatible",
+        measurements: ["performance"],
+      };
+      const environment = await selectComparisonEnvelope(
+        {
+          envelopeName: "javaRdfLoad",
+          backgroundCpuLimit: "off",
+          campaignDirectory: directory,
+          outputDirectory: directory,
+          candidateDirectory: directory,
+          nativeObservations: true,
+          classpathFile: join(directory, "missing-classpath"),
+          balancedKind: "js-js",
+          balancedBlocks: 4,
+        },
+        [],
+      );
+      const balanced = {
+        transport: "stream",
+        plan: balancedLoadPlan({
+          kind: "js-js",
+          mode: "control",
+          blocks: 4,
+          processes: 1,
+          repetitions: 5,
+          warmups: 2,
+          maxBlocks: 20,
+          delta: 0.03,
+        }),
+      };
+      const launch = {
+        ...earlyMeasurementPlan(request, { ...environment, balanced }),
+        launchId: "01234567-89ab-cdef-0123-456789abcdef",
+      };
+      const writeStart = (plan) =>
+        writeFile(
+          join(directory, "measurement-start.json"),
+          JSON.stringify({ plan, sha256: comparisonIdentity(plan) }),
+        );
+      await writeStart(launch);
+      const protocols = {
+        reportCampaign: { sourceCommit: launch.requestedSubject },
+        envelope: environment.envelope,
+        balanced,
+        performance: launch.requestedProtocol,
+        measurement: {
+          ...launch,
+          toolchain: campaignToolchain(
+            fileURLToPath(new URL("../../", import.meta.url)),
+            launch.requestedSubject,
+            true,
+          ),
+        },
+      };
+      const inputs = {
+        candidate: { mode: "INSTALLED_CANDIDATE" },
+        oracle: {},
+        node: process.version,
+        protocols,
+        attemptId: "interrupted",
+        harnessSha256: await captureHarnessIdentity(),
+        measurements: request.measurements,
+      };
+      const writeAttempt = () =>
+        writeFile(
+          join(directory, "attempt.json"),
+          JSON.stringify({
+            ...inputs,
+            schemaVersion: 2,
+            executionId: comparisonIdentity(inputs),
+            required: comparisonCases(request).map((entry) => entry.caseId),
+          }),
+        );
+      await writeAttempt();
+      const verify = (overrides) =>
+        runComparison(request, { ...environment, ...overrides });
+      await expect(verify()).rejects.toThrow(/missing-classpath/u);
+      for (const changed of [
+        { performanceProtocol: { coldSamples: 4 } },
+        { balancedBlocks: 6 },
+      ])
+        await expect(verify(changed)).rejects.toThrow(/measurement selection/u);
+      for (const changes of [
+        { performance: { ...launch.requestedProtocol, repetitions: 6 } },
+        { sourceThroughLoad: {} },
+      ]) {
+        inputs.protocols = { ...protocols, ...changes };
+        await writeAttempt();
+        await expect(verify()).rejects.toThrow(/Measurement roster/u);
+      }
+      inputs.protocols = protocols;
+      await writeAttempt();
+      await writeStart({
+        ...launch,
+        reservedHost: true,
+      });
+      await expect(verify({ reservedHost: true })).rejects.toThrow(
+        /Measurement roster/u,
+      );
+      await expect(
+        readFile(join(directory, "native-verification.json")),
+      ).rejects.toMatchObject({ code: "ENOENT" });
     }),
 );
 

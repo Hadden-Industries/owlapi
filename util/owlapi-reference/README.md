@@ -149,7 +149,9 @@ Keep results separate from other envelopes.
 
 For a packed, direct-load selection with one fixture, profile and parsing mode, `--balanced js-js --balanced-pilot` runs the starting package against itself.
 Use `--balanced js-js --pilot-attempt NAME` to take the frozen plan from a complete, independently verified pilot and compare its installed package with the selected candidate.
-For `javaRdfLoad`, the launch binds the complete balanced plan, transport and any baseline and pilot identities separately from manager and source sampling counts.
+For `javaRdfLoad`, the launch binds the complete balanced plan and the transport selected for the input and clock, separately from manager and source sampling counts.
+Only a confirmation carries pilot and baseline identities.
+The launcher and worker check both against the named pilot's retained verification before admitting the schedule.
 A diagnostic pilot supports a diagnostic follow-up under its recorded activity policy.
 `--balanced js-java --balanced-blocks 4` runs a descriptive cross-engine control with a prespecified block count.
 Pass the same options to verification.
@@ -207,6 +209,7 @@ Review and commit the generated HTML and evidence together.
 A newer verified checkout result for the same case and pinned inputs is labelled `SOURCE` and links to its Git commit.
 Package and release claims require an `INSTALLED_CANDIDATE` observation.
 For an interrupted ontology attempt, `verify --native-observations` under the same selectors verifies complete native workers independently.
+For `javaRdfLoad`, verification checks the requested counts, clock and balanced selection against both the original launch and the retained attempt, even if the Job never completed.
 Pass `--native-only` to the update to retain those facts without asserting a JS observation or ratio.
 Use `--capture-unpaired-model` when a diagnosis specifically needs a Java Functional Syntax export.
 The report gives the pinned input and the local `materialize` command for each source-backed literal range.

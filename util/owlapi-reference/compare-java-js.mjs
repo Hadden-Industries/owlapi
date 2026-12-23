@@ -18,11 +18,7 @@ import {
   publishCampaignRecord,
   retainedCampaignSubject,
 } from "./comparison-campaign.mjs";
-import {
-  analyzeBalancedLoads,
-  balancedLoadPlan,
-  balancedPilotDesign,
-} from "./comparison-blocks.mjs";
+import { analyzeBalancedLoads } from "./comparison-blocks.mjs";
 import {
   measuresCampaign,
   usesJavaRdfLoad,
@@ -77,7 +73,6 @@ import {
   assertMeasurementEnvelope,
   admitsFixedReserve,
   assessCampaignMeasurement,
-  backgroundCpuProtocol,
   declaresPerformanceAffinity,
   normalizeBackgroundCpuLimit,
   sealMeasurementHost,
@@ -101,6 +96,7 @@ import {
   assertJavaRdfLoadJob,
   comparisonNodeHeapFlag,
   balancedSelection,
+  resolveBalancedSchedule,
   balancedTransport,
   snapshotCampaign,
   earlyMeasurementPlan,
@@ -1949,6 +1945,44 @@ async function verifiedLoadSamples(
   return { js: performance.samples.js, java: group.samples };
 }
 
+/** Interrupted native recovery needs the frozen selection, even without a host seal. */
+async function verifyLaunchSelection(
+  entries,
+  options,
+  { protocols, candidate },
+) {
+  const directory = options.outputDirectory;
+  const plan = protocols.measurement;
+  const selection = await verifyMeasurementStart(
+    directory,
+    options.expectedMeasurement,
+  );
+  const roster = measurementRoster(entries, options);
+  if (
+    (options.envelope?.name === "javaRdfLoad" &&
+      (comparisonIdentity(protocols.performance ?? null) !==
+        comparisonIdentity(selection.requestedProtocol) ||
+        comparisonIdentity(protocols.sourceThroughLoad ?? null) !==
+          comparisonIdentity(selection.sourceTiming) ||
+        comparisonIdentity({ ...selection, toolchain: plan.toolchain }) !==
+          comparisonIdentity(plan))) ||
+    plan.launchId !== selection.launchId ||
+    plan.reservedHost !== selection.reservedHost ||
+    plan.backgroundCpuLimit !== selection.backgroundCpuLimit ||
+    plan.backgroundCpuProtocol !== selection.backgroundCpuProtocol ||
+    plan.pilotTimingEligible !== selection.pilotTimingEligible ||
+    comparisonIdentity(plan.requestedMemory) !==
+      comparisonIdentity(selection.requestedMemory) ||
+    comparisonIdentity(plan.roster) !== comparisonIdentity(roster) ||
+    plan.packed !== (candidate.mode === "INSTALLED_CANDIDATE") ||
+    comparisonIdentity(plan.toolchain) !==
+      comparisonIdentity(
+        campaignToolchain(repository, options.campaignRevision, plan.packed),
+      )
+  )
+    throw Error("Measurement roster, selected package or toolchain changed");
+}
+
 /** Admit completed Java workers from a campaign even if other cases never produced a result. */
 async function verifyNativeObservations(entries, measurements, options) {
   const directory = options.outputDirectory,
@@ -1963,6 +1997,8 @@ async function verifyNativeObservations(entries, measurements, options) {
     executionId,
   } = attempt;
   assertMeasurementEnvelope(protocols, options.envelope ?? null);
+  if (options.envelope?.name === "javaRdfLoad")
+    await verifyLaunchSelection(entries, options, attempt);
   if (
     !protocols.reportCampaign ||
     attempt.schemaVersion !== 2 ||
@@ -2211,30 +2247,7 @@ async function verifyComparison(entries, measurements, options) {
   let balanced;
   let seal;
   if (plan) {
-    const selection = await verifyMeasurementStart(
-      directory,
-      options.expectedMeasurement,
-    );
-    const roster = measurementRoster(entries, options);
-    if (
-      (options.envelope?.name === "javaRdfLoad" &&
-        comparisonIdentity({ ...selection, toolchain: plan.toolchain }) !==
-          comparisonIdentity(plan)) ||
-      plan.launchId !== selection.launchId ||
-      plan.reservedHost !== selection.reservedHost ||
-      plan.backgroundCpuLimit !== selection.backgroundCpuLimit ||
-      plan.backgroundCpuProtocol !== selection.backgroundCpuProtocol ||
-      plan.pilotTimingEligible !== selection.pilotTimingEligible ||
-      comparisonIdentity(plan.requestedMemory) !==
-        comparisonIdentity(selection.requestedMemory) ||
-      comparisonIdentity(plan.roster) !== comparisonIdentity(roster) ||
-      plan.packed !== (candidate.mode === "INSTALLED_CANDIDATE") ||
-      comparisonIdentity(plan.toolchain) !==
-        comparisonIdentity(
-          campaignToolchain(repository, options.campaignRevision, plan.packed),
-        )
-    )
-      throw Error("Measurement roster, selected package or toolchain changed");
+    await verifyLaunchSelection(entries, options, attempt);
     const observations = await nativeHostObservations(directory);
     seal = await optionalEvidence(join(directory, "measurement-host.json"));
     if (!seal && !report)
@@ -3684,8 +3697,6 @@ async function configureBalancedCampaign(request, environment) {
   if (!entries) return environment;
   if (request.action === "prepare") return environment;
   const { caseId } = entries[0];
-  const kind = environment.balancedKind;
-  const metric = environment.sourceTiming ? "sourceToLoadNanos" : "wallNanos";
   const transport = balancedTransport(
     entries[0],
     environment.sourceTiming?.jsTransport,
@@ -3695,87 +3706,18 @@ async function configureBalancedCampaign(request, environment) {
       ...environment,
       sourceTiming: { ...environment.sourceTiming, jsTransport: transport },
     };
-  const maxBlocks = environment.maximumBlocks ?? 20;
-  const delta = environment.minimumLogEffect ?? 0.03;
-  const phase = environment.balancedPilot ? "pilot" : "control";
-  if (!environment.pilotAttempt)
-    return {
-      ...environment,
-      balanced: {
-        transport,
-        plan: balancedLoadPlan({
-          kind,
-          metric,
-          maxBlocks,
-          delta,
-          mode: phase,
-          blocks: environment.balancedBlocks ?? balancedPilotDesign.blocks,
-          processes: phase === "pilot" ? balancedPilotDesign.processes : 1,
-          repetitions:
-            phase === "pilot"
-              ? balancedPilotDesign.repetitions
-              : measurementProtocol(environment).repetitions,
-          warmups:
-            phase === "pilot" ? 0 : measurementProtocol(environment).warmups,
-        }),
-      },
-    };
-  const { output } = comparisonCampaignPaths(
-    {
-      ...environment,
-      campaignAttempt: environment.pilotAttempt,
-      outputDirectory: undefined,
-    },
-    repository,
+  const { evidence, ...resolved } = await resolveBalancedSchedule(
+    environment,
+    entries[0],
   );
-  const attempt = await readJson(join(output, "attempt.json"));
-  const { schemaVersion, executionId, required, ...pilotInputs } = attempt;
-  const proof = await readJson(join(output, "independent-verification.json"));
+  if (!evidence) return { ...environment, ...resolved };
+  const { attempt, proof, output, report } = evidence;
+  if (attempt.harnessSha256 !== (await captureHarnessIdentity()))
+    throw Error("The verified pilot differs from the requested harness");
+  const { executionId } = attempt;
   const retained = proof.balanced;
-  const originalPlan = attempt.protocols?.balanced?.plan;
-  assertMeasurementEnvelope(attempt.protocols, environment.envelope ?? null);
-  const original = attempt.protocols?.measurement;
-  if (
-    schemaVersion !== 2 ||
-    comparisonIdentity(pilotInputs) !== executionId ||
-    comparisonIdentity(required) !== comparisonIdentity([caseId]) ||
-    proof.executionId !== executionId ||
-    !proof.cases?.some(
-      (row) => row.caseId === caseId && row.status === "passed",
-    ) ||
-    retained?.caseId !== caseId ||
-    retained.mode !== "pilot" ||
-    originalPlan?.mode !== "pilot" ||
-    !["diagnostic", "timing-review"].includes(proof.measurement?.status) ||
-    original?.backgroundCpuLimit !== environment.backgroundCpuLimit ||
-    original?.backgroundCpuProtocol !== backgroundCpuProtocol ||
-    attempt.candidate?.mode !== "INSTALLED_CANDIDATE" ||
-    attempt.node !== process.version ||
-    originalPlan.kind !== kind ||
-    originalPlan.metric !== metric ||
-    originalPlan.delta !== delta ||
-    originalPlan.maxBlocks !== maxBlocks ||
-    attempt.protocols.balanced.transport !== transport ||
-    comparisonIdentity(attempt.protocols.sourceThroughLoad ?? null) !==
-      comparisonIdentity(environment.sourceTiming ?? null) ||
-    attempt.harnessSha256 !== (await captureHarnessIdentity()) ||
-    comparisonIdentity(attempt.protocols.envelope) !==
-      comparisonIdentity(environment.envelope)
-  )
-    throw Error(
-      "The verified pilot differs from the requested case, host assurance, background CPU policy, envelope or estimator",
-    );
-  const { launchId, toolchain, ...pilotSelection } = original;
-  // Replay the pilot's own sampling design before deriving confirmation inputs.
-  if (environment.envelope?.name === "javaRdfLoad")
-    pilotSelection.balancedSha256 = comparisonIdentity({
-      transport: attempt.protocols.balanced.transport,
-      plan: balancedLoadPlan(originalPlan),
-    });
-  const pilotStart = await verifyMeasurementStart(output, pilotSelection);
-  if (pilotStart.launchId !== launchId)
-    throw Error("The verified pilot differs from its original launch");
-  const report = await readJson(join(output, "report.json"));
+  const originalPlan = attempt.protocols.balanced.plan;
+  const original = attempt.protocols.measurement;
   const casePath = join(output, caseId);
   const caseRow = report.cases?.find((row) => row.caseId === caseId);
   const result = await readEvidence(
@@ -3864,37 +3806,7 @@ async function configureBalancedCampaign(request, environment) {
     throw Error(
       "The pilot decisions differ from their worker and host originals",
     );
-  const pilot = analysis.pilot;
-  if (pilot.status !== "planned")
-    return {
-      ...environment,
-      pilotClosure: { caseId, pilot, executionId: attempt.executionId },
-    };
-  return {
-    ...environment,
-    balanced: {
-      transport,
-      baseline: kind === "js-js" ? attempt.candidate : null,
-      pilot: {
-        executionId: attempt.executionId,
-        host: attempt.protocols.reportCampaign.host,
-        toolchain,
-        processor: measurement.processor,
-        jdk: attempt.oracle.jdk,
-        timingEligible:
-          measurement.status === "timing-review" &&
-          Boolean(attempt.protocols.reportCampaign.host?.cohort),
-      },
-      plan: balancedLoadPlan({
-        kind,
-        metric,
-        maxBlocks,
-        delta,
-        mode: "confirmation",
-        ...pilot,
-      }),
-    },
-  };
+  return { ...environment, ...resolved };
 }
 
 /** Keep the host window reserved through launcher settlement and evidence capture. */
@@ -4006,6 +3918,13 @@ export async function runComparison(request, environment = {}) {
   const javaRdfLoad = usesJavaRdfLoad(request, environment);
   if (javaRdfLoad) {
     ({ request, environment } = snapshotCampaign(request, environment));
+    if (
+      environment.balanced !== undefined ||
+      environment.pilotClosure !== undefined
+    )
+      throw Error(
+        "javaRdfLoad resolves balanced selections from campaign controls",
+      );
     environment.localSeeds = new Map(environment.localSeeds);
   }
   const measured = measuresCampaign(request, environment);

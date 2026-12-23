@@ -6,11 +6,13 @@ import { comparisonCases } from "./comparison-cases.mjs";
 import { comparisonIdentity } from "./comparison-evidence.mjs";
 import { planJavaLoadSeries } from "./comparison-performance.mjs";
 import {
+  assertMeasurementEnvelope,
   backgroundCpuProtocol,
   plannedLoadWorkers,
 } from "./comparison-measurement.mjs";
 import {
   assertBalancedRoster,
+  balancedPilotDesign,
   balancedLoadPlan,
 } from "./comparison-blocks.mjs";
 import { execFile } from "node:child_process";
@@ -216,11 +218,21 @@ async function assertJavaRdfLoadEnvelope(environment) {
 
 /** Resolve the same packed, single-case selection in the controller and guarded worker. */
 export function balancedSelection(request, environment) {
-  const controls = [
-    environment.balancedPilot,
-    environment.pilotAttempt,
-    environment.balancedBlocks,
-  ].filter((value) => value !== undefined && value !== false);
+  const { balancedPilot, pilotAttempt, balancedBlocks } = environment;
+  if (
+    environment.envelopeName === "javaRdfLoad" &&
+    (environment.pilotClosure !== undefined ||
+      (balancedPilot !== undefined && typeof balancedPilot !== "boolean") ||
+      (pilotAttempt !== undefined &&
+        (typeof pilotAttempt !== "string" ||
+          !/^[a-zA-Z0-9][a-zA-Z0-9_-]*$/u.test(pilotAttempt))) ||
+      (balancedBlocks !== undefined &&
+        (!Number.isSafeInteger(balancedBlocks) || balancedBlocks < 2)))
+  )
+    throw Error("Invalid javaRdfLoad balanced selection");
+  const controls = [balancedPilot, pilotAttempt, balancedBlocks].filter(
+    (value) => value !== undefined && value !== false,
+  );
   if (!environment.balancedKind && !controls.length) return null;
   if (
     !measuresCampaign(request, environment) ||
@@ -260,7 +272,8 @@ export async function assertJavaRdfLoadJob(request, environment) {
   }
   if (request.action !== "run")
     throw Error("javaRdfLoad verification belongs to the controller");
-  if (!request.jsPerformanceOnly) assertBalancedJob(environment);
+  if (!request.jsPerformanceOnly)
+    await assertBalancedJob(environment, entries[0]);
   if (!environment.measurement || !environment.expectedMeasurement)
     throw Error("javaRdfLoad requires a protected measurement launch");
   const { output } = comparisonCampaignPaths(environment, repository);
@@ -280,7 +293,169 @@ export async function assertJavaRdfLoadJob(request, environment) {
     throw Error("The worker received a different measurement launch");
 }
 
-function assertBalancedJob(environment) {
+/** Resolve the same retained proof in the controller, launcher and guarded worker. */
+export async function resolveBalancedSchedule(
+  environment,
+  entry,
+  pilotRepetitions = balancedPilotDesign.repetitions,
+) {
+  const { caseId } = entry;
+  const kind = environment.balancedKind;
+  const metric = environment.sourceTiming ? "sourceToLoadNanos" : "wallNanos";
+  const transport = balancedTransport(
+    entry,
+    environment.sourceTiming?.jsTransport,
+  );
+  const maxBlocks = environment.maximumBlocks ?? 20;
+  const delta = environment.minimumLogEffect ?? 0.03;
+  const phase = environment.balancedPilot ? "pilot" : "control";
+  if (!environment.pilotAttempt)
+    return {
+      balanced: {
+        transport,
+        plan: balancedLoadPlan({
+          kind,
+          metric,
+          maxBlocks,
+          delta,
+          mode: phase,
+          blocks: environment.balancedBlocks ?? balancedPilotDesign.blocks,
+          processes: phase === "pilot" ? balancedPilotDesign.processes : 1,
+          repetitions:
+            phase === "pilot"
+              ? pilotRepetitions
+              : measurementProtocol(environment).repetitions,
+          warmups:
+            phase === "pilot" ? 0 : measurementProtocol(environment).warmups,
+        }),
+      },
+    };
+  const { output } = comparisonCampaignPaths(
+    {
+      ...environment,
+      campaignAttempt: environment.pilotAttempt,
+      outputDirectory: undefined,
+    },
+    repository,
+  );
+  const readJson = async (path) => JSON.parse(await readFile(path, "utf8"));
+  const attempt = await readJson(join(output, "attempt.json"));
+  const { schemaVersion, executionId, required, ...pilotInputs } = attempt;
+  const proof = await readJson(join(output, "independent-verification.json"));
+  const retained = proof.balanced;
+  const originalPlan = attempt.protocols?.balanced?.plan;
+  assertMeasurementEnvelope(attempt.protocols, environment.envelope ?? null);
+  const original = attempt.protocols?.measurement;
+  if (
+    schemaVersion !== 2 ||
+    comparisonIdentity(pilotInputs) !== executionId ||
+    comparisonIdentity(required) !== comparisonIdentity([caseId]) ||
+    proof.executionId !== executionId ||
+    !proof.cases?.some(
+      (row) => row.caseId === caseId && row.status === "passed",
+    ) ||
+    retained?.caseId !== caseId ||
+    retained.mode !== "pilot" ||
+    originalPlan?.mode !== "pilot" ||
+    !["diagnostic", "timing-review"].includes(proof.measurement?.status) ||
+    original?.backgroundCpuLimit !== environment.backgroundCpuLimit ||
+    original?.backgroundCpuProtocol !== backgroundCpuProtocol ||
+    attempt.candidate?.mode !== "INSTALLED_CANDIDATE" ||
+    attempt.node !== process.version ||
+    originalPlan.kind !== kind ||
+    originalPlan.metric !== metric ||
+    originalPlan.delta !== delta ||
+    originalPlan.maxBlocks !== maxBlocks ||
+    attempt.protocols.balanced.transport !== transport ||
+    comparisonIdentity(attempt.protocols.sourceThroughLoad ?? null) !==
+      comparisonIdentity(environment.sourceTiming ?? null) ||
+    comparisonIdentity(attempt.protocols.envelope) !==
+      comparisonIdentity(environment.envelope)
+  )
+    throw Error(
+      "The verified pilot differs from the requested case, host assurance, background CPU policy, envelope or estimator",
+    );
+  const { launchId, toolchain, ...pilotSelection } = original;
+  // Replay the pilot's own sampling design before deriving confirmation inputs.
+  if (environment.envelope?.name === "javaRdfLoad") {
+    assertBalancedRoster(originalPlan);
+    if (
+      original.attemptName !== environment.pilotAttempt ||
+      !isDeepStrictEqual(
+        attempt.protocols.performance,
+        original.requestedProtocol,
+      ) ||
+      !isDeepStrictEqual(
+        attempt.protocols.sourceThroughLoad ?? null,
+        original.sourceTiming,
+      ) ||
+      !isDeepStrictEqual(attempt.protocols.balanced, {
+        transport,
+        plan: balancedLoadPlan(originalPlan),
+      })
+    )
+      throw Error("Invalid balanced pilot launch");
+  }
+  const pilotStart = await verifyMeasurementStart(output, pilotSelection);
+  if (pilotStart.launchId !== launchId)
+    throw Error("The verified pilot differs from its original launch");
+  const report = await readJson(join(output, "report.json"));
+  const measurement = proof.measurement;
+  const pilot = retained.analysis.pilot;
+  if (
+    report.executionId !== executionId ||
+    (environment.envelope?.name === "javaRdfLoad" &&
+      (!report.cases?.some(
+        (row) => row.caseId === caseId && row.status === "passed",
+      ) ||
+        measurement.completedWorkers !== original.roster.length ||
+        !measurement.hostEvidenceSha256 ||
+        report.measurementHostSha256 !== measurement.hostEvidenceSha256 ||
+        retained.analysis.status !== "pilot" ||
+        (pilot.status === "planned" &&
+          (!Number.isSafeInteger(pilot.processes) ||
+            pilot.processes > originalPlan.processes ||
+            pilot.repetitions < 4 ||
+            pilot.repetitions + pilot.warmups > originalPlan.repetitions))))
+  )
+    throw Error("The balanced pilot report differs from the verified attempt");
+  const evidence = { attempt, proof, report, output };
+  if (pilot.status !== "planned")
+    return {
+      evidence,
+      pilotClosure: { caseId, pilot, executionId: attempt.executionId },
+    };
+  return {
+    evidence,
+    balanced: {
+      transport,
+      baseline: kind === "js-js" ? attempt.candidate : null,
+      pilot: {
+        executionId: attempt.executionId,
+        host: attempt.protocols.reportCampaign.host,
+        toolchain,
+        processor: measurement.processor,
+        jdk: attempt.oracle.jdk,
+        timingEligible:
+          measurement.status === "timing-review" &&
+          Boolean(attempt.protocols.reportCampaign.host?.cohort),
+      },
+      plan: balancedLoadPlan({
+        kind,
+        metric,
+        maxBlocks,
+        delta,
+        mode: "confirmation",
+        blocks: pilot.blocks,
+        processes: pilot.processes,
+        warmups: pilot.warmups,
+        repetitions: pilot.repetitions,
+      }),
+    },
+  };
+}
+
+async function assertBalancedJob(environment, entry) {
   const plan = environment.balanced?.plan;
   if (
     plan?.kind !== "js-js" ||
@@ -298,8 +473,18 @@ function assertBalancedJob(environment) {
       "javaRdfLoad requires a resolved balanced JS/JS plan for the selected clock",
     );
   assertBalancedRoster(plan);
-  if (!isDeepStrictEqual(plan, balancedLoadPlan(plan)))
-    throw Error("Invalid balanced comparison plan");
+  if (
+    environment.balanced.transport !==
+    balancedTransport(entry, environment.sourceTiming?.jsTransport)
+  )
+    throw Error("Invalid balanced transport");
+  const { balanced } = await resolveBalancedSchedule(
+    environment,
+    entry,
+    plan.repetitions,
+  );
+  if (!balanced || !isDeepStrictEqual(environment.balanced, balanced))
+    throw Error("Invalid balanced measurement selection or pilot identities");
 }
 
 /** Transfer only plain data so callbacks, inherited selectors and JSON hooks cannot change the approved action. */
