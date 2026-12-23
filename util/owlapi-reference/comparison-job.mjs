@@ -11,6 +11,7 @@ import { planJavaLoadSeries } from "./comparison-performance.mjs";
 import {
   assertMeasurementEnvelope,
   backgroundCpuProtocol,
+  normalizeBackgroundCpuLimit,
   plannedLoadWorkers,
 } from "./comparison-measurement.mjs";
 import {
@@ -123,6 +124,13 @@ export function measurementRoster(entries, environment) {
   ]);
 }
 
+/** Direct guarded Job calls can bypass the controller's CPU normalization. */
+function requestedCpuLimit(environment) {
+  return environment.envelopeName === "javaRdfLoad"
+    ? normalizeBackgroundCpuLimit(environment.backgroundCpuLimit)
+    : environment.backgroundCpuLimit;
+}
+
 /** Freeze or reconstruct the requested measurement before any candidate work. */
 export function earlyMeasurementPlan(request, environment) {
   const entries = comparisonCases(request, environment.catalogue);
@@ -142,7 +150,7 @@ export function earlyMeasurementPlan(request, environment) {
     protectedJob:
       process.platform === "win32" && environment.memoryGuard !== false,
     reservedHost: environment.reservedHost === true,
-    backgroundCpuLimit: environment.backgroundCpuLimit,
+    backgroundCpuLimit: requestedCpuLimit(environment),
     backgroundCpuProtocol,
     ...(guarded && environment.balanced
       ? { balancedSha256: comparisonIdentity(environment.balanced) }
@@ -262,6 +270,7 @@ export async function assertJavaRdfLoadJob(request, environment) {
   await assertJavaRdfLoadEnvelope(environment);
   const entries = balancedSelection(request, environment);
   if (request.action === "prepare") {
+    requestedCpuLimit(environment);
     measurementProtocol(environment);
     assertSourceProtocol(request, environment);
     if (
@@ -299,6 +308,7 @@ export async function assertJavaRdfLoadJob(request, environment) {
 /** Resolve the same retained proof in the controller, launcher and guarded worker. */
 export async function resolveBalancedSchedule(environment, entry) {
   const { caseId } = entry;
+  const backgroundCpuLimit = requestedCpuLimit(environment);
   const kind = environment.balancedKind;
   const metric = environment.sourceTiming ? "sourceToLoadNanos" : "wallNanos";
   const transport = balancedTransport(
@@ -357,7 +367,7 @@ export async function resolveBalancedSchedule(environment, entry) {
     retained.mode !== "pilot" ||
     originalPlan?.mode !== "pilot" ||
     !["diagnostic", "timing-review"].includes(proof.measurement?.status) ||
-    original?.backgroundCpuLimit !== environment.backgroundCpuLimit ||
+    original?.backgroundCpuLimit !== backgroundCpuLimit ||
     original?.backgroundCpuProtocol !== backgroundCpuProtocol ||
     attempt.candidate?.mode !== "INSTALLED_CANDIDATE" ||
     attempt.node !== process.version ||
@@ -508,6 +518,7 @@ export function snapshotCampaign(request, environment) {
     ...environment,
     localSeeds: [...(environment.localSeeds ?? [])],
   };
+  options.backgroundCpuLimit = requestedCpuLimit(options);
   // Verification stays in the controller. Keep its callbacks outside the data snapshot.
   const callbacks = [];
   if (action === "verify")

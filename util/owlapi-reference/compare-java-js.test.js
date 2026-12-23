@@ -30,6 +30,7 @@ import {
   earlyMeasurementPlan,
   runNodeHeapComparison,
   runWindowsComparisonJob,
+  snapshotCampaign,
 } from "./comparison-job.mjs";
 import {
   executeComparisonProcess,
@@ -695,6 +696,51 @@ function withGuardedSchedule(operation) {
   });
 }
 windowsTest(
+  "javaRdfLoad freezes the same CPU limit through worker admission and verification",
+  () =>
+    withGuardedSchedule(async ({ request, selected, run }) => {
+      const selection = { ...request, jsPerformanceOnly: true };
+      const prepare = { ...selection, action: "prepare" };
+      for (const [value, limit] of [
+        [undefined, "off"],
+        ["strict", "strict"],
+        ["25", 25],
+        [".5", 0.5],
+        ["00.00", 0],
+        [125, 125],
+      ]) {
+        const environment = { ...selected, backgroundCpuLimit: value };
+        const frozen = snapshotCampaign(selection, environment);
+        expect(frozen.environment.backgroundCpuLimit).toBe(limit);
+        const expected = earlyMeasurementPlan(
+          { ...selection, action: "verify" },
+          { ...selected, backgroundCpuLimit: limit },
+        );
+        expect(earlyMeasurementPlan(selection, environment)).toEqual(expected);
+        await run(undefined, true, { backgroundCpuLimit: limit }, (worker) => {
+          worker.backgroundCpuLimit = value;
+        });
+        await assertJavaRdfLoadJob(prepare, environment);
+      }
+      for (const backgroundCpuLimit of [null, false, -1, "25%", " 25"]) {
+        const environment = { ...selected, backgroundCpuLimit };
+        expect(() => earlyMeasurementPlan(selection, environment)).toThrow(
+          /Background CPU limit/u,
+        );
+        await expect(
+          assertJavaRdfLoadJob(prepare, environment),
+        ).rejects.toThrow(/Background CPU limit/u);
+      }
+      const legacy = {
+        campaignRevision: selected.campaignRevision,
+        backgroundCpuLimit: "25",
+      };
+      expect(earlyMeasurementPlan(selection, legacy).backgroundCpuLimit).toBe(
+        "25",
+      );
+    }),
+);
+windowsTest(
   "javaRdfLoad checks the resolved run schedule against the verified pilot",
   () =>
     withGuardedSchedule(
@@ -798,6 +844,12 @@ windowsTest(
           baseline,
         };
         await expect(run(resolved)).resolves.toBeUndefined();
+        await expect(
+          run(resolved, false, { backgroundCpuLimit: undefined }),
+        ).resolves.toBeUndefined();
+        await expect(
+          run(resolved, false, { backgroundCpuLimit: "25" }),
+        ).rejects.toThrow(/pilot/iu);
         for (const settings of [
           { pilotAttempt: "" },
           { pilotAttempt: null },
