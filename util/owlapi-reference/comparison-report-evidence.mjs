@@ -918,6 +918,22 @@ export function matchingReportBackgroundCpuPolicy(
   );
 }
 
+/** Historical manager loads can predate envelope recording on either arm. */
+export function managerLoadPairIssue(index, jsExecution, javaExecution) {
+  if (!matchingReportBackgroundCpuPolicy(index, jsExecution, javaExecution))
+    return "Java series uses a different background CPU policy.";
+  const envelope = (id) =>
+    index.protocols?.[index.executions[id]?.protocol]?.envelope ?? null;
+  const js = envelope(jsExecution);
+  const java = envelope(javaExecution);
+  if (
+    (js?.name === "javaRdfLoad" || java?.name === "javaRdfLoad") &&
+    comparisonIdentity(js) !== comparisonIdentity(java)
+  )
+    return "Java series uses a different memory envelope.";
+  return null;
+}
+
 /** A source-through-load pair can only use a verified Java series for that clock. */
 export function sourceLoadPairIssue(
   index,
@@ -1559,14 +1575,12 @@ export async function readComparisonReport(
             );
             assert.equal(c.javaSeries.caseId, row.javaSeries.caseId);
             assert.equal(c.javaSeries.executionId, row.javaSeries.executionId);
-            assert.ok(
-              matchingReportBackgroundCpuPolicy(
-                index,
-                c.executionId,
-                row.javaSeries.executionId,
-              ),
-              "Java series uses a different background CPU policy",
+            const issue = managerLoadPairIssue(
+              index,
+              c.executionId,
+              row.javaSeries.executionId,
             );
+            assert.ok(!issue, issue);
             assert.equal(
               nativeReportBasis({ ...row.definition, ...c.settings }, c.native),
               row.javaSeries.basis,

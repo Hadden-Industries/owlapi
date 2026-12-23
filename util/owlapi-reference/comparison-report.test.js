@@ -199,15 +199,26 @@ describe("portable Java and JavaScript report", () => {
       }
       return shard;
     });
+    expect(
+      new Set(
+        snapshot.ontologies.flatMap(({ cases, javaSeries }) => [
+          cases[0].executionId,
+          javaSeries.executionId,
+        ]),
+      ).size,
+    ).toBe(4);
+    const setEnvelope = (owner, envelope) => {
+      const run = executions[owner.executionId];
+      const protocol = { ...protocols[run.protocol] };
+      if (envelope) protocol.envelope = envelope;
+      else delete protocol.envelope;
+      run.protocol = comparisonIdentity(protocol);
+      protocols[run.protocol] = protocol;
+    };
     const summaries = (left, right) => {
-      snapshot.ontologies.forEach(({ cases }, i) => {
-        const run = executions[cases[0].executionId];
-        const protocol = {
-          ...protocols[run.protocol],
-          envelope: i ? right : left,
-        };
-        run.protocol = comparisonIdentity(protocol);
-        protocols[run.protocol] = protocol;
+      snapshot.ontologies.forEach(({ cases, javaSeries }, i) => {
+        setEnvelope(cases[0], i ? right : left);
+        setEnvelope(javaSeries, i ? right : left);
       });
       const html = renderComparisonReport(snapshot);
       const part = (start, end) => html.split(start)[1].split(end)[0];
@@ -224,6 +235,44 @@ describe("portable Java and JavaScript report", () => {
       ];
     };
     const standard = { name: "standard", budgetSha256: "a".repeat(64) };
+    const guarded = { ...standard, name: "javaRdfLoad", windowsJobMiB: 2048 };
+    const { cases, javaSeries } = snapshot.ontologies[0];
+    const pair = (js, java) => {
+      setEnvelope(cases[0], js);
+      setEnvelope(javaSeries, java);
+      return comparisonReportRows(snapshot).ont.find(
+        ({ id }) => id === cases[0].caseId,
+      );
+    };
+    expect(pair(null, null).comparable).toBe(true);
+    expect(
+      pair(guarded, {
+        windowsJobMiB: 2048,
+        name: guarded.name,
+        budgetSha256: guarded.budgetSha256,
+      }).comparable,
+    ).toBe(true);
+    for (const other of [
+      standard,
+      null,
+      { ...guarded, budgetSha256: "b".repeat(64) },
+      { ...guarded, windowsJobMiB: 2049 },
+    ]) {
+      for (const row of [pair(guarded, other), pair(other, guarded)])
+        expect(row).toMatchObject({
+          comparable: false,
+          hasJavaDenominator: false,
+          reason: "Java series uses a different memory envelope.",
+          ratios: { cold: null, warm: null, peak: null },
+        });
+    }
+    cases[0].pairingIssue = "";
+    expect(pair(guarded, standard)).toMatchObject({
+      comparable: false,
+      hasJavaDenominator: false,
+      ratios: { cold: null, warm: null, peak: null },
+    });
+    delete cases[0].pairingIssue;
     const same = summaries(standard, {
       budgetSha256: standard.budgetSha256,
       name: "standard",
@@ -251,34 +300,74 @@ describe("portable Java and JavaScript report", () => {
 
   it("never gives unmeasured javaRdfLoad runs legacy credit on either side", async () => {
     const snapshot = await readComparisonReport();
-    const observed = snapshot.ontologies
-      .find(({ id }) => id === "obo-ado")
-      .cases.find(
-        (row) =>
-          row.work.status === "qualified" &&
-          row.javaSeries &&
-          row.executionId !== row.javaSeries.executionId,
-      );
+    const shard = snapshot.ontologies.find(({ id }) => id === "obo-ado");
+    const observed = shard.cases.find(
+      (row) =>
+        row.work.status === "qualified" &&
+        row.javaSeries &&
+        row.executionId !== row.javaSeries.executionId,
+    );
     const row = () =>
       comparisonReportRows(snapshot).ont.find(
         ({ id }) => id === observed.caseId,
       );
     expect(row().comparable).toBe(true);
-    for (const id of [observed.executionId, observed.javaSeries.executionId]) {
-      const run = snapshot.index.executions[id];
-      const original = run.protocol;
-      const protocol = {
-        ...snapshot.index.protocols[original],
-        envelope: { name: "javaRdfLoad" },
-      };
-      run.protocol = comparisonIdentity(protocol);
-      snapshot.index.protocols[run.protocol] = protocol;
+    const envelope = { name: "javaRdfLoad" };
+    const owners = [observed.executionId, observed.javaSeries.executionId];
+    const original = owners.map((id) => snapshot.index.executions[id].protocol);
+    for (const selected of [[owners[0]], [owners[1]], owners]) {
+      for (const id of selected) {
+        const run = snapshot.index.executions[id];
+        const protocol = {
+          ...snapshot.index.protocols[run.protocol],
+          envelope,
+        };
+        run.protocol = comparisonIdentity(protocol);
+        snapshot.index.protocols[run.protocol] = protocol;
+      }
       expect(row()).toMatchObject({
         comparable: false,
         hasJavaDenominator: false,
         ratios: { cold: null, warm: null, peak: null },
       });
-      run.protocol = original;
+      owners.forEach((id, i) => {
+        snapshot.index.executions[id].protocol = original[i];
+      });
+    }
+  }, 30000);
+
+  it("rejects a portable manager pair with different memory envelopes", async () => {
+    const snapshot = await readComparisonReport();
+    const shard = snapshot.ontologies.find(({ id }) => id === "obo-ado");
+    const observed = shard.cases.find(
+      (row) =>
+        row.work.status === "qualified" &&
+        row.javaSeries &&
+        row.executionId !== row.javaSeries.executionId,
+    );
+    const directory = await mkdtemp(
+      join(await realpath(tmpdir()), "owlapi-envelope-report-"),
+    );
+    try {
+      snapshot.index.ontologies = [shard.id];
+      snapshot.ontologies = [shard];
+      snapshot.index.api = [];
+      snapshot.api = [];
+      const envelope = { name: "javaRdfLoad" };
+      const run = snapshot.index.executions[observed.executionId];
+      const protocol = {
+        ...snapshot.index.protocols[run.protocol],
+        envelope,
+        measurement: { platform: "win32", protectedJob: true, envelope },
+      };
+      run.protocol = comparisonIdentity(protocol);
+      snapshot.index.protocols[run.protocol] = protocol;
+      await stageComparisonReport(directory, snapshot);
+      await expect(readComparisonReport(directory)).rejects.toThrow(
+        /Java series uses a different memory envelope/u,
+      );
+    } finally {
+      await rm(directory, { recursive: true, force: true });
     }
   }, 30000);
   it("rejects a redeclared manager-load pair with a different activity policy", async () => {

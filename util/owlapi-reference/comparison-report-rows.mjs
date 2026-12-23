@@ -5,7 +5,7 @@ import { comparisonIdentity } from "./comparison-evidence.mjs";
 import { editionLink } from "./comparison-report-edition.mjs";
 import { ontologyTimePosition } from "./comparison-verdicts.mjs";
 import {
-  matchingReportBackgroundCpuPolicy,
+  managerLoadPairIssue,
   reportApiTiming,
   reportLoadSummary,
   reportShardPath,
@@ -240,15 +240,9 @@ export function comparisonReportRows({
         c.javaSeries?.executionId === series.executionId,
       );
       const pairingIssue =
-        c.pairingIssue ??
-        (sameSeries &&
-        !matchingReportBackgroundCpuPolicy(
-          index,
-          c.executionId,
-          series.executionId,
-        )
-          ? "Java series uses a different background CPU policy."
-          : null);
+        (sameSeries
+          ? managerLoadPairIssue(index, c.executionId, series.executionId)
+          : null) ?? c.pairingIssue;
       const comparison = sameSeries && !pairingIssue ? c.work : null;
       const paired = Boolean(
         comparison && java && measured && comparison.status !== "unavailable",
