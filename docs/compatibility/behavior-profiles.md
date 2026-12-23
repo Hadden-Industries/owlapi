@@ -472,6 +472,7 @@ If the target is a separate list, the same named superproperty must have an asse
 Several matching list heads qualify under [ADR 0020](../adr/0020-repeated-named-property-chains.md).
 In that case the copy and at least one matching assertion need unambiguous list links and an original `rdf:nil` terminator.
 They must still refer to the same named superproperty after vocabulary conversion and rule redirection.
+In RDF/XML, an earlier assertion on the named property can support the copy even after another annotation has consumed the statement.
 The legacy terminator recovery for a single match is unchanged.
 Each occurrence still undergoes its own validation.
 Different annotation sets produce separate axioms.

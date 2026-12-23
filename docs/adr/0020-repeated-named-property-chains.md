@@ -17,6 +17,8 @@ When several heads match, the copy and at least one asserted list must have unam
 A draft IRI that the vocabulary maps to `rdf:nil` cannot establish that fact.
 The superproperty used for redispatch must still be the named owner of a supporting assertion.
 An assertion redirected to an anonymous rule receiver cannot support the named owner.
+An earlier assertion on the named owner still counts if an annotation handler has already consumed its statement.
+Recovering the copy leaves that handler's claim intact.
 An independent valid assertion still supports the copy.
 An unrelated chain on the same superproperty has no bearing on the match.
 

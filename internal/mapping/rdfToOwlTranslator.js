@@ -8660,7 +8660,7 @@ class RdfGraphInterpreter {
     const chainCells = new Map(),
       suffixIds = new Map(),
       assertedChains = new Map();
-    let redirectedChains;
+    let namedChainReceivers;
     const empty = { length: 0 };
     // Cells in one validated run share a moving frontier. A cap applies to
     // the distance from this start, never to the frontier or a later start.
@@ -8768,12 +8768,13 @@ class RdfGraphInterpreter {
       if (suffix.length >= 2) return start;
     };
     return {
-      // Only heads seen exclusively on a redirected receiver need a record.
-      recordRedirectedChain: (source, head) => {
-        redirectedChains ??= new Map();
-        let heads = redirectedChains.get(source.value);
-        if (!heads) redirectedChains.set(source.value, (heads = new Set()));
-        heads.add(head.value);
+      // XML rule redirection lasts to the end of the stream. The first
+      // receiver therefore tells us whether this head ever had a named owner.
+      recordChainReceiver: (source, head, onNamedOwner) => {
+        namedChainReceivers ??= new Map();
+        let heads = namedChainReceivers.get(source.value);
+        if (!heads) namedChainReceivers.set(source.value, (heads = new Map()));
+        if (!heads.has(head.value)) heads.set(head.value, onNamedOwner);
       },
       matchReifiedTarget: async (source, predicate, target, dispatchSource) => {
         if (target.termType !== "BlankNode") return "represented";
@@ -8790,7 +8791,7 @@ class RdfGraphInterpreter {
             // A signature permits dispatch on the copy. No asserted head supplies its result.
             signatures = new Map();
             const selected = outgoing(source, predicate.value);
-            const redirected = redirectedChains?.get(source.value);
+            const receivers = namedChainReceivers?.get(source.value);
             const rows =
               selected instanceof Promise ? await selected : selected;
             for (const { object } of rows) {
@@ -8798,7 +8799,8 @@ class RdfGraphInterpreter {
               if (pause) await pause;
               const shape = await chainShape(object);
               if (!shape) continue;
-              const eligible = shape.eligible && !redirected?.has(object.value);
+              const eligible =
+                shape.eligible && receivers?.get(object.value) !== false;
               const prior = signatures.get(shape.suffix);
               if (prior) {
                 prior.unique = false;

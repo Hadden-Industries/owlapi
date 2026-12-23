@@ -4357,17 +4357,19 @@ export class JavaRdfTraversal {
         // Rio Turtle redirects only literals. Preserve the authored quad.
         if (this.#remapped && redirectsReceiver(this.#input, event.object.term))
           event.subject = this.#remapped.get(event.subject) ?? event.subject;
-        // Chain assertions remain pending during streaming. A repeated head
-        // seen before the redirect still supports the named superproperty.
+        // A legacy annotation can drain the named assertion during streaming.
+        // Observe its receiver before any handler can claim the statement.
         if (
-          event.subject !== authoredOwner &&
+          this.#xml &&
           event.predicate.term.value === O.propertyChainAxiom &&
           event.object.term.termType === "BlankNode" &&
-          !pending.exact(authoredOwner, event.predicate, event.object)
+          named(authoredOwner) &&
+          detachedRules.has(authoredOwner.term.value)
         )
-          this.#typed.recordRedirectedChain(
+          this.#typed.recordChainReceiver(
             authoredOwner.term,
             event.object.term,
+            event.subject === authoredOwner,
           );
         this.#authored?.observe(
           event,

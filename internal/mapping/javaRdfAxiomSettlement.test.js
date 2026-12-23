@@ -2426,16 +2426,31 @@ function chainXml(count) {
     <rdfs:label>hi</rdfs:label></owl:Axiom></rdf:RDF>`;
 }
 
-function redirectedChainXml(before, after, target) {
+function redirectedChainXml(before, after, target, drain = false) {
   const assertions = (heads) =>
     heads
       .map((head) => `<owl:propertyChainAxiom rdf:nodeID="${head}"/>`)
       .join("");
   return `<rdf:RDF xmlns:rdf="${rdf}" xmlns:owl="${owl}" xmlns:rdfs="${rdfs}">
+    ${
+      drain
+        ? `<rdf:Description rdf:about="${owl}propertyChainAxiom">
+      <rdfs:subPropertyOf rdf:resource="${rdfs}label"/>
+    </rdf:Description>`
+        : ""
+    }
     <rdf:Description rdf:about="urn:roles:z">
       ${assertions(before)}
+      ${
+        drain
+          ? `<owl:sourceIndividual rdf:resource="urn:roles:i"/>
+      <owl:assertionProperty rdf:resource="urn:roles:d"/>
+      <owl:targetValue>v</owl:targetValue>
+      <rdf:type rdf:resource="http://www.w3.org/2006/12/owl11#NegativeDataPropertyAssertion"/>`
+          : ""
+      }
       <rdf:type rdf:resource="http://www.w3.org/2003/11/swrl#Imp"/>
-      ${after.length ? '<owl:inverseOf rdf:resource="urn:roles:r"/>' : ""}
+      ${after.length && !drain ? '<owl:inverseOf rdf:resource="urn:roles:r"/>' : ""}
       ${assertions(after)}
     </rdf:Description>
     ${[...new Set([...before, ...after, target])]
@@ -2485,6 +2500,66 @@ for (const observe of [observeDirect, observeManager])
         );
       expect(row.axioms).toEqual(expected);
       expect(row.unparsed).toHaveLength(recovered ? 0 : 5);
+    },
+  );
+
+for (const observe of [observeDirect, observeManager])
+  test.each([
+    ["repeated", ["a"], ["a", "b"]],
+    ["no-repeat", ["a"], ["b"]],
+    ["all-redirected", [], ["a", "b"]],
+  ])(
+    observe.name +
+      " preserves XML chain ownership after legacy annotation drain (%s)",
+    async (id, before, after) => {
+      const text = redirectedChainXml(before, after, "copy", true);
+      const row = await observe(
+        traversalInventory([{ id, format: "rdfxml", text }]).find(
+          ({ request, mode, transport }) =>
+            request.format === "rdfxml" &&
+            mode === "compatible" &&
+            transport === "string",
+        ),
+      );
+      expect(row.failure).toBeNull();
+      const property = entity("AnnotationProperty", owl + "propertyChainAxiom");
+      const negative = ax(
+        "NegativeDataPropertyAssertion",
+        dp("d"),
+        individual("i"),
+        ["OWLLiteral", "v", "", string],
+      );
+      if (before.length)
+        negative
+          .at(-1)
+          .push([
+            "OWLAnnotation",
+            property,
+            ["OWLAnonymousIndividual", expect.any(String), "a"],
+            [],
+          ]);
+      const expected = [negative, ["SWRLRule", [], [], []]];
+      if (before.length) expected.push(chain("z", "hi"));
+      expected.push(
+        ax(
+          "SubPropertyChainOf",
+          [op("q"), op("p")],
+          [
+            "OWLObjectInverseOf",
+            [
+              "OWLObjectProperty",
+              ["IRI", expect.stringMatching(/^_:genid\d+$/)],
+            ],
+          ],
+        ),
+        ax(
+          "SubAnnotationPropertyOf",
+          property,
+          entity("AnnotationProperty", rdfs + "label"),
+        ),
+      );
+      expect(row.axioms).toEqual(expected);
+      expect(row.unparsed).toHaveLength(before.length ? 0 : 5);
     },
   );
 
