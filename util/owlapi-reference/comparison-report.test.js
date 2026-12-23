@@ -157,6 +157,98 @@ function verifiedHost(executionId, caseId, budgetMiB = null, trials = []) {
 // parallel run, so the slow cases below set 30 s timeouts.
 
 describe("portable Java and JavaScript report", () => {
+  it("groups manager loads by the JS envelope across all five summaries", async () => {
+    const snapshot = await readComparisonReport();
+    const { executions, protocols } = snapshot.index;
+    snapshot.api = [];
+    snapshot.ontologies = ["obo-ado", "obo-agro"].map((id, i) => {
+      const shard = snapshot.ontologies.find((s) => s.id === id);
+      const observed = shard.cases.find((c) => c.work.status === "qualified");
+      shard.cases = [observed];
+      // Separate native executions retain a common denominator policy.
+      for (const [engine, owner, series, value] of [
+        ["java", shard.javaSeries, shard.javaSeries, 1],
+        ["js", observed, observed.jsTrials, 1 + 4 * i],
+      ]) {
+        const { caseId, executionId } = owner;
+        const sample = (phase) => ({
+          status: "completed",
+          sampleId: engine + "-" + phase + "-0",
+          workerWindow: testWorkerWindow,
+          wallNanos: [value * 1e6],
+          checkpoints: [
+            { phase: "before" },
+            { phase: "after", peakRssBytes: value * 1048576 },
+          ],
+        });
+        series.cold = [sample("cold")];
+        series.warm = sample("warm");
+        const { plan, ...host } = verifiedHost(
+          executionId,
+          caseId,
+          null,
+          rawSeries(caseId, executionId, series),
+        );
+        const protocol = {
+          performance: { coldSamples: 1, repetitions: 1 },
+          measurement: plan,
+        };
+        const key = comparisonIdentity(protocol);
+        protocols[key] = protocol;
+        Object.assign(executions[executionId], host, { protocol: key });
+      }
+      return shard;
+    });
+    const summaries = (left, right) => {
+      snapshot.ontologies.forEach(({ cases }, i) => {
+        const run = executions[cases[0].executionId];
+        const protocol = {
+          ...protocols[run.protocol],
+          envelope: i ? right : left,
+        };
+        run.protocol = comparisonIdentity(protocol);
+        protocols[run.protocol] = protocol;
+      });
+      const html = renderComparisonReport(snapshot);
+      const part = (start, end) => html.split(start)[1].split(end)[0];
+      return [
+        part('id="summary"', "</section>"),
+        ...[
+          ...html.matchAll(
+            /<figure class="distribution">([\s\S]*?)<\/figure>/gu,
+          ),
+        ].map((m) => m[1]),
+        ...["timing", "memory"].map((kind) =>
+          part('id="' + kind + '-ontology-summary"', "</table>"),
+        ),
+      ];
+    };
+    const standard = { name: "standard", budgetSha256: "a".repeat(64) };
+    const same = summaries(standard, {
+      budgetSha256: standard.budgetSha256,
+      name: "standard",
+    });
+    expect(same).toHaveLength(5);
+    for (const part of same) expect(part).toContain("3.00×");
+    for (const other of [
+      { ...standard, name: "javaRdfLoad" },
+      { ...standard, budgetSha256: "b".repeat(64) },
+      null,
+    ]) {
+      for (const part of summaries(standard, other)) {
+        expect(part).not.toContain("3.00×");
+        expect(part).toContain("1.00×");
+        expect(part).toContain("5.00×");
+        expect(part).toContain("standard");
+        expect(part).toContain(other?.name ?? "Unrecorded");
+        if (other?.name === "standard") {
+          expect(part).toContain(comparisonIdentity(standard).slice(0, 12));
+          expect(part).toContain(comparisonIdentity(other).slice(0, 12));
+        }
+      }
+    }
+  }, 30000);
+
   it("never gives unmeasured javaRdfLoad runs legacy credit on either side", async () => {
     const snapshot = await readComparisonReport();
     const observed = snapshot.ontologies

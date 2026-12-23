@@ -2,6 +2,7 @@ import { reportView } from "./comparison-report-connector.mjs";
 import { isDeepStrictEqual } from "node:util";
 import { readFileSync } from "node:fs";
 import { comparisonFixtureRecovery } from "./comparison-fixtures.mjs";
+import { comparisonIdentity } from "./comparison-evidence.mjs";
 import { median } from "./comparison-performance.mjs";
 import {
   comparisonReportRows,
@@ -95,11 +96,11 @@ const fractionCell = (yes, total) =>
   total
     ? htmlCell(yes / total, fmt(yes) + " / " + fmt(total))
     : htmlCell("", "—");
-const subjectCell = (r) =>
+const subjectCell = (r, suffix = "") =>
   r.subject
     ? htmlCell(
-        shortSubject(r.subject),
-        linkTo("subject-" + r.subjectId, shortSubject(r.subject)),
+        shortSubject(r.subject) + suffix,
+        linkTo("subject-" + r.subjectId, shortSubject(r.subject)) + esc(suffix),
       )
     : textCell("Unavailable");
 const keyCells = (r) => [
@@ -178,13 +179,36 @@ function ontologyOutcome(r) {
   return "Diagnostic";
 }
 
-function distributions(rows, timing) {
-  const metric = timing ? "warm" : "peak",
-    bands = [];
-  for (const group of groupBy(
-    rows.filter((r) => r.comparable),
+function managerGroups(ont) {
+  const groups = [];
+  for (const rows of groupBy(
+    ont.filter((r) => r.subject),
     ["profile", "mode", "subjectId"],
   )) {
+    // The full envelope includes the budget revision. Execution-specific
+    // details such as worker rosters must not split equivalent measurements.
+    const envelopes = Map.groupBy(rows, (r) =>
+      r.managerEnvelope ? comparisonIdentity(r.managerEnvelope) : null,
+    );
+    for (const [id, group] of envelopes) {
+      const { managerEnvelope } = group[0];
+      const label = id
+        ? managerEnvelope.name + " " + id.slice(0, 12)
+        : "Unrecorded";
+      groups.push({
+        group,
+        comparable: group.filter((r) => r.comparable),
+        suffix: envelopes.size > 1 ? " · Envelope " + label : "",
+      });
+    }
+  }
+  return groups;
+}
+
+function distributions(groups, timing) {
+  const metric = timing ? "warm" : "peak",
+    bands = [];
+  for (const { comparable: group, suffix } of groups) {
     const values = group
       .map((r) => r.ratios[metric])
       .filter((v) => v > 0 && Number.isFinite(v))
@@ -200,7 +224,7 @@ function distributions(rows, timing) {
     const row = group[0];
     bands.push({
       label: nameOf(row.profile) + " · " + modeOf(row.mode),
-      subject: shortSubject(row.subject),
+      subject: shortSubject(row.subject) + suffix,
       size: values.length,
       lo: quantile(0.25),
       hi: quantile(0.75),
@@ -713,11 +737,11 @@ export function renderComparisonReport(
       nativeWorkloads,
       roster,
     } = rows;
-  const compatible = ont.filter((r) => r.mode === "compatible" && r.subject),
+  const groups = managerGroups(ont),
     summaryParts = [];
-  for (const group of groupBy(compatible, ["profile", "subjectId"])) {
-    const first = group[0],
-      q = group.filter((r) => r.comparable);
+  for (const { group, comparable: q, suffix } of groups) {
+    const first = group[0];
+    if (first.mode !== "compatible") continue;
     summaryParts.push(
       p(
         esc(nameOf(first.profile)) +
@@ -727,6 +751,7 @@ export function renderComparisonReport(
           group.length +
           "</strong> ontology cases measured with " +
           linkTo("subject-" + first.subjectId, shortSubject(first.subject)) +
+          esc(suffix) +
           ". " +
           (q.length
             ? "Across " +
@@ -939,8 +964,8 @@ export function renderComparisonReport(
             "The historical Java manager-call series uses a gzip-buffered root source.",
           )
         : "") +
-      distributions(ont, true) +
-      ontologySummary(ont, true) +
+      distributions(groups, true) +
+      ontologySummary(groups, true) +
       ontologyResources(view, ont, true) +
       javaOntologyResources(view, nativeRoots, true) +
       sourceThroughLoadResources(view, ont, nativeSourceRoots) +
@@ -959,8 +984,8 @@ export function renderComparisonReport(
     p(
       "Peak working set is the process high-water mark. Each engine’s median peak uses its fresh cold processes. Refusals carry measurements through the refusal boundary.",
     ) +
-      distributions(ont, false) +
-      ontologySummary(ont, false) +
+      distributions(groups, false) +
+      ontologySummary(groups, false) +
       ontologyResources(view, ont, false) +
       javaOntologyResources(view, nativeRoots, false) +
       peakWorkingSetResources(view, peakRows) +
@@ -1830,7 +1855,7 @@ function javaApiResources(view, workloads, timing) {
   );
 }
 
-function ontologySummary(ont, timing) {
+function ontologySummary(groups, timing) {
   const section = timing ? "timing" : "memory",
     cols = timing
       ? ["Median cold ratio", "Median warm ratio"]
@@ -1847,18 +1872,14 @@ function ontologySummary(ont, timing) {
       ...cols.map(numeric),
       numeric("At or below Java"),
     ],
-    groupBy(
-      ont.filter((r) => r.subject),
-      ["profile", "mode", "subjectId"],
-    ).map((rs) => {
-      const q = rs.filter((r) => r.comparable),
-        first = rs[0],
+    groups.map(({ group: rs, comparable: q, suffix }) => {
+      const first = rs[0],
         metric = timing ? "warm" : "peak";
       return {
         v: [
           textCell(nameOf(first.profile)),
           textCell(modeOf(first.mode)),
-          subjectCell(first),
+          subjectCell(first, suffix),
           number(rs.filter((r) => r.s).length),
           number(q.length),
           ...(timing

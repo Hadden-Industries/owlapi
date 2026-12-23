@@ -320,6 +320,7 @@ export function comparisonReportRows({
         exec: c.executionId,
         subject,
         subjectId: write,
+        managerEnvelope: protocol?.envelope ?? null,
         file,
         collection: fixture.collection,
         def: { ...shard.definition, ...settings },
