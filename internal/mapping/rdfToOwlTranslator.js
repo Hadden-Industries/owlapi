@@ -8660,6 +8660,7 @@ class RdfGraphInterpreter {
     const chainCells = new Map(),
       suffixIds = new Map(),
       assertedChains = new Map();
+    let redirectedChains;
     const empty = { length: 0 };
     // Cells in one validated run share a moving frontier. A cap applies to
     // the distance from this start, never to the frontier or a later start.
@@ -8767,7 +8768,14 @@ class RdfGraphInterpreter {
       if (suffix.length >= 2) return start;
     };
     return {
-      matchReifiedTarget: async (source, predicate, target) => {
+      // Only heads seen exclusively on a redirected receiver need a record.
+      recordRedirectedChain: (source, head) => {
+        redirectedChains ??= new Map();
+        let heads = redirectedChains.get(source.value);
+        if (!heads) redirectedChains.set(source.value, (heads = new Set()));
+        heads.add(head.value);
+      },
+      matchReifiedTarget: async (source, predicate, target, dispatchSource) => {
         if (target.termType !== "BlankNode") return "represented";
         const chain = predicate.value === OWL_VOCABULARY.propertyChainAxiom;
         if (!chain && !classExpressionAxiomPredicates.has(predicate.value))
@@ -8782,6 +8790,7 @@ class RdfGraphInterpreter {
             // A signature permits dispatch on the copy. No asserted head supplies its result.
             signatures = new Map();
             const selected = outgoing(source, predicate.value);
+            const redirected = redirectedChains?.get(source.value);
             const rows =
               selected instanceof Promise ? await selected : selected;
             for (const { object } of rows) {
@@ -8789,14 +8798,15 @@ class RdfGraphInterpreter {
               if (pause) await pause;
               const shape = await chainShape(object);
               if (!shape) continue;
+              const eligible = shape.eligible && !redirected?.has(object.value);
               const prior = signatures.get(shape.suffix);
               if (prior) {
                 prior.unique = false;
-                prior.hasEligible ||= shape.eligible;
+                prior.hasEligible ||= eligible;
               } else {
                 signatures.set(shape.suffix, {
                   unique: true,
-                  hasEligible: shape.eligible,
+                  hasEligible: eligible,
                 });
               }
             }
@@ -8805,8 +8815,16 @@ class RdfGraphInterpreter {
           if (!signatures.size) return;
           const copy = await chainShape(target);
           const match = copy && signatures.get(copy.suffix);
-          // Preserve the original single-match rule, including Java aliases.
-          if (match && (match.unique || (match.hasEligible && copy.eligible)))
+          // Java converts reifier objects but leaves assertion subjects intact.
+          // A detached copy may keep a converted owner only for a unique match.
+          if (
+            match &&
+            (match.unique ||
+              (match.hasEligible &&
+                copy.eligible &&
+                dispatchSource.termType === "NamedNode" &&
+                dispatchSource.value === source.value))
+          )
             return "copied-chain";
           return;
         }

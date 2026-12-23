@@ -15,6 +15,8 @@ In Java-compatible RDF mapping, try the asserted RDF term first.
 For a detached property chain, require an assertion on the same named superproperty with the same ordered sequence of named property IRIs, including repeats.
 When several heads match, the copy and at least one asserted list must have unambiguous physical links and end at an authored `rdf:nil`.
 A draft IRI that the vocabulary maps to `rdf:nil` cannot establish that fact.
+The superproperty used for redispatch must still be the named owner of a supporting assertion.
+An assertion redirected to an anonymous rule receiver cannot support the named owner.
 An independent valid assertion still supports the copy.
 An unrelated chain on the same superproperty has no bearing on the match.
 

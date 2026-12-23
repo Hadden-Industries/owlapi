@@ -3058,6 +3058,7 @@ export class JavaRdfTraversal {
       authoredSource,
       predicate,
       target.object.term,
+      source.object.term,
     );
     if (!match) return;
     // The slot's current value may be the legal destructive claim without
@@ -4356,6 +4357,18 @@ export class JavaRdfTraversal {
         // Rio Turtle redirects only literals. Preserve the authored quad.
         if (this.#remapped && redirectsReceiver(this.#input, event.object.term))
           event.subject = this.#remapped.get(event.subject) ?? event.subject;
+        // Chain assertions remain pending during streaming. A repeated head
+        // seen before the redirect still supports the named superproperty.
+        if (
+          event.subject !== authoredOwner &&
+          event.predicate.term.value === O.propertyChainAxiom &&
+          event.object.term.termType === "BlankNode" &&
+          !pending.exact(authoredOwner, event.predicate, event.object)
+        )
+          this.#typed.recordRedirectedChain(
+            authoredOwner.term,
+            event.object.term,
+          );
         this.#authored?.observe(
           event,
           authoredOwner,

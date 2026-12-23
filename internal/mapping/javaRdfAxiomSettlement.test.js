@@ -2426,6 +2426,68 @@ function chainXml(count) {
     <rdfs:label>hi</rdfs:label></owl:Axiom></rdf:RDF>`;
 }
 
+function redirectedChainXml(before, after, target) {
+  const assertions = (heads) =>
+    heads
+      .map((head) => `<owl:propertyChainAxiom rdf:nodeID="${head}"/>`)
+      .join("");
+  return `<rdf:RDF xmlns:rdf="${rdf}" xmlns:owl="${owl}" xmlns:rdfs="${rdfs}">
+    <rdf:Description rdf:about="urn:roles:z">
+      ${assertions(before)}
+      <rdf:type rdf:resource="http://www.w3.org/2003/11/swrl#Imp"/>
+      ${after.length ? '<owl:inverseOf rdf:resource="urn:roles:r"/>' : ""}
+      ${assertions(after)}
+    </rdf:Description>
+    ${[...new Set([...before, ...after, target])]
+      .map(
+        (head) =>
+          `<rdf:Description rdf:nodeID="${head}"><rdf:first rdf:resource="urn:roles:q"/>
+        <rdf:rest rdf:parseType="Collection"><rdf:Description rdf:about="urn:roles:p"/></rdf:rest>
+      </rdf:Description>`,
+      )
+      .join("")}
+    <owl:Axiom><owl:annotatedSource rdf:resource="urn:roles:z"/>
+    <owl:annotatedProperty rdf:resource="${owl}propertyChainAxiom"/>
+    <owl:annotatedTarget rdf:nodeID="${target}"/>
+    <rdfs:label>hi</rdfs:label></owl:Axiom></rdf:RDF>`;
+}
+
+for (const observe of [observeDirect, observeManager])
+  test.each([
+    ["after", [], ["a", "b"], "copy", false],
+    ["before", ["a", "b"], [], "copy", true],
+    ["mixed", ["a"], ["b"], "copy", true],
+    ["repeated", ["a"], ["a", "b"], "copy", true],
+    ["unique", [], ["a"], "copy", true],
+    ["exact", [], ["a", "b"], "a", true],
+  ])(
+    observe.name + " checks XML chain owner across rule redirection (%s)",
+    async (id, before, after, target, recovered) => {
+      const text = redirectedChainXml(before, after, target);
+      const row = await observe(
+        traversalInventory([{ id, format: "rdfxml", text }]).find(
+          ({ request, mode, transport }) =>
+            request.format === "rdfxml" &&
+            mode === "compatible" &&
+            transport === "string",
+        ),
+      );
+      expect(row.failure).toBeNull();
+      const expected = [["SWRLRule", [], [], []]];
+      if (recovered) expected.push(chain("z", "hi"));
+      if (after.length)
+        expected.push(
+          ax(
+            "SubPropertyChainOf",
+            [op("q"), op("p")],
+            ["OWLObjectInverseOf", op("r")],
+          ),
+        );
+      expect(row.axioms).toEqual(expected);
+      expect(row.unparsed).toHaveLength(recovered ? 0 : 5);
+    },
+  );
+
 const headCounts = traversalInventory(
   [1, 2, 3].flatMap((count) => [
     {
@@ -2464,7 +2526,62 @@ const physicalChain = (end, extra = "") =>
 const validChain = "(:q :p)";
 const legacyChain = physicalChain("owl2:nil");
 const equalHeads = [validChain, validChain];
+const draftBottom = markerNamespaces.owl2 + "bottomObjectProperty";
+const bottom = owl + "bottomObjectProperty";
 for (const observe of [observeDirect, observeManager]) {
+  test.each([
+    ["duplicate", equalHeads, validChain, [chain(draftBottom)]],
+    ["canonical", equalHeads, validChain, [chain(bottom, "hi")]],
+    [
+      "unique",
+      [validChain],
+      validChain,
+      [chain(bottom, "hi"), chain(draftBottom)],
+    ],
+    [
+      "exact",
+      ["_:live", validChain],
+      "_:live",
+      [chain(bottom, "hi"), chain(draftBottom)],
+    ],
+  ])(
+    observe.name + " checks converted chain owner for %s target",
+    async (id, heads, target, expected) => {
+      const source =
+        id === "canonical"
+          ? "owl:bottomObjectProperty"
+          : "owl2:bottomObjectProperty";
+      const text =
+        draftPrefixes +
+        (target === "_:live" ? "_:live rdf:first :q; rdf:rest (:p) . " : "") +
+        `${source} owl:propertyChainAxiom ${heads.join(", ")} . ` +
+        chainCopy('rdfs:label "hi"', target, "[]", source);
+      const row = await observe(
+        explicitEntries([{ id, format: "turtle", text }])[0],
+      );
+      expect(row.failure).toBeNull();
+      expect(row.axioms).toEqual(expected);
+      if (id === "duplicate") {
+        expect(
+          row.unparsed.map(({ predicate }) => predicate.value).sort(),
+        ).toEqual(
+          [
+            rdf + "type",
+            owl + "annotatedSource",
+            owl + "annotatedProperty",
+            owl + "annotatedTarget",
+            rdfs + "label",
+          ].sort(),
+        );
+        expect(row.unparsed).toContainEqual(
+          expect.objectContaining({
+            predicate: named(rdfs + "label"),
+            object: rdfLiteral("hi"),
+          }),
+        );
+      } else expect(row.unparsed).toEqual([]);
+    },
+  );
   test.each([
     ["legacy copy", equalHeads, legacyChain, false],
     [
