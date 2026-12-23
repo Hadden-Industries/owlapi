@@ -637,8 +637,14 @@ windowsTest(
         parsingMode: "compatible",
         measurements: ["performance"],
       };
-      const run = async (balanced, only = false, settings = {}, alter) => {
-        const selection = { ...request, jsPerformanceOnly: only };
+      const run = async (
+        balanced,
+        only = false,
+        settings = {},
+        alter,
+        selectors = {},
+      ) => {
+        const selection = { ...request, jsPerformanceOnly: only, ...selectors };
         const environment = {
           ...selected,
           campaignPacked: true,
@@ -697,25 +703,83 @@ windowsTest(
       }
       const source = {
         loadClock: "source-through-load",
-        sourceTiming: { clock: "source-through-load" },
+        sourceTiming: {
+          coldSamples: 3,
+          warmups: 2,
+          repetitions: 5,
+          clock: "source-through-load",
+          jsTransport: "lazy-stream",
+          javaTransport: "file-stream",
+        },
       };
       const sourcePlan = balancedLoadPlan({
         ...pilot,
         metric: "sourceToLoadNanos",
       });
       await expect(
-        run({ plan: sourcePlan }, false, source),
+        run({ plan: sourcePlan, transport: "lazy-stream" }, false, source),
       ).resolves.toBeUndefined();
-      await expect(run({ plan: pilot }, false, source)).rejects.toThrow(
-        /balanced/iu,
-      );
+      await expect(
+        run({ plan: pilot, transport: "lazy-stream" }, false, source),
+      ).rejects.toThrow(/balanced/iu);
       await expect(
         run({ plan: sourcePlan }, false, {
           ...source,
           sourceTiming: { clock: "unknown" },
         }),
-      ).rejects.toThrow(/balanced/iu);
+      ).rejects.toThrow(/balanced|source/iu);
       await expect(run(undefined, true)).resolves.toBeUndefined();
+      await expect(
+        run(undefined, true, {
+          performanceProtocol: { clock: "source-through-load" },
+        }),
+      ).rejects.toThrow(/sampling counts/u);
+      const ordinary = {
+        ...source,
+        sourceTiming: { ...source.sourceTiming, jsTransport: "auto" },
+      };
+      await expect(run(undefined, true, ordinary)).resolves.toBeUndefined();
+      await expect(
+        run(
+          undefined,
+          true,
+          {
+            ...source,
+            performanceProtocol: { coldSamples: 4 },
+            sourceTiming: { ...source.sourceTiming, coldSamples: 4 },
+          },
+          undefined,
+          { sourceTransport: "lazy-stream" },
+        ),
+      ).resolves.toBeUndefined();
+      for (const changes of [
+        { coldSamples: 4 },
+        { warmups: 0 },
+        { repetitions: 6 },
+        { jsTransport: "lazy-stream" },
+        { javaTransport: "other" },
+        { clock: "manager-load" },
+      ])
+        await expect(
+          run(undefined, true, {
+            ...ordinary,
+            sourceTiming: { ...ordinary.sourceTiming, ...changes },
+          }),
+        ).rejects.toThrow(/source/iu);
+      for (const settings of [
+        { loadClock: source.loadClock },
+        { sourceTiming: ordinary.sourceTiming },
+        { ...ordinary, sourceTiming: { clock: source.loadClock } },
+      ])
+        await expect(run(undefined, true, settings)).rejects.toThrow(
+          /source/iu,
+        );
+      await expect(
+        run({ plan: sourcePlan, transport: "eager-string" }, false, source),
+      ).rejects.toThrow(/source/iu);
+      await expect(
+        run(undefined, true, {}, undefined, { plannedCases: [] }),
+      ).rejects.toThrow(/plannedCases/u);
       for (const alter of [
         (env) => {
           env.measurementHostPath = join(outputDirectory, "other.jsonl");
@@ -801,6 +865,9 @@ windowsTest(
       assertJavaRdfLoadJob(request, selected),
     ).resolves.toBeUndefined();
     await expect(
+      assertJavaRdfLoadJob({ ...request, plannedCases: [] }, selected),
+    ).rejects.toThrow(/plannedCases/u);
+    await expect(
       assertJavaRdfLoadJob({ ...request, action: "verify" }, selected),
     ).rejects.toThrow("javaRdfLoad verification belongs to the controller");
     await expect(
@@ -835,6 +902,7 @@ windowsTest(
       const jobs = await import("./comparison-job.mjs");
       const locks = await import("../../scripts/comparison-host-lock.mjs");
       const events = [];
+      let mutate;
       try {
         jest.unstable_mockModule("./comparison-job.mjs", () => ({
           ...jobs,
@@ -854,6 +922,7 @@ windowsTest(
             withComparisonHostProducerLock: async (operation) => {
               events.push("locked");
               try {
+                mutate?.();
                 return await operation();
               } finally {
                 events.push("released");
@@ -893,6 +962,21 @@ windowsTest(
             "locked",
             "released",
           ]);
+          const verification = {
+            ...request,
+            measurements: ["performance"],
+            action: "verify",
+          };
+          verification.measurements.map = () => verification.measurements;
+          mutate = () => {
+            verification.action = "run";
+            verification.measurements.length = 0;
+          };
+          await expect(
+            dispatch(verification, { ...environment, fetchImpl }),
+          ).rejects.toThrow("measurement-start.json");
+          expect(verification.action).toBe("run");
+          expect(fetchImpl).not.toHaveBeenCalled();
         });
       } finally {
         jest.unstable_unmockModule("./comparison-job.mjs");

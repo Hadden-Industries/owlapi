@@ -45,6 +45,8 @@ export function usesJavaRdfLoad(request, environment) {
     throw Error(
       "javaRdfLoad requires a guarded Windows paired-corpus JS-only or balanced JS/JS measurement",
     );
+  if (request.plannedCases !== undefined)
+    throw Error("javaRdfLoad does not support plannedCases filtering");
   // A JSON worker request would silently discard caller-controlled acquisition.
   if (request.action !== "verify") {
     const callback =

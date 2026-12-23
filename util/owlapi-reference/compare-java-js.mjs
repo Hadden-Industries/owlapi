@@ -101,9 +101,11 @@ import {
   assertJavaRdfLoadJob,
   comparisonNodeHeapFlag,
   balancedSelection,
+  balancedTransport,
   snapshotCampaign,
   earlyMeasurementPlan,
   measurementProtocol,
+  sourceProtocol,
   measurementRoster,
   verifyMeasurementStart,
   runNodeHeapComparison,
@@ -3400,15 +3402,6 @@ async function executeComparisonCases(request, environment, available) {
     throw new Error("Entity-free RDF/XML requires a structural measurement");
   }
   options.performanceProtocol = measurementProtocol(environment);
-  const { coldSamples, warmups, repetitions } = options.performanceProtocol;
-  if (
-    ![coldSamples, warmups, repetitions].every(Number.isSafeInteger) ||
-    coldSamples < 1 ||
-    warmups < 0 ||
-    repetitions < 1
-  ) {
-    throw new Error("Invalid comparison measurement sampling counts");
-  }
   options.jsPerformanceOnly = request.jsPerformanceOnly === true;
   if (
     measurements.includes("performance") &&
@@ -3693,19 +3686,10 @@ async function configureBalancedCampaign(request, environment) {
   const { caseId } = entries[0];
   const kind = environment.balancedKind;
   const metric = environment.sourceTiming ? "sourceToLoadNanos" : "wallNanos";
-  const automaticStream = ["rdfxml", "turtle"].includes(
-    entries[0].definition.input.syntax,
+  const transport = balancedTransport(
+    entries[0],
+    environment.sourceTiming?.jsTransport,
   );
-  const choice = environment.sourceTiming?.jsTransport;
-  const transport = environment.sourceTiming
-    ? choice === "auto"
-      ? automaticStream
-        ? "lazy-stream"
-        : "eager-string"
-      : choice
-    : automaticStream
-      ? "stream"
-      : "string";
   if (environment.sourceTiming)
     environment = {
       ...environment,
@@ -4012,7 +3996,7 @@ async function runMeasuredCampaign(request, environment) {
 /** Run the same plan, workers and report protocol from CLI and programmatic callers. */
 export async function runComparison(request, environment = {}) {
   const javaRdfLoad = usesJavaRdfLoad(request, environment);
-  if (javaRdfLoad && request.action !== "verify") {
+  if (javaRdfLoad) {
     ({ request, environment } = snapshotCampaign(request, environment));
     environment.localSeeds = new Map(environment.localSeeds);
   }
@@ -4032,22 +4016,9 @@ export async function runComparison(request, environment = {}) {
   )
     throw Error("Select the manager-load or source-through-load clock");
   if (environment.loadClock === "source-through-load") {
-    const jsTransport = request.sourceTransport ?? "auto";
-    if (
-      !measured ||
-      !["auto", "lazy-stream", "eager-string"].includes(jsTransport)
-    )
-      throw Error(
-        "Source-through-load requires a paired-corpus measurement and a supported JS transport",
-      );
     environment = {
       ...environment,
-      sourceTiming: {
-        ...measurementProtocol(environment),
-        clock: "source-through-load",
-        jsTransport,
-        javaTransport: "file-stream",
-      },
+      sourceTiming: sourceProtocol(request, environment),
     };
   }
   if (environment.envelopeName || environment.balancedKind) {

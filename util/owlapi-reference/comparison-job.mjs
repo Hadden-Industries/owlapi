@@ -28,12 +28,68 @@ import {
 const repository = fileURLToPath(new URL("../../", import.meta.url));
 /** Apply the shared sampling defaults before freezing the launch. */
 export function measurementProtocol(environment) {
-  return {
+  const protocol = {
     coldSamples: 3,
     warmups: 2,
     repetitions: 5,
     ...environment.performanceProtocol,
   };
+  const { coldSamples, warmups, repetitions } = protocol;
+  if (
+    ![coldSamples, warmups, repetitions].every(Number.isSafeInteger) ||
+    coldSamples < 1 ||
+    warmups < 0 ||
+    repetitions < 1 ||
+    (environment.envelopeName === "javaRdfLoad" &&
+      Object.keys(protocol).length !== 3)
+  )
+    throw Error("Invalid comparison measurement sampling counts");
+  return protocol;
+}
+
+/** Bind both variants to one transport for the selected syntax and clock. */
+export function balancedTransport(entry, choice) {
+  const stream = ["rdfxml", "turtle"].includes(entry.definition.input.syntax);
+  if (choice === undefined) return stream ? "stream" : "string";
+  if (choice !== "auto") return choice;
+  return stream ? "lazy-stream" : "eager-string";
+}
+
+/** Balanced runs resolve auto once for their single input. Ordinary campaigns resolve it per case. */
+export function sourceProtocol(request, environment, entry) {
+  if (environment.loadClock !== "source-through-load") return undefined;
+  let jsTransport = request.sourceTransport ?? "auto";
+  if (
+    !measuresCampaign(request, environment) ||
+    !["auto", "lazy-stream", "eager-string"].includes(jsTransport)
+  )
+    throw Error(
+      "Source-through-load requires a paired-corpus measurement and a supported JS transport",
+    );
+  if (entry) jsTransport = balancedTransport(entry, jsTransport);
+  return {
+    ...measurementProtocol(environment),
+    clock: "source-through-load",
+    jsTransport,
+    javaTransport: "file-stream",
+  };
+}
+
+/** Source slots mirror manager slots, including the complete sampling protocol. */
+function assertSourceProtocol(request, environment, entry) {
+  const expected = sourceProtocol(request, environment, entry);
+  if (
+    (environment.loadClock !== undefined &&
+      !["manager-load", "source-through-load"].includes(
+        environment.loadClock,
+      )) ||
+    (!expected && request.sourceTransport !== undefined) ||
+    !isDeepStrictEqual(environment.sourceTiming, expected) ||
+    (entry &&
+      expected &&
+      environment.balanced?.transport !== expected.jsTransport)
+  )
+    throw Error("Invalid javaRdfLoad source timing or transport");
 }
 
 /** Enumerate the manager, optional source and balanced worker slots. */
@@ -67,11 +123,14 @@ export function earlyMeasurementPlan(request, environment) {
   const entries = comparisonCases(request, environment.catalogue);
   const jsPerformanceOnly = request.jsPerformanceOnly === true;
   const performanceProtocol = measurementProtocol(environment);
-  if (
-    !Number.isSafeInteger(performanceProtocol.coldSamples) ||
-    performanceProtocol.coldSamples < 1
-  )
-    throw Error("Invalid comparison measurement sampling counts");
+  if (usesJavaRdfLoad(request, environment))
+    assertSourceProtocol(
+      request,
+      environment,
+      environment.balancedKind && request.action !== "prepare"
+        ? entries[0]
+        : undefined,
+    );
   return {
     platform: process.platform,
     protectedJob:
@@ -184,6 +243,8 @@ export async function assertJavaRdfLoadJob(request, environment) {
   await assertJavaRdfLoadEnvelope(environment);
   const entries = balancedSelection(request, environment);
   if (request.action === "prepare") {
+    measurementProtocol(environment);
+    assertSourceProtocol(request, environment);
     if (
       environment.balanced ||
       environment.measurement ||
@@ -227,9 +288,7 @@ function assertBalancedJob(environment) {
           : "control") ||
     (plan.mode === "control" && plan.blocks !== environment.balancedBlocks) ||
     plan.metric !==
-      (environment.sourceTiming ? "sourceToLoadNanos" : "wallNanos") ||
-    (environment.sourceTiming &&
-      environment.sourceTiming.clock !== "source-through-load")
+      (environment.sourceTiming ? "sourceToLoadNanos" : "wallNanos")
   )
     throw Error(
       "javaRdfLoad requires a resolved balanced JS/JS plan for the selected clock",
@@ -243,27 +302,35 @@ function assertBalancedJob(environment) {
 export function snapshotCampaign(request, environment) {
   function copy(value) {
     if (!value || typeof value !== "object") return value;
-    if (Array.isArray(value)) return value.map(copy);
+    if (Array.isArray(value)) return Object.freeze(Array.from(value, copy));
     const prototype = Object.getPrototypeOf(value);
     if (
       (prototype && Object.getPrototypeOf(prototype)) ||
       typeof value.toJSON === "function"
     )
       throw Error("javaRdfLoad requires plain data without toJSON");
-    return Object.fromEntries(
-      Object.entries(value)
-        .filter(([, v]) => v !== undefined)
-        .map(([key, v]) => [key, copy(v)]),
+    return Object.freeze(
+      Object.fromEntries(
+        Object.entries(value)
+          .filter(([, v]) => v !== undefined)
+          .map(([key, v]) => [key, copy(v)]),
+      ),
     );
   }
   const action = request.action;
-  const snapshot = copy({
-    request,
-    environment: {
-      ...environment,
-      localSeeds: [...(environment.localSeeds ?? [])],
-    },
-  });
+  const options = {
+    ...environment,
+    localSeeds: [...(environment.localSeeds ?? [])],
+  };
+  // Verification stays in the controller. Keep its callbacks outside the data snapshot.
+  const callbacks = [];
+  if (action === "verify")
+    for (const [key, value] of Object.entries(options))
+      if (typeof value === "function") {
+        callbacks.push([key, value]);
+        delete options[key];
+      }
+  const snapshot = copy({ request, environment: options });
   // Reject remaining non-JSON values (including nested callbacks) before transport.
   comparisonIdentity(snapshot);
   if (
@@ -271,7 +338,10 @@ export function snapshotCampaign(request, environment) {
     !usesJavaRdfLoad(snapshot.request, snapshot.environment)
   )
     throw Error("javaRdfLoad selection changed");
-  return snapshot;
+  return {
+    request: snapshot.request,
+    environment: { ...snapshot.environment, ...Object.fromEntries(callbacks) },
+  };
 }
 
 export async function runWindowsComparisonJob(request, environment, worker) {
