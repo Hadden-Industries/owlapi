@@ -16,16 +16,15 @@ import {
   reviewedReportSourceTexts,
 } from "./comparison-report-source-text.mjs";
 import { renderComparisonReport } from "./comparison-report-render.mjs";
-import { comparisonReportRows } from "./comparison-report-rows.mjs";
+import { readComparisonReportRows } from "./comparison-report-rows.mjs";
 
 /** Render or check a committed selection without acquiring new samples or contacting a publisher. */
 export async function comparisonReport({
   directory = defaultReportDirectory,
   check = false,
 } = {}) {
-  const snapshot = await readComparisonReport(directory),
+  const { snapshot, rows } = await readComparisonReportRows(directory),
     output = join(directory, snapshot.htmlFile);
-  const rows = comparisonReportRows(snapshot);
   const html = Buffer.from(
     renderComparisonReport(snapshot, rows, {
       connected: Boolean(snapshot.selection),

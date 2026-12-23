@@ -71,6 +71,7 @@ import {
   reviewedReportSourceTexts,
 } from "./comparison-report-source-text.mjs";
 import { renderComparisonReport } from "./comparison-report-render.mjs";
+import { readComparisonReportRows } from "./comparison-report-rows.mjs";
 import { readControllerBlob } from "../../scripts/release-controller-blob.mjs";
 
 const sortIds = (a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
@@ -1466,8 +1467,11 @@ async function proposeComparisonReport(
       "Commit the flat report before promotion",
     );
     await stageSelectedReport(proposed, next, repository);
-    const candidate = await readComparisonReport(proposed, repository),
-      html = renderComparisonReport(candidate, undefined, {
+    const { snapshot: candidate, rows } = await readComparisonReportRows(
+        proposed,
+        repository,
+      ),
+      html = renderComparisonReport(candidate, rows, {
         connected: Boolean(candidate.selection),
       });
     await writeFile(join(proposed, reportFile), html, {

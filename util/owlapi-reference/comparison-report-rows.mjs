@@ -4,8 +4,10 @@ import { comparisonCases } from "./comparison-cases.mjs";
 import { comparisonIdentity } from "./comparison-evidence.mjs";
 import { editionLink } from "./comparison-report-edition.mjs";
 import { ontologyTimePosition } from "./comparison-verdicts.mjs";
+import { measurementEnvelopePass } from "./comparison-measurement.mjs";
 import {
   managerLoadPairIssue,
+  readComparisonReportForProjection,
   reportApiTiming,
   reportLoadSummary,
   reportShardPath,
@@ -99,15 +101,31 @@ function managerTrialsAttested(
 }
 
 /** Join selected observations to their own native series and portable Git-backed subjects. */
-export function comparisonReportRows({
-  index,
-  selection: edition,
-  catalogue,
-  catalogueRevisions,
-  ontologies,
-  api,
-  selectedFixtures,
-}) {
+export function comparisonReportRows(snapshot) {
+  return projectRows(snapshot, measurementEnvelopePass().envelopeId);
+}
+
+/** Reuse admission identities only before the snapshot escapes to a caller. */
+export async function readComparisonReportRows(directory, repository) {
+  const { snapshot, envelopeId } = await readComparisonReportForProjection(
+    directory,
+    repository,
+  );
+  return { snapshot, rows: projectRows(snapshot, envelopeId) };
+}
+
+function projectRows(
+  {
+    index,
+    selection: edition,
+    catalogue,
+    catalogueRevisions,
+    ontologies,
+    api,
+    selectedFixtures,
+  },
+  envelopeId,
+) {
   const trialsAttested = reportTrialVerifier(index);
   const rows = [],
     groups = [],
@@ -241,7 +259,12 @@ export function comparisonReportRows({
       );
       const pairingIssue =
         (sameSeries
-          ? managerLoadPairIssue(index, c.executionId, series.executionId)
+          ? managerLoadPairIssue(
+              index,
+              c.executionId,
+              series.executionId,
+              envelopeId,
+            )
           : null) ?? c.pairingIssue;
       const comparison = sameSeries && !pairingIssue ? c.work : null;
       const paired = Boolean(
@@ -315,6 +338,7 @@ export function comparisonReportRows({
         subject,
         subjectId: write,
         managerEnvelope: protocol?.envelope ?? null,
+        managerEnvelopeId: write ? envelopeId(protocol?.envelope) : null,
         file,
         collection: fixture.collection,
         def: { ...shard.definition, ...settings },

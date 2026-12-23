@@ -256,6 +256,26 @@ export function assertMeasurementEnvelope(
   protocol,
   selected = protocol?.envelope,
 ) {
+  checkMeasurementEnvelope(protocol, selected, comparisonIdentity);
+}
+
+/** Share canonical identities only within one pass over unchanged report data. */
+export function measurementEnvelopePass() {
+  const ids = new Map();
+  function envelopeId(envelope) {
+    if (envelope === null || envelope === undefined) return null;
+    if (!ids.has(envelope)) ids.set(envelope, comparisonIdentity(envelope));
+    return ids.get(envelope);
+  }
+  return {
+    envelopeId,
+    assertProtocol(protocol) {
+      checkMeasurementEnvelope(protocol, protocol?.envelope, envelopeId);
+    },
+  };
+}
+
+function checkMeasurementEnvelope(protocol, selected, identity) {
   const plan = protocol?.measurement;
   if (
     ![selected, protocol?.envelope, plan?.envelope].some(
@@ -269,9 +289,8 @@ export function assertMeasurementEnvelope(
     plan.protectedJob !== true ||
     plan.balancedSha256 !==
       (protocol.balanced ? comparisonIdentity(protocol.balanced) : undefined) ||
-    comparisonIdentity(selected) !==
-      comparisonIdentity(protocol.envelope ?? null) ||
-    comparisonIdentity(selected) !== comparisonIdentity(plan.envelope ?? null)
+    identity(selected) !== identity(protocol.envelope ?? null) ||
+    identity(selected) !== identity(plan.envelope ?? null)
   )
     throw Error("javaRdfLoad requires a matching protected measurement plan");
 }

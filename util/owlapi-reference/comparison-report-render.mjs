@@ -2,7 +2,6 @@ import { reportView } from "./comparison-report-connector.mjs";
 import { isDeepStrictEqual } from "node:util";
 import { readFileSync } from "node:fs";
 import { comparisonFixtureRecovery } from "./comparison-fixtures.mjs";
-import { comparisonIdentity } from "./comparison-evidence.mjs";
 import { median } from "./comparison-performance.mjs";
 import {
   comparisonReportRows,
@@ -187,9 +186,7 @@ function managerGroups(ont) {
   )) {
     // The full envelope includes the budget revision. Execution-specific
     // details such as worker rosters must not split equivalent measurements.
-    const envelopes = Map.groupBy(rows, (r) =>
-      r.managerEnvelope ? comparisonIdentity(r.managerEnvelope) : null,
-    );
+    const envelopes = Map.groupBy(rows, (r) => r.managerEnvelopeId);
     for (const [id, group] of envelopes) {
       const { managerEnvelope } = group[0];
       const label = id

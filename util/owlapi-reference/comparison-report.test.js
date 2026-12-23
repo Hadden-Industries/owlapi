@@ -27,6 +27,7 @@ import {
 } from "./comparison-report-acquisition.mjs";
 import {
   assessCampaignMeasurement,
+  measurementEnvelopePass,
   sealMeasurementHost,
 } from "./comparison-measurement.mjs";
 import {
@@ -157,6 +158,36 @@ function verifiedHost(executionId, caseId, budgetMiB = null, trials = []) {
 // parallel run, so the slow cases below set 30 s timeouts.
 
 describe("portable Java and JavaScript report", () => {
+  it("reuses guarded plan identities only within a single admission pass", () => {
+    let reads = 0;
+    const envelope = {
+      name: "javaRdfLoad",
+      get budgetSha256() {
+        reads++;
+        return "a".repeat(64);
+      },
+    };
+    const recorded = { ...envelope };
+    const protocol = {
+      envelope,
+      measurement: {
+        platform: "win32",
+        protectedJob: true,
+        envelope: recorded,
+      },
+    };
+    reads = 0;
+    const pass = measurementEnvelopePass();
+    pass.assertProtocol(protocol);
+    pass.assertProtocol(protocol);
+    expect(pass.envelopeId(envelope)).toBe(pass.envelopeId(recorded));
+    expect(reads).toBe(1);
+    recorded.budgetSha256 = "b".repeat(64);
+    expect(() => measurementEnvelopePass().assertProtocol(protocol)).toThrow(
+      /javaRdfLoad/u,
+    );
+  });
+
   it("groups manager loads by the JS envelope across all five summaries", async () => {
     const snapshot = await readComparisonReport();
     const { executions, protocols } = snapshot.index;
@@ -273,6 +304,45 @@ describe("portable Java and JavaScript report", () => {
       ratios: { cold: null, warm: null, peak: null },
     });
     delete cases[0].pairingIssue;
+    // The same attested pair can be referenced by many rows in a projection.
+    const reads = [0, 0];
+    const instrument = (value, arm) => ({
+      ...value,
+      get metadata() {
+        reads[arm]++;
+        return "shared";
+      },
+    });
+    const jsEnvelope = instrument(guarded, 0);
+    const javaEnvelope = instrument(
+      Object.fromEntries(Object.entries(guarded).reverse()),
+      1,
+    );
+    setEnvelope(cases[0], jsEnvelope);
+    setEnvelope(javaSeries, javaEnvelope);
+    for (const count of [1, 4, 8]) {
+      const repeated = {
+        ...snapshot,
+        ontologies: [
+          { ...snapshot.ontologies[0], cases: Array(count).fill(cases[0]) },
+        ],
+      };
+      reads.fill(0);
+      const rows = comparisonReportRows(repeated);
+      expect(rows.ont).toHaveLength(count);
+      expect(rows.ont.every((row) => row.comparable)).toBe(true);
+      renderComparisonReport(repeated, rows);
+      expect(reads).toEqual([1, 1]);
+    }
+    javaEnvelope.budgetSha256 = "b".repeat(64);
+    expect(
+      comparisonReportRows(snapshot).ont.find(
+        (row) => row.id === cases[0].caseId,
+      ),
+    ).toMatchObject({
+      comparable: false,
+      reason: "Java series uses a different memory envelope.",
+    });
     const same = summaries(standard, {
       budgetSha256: standard.budgetSha256,
       name: "standard",

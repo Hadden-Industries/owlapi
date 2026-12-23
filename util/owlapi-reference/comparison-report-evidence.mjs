@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { readControllerBlob } from "../../scripts/release-controller-blob.mjs";
 import { analyzeBalancedLoads } from "./comparison-blocks.mjs";
 import {
-  assertMeasurementEnvelope,
+  measurementEnvelopePass,
   admitsFixedReserve,
   assessCampaignMeasurement,
   declaresPerformanceAffinity,
@@ -469,9 +469,9 @@ export function reportTrialVerifier(index) {
   };
 }
 
-function assertPortableHost(executionId, run, protocol) {
+function assertPortableHost(executionId, run, protocol, assertProtocol) {
   const plan = protocol?.measurement;
-  assertMeasurementEnvelope(protocol);
+  assertProtocol(protocol);
   if (Object.hasOwn(plan ?? {}, "backgroundCpuLimit")) {
     const pilot = protocol.balanced?.pilot;
     assert.ok(
@@ -919,7 +919,12 @@ export function matchingReportBackgroundCpuPolicy(
 }
 
 /** Historical manager loads can predate envelope recording on either arm. */
-export function managerLoadPairIssue(index, jsExecution, javaExecution) {
+export function managerLoadPairIssue(
+  index,
+  jsExecution,
+  javaExecution,
+  envelopeId = measurementEnvelopePass().envelopeId,
+) {
   if (!matchingReportBackgroundCpuPolicy(index, jsExecution, javaExecution))
     return "Java series uses a different background CPU policy.";
   const envelope = (id) =>
@@ -928,7 +933,7 @@ export function managerLoadPairIssue(index, jsExecution, javaExecution) {
   const java = envelope(javaExecution);
   if (
     (js?.name === "javaRdfLoad" || java?.name === "javaRdfLoad") &&
-    comparisonIdentity(js) !== comparisonIdentity(java)
+    envelopeId(js) !== envelopeId(java)
   )
     return "Java series uses a different memory envelope.";
   return null;
@@ -1303,7 +1308,15 @@ function assertReportDefinition(definition, id, catalogue) {
 }
 
 /** Load the portable selection; a clean clone needs Git objects but no JVM, npm tarball or benchmark cache. */
-export async function readComparisonReport(
+export async function readComparisonReport(directory, repository) {
+  const { snapshot } = await readComparisonReportForProjection(
+    directory,
+    repository,
+  );
+  return snapshot;
+}
+
+export async function readComparisonReportForProjection(
   directory = defaultReportDirectory,
   repository = reportRepository,
 ) {
@@ -1337,6 +1350,7 @@ export async function readComparisonReport(
       ...selection.javascriptComparison,
     };
   const trialsAttested = reportTrialVerifier(index);
+  const { envelopeId, assertProtocol } = measurementEnvelopePass();
   const policies = reviewedReportSourceTexts(repository);
   assertPublicReportText(index, policies);
   assert.equal(index.schemaVersion, 1);
@@ -1346,7 +1360,12 @@ export async function readComparisonReport(
   );
   for (const [executionId, run] of Object.entries(index.executions)) {
     if (run.measurement) reportMeasurement(run.measurement);
-    assertPortableHost(executionId, run, index.protocols?.[run.protocol]);
+    assertPortableHost(
+      executionId,
+      run,
+      index.protocols?.[run.protocol],
+      assertProtocol,
+    );
     if (run.peakWorkingSetPolicy) {
       const { budget, admissionBudgetMiB } = run.peakWorkingSetPolicy;
       const policy = reportPeakBudget(
@@ -1579,6 +1598,7 @@ export async function readComparisonReport(
               index,
               c.executionId,
               row.javaSeries.executionId,
+              envelopeId,
             );
             assert.ok(!issue, issue);
             assert.equal(
@@ -1666,7 +1686,7 @@ export async function readComparisonReport(
     assert.equal(comparisonIdentity(subject), id, "Subject identity changed");
     assert.match(subject.commit, gitCommit);
   }
-  return loaded;
+  return { snapshot: loaded, envelopeId };
 }
 
 /** Keep only changes from a full Git edition in the checkout. */
