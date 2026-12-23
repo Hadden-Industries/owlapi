@@ -693,6 +693,22 @@ windowsTest(
         maxBlocks: 20,
         delta: 0.03,
       });
+      for (const change of [
+        { plan: balancedLoadPlan({ ...pilot, repetitions: 6 }) },
+        { plan: balancedLoadPlan({ ...pilot, delta: 0.05 }) },
+        { transport: "string" },
+      ])
+        await expect(
+          run({ plan: pilot, transport: "stream" }, false, {}, (env) => {
+            env.balanced = { ...env.balanced, ...change };
+          }),
+        ).rejects.toThrow(/measurement selection/u);
+      await expect(
+        run({
+          plan: balancedLoadPlan({ ...pilot, repetitions: 6 }),
+          transport: "stream",
+        }),
+      ).resolves.toBeUndefined();
       for (const mode of ["pilot", "control", "confirmation"]) {
         const plan = balancedLoadPlan({
           ...pilot,

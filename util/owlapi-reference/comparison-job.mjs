@@ -123,7 +123,8 @@ export function earlyMeasurementPlan(request, environment) {
   const entries = comparisonCases(request, environment.catalogue);
   const jsPerformanceOnly = request.jsPerformanceOnly === true;
   const performanceProtocol = measurementProtocol(environment);
-  if (usesJavaRdfLoad(request, environment))
+  const guarded = usesJavaRdfLoad(request, environment);
+  if (guarded)
     assertSourceProtocol(
       request,
       environment,
@@ -138,6 +139,9 @@ export function earlyMeasurementPlan(request, environment) {
     reservedHost: environment.reservedHost === true,
     backgroundCpuLimit: environment.backgroundCpuLimit,
     backgroundCpuProtocol,
+    ...(guarded && environment.balanced
+      ? { balancedSha256: comparisonIdentity(environment.balanced) }
+      : {}),
     ...(environment.balanced?.pilot
       ? { pilotTimingEligible: environment.balanced.pilot.timingEligible }
       : {}),

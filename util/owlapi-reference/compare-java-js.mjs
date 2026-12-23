@@ -3766,6 +3766,12 @@ async function configureBalancedCampaign(request, environment) {
       "The verified pilot differs from the requested case, host assurance, background CPU policy, envelope or estimator",
     );
   const { launchId, toolchain, ...pilotSelection } = original;
+  // Replay the pilot's own sampling design before deriving confirmation inputs.
+  if (environment.envelope?.name === "javaRdfLoad")
+    pilotSelection.balancedSha256 = comparisonIdentity({
+      transport: attempt.protocols.balanced.transport,
+      plan: balancedLoadPlan(originalPlan),
+    });
   const pilotStart = await verifyMeasurementStart(output, pilotSelection);
   if (pilotStart.launchId !== launchId)
     throw Error("The verified pilot differs from its original launch");
@@ -3952,8 +3958,10 @@ async function runMeasuredCampaign(request, environment) {
       };
     }
     const plan = attempt.protocols?.measurement;
+    assertMeasurementEnvelope(attempt.protocols, environment.envelope ?? null);
     if (
       plan?.launchId !== measurement.launchId ||
+      plan?.balancedSha256 !== measurement.balancedSha256 ||
       (report && report.executionId !== attempt.executionId)
     )
       throw Error("The launcher returned a different measurement attempt");

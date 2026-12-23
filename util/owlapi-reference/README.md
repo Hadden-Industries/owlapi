@@ -141,6 +141,7 @@ For the Java RDF load campaign on Windows, pass `--envelope javaRdfLoad` to `pre
 Use `--suite paired-corpus --measure structure,behavior,performance --js-performance-only` or the packed `--balanced js-js` protocol below with performance enabled.
 The guarded Job requires at least 3 GiB each of available RAM and commit headroom at admission.
 It limits the process tree to 2 GiB and continuously protects a 1 GiB reserve for both resources.
+The launcher checks the recorded reserve before starting the worker, at each periodic observation and on worker exit, even for short preparations.
 Node uses a 1,408 MiB heap limit and Java uses G1 with a 256 MiB initial and 1,024 MiB maximum heap.
 With this selection, both `prepare` and `run` launch a protected Windows Job.
 Verification checks the recorded admission limits outside the Job.
@@ -148,6 +149,7 @@ Keep results separate from other envelopes.
 
 For a packed, direct-load selection with one fixture, profile and parsing mode, `--balanced js-js --balanced-pilot` runs the starting package against itself.
 Use `--balanced js-js --pilot-attempt NAME` to take the frozen plan from a complete, independently verified pilot and compare its installed package with the selected candidate.
+For `javaRdfLoad`, the launch binds the complete balanced plan, transport and any baseline and pilot identities separately from manager and source sampling counts.
 A diagnostic pilot supports a diagnostic follow-up under its recorded activity policy.
 `--balanced js-java --balanced-blocks 4` runs a descriptive cross-engine control with a prespecified block count.
 Pass the same options to verification.

@@ -621,10 +621,15 @@ public static class OwlApiComparisonJob {
 
     public static ulong[] CheckReserve() {
         var memory = ReadMemory();
-        if (memory.AvailablePhysical < reserve || memory.AvailablePageFile < reserve) {
+        var sample = new[] { memory.AvailablePhysical, memory.AvailablePageFile };
+        CheckReserve(sample);
+        return sample;
+    }
+
+    public static void CheckReserve(ulong[] memory) {
+        if (memory == null || memory[0] < reserve || memory[1] < reserve) {
             throw new InvalidOperationException("Comparison stopped to preserve the Windows RAM and commit reserve.");
         }
-        return new[] { memory.AvailablePhysical, memory.AvailablePageFile };
     }
 
     public static void Retain() {
@@ -680,21 +685,31 @@ $launcherError = $null
 try {
     [OwlApiComparisonJob]::ReadTopology()
     Write-HostObservation 'start' @{ intervalMs = $intervalMs }
+    $admissionMemory = $null
     try {
         [OwlApiComparisonJob]::Admit($BudgetMiB, $JavaRdfLoad.IsPresent)
+        $admissionMemory = [OwlApiComparisonJob]::SampleMemory()
+        if ($JavaRdfLoad) {
+            $reason = 'memory-reserve'
+            [OwlApiComparisonJob]::CheckReserve($admissionMemory)
+            $reason = 'launcher-error'
+        }
     } catch {
         $status = 'refused'
-        $reason = [OwlApiComparisonJob]::AdmissionFailure
+        if ($reason -ne 'memory-reserve') {
+            $reason = [OwlApiComparisonJob]::AdmissionFailure
+            $admissionMemory = [OwlApiComparisonJob]::SampleMemory()
+        }
         Write-HostObservation 'admission' @{
             status = 'refused'; reason = $reason; processor = [OwlApiComparisonJob]::DescribeProcessor()
             budgetMiB = $BudgetMiB; reserveBytes = [OwlApiComparisonJob]::ReserveBytes
-        }
+        } $admissionMemory
         throw
     }
     Write-HostObservation 'admission' @{
         status = 'admitted'; reason = $null; processor = [OwlApiComparisonJob]::DescribeProcessor()
         budgetMiB = $BudgetMiB; reserveBytes = [OwlApiComparisonJob]::ReserveBytes
-    }
+    } $admissionMemory
 
     $reason = 'caller-exited'
     $requestOwner = if ($ParentProcessId -gt 0) { [Diagnostics.Process]::GetProcessById($ParentProcessId) }
@@ -748,7 +763,17 @@ try {
     $launcherError = $_
 } finally {
     try {
-        Write-HostObservation 'final' @{ status = $status; reason = $reason; exitCode = $exitCode }
+        $finalMemory = [OwlApiComparisonJob]::SampleMemory()
+        if ($JavaRdfLoad -and $status -eq 'exited') {
+            try {
+                [OwlApiComparisonJob]::CheckReserve($finalMemory)
+            } catch {
+                $launcherError = $_
+                $status = 'interrupted'
+                $reason = 'memory-reserve'
+            }
+        }
+        Write-HostObservation 'final' @{ status = $status; reason = $reason; exitCode = $exitCode } $finalMemory
     } finally {
         $observations.Dispose()
         [OwlApiComparisonJob]::Retain()

@@ -267,6 +267,8 @@ export function assertMeasurementEnvelope(
     selected?.name !== "javaRdfLoad" ||
     plan?.platform !== "win32" ||
     plan.protectedJob !== true ||
+    plan.balancedSha256 !==
+      (protocol.balanced ? comparisonIdentity(protocol.balanced) : undefined) ||
     comparisonIdentity(selected) !==
       comparisonIdentity(protocol.envelope ?? null) ||
     comparisonIdentity(selected) !== comparisonIdentity(plan.envelope ?? null)

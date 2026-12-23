@@ -1,4 +1,5 @@
 import { expect, test } from "@jest/globals";
+import { comparisonIdentity } from "./comparison-evidence.mjs";
 import {
   assertMeasurementEnvelope,
   assessCampaignMeasurement,
@@ -9,6 +10,30 @@ import {
 test("javaRdfLoad requires the same guarded plan on selection and replay", () => {
   const envelope = { name: "javaRdfLoad" };
   const measurement = { platform: "win32", protectedJob: true, envelope };
+  const balanced = {
+    plan: { repetitions: 12 },
+    transport: "stream",
+    baseline: { contentSha256: "original" },
+    pilot: { executionId: "pilot" },
+  };
+  const guarded = {
+    envelope,
+    balanced,
+    measurement: {
+      ...measurement,
+      balancedSha256: comparisonIdentity(balanced),
+    },
+  };
+  expect(() => assertMeasurementEnvelope(guarded)).not.toThrow();
+  for (const changed of [
+    { ...guarded, measurement },
+    { ...guarded, balanced: undefined },
+    ...Object.keys(balanced).map((key) => ({
+      ...guarded,
+      balanced: { ...balanced, [key]: null },
+    })),
+  ])
+    expect(() => assertMeasurementEnvelope(changed)).toThrow(/javaRdfLoad/u);
   expect(() =>
     assertMeasurementEnvelope({ envelope, measurement }, envelope),
   ).not.toThrow();
