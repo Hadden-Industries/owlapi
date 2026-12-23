@@ -3,7 +3,10 @@ import {
   currentComparisonRevision,
 } from "./comparison-campaign.mjs";
 import { comparisonCases } from "./comparison-cases.mjs";
-import { comparisonIdentity } from "./comparison-evidence.mjs";
+import {
+  comparisonIdentity,
+  currentHarnessIdentity,
+} from "./comparison-evidence.mjs";
 import { planJavaLoadSeries } from "./comparison-performance.mjs";
 import {
   assertMeasurementEnvelope,
@@ -294,11 +297,7 @@ export async function assertJavaRdfLoadJob(request, environment) {
 }
 
 /** Resolve the same retained proof in the controller, launcher and guarded worker. */
-export async function resolveBalancedSchedule(
-  environment,
-  entry,
-  pilotRepetitions = balancedPilotDesign.repetitions,
-) {
+export async function resolveBalancedSchedule(environment, entry) {
   const { caseId } = entry;
   const kind = environment.balancedKind;
   const metric = environment.sourceTiming ? "sourceToLoadNanos" : "wallNanos";
@@ -323,7 +322,7 @@ export async function resolveBalancedSchedule(
           processes: phase === "pilot" ? balancedPilotDesign.processes : 1,
           repetitions:
             phase === "pilot"
-              ? pilotRepetitions
+              ? balancedPilotDesign.repetitions
               : measurementProtocol(environment).repetitions,
           warmups:
             phase === "pilot" ? 0 : measurementProtocol(environment).warmups,
@@ -419,6 +418,8 @@ export async function resolveBalancedSchedule(
             pilot.repetitions + pilot.warmups > originalPlan.repetitions))))
   )
     throw Error("The balanced pilot report differs from the verified attempt");
+  if (attempt.harnessSha256 !== (await currentHarnessIdentity()))
+    throw Error("The verified pilot differs from the requested harness");
   const evidence = { attempt, proof, report, output };
   if (pilot.status !== "planned")
     return {
@@ -478,11 +479,7 @@ async function assertBalancedJob(environment, entry) {
     balancedTransport(entry, environment.sourceTiming?.jsTransport)
   )
     throw Error("Invalid balanced transport");
-  const { balanced } = await resolveBalancedSchedule(
-    environment,
-    entry,
-    plan.repetitions,
-  );
+  const { balanced } = await resolveBalancedSchedule(environment, entry);
   if (!balanced || !isDeepStrictEqual(environment.balanced, balanced))
     throw Error("Invalid balanced measurement selection or pilot identities");
 }

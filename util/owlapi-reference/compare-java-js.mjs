@@ -42,9 +42,11 @@ import {
 import {
   comparisonIdentity,
   comparisonImportRequests,
+  currentHarnessIdentity,
   exactComparedDocuments,
   matchesComparisonImportClosure,
   matchesOntologyClosure,
+  measuredMethodPaths,
   publishComparisonFile,
   publishComparisonJson,
   readCompletedComparisonFile,
@@ -240,24 +242,7 @@ const comparisonInputs = [
   "../../test/consumers/browser/import-map/reference-import-map.json",
 ];
 
-/** Read the literal method roster from its own Git revision without executing historical JS. */
-export function measuredMethodPaths(source) {
-  const match =
-    /^const comparisonInputs\s*=\s*(\[(?:\s*"(?:\.{1,2}\/)[a-zA-Z0-9._/-]+"\s*,?)*\s*\]);/mu.exec(
-      source,
-    );
-  if (!match)
-    throw Error(
-      "A recoverable comparison method needs its declared input roster",
-    );
-  const paths = JSON.parse(match[1].replace(/,\s*\]$/u, "]"));
-  if (
-    !paths.includes("./compare-java-js.mjs") ||
-    new Set(paths).size !== paths.length
-  )
-    throw Error("Invalid measured comparison method roster");
-  return paths;
-}
+export { measuredMethodPaths };
 export async function captureHarnessIdentity(commit) {
   if (commit) {
     const roster = measuredMethodPaths(
@@ -280,11 +265,7 @@ export async function captureHarnessIdentity(commit) {
       roster.map((path, i) => [path, blobs.get(paths[i])]),
     );
   }
-  const files = [];
-  for (const path of comparisonInputs) {
-    files.push([path, sha256(await readFile(new URL(path, import.meta.url)))]);
-  }
-  return comparisonIdentity(files);
+  return currentHarnessIdentity(comparisonInputs);
 }
 const jsWorker = fileURLToPath(
   new URL("./run-comparison-js.mjs", import.meta.url),
@@ -3712,8 +3693,6 @@ async function configureBalancedCampaign(request, environment) {
   );
   if (!evidence) return { ...environment, ...resolved };
   const { attempt, proof, output, report } = evidence;
-  if (attempt.harnessSha256 !== (await captureHarnessIdentity()))
-    throw Error("The verified pilot differs from the requested harness");
   const { executionId } = attempt;
   const retained = proof.balanced;
   const originalPlan = attempt.protocols.balanced.plan;

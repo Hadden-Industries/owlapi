@@ -150,8 +150,11 @@ Keep results separate from other envelopes.
 For a packed, direct-load selection with one fixture, profile and parsing mode, `--balanced js-js --balanced-pilot` runs the starting package against itself.
 Use `--balanced js-js --pilot-attempt NAME` to take the frozen plan from a complete, independently verified pilot and compare its installed package with the selected candidate.
 For `javaRdfLoad`, the launch binds the complete balanced plan and the transport selected for the input and clock, separately from manager and source sampling counts.
+New guarded pilots use 12 repetitions per process so verification can reconstruct the schedule.
+Analysis still supports retained pilots with 6 to 12 repetitions.
 Only a confirmation carries pilot and baseline identities.
 The launcher and worker check both against the named pilot's retained verification before admitting the schedule.
+Each also checks that the current comparison harness matches the pilot's harness.
 A diagnostic pilot supports a diagnostic follow-up under its recorded activity policy.
 `--balanced js-java --balanced-blocks 4` runs a descriptive cross-engine control with a prespecified block count.
 Pass the same options to verification.

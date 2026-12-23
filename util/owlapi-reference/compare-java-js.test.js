@@ -828,6 +828,32 @@ windowsTest(
         proof.balanced.analysis.pilot.status = "below-resolution";
         await retain("independent-verification", proof);
         await expect(run(resolved)).rejects.toThrow(/balanced/iu);
+
+        // A different harness can still have internally consistent pilot evidence.
+        proof.balanced.analysis.pilot.status = "planned";
+        inputs.harnessSha256 = comparisonIdentity([
+          "other",
+          inputs.harnessSha256,
+        ]);
+        const otherId = comparisonIdentity(inputs);
+        await retain("attempt", {
+          ...inputs,
+          schemaVersion: 2,
+          executionId: otherId,
+          required: [caseId],
+        });
+        await retain("report", {
+          executionId: otherId,
+          cases,
+          measurementHostSha256,
+        });
+        await retain("independent-verification", {
+          ...proof,
+          executionId: otherId,
+        });
+        await expect(
+          run({ ...resolved, pilot: { ...identities, executionId: otherId } }),
+        ).rejects.toThrow(/harness/iu);
       },
     ),
 );
@@ -858,7 +884,7 @@ windowsTest(
           plan: balancedLoadPlan({ ...pilot, repetitions: 6 }),
           transport: "stream",
         }),
-      ).resolves.toBeUndefined();
+      ).rejects.toThrow(/measurement selection/u);
       for (const mode of ["pilot", "control"]) {
         const plan = balancedLoadPlan({
           ...pilot,

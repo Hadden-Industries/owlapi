@@ -9,6 +9,42 @@ export const sha256 = (bytes) =>
 
 export const comparisonIdentity = (value) => sha256(canonicalJson(value));
 
+/** Read the literal method roster from its own Git revision without executing historical JS. */
+export function measuredMethodPaths(source) {
+  const match =
+    /^const comparisonInputs\s*=\s*(\[(?:\s*"(?:\.{1,2}\/)[a-zA-Z0-9._/-]+"\s*,?)*\s*\]);/mu.exec(
+      source,
+    );
+  if (!match)
+    throw Error(
+      "A recoverable comparison method needs its declared input roster",
+    );
+  const paths = JSON.parse(match[1].replace(/,\s*\]$/u, "]"));
+  if (
+    !paths.includes("./compare-java-js.mjs") ||
+    new Set(paths).size !== paths.length
+  )
+    throw Error("Invalid measured comparison method roster");
+  return paths;
+}
+
+/** Re-read the controller at each admission, including after a host lock wait. */
+export async function currentHarnessIdentity(loadedPaths) {
+  const controller = "./compare-java-js.mjs";
+  const read = (path) => readFile(new URL(path, import.meta.url));
+  const source = await read(controller);
+  const paths = measuredMethodPaths(source.toString("utf8"));
+  if (
+    loadedPaths &&
+    comparisonIdentity(loadedPaths) !== comparisonIdentity(paths)
+  )
+    throw Error("The comparison harness roster changed after loading");
+  const files = [];
+  for (const path of paths)
+    files.push([path, sha256(path === controller ? source : await read(path))]);
+  return comparisonIdentity(files);
+}
+
 /** Hold an OS-backed SQLite write lock without storing any rows. Process exit releases the lock. */
 export async function acquireComparisonLock(path, waitMs = 0) {
   const { DatabaseSync } = await import("node:sqlite");
