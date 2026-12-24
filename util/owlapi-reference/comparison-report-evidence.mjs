@@ -960,12 +960,91 @@ export function managerLoadPairIssue(
   return null;
 }
 
+// Resource settings are stable for a pass. Trial receipts and pairing eligibility
+// still depend on each observation.
+function sourceResourceIdentity(index, envelopeId) {
+  const identities = new Map();
+  function fingerprint({
+    node,
+    jdk,
+    oracle,
+    workers,
+    host,
+    protocol,
+    harness,
+    measurement,
+  }) {
+    const method = index.protocols[protocol];
+    return comparisonIdentity({
+      node: node ?? null,
+      jdk: jdk ?? null,
+      oracle: oracle ?? null,
+      workers: workers ?? null,
+      host: host ?? null,
+      harness: harness ?? null,
+      processor: measurement.processor ?? null,
+      comparison: method?.comparison ?? null,
+      case: method?.case ?? null,
+      worker: method?.worker ?? null,
+      performance: method?.performance ?? null,
+      sourceThroughLoad: method?.sourceThroughLoad ?? null,
+      envelope: envelopeId(method?.envelope),
+      javaHeapMiB: method?.javaHeapMiB ?? null,
+      nodeHeapMiB: method?.nodeHeapMiB ?? null,
+      windowsJobMemoryMiB: method?.windowsJobMemoryMiB ?? null,
+      toolchain: method?.measurement?.toolchain ?? null,
+    });
+  }
+  return (run) => {
+    if (!identities.has(run)) identities.set(run, fingerprint(run));
+    return identities.get(run);
+  };
+}
+
+export function reportPairingPass(index) {
+  const envelopes = measurementEnvelopePass();
+  const resourceId = sourceResourceIdentity(index, envelopes.envelopeId);
+  const trialsAttested = reportTrialVerifier(index);
+  return {
+    ...envelopes,
+    trialsAttested,
+    sourcePairIssue(shard, observed, { recordedClaim = false } = {}) {
+      return checkSourcePair(
+        index,
+        shard,
+        observed,
+        recordedClaim,
+        trialsAttested,
+        resourceId,
+      );
+    },
+  };
+}
+
 /** A source-through-load pair can only use a verified Java series for that clock. */
 export function sourceLoadPairIssue(
   index,
   shard,
   observed,
   { recordedClaim = false, trialsAttested = reportTrialVerifier(index) } = {},
+) {
+  return checkSourcePair(
+    index,
+    shard,
+    observed,
+    recordedClaim,
+    trialsAttested,
+    sourceResourceIdentity(index, measurementEnvelopePass().envelopeId),
+  );
+}
+
+function checkSourcePair(
+  index,
+  shard,
+  observed,
+  recordedClaim,
+  trialsAttested,
+  resourceId,
 ) {
   const source = observed.sourceThroughLoad;
   const series = shard.javaSourceThroughLoad;
@@ -1076,40 +1155,9 @@ export function sourceLoadPairIssue(
       )
     )
       return "The Java source-through-load background CPU policy differs.";
-    const basis = ({
-      node,
-      jdk,
-      oracle,
-      workers,
-      host,
-      protocol,
-      harness,
-      measurement,
-    }) => {
-      const method = index.protocols[protocol];
-      return {
-        node: node ?? null,
-        jdk: jdk ?? null,
-        oracle: oracle ?? null,
-        workers: workers ?? null,
-        host: host ?? null,
-        harness: harness ?? null,
-        processor: measurement.processor ?? null,
-        comparison: method?.comparison ?? null,
-        case: method?.case ?? null,
-        worker: method?.worker ?? null,
-        performance: method?.performance ?? null,
-        sourceThroughLoad: method?.sourceThroughLoad ?? null,
-        envelope: method?.envelope ?? null,
-        javaHeapMiB: method?.javaHeapMiB ?? null,
-        nodeHeapMiB: method?.nodeHeapMiB ?? null,
-        windowsJobMemoryMiB: method?.windowsJobMemoryMiB ?? null,
-        toolchain: method?.measurement?.toolchain ?? null,
-      };
-    };
     if (
       !index.hosts[jsRun.host]?.cohort ||
-      comparisonIdentity(basis(jsRun)) !== comparisonIdentity(basis(javaRun))
+      resourceId(jsRun) !== resourceId(javaRun)
     )
       return "The Java source-through-load host or resource protocol differs.";
   }
@@ -1164,8 +1212,8 @@ export async function readReportFile(root, relative) {
 /** Share only verified host results within one immutable report replay. */
 export function reportBenchmarkVerifier(index) {
   const hosts = new Map();
-  const { envelopeId, assertProtocol } = measurementEnvelopePass();
-  const trialsAttested = reportTrialVerifier(index);
+  const pairing = reportPairingPass(index);
+  const { assertProtocol, trialsAttested } = pairing;
   function verifyHost(executionId) {
     if (!hosts.has(executionId)) {
       const run = index.executions[executionId];
@@ -1182,8 +1230,7 @@ export function reportBenchmarkVerifier(index) {
     return hosts.get(executionId);
   }
   return {
-    envelopeId,
-    trialsAttested,
+    ...pairing,
     verifyHost,
     verifyBenchmark: assertPortableBenchmark.bind(
       null,
@@ -1406,8 +1453,13 @@ export async function readComparisonReportForProjection(
       commit: selection.baseCommit,
       ...selection.javascriptComparison,
     };
-  const { trialsAttested, envelopeId, verifyHost, verifyBenchmark } =
-    reportBenchmarkVerifier(index);
+  const {
+    sourcePairIssue,
+    trialsAttested,
+    envelopeId,
+    verifyHost,
+    verifyBenchmark,
+  } = reportBenchmarkVerifier(index);
   const policies = reviewedReportSourceTexts(repository);
   assertPublicReportText(index, policies);
   assert.equal(index.schemaVersion, 1);
@@ -1675,9 +1727,8 @@ export async function readComparisonReportForProjection(
             );
             if (source.javaSeries) {
               assert.equal(
-                sourceLoadPairIssue(index, row, c, {
+                sourcePairIssue(row, c, {
                   recordedClaim: true,
-                  trialsAttested,
                 }),
                 null,
                 "Unqualified Java source-through-load pair",
@@ -1728,7 +1779,7 @@ export async function readComparisonReportForProjection(
     assert.equal(comparisonIdentity(subject), id, "Subject identity changed");
     assert.match(subject.commit, gitCommit);
   }
-  return { snapshot: loaded, envelopeId };
+  return { snapshot: loaded, envelopeId, sourcePairIssue, trialsAttested };
 }
 
 /** Keep only changes from a full Git edition in the checkout. */

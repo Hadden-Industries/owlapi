@@ -155,6 +155,70 @@ function verifiedHost(executionId, caseId, budgetMiB = null, trials = []) {
   return { plan, measurement, measurementEvidence: { seal, workers, cases } };
 }
 
+function checkSourcePairReuse(snapshot, caseId) {
+  const {
+    index,
+    ontologies: [shard],
+  } = structuredClone(snapshot);
+  const observed = shard.cases.find((c) => c.caseId === caseId);
+  const java = shard.javaSourceThroughLoad;
+  const jsRun = index.executions[observed.executionId];
+  index.hosts[jsRun.host] = { ...index.hosts[jsRun.host], cohort: "shared" };
+  java.executionId = "separate-java";
+  observed.sourceThroughLoad.javaSeries.executionId = java.executionId;
+  const host = verifiedHost(
+    java.executionId,
+    caseId,
+    null,
+    rawSeries(caseId, java.executionId, java),
+  );
+  const javaRun = {
+    ...jsRun,
+    protocol: "separate-method",
+    measurement: host.measurement,
+    measurementEvidence: host.measurementEvidence,
+  };
+  index.executions[java.executionId] = javaRun;
+  const jsMethod = index.protocols[jsRun.protocol];
+  const javaMethod = { ...jsMethod, measurement: host.plan };
+  index.protocols[javaRun.protocol] = javaMethod;
+  const reads = [0, 0, 0, 0];
+  const instrument = (slot) => ({
+    get metadata() {
+      reads[slot]++;
+      return "shared";
+    },
+  });
+  jsRun.harness = instrument(0);
+  javaRun.harness = instrument(1);
+  jsMethod.envelope = instrument(2);
+  javaMethod.envelope = instrument(3);
+  const project = (count) =>
+    comparisonReportRows({
+      ...snapshot,
+      index,
+      ontologies: [{ ...shard, cases: Array(count).fill(observed) }],
+    }).ont.map((row) => row.sourceThroughLoad);
+  for (const count of [4, 1]) {
+    reads.fill(0);
+    const rows = project(count);
+    expect(rows).toHaveLength(count);
+    expect(rows.every((row) => row.comparable)).toBe(true);
+    expect(reads).toEqual([1, 1, 1, 1]);
+  }
+  const mismatch = {
+    comparable: false,
+    reason: "The Java source-through-load host or resource protocol differs.",
+  };
+  javaMethod.envelope.budgetSha256 = "b".repeat(64);
+  expect(project(1)[0]).toMatchObject(mismatch);
+  delete javaMethod.envelope;
+  delete jsMethod.envelope;
+  expect(project(1)[0].comparable).toBe(true);
+  javaMethod.javaHeapMiB = (jsMethod.javaHeapMiB ?? 0) + 1;
+  expect(project(1)[0]).toMatchObject(mismatch);
+}
+
 // Replaying a full comparison report takes 1–3 s alone and longer in a fully
 // parallel run, so the slow cases below set 30 s timeouts.
 
@@ -1388,6 +1452,7 @@ describe("portable Java and JavaScript report", () => {
     try {
       await stageComparisonReport(directory, snapshot);
       const replayed = await readComparisonReport(directory);
+      checkSourcePairReuse(replayed, caseId);
       const rows = comparisonReportRows(replayed);
       expect(rows.ont.find((row) => row.id === caseId).comparable).toBe(true);
       expect(

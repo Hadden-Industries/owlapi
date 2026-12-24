@@ -53,8 +53,7 @@ import {
   reportShardPath,
   reportSubject,
   reportSourceLoadSummary,
-  reportTrialVerifier,
-  sourceLoadPairIssue,
+  reportPairingPass,
   stageSelectedReport,
 } from "./comparison-report-evidence.mjs";
 import { checkReportPredecessor } from "./comparison-report-edition.mjs";
@@ -652,12 +651,10 @@ function rebindJava(index, shard, c) {
   c.javaSeries = { caseId: series.caseId, executionId: series.executionId };
 }
 
-function rebindSourceJava(index, shard, observed, trialsAttested) {
+function rebindSourceJava(shard, observed, sourcePairIssue) {
   const source = observed.sourceThroughLoad;
   if (!source) return;
-  const problem = sourceLoadPairIssue(index, shard, observed, {
-    trialsAttested,
-  });
+  const problem = sourcePairIssue(shard, observed);
   if (problem) {
     delete source.javaSeries;
     source.pairingIssue = problem;
@@ -765,7 +762,7 @@ export function mergeReportUpdate(
         (fields.peakWorkingSetPolicy && !prior.peakWorkingSetPolicy)),
     );
   }
-  const trialsAttested = reportTrialVerifier(index);
+  const { sourcePairIssue } = reportPairingPass(index);
   const roots = mapById(current.ontologies),
     workloads = mapById(current.api);
   for (const next of incoming.ontologies) {
@@ -918,7 +915,7 @@ export function mergeReportUpdate(
     else delete shard.benchmarkNativeSeries;
     for (const c of shard.cases) {
       rebindJava(index, shard, c);
-      rebindSourceJava(index, shard, c, trialsAttested);
+      rebindSourceJava(shard, c, sourcePairIssue);
     }
     roots.set(next.id, shard);
   }

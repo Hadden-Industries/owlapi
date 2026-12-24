@@ -4,7 +4,6 @@ import { comparisonCases } from "./comparison-cases.mjs";
 import { comparisonIdentity } from "./comparison-evidence.mjs";
 import { editionLink } from "./comparison-report-edition.mjs";
 import { ontologyTimePosition } from "./comparison-verdicts.mjs";
-import { measurementEnvelopePass } from "./comparison-measurement.mjs";
 import {
   managerLoadPairIssue,
   readComparisonReportForProjection,
@@ -13,8 +12,7 @@ import {
   reportShardPath,
   reportSourceLoadSummary,
   reportTimingDisposition,
-  reportTrialVerifier,
-  sourceLoadPairIssue,
+  reportPairingPass,
 } from "./comparison-report-evidence.mjs";
 
 const matchedInterpretations = {
@@ -102,16 +100,16 @@ function managerTrialsAttested(
 
 /** Join selected observations to their own native series and portable Git-backed subjects. */
 export function comparisonReportRows(snapshot) {
-  return projectRows(snapshot, measurementEnvelopePass().envelopeId);
+  return projectRows(snapshot, reportPairingPass(snapshot.index));
 }
 
 /** Reuse admission identities only before the snapshot escapes to a caller. */
 export async function readComparisonReportRows(directory, repository) {
-  const { snapshot, envelopeId } = await readComparisonReportForProjection(
+  const { snapshot, ...pairing } = await readComparisonReportForProjection(
     directory,
     repository,
   );
-  return { snapshot, rows: projectRows(snapshot, envelopeId) };
+  return { snapshot, rows: projectRows(snapshot, pairing) };
 }
 
 function projectRows(
@@ -124,9 +122,8 @@ function projectRows(
     api,
     selectedFixtures,
   },
-  envelopeId,
+  { envelopeId, sourcePairIssue, trialsAttested },
 ) {
-  const trialsAttested = reportTrialVerifier(index);
   const rows = [],
     groups = [],
     nativeRoots = [],
@@ -278,8 +275,7 @@ function projectRows(
           shard.definition,
           "js",
         );
-      const sourceIssue =
-        sourceClock && sourceLoadPairIssue(index, shard, c, { trialsAttested });
+      const sourceIssue = sourceClock && sourcePairIssue(shard, c);
       const sourceComparable = Boolean(sourceClock?.javaSeries && !sourceIssue);
       const diagnosticHost = (run) => {
         const method = index.protocols?.[run?.protocol];
