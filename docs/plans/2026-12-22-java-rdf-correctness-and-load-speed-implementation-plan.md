@@ -2,6 +2,74 @@
 
 **OwlAPI 0.2.0 · 22 December 2026 · HISEW R3 · Accepted · Implementation authorized · Q1 settled**
 
+## Implementation outcome
+
+**Local handoff completed on 24 December 2026. The comparison with 0.1.0 remains open.**
+The two annotation repairs restored all 49 missing variants.
+All six optimization candidates were assessed and dropped, so the existing loader performance paths remain in place.
+No speedup has been established.
+
+The 25 signed commits from the accepted plan at `34c20e05` through `73d91c9488a45ffc698d85d1f97f09726d3a54dd` include the repairs and changes to comparison safeguards and reporting.
+The links below lead to each decision, its evidence and the original acceptance criteria.
+
+| Slice | Decision | Result |
+| --- | --- | --- |
+| [141 · Copied classes](#slice-141--match-a-copied-class-containing-a-list) | Implemented | Restored 27 annotated expressions. Unparsed statements fell from 281 to 110. |
+| [142 · Named chains](#slice-142--recover-duplicate-named-chains-under-dec-155) | Implemented | Restored 22 variants across 11 chain bodies. All five affected roots reached zero residuals. |
+| [143 · Admission](#slice-143--speed-up-the-common-assertion-and-declaration-path) | Rejected both candidates | Shallow annotations repeated hashing. Ground values lost the recent-hit shortcut under forced collisions. |
+| [144 · Rule labels](#slice-144--validate-rule-labels-without-retaining-unrelated-subjects) | Rejected | VBO used less heap at the rule boundary, but a later rule could force substantial work before an earlier error. |
+| [145 · Diagnostics](#slice-145--avoid-work-that-cannot-affect-a-diagnostic) | Dropped both candidates | Small controls passed. Neither change demonstrated the required memory benefit on large roots. |
+| [146 · Pending groups](#slice-146--decide-whether-a-smaller-pending-representation-earns-its-cost) | Kept the existing store | Linear searches and copying on promotion outweighed the evidence for a second traversal path. |
+| [147 · Integration](#slice-147--qualify-the-integrated-reader) | Partially complete | All 356 cases accounted for. The warm load gap to the tagged release still needs measurement by root and phase. |
+
+### Verification at handoff
+
+**Corpus at `783ca874`.**
+All 89 roots, including FIDEO, ran offline in both profiles and both modes.
+Java-profile compatible parsing matched structurally on **89/89**, covering the original 84 and the five repaired roots.
+On those five, Functional Syntax output matched the verified 0.1.0 package byte for byte and normative controls were unchanged from the starting point.
+
+| Profile and mode | Structural matches | Mismatches | Blocked |
+| --- | ---: | ---: | ---: |
+| Java, compatible | 89 | 0 | 0 |
+| Java, strict | 41 | 2 | 46 |
+| Normative, compatible | 50 | 30 | 9 |
+| Normative, strict | 38 | 2 | 49 |
+
+Overall verification classified 216 cases as diagnostic only, 34 as failed and 106 as incomplete.
+Each strict profile had 46 load refusals. Twelve completed normative loads exceeded the 32 MiB Functional Syntax limit.
+OMIT remained incomplete with 13 of 24 expected import mappings.
+FLOPO's Java-compatible warm worker timed out. An isolated retry at the same limits matched the model and remains supplemental.
+
+**Public and installed checks.**
+All 908 public Java outcomes and 192 seeded observations matched.
+Nine maintained browser tests passed, as did 48 supplemental cases each in Node ESM, Chromium main and a Chromium worker.
+The final report-only correction at `73d91c94` passed 61 tests and all eight local checks.
+The published HTML, all 275 package files, the tarball digest and the measurement code for all 89 attempts were unchanged.
+The corpus results belong to `783ca874`. The final correction did not rerun the corpus.
+
+**Reviews.**
+Guarded read-only native reviews on GPT-6.3 Astra Max found the patch correct with no outstanding findings over `34c20e05..783ca874` (37/37 paths) and `783ca874..73d91c94` (4/4).
+The owner accepted three separately commissioned static Codex Security scans on GPT-6.2 Astra Max for this handoff only.
+They covered `34c20e05..c8e0c72a`, `c8e0c72a..783ca874` and `783ca874..73d91c94`.
+The final scan confirmed resolution of the remaining finding and reported none.
+
+**Evidence.**
+The local handoff retains `verification.md`, `trio-coverage.json`, `trio-history.json`, `diagnosis-trio.json` and the review and scan receipts outside the repository.
+The SHA-256 of the 363-entry `verification-sha256.txt` inventory is `d231aca018cab8cc066df303911d77e0364fcb4fdad610e29f03929cb8ead656`.
+Follow [evidence custody](../development/evidence-retention.md) to recover these records.
+
+### Remaining work
+
+The [speed decision](#what-closes-the-speed-work) permits dropping the candidates.
+The [SLICE-147 exit](#slice-147--qualify-the-integrated-reader) still requires the warm manager-load gap against tagged `v0.1.0` by root and phase.
+Compare the exact release and repaired build under their own dependency identities with the same pinned inputs, clocks and compatible resource controls.
+Report the original 84 pairs separately from the expanded cohort. Keep changed work, failed controls and missing measurements visible.
+No target percentage was set. Any further optimization is a separate owner decision.
+
+The handoff covers local verification of the signed repairs.
+Full repository testing, hosted consumers, human review of rights and release approval remain outside that result.
+
 ## Direction and readiness
 
 Return the right annotated ontology quickly, including on large imports.
@@ -14,26 +82,25 @@ Do not optimize for a JavaScript-to-Java memory ratio.
 This plan follows the [Java traversal plan](2026-12-15-java-rdf-traversal-implementation-plan.md) on the same direct HISEW route.
 Use the existing design, [verification contract](../designs/java-rdf-traversal/verification.md), [behavior profiles](../compatibility/behavior-profiles.md) and [ADR 0019](../adr/0019-java-profile-source-inspection.md).
 The signed starting point for code is `a85b79307d27420d2ba4084874e285fc9abcca56` on `oh-one-oh-plus`, initially clean.
-Later commits up to this revision change only this document.
+Only this document changed between that starting point and the accepted plan at `34c20e05b1a05afa09355578ae49af3eb656f56b`.
 The release reference is `v0.1.0` at `e2850685cc81cd434fc6b1a1bf0e6c47fbf4b9c7`.
 Do not silently rebase observations when the implementation base advances.
 
-- **Technically ready.**
-  Start with SLICE-141.
-  Its first falsifier is an asserted intersection and a separately serialized copy under `owl:annotatedTarget`.
+- **First regression case.**
+  SLICE-141 started with an asserted intersection and a separately serialized copy under `owl:annotatedTarget`.
   The label must belong to the equivalence.
 - **Owner decision settled.**
   Q1 authorizes recovery across equivalent named chains under DEC-155.
-  Complete SLICE-141 and SLICE-142 before using the repaired models as the speed baseline.
+  The speed baseline requires both SLICE-141 and SLICE-142.
 - **Evidence status.**
-  The measurements below describe the two historical builds or diagnostic experiments.
-  No proposed production fix is verified.
+  The original ledger and phase timings describe historical builds and diagnostic experiments.
+  The [implementation outcome](#implementation-outcome) records the verified results.
 - **Authority.**
   The owner accepted this plan at `34c20e05` and authorized implementation on the direct HISEW route.
   The implementation request governs signed checkpoints, native reviews and push.
   Migration and release remain outside scope.
 
-No further design choices are open.
+Q1 settled the last design choice needed to start implementation.
 If a controlled experiment falsifies a proposed optimization, follow its named fallback.
 Escalate only new choices about supported behavior, release obligations or a real speed versus capacity trade-off.
 
@@ -52,7 +119,7 @@ These slices continue their numbering.
 The owner answered “Yes” to Q1 in the first decision round.
 A named superproperty has two well-formed lists with the same named properties in the same order.
 A third list is the reified target and carries a label.
-The [current test](../../internal/mapping/javaRdfAxiomSettlement.test.js) deliberately keeps a bare chain and visible unparsed metadata.
+At the starting point the [settlement test](../../internal/mapping/javaRdfAxiomSettlement.test.js) expected a bare chain and visible unparsed metadata.
 
 | Equal asserted heads | Java 5.5.1 and 0.1.0         | Starting point                       |
 | -------------------- | ---------------------------- | ------------------------------------ |
@@ -60,7 +127,7 @@ The [current test](../../internal/mapping/javaRdfAxiomSettlement.test.js) delibe
 | Two or three         | Label kept, nothing unparsed | Label lost, five statements unparsed |
 
 RDF/XML and Turtle agree in every row of this comparison, which was made for this plan.
-Reproduce both syntaxes through the real routes before moving the test, and keep both as maintained cases.
+Keep both syntaxes as maintained cases through the real routes.
 Apply the decision to equivalent RDF inputs across syntaxes.
 
 **Approved behavior.**
@@ -73,29 +140,19 @@ Do not select a physical winner.
 This supersedes physical uniqueness only for equivalent named property chains in the selected Java-compatible path.
 Keep existing rules for missing or reversed targets, ambiguous expressions, strict mode and normative behavior.
 
-**Record the decision with the code.**
-The [normative-change procedure](../governance.md#normative-change-procedure) keeps the old rule in force until every step is complete.
-The owner's approval completes one step.
-Land the rest with SLICE-142 as one accepted change.
-
-- Write an ADR for DEC-155 under the next free number, 0020 at this revision.
-  Add its row to the [ADR index](../adr/README.md).
-- Revise the paragraph on repeated targets in the [behavior profiles](../compatibility/behavior-profiles.md#failure-metadata-and-query-contracts).
-  It covers only subclass restrictions and requires exactly one asserted match.
-  Add property chains and say when several equal heads qualify.
-- Revise step 1 of [reification, lists and retries](../designs/java-rdf-traversal/design.md#reification-lists-and-retries) and the Annotations row of the [verification contract](../designs/java-rdf-traversal/verification.md#earlier-controls-that-remain-binding).
-  Both name ambiguous targets without an exception for equal chain heads.
-- Add the tests that SLICE-142 lists.
+**Decision recorded with SLICE-142.**
+[ADR 0020](../adr/0020-repeated-named-property-chains.md) and its [index entry](../adr/README.md) record DEC-155 under the [normative-change procedure](../governance.md#normative-change-procedure).
+The [behavior profiles](../compatibility/behavior-profiles.md#failure-metadata-and-query-contracts), [reification design](../designs/java-rdf-traversal/design.md#reification-lists-and-retries), [verification contract](../designs/java-rdf-traversal/verification.md#earlier-controls-that-remain-binding) and regression tests now cover the equal-head exception.
 
 The [0.1.0 notes](../../CHANGELOG.md#010) already promise annotations on repeated property chains, and 0.2.0 is unreleased.
 Add no changelog entry unless a 0.2.0 note describes the loss as intended.
 
 ## Evidence and acceptance ledger
 
-For delivery start with [SLICE-141](#slice-141--match-a-copied-class-containing-a-list).
+This ledger preserves the starting observations and the acceptance criteria for [SLICE-141](#slice-141--match-a-copied-class-containing-a-list) and [SLICE-142](#slice-142--recover-duplicate-named-chains-under-dec-155).
 Use the [speed decision](#speed-and-resource-decision) before retaining an optimization and the [campaign recipe](#campaign-recipe) at integration.
 
-The local investigation is retained under `E:/OwlAPI-evidence/paired-a85b7930`.
+The original investigation recorded its evidence location as `E:/OwlAPI-evidence/paired-a85b7930`.
 Use `results.json`, `cases.csv` and `investigation/receipt.json` to locate and verify the underlying observations.
 The receipt SHA-256 is `9f036fe9960d41112a48e80aa090dcc95b68fc9ece6765ffa5471819288a0ad8`.
 The results SHA-256 is `6d0cfe6426e094999f39e79e49c0438f107a31ef0e08f3d76fa0046f41da2ff4`.
@@ -108,10 +165,9 @@ They are not in that receipt, so reproduce them before relying on them.
 Use the [catalogue](../../util/owlapi-reference/comparison-fixtures.json) IDs with prefix `obo-` and the Java profile with compatible parsing.
 Numbers below are root axiom counts and unparsed statement counts with annotations enabled.
 The marker-only and combined columns are historical in-memory experiments.
-SLICE-141 must reach the marker-only column.
-SLICE-142 must reach the combined column.
+SLICE-141 reproduced the marker-only column and SLICE-142 reproduced the combined column.
 
-| Root    | Current axioms / residuals |  Marker only |  Both fixes | Annotated variants to recover                |
+| Root    | Initial axioms / residuals |  Marker only |  Both fixes | Annotated variants recovered                 |
 | ------- | -------------------------: | -----------: | ----------: | -------------------------------------------- |
 | agro    |                29,677 / 66 |  29,677 / 60 |  29,683 / 0 | 1 subclass, 12 chain                         |
 | ecao    |               110,122 / 24 |  110,122 / 0 | 110,122 / 0 | 4 equivalences                               |
@@ -219,15 +275,24 @@ When a candidate fails its experiment, leave the original mechanism in place and
 
 ## Delivery slices
 
+Each **Outcome** records the decision at handoff.
+The design, predicted edits, checks, exit criteria and rollback instructions that follow it preserve the approved plan.
+For dropped candidates these describe the trial and the conditions for any future proposal.
+
 ### SLICE-141 · Match a copied class containing a list
+
+**Outcome · Implemented.**
+`df939480` removed the unused synchronous matcher. `392528b3` restored the 27 annotated class expressions.
+`b248e491` tightened the check on physical first and rest links before ignoring a list marker for comparison.
+The marker-only checkpoint left 110 unparsed statements for SLICE-142.
 
 **DEC-156 · Correct the comparison projection.**
 The XML adapter gained the real type marker at `6842980b`.
 Its [collection path](../../internal/parsing/rdfxml/rdfXmlParser.js) has to keep emitting and charging it.
 The [stream handler](../../internal/mapping/javaRdfTraversal.js) consumes it separately.
 The [authored view](../../internal/mapping/javaRdfSubjectView.js) can legitimately still show three statements.
-The [repeated expression reader](../../internal/mapping/repeatedClassExpression.js) expects exactly two.
-This rejects the copy before the reified operation can run.
+At the starting point the [repeated expression reader](../../internal/mapping/repeatedClassExpression.js) expected exactly two.
+This rejected the copy before the reified operation could run.
 
 Start with an unmodified parent red case through the manager and direct translator.
 Use a copied intersection under an equivalence with a direct typed label.
@@ -237,7 +302,7 @@ A second constructor or extra cell field must leave the unsafe copy unclaimed.
 A fix limited to the XML writer or the first eligibility check can pass an exact-target test while failing the copy.
 
 **Remove the unreachable matcher first.**
-The repeated expression module also exports a synchronous matcher that no production path reaches.
+At the starting point the repeated expression module also exported a synchronous matcher that no production path reached.
 The normative reader uses only the flat restriction match.
 Confirm both by search, then delete that matcher and its wiring in a separate commit that changes no behavior.
 Where a test uses it as a reference, write out the expected value instead.
@@ -286,7 +351,7 @@ Confirm marker charges in [streaming roles](../../internal/mapping/javaRdfStream
 Replay all five roots against the marker-only column before implementing DEC-155.
 
 Document the covered targets in the [behavior profiles](../compatibility/behavior-profiles.md#failure-metadata-and-query-contracts).
-The Java profile already recovers copied equivalences, domains and ranges without a marker, but the guide names only subclass restrictions.
+The starting Java profile already recovered copied equivalences, domains and ranges without a marker, but the guide named only subclass restrictions.
 
 **Predicted edits.**
 The repeated expression module, the translator wiring of the removed matcher, their tests and that profile paragraph.
@@ -303,9 +368,15 @@ The removal of unreachable code can stay.
 
 ### SLICE-142 · Recover duplicate named chains under DEC-155
 
+**Outcome · Implemented with physical and ownership checks.**
+`416b79d9` restored the chain variants. `47a694c4` preserved single-match compatibility while requiring physical links and an authored `rdf:nil` for duplicate recovery.
+`e2a7861d` and `848db77b` checked the named owner through redirection and prior annotation consumption.
+[ADR 0020](../adr/0020-repeated-named-property-chains.md) gives the final rule. Signature presence alone cannot establish eligibility.
+
+**Original proposal.**
 Retain the exact-live-first rule and the [existing ordered chain signature walk](../../internal/mapping/rdfToOwlTranslator.js).
 Change only the decision at a detached chain miss.
-For each superproperty the index records whether a signature is unique, and a match requires that.
+At the starting point the index recorded whether a signature was unique for each superproperty, and a match required that.
 Record only that the signature is present, so one equal asserted head is enough and more do no harm.
 Prove the same named superproperty and ordered named members, including repeats, at the relevant use.
 Unrelated sequences on that superproperty remain independent.
@@ -379,8 +450,19 @@ Revert code, tests and documents together so the written rule always matches the
 
 ### SLICE-143 · Speed up the common assertion and declaration path
 
+**Outcome · Rejected both admission shortcuts.**
+All 186 result comparisons matched the reader at `47a694c4` in the local `admission-discovery` trial.
+The following counts measure work, without estimating elapsed time or how often collisions occur.
+
+- **Shallow annotations.** Replacing 128 fresh wrappers over a shared 128-unit literal raised the manager's stripped-body hashing from 128 to 16,384 UTF-16 units.
+  Reconsider if replacement can bound repeated hashing of long shared values while preserving representatives.
+- **Ground values.** Under forced collisions, repeated declarations and subclasses each went from 128 recent hits with zero equality calls to 16,384 equality calls.
+  Reconsider if the shortcut preserves recent hits and bounds collision work.
+
+Either proposal would still need direct and manager checks and a [confirmed timing benefit](#how-a-candidate-is-kept).
+
 **DEC-157 · Reuse the structural sink.**
-The tip already bypasses full identity preparation for ordinary unannotated fixed-shape assertions.
+The starting reader already bypassed full identity preparation for ordinary unannotated fixed-shape assertions.
 Extend [admission](../../internal/mapping/javaRdfAxiomAdmission.js) with two candidates, and measure, keep or drop each one alone.
 
 1. **Shallow annotated assertions.**
@@ -443,6 +525,16 @@ A dropped candidate leaves no code behind.
 One commit per candidate, each revertible alone.
 
 ### SLICE-144 · Validate rule labels without retaining unrelated subjects
+
+**Outcome · Rejected the proposed rule selection.**
+With 2,048 unrelated reifiers and one rule, full entries fell from 2,049 to one.
+All 148 comparisons matched, including 100 error outcomes.
+VBO kept all 25 rules and used about 273 MiB less live heap at the rule boundary in both trial orders, with slightly more heap on return.
+
+In the local `rules-cost` trial on a supplied dataset, a malformed earlier axiom should have stopped work before a wide later rule.
+The parent created zero exclusion keys before failing. The trial created 32, 64 or 128 keys, each repeating the long subject.
+Reconsider a design that bounds work before the first error and reproduces the heap benefit.
+The FOVT comparison stopped after one parent run for lack of available memory. The MRO control also remains unverified for this trial.
 
 **DEC-158 · Keep the authored selector, narrow its retained result.**
 Treat this as a memory repair first.
@@ -519,6 +611,16 @@ One commit, revertible alone.
 
 ### SLICE-145 · Avoid work that cannot affect a diagnostic
 
+**Outcome · Dropped both changes for insufficient memory evidence.**
+The local `diagnostic-trial` preserved results, warning order, errors and cancellation across 444 small runs.
+An instrumentation assertion stopped the first CDNO measurement. The retry lacked the free RAM required to launch.
+Neither candidate completed the required memory comparisons on ICEO, MRO, VBO and CDNO.
+
+- Reconsider skipping explicitly declared properties in the ledger if repeated measurements show lower live or peak memory while preserving late declarations and ordered warnings.
+- Reconsider omitting cell and tail sets on already validated records if measurements capture a saving during their lifetime and quiet-mode malformed tails and cancellation still behave identically.
+
+Allocation counts alone cannot settle either decision. Measuring only at settlement can miss earlier temporary state.
+
 **DEC-159 · Establish finality at the existing owner.**
 Test two independent candidates separately through public loads.
 
@@ -560,6 +662,13 @@ A kept candidate lowers its measured count and meets [the retention rule](#how-a
 One commit per candidate, each revertible alone.
 
 ### SLICE-146 · Decide whether a smaller pending representation earns its cost
+
+**Outcome · Kept the existing store.**
+The local `pending-trial` matched 5,356 operations at seed `146160`, including 101 promotions and 404 copies.
+At width four, a last hit or miss required four comparisons.
+Growing to five took 15 setup checks instead of 10, plus additional comparisons and four copies.
+The extra traversal path had no demonstrated net benefit.
+Reconsider a simpler representation if it preserves order under mutation and shows a measured gain including promotion costs.
 
 **DEC-160 · Conditional experiment.**
 The [pending values](../../internal/mapping/javaRdfPending.js) already store the first event inline.
@@ -612,6 +721,13 @@ One commit, revertible alone.
 
 ### SLICE-147 · Qualify the integrated reader
 
+**Outcome · Local correctness verified, release timing open.**
+The [verification record](#verification-at-handoff) covers all 356 IDs.
+The historical comparison joined four earlier package builds. It cannot isolate the gap to the exact tag.
+The `v0.1.0` runner requires at least 2 GiB of reserve and guards only the run step.
+The newer harness checks a different package version, manifest and lockfile.
+The [remaining comparison](#remaining-work) must preserve both identities and the safeguards.
+
 **DEC-161 · Compare complete accepted work.**
 Use the existing [suite](../../util/owlapi-reference/README.md) with its [catalogue](../../util/owlapi-reference/comparison-fixtures.json).
 Run the actual public entry points with normal provider selection.
@@ -652,8 +768,8 @@ Follow [checkpoints and recovery](#integration-checkpoints-and-recovery).
 
 ## Speed and resource decision
 
-**Compare equivalent work before optimizing.**
-Across 84 unchanged Java-profile pairs, warm time rose 13.3%, cold time 7.0% and cold peak RSS 35.7% against 0.1.0.
+**Historical comparison before the repairs.**
+Across 84 unchanged Java-profile pairs at `a85b7930`, warm time rose 13.3%, cold time 7.0% and cold peak RSS 35.7% against 0.1.0.
 These are medians of per-root ratios.
 These were two JavaScript builds.
 The 26 comparable root files of at least 10 MiB all increased peak RSS by over 20%.
@@ -711,9 +827,9 @@ Values are median milliseconds over five warm loads from the retained phase prob
 Each column has its own median, so a row need not add up.
 0.1.0 maps in a single phase, and the probe did not cover it on MRO.
 
-**The regression is in mapping.**
-Parsing and discovery are already faster than in 0.1.0 on both compared roots, while mapping takes about twice as long.
-Reified axioms and dispatch form the largest mapping phase on CDNO and VBO, and streaming forms the largest on MRO.
+**The historical regression was in mapping.**
+At the starting point, parsing and discovery were faster than in 0.1.0 on both compared roots, while mapping took about twice as long.
+Reified axioms and dispatch formed the largest mapping phase on CDNO and VBO, and streaming formed the largest on MRO.
 Rank each candidate by the phase it can shorten.
 That share is a ceiling, because no candidate removes its whole phase.
 
@@ -747,6 +863,12 @@ Their thresholds are engineering defaults, not release limits.
    When stating how many candidates or roots improved, apply Holm's step-down method.
 
 ### What closes the speed work
+
+**Decision at handoff.**
+All six candidates have a disposition. None qualified for adoption.
+The packed CDNO pilot compared `b4569008` with itself on an unreserved host.
+All 24 workers completed, but at the selected minimum log effect of 0.03 the planner required 261 blocks against a maximum of 20.
+This pilot measured the host's ability to distinguish effects. It supplied no release comparison.
 
 No accepted requirement sets a target for closing the gap to 0.1.0, so do not invent one.
 The work closes when every candidate has been kept or dropped on its own evidence.
@@ -849,7 +971,7 @@ For nested imports account for the per-document intervals once.
 Use an unchanged control through the same public caller.
 Avoid interpreting time spent by instrumentation, rendering or GC probes as a production gain.
 A cutoff based on a single fixture, CPU reading or collection cannot settle the design.
-The diagnostic combination lowered VBO warm time by 8.5–12.7% and MRO by 8.0–9.7%.
+The historical diagnostic combination lowered VBO warm time by 8.5–12.7% and MRO by 8.0–9.7%.
 It included a broader assertion shortcut.
 It does not establish a gain for an individual slice.
 A lower heap peak alone does not establish faster operation.
@@ -903,7 +1025,12 @@ A missing cache may be restored with an authorized, digest-identical seed.
 Keep oracle preparation outside timed loads.
 Block unmapped imports and record actual loader requests.
 
-The local diagnostic used a smaller envelope than the runner's default 3,072 MiB Windows Job.
+**Integrated source run.**
+The owner-approved `javaRdfLoad` settings used a 2 GiB Windows Job with a continuous 1 GiB RAM and commit reserve for this campaign only.
+The runner's defaults were unchanged.
+
+**Earlier diagnostic only.**
+The original local diagnostic used a smaller envelope than the runner's default 3,072 MiB Windows Job.
 It gave the Job 2,304 MiB, the Node heap 1,536 MiB and the Java heap 1,024 MiB.
 Record `--memory-budget-mib 2304 --node-heap-mib 1536 --java-heap-mib 1024` for that diagnostic only.
 Keep the memory guard active.
@@ -944,7 +1071,7 @@ Preserve independent test and rights evidence.
 Record the actual digest of every reused input and any material change.
 Keep local JS, matched Java, installed/hosted consumers and formal release readiness as distinct outcomes.
 
-After acceptance and implementation authority, record both in the status line as a signed commit of their own before the first code change.
+Signed commit `1113fb6c` recorded acceptance and implementation authority before the first code change.
 Use only the installed committing-to-git skill's `commit create` with detailed per-file messages and verify the signature.
 Follow the [standing cumulative review and evidence procedure](2026-12-15-java-rdf-traversal-implementation-plan.md#delivery-recovery-and-closure).
 Each changed signed implementation checkpoint gets one ordinary native read-only GPT-6.3 Astra Max review.
@@ -955,7 +1082,8 @@ Keep missing assurance visible.
 Restore the full review base only at a new slice.
 A correction cannot reset it.
 Do not advance on an unresolved material finding, partial read or exit code alone.
-No security or external review, push, environment change or release is authorized here.
+The plan itself grants no authority for security or external review, push, environment change or release.
+The owner separately authorized the local reviews and publication of the signed changes to the branch.
 
 The comparison maintainer freezes input identity, first divergence, model differences, warnings, work and timing.
 Log active versus skipped observations.
