@@ -1,6 +1,12 @@
 # Bring the Java/JavaScript comparison report and its evidence into the OwlAPI repository
 
-**Draft HISEW implementation plan for owner review · 29 November 2026 · `zero-one-zero` at `343a2e5717955e12f685b106818e25d5563fa451`**
+**Delivered as of 26 December 2026.**
+The report now uses Git editions and exports offline.
+The old checkout layout is historical.
+Local archive disposal requires separate records.
+[performance-report-maintenance.md](../../docs/performance/performance-report-maintenance.md) · `ab29e814` · [Implementation inventory](implementation-inventory.md)
+
+**Original HISEW proposal · 29 November 2026 · `zero-one-zero` at `343a2e5717955e12f685b106818e25d5563fa451`**
 
 Put the published document at `docs/performance/java-js-comparison/index.html`.
 Keep its selected observations beside it, and put the renderer and update logic beside the existing comparator in `util/owlapi-reference/`.

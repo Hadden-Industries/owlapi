@@ -1,7 +1,11 @@
 # Dependency-cruiser architecture hardening plan
 
+**Delivered as of 26 December 2026.**
+The dependency graph now checks architectural boundaries and reports violations.
+[dependency-graph.test.js](../../scripts/dependency-graph.test.js) · `e9adc821` · [Implementation inventory](implementation-inventory.md)
+
 Date: 12 October 2026.
-Status: **Accepted for implementation by the owner on 13 October 2026.**
+Original decision: **Accepted for implementation by the owner on 13 October 2026.**
 Target: `C:/Users/maksy/GitHub/owlapi`.
 Baseline: `20426357165a22248985ec43d7ac1266d49d6bec`.
 

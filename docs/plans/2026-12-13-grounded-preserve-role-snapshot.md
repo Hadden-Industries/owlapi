@@ -1,11 +1,17 @@
 # Ground preserve-mode decisions before replay
 
+**Supporting record · reviewed 26 December 2026.**
+The reader now selects grounded suppliers together.
+Slice 132 follows those choices through publication, where the original selection alone proved insufficient.
+See the [publication follow-up](2026-12-13-preserve-role-publication.md).
+[preserveRoleSelection.js](../../internal/mapping/preserveRoleSelection.js) · `74b729ee` · [Implementation inventory](implementation-inventory.md)
+
 **Mapping amendment · OwlAPI 0.2.0 · 13 December 2026 · HISEW methodology, R3**
 
 ## SLICE-131 · Select grounded suppliers once per affected region
 
-**Current direction · REQ-123/124 · AC-123/124 · QA-123/124 · DEC-122–126 and DEC-130.**
-Resume from signed `c0a113300d7079332fed99f646710f2f0d10424f` on `oh-one-oh-plus`.
+**Direction at slice 131 · REQ-123/124 · AC-123/124 · QA-123/124 · DEC-122–126 and DEC-130.**
+The starting point was signed `c0a113300d7079332fed99f646710f2f0d10424f` on `oh-one-oh-plus`.
 The owner selected option 1, an immutable selection shared by the consumers of a decision.
 This amendment supersedes the earlier directions below for the remaining mapping work.
 The prior fixes and their acceptance cases remain required.

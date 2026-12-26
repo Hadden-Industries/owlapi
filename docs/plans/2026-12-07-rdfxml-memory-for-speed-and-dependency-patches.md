@@ -1,6 +1,13 @@
 # Follow-on plan: spend memory headroom on faster RDF/XML loading, then decide on dependency patches
 
-**Draft follow-on implementation plan · Parent: the accepted [ontology load plan](2026-12-01-ontology-load-performance-and-benchmark-evidence.md), HISEW risk route R2 · Inspected at `008d2071` on 7 December 2026 · Owner direction of 7 December 2026: plan, then implement; repository configuration changes authorized**
+**Partly complete as of 26 December 2026.**
+The reader reuses terms and reduces repeated clock and XML work.
+Check the installed package before claiming the gain.
+The dependency patches were evaluated separately.
+No upstream submission is claimed here.
+[rdfXmlStreamPreparation.js](../../internal/parsing/rdfxml/rdfXmlStreamPreparation.js) · `01124191` · [Implementation inventory](implementation-inventory.md)
+
+**Original follow-on implementation plan · Parent: the accepted [ontology load plan](2026-12-01-ontology-load-performance-and-benchmark-evidence.md), HISEW risk route R2 · Inspected at `008d2071` on 7 December 2026 · Owner direction of 7 December 2026: plan, then implement; repository configuration changes authorized**
 
 The parent plan’s primary class is ontologies around the size of Universal Ontology (UO) Extended.
 After its first-party slices, UO Extended still loads at about 2.66× released Java OWLAPI 5.5.1 in the standard envelope (95% interval 2.47–2.87) and about 2.05× in the constrained-host envelope.

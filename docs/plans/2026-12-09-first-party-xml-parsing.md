@@ -1,10 +1,15 @@
 # Plan: parse XML with first-party code in every host and retire `@xmldom/xmldom`
 
+**Delivered as of 26 December 2026.**
+The event reader and tree now serve XML literals and document readers.
+The package no longer needs a runtime DOM dependency.
+[xmlTree.js](../../internal/parsing/xml/xmlTree.js) · `fb7d4f54` · [Implementation inventory](implementation-inventory.md)
+
 **Implementation plan · Parent [fewer runtime dependencies](2026-12-08-fewer-runtime-dependencies.md), under the accepted [ontology load plan](2026-12-01-ontology-load-performance-and-benchmark-evidence.md) · HISEW R2 for untrusted XML parsing and input limits · Inspected at `0af5179e` on 9 December 2026 · Owner decisions Q6, Q8 and Q9 of 9–10 December 2026**
 
-`@xmldom/xmldom` 0.9.12 is the package's last runtime dependency.
-It builds DOM trees for OWL/XML documents, for RDF/XML literal metadata and canonical values, for the `rdf:XMLLiteral` profile check and for XML-literal validation in RDF/XML storage.
-Browser windows already parse documents with their engine's `DOMParser`, and the package's own `XmlEventReader` already parses all RDF/XML.
+**Starting point on 9 December.** `@xmldom/xmldom` 0.9.12 was the last runtime dependency.
+It built DOM trees for OWL/XML documents, for RDF/XML literal metadata and canonical values, for the `rdf:XMLLiteral` profile check and for XML-literal validation in RDF/XML storage.
+Browser windows used the engine’s `DOMParser`, and the package’s own `XmlEventReader` already parsed RDF/XML.
 This plan moves every XML consumer onto that reader in every host, adds a small purpose-built tree for the consumers that walk subtrees, and then makes `@xmldom/xmldom` a development dependency.
 
 ## Current direction

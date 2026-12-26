@@ -1,6 +1,11 @@
 # OwlAPI Markdown centralization
 
-OwlAPI adopts the producer's current public contracts from source commit `d9736e6bb4f3bd83d421ea99f54431e8380e6ec1` and its exact transported core and native archives.
+**Superseded · reviewed 26 December 2026.**
+The shared contract landed.
+The November root dependency migration replaced the isolated archives.
+[.markdown-quality-execution.json](../../.markdown-quality-execution.json) · `ffbb3f39` · [Implementation inventory](implementation-inventory.md)
+
+The original adoption used the producer's public contracts from source commit `d9736e6bb4f3bd83d421ea99f54431e8380e6ec1` and its exact transported core and native archives.
 The manifest version remains 1.0.3; the published registry package does not contain these contracts.
 Release status is not the adoption gate.
 The isolated lock records the retained archive integrities and installs with lifecycle scripts disabled.

@@ -1,7 +1,11 @@
 # DL Syntax and KRSS1 source-preservation implementation plan
 
-**Status:** Proposed implementation plan, dated 2026-10-01.
-Only this plan is being authored; implementation, commits, publication and independent review have not started under it.
+**Delivered as of 26 December 2026.**
+PR 26 preserved DL source forms and added explicit rejection of unsupported KRSS1 right identity, with public parser checks.
+[dl-krss1-source-preservation.md](../../docs/compatibility/dl-krss1-source-preservation.md) · `3097c6af` · [Implementation inventory](implementation-inventory.md)
+
+**Original scope, 1 October 2026.**
+The proposal preceded the implementation and its qualification.
 The owner has selected explicit rejection of KRSS1 `:right-identity` instead of an inferred property-chain extension.
 
 **Goal:** Repair the two known source-loss paths and qualify DL Syntax and the supported KRSS1 grammar through the public `owlapi` package, with exact structural expectations and explicit unsupported-input failures.

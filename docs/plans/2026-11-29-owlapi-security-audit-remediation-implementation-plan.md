@@ -1,6 +1,11 @@
 # Restore OwlAPI authorization, resource limits and release evidence
 
-**Implementation draft · 29 November 2026 · Proposed HISEW R3 · Owner design decisions recorded**
+**Delivered as of 26 December 2026.**
+Changes across the 13 slices cover loader authorization, resource bounds and release evidence.
+This inventory does not renew any prior assurance.
+[nodeDocumentLoader.test.js](../../io/node/nodeDocumentLoader.test.js) · `a0197fed` · [Implementation inventory](implementation-inventory.md)
+
+**Original proposal · 29 November 2026 · Proposed HISEW R3 · Owner design decisions recorded**
 
 An application should be able to load, reuse and save legitimate ontologies under the guarantees of its selected behavior profile.
 A release maintainer should be able to identify the exact code that implements those guarantees and control which diagnostics leave the job.

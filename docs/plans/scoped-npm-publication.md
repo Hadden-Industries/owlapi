@@ -1,5 +1,10 @@
 # Publish the scoped owlapi RC and qualify its production consumers
 
+**Delivered as of 26 December 2026.**
+The producer recorded publication of scoped rc.1, followed by rc.2, rc.3 and stable 0.1.0.
+Downstream adoption has separate owners.
+[publication-status.md](../../docs/provenance/releases/0.1.0-rc.1/publication-status.md) · `2ac46864` · [Implementation inventory](implementation-inventory.md)
+
 > To use the library, follow the [installation instructions](../../README.md#install) and read the [0.1.0 release notes](../../CHANGELOG.md#010).
 > The [0.1.0 roadmap](2026-10-29-0.1.0-release-reconciliation.md) records the later rc.3 publication and the scope of its acceptance.
 > The dated decisions, exact coordinates and execution sequence below retain the original publication history; they do not select an older version for a new installation.
@@ -12,7 +17,8 @@
 > Successor version/channel controls and exact-candidate qualification remain in the [rc.2 reconciliation](0.1.0-rc.2-java-parity.md#72-executable-gap-to-close-before-rc2-qualification).
 > The owner's channel clarification makes `latest` follow the most recent public release, including RCs; the authorized rc.2 release therefore sets both `next` and `latest` to `0.1.0-rc.2` without an additional tag-specific approval gate.
 
-**Status:** Accepted implementation specification, recorded 2026-09-30.
+**Original specification.**
+Accepted on 30 September 2026.
 The qualified scoped RC was published on 2026-10-02 UTC (2026-10-03 in the owner's timezone), and fresh registry installation/signature/provenance verification passed.
 GitHub readback on 9 October confirms the original rc.1 prerelease was published on 3 October and is immutable, with its final evidence asset present.
 The owner amended the distribution-tag policy on 2026-10-03; see the [publication record](../provenance/releases/0.1.0-rc.1/publication-status.md).

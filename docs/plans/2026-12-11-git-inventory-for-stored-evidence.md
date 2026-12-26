@@ -1,5 +1,11 @@
 # Use Git to inventory stored evidence
 
+**Delivered as of 26 December 2026.**
+Pinned inventory, direct receipt links, offline transfer verification and edition-based guidance landed.
+The current report reads Git editions through a revised layout.
+The four original steps are recorded in `f40734d2`, `373a39e4`, `7e525b52` and `01ed0fff`.
+[comparison-report-git.mjs](../../util/owlapi-reference/comparison-report-git.mjs) · `01ed0fff` · [Implementation inventory](implementation-inventory.md)
+
 **Implementation plan · OwlAPI 0.2.0 · scope confirmed by the owner on 11 December 2026 · reviewed on 14 December 2026 · proposed HISEW route R2**
 
 A maintainer should be able to open a qualification report, find the exact receipt behind a result, and verify either the stored copy or a recovered original.

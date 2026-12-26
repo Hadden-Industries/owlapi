@@ -1,7 +1,13 @@
 # Python and Markdown quality tooling implementation plan
 
+**Superseded · reviewed 26 December 2026.**
+The original checks landed.
+Ruff was later retired.
+Python supports ScanCode and the root package now supplies Markdown Quality.
+[markdown-quality.probes.mjs](../../scripts/markdown-quality.probes.mjs) · `5b8adb9c` · [Implementation inventory](implementation-inventory.md)
+
 Date: 29 September 2026.
-Status: implementation authorized on local `main` on 30 September 2026, with the specified configuration changes pre-approved and lengthy agentic reviews deferred to the final commit stage.
+Original authorization: implementation authorized on local `main` on 30 September 2026, with the specified configuration changes pre-approved and lengthy agentic reviews deferred to the final commit stage.
 The owner separately approved the bounded Snapper 0.11.7 workaround during implementation.
 Publication and release remain separate authorizations.
 Repository baseline: `b7926c7f853984c1a392e829260f583b0a67c361` on `main`.

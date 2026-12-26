@@ -1,5 +1,10 @@
 # Fewer runtime dependencies, starting with a first-party RDF/XML parser
 
+**Delivered as of 26 December 2026.**
+Slices 016–024 replaced runtime providers for RDF, language tags, decoding and IRIs.
+The XML follow-up removed the last runtime dependency.
+[package.json](../../package.json) · `b996068e` · [Implementation inventory](implementation-inventory.md)
+
 [Previous follow-on plan](2026-12-07-rdfxml-memory-for-speed-and-dependency-patches.md) · [RDF/XML delivery decision](../adr/0016-rdfxml-performance-delivery.md) · [Dependency governance](../dependency-governance.json)
 
 ## Status on 8 December 2026
@@ -15,7 +20,7 @@ SLICE-021 is implemented: first-party code parses Turtle, TriG, N-Triples and N-
 SLICE-022 is implemented: a first-party Turtle writer replaced N3.js's and `n3` is now a development dependency; the production closure fell from 15 to 4 package locations, and `npm audit --omit=dev` counts 5 packages with no vulnerabilities.
 SLICE-023 is implemented: first-party code creates RDF/JS terms and datasets, and `@rdfjs/data-model` and `@rdfjs/dataset` are now development dependencies; the production closure fell from 4 to 2 package locations, and `npm audit --omit=dev` counts 3 packages with no vulnerabilities.
 SLICE-024 is implemented: first-party code checks IRIs, and `@hyperjump/uri` is now a development dependency; the production closure fell from 2 to 1 package location, and `npm audit --omit=dev` counts 2 packages with no vulnerabilities.
-The other later candidates are not started.
+The [XML follow-up](2026-12-09-first-party-xml-parsing.md) subsequently retired the remaining runtime dependency.
 
 ## Inventory at `b3f00ac3`
 

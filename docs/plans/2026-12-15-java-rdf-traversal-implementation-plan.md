@@ -1,6 +1,12 @@
 # Implement Java-compatible RDF traversal
 
-**OwlAPI 0.2.0 · HISEW R3 · Local implementation in progress · 20 December 2026**
+**Implemented and locally verified as of 26 December 2026.**
+The compatible reader is active and locally qualified.
+The later deferred-root regression covers both writers.
+Keep formal package qualification, host timing and platform checks open.
+[javaRdfTraversal.js](../../internal/mapping/javaRdfTraversal.js) · `5e821fe1` · [Implementation inventory](implementation-inventory.md)
+
+**OwlAPI 0.2.0 · HISEW R3 · Local implementation complete · Release qualification open**
 
 **Make the result of a Java-compatible RDF load depend on the facts available when each Java handler runs.**
 Preserve the broader outcomes selected by the owner.
@@ -28,13 +34,13 @@ The [repository toolchain selector](../../scripts/java-toolchain.mjs) admitted t
 Keep the 25.0.4.1+1-LTS qualification, the later characterization and the new qualification as separate editions.
 Never rewrite a historical identity or treat the new selection as a completed qualification.
 
-| Question                    | Disposition                                                                                                                                                                                                                                                                                  |
-| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| What was inspected?         | Signed SLICE-139 checkpoint `e39deda77932d57730a9dc5118fb4c873eed2ca0` and the independent local package comparison on `oh-one-oh-plus`.                                                                                                                                                     |
-| What can start technically? | SLICE-133 through SLICE-139 are complete. The active source matched all 908 released controls. Both installed ESM names matched all 248 consumer cases. SLICE-140 requires a new signed browser comparison after the error portability correction.                                           |
-| What needs the owner?       | The combined cardinality observation was verified under the ordinary test contract. No waiver was used. Keep the separate Mac and Linux measurements for the `normative-v1` defaults open.                                                                                                   |
-| What is the delivery state? | Local signed commits only; no pushes; no security reviews until explicitly authorized after all ordinary cumulative reviews pass; no external reviews; one cumulative GPT-6.3 Astra Max ordinary review per signed checkpoint from the slice base; clean up spent temporary files when done. |
-| What remains independent?   | The [preserve-mode publication hold](2026-12-13-preserve-role-publication.md#review-stopping-and-recovery) survives. A Java repair cannot settle preserve priorities, authorize a second solver or promote the package.                                                                      |
+| Question                    | Disposition                                                                                                                                                                                                             |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| What was checked?           | The public switch at `e39deda7`, local package qualification at `5e821fe1` and the separate storage regression at `8097050c`.                                                                                           |
+| What is implemented?        | Slices 133–140 delivered the Java-compatible reader. The corrected package passed both installed ESM names and nine default browser comparisons, each covering 248 cases.                                               |
+| What remains open?          | The combined cardinality observation was verified under the ordinary test contract. No waiver was used. Keep the separate Mac and Linux measurements for the `normative-v1` defaults open.                              |
+| What is the delivery state? | Local verification covered 7,801 passing tests with one release-only skip at `5e821fe1`. The later storage checkpoint recorded 7,805 passes and one skip. Formal producer and hosted qualification remain separate.     |
+| What remains independent?   | The [preserve-mode publication hold](2026-12-13-preserve-role-publication.md#review-stopping-and-recovery) survives. A Java repair cannot settle preserve priorities, authorize a second solver or promote the package. |
 
 ### Execution discipline to prevent review churn
 
@@ -841,7 +847,8 @@ The consuming conversion of an oversized typed cardinality to zero invalidates t
 Keep the consuming value and its relative depth.
 The detached reader validates the original authored cardinality through its supplied factory in either reader order.
 For this private checkpoint, verify the conversion, enclosing completion and cache-hit guard on signed bytes alongside the existing cardinality boundary and detached-validation tests.
-The combined supplied-factory regression remains unverified on the corrected commit and is a qualification hold before public activation.
+At this checkpoint the combined supplied-factory regression remained unverified.
+The later SLICE-138 tests at `c59b7c1f` satisfied the activation condition without a waiver.
 Retain the missing-rest refusal and the exact list-length and expression-depth failures in both encounter orders.
 Apply one operand-kind selection to both constructor readers before checking cardinality.
 Detached selection reads the authored view without taking a claim and preserves the physical graph checks.
@@ -1264,7 +1271,8 @@ A distinct list whose facet owner was already consumed can construct the native 
 Keep the ordinary factory minimum and the repeated-cell and genuinely missing-facet controls.
 Until a compatible RDF representation is qualified, both RDF writers must refuse the private zero-facet value before opening the sink.
 Keep this storage difference and unsupported supplied-factory representations visible at the activation gate.
-The combined supplied-factory cardinality observation from SLICE-136 remains unverified.
+The original SLICE-136 observation remains unverified on its own commit.
+SLICE-138 supplied later runtime evidence at `c59b7c1f`.
 
 Use the released source and public probes recorded under `JAVA-RDF-137-AXIOM-ADMISSION-AND-LIST-OWNERSHIP` in [the provenance register](../provenance/provenance.json).
 The small admission oracle, reconstructed axiom and residual assertions, actual manager transfer, and native representation tests cover distinct boundaries.
@@ -2256,7 +2264,8 @@ Only a provisional ID actually selected before the emitted imports can act as a 
 Keep the manager's public lookup unchanged.
 
 The [rename controls](../../internal/storage/rdfStorageSwrlLookup.test.js) check both target forms and the absence of save-time callbacks.
-Keep the exact runtime observation for the separate renamed root masking a versioned import **unverified**.
+The original blocked runtime observation for a renamed root masking a versioned import remains **unverified on that checkpoint**.
+The later [public regression](../../internal/storage/rdfStorageSwrlLookup.test.js) at `8097050c` covers both writers, both target types, refusal on a conflicting data role and lossless reload with an annotation property.
 The signed review, source trace and existing deferral and version controls are separate evidence.
 Do not count them as execution of that blocked observation.
 
@@ -2280,16 +2289,20 @@ A failed retained-ID lookup leaves a descendant edge unavailable.
 Retain the edge key for later binding changes.
 The originally bound direct member remains eligible for a separately justified fresh root lookup.
 Capturing that member does not activate its signature.
-The [index tests](../../internal/loading/managedOntologyIndex.test.js) check both priorities and the empty selection independently of the unverified deferred-root observation.
+The [index tests](../../internal/loading/managedOntologyIndex.test.js) check both priorities and the empty selection independently of the later public regression at `8097050c`.
 
 #### SLICE-139 storage correction after `340737b0`
 
 Pass the saving registration to both index selectors for every captured edge.
 Without a retained ID, skip that registration before checking alternate names and versions, then use document lookup only on a miss.
 With a retained ID, stop after the permitted name lookup.
-The [pure index controls](../../internal/loading/managedOntologyIndex.test.js) exercise both priorities independently of the unverified deferred-root runtime case.
+The [pure index controls](../../internal/loading/managedOntologyIndex.test.js) exercise both priorities independently of the later public regression at `8097050c`.
 
 ### SLICE-140 · Qualify the integrated source and packaged consumer
+
+**Outcome at `5e821fe1`.**
+The corrected package passed the local default-build comparisons.
+The earlier mismatch below belongs to the original build.
 
 **Local comparison after `e39deda7`.**
 Default bundling shortened the names of two public errors in the E6 and identity-collision controls.

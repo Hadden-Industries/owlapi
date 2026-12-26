@@ -1,8 +1,14 @@
 # Java-compatible API behaviour implementation plan
 
+**Delivered as of 26 December 2026.**
+The nine slices merged.
+Callers can select the Java profile explicitly.
+The normative profile remains the default.
+[behavior-profiles.md](../../docs/compatibility/behavior-profiles.md) · `957deb38` · [Implementation inventory](implementation-inventory.md)
+
 **File:** `docs/plans/2026-10-13-java-compatible-api-behavior-implementation-plan.md`\
 **Date:** 2026-10-13\
-**Status:** Implementation complete and merged; public profile admission and publication held\
+**October checkpoint.** Implementation had merged while profile admission and publication were on hold.\
 **Profiles:** `java-owlapi-5.5.1`, `normative-v1`\
 **Java oracle release:** OWLAPI 5.5.1\
 **Java source commit:** `f760b3a4c107c6d5f90f856e5680c39b18af646f`\

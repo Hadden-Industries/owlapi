@@ -1,7 +1,11 @@
 # DRY analysis and implementation plan
 
-**Status:** Draft for owner review; analysis and planning completed on 11 October 2026.
-Implementation is not started or approved by this document.
+**Delivered as of 26 December 2026.**
+PR 66 integrated common parser, runtime and tooling contracts.
+The plan’s XML bundle qualification remains scoped to the measured entries.
+[lexicalNames.js](../../internal/parsing/lexicalNames.js) · `b0102e23` · [Implementation inventory](implementation-inventory.md)
+
+**Original proposal.** Analysis and planning were completed on 11 October 2026, before PR 66.
 **Decision owner:** Maksym Shostak.
 **Task:** Apply the declaration-duplication analysis from the WebVOWL chat to OwlAPI and plan remediation using HISEW.
 **Inspected baseline:** `main` at `e095451b7791e5f91dd5f2be81772ab7e7d981a9`; the checkout was clean before this planning edit.

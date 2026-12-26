@@ -1,5 +1,10 @@
 # Phase 19C npm Package Evidence Corpus Implementation Plan
 
+**Delivered as of 26 December 2026.**
+The corpus and offline verifier landed.
+Historical hydration counts do not qualify a later candidate.
+[release-corpus-producer.test.js](../../scripts/release-corpus-producer.test.js) · `b5d047d0` · [Implementation inventory](implementation-inventory.md)
+
 > **For agentic workers:** REQUIRED EXECUTION MODE: implement this plan inline, test-first, without subagents.
 > Do not change repository configuration until the exact file and setting have received the approval required by `AGENTS.md`.
 

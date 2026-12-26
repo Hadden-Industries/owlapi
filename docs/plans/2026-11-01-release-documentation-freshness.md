@@ -1,6 +1,13 @@
 # Release documentation freshness implementation plan
 
-**Status: implemented locally; final Codex Security review remains a commit gate. No publication is authorized.**
+**Delivered as of 26 December 2026.**
+Publication checks verify documentation against the candidate.
+A later commit alone cannot establish the historical review outcome.
+[release-documentation.test.js](../../scripts/release-documentation.test.js) · `15a73508` · [Implementation inventory](implementation-inventory.md)
+
+**Original checkpoint.**
+Final Codex Security review was a commit gate.
+This plan granted no publication authority.
 Prepared 1 November 2026 using the HISEW thin implementation plan method, by the requested GPT-6 Astra subagent at Extra High reasoning.
 
 ## Purpose and admission

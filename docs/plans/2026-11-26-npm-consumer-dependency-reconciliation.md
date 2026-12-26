@@ -1,6 +1,11 @@
 # Qualify OwlAPI against the dependencies its npm consumers actually install
 
-**Implementation plan for `zero-one-zero` · 26 November 2026 · Owner design review complete · Proposed HISEW R3**
+**Delivered as of 26 December 2026.**
+Qualification now checks installed graphs and public consumer evidence, including recovery.
+Each release needs fresh proof.
+[npm-production-graph.mjs](../../scripts/npm-production-graph.mjs) · `6e109b10` · [Implementation inventory](implementation-inventory.md)
+
+**Original implementation plan for `zero-one-zero` · 26 November 2026 · Owner design review complete · Proposed HISEW R3**
 
 Promote the exact OwlAPI tarball that passed CI.
 Keep the release SBOM tied to the repository-locked production install.

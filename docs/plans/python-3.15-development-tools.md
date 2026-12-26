@@ -1,5 +1,10 @@
 # Python 3.15 development tooling migration
 
+**Delivered as of 26 December 2026.**
+Tooling and scanner setup moved to Python 3.15.
+Candidate and platform qualification still belongs to the corresponding runs.
+[action.yml](../../.github/actions/setup-scancode/action.yml) · `8876bd43` · [Implementation inventory](implementation-inventory.md)
+
 The owner requested on 10 October 2026: "Update the repo and every dev dependency to Python >= 3.15.0".
 The starting main commit is `2ec835357c34e9763de8569ce83efe3dde6e3779`.
 This accepts the runtime outcome, not a claim that any particular upstream tool is already compatible.

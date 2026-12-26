@@ -1,6 +1,11 @@
 # OwlAPI GitHub Actions migration plan
 
-**13 November 2026 · HISEW implementation plan for review · Decision and integration owner: Maksym Shostak**
+**Delivered as of 26 December 2026.**
+The workflows separate CI, release, reconciliation and maintenance.
+Live repository protections require a hosted check.
+[release-reconciliation.yml](../../.github/workflows/release-reconciliation.yml) · `70bb9bb4` · [Implementation inventory](implementation-inventory.md)
+
+**13 November 2026 · Original HISEW implementation plan · Decision and integration owner: Maksym Shostak**
 
 Move OwlAPI to the deliberate PR, exact-package qualification and recoverable release approach implemented in JSON Quality and Markdown Quality.
 A contributor should be able to request one meaningful PR verdict.

@@ -1,6 +1,10 @@
 # Scope OwlAPI browser integrity checks to downloaded modules
 
-**Implementation draft · 23 November 2026 · Owner-confirmed integrity decisions · HISEW R2 proposed**
+**Delivered as of 26 December 2026.**
+Approval and admission now distinguish downloaded provider integrity from local package changes.
+[reference-import-map-admission.mjs](../../scripts/reference-import-map-admission.mjs) · `d364db56` · [Implementation inventory](implementation-inventory.md)
+
+**Original proposal · 23 November 2026 · Owner-confirmed integrity decisions · HISEW R2 proposed**
 
 Verify the OwlAPI tarball once with its trusted SHA-256 digest.
 Use browser tests to check the staged package’s behavior.

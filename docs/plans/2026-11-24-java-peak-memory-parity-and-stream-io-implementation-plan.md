@@ -1,7 +1,13 @@
 # Java OWLAPI 5.5.1 peak-memory parity and orthogonal stream I/O implementation plan
 
+**Partly complete as of 26 December 2026.**
+Streaming, compact graphs and buffered construction landed.
+Three comparable cases met peak objectives but missed time targets.
+Wider paired evidence remains open.
+[compactRdfGraph.js](../../internal/rdfjs/compactRdfGraph.js) · `58791090` · [Implementation inventory](implementation-inventory.md)
+
 **Date:** 2026-11-24\
-**Status:** Owner-confirmed architectural direction (`DEC-001`, `DEC-002`, and `DEC-007` architectural-integrity gate confirmed on 2026-11-24); HISEW R2 Store setup/binding intentionally deferred in this checkout because implementation may run in a separate environment\
+**Original decision:** Owner-confirmed architectural direction (`DEC-001`, `DEC-002`, and `DEC-007` architectural-integrity gate confirmed on 2026-11-24); HISEW R2 Store setup/binding intentionally deferred in this checkout because implementation may run in a separate environment\
 **Decision owner:** Maksym Shostak (repository owner and release maintainer)\
 **Inspected repository baseline:** `@hadden-industries/owlapi@0.1.0` on branch `zero-one-zero` at `HEAD` `1f8b0739e6ab1905f5a1ca3664dc0b7fb24ece3d` (`docs(performance): Add peak-memory research brief`), which adds [the peak-memory research brief](https://github.com/Hadden-Industries/owlapi/blob/1f8b0739e6ab1905f5a1ca3664dc0b7fb24ece3d/docs/performance/2026-11-23-peak-memory-research-brief.md) with zero source changes atop the measured research snapshot `97b452d454e5a6a0204af9448cc2968a56235a1e` (`fix(rdf): Match Java annotations on repeated class expressions`)\
 **Java comparison and behavioral authorities:** Released Maven distribution `net.sourceforge.owlapi:owlapi-distribution:5.5.1` (64 hash-verified JARs on Eclipse Temurin `25.0.5.1+2-LTS`; reference source revision `f760b3a4c107c6d5f90f856e5680c39b18af646f`; parity ledger behavioral revision `d7e997a53b470e32700de89cc610d9daf01ea769` in [java-api-parity-decisions.json](../compatibility/java-api-parity-decisions.json))\

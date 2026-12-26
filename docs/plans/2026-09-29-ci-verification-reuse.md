@@ -1,8 +1,13 @@
 # Reuse verified PR integration on main
 
+**Delivered as of 26 December 2026.**
+CI checks the lineage of a full run before reuse and falls back to full qualification.
+The original receipt format is historical.
+[ci-qualification.mjs](../../scripts/ci-qualification.mjs) · `9142f9ea` · [Implementation inventory](implementation-inventory.md)
+
 Accepted implementation scope: the owner said “Fix as per your recommendations” after the CI duplication assessment on 29 September 2026.
 The baseline is `110df16714d236b0366778fc967a30797d72167d`.
-Work stays in the primary checkout on local `main`.
+The original work targeted the primary checkout on local `main`.
 This continues the accepted R2 workflow assurance route; commit, publication and merge remain distinct effects.
 Reviews remain at the final candidate stage, without repeated intermediate review passes.
 The [3 October FULL-only lineage milestone](../adr/0011-full-ci-qualification-lineage.md) subsequently replaces the receipt format through a coordinated schema-v2 transition.

@@ -1,5 +1,10 @@
 # Release availability and durable approvals
 
+**Delivered as of 26 December 2026.**
+Release stages now use bounded waits and durable approvals.
+Each release has its own availability checks.
+[release-availability.test.js](../../scripts/release-availability.test.js) · `b6168a4c` · [Implementation inventory](implementation-inventory.md)
+
 The owner requested implementation of the five recommendations from the rc.2 incident on 10 October 2026.
 The accepted source baseline is `3bbadb9de121d1d3a43b9b604ab74a4a35a28d86`.
 This follow-up changes future workflow behavior; the immutable rc.2 release and its original failed attempts remain historical evidence.

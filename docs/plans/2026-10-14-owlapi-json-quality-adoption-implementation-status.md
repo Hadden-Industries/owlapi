@@ -1,8 +1,13 @@
 # OwlAPI JSON quality adoption implementation status
 
+**Supporting record · reviewed 26 December 2026.**
+The October package pin is historical.
+The root manifest now requires JSON Quality 2.0.0 or later.
+[package.json](../../package.json) · `7c751495` · [Implementation inventory](implementation-inventory.md)
+
 ## Root installation on 29 October 2026
 
-JSON Quality now uses exact registry devDependency `@hadden-industries/json-quality@1.0.0-rc.2` in the root manifest and lock.
+On 29 October, JSON Quality used exact registry devDependency `@hadden-industries/json-quality@1.0.0-rc.2` in the root manifest and lock.
 Root `npm ci` supplies the package and supported optional native payload; direct public imports replace the retired isolated bridge and bootstrap.
 The original installation and qualification accounts below remain historical; the [0.1.0 roadmap](2026-10-29-0.1.0-release-reconciliation.md) owns continued implementation.
 

@@ -1,6 +1,11 @@
 # RDF consumer compatibility within the Java OWLAPI boundary
 
-Status: Implementation authorized by the owner's 2 October 2026 instruction, subject to the Java OWLAPI compatibility boundary.
+**Delivered as of 26 December 2026.**
+Producer tests cover RDF reconstruction and metadata.
+Application adoption requires separate consumer evidence.
+[rdfConsumerCompatibility.test.js](../../model/rdfConsumerCompatibility.test.js) · `e90aa883` · [Implementation inventory](implementation-inventory.md)
+
+Original authorization: Implementation authorized by the owner's 2 October 2026 instruction, subject to the Java OWLAPI compatibility boundary.
 This does not authorize npm publication or change consumer repository configuration.
 
 ## Baseline and decision

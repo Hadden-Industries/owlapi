@@ -1,6 +1,11 @@
 # Key design decision for comparing a later JavaScript result with a Java-only observation
 
-**Q3 · Proposed design for owner review · 29 November 2026 · OwlAPI `zero-one-zero` at `343a2e5717955e12f685b106818e25d5563fa451`**
+**Supporting record · reviewed 26 December 2026.**
+The report supports separate Java observations.
+The tests establish behavior, leaving formal acceptance of the original proposal unconfirmed.
+[run-profile-contract.mjs](../../util/owlapi-reference/run-profile-contract.mjs) · `896f7e63` · [Implementation inventory](implementation-inventory.md)
+
+**Q3 · Original proposal for owner review · 29 November 2026 · OwlAPI `zero-one-zero` at `343a2e5717955e12f685b106818e25d5563fa451`**
 
 **Recommendation · Option A.**
 Commit what the shared harness observed and the references needed to repeat the operation.

@@ -1,8 +1,13 @@
 # Accepted implementation plan for input aware CI qualification
 
+**Delivered as of 26 December 2026.**
+CI uses full-run lineage.
+Selective execution remains off and the current Java reference policy disables reuse.
+[java-reference-state.mjs](../../scripts/java-reference-state.mjs) · `b361bedf` · [Implementation inventory](implementation-inventory.md)
+
 Status: implementation accepted by Maksym Shostak on 3 October 2026; the approved enable-and-verify rollout was delivered on 5 October through [PR 41](https://github.com/Hadden-Industries/owlapi/pull/41).
 
-**Current disposition, 9 October:** full qualification remains required and selective execution remains inactive.
+**Disposition on 9 October:** full qualification remains required and selective execution remains inactive.
 The delivered [installed OWL contract](../compatibility/installed-owl-contract.md) now replaces application execution in CI/release; Node 26 delivery advances the active qualification policy/schema to 5.
 `JAVA_REFERENCE_POLICY.enabled` is false: the RDF/XML work advanced the executable Java pin to `b61ebe2da83daceebb3e7ba7afbd2582c9240c33`, while the approved publication catalogue remains bound to `d7e997a53b470e32700de89cc610d9daf01ea769`.
 Fresh native reference preparation and live comparisons remain active.

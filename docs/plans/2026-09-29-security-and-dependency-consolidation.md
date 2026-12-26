@@ -1,15 +1,20 @@
 # Security and dependency consolidation implementation plan
 
+**Delivered as of 26 December 2026.**
+PR 20 merged the dependency checks.
+The original staging paths and pending integration notes describe that rollout.
+[dependency-security.test.js](../../scripts/dependency-security.test.js) · `110df167` · [Implementation inventory](implementation-inventory.md)
+
 Evidence retention update, 2026-10-06: the `.release/security-dependency-refresh/` paths below describe the historical task staging layout.
 Required evidence now resides under the selected external HISEW evidence root: `task-artifacts/owlapi-security-refresh-20260929-final-evidence/` contains the candidate tarball, CodeQL triage, reviews, measurements and original retention manifest; `task-artifacts/owlapi-ci-timeout-diagnosis-20260929/` contains the later CI diagnosis evidence.
 `task-artifacts/owlapi-security-refresh-20261006-cleanup/` contains `supplemental-evidence.zip` for nested raw results and reproduction inputs, the verified preservation manifests, and the cleanup record.
 The baseline source and evidence snapshots remain reconstructible from Git commit `054ad8154dcbdc11a3c1c60d081db666dd3c2c9c`; the cleanup manifest maps each former staging file to retained evidence, verified Git content or its reconstructible resource group.
 Use these retained identities when resolving the historical paths; the staging directory was recycled on 2026-10-06 after preservation readback, with its original path confirmed absent and all retained evidence verified again.
 
-Status: **ACCEPTED FOR IMPLEMENTATION — in progress on local `main`.**
+**September checkpoint.** Implementation was in progress on local `main`.
 
 The owner said “Proceed with implementation” on 2026-09-29.
-HISEW captured the accepted plan as snapshot `f2799e5a-11ae-4e23-adef-4b461613ce7f` before source edits; execution `22c7fa84-1386-4d83-b3ac-cb33d4a145e6` is active with risk R2 and the `full` profile.
+HISEW captured the accepted plan as snapshot `f2799e5a-11ae-4e23-adef-4b461613ce7f` before source edits; execution `22c7fa84-1386-4d83-b3ac-cb33d4a145e6` was active with risk R2 and the `full` profile.
 The owner's final-commit review cadence remains in force.
 
 Observed on 2026-09-29.

@@ -1,5 +1,10 @@
 # rc.2 finalization recovery
 
+**Delivered as of 26 December 2026.**
+The one-off recovery completed.
+The two original unsuccessful attempts retain their original outcomes.
+[rc2-finalization-recovery.json](../../docs/release/rc2-finalization-recovery.json) · `ace33872` · [Implementation inventory](implementation-inventory.md)
+
 The owner authorized this narrowly reviewed recovery on 10 October 2026 after both publication attempts were retained.
 Release run `37995865867` published the approved package in attempt 1.
 Attempt 2 passed public registry, signature, provenance and consumer verification, then failed evidence generation because GitHub's current approvals-history response was empty.

@@ -1,8 +1,15 @@
 # Stabilize RDF property roles in preserve mode
 
+**Superseded · reviewed 26 December 2026.**
+Slice 122 changed role resolution.
+Review found three semantic problems and a work regression.
+The follow-up starts at slice 123 and carries the original checks forward.
+See the [follow-up plan](2026-12-13-preserve-role-and-wine-performance.md).
+[preserveRoleReplay.test.js](../../model/preserveRoleReplay.test.js) · `05c66702` · [Implementation inventory](implementation-inventory.md)
+
 **Implementation plan · 12 December 2026 · OwlAPI 0.2.0**
 
-Deliver one bounded correction to the public preserve-mode loader.
+The original task was one bounded correction to the public preserve-mode loader.
 Resolve three reproduced regressions, keep the four original repairs and establish a small independent check of the underlying rules.
 The decision at the end of this slice is whether the implementation is ready for final local qualification or needs a narrower design.
 

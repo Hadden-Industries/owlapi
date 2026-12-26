@@ -1,6 +1,11 @@
 # Promote qualified OwlAPI packages from CI to release
 
-**Draft for owner review · 18 November 2026 · R2 release controls.**
+**Delivered as of 26 December 2026.**
+The release path can reuse qualified CI artifacts or qualify afresh.
+Each candidate needs its own lineage.
+[stage-release.yml](../../.github/workflows/stage-release.yml) · `ec382f14` · [Implementation inventory](implementation-inventory.md)
+
+**Original proposal · 18 November 2026 · R2 release controls.**
 Build and test one OwlAPI tarball on a deliberate PR.
 After a normal merge, release that tarball if protected main independently establishes its origin, equivalent inputs and all outstanding release obligations.
 Keep the expensive product lanes idle on this path.

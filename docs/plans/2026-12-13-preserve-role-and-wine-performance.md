@@ -1,5 +1,12 @@
 # Bound preserve-role work and reduce Wine load latency
 
+**Partly complete as of 26 December 2026.**
+The role work continued through slice 132.
+Later XML changes avoid unnecessary entity scans.
+The paired Wine measurement, conditional storage decision and integrated report still need reconciliation.
+The [publication plan](2026-12-13-preserve-role-publication.md) carries the remaining role checks.
+[ontology-load-optimization-studies.md](../../docs/performance/ontology-load-optimization-studies.md) · `a85b7930` · [Implementation inventory](implementation-inventory.md)
+
 **Accepted implementation plan · OwlAPI 0.2.0 · 13 December 2026 · HISEW methodology, R3**
 
 ## Decision and starting point

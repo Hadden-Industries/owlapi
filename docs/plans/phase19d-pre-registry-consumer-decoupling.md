@@ -1,5 +1,11 @@
 # Phase 19D Pre-Registry Consumer Decoupling Implementation Plan
 
+**Superseded · reviewed 26 December 2026.**
+The producer recorded pre-registry Git equivalence.
+Scoped publication replaced the temporary route.
+WebVOWL acceptance remains independently owned.
+[pre-registry-git-equivalence.json](../../docs/release/pre-registry-git-equivalence.json) · `f3998db0` · [Implementation inventory](implementation-inventory.md)
+
 > **Status:** Historical 19D1 implementation and observed checkpoint; the pending 19D2 destination is amended below.<br> **Execution:** Implement inline and test-first, without subagents.
 > Treat configuration approval, formal review, commit, and push as distinct gates.<br> **Cross-repository design:** [`Hadden-Industries/webvowl` design commit `1da5a564`](https://github.com/Hadden-Industries/webvowl/blob/1da5a5646779eb414ee58f79ffc9cad38ff32244/docs/specs/2026-08-31-pre-registry-owlapi-webvowl-decoupling-design.md).<br> **Consumer plan:** [`Hadden-Industries/webvowl/docs/plans/owlapi-pre-registry-consumer-cutover.md`](https://github.com/Hadden-Industries/webvowl/blob/main/docs/plans/owlapi-pre-registry-consumer-cutover.md).<br> **Goal:** Amend the canonical release contract so npm namespace delay no longer blocks independent WebVOWL development, prove that installing the exact package-source Git commit produces the same package tree as the retained qualified alpha tarball, and preserve public registry publication as the final Phase 19D completion gate.
 

@@ -1,11 +1,15 @@
 # OwlAPI shared JSON quality adoption implementation plan
 
+**Delivered as of 26 December 2026.**
+The root dependency, lint and format commands replaced the isolated installation.
+[run-json-quality.mjs](../../scripts/run-json-quality.mjs) · `7c751495` · [Implementation inventory](implementation-inventory.md)
+
 Consumer interface amendment, 19 October 2026: use the current [contributor JSON guidance](../../CONTRIBUTING.md) and the exact isolated manifest selector.
 Result schema 4 uses `format` with `check: true`, `check` with `scope: "protected"`, `files`, `formatJsonDocument` and `capacityLimits` with corresponding CLI names.
 Earlier separate API identities, result versions, dated pins and proof below remain historical adoption evidence and do not qualify this migration.
 Only focused checks are requested for this update.
 
-Status: **Implementation candidate complete; final verification and delivery are recorded separately.**
+**Original checkpoint.** The implementation candidate was complete. Verification and delivery were recorded separately.
 
 Current owner amendments on 15 October 2026 supersede the initial proposal where stated:
 

@@ -1,7 +1,13 @@
 # Remaining Java API performance parity implementation plan
 
+**Partly complete as of 26 December 2026.**
+The optimizations landed.
+AC-003 still needs paired results for six RDF groups.
+The measurement draft tracks them as M-8.
+[performance-results.md](../../docs/performance/performance-results.md) · `bdaafa29` · [Implementation inventory](implementation-inventory.md)
+
 **Date:** 2026-10-28\
-**Status:** Implementation authorized by the owner on 2026-10-28; qualification is in progress.\
+**Authorization date** 28 October 2026.\
 **Decision owner:** Maksym Shostak.\
 **Inspected source baseline:** `0efb284089b8238b14a163c129a099e5edd831d0`, local `main`, commit subject `perf: Optimize public APIs against a pinned Java OWLAPI baseline`.\
 **Profiles:** `java-owlapi-5.5.1` and `normative-v1`.\

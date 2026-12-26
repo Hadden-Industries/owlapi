@@ -1,7 +1,12 @@
 # Markdown Quality root development dependency migration
 
+**Delivered as of 26 December 2026.**
+The root development dependency and probes replaced the isolated tool.
+The current manifest requires 4.0.1 or later.
+[markdown-quality.probes.mjs](../../scripts/markdown-quality.probes.mjs) · `55e8e956` · [Implementation inventory](implementation-inventory.md)
+
 Date: 2026-11-05.
-Status: implementation proposal; no migration has been executed.
+The November proposal preceded the root migration.
 Repository baseline: main at 097ee0158ef1374ea6d140c9c79b628aa2a3eb42.
 The baseline working tree was clean when inspected.
 

@@ -1,7 +1,12 @@
 # OwlAPI dependency-cruiser implementation plan
 
+**Delivered as of 26 December 2026.**
+PR 73 integrated the graph.
+The project retained full testing and added ordered JSON identity checks.
+[dependency-graph-and-tests.md](../../docs/dependency-graph-and-tests.md) · `20426357` · [Implementation inventory](implementation-inventory.md)
+
 Date: 12 October 2026.
-Status: **DRAFT for review; implementation has not started.**
+The initial draft preceded PR 73.
 
 Target: `C:/Users/maksy/GitHub/owlapi`.
 Requested planning artifact: `G:/My Drive/Hadden Industries/owlapi/2026-10-12-dependency-cruiser-implementation-plan.md`.

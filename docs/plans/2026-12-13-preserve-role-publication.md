@@ -1,5 +1,11 @@
 # Enforce one preserve-mode role decision before publication
 
+**Partly complete as of 26 December 2026.**
+The reader reconciles dependent proofs before publishing.
+Measure the signed correction against its parent with the prescribed 320 loads and retain the independent acceptance checks.
+The DEC-143 change landed in [the proof index](../../internal/mapping/roleProofIndex.js) and its consumers.
+[preserveRolePublicationWork.test.js](../../model/preserveRolePublicationWork.test.js) · `d9de07e9` · [Implementation inventory](implementation-inventory.md)
+
 **OwlAPI 0.2.0 · Mapping implementation plan · 13 December 2026 · Handoff revised 15 December 2026 · HISEW R3**
 
 ## Decision and scope
@@ -11,28 +17,28 @@ Examples include `data k` in C and `data d` in D.
 An explicit datatype declaration on s in A with its domain changes the evidence.
 A silent category change alters the axioms read by ontology comparisons and downstream consumers.
 
-**Start with SLICE-132a.**
+**Original entry point for SLICE-132a.**
 Show how a losing transfer reaches a real caller even when the selector chose the right role.
 Use the [first public comparison](#first-public-comparison) before extending the evaluator.
 Complete DEC-130 by keeping selection and publication together in the single SLICE-132b runtime correction.
 On 13 December the owner approved the two checkpoints, anchored-filler duality and DEC-134 through DEC-136.
 The [compatibility record](#compatibility-decisions) distinguishes those choices from existing validator behavior.
-The independent reference and work measurements still have to establish feasibility.
+The reference and work checks below define the original feasibility requirements.
 
 **15 December update.**
-The first runtime correction is signed.
-DEC-143 records the approved follow-up and supersedes the starting status.
+The first runtime correction landed at `f5822989`.
+The approved DEC-143 follow-up landed at `d9de07e9` and supersedes the starting status.
 The performance report now reads archived observations from Git.
 Use the [current inputs](#measuring-the-signed-correction) to measure the candidate.
 Use the [pinned edition](#recovering-the-published-comparison) to check historical claims.
 SLICE-132 still needs fresh measurements on its own signed code.
 
-| Question                    | Current disposition                                                                                                                                                                    |
-| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| What can start technically? | The 132a comparison and test work are ready. The D variant and declaration mirror require bounded discovery there. [132b waits for the reviewed evidence](#checkpoint-entry-and-exit). |
-| Which file counts?          | Update this tracked plan in place. The project checker excludes it. Record [independent validation](#checking-this-plan) against the final bytes in the task handoff.                  |
-| What has authority?         | The approved mapping choices and review order stand. This amendment specifies proof and recovery. Execution requires the accepted revision and applicable work authority.              |
-| What has been demonstrated? | Six failures were reproduced on the starting runtime. The signed correction requires DEC-143. Integration, installed consumers and release remain unqualified.                         |
+| Question                 | Current disposition                                                                                                                                                       |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| What remains to measure? | Run the [signed correction comparison](#measuring-the-signed-correction). The [checkpoint requirements](#checkpoint-entry-and-exit) preserve the original order of work.  |
+| Which file counts?       | Update this tracked plan in place. The project checker excludes it. Record [independent validation](#checking-this-plan) against the final bytes in the task handoff.     |
+| What has authority?      | The approved mapping choices and review order stand. This amendment specifies proof and recovery. Execution requires the accepted revision and applicable work authority. |
+| What has landed?         | The initial publication change and DEC-143 follow-up are in the reader. A paired cost result, integrated qualification and release approval remain separate.              |
 
 Use the [decision contract](#decision-contract) to derive [cases A–F](#reproducers-and-acceptance).
 Follow the [writer inventory](#predicted-owners-and-consumers) and [checks](#checks-and-evidence-custody).

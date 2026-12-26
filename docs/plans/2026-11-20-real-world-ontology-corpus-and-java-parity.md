@@ -1,8 +1,14 @@
 # Qualify OwlAPI and reduce RDF/XML loading memory with one Java/JS comparison harness
 
+**Partly complete as of 26 December 2026.**
+The shared runner matched 18 models and eight closure serializations during migration.
+The workflow retains a shadow lane.
+Confirm protected enforcement separately.
+[comparison-runner-migration.json](../../docs/compatibility/comparison-runner-migration.json) · `49dc7142` · [Implementation inventory](implementation-inventory.md)
+
 **Reviewed 20 November 2026 · findings consolidated 21 November 2026 · proposed R2 change.**
 
-The [25 November completion record](#25-november-2026-follow-up) tracks the current implementation, local test evidence and outstanding release qualification.
+The [25 November completion record](#25-november-2026-follow-up) tracks the November implementation, local test evidence and outstanding release qualification.
 
 **Starting point on 21 November.**
 The tested CGMES parser patch brings the named Java profile into structural agreement with released Java on all 5,608 axioms in the published Equipment vocabulary.
