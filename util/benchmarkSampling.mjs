@@ -163,7 +163,7 @@ export const sampleEventLoop = (operation, consume) =>
   sampleWithFinalTurn(operation, false, consume);
 
 /** Preserved sampling mode used by benchmark-owlapi-owl-to-rdf.mjs. */
-export const sampleObservedHeap = async (operation) => {
+export const sampleObservedHeap = async (operation, consume) => {
   globalThis.gc?.();
   const startHeapBytes = process.memoryUsage().heapUsed;
   let peakHeapBytes = startHeapBytes;
@@ -175,6 +175,7 @@ export const sampleObservedHeap = async (operation) => {
   const wallMs = performance.now() - startedAt;
   const endHeapBytes = process.memoryUsage().heapUsed;
   peakHeapBytes = Math.max(peakHeapBytes, endHeapBytes);
+  consume?.(outputQuads);
   return {
     outputQuads,
     wallMs,
@@ -193,6 +194,7 @@ export const sampleHeapWallLast = async (operation, consume) => {
 const parserSamplers = new Map([
   ["heap-wall-last", sampleHeapWallLast],
   ["heap", sampleHeap],
+  ["observed-heap", sampleObservedHeap],
   ["event-loop", sampleEventLoop],
   ["jsonld-event-loop", sampleJsonLdEventLoop],
 ]);
@@ -216,17 +218,20 @@ export async function runParserProgram(
   if (!sample) throw new Error("Unsupported parser sampling protocol");
   const observations = [];
   const take = async (
-    { id, operation, unit, chunkSize, inputBytes },
+    { id, operation, unit, chunkSize, inputBytes, shape },
     phase,
     index,
   ) => {
     let count;
     const measurement = await sample(operation, (value) => {
-      count = value;
+      // Count input only after successful reconstruction, without retaining
+      // the translated ontology through the final heap observation.
+      count = unit === "input-quads" ? shape.quads : value;
     });
     if (!Number.isSafeInteger(count) || count <= 0)
       throw new Error("Missing parser consumption evidence");
     const observation = {
+      ...(shape === undefined ? {} : { shape }),
       ...(phase === "first-use" || inputBytes === undefined
         ? {}
         : { inputBytes }),
@@ -247,6 +252,17 @@ export async function runParserProgram(
       await take(workload, "warmup", index);
     for (let index = 0; index < RUN_COUNT; index += 1)
       await take(workload, "measured", index);
+    if (sampling === "observed-heap") {
+      // Keep every sample of the offending group before refusing it.
+      const measured = observations.slice(-RUN_COUNT);
+      if (
+        measured.some(
+          ({ measurement }) =>
+            measurement.outputQuads !== measured[0].measurement.outputQuads,
+        )
+      )
+        throw new Error(`${workload.id} produced inconsistent dataset sizes`);
+    }
   }
   return {
     sampling,
@@ -293,7 +309,9 @@ export function parserReport(run) {
       fixture,
       garbageCollectionRequestedBeforeEachRun:
         typeof globalThis.gc === "function",
-      heapSamplingIntervalMs: SAMPLE_INTERVAL_MS,
+      ...(run.sampling === "observed-heap"
+        ? {}
+        : { heapSamplingIntervalMs: SAMPLE_INTERVAL_MS }),
       measuredRuns: RUN_COUNT,
       warmups: WARMUP_COUNT,
     },

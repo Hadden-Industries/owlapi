@@ -1,23 +1,10 @@
-import {
-  median,
-  RUN_COUNT,
-  WARMUP_COUNT,
-  SAMPLE_INTERVAL_MS,
-  sampleHeap as sample,
-} from "./benchmarkSampling.mjs";
-import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
-import { cpus, release, totalmem } from "node:os";
-
+import { pathToFileURL } from "node:url";
+import { printParserProgram } from "./benchmarkSampling.mjs";
 import { RdfToOwlTranslator } from "../internal/mapping/rdfToOwlTranslator.js";
 import {
   rdfDataFactory,
   rdfDatasetFactory,
 } from "../internal/rdfjs/environment.js";
-
-import { assertQuiescentMachine } from "./benchmarkEnvironment.mjs";
-
-await assertQuiescentMachine();
 
 const RDF = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
 const RDFS = "http://www.w3.org/2000/01/rdf-schema#";
@@ -68,97 +55,52 @@ const deepExpressionDataset = () => {
   return rdfDatasetFactory.dataset(quads);
 };
 
-const fixtures = Object.freeze({
-  declarations: largeDeclarationDataset(),
-  depth: deepExpressionDataset(),
-  list: longListDataset(),
-});
-
-const translate = async (dataset) => {
-  await new RdfToOwlTranslator().translate(dataset);
-};
-
-const benchmarks = Object.freeze([
-  {
-    id: "generated-rdf-declarations-large",
-    operation: () => translate(fixtures.declarations),
-    shape: { axioms: 50000, quads: fixtures.declarations.size },
-  },
-  {
-    id: "generated-rdf-list-long",
-    operation: () => translate(fixtures.list),
-    shape: { listItems: 25000, quads: fixtures.list.size },
-  },
-  {
-    id: "generated-rdf-expression-depth",
-    operation: () => translate(fixtures.depth),
-    shape: { expressionDepth: 256, quads: fixtures.depth.size },
-  },
-]);
-
-const results = [];
-for (const benchmark of benchmarks) {
-  for (let index = 0; index < WARMUP_COUNT; index += 1) {
-    await sample(benchmark.operation);
-  }
-  const measurements = [];
-  for (let index = 0; index < RUN_COUNT; index += 1) {
-    measurements.push(await sample(benchmark.operation));
-  }
-  results.push({
-    id: benchmark.id,
-    median: {
-      wallMs: median(measurements.map(({ wallMs }) => wallMs)),
-      peakHeapBytes: median(
-        measurements.map(({ peakHeapBytes }) => peakHeapBytes),
-      ),
-      peakHeapDeltaBytes: median(
-        measurements.map(({ peakHeapDeltaBytes }) => peakHeapDeltaBytes),
-      ),
-      retainedHeapDeltaBytes: median(
-        measurements.map(
-          ({ retainedHeapDeltaBytes }) => retainedHeapDeltaBytes,
-        ),
-      ),
-    },
-    measurements,
-    shape: benchmark.shape,
+const generateFixtures = () =>
+  Object.freeze({
+    declarations: largeDeclarationDataset(),
+    depth: deepExpressionDataset(),
+    list: longListDataset(),
   });
+
+export function setupRdfToOwl({
+  makeFixtures = generateFixtures,
+  Translator = RdfToOwlTranslator,
+} = {}) {
+  const fixtures = makeFixtures();
+  const translate = async (dataset) => {
+    await new Translator().translate(dataset);
+  };
+
+  return {
+    sampling: "heap",
+    protocol: {
+      fixtureGenerator: "owlapi-rdf-to-owl-benchmark-v1",
+      datasetConstructionIncluded: false,
+    },
+    workloads: [
+      {
+        id: "generated-rdf-declarations-large",
+        unit: "input-quads",
+        operation: () => translate(fixtures.declarations),
+        shape: { axioms: 50000, quads: fixtures.declarations.size },
+      },
+      {
+        id: "generated-rdf-list-long",
+        unit: "input-quads",
+        operation: () => translate(fixtures.list),
+        shape: { listItems: 25000, quads: fixtures.list.size },
+      },
+      {
+        id: "generated-rdf-expression-depth",
+        unit: "input-quads",
+        operation: () => translate(fixtures.depth),
+        shape: { expressionDepth: 256, quads: fixtures.depth.size },
+      },
+    ],
+  };
 }
 
-const packageLock = readFileSync(
-  new URL("../package-lock.json", import.meta.url),
-);
-console.log(
-  JSON.stringify(
-    {
-      schemaVersion: 1,
-      measuredOn: new Date().toISOString(),
-      environment: {
-        os: `${process.platform} ${release()}`,
-        architecture: process.arch,
-        cpu: cpus()[0]?.model,
-        logicalCpuCount: cpus().length,
-        totalMemoryBytes: totalmem(),
-        node: process.version,
-        nodeArguments: process.execArgv,
-        packageLockSha256: createHash("sha256")
-          .update(packageLock)
-          .digest("hex"),
-      },
-      protocol: {
-        fixtureGenerator: "owlapi-rdf-to-owl-benchmark-v1",
-        warmups: WARMUP_COUNT,
-        measuredRuns: RUN_COUNT,
-        aggregation: "median",
-        heapSamplingIntervalMs: SAMPLE_INTERVAL_MS,
-        garbageCollectionRequestedBeforeEachRun:
-          typeof globalThis.gc === "function",
-        datasetConstructionIncluded: false,
-      },
-      results,
-    },
-    null,
-    2,
-  ),
-);
+export { setupRdfToOwl as setupParserProgram };
+
+if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url)
+  await printParserProgram(setupRdfToOwl);

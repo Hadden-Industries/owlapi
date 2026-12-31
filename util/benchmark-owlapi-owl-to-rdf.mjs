@@ -1,19 +1,8 @@
-import {
-  median,
-  RUN_COUNT,
-  WARMUP_COUNT,
-  sampleObservedHeap as sample,
-} from "./benchmarkSampling.mjs";
-import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
-import { cpus, release, totalmem } from "node:os";
-
+import { pathToFileURL } from "node:url";
+import { printParserProgram } from "./benchmarkSampling.mjs";
 import { IRI, OWLDataFactory, OWLOntology } from "../model/index.js";
 import { OwlToRdfTranslator } from "../internal/mapping/owlToRdfTranslator.js";
 import { rdfDatasetFactory } from "../internal/rdfjs/environment.js";
-import { assertQuiescentMachine } from "./benchmarkEnvironment.mjs";
-
-await assertQuiescentMachine();
 
 const HEAP_SAMPLE_INTERVAL_QUADS = 256;
 const EX = "urn:owlapi-js:benchmark:owl-to-rdf:";
@@ -58,123 +47,73 @@ const deepExpressionOntology = () => {
   });
 };
 
-const fixtures = Object.freeze({
-  declarations: declarationOntology(),
-  depth: deepExpressionOntology(),
-  list: longListOntology(),
-});
-
-const translate = (ontology, observeHeap) => {
-  const datasetFactory = {
-    dataset() {
-      const dataset = rdfDatasetFactory.dataset();
-      const add = dataset.add.bind(dataset);
-      let additions = 0;
-      dataset.add = (quad) => {
-        // A timer cannot run while this synchronous translator owns the event
-        // loop. Sampling at the allocation seam measures live heap without
-        // introducing cooperative yields into the production implementation.
-        if (additions % HEAP_SAMPLE_INTERVAL_QUADS === 0) {
-          observeHeap();
-        }
-        additions += 1;
-        add(quad);
-        return dataset;
-      };
-      return dataset;
-    },
-  };
-  return new OwlToRdfTranslator({ datasetFactory }).translate(ontology).size;
-};
-
-const benchmarks = Object.freeze([
-  {
-    id: "generated-owl-declarations-large",
-    operation: (observeHeap) => translate(fixtures.declarations, observeHeap),
-    shape: { axioms: 50000 },
-  },
-  {
-    id: "generated-owl-list-long",
-    operation: (observeHeap) => translate(fixtures.list, observeHeap),
-    shape: { listItems: 25000 },
-  },
-  {
-    id: "generated-owl-expression-depth",
-    operation: (observeHeap) => translate(fixtures.depth, observeHeap),
-    shape: { expressionDepth: 256 },
-  },
-]);
-
-const results = [];
-for (const benchmark of benchmarks) {
-  for (let index = 0; index < WARMUP_COUNT; index += 1) {
-    await sample(benchmark.operation);
-  }
-  const measurements = [];
-  for (let index = 0; index < RUN_COUNT; index += 1) {
-    measurements.push(await sample(benchmark.operation));
-  }
-  const outputQuads = new Set(
-    measurements.map((measurement) => measurement.outputQuads),
-  );
-  if (outputQuads.size !== 1) {
-    throw new Error(`${benchmark.id} produced inconsistent dataset sizes`);
-  }
-  results.push({
-    id: benchmark.id,
-    median: {
-      wallMs: median(measurements.map(({ wallMs }) => wallMs)),
-      peakHeapBytes: median(
-        measurements.map(({ peakHeapBytes }) => peakHeapBytes),
-      ),
-      peakHeapDeltaBytes: median(
-        measurements.map(({ peakHeapDeltaBytes }) => peakHeapDeltaBytes),
-      ),
-      retainedHeapDeltaBytes: median(
-        measurements.map(
-          ({ retainedHeapDeltaBytes }) => retainedHeapDeltaBytes,
-        ),
-      ),
-    },
-    outputQuads: [...outputQuads][0],
-    shape: benchmark.shape,
-    measurements,
+const generateFixtures = () =>
+  Object.freeze({
+    declarations: declarationOntology(),
+    depth: deepExpressionOntology(),
+    list: longListOntology(),
   });
+
+export function setupOwlToRdf({
+  makeFixtures = generateFixtures,
+  Translator = OwlToRdfTranslator,
+} = {}) {
+  const fixtures = makeFixtures();
+  const translate = (ontology, observeHeap) => {
+    const datasetFactory = {
+      dataset() {
+        const dataset = rdfDatasetFactory.dataset();
+        const add = dataset.add.bind(dataset);
+        let additions = 0;
+        dataset.add = (quad) => {
+          // A timer cannot run while this synchronous translator owns the event
+          // loop. Sampling at the allocation seam measures live heap without
+          // introducing cooperative yields into the production implementation.
+          if (additions % HEAP_SAMPLE_INTERVAL_QUADS === 0) {
+            observeHeap();
+          }
+          additions += 1;
+          add(quad);
+          return dataset;
+        };
+        return dataset;
+      },
+    };
+    return new Translator({ datasetFactory }).translate(ontology).size;
+  };
+
+  return {
+    sampling: "observed-heap",
+    protocol: {
+      fixtureGenerator: "owlapi-owl-to-rdf-benchmark-v1",
+      heapSamplingIntervalQuads: HEAP_SAMPLE_INTERVAL_QUADS,
+      ontologyConstructionIncluded: false,
+    },
+    workloads: [
+      {
+        id: "generated-owl-declarations-large",
+        unit: "quads",
+        operation: (observeHeap) =>
+          translate(fixtures.declarations, observeHeap),
+        shape: { axioms: 50000 },
+      },
+      {
+        id: "generated-owl-list-long",
+        unit: "quads",
+        operation: (observeHeap) => translate(fixtures.list, observeHeap),
+        shape: { listItems: 25000 },
+      },
+      {
+        id: "generated-owl-expression-depth",
+        unit: "quads",
+        operation: (observeHeap) => translate(fixtures.depth, observeHeap),
+        shape: { expressionDepth: 256 },
+      },
+    ],
+  };
 }
 
-const packageLock = readFileSync(
-  new URL("../package-lock.json", import.meta.url),
-);
-console.log(
-  JSON.stringify(
-    {
-      schemaVersion: 1,
-      measuredOn: new Date().toISOString(),
-      environment: {
-        os: `${process.platform} ${release()}`,
-        architecture: process.arch,
-        cpu: cpus()[0]?.model,
-        logicalCpuCount: cpus().length,
-        totalMemoryBytes: totalmem(),
-        node: process.version,
-        nodeArguments: process.execArgv,
-        packageLockSha256: createHash("sha256")
-          .update(packageLock)
-          .digest("hex"),
-      },
-      protocol: {
-        fixtureGenerator: "owlapi-owl-to-rdf-benchmark-v1",
-        warmups: WARMUP_COUNT,
-        measuredRuns: RUN_COUNT,
-        aggregation: "median",
-        heapSamplingIntervalQuads: HEAP_SAMPLE_INTERVAL_QUADS,
-        garbageCollectionRequestedBeforeEachRun:
-          typeof globalThis.gc === "function",
-        ontologyConstructionIncluded: false,
-      },
-      results,
-    },
-    null,
-    2,
-  ),
-);
+export { setupOwlToRdf as setupParserProgram };
+
+if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url)
+  await printParserProgram(setupOwlToRdf);
