@@ -611,37 +611,52 @@ test.each([
   15000,
 );
 
-test("refuses changed runtime index bytes before importing the subject", async () => {
-  await assert.rejects(
-    sample({
-      useSampler: true,
-      preload:
-        'import {appendFileSync} from "node:fs"; appendFileSync("runtime.json"," ");',
-      source:
-        'import {writeFileSync} from "node:fs"; writeFileSync("executed","subject");' +
-        subject,
-      inspect(root) {
-        assert.equal(existsSync(join(root, "executed")), false);
-      },
-    }),
-    /outside the pinned runtime graph/u,
-  );
-});
+test.each(["indexed", "physical", "unknown", null])(
+  "refuses invalid resolution inputs before importing the subject (%s)",
+  async (resolutionMethod) => {
+    await assert.rejects(
+      sample({
+        useSampler: true,
+        request: { resolutionMethod },
+        preload: ["indexed", "physical"].includes(resolutionMethod)
+          ? 'import {appendFileSync} from "node:fs"; appendFileSync("runtime.json"," ");'
+          : undefined,
+        source:
+          'import {writeFileSync} from "node:fs"; writeFileSync("executed","subject");' +
+          subject,
+        inspect(root) {
+          assert.equal(existsSync(join(root, "executed")), false);
+        },
+      }),
+      /outside the pinned runtime graph/u,
+    );
+  },
+);
 
-test.each(["import", "require"])(
-  "lazy %s uses only in-memory ownership",
-  async (loader) => {
+const resolutionCases = ["import", "require"].flatMap((loader) =>
+  ["indexed", "physical"].map((method) => [loader, method]),
+);
+
+test.each([...resolutionCases, ["import", undefined], ["require", undefined]])(
+  "lazy %s checks ownership with %s resolution",
+  async (loader, resolutionMethod) => {
     const { result, stderr } = await sample({
+      request: { resolutionMethod },
       source:
         `
       import fs from "node:fs";
-      import {createRequire, syncBuiltinESMExports} from "node:module";
+      import {createRequire, registerHooks, syncBuiltinESMExports} from "node:module";
       const require = createRequire(new URL("./synthetic.cjs", import.meta.url));
+      // Observe actual resolutions independently of Node's module cache.
+      registerHooks({ resolve(specifier, context, next) {
+        if (specifier === "./lazy.cjs") console.error("lazy resolution");
+        return next(specifier, context);
+      } });
       for (const name of ["realpathSync","lstatSync","statSync","readFileSync","existsSync"]) {
         const native = fs[name];
         fs[name] = Object.assign(function(...args) {
           // Node's own nextResolve can call these APIs from deeper frames.
-          if (new Error().stack.split("\\n")[2].includes("runtime-resolution.mjs")) console.error("hook lookup",name);
+          if (new Error().stack.split("\\n")[2].includes("runtime-resolution.mjs")) console.error("hook lookup",name,args[0].split(/[\\\\/]/).at(-1));
           return native(...args);
         },native);
       }
@@ -650,6 +665,7 @@ test.each(["import", "require"])(
         subject.replace(
           "used = true;",
           `used = true;
+        await ${loader}("node:path");
         await ${loader}("./lazy.cjs");
         try { await ${loader}("./missing.cjs"); }
         catch(error) { console.error(error.code); }
@@ -670,8 +686,19 @@ test.each(["import", "require"])(
       },
     });
     assert.equal(result.status, "completed");
-    assert.doesNotMatch(stderr, /hook lookup/u);
-    assert.match(stderr, /manager 1\r?\nlazy evaluated/u);
+    const lookups = stderr.match(/hook lookup [^\r\n]+/gu) ?? [];
+    const pair = [
+      "hook lookup realpathSync lazy.cjs",
+      "hook lookup realpathSync owlapi",
+    ];
+    const resolutions = stderr.match(/lazy resolution/gu) ?? [];
+    assert.ok(resolutions.length > 0);
+    assert.deepEqual(
+      lookups,
+      resolutionMethod === "physical" ? resolutions.flatMap(() => pair) : [],
+    );
+    assert.match(stderr, /manager 1\r?\nlazy resolution/u);
+    assert.match(stderr, /lazy evaluated/u);
     assert.equal(
       stderr.split(
         loader === "import" ? "ERR_MODULE_NOT_FOUND" : "MODULE_NOT_FOUND",
@@ -681,46 +708,54 @@ test.each(["import", "require"])(
   },
 );
 
-test.each([
-  ["import", 'await import("./extra.cjs")'],
-  ["require", 'require("./extra.cjs")'],
+test.each(
   [
-    "unknown caller",
-    'createRequire(new URL("../../unknown.cjs",import.meta.url))("owlapi/model")',
-  ],
-  [
-    ".bin",
-    'createRequire(new URL("../.bin/tool.cjs",import.meta.url))("owlapi/model")',
-  ],
-])("rejects unverified %s ownership", async (_, operation) => {
-  await assert.rejects(
-    sample({
-      useSampler: true,
-      source:
-        `
+    ["import", 'await import("./extra.cjs")'],
+    ["require", 'require("./extra.cjs")'],
+    [
+      "unknown caller",
+      'createRequire(new URL("../../unknown.cjs",import.meta.url))("owlapi/model")',
+    ],
+    [
+      ".bin",
+      'createRequire(new URL("../.bin/tool.cjs",import.meta.url))("owlapi/model")',
+    ],
+  ].flatMap(([name, operation]) =>
+    ["indexed", "physical"].map((method) => [name, method, operation]),
+  ),
+)(
+  "rejects unverified %s ownership with %s resolution",
+  async (_, resolutionMethod, operation) => {
+    await assert.rejects(
+      sample({
+        request: { resolutionMethod },
+        useSampler: true,
+        source:
+          `
       import {createRequire} from "node:module";
       import {mkdirSync,writeFileSync} from "node:fs";
       const require=createRequire(import.meta.url);
       mkdirSync(new URL("../.bin/",import.meta.url));
       writeFileSync(new URL("./extra.cjs",import.meta.url),'require("node:fs").writeFileSync("executed","outside")');
       ` +
-        subject.replace(
-          "used = true;",
-          `used = true; try { ${operation}; } catch {}`,
-        ),
-      inspect(root) {
-        assert.equal(existsSync(join(root, "executed")), false);
-      },
-    }),
-    /outside the pinned runtime graph/u,
-  );
-});
+          subject.replace(
+            "used = true;",
+            `used = true; try { ${operation}; } catch {}`,
+          ),
+        inspect(root) {
+          assert.equal(existsSync(join(root, "executed")), false);
+        },
+      }),
+      /outside the pinned runtime graph/u,
+    );
+  },
+);
 
 // Node can skip a nearer package for a missing subpath, even when both
 // occurrences are in the same authenticated consumer.
-test.each(["require", "import"])(
-  "binds lazy %s subpaths to the installed alias",
-  async (loader) => {
+test.each(resolutionCases)(
+  "binds lazy %s subpaths to the installed alias with %s resolution",
+  async (loader, resolutionMethod) => {
     const name = "@fixture/alias";
     const subjectPath = "node_modules/owlapi";
     const local = subjectPath + "/node_modules/" + name;
@@ -771,6 +806,7 @@ test.each(["require", "import"])(
     )}`;
       const observed = sample({
         source,
+        request: { resolutionMethod },
         untimed: true,
         useSampler: expectViolation,
         async installation(root) {

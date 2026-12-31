@@ -1,4 +1,10 @@
-import { lstatSync, mkdirSync, readFileSync, rmdirSync } from "node:fs";
+import {
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  rmdirSync,
+} from "node:fs";
 import { registerHooks } from "node:module";
 import { basename, dirname, isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -106,13 +112,16 @@ export function resolutionMonitor(path) {
 /** The private installation must have no other writers. The controller checks
  * it between workers, which cannot detect a substitution restored between
  * scans. Keep native lazy resolution inside the load and check its actual
- * result in memory before Node can execute it. */
+ * result in memory before Node can execute it. The physical comparison arm
+ * additionally verifies live paths against the same indexed identities. */
 export function guardRuntimeResolution(
-  { consumerDirectory, runtimeIndex },
+  { consumerDirectory, runtimeIndex, resolutionMethod = "indexed" },
   reject,
   consumerURL,
   resolveImport,
 ) {
+  if (resolutionMethod !== "indexed" && resolutionMethod !== "physical")
+    throw new RuntimeResolutionError("Unknown runtime resolution method");
   const bytes = readFileSync(runtimeIndex.path);
   if (sha256(bytes) !== runtimeIndex.sha256)
     throw new RuntimeResolutionError("Changed runtime index");
@@ -142,7 +151,12 @@ export function guardRuntimeResolution(
     if (!url?.startsWith("file:")) return;
     const file = fileURLToPath(url);
     // createRequire can use a synthetic filename in an existing directory.
-    const directory = index.get(dirname(file));
+    const path = dirname(file);
+    if (resolutionMethod === "physical") {
+      const expected = parent ? path : file;
+      if (realpathSync(expected) !== expected) return;
+    }
+    const directory = index.get(path);
     if (directory && (parent || directory.files.has(basename(file))))
       return directory.root;
   }
