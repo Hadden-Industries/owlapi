@@ -9,6 +9,8 @@ import {
   caseVerdict,
   captureHarnessIdentity,
   comparisonCases,
+  prepareTimedCase,
+  replayTimedCase,
   runComparison,
 } from "./compare-java-js.mjs";
 import {
@@ -4722,6 +4724,240 @@ test("relative imports bind distinct logical documents with the same basename", 
   expect(denied.definition.jsLoaderOptions).toBeUndefined();
   expect(denied.caseId).not.toEqual(entry.caseId);
 });
+
+test.each(["direct-load", "strict-first"])(
+  "%s semantic replay binds the private attempt, input and both receipts without timing",
+  async (scenario) => {
+    const root = await mkdtemp(join(tmpdir(), "semantic-load-"));
+    try {
+      const input = {
+        id: "local",
+        documentIRI: "urn:local",
+        syntax: "turtle",
+        sha256: sha256("abc"),
+        byteLength: 3,
+      };
+      const imported = {
+        ...input,
+        id: "import",
+        documentIRI: "urn:import",
+        sha256: sha256("xyz"),
+      };
+      const mapped = scenario === "strict-first";
+      const closure = mapped
+        ? [{ ontologyIRI: "urn:local" }, { ontologyIRI: "urn:import" }]
+        : [{}];
+      const definition = {
+        scenario,
+        input,
+        imports: mapped ? [{ ontologyIRI: "urn:import", ...imported }] : [],
+        ...(mapped && { requiredImportClosure: closure }),
+        behaviorProfileId: "normative-v1",
+        parsingMode: "compatible",
+      };
+      const caseId = comparisonIdentity(definition);
+      const entry = {
+        caseId,
+        input: { ...input, source: { kind: "https" } },
+        imports: mapped
+          ? [["urn:import", { ...imported, source: { kind: "https" } }]]
+          : [],
+        definition,
+      };
+      const directory = join(root, caseId);
+      await mkdir(directory);
+      const environment = { packageDirectory: root, cacheDirectory: root };
+      const inputs = {
+        attemptId: "private-test",
+        measurements: ["performance"],
+        candidate: { version: "fixture" },
+        oracle: {
+          version: oracleVersion,
+          lockSha256: sha256(await readFile(oracleLockPath)),
+        },
+        protocols: { worker: 4 },
+      };
+      const executionId = comparisonIdentity(inputs);
+      const attempt = {
+        schemaVersion: 2,
+        executionId,
+        ...inputs,
+        required: [caseId],
+      };
+      await writeFile(join(root, "attempt.json"), JSON.stringify(attempt));
+      const save = async (name, value) => {
+        const bytes = Buffer.from(JSON.stringify(value));
+        await writeFile(join(directory, name), bytes);
+        return { name, byteLength: bytes.length, sha256: sha256(bytes) };
+      };
+      await save("case.json", { caseId, ...definition });
+      await mkdir(join(root, "objects"));
+      const document = { ...input, path: join(root, "objects", input.sha256) };
+      await writeFile(document.path, "abc");
+      const importPath = join(root, "objects", imported.sha256);
+      if (mapped) await writeFile(importPath, "xyz");
+      const identity = { caseId, executionId };
+      const common = {
+        ...identity,
+        document,
+        imports: definition.imports.map((item) => ({
+          ...item,
+          path: importPath,
+        })),
+        scenario,
+        compareStructure: true,
+        ...(scenario === "direct-load" && { compareLoadedDocuments: true }),
+      };
+      const java = {
+        identity: inputs.oracle,
+        run: jest.fn().mockRejectedValue(Error("interruption")),
+      };
+      await expect(
+        prepareTimedCase(entry, environment, directory, java, attempt),
+      ).resolves.toMatchObject({
+        status: "interrupted",
+        pins: { js: null, native: null },
+      });
+      expect(java.run).toHaveBeenCalledTimes(1);
+      const jsRequest = {
+        ...common,
+        input: input.id,
+        consumerDirectory: null,
+        packageDirectory: root,
+        behaviorProfileId: "normative-v1",
+        parsingMode: "compatible",
+      };
+      expect(
+        JSON.parse(await readFile(join(directory, "js-request.json"), "utf8")),
+      ).toEqual(jsRequest);
+      const nativeRequest = {
+        ...common,
+        schemaVersion: 1,
+        oracleVersion,
+      };
+      const modelPath = join(directory, "js-model.ofn");
+      const model = await save("js-model.ofn", "model");
+      const semanticRequest = {
+        ...nativeRequest,
+        functionalPath: modelPath,
+        jsRdfXmlPath: null,
+        jsReloadPath: null,
+        jsFunctionalReloadPath: null,
+        sourceModels: [],
+      };
+      await save("native-request.json", semanticRequest);
+      const effectiveSettings = {
+        documentIRI: input.documentIRI,
+        syntax: input.syntax,
+      };
+      const js = {
+        ...identity,
+        schemaVersion: 1,
+        effectiveSettings: {
+          ...effectiveSettings,
+          behaviorProfileId: "normative-v1",
+          defaultBehaviorProfileId: "normative-v1",
+          parsingMode: "compatible",
+        },
+        load: { status: "completed", closure, axioms: 1 },
+        importRequests: definition.imports,
+        functional: { status: "completed", artifact: model },
+        loadAttempts: [{ parsingMode: "strict", status: "completed" }],
+        networkRequests: [],
+      };
+      const native = {
+        ...identity,
+        schemaVersion: 1,
+        oracleVersion,
+        effectiveSettings: {
+          ...effectiveSettings,
+          strict: false,
+          loadAnnotationAxioms: true,
+          missingImports: "THROW_EXCEPTION",
+        },
+        importRequests: mapped ? { "urn:import": "urn:import" } : {},
+        networkAttempts: 0,
+        structure: { status: "match" },
+        javaLoad: {
+          status: "completed",
+          ontology: { closure, counts: { axioms: 1 }, unparsedRdf: [] },
+        },
+      };
+      const pins = {
+        requestsSha256: comparisonIdentity({ jsRequest, nativeRequest }),
+        js: await save("js-load.json", js),
+        native: await save("native-result.json", native),
+      };
+      const replay = () =>
+        replayTimedCase(entry, directory, attempt, pins, environment);
+      const result = await replay();
+      expect(result).toMatchObject({
+        ...identity,
+        status: "passed",
+        sameOperation: scenario === "direct-load",
+        admissionSha256: comparisonIdentity(attempt),
+        expectedCounts: { js: 1, java: 1 },
+      });
+      if (mapped) {
+        await writeFile(importPath, "xyy");
+        await expect(replay()).rejects.toThrow("digest");
+        await writeFile(importPath, "xyz");
+        pins.js = await save("js-load.json", { ...js, importRequests: [] });
+        expect((await replay()).status).toBe("incomplete");
+        pins.js = await save("js-load.json", js);
+      }
+      expect(Object.isFrozen(result.jsRequest.document)).toBe(true);
+      expect(Object.isFrozen(pins)).toBe(false);
+      expect(result.nativeRequest).not.toHaveProperty("sourceModels");
+      expect(result).not.toHaveProperty("js");
+      await save("js-request.json", {
+        ...jsRequest,
+        document: { ...document, path: root },
+      });
+      await expect(replay()).rejects.toThrow("selected workload");
+      await save("js-request.json", jsRequest);
+      await save("native-request.json", {
+        ...semanticRequest,
+        oracleVersion: "other",
+      });
+      await expect(replay()).rejects.toThrow("selected workload");
+      await save("native-request.json", semanticRequest);
+      await writeFile(document.path, "abd");
+      await expect(replay()).rejects.toThrow("digest");
+      await writeFile(document.path, "abc");
+      await save("js-load.json", { ...js, networkRequests: ["private"] });
+      await expect(replay()).rejects.toThrow();
+      pins.js = await save("js-load.json", {
+        ...js,
+        networkRequests: ["private"],
+      });
+      await expect(replay()).rejects.toThrow("inconsistent");
+      await save("native-request.json", {
+        ...semanticRequest,
+        functionalPath: null,
+      });
+      pins.native = await save("native-result.json", {
+        ...native,
+        structure: { status: "inconclusive" },
+      });
+      pins.js = await save("js-load.json", {
+        ...js,
+        functional: undefined,
+        load: { status: "failed", phase: "load", category: "REFUSED" },
+      });
+      const refused = await replay();
+      expect(refused.status).toBe("refused");
+      expect(refused.sameOperation).toBe(false);
+      expect(refused.semanticSha256).not.toBe(result.semanticSha256);
+      await rm(join(directory, "native-result.json"));
+      await expect(replay()).rejects.toThrow("Missing comparison file");
+      attempt.executionId = sha256("other");
+      await expect(replay()).rejects.toThrow("admitted attempt");
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  },
+);
 
 test("strict-first retries have an identity distinct from a direct load", () => {
   const input = { input: "obo-fovt", profile: "java-owlapi-5.5.1" };

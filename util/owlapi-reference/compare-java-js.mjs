@@ -66,6 +66,8 @@ import {
   comparisonJavaTools,
   compileComparisonOracle,
   executeComparisonProcess,
+  oracleLockPath,
+  oracleVersion,
 } from "./comparison-oracle.mjs";
 import {
   isolatedLoadReport,
@@ -580,8 +582,7 @@ function matchesStrictFirstAttempts(attempts) {
         attempts[1].status === "completed";
 }
 
-/** Reconcile the independently observed settings and outcomes for the requested measurements. */
-export function caseVerdict(definition, measurements, js, native, performance) {
+function comparisonSettings(definition, js, native) {
   const offline =
     js.networkRequests?.length === 0 &&
     (definition.transport
@@ -592,6 +593,30 @@ export function caseVerdict(definition, measurements, js, native, performance) {
     js.effectiveSettings?.behaviorProfileId === definition.behaviorProfileId &&
     js.effectiveSettings?.parsingMode === definition.parsingMode &&
     js.effectiveSettings?.defaultBehaviorProfileId === normativeProfile;
+  return { offline, matchedProfiles };
+}
+
+function documentSettings(definition, js, native) {
+  const matchedDocument =
+    js.effectiveSettings?.documentIRI === definition.input.documentIRI &&
+    native.effectiveSettings?.documentIRI === definition.input.documentIRI &&
+    js.effectiveSettings?.syntax === definition.input.syntax &&
+    native.effectiveSettings?.syntax === definition.input.syntax &&
+    (!definition.javaTurtle ||
+      native.effectiveSettings?.format === "TurtleDocumentFormat");
+  const matchedLoader = Object.entries(definition.jsLoaderOptions ?? {}).every(
+    ([key, value]) => js.effectiveSettings?.[key] === value,
+  );
+  return { matchedDocument, matchedLoader };
+}
+
+/** Reconcile the independently observed settings and outcomes for the requested measurements. */
+export function caseVerdict(definition, measurements, js, native, performance) {
+  const { offline, matchedProfiles } = comparisonSettings(
+    definition,
+    js,
+    native,
+  );
   if (definition.syntaxCoverage?.pairing === "unsupported") {
     const observed =
       measurements.length === 1 &&
@@ -732,15 +757,10 @@ export function caseVerdict(definition, measurements, js, native, performance) {
     ? matchesExpectedLoadOutcomes(definition, js, native)
     : js.load?.status === "completed" &&
       native.javaLoad?.status === "completed";
-  const matchedDocument =
-    js.effectiveSettings?.documentIRI === definition.input.documentIRI &&
-    native.effectiveSettings?.documentIRI === definition.input.documentIRI &&
-    js.effectiveSettings?.syntax === definition.input.syntax &&
-    native.effectiveSettings?.syntax === definition.input.syntax &&
-    (!definition.javaTurtle ||
-      native.effectiveSettings?.format === "TurtleDocumentFormat");
-  const matchedLoader = Object.entries(definition.jsLoaderOptions ?? {}).every(
-    ([key, value]) => js.effectiveSettings?.[key] === value,
+  const { matchedDocument, matchedLoader } = documentSettings(
+    definition,
+    js,
+    native,
   );
   const matchedLoadSequence =
     definition.scenario !== "strict-first" ||
@@ -971,7 +991,6 @@ function summarizeLoadPerformance(
       "JavaScript performance trials used different document limits",
     );
   }
-  const nativeLoad = native.javaLoad?.ontology;
   const sameOperation = comparableLoadWork(definition, js, native);
   return loadPerformanceReport({
     samples,
@@ -980,6 +999,13 @@ function summarizeLoadPerformance(
     identity,
     javaIdentity: { caseId: javaCaseId, executionId: identity.executionId },
     jsOnly,
+    ...loadExpectations(js, native),
+  });
+}
+
+function loadExpectations(js, native) {
+  const nativeLoad = native.javaLoad?.ontology;
+  return {
     expectedCounts: { js: js.load?.axioms, java: nativeLoad?.counts?.axioms },
     expectedRefusals: {
       js: js.load?.status === "failed" ? js.load.category : undefined,
@@ -988,7 +1014,7 @@ function summarizeLoadPerformance(
           ? native.javaLoad.category
           : undefined,
     },
-  });
+  };
 }
 
 function summarizeSourcePerformance(
@@ -1270,13 +1296,13 @@ const builtInObservation = (definition) =>
     (field) => definition[field],
   );
 
-async function observeCase(
+function caseRequests(
   entry,
   environment,
-  directory,
-  java,
+  oracle,
   measurements,
   executionId,
+  documents,
 ) {
   const { caseId, definition, functionalWitnessLimit } = entry;
   const compareLoadedDocuments =
@@ -1299,10 +1325,7 @@ async function observeCase(
       "Load performance requires a direct-load or strict-first scenario",
     );
   }
-  const operation = builtInObservation(definition);
-  const { originalRdfXml, ...input } = operation
-    ? { [operation]: definition[operation] }
-    : await resolvedDocuments(entry, environment, false);
+  const { originalRdfXml, ...input } = documents;
   const jsRequest = {
     caseId,
     executionId,
@@ -1336,20 +1359,16 @@ async function observeCase(
       ? { loaderOptions: definition.jsLoaderOptions }
       : {}),
   };
-  let native;
-  let nativeEvidence;
   const nativeRequest = {
     schemaVersion: 1,
     caseId,
     executionId,
     ...(environment.sourceTiming ? { sourceTransport: "file-stream" } : {}),
-    oracleVersion: java.identity.version,
+    oracleVersion: oracle.version,
     ...(environment.campaignDirectory
       ? { captureUnpairedModel: environment.captureUnpairedModel === true }
       : {}),
-    ...(java.identity.kind === "pinned-source"
-      ? { oracleVersionLine: true }
-      : {}),
+    ...(oracle.kind === "pinned-source" ? { oracleVersionLine: true } : {}),
     ...input,
     ...(originalRdfXml ? { originalRdfXml } : {}),
     scenario: definition.scenario,
@@ -1362,6 +1381,165 @@ async function observeCase(
     ...(definition.javaTurtle ? { javaTurtle: definition.javaTurtle } : {}),
     ...(definition.javaRdfXml ? { javaRdfXml: definition.javaRdfXml } : {}),
   };
+  return { jsRequest, nativeRequest };
+}
+
+async function resolveCaseRequests(
+  entry,
+  environment,
+  java,
+  measurements,
+  executionId,
+) {
+  const { definition } = entry;
+  const operation = builtInObservation(definition);
+  const documents = operation
+    ? { [operation]: definition[operation] }
+    : await resolvedDocuments(entry, environment, false);
+  return caseRequests(
+    entry,
+    environment,
+    java.identity,
+    measurements,
+    executionId,
+    documents,
+  );
+}
+
+async function nativeSemanticRequest(directory, nativeRequest, js) {
+  const model = js.functional?.artifact;
+  const functionalPath =
+    model?.name === "js-model.ofn" ? join(directory, "js-model.ofn") : null;
+  if (
+    functionalPath &&
+    !(await verifyPinnedFile(functionalPath, { id: "js-model", ...model }))
+  ) {
+    throw new Error("Completed Functional output is missing");
+  }
+  const checkedModel = async (row, name) => {
+    if (row?.artifact?.name !== name) return null;
+    const path = join(directory, name);
+    if (!(await verifyPinnedFile(path, { id: name, ...row.artifact }))) {
+      throw new Error(`Missing completed model: ${name}`);
+    }
+    return path;
+  };
+  const jsReloadPath = await checkedModel(
+    js.rdfXmlReload?.functional,
+    "js-rdfxml-reloaded.ofn",
+  );
+  const jsFunctionalReloadPath = await checkedModel(
+    js.functionalReload?.functional,
+    "js-functional-reloaded.ofn",
+  );
+  const sourceModels = [];
+  for (const [index, document] of (js.documentModels ?? []).entries()) {
+    const path = await checkedModel(document, `js-direct-${index}.ofn`);
+    if (path) sourceModels.push({ path, documentIRI: document.documentIRI });
+  }
+  return {
+    ...nativeRequest,
+    functionalPath,
+    jsRdfXmlPath: await checkedModel(js.rdfXmlWrite, "js-closure.rdf"),
+    jsReloadPath,
+    jsFunctionalReloadPath,
+    sourceModels,
+  };
+}
+
+async function observeCaseSemantics({
+  definition,
+  directory,
+  environment,
+  java,
+  jsRequest,
+  nativeRequest,
+}) {
+  let native;
+  let nativeEvidence;
+  let js;
+  let jsEvidence;
+  try {
+    const observed = await observeJs(jsRequest, directory, environment);
+    js = observed.result;
+    if (
+      js.effectiveSettings?.behaviorProfileId !==
+        definition.behaviorProfileId ||
+      js.effectiveSettings?.parsingMode !== definition.parsingMode ||
+      js.effectiveSettings?.defaultBehaviorProfileId !== normativeProfile
+    )
+      throw new Error(
+        "JS worker returned the wrong effective behavior profile or parsing mode",
+      );
+    jsEvidence = {
+      name: "js-load.json",
+      sha256: sha256(observed.bytes),
+      byteLength: observed.bytes.length,
+    };
+  } catch (error) {
+    js = { load: errorRecord(error) };
+  }
+  try {
+    const observed = await java.run(
+      await nativeSemanticRequest(directory, nativeRequest, js),
+      directory,
+    );
+    native = observed.result;
+    nativeEvidence = await publishComparisonFile(
+      directory,
+      "native-result.json",
+      observed.bytes,
+    );
+    await rm(join(directory, "native-result.pending"));
+    if (observed.stderr)
+      await publishComparisonFile(
+        directory,
+        "native-stderr.log",
+        observed.stderr,
+      );
+  } catch (error) {
+    native = {
+      structure: { status: "inconclusive" },
+      javaLoad: errorRecord(error),
+    };
+  }
+  return { js, native, jsEvidence, nativeEvidence };
+}
+
+async function verifyCaseInputs(input) {
+  const { originalRdfXml } = input;
+  const documents = [
+    input.document,
+    ...(input.imports ?? []),
+    originalRdfXml?.document,
+  ].filter(Boolean);
+  const verifiedPaths = new Set();
+  for (const document of documents) {
+    if (!verifiedPaths.has(document.path)) {
+      if (!(await verifyPinnedFile(document.path, document))) {
+        throw new Error(`Comparison input disappeared: ${document.id}`);
+      }
+      verifiedPaths.add(document.path);
+    }
+  }
+}
+
+async function observeCase(
+  entry,
+  environment,
+  directory,
+  java,
+  measurements,
+  executionId,
+) {
+  const { caseId, definition } = entry;
+  const { jsRequest, nativeRequest } = await resolveCaseRequests(
+    entry,
+    environment,
+    java,
+    measurements,
+    executionId,
+  );
   if (environment.isolatedLoad) {
     const { samples } = await observeLoadWorkers(
       caseId,
@@ -1402,7 +1580,7 @@ async function observeCase(
         });
       }
     }
-    for (const document of [input.document, ...input.imports])
+    for (const document of [jsRequest.document, ...jsRequest.imports])
       if (!(await verifyPinnedFile(document.path, document)))
         throw new Error("Isolated load input changed during measurement");
     const evidence = await publishComparisonJson(directory, "load-only.json", {
@@ -1415,89 +1593,16 @@ async function observeCase(
     });
     return { caseId, ...observed, evidence };
   }
-  let js;
-  let jsEvidence;
-  try {
-    const observed = await observeJs(jsRequest, directory, environment);
-    js = observed.result;
-    if (
-      js.effectiveSettings?.behaviorProfileId !==
-        definition.behaviorProfileId ||
-      js.effectiveSettings?.parsingMode !== definition.parsingMode ||
-      js.effectiveSettings?.defaultBehaviorProfileId !== normativeProfile
-    )
-      throw new Error(
-        "JS worker returned the wrong effective behavior profile or parsing mode",
-      );
-    jsEvidence = {
-      name: "js-load.json",
-      sha256: sha256(observed.bytes),
-      byteLength: observed.bytes.length,
-    };
-  } catch (error) {
-    js = { load: errorRecord(error) };
-  }
-  try {
-    const model = js.functional?.artifact;
-    const functionalPath =
-      model?.name === "js-model.ofn" ? join(directory, "js-model.ofn") : null;
-    if (
-      functionalPath &&
-      !(await verifyPinnedFile(functionalPath, { id: "js-model", ...model }))
-    ) {
-      throw new Error("Completed Functional output is missing");
-    }
-    const checkedModel = async (row, name) => {
-      if (row?.artifact?.name !== name) return null;
-      const path = join(directory, name);
-      if (!(await verifyPinnedFile(path, { id: name, ...row.artifact }))) {
-        throw new Error(`Missing completed model: ${name}`);
-      }
-      return path;
-    };
-    const jsReloadPath = await checkedModel(
-      js.rdfXmlReload?.functional,
-      "js-rdfxml-reloaded.ofn",
-    );
-    const jsFunctionalReloadPath = await checkedModel(
-      js.functionalReload?.functional,
-      "js-functional-reloaded.ofn",
-    );
-    const sourceModels = [];
-    for (const [index, document] of (js.documentModels ?? []).entries()) {
-      const path = await checkedModel(document, `js-direct-${index}.ofn`);
-      if (path) sourceModels.push({ path, documentIRI: document.documentIRI });
-    }
-    const observed = await java.run(
-      {
-        ...nativeRequest,
-        functionalPath,
-        jsRdfXmlPath: await checkedModel(js.rdfXmlWrite, "js-closure.rdf"),
-        jsReloadPath,
-        jsFunctionalReloadPath,
-        sourceModels,
-      },
+  const { js, native, jsEvidence, nativeEvidence } = await observeCaseSemantics(
+    {
+      definition,
       directory,
-    );
-    native = observed.result;
-    nativeEvidence = await publishComparisonFile(
-      directory,
-      "native-result.json",
-      observed.bytes,
-    );
-    await rm(join(directory, "native-result.pending"));
-    if (observed.stderr)
-      await publishComparisonFile(
-        directory,
-        "native-stderr.log",
-        observed.stderr,
-      );
-  } catch (error) {
-    native = {
-      structure: { status: "inconclusive" },
-      javaLoad: errorRecord(error),
-    };
-  }
+      environment,
+      java,
+      jsRequest,
+      nativeRequest,
+    },
+  );
   let performance;
   let performanceEvidence;
   if (measurements.includes("performance")) {
@@ -1517,20 +1622,7 @@ async function observeCase(
       performance,
     );
   }
-  const documents = [
-    input.document,
-    ...(input.imports ?? []),
-    originalRdfXml?.document,
-  ].filter(Boolean);
-  const verifiedPaths = new Set();
-  for (const document of documents) {
-    if (!verifiedPaths.has(document.path)) {
-      if (!(await verifyPinnedFile(document.path, document))) {
-        throw new Error(`Comparison input disappeared: ${document.id}`);
-      }
-      verifiedPaths.add(document.path);
-    }
-  }
+  await verifyCaseInputs(nativeRequest);
   return {
     caseId,
     ...caseVerdict(definition, measurements, js, native, performance),
@@ -1558,6 +1650,261 @@ async function optionalEvidence(path) {
     if (error.code !== "ENOENT") throw error;
     return null;
   }
+}
+
+async function verifySemanticArtifacts(
+  directory,
+  js,
+  native,
+  measurements,
+  functionalWitnessLimit,
+) {
+  const expectedWitnessLimit =
+    js.load.status === "completed" &&
+    (measurements.includes("structure") || measurements.includes("performance"))
+      ? functionalWitnessLimit
+      : undefined;
+  assertFunctionalWitnessObservation(
+    js.functional,
+    expectedWitnessLimit,
+    native.structure?.status === "match",
+  );
+  await verifyWorkerArtifacts(directory, js, native);
+}
+
+function frozenSnapshot(value) {
+  function freeze(item) {
+    if (item && typeof item === "object") {
+      for (const child of Object.values(item)) freeze(child);
+      Object.freeze(item);
+    }
+    return item;
+  }
+  return freeze(structuredClone(value));
+}
+
+async function timedAttempt(entry, directory, attempt, environment) {
+  const { caseId, definition } = entry;
+  const recorded = await readJson(join(dirname(directory), "attempt.json"));
+  const { schemaVersion, executionId, required, ...inputs } = recorded;
+  if (
+    schemaVersion !== 2 ||
+    comparisonIdentity(recorded) !== comparisonIdentity(attempt) ||
+    comparisonIdentity(inputs) !== executionId ||
+    !Array.isArray(required) ||
+    required.filter((id) => id === caseId).length !== 1 ||
+    !inputs.measurements.includes("performance") ||
+    inputs.protocols.isolatedLoad ||
+    environment.isolatedLoad ||
+    inputs.protocols.worker !== 4 ||
+    inputs.oracle.version !== oracleVersion ||
+    inputs.oracle.kind === "pinned-source" ||
+    inputs.oracle.lockSha256 !== sha256(await readFile(oracleLockPath)) ||
+    comparisonIdentity(inputs.protocols.sourceThroughLoad ?? null) !==
+      comparisonIdentity(environment.sourceTiming ?? null) ||
+    comparisonIdentity(inputs.protocols.balanced ?? null) !==
+      comparisonIdentity(environment.balanced ?? null) ||
+    inputs.protocols.captureUnpairedModel !==
+      (environment.campaignDirectory
+        ? environment.captureUnpairedModel === true
+        : undefined) ||
+    !["direct-load", "strict-first"].includes(definition.scenario) ||
+    comparisonIdentity(definition) !== caseId ||
+    comparisonIdentity(await readJson(join(directory, "case.json"))) !==
+      comparisonIdentity({ caseId, ...definition })
+  )
+    throw Error("Timed case differs from the admitted attempt");
+  return recorded;
+}
+
+// Private receipts and paths stay with the controller. No sampled worker or
+// subject state is retained between semantic preparation and a timed launch.
+export async function prepareTimedCase(
+  entry,
+  environment,
+  directory,
+  java,
+  attempt,
+) {
+  const recorded = await timedAttempt(entry, directory, attempt, environment);
+  const { executionId, measurements, oracle } = recorded;
+  const { caseId, definition } = entry;
+  if (comparisonIdentity(oracle) !== comparisonIdentity(java.identity))
+    throw Error("Timed case requires the admitted comparison oracle");
+  const requests = await resolveCaseRequests(
+    entry,
+    environment,
+    java,
+    measurements,
+    executionId,
+  );
+  const { js, native, jsEvidence, nativeEvidence } = await observeCaseSemantics(
+    {
+      definition,
+      directory,
+      environment,
+      java,
+      ...requests,
+    },
+  );
+  const pins = {
+    js: jsEvidence ?? null,
+    native: nativeEvidence ?? null,
+    requestsSha256: comparisonIdentity(requests),
+  };
+  if (!jsEvidence || !nativeEvidence || !native.oracleVersion)
+    return frozenSnapshot({
+      status: "interrupted",
+      caseId,
+      executionId,
+      pins,
+      jsFailure: js.load?.status === "failed" ? js.load : null,
+      javaFailure:
+        native.javaLoad?.status === "failed" ? native.javaLoad : null,
+    });
+  return replayTimedCase(entry, directory, recorded, pins, environment);
+}
+
+export async function replayTimedCase(
+  entry,
+  directory,
+  attempt,
+  pins,
+  environment,
+) {
+  const recorded = await timedAttempt(entry, directory, attempt, environment);
+  const { executionId, measurements, oracle } = recorded;
+  const { caseId, definition, functionalWitnessLimit } = entry;
+  const request = await readJson(join(directory, "js-request.json"));
+  const javaRequest = await readJson(join(directory, "native-request.json"));
+  const { document, imports } = request;
+  const { originalRdfXml } = javaRequest;
+  const withoutPath = ({ path, ...identity }) => identity;
+  if (
+    comparisonIdentity(withoutPath(document)) !==
+      comparisonIdentity(definition.input) ||
+    comparisonIdentity(imports.map(withoutPath)) !==
+      comparisonIdentity(definition.imports) ||
+    (definition.originalRdfXml
+      ? comparisonIdentity(withoutPath(originalRdfXml.document)) !==
+          comparisonIdentity(definition.originalRdfXml.document) ||
+        comparisonIdentity(originalRdfXml.limits) !==
+          comparisonIdentity(definition.originalRdfXml.limits)
+      : originalRdfXml !== undefined)
+  )
+    throw Error("Timed case input differs from the declared documents");
+  const requests = caseRequests(
+    entry,
+    environment,
+    oracle,
+    measurements,
+    executionId,
+    {
+      document,
+      imports,
+      originalRdfXml,
+    },
+  );
+  if (
+    comparisonIdentity(requests) !== pins.requestsSha256 ||
+    comparisonIdentity(request) !== comparisonIdentity(requests.jsRequest)
+  )
+    throw Error("Timed case request differs from the selected workload");
+  const js = await readEvidence(
+    directory,
+    pins.js,
+    "js-load.json",
+    caseId,
+    executionId,
+  );
+  const expectedNative = await nativeSemanticRequest(
+    directory,
+    requests.nativeRequest,
+    js,
+  );
+  if (comparisonIdentity(javaRequest) !== comparisonIdentity(expectedNative))
+    throw Error("Timed case request differs from the selected workload");
+  await verifyCaseInputs(requests.nativeRequest);
+  const native = await readEvidence(
+    directory,
+    pins.native,
+    "native-result.json",
+    caseId,
+    executionId,
+  );
+  if (!matchesNativeVersion(native.oracleVersion, oracle))
+    throw Error("Timed case used a different oracle");
+  await verifySemanticArtifacts(
+    directory,
+    js,
+    native,
+    measurements,
+    functionalWitnessLimit,
+  );
+  const { offline, matchedProfiles } = comparisonSettings(
+    definition,
+    js,
+    native,
+  );
+  const { matchedDocument, matchedLoader } = documentSettings(
+    definition,
+    js,
+    native,
+  );
+  const expectations = loadExpectations(js, native);
+  if (
+    !offline ||
+    !matchedProfiles ||
+    !matchedDocument ||
+    !matchedLoader ||
+    native.effectiveSettings.strict !== false ||
+    native.effectiveSettings.loadAnnotationAxioms !== true ||
+    native.effectiveSettings.missingImports !== "THROW_EXCEPTION" ||
+    [js.load, native.javaLoad].some((load, index) => {
+      const count =
+        index === 0
+          ? expectations.expectedCounts.js
+          : expectations.expectedCounts.java;
+      return load?.status === "completed"
+        ? !Number.isSafeInteger(count) || count < 0
+        : !(
+            load?.status === "failed" &&
+            load.phase === "load" &&
+            typeof load.category === "string" &&
+            load.category
+          );
+    }) ||
+    (native.structure?.status === "match" &&
+      (js.functional?.status !== "completed" || !expectedNative.functionalPath))
+  )
+    throw Error("Incomplete or inconsistent timed case observation");
+  const verdict = caseVerdict(
+    definition,
+    ["behavior", "structure"],
+    js,
+    native,
+    null,
+  );
+  const refused =
+    js.load.status === "failed" || native.javaLoad.status === "failed";
+  return frozenSnapshot({
+    caseId,
+    executionId,
+    status: refused ? "refused" : verdict.status,
+    sameOperation: comparableLoadWork(definition, js, native),
+    ...expectations,
+    verdict,
+    pins,
+    semanticSha256: comparisonIdentity({
+      executionId,
+      caseId,
+      js: pins.js,
+      native: pins.native,
+      verdict,
+    }),
+    admissionSha256: comparisonIdentity(recorded),
+    ...requests,
+  });
 }
 
 function workerReceiptMatches(receipt, sample) {
@@ -2469,18 +2816,13 @@ async function verifyComparison(entries, measurements, options) {
             "Engine load summary differs from its worker observation",
           );
       }
-      const expectedWitnessLimit =
-        js.load.status === "completed" &&
-        (measurements.includes("structure") ||
-          measurements.includes("performance"))
-          ? functionalWitnessLimit
-          : undefined;
-      assertFunctionalWitnessObservation(
-        js.functional,
-        expectedWitnessLimit,
-        native.structure?.status === "match",
+      await verifySemanticArtifacts(
+        caseDirectory,
+        js,
+        native,
+        measurements,
+        functionalWitnessLimit,
       );
-      await verifyWorkerArtifacts(caseDirectory, js, native);
       const performance = measurements.includes("performance")
         ? await readEvidence(
             caseDirectory,
