@@ -396,12 +396,12 @@
       ],
       "callers": "compare-java-js api-benchmarks",
       "subject": "Verified JS package or explicit source candidate and Released Java classpath or separate pinned source oracle",
-      "operation": "Select and judge equivalent groups and memory trials across 70 definitions and both profiles",
+      "operation": "Select and judge equivalent groups and memory trials across 70 definitions and both profiles. Delegate JVM memory worker preparation to compileBenchmarkMemoryWorker.",
       "metrics": "First-use and batch ms, memory bytes",
       "output": "Comparison rows",
       "readers": "Controller and report API rows",
       "replacement": "Common group schedule and calculations",
-      "parity": "Check roster, consumption, exclusions and verdict against retained groups.",
+      "parity": "Check roster, consumption, exclusions and verdict against retained groups. Verify locked jars at compilation and sampling, sampler timeout ownership and no result after interruption.",
       "retirement": "Remove independent route after caller and reader parity."
     },
     {
@@ -798,12 +798,12 @@
       ],
       "callers": "performance measure",
       "subject": "npm or archive JS consumer",
-      "operation": "Plan or start standalone load",
+      "operation": "Plan or start standalone load. Pass like intent to installSubject so --like can select changed archive bytes as a new subject.",
       "metrics": "hrtime.bigint ns and peak working set bytes",
       "output": "Local run or dry plan",
       "readers": "performance list and compare",
       "replacement": "Shared schedule and current writer",
-      "parity": "Match dry-run scope, refusal and sealed attempt.",
+      "parity": "Match dry-run scope, refusal and sealed attempt. Allow same-version archive replacement under --like while enforcing saved identity for unchanged bytes and npm replay.",
       "retirement": "Keep as shared owner. Retire only superseded logic after reader migration."
     },
     {
@@ -814,12 +814,12 @@
       ],
       "callers": "performance schedule via cli.mjs",
       "subject": "npm or archive JS consumer",
-      "operation": "Prepare and execute shared schedule with distinct participants",
+      "operation": "Prepare and execute shared schedule with distinct participants. Pass frozen intent to installSubject for saved participants.",
       "metrics": "hrtime.bigint ns and peak working set bytes",
       "output": "Campaign plan and runs",
       "readers": "performance compare",
       "replacement": "Same schedule and writer as standalone",
-      "parity": "Check predecessor chain and distinct control copies.",
+      "parity": "Check predecessor chain and distinct control copies. Reject changed archive bytes before staging even at the saved version.",
       "retirement": "Keep as shared owner. Retire only superseded logic after reader migration."
     },
     {
@@ -886,12 +886,12 @@
       ],
       "callers": "installSubject, installCandidate and campaignSubject",
       "subject": "npm or archive JS consumer or identified source",
-      "operation": "Verify provenance, dependency pins, installation and sibling layout",
+      "operation": "Verify provenance, dependency pins, installation and sibling layout. With a saved identity, installSubject defaults to frozen replay and checks the digest and package identity before staging.",
       "metrics": "No clock",
       "output": "Verified subject and lock",
       "readers": "Load and comparison controllers",
       "replacement": "Single JS admission path",
-      "parity": "Refuse package substitution and fallback. Keep equal sibling paths.",
+      "parity": "Refuse saved source or name drift, replay version or digest drift and silent fallback. Only standalone --like may substitute different archive bytes. Keep equal sibling paths.",
       "retirement": "Keep one owner while referenced. Remove duplicates after parity."
     },
     {
@@ -1234,14 +1234,14 @@
         "util/owlapi-reference/validate-released-oracle.mjs",
         "scripts/java-toolchain.mjs"
       ],
-      "callers": "Comparison controller and profilers",
+      "callers": "Comparison controller, comparison-benchmarks.mjs and profilers",
       "subject": "Locked Java release or separate pinned source",
-      "operation": "Admit classpath and select JVM",
+      "operation": "Admit classpath and select JVM. compileComparisonOracle and compileBenchmarkMemoryWorker share comparisonJavaTools compiledWorker preparation for direct JVM launches.",
       "metrics": "No clock",
-      "output": "Verified classpath and Java tools",
+      "output": "Verified classpath, Java tools and direct worker launch arguments",
       "readers": "Java launchers",
       "replacement": "admitReleasedClasspath and one Java launcher",
-      "parity": "Reject jar drift, source substitution and undeclared JVM options.",
+      "parity": "Reject jar drift, source substitution, argument file replacement and undeclared JVM options. Preserve ontology XML policy and each worker's JVM settings.",
       "retirement": "Keep one owner while referenced. Remove duplicates after parity."
     },
     {
@@ -2164,18 +2164,21 @@
       "id": "architecture",
       "role": "gate",
       "paths": [
+        "scripts/dependency-file-access.mjs",
         "scripts/dependency-graph.mjs",
+        "scripts/dependency-graph.test.js",
+        "scripts/performance-inventory.mjs",
         "scripts/workflow-governance.mjs"
       ],
       "callers": "Architecture and workflow checks",
       "subject": "Maintained code and workflow edges",
-      "operation": "Check dependency boundaries and workflow obligations",
+      "operation": "Check dependency boundaries, performance producer and caller classifications and workflow obligations. Measure-Command is a detection pattern in performance-inventory.mjs.",
       "metrics": "Dependency edges, no clock",
       "output": "Policy violations",
       "readers": "CI",
       "replacement": "Retain this obligation outside performance results.",
-      "parity": "Unclassified producer fails. Ordinary correctness tests remain valid.",
-      "retirement": "Keep separate while required. Recheck isolation on contract change."
+      "parity": "Reject unclassified timed work and unclassified callers of producers. Ordinary correctness tests remain valid.",
+      "retirement": "Retain the architecture gate and its mutation tests after producer retirement."
     },
     {
       "id": "runtime-yields",
