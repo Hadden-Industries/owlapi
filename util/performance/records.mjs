@@ -27,7 +27,12 @@ import {
   parserMeasurement,
   parserProgramCase,
 } from "./parser-contract.mjs";
-import { checkPairedRounds } from "./pairing.mjs";
+import {
+  checkPairedRounds,
+  correctionLoads,
+  correctionPositions,
+  matchesControls,
+} from "./pairing.mjs";
 import {
   coldCheckpointClockPairs,
   hasComparisonEvidence,
@@ -95,8 +100,12 @@ export async function runSchemaIdentity() {
 }
 
 /** Validate against only the requested variant so diagnostics identify the offending field. */
-function check(row, type, version = 1) {
-  const validate = validators[version - 1]?.get(type);
+function check(row, type, version = 1, preserve = false) {
+  const key =
+    preserve && ["plan", "case", "run", "outcome", "worker"].includes(type)
+      ? "preserve" + type[0].toUpperCase() + type.slice(1)
+      : type;
+  const validate = validators[version - 1]?.get(key);
   if (row?.t !== type || !validate) throw Error("Expected " + type + " row");
   if (!validate(row))
     throw Error(
@@ -405,6 +414,207 @@ function checkProgramWorker(row, plan, program, run) {
     throw Error("Parser samples exceed worker interval");
 }
 
+/** First single preserve and first complete mapped load in frozen policy order. */
+export function preserveTrialCases(cases) {
+  const ordinary = cases.filter((row) => row.metric === "preserve-load");
+  const single = ordinary.find(
+    (row) => row.parsingMode === "preserve" && !row.loaderOptions.remoteImports,
+  );
+  const mapped = ordinary.find(
+    (row) =>
+      row.parsingMode === "compatible" && row.loaderOptions.remoteImports,
+  );
+  if (!single || !mapped) throw Error("Missing preserve trial cases");
+  return [single, mapped];
+}
+
+export function challengedDigest(sha256) {
+  const first = parseInt(sha256[0], 16);
+  return (first % 2 ? first - 1 : first + 1).toString(16) + sha256.slice(1);
+}
+
+const preserveProtocol = (plan) => plan.protocol === "preserve-load/1";
+
+// An opening interrupted before the run row can contain a strict prefix.
+// Reconstruct the roster from admitted policy positions, never from row IDs.
+function checkPreservePlan(plan, cases) {
+  const { rules, revision, controls, treatment } = plan;
+  admitBenchmarkPolicy({ ...rules, revision, controls });
+  for (const subject of plan.packages) {
+    validatePins(subject.dependencies);
+    if (
+      npmSemver.valid(subject.version) !== subject.version ||
+      (subject.source === "signed-source" &&
+        ("v" + subject.node !== treatment.node ||
+          new Set(subject.patches.map(([path]) => path)).size !==
+            subject.patches.length))
+    )
+      throw Error("Invalid preserve subject");
+  }
+  const total = correctionPositions.length + controls.length;
+  if (!Array.isArray(cases) || cases.length > total)
+    throw Error("Invalid preserve roster");
+  for (const [i, row] of cases.entries()) {
+    check(row, "case", 3, true);
+    const control = i >= correctionPositions.length;
+    if (row.n !== i + 1 || row.share !== 1 || !!row.control !== control)
+      throw Error("Invalid preserve position");
+    if (control) {
+      const expected = controls[i - correctionPositions.length];
+      if (
+        comparisonIdentity(row) !==
+        comparisonIdentity({
+          ...expected,
+          t: "case",
+          n: i + 1,
+          share: 1,
+          control: true,
+        })
+      )
+        throw Error("Invalid preserve controls");
+    } else {
+      const expected = rules.releaseSet[correctionPositions[i]];
+      const { fixture, profile, parsingMode } = row;
+      if (
+        row.metric !== "preserve-load" ||
+        comparisonIdentity({ fixture, profile, parsingMode }) !==
+          comparisonIdentity(expected)
+      )
+        throw Error("Invalid preserve case");
+      const peer = cases.slice(0, i).find((item) => item.fixture === fixture);
+      if (peer && peer.input !== row.input)
+        throw Error("Conflicting preserve inputs");
+    }
+  }
+  // Freeze revision 1 without consulting a potentially changed live catalogue
+  // during recovery. The policy pins the selection, but not every byte digest.
+  const inputs = cases
+    .slice(0, correctionPositions.length)
+    .map(({ input, loaderOptions }) => ({ input, loaderOptions }));
+  if (
+    inputs.length === correctionPositions.length &&
+    comparisonIdentity(inputs) !==
+      "5d0611877204e5642b4c1841e0a244f3e09852c5ecea15ff00efe6663de423ae"
+  )
+    throw Error("Invalid preserve input pins or options");
+  return Number(cases.length === total);
+}
+
+function checkPreserveHeader(plan, cases, run) {
+  const { confirmation, treatment } = plan;
+  const { environment: host, campaign, follows, roster } = run;
+  const assigned = cases.filter(
+    (row) => row.control || !confirmation || row.n === confirmation.case,
+  );
+  if (
+    !matchesControls(
+      cases.filter((row) => row.control),
+      plan.controls,
+    ) ||
+    !roster ||
+    roster.includes(campaign) ||
+    roster.includes(follows) ||
+    plan.trialRuns.some(
+      (id) => roster.includes(id) || id === campaign || id === follows,
+    ) ||
+    campaign === follows ||
+    follows !== (confirmation?.predecessor.campaign ?? null) ||
+    assigned.length !== run.assignment.length ||
+    assigned.some((row, i) => row.n !== run.assignment[i]) ||
+    host.runtime !== treatment.node ||
+    host.platform !== "win32" ||
+    host.arch !== "x64" ||
+    host.heapMiB !== 2048 ||
+    host.jobMiB !== 4096
+  )
+    throw Error("Invalid preserve dispatch");
+}
+
+/** These fields identify a dispatched slot even if no child starts. */
+export function preserveDispatch(run, number, round) {
+  return {
+    caseId: String(number),
+    executionId: run.run,
+    sampleId: String(round),
+    attempt: run.attempt,
+  };
+}
+
+// A closed byte budget includes both legal payloads and failure prefixes.
+// The native result is always kept before attempting semantic verification.
+const preserveWorkerLimit = 4096;
+
+function checkPreserveWorker(row, selected, run) {
+  const { ready, measurement, observation, status, reason, start, ms } = row;
+  const dispatch = preserveDispatch(run, row.case, row.round);
+  if (
+    Object.entries(dispatch).some(([key, value]) => row[key] !== value) ||
+    Buffer.byteLength(line(row)) > preserveWorkerLimit
+  )
+    throw Error("Invalid preserve worker dispatch or size");
+  const launched = start !== undefined;
+  const busy = ready?.busyFraction > 0.1;
+  if (
+    launched !== (ms !== undefined) ||
+    start + ms > Number.MAX_SAFE_INTEGER ||
+    (!!ready && (!launched || ready.refused !== busy)) ||
+    (!!measurement && !ready) ||
+    (!!observation && !measurement)
+  )
+    throw Error("Invalid preserve worker prefix");
+  const stopped = reason === "exit" || reason === "timeout";
+  if (
+    status === "refused"
+      ? ready ||
+        (launched
+          ? !stopped && !["binding", "preflight"].includes(reason)
+          : !["admission", "launch"].includes(reason))
+      : status === "failed"
+        ? !ready ||
+          (!stopped &&
+            (observation
+              ? reason !== "postcondition"
+              : measurement
+                ? reason !== "verification"
+                : !["prepare", "warmup", "operation"].includes(reason)))
+        : status !== "completed" || !observation || reason
+  )
+    throw Error("Invalid preserve worker result");
+  if (measurement) {
+    // One completed operation even if the later model traversal failed.
+    parserMeasurement(
+      measurement,
+      1,
+      { expectedConsumption: 1 },
+      "event-loop",
+      { memory: { budgetMiB: run.environment.jobMiB }, timeoutMs: ms },
+    );
+  }
+  if (observation) {
+    const { input, profile, parsingMode, sourceTransport, loaderOptions } =
+      selected;
+    const { members, inputs } = observation;
+    if (
+      comparisonIdentity(inputs) !==
+        comparisonIdentity({
+          input,
+          profile,
+          parsingMode,
+          sourceTransport,
+          loaderOptions,
+        }) ||
+      members.filter((member) => member.root).length !== 1 ||
+      members.length !== 1 + Number(loaderOptions.remoteImports) ||
+      new Set(
+        members.map(({ ontologyIRI, versionIRI }) =>
+          comparisonIdentity([ontologyIRI, versionIRI]),
+        ),
+      ).size !== members.length
+    )
+      throw Error("Invalid preserve observation");
+  }
+}
+
 /** Hash the validated UTF-8 plan as written. Reject unknown versions and ambiguous case references. */
 export function planDigest(plan, cases) {
   if (checkPlanPrefix(plan, cases) !== plan.shares) throw Error("Empty share");
@@ -431,7 +641,8 @@ export function planDigest(plan, cases) {
 function checkPlanPrefix(plan, cases) {
   if (!Number.isInteger(plan?.schema) || !validators[plan.schema - 1])
     throw Error("Unknown run schema");
-  check(plan, "plan", plan?.schema);
+  check(plan, "plan", plan?.schema, preserveProtocol(plan));
+  if (preserveProtocol(plan)) return checkPreservePlan(plan, cases);
   if (plan.schema === 3) return checkProgramPlan(plan, cases);
   if (plan.schema === 2) checkPairedRounds(plan.rounds);
   if (plan.methods && plan.methods.length !== plan.packages.length)
@@ -837,8 +1048,30 @@ function launchBytes(type, known) {
 
 /** Project a shared assignment onto one package, including the dedicated control copy. */
 function participantCases(plan, cases, run) {
-  check(run, "run", plan.schema);
-  if (plan.schema === 3) {
+  const preserve = preserveProtocol(plan);
+  if (preserve && plan.mode === "trial") {
+    check(run, "run", 1);
+    const host = run.environment;
+    if (
+      run.control ||
+      run.campaign !== null ||
+      run.follows !== null ||
+      run.attempt !== 1 ||
+      run.share !== 1 ||
+      run.run !== plan.trialRuns[run.package - 1] ||
+      host.runtime !== plan.treatment.node ||
+      host.platform !== "win32" ||
+      host.arch !== "x64" ||
+      host.heapMiB !== 2048 ||
+      host.jobMiB !== 4096 ||
+      host.resolvedModule !== "index.js"
+    )
+      throw Error("Invalid preserve trial dispatch");
+    return preserveTrialCases(cases);
+  }
+  check(run, "run", plan.schema, preserve);
+  if (preserve) checkPreserveHeader(plan, cases, run);
+  else if (plan.schema === 3) {
     const [subject] = plan.packages;
     const host = run.environment;
     if (
@@ -855,7 +1088,7 @@ function participantCases(plan, cases, run) {
     return cases;
   }
   const share = cases.filter((row) => row.share === run.share);
-  if (plan.schema !== 2)
+  if (!preserve && plan.schema !== 2)
     return share.filter((row) => !run.control || row.control);
   if (
     run.roster &&
@@ -867,7 +1100,7 @@ function participantCases(plan, cases, run) {
   const selected = share.filter((row) => assignment.has(row.n));
   if (
     selected.length !== assignment.size ||
-    (run.attempt === 1 && selected.length !== share.length) ||
+    (!preserve && run.attempt === 1 && selected.length !== share.length) ||
     selected.filter((row) => row.control).length !== 2 ||
     (run.control && run.package !== 1) ||
     run.package > plan.packages.length
@@ -896,15 +1129,25 @@ function measuredBytes(number, round, n) {
   );
 }
 
+function preserveBytes(n) {
+  const outside = widestReading(schema.$defs.outside.anyOf[1]);
+  return preserveWorkerLimit + launchBytes("activity", { n, outside });
+}
+
 /** Bound one scheduled file before opening it. Count the whole plan, but only
  * this participant's outcomes and measurements. Return over-budget sizes so
  * the caller can repartition. No loop depends on the configured round count. */
 export function campaignRunBytes(plan, cases, header) {
-  if (plan.schema !== 2) throw Error("Expected a scheduled campaign");
+  const preserve = preserveProtocol(plan);
+  if (plan.schema !== 2 && !(preserve && plan.mode === "scheduled"))
+    throw Error("Expected a scheduled campaign");
   const run = { ...header, plan: planDigest(plan, cases) };
   const selected = participantCases(plan, cases, run);
   const rounds = plan.rounds + 2;
-  const recorded = selected.length * rounds;
+  const treatments = preserve
+    ? selected.filter((row) => !row.control).length
+    : 0;
+  const recorded = selected.length * rounds - treatments * 2;
   if (!Number.isSafeInteger(recorded))
     throw Error("Invalid campaign worker count");
   const end = {
@@ -915,18 +1158,40 @@ export function campaignRunBytes(plan, cases, header) {
     sha256: "0".repeat(64),
   };
   let bytes = Buffer.byteLength([plan, ...cases, run, end].map(line).join(""));
-  for (const { n } of selected)
+  for (const { n, control } of selected) {
+    if (preserve && !control) {
+      bytes += plan.rounds * preserveBytes(Number.MAX_SAFE_INTEGER);
+      continue;
+    }
     bytes +=
       admissionBytes(n, run.environment.resolvedModule) +
       rounds * measuredBytes(n, rounds, Number.MAX_SAFE_INTEGER);
+  }
   if (!Number.isSafeInteger(bytes)) throw Error("Invalid campaign size");
   return bytes;
 }
 
 /** Track the per-case schedule in one pass for both append and replay. No row mutates a slot before validation. */
 function begin(plan, cases, run) {
+  const selected = participantCases(plan, cases, run);
+  const preserve = preserveProtocol(plan);
+  const trial = preserve && plan.mode === "trial";
+  const rounds = trial ? 1 : plan.rounds;
+  const turns =
+    preserve && !trial ? [...correctionLoads(plan.confirmation?.case)] : [];
+  const schedule = trial
+    ? selected.map(({ n }, i) => ({ case: n, round: 1, n: i + 1 }))
+    : preserve && !run.control
+      ? turns
+          .map((slot, i) => ({ ...slot, n: i + 1 }))
+          .filter((slot) => slot.package === run.package)
+      : [];
+  let measured = 0;
+  const outcomes = preserve
+    ? selected.filter((row) => row.control).length
+    : selected.length;
   const slots = new Map(
-    participantCases(plan, cases, run).map((row) => [
+    selected.map((row) => [
       row.n,
       {
         metric: row.metric,
@@ -956,7 +1221,8 @@ function begin(plan, cases, run) {
         ? parserReplyLimit(cases[0].definition)
         : 0;
   const headerBytes = bytes;
-  const program = plan.schema === 3;
+  const program = plan.schema === 3 && !preserve;
+  if (trial) reserve(bytes + 2 * preserveBytes(2) + 512, 2);
   function beforeLaunch(number, round, globalN) {
     if (program) {
       if (number !== 1 || round !== 1 || record.workers.length)
@@ -967,22 +1233,53 @@ function begin(plan, cases, run) {
       return;
     }
     const n = record.workers.length;
+    if (preserve) {
+      const slot = slots.get(number);
+      if (!slot || awaitingActivity) throw Error("Invalid preserve dispatch");
+      if (slot.metric === "preserve-load") {
+        if (record.outcomes.length !== outcomes)
+          throw Error("Missing control outcomes");
+        const next = schedule[measured];
+        if (
+          !next ||
+          next.n !== globalN ||
+          next.case !== number ||
+          next.round + (next.series === "reverse" ? 5 : 0) !== round
+        )
+          throw Error("Invalid preserve worker dispatch");
+      } else if (
+        !round
+          ? slot.status || n
+          : measured !== schedule.length ||
+            globalN <= turns.length ||
+            slot.status !== "loaded" ||
+            round !== slot.round + 1 ||
+            round > rounds + 2
+      ) {
+        throw Error("Invalid preserve control dispatch");
+      }
+    }
     if (!round) {
       const size = admissionBytes(number, run.environment.resolvedModule);
       reserve(bytes + size, n);
       return;
     }
-    const position = plan.schema === 2 ? globalN : n + 1;
+    const position = plan.schema === 2 || preserve ? globalN : n + 1;
     if (
-      plan.schema === 2 &&
+      (plan.schema === 2 || preserve) &&
       (!Number.isSafeInteger(position) ||
         position <= (record.workers.at(-1)?.n ?? 0))
     )
       throw Error("Invalid global worker position");
-    reserve(bytes + measuredBytes(number, round, position), n + 1);
+    const size =
+      slots.get(number)?.metric === "preserve-load"
+        ? preserveBytes(position)
+        : measuredBytes(number, round, position);
+    reserve(bytes + size, n + 1);
   }
   function accept(row) {
-    check(row, row.t, plan.schema);
+    check(row, row.t, plan.schema, preserve);
+    if (row.t === "pinDrift" && !trial) throw Error("Unexpected trial control");
     if (
       row.exitAfterVerdict &&
       (row.exitAfterReply ||
@@ -1000,7 +1297,7 @@ function begin(plan, cases, run) {
       if (row.n !== awaitingActivity?.n)
         throw Error("Unexpected worker activity");
       if (
-        program &&
+        (program || preserve) &&
         row.outside !== null &&
         (awaitingActivity.start === undefined ||
           row.outside[0] > row.outside[1] ||
@@ -1011,6 +1308,17 @@ function begin(plan, cases, run) {
       awaitingActivity = undefined;
     } else if (awaitingActivity) {
       throw Error("Missing worker activity");
+    } else if (row.t === "pinDrift") {
+      if (
+        record.pinDrift ||
+        measured !== 2 ||
+        row.case !== selected[1].n ||
+        row.input !== selected[1].input ||
+        row.challenged !== challengedDigest(row.expected) ||
+        nextSize - bytes > 512
+      )
+        throw Error("Invalid preserve trial control");
+      record.pinDrift = row;
     } else if (row.t === "external") {
       const bytes = Buffer.from(row.base64, "base64");
       if (
@@ -1020,7 +1328,12 @@ function begin(plan, cases, run) {
         throw Error("Invalid external output");
       record.external.push(row);
     } else if (row.t === "outcome") {
-      if (!slot || slot.status || record.workers.length)
+      if (
+        !slot ||
+        slot.metric === "preserve-load" ||
+        slot.status ||
+        record.workers.length
+      )
         throw Error("Duplicate, late or unplanned outcome");
       if (!hasExpectedBinding(row, run.environment.resolvedModule))
         throw Error("Loaded module differs from resolution");
@@ -1117,10 +1430,18 @@ function begin(plan, cases, run) {
         beforeLaunch(row.case, row.round);
         checkProgramWorker(row, plan, cases[0], run);
         slot.status = row.status;
+      } else if (slot?.metric === "preserve-load") {
+        beforeLaunch(row.case, row.round, row.n);
+        checkPreserveWorker(row, cases[row.case - 1], run);
+        measured++;
+        slot.round++;
+        slot.status = "recorded";
       } else {
+        if (preserve) beforeLaunch(row.case, row.round, row.n);
         if (
+          (preserve && row.caseId !== undefined) ||
           slot?.status !== "loaded" ||
-          record.outcomes.length !== slots.size ||
+          record.outcomes.length !== outcomes ||
           // A standalone file includes every attempt across cases and
           // replacements. Campaign and control files can be subsequences.
           (run.campaign === null && !run.control
@@ -1128,7 +1449,8 @@ function begin(plan, cases, run) {
             : row.n <= (record.workers.at(-1)?.n ?? 0)) ||
           row.round !== slot.round + 1 ||
           row.round >
-            plan.rounds + (plan.schema === 2 ? 2 : Math.min(slot.lost, 2))
+            plan.rounds +
+              (plan.schema === 2 || preserve ? 2 : Math.min(slot.lost, 2))
         )
           throw Error("Duplicate, out of order or unplanned worker");
         checkReadings(row, slot);
@@ -1145,10 +1467,13 @@ function begin(plan, cases, run) {
   }
   function end(state) {
     if (state === "complete") {
+      if (trial && !record.pinDrift)
+        throw Error("Missing preserve trial control");
       if (awaitingActivity) throw Error("Missing worker activity");
       for (const slot of slots.values())
         if (
           !slot.status ||
+          (slot.metric === "preserve-load" && slot.round !== rounds) ||
           (slot.status === "loaded" &&
             slot.round < plan.rounds + Math.min(slot.lost, 2))
         )
@@ -1157,7 +1482,7 @@ function begin(plan, cases, run) {
     const metadata = {
       t: "end",
       state,
-      planned: slots.size * plan.rounds,
+      planned: slots.size * rounds,
       recorded: record.workers.length,
     };
     // Even a full schedule may be interrupted between the last flush and rename.
@@ -1189,7 +1514,13 @@ export async function createRun(directory, header) {
   run.plan = planDigest(plan, cases);
   if (plan.schema === 2 && !run.roster) throw Error("Expected dispatch roster");
   const session = begin(plan, cases, run);
-  if (plan.schema === 3) session.beforeLaunch(1, 1);
+  if (preserveProtocol(plan)) {
+    if (
+      plan.mode !== "trial" &&
+      campaignRunBytes(plan, cases, run) > plan.rules.maxRunBytes
+    )
+      throw Error("Run exceeds size limit");
+  } else if (plan.schema === 3) session.beforeLaunch(1, 1);
   else if (
     run.campaign === null &&
     !run.control &&

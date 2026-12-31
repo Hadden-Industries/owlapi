@@ -155,11 +155,16 @@ export function importEvidence(
     : undefined;
   return {
     contexts,
-    acquisition: comparisonIdentity({
-      root: identity(root),
-      declarations: edges.sort(),
-      mappings: evidence.mappings.map(comparisonIdentity).sort(),
-      reads: evidence.reads.toSorted(),
-    }),
+    acquisition: acquisitionDigest(identity(root), edges, evidence),
   };
+}
+
+/** The live traversal and catalogue-based trial check bind the same facts. */
+export function acquisitionDigest(root, edges, { mappings, reads }) {
+  return comparisonIdentity({
+    root,
+    declarations: edges.toSorted(),
+    mappings: mappings.map(comparisonIdentity).sort(),
+    reads: reads.toSorted(),
+  });
 }

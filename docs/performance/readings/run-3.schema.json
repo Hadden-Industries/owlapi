@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "OwlAPI typed performance run v3",
-  "description": "Diagnostic standalone parser program or native API batch suite. One JSON object per LF. Plan, case and run precede one fresh worker, activity and end. Interrupted runs may retain only a prefix. Neither protocol qualifies a release or supplies a paired comparison.",
+  "description": "Standalone parser and API programs or a scheduled preserve-load comparison. Each line is a compact UTF-8 object followed by LF. The plan selects a single protocol. Only a verified dispatch and its complete evidence can support a comparison.",
   "oneOf": [
     {
       "$ref": "#/$defs/plan"
@@ -20,6 +20,27 @@
     },
     {
       "$ref": "run-1.schema.json#/$defs/end"
+    },
+    {
+      "$ref": "#/$defs/preservePlan"
+    },
+    {
+      "$ref": "#/$defs/preserveCase"
+    },
+    {
+      "$ref": "#/$defs/preserveRun"
+    },
+    {
+      "$ref": "#/$defs/preserveOutcome"
+    },
+    {
+      "$ref": "#/$defs/preserveWorker"
+    },
+    {
+      "$ref": "#/$defs/trialRun"
+    },
+    {
+      "$ref": "#/$defs/pinDrift"
     }
   ],
   "$defs": {
@@ -1241,6 +1262,709 @@
       ],
       "additionalProperties": false,
       "description": "One completed untimed class graph check in required profile order. Only present for the budget option, after first use and before any warmup."
+    },
+    "signedSource": {
+      "type": "object",
+      "properties": {
+        "source": {
+          "const": "signed-source"
+        },
+        "commit": {
+          "$ref": "run-1.schema.json#/$defs/plan/properties/code"
+        },
+        "tree": {
+          "$ref": "run-1.schema.json#/$defs/plan/properties/code"
+        },
+        "sourceSha256": {
+          "$ref": "run-1.schema.json#/$defs/sha"
+        },
+        "name": {
+          "const": "@hadden-industries/owlapi"
+        },
+        "version": {
+          "$ref": "run-1.schema.json#/$defs/text"
+        },
+        "sourceNode": {
+          "type": "string",
+          "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+        },
+        "node": {
+          "type": "string",
+          "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+        },
+        "packageLockSha256": {
+          "$ref": "run-1.schema.json#/$defs/sha"
+        },
+        "developmentPinsSha256": {
+          "$ref": "run-1.schema.json#/$defs/sha"
+        },
+        "patches": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "prefixItems": [
+              {
+                "type": "string",
+                "pattern": "^patches/(?:[A-Za-z0-9_@+-][A-Za-z0-9_@.+-]*/)*[A-Za-z0-9_@+-][A-Za-z0-9_@.+-]*\\.patch$"
+              },
+              {
+                "type": "string",
+                "pattern": "^sha512-[A-Za-z0-9+/]{86}==$"
+              }
+            ]
+          },
+          "uniqueItems": true
+        },
+        "dependencies": {
+          "const": []
+        },
+        "installed": {
+          "$ref": "run-1.schema.json#/$defs/sha"
+        }
+      },
+      "required": [
+        "source",
+        "commit",
+        "tree",
+        "sourceSha256",
+        "name",
+        "version",
+        "sourceNode",
+        "node",
+        "packageLockSha256",
+        "developmentPinsSha256",
+        "patches",
+        "dependencies",
+        "installed"
+      ],
+      "additionalProperties": false
+    },
+    "preservePlan": {
+      "type": "object",
+      "properties": {
+        "t": {
+          "const": "plan"
+        },
+        "schema": {
+          "const": 3
+        },
+        "mode": {
+          "enum": [
+            "trial",
+            "scheduled"
+          ]
+        },
+        "protocol": {
+          "const": "preserve-load/1"
+        },
+        "engine": {
+          "const": "javascript"
+        },
+        "packages": {
+          "oneOf": [
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/signedSource"
+              },
+              "minItems": 2,
+              "maxItems": 2
+            },
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/plan/properties/packages/items/oneOf/1"
+              },
+              "minItems": 2,
+              "maxItems": 2
+            }
+          ]
+        },
+        "rounds": {
+          "const": 10
+        },
+        "shares": {
+          "const": 1
+        },
+        "seed": {
+          "$ref": "run-1.schema.json#/$defs/plan/properties/seed"
+        },
+        "envelope": {
+          "const": "standard"
+        },
+        "rules": {
+          "$ref": "run-1.schema.json#/$defs/rules"
+        },
+        "revision": {
+          "const": 1
+        },
+        "controls": {
+          "$ref": "#/$defs/plan/properties/controls"
+        },
+        "code": {
+          "$ref": "run-1.schema.json#/$defs/plan/properties/code"
+        },
+        "harness": {
+          "$ref": "run-1.schema.json#/$defs/sha"
+        },
+        "treatment": {
+          "type": "object",
+          "properties": {
+            "node": {
+              "type": "string",
+              "pattern": "^v[0-9]+\\.[0-9]+\\.[0-9]+$"
+            },
+            "nodeHeapMiB": {
+              "const": 512
+            },
+            "exposeGc": {
+              "const": true
+            },
+            "entry": {
+              "const": "root"
+            },
+            "sampleIntervalMs": {
+              "const": 5
+            },
+            "warmups": {
+              "const": 1
+            },
+            "admission": {
+              "$ref": "run-1.schema.json#/$defs/sha"
+            }
+          },
+          "required": [
+            "node",
+            "nodeHeapMiB",
+            "exposeGc",
+            "entry",
+            "sampleIntervalMs",
+            "warmups"
+          ],
+          "additionalProperties": false,
+          "description": "Effective settings for each treatment worker. Admission hashes the separate verified trial evidence for both subjects. The run environment describes the standard controller and dedicated control protocol."
+        },
+        "confirmation": {
+          "type": "object",
+          "properties": {
+            "case": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 16
+            },
+            "metric": {
+              "enum": [
+                "wallMs",
+                "peakHeapBytes"
+              ]
+            },
+            "predecessor": {
+              "type": "object",
+              "properties": {
+                "campaign": {
+                  "$ref": "run-1.schema.json#/$defs/id"
+                },
+                "share": {
+                  "const": 1
+                },
+                "attempt": {
+                  "const": 1
+                },
+                "plan": {
+                  "$ref": "run-1.schema.json#/$defs/sha"
+                },
+                "runs": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "run-1.schema.json#/$defs/sha"
+                  },
+                  "minItems": 3,
+                  "maxItems": 3,
+                  "uniqueItems": true
+                }
+              },
+              "required": [
+                "campaign",
+                "share",
+                "attempt",
+                "plan",
+                "runs"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "case",
+            "metric",
+            "predecessor"
+          ],
+          "additionalProperties": false,
+          "description": "Only for one new campaign following the original. End digests in control, baseline and candidate order require independent predecessor verification."
+        },
+        "trialRuns": {
+          "type": "array",
+          "items": {
+            "$ref": "run-1.schema.json#/$defs/id"
+          },
+          "minItems": 2,
+          "maxItems": 2,
+          "uniqueItems": true,
+          "description": "Ordered subject trial run IDs, allocated before capturing either trial."
+        }
+      },
+      "required": [
+        "t",
+        "schema",
+        "mode",
+        "protocol",
+        "engine",
+        "packages",
+        "rounds",
+        "shares",
+        "seed",
+        "envelope",
+        "rules",
+        "revision",
+        "controls",
+        "code",
+        "harness",
+        "treatment",
+        "trialRuns"
+      ],
+      "additionalProperties": false,
+      "if": {
+        "properties": {
+          "mode": {
+            "const": "trial"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "treatment": {
+            "not": {
+              "type": "object",
+              "properties": {
+                "admission": {}
+              },
+              "required": [
+                "admission"
+              ]
+            }
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "treatment": {
+            "type": "object",
+            "properties": {
+              "admission": {}
+            },
+            "required": [
+              "admission"
+            ]
+          }
+        }
+      }
+    },
+    "preserveCase": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "t": {
+              "const": "case"
+            },
+            "n": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 16
+            },
+            "fixture": {
+              "$ref": "run-1.schema.json#/$defs/text"
+            },
+            "metric": {
+              "const": "preserve-load"
+            },
+            "share": {
+              "const": 1
+            },
+            "control": {
+              "const": false
+            },
+            "input": {
+              "$ref": "run-1.schema.json#/$defs/case/properties/input"
+            },
+            "profile": {
+              "$ref": "run-1.schema.json#/$defs/case/properties/profile"
+            },
+            "parsingMode": {
+              "$ref": "run-1.schema.json#/$defs/case/properties/parsingMode"
+            },
+            "loaderOptions": {
+              "$ref": "run-1.schema.json#/$defs/case/properties/loaderOptions"
+            },
+            "sourceTransport": {
+              "const": "in-memory-string"
+            }
+          },
+          "required": [
+            "t",
+            "n",
+            "fixture",
+            "metric",
+            "share",
+            "input",
+            "profile",
+            "parsingMode",
+            "loaderOptions",
+            "sourceTransport"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "$ref": "run-1.schema.json#/$defs/case"
+        }
+      ]
+    },
+    "preserveRun": {
+      "$ref": "run-2.schema.json#/$defs/run",
+      "type": "object",
+      "properties": {
+        "roster": {
+          "type": "array",
+          "maxItems": 3
+        },
+        "attempt": {
+          "const": 1
+        },
+        "share": {
+          "const": 1
+        }
+      },
+      "required": [
+        "roster"
+      ]
+    },
+    "preserveOutcome": {
+      "$ref": "run-1.schema.json#/$defs/outcome"
+    },
+    "preserveWorker": {
+      "oneOf": [
+        {
+          "$ref": "run-1.schema.json#/$defs/worker"
+        },
+        {
+          "$ref": "#/$defs/treatmentWorker"
+        }
+      ]
+    },
+    "preserveMeasurement": {
+      "type": "object",
+      "properties": {
+        "wallMs": {
+          "$ref": "#/$defs/sample/properties/wallMs"
+        },
+        "operationMs": {
+          "$ref": "#/$defs/sample/properties/operationMs"
+        },
+        "postOperationMs": {
+          "$ref": "#/$defs/sample/properties/postOperationMs"
+        },
+        "maxEventLoopDelayMs": {
+          "$ref": "#/$defs/sample/properties/maxEventLoopDelayMs"
+        },
+        "peakHeapBytes": {
+          "$ref": "#/$defs/sample/properties/peakHeapBytes"
+        },
+        "peakHeapDeltaBytes": {
+          "$ref": "#/$defs/sample/properties/peakHeapDeltaBytes"
+        },
+        "retainedHeapDeltaBytes": {
+          "$ref": "#/$defs/sample/properties/retainedHeapDeltaBytes"
+        }
+      },
+      "required": [
+        "wallMs",
+        "operationMs",
+        "postOperationMs",
+        "maxEventLoopDelayMs",
+        "peakHeapBytes",
+        "peakHeapDeltaBytes",
+        "retainedHeapDeltaBytes"
+      ],
+      "additionalProperties": false,
+      "description": "One ungrouped sampleEventLoop observation, including its terminal timer turn. All durations in milliseconds and heap readings in bytes."
+    },
+    "preserveObservation": {
+      "type": "object",
+      "properties": {
+        "inputs": {
+          "type": "object",
+          "properties": {
+            "input": {
+              "$ref": "run-1.schema.json#/$defs/case/properties/input"
+            },
+            "profile": {
+              "$ref": "run-1.schema.json#/$defs/case/properties/profile"
+            },
+            "parsingMode": {
+              "$ref": "run-1.schema.json#/$defs/case/properties/parsingMode"
+            },
+            "loaderOptions": {
+              "$ref": "run-1.schema.json#/$defs/case/properties/loaderOptions"
+            },
+            "sourceTransport": {
+              "const": "in-memory-string"
+            }
+          },
+          "required": [
+            "input",
+            "profile",
+            "parsingMode",
+            "loaderOptions",
+            "sourceTransport"
+          ],
+          "additionalProperties": false
+        },
+        "acquisition": {
+          "$ref": "run-1.schema.json#/$defs/sha"
+        },
+        "model": {
+          "$ref": "run-1.schema.json#/$defs/sha"
+        },
+        "members": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "root": {
+                "type": "boolean"
+              },
+              "ontologyIRI": {
+                "anyOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "string",
+                    "maxLength": 512,
+                    "pattern": "^(?:https?://|urn:)[^\\s\\\\]+$"
+                  }
+                ]
+              },
+              "versionIRI": {
+                "anyOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "string",
+                    "maxLength": 512,
+                    "pattern": "^(?:https?://|urn:)[^\\s\\\\]+$"
+                  }
+                ]
+              },
+              "axioms": {
+                "$ref": "run-1.schema.json#/$defs/count"
+              },
+              "annotations": {
+                "$ref": "run-1.schema.json#/$defs/count"
+              }
+            },
+            "required": [
+              "root",
+              "ontologyIRI",
+              "versionIRI",
+              "axioms",
+              "annotations"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 1,
+          "maxItems": 2
+        },
+        "settings": {
+          "$ref": "run-1.schema.json#/$defs/sha"
+        }
+      },
+      "required": [
+        "inputs",
+        "acquisition",
+        "model",
+        "members",
+        "settings"
+      ],
+      "additionalProperties": false
+    },
+    "treatmentWorker": {
+      "type": "object",
+      "properties": {
+        "t": {
+          "const": "worker"
+        },
+        "n": {
+          "$ref": "run-1.schema.json#/$defs/positive"
+        },
+        "case": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16
+        },
+        "round": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10
+        },
+        "caseId": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]?$"
+        },
+        "executionId": {
+          "$ref": "run-1.schema.json#/$defs/id"
+        },
+        "sampleId": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]?$"
+        },
+        "attempt": {
+          "const": 1
+        },
+        "status": {
+          "enum": [
+            "completed",
+            "refused",
+            "failed"
+          ]
+        },
+        "reason": {
+          "enum": [
+            "admission",
+            "launch",
+            "binding",
+            "preflight",
+            "prepare",
+            "warmup",
+            "operation",
+            "verification",
+            "postcondition",
+            "timeout",
+            "exit"
+          ]
+        },
+        "start": {
+          "$ref": "run-1.schema.json#/$defs/positive"
+        },
+        "ms": {
+          "$ref": "#/$defs/worker/oneOf/0/properties/ms"
+        },
+        "ready": {
+          "type": "object",
+          "properties": {
+            "module": {
+              "const": "index.js"
+            },
+            "busyFraction": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "refused": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "module",
+            "busyFraction",
+            "refused"
+          ],
+          "additionalProperties": false
+        },
+        "measurement": {
+          "$ref": "#/$defs/preserveMeasurement"
+        },
+        "observation": {
+          "$ref": "#/$defs/preserveObservation"
+        }
+      },
+      "required": [
+        "t",
+        "n",
+        "case",
+        "round",
+        "caseId",
+        "executionId",
+        "sampleId",
+        "attempt",
+        "status"
+      ],
+      "additionalProperties": false,
+      "description": "Dispatch IDs are known before launch. The worker reports readiness, native sample and verified observation in sequence. A busy preflight may continue but never supplies quiet evidence. Rounds 1–5 are main, 6–10 reverse."
+    },
+    "trialRun": {
+      "allOf": [
+        {
+          "$ref": "run-1.schema.json#/$defs/run"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "campaign": {
+              "const": null
+            },
+            "follows": {
+              "const": null
+            },
+            "control": {
+              "const": false
+            },
+            "attempt": {
+              "const": 1
+            },
+            "share": {
+              "const": 1
+            }
+          }
+        }
+      ]
+    },
+    "pinDrift": {
+      "type": "object",
+      "properties": {
+        "t": {
+          "const": "pinDrift"
+        },
+        "case": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16
+        },
+        "input": {
+          "$ref": "run-1.schema.json#/$defs/sha"
+        },
+        "expected": {
+          "$ref": "run-1.schema.json#/$defs/sha"
+        },
+        "challenged": {
+          "$ref": "run-1.schema.json#/$defs/sha"
+        },
+        "reason": {
+          "const": "digest"
+        }
+      },
+      "required": [
+        "t",
+        "case",
+        "input",
+        "expected",
+        "challenged",
+        "reason"
+      ],
+      "additionalProperties": false,
+      "description": "Admission refused the mapped root with one digest bit changed, bracketed by successful checks of the original request."
     }
   }
 }

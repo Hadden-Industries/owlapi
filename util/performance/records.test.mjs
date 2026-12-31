@@ -8,6 +8,12 @@ import {
   parserProgramCase,
   parserPrograms,
 } from "./parser-contract.mjs";
+import { correctionPositions } from "./pairing.mjs";
+import {
+  capturePinDrift,
+  readValidatedPreserveTrials,
+} from "./preserve-trials.mjs";
+import { loadingInputs } from "./input-identity.mjs";
 import { failureOutcome } from "./failure-outcome.mjs";
 import * as locks from "../../scripts/comparison-host-lock.mjs";
 import { installedContentDigest } from "../owlapi-reference/comparison-subject.mjs";
@@ -42,6 +48,8 @@ import {
   createRun,
   readRun,
   planDigest,
+  preserveDispatch,
+  preserveTrialCases,
   newRunId,
   recoverRuns,
   validateAppend,
@@ -2185,6 +2193,451 @@ it("keeps increasing gaps between campaign attempts in an interrupted prefix", a
   await appendReading(writer, { ...worker(2), n: 4 });
   const saved = await readRun(await writer.seal("interrupted"));
   expect(saved.workers.map((row) => row.n)).toEqual([2, 4]);
+});
+
+// No launches, installation or host telemetry. The case pins come from
+// the same offline catalogue as a real campaign. The worker frames below
+// are fixed examples of a one-document observation and a terminal turn.
+async function preserveHeader(confirmation = false) {
+  const { rules, revision, controls } = await planner.benchmarkPolicy();
+  const { selected } = await planner.selectLoads(
+    correctionPositions.map((i) => ({
+      ...rules.releaseSet[i],
+      metric: "preserve-load",
+    })),
+    rules,
+  );
+  const rows = selected.map(({ row }) => ({
+    ...row,
+    sourceTransport: "in-memory-string",
+  }));
+  for (const spec of controls)
+    rows.push({
+      t: "case",
+      ...spec,
+      n: rows.length + 1,
+      share: 1,
+      control: true,
+    });
+  const original = newRunId();
+  const schedule = {
+    ...plan,
+    schema: 3,
+    mode: "scheduled",
+    protocol: "preserve-load/1",
+    trialRuns: [newRunId(), newRunId()],
+    engine: "javascript",
+    rounds: 10,
+    revision,
+    controls,
+    rules,
+    packages: [
+      { ...plan.packages[0], dependencies: [] },
+      {
+        ...plan.packages[0],
+        source: "archive",
+        archive: digest("candidate"),
+        installed: digest("candidate tree"),
+        dependencies: [],
+      },
+    ],
+    treatment: {
+      node: run.environment.runtime,
+      nodeHeapMiB: 512,
+      exposeGc: true,
+      entry: "root",
+      sampleIntervalMs: 5,
+      warmups: 1,
+      admission: digest("both trials"),
+    },
+    ...(confirmation && {
+      confirmation: {
+        case: 1,
+        metric: "wallMs",
+        predecessor: {
+          campaign: original,
+          share: 1,
+          attempt: 1,
+          plan: digest("original plan"),
+          runs: ["control", "baseline", "candidate"].map(digest),
+        },
+      },
+    }),
+  };
+  return {
+    plan: schedule,
+    cases: rows,
+    run: {
+      ...run,
+      package: 2,
+      environment: { ...run.environment, heapMiB: 2048, jobMiB: 4096 },
+      roster: [newRunId(), newRunId(), run.run],
+      campaign: newRunId(),
+      follows: confirmation ? original : null,
+      assignment: confirmation ? [1, 17, 18] : rows.map(({ n }) => n),
+    },
+  };
+}
+
+function preserveReading(header, round) {
+  const { input, profile, parsingMode, loaderOptions, sourceTransport } =
+    header.cases[0];
+  return {
+    t: "worker",
+    n: 2 * round - Number((round % 2 === 0) === (header.run.package === 2)),
+    case: 1,
+    round,
+    ...preserveDispatch(header.run, 1, round),
+    start: 1798136110000 + round * 1000,
+    ms: 500,
+    status: "completed",
+    ready: { module: "index.js", busyFraction: 0.11, refused: true },
+    measurement: {
+      wallMs: 12.5,
+      operationMs: 12,
+      postOperationMs: 0.5,
+      maxEventLoopDelayMs: 8,
+      peakHeapBytes: 1234567,
+      peakHeapDeltaBytes: 1000,
+      retainedHeapDeltaBytes: -200,
+    },
+    observation: {
+      inputs: { input, profile, parsingMode, loaderOptions, sourceTransport },
+      model: digest("model"),
+      settings: digest("settings"),
+      acquisition: digest("acquisition"),
+      members: [
+        {
+          root: true,
+          ontologyIRI: "urn:fixture",
+          versionIRI: null,
+          axioms: 6,
+          annotations: 1,
+        },
+      ],
+    },
+  };
+}
+
+it("accepts signed source identity without archive fields and checks its pins", async () => {
+  const { plan, cases } = await preserveHeader();
+  plan.packages = plan.packages.map(
+    ({ installed, name, version, dependencies }, i) => ({
+      source: "signed-source",
+      installed,
+      name,
+      version,
+      dependencies,
+      commit: String(i + 1).repeat(40),
+      tree: String(i + 3).repeat(40),
+      sourceSha256: digest("tree" + i),
+      packageLockSha256: digest("lock"),
+      developmentPinsSha256: digest("pins"),
+      node: plan.treatment.node.slice(1),
+      sourceNode: "22.10.0",
+      patches: [
+        [
+          "patches/example.patch",
+          "sha512-" + Buffer.alloc(64).toString("base64"),
+        ],
+      ],
+    }),
+  );
+  expect(planDigest(plan, cases)).toHaveLength(64);
+  for (const change of [
+    { archive: digest("no") },
+    { node: "22.10.0" },
+    { patches: [...plan.packages[0].patches, ...plan.packages[0].patches] },
+    { sourceSha256: null },
+  ]) {
+    const copy = structuredClone(plan);
+    Object.assign(copy.packages[0], change);
+    expect(() => planDigest(copy, cases)).toThrow();
+  }
+});
+
+it.each([false, true])(
+  "replays 320 ordered treatments or 20 on confirmation plus 40 separate controls (confirmation=%s)",
+  async (confirmation) => {
+    const header = await preserveHeader(confirmation);
+    const { run: dispatch, cases } = header;
+    const files = [];
+    for (const [position, id] of dispatch.roster.entries()) {
+      const run = {
+        ...dispatch,
+        run: id,
+        control: !position,
+        package: position || 1,
+      };
+      const file = await createRun(directory, { ...header, run });
+      if (position !== 2)
+        for (const number of [17, 18])
+          await file.append({ ...outcome, case: number });
+      files.push({ file, run });
+    }
+    let n = 0;
+    for (const offset of [0, 5]) {
+      for (const row of cases.slice(0, confirmation ? 1 : 16)) {
+        for (const r of [1, 2, 3, 4, 5]) {
+          const round = offset + r;
+          for (const position of round % 2 ? [1, 2] : [2, 1]) {
+            const { file, run } = files[position];
+            const result = preserveReading({ ...header, run }, round);
+            Object.assign(result, {
+              case: row.n,
+              n: ++n,
+              ...preserveDispatch(run, row.n, round),
+            });
+            const {
+              input,
+              profile,
+              parsingMode,
+              sourceTransport,
+              loaderOptions,
+            } = row;
+            result.observation.inputs = {
+              input,
+              profile,
+              parsingMode,
+              sourceTransport,
+              loaderOptions,
+            };
+            if (loaderOptions.remoteImports)
+              result.observation.members.push({
+                ...result.observation.members[0],
+                root: false,
+                ontologyIRI: "urn:part",
+              });
+            if (n === 1)
+              await expect(file.append({ ...result, n: 2 })).rejects.toThrow(
+                /dispatch/,
+              );
+            await file.append(result);
+            await file.append({ t: "activity", n, outside: [2, 4, 100] });
+          }
+        }
+      }
+    }
+    expect(n).toBe(confirmation ? 20 : 320);
+    for (let round = 1; round <= 10; round++)
+      for (const number of [17, 18])
+        for (const { file } of files.slice(0, 2)) {
+          await appendReading(file, {
+            ...worker(round),
+            case: number,
+            n: ++n,
+            load: [90, 80],
+            manager: [40, 30],
+          });
+        }
+    for (const { file, run } of files) {
+      const path = await file.seal();
+      expect(readFileSync(path).length).toBeLessThanOrEqual(
+        campaignRunBytes(header.plan, cases, run),
+      );
+      const saved = await readRun(path);
+      expect(saved.end.recorded).toBe(saved.end.planned);
+      expect(saved.workers.filter((w) => w.case <= 16)).toHaveLength(
+        run.control ? 0 : confirmation ? 10 : 160,
+      );
+      expect(saved.workers.filter((w) => w.case > 16)).toHaveLength(
+        run.package === 1 ? 20 : 0,
+      );
+    }
+  },
+  15000,
+);
+
+it("limits preserve control replacements to two after losses", async () => {
+  const header = await preserveHeader(true);
+  const { run } = header;
+  Object.assign(run, { control: true, package: 1, run: run.roster[0] });
+  const file = await createRun(directory, header);
+  for (const number of [17, 18])
+    await file.append({ ...outcome, case: number });
+  expect(() => file.beforeLaunch(17, 1, 20)).toThrow(/control dispatch/);
+  for (let round = 1; round <= 12; round++) {
+    const row = { ...worker(round), case: 17, n: 20 + 2 * round };
+    if (round < 3) {
+      delete row.peak;
+      Object.assign(row, { status: "lost", reason: "launch" });
+    } else Object.assign(row, { load: [90, 80], manager: [40, 30] });
+    await appendReading(file, row);
+  }
+  expect(() => file.beforeLaunch(17, 13, 46)).toThrow(/control dispatch/);
+  expect((await readRun(await file.seal("interrupted"))).workers).toHaveLength(
+    12,
+  );
+});
+
+it("retains one confirmation case across both orders with no treatment replacements", async () => {
+  const header = await preserveHeader(true);
+  const bytes = campaignRunBytes(header.plan, header.cases, header.run);
+  const file = await createRun(directory, header);
+  for (let round = 1; round <= 10; round++) {
+    const row = preserveReading(header, round);
+    await file.append(row);
+    await file.append({ t: "activity", n: row.n, outside: [2, 4, 100] });
+  }
+  await expect(
+    file.append({ ...preserveReading(header, 10), n: 25 }),
+  ).rejects.toThrow(/dispatch/);
+  const path = await file.seal();
+  expect(readFileSync(path).length).toBeLessThanOrEqual(bytes);
+  const replay = await readRun(path);
+  expect(replay.end).toMatchObject({ planned: 10, recorded: 10 });
+  expect(replay.workers[9]).toEqual({
+    ...preserveReading(header, 10),
+    outside: [2, 4, 100],
+  });
+});
+
+it("reserves the full baseline including controls and enforces the dispatch", async () => {
+  const header = await preserveHeader();
+  const { plan, cases, run } = header;
+  run.package = 1;
+  run.roster = [run.roster[0], run.run, run.roster[1]];
+  expect(campaignRunBytes(plan, cases, run)).toBeLessThan(
+    plan.rules.maxRunBytes,
+  );
+  const file = await createRun(directory, header);
+  await expect(file.append(preserveReading(header, 1))).rejects.toThrow(
+    /control outcomes/,
+  );
+  await expect(file.append(outcome)).rejects.toThrow(/unplanned outcome/);
+  for (const n of [17, 18]) await file.append({ ...outcome, case: n });
+  await expect(
+    file.append({ ...preserveReading(header, 1), case: 17 }),
+  ).rejects.toThrow(/worker: .*case must be <= 16/);
+  const replay = await readRun(await file.seal("interrupted"));
+  expect(replay.end.planned).toBe(180);
+  expect(replay.workers).toEqual([]);
+});
+
+it("rejects altered preserve settings, weakened controls, missing predecessor evidence and wrong assignments", async () => {
+  const header = await preserveHeader(true);
+  for (const alter of [
+    (h) => {
+      h.plan.treatment.nodeHeapMiB = 2048;
+    },
+    (h) => {
+      h.plan.packages[1].source = "signed-source";
+    },
+    (h) => {
+      h.cases[16].metric = "ontology.load";
+    },
+    (h) => {
+      h.cases[0].sourceTransport = "lazy-stream";
+    },
+    (h) => {
+      h.cases[0].input = h.cases[4].input = digest("other");
+    },
+    (h) => {
+      h.cases[9].loaderOptions.remoteImports = false;
+    },
+    (h) => {
+      h.plan.trialRuns[1] = h.run.roster[0];
+    },
+    (h) => {
+      h.plan.confirmation.predecessor.runs.pop();
+    },
+    (h) => {
+      h.run.follows = null;
+    },
+    (h) => {
+      h.run.assignment = [2, 17, 18];
+    },
+    (h) => {
+      h.run.attempt = 2;
+    },
+    (h) => {
+      delete h.run.roster;
+    },
+  ]) {
+    const copy = structuredClone(header);
+    alter(copy);
+    await expect(createRun(directory, copy)).rejects.toThrow();
+  }
+  expect(readdirSync(directory)).toEqual([]);
+});
+
+it("rejects invalid proof prefixes and recovers a genuine post-sample failure", async () => {
+  const header = await preserveHeader();
+  const file = await createRun(directory, header);
+  const first = preserveReading(header, 1);
+  for (const alter of [
+    (row) => {
+      row.ready.refused = false;
+    },
+    (row) => {
+      row.executionId = newRunId();
+    },
+    (row) => {
+      row.sampleId = "2";
+    },
+    (row) => {
+      row.measurement.postOperationMs = 0;
+    },
+    (row) => {
+      row.measurement.peakHeapDeltaBytes = -1;
+    },
+    (row) => {
+      row.observation.inputs.input = digest("different");
+    },
+    (row) => {
+      row.observation.members[0].root = false;
+    },
+    (row) => {
+      delete row.measurement;
+    },
+    (row) => {
+      row.status = "failed";
+      row.reason = "operation";
+    },
+    (row) => {
+      row.status = "refused";
+      row.reason = "preflight";
+    },
+    (row) => {
+      row.observation.members[0].ontologyIRI = "urn:" + "x".repeat(4096);
+    },
+  ]) {
+    const row = structuredClone(first);
+    alter(row);
+    await expect(file.append(row)).rejects.toThrow();
+  }
+  const failed = { ...first, status: "failed", reason: "verification" };
+  delete failed.observation;
+  await file.append(failed);
+  const [path] = await recoverRuns(directory);
+  const replay = await readRun(path);
+  expect(replay.workers).toEqual([{ ...failed, outside: null }]);
+  expect(replay.end).toMatchObject({
+    state: "interrupted",
+    planned: 160,
+    recorded: 1,
+  });
+});
+
+it("keeps a failed launch without fabricating a worker interval", async () => {
+  const header = await preserveHeader();
+  const file = await createRun(directory, header);
+  const refused = {
+    t: "worker",
+    n: 2,
+    case: 1,
+    round: 1,
+    ...preserveDispatch(header.run, 1, 1),
+    status: "refused",
+    reason: "launch",
+  };
+  await file.append(refused);
+  await expect(
+    file.append({ t: "activity", n: 2, outside: [2, 4, 100] }),
+  ).rejects.toThrow(/activity/);
+  await file.append({ t: "activity", n: 2, outside: null });
+  const replay = await readRun(await file.seal("interrupted"));
+  expect(replay.workers).toEqual([{ ...refused, outside: null }]);
 });
 
 function campaignHeader() {
@@ -4686,3 +5139,217 @@ it.each(["both", "process.peak-working-set"])(
     );
   },
 );
+
+it("requires successful admission of exactly the challenged input before changing its digest", async () => {
+  function local(id) {
+    const path = join(directory, id);
+    writeFileSync(path, id);
+    return {
+      id,
+      path,
+      sha256: digest(id),
+      byteLength: id.length,
+      syntax: "turtle",
+      documentIRI: "urn:" + id,
+    };
+  }
+  const request = {
+    document: local("root"),
+    imports: [{ ...local("part"), ontologyIRI: "urn:part" }],
+    requiredDocuments: ["urn:part"],
+    behaviorProfileId: "normative-v1",
+    parsingMode: "compatible",
+    sourceTransport: "in-memory-string",
+    loaderOptions: { remoteImports: true, missingImportHandling: "throw" },
+  };
+  const row = { n: 10, ...loadingInputs(request) };
+  const challenge = () => capturePinDrift(row, request);
+  const control = await challenge();
+  expect(control).toMatchObject({
+    t: "pinDrift",
+    case: 10,
+    expected: digest("root"),
+    input: row.input,
+    reason: "digest",
+  });
+  expect(control.challenged).not.toEqual(control.expected);
+  await expect(
+    capturePinDrift({ ...row, input: digest("other") }, request),
+  ).rejects.toThrow(/request differs/);
+  writeFileSync(request.document.path, "ROOT");
+  await expect(challenge()).rejects.toThrow(/wrong digest/);
+  writeFileSync(request.document.path, "root");
+  writeFileSync(request.imports[0].path, "x");
+  await expect(challenge()).rejects.toThrow(/length/);
+  rmSync(request.imports[0].path);
+  await expect(challenge()).rejects.toThrow(/Missing frozen document/);
+});
+
+it("replays both sealed preserve trials offline but requires private bytes and harness for live admission", async () => {
+  const { plan: draft, cases } = await preserveHeader();
+  Object.assign(draft, await planner.measurementMethod());
+  delete draft.treatment.admission;
+  const { selected } = await planner.selectLoads(cases, draft.rules);
+  const requests = selected.map(({ request }, i) => {
+    request.sourceTransport = cases[i].sourceTransport;
+    for (const pin of [request.document, ...request.imports])
+      pin.path = join(directory, pin.sha256);
+    return request;
+  });
+  const rows = preserveTrialCases(cases);
+  const read = (requests) =>
+    readValidatedPreserveTrials({ draft, cases, directory, requests });
+  const seals = [];
+  for (const [index, id] of draft.trialRuns.entries()) {
+    const header = {
+      plan: { ...draft, mode: "trial" },
+      cases,
+      run: {
+        ...run,
+        run: id,
+        package: index + 1,
+        environment: {
+          ...run.environment,
+          heapMiB: 2048,
+          jobMiB: 4096,
+          resolvedModule: "index.js",
+        },
+      },
+    };
+    const file = await createRun(directory, header);
+    for (const [i, row] of rows.entries()) {
+      const request = requests[row.n - 1];
+      const result = preserveReading(header, 1);
+      Object.assign(result, {
+        n: i + 1,
+        case: row.n,
+        ...preserveDispatch(header.run, row.n, 1),
+        start: result.start + 1000 * (2 * index + i),
+      });
+      result.ready = { module: "index.js", busyFraction: 0.1, refused: false };
+      result.observation.inputs = loadingInputs(request);
+      result.observation.members = [request.document, ...request.imports].map(
+        (pin, j) => ({
+          root: !j,
+          ontologyIRI: pin.declaredOntologyIRI,
+          versionIRI: pin.declaredVersionIRI,
+          axioms: 1,
+          annotations: 0,
+        }),
+      );
+      // Independent fixtures for a single root and a root with one version-IRI mapping.
+      result.observation.acquisition = i
+        ? "3db9143e6d0e9b78d1c85e124e1be9b81becc882b04b5b8fb5b71ff4b6a6edbb"
+        : "99c3166da678dbcc8b7f39a6f89c7e162668bfea93f7043d8f3e8851ca958afb";
+      await file.append(result);
+      await file.append({ t: "activity", n: i + 1, outside: [2, 4, 100] });
+    }
+    const expected = requests[rows[1].n - 1].document.sha256;
+    expect(expected.startsWith("c")).toBe(true);
+    await file.append({
+      t: "pinDrift",
+      case: rows[1].n,
+      input: rows[1].input,
+      expected,
+      challenged: "d" + expected.slice(1),
+      reason: "digest",
+    });
+    seals.push((await readRun(await file.seal())).end.sha256);
+  }
+  const records = await read();
+  expect(records.map((r) => r.evidence.sha256)).toEqual(
+    seals.flatMap((s) => [s, s, s]),
+  );
+  expect(records.map((r) => r.trial)).toEqual([
+    "preserve",
+    "mapped",
+    "pin-drift",
+    "preserve",
+    "mapped",
+    "pin-drift",
+  ]);
+  await expect(read(requests)).rejects.toThrow(/Missing frozen document/);
+  const other = structuredClone(requests);
+  other[2].document.sha256 = digest("wrong");
+  await expect(read(other)).rejects.toThrow(/Trial request differs/);
+  draft.treatment.admission = comparisonIdentity(records);
+  await expect(read()).rejects.toThrow(/plan:/);
+});
+
+it("seals only the ordered preserve and mapped trial slots plus a typed control", async () => {
+  const { plan: draft, cases } = await preserveHeader();
+  Object.assign(draft, await planner.measurementMethod());
+  delete draft.treatment.admission;
+  const plan = { ...draft, mode: "trial" };
+  const header = {
+    plan,
+    cases,
+    run: {
+      ...run,
+      run: draft.trialRuns[0],
+      environment: {
+        ...run.environment,
+        heapMiB: 2048,
+        jobMiB: 4096,
+        resolvedModule: "index.js",
+      },
+    },
+  };
+  const open = () => readValidatedPreserveTrials({ draft, cases, directory });
+  const file = await createRun(directory, header);
+  await expect(open()).rejects.toThrow(/ENOENT/);
+  const [single, mapped] = preserveTrialCases(cases);
+  expect([single.n, mapped.n]).toEqual([1, 10]);
+  for (const [i, row] of [single, mapped].entries()) {
+    const result = preserveReading(header, 1);
+    const { input, profile, parsingMode, loaderOptions, sourceTransport } = row;
+    result.observation.inputs = {
+      input,
+      profile,
+      parsingMode,
+      loaderOptions,
+      sourceTransport,
+    };
+    if (i)
+      result.observation.members.push({
+        root: false,
+        ontologyIRI: "urn:part",
+        versionIRI: null,
+        axioms: 1,
+        annotations: 0,
+      });
+    result.ready = { module: "index.js", busyFraction: 0, refused: false };
+    Object.assign(result, {
+      n: i + 1,
+      case: row.n,
+      ...preserveDispatch(header.run, row.n, 1),
+    });
+    await file.append(result);
+    await file.append({ t: "activity", n: i + 1, outside: [2, 4, 100] });
+  }
+  await expect(file.seal()).rejects.toThrow(/Missing preserve trial control/);
+  const control = {
+    t: "pinDrift",
+    case: mapped.n,
+    input: mapped.input,
+    reason: "digest",
+    expected: "0".repeat(64),
+    challenged: "1" + "0".repeat(63),
+  };
+  await expect(
+    file.append({ ...control, challenged: control.expected }),
+  ).rejects.toThrow(/Invalid preserve trial control/);
+  await file.append(control);
+  await expect(file.append(control)).rejects.toThrow(
+    /Invalid preserve trial control/,
+  );
+  const path = await file.seal();
+  expect(await readRun(path)).toMatchObject({
+    end: { planned: 2, recorded: 2 },
+    pinDrift: control,
+  });
+  // A structurally correct sealed capture with an invented model is not proof.
+  await expect(open()).rejects.toThrow(/Wrong trial root/);
+  draft.packages[1].installed = digest("other tree");
+  await expect(open()).rejects.toThrow(/Trial context mismatch/);
+});
