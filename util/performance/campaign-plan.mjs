@@ -10,6 +10,7 @@ import {
   estimateLoads,
   expand,
   loadEnvelope,
+  loadPlan,
   measurementMethod,
   metricSeries,
   resolveLoads,
@@ -24,8 +25,8 @@ import { readValidatedPreserveTrials } from "./preserve-trials.mjs";
 import { campaignRunBytes, newRunId, planDigest } from "./records.mjs";
 import {
   correctionPositions,
+  isCurrentLoad,
   matchesControls,
-  validControlsV2,
 } from "./pairing.mjs";
 
 /** Resolve the measured roster before load selection. Any new revision
@@ -43,7 +44,8 @@ const axes = ["test", "fixture", "profile", "parsing-mode", "metric"];
 
 function selection(values, rules, prior) {
   if (prior) {
-    if (prior.plan.schema !== 2) throw Error("Expected a scheduled campaign");
+    if (!isCurrentLoad(prior.plan, "scheduled"))
+      throw Error("Expected a current scheduled campaign");
     for (const key of [
       ...axes,
       "release-set",
@@ -347,8 +349,6 @@ export async function planCampaign(values, coordinates, prior, invocation) {
       row.sourceTransport = request.sourceTransport;
     }
   }
-  if (!preserve && !validControlsV2(resolved))
-    throw Error("Invalid v2 campaign controls");
   const envelope = await loadEnvelope(
     prior?.plan.envelope ?? values.envelope,
     [...selected, ...control].map((item) => item.row),
@@ -373,24 +373,23 @@ export async function planCampaign(values, coordinates, prior, invocation) {
       if (qualify && !isDeepStrictEqual(identities[0], identities[1]))
         throw Error("Method qualification requires identical packages");
       const base = {
-        t: "plan",
-        schema: 2,
         packages: identities,
         rounds,
         shares: 1,
         seed,
         envelope: envelope.name,
-        rules,
-        code: method.code,
-        harness: method.harness,
         ...(qualify && { methods: ["indexed", "physical"] }),
       };
       if (preserve) {
         if (envelope.name !== "standard")
           throw Error("Unexpected preserve control envelope");
         const draft = {
-          ...base,
+          t: "plan",
           schema: 3,
+          ...base,
+          rules,
+          code: method.code,
+          harness: method.harness,
           mode: "scheduled",
           protocol: "preserve-load/1",
           trialRuns: [newRunId(), newRunId()],
@@ -421,7 +420,10 @@ export async function planCampaign(values, coordinates, prior, invocation) {
         return frozen;
       }
       const { plan, cases, ordered } = partition(
-        base,
+        {
+          ...loadPlan("scheduled", policy, method),
+          ...base,
+        },
         selected,
         control,
         prior,

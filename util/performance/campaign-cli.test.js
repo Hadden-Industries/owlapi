@@ -1,6 +1,7 @@
 /** Exercise command dispatch without installing real packages or starting a worker. */
 import assert from "node:assert/strict";
 import { jest } from "@jest/globals";
+import { createHash } from "node:crypto";
 import {
   copyFile,
   mkdir,
@@ -21,7 +22,7 @@ import {
   recoverRuns,
 } from "./records.mjs";
 import { compareRuns, compareCampaign, completedCases } from "./comparison.mjs";
-import { pairedRounds } from "./pairing.mjs";
+import { controlsV2, pairedRounds } from "./pairing.mjs";
 import { ControllerDrainError } from "../../scripts/comparison-host-lock.mjs";
 import { join, dirname, basename } from "node:path";
 import { tmpdir } from "node:os";
@@ -58,6 +59,7 @@ beforeEach(async () => {
           version: coordinate.version ?? "0.1.0",
           archive: "a".repeat(64),
           installed: "b".repeat(64),
+          dependencies: [],
         },
       };
     },
@@ -167,8 +169,8 @@ test("replay binds ordered package pins and gives the control its own installati
   await assert.rejects(readdir(scratch), { code: "ENOENT" });
 });
 
-async function writers(
-  { plan, cases, campaign, follows = null },
+function participants(
+  { cases, campaign, follows = null },
   attempt = 1,
   share = 1,
   roster = [newRunId(), newRunId(), newRunId()],
@@ -207,6 +209,15 @@ async function writers(
         compileCache: false,
       },
     };
+    result.push(run);
+  }
+  return result;
+}
+
+async function writers(saved, ...options) {
+  const result = [];
+  for (const run of participants(saved, ...options)) {
+    const { plan, cases } = saved;
     result.push(await createRun(directory, { plan, cases, run }));
   }
   return result;
@@ -226,7 +237,8 @@ test.each(["plan", "continue"])(
       await writeFile(operand, JSON.stringify(saved));
     } else {
       // An interrupted header fits, but its projected measurements do not.
-      saved.plan.rules.maxRunBytes = 10000;
+      saved.plan.rounds = 30;
+      for (let n = 4; n <= 103; n++) saved.cases.push({ ...saved.cases[0], n });
       for (const file of await writers(saved)) await file.seal("interrupted");
     }
     beforeInstall.mockClear().mockImplementation(() => {
@@ -381,14 +393,64 @@ async function sealedShare(saved, offset = 0) {
   return Promise.all(files.map((file) => file.seal()));
 }
 test("recovered pre-roster files remain readable only as context", async () => {
-  const saved = await invoke("schedule", ...identical, ...focus, "--dry-run");
+  // Encode the old opening directly. A current writer must never accept it.
+  const subject = {
+    source: "npm",
+    name: "@hadden-industries/owlapi",
+    version: "0.1.0",
+    archive: "a".repeat(64),
+    installed: "b".repeat(64),
+  };
+  const plan = {
+    t: "plan",
+    schema: 2,
+    packages: [subject, subject],
+    rounds: 4,
+    shares: 1,
+    seed: "123456ab",
+    envelope: "standard",
+    code: "a".repeat(40),
+    harness: "b".repeat(64),
+    rules: {
+      schemaVersion: 1,
+      releaseSet: [
+        {
+          fixture: "goodrelations",
+          profile: "normative-v1",
+          parsingMode: "preserve",
+        },
+      ],
+      rounds: 10,
+      maxRounds: 30,
+      maxRunBytes: 1000000,
+      maxCampaignBytes: 1000000,
+      sweepCut: 1.1,
+      releaseLimit: 1.2,
+    },
+  };
+  const cases = [controlsV2[0], ...controlsV2].map((row, i) => ({
+    t: "case",
+    ...row,
+    n: i + 1,
+    share: 1,
+    ...(i > 0 && { control: true }),
+  }));
+  const saved = { plan, cases, campaign: newRunId() };
   const ids = [];
-  for (const { path } of await writers(saved)) {
-    const lines = (await readFile(path, "utf8")).trimEnd().split("\n");
-    const header = JSON.parse(lines.pop());
+  // Compact historical LF opening without dispatch proof.
+  const prefix = [plan, ...cases]
+    .map((row) => JSON.stringify(row) + "\n")
+    .join("");
+  await mkdir(directory, { recursive: true });
+  for (const header of participants(saved)) {
     ids.push(header.run);
     delete header.roster;
-    await writeFile(path, [...lines, JSON.stringify(header), ""].join("\n"));
+    header.plan = createHash("sha256").update(prefix).digest("hex");
+    await writeFile(
+      join(directory, header.run + ".partial.jsonl"),
+      prefix + JSON.stringify(header) + "\n",
+      { flag: "wx" },
+    );
   }
   const paths = await recoverRuns(directory);
   assert.equal(paths.length, 3);
@@ -400,9 +462,11 @@ test("recovered pre-roster files remain readable only as context", async () => {
   assert.deepEqual(await invoke("compare", "--campaign", saved.campaign), [
     pair,
   ]);
+  const records = await Promise.all(paths.map(readRun));
+  assert.throws(() => completedCases(records), /missing dispatch roster/);
   await assert.rejects(
     invoke("schedule", "--continue", saved.campaign),
-    /missing dispatch roster/,
+    /current scheduled campaigns/,
   );
 });
 test.each(["assignment", "plan"])(

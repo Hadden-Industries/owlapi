@@ -37,6 +37,7 @@ const packages = coordinates.map((coordinate) => ({
   name: "@hadden-industries/owlapi",
   archive: "a".repeat(64),
   installed: "b".repeat(64),
+  dependencies: [],
 }));
 const focused = {
   test: "ontology.load",
@@ -54,7 +55,12 @@ test("release rows follow policy and each share has two separate pinned controls
   resolve.mockClear();
   const { plan, cases, requests, series } = await freeze({});
   expect(plan).toMatchObject({
-    schema: 2,
+    schema: 3,
+    mode: "scheduled",
+    protocol: "ontology-load/1",
+    engine: "javascript",
+    revision: source.revision,
+    controls,
     packages,
     rounds: 10,
     rules: policy,
@@ -106,14 +112,18 @@ test("a test revision selects its own order while v2 retains its set", async () 
     rules: policy,
     controls: reversed,
   });
-  const { cases } = await freeze(focused);
+  size.mockClear();
+  await expect(freeze(focused)).rejects.toThrow(/data\/revision/);
+  const [[plan, cases]] = size.mock.calls;
+  expect(plan.controls).toEqual(reversed);
+  expect(plan.revision).toBe(2);
   const rows = cases.filter((row) => row.control);
   expect(rows).toMatchObject(reversed);
   expect(matchesControls(rows, reversed)).toBe(true);
   expect(validControlsV2(rows)).toBe(true);
 });
 
-test("a different pinned control needs a new writer version", async () => {
+test("a different control needs an independently admitted policy revision", async () => {
   resolve.mockClear();
   const replacement = { ...controls[0], parsingMode: "compatible" };
   const stale = [{ ...replacement, input: "a".repeat(64) }, controls[1]];
@@ -131,11 +141,16 @@ test("a different pinned control needs a new writer version", async () => {
   expect(validControlsV2(rows)).toBe(false);
   expect(validControlsV2(controls)).toBe(true);
   benchmarkPolicy.mockResolvedValueOnce({
-    revision: 2,
+    revision: source.revision,
     rules: policy,
     controls: revised,
   });
-  await expect(planCampaign(focused, coordinates)).rejects.toThrow(/v2/);
+  size.mockClear();
+  await expect(freeze(focused)).rejects.toThrow(/benchmark policy/);
+  const [[plan, cases]] = size.mock.calls;
+  expect(plan.controls).toEqual(revised);
+  expect(cases.filter((row) => row.control)).toMatchObject(revised);
+  expect(() => records.planDigest(plan, cases)).toThrow(/benchmark policy/);
   expect(resolve).not.toHaveBeenCalled();
 });
 

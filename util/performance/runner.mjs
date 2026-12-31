@@ -62,12 +62,14 @@ import {
 } from "./records.mjs";
 import {
   correctionLoads,
+  isCurrentLoad,
   matchesControls,
   methodForRun,
   observeWorkerGroups,
   pairedRounds,
   plannedLoadWorkers,
-  validControlsV2,
+  timingMethodIssue,
+  validCampaignControls,
 } from "./pairing.mjs";
 import { observeLoadWorkers } from "../owlapi-reference/comparison-measurement.mjs";
 import { checkHarness } from "./plan.mjs";
@@ -234,6 +236,17 @@ function isProgramTrial({ protocol }) {
   );
 }
 
+// Only the reader can interpret a retired load schedule.
+function checkDispatchMode(plan, slots) {
+  if (isProgramTrial(plan) || isNativeTrial(plan)) {
+    assert.ok(!slots, "Program trials must be standalone");
+  } else if (
+    !preserve(plan) &&
+    !isCurrentLoad(plan, slots ? "scheduled" : "standalone")
+  )
+    throw Error("Expected a current ontology load matching the dispatch mode");
+}
+
 // Check the full selection before admission and again across the Windows Job handoff.
 function checkRequests(cases, requests, plan) {
   if (plan.protocol === "load-profile/1") {
@@ -320,6 +333,7 @@ export async function measureRun({
   prompt,
 }) {
   planDigest(plan, cases);
+  checkDispatchMode(plan);
   if (
     plan.packages.length !== 1 ||
     plan.shares !== 1 ||
@@ -378,7 +392,7 @@ export async function measureShare({
   requireMeasurementHost();
   planDigest(plan, cases);
   if (
-    (plan.schema !== 2 && !preserve(plan)) ||
+    (!isCurrentLoad(plan, "scheduled") && !preserve(plan)) ||
     subjects.length !== plan.packages.length + 1 ||
     requests.length !== cases.length
   )
@@ -455,7 +469,8 @@ function checkCampaignInputs({ cases, requests, share, assignment, plan }) {
     );
     return;
   }
-  if (!validControlsV2(controls)) throw Error("Invalid v2 campaign controls");
+  if (!validCampaignControls(plan, controls))
+    throw Error("Invalid campaign controls");
 }
 
 // Resolve the actual installation roots so aliases cannot supply both arms.
@@ -463,23 +478,13 @@ async function checkParticipants(request) {
   const { plan, slots } = request;
   checkCampaignInputs(request);
   if (
-    (plan.schema !== 2 && !preserve(plan)) ||
+    (!isCurrentLoad(plan, "scheduled") && !preserve(plan)) ||
     slots.length !== plan.packages.length + 1 ||
     new Set(slots.map((slot) => slot.run)).size !== slots.length
   )
     throw Error("Invalid campaign slots");
-  if (plan.methods) {
-    assert.deepEqual(
-      plan.methods,
-      ["indexed", "physical"],
-      "Unexpected timing methods",
-    );
-    assert.deepEqual(
-      plan.packages[0],
-      plan.packages[1],
-      "Timing methods require identical packages",
-    );
-  }
+  const issue = timingMethodIssue(plan);
+  if (issue) throw Error(issue);
   await checkRoots(slots);
 }
 
@@ -658,7 +663,7 @@ export async function runVerifiedController(
   const { plan, cases, directory, run, requests, slots } = request;
   const digest = planDigest(plan, cases);
   const trial = isProgramTrial(plan) || isNativeTrial(plan);
-  if (trial) assert.ok(!slots, "Program trials must be standalone");
+  checkDispatchMode(plan, slots);
   const position = preserveTrialPosition(request);
   if (position) await verifyTrialStart(request, position, replay);
   else if (preserve(plan)) {
@@ -763,6 +768,7 @@ export async function runInstalledProtocol(
   if (typeof prepareSampler !== "function")
     throw Error("Missing worker sampler");
   const { plan, cases, directory, slots } = request;
+  checkDispatchMode(plan, slots);
   if (!host.environment.qos) throw Error("Missing controller QoS observation");
   if (slots) await checkParticipants(request);
   const trialPosition = preserveTrialPosition(request);
@@ -801,7 +807,6 @@ export async function runInstalledProtocol(
           package: trialPosition || 1,
         };
     if (isNativeTrial(plan)) {
-      assert.ok(!slots, "Native trials must be standalone");
       checkRequests(cases, request.requests, plan);
       const run = standaloneRun(plan, header, host);
       run.plan = planDigest(plan, cases);
@@ -811,7 +816,6 @@ export async function runInstalledProtocol(
       return writer.prepare();
     }
     if (isProgramTrial(plan)) {
-      assert.ok(!slots, "Program trials must be standalone");
       checkRequests(cases, request.requests, plan);
       if (plan.protocol === "load-profile/1") {
         assert.equal(

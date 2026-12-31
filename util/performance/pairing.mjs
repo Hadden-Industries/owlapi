@@ -48,7 +48,7 @@ const controlFields = [
   "metric",
 ];
 
-function matchesControl(row, { loaderOptions, ...spec }) {
+export function matchesControl(row, { loaderOptions, ...spec }) {
   return (
     isRecord(row) &&
     matchesFields(row, spec) &&
@@ -88,6 +88,65 @@ export function matchesControls(rows, definitions) {
 
 export function validControlsV2(controls) {
   return matchesControls(controls, controlsV2);
+}
+
+/** Classify validated headers by protocol. Matching digests never imply pairing. */
+export function isLoadPlan(plan) {
+  return (
+    plan?.schema === 1 ||
+    plan?.schema === 2 ||
+    (plan?.schema === 3 &&
+      plan.protocol === "ontology-load/1" &&
+      plan.engine === "javascript" &&
+      ["standalone", "scheduled"].includes(plan.mode))
+  );
+}
+
+export function isCurrentLoad(plan, mode) {
+  return (
+    plan?.schema === 3 &&
+    isLoadPlan(plan) &&
+    (mode === undefined || plan.mode === mode)
+  );
+}
+
+export function isScheduled(plan) {
+  return plan?.schema === 2 || isCurrentLoad(plan, "scheduled");
+}
+
+// The records boundary admits the entire policy before using its definitions.
+export function validCampaignControls(plan, rows) {
+  return plan?.schema === 2
+    ? validControlsV2(rows)
+    : isCurrentLoad(plan, "scheduled") && matchesControls(rows, plan.controls);
+}
+
+export function same(left, right) {
+  if (left === right) return true;
+  if (
+    !left ||
+    !right ||
+    typeof left !== "object" ||
+    typeof right !== "object" ||
+    Array.isArray(left) !== Array.isArray(right)
+  )
+    return false;
+  const keys = Object.keys(left);
+  return (
+    keys.length === Object.keys(right).length &&
+    keys.every(
+      (key) => Object.hasOwn(right, key) && same(left[key], right[key]),
+    )
+  );
+}
+
+/** Qualification contrasts two resolvers on the exact same installation. */
+export function timingMethodIssue({ methods, packages }) {
+  if (!methods) return;
+  if (!same(methods, ["indexed", "physical"]))
+    return "Unexpected timing methods";
+  if (packages.length !== 2 || !same(...packages))
+    return "Timing methods require identical packages";
 }
 
 /** Standalone and ordinary runs use indexed resolution. The control copies package one. */

@@ -8,6 +8,7 @@ import {
   ControllerDrainError,
   withComparisonHostLock,
 } from "../../scripts/comparison-host-lock.mjs";
+import { isScheduled } from "./pairing.mjs";
 import { planDigest, recoverRuns } from "./records.mjs";
 import {
   runId,
@@ -97,6 +98,14 @@ function argumentsFor(command, args) {
     if (name === "archive")
       coordinates.push({ source: "archive", archive: value });
   }
+  if (
+    values.like &&
+    (values.source === "checkout" ||
+      values.source === "java-release" ||
+      values.test === "parser.program" ||
+      values.test === "api.batch")
+  )
+    throw Error("--like requires a standalone ontology load");
   if (values.test === "preserve-load" && command !== "schedule")
     throw Error("Use schedule for --test preserve-load");
   if (values.case !== undefined && values.test !== "preserve-load")
@@ -177,7 +186,7 @@ async function listRuns(directory) {
       recorded: end.recorded,
       cases: cases.length,
       package: plan.packages[run.package - 1],
-      ...(plan.schema === 2 && {
+      ...(isScheduled(plan) && {
         campaign: run.campaign,
         share: run.share,
         attempt: run.attempt,

@@ -35,7 +35,11 @@ import {
   checkPairedRounds,
   correctionLoads,
   correctionPositions,
+  isCurrentLoad,
+  isScheduled,
+  matchesControl,
   matchesControls,
+  timingMethodIssue,
 } from "./pairing.mjs";
 import {
   coldCheckpointClockPairs,
@@ -83,9 +87,9 @@ const ajv = addFormats(new Ajv2020({ strict: true }))
   .addSchema(campaignSchema, "run-2.schema.json")
   .addSchema(typedSchema, "run-3.schema.json");
 const validators = [schema, campaignSchema, typedSchema].map(
-  ({ oneOf }, index) =>
+  ({ oneOf, anyOf }, index) =>
     new Map(
-      oneOf.map(({ $ref }) => [
+      (oneOf ?? anyOf).map(({ $ref }) => [
         $ref.split("/").at(-1),
         ajv.getSchema(
           $ref.startsWith("#") ? `run-${index + 1}.schema.json` + $ref : $ref,
@@ -121,30 +125,8 @@ export async function runSchemaIdentity() {
 }
 
 /** Validate against only the requested variant so diagnostics identify the offending field. */
-function check(
-  row,
-  type,
-  version = 1,
-  preserve = false,
-  native = false,
-  block = false,
-  isolated = false,
-  memory = false,
-) {
-  const key = isolated
-    ? "isolated" + type[0].toUpperCase() + type.slice(1)
-    : memory && ["case", "worker"].includes(type)
-      ? type === "case"
-        ? "memoryCase"
-        : "memoryWorker"
-      : block && ["plan", "case", "run", "worker"].includes(type)
-        ? "block" + type[0].toUpperCase() + type.slice(1)
-        : native && ["plan", "case", "outcome", "worker"].includes(type)
-          ? "native" + type[0].toUpperCase() + type.slice(1)
-          : preserve &&
-              ["plan", "case", "run", "outcome", "worker"].includes(type)
-            ? "preserve" + type[0].toUpperCase() + type.slice(1)
-            : type;
+function check(row, type, version = 1, family = "") {
+  const key = family ? family + type[0].toUpperCase() + type.slice(1) : type;
   const validate = validators[version - 1]?.get(key);
   if (row?.t !== type || !validate) throw Error("Expected " + type + " row");
   if (!validate(row))
@@ -209,7 +191,7 @@ function checkNativePlan(plan, cases) {
     throw Error("Invalid native schedule");
   const selections = new Set();
   for (const [i, row] of cases.entries()) {
-    check(row, "case", 3, false, true);
+    check(row, "case", 3, "native");
     const key = comparisonIdentity([row.fixture, row.metric]);
     if (row.n !== i + 1 || selections.has(key))
       throw Error("Duplicate or unordered native case");
@@ -600,7 +582,7 @@ function checkProgramPlan(plan, cases) {
     throw Error("Expected one standalone program");
   if (!cases.length) return 0; // Torn opening.
   const [row] = cases;
-  check(row, "case", 3, false, false, false, false, isBatchMemory(plan));
+  check(row, "case", 3, isBatchMemory(plan) ? "memory" : "");
   if (isBatchMemory(plan)) {
     const { profiles, protocol } = row.memory;
     if (
@@ -1115,7 +1097,7 @@ function checkPreservePlan(plan, cases) {
   if (!Array.isArray(cases) || cases.length > total)
     throw Error("Invalid preserve roster");
   for (const [i, row] of cases.entries()) {
-    check(row, "case", 3, true);
+    check(row, "case", 3, "preserve");
     const control = i >= correctionPositions.length;
     if (row.n !== i + 1 || row.share !== 1 || !!row.control !== control)
       throw Error("Invalid preserve position");
@@ -1205,7 +1187,7 @@ export function preserveDispatch(run, number, round) {
 export const preserveWorkerLimit = 4096;
 
 export function validatePreserveWorker(row, selected, run) {
-  check(row, "worker", 3, true);
+  check(row, "worker", 3, "preserve");
   checkPreserveWorker(row, selected, run);
 }
 
@@ -1301,7 +1283,7 @@ function checkIsolatedPlan(plan, cases) {
     throw Error("Invalid isolated selection");
   const ids = new Set();
   for (const [index, row] of cases.entries()) {
-    check(row, "case", 3, false, false, false, true);
+    check(row, "case", 3, "isolated");
     const { definition, caseId } = row;
     if (
       row.n !== index + 1 ||
@@ -1569,7 +1551,7 @@ function checkBlockPlan(plan, cases) {
       )
         throw Error("Invalid comparison controls");
     } else {
-      check(row, "case", 3, false, false, true);
+      check(row, "case", 3, "block");
       const {
         scenario,
         scenarioVersion,
@@ -1708,7 +1690,7 @@ export function blockWorker(
 }
 
 function checkBlockHeader(plan, cases, run) {
-  check(run, "run", 3, false, false, true);
+  check(run, "run", 3, "block");
   const roles = blockRoles(plan);
   const i = roles.indexOf(run.role);
   const { heap, job } = blockEnvelope(plan);
@@ -1871,7 +1853,7 @@ export function verifyBlockRuns(records, previous = []) {
 /** Hash the validated UTF-8 plan as written. Reject unknown versions and ambiguous case references. */
 export function planDigest(plan, cases) {
   if (checkPlanPrefix(plan, cases) !== plan.shares) throw Error("Empty share");
-  if (plan.schema === 2) {
+  if (isScheduled(plan)) {
     const controls = new Map();
     const ordinary = new Set();
     for (const row of cases)
@@ -1890,25 +1872,39 @@ export function planDigest(plan, cases) {
   return digest([plan, ...cases].map(line).join(""));
 }
 
+// Only protocol-specific shapes use a prefix. Shared rows use the base
+// schema selected by the protocol at their call site.
+function planFamily(plan) {
+  if (isolatedProtocol(plan)) return "isolated";
+  if (blockProtocol(plan)) return "block";
+  if (nativeProtocol(plan)) return "native";
+  if (preserveProtocol(plan)) return "preserve";
+  if (isCurrentLoad(plan)) return "load";
+  return "";
+}
+
 /** Validate every available row. A torn opening may still be missing whole shares. */
 function checkPlanPrefix(plan, cases) {
   if (!Number.isInteger(plan?.schema) || !validators[plan.schema - 1])
     throw Error("Unknown run schema");
-  check(
-    plan,
-    "plan",
-    plan?.schema,
-    preserveProtocol(plan),
-    nativeProtocol(plan),
-    blockProtocol(plan),
-    isolatedProtocol(plan),
-  );
+  const family = planFamily(plan);
+  check(plan, "plan", plan.schema, family);
   if (isolatedProtocol(plan)) return checkIsolatedPlan(plan, cases);
   if (blockProtocol(plan)) return checkBlockPlan(plan, cases);
   if (nativeProtocol(plan)) return checkNativePlan(plan, cases);
   if (preserveProtocol(plan)) return checkPreservePlan(plan, cases);
-  if (plan.schema === 3) return checkProgramPlan(plan, cases);
-  if (plan.schema === 2) checkPairedRounds(plan.rounds);
+  const currentLoad = family === "load";
+  if (plan.schema === 3) {
+    if (!currentLoad) return checkProgramPlan(plan, cases);
+    const { rules, revision, controls } = plan;
+    admitBenchmarkPolicy({ ...rules, revision, controls });
+    for (const { version } of plan.packages)
+      if (npmSemver.valid(version) !== version)
+        throw Error("Invalid load package version");
+    const issue = timingMethodIssue(plan);
+    if (issue) throw Error(issue);
+  }
+  if (isScheduled(plan)) checkPairedRounds(plan.rounds);
   if (plan.methods && plan.methods.length !== plan.packages.length)
     throw Error("Expected one timing method per package");
   for (const subject of plan.packages)
@@ -1921,8 +1917,23 @@ function checkPlanPrefix(plan, cases) {
     throw Error("Invalid plan size or rounds");
   const numbers = new Set();
   const shares = new Set();
+  const dedicated = new Map();
   for (const row of cases) {
-    check(row, "case");
+    if (currentLoad) {
+      check(row, "case", 3, "load");
+      // A torn opening can lack controls but cannot undo a substitution.
+      if (row.control) {
+        const seen = dedicated.get(row.share) ?? new Set();
+        if (
+          !isScheduled(plan) ||
+          seen.has(row.fixture) ||
+          !plan.controls.some((spec) => matchesControl(row, spec))
+        )
+          throw Error("Invalid dedicated control");
+        seen.add(row.fixture);
+        dedicated.set(row.share, seen);
+      }
+    } else check(row, "case");
     if (numbers.has(row.n) || row.share > plan.shares)
       throw Error("Duplicate case or unplanned share");
     numbers.add(row.n);
@@ -2313,7 +2324,7 @@ function launchBytes(type, known) {
 /** Project a shared assignment onto one package, including the dedicated control copy. */
 function participantCases(plan, cases, run) {
   if (isolatedProtocol(plan)) {
-    check(run, "run", 3, false, false, false, true);
+    check(run, "run", 3, "isolated");
     const [subject] = plan.packages;
     const host = run.environment;
     const { heap, job, java } = blockEnvelope(plan);
@@ -2358,9 +2369,14 @@ function participantCases(plan, cases, run) {
       throw Error("Invalid preserve trial dispatch");
     return preserveTrialCases(cases);
   }
-  check(run, "run", plan.schema, preserve);
+  const currentLoad = isCurrentLoad(plan);
+  if (currentLoad) {
+    check(run, "run", 3, "load");
+    if (isScheduled(plan) !== (run.campaign !== null))
+      throw Error("Run does not match load mode");
+  } else check(run, "run", plan.schema, preserve ? "preserve" : "");
   if (preserve) checkPreserveHeader(plan, cases, run);
-  else if (plan.schema === 3) {
+  else if (plan.schema === 3 && !currentLoad) {
     const [subject] = plan.packages;
     const host = run.environment;
     if (
@@ -2377,7 +2393,7 @@ function participantCases(plan, cases, run) {
     return cases;
   }
   const share = cases.filter((row) => row.share === run.share);
-  if (!preserve && plan.schema !== 2)
+  if (!preserve && !isScheduled(plan))
     return share.filter((row) => !run.control || row.control);
   if (
     run.roster &&
@@ -2428,7 +2444,7 @@ function preserveBytes(n) {
  * the caller can repartition. No loop depends on the configured round count. */
 export function campaignRunBytes(plan, cases, header) {
   const preserve = preserveProtocol(plan);
-  if (plan.schema !== 2 && !(preserve && plan.mode === "scheduled"))
+  if (!isScheduled(plan) && !(preserve && plan.mode === "scheduled"))
     throw Error("Expected a scheduled campaign");
   const run = { ...header, plan: planDigest(plan, cases) };
   const selected = participantCases(plan, cases, run);
@@ -2534,8 +2550,9 @@ function begin(plan, cases, run) {
   const headerBytes = bytes;
   if (memory) reserve(bytes + replyLimit, planned);
   const native = nativeProtocol(plan);
+  const load = isCurrentLoad(plan);
   const program =
-    plan.schema === 3 && !preserve && !native && !block && !isolated;
+    plan.schema === 3 && !preserve && !native && !block && !isolated && !load;
   if (isolated) reserve(bytes + planned * isolatedWorkerBytes, planned);
   const receiptBytes = 256;
   function awaitingReceipt() {
@@ -2675,6 +2692,7 @@ function begin(plan, cases, run) {
       return;
     }
     const n = record.workers.length;
+    if (load && awaitingActivity) throw Error("Missing worker activity");
     if (preserve) {
       const slot = slots.get(number);
       if (!slot || awaitingActivity) throw Error("Invalid preserve dispatch");
@@ -2706,9 +2724,9 @@ function begin(plan, cases, run) {
       reserve(bytes + size, n);
       return;
     }
-    const position = plan.schema === 2 || preserve ? globalN : n + 1;
+    const position = isScheduled(plan) || preserve ? globalN : n + 1;
     if (
-      (plan.schema === 2 || preserve) &&
+      (isScheduled(plan) || preserve) &&
       (!Number.isSafeInteger(position) ||
         position <= (record.workers.at(-1)?.n ?? 0))
     )
@@ -2720,7 +2738,7 @@ function begin(plan, cases, run) {
     reserve(bytes + size, n + 1);
   }
   function accept(row) {
-    if (isolated) check(row, "worker", 3, false, false, false, true);
+    if (isolated) check(row, "worker", 3, "isolated");
     else if (block) {
       if (
         record.receipt ||
@@ -2732,10 +2750,16 @@ function begin(plan, cases, run) {
         row.t === "worker" &&
         slots.get(row.case)?.metric === "comparison-load"
       )
-        check(row, "worker", 3, false, false, true);
+        check(row, "worker", 3, "block");
       else check(row, row.t);
-    } else
-      check(row, row.t, plan.schema, preserve, native, false, false, memory);
+    } else if (load && row.t !== "activity") {
+      if (row.t !== "outcome" && row.t !== "worker")
+        throw Error("Unexpected load row");
+      check(row, row.t, 3, "load");
+    } else if (memory && row.t === "worker") check(row, "worker", 3, "memory");
+    else if ((native || preserve) && ["worker", "outcome"].includes(row.t))
+      check(row, row.t, 3, native ? "native" : "preserve");
+    else check(row, row.t, plan.schema);
     if (memory && !["worker", "activity"].includes(row.t))
       throw Error("Unexpected API memory row");
     if (native && !["worker", "activity", "outcome"].includes(row.t))
@@ -2776,13 +2800,15 @@ function begin(plan, cases, run) {
       if (row.n !== awaitingActivity?.n)
         throw Error("Unexpected worker activity");
       if (
-        (program || preserve || native || block) &&
+        plan.schema === 3 &&
         row.outside !== null &&
         (awaitingActivity.start === undefined ||
           row.outside[0] > row.outside[1] ||
           !row.outside[2])
       )
-        throw Error("Invalid program activity");
+        throw Error(
+          load ? "Invalid load activity" : "Invalid program activity",
+        );
       awaitingActivity.outside = row.outside;
       awaitingActivity = undefined;
     } else if (awaitingActivity) {
@@ -2971,7 +2997,7 @@ function begin(plan, cases, run) {
           row.round !== slot.round + 1 ||
           row.round >
             plan.rounds +
-              (plan.schema === 2 || preserve || block
+              (isScheduled(plan) || preserve || block
                 ? 2
                 : Math.min(slot.lost, 2))
         )
@@ -3049,9 +3075,10 @@ function requirePrivateFile(info) {
 /** Prepare the whole header before exposing a recoverable partial. Await each append before starting the next worker. */
 export async function createRun(directory, header) {
   const { plan, cases, run } = structuredClone(header);
+  if (plan.schema !== 3) throw Error("Historical run schemas are read-only");
   if (blockProtocol(plan)) checkBlockAttempt(plan, run);
   run.plan = planDigest(plan, cases);
-  if (plan.schema === 2 && !run.roster) throw Error("Expected dispatch roster");
+  if (isScheduled(plan) && !run.roster) throw Error("Expected dispatch roster");
   const session = begin(plan, cases, run);
   if (preserveProtocol(plan)) {
     if (
@@ -3061,7 +3088,7 @@ export async function createRun(directory, header) {
       throw Error("Run exceeds size limit");
   } else if (isolatedProtocol(plan)) {
     // All cold process slots were reserved together in begin().
-  } else if (plan.schema === 3 && !blockProtocol(plan))
+  } else if (!isCurrentLoad(plan) && !blockProtocol(plan))
     session.beforeLaunch(1, nativeProtocol(plan) ? 0 : 1);
   else if (
     run.campaign === null &&

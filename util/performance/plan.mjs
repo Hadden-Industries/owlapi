@@ -22,6 +22,7 @@ import {
 import { balancedTransport } from "../owlapi-reference/comparison-job.mjs";
 import { selectComparisonEnvelope } from "../owlapi-reference/comparison-envelopes.mjs";
 import { admitBenchmarkReference } from "../owlapi-reference/comparison-oracle.mjs";
+import { isCurrentLoad } from "./pairing.mjs";
 import { loadingInputs } from "./input-identity.mjs";
 import {
   admitBenchmarkPolicy,
@@ -230,6 +231,26 @@ export function releasedJavaIdentity(settings, oracle, jdk) {
 export const benchmarkPolicy = async () =>
   admitBenchmarkPolicy(await json("benchmark-policy.json"));
 
+/** Standalone and scheduled loads use the same admitted policy snapshot. */
+export function loadPlan(
+  mode,
+  { revision, controls, rules },
+  { code, harness },
+) {
+  return {
+    t: "plan",
+    schema: 3,
+    engine: "javascript",
+    protocol: "ontology-load/1",
+    mode,
+    revision,
+    controls,
+    rules,
+    code,
+    harness,
+  };
+}
+
 /** Select and pin public rows without acquiring any fixture bytes. */
 export async function selectLoads(requested, rules, existingCatalogue) {
   const catalogue = existingCatalogue ?? catalogueForLoads();
@@ -340,12 +361,15 @@ export async function planMeasurement(values, saved, invocation) {
         throw Error("--like cannot change --" + key);
     }
     if (
+      !isCurrentLoad(saved.plan, "standalone") ||
       saved.plan.packages.length !== 1 ||
       saved.plan.shares !== 1 ||
       saved.run.campaign !== null ||
       saved.run.control
     )
-      throw Error("Expected a single-package measurement for --like");
+      throw Error("Expected a current single-package measurement for --like");
+    if (planDigest(saved.plan, saved.cases) !== saved.run.plan)
+      throw Error("Saved plan digest mismatch");
   }
   const prior = saved?.plan.packages[0];
   const source = values.source ?? (values.archive ? "archive" : prior?.source);
@@ -361,7 +385,8 @@ export async function planMeasurement(values, saved, invocation) {
       : source !== "npm" || !coordinate.version || values.archive
   )
     throw Error("Expected --source npm --version VERSION or --archive FILE");
-  const { rules } = await benchmarkPolicy();
+  const base = loadPlan("standalone", await benchmarkPolicy(), method);
+  const { rules } = base;
   const rounds =
     saved?.plan.rounds ?? count("rounds", values.rounds ?? rules.rounds);
   if (rounds > rules.maxRounds)
@@ -369,7 +394,7 @@ export async function planMeasurement(values, saved, invocation) {
   const requested = saved?.cases ?? expand(values);
   const { catalogue, selected } = await selectLoads(requested, rules);
   const cases = selected.map((item) => item.row);
-  checkStandaloneSize({ rules, rounds, packages: [{}] }, cases);
+  checkStandaloneSize({ ...base, rounds, packages: [{}] }, cases);
   const envelope = await loadEnvelope(
     saved?.plan.envelope ?? values.envelope,
     cases,
@@ -385,16 +410,12 @@ export async function planMeasurement(values, saved, invocation) {
     async freeze(identity, cacheDirectory) {
       await checkHarness(method);
       const plan = {
-        t: "plan",
-        schema: 1,
+        ...base,
         packages: [identity],
         rounds,
         shares: 1,
         seed,
         envelope: envelope.name,
-        rules,
-        code: method.code,
-        harness: method.harness,
       };
       const digest = planDigest(plan, cases);
       checkStandaloneSize(plan, cases);

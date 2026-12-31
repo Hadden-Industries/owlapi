@@ -50,6 +50,7 @@ const packageIdentity = {
   version: "0.1.0",
   archive: "a".repeat(64),
   installed: "b".repeat(64),
+  dependencies: [],
 };
 
 test("root declaration pins survive selection and affect the frozen input in both profiles", async () => {
@@ -369,13 +370,7 @@ test("an impossible successful schedule stops before installation even for a dry
 test("list recovers a real interrupted measurement and the same plan repeats with its seed", async () => {
   const [, directory, , cache] = await isolate();
   const lock = join(root, "lock.sqlite");
-  const identity = {
-    source: "npm",
-    name: "@hadden-industries/owlapi",
-    version: "0.1.0",
-    archive: "a".repeat(64),
-    installed: "b".repeat(64),
-  };
+  const identity = packageIdentity;
   const selection = await planMeasurement({
     source: "npm",
     version: "0.1.0",

@@ -2,32 +2,18 @@ import { median } from "../owlapi-reference/comparison-statistics.mjs";
 import { pairedEstimate } from "./calculations.mjs";
 import {
   clockIssue,
+  isLoadPlan,
+  isScheduled,
   matchesControls,
   methodForRun,
   pairedRounds,
-  validControlsV2,
+  same,
+  timingMethodIssue,
+  validCampaignControls,
 } from "./pairing.mjs";
 
 export { clockIssue };
 
-function same(left, right) {
-  if (left === right) return true;
-  if (
-    !left ||
-    !right ||
-    typeof left !== "object" ||
-    typeof right !== "object" ||
-    Array.isArray(left) !== Array.isArray(right)
-  )
-    return false;
-  const keys = Object.keys(left);
-  return (
-    keys.length === Object.keys(right).length &&
-    keys.every(
-      (key) => Object.hasOwn(right, key) && same(left[key], right[key]),
-    )
-  );
-}
 const position = ({ run }) => (run.control ? 0 : run.package);
 const precheck = (record, n) => record?.outcomes.find((row) => row.case === n);
 const packageFailure = (row) =>
@@ -98,12 +84,13 @@ export function validateCampaign(
     ids.set(run.run, key);
     if (
       plan.schema !== prior.plan.schema ||
-      (plan.schema !== 2 && !legacy) ||
+      (!isLoadPlan(plan) && plan.protocol !== "preserve-load/1") ||
+      (!isScheduled(plan) && !legacy) ||
       run.campaign !== prior.run.campaign ||
       run.plan !== prior.run.plan
     )
       throw Error("Expected one frozen campaign");
-    if (plan.schema !== 2) continue;
+    if (!isScheduled(plan)) continue;
     if (!groups.has(key)) groups.set(key, { files: [], roster: new Map() });
     const { files, roster } = groups.get(key);
     const slot = position(record);
@@ -189,13 +176,7 @@ function replay({ files: records, roster, issue }, treatmentCount = 0) {
     done,
     missing: new Map(),
   };
-  if (
-    plan.methods &&
-    (!same(plan.methods, ["indexed", "physical"]) ||
-      plan.packages.length !== 2 ||
-      !same(...plan.packages))
-  )
-    issues.push("invalid method qualification");
+  if (timingMethodIssue(plan)) issues.push("invalid method qualification");
   for (const record of records) {
     for (const key of Object.keys(run.environment))
       if (
@@ -455,7 +436,7 @@ function controlReport(state, definitions) {
   const controls = state.rows.filter((row) => row.control);
   const valid = definitions
     ? matchesControls(controls, definitions)
-    : validControlsV2(controls);
+    : validCampaignControls(state.plan, controls);
   const controlState = valid ? state : { ...state, invalidControl: true };
   const results = controls.flatMap((row) =>
     metrics(row).map((metric) =>
@@ -554,6 +535,8 @@ function separate(a, b) {
 export function compareRuns(left, right, companions = []) {
   if ([left, right].some(({ plan }) => plan.protocol === "preserve-load/1"))
     throw Error("Preserve requires authenticated campaign replay");
+  if (!isLoadPlan(left.plan) || !isLoadPlan(right.plan))
+    throw Error("Expected ontology load records for comparison");
   if (left.run.control || right.run.control) throw Error("Select regular runs");
   if (!left.run.campaign || left.run.campaign !== right.run.campaign)
     return separate(left, right);

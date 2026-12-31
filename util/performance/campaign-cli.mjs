@@ -9,6 +9,7 @@ import {
   ControllerDrainError,
   withComparisonHostLock,
 } from "../../scripts/comparison-host-lock.mjs";
+import { isCurrentLoad } from "./pairing.mjs";
 import {
   newRunId,
   planDigest,
@@ -113,16 +114,29 @@ function remaining(plan, cases, records, requested) {
   return result;
 }
 
+// Accept the schedule dry-run projection only. Unknown policy or case
+// properties are checked separately by planDigest.
+const frozenFields = new Set([
+  "campaign",
+  "follows",
+  "plan",
+  "cases",
+  "digest",
+  "expectedSeconds",
+  "series",
+]);
+
 async function resume(values, directory) {
   let campaign = values.continue,
     prior;
   if (values.plan) {
     const saved = JSON.parse(await readFile(values.plan, "utf8"));
-    campaign = saved.campaign;
+    campaign = saved?.campaign;
     if (
       typeof campaign !== "string" ||
       !runId.test(campaign) ||
-      saved.plan?.schema !== 2 ||
+      Object.keys(saved).some((key) => !frozenFields.has(key)) ||
+      !isCurrentLoad(saved.plan, "scheduled") ||
       planDigest(saved.plan, saved.cases) !== saved.digest
     )
       throw Error("Invalid frozen campaign");
@@ -137,7 +151,11 @@ async function resume(values, directory) {
       directory,
       (path) => console.error("Unverified incomplete opening: " + path),
       campaign,
-      (records) => validateCampaign(records, { prior }),
+      (records) => {
+        if (records.some(({ plan }) => !isCurrentLoad(plan, "scheduled")))
+          throw Error("Only current scheduled campaigns can be continued");
+        validateCampaign(records, { prior });
+      },
     );
   const records = campaign ? campaignRecords([directory], campaign) : [];
   if (campaign) {

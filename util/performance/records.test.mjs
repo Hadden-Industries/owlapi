@@ -12,7 +12,7 @@ import {
   parserPrograms,
 } from "./parser-contract.mjs";
 import { comparisonTable } from "./campaign-cli.mjs";
-import { correctionPositions, pairedRounds } from "./pairing.mjs";
+import { controlsV2, correctionPositions, pairedRounds } from "./pairing.mjs";
 import {
   capturePinDrift,
   readValidatedPreserveTrials,
@@ -90,7 +90,10 @@ const series = {
 };
 const plan = {
   t: "plan",
-  schema: 1,
+  schema: 3,
+  mode: "standalone",
+  engine: "javascript",
+  protocol: "ontology-load/1",
   packages: [
     {
       source: "npm",
@@ -98,22 +101,14 @@ const plan = {
       version: "0.1.0",
       archive: digest("archive"),
       installed: digest("installed"),
+      dependencies: [],
     },
   ],
   rounds: 5,
   shares: 1,
   seed: "123456ab",
   envelope: "standard",
-  rules: {
-    schemaVersion: 1,
-    releaseSet: [series],
-    rounds: 10,
-    maxRounds: 30,
-    maxRunBytes: 1000000,
-    maxCampaignBytes: 1000000,
-    sweepCut: 1.1,
-    releaseLimit: 1.2,
-  },
+  ...(await planner.benchmarkPolicy()),
   code: "a".repeat(40),
   harness: digest("harness"),
 };
@@ -2472,7 +2467,7 @@ it("flushes the complete plan before work, then commits exactly five memory read
 });
 
 it.each([
-  ["schema", (draft) => (draft.plan.schema = 3)],
+  ["schema", (draft) => (draft.plan.schema = 4)],
   ["package", (draft) => (draft.plan.packages[0].host = "private")],
   ["rules", (draft) => (draft.plan.rules.releaseSet[0].unknown = true)],
   ["transport", (draft) => (draft.cases[0].sourceTransport = "auto")],
@@ -2553,7 +2548,7 @@ it("refuses duplicate, unplanned and mistimed rows before writing", async () => 
   await expect(createRun(directory, header)).rejects.toThrow();
 });
 
-it("retains failed tools alongside their two replacements, counts refusals as results and verifies external bytes", async () => {
+it("retains failed tools alongside their two replacements and counts refusals as results", async () => {
   const writer = await createRun(directory, header);
   await writer.append(outcome);
   for (let n = 1; n <= 7; n++) {
@@ -2584,19 +2579,18 @@ it("retains failed tools alongside their two replacements, counts refusals as re
     base64: "YQ==",
     sha256: digest("a"),
   };
-  await expect(writer.append({ ...output, base64: "Yg==" })).rejects.toThrow();
-  await writer.append(output);
+  await expect(writer.append(output)).rejects.toThrow(/load row/);
   const record = await readRun(await writer.seal());
-  expect(record.external).toEqual([output]);
+  expect(record.external).toEqual([]);
   expect(record.end).toMatchObject({ planned: 5, recorded: 7 });
 });
 
 it.each([
-  ["schema", (text) => text.replace('"schema":1', '"schema":4'), /schema/],
+  ["schema", (text) => text.replace('"schema":3', '"schema":4'), /schema/],
   [
     "standalone program schema",
-    (text) => text.replace('"schema":1', '"schema":3'),
-    /mode/,
+    (text) => text.replace("ontology-load/1", "parser-program/1"),
+    /plan:/,
   ],
   [
     "environment",
@@ -2605,7 +2599,7 @@ it.each([
   ],
   [
     "plan hash",
-    (text) => text.replace("goodrelations", "different"),
+    (text) => text.replace('"seed":"123456ab"', '"seed":"123456ac"'),
     /plan digest/,
   ],
   [
@@ -3031,10 +3025,14 @@ it("numbers an interrupted standalone prefix across cases and a replacement", as
 });
 
 it("keeps increasing gaps between campaign attempts in an interrupted prefix", async () => {
-  const writer = await createRun(directory, {
-    ...header,
-    run: { ...run, campaign: newRunId() },
+  const draft = campaignHeader();
+  Object.assign(draft.run, {
+    package: 2,
+    run: draft.run.roster[2],
+    attempt: 2,
+    assignment: [1, 3, 4],
   });
+  const writer = await createRun(directory, draft);
   await writer.append(outcome);
   await appendReading(writer, { ...worker(1), n: 2 });
   await appendReading(writer, { ...worker(2), n: 4 });
@@ -3487,21 +3485,95 @@ it("keeps a failed launch without fabricating a worker interval", async () => {
   expect(replay.workers).toEqual([{ ...refused, outside: null }]);
 });
 
-function campaignHeader() {
+// Closed v1/v2 fixture independent of the current policy and writer.
+function historicalPlan(schema) {
+  const subject = {
+    source: "npm",
+    name: "@hadden-industries/owlapi",
+    version: "0.1.0",
+    archive: digest("archive"),
+    installed: digest("installed"),
+  };
+  return {
+    t: "plan",
+    schema,
+    packages: schema === 1 ? [subject] : [subject, subject],
+    rounds: schema === 1 ? 5 : 2,
+    shares: 1,
+    seed: "123456ab",
+    envelope: "standard",
+    rules: {
+      schemaVersion: 1,
+      releaseSet: [series],
+      rounds: 10,
+      maxRounds: 30,
+      maxRunBytes: 1000000,
+      maxCampaignBytes: 1000000,
+      sweepCut: 1.1,
+      releaseLimit: 1.2,
+    },
+    code: "a".repeat(40),
+    harness: digest("harness"),
+  };
+}
+
+const rowLine = (row) => JSON.stringify(row) + "\n";
+
+// Independent LF opening and digest for historical recovery.
+function historicalOpening({ plan, cases, run }) {
+  const prefix = [plan, ...cases].map(rowLine).join("");
+  const old = { ...run, plan: digest(prefix) };
+  delete old.roster;
+  return { old, bytes: prefix + rowLine(old) };
+}
+
+it("recovers v1 external bytes and rejects an altered payload", async () => {
+  const draft = { plan: historicalPlan(1), cases, run };
+  await expect(createRun(directory, draft)).rejects.toThrow(/read-only/);
+  const { bytes } = historicalOpening(draft);
+  const output = {
+    t: "external",
+    program: "control",
+    base64: "YQ==",
+    sha256: digest("a"),
+  };
+  const path = join(directory, run.run + ".partial.jsonl");
+  const prefix = bytes + fixtureRows.map(rowLine).join("");
+  const damaged = prefix + rowLine({ ...output, base64: "Yg==" });
+  writeFileSync(path, damaged);
+  await expect(recoverRuns(directory)).rejects.toThrow(/external output/);
+  expect(readFileSync(path, "utf8")).toEqual(damaged);
+  writeFileSync(path, prefix + rowLine(output));
+  const [recovered] = await recoverRuns(directory);
+  const saved = await readRun(recovered);
+  expect(saved.external).toEqual([output]);
+  expect(saved.workers).toEqual([1, 2, 3, 4, 5].map(worker));
+  expect(saved.end.state).toBe("interrupted");
+});
+
+function campaignHeader(legacy = false) {
   return {
     plan: {
-      ...plan,
-      schema: 2,
-      rounds: 2,
-      packages: [plan.packages[0], plan.packages[0]],
-      methods: ["physical", "indexed"],
+      ...(legacy
+        ? historicalPlan(2)
+        : {
+            ...plan,
+            mode: "scheduled",
+            rounds: 2,
+            packages: [plan.packages[0], plan.packages[0]],
+          }),
+      methods: legacy ? ["physical", "indexed"] : ["indexed", "physical"],
     },
-    cases: [1, 2, 3, 4].map((n) => ({
-      ...cases[0],
-      n,
-      fixture: n === 4 ? "uo-extended" : "goodrelations",
-      ...(n > 2 && { control: true }),
-    })),
+    cases: [
+      ...[1, 2].map((n) => ({ ...cases[0], n })),
+      ...(legacy ? controlsV2 : plan.controls).map((row, i) => ({
+        t: "case",
+        ...row,
+        n: i + 3,
+        share: 1,
+        control: true,
+      })),
+    ],
     run: {
       ...run,
       roster: [newRunId(), run.run, newRunId()],
@@ -3512,7 +3584,7 @@ function campaignHeader() {
 }
 
 it("saved policy cannot increase the scheduled replay ceiling", () => {
-  const { plan: schedule, cases: rows } = campaignHeader();
+  const { plan: schedule, cases: rows } = campaignHeader(true);
   schedule.rules = { ...schedule.rules, maxRounds: Number.MAX_SAFE_INTEGER };
   schedule.rounds = 30;
   expect(() => planDigest(schedule, rows)).not.toThrow();
@@ -3520,7 +3592,11 @@ it("saved policy cannot increase the scheduled replay ceiling", () => {
     expect(() => planDigest({ ...schedule, rounds }, rows)).toThrow();
 });
 it("rejects a sealed interrupted campaign with excessive rounds before replay", async () => {
-  const { plan: schedule, cases: rows, run: participant } = campaignHeader();
+  const {
+    plan: schedule,
+    cases: rows,
+    run: participant,
+  } = campaignHeader(true);
   const rounds = 1_000_000_000;
   const prefix = [
     { ...schedule, rounds, rules: { ...schedule.rules, maxRounds: rounds } },
@@ -3550,30 +3626,31 @@ it("rejects a sealed interrupted campaign with excessive rounds before replay", 
 });
 
 it("recovers a legacy partial without inventing dispatch proof", async () => {
-  const draft = campaignHeader();
-  const { path } = await createRun(directory, draft);
-  const lines = readFileSync(path, "utf8").trimEnd().split("\n");
-  const old = JSON.parse(lines.pop());
-  delete old.roster;
-  writeFileSync(path, [...lines, JSON.stringify(old), ""].join("\n"));
+  const draft = campaignHeader(true);
+  await expect(createRun(directory, draft)).rejects.toThrow(/read-only/);
+  const { old, bytes } = historicalOpening(draft);
+  writeFileSync(join(directory, old.run + ".partial.jsonl"), bytes);
   const [recovered] = await recoverRuns(directory);
   const saved = await readRun(recovered);
   expect(saved.run).toEqual(old);
   expect(saved.end.state).toBe("interrupted");
 });
 
-it("v2 campaign sizes full headers, global positions and two replacements before partitioning", async () => {
+it("sizes full campaign headers, global positions and two replacements before partitioning", async () => {
   const { plan: schedule, cases: roster, run: participant } = campaignHeader();
-  schedule.rules = { ...schedule.rules, maxRunBytes: 1 };
+  const initial = campaignRunBytes(schedule, roster, participant);
+  roster[0].fixture += "x".repeat(schedule.rules.maxRunBytes - initial);
   const size = campaignRunBytes(schedule, roster, participant);
-  expect(size).toBeGreaterThan(schedule.rules.maxRunBytes);
+  expect(size).toBe(schedule.rules.maxRunBytes);
+  roster[0].fixture += "x";
+  expect(campaignRunBytes(schedule, roster, participant)).toBe(size + 1);
+  roster[0].fixture = roster[0].fixture.slice(0, -1);
   const other = campaignRunBytes(schedule, roster, {
     ...participant,
     run: participant.roster[2],
     package: 2,
   });
   expect(other).toBeLessThan(size);
-  schedule.rules.maxRunBytes = size + 10;
   const writer = await createRun(directory, {
     plan: schedule,
     cases: roster,
@@ -3591,6 +3668,7 @@ it("v2 campaign sizes full headers, global positions and two replacements before
         ...worker(round),
         case: n,
         n: position,
+        ...controlClocks(n),
         ms: 1.0000000000000002e-6,
         outside: [0.0000010000000000000002, 999, 100],
       });
@@ -3621,12 +3699,16 @@ it("v2 campaign sizes full headers, global positions and two replacements before
   expect((await readRun(path)).workers.at(-1).n).toBe(Number.MAX_SAFE_INTEGER);
 });
 
+function controlClocks(number) {
+  return number > 2 ? { load: [200, 100], manager: [150, 95] } : {};
+}
+
 it.each([
   [1, false, [1, 2, 3, 4]],
   [1, true, [3, 4]],
   [2, false, [1, 2]],
 ])(
-  "v2 campaign package %i control %s records only its own cases",
+  "campaign package %i control %s records only its own cases",
   async (position, control, selected) => {
     const draft = campaignHeader();
     Object.assign(draft.run, { package: position, control });
@@ -3641,10 +3723,20 @@ it.each([
       for (const number of selected) {
         n += 3;
         writer.beforeLaunch(number, round, n);
-        await appendReading(writer, { ...worker(round), case: number, n });
+        await appendReading(writer, {
+          ...worker(round),
+          case: number,
+          n,
+          ...controlClocks(number),
+        });
       }
     await expect(
-      appendReading(writer, { ...worker(5), case: selected[0], n: n + 3 }),
+      appendReading(writer, {
+        ...worker(5),
+        case: selected[0],
+        n: n + 3,
+        ...controlClocks(selected[0]),
+      }),
     ).rejects.toThrow();
     const saved = await readRun(await writer.seal());
     expect(saved.plan).toEqual(draft.plan);
@@ -3657,7 +3749,7 @@ it.each([
   },
 );
 
-it("v2 campaign recovers a retry prefix without accepting a missing local replacement", async () => {
+it("campaign recovers a retry prefix without accepting a missing local replacement", async () => {
   const draft = campaignHeader();
   delete draft.plan.methods;
   Object.assign(draft.run, { package: 2, attempt: 2, assignment: [1, 3, 4] });
@@ -3682,10 +3774,10 @@ it("v2 campaign recovers a retry prefix without accepting a missing local replac
   expect(saved.workers.map((row) => row.n)).toEqual([5, 9]);
 });
 
-it("v2 campaign refuses unknown fields, versions and inconsistent selections before opening", async () => {
+it("campaign refuses unknown fields, versions and inconsistent selections before opening", async () => {
   const draft = campaignHeader();
   for (const change of [
-    { schema: 3 },
+    { schema: 4 },
     { extra: true },
     { rounds: 3 },
     { packages: plan.packages },
@@ -3762,6 +3854,26 @@ it("never seals or truncates a damaged LF-terminated row or overwrites earlier e
   expect(readFileSync(final, "utf8")).toBe("earlier evidence");
 });
 
+// Vary one ASCII-only catalogue ID, keeping the complete policy pinned.
+function largestStandaloneCase(run) {
+  const draft = structuredClone(header);
+  let low = 1;
+  let high = draft.plan.rules.maxRunBytes;
+  while (high - low > 1) {
+    const mid = Math.floor((high + low) / 2);
+    draft.cases[0].fixture = "x".repeat(mid);
+    try {
+      checkStandaloneSize(draft.plan, draft.cases, run);
+      low = mid;
+    } catch (error) {
+      if (error.message !== "Run exceeds size limit") throw error;
+      high = mid;
+    }
+  }
+  draft.cases[0].fixture = "x".repeat(low);
+  return draft.cases;
+}
+
 it("admits the first launchable schedule and rejects even one byte less", async () => {
   const draft = structuredClone(header);
   // Match the dry header's encoded widths, including the resolved module.
@@ -3778,7 +3890,7 @@ it("admits the first launchable schedule and rejects even one byte less", async 
     resolvedModule: "m",
   });
   const { environment } = draft.run;
-  const rules = draft.plan.rules;
+  draft.cases = largestStandaloneCase();
   const sample = {
     settings: outcome.settings,
     importCounts: outcome.importCounts,
@@ -3797,13 +3909,7 @@ it("admits the first launchable schedule and rejects even one byte less", async 
       arrayBufferBytes: 4,
     })),
   };
-  // A campaign uses the same writer and scheduler without standalone
-  // admission. Probe its launch boundary independently of the dry check.
-  const campaign = newRunId();
-  async function probe(cap, id) {
-    rules.maxRunBytes = cap;
-    draft.run.run = newRunId();
-    draft.run.campaign = id;
+  async function probe() {
     const writer = await createRun(directory, draft);
     const launches = [];
     try {
@@ -3829,52 +3935,23 @@ it("admits the first launchable schedule and rejects even one byte less", async 
     const saved = await readRun(path);
     expect(saved.workers.every((row) => row.status === "loaded")).toBe(true);
     expect(saved.workers).toHaveLength(Math.max(0, launches.length - 1));
-    const bytes = readFileSync(path);
-    // Both zero and five recorded workers use one digit in the seal.
-    const lines = bytes.toString().trimEnd().split("\n");
-    const empty = [...lines.slice(0, 3), lines.at(-1), ""].join("\n");
-    return { launches, size: bytes.length, empty: Buffer.byteLength(empty) };
+    return { launches, size: readFileSync(path).length };
   }
-  const all = [0, 1, 2, 3, 4, 5];
-  let high = rules.maxRunBytes;
-  const full = await probe(high, campaign);
-  expect(full.launches).toEqual(all);
-  // The byte cap itself is printed once in the plan.
-  function fittingCap(bytes, original) {
-    const fixed = bytes - String(original).length;
-    let cap = fixed + 1;
-    while (cap !== fixed + String(cap).length) cap = fixed + String(cap).length;
-    return cap;
-  }
-  const precheck = await probe(fittingCap(full.empty, high), campaign);
-  expect(precheck.launches).toEqual([]);
-  let low = fittingCap(full.size, high);
-  const minimum = await probe(low, campaign);
-  expect(minimum.launches.length).toBeLessThan(all.length);
-  while (high - low > 1) {
-    const mid = Math.floor((high + low) / 2);
-    if ((await probe(mid, campaign)).launches.length === all.length) high = mid;
-    else low = mid;
-  }
-  expect((await probe(low, campaign)).launches).toEqual(all.slice(0, -1));
-  const extra = JSON.stringify(campaign).length - JSON.stringify(null).length;
-  const first = fittingCap(high - extra, high);
-  const smallest = fittingCap(full.size - extra, plan.rules.maxRunBytes);
-  expect(first).toBeGreaterThan(smallest);
-  const admitted = await probe(first, null);
-  expect(admitted.launches).toEqual(all);
-  expect(admitted.size).toBe(smallest);
+  const admitted = await probe();
+  expect(admitted.launches).toEqual([0, 1, 2, 3, 4, 5]);
+  expect(admitted.size).toBeLessThan(plan.rules.maxRunBytes);
   checkStandaloneSize(draft.plan, draft.cases);
   draft.run.run = newRunId();
   const files = readdirSync(directory);
-  for (const cap of [first - 1, smallest]) {
-    rules.maxRunBytes = cap;
+  const original = draft.cases[0].fixture;
+  for (const extra of [1, plan.rules.maxRunBytes - admitted.size]) {
+    draft.cases[0].fixture = original + "x".repeat(extra);
     expect(() => checkStandaloneSize(draft.plan, draft.cases)).toThrow(
       /size limit/,
     );
     await expect(createRun(directory, draft)).rejects.toThrow(/size limit/);
   }
-  rules.maxRunBytes = first;
+  draft.cases[0].fixture = original;
   expect(() =>
     checkStandaloneSize(draft.plan, [{ ...draft.cases[0], metric: "both" }]),
   ).toThrow(/size limit/);
@@ -3884,26 +3961,18 @@ it("admits the first launchable schedule and rejects even one byte less", async 
 });
 
 it("stops scheduling before the next worker can exhaust the interrupted seal", async () => {
-  const writer = await createRun(directory, header);
-  const padding = Buffer.alloc(
-    Math.floor(
-      ((plan.rules.maxRunBytes - readFileSync(writer.path).length - 2200) * 3) /
-        4,
-    ),
-  );
-  await writer.append({
-    t: "external",
-    program: "observer",
-    sha256: digest(padding),
-    base64: padding.toString("base64"),
-  });
+  // Match the exact host and header widths. Real readings exceed the
+  // optimistic dry-run values, so at least one launch must be refused.
+  const draft = structuredClone(header);
+  draft.cases = largestStandaloneCase({ ...run, plan: digest("placeholder") });
+  const writer = await createRun(directory, draft);
   const launches = [];
   const host = { outside: async () => [12.345, 32.456, 100] };
   await expect(
     runner.runSchedule(
       writer,
       host,
-      { plan, cases, requests: [{}] },
+      { ...draft, requests: [{}] },
       run.environment,
       async (slot, round) => {
         launches.push(round);
@@ -3943,46 +4012,51 @@ it("reserves an interrupted end when a worker will not fit, and enforces the abs
   const invalid = structuredClone(header);
   invalid.plan.rules.maxRunBytes = 1000001;
   await expect(createRun(directory, invalid)).rejects.toThrow();
-  const writer = await createRun(directory, header);
+  // A scheduled header can be read even when the next outcome cannot fit.
+  const draft = campaignHeader();
+  const empty = await createRun(directory, draft);
+  const path0 = await empty.seal("interrupted");
+  const remaining = plan.rules.maxRunBytes - readFileSync(path0).length;
+  draft.cases[0].fixture += "x".repeat(remaining);
+  draft.run.run = newRunId();
+  draft.run.roster[1] = draft.run.run;
+  const writer = await createRun(directory, draft);
   const unchanged = readFileSync(writer.path);
+  expect(() => writer.beforeLaunch(1, 0)).toThrow(/size limit/);
+  await expect(writer.append(outcome)).rejects.toThrow(/size limit/);
   const bytes = Buffer.alloc(750000);
-  await expect(
-    writer.append({
-      t: "external",
-      program: "observer",
-      sha256: digest(bytes),
-      base64: bytes.toString("base64"),
-    }),
-  ).rejects.toThrow(/size/i);
   expect(readFileSync(writer.path)).toEqual(unchanged);
   const path = await writer.seal("interrupted");
-  expect((await readRun(path)).end).toMatchObject({ planned: 5, recorded: 0 });
+  expect(readFileSync(path).length).toBe(plan.rules.maxRunBytes);
+  expect((await readRun(path)).end).toMatchObject({ planned: 8, recorded: 0 });
   writeFileSync(path, bytes, { flag: "a" });
   writeFileSync(path, bytes, { flag: "a" });
   await expect(readRun(path)).rejects.toThrow(/size/i);
 });
 
 it("selects control cases only and retains both clocks for both loads", async () => {
-  const draft = structuredClone(header);
+  const draft = campaignHeader();
+  draft.plan.rounds = 4;
   draft.run.control = true;
-  draft.run.campaign = newRunId();
-  draft.cases.push({ ...cases[0], n: 2, fixture: "other" });
-  draft.cases[0].control = true;
-  draft.cases[0].metric = "both";
+  draft.run.run = draft.run.roster[0];
   const writer = await createRun(directory, draft);
   await expect(writer.append({ ...outcome, case: 2 })).rejects.toThrow();
-  await writer.append(outcome);
-  await expect(appendReading(writer, worker(1))).rejects.toThrow();
-  for (let n = 1; n <= 5; n++)
+  for (const number of [3, 4])
+    await writer.append({ ...outcome, case: number });
+  await expect(
+    appendReading(writer, { ...worker(1), case: 3 }),
+  ).rejects.toThrow();
+  for (let n = 1; n <= 8; n++)
     await appendReading(writer, {
-      ...worker(n),
+      ...worker(Math.ceil(n / 2)),
+      case: n % 2 ? 3 : 4,
       n: n * 2,
       load: [200, 100],
       manager: [150, 95],
       outside: [1, 2, 100],
     });
   const result = await readRun(await writer.seal());
-  expect(result.end.planned).toBe(5);
+  expect(result.end.planned).toBe(8);
   expect(result.workers[4]).toMatchObject({
     n: 10,
     load: [200, 100],
@@ -3999,10 +4073,9 @@ it("reports an incomplete opening without discarding the only bytes", async () =
   expect(readFileSync(path)).toEqual(bytes);
 }, 15000);
 
-const rowLine = (row) => JSON.stringify(row) + "\n";
 it.each([
   ["wrong row", rowLine(outcome)],
-  ["future plan", rowLine({ ...plan, schema: 3 })],
+  ["future plan", rowLine({ ...plan, schema: 4 })],
   ["wrong case", rowLine(plan) + rowLine(outcome)],
   ["duplicate case", rowLine(plan) + rowLine(cases[0]).repeat(2)],
   ["invalid case", rowLine(plan) + rowLine({ ...cases[0], share: 2 })],

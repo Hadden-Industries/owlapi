@@ -13,20 +13,33 @@ import { readConsumerControls } from "./runtime-index.mjs";
 import { jest } from "@jest/globals";
 import { benchmarkPolicy, measurementMethod, selectLoads } from "./plan.mjs";
 import { loadingInputs } from "./input-identity.mjs";
-import { controlsV2, correctionPositions } from "./pairing.mjs";
+import { correctionPositions } from "./pairing.mjs";
 import { newRunId, readRun } from "./records.mjs";
 import { compareCampaign } from "./comparison.mjs";
+import { comparisonTable, savedComparison } from "./campaign-cli.mjs";
+
+const runtime = await import("./runtime-index.mjs");
+const installed = jest.fn(runtime.verifiedRuntimeFiles);
+jest.unstable_mockModule("./runtime-index.mjs", () => ({
+  ...runtime,
+  verifiedRuntimeFiles: installed,
+}));
 
 let directory;
+const reads = [];
 // Keep pin conflict detection, substituting only the cache file read.
 const { verifyInputs } = await import("./verify-inputs.mjs");
 jest.unstable_mockModule("./verify-inputs.mjs", () => ({
-  verifyInputs: (requests) =>
-    verifyInputs(requests, (path, pin) => {
+  verifyInputs: (requests) => {
+    const pass = [];
+    reads.push(pass);
+    return verifyInputs(requests, (path, pin) => {
+      pass.push(path);
       if (path !== join(directory, pin.sha256))
         throw Error("Stored bytes have the wrong digest for " + pin.id);
       return true;
-    }),
+    });
+  },
 }));
 const flags = jest.fn();
 jest.unstable_mockModule("./measurement-host.mjs", () => ({
@@ -38,6 +51,8 @@ jest.unstable_mockModule("./measurement-host.mjs", () => ({
 const { runInstalledProtocol, runVerifiedController } =
   await import("./runner.mjs");
 beforeEach(() => {
+  reads.length = 0;
+  installed.mockClear();
   directory = mkdtempSync(join(tmpdir(), "owlapi-run-"));
 });
 afterEach(() => rmSync(directory, { recursive: true }));
@@ -50,7 +65,10 @@ const series = {
 };
 const plan = {
   t: "plan",
-  schema: 1,
+  schema: 3,
+  engine: "javascript",
+  protocol: "ontology-load/1",
+  mode: "scheduled",
   packages: [
     {
       source: "npm",
@@ -58,22 +76,14 @@ const plan = {
       version: "0.1.0",
       archive: digest("archive"),
       installed: digest("installed"),
+      dependencies: [],
     },
   ],
-  rounds: 5,
+  rounds: 2,
   shares: 1,
   seed: "123456ab",
   envelope: "standard",
-  rules: {
-    schemaVersion: 1,
-    releaseSet: [series],
-    rounds: 10,
-    maxRounds: 30,
-    maxRunBytes: 1000000,
-    maxCampaignBytes: 1000000,
-    sweepCut: 1.1,
-    releaseLimit: 1.2,
-  },
+  ...(await benchmarkPolicy()),
   code: "a".repeat(40),
   harness: digest("harness"),
 };
@@ -129,10 +139,10 @@ function writeConsumerControls(consumer) {
   for (const path of Object.values(paths)) writeFileSync(path, "{}");
 }
 /** Keep the real installation, binding, writer and publication paths. Use catalogue pins without downloads or live sampling. */
-async function fixture(refusal = false, root = false) {
+async function fixture(refusal = false, root = false, count = 2) {
   const slots = [],
     subjects = [];
-  for (const i of [0, 1, 2]) {
+  for (let i = 0; i <= count; i++) {
     const consumerDirectory = join(directory, "slot" + i, "consumer");
     const packageDirectory = join(consumerDirectory, "node_modules", "owlapi");
     mkdirSync(join(packageDirectory, "dist"), { recursive: true });
@@ -163,7 +173,7 @@ async function fixture(refusal = false, root = false) {
   };
   const ordinary = { ...series, metric: "process.peak-working-set" };
   const { selected } = await selectLoads(
-    [ordinary, ordinary, ...controlsV2],
+    [ordinary, ordinary, ...plan.controls],
     plan.rules,
   );
   for (const { request: input } of selected)
@@ -176,10 +186,8 @@ async function fixture(refusal = false, root = false) {
     plan: {
       ...structuredClone(plan),
       ...(await measurementMethod()),
-      schema: 2,
-      rounds: 2,
-      methods: ["indexed", "physical"],
-      packages: [identity, identity],
+      ...(count === 2 && { methods: ["indexed", "physical"] }),
+      packages: Array(count).fill(identity),
     },
     campaign: newRunId(),
     share: 1,
@@ -305,6 +313,94 @@ test("a paired share seals alternating workers and retries the whole group after
   expect(rows.slice(-2).map((w) => w.round)).toEqual([3, 3]);
 }, 30000);
 
+test.each([3, 5])(
+  "one transcript and one retry group survive replay with %i packages",
+  async (count) => {
+    const { request, subjects, launches, dispatch } = await fixture(
+      false,
+      false,
+      count,
+    );
+    // Enlarge the frozen catalogue without extending the dispatch. The
+    // missing share repeats every input, including the mapped aliases.
+    request.plan.shares = 2;
+    request.cases.push(
+      ...request.cases.map((row) => ({ ...row, n: row.n + 4, share: 2 })),
+    );
+    request.requests.push(...structuredClone(request.requests));
+    const paths = await runVerifiedController(request, subjects, dispatch);
+    const files = await Promise.all(paths.map(readRun));
+    // Two ordinary peak cases, two two-arm controls, two rounds. A single
+    // lost QoS observation in case one repeats the entire ordinary group.
+    const prechecks = 2 * count + 4;
+    const workers = 2 * prechecks + count;
+    const calls = prechecks + workers;
+    expect(files).toHaveLength(count + 1);
+    expect(files.flatMap((f) => f.outcomes)).toHaveLength(prechecks);
+    expect(files.flatMap((f) => f.workers)).toHaveLength(workers);
+    expect(launches).toHaveLength(calls);
+    expect(new Set(launches.map((l) => l.path)).size).toBe(calls);
+    for (const [position, slot] of request.slots.entries()) {
+      // Admission and final verification bracket every dispatch check.
+      const expected = position === 0 ? 6 : position === 1 ? 13 : 7;
+      expect(launches.filter((l) => l.position === position)).toHaveLength(
+        expected,
+      );
+      expect(
+        installed.mock.calls.filter(([dir]) => dir === slot.consumerDirectory),
+      ).toHaveLength(expected + 2);
+    }
+    // GoodRelations is one document. Extended and its six dependencies
+    // are verified for six launches, then all eight pins once at sealing.
+    expect(reads).toHaveLength(calls + 1);
+    const goodRelations = join(directory, request.requests[0].document.sha256);
+    const { document, imports } = request.requests[3];
+    const extended = new Set([
+      document.path,
+      ...imports.map((pin) => pin.path),
+    ]);
+    expect(extended.size).toBe(7);
+    for (const [i, launch] of launches.entries()) {
+      if (launch.caseId === "4") {
+        expect(reads[i]).toHaveLength(7);
+        expect(new Set(reads[i])).toEqual(extended);
+      } else expect(reads[i]).toEqual([goodRelations]);
+    }
+    expect(reads.at(-1)).toHaveLength(8);
+    expect(new Set(reads.at(-1))).toEqual(
+      new Set([goodRelations, ...extended]),
+    );
+    expect(reads.flat()).toHaveLength(calls + 6 * 6 + 8);
+
+    const reports = await savedComparison(
+      { values: { campaign: request.campaign } },
+      directory,
+    );
+    const pairs = (count * (count - 1)) / 2;
+    expect(reports).toHaveLength(2 * pairs);
+    for (const [i, report] of reports.entries()) {
+      const missing = i >= pairs;
+      expect(report.evidenceIndex).toBe(missing ? pairs : 0);
+      expect(report.results).toHaveLength(2);
+      for (const row of report.results) {
+        expect(row.attempt).toBe(missing ? null : 1);
+        expect(row.eligibility).toBe(missing ? "unavailable" : "comparable");
+        expect(row.estimate?.ratios).toEqual(missing ? undefined : [1, 1]);
+      }
+    }
+    const json = JSON.stringify(reports, null, 2) + "\n";
+    const table = comparisonTable(reports) + "\n";
+    expect(json.match(/"outside":/gu)).toHaveLength(workers);
+    expect(table.match(/^Attempt evidence 1\.1$/gmu)).toHaveLength(1);
+    expect(table.match(/^Attempt evidence 2\.-$/gmu)).toHaveLength(1);
+    expect(table.match(/lost worker/gu)).toHaveLength(1);
+    expect(table.match(/^\[\d+\] /gmu)).toHaveLength(2 * pairs);
+    for (const output of [json, table])
+      expect(Buffer.byteLength(output)).toBeLessThan(128 * 1024 ** 2);
+  },
+  60000,
+);
+
 test("an unsupported precheck excludes only that participant", async () => {
   const { request, subjects, dispatch } = await fixture(true);
   const paths = await runVerifiedController(request, subjects, dispatch);
@@ -343,7 +439,15 @@ test.each(["size", "alias", "methods", "control"])(
   "rejects invalid %s before opening a run or sampling",
   async (change) => {
     const { request, dispatch, launches } = await fixture();
-    if (change === "size") request.plan.rules.maxRunBytes = 1000;
+    if (change === "size") {
+      // Grow a real assignment, preserving both the pins and the size policy.
+      request.plan.rounds = 30;
+      for (let n = 5; n <= 104; n++) {
+        request.cases.push({ ...request.cases[0], n });
+        request.requests.push(request.requests[0]);
+        request.assignment.push(n);
+      }
+    }
     if (change === "control")
       request.cases[3].metric = "process.peak-working-set";
     if (change === "alias")
@@ -391,7 +495,7 @@ test.each([
     if (change === "options") input.loaderOptions.remoteImports = false;
     const rejected =
       change === "substitution"
-        ? /Invalid v2 campaign controls/
+        ? /Invalid (dedicated control|campaign controls)/
         : /Request differs from frozen case/;
     const send = jest.fn();
     await expect(
