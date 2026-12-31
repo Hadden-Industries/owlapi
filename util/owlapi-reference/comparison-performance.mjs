@@ -209,7 +209,8 @@ export async function measureComparisonWorker(
       } else throw new Error("Unknown performance worker message");
     }
   } catch (cause) {
-    child.kill();
+    // Apply the launcher's deadline signal to immediate protocol failures too.
+    child.kill(worker.options?.killSignal);
     const code = await exited;
     stream?.guard?.check();
     const error = failure?.code === "ABORT_ERR" ? failure : cause;

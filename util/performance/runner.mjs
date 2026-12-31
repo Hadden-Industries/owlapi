@@ -300,7 +300,8 @@ async function observe(
       comparisonNodeHeapFlag(environment.heapMiB),
       ...consumerEntryArgs(worker, path),
     ],
-    options: { env, cwd: consumerDirectory },
+    // A package can ignore SIGTERM and keep the host lock past the deadline.
+    options: { env, cwd: consumerDirectory, killSignal: "SIGKILL" },
   };
   const stream = measurementProgress(payload, environment.resolvedModule, path);
   const start = Date.now();

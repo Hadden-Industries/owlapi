@@ -498,11 +498,19 @@ it.each([
   ],
   ["import only", { import: "./default.mjs" }, false, "default.mjs"],
   ["changed progress", { import: "./default.mjs" }, true, "default.mjs"],
+  ["deadline", { import: "./default.mjs" }, false, "default.mjs", "timeout"],
+  [
+    "bad protocol",
+    { import: "./default.mjs" },
+    false,
+    "default.mjs",
+    "crashed",
+  ],
   ["missing file", { import: "./missing.mjs" }, false, null],
   ["require only", { require: "./require.cjs" }, false, null],
 ])(
   "binds conditional exports in the worker environment (%s)",
-  async (_name, targets, changed, expected) => {
+  async (_name, targets, changed, expected, stalled = null) => {
     const consumer = join(directory, "consumer");
     const installed = join(consumer, "node_modules", "owlapi");
     mkdirSync(installed, { recursive: true });
@@ -526,6 +534,18 @@ it.each([
         `
         import { appendFileSync } from "node:fs";
         appendFileSync("evaluations", "${name} ");
+        if (${Boolean(stalled)}) {
+          if (process.platform === "linux") process.on("SIGTERM", () => {});
+          // Bound the fixture even if the sampler fails to stop it.
+          setTimeout(() => process.exit(17), 5000);
+          const write = process.stdout.write.bind(process.stdout);
+          process.stdout.write = line => {
+            write(line);
+            if (${stalled === "crashed"}) write("invalid\\n");
+            // Withhold the flush callback after the verified binding.
+            return true;
+          };
+        }
         if (${changed}) {
           const write = process.stdout.write.bind(process.stdout);
           process.stdout.write = (line, ...rest) => {
@@ -548,7 +568,11 @@ it.each([
       import { RuntimeResolutionError } from "${new URL("./runtime-resolution.mjs", import.meta.url)}";
       import { measurementMethod } from "${new URL("./plan.mjs", import.meta.url)}";
       import { installedContentDigest } from "${new URL("../owlapi-reference/comparison-subject.mjs", import.meta.url)}";
-      const { directory, consumer, header: { plan, cases, run }, document, changed } = JSON.parse(readFileSync(0, "utf8"));
+      import processes from "node:child_process";
+      import { constants } from "node:os";
+      import { syncBuiltinESMExports } from "node:module";
+      import { mock } from "node:test";
+      const { directory, consumer, header: { plan, cases, run }, document, changed, stalled } = JSON.parse(readFileSync(0, "utf8"));
       const installed = join(consumer, "node_modules", "owlapi");
       assert.equal(createRequire(join(consumer, "package.json")).resolve("owlapi/apibinding"), join(installed, "dev.mjs"));
       Object.assign(plan, await measurementMethod());
@@ -559,9 +583,33 @@ it.each([
         consumerDirectory: consumer, packageDirectory: installed, runtimeEdges: [],
         requests: [{document, imports: [], sourceTransport: "lazy-stream", behaviorProfileId: "normative-v1", parsingMode: "preserve"}],
       };
+      // Fire the deadline only after the child has installed its handler.
+      const deadline = new AbortController();
+      let child, options, timeout, kill;
+      if (stalled) {
+        timeout = mock.method(AbortSignal, "timeout", () => deadline.signal);
+        const spawn = processes.spawn;
+        mock.method(processes, "spawn", (file, args, opts) => {
+          options = opts;
+          child = spawn(file, args, opts);
+          kill = mock.method(child, "kill");
+          if (stalled === "timeout") child.stdout.once("data", () => deadline.abort());
+          return child;
+        });
+        syncBuiltinESMExports();
+      }
       const result = runVerifiedController(request, { verify }, () => runInstalledSchedule(request, { environment: run.environment }));
       if (changed) await assert.rejects(result, RuntimeResolutionError);
       else await result;
+      if (stalled) {
+        assert.deepEqual(timeout.mock.calls.map(call => call.arguments), [[120000]]);
+        assert.equal(options.signal, deadline.signal);
+        assert.equal(options.killSignal, "SIGKILL");
+        // Node may normalize the abort signal to its OS number.
+        const [signal] = kill.mock.calls[0].arguments;
+        assert.ok(signal === "SIGKILL" || signal === constants.signals.SIGKILL);
+        if (process.platform === "linux") assert.equal(child.signalCode, "SIGKILL");
+      }
     `;
     execFileSync(process.execPath, ["--input-type=module", "-e", program], {
       input: JSON.stringify({
@@ -569,6 +617,7 @@ it.each([
         consumer,
         header,
         changed,
+        stalled,
         document: {
           path,
           byteLength: 4,
@@ -592,7 +641,7 @@ it.each([
     } else {
       expect(await readRun(final)).toMatchObject({
         run: { environment: { resolvedModule: expected } },
-        outcomes: [{ module: expected, status: "unsupported" }],
+        outcomes: [{ module: expected, status: stalled ?? "unsupported" }],
       });
     }
   },
