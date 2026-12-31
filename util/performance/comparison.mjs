@@ -32,7 +32,7 @@ const matching = (a, b) =>
 /** One predecessor for the entire campaign, including interrupted attempts. */
 export function checkFollows({ campaign, follows }, records) {
   if (
-    (follows != null && follows === campaign) ||
+    (follows !== undefined && follows !== null && follows === campaign) ||
     records.some(({ run }) => run.follows !== follows)
   )
     throw Error("Invalid or conflicting campaign follows");
