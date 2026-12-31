@@ -4,6 +4,7 @@ import { homedir, tmpdir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { createInterface } from "node:readline";
 import { withComparisonHostLock } from "../../scripts/comparison-host-lock.mjs";
 import { readRun, recoverRuns } from "./records.mjs";
 import { planMeasurement } from "./plan.mjs";
@@ -138,11 +139,34 @@ export async function performanceCommand([command, ...args], lockPath) {
         subject,
         directory,
         scratch,
+        prompt:
+          import.meta.main && process.stdin.isTTY && process.stderr.isTTY
+            ? promptRetry
+            : undefined,
       });
     } finally {
       await rm(scratch, { recursive: true, force: true });
     }
   }, lockPath);
+}
+
+/** Keep the lock and pending row until the operator retries, declines or closes the terminal. */
+function promptRetry(path, cause) {
+  return new Promise((resolve) => {
+    const terminal = createInterface({
+      input: process.stdin,
+      output: process.stderr,
+    });
+    terminal.once("close", () => resolve(false));
+    terminal.once("SIGINT", () => terminal.close());
+    terminal.question(
+      `${cause.message}\nRetry writing ${path}? [y/N] `,
+      (answer) => {
+        resolve(/^y(es)?$/i.test(answer.trim()));
+        terminal.close();
+      },
+    );
+  });
 }
 
 if (import.meta.main) {
@@ -151,6 +175,8 @@ if (import.meta.main) {
     process.stdout.write(JSON.stringify(result, null, 2) + "\n");
   } catch (error) {
     console.error(error.message);
+    if (error.retryFailure)
+      console.error("Write retry failed:", error.retryFailure.message);
     if (error.partial) console.error("Interrupted run:", error.partial);
     process.exitCode = 1;
   }

@@ -17,7 +17,8 @@ import {
 import { measureComparisonWorker } from "../owlapi-reference/comparison-performance.mjs";
 import { installedContentDigest } from "../owlapi-reference/comparison-subject.mjs";
 import { measurementHost } from "./measurement-host.mjs";
-import { createRun, newRunId, planDigest } from "./records.mjs";
+import { createRun, newRunId, planDigest, validateAppend } from "./records.mjs";
+import { reportAppendFailure, retryFailedAppend } from "./append-recovery.mjs";
 import { workerEnvironment } from "./worker-environment.mjs";
 import {
   precheckOutcome,
@@ -84,6 +85,7 @@ export async function measureRun({
   subject,
   directory,
   scratch,
+  prompt,
 }) {
   if (!["linux", "win32"].includes(process.platform))
     throw Error("Unsupported measurement host");
@@ -141,6 +143,13 @@ export async function measureRun({
     return result;
   } catch (error) {
     const partial = join(directory, request.run + ".partial.jsonl");
+    await retryFailedAppend(error, {
+      directory,
+      run: request.run,
+      maxRunBytes: request.plan.rules.maxRunBytes,
+      validate: validateAppend,
+      prompt,
+    });
     if (existsSync(partial)) error.partial = partial;
     throw error;
   }
@@ -281,8 +290,16 @@ if (
   const path = process.argv[3];
   const { request, environment } = JSON.parse(await readFile(path, "utf8"));
   checkRequests(request.cases, request.requests);
-  const result = await runAdmitted(request, environment);
-  await writeFile(join(dirname(path), "result.json"), JSON.stringify(result), {
-    flag: "wx",
-  });
+  try {
+    const result = await runAdmitted(request, environment);
+    await writeFile(
+      join(dirname(path), "result.json"),
+      JSON.stringify(result),
+      {
+        flag: "wx",
+      },
+    );
+  } catch (error) {
+    reportAppendFailure(error);
+  }
 }

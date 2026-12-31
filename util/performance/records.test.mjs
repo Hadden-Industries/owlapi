@@ -12,12 +12,14 @@ import { once } from "node:events";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
+import { retryFailedAppend } from "./append-recovery.mjs";
 import {
   createRun,
   readRun,
   planDigest,
   newRunId,
   recoverRuns,
+  validateAppend,
 } from "./records.mjs";
 
 let directory;
@@ -361,6 +363,50 @@ it.each([
   writeFileSync(path, change(original));
   await expect(readRun(path)).rejects.toThrow(diagnostic);
 });
+
+it.each(["zero", "partial", "flush"])(
+  "retains worker three exactly once after ENOSPC-%s",
+  async (fault) => {
+    const child = fork(
+      new URL("./run-write-child.mjs", import.meta.url),
+      [directory, "ENOSPC-" + fault],
+      { execArgv: [], windowsHide: true, silent: true },
+    );
+    let stdout = "";
+    let stderr = "";
+    child.stdout.setEncoding("utf8").on("data", (chunk) => (stdout += chunk));
+    child.stderr.setEncoding("utf8").on("data", (chunk) => (stderr += chunk));
+    child.send({ header, rows: [outcome, ...[1, 2, 3, 4, 5].map(worker)] });
+    expect(await once(child, "close")).toEqual([1, null]);
+    expect(stderr).toContain("ENOSPC-" + fault);
+    const error = Error("Comparison memory job failed", {
+      cause: { stdout, stderr },
+    });
+    const options = {
+      directory,
+      run: run.run,
+      maxRunBytes: plan.rules.maxRunBytes,
+      validate: validateAppend,
+    };
+    if (fault === "zero") {
+      const path = join(directory, run.run + ".partial.jsonl");
+      const before = readFileSync(path);
+      const invalid = {
+        cause: { stdout: stdout.replace('"round":3', '"round":4') },
+      };
+      await retryFailedAppend(invalid, options);
+      expect(invalid.retryFailure.message).toMatch(/unplanned worker/);
+      expect(readFileSync(path)).toEqual(before);
+    }
+    await retryFailedAppend(error, options);
+    expect(error.retryFailure).toBeUndefined();
+    const [path] = await recoverRuns(directory);
+    const saved = await readRun(path);
+    expect(saved.workers).toEqual([1, 2, 3].map(worker));
+    expect(saved.end.state).toBe("interrupted");
+  },
+  15000,
+);
 
 /** Trigger a hard kill only once the real writer has flushed the requested file or fragment. */
 async function killAt(barrier) {

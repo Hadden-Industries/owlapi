@@ -12,6 +12,7 @@ import {
 import { join, basename } from "node:path";
 import Ajv2020 from "ajv/dist/2020.js";
 import addFormats from "ajv-formats";
+import { createAppender } from "./append-recovery.mjs";
 const schema = JSON.parse(
   readFileSync(
     new URL(
@@ -299,22 +300,23 @@ export async function createRun(directory, header) {
   const path = stem + ".partial.jsonl";
   requireAbsent(path);
   requireAbsent(stem + ".jsonl");
-  writeFileSync(stem + ".opening", [plan, ...cases, run].map(line).join(""), {
+  const prefix = [plan, ...cases, run].map(line).join("");
+  writeFileSync(stem + ".opening", prefix, {
     flag: "wx",
     flush: true,
   });
   renameSync(stem + ".opening", path);
-  return writer(path, session);
+  return writer(path, session, prefix);
 }
 
 /** Flush each worker independently. A failed write poisons the handle until recovery on the next command. */
-function writer(path, session) {
+function writer(path, session, prefix) {
+  const append = createAppender(path, prefix);
   const final = path.replace(/\.partial\.jsonl$/, ".jsonl");
   let closed = false;
   function flush(row) {
     closed = true;
-    requirePrivateFile(lstatSync(path));
-    writeFileSync(path, line(row), { flag: "a", flush: true });
+    append(line(row));
   }
   return {
     path,
@@ -341,7 +343,16 @@ function parse(path, recover = false) {
   requirePrivateFile(info);
   if (info.size > schema.$defs.rules.properties.maxRunBytes.maximum)
     throw Error("Invalid run file or size");
-  const bytes = readFileSync(path);
+  return parseBytes(readFileSync(path), recover);
+}
+
+/** Reuse the complete schedule, schema and digest checks before repairing any tail. */
+export function validateAppend(bytes, run) {
+  const { session } = parseBytes(bytes, true);
+  if (session.record.run.run !== run) throw Error("Run name mismatch");
+}
+
+function parseBytes(bytes, recover) {
   const length = bytes.lastIndexOf(10) + 1;
   if (!recover && length !== bytes.length) throw Error("Incomplete line");
   const rows = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true })
@@ -375,7 +386,7 @@ function parse(path, recover = false) {
     if (expected.sha256 !== end.sha256) throw Error("Invalid run digest");
     prefix -= Buffer.byteLength(line(end));
   } else if (!recover) throw Error("Incomplete run");
-  return { session, prefix, end };
+  return { session, prefix: bytes.subarray(0, prefix), end };
 }
 
 /** Return a sealed run or reject an invalid file, identifying it for the caller. */
@@ -415,8 +426,10 @@ export async function recoverRuns(directory) {
       if (session.record.run.run !== match[1]) throw Error("Run name mismatch");
       if (path !== partial) renameSync(path, partial);
       // Only remove the uncommitted end or a torn last line. A second kill here leaves the same recoverable prefix.
-      truncateSync(partial, prefix);
-      recovered.push(await writer(partial, session).seal("interrupted"));
+      truncateSync(partial, prefix.length);
+      recovered.push(
+        await writer(partial, session, prefix).seal("interrupted"),
+      );
     } catch (cause) {
       throw Error(entry.name + ": " + cause.message, { cause });
     }
