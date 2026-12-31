@@ -10,6 +10,12 @@ import {
   publishComparisonJson,
 } from "./comparison-evidence.mjs";
 
+/** Preserve the package receiver and the parser's one-argument default load.
+ * Callers own setup, configuration, admission and the timing boundary. */
+export function loadPreparedDocument(manager, source, ...options) {
+  return manager.loadOntologyFromOntologyDocument(source, ...options);
+}
+
 const managerProfileErrors = new WeakSet();
 
 // Reflect.construct validates newTarget. The trap skips allocation through
@@ -359,7 +365,7 @@ export function prepareComparisonLoad(
           createManager,
           configuration,
           load: (active, config) =>
-            active.loadOntologyFromOntologyDocument(document, config),
+            loadPreparedDocument(active, document, config),
           attempts,
         });
         // The attempt sequence owns the strict manager.
@@ -375,10 +381,7 @@ export function prepareComparisonLoad(
           ontology = loadedGraph.ontology;
         } else ontology = value;
       } else {
-        ontology = await manager.loadOntologyFromOntologyDocument(
-          document,
-          configuration,
-        );
+        ontology = await loadPreparedDocument(manager, document, configuration);
       }
     } catch (error) {
       const end = process.hrtime.bigint();

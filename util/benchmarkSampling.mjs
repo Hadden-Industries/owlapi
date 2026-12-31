@@ -1,6 +1,10 @@
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { cpus, release, totalmem } from "node:os";
 import { performance } from "node:perf_hooks";
 import process from "node:process";
+import { assertQuiescentMachine } from "./benchmarkEnvironment.mjs";
+
 const benchmarkPolicy = JSON.parse(
   readFileSync(
     new URL(
@@ -119,7 +123,7 @@ export const sampleObservedHeap = async (operation) => {
 };
 
 /** Preserved sampling mode used by benchmark-owlapi-rdfxml.mjs. */
-export const sampleHeapWallLast = async (operation) => {
+export const sampleHeapWallLast = async (operation, consume) => {
   globalThis.gc?.();
   const startHeapBytes = process.memoryUsage().heapUsed;
   let peakHeapBytes = startHeapBytes;
@@ -127,14 +131,16 @@ export const sampleHeapWallLast = async (operation) => {
     peakHeapBytes = Math.max(peakHeapBytes, process.memoryUsage().heapUsed);
   }, SAMPLE_INTERVAL_MS);
   const startedAt = performance.now();
+  let output;
   try {
-    await operation();
+    output = await operation();
   } finally {
     clearInterval(sampler);
   }
   const wallMs = performance.now() - startedAt;
   const endHeapBytes = process.memoryUsage().heapUsed;
   peakHeapBytes = Math.max(peakHeapBytes, endHeapBytes);
+  consume?.(output);
   return {
     peakHeapBytes,
     peakHeapDeltaBytes: Math.max(0, peakHeapBytes - startHeapBytes),
@@ -142,3 +148,110 @@ export const sampleHeapWallLast = async (operation) => {
     wallMs,
   };
 };
+
+const parserSamplers = new Map([["heap-wall-last", sampleHeapWallLast]]);
+
+// Retain first use and warmups for the common record path, without adding
+// another await to the operation or including projection in its clock.
+export async function runParserProgram(
+  setup,
+  { check = assertQuiescentMachine, samplers = parserSamplers, observe } = {},
+) {
+  await check();
+  const { sampling, fixture, inputSha256, firstUse, workloads } = setup();
+  const sample = samplers.get(sampling);
+  if (!sample) throw new Error("Unsupported parser sampling protocol");
+  const observations = [];
+  const take = async ({ id, operation, unit }, phase, index) => {
+    let count;
+    const measurement = await sample(operation, (value) => {
+      count = value;
+    });
+    if (!Number.isSafeInteger(count) || count <= 0)
+      throw new Error("Missing parser consumption evidence");
+    const observation = {
+      id,
+      phase,
+      index,
+      measurement,
+      consumed: { unit, count },
+    };
+    if (observe) await observe(observation);
+    observations.push(observation);
+  };
+  if (firstUse) await take(firstUse, "first-use", 0);
+  for (const workload of workloads) {
+    for (let index = 0; index < WARMUP_COUNT; index += 1)
+      await take(workload, "warmup", index);
+    for (let index = 0; index < RUN_COUNT; index += 1)
+      await take(workload, "measured", index);
+  }
+  return {
+    sampling,
+    fixture,
+    inputSha256,
+    firstUse: firstUse && {
+      inputBytes: firstUse.inputBytes,
+      measurement: observations[0].measurement,
+      path: firstUse.path,
+    },
+    observations,
+  };
+}
+
+function parserEnvironment() {
+  const packageLock = readFileSync(
+    new URL("../package-lock.json", import.meta.url),
+  );
+  return {
+    architecture: process.arch,
+    cpu: cpus()[0]?.model,
+    logicalCpuCount: cpus().length,
+    node: process.version,
+    nodeArguments: process.execArgv,
+    os: `${process.platform} ${release()}`,
+    packageLockSha256: createHash("sha256").update(packageLock).digest("hex"),
+    totalMemoryBytes: totalmem(),
+  };
+}
+
+// Transitional projection for the existing comparison-format reader.
+export function parserReport({ fixture, firstUse, observations }) {
+  const rows = new Map();
+  for (const { id, phase, measurement } of observations) {
+    if (phase !== "measured") continue;
+    if (!rows.has(id)) rows.set(id, []);
+    rows.get(id).push(measurement);
+  }
+  const results = Array.from(rows, ([id, measurements]) => ({
+    id,
+    measurements,
+    median: Object.fromEntries(
+      Object.keys(measurements[0]).map((key) => [
+        key,
+        median(measurements.map((entry) => entry[key])),
+      ]),
+    ),
+  }));
+  return {
+    environment: parserEnvironment(),
+    firstUse,
+    measuredOn: new Date().toISOString(),
+    protocol: {
+      aggregation: benchmarkPolicy.aggregation,
+      fixture,
+      garbageCollectionRequestedBeforeEachRun:
+        typeof globalThis.gc === "function",
+      heapSamplingIntervalMs: SAMPLE_INTERVAL_MS,
+      measuredRuns: RUN_COUNT,
+      warmups: WARMUP_COUNT,
+    },
+    results,
+    schemaVersion: 1,
+  };
+}
+
+export async function printParserProgram(setup) {
+  const run = await runParserProgram(setup);
+  process.stdout.write(`${JSON.stringify(parserReport(run), null, 2)}\n`);
+}
