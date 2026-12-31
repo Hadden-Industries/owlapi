@@ -100,11 +100,13 @@ export async function runSchemaIdentity() {
 }
 
 /** Validate against only the requested variant so diagnostics identify the offending field. */
-function check(row, type, version = 1, preserve = false) {
+function check(row, type, version = 1, preserve = false, native = false) {
   const key =
-    preserve && ["plan", "case", "run", "outcome", "worker"].includes(type)
-      ? "preserve" + type[0].toUpperCase() + type.slice(1)
-      : type;
+    native && ["plan", "case", "outcome", "worker"].includes(type)
+      ? "native" + type[0].toUpperCase() + type.slice(1)
+      : preserve && ["plan", "case", "run", "outcome", "worker"].includes(type)
+        ? "preserve" + type[0].toUpperCase() + type.slice(1)
+        : type;
   const validate = validators[version - 1]?.get(key);
   if (row?.t !== type || !validate) throw Error("Expected " + type + " row");
   if (!validate(row))
@@ -157,6 +159,223 @@ export function checkBatchCounts({
     throw Error("Batch fixtures exceed input limits");
   if (engine === "java" && Math.max(warmupCount, runCount) > 0x7fff_ffff)
     throw Error("Expected Java int counts");
+}
+
+const nativeProtocol = (plan) =>
+  plan.protocol === "ontology-load/1" && plan.engine === "java";
+
+function checkNativePlan(plan, cases) {
+  const { rules, revision, controls } = plan;
+  admitBenchmarkPolicy({ ...rules, revision, controls });
+  if (!Array.isArray(cases) || plan.rounds > rules.maxRounds)
+    throw Error("Invalid native schedule");
+  const selections = new Set();
+  for (const [i, row] of cases.entries()) {
+    check(row, "case", 3, false, true);
+    const key = comparisonIdentity([row.fixture, row.metric]);
+    if (row.n !== i + 1 || selections.has(key))
+      throw Error("Duplicate or unordered native case");
+    selections.add(key);
+  }
+  return Number(cases.length > 0);
+}
+
+// A portable case identity survives a repeat. Each precheck and measured
+// process has a separate identity bound to its exact participant and run.
+export function nativeDispatch(run, selected, round) {
+  const caseId = comparisonIdentity({ protocol: "ontology-load/1", selected });
+  const executionId = comparisonIdentity({
+    caseId,
+    plan: run.plan,
+    run: run.run,
+    subject: run.subject,
+    round,
+  });
+  return {
+    caseId,
+    executionId,
+    ...(round && { sampleId: comparisonIdentity({ executionId, round }) }),
+  };
+}
+
+const nativeStatuses = {
+  admission: "refused",
+  launch: "refused",
+  process: "crashed",
+  deadline: "timeout",
+  sampler: "lost",
+  verification: "mismatch",
+};
+
+// The native stream compares full JVM observations before compaction.
+// Hash the ordered members (including every document, version and axiom
+// count), actual settings and alias requests independently for replay.
+function nativeObservation({
+  settings,
+  identity,
+  axioms,
+  closure,
+  importRequests,
+}) {
+  for (const { directImports } of closure)
+    assert.ok(Number.isSafeInteger(directImports) && directImports >= 0);
+  return {
+    settings: comparisonIdentity(settings),
+    identity: comparisonIdentity(identity),
+    axioms,
+    closure: comparisonIdentity(closure),
+    members: closure.length,
+    requests: comparisonIdentity(importRequests),
+    imports: Object.keys(importRequests).length,
+  };
+}
+
+export function nativeOutcome(run, selected, expected, reason) {
+  if (Boolean(expected) === Boolean(reason))
+    throw Error("Expected either native witness or failure");
+  return {
+    t: "outcome",
+    case: selected.n,
+    ...nativeDispatch(run, selected, 0),
+    ...(expected
+      ? {
+          status: "loaded",
+          outcome: expected.witness.outcome,
+          observation: nativeObservation({
+            ...expected.witness,
+            settings: expected.settings,
+          }),
+        }
+      : { status: nativeStatuses[reason], reason }),
+  };
+}
+
+export function nativeWorker(
+  run,
+  selected,
+  { n, round, start, ms, levels = [], checkpoints = [], reason },
+) {
+  const ids = nativeDispatch(run, selected, round);
+  const timed = selected.metric !== "process.peak-working-set";
+  const row = {
+    t: "worker",
+    n,
+    round,
+    case: selected.n,
+    ...ids,
+    ...(start === undefined && ms === undefined ? {} : { start, ms }),
+    status: reason ? nativeStatuses[reason] : "loaded",
+    ...(reason && { reason }),
+    peak: checkpoints.map((point, i) => {
+      assert.equal(point.phase, ["before", "after"][i]);
+      assert.ok(point.rssBytes > 0 && point.peakRssBytes >= point.rssBytes);
+      return point.peakRssBytes;
+    }),
+    observations: [],
+    ...(timed && { load: [], manager: [] }),
+  };
+  for (const [i, level] of levels.entries()) {
+    for (const [key, id] of Object.entries(ids)) assert.equal(level[key], id);
+    assert.equal(level.attempt, i + 1);
+    assert.equal(level.metric, selected.metric);
+    assert.equal(level.protocol, "ontology-load/1");
+    assert.equal(level.sourceTransport.root, selected.sourceTransport);
+    assert.equal(level.clockSource, "System.nanoTime");
+    assert.equal(level.clock, "source-through-load");
+    assert.equal(level.networkAttempts, 0);
+    if (level.status === "completed") {
+      row.observations.push(nativeObservation(level));
+      if (timed) {
+        assert.equal(level.sourceToLoadNanos.length, 1);
+        assert.equal(level.wallNanos.length, 1);
+        row.load.push(...level.sourceToLoadNanos);
+        row.manager.push(...level.wallNanos);
+      }
+    } else {
+      assert.equal(level.status, "failed");
+      assert.equal(i, levels.length - 1);
+      row.refusal = {
+        phase: level.phase,
+        category: level.category,
+        settings: comparisonIdentity(level.settings),
+        requests: comparisonIdentity(level.importRequests),
+        imports: Object.keys(level.importRequests).length,
+      };
+      if (timed) {
+        assert.equal(level.sourceToLoadRefusalNanos.length, 1);
+        row.refusalLoad = level.sourceToLoadRefusalNanos[0];
+        if (startsManager(level.phase, selected.sourceTransport)) {
+          assert.equal(level.refusalNanos.length, 1);
+          row.refusalManager = level.refusalNanos[0];
+        }
+      }
+      if (!reason) row.status = "refused";
+    }
+  }
+  return row;
+}
+
+// Bounds include all optional failure fields. Reserve before dispatch,
+// including the two possible sampler replacements and their activity polls.
+const nativeOutcomeBytes = 1024;
+const nativeWorkerBytes = 3072;
+
+function checkNativeRow(row, selected, run, expected) {
+  const worker = row.t === "worker";
+  const ids = nativeDispatch(run, selected, worker ? row.round : 0);
+  const { reason, status, refusal } = row;
+  if (
+    Object.entries(ids).some(([key, id]) => row[key] !== id) ||
+    Buffer.byteLength(line(row)) >
+      (worker ? nativeWorkerBytes : nativeOutcomeBytes) ||
+    status !==
+      (reason ? nativeStatuses[reason] : refusal ? "refused" : "loaded")
+  )
+    throw Error("Invalid native dispatch, size or status");
+  if (!worker) {
+    if (
+      row.observation &&
+      row.observation.members > row.observation.imports + 1
+    )
+      throw Error("Invalid native precheck");
+    return;
+  }
+  const { observations, peak, load, manager, start, ms } = row;
+  const timed = selected.metric !== "process.peak-working-set";
+  const count = observations.length;
+  const attempts = count + Number(!!refusal);
+  const limit = timed ? 2 : 1;
+  const launched = reason !== "admission" && reason !== "launch";
+  if (
+    launched !== (start !== undefined) ||
+    launched !== (ms !== undefined) ||
+    start + ms > Number.MAX_SAFE_INTEGER ||
+    (!launched && peak.length) ||
+    (attempts && peak.length !== 2) ||
+    peak[1] < peak[0] ||
+    (reason === "sampler" && peak.length === 2) ||
+    attempts > limit ||
+    (status === "loaded" && count !== limit) ||
+    observations.some(
+      (item) =>
+        comparisonIdentity(item) !== comparisonIdentity(expected.observation),
+    ) ||
+    (refusal && refusal.settings !== expected.observation.settings) ||
+    (timed
+      ? load?.length !== count ||
+        manager?.length !== count ||
+        load.some((ns, i) => ns < manager[i]) ||
+        load.reduce((total, ns) => total + ns, row.refusalLoad ?? 0) >
+          (ms + 1) * 1e6
+      : load || manager) ||
+    (row.refusalLoad !== undefined) !== (timed && !!refusal) ||
+    (row.refusalManager !== undefined) !==
+      (timed &&
+        !!refusal &&
+        startsManager(refusal.phase, selected.sourceTransport)) ||
+    row.refusalManager > row.refusalLoad
+  )
+    throw Error("Invalid native load prefix");
 }
 
 // One dispatch owns the complete program. Its cases are ordered inside
@@ -646,7 +865,14 @@ export function planDigest(plan, cases) {
 function checkPlanPrefix(plan, cases) {
   if (!Number.isInteger(plan?.schema) || !validators[plan.schema - 1])
     throw Error("Unknown run schema");
-  check(plan, "plan", plan?.schema, preserveProtocol(plan));
+  check(
+    plan,
+    "plan",
+    plan?.schema,
+    preserveProtocol(plan),
+    nativeProtocol(plan),
+  );
+  if (nativeProtocol(plan)) return checkNativePlan(plan, cases);
   if (preserveProtocol(plan)) return checkPreservePlan(plan, cases);
   if (plan.schema === 3) return checkProgramPlan(plan, cases);
   if (plan.schema === 2) checkPairedRounds(plan.rounds);
@@ -1226,9 +1452,50 @@ function begin(plan, cases, run) {
         ? parserReplyLimit(cases[0].definition)
         : 0;
   const headerBytes = bytes;
-  const program = plan.schema === 3 && !preserve;
+  const native = nativeProtocol(plan);
+  const program = plan.schema === 3 && !preserve && !native;
+  // Replay round-major dispatch independently of the scheduler. Advance
+  // only after a validated worker so a rejected append consumes no turn.
+  function* nativeTurns() {
+    for (let round = 1; round <= rounds + 2; round++)
+      for (const [number, slot] of slots)
+        if (
+          slot.status === "loaded" &&
+          round <= rounds + Math.min(slot.lost, 2)
+        )
+          yield { number, round };
+  }
+  const turnsNative = native && nativeTurns();
+  let nextNative;
+  if (native) {
+    const attempts = selected.length * (rounds + 2);
+    const poll = launchBytes("activity", {
+      n: attempts,
+      outside: widestReading(schema.$defs.outside.anyOf[1]),
+    });
+    reserve(
+      bytes +
+        selected.length * nativeOutcomeBytes +
+        attempts * (nativeWorkerBytes + poll),
+      attempts,
+    );
+  }
   if (trial) reserve(bytes + 2 * preserveBytes(2) + 512, 2);
   function beforeLaunch(number, round, globalN) {
+    if (native) {
+      const slot = slots.get(number);
+      if (
+        !slot ||
+        awaitingActivity ||
+        (round === 0
+          ? number !== record.outcomes.length + 1
+          : nextNative?.number !== number ||
+            nextNative.round !== round ||
+            (globalN !== undefined && globalN !== record.workers.length + 1))
+      )
+        throw Error("Invalid native dispatch");
+      return;
+    }
     if (program) {
       if (number !== 1 || round !== 1 || record.workers.length)
         throw Error("Unplanned program launch");
@@ -1283,7 +1550,9 @@ function begin(plan, cases, run) {
     reserve(bytes + size, n + 1);
   }
   function accept(row) {
-    check(row, row.t, plan.schema, preserve);
+    check(row, row.t, plan.schema, preserve, native);
+    if (native && !["worker", "activity", "outcome"].includes(row.t))
+      throw Error("Unexpected native row");
     if (row.t === "pinDrift" && !trial) throw Error("Unexpected trial control");
     if (
       row.exitAfterVerdict &&
@@ -1302,7 +1571,7 @@ function begin(plan, cases, run) {
       if (row.n !== awaitingActivity?.n)
         throw Error("Unexpected worker activity");
       if (
-        (program || preserve) &&
+        (program || preserve || native) &&
         row.outside !== null &&
         (awaitingActivity.start === undefined ||
           row.outside[0] > row.outside[1] ||
@@ -1332,6 +1601,14 @@ function begin(plan, cases, run) {
       )
         throw Error("Invalid external output");
       record.external.push(row);
+    } else if (native && row.t === "outcome") {
+      beforeLaunch(row.case, 0);
+      checkNativeRow(row, selected[row.case - 1], run);
+      slot.status = row.status;
+      slot.expected = row;
+      record.outcomes.push(row);
+      if (record.outcomes.length === outcomes)
+        nextNative = turnsNative.next().value;
     } else if (row.t === "outcome") {
       if (
         !slot ||
@@ -1458,9 +1735,13 @@ function begin(plan, cases, run) {
               (plan.schema === 2 || preserve ? 2 : Math.min(slot.lost, 2))
         )
           throw Error("Duplicate, out of order or unplanned worker");
-        checkReadings(row, slot);
+        if (native) {
+          beforeLaunch(row.case, row.round);
+          checkNativeRow(row, selected[row.case - 1], run, slot.expected);
+        } else checkReadings(row, slot);
         slot.round++;
         if (row.status === "lost") slot.lost++;
+        if (native) nextNative = turnsNative.next().value;
       }
       // The decoded view combines the pair. Keep the hashed worker untouched
       // and expose null for the last worker if polling was interrupted.
@@ -1525,7 +1806,8 @@ export async function createRun(directory, header) {
       campaignRunBytes(plan, cases, run) > plan.rules.maxRunBytes
     )
       throw Error("Run exceeds size limit");
-  } else if (plan.schema === 3) session.beforeLaunch(1, 1);
+  } else if (plan.schema === 3)
+    session.beforeLaunch(1, nativeProtocol(plan) ? 0 : 1);
   else if (
     run.campaign === null &&
     !run.control &&

@@ -49,6 +49,9 @@ import {
   createRun,
   readRun,
   planDigest,
+  nativeDispatch,
+  nativeOutcome,
+  nativeWorker,
   preserveDispatch,
   preserveTrialCases,
   newRunId,
@@ -392,6 +395,291 @@ async function batchExample(engine) {
   };
   return { header, receipt };
 }
+
+async function nativeExample(metric = "both") {
+  const { header } = await batchExample("java");
+  header.plan.protocol = "ontology-load/1";
+  const selected = {
+    t: "case",
+    n: 1,
+    fixture: "mapped",
+    share: 1,
+    metric,
+    input: digest("native inputs"),
+    sourceTransport: "file-stream",
+  };
+  header.cases = [selected];
+  const { run } = header;
+  run.plan = planDigest(header.plan, header.cases);
+  const identity = { ontologyIRI: "urn:root", versionIRI: null };
+  const expected = {
+    settings: { oracleVersion: header.plan.packages[0].version, strict: false },
+    witness: {
+      outcome: digest("untimed root and imported public models"),
+      identity,
+      axioms: 17,
+      closure: [
+        {
+          ...identity,
+          documentIRI: "urn:document",
+          axioms: 17,
+          directImports: 1,
+        },
+        {
+          ontologyIRI: "urn:import",
+          versionIRI: null,
+          documentIRI: "urn:target",
+          axioms: 3,
+          directImports: 0,
+        },
+      ],
+      importRequests: { "urn:import": "urn:target" },
+    },
+  };
+  const admission = nativeOutcome(run, selected, expected);
+  const sample = {
+    n: 1,
+    round: 1,
+    start: 1000,
+    ms: 30,
+    checkpoints: ["before", "after"].map((phase, i) => ({
+      phase,
+      rssBytes: 1024,
+      peakRssBytes: 2048 + i * 1024,
+    })),
+    levels: (metric === "process.peak-working-set" ? [11] : [11, 7]).map(
+      (ns, i) => ({
+        ...nativeDispatch(run, selected, 1),
+        attempt: i + 1,
+        metric,
+        protocol: "ontology-load/1",
+        status: "completed",
+        networkAttempts: 0,
+        sourceTransport: { root: "file-stream" },
+        clock: "source-through-load",
+        clockSource: "System.nanoTime",
+        settings: expected.settings,
+        identity,
+        axioms: 17,
+        closure: expected.witness.closure,
+        importRequests: expected.witness.importRequests,
+        ...(metric !== "process.peak-working-set" && {
+          sourceToLoadNanos: [ns],
+          wallNanos: [ns - 2],
+        }),
+      }),
+    ),
+  };
+  return { header, admission, sample, selected };
+}
+
+test.each(["both", "ontology.load", "process.peak-working-set"])(
+  "native replay standalone Java %s with only first-operation peaks",
+  async (metric) => {
+    const { header, admission, sample, selected } = await nativeExample(metric);
+    const file = await createRun(directory, header);
+    file.beforeLaunch(1, 0);
+    await file.append(admission);
+    file.beforeLaunch(1, 1);
+    const row = nativeWorker(header.run, selected, sample);
+    await file.append(row);
+    await file.append({ t: "activity", n: 1, outside: null });
+    const saved = await readRun(await file.seal());
+    expect(saved.outcomes).toEqual([admission]);
+    expect(saved.outcomes[0].outcome).toBe(
+      digest("untimed root and imported public models"),
+    );
+    const [result] = saved.workers;
+    expect(result.peak).toEqual([2048, 3072]);
+    expect(result.executionId).not.toBe(admission.executionId);
+    expect(result.observations[0]).toEqual({
+      settings: comparisonIdentity({
+        oracleVersion: header.plan.packages[0].version,
+        strict: false,
+      }),
+      identity: comparisonIdentity({
+        ontologyIRI: "urn:root",
+        versionIRI: null,
+      }),
+      axioms: 17,
+      members: 2,
+      imports: 1,
+      requests: comparisonIdentity({ "urn:import": "urn:target" }),
+      closure: comparisonIdentity(sample.levels[0].closure),
+    });
+    if (metric === "process.peak-working-set") {
+      expect(result.observations).toHaveLength(1);
+      expect(result.load).toBeUndefined();
+      expect(result.manager).toBeUndefined();
+    } else {
+      expect(result.load).toEqual([11, 7]);
+      expect(result.manager).toEqual([9, 5]);
+    }
+  },
+);
+
+test("native reject foreign subjects, altered witnesses, stale dispatch and impossible prefixes", async () => {
+  const { header, admission, sample, selected } = await nativeExample();
+  for (const change of [
+    (h) => (h.plan.engine = "javascript"),
+    (h) => h.plan.controls.reverse(),
+    (h) => (h.run.environment.jobMiB = 8192),
+    (h) => (h.cases[0].profile = "normative-v1"),
+    (h) => (h.cases[0].sourceTransport = "lazy-stream"),
+    (h) => (h.plan.rounds = h.plan.rules.maxRounds + 1),
+  ]) {
+    const copy = structuredClone(header);
+    change(copy);
+    await expect(createRun(directory, copy)).rejects.toThrow();
+  }
+  const file = await createRun(directory, header);
+  expect(() => file.beforeLaunch(1, 1)).toThrow();
+  for (const outcome of [undefined, "invalid", "A".repeat(64)])
+    await expect(file.append({ ...admission, outcome })).rejects.toThrow();
+  await file.append(admission);
+  const row = nativeWorker(header.run, selected, sample);
+  for (const change of [
+    (r) => (r.caseId = digest("another")),
+    (r) => (r.executionId = admission.executionId),
+    (r) => (r.sampleId = digest("another")),
+    (r) => (r.observations[1].settings = digest("different")),
+    (r) => (r.observations[0].closure = digest("different")),
+    (r) => (r.observations[1].requests = digest("different")),
+    (r) => r.peak.reverse(),
+    (r) => (r.manager[0] = 12),
+    (r) => (r.load[0] = 32_000_000),
+    (r) => r.observations.pop(),
+    (r) => r.load.pop(),
+    (r) => (r.reason = "deadline"),
+  ]) {
+    const copy = structuredClone(row);
+    change(copy);
+    await expect(file.append(copy)).rejects.toThrow();
+  }
+  sample.reason = "process";
+  sample.levels.pop();
+  await file.append(nativeWorker(header.run, selected, sample));
+  await expect(file.seal()).rejects.toThrow(/activity/);
+  const [path] = await recoverRuns(directory);
+  const saved = await readRun(path);
+  expect(saved.end.state).toBe("interrupted");
+  expect(saved.workers[0]).toMatchObject({
+    status: "crashed",
+    load: [11],
+    manager: [9],
+    outside: null,
+  });
+});
+
+test("native precheck failure excludes work and cannot claim a model", async () => {
+  const { header, admission, selected } = await nativeExample();
+  const file = await createRun(directory, header);
+  const failed = nativeOutcome(header.run, selected, undefined, "verification");
+  await expect(
+    file.append({ ...failed, outcome: admission.outcome }),
+  ).rejects.toThrow();
+  await expect(
+    file.append({ ...failed, status: "lost", reason: "sampler" }),
+  ).rejects.toThrow();
+  await file.append(failed);
+  expect(() => file.beforeLaunch(1, 1)).toThrow();
+  const replay = await readRun(await file.seal());
+  expect(replay.outcomes).toEqual([failed]);
+  expect(replay.workers).toEqual([]);
+});
+
+test("native reserve every replacement before opening a run", async () => {
+  const { header, selected } = await nativeExample();
+  header.plan.rounds = header.plan.rules.maxRounds;
+  const count = Math.ceil(
+    header.plan.rules.maxRunBytes / ((header.plan.rounds + 2) * 3072),
+  );
+  header.cases = Array.from({ length: count }, (_, i) => ({
+    ...selected,
+    n: i + 1,
+    fixture: "fixture-" + i,
+  }));
+  await expect(createRun(directory, header)).rejects.toThrow(/size limit/);
+  expect(readdirSync(directory)).toEqual([]);
+});
+
+test("native cap sampler replacements after two extra attempts", async () => {
+  const { header, selected, admission } = await nativeExample();
+  const file = await createRun(directory, header);
+  await file.append(admission);
+  for (let n = 1; n <= 3; n++) {
+    file.beforeLaunch(1, n, n);
+    const lost = nativeWorker(header.run, selected, {
+      n,
+      round: n,
+      reason: "sampler",
+      start: n * 1000,
+      ms: 10,
+    });
+    await file.append(lost);
+    expect(() => file.beforeLaunch(1, n + 1)).toThrow();
+    await file.append({ t: "activity", n, outside: null });
+    if (n < 3) await expect(file.seal()).rejects.toThrow(/schedule/);
+  }
+  expect(() => file.beforeLaunch(1, 4)).toThrow();
+  const replay = await readRun(await file.seal());
+  expect(replay.end.recorded).toBe(3);
+  expect(replay.workers[2]).toMatchObject({ status: "lost", outside: null });
+});
+
+test("native save both clocks for manager refusal", async () => {
+  const { header, admission, sample, selected } = await nativeExample();
+  const file = await createRun(directory, header);
+  await file.append(admission);
+  sample.levels.length = 1;
+  Object.assign(sample.levels[0], {
+    status: "failed",
+    phase: "import-acquisition",
+    category: "IOException",
+    sourceToLoadNanos: [],
+    wallNanos: [],
+    sourceToLoadRefusalNanos: [4],
+    refusalNanos: [3],
+  });
+  const row = nativeWorker(header.run, selected, sample);
+  await expect(file.append({ ...row, refusalManager: 5 })).rejects.toThrow();
+  await file.append(row);
+  await file.append(programPoll);
+  const saved = await readRun(await file.seal());
+  expect(saved.workers[0]).toMatchObject({
+    status: "refused",
+    load: [],
+    manager: [],
+    refusalLoad: 4,
+    refusalManager: 3,
+  });
+});
+
+test("native separate source refusal from the first completed clock pair", async () => {
+  const { header, admission, sample, selected } = await nativeExample();
+  const file = await createRun(directory, header);
+  await file.append(admission);
+  Object.assign(sample.levels[1], {
+    status: "failed",
+    phase: "source-construction",
+    category: "IOException",
+    sourceToLoadNanos: [],
+    wallNanos: [],
+    sourceToLoadRefusalNanos: [4],
+  });
+  const row = nativeWorker(header.run, selected, sample);
+  await expect(file.append({ ...row, refusalManager: 1 })).rejects.toThrow();
+  await file.append(row);
+  await file.append({ t: "activity", n: 1, outside: null });
+  const saved = await readRun(await file.seal());
+  expect(saved.workers[0]).toMatchObject({
+    status: "refused",
+    load: [11],
+    manager: [9],
+    refusalLoad: 4,
+    refusal: { category: "IOException", phase: "source-construction" },
+  });
+});
 
 describe.each(["javascript", "java"])("%s native API batches", (engine) => {
   const js = engine === "javascript";
