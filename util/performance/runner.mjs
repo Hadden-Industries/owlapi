@@ -564,10 +564,14 @@ async function dispatchJob(
   batchReceipt = false,
 ) {
   const { directory, scratch } = request;
-  const envelope = await selectComparisonEnvelope(
-    { envelopeName: request.plan.envelope },
-    [],
-  );
+  const comparisonJob = request.plan.envelope === "comparisonJob";
+  const parser = comparisonJob ? await import("./parser-plan.mjs") : undefined;
+  const envelope = comparisonJob
+    ? undefined
+    : await selectComparisonEnvelope(
+        { envelopeName: request.plan.envelope },
+        [],
+      );
   if (preserve(request.plan)) {
     for (const preset of request.presets)
       assert.deepEqual(preset.controller, envelope.envelope);
@@ -579,7 +583,9 @@ async function dispatchJob(
           runWindowsComparisonJob(
             { ...request, grant },
             {
-              ...envelope,
+              ...(comparisonJob
+                ? parser.parserJobSettings(request.plan)
+                : envelope),
               measurementHostPath: join(scratch, "host-observations.jsonl"),
             },
             controller,
@@ -588,6 +594,7 @@ async function dispatchJob(
         {
           requireConsumption: Boolean(
             request.batchStage ||
+            request.plan.protocol === "parser-program/1" ||
             batchReceipt ||
             request.plan.protocol === "load-profile/1",
           ),

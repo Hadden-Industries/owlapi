@@ -1,3 +1,4 @@
+import { summarizeParserProgram } from "./owlapi-reference/comparison-statistics.mjs";
 import generator from "./generate-owlapi-benchmark-fixtures.cjs";
 import { createHash } from "node:crypto";
 import { jest } from "@jest/globals";
@@ -13,11 +14,7 @@ import {
   phase13Descriptors,
   phase14Descriptors,
 } from "./benchmarkParserRegistries.mjs";
-import {
-  parserReport,
-  runParserProgram,
-  sampleEventLoop,
-} from "./benchmarkSampling.mjs";
+import { runParserProgram, sampleEventLoop } from "./benchmarkSampling.mjs";
 
 afterEach(() => jest.restoreAllMocks());
 
@@ -281,12 +278,12 @@ it.each([
         ? { functional: digest("functional"), mismatch: digest("mismatch") }
         : {}),
     });
-    const report = parserReport(run);
-    expect(report.firstUse).toMatchObject({
+    const report = summarizeParserProgram(run, 5);
+    expect(run.firstUse).toMatchObject({
       inputBytes: 4,
       measurement: reading(0),
     });
-    expect(report.protocol.fixture).toEqual({
+    expect(run.fixture).toEqual({
       id,
       bytes: format.length,
       generator: "probe",

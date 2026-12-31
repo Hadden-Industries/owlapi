@@ -8,8 +8,9 @@ import {
   ControllerDrainError,
   withComparisonHostLock,
 } from "../../scripts/comparison-host-lock.mjs";
+import { parserContract } from "./parser-contract.mjs";
 import { isScheduled } from "./pairing.mjs";
-import { planDigest, recoverRuns } from "./records.mjs";
+import { planDigest, readRun, recoverRuns } from "./records.mjs";
 import {
   runId,
   localRun,
@@ -235,8 +236,68 @@ export async function measureProfile(options, directory, lockPath) {
   }, lockPath);
 }
 
+/** A compatibility invocation selects exactly one existing checkout program. */
+export function parserArguments(input, args = []) {
+  const { flags } = parserContract(input, args);
+  return [
+    "measure",
+    "--source",
+    "checkout",
+    "--test",
+    "parser.program",
+    "--fixture",
+    input,
+    ...flags,
+  ];
+}
+
+/** Compatibility only. The actual program runs in a newly admitted worker. */
+export async function delegateParserProgram(input) {
+  await printPerformanceCommand(parserArguments(input, process.argv.slice(2)));
+}
+
+// Read back only committed, validated v3 evidence. A failed operation can
+// flush every phase before exit. Never derive a median from that prefix.
+export async function parserDiagnostic(path, digest) {
+  const { plan, run, cases, workers, end } = await readRun(path);
+  if (
+    plan.protocol !== "parser-program/1" ||
+    end.state !== "complete" ||
+    run.plan !== digest
+  )
+    throw Error("Unexpected parser run");
+  const { definition } = cases[0];
+  const { input, flags } = definition;
+  const [worker] = workers;
+  const result = {
+    input,
+    run: run.run,
+    path,
+    sha256: end.sha256,
+    releaseEligible: false,
+  };
+  if (worker.status !== "completed")
+    return { ...result, status: worker.status, reason: worker.reason };
+  const { summarizeParserWorker, parserGateExitCode } =
+    await import("../owlapi-reference/comparison-statistics.mjs");
+  const summary = summarizeParserWorker(
+    parserContract(input, flags),
+    definition,
+    worker,
+  );
+  return {
+    ...result,
+    ...summary,
+    status: parserGateExitCode(summary) === 1 ? "failed" : "diagnostic-only",
+  };
+}
+
 /** Compare without recovery. Every producer holds the exclusive host lock through cleanup. */
-export async function performanceCommand([command, ...args], lockPath) {
+export async function performanceCommand(
+  [command, ...args],
+  lockPath,
+  parserLimits,
+) {
   const parsed = argumentsFor(command, args);
   const { values } = parsed;
   const directory = runDirectory(values);
@@ -285,11 +346,23 @@ export async function performanceCommand([command, ...args], lockPath) {
     if (values.source === "checkout" || values.test === "parser.program") {
       const { "dry-run": dryRun, ...options } = values;
       delete options.directory;
-      if (!dryRun)
-        throw Error("Parser trials require --dry-run until writer cutover");
       const { planParserTrial } = await import("./parser-plan.mjs");
-      const { plan, cases } = await planParserTrial(options, method);
-      return { plan, cases, digest: planDigest(plan, cases) };
+      const trial = await planParserTrial(options, method, parserLimits);
+      const { plan, cases } = trial;
+      const digest = planDigest(plan, cases);
+      if (dryRun) return { plan, cases, digest };
+      const runner = await import("./runner.mjs");
+      runner.requireMeasurementHost();
+      return withMeasurementScratch(async (scratch) => {
+        const path = await runner.measureRun({
+          ...trial,
+          lockPath,
+          directory,
+          scratch,
+          prompt: retryPrompt(),
+        });
+        return parserDiagnostic(path, digest);
+      });
     }
     const saved = values.like
       ? await localRun(directory, values.like)
@@ -386,12 +459,16 @@ function promptRetry(path, cause) {
   });
 }
 
-if (import.meta.main) {
+export async function printPerformanceCommand(args) {
   try {
-    const result = await performanceCommand(process.argv.slice(2));
-    const table =
-      process.argv[2] === "compare" &&
-      !process.argv.slice(3).includes("--json");
+    const result = await performanceCommand(args);
+    const table = args[0] === "compare" && !args.slice(1).includes("--json");
+    if (
+      args[0] === "measure" &&
+      result.status &&
+      result.status !== "diagnostic-only"
+    )
+      process.exitCode = 1;
     process.stdout.write(
       (table ? comparisonTable(result) : JSON.stringify(result, null, 2)) +
         "\n",
@@ -405,3 +482,5 @@ if (import.meta.main) {
     process.exitCode = 1;
   }
 }
+
+if (import.meta.main) await printPerformanceCommand(process.argv.slice(2));

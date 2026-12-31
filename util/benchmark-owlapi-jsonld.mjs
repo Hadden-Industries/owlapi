@@ -1,23 +1,40 @@
 import { Buffer } from "node:buffer";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
-import { StringDocumentSource } from "../io/index.js";
-import { OWLDocumentFormats } from "../formats/index.js";
-import { OWLOntologyLoaderConfiguration } from "../model/owlOntologyLoaderConfiguration.js";
-import { OWLOntologyManager } from "../model/owlOntologyManager.js";
-import { JsonLdSyntaxAdapter } from "../internal/parsing/jsonld/jsonLdSyntaxAdapter.js";
 
-import {
-  phase14Descriptors,
-  phase15Descriptors,
-} from "./benchmarkParserRegistries.mjs";
-import {
-  descriptorManager,
-  rejectMismatch,
-} from "./benchmarkParserControls.mjs";
-import { printParserProgram } from "./benchmarkSampling.mjs";
-import { sha256 } from "./owlapi-reference/comparison-evidence.mjs";
-import { loadPreparedDocument } from "./owlapi-reference/comparison-load.mjs";
+const direct =
+  process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url;
+if (direct) {
+  const { delegateParserProgram } = await import("./performance/cli.mjs");
+  await delegateParserProgram("jsonld");
+}
+
+const { StringDocumentSource } = direct ? {} : await import("../io/index.js");
+const { OWLDocumentFormats } = direct
+  ? {}
+  : await import("../formats/index.js");
+const { OWLOntologyLoaderConfiguration } = direct
+  ? {}
+  : await import("../model/owlOntologyLoaderConfiguration.js");
+const { OWLOntologyManager } = direct
+  ? {}
+  : await import("../model/owlOntologyManager.js");
+const { JsonLdSyntaxAdapter } = direct
+  ? {}
+  : await import("../internal/parsing/jsonld/jsonLdSyntaxAdapter.js");
+
+const { phase14Descriptors, phase15Descriptors } = direct
+  ? {}
+  : await import("./benchmarkParserRegistries.mjs");
+const { descriptorManager, rejectMismatch } = direct
+  ? {}
+  : await import("./benchmarkParserControls.mjs");
+const { sha256 } = direct
+  ? {}
+  : await import("./owlapi-reference/comparison-evidence.mjs");
+const { loadPreparedDocument } = direct
+  ? {}
+  : await import("./owlapi-reference/comparison-load.mjs");
 
 const MISMATCH_INPUT_BYTES = Object.freeze([1_048_576, 4_194_304, 16_777_216]);
 const classDocument = (count) =>
@@ -271,6 +288,3 @@ ${Array.from(
 }
 
 export { setupJsonLd as setupParserProgram };
-
-if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url)
-  await printParserProgram(setupJsonLd);

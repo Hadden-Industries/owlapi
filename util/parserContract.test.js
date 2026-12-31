@@ -1,3 +1,6 @@
+import { jest } from "@jest/globals";
+import process from "node:process";
+import { fileURLToPath } from "node:url";
 import { Buffer } from "node:buffer";
 import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
@@ -342,5 +345,31 @@ it.each(parserPrograms)("agrees with the native %s setup", async (input) => {
         ]),
       ),
     );
+  }
+});
+
+test("each direct parser entry delegates before checkout setup", async () => {
+  const delegateParserProgram = jest.fn();
+  const original = process.argv;
+  jest.unstable_mockModule("./performance/cli.mjs", () => ({
+    delegateParserProgram,
+  }));
+  try {
+    await jest.isolateModulesAsync(async () => {
+      for (const input of parserPrograms) {
+        const path = "./benchmark-owlapi-" + input + ".mjs";
+        process.argv = [
+          original[0],
+          fileURLToPath(new URL(path, import.meta.url)),
+        ];
+        await import(path);
+      }
+    });
+    expect(delegateParserProgram.mock.calls).toEqual(
+      parserPrograms.map((input) => [input]),
+    );
+  } finally {
+    process.argv = original;
+    jest.unstable_unmockModule("./performance/cli.mjs");
   }
 });

@@ -1,3 +1,4 @@
+import { summarizeParserProgram } from "./owlapi-reference/comparison-statistics.mjs";
 import generator from "./generate-owlapi-benchmark-fixtures.cjs";
 import { jest } from "@jest/globals";
 import { createHash } from "node:crypto";
@@ -11,11 +12,7 @@ import { setupManchester } from "./benchmark-owlapi-manchester.mjs";
 import { setupOwlXml } from "./benchmark-owlapi-owlxml.mjs";
 import { setupParserDocuments } from "./benchmarkParserDocuments.mjs";
 import * as registries from "./benchmarkParserRegistries.mjs";
-import {
-  parserReport,
-  runParserProgram,
-  sampleHeap,
-} from "./benchmarkSampling.mjs";
+import { runParserProgram, sampleHeap } from "./benchmarkSampling.mjs";
 
 afterEach(() => jest.restoreAllMocks());
 
@@ -207,21 +204,8 @@ it.each(programs)(
     expect(events).toEqual(expected);
     expect(run.inputSha256).toEqual(hashes);
     expect(run.observations).toEqual(observations);
-    expect(JSON.parse(JSON.stringify(parserReport(run)))).toStrictEqual({
-      schemaVersion: 1,
-      environment: expect.any(Object),
-      measuredOn: expect.any(String),
-      protocol: {
-        aggregation: "median",
-        generator: "fake",
-        warmups: 1,
-        measuredRuns: 5,
-        heapSamplingIntervalMs: 5,
-        garbageCollectionRequestedBeforeEachRun:
-          typeof globalThis.gc === "function",
-      },
-      results,
-    });
+    expect(run.protocol).toMatchObject({ generator: "fake" });
+    expect(summarizeParserProgram(run, 5)).toStrictEqual({ results });
   },
 );
 

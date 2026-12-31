@@ -4,6 +4,29 @@ export {
   plannedLoadWorkers,
 } from "../performance/pairing.mjs";
 
+/** Resolve the same Job limits for launch and checkout study replay. */
+export function comparisonJobMemory(environment) {
+  const budgetMiB = environment.memoryBudgetMiB ?? 3072;
+  if (
+    !Number.isSafeInteger(budgetMiB) ||
+    budgetMiB < 256 ||
+    budgetMiB > 65_536
+  ) {
+    throw new Error("Comparison memory budget must be 256 to 65536 MiB");
+  }
+  const nodeHeapMiB = environment.nodeHeapMiB ?? Math.floor(budgetMiB / 2);
+  if (
+    !Number.isSafeInteger(nodeHeapMiB) ||
+    nodeHeapMiB < 64 ||
+    nodeHeapMiB >= budgetMiB
+  ) {
+    throw new Error(
+      "Node heap must be at least 64 MiB and smaller than the comparison job budget",
+    );
+  }
+  return { budgetMiB, nodeHeapMiB };
+}
+
 /** Seal native originals to the process launch and the already frozen measurement plan. */
 export function sealMeasurementHost(executionId, plan, observations, launch) {
   const original = {

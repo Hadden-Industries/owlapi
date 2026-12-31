@@ -2,12 +2,17 @@
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import { selectComparisonEnvelope } from "../owlapi-reference/comparison-envelopes.mjs";
-import { comparisonIdentity } from "../owlapi-reference/comparison-evidence.mjs";
-import { selectPrograms } from "../owlapi-reference/comparison-format-performance.mjs";
+import {
+  comparisonIdentity,
+  sha256,
+} from "../owlapi-reference/comparison-evidence.mjs";
+import { readFile } from "node:fs/promises";
+import { RUN_COUNT, WARMUP_COUNT } from "../benchmarkSampling.mjs";
 import { comparisonJobMemory } from "../owlapi-reference/comparison-job.mjs";
 import { benchmarkPolicy, checkHarness, measurementMethod } from "./plan.mjs";
 import {
   parserContract,
+  parserPrograms,
   parserDefinition,
   parserInputPins,
   parserProgramCase,
@@ -17,26 +22,83 @@ import { admitCheckoutParserStudy } from "./subject.mjs";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
 
-async function selectTrial(method, { input: program, flags }) {
+// Preserve relative names in the historical support digest.
+const sourceFile = (path) =>
+  new URL(path, new URL("../owlapi-reference/", import.meta.url));
+const evidenceFiles = [
+  "../benchmarkEnvironment.mjs",
+  "../benchmarkParserControls.mjs",
+  "../benchmarkParserDocuments.mjs",
+  "../benchmarkParserRegistries.mjs",
+  "../benchmarkRdfWorkloads.mjs",
+  "../benchmarkSampling.mjs",
+  "./comparison-statistics.mjs",
+  "./comparison-load.mjs",
+  "./comparison-evidence.mjs",
+  "./comparison-fixtures.mjs",
+  "./comparison-rdfxml-expansion.mjs",
+  "../../scripts/canonical-json.mjs",
+  "../generate-owlapi-benchmark-fixtures.cjs",
+  "../../docs/performance/parser-benchmark-policy.json",
+  "../../docs/compatibility/ontology-resource-limits.json",
+];
+
+export function selectedInputs(request) {
+  const selection = request.input
+    ? [request.input].flat()
+    : [...parserPrograms];
+  if (!selection.length || new Set(selection).size !== selection.length) {
+    throw new Error("Select distinct format performance programs");
+  }
+  for (const input of selection) parserContract(input);
+  return selection;
+}
+
+export async function selectPrograms(request) {
+  const selection = selectedInputs(request);
+  const supportSha256 = comparisonIdentity(
+    await Promise.all(
+      evidenceFiles.map(async (path) => [
+        path,
+        sha256(await readFile(sourceFile(path))),
+      ]),
+    ),
+  );
+  return Promise.all(
+    selection.map(async (input) => {
+      const { workerPath } = parserContract(input);
+      const worker = sourceFile("../../" + workerPath);
+      const definition = parserDefinition(input, [], {
+        warmups: WARMUP_COUNT,
+        measuredRuns: RUN_COUNT,
+        supportSha256,
+        workerSha256: sha256(await readFile(worker)),
+      });
+      return { caseId: comparisonIdentity(definition), definition, worker };
+    }),
+  );
+}
+
+async function selectTrial(method, { input: program, flags }, comparison) {
   const [entry] = await selectPrograms({ input: program });
   const definition = parserDefinition(program, flags, entry.definition);
   const entries = [
     { ...entry, definition, caseId: comparisonIdentity(definition) },
   ];
-  const settings = await selectComparisonEnvelope(
-    { envelopeName: "standard" },
-    [program],
-  );
+  const settings =
+    comparison ??
+    (await selectComparisonEnvelope({ envelopeName: "standard" }, [program]));
+  const memory = comparisonJobMemory(settings);
   const identity = await admitCheckoutParserStudy(
     repository,
     entries,
-    {},
-    comparisonJobMemory(settings),
+    { timeoutMs: comparison?.timeoutMs },
+    memory,
   );
   const plan = {
     t: "plan",
     schema: 3,
-    envelope: settings.envelope.name,
+    envelope: comparison ? "comparisonJob" : settings.envelope.name,
     mode: "standalone",
     engine: "javascript",
     protocol: "parser-program/1",
@@ -53,7 +115,7 @@ async function selectTrial(method, { input: program, flags }) {
 }
 
 /** The CLI handles output options separately. No package or load defaults. */
-export async function planParserTrial(values, invocation) {
+export async function planParserTrial(values, invocation, limits) {
   const { fixture, "quad-budget": budget, ...options } = values;
   assert.ok(
     options.source === "checkout" &&
@@ -67,7 +129,7 @@ export async function planParserTrial(values, invocation) {
   const contract = parserContract(fixture[0], budget ? ["--quad-budget"] : []);
   const method = invocation ?? (await measurementMethod());
   if (invocation) await checkHarness(method);
-  const trial = await selectTrial(method, contract);
+  const trial = await selectTrial(method, contract, limits);
   await checkHarness(method);
   const [identity] = trial.plan.packages;
   const digest = planDigest(trial.plan, trial.cases);
@@ -98,8 +160,24 @@ export async function verifyParserTrial({ plan, cases, requests }) {
     [{ program: input, flags: contract.flags }],
     "Invalid parser request",
   );
-  const expected = await selectTrial(await measurementMethod(), contract);
+  const expected = await selectTrial(
+    await measurementMethod(),
+    contract,
+    plan.envelope === "comparisonJob"
+      ? { ...parserJobSettings(plan), timeoutMs: plan.packages[0].timeoutMs }
+      : undefined,
+  );
   assert.deepEqual(plan, expected.plan, "Parser plan changed");
   assert.deepEqual(cases, expected.cases, "Parser inputs changed");
   return expected.plan.packages[0].contentSha256;
+}
+
+// Only the former comparison caller uses this bounded, unnamed Windows Job.
+export function parserJobSettings(plan) {
+  assert.equal(plan.protocol, "parser-program/1");
+  assert.equal(plan.envelope, "comparisonJob");
+  const { budgetMiB, nodeHeapMiB } = plan.packages[0].memory;
+  const settings = { memoryBudgetMiB: budgetMiB, nodeHeapMiB };
+  assert.deepEqual(comparisonJobMemory(settings), plan.packages[0].memory);
+  return settings;
 }

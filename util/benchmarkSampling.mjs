@@ -1,13 +1,7 @@
-import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { cpus, release, totalmem } from "node:os";
 import { performance } from "node:perf_hooks";
 import process from "node:process";
-import {
-  groupedMedian,
-  parserGateExitCode,
-  summarizeParserProgram,
-} from "./owlapi-reference/comparison-statistics.mjs";
+import { groupedMedian } from "./owlapi-reference/comparison-statistics.mjs";
 import { assertQuiescentMachine } from "./benchmarkEnvironment.mjs";
 
 const benchmarkPolicy = JSON.parse(
@@ -276,54 +270,4 @@ export async function runParserProgram(
     },
     observations,
   };
-}
-
-function parserEnvironment() {
-  const packageLock = readFileSync(
-    new URL("../package-lock.json", import.meta.url),
-  );
-  return {
-    architecture: process.arch,
-    cpu: cpus()[0]?.model,
-    logicalCpuCount: cpus().length,
-    node: process.version,
-    nodeArguments: process.execArgv,
-    os: `${process.platform} ${release()}`,
-    packageLockSha256: createHash("sha256").update(packageLock).digest("hex"),
-    totalMemoryBytes: totalmem(),
-  };
-}
-
-// Transitional projection for the existing comparison-format reader.
-export function parserReport(run) {
-  const { fixture, protocol, firstUse } = run;
-  const { results, gates } = summarizeParserProgram(run, RUN_COUNT);
-  return {
-    environment: parserEnvironment(),
-    firstUse,
-    ...(gates && { gates }),
-    measuredOn: new Date().toISOString(),
-    protocol: {
-      ...protocol,
-      aggregation: benchmarkPolicy.aggregation,
-      fixture,
-      garbageCollectionRequestedBeforeEachRun:
-        typeof globalThis.gc === "function",
-      ...(run.sampling === "observed-heap"
-        ? {}
-        : { heapSamplingIntervalMs: SAMPLE_INTERVAL_MS }),
-      measuredRuns: RUN_COUNT,
-      warmups: WARMUP_COUNT,
-    },
-    results,
-    schemaVersion: 1,
-  };
-}
-
-export async function printParserProgram(setup) {
-  const run = await runParserProgram(setup);
-  const report = parserReport(run);
-  process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
-  const exitCode = parserGateExitCode(report);
-  if (exitCode !== undefined) process.exitCode = exitCode;
 }

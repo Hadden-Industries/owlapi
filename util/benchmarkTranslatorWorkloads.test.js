@@ -1,3 +1,4 @@
+import { summarizeParserProgram } from "./owlapi-reference/comparison-statistics.mjs";
 import { jest } from "@jest/globals";
 import { performance } from "node:perf_hooks";
 import process from "node:process";
@@ -18,7 +19,7 @@ import {
 } from "./benchmark-owlapi-rdf-to-owl.mjs";
 import { selectPrograms } from "./owlapi-reference/comparison-format-performance.mjs";
 import { sha256 } from "./owlapi-reference/comparison-evidence.mjs";
-import { parserReport, runParserProgram } from "./benchmarkSampling.mjs";
+import { SAMPLE_INTERVAL_MS, runParserProgram } from "./benchmarkSampling.mjs";
 
 afterEach(() => jest.restoreAllMocks());
 
@@ -135,11 +136,11 @@ it("completes translation before clearing the RDF input sampler", async () => {
   expect(run.observations.map(({ consumed }) => consumed)).toEqual(
     [5, 8, 3].flatMap((count) => Array(6).fill({ unit: "input-quads", count })),
   );
-  const report = parserReport(run);
-  expect(report.firstUse).toBeUndefined();
-  expect(report.protocol).toMatchObject({
+  const report = summarizeParserProgram(run, 5);
+  expect(run.firstUse).toBeUndefined();
+  expect(SAMPLE_INTERVAL_MS).toBe(5);
+  expect(run.protocol).toMatchObject({
     fixtureGenerator: "owlapi-rdf-to-owl-benchmark-v1",
-    heapSamplingIntervalMs: 5,
     datasetConstructionIncluded: false,
   });
   expect(report.results).toMatchObject([
@@ -207,14 +208,14 @@ it("observes before additions 1 and 257 synchronously, then reads final heap aft
   expect(run.observations.map(({ consumed }) => consumed)).toEqual(
     Array(18).fill({ unit: "quads", count: 1 }),
   );
-  const report = parserReport(run);
-  expect(report.firstUse).toBeUndefined();
-  expect(report.protocol).toMatchObject({
+  const report = summarizeParserProgram(run, 5);
+  expect(run.firstUse).toBeUndefined();
+  expect(run.protocol).toMatchObject({
     fixtureGenerator: "owlapi-owl-to-rdf-benchmark-v1",
     heapSamplingIntervalQuads: 256,
     ontologyConstructionIncluded: false,
   });
-  expect(report.protocol).not.toHaveProperty("heapSamplingIntervalMs");
+  expect(run.protocol).not.toHaveProperty("heapSamplingIntervalMs");
   expect(report.results).toMatchObject([
     { id: "generated-owl-declarations-large", shape: { axioms: 50000 } },
     { id: "generated-owl-list-long", shape: { listItems: 25000 } },

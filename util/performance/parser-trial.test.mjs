@@ -2,7 +2,11 @@ import { writeFileSync } from "node:fs";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { performanceCommand } from "./cli.mjs";
+import {
+  parserArguments,
+  parserDiagnostic,
+  performanceCommand,
+} from "./cli.mjs";
 import { comparisonIdentity } from "../owlapi-reference/comparison-evidence.mjs";
 import { bindParserSetup, parserProgress } from "./parser-worker.mjs";
 import { parserContract, parserInputPins } from "./parser-contract.mjs";
@@ -26,7 +30,12 @@ afterEach(() => rm(directory, { recursive: true }));
 
 // Replace only the child process. Replay a fixed native observation sequence
 // through the actual progress reader, host observation and prepared-file handoff.
-async function execute(outcome, outside, trial = selection) {
+async function execute(
+  outcome,
+  outside,
+  trial = selection,
+  { heapMiB = 2048, jobMiB = 4096, deadline = 1200000 } = {},
+) {
   const { plan, cases, requests, subject } = trial;
   const request = {
     plan,
@@ -43,8 +52,8 @@ async function execute(outcome, outside, trial = selection) {
       arch: "x64",
       cpu: "CPU",
       runtime: process.version,
-      heapMiB: 2048,
-      jobMiB: 4096,
+      heapMiB,
+      jobMiB,
       affinity: "all",
       power: "balanced",
       qos: "power-throttling-control/state=0/0",
@@ -64,7 +73,7 @@ async function execute(outcome, outside, trial = selection) {
   }) => {
     expect(maxBuffer).toBe(1_000_000);
     if (outcome === "substitution") writeFileSync(path, "{}");
-    expect(heapFlag).toBe("--max-old-space-size=2048");
+    expect(heapFlag).toBe("--max-old-space-size=" + heapMiB);
     expect(nodeArguments).toEqual(subject.identity.nodeArguments);
     expect(options.killSignal).toBe("SIGKILL");
     return async (payload, mode, timeout, stream) => {
@@ -73,7 +82,7 @@ async function execute(outcome, outside, trial = selection) {
       expect(payload.qos).toBe(host.environment.qos);
       expect(payload.executionId).toBe(request.run);
       expect(mode).toBe("warm");
-      expect(timeout).toBe(1_200_000);
+      expect(timeout).toBe(deadline);
       if (outcome === "launch")
         throw Object.assign(Error("launch"), { workerStarted: false });
       if (outcome === "binding")
@@ -93,7 +102,7 @@ async function execute(outcome, outside, trial = selection) {
           program: comparisonIdentity(cases[0]),
           packageLockSha256: subject.identity.packageLockSha256,
           gc: nodeArguments.includes("--expose-gc"),
-          nodeHeapMiB: 2048,
+          nodeHeapMiB: heapMiB,
           node: process.version,
         },
       });
@@ -140,6 +149,13 @@ async function execute(outcome, outside, trial = selection) {
   return readRun(path);
 }
 
+function diagnostic(record) {
+  return parserDiagnostic(
+    join(directory, record.run.run + ".jsonl"),
+    record.run.plan,
+  );
+}
+
 test("records a native parser trial without load or RSS claims", async () => {
   const record = await execute("completed", (start, finish) => {
     expect(finish).toBeGreaterThanOrEqual(start);
@@ -152,9 +168,43 @@ test("records a native parser trial without load or RSS claims", async () => {
     idleRetries: 0,
   });
   expect(worker.phases.map(({ samples }) => samples.length)).toEqual([1, 6, 6]);
+  const result = await diagnostic(record);
+  expect(result).toMatchObject({
+    input: "rdfxml",
+    status: "diagnostic-only",
+    releaseEligible: false,
+    sha256: record.end.sha256,
+  });
+  expect(result.results.map(({ id }) => id)).toEqual([
+    "generated-rdfxml-large.syntax-to-rdf",
+    "generated-rdfxml-large.end-to-end",
+  ]);
+  expect(result.results.map(({ measurements }) => measurements.length)).toEqual(
+    [5, 5],
+  );
   expect(record.run.environment).not.toHaveProperty("clock");
   expect(record.run.environment).not.toHaveProperty("sampler");
 }, 60_000);
+
+test("comparison Job trials reject a substituted host and seal the admitted heap and deadline", async () => {
+  const trial = await planParserTrial(
+    { source: "checkout", test: "parser.program", fixture: ["rdfxml"] },
+    undefined,
+    { timeoutMs: 234567, memoryBudgetMiB: 2049 },
+  );
+  await expect(execute("completed", () => null, trial)).rejects.toThrow(
+    "Invalid controller subject binding",
+  );
+  const record = await execute("completed", () => null, trial, {
+    heapMiB: 1024,
+    jobMiB: 2049,
+    deadline: 234567,
+  });
+  expect(record.plan.envelope).toBe("comparisonJob");
+  expect(record.run.environment).toMatchObject({ heapMiB: 1024, jobMiB: 2049 });
+  expect(record.workers[0].binding.nodeHeapMiB).toBe(1024);
+  expect((await diagnostic(record)).status).toBe("diagnostic-only");
+}, 60000);
 
 test("refuses a failed launch without attributing a host window", async () => {
   const record = await execute("launch", () => {
@@ -164,6 +214,9 @@ test("refuses a failed launch without attributing a host window", async () => {
     { status: "refused", reason: "launch", outside: null },
   ]);
   expect(record.workers[0]).not.toHaveProperty("start");
+  const result = await diagnostic(record);
+  expect(result).toMatchObject({ status: "refused", reason: "launch" });
+  expect(result).not.toHaveProperty("results");
 }, 60_000);
 
 test("recovers a flushed timeout prefix if host polling is interrupted", async () => {
@@ -175,6 +228,7 @@ test("recovers a flushed timeout prefix if host polling is interrupted", async (
   const [path] = await recoverRuns(directory);
   const record = await readRun(path);
   expect(record.end.state).toBe("interrupted");
+  await expect(diagnostic(record)).rejects.toThrow(/Unexpected parser run/u);
   expect(record.workers).toMatchObject([
     {
       status: "failed",
@@ -189,10 +243,13 @@ test("child death after the last sample retains all evidence without success", a
   const record = await execute("exit", () => null);
   const [worker] = record.workers;
   expect(worker).toMatchObject({ status: "failed", reason: "exit" });
+  const result = await diagnostic(record);
+  expect(result).toMatchObject({ status: "failed", reason: "exit" });
+  expect(result).not.toHaveProperty("results");
   expect(worker.phases.map(({ samples }) => samples.length)).toEqual([1, 6, 6]);
 }, 60_000);
 
-test("CLI selects the exact diagnostic trial and refuses live production", async () => {
+test("CLI selects the exact diagnostic trial and rejects incompatible live options", async () => {
   const select = (program, ...args) =>
     performanceCommand(
       [
@@ -210,18 +267,20 @@ test("CLI selects the exact diagnostic trial and refuses live production", async
       join(directory, "private.sqlite"),
     );
   const command = (...args) => select("rdfxml", ...args);
-  await expect(select("jsonld", "--quad-budget")).rejects.toThrow(
-    /require --dry-run/u,
-  );
+  await expect(
+    select("jsonld", "--quad-budget", "--version", "1.0.0"),
+  ).rejects.toThrow(/Expected only/u);
   const extended = await select("jsonld", "--dry-run", "--quad-budget");
   expect(extended.cases[0].definition.flags).toEqual(["--quad-budget"]);
   expect(extended.cases[0].inputs.slice(-2).map(({ key }) => key)).toEqual([
     "list",
     "small",
   ]);
-  await expect(command()).rejects.toThrow(/require --dry-run/u);
+  await expect(command("--like", "unused")).rejects.toThrow(
+    /--like requires a standalone ontology load/u,
+  );
   await expect(command("--dry-run", "--like", "unused")).rejects.toThrow(
-    /Expected only/u,
+    /--like requires a standalone ontology load/u,
   );
   await expect(command("--dry-run", "--quad-budget")).rejects.toThrow(
     /Invalid parser program flags/u,
@@ -485,3 +544,24 @@ test("the guarded controller retains an inconsistent native translation group th
     counts,
   );
 }, 60_000);
+
+test("only the JSON-LD direct program accepts the quad budget extension", () => {
+  expect(parserArguments("jsonld", ["--quad-budget"])).toEqual([
+    "measure",
+    "--source",
+    "checkout",
+    "--test",
+    "parser.program",
+    "--fixture",
+    "jsonld",
+    "--quad-budget",
+  ]);
+  for (const [input, args] of [
+    ["jsonld", ["--quad-budget", "--quad-budget"]],
+    ["rdfxml", ["--quad-budget"]],
+    ["jsonld", ["--source", "archive"]],
+  ])
+    expect(() => parserArguments(input, args)).toThrow(
+      "Invalid parser program flags",
+    );
+});

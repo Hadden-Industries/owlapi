@@ -3679,6 +3679,8 @@ async function executeSelectedComparison(request, environment = {}, block) {
         environment.outputDirectory,
       );
     }
+    if (request.action === "run")
+      throw Error("Run parser programs through the performance command");
     return runFormatPerformance(request, environment, repository);
   }
   if (
@@ -5808,6 +5810,13 @@ async function runMeasuredCampaign(request, environment, owner) {
 
 /** Run the same plan, workers and report protocol from CLI and programmatic callers. */
 export async function runComparison(request, environment = {}) {
+  // The performance command must own the only lock and Windows Job.
+  if (
+    request.action === "run" &&
+    (request.suite === "format-performance" ||
+      request.scenario === "format-performance")
+  )
+    return runFormatPerformance(request, environment, repository);
   const javaRdfLoad = usesJavaRdfLoad(request, environment);
   if (javaRdfLoad) {
     ({ request, environment } = snapshotCampaign(request, environment));

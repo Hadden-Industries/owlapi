@@ -1,10 +1,19 @@
+import process from "node:process";
 import { pathToFileURL } from "node:url";
-import { printParserProgram } from "./benchmarkSampling.mjs";
-import { RdfToOwlTranslator } from "../internal/mapping/rdfToOwlTranslator.js";
-import {
-  rdfDataFactory,
-  rdfDatasetFactory,
-} from "../internal/rdfjs/environment.js";
+
+const direct =
+  process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url;
+if (direct) {
+  const { delegateParserProgram } = await import("./performance/cli.mjs");
+  await delegateParserProgram("rdf-to-owl");
+}
+
+const { RdfToOwlTranslator } = direct
+  ? {}
+  : await import("../internal/mapping/rdfToOwlTranslator.js");
+const { rdfDataFactory, rdfDatasetFactory } = direct
+  ? {}
+  : await import("../internal/rdfjs/environment.js");
 
 const RDF = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
 const RDFS = "http://www.w3.org/2000/01/rdf-schema#";
@@ -101,6 +110,3 @@ export function setupRdfToOwl({
 }
 
 export { setupRdfToOwl as setupParserProgram };
-
-if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url)
-  await printParserProgram(setupRdfToOwl);

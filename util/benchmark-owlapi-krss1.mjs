@@ -1,8 +1,19 @@
 import process from "node:process";
 import { pathToFileURL } from "node:url";
-import { setupParserDocuments } from "./benchmarkParserDocuments.mjs";
-import * as registries from "./benchmarkParserRegistries.mjs";
-import { printParserProgram } from "./benchmarkSampling.mjs";
+
+const direct =
+  process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url;
+if (direct) {
+  const { delegateParserProgram } = await import("./performance/cli.mjs");
+  await delegateParserProgram("krss1");
+}
+
+const { setupParserDocuments } = direct
+  ? {}
+  : await import("./benchmarkParserDocuments.mjs");
+const registries = direct
+  ? {}
+  : await import("./benchmarkParserRegistries.mjs");
 
 export function setupKrss1(options) {
   return setupParserDocuments(({ large, depth, mismatch, load, controls }) => {
@@ -20,6 +31,3 @@ export function setupKrss1(options) {
 }
 
 export { setupKrss1 as setupParserProgram };
-
-if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url)
-  await printParserProgram(setupKrss1);

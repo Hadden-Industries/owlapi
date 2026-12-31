@@ -780,6 +780,7 @@ describe.each(["javascript", "java"])("%s native API batches", (engine) => {
   test("bind the subject, ordered suite and diagnostic-only host", async () => {
     const { header } = await batchExample(engine);
     for (const change of [
+      (h) => (h.plan.envelope = "comparisonJob"),
       (h) => (h.plan.protocol = "parser-program/1"),
       (h) => (h.plan.engine = js ? "java" : "javascript"),
       (h) => (h.plan.rules.rounds = 1),
@@ -1320,6 +1321,12 @@ test("reject altered policy, checkout and workload pins before opening", async (
   for (const change of [
     (h) => (h.plan.controls[0].input = digest("other")),
     (h) => (h.plan.rules.maxRunBytes = 1),
+    (h) => {
+      h.plan.envelope = "comparisonJob";
+      const [subject] = h.plan.packages;
+      subject.memory.nodeHeapMiB = h.run.environment.heapMiB = 4096;
+      h.run.subject = comparisonIdentity(subject);
+    },
     (h) => (h.plan.packages[0].releaseEligible = true),
     (h) => (h.plan.packages[0].contentSha256 = digest("drift")),
     (h) => (h.cases[0].definition.workerSha256 = digest("drift")),

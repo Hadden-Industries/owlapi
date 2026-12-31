@@ -12,11 +12,11 @@
       "subject": "Checkout JS, generated functional fixtures",
       "operation": "Large and deep loads, mismatch rejection",
       "metrics": "sampleHeap performance.now wall ms, heap bytes",
-      "output": "JSON stdout",
+      "output": "Standalone v3 JSONL and a validated diagnostic on stdout",
       "readers": "Format comparison and parser maintainer",
-      "replacement": "Keep setupFunctional as a checkout-only workload. Move the format caller to the common record path.",
+      "replacement": "Keep setupFunctional as a checkout-only workload. Direct and format selectors delegate to performance measure.",
       "parity": "Match predecessor case IDs, fixture digests, outcomes, warmups, sample boundaries and upper medians.",
-      "retirement": "Remove direct Node delegation after format caller and reader parity."
+      "retirement": "Retire the direct alias when parser maintainers use performance measure. Preserve the worker setup."
     },
     {
       "id": "parser-manchester",
@@ -28,11 +28,11 @@
       "subject": "Checkout JS, generated manchester fixtures",
       "operation": "Large load and mismatch rejection",
       "metrics": "sampleHeap performance.now wall ms, heap bytes",
-      "output": "JSON stdout",
+      "output": "Standalone v3 JSONL and a validated diagnostic on stdout",
       "readers": "Format comparison and parser maintainer",
-      "replacement": "Keep setupManchester as a checkout-only workload. Move the format caller to the common record path.",
+      "replacement": "Keep setupManchester as a checkout-only workload. Direct and format selectors delegate to performance measure.",
       "parity": "Match predecessor case IDs, fixture digests, outcomes, warmups, sample boundaries and upper medians.",
-      "retirement": "Remove direct Node delegation after format caller and reader parity."
+      "retirement": "Retire the direct alias when parser maintainers use performance measure. Preserve the worker setup."
     },
     {
       "id": "parser-owlxml",
@@ -44,11 +44,11 @@
       "subject": "Checkout JS, generated owlxml fixtures",
       "operation": "Large load and mismatch rejection",
       "metrics": "sampleHeap performance.now wall ms, heap bytes",
-      "output": "JSON stdout",
+      "output": "Standalone v3 JSONL and a validated diagnostic on stdout",
       "readers": "Format comparison and parser maintainer",
-      "replacement": "Keep setupOwlXml as a checkout-only workload. Move the format caller to the common record path.",
+      "replacement": "Keep setupOwlXml as a checkout-only workload. Direct and format selectors delegate to performance measure.",
       "parity": "Match predecessor case IDs, fixture digests, outcomes, warmups, sample boundaries and upper medians.",
-      "retirement": "Remove direct Node delegation after format caller and reader parity."
+      "retirement": "Retire the direct alias when parser maintainers use performance measure. Preserve the worker setup."
     },
     {
       "id": "parser-dl",
@@ -60,11 +60,11 @@
       "subject": "Checkout JS, generated dl fixtures",
       "operation": "Large and deep loads, phase 9/10 depth, load and mismatch controls",
       "metrics": "sampleHeap performance.now wall ms, heap bytes",
-      "output": "JSON stdout",
+      "output": "Standalone v3 JSONL and a validated diagnostic on stdout",
       "readers": "Format comparison and parser maintainer",
-      "replacement": "Keep setupDl as a checkout-only workload. Move the format caller to the common record path.",
+      "replacement": "Keep setupDl as a checkout-only workload. Direct and format selectors delegate to performance measure.",
       "parity": "Match predecessor case IDs, fixture digests, outcomes, warmups, sample boundaries and upper medians.",
-      "retirement": "Remove direct Node delegation after format caller and reader parity."
+      "retirement": "Retire the direct alias when parser maintainers use performance measure. Preserve the worker setup."
     },
     {
       "id": "parser-krss2",
@@ -76,11 +76,11 @@
       "subject": "Checkout JS, generated krss2 fixtures",
       "operation": "Large and deep loads, phase 10/11 depth, load and mismatch controls",
       "metrics": "sampleHeap performance.now wall ms, heap bytes",
-      "output": "JSON stdout",
+      "output": "Standalone v3 JSONL and a validated diagnostic on stdout",
       "readers": "Format comparison and parser maintainer",
-      "replacement": "Keep setupKrss2 as a checkout-only workload. Move the format caller to the common record path.",
+      "replacement": "Keep setupKrss2 as a checkout-only workload. Direct and format selectors delegate to performance measure.",
       "parity": "Match predecessor case IDs, fixture digests, outcomes, warmups, sample boundaries and upper medians.",
-      "retirement": "Remove direct Node delegation after format caller and reader parity."
+      "retirement": "Retire the direct alias when parser maintainers use performance measure. Preserve the worker setup."
     },
     {
       "id": "parser-krss1",
@@ -92,11 +92,11 @@
       "subject": "Checkout JS, generated krss1 fixtures",
       "operation": "Large and deep loads, phase 16/17 load and mismatch controls",
       "metrics": "sampleHeap performance.now wall ms, heap bytes",
-      "output": "JSON stdout",
+      "output": "Standalone v3 JSONL and a validated diagnostic on stdout",
       "readers": "Format comparison and parser maintainer",
-      "replacement": "Keep setupKrss1 as a checkout-only workload. Move the format caller to the common record path.",
+      "replacement": "Keep setupKrss1 as a checkout-only workload. Direct and format selectors delegate to performance measure.",
       "parity": "Match predecessor case IDs, fixture digests, outcomes, warmups, sample boundaries and upper medians.",
-      "retirement": "Remove direct Node delegation after format caller and reader parity."
+      "retirement": "Retire the direct alias when parser maintainers use performance measure. Preserve the worker setup."
     },
     {
       "id": "parser-rdfxml",
@@ -108,11 +108,11 @@
       "subject": "Checkout JS, generated rdfxml fixtures",
       "operation": "Supply syntax adapter and prepared manager loads to runParserProgram, cold and warm",
       "metrics": "sampleHeapWallLast performance.now wall ms, heap bytes",
-      "output": "JSON stdout",
+      "output": "Standalone v3 JSONL and a validated diagnostic on stdout",
       "readers": "Format comparison and parser maintainer",
-      "replacement": "Keep setupRdfXml as a checkout-only workload. Move the format caller to the common record path.",
+      "replacement": "Keep setupRdfXml as a checkout-only workload. Direct and format selectors delegate to performance measure.",
       "parity": "Match predecessor case IDs, fixture digests, outcomes, warmups, sample boundaries and upper medians.",
-      "retirement": "Remove direct Node delegation after format caller and reader parity."
+      "retirement": "Retire the direct alias when parser maintainers use performance measure. Preserve the worker setup."
     },
     {
       "id": "parser-turtle",
@@ -124,11 +124,11 @@
       "subject": "Checkout JS, generated turtle fixtures",
       "operation": "Chunked syntax to RDF and end-to-end load, cold and warm",
       "metrics": "sampleEventLoop performance.now wall ms, heap bytes, operation, final turn and delay ms",
-      "output": "JSON stdout",
+      "output": "Standalone v3 JSONL and a validated diagnostic on stdout",
       "readers": "Format comparison and parser maintainer",
-      "replacement": "Keep setupTurtle as a checkout-only workload. Move the format caller to the common record path.",
+      "replacement": "Keep setupTurtle as a checkout-only workload. Direct and format selectors delegate to performance measure.",
       "parity": "Match predecessor case IDs, fixture digests, outcomes, warmups, sample boundaries and upper medians.",
-      "retirement": "Remove direct Node delegation after format caller and reader parity."
+      "retirement": "Retire the direct alias when parser maintainers use performance measure. Preserve the worker setup."
     },
     {
       "id": "parser-ntriples",
@@ -140,11 +140,11 @@
       "subject": "Checkout JS, generated ntriples fixtures",
       "operation": "Chunked syntax to RDF and end-to-end load, phase 11/12 controls",
       "metrics": "sampleEventLoop performance.now wall ms, heap bytes, operation, final turn and delay ms",
-      "output": "JSON stdout",
+      "output": "Standalone v3 JSONL and a validated diagnostic on stdout",
       "readers": "Format comparison and parser maintainer",
-      "replacement": "Keep setupNTriples as a checkout-only workload. Move the format caller to the common record path.",
+      "replacement": "Keep setupNTriples as a checkout-only workload. Direct and format selectors delegate to performance measure.",
       "parity": "Match predecessor case IDs, fixture digests, outcomes, warmups, sample boundaries and upper medians.",
-      "retirement": "Remove direct Node delegation after format caller and reader parity."
+      "retirement": "Retire the direct alias when parser maintainers use performance measure. Preserve the worker setup."
     },
     {
       "id": "parser-nquads",
@@ -156,11 +156,11 @@
       "subject": "Checkout JS, generated nquads fixtures",
       "operation": "Chunked syntax to RDF and end-to-end load, phase 12/13 controls",
       "metrics": "sampleEventLoop performance.now wall ms, heap bytes, operation, final turn and delay ms",
-      "output": "JSON stdout",
+      "output": "Standalone v3 JSONL and a validated diagnostic on stdout",
       "readers": "Format comparison and parser maintainer",
-      "replacement": "Keep setupNQuads as a checkout-only workload. Move the format caller to the common record path.",
+      "replacement": "Keep setupNQuads as a checkout-only workload. Direct and format selectors delegate to performance measure.",
       "parity": "Match predecessor case IDs, fixture digests, outcomes, warmups, sample boundaries and upper medians.",
-      "retirement": "Remove direct Node delegation after format caller and reader parity."
+      "retirement": "Retire the direct alias when parser maintainers use performance measure. Preserve the worker setup."
     },
     {
       "id": "parser-trig",
@@ -172,11 +172,11 @@
       "subject": "Checkout JS, generated trig fixtures",
       "operation": "Chunked syntax to RDF and end-to-end load, phase 13/14 controls",
       "metrics": "sampleEventLoop performance.now wall ms, heap bytes, operation, final turn and delay ms",
-      "output": "JSON stdout",
+      "output": "Standalone v3 JSONL and a validated diagnostic on stdout",
       "readers": "Format comparison and parser maintainer",
-      "replacement": "Keep setupTriG as a checkout-only workload. Move the format caller to the common record path.",
+      "replacement": "Keep setupTriG as a checkout-only workload. Direct and format selectors delegate to performance measure.",
       "parity": "Match predecessor case IDs, fixture digests, outcomes, warmups, sample boundaries and upper medians.",
-      "retirement": "Remove direct Node delegation after format caller and reader parity."
+      "retirement": "Retire the direct alias when parser maintainers use performance measure. Preserve the worker setup."
     },
     {
       "id": "parser-jsonld",
@@ -188,11 +188,11 @@
       "subject": "Checkout JS, generated jsonld fixtures",
       "operation": "Syntax to RDF and end-to-end load, phase 14/15 controls and scaled mismatch gate, optional quad-budget graph proofs, list and refusal controls",
       "metrics": "sampleJsonLdEventLoop performance.now wall ms, heap bytes, operation, final turn and delay ms",
-      "output": "JSON stdout",
+      "output": "Standalone v3 JSONL and a validated diagnostic on stdout",
       "readers": "Format comparison and parser maintainer",
-      "replacement": "Keep setupJsonLd as a checkout-only workload. Move the format caller to the common record path.",
+      "replacement": "Keep setupJsonLd as a checkout-only workload. Direct and format selectors delegate to performance measure.",
       "parity": "Match predecessor case IDs, fixture digests, outcomes, warmups, sample boundaries and upper medians.",
-      "retirement": "Remove direct Node delegation after format caller and reader parity."
+      "retirement": "Retire the direct alias when parser maintainers use performance measure. Preserve the worker setup."
     },
     {
       "id": "parser-rdf-to-owl",
@@ -204,11 +204,11 @@
       "subject": "Checkout JS, generated rdf-to-owl fixtures",
       "operation": "Map declarations, long list and deep expressions to OWL",
       "metrics": "sampleHeap performance.now wall ms, heap bytes every 5 ms, input quads on completion",
-      "output": "JSON stdout",
+      "output": "Standalone v3 JSONL and a validated diagnostic on stdout",
       "readers": "Format comparison and parser maintainer",
-      "replacement": "Keep setupRdfToOwl as a checkout-only workload. Move the format caller to the common record path.",
+      "replacement": "Keep setupRdfToOwl as a checkout-only workload. Direct and format selectors delegate to performance measure.",
       "parity": "Match predecessor case IDs, fixture digests, outcomes, warmups, sample boundaries and upper medians.",
-      "retirement": "Remove direct Node delegation after format caller and reader parity."
+      "retirement": "Retire the direct alias when parser maintainers use performance measure. Preserve the worker setup."
     },
     {
       "id": "parser-owl-to-rdf",
@@ -220,11 +220,11 @@
       "subject": "Checkout JS, generated owl-to-rdf fixtures",
       "operation": "Translate declarations, long list and deep expressions to quads",
       "metrics": "sampleObservedHeap performance.now wall ms, synchronous heap bytes every 256 additions, output quads",
-      "output": "JSON stdout",
+      "output": "Standalone v3 JSONL and a validated diagnostic on stdout",
       "readers": "Format comparison and parser maintainer",
-      "replacement": "Keep setupOwlToRdf as a checkout-only workload. Move the format caller to the common record path.",
+      "replacement": "Keep setupOwlToRdf as a checkout-only workload. Direct and format selectors delegate to performance measure.",
       "parity": "Match predecessor case IDs, fixture digests, outcomes, warmups, sample boundaries and upper medians.",
-      "retirement": "Remove direct Node delegation after format caller and reader parity."
+      "retirement": "Retire the direct alias when parser maintainers use performance measure. Preserve the worker setup."
     },
     {
       "id": "parser-sampling",
@@ -233,12 +233,12 @@
         "util/benchmarkSampling.mjs",
         "docs/performance/parser-benchmark-policy.json"
       ],
-      "callers": "Text parsers, RDF/XML, JSON-LD, N3-based parsers and both translation directions delegate to runParserProgram.",
+      "callers": "Protected parser worker via runParserProgram",
       "subject": "Checkout operations",
-      "operation": "Warm up and sample each protocol, then project shared parser summaries",
+      "operation": "Warm up and sample each protocol, including any first use",
       "metrics": "performance.now ms, 5 ms interval or explicit heap observations in bytes",
-      "output": "Samples and upper medians, ordered parser observations and transitional stdout projection",
-      "readers": "Parser programs",
+      "output": "Ordered native observations for the shared worker",
+      "readers": "Parser worker and record validator",
       "replacement": "Common sampler with distinct boundary modes",
       "parity": "Replay even counts, wall-last and final-turn boundaries.",
       "retirement": "Keep one owner while referenced. Remove duplicates after parity."
@@ -327,19 +327,35 @@
     },
     {
       "id": "format-programs",
-      "role": "producer",
+      "role": "delegate",
       "paths": [
         "util/owlapi-reference/comparison-format-performance.mjs"
       ],
       "callers": "compare-java-js.mjs format performance",
       "subject": "CHECKOUT_PARSER_STUDY via admitCheckoutParserStudy, diagnostic only. Historical SOURCE replay is read-only.",
-      "operation": "Select, spawn named Node programs and verify their required rows",
+      "operation": "Validate program selection and delegate each checkout run to performance measure",
       "metrics": "Per-program wall ms and heap bytes",
-      "output": "Comparison evidence and verdict",
+      "output": "Standalone v3 JSONL and validated diagnostics",
       "readers": "Comparison controller",
-      "replacement": "Common catalogue and runner",
-      "parity": "Reject duplicate or missing programs and incomplete controls.",
-      "retirement": "Remove independent route after caller and reader parity."
+      "replacement": "Shared performance command and parser worker",
+      "parity": "comparison-format-performance.test.js checks public dispatch, refused overrides and legacy replay.",
+      "retirement": "Retire the format alias when comparison maintainers use performance measure directly."
+    },
+    {
+      "id": "format-replay",
+      "role": "historical",
+      "paths": [
+        "util/owlapi-reference/comparison-format-performance.mjs"
+      ],
+      "callers": "compare-java-js.mjs format-performance verify",
+      "subject": "SOURCE v1 and CHECKOUT_PARSER_STUDY v2 at their recorded revisions",
+      "operation": "Check the historical attempt, report and native receipts against the matching source and roster",
+      "metrics": "Per-program wall ms and heap bytes",
+      "output": "Read-only comparison verdict",
+      "readers": "Comparison controller",
+      "replacement": "Keep replay separate from new writes",
+      "parity": "comparison-format-performance.test.js checks public dispatch, refused overrides and legacy replay.",
+      "retirement": "Keep while original format receipts require verification."
     },
     {
       "id": "group-definitions",

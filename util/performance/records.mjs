@@ -67,6 +67,7 @@ import {
   hasMemoryCheckpoints,
   startsManager,
 } from "../owlapi-reference/comparison-clock.mjs";
+import { comparisonJobMemory } from "../owlapi-reference/comparison-measurement.mjs";
 import { comparisonIdentity } from "../owlapi-reference/comparison-evidence.mjs";
 const schemaPath = "../../docs/performance/readings/run-1.schema.json";
 const schemaUrl = new URL(schemaPath, import.meta.url);
@@ -555,6 +556,11 @@ function checkProgramPlan(plan, cases) {
   if (!batch && !profile) {
     if (subject.head !== plan.code || plan.engine !== "javascript")
       throw Error("Invalid checkout binding");
+    const { budgetMiB, nodeHeapMiB } = subject.memory;
+    if (plan.envelope === "comparisonJob")
+      comparisonJobMemory({ memoryBudgetMiB: budgetMiB, nodeHeapMiB });
+    else if (budgetMiB !== 4096 || nodeHeapMiB !== 2048)
+      throw Error("Invalid standard parser envelope");
   } else if (plan.engine === "javascript") {
     if (
       !(
@@ -2461,9 +2467,11 @@ function participantCases(plan, cases, run) {
         ? host.runtime !== subject.node ||
           host.heapMiB !== subject.memory.nodeHeapMiB ||
           host.jobMiB !== subject.memory.budgetMiB
-        : plan.engine === "javascript"
-          ? host.runtime !== cases[0].definition.node
-          : host.heapMiB !== subject.maxHeapMiB)
+        : host.jobMiB !== 4096 ||
+          host.heapMiB !== 2048 ||
+          (plan.engine === "javascript"
+            ? host.runtime !== cases[0].definition.node
+            : host.heapMiB !== subject.maxHeapMiB))
     )
       throw Error("Invalid controller subject binding");
     return cases;

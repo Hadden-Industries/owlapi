@@ -1,12 +1,9 @@
+import { summarizeParserProgram } from "./owlapi-reference/comparison-statistics.mjs";
 import { jest } from "@jest/globals";
 import { performance } from "node:perf_hooks";
 import process from "node:process";
 import { setupRdfXml } from "./benchmark-owlapi-rdfxml.mjs";
-import {
-  parserReport,
-  runParserProgram,
-  sampleHeapWallLast,
-} from "./benchmarkSampling.mjs";
+import { runParserProgram, sampleHeapWallLast } from "./benchmarkSampling.mjs";
 
 afterEach(() => jest.restoreAllMocks());
 
@@ -195,37 +192,20 @@ it("retains cold load, syntax and public loads in native order and units", async
           : { unit: "axioms", count: 17 },
     })),
   );
-  expect(parserReport(run)).toEqual({
-    environment: {
-      architecture: process.arch,
-      cpu: expect.any(String),
-      logicalCpuCount: expect.any(Number),
-      node: process.version,
-      nodeArguments: process.execArgv,
-      os: expect.any(String),
-      packageLockSha256: expect.stringMatching(/^[a-f0-9]{64}$/u),
-      totalMemoryBytes: expect.any(Number),
-    },
+  expect(run).toMatchObject({
     firstUse: {
       inputBytes: 3,
       measurement: reading(0),
       path: "manager -> first conditional RDF/XML dependency load -> shared RDF-to-OWL",
     },
-    measuredOn: expect.any(String),
-    protocol: {
-      aggregation: "median",
-      fixture: {
-        bytes: 6,
-        count: 50000,
-        generator: "synthetic",
-        id: "generated-rdfxml-large",
-      },
-      garbageCollectionRequestedBeforeEachRun:
-        typeof globalThis.gc === "function",
-      heapSamplingIntervalMs: 5,
-      measuredRuns: 5,
-      warmups: 1,
+    fixture: {
+      bytes: 6,
+      count: 50000,
+      generator: "synthetic",
+      id: "generated-rdfxml-large",
     },
+  });
+  expect(summarizeParserProgram(run, 5)).toEqual({
     results: [
       {
         id: syntax,
@@ -238,7 +218,6 @@ it("retains cold load, syntax and public loads in native order and units", async
         median: reading(10),
       },
     ],
-    schemaVersion: 1,
   });
 });
 

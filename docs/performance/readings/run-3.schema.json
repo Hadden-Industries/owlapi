@@ -547,7 +547,7 @@
           "$ref": "#/$defs/plan/properties/schema"
         },
         "envelope": {
-          "$ref": "#/$defs/plan/properties/envelope"
+          "const": "standard"
         },
         "mode": {
           "$ref": "#/$defs/plan/properties/mode"
@@ -912,7 +912,10 @@
           "const": 3
         },
         "envelope": {
-          "const": "standard"
+          "enum": [
+            "standard",
+            "comparisonJob"
+          ]
         },
         "mode": {
           "const": "standalone"
@@ -1050,7 +1053,21 @@
         "revision",
         "controls"
       ],
-      "additionalProperties": false
+      "additionalProperties": false,
+      "if": {
+        "properties": {
+          "envelope": {
+            "const": "comparisonJob"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "protocol": {
+            "const": "parser-program/1"
+          }
+        }
+      }
     },
     "subject": {
       "type": "object",
@@ -1100,10 +1117,10 @@
           "type": "object",
           "properties": {
             "budgetMiB": {
-              "const": 4096
+              "$ref": "run-1.schema.json#/$defs/positive"
             },
             "nodeHeapMiB": {
-              "const": 2048
+              "$ref": "run-1.schema.json#/$defs/positive"
             }
           },
           "required": [
@@ -1727,7 +1744,7 @@
           "$ref": "run-1.schema.json#/$defs/sha"
         },
         "maxHeapMiB": {
-          "$ref": "#/$defs/subject/properties/memory/properties/nodeHeapMiB"
+          "$ref": "#/$defs/standardHeapMiB"
         }
       },
       "required": [
@@ -1973,7 +1990,7 @@
           "type": "boolean"
         },
         "nodeHeapMiB": {
-          "$ref": "#/$defs/subject/properties/memory/properties/nodeHeapMiB"
+          "$ref": "#/$defs/standardHeapMiB"
         },
         "installed": {
           "$ref": "run-1.schema.json#/$defs/sha"
@@ -2006,7 +2023,7 @@
           "$ref": "run-1.schema.json#/$defs/sha"
         },
         "maxHeapMiB": {
-          "$ref": "#/$defs/subject/properties/memory/properties/nodeHeapMiB"
+          "$ref": "#/$defs/standardHeapMiB"
         },
         "orderedIdentity": {
           "$ref": "run-1.schema.json#/$defs/sha"
@@ -4912,6 +4929,9 @@
     },
     "loadWorker": {
       "$ref": "run-1.schema.json#/$defs/worker"
+    },
+    "standardHeapMiB": {
+      "const": 2048
     }
   }
 }

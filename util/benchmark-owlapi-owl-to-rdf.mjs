@@ -1,8 +1,22 @@
+import process from "node:process";
 import { pathToFileURL } from "node:url";
-import { printParserProgram } from "./benchmarkSampling.mjs";
-import { IRI, OWLDataFactory, OWLOntology } from "../model/index.js";
-import { OwlToRdfTranslator } from "../internal/mapping/owlToRdfTranslator.js";
-import { rdfDatasetFactory } from "../internal/rdfjs/environment.js";
+
+const direct =
+  process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url;
+if (direct) {
+  const { delegateParserProgram } = await import("./performance/cli.mjs");
+  await delegateParserProgram("owl-to-rdf");
+}
+
+const { IRI, OWLDataFactory, OWLOntology } = direct
+  ? {}
+  : await import("../model/index.js");
+const { OwlToRdfTranslator } = direct
+  ? {}
+  : await import("../internal/mapping/owlToRdfTranslator.js");
+const { rdfDatasetFactory } = direct
+  ? {}
+  : await import("../internal/rdfjs/environment.js");
 
 const HEAP_SAMPLE_INTERVAL_QUADS = 256;
 const EX = "urn:owlapi-js:benchmark:owl-to-rdf:";
@@ -114,6 +128,3 @@ export function setupOwlToRdf({
 }
 
 export { setupOwlToRdf as setupParserProgram };
-
-if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url)
-  await printParserProgram(setupOwlToRdf);

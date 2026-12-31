@@ -1,12 +1,22 @@
 import process from "node:process";
 import { pathToFileURL } from "node:url";
-import { createNTriplesSyntaxAdapter } from "../internal/parsing/rdf/n3SyntaxAdapter.js";
-import {
-  phase11Descriptors,
-  phase12Descriptors,
-} from "./benchmarkParserRegistries.mjs";
-import { setupRdfWorkloads } from "./benchmarkRdfWorkloads.mjs";
-import { printParserProgram } from "./benchmarkSampling.mjs";
+
+const direct =
+  process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url;
+if (direct) {
+  const { delegateParserProgram } = await import("./performance/cli.mjs");
+  await delegateParserProgram("ntriples");
+}
+
+const { createNTriplesSyntaxAdapter } = direct
+  ? {}
+  : await import("../internal/parsing/rdf/n3SyntaxAdapter.js");
+const { phase11Descriptors, phase12Descriptors } = direct
+  ? {}
+  : await import("./benchmarkParserRegistries.mjs");
+const { setupRdfWorkloads } = direct
+  ? {}
+  : await import("./benchmarkRdfWorkloads.mjs");
 
 export function setupNTriples(options) {
   return setupRdfWorkloads(
@@ -24,6 +34,3 @@ export function setupNTriples(options) {
 }
 
 export { setupNTriples as setupParserProgram };
-
-if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url)
-  await printParserProgram(setupNTriples);

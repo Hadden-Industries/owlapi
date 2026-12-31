@@ -1,7 +1,16 @@
 import process from "node:process";
 import { pathToFileURL } from "node:url";
-import { setupParserDocuments } from "./benchmarkParserDocuments.mjs";
-import { printParserProgram } from "./benchmarkSampling.mjs";
+
+const direct =
+  process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url;
+if (direct) {
+  const { delegateParserProgram } = await import("./performance/cli.mjs");
+  await delegateParserProgram("functional");
+}
+
+const { setupParserDocuments } = direct
+  ? {}
+  : await import("./benchmarkParserDocuments.mjs");
 
 export function setupFunctional(options) {
   return setupParserDocuments(({ large, depth, mismatch, load }) => {
@@ -13,6 +22,3 @@ export function setupFunctional(options) {
 }
 
 export { setupFunctional as setupParserProgram };
-
-if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url)
-  await printParserProgram(setupFunctional);

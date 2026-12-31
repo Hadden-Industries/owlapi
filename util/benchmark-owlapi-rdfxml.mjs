@@ -3,12 +3,24 @@ import { createRequire } from "node:module";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 
-import { StringDocumentSource } from "../io/index.js";
-import { OWLManager } from "../index.js";
-import { RdfXmlSyntaxAdapter } from "../internal/parsing/rdfxml/rdfXmlSyntaxAdapter.js";
-import { printParserProgram } from "./benchmarkSampling.mjs";
-import { sha256 } from "./owlapi-reference/comparison-evidence.mjs";
-import { loadPreparedDocument } from "./owlapi-reference/comparison-load.mjs";
+const direct =
+  process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url;
+if (direct) {
+  const { delegateParserProgram } = await import("./performance/cli.mjs");
+  await delegateParserProgram("rdfxml");
+}
+
+const { StringDocumentSource } = direct ? {} : await import("../io/index.js");
+const { OWLManager } = direct ? {} : await import("../index.js");
+const { RdfXmlSyntaxAdapter } = direct
+  ? {}
+  : await import("../internal/parsing/rdfxml/rdfXmlSyntaxAdapter.js");
+const { sha256 } = direct
+  ? {}
+  : await import("./owlapi-reference/comparison-evidence.mjs");
+const { loadPreparedDocument } = direct
+  ? {}
+  : await import("./owlapi-reference/comparison-load.mjs");
 
 const require = createRequire(import.meta.url);
 
@@ -84,6 +96,3 @@ export function setupRdfXml({
 }
 
 export { setupRdfXml as setupParserProgram };
-
-if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url)
-  await printParserProgram(setupRdfXml);

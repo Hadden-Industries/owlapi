@@ -1,3 +1,4 @@
+import { summarizeParserProgram } from "./owlapi-reference/comparison-statistics.mjs";
 import { jest } from "@jest/globals";
 import { performance } from "node:perf_hooks";
 import process from "node:process";
@@ -12,7 +13,6 @@ import {
   phase15Descriptors,
 } from "./benchmarkParserRegistries.mjs";
 import {
-  parserReport,
   runParserProgram,
   sampleJsonLdEventLoop,
 } from "./benchmarkSampling.mjs";
@@ -211,7 +211,7 @@ it.each([false, true])(
       unit: "refusals",
       count: 1,
     });
-    const report = parserReport(run);
+    const report = summarizeParserProgram(run, 5);
     const extra = [
       "normative-finite.syntax-to-rdf",
       "normative-finite.end-to-end",
@@ -248,7 +248,9 @@ it.each([false, true])(
     });
     for (const row of run.observations)
       if (row.id === nativeRows[7]) row.measurement.wallMs = 100;
-    expect(parserReport(run).gates.boundedDetection.pass).toBe(false);
+    expect(summarizeParserProgram(run, 5).gates.boundedDetection.pass).toBe(
+      false,
+    );
   },
 );
 

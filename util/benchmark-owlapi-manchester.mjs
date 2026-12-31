@@ -1,7 +1,16 @@
 import process from "node:process";
 import { pathToFileURL } from "node:url";
-import { setupParserDocuments } from "./benchmarkParserDocuments.mjs";
-import { printParserProgram } from "./benchmarkSampling.mjs";
+
+const direct =
+  process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url;
+if (direct) {
+  const { delegateParserProgram } = await import("./performance/cli.mjs");
+  await delegateParserProgram("manchester");
+}
+
+const { setupParserDocuments } = direct
+  ? {}
+  : await import("./benchmarkParserDocuments.mjs");
 
 export function setupManchester(options) {
   return setupParserDocuments(({ large, mismatch, load }) => {
@@ -10,6 +19,3 @@ export function setupManchester(options) {
 }
 
 export { setupManchester as setupParserProgram };
-
-if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url)
-  await printParserProgram(setupManchester);

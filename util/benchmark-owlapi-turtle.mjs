@@ -1,9 +1,20 @@
 import process from "node:process";
 import { pathToFileURL } from "node:url";
-import { createTurtleSyntaxAdapter } from "../internal/parsing/rdf/n3SyntaxAdapter.js";
-import { OWLManager } from "../index.js";
-import { setupRdfWorkloads } from "./benchmarkRdfWorkloads.mjs";
-import { printParserProgram } from "./benchmarkSampling.mjs";
+
+const direct =
+  process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url;
+if (direct) {
+  const { delegateParserProgram } = await import("./performance/cli.mjs");
+  await delegateParserProgram("turtle");
+}
+
+const { createTurtleSyntaxAdapter } = direct
+  ? {}
+  : await import("../internal/parsing/rdf/n3SyntaxAdapter.js");
+const { OWLManager } = direct ? {} : await import("../index.js");
+const { setupRdfWorkloads } = direct
+  ? {}
+  : await import("./benchmarkRdfWorkloads.mjs");
 
 export function setupTurtle(options) {
   return setupRdfWorkloads(
@@ -20,6 +31,3 @@ export function setupTurtle(options) {
 }
 
 export { setupTurtle as setupParserProgram };
-
-if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url)
-  await printParserProgram(setupTurtle);
