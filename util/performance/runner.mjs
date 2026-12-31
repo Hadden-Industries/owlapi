@@ -303,7 +303,7 @@ async function observe(
       payload,
       untimed ? "warm" : "cold",
       120_000,
-      measurementProgress(payload, environment.resolvedModule),
+      measurementProgress(payload, environment.resolvedModule, path),
     );
   } catch (error) {
     if (untimed) ({ sample, failure } = precheckFailure(error));

@@ -1,10 +1,51 @@
-import { realpathSync } from "node:fs";
+import { ftruncateSync, realpathSync, statSync, writeSync } from "node:fs";
 import { registerHooks } from "node:module";
-import { dirname, isAbsolute, join } from "node:path";
+import { basename, dirname, isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-/** Reserved for invalid installation provenance, including after a verdict. */
-export const resolutionFailureExit = 78;
+/** Only the controller constructs this error, after the child's pipes close. */
+export class RuntimeResolutionError extends Error {}
+
+/** A dedicated pipe carries a single synchronous byte even on abrupt exit.
+ * If that write fails, invalidate the consumed, single-use scratch request. */
+export function resolutionStop(requestFd, monitored) {
+  const exit = process.exit.bind(process);
+  return () => {
+    try {
+      if (monitored && writeSync(3, "X") !== 1)
+        throw Error("Empty guard signal");
+    } catch {
+      ftruncateSync(requestFd);
+    } finally {
+      exit(78);
+    }
+  };
+}
+
+/** Check both channels even after a complete sample and a zero exit code. */
+export function resolutionMonitor(path) {
+  let rejected = false;
+  return {
+    reject() {
+      rejected = true;
+    },
+    check() {
+      if (!rejected) {
+        try {
+          if (statSync(path).size > 0) return;
+        } catch (cause) {
+          throw new RuntimeResolutionError(
+            "Cannot verify worker resolution signal",
+            { cause },
+          );
+        }
+      }
+      throw new RuntimeResolutionError(
+        "Worker resolved outside the pinned runtime graph",
+      );
+    },
+  };
+}
 
 /** Install only in a fresh measurement worker after loading the harness.
  * Bind both CommonJS and ESM to the nearest authenticated package owning
@@ -33,6 +74,8 @@ export function guardRuntimeResolution(
       ? realpathSync(dirname(file))
       : dirname(realpathSync(file));
     while (!packages.has(path)) {
+      // Unknown nested packages cannot inherit the enclosing package's edges.
+      if (basename(path) === "node_modules") return;
       const parent = dirname(path);
       if (parent === path) return;
       path = parent;
@@ -48,13 +91,12 @@ export function guardRuntimeResolution(
     if (!caller) return target === subject;
     const edges = packages.get(caller);
     if (
-      specifier.startsWith(".") ||
       isAbsolute(specifier) ||
-      specifier.startsWith("file:")
+      specifier.startsWith("file:") ||
+      specifier.startsWith("#")
     )
-      return target === caller;
-    if (specifier.startsWith("#"))
       return target === caller || [...edges.values()].includes(target);
+    if (specifier.startsWith(".")) return target === caller;
     const name = specifier
       .split("/", specifier.startsWith("@") ? 2 : 1)
       .join("/");

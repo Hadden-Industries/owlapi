@@ -5,7 +5,10 @@ import {
   loadDifference,
   requiresColdObservation,
 } from "./load-observation.mjs";
-import { resolutionFailureExit } from "./runtime-resolution.mjs";
+import {
+  resolutionMonitor,
+  RuntimeResolutionError,
+} from "./runtime-resolution.mjs";
 import { startsManager } from "../owlapi-reference/comparison-clock.mjs";
 import { comparisonIdentity } from "../owlapi-reference/comparison-evidence.mjs";
 import { hasMemoryCheckpoints } from "../owlapi-reference/comparison-performance.mjs";
@@ -38,10 +41,7 @@ function processFailure(error) {
 
 // A provenance failure invalidates the run even after a valid progress prefix.
 function checkRuntime(error) {
-  if (error.workerExitCode === resolutionFailureExit)
-    throw Error("Worker resolved outside the pinned runtime graph", {
-      cause: error,
-    });
+  if (error instanceof RuntimeResolutionError) throw error;
 }
 
 /** Preserve each completed stage independently of the final QoS reply. */
@@ -259,6 +259,7 @@ export function workerReading(sample, expected, metric, qos) {
 export function measurementProgress(
   { metric, untimed, sourceTransport },
   resolvedModule,
+  requestPath,
 ) {
   const count = (value) => Number.isSafeInteger(value) && value >= 0;
   const timed = !untimed && metric !== "process.peak-working-set";
@@ -562,5 +563,5 @@ export function measurementProgress(
       assert.deepEqual(message.observations[0], cold);
     progress.verdict = message;
   }
-  return { progress, accept };
+  return { progress, accept, guard: resolutionMonitor(requestPath) };
 }

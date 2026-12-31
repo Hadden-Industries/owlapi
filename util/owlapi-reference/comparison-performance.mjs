@@ -123,10 +123,18 @@ export async function measureComparisonWorker(
     child = spawn(worker.file, worker.args, {
       ...worker.options,
       windowsHide: true,
-      stdio: ["pipe", "pipe", "pipe"],
+      stdio: stream?.guard
+        ? ["pipe", "pipe", "pipe", "pipe"]
+        : ["pipe", "pipe", "pipe"],
       signal: AbortSignal.timeout(timeoutMs),
     });
     exited = new Promise((resolve) => child.once("close", resolve));
+    // The local measurement guard owns fd 3. Drain it independently of
+    // progress parsing and check it only once all child pipes have closed.
+    if (stream?.guard && child.stdio?.[3])
+      child.stdio[3]
+        .on("data", stream.guard.reject)
+        .on("error", stream.guard.reject);
     await once(child, "spawn");
   } catch (error) {
     if (exited) await exited;
@@ -211,6 +219,7 @@ export async function measureComparisonWorker(
   } catch (cause) {
     child.kill();
     const code = await exited;
+    stream?.guard?.check();
     const error = failure?.code === "ABORT_ERR" ? failure : cause;
     error.workerStarted = true;
     error.workerExitCode = code;
@@ -221,6 +230,7 @@ export async function measureComparisonWorker(
     lines.close();
   }
   const code = await exited;
+  stream?.guard?.check();
   if (failure || code !== 0 || !result) {
     const error = new Error(
       failure?.message ?? `Performance worker incomplete: ${stderr.trim()}`,

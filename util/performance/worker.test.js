@@ -188,6 +188,7 @@ async function sample({
             sourceTransport: request.sourceTransport ?? "eager-string",
           },
           "public.mjs",
+          file,
         ),
       );
       try {
@@ -250,22 +251,48 @@ test.each(["require", "import"])(
     const subjectPath = "node_modules/owlapi";
     const local = subjectPath + "/node_modules/" + name;
     const hoisted = "node_modules/" + name;
-    for (const mode of ["outside", "hoisted", "subpath-only", "local"]) {
-      const expectViolation = mode === "outside" || mode === "hoisted";
+    for (const mode of [
+      "outside",
+      "hoisted",
+      "subpath-only",
+      "local",
+      "resolved",
+      "transitive",
+      "unrecorded",
+    ]) {
+      const expectViolation = [
+        "outside",
+        "hoisted",
+        "transitive",
+        "unrecorded",
+      ].includes(mode);
       // Unlike CommonJS, ESM stops at the nearer missing file. Exercise a
       // direct path escape there and bare subpaths for both positive cases.
       const prefix =
-        loader === "import" && expectViolation
+        loader === "import" && ["outside", "hoisted"].includes(mode)
           ? mode === "outside"
             ? "../../../node_modules/"
             : "../../node_modules/"
           : "";
+      const nested = mode === "transitive" || mode === "unrecorded";
+      const specifier = JSON.stringify(
+        nested
+          ? "./node_modules/" + name + "/node_modules/inner/feature.js"
+          : prefix + name + "/feature.js",
+      );
+      const argument =
+        mode === "resolved" || nested
+          ? (loader === "import" ? "import.meta.resolve" : "require.resolve") +
+            "(" +
+            specifier +
+            ")"
+          : specifier;
       const source = `import {createRequire} from "node:module";
     const require = createRequire(import.meta.url);
     ${subject.replace(
       "used = true;",
       `used = true;
-      try { await ${loader}("${prefix}${name}/feature.js"); } catch {}
+      try { await ${loader}(${argument}); } catch {}
     `,
     )}`;
       const observed = sample({
@@ -285,11 +312,20 @@ test.each(["require", "import"])(
             },
             [local]: {
               ...library,
+              ...(mode === "transitive" && {
+                dependencies: { inner: "1.0.0" },
+              }),
               ...(mode === "subpath-only" && {
                 exports: { "./feature.js": "./feature.js" },
               }),
             },
             ...(mode === "hoisted" && { [hoisted]: library }),
+            ...(mode === "transitive" && {
+              [local + "/node_modules/inner"]: {
+                name: "inner",
+                version: "1.0.0",
+              },
+            }),
           };
           for (const [location, manifest] of Object.entries(packages)) {
             const path = join(consumerDirectory, location);
@@ -304,9 +340,11 @@ test.each(["require", "import"])(
             join(consumerDirectory, "package.json"),
             '{"private":true}',
           );
-          const target = expectViolation
-            ? join(mode === "outside" ? root : consumerDirectory, hoisted)
-            : join(consumerDirectory, local);
+          const target = nested
+            ? join(consumerDirectory, local, "node_modules/inner")
+            : expectViolation
+              ? join(mode === "outside" ? root : consumerDirectory, hoisted)
+              : join(consumerDirectory, local);
           await mkdir(target, { recursive: true });
           await writeFile(
             join(target, "feature.js"),
@@ -323,7 +361,7 @@ test.each(["require", "import"])(
       });
       if (expectViolation)
         await assert.rejects(observed, (error) => {
-          assert.equal(error.workerExitCode, 78);
+          assert.match(error.message, /outside the pinned runtime graph/u);
           for (const classify of [precheckFailure, classifyWorkerFailure])
             assert.throws(
               () => classify(error),
@@ -340,6 +378,90 @@ test.each(["require", "import"])(
   },
   30000,
 );
+
+test("package exit 78 remains a crash even with guard-like diagnostics", async () => {
+  await assert.rejects(
+    sample({
+      source:
+        'console.error("outside the pinned runtime graph"); process.exit(78)',
+      useSampler: true,
+      untimed: true,
+    }),
+    (error) => {
+      assert.equal(error.workerExitCode, 78);
+      const crash = { status: "crashed", reason: "process" };
+      assert.deepEqual(precheckFailure(error), { failure: crash });
+      assert.deepEqual(classifyWorkerFailure(error), crash);
+      return true;
+    },
+  );
+});
+
+test.each([
+  ["verdict", false],
+  ["sample", false],
+  ["sample", true],
+])(
+  "guard rejection survives a changed exit after %s with closed pipe %s",
+  async (kind, closed) => {
+    const source =
+      subject +
+      `
+    import {createRequire} from "node:module";
+    const require = createRequire(import.meta.url);
+    process.on("exit",()=>{process.exitCode=0;});
+    const write=process.stdout.write.bind(process.stdout);
+    process.stdout.write=(line,...rest)=>JSON.parse(line).kind==="${kind}"
+      ? write(line,()=>{
+        if (${closed}) require("node:fs").closeSync(3);
+        try { require("../../escape.cjs"); } catch {}
+      }) : write(line,...rest);
+  `;
+    await assert.rejects(
+      sample({
+        source,
+        useSampler: true,
+        untimed: true,
+        async installation(root) {
+          const packageDirectory = join(root, "node_modules/owlapi");
+          await mkdir(packageDirectory, { recursive: true });
+          await writeFile(
+            join(packageDirectory, "package.json"),
+            JSON.stringify({
+              name: "owlapi",
+              exports: { "./*": "./public.mjs" },
+            }),
+          );
+          await writeFile(
+            join(root, "escape.cjs"),
+            'require("node:fs").writeFileSync("executed", "outside")',
+          );
+          return { packageDirectory };
+        },
+      }),
+      /outside the pinned runtime graph/u,
+    );
+  },
+);
+
+test("the controller refuses a sample if the scratch signal cannot be checked", async () => {
+  await assert.rejects(
+    sample({
+      source:
+        subject +
+        'import { unlinkSync } from "node:fs"; unlinkSync(process.argv[2]);',
+      useSampler: true,
+      untimed: true,
+    }),
+    (error) => {
+      assert.throws(
+        () => precheckFailure(error),
+        /Cannot verify worker resolution signal/u,
+      );
+      return true;
+    },
+  );
+});
 
 test("resolution and import failures never credit an unloaded module", async () => {
   for (const options of [
@@ -1039,7 +1161,7 @@ test("abrupt reload exits and deadlines retain verified cold work", async () => 
 }, 15000);
 
 for (const [action, status] of [
-  ["process.exit(8)", "crashed"],
+  ["process.exit(78)", "crashed"],
   ["for (;;) {}", "timeout"],
 ]) {
   test(
