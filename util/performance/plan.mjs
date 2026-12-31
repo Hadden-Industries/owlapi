@@ -43,9 +43,6 @@ function catalogueForLoads() {
   return {
     ...comparisonCatalogue,
     fixtures: [...comparisonCatalogue.fixtures, ...additions],
-    benchmarkAliases: new Map(
-      additions.map(({ benchmarkId, id }) => [benchmarkId, id]),
-    ),
   };
 }
 
@@ -107,6 +104,7 @@ function select({ fixture, profile, parsingMode, metric }, catalogue, n) {
       profile,
       scenario: "direct-load",
       imports: "mapped",
+      requireMappedImports: true,
       ...(parsingMode === "preserve" ? {} : { parsingMode }),
     },
     catalogue,
@@ -117,11 +115,6 @@ function select({ fixture, profile, parsingMode, metric }, catalogue, n) {
     ...fixtureDocument(member),
   }));
   const mapped = imports.length > 0;
-  if (
-    fixture === "ontovibe" &&
-    (imports.length !== 1 || imports[0].id !== "ontovibe-imported")
-  )
-    throw Error("Expected pinned OntoViBe import");
   const request = {
     document,
     imports,
@@ -148,7 +141,7 @@ function select({ fixture, profile, parsingMode, metric }, catalogue, n) {
   const row = {
     t: "case",
     n,
-    fixture,
+    fixture: entry.input.id,
     metric,
     ...loadingInputs(request),
     share: 1,
@@ -223,16 +216,11 @@ export async function selectLoads(requested, rules, existingCatalogue) {
   const selected = [];
   let caseBytes = 0;
   for (const item of requested) {
-    const fixture =
-      catalogue.benchmarkAliases?.get(item.fixture) ?? item.fixture;
+    const selection = select(item, catalogue, selected.length + 1);
+    const { fixture } = selection.row;
     if (spellings.has(fixture) && spellings.get(fixture) !== item.fixture)
       throw Error("Duplicate benchmark fixture selection " + fixture);
     spellings.set(fixture, item.fixture);
-    const selection = select(
-      { ...item, fixture },
-      catalogue,
-      selected.length + 1,
-    );
     caseBytes += Buffer.byteLength(JSON.stringify(selection.row)) + 1;
     if (caseBytes > rules.maxRunBytes) throw Error("Run exceeds size limit");
     selected.push(selection);

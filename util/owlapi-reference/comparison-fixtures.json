@@ -842,6 +842,8 @@
       "byteLength": 14200,
       "sha256": "c7e2ee984aeb745fcdfdea8bf5b6f46f421c8b9c779a3d38decddd86d61d8dfc",
       "documentIRI": "http://ontovibe.visualdataweb.org",
+      "declaredOntologyIRI": "http://ontovibe.visualdataweb.org",
+      "declaredVersionIRI": "http://ontovibe.visualdataweb.org/2.2",
       "basePolicy": "recorded-request",
       "source": {
         "kind": "https",
@@ -854,6 +856,9 @@
         "ontovibe-imported"
       ],
       "verification": {
+        "expectedImports": [
+          "ontovibe-imported"
+        ],
         "compareMappedModels": true
       },
       "role": "root"

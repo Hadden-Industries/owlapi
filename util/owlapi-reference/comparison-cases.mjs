@@ -1,9 +1,16 @@
 import {
+  assertFixturePin,
   comparisonCatalogue,
+  comparisonFixtureIndex,
   comparisonWitnesses,
+  declaredIdentity,
   generatedFixture,
 } from "./comparison-fixtures.mjs";
-import { comparisonIdentity, sha256 } from "./comparison-evidence.mjs";
+import {
+  comparisonIdentity,
+  matchesOntologyClosure,
+  sha256,
+} from "./comparison-evidence.mjs";
 import { iceoCorpusWitnessLimit } from "./comparison-functional-witness.mjs";
 import { scopedRuleExpectation } from "./comparison-scoped-swrl.mjs";
 import { oracleVersion, pinnedSourceOracle } from "./comparison-oracle.mjs";
@@ -224,9 +231,16 @@ const memoryIds = new Set([
   "obo-mro",
 ]);
 
-function importedDocuments(input, all, standIns, policy) {
+function importedDocuments(
+  input,
+  all,
+  standIns,
+  policy,
+  requireMappedImports = false,
+) {
   const mappings = new Map();
   const seen = new Set();
+  const documents = new Map();
   const add = (iri, document) => {
     if (mappings.has(iri) && mappings.get(iri) !== document) {
       throw new Error(`Conflicting exact import alias ${iri}`);
@@ -236,23 +250,70 @@ function importedDocuments(input, all, standIns, policy) {
   const visit = (fixture) => {
     if (seen.has(fixture.id)) return;
     seen.add(fixture.id);
+    if (requireMappedImports) {
+      assertFixturePin(fixture);
+      if (
+        fixture.acquisition === "unavailable" ||
+        fixture.syntaxCoverage?.pairing === "unsupported"
+      )
+        throw new Error(`Unsupported measurement input ${fixture.id}`);
+      if (documents.has(fixture.documentIRI))
+        throw new Error(`Conflicting document IRI ${fixture.documentIRI}`);
+      documents.set(fixture.documentIRI, declaredIdentity(fixture));
+    }
     const imports =
       policy === "mapped"
         ? (fixture.mappedImports ?? fixture.imports)
         : fixture.imports;
     for (const id of imports ?? []) {
-      if (!all.has(id)) continue;
+      if (!all.has(id)) {
+        if (requireMappedImports)
+          throw new Error(`Missing mapped import ${id} for ${fixture.id}`);
+        continue;
+      }
       const dependency = all.get(id);
-      for (const alias of dependency.importIRIs ?? [
-        dependency.ontologyIRI,
-        dependency.documentIRI,
-      ]) {
+      const {
+        importIRIs = [dependency.ontologyIRI, dependency.documentIRI].filter(
+          Boolean,
+        ),
+      } = dependency;
+      if (
+        requireMappedImports &&
+        (!Array.isArray(importIRIs) ||
+          !importIRIs.length ||
+          importIRIs.some(
+            (iri) =>
+              typeof iri !== "string" ||
+              !URL.canParse(iri) ||
+              /[<>\s]/u.test(iri),
+          ))
+      )
+        throw new Error(`Invalid import alias for ${dependency.id}`);
+      for (const alias of importIRIs) {
         if (alias) add(alias, dependency);
       }
       visit(dependency);
     }
   };
   if (policy !== "none") visit(input);
+  const { expectedImportIds, expectedClosure: expected } =
+    input.verification ?? {};
+  // Two revisions may declare the same ontology. Require the selected document
+  // IDs as well as the ontology identities observed by the manager.
+  if (
+    requireMappedImports &&
+    expectedImportIds &&
+    comparisonIdentity([input.id, ...expectedImportIds].sort()) !==
+      comparisonIdentity([...seen].sort())
+  )
+    throw new Error(`Invalid mapped closure for ${input.id}`);
+  if (
+    requireMappedImports &&
+    expected !== undefined &&
+    (!Array.isArray(expected) ||
+      !matchesOntologyClosure([...documents.values()], expected))
+  )
+    throw new Error(`Invalid mapped closure for ${input.id}`);
   if (policy === "recorded") {
     for (const { iri, collections } of standIns) {
       if (!collections.includes(input.collection)) continue;
@@ -501,9 +562,7 @@ export function comparisonCases(request, catalogue = comparisonCatalogue) {
     throw new Error("Unknown native XML configuration");
   }
   const inputs = [...catalogue.fixtures, ...comparisonWitnesses];
-  const all = new Map(inputs.map((fixture) => [fixture.id, fixture]));
-  if (all.size !== inputs.length)
-    throw new Error("Duplicate input ID in comparison catalogue");
+  const all = comparisonFixtureIndex(inputs);
   if (
     pairedCorpus &&
     (!Array.isArray(catalogue.pairedCorpus) || !catalogue.pairedCorpus.length)
@@ -517,7 +576,7 @@ export function comparisonCases(request, catalogue = comparisonCatalogue) {
     pairedCorpus &&
     selectedIds.some(
       (id) =>
-        !catalogue.pairedCorpus.includes(id) &&
+        !catalogue.pairedCorpus.includes(all.get(id)?.id) &&
         !(all.get(id)?.role === "root" && all.get(id)?.syntaxCoverage),
     )
   )
@@ -607,7 +666,13 @@ export function comparisonCases(request, catalogue = comparisonCatalogue) {
         ? "mapped"
         : "recorded");
     const verification = input.verification;
-    const imports = importedDocuments(input, all, catalogue.standIns, policy);
+    const imports = importedDocuments(
+      input,
+      all,
+      catalogue.standIns,
+      policy,
+      request.requireMappedImports,
+    );
     const admittedInputs = {
       input: documentIdentity(input),
       imports: importIdentities(imports),

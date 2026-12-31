@@ -89,7 +89,21 @@ test("root declaration pins survive selection and affect the frozen input in bot
       for (const [index, request] of requests.entries()) {
         const { document, imports } = request;
         if (document.id === "ontovibe") {
-          assert.equal(document.declaredOntologyIRI, null);
+          assert.equal(
+            document.declaredOntologyIRI,
+            "http://ontovibe.visualdataweb.org",
+          );
+          assert.equal(
+            document.declaredVersionIRI,
+            "http://ontovibe.visualdataweb.org/2.2",
+          );
+          assert.deepEqual(request.requiredImportClosure, [
+            {
+              ontologyIRI: document.declaredOntologyIRI,
+              versionIRI: document.declaredVersionIRI,
+            },
+            { ontologyIRI: ontology, versionIRI: version },
+          ]);
           assert.equal(imports[0].ontologyIRI, version);
           assert.equal(imports[0].declaredOntologyIRI, ontology);
           assert.equal(imports[0].declaredVersionIRI, version);
@@ -325,9 +339,9 @@ test("5220 workers recording both metrics cannot fit with epoch timestamps", asy
 
 test("an impossible successful schedule stops before installation even for a dry run", async () => {
   const options = await isolate();
-  const fixtures = comparisonCatalogue.fixtures
-    .filter((row) => row.role === "root")
-    .slice(0, 110);
+  // Keep the 110 combinations on supported, complete mapped roots. A behavior-only
+  // control or deliberately incomplete recorded graph fails before the size check.
+  const fixtures = comparisonCatalogue.pairedCorpus.slice(0, 55);
   const args = [
     "measure",
     "--archive",
@@ -338,7 +352,11 @@ test("an impossible successful schedule stops before installation even for a dry
     "30",
     "--expect-series",
     "660",
-    ...fixtures.flatMap(({ id }) => ["--fixture", id]),
+    "--parsing-mode",
+    "compatible",
+    "--parsing-mode",
+    "preserve",
+    ...fixtures.flatMap((id) => ["--fixture", id]),
     ...options,
   ];
   for (const extra of [[], ["--dry-run"]])

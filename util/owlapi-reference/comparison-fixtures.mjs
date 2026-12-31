@@ -62,6 +62,41 @@ function versionedFixture(fixture, version) {
   };
 }
 
+/** Selection, import edges and closure expectations share one exact name space. */
+export function comparisonFixtureIndex(fixtures) {
+  const index = new Map(fixtures.map((fixture) => [fixture.id, fixture]));
+  if (index.size !== fixtures.length)
+    throw new Error("Duplicate input ID in comparison catalogue");
+  for (const fixture of fixtures) {
+    const { aliases = [] } = fixture;
+    if (!Array.isArray(aliases))
+      throw new Error(`Invalid fixture aliases for ${fixture.id}`);
+    const names =
+      fixture.benchmarkId === undefined
+        ? aliases
+        : [...aliases, fixture.benchmarkId];
+    for (const name of names) {
+      if (
+        typeof name !== "string" ||
+        !name.trim() ||
+        name.trim() !== name ||
+        index.has(name)
+      )
+        throw new Error(`Invalid or duplicate fixture alias ${name}`);
+      index.set(name, fixture);
+    }
+  }
+  return index;
+}
+
+export function declaredIdentity(member) {
+  return {
+    ontologyIRI:
+      member.declaredOntologyIRI ?? member.ontologyIRI ?? member.documentIRI,
+    versionIRI: member.declaredVersionIRI ?? null,
+  };
+}
+
 /** Resolve collection versions and import expectations in a selected catalogue revision. */
 export function resolveComparisonCatalogue(catalogue) {
   const collections = new Map(
@@ -70,24 +105,22 @@ export function resolveComparisonCatalogue(catalogue) {
   const fixtures = catalogue.fixtures.map((fixture) => ({
     ...versionedFixture(fixture, collections.get(fixture.collection)?.version),
   }));
-  const byId = new Map(fixtures.map((fixture) => [fixture.id, fixture]));
+  const byId = comparisonFixtureIndex(fixtures);
   for (const fixture of fixtures) {
     const { expectedImports, ...verification } = fixture.verification ?? {};
-    if (expectedImports) {
+    if (expectedImports !== undefined) {
+      if (!Array.isArray(expectedImports))
+        throw new Error(`Invalid expected imports for ${fixture.id}`);
+      const members = expectedImports.map((id) => {
+        const member = byId.get(id);
+        if (!member)
+          throw new Error(`Unknown expected import ${id} for ${fixture.id}`);
+        return member;
+      });
       fixture.verification = {
         ...verification,
-        expectedClosure: [fixture.id, ...expectedImports].map((id) => {
-          const member = byId.get(id);
-          if (!member)
-            throw new Error(`Unknown expected import ${id} for ${fixture.id}`);
-          return {
-            ontologyIRI:
-              member.declaredOntologyIRI ??
-              member.ontologyIRI ??
-              member.documentIRI,
-            versionIRI: member.declaredVersionIRI ?? null,
-          };
-        }),
+        expectedImportIds: members.map(({ id }) => id),
+        expectedClosure: [fixture, ...members].map(declaredIdentity),
       };
     }
   }
@@ -379,7 +412,7 @@ export function admitBenchmarkFixtures(
   return admitted;
 }
 
-function assertFixturePin(fixture) {
+export function assertFixturePin(fixture) {
   if (
     !Number.isSafeInteger(fixture.byteLength) ||
     fixture.byteLength < 1 ||
