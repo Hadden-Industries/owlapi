@@ -14,16 +14,9 @@ import {
   selectLoads,
 } from "./plan.mjs";
 import { campaignRunBytes, planDigest } from "./records.mjs";
+import { controlsV2 } from "./pairing.mjs";
 
 const axes = ["test", "fixture", "profile", "parsing-mode", "metric"];
-const controls = ["goodrelations", "universal-ontology/extended"].map(
-  (fixture, i) => ({
-    fixture,
-    profile: "normative-v1",
-    parsingMode: i ? "compatible" : "preserve",
-    metric: "both",
-  }),
-);
 
 function selection(values, rules, prior) {
   if (prior) {
@@ -180,7 +173,7 @@ export async function planCampaign(values, coordinates, prior, invocation) {
   if (qualify && coordinates.length !== 2)
     throw Error("Method qualification requires two identical packages");
   const { selected, catalogue } = await selectLoads(requested, rules);
-  const { selected: control } = await selectLoads(controls, rules, catalogue);
+  const { selected: control } = await selectLoads(controlsV2, rules, catalogue);
   const envelope = await loadEnvelope(
     prior?.plan.envelope ?? values.envelope,
     [...selected, ...control].map((item) => item.row),

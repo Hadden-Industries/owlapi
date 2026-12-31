@@ -198,6 +198,48 @@ test("independent selection reports both unmatched cases", () => {
     100,
   ]);
 });
+test.each(["standalone", "ordinary", "qualification"])(
+  "separate %s observations use the actual method of each arm",
+  (kind) => {
+    const [, a] = share();
+    const [, indexed, physical] = share({ attempt: 2 });
+    indexed.plan.methods = ["indexed", "physical"];
+    if (kind === "qualification") a.plan.methods = ["indexed", "physical"];
+    if (kind === "standalone") {
+      a.plan.schema = 1;
+      a.run.campaign = null;
+    }
+    expect(compareRuns(a, indexed).results[0]).toMatchObject({
+      methods: ["indexed", "indexed"],
+      eligibility: "context-only",
+      percentDelta: 0,
+      estimate: null,
+    });
+    expect(compareRuns(physical, a).results[0]).toMatchObject({
+      methods: ["physical", "indexed"],
+      eligibility: "incompatible",
+      reasons: ["timing methods"],
+      percentDelta: null,
+      estimate: null,
+    });
+  },
+);
+test.each(["missing", "repeated", "weakened", "alias", "mode", "profile"])(
+  "a %s control cannot qualify a v2 schedule",
+  (change) => {
+    const files = share();
+    const [, first, second] = files[0].cases;
+    if (change === "missing") files[0].run.assignment.pop();
+    if (change === "repeated") Object.assign(second, first, { n: 3 });
+    if (change === "weakened") second.metric = "process.peak-working-set";
+    if (change === "alias") second.fixture = "uo-extended";
+    if (change === "mode") second.parsingMode = "preserve";
+    if (change === "profile") first.profile = "different";
+    const [report] = compareCampaign(files);
+    expect(report.control.status).toBe("unavailable");
+    expect(report.results[0].estimate).toBeNull();
+  },
+);
 test("short study labels methods and keeps controls descriptive", () => {
   const [control, a, b] = share({ rounds: 4 });
   a.plan.methods = ["indexed", "physical"];

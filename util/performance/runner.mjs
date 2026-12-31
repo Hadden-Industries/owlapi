@@ -32,7 +32,7 @@ import {
   planDigest,
   validateAppend,
 } from "./records.mjs";
-import { pairedRounds } from "./pairing.mjs";
+import { methodForRun, pairedRounds, validControlsV2 } from "./pairing.mjs";
 import { checkHarness } from "./plan.mjs";
 import {
   appendFailureFrame,
@@ -205,13 +205,18 @@ export async function measureShare({
 }
 
 // Resolve the actual installation roots so aliases cannot supply both arms.
-async function checkParticipants({ plan, slots }) {
+async function checkParticipants({ plan, slots, cases, share, assignment }) {
   if (
     plan.schema !== 2 ||
     slots.length !== plan.packages.length + 1 ||
     new Set(slots.map((slot) => slot.run)).size !== slots.length
   )
     throw Error("Invalid campaign slots");
+  const selected = new Set(assignment);
+  const controls = cases.filter(
+    (row) => row.control && row.share === share && selected.has(row.n),
+  );
+  if (!validControlsV2(controls)) throw Error("Invalid v2 campaign controls");
   if (plan.methods) {
     assert.deepEqual(
       plan.methods,
@@ -408,14 +413,12 @@ export async function runInstalledProtocol(request, host, prepareSampler) {
           control: false,
           package: 1,
         };
-    const local = slots
-      ? {
-          ...slot,
-          plan,
-          scratch: join(request.scratch, slot.run),
-          resolutionMethod: plan.methods?.[header.package - 1] ?? "indexed",
-        }
-      : request;
+    const local = {
+      ...slot,
+      plan,
+      scratch: slots ? join(request.scratch, slot.run) : request.scratch,
+      resolutionMethod: methodForRun(plan, header),
+    };
     const checkInstalled = async () => {
       const files = await verifiedRuntimeFiles(
         local.consumerDirectory,
@@ -595,7 +598,7 @@ async function observe(
   const untimed = round === 0;
   const payload = {
     ...input,
-    resolutionMethod: request.resolutionMethod ?? "indexed",
+    resolutionMethod: request.resolutionMethod,
     caseId: String(row.n),
     executionId: run,
     sampleId: String(round),

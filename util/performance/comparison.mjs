@@ -1,6 +1,6 @@
 import { median } from "../owlapi-reference/comparison-statistics.mjs";
 import { pairedEstimate } from "./calculations.mjs";
-import { pairedRounds } from "./pairing.mjs";
+import { methodForRun, pairedRounds, validControlsV2 } from "./pairing.mjs";
 
 function same(left, right) {
   if (left === right) return true;
@@ -216,8 +216,8 @@ function decide(a, b, row, other, metric, state, control) {
         ...rightRows.map((w) => ({ ...w, position: 2 })),
       ];
   const { run } = state ?? a ?? b;
-  const methods = [a, b].map(
-    (file) => file?.plan.methods?.[file.run.package - 1] ?? null,
+  const methods = [a, b].map((file) =>
+    file ? methodForRun(file.plan, file.run) : null,
   );
   const result = {
     case: row.n,
@@ -231,7 +231,7 @@ function decide(a, b, row, other, metric, state, control) {
     left,
     right,
     outcomes: [x ?? null, y ?? null],
-    methods: methods.some(Boolean) ? methods : null,
+    methods,
     estimate: null,
     percentDelta: null,
   };
@@ -274,7 +274,8 @@ function decide(a, b, row, other, metric, state, control) {
     "importCounts",
   ])
     if (!same(x[key], y[key])) fields.push(key);
-  if (!!a.plan.methods !== !!b.plan.methods) fields.push("timing methods");
+  // Only a single scheduled study can intentionally contrast methods.
+  if (!state && methods[0] !== methods[1]) fields.push("timing methods");
   const measure = metric === "peak" ? "sampler" : "clock";
   const first = a.run.environment[measure],
     second = b.run.environment[measure];
@@ -342,19 +343,8 @@ function controlReport(state) {
       decide(state.roster.get(1), state.roster.get(0), row, row, metric, state),
     ),
   );
-  const valid =
-    controls.length === 2 &&
-    ["goodrelations", "universal-ontology/extended"].every((fixture, i) =>
-      controls.some(
-        (row) =>
-          row.fixture === fixture &&
-          row.profile === "normative-v1" &&
-          row.parsingMode === (i ? "compatible" : "preserve") &&
-          row.metric === "both",
-      ),
-    );
   let status = "unavailable";
-  if (valid && results.every((r) => r.estimate)) {
+  if (validControlsV2(controls) && results.every((r) => r.estimate)) {
     status =
       state.plan.rounds < 6
         ? "indication-only"

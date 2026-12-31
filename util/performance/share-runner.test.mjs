@@ -12,6 +12,7 @@ import { installedContentDigest } from "../owlapi-reference/comparison-subject.m
 import { readConsumerControls } from "./runtime-index.mjs";
 import { measurementMethod } from "./plan.mjs";
 import { newRunId, readRun } from "./records.mjs";
+import { compareCampaign } from "./comparison.mjs";
 import { runInstalledProtocol, runVerifiedController } from "./runner.mjs";
 let directory;
 beforeEach(() => {
@@ -154,7 +155,7 @@ async function fixture(refusal = false) {
     scratch: directory,
     slots,
     plan: {
-      ...plan,
+      ...structuredClone(plan),
       ...(await measurementMethod()),
       schema: 2,
       rounds: 2,
@@ -168,8 +169,11 @@ async function fixture(refusal = false) {
     cases: [1, 2, 3, 4].map((n) => ({
       ...cases[0],
       n,
-      fixture: n === 4 ? "uo-extended" : "goodrelations",
-      ...(n > 2 && { control: true }),
+      ...(n > 2 && { control: true, metric: "both" }),
+      ...(n === 4 && {
+        fixture: "universal-ontology/extended",
+        parsingMode: "compatible",
+      }),
     })),
     requests: Array(4).fill({
       document: { path, byteLength: 1, sha256: digest("x") },
@@ -203,6 +207,11 @@ async function fixture(refusal = false) {
             };
           return {
             ...verifiedCold,
+            ...(!untimed &&
+              payload.metric === "both" && {
+                load: [900, 600],
+                manager: [800, 450],
+              }),
             module: outcome.module,
             ...(untimed && { outcome: outcome.outcome }),
             status: "completed",
@@ -222,6 +231,31 @@ test("a paired share seals alternating workers and retries the whole group after
   request.follows = newRunId();
   const paths = await runVerifiedController(request, subjects, dispatch);
   const records = await Promise.all(paths.map(readRun));
+  const [report] = compareCampaign(records);
+  expect(report.control.status).toBe("indication-only");
+  expect(
+    report.control.results.map(
+      ({ fixture, parsingMode, metric, left, right }) => [
+        fixture,
+        parsingMode,
+        metric,
+        left,
+        right,
+      ],
+    ),
+  ).toEqual([
+    ["goodrelations", "preserve", "cold", 900, 900],
+    ["goodrelations", "preserve", "reload", 600, 600],
+    ["goodrelations", "preserve", "peak", 200, 200],
+    ["universal-ontology/extended", "compatible", "cold", 900, 900],
+    ["universal-ontology/extended", "compatible", "reload", 600, 600],
+    ["universal-ontology/extended", "compatible", "peak", 200, 200],
+  ]);
+  expect(report.results[0]).toMatchObject({
+    methods: ["indexed", "physical"],
+    eligibility: "comparable",
+    estimate: { ratios: [1, 1] },
+  });
   for (const { run } of records) {
     expect(run.follows).toBe(request.follows);
     expect(run.roster).toEqual(request.slots.map((slot) => slot.run));
@@ -290,11 +324,13 @@ test.each(["receipt", "installed"])(
   30000,
 );
 
-test.each(["size", "alias", "methods"])(
+test.each(["size", "alias", "methods", "control"])(
   "rejects invalid %s before opening a run or sampling",
   async (change) => {
     const { request, dispatch, launches } = await fixture();
     if (change === "size") request.plan.rules.maxRunBytes = 1000;
+    if (change === "control")
+      request.cases[3].metric = "process.peak-working-set";
     if (change === "alias")
       request.slots[2] = { ...request.slots[1], run: newRunId() };
     if (change === "methods")
@@ -305,6 +341,7 @@ test.each(["size", "alias", "methods"])(
     await expect(dispatch()).rejects.toThrow(
       {
         size: /Run exceeds size limit/,
+        control: /control/,
         alias: /independent installations/,
         methods: /identical packages/,
       }[change],

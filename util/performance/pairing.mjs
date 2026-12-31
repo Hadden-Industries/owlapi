@@ -1,3 +1,35 @@
+/** Frozen v2 replay contract. A changed control obligation needs a new version. */
+export const controlsV2 = Object.freeze([
+  Object.freeze({
+    fixture: "goodrelations",
+    profile: "normative-v1",
+    parsingMode: "preserve",
+    metric: "both",
+  }),
+  Object.freeze({
+    fixture: "universal-ontology/extended",
+    profile: "normative-v1",
+    parsingMode: "compatible",
+    metric: "both",
+  }),
+]);
+
+export function validControlsV2(controls) {
+  return (
+    controls.length === controlsV2.length &&
+    controlsV2.every((spec) =>
+      controls.some((row) =>
+        Object.entries(spec).every(([key, value]) => row[key] === value),
+      ),
+    )
+  );
+}
+
+/** Standalone and ordinary runs use indexed resolution. The control copies package one. */
+export function methodForRun(plan, run) {
+  return plan.methods?.[run.control ? 0 : run.package - 1] ?? "indexed";
+}
+
 /** Wrap signed Math.imul results and additions into the unsigned replay state. */
 function uint32(value) {
   const modulus = 2 ** 32;
