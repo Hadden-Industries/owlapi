@@ -272,7 +272,8 @@ function clocks(sample) {
   return result;
 }
 
-/** Preserve observed evidence on excluded attempts without promoting a partial pair. */
+/** Preserve observed evidence on excluded attempts. Reject malformed completed
+ * clock pairs rather than attributing instrumentation errors to the package. */
 export function workerReading(sample, expected, metric, qos) {
   return withBinding(
     classifyReading(sample, expected, metric, qos),
@@ -336,7 +337,7 @@ function classifyReading(sample, expected, metric, qos) {
       sample.load.length !== 2 ||
       sample.manager.length !== 2)
   )
-    return { ...evidence, status: "mismatch", reason: "public-load" };
+    throw Error("Invalid completed load clocks");
   if (evidence.qosIssue)
     return { ...evidence, status: qosStatus(evidence.qosIssue), reason: "qos" };
   return { ...evidence, status: "loaded" };

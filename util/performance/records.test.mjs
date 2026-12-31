@@ -1196,6 +1196,66 @@ it("detects an interrupted run relabelled complete even after the last worker", 
   await expect(readRun(path)).rejects.toThrow(/digest/);
 });
 
+it.each([1, 3])(
+  "rejects a missing standalone worker and activity number %i on append, resealed read and recovery",
+  async (missing) => {
+    const writer = await createRun(directory, header);
+    await writer.append(outcome);
+    for (let n = 1; n <= 5; n++) {
+      if (n === missing)
+        await expect(
+          appendReading(writer, { ...worker(n), n: n + 1 }),
+        ).rejects.toThrow(/out of order/);
+      await appendReading(writer, worker(n));
+    }
+    const path = await writer.seal();
+    resealFixture(path, (lines) => {
+      for (const [index, line] of lines.entries()) {
+        const row = JSON.parse(line);
+        if (["worker", "activity"].includes(row.t) && row.n >= missing)
+          lines[index] = JSON.stringify({ ...row, n: row.n + 1 });
+      }
+    });
+    await expect(readRun(path)).rejects.toThrow(/out of order/);
+    renameSync(path, writer.path);
+    await expect(recoverRuns(directory)).rejects.toThrow(/out of order/);
+  },
+);
+
+it("numbers an interrupted standalone prefix across cases and a replacement", async () => {
+  const writer = await createRun(directory, {
+    ...header,
+    cases: [...cases, { ...cases[0], n: 2, fixture: "other" }],
+  });
+  await writer.append(outcome);
+  await writer.append({ ...outcome, case: 2 });
+  for (let round = 1; round <= 5; round++) {
+    const first = { ...worker(2 * round - 1), round };
+    if (round === 1) {
+      delete first.peak;
+      first.status = "lost";
+      first.reason = "sampler";
+    }
+    await appendReading(writer, first);
+    await appendReading(writer, { ...worker(2 * round), case: 2, round });
+  }
+  await appendReading(writer, { ...worker(11), round: 6 });
+  const saved = await readRun(await writer.seal("interrupted"));
+  expect(saved.workers.at(-1)).toMatchObject({ n: 11, case: 1, round: 6 });
+});
+
+it("keeps increasing gaps between campaign attempts in an interrupted prefix", async () => {
+  const writer = await createRun(directory, {
+    ...header,
+    run: { ...run, campaign: newRunId() },
+  });
+  await writer.append(outcome);
+  await appendReading(writer, { ...worker(1), n: 2 });
+  await appendReading(writer, { ...worker(2), n: 4 });
+  const saved = await readRun(await writer.seal("interrupted"));
+  expect(saved.workers.map((row) => row.n)).toEqual([2, 4]);
+});
+
 it("cannot bypass global ordering by reusing the last worker object", async () => {
   const writer = await createRun(directory, header);
   await writer.append(outcome);
@@ -1600,6 +1660,67 @@ it("stops before host polling if the finished worker cannot be flushed", async (
 
 const changedCounts = { ...verifiedCold, axioms: 0 };
 const changedSettings = { ...changedCounts, settings: digest("changed") };
+it.each([
+  ["peak verification", "process.peak-working-set", {}],
+  ["cold network", "both", { load: [90], manager: [60] }],
+  [
+    "reload verification",
+    "both",
+    { load: [90, 80], manager: [60, 50], observations: [verifiedCold] },
+  ],
+])(
+  "requires the %s failure digest on append, resealed read and recovery",
+  async (stage, metric, evidence) => {
+    const { workerReading } = await import("./worker-readings.mjs");
+    const draft = structuredClone(header);
+    draft.cases[0].metric = metric;
+    const writer = await createRun(directory, draft);
+    await writer.append(outcome);
+    const sample = {
+      status: "mismatch",
+      outcome: digest(stage),
+      checkpoints,
+      ...evidence,
+    };
+    const reading = workerReading(sample, outcome, metric);
+    expect(reading).toEqual({
+      status: "mismatch",
+      reason: "public-load",
+      outcome: digest(stage),
+      peak: [100, 200],
+      ...evidence,
+    });
+    const row = { ...worker(1), ...reading };
+    const altered = { ...row };
+    delete altered.outcome;
+    await expect(appendReading(writer, altered)).rejects.toThrow(/Readings/);
+    await appendReading(writer, row);
+    const path = await writer.seal("interrupted");
+    expect((await readRun(path)).workers).toEqual([row]);
+    resealFixture(path, (lines) => {
+      const index = lines.findIndex((line) => JSON.parse(line).t === "worker");
+      const saved = JSON.parse(lines[index]);
+      delete saved.outcome;
+      lines[index] = JSON.stringify(saved);
+    });
+    await expect(readRun(path)).rejects.toThrow(/Readings/);
+    renameSync(path, writer.path);
+    await expect(recoverRuns(directory)).rejects.toThrow(/Readings/);
+  },
+);
+
+it("rejects malformed completed clocks before assigning a public-load verdict", async () => {
+  const { workerReading } = await import("./worker-readings.mjs");
+  const sample = {
+    ...verifiedCold,
+    checkpoints,
+    status: "completed",
+    load: [90],
+    manager: [60],
+  };
+  expect(() => workerReading(sample, outcome, "both")).toThrow(/clock/i);
+});
+
 it.each([
   ["peak only", [verifiedCold], [changedCounts]],
   ["equal loads", [verifiedCold, verifiedCold], [changedCounts, changedCounts]],

@@ -310,6 +310,9 @@ function checkReadings(row, { metric, expected, sourceTransport }) {
   } else if (status === "mismatch") {
     if (
       !["counts", "settings", "public-load"].includes(reason) ||
+      // Unlike a count difference, a network or verification failure
+      // cannot be established from the completed observations alone.
+      (reason === "public-load" && !phase && !row.outcome) ||
       !hasComparisonEvidence(row) ||
       // Settings can also fail an independent trial check.
       (reason === "counts" &&
@@ -633,7 +636,11 @@ function begin(plan, cases, run) {
       if (
         slot?.status !== "loaded" ||
         record.outcomes.length !== slots.size ||
-        row.n <= (record.workers.at(-1)?.n ?? 0) ||
+        // A standalone file includes every attempt across cases and
+        // replacements. Campaign and control files can be subsequences.
+        (run.campaign === null && !run.control
+          ? row.n !== record.workers.length + 1
+          : row.n <= (record.workers.at(-1)?.n ?? 0)) ||
         row.round !== slot.round + 1 ||
         row.round > plan.rounds + Math.min(slot.lost, 2)
       )
