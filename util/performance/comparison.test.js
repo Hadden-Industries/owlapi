@@ -1,0 +1,282 @@
+import { readFileSync } from "node:fs";
+import { createContext, SourceTextModule } from "node:vm";
+import { pairedRounds } from "./pairing.mjs";
+import {
+  compareRuns,
+  compareCampaign,
+  completedCases,
+  describeIndependent,
+} from "./comparison.mjs";
+
+// A miniature controller transcript with independently chosen observations.
+function share({
+  number = 1,
+  rounds = 6,
+  loss = 0,
+  refuse = false,
+  count = 2,
+  attempt = 1,
+} = {}) {
+  const plan = {
+    schema: 2,
+    seed: "00000000",
+    rounds,
+    packages: Array(count).fill("a"),
+  };
+  const cases = ["wine", "goodrelations", "universal-ontology/extended"].map(
+    (fixture, i) => ({
+      n: 3 * (number - 1) + i + 1,
+      fixture,
+      share: number,
+      profile: "normative-v1",
+      parsingMode: i === 1 ? "preserve" : "compatible",
+      metric: "both",
+      ...(i && { control: true }),
+    }),
+  );
+  const assignment = cases.map((r) => r.n);
+  const files = Array.from({ length: count + 1 }, (_, p) => ({
+    plan,
+    cases,
+    run: {
+      run: [number, attempt, p].join("-"),
+      campaign: "same",
+      plan: "digest",
+      share: number,
+      attempt,
+      package: p || 1,
+      control: p === 0,
+      assignment,
+      environment: {
+        clock: "source-through-load",
+        sampler: "peak-working-set",
+      },
+    },
+    outcomes: cases
+      .filter((r) => (r.control ? p < 2 : p > 0))
+      .map((r) => ({
+        case: r.n,
+        status: refuse && p === 2 ? "refused" : "loaded",
+        outcome: "model",
+      })),
+    workers: [],
+    end: { state: "complete" },
+  }));
+  const groups = pairedRounds(plan, cases, number, assignment);
+  let n = 0;
+  let next = groups.next();
+  while (!next.done) {
+    const { case: c, round, positions } = next.value;
+    let lost = false;
+    for (const p of positions) {
+      if (refuse && p === 2) continue;
+      const fail = p === 2 && round <= loss;
+      lost ||= fail;
+      files[p].workers.push({
+        case: c,
+        n: ++n,
+        round,
+        status: fail ? "lost" : "loaded",
+        ...(fail
+          ? { reason: "sampler" }
+          : { load: [p === 2 ? 130 : 100, 100], peak: [10, 100] }),
+        outside: [],
+      });
+    }
+    next = groups.next(lost);
+  }
+  return files;
+}
+test("a control checks six series and a swap reverses the estimate, not the workers", () => {
+  const [control, a, b] = share();
+  const snapshot = structuredClone([control, a, b]);
+  const result = compareRuns(a, b, [control]);
+  expect(result.control.status).toBe("pass");
+  expect(result.control.results).toHaveLength(6);
+  const [cold, reload, peak] = result.results;
+  expect(cold.estimate.direction).toBe("slower");
+  expect(cold.estimate.geometricMean).toBe(1.3);
+  expect(reload.estimate.direction).toBe("no-clear-difference");
+  expect(peak.left).toBe(100);
+  expect(cold.workers.slice(0, 4).map((w) => w.position)).toEqual([2, 1, 1, 2]);
+  const reverse = compareRuns(b, a, [control]).results[0];
+  expect(reverse.estimate.direction).toBe("faster");
+  expect(reverse.estimate.geometricMean).toBeCloseTo(1 / 1.3);
+  expect(reverse.workers).toEqual(cold.workers);
+  expect([control, a, b]).toEqual(snapshot);
+});
+test("the browser reader needs no host services", async () => {
+  const context = createContext();
+  const deny = () => {
+    throw Error("Unavailable reader capability");
+  };
+  for (const name of [
+    "Date",
+    "fetch",
+    "process",
+    "performance",
+    "crypto",
+    "document",
+    "WebSocket",
+    "XMLHttpRequest",
+  ])
+    Object.defineProperty(context, name, { get: deny });
+  const load = (path) =>
+    new SourceTextModule(readFileSync(new URL(path, import.meta.url), "utf8"), {
+      context,
+    });
+  const modules = new Map(
+    [
+      "./calculations.mjs",
+      "./pairing.mjs",
+      "../owlapi-reference/comparison-statistics.mjs",
+    ].map((path) => [path, load(path)]),
+  );
+  const setup = new SourceTextModule(
+    "Object.defineProperty(Math, 'random',{get(){throw Error('random')}})",
+    { context },
+  );
+  await setup.link(deny);
+  await setup.evaluate();
+  const reader = load("./comparison.mjs");
+  await reader.link((path) => modules.get(path));
+  await reader.evaluate();
+  const records = share();
+  expect(reader.namespace.compareCampaign(records)).toEqual(
+    compareCampaign(records),
+  );
+});
+test("unobserved outside activity alone never excludes a completed worker", () => {
+  const files = share();
+  files[2].workers[0].outside = null;
+  expect(completedCases(files)).toEqual(new Set([1]));
+  expect(compareCampaign(files)[0].results[0].eligibility).toBe("comparable");
+});
+test("a missing share remains visible, and one run ID cannot name two attempts", () => {
+  const first = share();
+  const cases = [...first[0].cases, ...share({ number: 2 })[0].cases];
+  first.forEach((record) => {
+    record.cases = cases;
+  });
+  const reports = compareCampaign(first);
+  expect(reports[1].results[0].share).toBe(2);
+  expect(reports[1].results[0].eligibility).toBe("unavailable");
+  const next = share({ attempt: 2 });
+  next[0].run.run = first[0].run.run;
+  expect(() => compareCampaign([...first, ...next])).toThrow(/run id/i);
+});
+test("independent selection reports both unmatched cases", () => {
+  const [, a] = share();
+  const [, , b] = share({ number: 2 });
+  b.cases[0].fixture = "another";
+  const results = compareRuns(a, b).results;
+  expect(results.map((r) => r.left)).toEqual([100, 100, 100, null, null, null]);
+  expect(results.map((r) => r.right)).toEqual([
+    null,
+    null,
+    null,
+    130,
+    100,
+    100,
+  ]);
+});
+test("short study labels methods and keeps controls descriptive", () => {
+  const [control, a, b] = share({ rounds: 4 });
+  a.plan.methods = ["indexed", "physical"];
+  const report = compareRuns(b, a, [control]);
+  expect(report.control.status).toBe("indication-only");
+  expect(report.results[0].methods).toEqual(["physical", "indexed"]);
+  expect(report.results[0].estimate.interval95).toBeNull();
+  a.plan.packages[1] = "different";
+  expect(compareRuns(a, b, [control]).results[0].estimate).toBeNull();
+});
+test("a single biased peak suppresses only that share", () => {
+  const bad = share();
+  bad[0].workers
+    .filter((w) => w.case === 3)
+    .forEach((w) => {
+      w.peak[1] = 110;
+    });
+  const [first, second] = compareCampaign([...bad, ...share({ number: 2 })]);
+  expect(first.control.status).toBe("fail");
+  expect(first.results[0].eligibility).toBe("context-only");
+  expect(first.results[0].estimate).toBeNull();
+  expect(second.results[0].eligibility).toBe("comparable");
+});
+test("loss replaces both readings; exhausted losses remain terminal", () => {
+  const one = share({ loss: 1 });
+  one[1].workers.find((w) => w.case === 1).load[0] = 1;
+  const result = compareCampaign(one)[0].results[0];
+  expect(result.estimate.ratios).toEqual(Array(6).fill(1.3));
+  expect(result.workers).toHaveLength(14);
+  const many = share({ loss: 3 });
+  expect(completedCases(many)).toEqual(new Set([1]));
+  expect(compareCampaign(many)[0].results[0].estimate).toBeNull();
+});
+test("a refusal remains incompatible without a replacement", () => {
+  const files = share({ refuse: true });
+  expect(completedCases(files)).toEqual(new Set([1]));
+  expect(compareCampaign(files)[0].results[0].eligibility).toBe("incompatible");
+});
+test("no missing participant, reused run ID, or altered order earns paired credit", () => {
+  const [control, a, b, c] = share({ count: 3 });
+  expect(compareRuns(a, b, [control]).results[0].estimate).toBeNull();
+  expect(compareRuns(a, b, [c]).results[0].estimate).toBeNull();
+  expect(completedCases([control, a, b])).toEqual(new Set());
+  expect(compareRuns(a, b, [c, control]).results[0].estimate.direction).toBe(
+    "slower",
+  );
+  const id = c.run.run;
+  c.run.run = b.run.run;
+  expect(compareRuns(a, b, [c, control]).results[0].estimate).toBeNull();
+  c.run.run = id;
+  const w = a.workers.find((row) => row.case === 1);
+  const v = b.workers[0];
+  [w.n, v.n] = [v.n, w.n];
+  expect(compareRuns(a, b, [c, control]).results[0].estimate).toBeNull();
+});
+test("an interrupted prefix is never pooled with a later attempt", () => {
+  const first = share();
+  first[2].workers.pop();
+  first[2].end.state = "interrupted";
+  expect(completedCases(first)).toEqual(new Set());
+  expect(compareCampaign(first)[0].results[0].reasons.join(" ")).toMatch(
+    /missing worker/i,
+  );
+  const later = share({ attempt: 3 });
+  const [report] = compareCampaign([...first, ...later]);
+  expect(report.results[0].attempt).toBe(3);
+  expect(report.results[0].workers).toHaveLength(12);
+  later[0].end.state = "interrupted";
+  expect(completedCases(later)).toEqual(new Set([1]));
+  expect(compareCampaign(later)[0].results[0].estimate).toBeNull();
+});
+test("standalone Wine shows only descriptive medians; incompatible clocks and missing samplers are explicit", () => {
+  const wine = describeIndependent([71.18], [90.02]);
+  expect(wine.percentDelta).toBeCloseTo(26.5, 1);
+  expect(wine.eligibility).toBe("context-only");
+  expect(wine.estimate).toBeNull();
+  const [, a, b] = share();
+  for (const [file, value] of [
+    [a, 71180000],
+    [b, 90020000],
+  ]) {
+    file.plan.schema = 1;
+    file.run.campaign = null;
+    file.run.package = 1;
+    file.workers.forEach((w) => {
+      w.load[0] = value;
+    });
+  }
+  const [cold] = compareRuns(a, b).results;
+  expect(cold.eligibility).toBe("context-only");
+  expect(cold.percentDelta).toBeCloseTo(26.5, 1);
+  expect(cold.estimate).toBeNull();
+  b.run.environment.clock = "manager";
+  b.run.environment.sampler = null;
+  const results = compareRuns(a, b).results;
+  expect(results[0].eligibility).toBe("incompatible");
+  expect(results[0].reasons.join(" ")).toMatch(/clock/);
+  expect(results[2].eligibility).toBe("unavailable");
+  expect(results[2].reasons.join(" ")).toMatch(/sampler/);
+});

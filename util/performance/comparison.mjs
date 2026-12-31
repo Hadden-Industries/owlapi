@@ -1,0 +1,472 @@
+import { median } from "../owlapi-reference/comparison-statistics.mjs";
+import { pairedEstimate } from "./calculations.mjs";
+import { pairedRounds } from "./pairing.mjs";
+
+function same(left, right) {
+  if (left === right) return true;
+  if (
+    !left ||
+    !right ||
+    typeof left !== "object" ||
+    typeof right !== "object" ||
+    Array.isArray(left) !== Array.isArray(right)
+  )
+    return false;
+  const keys = Object.keys(left);
+  return (
+    keys.length === Object.keys(right).length &&
+    keys.every(
+      (key) => Object.hasOwn(right, key) && same(left[key], right[key]),
+    )
+  );
+}
+const position = ({ run }) => (run.control ? 0 : run.package);
+const precheck = (record, n) => record?.outcomes.find((row) => row.case === n);
+const slots = (plan) =>
+  Array.from({ length: plan.packages.length + 1 }, (_, i) => i);
+const matching = (a, b) =>
+  a.run.campaign === b.run.campaign &&
+  a.run.share === b.run.share &&
+  a.run.attempt === b.run.attempt;
+// Reconstruct global worker numbers from prechecks. Only a group that
+// loses instrumentation may enqueue a retry. Preserve its readings for audit.
+function replay(records) {
+  const [{ plan, cases, run }] = records;
+  const roster = new Map(records.map((record) => [position(record), record]));
+  const issues = [];
+  const rows = cases.filter(
+    (row) => row.share === run.share && run.assignment.includes(row.n),
+  );
+  const done = new Set(rows.map((row) => row.n));
+  const samples = new Map(rows.map((row) => [row.n, []]));
+  if (
+    roster.size !== records.length ||
+    new Set(records.map((r) => r.run.run)).size !== records.length ||
+    records.some(
+      (r) =>
+        r.run.plan !== run.plan ||
+        !same(r.run.assignment, run.assignment) ||
+        r.run.follows !== run.follows,
+    )
+  )
+    issues.push("conflicting participant or assignment");
+  for (const p of slots(plan))
+    if (!roster.has(p))
+      issues.push(p ? "missing package " + p : "missing control");
+  const workers = records
+    .flatMap((r) => r.workers.map((w) => ({ ...w, position: position(r) })))
+    .sort((a, b) => a.n - b.n);
+  const result = {
+    plan,
+    run,
+    rows,
+    roster,
+    workers,
+    samples,
+    issues,
+    done,
+    missing: new Map(),
+  };
+  if (
+    plan.methods &&
+    (!same(plan.methods, ["indexed", "physical"]) ||
+      plan.packages.length !== 2 ||
+      !same(...plan.packages))
+  )
+    issues.push("invalid method qualification");
+  for (const record of records) {
+    for (const key of Object.keys(run.environment))
+      if (
+        key !== "resolvedModule" &&
+        !same(run.environment[key], record.run.environment[key])
+      )
+        issues.push("different " + key);
+  }
+
+  if (issues.length) {
+    done.clear();
+    return result;
+  }
+  let cursor = 0;
+  const schedule = pairedRounds(plan, cases, run.share, run.assignment);
+  let next = schedule.next();
+  while (!next.done) {
+    const group = next.value;
+    const members = [];
+    for (const p of group.positions) {
+      const outcome = precheck(roster.get(p), group.case);
+      if (!outcome) {
+        done.delete(group.case);
+        continue;
+      }
+      if (outcome.status !== "loaded") continue;
+      const worker = workers[cursor];
+      if (!worker) {
+        done.delete(group.case);
+        if (!result.missing.has(group.case))
+          result.missing.set(
+            group.case,
+            "missing worker for position " + p + " round " + group.round,
+          );
+        continue;
+      }
+      if (
+        worker.n !== cursor + 1 ||
+        worker.position !== p ||
+        worker.case !== group.case ||
+        worker.round !== group.round
+      ) {
+        issues.push("missing worker or unexpected order at " + (cursor + 1));
+        done.clear();
+        return result;
+      }
+      cursor++;
+      // Outside activity is descriptive, even if polling produced no value.
+      // Interrupted files independently withhold every estimate below.
+      members.push(worker);
+    }
+    const lost = members.some((w) => w.status === "lost");
+    if (!lost) samples.get(group.case).push(members);
+    next = schedule.next(lost);
+  }
+  if (cursor !== workers.length) {
+    issues.push("unexpected worker " + (cursor + 1));
+    done.clear();
+  }
+  if (records.some((r) => r.end.state !== "complete"))
+    issues.push("interrupted attempt");
+  return result;
+}
+const metrics = (row) =>
+  row.metric === "both"
+    ? ["cold", "reload", "peak"]
+    : row.metric === "ontology.load"
+      ? ["cold", "reload"]
+      : ["peak"];
+const reading = (worker, metric) =>
+  metric === "peak"
+    ? worker.peak?.[1]
+    : worker.load?.[Number(metric === "reload")];
+function observed(workers, metric) {
+  return workers
+    .filter((w) => w.status === "loaded")
+    .map((w) => reading(w, metric))
+    .filter(Number.isFinite);
+}
+/** Describe independent observations in their original units, with no
+ * assumption about pairing, dates, clocks or sealed-run provenance. */
+export function describeIndependent(leftValues, rightValues) {
+  const left = leftValues.length ? median(leftValues) : null;
+  const right = rightValues.length ? median(rightValues) : null;
+  const available = left !== null && right !== null;
+  return {
+    left,
+    right,
+    percentDelta: available && left > 0 ? 100 * (right / left - 1) : null,
+    eligibility: available ? "context-only" : "unavailable",
+    estimate: null,
+  };
+}
+function decide(a, b, row, other, metric, state, control) {
+  const x = precheck(a, row.n),
+    y = precheck(b, other.n);
+  const leftRows = a?.workers.filter((w) => w.case === row.n) ?? [];
+  const rightRows = b?.workers.filter((w) => w.case === other.n) ?? [];
+  const { left, right, percentDelta } = describeIndependent(
+    observed(leftRows, metric),
+    observed(rightRows, metric),
+  );
+  const workers = state
+    ? state.workers.filter((w) => w.case === row.n)
+    : [
+        ...leftRows.map((w) => ({ ...w, position: 1 })),
+        ...rightRows.map((w) => ({ ...w, position: 2 })),
+      ];
+  const { run } = state ?? a ?? b;
+  const methods = [a, b].map(
+    (file) => file?.plan.methods?.[file.run.package - 1] ?? null,
+  );
+  const result = {
+    case: row.n,
+    fixture: row.fixture,
+    profile: row.profile,
+    parsingMode: row.parsingMode,
+    share: run.share,
+    attempt: run.attempt,
+    metric,
+    workers,
+    left,
+    right,
+    outcomes: [x ?? null, y ?? null],
+    methods: methods.some(Boolean) ? methods : null,
+    estimate: null,
+    percentDelta: null,
+  };
+  const refuse = (eligibility, ...reasons) => ({
+    ...result,
+    eligibility,
+    reasons,
+  });
+  if (!x || !y) return refuse("unavailable", "missing case or precheck");
+  const failures = [x, y, ...leftRows, ...rightRows].filter(
+    (w) => w.status !== "loaded" && w.status !== "lost",
+  );
+  if (failures.length) {
+    const incompatible = failures.some(
+      (w) => w.status === "mismatch" || w.status === "refused",
+    );
+    return refuse(
+      incompatible ? "incompatible" : "unavailable",
+      ...new Set(
+        failures.map((w) => [w.status, w.reason].filter(Boolean).join(" ")),
+      ),
+    );
+  }
+  if (x.status === "lost" || y.status === "lost")
+    return refuse("unavailable", "lost precheck");
+  const fields = [
+    "fixture",
+    "profile",
+    "parsingMode",
+    "input",
+    "sourceTransport",
+    "loaderOptions",
+  ].filter((key) => !same(row[key], other[key]));
+  for (const key of [
+    "outcome",
+    "settings",
+    "axioms",
+    "imports",
+    "importCounts",
+  ])
+    if (!same(x[key], y[key])) fields.push(key);
+  if (!!a.plan.methods !== !!b.plan.methods) fields.push("timing methods");
+  const measure = metric === "peak" ? "sampler" : "clock";
+  const first = a.run.environment[measure],
+    second = b.run.environment[measure];
+  if (!first || !second) return refuse("unavailable", "missing " + measure);
+  if (first !== second) fields.push(measure);
+  if (fields.length) return refuse("incompatible", ...fields);
+  if (!metrics(row).includes(metric) || !metrics(other).includes(metric))
+    return refuse("unavailable", "metric not selected");
+  const reasons = state ? [...state.issues] : ["separate measurements"];
+  if (state && !state.done.has(row.n))
+    reasons.push(state.missing.get(row.n) ?? "incomplete case");
+  if (
+    control &&
+    control.status !== "pass" &&
+    control.status !== "indication-only"
+  )
+    reasons.push("control " + control.status);
+  const groups = state?.samples.get(row.n) ?? [];
+  if (state && groups.length !== state.plan.rounds) {
+    reasons.push("incomplete paired rounds");
+    for (const w of workers)
+      if (w.status === "lost")
+        reasons.push("lost worker " + w.n + " " + w.reason);
+  }
+  if (left === null || right === null)
+    return refuse(
+      "unavailable",
+      ...reasons,
+      "missing " + metric + " observations",
+    );
+  result.percentDelta = percentDelta;
+  if (reasons.length) return refuse("context-only", ...new Set(reasons));
+  const ratios = [];
+  for (const group of groups) {
+    const [l, r] = [a, b].map((record) =>
+      group.find((w) => w.position === position(record)),
+    );
+    if (!l || !r) return refuse("context-only", "missing paired worker");
+    const numerator = reading(r, metric),
+      denominator = reading(l, metric);
+    if (!(numerator > 0 && denominator > 0))
+      return refuse("unavailable", "missing or nonpositive " + metric);
+    ratios.push(numerator / denominator);
+  }
+  const estimate = pairedEstimate(ratios);
+  return {
+    ...result,
+    eligibility: "comparable",
+    reasons: [],
+    estimate,
+    percentDelta: estimate.percentDelta,
+  };
+}
+
+function controlReport(state) {
+  const controls = state.rows.filter((row) => row.control);
+  const results = controls.flatMap((row) =>
+    metrics(row).map((metric) =>
+      decide(state.roster.get(1), state.roster.get(0), row, row, metric, state),
+    ),
+  );
+  const valid =
+    controls.length === 2 &&
+    ["goodrelations", "universal-ontology/extended"].every((fixture, i) =>
+      controls.some(
+        (row) =>
+          row.fixture === fixture &&
+          row.profile === "normative-v1" &&
+          row.parsingMode === (i ? "compatible" : "preserve") &&
+          row.metric === "both",
+      ),
+    );
+  let status = "unavailable";
+  if (valid && results.every((r) => r.estimate)) {
+    status =
+      state.plan.rounds < 6
+        ? "indication-only"
+        : results.every((r) => r.estimate.control99 === "pass")
+          ? "pass"
+          : "fail";
+  }
+  return { status, results };
+}
+function pairedReport(state, a, b, rows) {
+  const control = controlReport(state);
+  const results = rows.flatMap((row) =>
+    metrics(row).map((metric) =>
+      decide(a, b, row, row, metric, state, control),
+    ),
+  );
+  return {
+    left: a?.run.run ?? null,
+    right: b?.run.run ?? null,
+    control,
+    results,
+  };
+}
+const ordinary = ({ cases, run }) =>
+  cases.filter(
+    (row) =>
+      !row.control &&
+      row.share === run.share &&
+      (!run.assignment || run.assignment.includes(row.n)),
+  );
+function separate(a, b) {
+  const remaining = ordinary(b);
+  const results = [];
+  function add(left, right, row, other) {
+    for (const metric of new Set([...metrics(row), ...metrics(other)]))
+      results.push(decide(left, right, row, other, metric));
+  }
+  for (const row of ordinary(a)) {
+    const index = remaining.findIndex((other) =>
+      ["fixture", "profile", "parsingMode"].every(
+        (key) => row[key] === other[key],
+      ),
+    );
+    if (index < 0) add(a, null, row, row);
+    else add(a, b, row, remaining.splice(index, 1)[0]);
+  }
+  for (const row of remaining) add(null, b, row, row);
+  return {
+    left: a.run.run,
+    right: b.run.run,
+    control: { status: "unavailable", results: [] },
+    results,
+  };
+}
+/** Compare two checked reader outputs. Only the matching attempt can
+ * establish pairing. Run names and dates alone never establish an order. */
+export function compareRuns(left, right, companions = []) {
+  if (left.run.control || right.run.control) throw Error("Select regular runs");
+  if (
+    left.plan.schema !== 2 ||
+    right.plan.schema !== 2 ||
+    !matching(left, right)
+  )
+    return separate(left, right);
+  const state = replay([
+    left,
+    right,
+    ...companions.filter((other) => matching(left, other)),
+  ]);
+  return pairedReport(
+    state,
+    left,
+    right,
+    state.rows.filter((row) => !row.control),
+  );
+}
+
+function attempts(records) {
+  const groups = new Map();
+  const ids = new Set();
+  for (const record of records) {
+    const { run, plan } = record;
+    if (ids.has(run.run)) throw Error("Conflicting run ID in campaign");
+    ids.add(run.run);
+    if (
+      plan.schema !== 2 ||
+      run.campaign !== records[0].run.campaign ||
+      run.plan !== records[0].run.plan
+    )
+      throw Error("Expected one frozen campaign");
+    const key = run.share + "/" + run.attempt;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(record);
+  }
+  return [...groups.values()]
+    .map(replay)
+    .sort((a, b) => a.run.share - b.run.share || a.run.attempt - b.run.attempt);
+}
+
+/** Terminal ordinary cases for continuation. A valid interrupted prefix
+ * can prove completion, but cannot supply a paired verdict. Instrument loss
+ * after the retry allowance and package failures are terminal too. */
+export function completedCases(records) {
+  const completed = new Set();
+  for (const state of attempts(records)) {
+    if (state.run.share !== records[0].run.share)
+      throw Error("Expected one campaign share");
+    for (const row of state.rows)
+      if (!row.control && state.done.has(row.n)) completed.add(row.n);
+  }
+  return completed;
+}
+
+/** One report per package pair and contributing share attempt. Retain the
+ * first terminal observation, otherwise show the latest incomplete attempt. */
+export function compareCampaign(records) {
+  const states = attempts(records);
+  const chosen = new Map();
+  for (const state of states) {
+    for (const row of state.rows) {
+      if (!row.control && !chosen.get(row.n)?.done.has(row.n))
+        chosen.set(row.n, state);
+    }
+  }
+  // Every file holds the entire frozen list, including shares for which
+  // no file survived. Never invent a run or an attempt for those cases.
+  const missing = new Map();
+  for (const row of records[0]?.cases ?? []) {
+    if (row.control || chosen.has(row.n)) continue;
+    if (!missing.has(row.share))
+      missing.set(row.share, {
+        run: { share: row.share, attempt: null },
+        plan: records[0].plan,
+        workers: [],
+        roster: new Map(),
+        rows: [],
+      });
+    const state = missing.get(row.share);
+    state.rows.push(row);
+    chosen.set(row.n, state);
+  }
+  states.push(...missing.values());
+  const reports = [];
+  for (const state of states) {
+    const rows = state.rows.filter((row) => chosen.get(row.n) === state);
+    if (!rows.length) continue;
+    for (let i = 1; i < state.plan.packages.length; i++) {
+      for (let j = i + 1; j <= state.plan.packages.length; j++)
+        reports.push(
+          pairedReport(state, state.roster.get(i), state.roster.get(j), rows),
+        );
+    }
+  }
+  return reports;
+}
