@@ -45,6 +45,11 @@ const open = jest.fn(async () => ({
   end: { sha256: "sealed" },
 }));
 const loadBaseline = jest.fn(() => baseline);
+const commit = jest.fn();
+const prepare = jest.fn(async (update) => {
+  update.commit = commit;
+  return { javaSuite: baseline, baseline: "selection" };
+});
 jest.unstable_mockModule("node:fs/promises", () => ({ ...fs, mkdir }));
 jest.unstable_mockModule("../benchmark-owlapi-java-parity.mjs", () => ({
   ...parity,
@@ -64,6 +69,7 @@ jest.unstable_mockModule("./records.mjs", () => ({
 const benchmarks =
   await import("../owlapi-reference/comparison-benchmarks.mjs");
 jest.unstable_mockModule("./batch-plan.mjs", () => ({
+  batchTimeoutMs: 120_000,
   planBatchTrial: plan,
   comparisonTrialPlanner: () => plan,
   admitBatchSources: async ({ sources, comparisonSubject }) => ({
@@ -80,6 +86,11 @@ jest.unstable_mockModule("./batch-plan.mjs", () => ({
 }));
 jest.unstable_mockModule("./batch-reader.mjs", () => ({
   readBatchSuite: replay,
+}));
+const originalBaseline = await import("./batch-baseline.mjs");
+jest.unstable_mockModule("./batch-baseline.mjs", () => ({
+  ...originalBaseline,
+  prepareBaseline: prepare,
 }));
 const { runSealedBenchmarkComparison } = await import("./batch-suite.mjs");
 const legacy = jest.fn(() => {
@@ -135,15 +146,12 @@ test("historical Java is context only, with native whole-batch samples", async (
   expect(JSON.stringify(view)).not.toContain("selected.tgz");
 });
 
-test.each(["missing", "refresh", "unknown"])(
-  "no %s baseline writes",
-  async (mode) => {
-    await expect(run(mode)).rejects.toThrow();
-    expect(plan).not.toHaveBeenCalled();
-    expect(mkdir).not.toHaveBeenCalled();
-    expect(legacy).not.toHaveBeenCalled();
-  },
-);
+test.each(["refresh", "unknown"])("no %s baseline writes", async (mode) => {
+  await expect(run(mode)).rejects.toThrow();
+  expect(plan).not.toHaveBeenCalled();
+  expect(mkdir).not.toHaveBeenCalled();
+  expect(legacy).not.toHaveBeenCalled();
+});
 
 test("live witness must survive independent verification before timing", async () => {
   stage.mockResolvedValueOnce("wrong witness");
@@ -186,7 +194,7 @@ test.each([
   { consumerLock: { packages: {} }, campaignAttempt: "attempt" },
   { performanceProtocol: { repetitions: 2 } },
   { benchmarkMode: "refresh" },
-  { benchmarkMode: "missing" },
+  { benchmarkMode: "missing", performanceProtocol: { coldSamples: 1 } },
   { benchmarkSubject: legacy },
 ])(
   "comparison refuses an unsupported option before installation %j",
@@ -202,6 +210,49 @@ test.each([
     expect(plan).not.toHaveBeenCalled();
     expect(mkdir).not.toHaveBeenCalled();
     expect(legacy).not.toHaveBeenCalled();
+  },
+);
+
+test.each([false, true])(
+  "missing holds the baseline lock through verdict, comparison=%s",
+  async (comparison) => {
+    const root = await fs.mkdtemp(join(tmpdir(), "suite-lock-"));
+    const path = join(root, "seed.json");
+    const identity = { harnessSha256: "a".repeat(64) };
+    const observe = jest.fn(async () => ({ identity }));
+    const owners = {
+      benchmarkEnvironment: () => ({ benchmarkSubject: observe }),
+    };
+    const command = () =>
+      run(
+        "missing",
+        { suite: "api-benchmarks" },
+        {
+          benchmarkSubject: undefined,
+          javaBaselinePath: path,
+        },
+        comparison ? { javascript: { source: "comparison" }, owners } : {},
+      );
+    try {
+      commit.mockImplementationOnce(() => fs.access(path + ".lock"));
+      const view = await command();
+      expect(view.javaBasis.digest).toBe("selection");
+      expect(prepare.mock.calls[0][0].path).toBe(path);
+      expect(prepare.mock.calls[0][1].options.fixture).toEqual([id]);
+      expect(commit).toHaveBeenCalledTimes(1);
+      if (comparison) {
+        observe.mockResolvedValueOnce({ identity }).mockResolvedValueOnce({
+          identity: { ...identity, harnessSha256: "b".repeat(64) },
+        });
+        await expect(command()).rejects.toThrow("Changed comparison subject");
+        expect(commit).toHaveBeenCalledTimes(1);
+      }
+      await expect(fs.access(path + ".lock")).rejects.toMatchObject({
+        code: "ENOENT",
+      });
+    } finally {
+      await fs.rm(root, { recursive: true, force: true });
+    }
   },
 );
 

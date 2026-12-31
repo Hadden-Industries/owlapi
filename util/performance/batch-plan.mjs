@@ -37,6 +37,8 @@ import {
 import { verifiedRuntimeFiles } from "./runtime-index.mjs";
 import { installSubject } from "./subject.mjs";
 
+export const batchTimeoutMs = 120_000;
+
 const counts = {
   "syntax-count": "syntaxCount",
   "import-closure-count": "importClosureCount",
@@ -119,7 +121,7 @@ function select(values, comparison = false) {
     importClosureCount,
     warmupCount,
     runCount,
-    timeoutMs: 120_000,
+    timeoutMs: batchTimeoutMs,
     ...(java
       ? {}
       : {

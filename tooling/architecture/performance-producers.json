@@ -926,6 +926,7 @@
       "role": "shared",
       "paths": [
         "util/performance/batch-suite.mjs",
+        "util/performance/batch-baseline.mjs",
         "util/performance/batch-launch.mjs",
         "util/performance/batch-memory.mjs",
         "util/performance/batch-progress.mjs",
@@ -938,7 +939,7 @@
       "output": "Worker progress for the shared standalone writer",
       "readers": "Program trial controller and v3 run reader",
       "replacement": "Shared program lifecycle with native batch workers",
-      "parity": "batch-suite.test.mjs checks refusal. batch-plan.test.mjs crosses the guarded command and replays all native receipts without comparison credit. batch-trial.test.mjs checks binding, ordering, interruption and native units. batch-memory.test.mjs and records.test.mjs check cold rotation, partial failures, witness and sealed batch links without comparison credit.",
+      "parity": "batch-suite.test.mjs checks refusal. batch-baseline.test.mjs checks locked updates, immutable seeds and replay by digest. batch-plan.test.mjs crosses the guarded command and replays all native receipts without comparison credit. batch-trial.test.mjs checks binding, ordering, interruption and native units. batch-memory.test.mjs and records.test.mjs check cold rotation, partial failures, witness and sealed batch links without comparison credit.",
       "retirement": "Keep the shared path when retiring independent timing producers."
     },
     {

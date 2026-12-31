@@ -293,7 +293,7 @@ export function comparisonJavaTools(environment, directory) {
     environment.javaSelection === undefined
       ? undefined
       : javaToolchainSelection(environment.javaSelection);
-  const jdk = observeSelectedJavaJdk(environment.javaHome, selection);
+  const jdk = observeSelectedJavaJdk(environment.javaHome, selection, true);
   const timeout = environment.timeoutMs ?? 120_000;
   // The maintained launcher invokes javac by name on Windows. Give that child the
   // same exact JDK resolved above instead of the caller's ambient JRE.
@@ -401,6 +401,7 @@ export async function admitBenchmarkReference(environment, directory) {
   return {
     oracle: classpath.identity,
     jdk: tools.jdk.identity,
+    javaVmName: tools.jdk.javaVmName,
     compileMemoryWorker: (requestPath) =>
       compileBenchmarkMemoryWorker(tools, directory, classpath, requestPath),
     // Keep source-file execution and its fixed output and timeout limits.

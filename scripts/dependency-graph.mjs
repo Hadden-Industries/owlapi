@@ -280,7 +280,12 @@ const performanceModules = (...names) =>
 const statistics = "util/owlapi-reference/comparison-statistics.mjs";
 const pureProtocols = performanceModules("pairing", "parser-contract");
 const calculations = performanceModules("calculations", "comparison");
-const commands = performanceModules("cli", "campaign-cli", "batch-suite");
+const commands = performanceModules(
+  "cli",
+  "campaign-cli",
+  "batch-suite",
+  "batch-baseline",
+);
 const records = performanceModules(
   "records",
   "append-recovery",

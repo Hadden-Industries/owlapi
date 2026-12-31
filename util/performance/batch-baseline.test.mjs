@@ -1,0 +1,216 @@
+import { afterEach, beforeEach, expect, jest, test } from "@jest/globals";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import fixtures from "../generate-owlapi-benchmark-fixtures.cjs";
+import { BENCHMARK_DEFINITIONS } from "../benchmark-owlapi-java-parity.mjs";
+import { oracleVersion } from "../owlapi-reference/comparison-oracle.mjs";
+
+const roster = BENCHMARK_DEFINITIONS.map(({ id }) => id);
+const [first, second] = roster;
+const jdk = { version: "21" };
+const oracle = { version: oracleVersion, lockSha256: "lock" };
+const parameters = {
+  syntaxCount: 100,
+  importClosureCount: 8,
+  warmupCount: 2,
+  runCount: 5,
+};
+const subject = { version: oracleVersion };
+const settings = {
+  engine: "java",
+  ...parameters,
+  timeoutMs: 120_000,
+  fixtureSha256: "fixture",
+};
+const admission = { oracle, jdk, javaVmName: "Native VM" };
+const admit = jest.fn(async () => admission);
+const measure = jest.fn(async () => ({
+  run: "20261231T000000Z-aaaaaaaa",
+  sha256: "seal",
+}));
+const plan = jest.fn(async ({ fixture }, scratch) => ({
+  plan: { packages: [subject] },
+  requests: [{ scratch }],
+  cases: [{ definition: { ...settings, workloadIds: fixture } }],
+  subject: { verify: jest.fn() },
+}));
+const replay = jest.fn(async () => ({
+  results: [{ id: second, verificationCount: 19 }],
+}));
+jest.unstable_mockModule("../owlapi-reference/comparison-oracle.mjs", () => ({
+  oracleVersion,
+  admitBenchmarkReference: admit,
+}));
+jest.unstable_mockModule("./batch-plan.mjs", () => ({
+  batchTimeoutMs: 120_000,
+  planBatchTrial: plan,
+}));
+jest.unstable_mockModule("./batch-reader.mjs", () => ({
+  readBatchSuite: replay,
+}));
+jest.unstable_mockModule("./records.mjs", () => ({
+  planDigest: () => "digest",
+}));
+jest.unstable_mockModule("./plan.mjs", () => ({
+  releasedJavaIdentity: () => subject,
+}));
+jest.unstable_mockModule("./runner.mjs", () => ({ measureRun: measure }));
+const {
+  prepareBaseline,
+  withBaselineLock,
+  readFrozenBaseline,
+  readSelectedBaseline,
+} = await import("./batch-baseline.mjs");
+
+let root, path, index;
+const retained = { id: first, verificationCount: 17 };
+const seed = JSON.stringify({
+  owlapiRelease: "5.5.1",
+  parameters,
+  fixtureGeneratorVersion: fixtures.GENERATOR_VERSION,
+  provenance: { jdk, classpathLockSha256: "lock" },
+  environment: {
+    javaVersion: jdk.version,
+    javaVmName: admission.javaVmName,
+    owlapiVersion: oracleVersion,
+    platform: process.platform + "-" + process.arch,
+  },
+  results: [retained],
+});
+beforeEach(async () => {
+  jest.clearAllMocks();
+  root = await mkdtemp(join(tmpdir(), "baseline-test-"));
+  path = join(root, "seed.json");
+  index = path + ".runs.json";
+  await writeFile(path, seed);
+});
+afterEach(() => rm(root, { force: true, recursive: true }));
+
+function run(mode = "missing", fail = false, implicit = false) {
+  return withBaselineLock(path, implicit, async (update) => {
+    const view = await prepareBaseline(update, {
+      mode,
+      options: { fixture: mode === "refresh" ? roster : [first, second] },
+      environment: {
+        javaHome: root,
+        mavenDirectory: root,
+        benchmarkParameters: parameters,
+      },
+      fixtureSha256: "fixture",
+      scratch: await mkdtemp(join(root, "session-")),
+      shared: { directory: root },
+    });
+    if (fail) throw Error("Sibling failed");
+    return view;
+  });
+}
+
+test("implicit missing reuses pinned Git rows without materializing or rewriting the seed", async () => {
+  path = join(root, "absent.json");
+  const frozen = await readFrozenBaseline({ directory: root });
+  const view = await run("missing", false, true);
+  expect(view).toEqual(frozen);
+  expect(measure).not.toHaveBeenCalled();
+  await expect(readFile(path)).rejects.toMatchObject({ code: "ENOENT" });
+  await expect(readFile(path + ".runs.json")).rejects.toMatchObject({
+    code: "ENOENT",
+  });
+  await writeFile(path, seed);
+  expect(
+    await readSelectedBaseline({
+      path,
+      implicit: true,
+      directory: root,
+      digest: view.baseline,
+    }),
+  ).toEqual(frozen.javaSuite);
+});
+
+test("missing measures only absent rows and reopens every seal", async () => {
+  const view = await run();
+  expect(plan.mock.calls[0][0].fixture).toEqual([second]);
+  expect(view.javaSuite.results).toEqual([
+    retained,
+    { id: second, verificationCount: 19 },
+  ]);
+  expect(await readFile(path, "utf8")).toBe(seed);
+  const bytes = await readFile(index, "utf8");
+  expect(bytes).not.toContain("verificationCount");
+  expect(JSON.parse(bytes).digest).toBe(view.baseline);
+  expect(await readFrozenBaseline({ path, directory: root })).toEqual(view);
+  expect(
+    await readSelectedBaseline({
+      path,
+      directory: root,
+      digest: view.baseline,
+      parameters,
+      fixtureSha256: "fixture",
+      reference: admission,
+    }),
+  ).toEqual(view.javaSuite);
+  await expect(
+    readSelectedBaseline({
+      path,
+      directory: root,
+      digest: view.baseline,
+      parameters,
+      fixtureSha256: "wrong",
+      reference: admission,
+    }),
+  ).rejects.toThrow("metadata");
+  expect(await run()).toEqual(view);
+  expect(measure).toHaveBeenCalledTimes(1);
+  replay.mockRejectedValueOnce(Error("Changed seal"));
+  await expect(run()).rejects.toThrow("Changed seal");
+  expect(await readFile(index, "utf8")).toBe(bytes);
+});
+
+test("refresh selects every group and never merges the seed", async () => {
+  const results = roster.map((id) => ({ id, verificationCount: 3 }));
+  replay.mockResolvedValueOnce({ results }).mockResolvedValueOnce({ results });
+  expect((await run("refresh")).javaSuite.results).toEqual(results);
+  expect(plan.mock.calls[0][0].fixture).toEqual(roster);
+  const { digest } = JSON.parse(await readFile(index, "utf8"));
+  expect(
+    JSON.parse(await readFile(path + ".runs." + digest + ".json", "utf8")).seed,
+  ).toBeNull();
+  expect(await readFile(path, "utf8")).toBe(seed);
+});
+
+test("old digest reopens independently after refresh and corrupt links never select the seed", async () => {
+  const original = await readFrozenBaseline({ path, directory: root });
+  const view = await run();
+  const results = roster.map((id) => ({ id, verificationCount: 5 }));
+  replay.mockResolvedValueOnce({ results }).mockResolvedValueOnce({ results });
+  await run("refresh");
+  expect(
+    await readFrozenBaseline({ path, directory: root, digest: view.baseline }),
+  ).toEqual(view);
+  expect(
+    await readFrozenBaseline({
+      path,
+      directory: root,
+      digest: original.baseline,
+    }),
+  ).toEqual(original);
+  const { digest } = JSON.parse(await readFile(index, "utf8"));
+  await writeFile(path + ".runs." + digest + ".json", "{}");
+  await expect(readFrozenBaseline({ path, directory: root })).rejects.toThrow(
+    "Changed Java baseline links",
+  );
+  await expect(run()).rejects.toThrow("Changed Java baseline links");
+});
+
+test("metadata, lock and late failure leave no new selection", async () => {
+  admit.mockResolvedValueOnce({ ...admission, javaVmName: "Different VM" });
+  await expect(run()).rejects.toThrow("javaVmName");
+  await withBaselineLock(path, false, async (update) => {
+    await expect(run()).rejects.toMatchObject({ code: "EEXIST" });
+    update.commit = jest.fn();
+  });
+  expect(measure).not.toHaveBeenCalled();
+  await expect(run("missing", true)).rejects.toThrow("Sibling failed");
+  await expect(readFile(index)).rejects.toMatchObject({ code: "ENOENT" });
+  expect(await readFile(path, "utf8")).toBe(seed);
+});

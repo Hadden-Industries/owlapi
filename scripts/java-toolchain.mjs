@@ -94,6 +94,10 @@ export function observeCurrentJavaToolchain(
   java = "java",
   selection = JAVA_TOOLCHAIN,
 ) {
+  return observeRuntime(java, selection).identity;
+}
+
+function observeRuntime(java, selection) {
   const result = spawnSync(java, ["-XshowSettings:properties", "-version"], {
     encoding: "utf8",
     windowsHide: true,
@@ -110,7 +114,7 @@ export function observeCurrentJavaToolchain(
     selection,
   );
   const directory = realpathSync(properties["java.home"]);
-  return {
+  const identity = {
     vendor: properties["java.vendor"],
     version: properties["java.version"],
     runtime: properties["java.runtime.version"],
@@ -123,10 +127,15 @@ export function observeCurrentJavaToolchain(
     ),
     releaseSha256: fileDigest(join(directory, "release")),
   };
+  return { identity, javaVmName: properties["java.vm.name"] };
 }
 
 /** Admit both executables from one exact development or release JDK. */
-export function observeSelectedJavaJdk(javaHome, selection = JAVA_TOOLCHAIN) {
+export function observeSelectedJavaJdk(
+  javaHome,
+  selection = JAVA_TOOLCHAIN,
+  includeVmName = false,
+) {
   if (typeof javaHome !== "string" || !isAbsolute(javaHome)) {
     throw new Error("An absolute Java JDK directory is required");
   }
@@ -134,7 +143,7 @@ export function observeSelectedJavaJdk(javaHome, selection = JAVA_TOOLCHAIN) {
   const suffix = process.platform === "win32" ? ".exe" : "";
   const javaPath = join(directory, "bin", `java${suffix}`);
   const javacPath = join(directory, "bin", `javac${suffix}`);
-  const runtime = observeCurrentJavaToolchain(javaPath, selection);
+  const { identity: runtime, javaVmName } = observeRuntime(javaPath, selection);
   if (
     fileDigest(javaPath) !== runtime.executableSha256 ||
     fileDigest(join(directory, "release")) !== runtime.releaseSha256
@@ -163,6 +172,7 @@ export function observeSelectedJavaJdk(javaHome, selection = JAVA_TOOLCHAIN) {
   return {
     javaPath,
     javacPath,
+    ...(includeVmName && { javaVmName }),
     identity: {
       ...runtime,
       setupJavaVersion: selection.setupJavaVersion,

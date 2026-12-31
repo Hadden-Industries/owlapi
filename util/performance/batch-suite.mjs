@@ -5,24 +5,23 @@ import { randomUUID } from "node:crypto";
 import { mkdir } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import {
-  loadJavaBaseline,
-  readJavaBaselineBytes,
-} from "../benchmark-owlapi-java-parity.mjs";
+import { DEFAULT_JAVA_BASELINE_OUTPUT } from "../benchmark-owlapi-java-parity.mjs";
 import {
   benchmarkBinding,
   memoryProtocol,
   runBenchmarkComparison,
 } from "../owlapi-reference/comparison-benchmarks.mjs";
-import {
-  comparisonIdentity,
-  sha256,
-} from "../owlapi-reference/comparison-evidence.mjs";
+import { comparisonIdentity } from "../owlapi-reference/comparison-evidence.mjs";
 import {
   admitBatchSources,
   planBatchTrial,
   validateBatchWitness,
 } from "./batch-plan.mjs";
+import {
+  prepareBaseline,
+  withBaselineLock,
+  readFrozenBaseline,
+} from "./batch-baseline.mjs";
 import { readBatchSuite } from "./batch-reader.mjs";
 import {
   commitPreparedRun,
@@ -49,8 +48,23 @@ export async function runSealedBenchmarkComparison(
   }
   if (environment.campaignBinding !== undefined)
     throw Error("Standalone API observations cannot bind a campaign");
-  return runBenchmarkComparison(request, environment, (selection) =>
-    acquire(selection, owner),
+  validateProtocol(environment, environment.benchmarkMode ?? "frozen");
+  return runWithSelection(request, environment, (update) =>
+    runBenchmarkComparison(request, environment, (selection) =>
+      acquire(selection, owner, undefined, update),
+    ),
+  );
+}
+
+function runWithSelection(request, environment, run) {
+  if (!["refresh", "missing"].includes(environment.benchmarkMode)) return run();
+  requireMeasurementHost();
+  if (environment.benchmarkMode === "refresh" && request.input)
+    throw Error("A baseline refresh requires the complete workload roster");
+  return withBaselineLock(
+    environment.javaBaselinePath ?? DEFAULT_JAVA_BASELINE_OUTPUT,
+    environment.javaBaselinePath === undefined,
+    run,
   );
 }
 
@@ -108,6 +122,13 @@ async function runComparisonSuite(request, environment, owner) {
       "Unsupported benchmark option " + key,
     );
   const raw = structuredClone(supplied);
+  const campaign = !!(raw.campaignDirectory || raw.campaignAttempt);
+  const mode = raw.benchmarkMode ?? (campaign ? "live" : "frozen");
+  validateProtocol(raw, mode);
+  return runExpandedComparison(request, raw, owner, campaign);
+}
+
+function validateProtocol(raw, mode) {
   for (const key of Object.keys(raw.performanceProtocol ?? {}))
     assert.ok(["warmups", "repetitions", "coldSamples"].includes(key));
   for (const [key, count] of [
@@ -125,7 +146,16 @@ async function runComparisonSuite(request, environment, owner) {
         key,
       ),
     );
-  const campaign = !!(raw.campaignDirectory || raw.campaignAttempt);
+  assert.ok(
+    ["live", "frozen", "refresh", "missing"].includes(mode),
+    "Unsupported benchmark basis",
+  );
+  if (mode === "live") assert.equal(raw.javaBaselinePath, undefined);
+  else assert.equal(raw.performanceProtocol?.coldSamples, undefined);
+  assert.equal(raw.envelopeName ?? "standard", "standard");
+}
+
+async function runExpandedComparison(request, raw, owner, campaign) {
   const packed = !!(raw.candidateDirectory || raw.campaignPacked);
   if (raw.candidateDirectory !== undefined)
     assert.ok(
@@ -138,12 +168,6 @@ async function runComparisonSuite(request, environment, owner) {
     );
   if (raw.campaignLock !== undefined)
     assert.ok(campaign && packed && raw.campaignLock);
-  const mode = raw.benchmarkMode ?? (campaign ? "live" : "frozen");
-  assert.ok(["live", "frozen"].includes(mode), "Unsupported benchmark basis");
-  if (mode === "live") assert.equal(raw.javaBaselinePath, undefined);
-  assert.equal(raw.envelopeName ?? "standard", "standard");
-  if (mode === "frozen")
-    assert.equal(raw.performanceProtocol?.coldSamples, undefined);
   const repository = fileURLToPath(new URL("../../", import.meta.url));
   const { campaignEnvironment } =
     await import("../owlapi-reference/comparison-campaign.mjs");
@@ -158,29 +182,36 @@ async function runComparisonSuite(request, environment, owner) {
   );
   assert.ok(isAbsolute(options.outputDirectory ?? ""));
   assertSourceQualificationOutputDirectory(repository, options.outputDirectory);
-  return runBenchmarkComparison(request, options, async (selection) => {
-    await mkdir(selection.output);
-    const original = benchmarkEnvironment(options, true);
-    const selected = await original.benchmarkSubject(true);
-    const comparisonSubject = structuredClone(selected.identity);
-    const plan = comparisonTrialPlanner(
-      options,
-      selected,
-      captureInstalledIdentity,
-    );
-    async function verify() {
-      const current = await benchmarkEnvironment(
+  return runWithSelection(request, options, (update) =>
+    runBenchmarkComparison(request, options, async (selection) => {
+      await mkdir(selection.output);
+      const original = benchmarkEnvironment(options, true);
+      const selected = await original.benchmarkSubject(true);
+      const comparisonSubject = structuredClone(selected.identity);
+      const plan = comparisonTrialPlanner(
         options,
-        true,
-      ).benchmarkSubject();
-      assert.equal(
-        comparisonIdentity(current.identity),
-        comparisonIdentity(comparisonSubject),
-        "Changed comparison subject",
+        selected,
+        captureInstalledIdentity,
       );
-    }
-    return acquire(selection, owner, { comparisonSubject, plan, verify });
-  });
+      async function verify() {
+        const current = await benchmarkEnvironment(
+          options,
+          true,
+        ).benchmarkSubject();
+        assert.equal(
+          comparisonIdentity(current.identity),
+          comparisonIdentity(comparisonSubject),
+          "Changed comparison subject",
+        );
+      }
+      return acquire(
+        selection,
+        owner,
+        { comparisonSubject, plan, verify },
+        update,
+      );
+    }),
+  );
 }
 
 // Nothing in this object is a portable plan or a publication attachment.
@@ -214,6 +245,7 @@ async function acquire(
   },
   { scratch, directory, lockPath, prompt, method, javascript },
   comparison,
+  update,
 ) {
   requireMeasurementHost();
   for (const path of [scratch, directory]) assert.ok(isAbsolute(path));
@@ -308,8 +340,23 @@ async function acquire(
     const { oracle, jdk } = reference;
     javaBasis = { kind: "fresh-observation", oracle, jdk };
   } else {
-    baseline = sha256(readJavaBaselineBytes(baselinePath));
-    javaSuite = loadJavaBaseline(baselinePath);
+    if (update) {
+      assert.equal(update.path, baselinePath);
+      ({ baseline, javaSuite } = await prepareBaseline(update, {
+        mode,
+        options,
+        environment: { ...environment, javaHome, mavenDirectory },
+        fixtureSha256,
+        scratch,
+        method,
+        shared,
+      }));
+    } else {
+      ({ baseline, javaSuite } = await readFrozenBaseline({
+        path: baselinePath,
+        directory,
+      }));
+    }
     javaBasis = {
       kind: "historical-baseline",
       digest: baseline,
@@ -417,7 +464,11 @@ async function acquire(
         (raw.get(input)[role] ??= []).push(sample);
       }
     }
-  } else assert.equal(sha256(readJavaBaselineBytes(baselinePath)), baseline);
+  } else if (!update)
+    assert.deepEqual(
+      await readFrozenBaseline({ path: baselinePath, directory }),
+      { baseline, javaSuite },
+    );
   for (const { path, receipt } of timed) {
     const batch = await readRun(path);
     assert.equal(batch.run.run, receipt.run);

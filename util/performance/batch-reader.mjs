@@ -8,7 +8,11 @@ import { comparisonIdentity } from "../owlapi-reference/comparison-evidence.mjs"
 import { groupedMedian } from "../owlapi-reference/comparison-statistics.mjs";
 import { readRun } from "./records.mjs";
 
-export async function readBatchSuite(path, { run, digest, sha256, jdk }) {
+export async function readBatchSuite(
+  path,
+  { run, digest, sha256, jdk },
+  expectedJava,
+) {
   const record = await readRun(path);
   const { plan, cases, workers, end } = record;
   assert.equal(plan.schema, 3);
@@ -37,6 +41,13 @@ export async function readBatchSuite(path, { run, digest, sha256, jdk }) {
   );
   const java = plan.engine === "java";
   const [subject] = plan.packages;
+  if (expectedJava) {
+    assert.ok(java, "Expected a released Java batch");
+    assert.deepEqual(subject, expectedJava.subject, "Different Java release");
+    const settings = { ...cases[0].definition };
+    delete settings.workloadIds;
+    assert.deepEqual(settings, expectedJava.settings, "Different Java inputs");
+  }
   if (java) {
     // The seal pins the JDK digest, not a VM name or a local executable.
     assert.ok(jdk?.version, "Missing admitted JDK");

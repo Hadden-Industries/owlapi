@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { sha256 } from "./comparison-evidence.mjs";
+import * as clock from "./comparison-clock.mjs";
 
 const jdk = {
   javaPath: "selected-java",
@@ -12,7 +13,7 @@ const jdk = {
   identity: { version: "selected" },
 };
 const compiler = jest.fn();
-const checkpoints = jest.fn();
+const checkpoints = jest.fn(clock.hasMemoryCheckpoints);
 const sample = jest.fn(async () => {
   throw Error("interrupted sample");
 });
@@ -37,8 +38,11 @@ jest.unstable_mockModule("./run-import-closure-contract.mjs", () => ({
     compiledOracleDirectory,
   }),
 }));
-jest.unstable_mockModule("./comparison-performance.mjs", () => ({
+jest.unstable_mockModule("./comparison-clock.mjs", () => ({
+  ...clock,
   hasMemoryCheckpoints: checkpoints,
+}));
+jest.unstable_mockModule("./comparison-performance.mjs", () => ({
   measureComparisonWorker: sample,
   summarizeBenchmarkMemory: jest.fn(),
 }));
@@ -369,7 +373,14 @@ const coldReading = (worker, identity) => ({
   status: "completed",
   input,
   verificationCount: 42,
-  checkpoints: [{ peakRssBytes: 123 }, { peakRssBytes: 234 }],
+  // The Java sample is complete. JS also requires external and buffer bytes.
+  checkpoints: ["before", "after"].map((phase, i) => ({
+    phase,
+    rssBytes: 100,
+    peakRssBytes: i ? 234 : 123,
+    heapUsedBytes: 10,
+    heapTotalBytes: 20,
+  })),
   ...(worker.file === process.execPath
     ? { behaviorProfileId: profile, nodeVersion: process.version }
     : { owlapiVersion: oracleVersion, javaVersion: jdk.identity.version }),
@@ -378,7 +389,6 @@ const coldReading = (worker, identity) => ({
 memoryTest(
   "API memory request drift stops before the next worker or receipt",
   async () => {
-    checkpoints.mockReturnValueOnce(true);
     sample.mockImplementationOnce(async (worker, identity) => {
       await writeFile(worker.args.at(-1), "{}");
       return coldReading(worker, identity);
@@ -403,7 +413,6 @@ memoryTest(
     };
     environment.benchmarkSubject = () => selected;
     environment.nodeHeapMiB = 768;
-    checkpoints.mockReturnValueOnce(true).mockReturnValueOnce(false);
     sample
       .mockImplementationOnce(coldReading)
       .mockImplementationOnce(coldReading);

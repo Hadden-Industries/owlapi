@@ -493,7 +493,19 @@ test("a separate source-file Java launch retains a complete standalone suite", a
     sha256: record.end.sha256,
     jdk: { version: "21" },
   };
-  await expect(readBatchSuite(path, receipt)).resolves.toMatchObject({
+  const settings = { ...cases[0].definition };
+  delete settings.workloadIds;
+  const expected = { subject: subject.identity, settings };
+  await expect(
+    readBatchSuite(path, receipt, {
+      ...expected,
+      settings: { ...settings, fixtureSha256: "wrong" },
+    }),
+  ).rejects.toThrow("Different Java inputs");
+  await expect(
+    readBatchSuite(path, receipt, { ...expected, subject: {} }),
+  ).rejects.toThrow("Different Java release");
+  await expect(readBatchSuite(path, receipt, expected)).resolves.toMatchObject({
     javaVersion: "21",
     owlapiVersion: subject.identity.version,
     results: fixture.map((id) => ({

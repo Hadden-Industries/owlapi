@@ -1006,8 +1006,8 @@ export async function runBenchmarkComparison(request, environment, acquire) {
   // Only the lock-owning performance command supplies this private adapter.
   // Never run legacy installation, baseline mutation or report publication.
   if (acquire) {
-    if (!["live", "frozen"].includes(mode))
-      throw Error("Sealed acquisition cannot replace a Java baseline");
+    if (mode === "refresh" && request.input)
+      throw Error("A baseline refresh requires the complete workload roster");
     if (mode === "live" && baselinePath !== undefined)
       throw Error("A live suite cannot select a frozen Java baseline");
     const result = await acquire({
