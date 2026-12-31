@@ -10,6 +10,8 @@ import {
 } from "../owlapi-reference/comparison-fixtures.mjs";
 import { prepareComparisonLoad } from "../owlapi-reference/comparison-load.mjs";
 import { loadPublicApi } from "../owlapi-reference/comparison-public-api.mjs";
+import { prepareInMemoryOperation } from "./in-memory-load.mjs";
+import { reportPreserveLoad } from "./preserve-worker.mjs";
 import { importEvidence } from "./import-evidence.mjs";
 import { expand, resolveLoads, selectLoads } from "./plan.mjs";
 
@@ -132,6 +134,290 @@ test("a data-only rename preserves both clocks, mapped work and settings with di
     expect(acquisitions.size).toBe(1);
   } finally {
     globalThis.fetch = fetch;
+    await rm(cache, { recursive: true, force: true });
+  }
+});
+
+test("in-memory loads admit the whole versioned cycle before warm-up and sampling", async () => {
+  const api = await loadPublicApi({
+    packageDirectory: fileURLToPath(new URL("../../", import.meta.url)),
+  });
+  const cache = await mkdtemp(join(tmpdir(), "owlapi-memory-"));
+  const fetch = globalThis.fetch;
+  try {
+    const { selected, catalogue: data } = await select(catalogue());
+    const [resolved] = await resolveLoads(selected, data, cache);
+    const request = { ...resolved, sourceTransport: "in-memory-string" };
+    const prepare = (input) => prepareInMemoryOperation(api, input, []);
+    await expect(prepare(resolved)).rejects.toThrow(/in-memory measurement/);
+    expect(() => prepareComparisonLoad(api, request, undefined, [])).toThrow(
+      /require admission/,
+    );
+    for (const field of ["sha256", "byteLength"]) {
+      const missing = structuredClone(request);
+      delete missing.document[field];
+      await expect(prepare(missing)).rejects.toThrow(/differs from its pin/);
+      const mapped = structuredClone(request);
+      delete mapped.imports.find((entry) => entry.ontologyIRI === "urn:beta")[
+        field
+      ];
+      await expect(prepare(mapped)).rejects.toThrow(/pin|Conflicting/);
+    }
+    const bad = structuredClone(request);
+    bad.document.sha256 = "0".repeat(64);
+    await expect(prepare(bad)).rejects.toThrow(/differs from its pin/);
+    const child = request.imports.find(
+      (entry) => entry.ontologyIRI === "urn:v",
+    );
+    const pin = structuredClone(request);
+    for (const entry of pin.imports)
+      if (entry.path === child.path) entry.sha256 = "0".repeat(64);
+    await expect(prepare(pin)).rejects.toThrow(/differs from its pin/);
+    await expect(prepare({ ...request, imports: [] })).rejects.toThrow(
+      /import contract/,
+    );
+    const trace = [];
+    const instrumented = {
+      ...api,
+      OWLManager: {
+        createOWLOntologyManager(options) {
+          trace.push("manager");
+          const manager = api.OWLManager.createOWLOntologyManager(options);
+          return {
+            getBehaviorProfileId: () => manager.getBehaviorProfileId(),
+            loadOntologyFromOntologyDocument: (...args) =>
+              manager.loadOntologyFromOntologyDocument(...args),
+            getImportsClosure(root) {
+              trace.push("closure");
+              return manager.getImportsClosure(root);
+            },
+            getOntologyFormat: (member) => manager.getOntologyFormat(member),
+          };
+        },
+      },
+    };
+    const measurement = { wallMs: 8, operationMs: 5, postOperationMs: 3 };
+    const network = [];
+    globalThis.fetch = async () => {
+      network.push("fetch");
+      throw Error("offline");
+    };
+    const run = await prepareInMemoryOperation(
+      instrumented,
+      request,
+      network,
+      async (operation) => {
+        trace.push("start");
+        await operation();
+        trace.push("terminal");
+        return measurement;
+      },
+    );
+    const offline = await prepareInMemoryOperation(
+      api,
+      request,
+      network,
+      async (operation) => {
+        await operation();
+        await globalThis.fetch("https://example.invalid").catch(() => {});
+        return measurement;
+      },
+    );
+    expect(trace).toEqual([]);
+    await rm(child.path);
+    await expect(prepare(request)).rejects.toMatchObject({ code: "ENOENT" });
+    await rm(request.document.path);
+    const result = await run();
+    expect(trace).toEqual([
+      "manager",
+      "start",
+      "manager",
+      "terminal",
+      "closure",
+    ]);
+    expect(result.measurement).toBe(measurement);
+    expect(result.inputs.sourceTransport).toBe("in-memory-string");
+    expect(result.members).toHaveLength(2);
+    expect(result.members).toEqual(
+      expect.arrayContaining([
+        {
+          root: true,
+          ontologyIRI: "urn:alpha",
+          versionIRI: null,
+          axioms: 1,
+          annotations: 0,
+        },
+        {
+          root: false,
+          ontologyIRI: "urn:beta",
+          versionIRI: "urn:v",
+          axioms: 2,
+          annotations: 0,
+        },
+      ]),
+    );
+    expect(result.model).toMatch(/^[a-f0-9]{64}$/u);
+    expect(result.acquisition).toMatch(/^[a-f0-9]{64}$/u);
+    expect(network).toEqual([]);
+    await expect(run()).rejects.toThrow(/already used/);
+    await expect(offline()).rejects.toThrow(/offline execution/);
+  } finally {
+    globalThis.fetch = fetch;
+    await rm(cache, { recursive: true, force: true });
+  }
+});
+
+test("standalone preserve loads retain direct annotations under both profiles", async () => {
+  const api = await loadPublicApi({
+    packageDirectory: fileURLToPath(new URL("../../", import.meta.url)),
+  });
+  const cache = await mkdtemp(join(tmpdir(), "owlapi-single-"));
+  try {
+    const data = catalogue();
+    const [root] = data.fixtures;
+    data.fixtures = [root];
+    root.imports = [];
+    root.verification.expectedImports = [];
+    root.source.text =
+      'Ontology(<urn:alpha> Annotation(<urn:ann> "test") Declaration(Class(<urn:A>)))';
+    root.byteLength = 78;
+    root.sha256 =
+      "e224b4127675dc1a0148a3a76f8c4e18f7d93867397fd83230d20ec232512751";
+    const selection = await select(data);
+    const [resolved] = await resolveLoads(
+      selection.selected,
+      selection.catalogue,
+      cache,
+    );
+    expect(resolved.loaderOptions).toMatchObject({
+      remoteImports: false,
+      missingImportHandling: "diagnostic",
+    });
+    for (const behaviorProfileId of ["normative-v1", "java-owlapi-5.5.1"]) {
+      const request = {
+        ...resolved,
+        behaviorProfileId,
+        parsingMode: "preserve",
+        sourceTransport: "in-memory-string",
+      };
+      const run = await prepareInMemoryOperation(
+        api,
+        request,
+        [],
+        async (operation) => {
+          await operation();
+          return { wallMs: 1 };
+        },
+      );
+      const { members, inputs } = await run();
+      expect(inputs.profile).toBe(behaviorProfileId);
+      expect(members).toEqual([
+        {
+          root: true,
+          ontologyIRI: "urn:alpha",
+          versionIRI: null,
+          annotations: 1,
+          axioms: 1,
+        },
+      ]);
+    }
+  } finally {
+    await rm(cache, { recursive: true, force: true });
+  }
+});
+
+test("the preserve worker retains the verified prefix for each failure phase", async () => {
+  const api = await loadPublicApi({
+    packageDirectory: fileURLToPath(new URL("../../", import.meta.url)),
+  });
+  const cache = await mkdtemp(join(tmpdir(), "owlapi-progress-"));
+  try {
+    const { selected, catalogue: data } = await select(catalogue());
+    const [resolved] = await resolveLoads(selected, data, cache);
+    const request = {
+      ...resolved,
+      sourceTransport: "in-memory-string",
+      qos: "expected",
+    };
+    const host = { busyFraction: 0.11, refused: true };
+    const measurement = {
+      wallMs: 8,
+      operationMs: 5,
+      postOperationMs: 3,
+      maxEventLoopDelayMs: 0,
+      peakHeapBytes: 12345,
+      peakHeapDeltaBytes: 99,
+      retainedHeapDeltaBytes: -5,
+    };
+    const fail = () => {
+      throw Error("controlled refusal");
+    };
+    async function check(phase, expected) {
+      const sent = [];
+      const denied = [];
+      const observed = structuredClone(request);
+      if (phase === "prepare") observed.document.sha256 = "0".repeat(64);
+      if (phase === "verification")
+        observed.document.declaredOntologyIRI = "urn:other";
+      let managers = 0;
+      await reportPreserveLoad(observed, {
+        send: (message) => sent.push(message),
+        denied,
+        offline: () => !denied.length,
+        bind: () => ({
+          ...api,
+          OWLManager: {
+            createOWLOntologyManager(options) {
+              managers++;
+              if (
+                phase === "warmup" ||
+                (phase === "operation" && managers === 2)
+              )
+                fail();
+              return api.OWLManager.createOWLOntologyManager(options);
+            },
+          },
+        }),
+        observeQos: () =>
+          phase === "binding" || (phase === "postcondition" && sent.length)
+            ? "different"
+            : "expected",
+        activity: phase === "preflight" ? fail : () => host,
+        sample: async (operation) => {
+          expect(managers).toBe(1);
+          await operation();
+          if (phase === "network") denied.push("fetch");
+          return measurement;
+        },
+      });
+      const last = sent.pop();
+      expect(sent.map(({ kind }) => kind)).toEqual(
+        ["ready", "measurement", "observation"].slice(0, expected),
+      );
+      if (expected)
+        expect(sent[0]).toEqual({ kind: "ready", module: "index.js", ...host });
+      if (expected >= 2)
+        expect(sent[1]).toEqual({ kind: "measurement", measurement });
+      if (expected === 3) expect(sent[2].observation.members).toHaveLength(2);
+      expect(last).toEqual({
+        kind: "sample",
+        status: phase ? (expected ? "failed" : "refused") : "completed",
+        ...(phase && { reason: phase === "network" ? "verification" : phase }),
+      });
+    }
+    for (const [phase, expected] of [
+      ["binding", 0],
+      ["preflight", 0],
+      ["prepare", 1],
+      ["warmup", 1],
+      ["operation", 1],
+      ["verification", 2],
+      ["network", 2],
+      ["postcondition", 3],
+      [null, 3],
+    ])
+      await check(phase, expected);
+  } finally {
     await rm(cache, { recursive: true, force: true });
   }
 });

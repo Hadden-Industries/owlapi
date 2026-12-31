@@ -21,6 +21,7 @@ import { failureOutcome as failure } from "./failure-outcome.mjs";
 import { importEvidence } from "./import-evidence.mjs";
 import {
   loadDifference,
+  observeSettings,
   trialOutcome,
   VerificationError,
   verifiedRejection,
@@ -58,107 +59,6 @@ function checkTrial({ configuration, sourceClock }, sample) {
     "js",
     { sampleId, count: 1 },
   );
-}
-
-// Mirror NUMERIC_LIMITS in model/owlOntologyLoaderConfiguration.js without
-// loading the checkout into the sampled process. Archives may expose only a
-// subset, including non-enumerable accessors on the prototype.
-const publicLimits = [
-  "maxAnnotationDepth",
-  "maxAxioms",
-  "maxBlankNodes",
-  "maxEntityDeclarations",
-  "maxEntityExpansionDepth",
-  "maxEntityReplacementLength",
-  "maxExpandedXmlBytes",
-  "maxExpressionDepth",
-  "maxImportCount",
-  "maxImportDepth",
-  "maxInputBytes",
-  "maxQuads",
-  "maxRdfListLength",
-  "maxRedirects",
-  "maxRemoteDocumentBytes",
-  "maxRetries",
-  "maxSniffBytes",
-  "maxSniffTriviaBytes",
-  "maxTokenCount",
-  "maxTokenLength",
-  "maxTurtleNestingDepth",
-  "maxXmlNestingDepth",
-  "timeoutMs",
-];
-
-// Read each getter once so the digest describes the values actually checked.
-// No clock or completed model is required to observe loader configuration.
-function observeSettings({ configuration, sourceClock }) {
-  const { loaderOptions = {}, sourceTransport } = request;
-  const profile = configuration.getBehaviorProfileId();
-  const parsingMode = configuration.parsingMode;
-  const transport = sourceClock.transport;
-  const requested = new Map(
-    Object.keys(loaderOptions).map((key) => [key, configuration[key]]),
-  );
-  const setting = (key) =>
-    requested.has(key) ? requested.get(key) : configuration[key];
-  const limits = {};
-  for (const key of new Set([
-    ...publicLimits.filter((name) => name in configuration),
-    ...Object.keys(configuration),
-    ...requested.keys(),
-  ])) {
-    if (!/^max[A-Z]|^timeoutMs$/u.test(key)) continue;
-    const value = setting(key);
-    if (value === undefined && requested.has(key)) continue;
-    if (value === Infinity) limits[key] = "unlimited";
-    else if (Number.isSafeInteger(value) && value >= 0) limits[key] = value;
-    else throw new VerificationError("loader-limit", "Invalid loader limit");
-  }
-  // Java reads this private limit through a getter. Mirror the XML policy's
-  // signed-int parsing and effective unlimited value without importing local OWLAPI.
-  if (profile === "java-owlapi-5.5.1") {
-    const raw = configuration.getEntityExpansionLimit();
-    const value = Number(raw);
-    if (!/^[+-]?\d+$/u.test(raw) || value < -2147483648 || value > 2147483647)
-      throw new VerificationError(
-        "entity-limit",
-        "Invalid entity expansion limit",
-      );
-    limits.entityExpansionLimit = value > 0 ? value : "unlimited";
-  }
-  // Bind observed package defaults too. Do not copy arbitrary configuration values.
-  const options = {};
-  for (const key of [
-    "collectWarnings",
-    "loadAnnotationAxioms",
-    "remoteImports",
-    "remoteJsonLdContexts",
-    "sourceLocations",
-    "rdfDatasetGraphPolicy",
-    "missingImportHandling",
-  ]) {
-    options[key] = setting(key) ?? null;
-  }
-  for (const [key, value] of requested)
-    if (!Object.hasOwn(limits, key) && !Object.hasOwn(options, key))
-      options[key] = value ?? null;
-  return {
-    settings: comparisonIdentity({
-      profile,
-      parsingMode,
-      limits,
-      options,
-      transport,
-    }),
-    matches:
-      transport.root === sourceTransport &&
-      transport.imports.every((item) => item.transport === sourceTransport) &&
-      profile === request.behaviorProfileId &&
-      parsingMode === request.parsingMode &&
-      Object.entries(loaderOptions).every(
-        ([key, value]) => requested.get(key) === value,
-      ),
-  };
 }
 
 function axiomCount(ontology, directCounts) {
@@ -352,7 +252,7 @@ async function measure(resolveImport, consumerURL) {
         });
       let actual;
       try {
-        actual = observeSettings(prepared);
+        actual = observeSettings(request, prepared);
       } catch {
         // A broken getter cannot erase the original refusal or its clocks.
       }
@@ -384,7 +284,7 @@ async function measure(resolveImport, consumerURL) {
     try {
       closure = sample.manager.getImportsClosure(root);
       proof = importEvidence(request, sample, closure);
-      actual = observeSettings(prepared);
+      actual = observeSettings(request, prepared);
       current = {
         ...closureCounts(root, closure, proof.acquisition, directCounts),
         settings: actual.settings,

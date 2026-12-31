@@ -244,19 +244,35 @@
       "retirement": "Keep one owner while referenced. Remove duplicates after parity."
     },
     {
+      "id": "preserve-sampling",
+      "role": "shared",
+      "paths": [
+        "util/benchmarkSampling.mjs"
+      ],
+      "callers": "In-memory preserve-load operation",
+      "subject": "Fresh manager in an admitted JS consumer",
+      "operation": "Sample one load after the discarded warm-up with sampleEventLoop",
+      "metrics": "Wall, operation, terminal and event-loop delay ms, heap bytes with 5 ms sampling",
+      "output": "Native operation and terminal observations",
+      "readers": "Preserve worker",
+      "replacement": "Shared event-loop sampler",
+      "parity": "benchmarkSampling.test.js retains the final turn and catalogue.test.mjs checks traversal after sampling.",
+      "retirement": "Keep the sampler while used by any live protocol."
+    },
+    {
       "id": "parser-admission",
       "role": "shared",
       "paths": [
         "util/benchmarkEnvironment.mjs"
       ],
-      "callers": "Parser imports and comparison controller",
+      "callers": "Parser imports, comparison controller and preserve-load worker",
       "subject": "Host and parser controls",
       "operation": "Check quiescence and re-export the shared bounded detection gate",
       "metrics": "CPU times fraction, wall ms, heap bytes",
       "output": "Refusals and gate results",
       "readers": "Parser drivers and comparison admission",
       "replacement": "Common admission and typed control checks",
-      "parity": "Busy host and scaled mismatch regressions still fail.",
+      "parity": "Busy hosts refuse quiet admission. DEC-129 preserves busy observations separately. Missing activity cannot establish quiet.",
       "retirement": "Keep one owner while referenced. Remove duplicates after parity."
     },
     {
@@ -1106,16 +1122,17 @@
       "role": "shared",
       "paths": [
         "util/owlapi-reference/comparison-load.mjs",
+        "util/performance/in-memory-load.mjs",
         "util/owlapi-reference/comparison-clock.mjs"
       ],
       "callers": "JS load workers and RDF/XML end-to-end workload",
       "subject": "npm or archive JS consumer or explicit source, including checkout-only parser",
       "operation": "Prepare transport and execute manager load, preserving one-argument parser defaults",
-      "metrics": "process.hrtime.bigint ns for workers, enclosing parser wall ms and heap bytes for RDF/XML",
+      "metrics": "process.hrtime.bigint ns for workers, enclosing parser wall ms and heap bytes for RDF/XML, sampleEventLoop ms and heap bytes for preserve loads",
       "output": "Load and model observations",
       "readers": "Worker readers",
       "replacement": "Common JS loader with explicit protocol",
-      "parity": "Preserve strict-first failure and source-through-load start.",
+      "parity": "Preserve strict-first failure and source-through-load start. Catalogue tests remove root and mapped files before the in-memory warm-up.",
       "retirement": "Keep one owner while referenced. Remove duplicates after parity."
     },
     {
@@ -1170,6 +1187,22 @@
       "retirement": "Keep the shared worker while used by checkout programs."
     },
     {
+      "id": "preserve-worker",
+      "role": "producer",
+      "paths": [
+        "util/performance/preserve-worker.mjs"
+      ],
+      "callers": "Guarded consumer entry under test only, pending controller integration",
+      "subject": "Signed source or installed package via the consumer root export",
+      "operation": "One discarded warm-up and one in-memory load with fresh managers and pinned local imports",
+      "metrics": "sampleEventLoop wall, operation, terminal and delay ms, sampled heap bytes and CPU busy fraction",
+      "output": "Readiness, native measurement, verified model and terminal status",
+      "readers": "Controlled protocol tests pending scheduled log integration",
+      "replacement": "Common JS loader, settings and model evidence with shared sampler",
+      "parity": "catalogue.test.mjs and preserve-worker.test.mjs check boundaries, refusal and retained progress.",
+      "retirement": "Keep the protocol while required by the 320-load comparison."
+    },
+    {
       "id": "isolated-worker",
       "role": "producer",
       "paths": [
@@ -1196,8 +1229,8 @@
         "util/performance/model-outcome.mjs",
         "util/performance/import-evidence.mjs"
       ],
-      "callers": "Worker and runner",
-      "subject": "npm or archive JS consumer",
+      "callers": "Worker, preserve-load operation and runner",
+      "subject": "Signed source, npm or archive JS consumer",
       "operation": "Validate observations, outcomes and import evidence",
       "metrics": "hrtime.bigint ns and peak working set bytes",
       "output": "Readings or explicit failures",

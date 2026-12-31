@@ -1,6 +1,7 @@
 import {
   assertQuiescentMachine,
   cpuBusyFraction,
+  observeMachineActivity,
 } from "./benchmarkEnvironment.mjs";
 import * as benchmarkEnvironment from "./benchmarkEnvironment.mjs";
 
@@ -24,6 +25,24 @@ describe("cpuBusyFraction", () => {
   it("reports a fully idle machine as zero", () => {
     expect(cpuBusyFraction(snapshot(1000, 500), snapshot(2000, 500))).toBe(0);
   });
+});
+
+it("retains the quiet boundary and busy refusal, never a missing observation", async () => {
+  const observe = (after) =>
+    observeMachineActivity({
+      readCpus: readsInOrder(snapshot(0, 0), after),
+      sampleMs: 0,
+    });
+  await expect(observe(snapshot(90, 10))).resolves.toEqual({
+    busyFraction: 0.1,
+    refused: false,
+  });
+  await expect(observe(snapshot(89, 11))).resolves.toEqual({
+    busyFraction: 0.11,
+    refused: true,
+  });
+  for (const after of [[], snapshot(0, 0), snapshot(-1, 2), snapshot(1, NaN)])
+    await expect(observe(after)).rejects.toThrow(/Missing CPU/);
 });
 
 describe("assertQuiescentMachine", () => {

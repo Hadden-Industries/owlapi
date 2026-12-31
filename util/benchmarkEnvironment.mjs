@@ -25,23 +25,57 @@ const totals = (snapshot) =>
     { busy: 0, total: 0 },
   );
 
-export const cpuBusyFraction = (before, after) => {
+function fraction(before, after, unavailable) {
   const start = totals(before);
   const end = totals(after);
   const elapsed = end.total - start.total;
-  return elapsed <= 0 ? 0 : (end.busy - start.busy) / elapsed;
-};
+  return elapsed <= 0 ? unavailable : (end.busy - start.busy) / elapsed;
+}
 
-export const assertQuiescentMachine = async ({
-  maxBusyFraction = DEFAULT_MAX_BUSY_FRACTION,
-  readCpus = cpus,
-  sampleMs = DEFAULT_SAMPLE_MS,
-} = {}) => {
+export const cpuBusyFraction = (before, after) => fraction(before, after, 0);
+
+async function activity(
+  {
+    maxBusyFraction = DEFAULT_MAX_BUSY_FRACTION,
+    readCpus = cpus,
+    sampleMs = DEFAULT_SAMPLE_MS,
+  } = {},
+  strict = false,
+) {
   const before = readCpus();
   await delay(sampleMs);
-  const busyFraction = cpuBusyFraction(before, readCpus());
+  const after = readCpus();
+  const busyFraction = fraction(before, after, strict ? NaN : 0);
+  if (
+    strict &&
+    (before.length !== after.length ||
+      !Number.isFinite(busyFraction) ||
+      busyFraction < 0 ||
+      busyFraction > 1)
+  )
+    throw Error("Missing CPU activity evidence");
+  return {
+    busyFraction,
+    refused: busyFraction > maxBusyFraction,
+    maxBusyFraction,
+    sampleMs,
+  };
+}
 
-  if (busyFraction > maxBusyFraction) {
+// DEC-129 retains a refused observation separately from quiet measurements.
+// An unavailable observation cannot establish quiet activity.
+export async function observeMachineActivity({ readCpus, sampleMs } = {}) {
+  const { busyFraction, refused } = await activity(
+    { readCpus, sampleMs },
+    true,
+  );
+  return { busyFraction, refused };
+}
+
+export const assertQuiescentMachine = async (options) => {
+  const { busyFraction, refused, maxBusyFraction, sampleMs } =
+    await activity(options);
+  if (refused) {
     throw new Error(
       [
         `The machine is not idle: ${(busyFraction * 100).toFixed(1)}% of processor time was busy`,

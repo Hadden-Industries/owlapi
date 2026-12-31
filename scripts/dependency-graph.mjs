@@ -308,6 +308,8 @@ const measurementInternals = performanceModules(
   "structural-outcome",
   "verify-inputs",
   "parser-worker",
+  "preserve-worker",
+  "in-memory-load",
   "worker",
   "worker-environment",
   "worker-readings",

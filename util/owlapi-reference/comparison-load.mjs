@@ -8,6 +8,7 @@ import {
   comparisonStageFailure as failure,
   isRetryableStrictRefusal,
   publishComparisonJson,
+  sha256,
 } from "./comparison-evidence.mjs";
 
 /** Preserve the package receiver and the parser's one-argument default load.
@@ -77,6 +78,61 @@ export function installOfflineFetch(describe = String) {
   return networkRequests;
 }
 
+// Only the async admission path can supply this capability. No file-backed
+// source is available to an in-memory operation, even for nested imports.
+const admittedText = Symbol("admittedText");
+
+export async function prepareInMemoryComparisonLoad(
+  api,
+  request,
+  networkRequests,
+) {
+  if (
+    request.sourceTransport !== "in-memory-string" ||
+    request.performance?.clock !== "in-memory" ||
+    request.performance.measurement !== true ||
+    request.scenario === "strict-first"
+  )
+    throw Error("Expected an in-memory measurement request");
+
+  const texts = new Map();
+  const documents = new Map();
+  const aliases = new Map();
+  for (const entry of [request.document, ...request.imports]) {
+    const { path, sha256: pin, byteLength, documentIRI, syntax } = entry;
+    const previous = documents.get(documentIRI);
+    if (previous && (previous.sha256 !== pin || previous.syntax !== syntax))
+      throw Error("Conflicting in-memory documents");
+    documents.set(documentIRI, entry);
+    if (entry !== request.document) {
+      const prior = aliases.get(entry.ontologyIRI);
+      if (prior && prior !== documentIRI)
+        throw Error("Conflicting in-memory mappings");
+      aliases.set(entry.ontologyIRI, documentIRI);
+    }
+    const cached = texts.get(path);
+    if (cached) {
+      if (cached.pin !== pin || cached.byteLength !== byteLength)
+        throw Error("Conflicting in-memory pins");
+      continue;
+    }
+    const bytes = await readFile(path);
+    if (!byteLength || bytes.length !== byteLength || sha256(bytes) !== pin)
+      throw Error("In-memory document differs from its pin");
+    const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    texts.set(path, { pin, byteLength, text });
+  }
+  const sources = new Map();
+  for (const entry of [request.document, ...request.imports])
+    sources.set(entry, texts.get(entry.path).text);
+  return prepareComparisonLoad(
+    api,
+    { ...request, [admittedText]: sources },
+    undefined,
+    networkRequests,
+  );
+}
+
 /** Prepare one worker's pinned documents, configuration and fresh-manager factory.
  * Reuse the log from installOfflineFetch or install the guard here. Use one request per
  * worker and load sequentially. Untimed stream evidence requires a directory.
@@ -87,6 +143,13 @@ export function prepareComparisonLoad(
   directory,
   networkRequests = installOfflineFetch(),
 ) {
+  const memory = request[admittedText];
+  if (
+    !memory &&
+    (request.sourceTransport === "in-memory-string" ||
+      request.performance?.clock === "in-memory")
+  )
+    throw Error("In-memory documents require admission");
   const importRequests = [];
   const parameters = {
     behaviorProfileId: request.behaviorProfileId,
@@ -106,6 +169,7 @@ export function prepareComparisonLoad(
       ] ?? request.sourceTransport)
     : request.sourceTransport;
   const usesByteStream = (document) =>
+    !memory &&
     (transport === "stream" ||
       (transport !== "string" &&
         (document.syntax === "rdfxml" ||
@@ -113,7 +177,11 @@ export function prepareComparisonLoad(
           document.byteLength > bufferLimits.MAX_STRING_LENGTH))) &&
     typeof api.StreamDocumentSource === "function";
   const effectiveTransport = (document) =>
-    usesByteStream(document) ? "lazy-stream" : "eager-string";
+    memory
+      ? "in-memory-string"
+      : usesByteStream(document)
+        ? "lazy-stream"
+        : "eager-string";
   let acquisitionFailure;
   const recordAcquisitionFailure = (document) => {
     if (sourceThroughLoad)
@@ -204,9 +272,14 @@ export function prepareComparisonLoad(
     }
     let text;
     try {
-      text = new TextDecoder("utf-8", { fatal: true }).decode(
-        await readFile(document.path),
-      );
+      if (memory) {
+        text = memory.get(document);
+        if (text === undefined) throw Error("Unadmitted in-memory document");
+      } else {
+        text = new TextDecoder("utf-8", { fatal: true }).decode(
+          await readFile(document.path),
+        );
+      }
     } catch (error) {
       recordAcquisitionFailure(document);
       throw error;
@@ -248,7 +321,7 @@ export function prepareComparisonLoad(
             getDocumentIRI(iri) {
               const documentIRI = definitionByIri.get(iri.value) ?? null;
               const mapping = { ontologyIRI: iri.value, documentIRI };
-              importRequests.push(mapping);
+              if (!memory) importRequests.push(mapping);
               evidence?.mappings.push(mapping);
               if (!documentIRI)
                 throw new Error(
@@ -285,7 +358,7 @@ export function prepareComparisonLoad(
     throw new Error(
       "Installed candidate cannot provide the selected input transport",
     );
-  const sourceClock = sourceThroughLoad && {
+  const sourceClock = (sourceThroughLoad || memory) && {
     transport: {
       root: effectiveTransport(request.document),
       imports: request.imports.map((document) => ({
@@ -304,6 +377,26 @@ export function prepareComparisonLoad(
   ) {
     eagerSource = api.StringDocumentSource;
     Reflect.construct(constructorProbe, [], eagerSource);
+  }
+  if (memory) {
+    eagerSource = api.StringDocumentSource;
+    Reflect.construct(constructorProbe, [], eagerSource);
+    return {
+      configuration,
+      networkRequests,
+      sourceClock,
+      async loadInMemory() {
+        const evidence = { mappings: [], reads: [], pending: 0 };
+        const manager = createManager(evidence);
+        const source = await openDocument(request.document, evidence);
+        const ontology = await loadPreparedDocument(
+          manager,
+          source,
+          configuration,
+        );
+        return { manager, ontology, evidence };
+      },
+    };
   }
   const strictFirst = request.scenario === "strict-first";
 

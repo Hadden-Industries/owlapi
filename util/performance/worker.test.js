@@ -27,19 +27,25 @@ const test = ["linux", "win32"].includes(process.platform)
   ? portableTest
   : portableTest.skip;
 
-test("worker bootstrap needs neither npm nor the checkout library", async () => {
-  const cwd = await mkdtemp(join(tmpdir(), "owlapi-bootstrap-"));
-  try {
-    await writeFile(join(cwd, "request.json"), "{}");
-    // Stop before run() resolves a subject. Neither npm's location nor the
-    // checkout's installed dependencies should affect the worker baseline.
-    const bootstrap = `
+test.each(["worker", "preserve-worker"])(
+  "%s bootstrap needs neither npm nor the checkout library",
+  async (name) => {
+    const cwd = await mkdtemp(join(tmpdir(), "owlapi-bootstrap-"));
+    try {
+      await writeFile(join(cwd, "request.json"), "{}");
+      // Stop before run() resolves a subject. Neither npm's location nor the
+      // checkout's installed dependencies should affect the worker baseline.
+      const bootstrap = `
       import assert from "node:assert/strict";
       import { registerHooks } from "node:module";
       const worker = process.argv[1];
       const directories = [new URL(".", worker), new URL("../owlapi-reference/", worker)];
       const helpers = ["canonical-json", "java-toolchain", "release-file-utils", "release-identity"]
         .map(name => new URL("../../scripts/" + name + ".mjs", worker).href);
+      if (worker.endsWith("/preserve-worker.mjs")) {
+        for (const name of ["benchmarkSampling", "benchmarkEnvironment"])
+          helpers.push(new URL("../" + name + ".mjs", worker).href);
+      }
       registerHooks({
         load(url, context, next) {
           if (!url.startsWith("node:") && !helpers.includes(url) &&
@@ -50,21 +56,22 @@ test("worker bootstrap needs neither npm nor the checkout library", async () => 
       });
       assert.equal(typeof (await import(worker)).run, "function");
     `;
-    execFileSync(
-      process.execPath,
-      [
-        "--input-type=module",
-        "-e",
-        bootstrap,
-        new URL("./worker.mjs", import.meta.url).href,
-        "request.json",
-      ],
-      { cwd, env: workerEnvironment(), windowsHide: true },
-    );
-  } finally {
-    await rm(cwd, { recursive: true, force: true });
-  }
-});
+      execFileSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "-e",
+          bootstrap,
+          new URL(`./${name}.mjs`, import.meta.url).href,
+          "request.json",
+        ],
+        { cwd, env: workerEnvironment(), windowsHide: true },
+      );
+    } finally {
+      await rm(cwd, { recursive: true, force: true });
+    }
+  },
+);
 
 // Exercise ESM selection from the consumer, including the actual import
 // resolution after the observer sees the URL. No measurement is launched.
