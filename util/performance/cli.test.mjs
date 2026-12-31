@@ -10,6 +10,7 @@ import { inputDigest } from "./input-identity.mjs";
 import { importEvidence } from "./import-evidence.mjs";
 import { createRequire } from "node:module";
 import {
+  copyFile,
   mkdir,
   mkdtemp,
   readdir,
@@ -19,6 +20,7 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { performanceCommand } from "./cli.mjs";
 import { createRun, readRun } from "./records.mjs";
 
@@ -392,41 +394,13 @@ test("list recovers a real interrupted measurement and the same plan repeats wit
   assert.ok(expectedSeconds > 0);
   assert.ok(!JSON.stringify({ plan, cases }).includes("owlapi-cli-"));
   const id = "20261224T181500Z-123456ab";
-  await createRun(directory, {
-    plan,
-    cases,
-    run: {
-      t: "run",
-      run: id,
-      campaign: null,
-      follows: null,
-      share: 1,
-      attempt: 1,
-      control: false,
-      package: 1,
-      environment: {
-        platform: "win32",
-        release: "11",
-        arch: "x64",
-        cpu: "CPU",
-        runtime: "v26.15.1",
-        heapMiB: 2048,
-        jobMiB: 4096,
-        affinity: "all",
-        power: "balanced",
-        qos: "normal",
-        clock: "source-through-load",
-        sampler: "peak-working-set",
-        resolvedModule: "dist/index.js",
-        compileCache: false,
-      },
-    },
-  });
+  await startRun(directory, plan, cases, id);
   const list = () =>
     performanceCommand(["list", "--directory", directory], lock);
   const [row] = await list();
   assert.equal(row.run, id);
   assert.equal(row.localOnly, true);
+  assert.equal(row.publication, "unverified");
   assert.ok(Number.isInteger(row.ageSeconds));
   assert.equal(row.state, "interrupted");
   assert.equal(row.planned, 5);
@@ -471,6 +445,102 @@ test("list recovers a real interrupted measurement and the same plan repeats wit
     /Run name mismatch/,
   );
 });
+
+async function startRun(directory, plan, cases, id) {
+  await createRun(directory, {
+    plan,
+    cases,
+    run: {
+      t: "run",
+      run: id,
+      campaign: null,
+      follows: null,
+      share: 1,
+      attempt: 1,
+      control: false,
+      package: 1,
+      environment: {
+        platform: "win32",
+        release: "11",
+        arch: "x64",
+        cpu: "CPU",
+        runtime: "v26.15.1",
+        heapMiB: 2048,
+        jobMiB: 4096,
+        affinity: "all",
+        power: "balanced",
+        qos: "normal",
+        clock: "source-through-load",
+        sampler: "peak-working-set",
+        resolvedModule: "dist/index.js",
+        compileCache: false,
+      },
+    },
+  });
+}
+
+test.each(["matching", "malformed"])(
+  "list ignores a %s checkout reading and still validates local runs",
+  async (kind) => {
+    const [, directory, , cache] = await isolate();
+    const id = "20261224T181500Z-123456ab";
+    const selection = await planMeasurement({
+      source: "npm",
+      version: packageIdentity.version,
+      test: "ontology.load",
+      fixture: ["cgmes-range-less"],
+      "parsing-mode": ["preserve"],
+    });
+    const { plan, cases } = await selection.freeze(packageIdentity, cache);
+    await startRun(directory, plan, cases, id);
+    const local = join(directory, id + ".jsonl");
+    const checkout = join(root, "checkout.jsonl");
+    const readings = new URL(
+      "../../docs/performance/readings/",
+      import.meta.url,
+    );
+    const fs = await import("node:fs/promises");
+    const records = await import("./records.mjs");
+    try {
+      jest.unstable_mockModule("node:fs/promises", () => ({
+        ...fs,
+        readdir: (path, ...args) =>
+          path.href === readings.href
+            ? ["checkout.jsonl"]
+            : readdir(path, ...args),
+      }));
+      jest.unstable_mockModule("./records.mjs", () => ({
+        ...records,
+        readRun: (path) =>
+          readRun(
+            path === fileURLToPath(new URL("checkout.jsonl", readings))
+              ? checkout
+              : path,
+          ),
+      }));
+      await jest.isolateModulesAsync(async () => {
+        const { performanceCommand } = await import("./cli.mjs");
+        const list = () =>
+          performanceCommand(
+            ["list", "--directory", directory],
+            join(root, "lock.sqlite"),
+          );
+        await records.recoverRuns(directory);
+        if (kind === "matching") await copyFile(local, checkout);
+        else await writeFile(checkout, "broken");
+        const [row] = await list();
+        assert.equal(row.localOnly, true);
+        assert.equal(row.publication, "unverified");
+        assert.equal(row.sha256, (await readRun(local)).end.sha256);
+        await writeFile(local, "broken");
+        await assert.rejects(list(), /Incomplete line/);
+      });
+    } finally {
+      jest.unstable_unmockModule("./records.mjs");
+      jest.unstable_unmockModule("node:fs/promises");
+    }
+  },
+);
 
 test("list and archive dry run work without Java, checkout modules or the legacy controller", async () => {
   const options = await isolate();

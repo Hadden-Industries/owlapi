@@ -2,7 +2,6 @@
 import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { isAbsolute, join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { createInterface } from "node:readline";
 import { withComparisonHostLock } from "../../scripts/comparison-host-lock.mjs";
@@ -11,7 +10,6 @@ import { measurementMethod, planMeasurement } from "./plan.mjs";
 import { installSubject } from "./subject.mjs";
 
 const home = join(homedir(), ".owlapi");
-const readings = new URL("../../docs/performance/readings/", import.meta.url);
 const string = { type: "string" };
 const axis = { ...string, multiple: true };
 const options = {
@@ -65,20 +63,14 @@ async function localRun(directory, id) {
   return record;
 }
 
-/** Compare checked evidence digests, not filenames. Oldest local runs appear first. */
+/** List validated local runs, oldest first. A checkout or remote-tracking ref
+ * cannot prove publication. Until publication can be verified, localOnly means
+ * retain the local copy, even if a matching reading exists elsewhere. */
 async function listRuns(directory) {
   const files = await readdir(directory).catch((error) => {
     if (error.code === "ENOENT") return [];
     throw error;
   });
-  const published = new Set();
-  for (const file of await readdir(readings)) {
-    if (file.endsWith(".jsonl") && file !== "withdrawn.jsonl") {
-      published.add(
-        (await readRun(fileURLToPath(new URL(file, readings)))).end.sha256,
-      );
-    }
-  }
   const result = [];
   const now = Date.now();
   for (const file of files.sort()) {
@@ -97,7 +89,8 @@ async function listRuns(directory) {
     result.push({
       run: id,
       ageSeconds: Math.floor((now - start) / 1000),
-      localOnly: !published.has(end.sha256),
+      localOnly: true,
+      publication: "unverified",
       state: end.state,
       planned: end.planned,
       recorded: end.recorded,
