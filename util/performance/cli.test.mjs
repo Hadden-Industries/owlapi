@@ -14,7 +14,9 @@ import {
   mkdir,
   mkdtemp,
   readdir,
+  realpath,
   rm,
+  symlink,
   writeFile,
   rename,
 } from "node:fs/promises";
@@ -615,8 +617,19 @@ test("list and archive dry run work without Java, checkout modules or the legacy
     console.log(JSON.stringify({list, result:await performanceCommand(args, lock)}));
   `;
   const env = { ...process.env };
+  if (process.platform !== "win32") {
+    // Git and Java can share /usr/bin. Expose only Git for harness identity.
+    const git = execFileSync("/bin/sh", ["-c", "command -v git"], {
+      env,
+      encoding: "utf8",
+    }).trimEnd();
+    const bin = join(root, "bin");
+    await mkdir(bin);
+    await symlink(await realpath(git), join(bin, "git"));
+    env.PATH = bin;
+  }
   for (const key of Object.keys(env)) {
-    if (key.toLowerCase() === "path")
+    if (process.platform === "win32" && key.toLowerCase() === "path")
       env[key] = env[key]
         .split(delimiter)
         .filter(

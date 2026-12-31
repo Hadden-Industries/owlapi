@@ -6238,7 +6238,7 @@ function validatePerformanceLinux(workflow, violations) {
             {
               name: "Check out the qualification revision",
               uses: actionReference("actions/checkout"),
-              with: { "persist-credentials": false },
+              with: { "fetch-depth": 0, "persist-credentials": false },
             },
             {
               name: "Set up the policy-owned Node/npm runtime",

@@ -51,6 +51,7 @@ describe("repository workflow governance", () => {
     [["on", "workflow_call"], { secrets: { token: { required: true } } }],
     [["jobs", "linux", "permissions", "contents"], "write"],
     [["jobs", "linux", "runs-on"], "self-hosted"],
+    [["jobs", "linux", "steps", 0, "with"], { "persist-credentials": false }],
     [["jobs", "linux", "steps", 0, "with", "persist-credentials"], true],
     [["jobs", "linux", "steps", 4, "continue-on-error"], true],
     [["jobs", "linux", "steps", 5, "run"], "npm test -- --passWithNoTests"],

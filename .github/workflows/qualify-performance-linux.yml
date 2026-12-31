@@ -24,6 +24,8 @@ jobs:
       - name: Check out the qualification revision
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # The comparison campaign verifies its original committed harness.
+          fetch-depth: 0
           persist-credentials: false
       - name: Set up the policy-owned Node/npm runtime
         uses: ./.github/actions/setup-producer
