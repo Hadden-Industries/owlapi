@@ -532,16 +532,25 @@ function checkProgramPlan(plan, cases) {
   } = plan;
   admitBenchmarkPolicy({ ...rules, revision, controls });
   const batch = batchProtocol(plan);
-  if (!batch) {
+  const profile = plan.protocol === "load-profile/1";
+  if (!batch && !profile) {
     if (subject.head !== plan.code || plan.engine !== "javascript")
       throw Error("Invalid checkout binding");
   } else if (plan.engine === "javascript") {
     if (
-      !["npm", "archive"].includes(subject.source) ||
+      !(
+        profile
+          ? ["archive", "signed-source", "webvowl-installed"]
+          : ["npm", "archive"]
+      ).includes(subject.source) ||
+      (subject.source === "signed-source" &&
+        new Set(subject.patches.map(([path]) => path)).size !==
+          subject.patches.length) ||
       npmSemver.valid(subject.version) !== subject.version
     )
       throw Error("Invalid API batch package");
-    validatePins(subject.dependencies);
+    if (subject.source !== "webvowl-installed")
+      validatePins(subject.dependencies);
   } else if (subject.source !== "java-release") {
     throw Error("Expected released Java subject");
   }
@@ -563,7 +572,9 @@ function checkProgramPlan(plan, cases) {
       throw Error("Invalid API memory roster or size");
   }
   const definition = row.definition;
-  if (batch) {
+  if (profile) {
+    checkProfileDefinition(definition, plan);
+  } else if (batch) {
     const js = plan.engine === "javascript";
     checkBatchCounts(definition);
     if (
@@ -611,9 +622,7 @@ function batchReplyLimit({ workloadIds, runCount }) {
   return 2048 + workloadIds.length * (256 + runCount * 96);
 }
 
-// A failure before first use adds no group. Later failures can end in a
-// partial group, without adding warm-up timings or padding missing samples.
-function checkBatchBinding(binding, definition, subject, host) {
+function checkNativeBinding(binding, definition, subject, host) {
   const js = definition.engine === "javascript";
   if (
     js
@@ -625,9 +634,11 @@ function checkBatchBinding(binding, definition, subject, host) {
         binding.jdkSha256 !== subject.jdkSha256 ||
         binding.maxHeapMiB !== subject.maxHeapMiB
   )
-    throw Error("Invalid API batch binding");
+    throw Error("Invalid native program binding");
 }
 
+// A failure before first use adds no group. Later failures can end in a
+// partial group, without adding warm-up timings or padding missing samples.
 function checkBatchWorker(row, definition, subject, host) {
   const { phases } = row;
   const js = definition.engine === "javascript";
@@ -684,6 +695,184 @@ function checkBatchWorker(row, definition, subject, host) {
     throw Error("API batch samples exceed worker interval");
 }
 
+// Fixed envelope, control and activity plus at most six bounded numeric
+// observations per iteration. Raw stacks, document names and paths stay private.
+function profileReplyLimit({ runCount }) {
+  return 4096 + 512 * runCount;
+}
+
+function checkProfileDefinition(definition, plan) {
+  const { engine, method, load, clock, warmupCount, runCount } = definition;
+  const js = engine === "javascript";
+  const web = method?.startsWith("webvowl-");
+  const [subject] = plan.packages;
+  if (
+    !load ||
+    engine !== plan.engine ||
+    (subject.source === "signed-source"
+      ? definition.node !== "v" + subject.node
+      : (subject.source === "webvowl-installed") !== web) ||
+    (definition.witnessOutputBytes !== undefined &&
+      (method !== "v8-stages" || subject.source !== "archive")) ||
+    (method === "jfr-method-trace") === js ||
+    clock !== (js ? "performance.now" : "jfr-duration") ||
+    ["node", "gc"].some((key) => Object.hasOwn(definition, key) !== js) ||
+    ["applicationSha256", "operation", "compareView"].some(
+      (key) => Object.hasOwn(definition, key) !== web,
+    ) ||
+    (method === "webvowl-reopen" &&
+      definition.operation !== "open-canonical-model") ||
+    (definition.compareView && (method !== "webvowl-open" || runCount !== 4)) ||
+    warmupCount !== (web ? 0 : 2) ||
+    (method === "webvowl-reopen" && runCount !== 3) ||
+    (method === "webvowl-open" && ![3, 4].includes(runCount)) ||
+    load.n !== 1 ||
+    load.share !== 1 ||
+    Object.hasOwn(load, "control") ||
+    load.metric !== "ontology.load" ||
+    load.fixture.length > 256 ||
+    !/^[a-zA-Z0-9_-]+(?:[./][a-zA-Z0-9_-]+)*$/u.test(load.fixture) ||
+    (load.sourceTransport === "file-stream") === js ||
+    (js &&
+      (!["normative-v1", "java-owlapi-5.5.1"].includes(load.profile) ||
+        !["preserve", "compatible", "strict"].includes(load.parsingMode) ||
+        (load.loaderOptions.remoteImports &&
+          load.loaderOptions.missingImportHandling !== "throw") ||
+        load.loaderOptions.remoteJsonLdContexts)) ||
+    profileReplyLimit(definition) > plan.rules.maxRunBytes
+  )
+    throw Error("Invalid load profile definition");
+}
+
+// The trace is evidence for one observation only. Contents are never parsed
+// as records. A portable receipt alone cannot prove private bytes still exist.
+function traceBinding(binding, observation, reference) {
+  return comparisonIdentity({ binding, observation, reference });
+}
+
+export function profileTrace(binding, observation, purpose, bytes) {
+  if (
+    !Buffer.isBuffer(bytes) ||
+    !bytes.length ||
+    Object.hasOwn(observation, "trace")
+  )
+    throw Error("Expected private trace bytes and unbound observation");
+  const reference = {
+    purpose,
+    scope: "private-worker-trace",
+    bytes: bytes.length,
+    sha256: digest(bytes),
+  };
+  return {
+    ...reference,
+    bindingSha256: traceBinding(binding, observation, reference),
+  };
+}
+
+export function verifyProfileTrace({ binding, phases }, bytes) {
+  if (
+    phases.length !== 1 ||
+    phases[0].id !== "load-profile" ||
+    !phases[0].trace
+  )
+    throw Error("Expected one private profile trace");
+  const [{ trace, ...observation }] = phases;
+  assert.deepEqual(
+    trace,
+    profileTrace(binding, observation, trace.purpose, bytes),
+    "Private trace mismatch",
+  );
+}
+
+function checkProfileWorker(row, definition, subject, run) {
+  const { binding, phases } = row;
+  checkNativeBinding(binding, definition, subject, run.environment);
+  const { method, runCount, timeoutMs, load } = definition;
+  const complete = row.status === "completed";
+  if (
+    Object.hasOwn(row, "proofs") ||
+    phases.length > 1 ||
+    (complete && (!phases.length || row.ms > timeoutMs))
+  )
+    throw Error("Invalid profile dispatch");
+  if (!phases.length) return;
+  const [{ trace, ...observation }] = phases;
+  const { samples } = observation;
+  if (
+    observation.id !== "load-profile" ||
+    (!complete && trace) ||
+    !samples ||
+    samples.length > runCount ||
+    (complete && (samples.length !== runCount || !trace)) ||
+    (!complete && !samples.length)
+  )
+    throw Error("Invalid profile prefix");
+  if (trace) {
+    const { bindingSha256, ...reference } = trace;
+    if (
+      trace.purpose !== method ||
+      bindingSha256 !== traceBinding(binding, observation, reference)
+    )
+      throw Error("Invalid profile trace binding");
+  }
+  // Aggregate fields only exist after the complete sampler or control
+  // has returned. An interrupted prefix cannot claim their validation.
+  const extras = {
+    "jfr-method-trace": ["axioms", "gcPauseMs", "totalSamples"],
+    "v8-stages": [
+      "axioms",
+      "closureSetSha256",
+      "controlSha256",
+      "totalSamples",
+    ],
+    "webvowl-open": [
+      "operation",
+      "inputBytes",
+      ...(runCount === 3 ? ["totalSamples"] : []),
+    ],
+    "webvowl-reopen": [
+      "operation",
+      "inputBytes",
+      "serializedEntryBytes",
+      "viewSha256",
+    ],
+  };
+  const expected = complete ? extras[method] : [];
+  if (
+    (complete && observation.operation !== definition.operation) ||
+    Object.keys(observation).length !== 2 + expected.length ||
+    expected.some((key) => !Object.hasOwn(observation, key))
+  )
+    throw Error("Invalid profile summary");
+  let elapsed = 0;
+  for (const [i, sample] of samples.entries()) {
+    if (
+      method === "v8-stages"
+        ? sample.rootTransport !==
+            (load.sourceTransport === "lazy-stream" ? "stream" : "string") ||
+          sample.gcOverlapMs > sample.totalMs
+        : method === "jfr-method-trace"
+          ? sample.windowMs === undefined
+          : method === "webvowl-open"
+            ? sample.occurrences === undefined ||
+              sample.previewMs > sample.totalMs ||
+              (definition.operation === "open-canonical-model" &&
+                sample.previewMs !== undefined) ||
+              Object.hasOwn(sample, "viewSha256") !== definition.compareView
+            : sample.open === undefined ||
+              Object.keys(sample)[0] !== (i % 2 ? "recover" : "open")
+    )
+      throw Error("Invalid profile iteration");
+    elapsed +=
+      sample.totalMs ?? sample.windowMs ?? sample.open + sample.recover;
+  }
+  if (
+    elapsed > Math.min(row.ms + 1, timeoutMs) ||
+    observation.gcPauseMs > elapsed + 1e-6
+  )
+    throw Error("Invalid profile interval");
+}
+
 // A refusal after launch retains the interval but never operation timings.
 function checkProgramWorker(row, plan, program, run, turn) {
   if (turn) {
@@ -723,7 +912,7 @@ function checkProgramWorker(row, plan, program, run, turn) {
     row.ms === undefined ||
     row.idleRetries === undefined ||
     row.start + row.ms > Number.MAX_SAFE_INTEGER ||
-    (batch && row.idleRetries !== 0) ||
+    ((batch || plan.protocol === "load-profile/1") && row.idleRetries !== 0) ||
     (row.reason === "idle" && row.idleRetries !== 4)
   )
     throw Error("Invalid program worker interval or retries");
@@ -735,10 +924,17 @@ function checkProgramWorker(row, plan, program, run, turn) {
     binding.program !== comparisonIdentity(program)
   )
     throw Error("Invalid program worker binding");
+  if (
+    plan.protocol !== "load-profile/1" &&
+    phases?.some((phase) => phase.id === "load-profile" && phase.samples)
+  )
+    throw Error("Profile observations outside a diagnostic run");
+  if (plan.protocol === "load-profile/1")
+    return checkProfileWorker(row, program.definition, subject, run);
   if (batch) {
     if (Object.hasOwn(row, "proofs"))
       throw Error("Unexpected API batch proofs");
-    checkBatchBinding(binding, program.definition, subject, run.environment);
+    checkNativeBinding(binding, program.definition, subject, run.environment);
     if (turn) {
       const sample = row.sample;
       const js = plan.engine === "javascript";
@@ -2288,7 +2484,9 @@ function begin(plan, cases, run) {
       ? batchReplyLimit(cases[0].definition)
       : plan.protocol === "parser-program/1"
         ? parserReplyLimit(cases[0].definition)
-        : 0;
+        : plan.protocol === "load-profile/1"
+          ? profileReplyLimit(cases[0].definition)
+          : 0;
   const headerBytes = bytes;
   if (memory) reserve(bytes + replyLimit, planned);
   const native = nativeProtocol(plan);

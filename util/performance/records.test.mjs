@@ -39,6 +39,7 @@ import { join } from "node:path";
 import { createHash } from "node:crypto";
 import { retryFailedAppend } from "./append-recovery.mjs";
 import { performanceCommand } from "./cli.mjs";
+import { profileObservation } from "./profile-observation.mjs";
 import { verifyResolution } from "./resolution.mjs";
 import { readConsumerControls } from "./runtime-index.mjs";
 import { verifyPinnedFile } from "../owlapi-reference/comparison-fixtures.mjs";
@@ -65,6 +66,8 @@ import {
   nativeDispatch,
   nativeOutcome,
   nativeWorker,
+  profileTrace,
+  verifyProfileTrace,
   preserveDispatch,
   preserveTrialCases,
   newRunId,
@@ -6437,6 +6440,238 @@ it("seals only the ordered preserve and mapped trial slots plus a typed control"
   await expect(open()).rejects.toThrow(/Trial context mismatch/);
 });
 
+const privateTrace = Buffer.from("private stack C:/local/trace");
+
+async function profileExample(method) {
+  const java = method === "jfr-method-trace";
+  const web = method.startsWith("webvowl-");
+  const engine = java ? "java" : "javascript";
+  const { header, receipt } = await batchExample(engine);
+  const runCount = web ? 3 : 2;
+  if (!java) {
+    const [subject] = header.plan.packages;
+    header.plan.packages[0] = web
+      ? {
+          source: "webvowl-installed",
+          name: subject.name,
+          version: subject.version,
+          installed: subject.installed,
+          integrity: "sha512-" + Buffer.alloc(64).toString("base64"),
+          lockSha256: digest("workspace-lock"),
+        }
+      : { ...subject, source: "archive" };
+    receipt.binding.subject = header.run.subject = comparisonIdentity(
+      header.plan.packages[0],
+    );
+  }
+  const definition = {
+    engine,
+    method,
+    clock: java ? "jfr-duration" : "performance.now",
+    producerSha256: digest("instrumentation"),
+    load: java
+      ? {
+          t: "case",
+          n: 1,
+          share: 1,
+          fixture: series.fixture,
+          input: cases[0].input,
+          metric: "ontology.load",
+          sourceTransport: "file-stream",
+        }
+      : { ...cases[0], metric: "ontology.load" },
+    warmupCount: web ? 0 : 2,
+    runCount,
+    timeoutMs: 120000,
+    releaseEligible: false,
+    ...(!java && { node: receipt.binding.node, gc: receipt.binding.gc }),
+    ...(web && {
+      applicationSha256: digest("application"),
+      operation:
+        method === "webvowl-open" ? "open-owl-model" : "open-canonical-model",
+      compareView: false,
+    }),
+  };
+  header.plan.protocol = "load-profile/1";
+  header.cases[0].definition = definition;
+  receipt.binding.program = comparisonIdentity(header.cases[0]);
+  const [sample, summary] = {
+    "jfr-method-trace": [
+      { windowMs: 12.345678 },
+      { axioms: 10, totalSamples: 4, gcPauseMs: 1 },
+    ],
+    "v8-stages": [
+      {
+        totalMs: 10,
+        gcOverlapMs: 1,
+        cpuMicros: { user: 234, system: 12 },
+        rssBytesAtLoadEnd: 54321,
+        rootTransport: "stream",
+      },
+      {
+        totalSamples: 2,
+        axioms: 10,
+        closureSetSha256: digest("closure"),
+        controlSha256: digest("witness control"),
+      },
+    ],
+    "webvowl-open": [
+      { totalMs: 10, previewMs: 2, occurrences: 4 },
+      { operation: definition.operation, inputBytes: 32, totalSamples: 1 },
+    ],
+    "webvowl-reopen": [
+      { open: 5, recover: 2 },
+      {
+        operation: definition.operation,
+        inputBytes: 32,
+        serializedEntryBytes: 150,
+        viewSha256: digest("view"),
+      },
+    ],
+  }[method];
+  const phase = {
+    id: "load-profile",
+    samples: Array.from({ length: runCount }, (_, i) =>
+      method === "webvowl-reopen" && i % 2
+        ? { recover: sample.recover, open: sample.open }
+        : { ...sample },
+    ),
+    ...summary,
+  };
+  phase.trace = profileTrace(receipt.binding, phase, method, privateTrace);
+  receipt.phases = [phase];
+  return { header, receipt };
+}
+
+test.each(["v8-stages", "jfr-method-trace", "webvowl-open", "webvowl-reopen"])(
+  "bind private %s bytes to one diagnostic worker and replay the numeric samples",
+  async (method) => {
+    const { header, receipt } = await profileExample(method);
+    const file = await createRun(directory, header);
+    for (const change of [
+      (r) => (r.binding.program = digest("other case")),
+      (r) => (r.phases[0].trace.path = "C:/local/trace"),
+      (r) => (r.phases[0].trace.sha256 = digest("foreign bytes")),
+      (r) => (r.phases[0].samples[0].message = "private"),
+      (r) => (r.phases[0].releaseEligible = true),
+      (r) => r.phases[0].samples.pop(),
+      (r) => delete r.phases[0].trace,
+      (r) => (r.ms = 1),
+    ]) {
+      const bad = structuredClone(receipt);
+      change(bad);
+      await expect(file.append(bad)).rejects.toThrow();
+    }
+    await file.append(receipt);
+    await file.append(programPoll);
+    const path = await file.seal();
+    expect(readFileSync(path, "utf8")).not.toContain("C:/local");
+    const [worker] = (await readRun(path)).workers;
+    expect(worker.phases).toEqual(receipt.phases);
+    verifyProfileTrace(worker, privateTrace);
+    expect(() => verifyProfileTrace(worker, Buffer.from("wrong"))).toThrow();
+  },
+);
+
+test("profile dispatch refuses incompatible clocks, engines and private metadata", async () => {
+  const { header } = await profileExample("v8-stages");
+  for (const change of [
+    (d) => (d.clock = "jfr-duration"),
+    (d) => (d.method = "jfr-method-trace"),
+    (d) => (d.load.fixture = "../local"),
+    (d) => (d.releaseEligible = true),
+    (d) => (d.runCount = 97),
+    (d) => (d.witnessOutputBytes = 1048577),
+  ]) {
+    const changed = structuredClone(header);
+    change(changed.cases[0].definition);
+    await expect(createRun(directory, changed)).rejects.toThrow();
+  }
+});
+
+test("profile refusal carries no samples and recovery keeps only the failed prefix", async () => {
+  const { header, receipt } = await profileExample("v8-stages");
+  const file = await createRun(directory, header);
+  const refused = {
+    t: "worker",
+    n: 1,
+    case: 1,
+    round: 1,
+    status: "refused",
+    reason: "admission",
+  };
+  await expect(
+    file.append({ ...refused, phases: receipt.phases }),
+  ).rejects.toThrow();
+  const [{ id, samples }] = receipt.phases;
+  const failed = {
+    ...receipt,
+    status: "failed",
+    reason: "timeout",
+    phases: [{ id, samples: samples.slice(0, 1) }],
+  };
+  await file.append(failed);
+  const [path] = await recoverRuns(directory);
+  const replay = await readRun(path);
+  expect(replay.end.state).toBe("interrupted");
+  expect(replay.workers).toEqual([{ ...failed, outside: null }]);
+});
+
+// Read the historical worker shape as a fixture. This synthetic run stays
+// in the test directory and never receives comparison or release credit.
+test("replay an adapted four-open WebVOWL observation through the writer", async () => {
+  const { header, receipt } = await profileExample("webvowl-open");
+  const program = header.cases[0];
+  const definition = program.definition;
+  definition.runCount = 4;
+  definition.compareView = true;
+  receipt.binding.program = comparisonIdentity(program);
+  receipt.ms = 10000;
+  const report = JSON.parse(
+    readFileSync(
+      new URL(
+        "../../docs/performance/ontology-load-and-webvowl-worker-profiles.json",
+        import.meta.url,
+      ),
+      "utf8",
+    ),
+  ).cases.H1.application.locked;
+  const bytes = Buffer.from(JSON.stringify(report) + "\n");
+  const admitted = {
+    operation: "open-owl-model",
+    inputBytes: 602693,
+    compareView: true,
+    owlapi: "0.1.0-rc.3",
+  };
+  header.plan.packages[0].version = admitted.owlapi;
+  header.run.subject = comparisonIdentity(header.plan.packages[0]);
+  receipt.binding.subject = header.run.subject;
+  const phase = profileObservation(
+    definition,
+    receipt.binding,
+    bytes,
+    admitted,
+  );
+  receipt.phases = [phase];
+  const file = await createRun(directory, header);
+  for (const change of [
+    (item) => (item.operation = "open-canonical-model"),
+    (item) => delete item.samples[0].viewSha256,
+    (item) => (item.totalSamples = 1),
+  ]) {
+    const bad = structuredClone(phase);
+    delete bad.trace;
+    change(bad);
+    bad.trace = profileTrace(receipt.binding, bad, definition.method, bytes);
+    await expect(file.append({ ...receipt, phases: [bad] })).rejects.toThrow();
+  }
+  await file.append(receipt);
+  await file.append(programPoll);
+  const [worker] = (await readRun(await file.seal())).workers;
+  verifyProfileTrace(worker, bytes);
+  expect(worker.phases[0].samples[0].occurrences).toBe(701);
+});
+
 async function comparisonExample(mixed = false) {
   const subject = { ...plan.packages[0], dependencies: [] };
   const { header } = await batchExample("java");
@@ -7210,4 +7445,25 @@ it("rejects roster drift before launch and preserves a typed Java failure", asyn
   const file = await readRun(path);
   expect(file.end).toMatchObject({ state: "interrupted", recorded: 1 });
   expect(JSON.stringify(file.workers)).not.toContain("private category");
+});
+
+test("diagnostic profile rejects source substitution and Java loader options", async () => {
+  const { header } = await profileExample("v8-stages");
+  const signed = signedBlockSubject(header.plan.packages[0]);
+  header.plan.packages[0] = signed;
+  expect(() => planDigest(header.plan, header.cases)).not.toThrow();
+  signed.node = "1.0.0";
+  expect(() => planDigest(header.plan, header.cases)).toThrow();
+  signed.node = run.environment.runtime.slice(1);
+  header.cases[0].definition.witnessOutputBytes = 1048576;
+  expect(() => planDigest(header.plan, header.cases)).toThrow();
+  const web = await profileExample("webvowl-open");
+  web.header.plan.packages[0] = { ...plan.packages[0], dependencies: [] };
+  expect(() => planDigest(web.header.plan, web.header.cases)).toThrow();
+  const java = await profileExample("jfr-method-trace");
+  java.header.cases[0].definition.load = {
+    ...cases[0],
+    metric: "ontology.load",
+  };
+  expect(() => planDigest(java.header.plan, java.header.cases)).toThrow();
 });

@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "OwlAPI typed performance run v3",
-  "description": "Standalone isolated cold loads, Java ontology loads, parser and API programs, scheduled preserve-load comparisons and comparison-load/1 worker blocks with a drained host receipt. Each line is a compact UTF-8 object followed by LF. The plan selects a single protocol. Only a verified dispatch and its complete evidence can support a comparison.",
+  "description": "One typed record per line. Each file retains its frozen protocol, cases, participant and ordered observations. Only a verified schedule with complete evidence can support a comparison.",
   "oneOf": [
     {
       "$ref": "#/$defs/isolatedPlan"
@@ -906,7 +906,8 @@
           "enum": [
             "parser-program/1",
             "api-batch/1",
-            "api-memory/1"
+            "api-memory/1",
+            "load-profile/1"
           ]
         },
         "engine": {
@@ -943,6 +944,12 @@
               },
               {
                 "$ref": "#/$defs/javaRelease"
+              },
+              {
+                "$ref": "#/$defs/signedSource"
+              },
+              {
+                "$ref": "#/$defs/webVowlInstalled"
               }
             ]
           },
@@ -1127,6 +1134,9 @@
         },
         {
           "$ref": "#/$defs/batchCase"
+        },
+        {
+          "$ref": "#/$defs/profileCase"
         }
       ]
     },
@@ -1366,6 +1376,9 @@
                   },
                   {
                     "$ref": "#/$defs/batchPhase"
+                  },
+                  {
+                    "$ref": "#/$defs/profilePhase"
                   }
                 ]
               },
@@ -1450,6 +1463,9 @@
                   },
                   {
                     "$ref": "#/$defs/batchPhase"
+                  },
+                  {
+                    "$ref": "#/$defs/profilePhase"
                   }
                 ]
               },
@@ -4378,6 +4394,352 @@
           "additionalProperties": false
         }
       ]
+    },
+    "profileCase": {
+      "type": "object",
+      "properties": {
+        "t": {
+          "const": "case"
+        },
+        "n": {
+          "const": 1
+        },
+        "share": {
+          "const": 1
+        },
+        "definition": {
+          "$ref": "#/$defs/profileDefinition"
+        }
+      },
+      "required": [
+        "t",
+        "n",
+        "share",
+        "definition"
+      ],
+      "additionalProperties": false
+    },
+    "profileDefinition": {
+      "type": "object",
+      "properties": {
+        "engine": {
+          "$ref": "#/$defs/plan/properties/engine"
+        },
+        "method": {
+          "enum": [
+            "v8-stages",
+            "jfr-method-trace",
+            "webvowl-open",
+            "webvowl-reopen"
+          ]
+        },
+        "clock": {
+          "enum": [
+            "performance.now",
+            "jfr-duration"
+          ]
+        },
+        "producerSha256": {
+          "$ref": "run-1.schema.json#/$defs/sha"
+        },
+        "load": {
+          "oneOf": [
+            {
+              "$ref": "run-1.schema.json#/$defs/case"
+            },
+            {
+              "$ref": "#/$defs/nativeCase"
+            }
+          ]
+        },
+        "warmupCount": {
+          "enum": [
+            0,
+            2
+          ]
+        },
+        "runCount": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 96
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 900000
+        },
+        "releaseEligible": {
+          "const": false
+        },
+        "node": {
+          "$ref": "#/$defs/subject/properties/node"
+        },
+        "gc": {
+          "type": "boolean"
+        },
+        "applicationSha256": {
+          "$ref": "run-1.schema.json#/$defs/sha"
+        },
+        "operation": {
+          "enum": [
+            "open-owl-model",
+            "open-canonical-model"
+          ]
+        },
+        "compareView": {
+          "type": "boolean"
+        },
+        "witnessOutputBytes": {
+          "type": "integer",
+          "minimum": 1048576,
+          "multipleOf": 1048576,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "engine",
+        "method",
+        "clock",
+        "producerSha256",
+        "load",
+        "warmupCount",
+        "runCount",
+        "timeoutMs",
+        "releaseEligible"
+      ],
+      "additionalProperties": false,
+      "description": "One diagnostic dispatch. load is the pinned catalogue selection. applicationSha256 binds the admitted WebVOWL revision, assets and resolver. producerSha256 binds the profiler sources and configuration."
+    },
+    "profileIteration": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "totalMs": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 900000
+            },
+            "gcOverlapMs": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 900000
+            },
+            "cpuMicros": {
+              "type": "object",
+              "properties": {
+                "user": {
+                  "$ref": "run-1.schema.json#/$defs/count"
+                },
+                "system": {
+                  "$ref": "run-1.schema.json#/$defs/count"
+                }
+              },
+              "required": [
+                "user",
+                "system"
+              ],
+              "additionalProperties": false
+            },
+            "rssBytesAtLoadEnd": {
+              "$ref": "run-1.schema.json#/$defs/positive"
+            },
+            "rootTransport": {
+              "enum": [
+                "stream",
+                "string"
+              ]
+            }
+          },
+          "required": [
+            "totalMs",
+            "gcOverlapMs",
+            "cpuMicros",
+            "rssBytesAtLoadEnd",
+            "rootTransport"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "windowMs": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 900000
+            }
+          },
+          "required": [
+            "windowMs"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "totalMs": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 900000
+            },
+            "occurrences": {
+              "$ref": "run-1.schema.json#/$defs/count"
+            },
+            "previewMs": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 900000
+            },
+            "viewSha256": {
+              "$ref": "run-1.schema.json#/$defs/sha"
+            }
+          },
+          "required": [
+            "totalMs",
+            "occurrences"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "open": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 900000
+            },
+            "recover": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 900000
+            }
+          },
+          "required": [
+            "open",
+            "recover"
+          ],
+          "additionalProperties": false,
+          "description": "WebVOWL open and recover in milliseconds, alternating order by zero-based iteration."
+        }
+      ]
+    },
+    "profileTrace": {
+      "type": "object",
+      "properties": {
+        "purpose": {
+          "enum": [
+            "v8-stages",
+            "jfr-method-trace",
+            "webvowl-open",
+            "webvowl-reopen"
+          ]
+        },
+        "scope": {
+          "const": "private-worker-trace"
+        },
+        "bytes": {
+          "$ref": "run-1.schema.json#/$defs/positive"
+        },
+        "sha256": {
+          "$ref": "run-1.schema.json#/$defs/sha"
+        },
+        "bindingSha256": {
+          "$ref": "run-1.schema.json#/$defs/sha"
+        }
+      },
+      "required": [
+        "purpose",
+        "scope",
+        "bytes",
+        "sha256",
+        "bindingSha256"
+      ],
+      "additionalProperties": false
+    },
+    "profilePhase": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "const": "load-profile"
+        },
+        "samples": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/profileIteration"
+          },
+          "maxItems": 96
+        },
+        "trace": {
+          "$ref": "#/$defs/profileTrace"
+        },
+        "totalSamples": {
+          "$ref": "run-1.schema.json#/$defs/positive"
+        },
+        "gcPauseMs": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 900000
+        },
+        "closureSetSha256": {
+          "$ref": "run-1.schema.json#/$defs/sha"
+        },
+        "controlSha256": {
+          "$ref": "run-1.schema.json#/$defs/sha"
+        },
+        "viewSha256": {
+          "$ref": "run-1.schema.json#/$defs/sha"
+        },
+        "serializedEntryBytes": {
+          "$ref": "run-1.schema.json#/$defs/positive"
+        },
+        "axioms": {
+          "$ref": "run-1.schema.json#/$defs/count"
+        },
+        "operation": {
+          "$ref": "#/$defs/profileDefinition/properties/operation"
+        },
+        "inputBytes": {
+          "$ref": "run-1.schema.json#/$defs/positive"
+        }
+      },
+      "required": [
+        "id",
+        "samples"
+      ],
+      "additionalProperties": false,
+      "description": "Diagnostic only. Axioms count the observed load witness. JFR windows and aggregate GC pause use milliseconds. V8 captures per-load wall and GC milliseconds, CPU microseconds and end RSS bytes. Instrumented WebVOWL opens sample CPU on the last two of three opens. WebVOWL wall, preview and reopen pairs use milliseconds. totalSamples counts attributed CPU samples, never independent loads."
+    },
+    "webVowlInstalled": {
+      "type": "object",
+      "properties": {
+        "source": {
+          "const": "webvowl-installed"
+        },
+        "name": {
+          "const": "@hadden-industries/owlapi"
+        },
+        "version": {
+          "$ref": "run-1.schema.json#/$defs/text"
+        },
+        "installed": {
+          "$ref": "run-1.schema.json#/$defs/sha"
+        },
+        "lockSha256": {
+          "$ref": "run-1.schema.json#/$defs/sha"
+        },
+        "integrity": {
+          "$ref": "run-1.schema.json#/$defs/package/properties/dependencies/items/properties/integrity"
+        }
+      },
+      "required": [
+        "source",
+        "name",
+        "version",
+        "installed",
+        "lockSha256",
+        "integrity"
+      ],
+      "additionalProperties": false
     }
   }
 }

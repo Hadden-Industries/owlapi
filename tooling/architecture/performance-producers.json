@@ -1565,6 +1565,23 @@
       "retirement": "Keep separate while required. Recheck isolation on contract change."
     },
     {
+      "id": "profile-trial",
+      "role": "shared",
+      "paths": [
+        "util/performance/profile-trial.mjs",
+        "util/performance/profile-observation.mjs"
+      ],
+      "callers": "Internal standalone diagnostic controller under offline tests before cutover",
+      "subject": "Released Java, installed JS, signed source or locked WebVOWL workspace",
+      "operation": "Bind validated profile samples and retained private attachments to one admitted worker",
+      "metrics": "JFR windows and pauses in ms, V8 stages and application opens or recovery in ms, CPU microseconds, bytes and counts",
+      "output": "Standalone v3 diagnostic worker and private trace receipt",
+      "readers": "Shared run validator and private trace verifier",
+      "replacement": "Common standalone lifecycle and native profile observations",
+      "parity": "profile-trial.test.mjs, profile-observation.test.mjs and records.test.mjs check units, provenance, refusal, interruption and sealed trace replay.",
+      "retirement": "Keep the shared path while specialist evidence is required."
+    },
+    {
       "id": "profile-controller",
       "role": "producer",
       "paths": [

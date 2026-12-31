@@ -1,0 +1,244 @@
+import { readFileSync } from "node:fs";
+import { profileObservation } from "./profile-observation.mjs";
+import { verifyProfileTrace } from "./records.mjs";
+
+// H1 is an independent shape and numeric oracle only. Do not write a run or
+// give historical observations new subject, control or comparison credit.
+const historical = JSON.parse(
+  readFileSync(
+    new URL(
+      "../../docs/performance/ontology-load-and-webvowl-worker-profiles.json",
+      import.meta.url,
+    ),
+    "utf8",
+  ),
+).cases.H1;
+const binding = { run: "diagnostic", program: "a".repeat(64) };
+const encode = (report) => Buffer.from(JSON.stringify(report) + "\n");
+const load = { warmupCount: 2, timeoutMs: 120000 };
+const java = { ...load, method: "jfr-method-trace", runCount: 17 };
+const jfr = {
+  ...historical.profile.java,
+  timeoutMs: load.timeoutMs,
+  repetitionPolicy: "historical-baseline",
+};
+
+test("JFR windows remain ordered milliseconds with one aggregate pause", () => {
+  const bytes = encode(jfr);
+  const phase = profileObservation(java, binding, bytes);
+  expect(phase.samples.map((row) => row.windowMs)).toEqual(jfr.windowsMs);
+  expect(phase.samples[0]).toEqual({ windowMs: 63.1197 });
+  expect(phase).toMatchObject({
+    axioms: 3704,
+    gcPauseMs: 3.7645,
+    totalSamples: 139,
+  });
+  expect(JSON.stringify(phase)).not.toContain("java.util");
+  verifyProfileTrace({ binding, phases: [phase] }, bytes);
+  for (const change of [
+    { windowsMs: jfr.windowsMs.slice(1) },
+    { warmups: 1 },
+    { gcPauseMs: -1 },
+    { totalSamples: 140 },
+    { status: "CHECKPOINT" },
+  ])
+    expect(() =>
+      profileObservation(java, binding, encode({ ...jfr, ...change })),
+    ).toThrow("Invalid private profile evidence");
+});
+
+const application = {
+  operation: "open-owl-model",
+  inputBytes: 602693,
+  owlapi: "0.1.0-rc.3",
+  compareView: true,
+};
+const open = {
+  method: "webvowl-open",
+  operation: application.operation,
+  compareView: true,
+  runCount: 4,
+};
+
+test("WebVOWL keeps preview, work and view with private per-open phases", () => {
+  const report = historical.application.locked;
+  const bytes = encode(report);
+  const phase = profileObservation(open, binding, bytes, application);
+  expect(phase).toMatchObject({
+    operation: application.operation,
+    inputBytes: 602693,
+  });
+  expect(phase.samples).toHaveLength(4);
+  expect(phase.samples[0]).toEqual({
+    totalMs: 973.883,
+    previewMs: 951.2055,
+    occurrences: 701,
+    viewSha256:
+      "781d2c8722828a72c479d5bb0b5ba3c71e6f7db678e5f6940d083b1847f8af1d",
+  });
+  const changed = JSON.parse(bytes.toString());
+  changed.runs[0].phases["webvowl.owl-loading"]++;
+  expect(() =>
+    verifyProfileTrace({ binding, phases: [phase] }, encode(changed)),
+  ).toThrow();
+  for (const change of [{ inputBytes: 1 }, { owlapi: "SOURCE" }])
+    expect(() =>
+      profileObservation(open, binding, bytes, { ...application, ...change }),
+    ).toThrow();
+});
+
+const asset = {
+  ...application,
+  operation: "open-canonical-model",
+  compareView: false,
+};
+const cpu = {
+  totalSamples: 1,
+  excludedInspector: 0,
+  families: { idle: 1 },
+  self: { private: 1 },
+  inclusive: { private: 1 },
+};
+
+test("instrumented opens do not invent preview times", () => {
+  const { operation, inputBytes, owlapi } = asset;
+  const runs = [5, 6, 7].map((totalMs) => ({
+    totalMs,
+    occurrences: 2,
+    phases: {},
+  }));
+  const report = { operation, inputBytes, owlapi, runs, cpu };
+  const definition = { ...open, operation, compareView: false, runCount: 3 };
+  const phase = profileObservation(definition, binding, encode(report), asset);
+  expect(phase.samples[0]).toEqual({ totalMs: 5, occurrences: 2 });
+  delete report.cpu;
+  expect(() =>
+    profileObservation(definition, binding, encode(report), asset),
+  ).toThrow();
+});
+
+test("reopen retains ordered pairs and one checked view", () => {
+  const { operation, inputBytes, owlapi } = asset;
+  const runs = [
+    { open: 4, recover: 2 },
+    { recover: 1, open: 3 },
+    { open: 6, recover: 4 },
+  ];
+  const report = {
+    operation,
+    inputBytes,
+    owlapi,
+    runs,
+    serializedEntryBytes: 321,
+    viewSha256: "c".repeat(64),
+  };
+  const definition = {
+    method: "webvowl-reopen",
+    operation,
+    compareView: false,
+    runCount: 3,
+  };
+  const project = () =>
+    profileObservation(definition, binding, encode(report), asset);
+  expect(project()).toMatchObject({
+    samples: runs,
+    serializedEntryBytes: 321,
+    viewSha256: report.viewSha256,
+  });
+  runs[1] = { open: 3, recover: 1 };
+  expect(project).toThrow();
+});
+
+test("V8 keeps stage and control evidence private and preserves CPU units", () => {
+  const definition = { ...load, method: "v8-stages", runCount: 1 };
+  const sample = {
+    totalMs: 5,
+    gcOverlapMs: 1,
+    rootTransport: "stream",
+    rssBytesAtLoadEnd: 8000000,
+    cpuMicros: { user: 2091, system: 42 },
+  };
+  const document = "private-document";
+  const iteration = {
+    ...sample,
+    phaseMs: { rdfxmlSyntax: 4, "manager/other": 1 },
+    phaseCalls: { rdfxmlSyntax: 1 },
+    documentMs: { [document]: 4 },
+    stages: [{ phase: "rdfxmlSyntax", document, offsetMs: 1, durationMs: 4 }],
+  };
+  const closureSha256 = ["e".repeat(64)];
+  const report = {
+    ...cpu,
+    warmups: 2,
+    repetitions: 1,
+    timeoutMs: load.timeoutMs,
+    repetitionPolicy: "explicit",
+    axioms: 10,
+    moduleIdentity: {
+      publicManager: true,
+      parserHooks: "matched-actual-execution",
+    },
+    countersUnavailable: ["fullScans"],
+    iterations: [iteration],
+    closureSha256,
+    control: {
+      witness: { axioms: 10 },
+      sourceTransport: "stream",
+      networkAttempts: 0,
+      repetitions: 1,
+      closureSha256,
+      closureScope: "final-iteration-only",
+      closureWindow: "after-worker-measurement",
+    },
+  };
+  const project = () => profileObservation(definition, binding, encode(report));
+  const phase = project();
+  expect(phase.axioms).toBe(10);
+  expect(phase.samples).toEqual([sample]);
+  expect(JSON.stringify(phase)).not.toContain(document);
+  verifyProfileTrace({ binding, phases: [phase] }, encode(report));
+  const files = {
+    stages: encode({
+      moduleIdentity: report.moduleIdentity,
+      countersUnavailable: report.countersUnavailable,
+      iterations: report.iterations,
+      ...cpu,
+      closureSha256,
+    }),
+    control: encode({ closureSha256 }),
+  };
+  // Keep the worker's original field order in the compact report.
+  const bytes = encode({
+    warmups: 2,
+    repetitions: 1,
+    timeoutMs: load.timeoutMs,
+    repetitionPolicy: "explicit",
+    axioms: 10,
+    ...JSON.parse(files.stages),
+    control: report.control,
+  });
+  const projectFiles = () =>
+    profileObservation(definition, binding, bytes, {}, files);
+  expect(projectFiles().samples).toEqual([sample]);
+  for (const role of ["stages", "control"]) {
+    const original = files[role];
+    files[role] = encode({});
+    expect(projectFiles).toThrow();
+    files[role] = original;
+  }
+  iteration.stages[0].durationMs = -1;
+  expect(project).toThrow();
+  iteration.stages[0].durationMs = 4;
+  report.control.closureSha256 = ["b".repeat(64)];
+  expect(project).toThrow();
+});
+
+test("malformed evidence cannot echo private text or override a reading", () => {
+  for (const text of [
+    '{"private":',
+    '{"totalSamples":0,' + JSON.stringify(jfr).slice(1),
+  ])
+    expect(() => profileObservation(java, binding, Buffer.from(text))).toThrow(
+      /^Invalid private profile evidence$/u,
+    );
+});
