@@ -4,10 +4,12 @@ import { comparisonIdentity } from "../owlapi-reference/comparison-evidence.mjs"
 export function inputDigest({
   document,
   imports,
+  requiredDocuments = [],
   requiredImportClosure = null,
 }) {
   return comparisonIdentity({
     document: documentIdentity(document),
+    requiredDocuments,
     requiredImportClosure,
     imports: imports.map((entry) => ({
       ontologyIRI: entry.ontologyIRI,

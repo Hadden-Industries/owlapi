@@ -131,6 +131,7 @@ test("only measurement standalone diagnostic mode defers an unmapped import to t
 
 test("a real manager consumes the mapped version and reports the same closure for both public APIs", async () => {
   const { importEvidence } = await import("../performance/import-evidence.mjs");
+  const { modelOutcome } = await import("../performance/model-outcome.mjs");
   const api = await loadPublicApi({
     packageDirectory: fileURLToPath(new URL("../../", import.meta.url)),
   });
@@ -157,6 +158,7 @@ test("a real manager consumes the mapped version and reports the same closure fo
         behaviorProfileId,
         parsingMode: "compatible",
         document,
+        requiredDocuments: ["urn:child"],
         loaderOptions: { remoteImports: true, missingImportHandling: "throw" },
         imports: ["urn:v", "urn:child"].map((ontologyIRI) => ({
           ...child,
@@ -169,8 +171,9 @@ test("a real manager consumes the mapped version and reports the same closure fo
       };
       const prepared = prepareComparisonLoad(api, request);
       const acquisitions = new Set();
-      for (const untimed of [true, false, false]) {
-        const sample = await prepared.loadTimed({ graph: untimed });
+      const models = new Set();
+      for (const graph of [false, true, false]) {
+        const sample = await prepared.loadTimed({ graph });
         expect(sample.failed).toBeUndefined();
         // A streaming parser may resolve an import before reaching the root EOF.
         expect(sample.evidence.reads.toSorted()).toEqual([
@@ -179,10 +182,12 @@ test("a real manager consumes the mapped version and reports the same closure fo
         ]);
         const closure = sample.manager.getImportsClosure(sample.ontology);
         expect(closure.size).toBe(2);
-        acquisitions.add(
-          importEvidence({ ...request, untimed }, sample, closure).acquisition,
-        );
+        const proof = importEvidence(request, sample, closure);
+        expect(Boolean(proof.contexts)).toBe(graph);
+        acquisitions.add(proof.acquisition);
+        models.add(modelOutcome(sample.ontology, closure, sample.manager));
       }
+      expect(models.size).toBe(1);
       expect(acquisitions.size).toBe(1);
       expect(prepared.networkRequests).toHaveLength(0);
     }

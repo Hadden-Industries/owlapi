@@ -2,6 +2,8 @@
 import assert from "node:assert/strict";
 import { measureRun } from "./runner.mjs";
 import { planMeasurement } from "./plan.mjs";
+import { inputDigest } from "./input-identity.mjs";
+import { importEvidence } from "./import-evidence.mjs";
 import { createRequire } from "node:module";
 import {
   mkdir,
@@ -30,6 +32,67 @@ async function isolate() {
 
   return ["--directory", join(root, "runs"), "--cache", join(root, "cache")];
 }
+
+test("both relative import documents are mandatory even if one declaration disappears", async () => {
+  await isolate();
+  const selection = await planMeasurement({
+    source: "npm",
+    version: "0.1.0",
+    test: "ontology.load",
+    fixture: ["relative-imports"],
+    profile: ["normative-v1"],
+    "parsing-mode": ["preserve"],
+    metric: "process.peak-working-set",
+    rounds: "5",
+  });
+  const {
+    requests: [request],
+    cases: [row],
+    expectedSeconds,
+  } = await selection.freeze(
+    {
+      source: "npm",
+      name: "@hadden-industries/owlapi",
+      version: "0.1.0",
+      archive: "a".repeat(64),
+      installed: "b".repeat(64),
+    },
+    join(root, "cache"),
+  );
+  const [left, right] = ["left", "right"].map(
+    (name) => "https://owlapi.example.test/comparison/" + name + "/same.ttl",
+  );
+  assert.deepEqual(request.requiredDocuments, [left, right]);
+  assert.notEqual(
+    inputDigest({ ...request, requiredDocuments: [left] }),
+    row.input,
+  );
+  assert.equal(expectedSeconds, 17);
+  const ontology = {
+    getOntologyID: () => ({
+      ontologyIRI: { value: "urn:owlapi:relative-root" },
+    }),
+    getImportsDeclarations: () => [{ iri: { value: left } }],
+  };
+  const child = {
+    getOntologyID: () => ({ ontologyIRI: { value: left } }),
+    getImportsDeclarations: () => [],
+  };
+  const sample = {
+    ontology,
+    evidence: {
+      reads: [request.document.documentIRI, left],
+      mappings: [{ ontologyIRI: left, documentIRI: left }],
+      pending: 0,
+    },
+  };
+  const closure = new Set([ontology, child]);
+  importEvidence({ ...request, requiredDocuments: [left] }, sample, closure);
+  assert.throws(
+    () => importEvidence(request, sample, closure),
+    /Missing required import/,
+  );
+});
 
 test("wrong exact fixture and unexpected expansion fail before worker or installation", async () => {
   const options = await isolate();

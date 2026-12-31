@@ -65,7 +65,7 @@ function rdfTerm({ termType, value, datatype, language, direction }) {
 }
 
 // RDF metadata blank labels are local to one parse, independent of OWL identities.
-function unparsedOutcome(format) {
+function metadataOutcome(format) {
   const metadata = format?.getOntologyLoaderMetaData();
   if (!metadata) return null;
   const blanks = referenceIndex("BlankNode");
@@ -77,10 +77,96 @@ function unparsedOutcome(format) {
       hashes,
     );
   blanks.finish();
-  return sortedDigest(hashes);
+  const declarations = metadata
+    .getGuessedDeclarations()
+    .map(({ iri, entityType }) =>
+      digest(JSON.stringify([iri.value, entityType])),
+    );
+  return [
+    metadata.getHeaderState(),
+    metadata.getTripleCount(),
+    sortedDigest(declarations),
+    sortedDigest(hashes),
+  ];
 }
 
-function collectDocument(ontology, isRoot, individuals, manager, contexts) {
+// Retained source values may refer to individuals in the reconstructed model.
+// Resolve them through the same closure-wide index, including parsed arity keys.
+function collectSource(source, request, document, individuals) {
+  const hashes = [];
+  if (source === undefined) {
+    if (
+      request.behaviorProfileId === "normative-v1" &&
+      request.parsingMode === "preserve"
+    )
+      throw Error("Missing preserve structure");
+    return hashes;
+  }
+  const { version, policy, roles, arityWitnesses, statements, expressions } =
+    source;
+  // The Java profile can publish the parser's RDF structure directly,
+  // without the normative manager's versioned arity evidence.
+  const parserOnly =
+    request.behaviorProfileId === "java-owlapi-5.5.1" &&
+    version === undefined &&
+    policy === undefined &&
+    arityWitnesses === undefined;
+  if (
+    (!parserOnly &&
+      (version !== 1 ||
+        policy !== "preserve" ||
+        !Array.isArray(arityWitnesses))) ||
+    ![roles, statements, expressions].every(Array.isArray)
+  )
+    throw Error("Invalid preserve structure");
+  const collect = (tuple) =>
+    individuals.collect(tuple, document + "source", hashes);
+  collect(["structure", version, policy]);
+  for (const { iri, subject, type, origin } of roles)
+    collect([
+      "role",
+      iri ?? null,
+      subject?.toStructuralTuple() ?? null,
+      type,
+      origin,
+    ]);
+  for (const {
+    structuralKey,
+    kind,
+    field,
+    minimum,
+    originalCount,
+  } of arityWitnesses ?? [])
+    collect([
+      "arity",
+      JSON.parse(structuralKey),
+      kind,
+      field,
+      minimum,
+      originalCount,
+    ]);
+  for (const { subject, predicate, object, annotations } of statements)
+    collect([
+      "statement",
+      subject.toStructuralTuple(),
+      predicate.toStructuralTuple(),
+      object.toStructuralTuple(),
+      annotations.map((value) => value.toStructuralTuple()),
+    ]);
+  for (const value of expressions)
+    collect(["expression", value.toStructuralTuple()]);
+  return hashes;
+}
+
+function collectDocument(
+  ontology,
+  isRoot,
+  individuals,
+  manager,
+  contexts,
+  request,
+  reported,
+) {
   const { ontologyIRI, versionIRI } = ontology.getOntologyID();
   const declarations = [];
   for (const { iri } of ontology.getImportsDeclarations())
@@ -96,13 +182,18 @@ function collectDocument(ontology, isRoot, individuals, manager, contexts) {
       ontologyIRI?.value ?? null,
       versionIRI?.value ?? null,
       sortedDigest(declarations),
-      unparsedOutcome(manager.getOntologyFormat(ontology)),
+      metadataOutcome(manager.getOntologyFormat(ontology)),
     ]),
   );
   const axioms = [];
   const annotations = [];
-  for (const value of ontology.getAxioms())
+  let count = 0;
+  for (const value of ontology.getAxioms()) {
+    count++;
     individuals.collect(value.toStructuralTuple(), document + "axiom", axioms);
+  }
+  if (count !== (reported ?? ontology.getAxiomCount()))
+    throw Error("Incorrect direct axiom count");
   for (const value of ontology.getAnnotations())
     individuals.collect(
       value.toStructuralTuple(),
@@ -110,12 +201,27 @@ function collectDocument(ontology, isRoot, individuals, manager, contexts) {
       annotations,
     );
 
+  const source = context
+    ? collectSource(context.sourceStructure, request, document, individuals)
+    : [];
   return () =>
-    digest(document + sortedDigest(axioms) + sortedDigest(annotations));
+    digest(
+      document +
+        sortedDigest(axioms) +
+        sortedDigest(annotations) +
+        sortedDigest(source),
+    );
 }
 
 /** Resolve OWL references across the whole closure before hashing any document. */
-export function modelOutcome(root, closure, manager, contexts) {
+export function modelOutcome(
+  root,
+  closure,
+  manager,
+  contexts,
+  request = {},
+  directCounts,
+) {
   const individuals = referenceIndex("OWLAnonymousIndividual");
   const rootOutcome = collectDocument(
     root,
@@ -123,12 +229,22 @@ export function modelOutcome(root, closure, manager, contexts) {
     individuals,
     manager,
     contexts,
+    request,
+    directCounts?.get(root),
   );
   const imports = [];
   for (const member of closure)
     if (member !== root)
       imports.push(
-        collectDocument(member, false, individuals, manager, contexts),
+        collectDocument(
+          member,
+          false,
+          individuals,
+          manager,
+          contexts,
+          request,
+          directCounts?.get(member),
+        ),
       );
   individuals.finish();
   return digest(

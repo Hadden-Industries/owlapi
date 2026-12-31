@@ -92,7 +92,11 @@ export function importEvidence(
         throw Error("Unmapped import declaration");
     }
   }
-  if (required.size !== closure.size - 1 || (imports.length && !required.size))
+  if (
+    required.size !== closure.size - 1 ||
+    (imports.length && !Array.isArray(request.requiredDocuments)) ||
+    request.requiredDocuments?.some((iri) => !required.has(iri))
+  )
     throw Error("Missing required import");
   const mapped = new Set();
   for (const { ontologyIRI, documentIRI } of evidence.mappings) {
@@ -119,7 +123,7 @@ export function importEvidence(
     )
       throw Error("Missing mapped document or identity");
   }
-  const contexts = request.untimed
+  const contexts = graph
     ? checkGraph(graph, root, closure, document.documentIRI, required)
     : undefined;
   return {

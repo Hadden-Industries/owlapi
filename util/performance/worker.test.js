@@ -37,19 +37,24 @@ export const OWLManager = {
     let used = false;
     const imports=[];
     return {
+      async loadOntologyFromOntologyDocument(document, configuration){
+        const {ontology} = await this.loadOntologyGraphFromOntologyDocument(document,configuration);
+        return ontology;
+      },
       async loadOntologyGraphFromOntologyDocument(document, configuration){
-        const ontology = await this.loadOntologyFromOntologyDocument(document,configuration);
-        const importsClosure = [...this.getImportsClosure(ontology)];
+        const ontology = await this.parse(document,configuration);
+        const importsClosure = [ontology,...imports];
         const documents = importsClosure.map(member=>({ontology:member,context:{
           documentIRI:member===ontology?document.documentIRI:member.documentIRI,
           diagnostics: [],
+          sourceStructure: {version:1,policy:"preserve",roles:[],arityWitnesses:[],statements:[],expressions:[]},
         }}));
         return {ontology, importsClosure,documents};
       },
       getBehaviorProfileId: () => behaviorProfileId,
       getImportsClosure: root => new Set([root,...imports]),
       getOntologyFormat: () => undefined,
-      async loadOntologyFromOntologyDocument({text}) {
+      async parse({text}) {
         if (used || text === "refuse" || (text === "reload" && managers === 2)) throw Error("private-path");
         used = true;
         async function consume(document) {
@@ -65,7 +70,7 @@ export const OWLManager = {
             getAxiomCount:()=>1,
             getImportsDeclarations:()=>new Set(),
             getAnnotations:()=>new Set(),
-            getAxioms:()=>new Set(),
+            getAxioms:()=>new Set([{toStructuralTuple:()=>["child"]}]),
           });
         }
         const scope = String(process.pid);
@@ -234,7 +239,7 @@ test("the public package sees only OS essentials at import", async () => {
       ${subject}`,
   });
   assert.equal(result.status, "completed");
-  assert.equal(stderr.trim(), "manager 1");
+  assert.equal(stderr.trim(), "manager 1\nmanager 2");
 });
 
 test("one memory load or two ordered nested clocks with fresh managers", async () => {
@@ -264,6 +269,7 @@ test("one memory load or two ordered nested clocks with fresh managers", async (
 });
 
 const mapped = {
+  requiredDocuments: ["urn:doc"],
   imports: ["urn:alias", "urn:fixed", "urn:unused"].map((ontologyIRI) => ({
     documentIRI: ontologyIRI === "urn:unused" ? "urn:unused" : "urn:doc",
     ontologyIRI,
@@ -303,6 +309,7 @@ test("an alias reads one document, skipping unreferenced alternatives, on each l
   assert.notEqual(importWarning.outcome, rootWarning.outcome);
   assert.notEqual(importWarning.outcome, expected.outcome);
   const declared = {
+    requiredDocuments: mapped.requiredDocuments,
     imports: mapped.imports.map((entry) => ({
       ...entry,
       declaredOntologyIRI: "urn:fixed",
@@ -367,8 +374,19 @@ test("stream evidence requires EOF for the root and imported document", async ()
   const request = { ...mapped, sourceTransport: "lazy-stream" };
   const eager = await sample({ text: "mapped", request: mapped });
   assert.equal(eager.result.status, "completed");
+  let firstRead;
   for (const [before, after, status] of [
     ["", "", "completed"],
+    [
+      "await consume(child);",
+      "await consume(child); await consume(child);",
+      "completed",
+    ],
+    [
+      "await consume(child);",
+      "await consume(child); await consume(child); await documentLoader.load(mapped);",
+      "mismatch",
+    ],
     ["await consume(child);", "", "mismatch"],
     [
       "await consume(child);",
@@ -383,8 +401,11 @@ test("stream evidence requires EOF for the root and imported document", async ()
       request,
     });
     assert.equal(result.status, status, before);
-    if (status === "completed")
+    if (status === "completed") {
       assert.notEqual(result.settings, eager.result.settings);
+      if (firstRead) assert.notEqual(result.importCounts, firstRead);
+      else firstRead = result.importCounts;
+    }
   }
 }, 15000);
 
@@ -472,10 +493,73 @@ test("effective limits distinguish unlimited from finite and must stay fixed", a
   );
 }, 20000);
 
+test("the public operation runs first and agrees with a separate graph including imports", async () => {
+  const ordered = subject.replace(
+    "return ontology;",
+    "if(managers!==1) throw Error(); return ontology;",
+  );
+  assert.equal(
+    (await sample({ source: ordered, untimed: true, useSampler: true })).result
+      .status,
+    "completed",
+  );
+  for (const change of [
+    "ontology.getAnnotations=()=>new Set();",
+    'imports[0].getAxioms=()=>new Set([{toStructuralTuple:()=>["different"]}]);',
+    "ontology.getAxiomCount=()=>2;",
+  ]) {
+    const source = subject.replace(
+      "return ontology;",
+      change + "return ontology;",
+    );
+    const { result } = await sample({
+      source,
+      request: mapped,
+      text: "mapped",
+      untimed: true,
+    });
+    assert.equal(result.status, "mismatch", change);
+  }
+});
+
+test("prechecks reject missing retained evidence and contradictory root or imported counts", async () => {
+  const observed = await sample({
+    request: mapped,
+    text: "mapped",
+    untimed: true,
+  });
+  const changed = await sample({
+    source: subject.replace(
+      "roles:[]",
+      'roles:member===ontology?[]:[{iri:"urn:A",type:"urn:Class",origin:"use"}]',
+    ),
+    request: mapped,
+    text: "mapped",
+    untimed: true,
+  });
+  assert.equal(changed.result.status, "completed");
+  assert.notEqual(observed.result.outcome, changed.result.outcome);
+  for (const [before, after] of [
+    ["sourceStructure:", "missing:"],
+    ["getAxiomCount:()=>1", "getAxiomCount:()=>2"],
+    ["? managers : 1", "? managers : 2"],
+  ]) {
+    const source = subject.replace(before, after);
+    assert.notEqual(source, subject);
+    const { result } = await sample({
+      source,
+      request: mapped,
+      text: "mapped",
+      untimed: true,
+    });
+    assert.equal(result.status, "mismatch", before);
+  }
+});
+
 test("untimed fresh scopes agree until the package drops an annotation", async () => {
   const { result, stderr } = await sample({ untimed: true });
   assert.equal(result.status, "completed");
-  assert.equal(stderr.trim(), "manager 1");
+  assert.equal(stderr.trim(), "manager 1\nmanager 2");
   assert.match(result.outcome, /^[a-f0-9]{64}$/u);
   assert.ok(!("load" in result || "manager" in result));
   assert.deepEqual((await sample({ untimed: true })).result, result);

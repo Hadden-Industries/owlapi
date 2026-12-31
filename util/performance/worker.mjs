@@ -102,15 +102,16 @@ function settingsDigest({ configuration, sourceClock }) {
   });
 }
 
-function axiomCount(ontology) {
+function axiomCount(ontology, directCounts) {
   const count = ontology.getAxiomCount();
   if (!Number.isSafeInteger(count) || count < 0)
     throw Error("Invalid axiom count");
+  directCounts?.set(ontology, count);
   return count;
 }
 
 // Do not rely on closure order or combine different documents into a single sum.
-function closureCounts(root, closure, acquisition) {
+function closureCounts(root, closure, acquisition, directCounts) {
   const members = [];
   for (const member of closure) {
     if (member === root) continue;
@@ -119,14 +120,14 @@ function closureCounts(root, closure, acquisition) {
       comparisonIdentity([
         ontologyIRI?.value ?? null,
         versionIRI?.value ?? null,
-        axiomCount(member),
+        axiomCount(member, directCounts),
       ]),
     );
   }
   if (!closure.has(root) || members.length !== closure.size - 1)
     throw Error("Invalid closure");
   return {
-    axioms: axiomCount(root),
+    axioms: axiomCount(root, directCounts),
     imports: members.length,
     importCounts: comparisonIdentity({ members: members.sort(), acquisition }),
   };
@@ -176,11 +177,14 @@ async function measure() {
 
   const timed = !untimed && metric !== "process.peak-working-set";
 
-  let counts;
-  for (let index = 0; index < (timed ? 2 : 1); index++) {
+  let counts, publicModel;
+  for (let index = 0; index < (timed || untimed ? 2 : 1); index++) {
+    // Validate the same public operation first. Only the fresh graph replay
+    // can expose document contexts. Keep only scalar evidence between loads.
+    const replay = untimed && index === 1;
     // Drop each live manager and ontology before starting the next load.
     const sample = await prepared.loadTimed({
-      graph: untimed,
+      graph: replay,
       checkpoint:
         !untimed && index === 0
           ? (phase) => {
@@ -194,11 +198,15 @@ async function measure() {
         ...(prepared.networkRequests.length
           ? failure("mismatch", "network")
           : failure(
-              sample.phase.endsWith("-acquisition") ? "lost" : "refused",
+              sample.phase.endsWith("-acquisition")
+                ? "lost"
+                : replay
+                  ? "mismatch"
+                  : "refused",
               sample.phase,
               sample.error,
             )),
-        attempt: index + 1,
+        attempt: timed ? index + 1 : 1,
         phase: sample.phase,
         ...(timed && {
           refusalLoad: sample.sourceToLoadNanos,
@@ -220,16 +228,17 @@ async function measure() {
     // Leave traversal, digests and model checks outside the peak window.
     if (!untimed && index === 0)
       await checkpoint("after", { module: binding, ...clocks(), ...network });
-    if (index === 1 && request.retainProgress)
+    if (timed && index === 1 && request.retainProgress)
       await flush({ kind: "reload", module: binding, ...clocks(), ...network });
     if (network) return network;
     const root = sample.ontology;
+    const directCounts = untimed ? new Map() : undefined;
     let current, closure, proof;
     try {
       closure = sample.manager.getImportsClosure(root);
       proof = importEvidence(request, sample, closure);
       current = {
-        ...closureCounts(root, closure, proof.acquisition),
+        ...closureCounts(root, closure, proof.acquisition, directCounts),
         settings: settingsDigest(prepared),
       };
     } catch (error) {
@@ -241,7 +250,11 @@ async function measure() {
       return {
         ...failure("mismatch", "trial", error),
         reason: "settings",
-        observations: counts ? [counts, current] : [current],
+        observations: replay
+          ? [counts]
+          : counts
+            ? [counts, current]
+            : [current],
       };
     }
     const reason = counts && loadDifference(current, counts);
@@ -249,18 +262,39 @@ async function measure() {
       return {
         ...failure("mismatch", reason),
         reason,
-        observations: [counts, current],
+        observations: replay ? [counts] : [counts, current],
       };
     counts = current;
     if (timed && index === 0 && request.retainProgress)
       await flush({ kind: "cold", module: binding, observation: counts });
-    if (untimed)
-      counts.outcome = modelOutcome(
-        root,
-        closure,
-        sample.manager,
-        proof.contexts,
-      );
+    if (untimed) {
+      try {
+        const model = modelOutcome(
+          root,
+          closure,
+          sample.manager,
+          undefined,
+          request,
+          directCounts,
+        );
+        if (!replay) publicModel = model;
+        else {
+          if (!proof.contexts || model !== publicModel)
+            return failure("mismatch", "graph");
+          const graph = modelOutcome(
+            root,
+            closure,
+            sample.manager,
+            proof.contexts,
+            request,
+            directCounts,
+          );
+          counts.outcome = comparisonIdentity({ publicModel, graph });
+        }
+      } catch (error) {
+        return failure("mismatch", "verification", error);
+      }
+    }
   }
   if (!cacheDisabled()) return failure("unsupported", "cache");
   return { status: "completed", ...counts };

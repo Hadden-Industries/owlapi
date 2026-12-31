@@ -106,11 +106,13 @@ export function prepareComparisonLoad(api, request, directory) {
   };
   const openDocument = async (document, evidence) => {
     // A stream source handed to the manager is not evidence of consumption.
-    // Count each opening separately, even for multiple aliases of one document.
+    // Reopening one source cannot account for another outstanding source.
+    let consumed = false;
     if (evidence) evidence.pending++;
     const acquired = () => {
       if (evidence) {
-        evidence.pending--;
+        if (!consumed) evidence.pending--;
+        consumed = true;
         evidence.reads.push(document.documentIRI);
       }
     };

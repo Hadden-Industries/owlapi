@@ -273,7 +273,7 @@
         },
         "input": {
           "$ref": "#/$defs/sha",
-          "description": "SHA-256 of the canonical pinned root document identity and mapped import identities, including each mapped ontology IRI, declared ontology and version pins and required closure."
+          "description": "SHA-256 of the canonical pinned root and import identities, including mapped aliases, required document IRIs, declared ontology and version pins and required closure."
         },
         "share": {
           "$ref": "#/$defs/positive",
@@ -586,7 +586,7 @@
             },
             "outcome": {
               "$ref": "#/$defs/sha",
-              "description": "SHA-256 of the public model with per-document diagnostic classifications, or of a failure with typed RDF statement identity where available."
+              "description": "SHA-256 binding the public load model and RDF metadata to a matching graph replay with per-document diagnostics and retained source structure."
             },
             "status": {
               "const": "loaded",

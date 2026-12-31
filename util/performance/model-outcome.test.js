@@ -35,6 +35,7 @@ function outcome({
     getOntologyID: () => ({ ontologyIRI: { value: "urn:root" } }),
     getImportsDeclarations: () => new Set([{ iri: { value: declaration } }]),
     getAxioms: () => new Set(reverse ? axioms.reverse() : axioms),
+    getAxiomCount: () => axioms.length,
     getAnnotations: () =>
       new Set(reverse ? annotations.reverse() : annotations),
   };
@@ -45,6 +46,7 @@ function outcome({
     }),
     getImportsDeclarations: () => new Set(),
     getAxioms: () => new Set(),
+    getAxiomCount: () => 0,
     getAnnotations: () =>
       new Set(
         drop ? [] : [annotation(label, merge ? scope : scope + "-import")],
@@ -125,4 +127,117 @@ test("import annotations, version and declarations all contribute to the outcome
   assert.notEqual(outcome({ drop: true }), original);
   assert.notEqual(outcome({ version: "urn:v2" }), original);
   assert.notEqual(outcome({ declaration: "urn:other" }), original);
+});
+
+test.each(["normative-v1", "java-owlapi-5.5.1"])(
+  "preserve graph evidence follows the %s public profile",
+  async (behaviorProfileId) => {
+    const manager = OWLManager.createOWLOntologyManager({ behaviorProfileId });
+    const graph = await manager.loadOntologyGraphFromOntologyDocument(
+      new StringDocumentSource(
+        "Prefix(:=<urn:test:>) Ontology(SubClassOf(:B ObjectIntersectionOf(:A :A)))",
+        { format: "functional", documentIRI: "urn:test" },
+      ),
+      { parsingMode: "preserve", behaviorProfileId },
+    );
+    const {
+      ontology,
+      documents: [{ context }],
+    } = graph;
+    const closure = manager.getImportsClosure(ontology);
+    const observe = (sourceStructure) =>
+      modelOutcome(
+        ontology,
+        closure,
+        manager,
+        new Map([[ontology, { ...context, sourceStructure }]]),
+        { behaviorProfileId, parsingMode: "preserve" },
+      );
+    const source = context.sourceStructure;
+    const original = observe(source);
+    if (behaviorProfileId === "normative-v1") {
+      const [arity] = source.arityWitnesses;
+      for (const change of [
+        { roles: [] },
+        { arityWitnesses: [{ ...arity, originalCount: 3 }] },
+      ])
+        assert.notEqual(observe({ ...source, ...change }), original);
+      for (const change of [
+        { policy: "compatible" },
+        { version: 2 },
+        { statements: undefined },
+        { expressions: undefined },
+      ])
+        assert.throws(() => observe({ ...source, ...change }));
+    }
+  },
+);
+
+test.each(["normative-v1", "java-owlapi-5.5.1"])(
+  "RDF preserve retains structured statements for %s",
+  async (behaviorProfileId) => {
+    const request = { behaviorProfileId, parsingMode: "preserve" };
+    const open = () =>
+      new StringDocumentSource(
+        "@prefix owl: <http://www.w3.org/2002/07/owl#> . @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> . <urn:r> a owl:Ontology . <urn:C> a rdfs:Class ; rdfs:subClassOf <urn:D> .",
+        { format: "turtle", documentIRI: "urn:r" },
+      );
+    const first = OWLManager.createOWLOntologyManager({ behaviorProfileId });
+    const root = await first.loadOntologyFromOntologyDocument(open(), request);
+    const original = modelOutcome(root, first.getImportsClosure(root), first);
+    const manager = OWLManager.createOWLOntologyManager({ behaviorProfileId });
+    const {
+      ontology,
+      documents: [{ context }],
+    } = await manager.loadOntologyGraphFromOntologyDocument(open(), request);
+    const closure = manager.getImportsClosure(ontology);
+    assert.equal(modelOutcome(ontology, closure, manager), original);
+    const observe = (sourceStructure) =>
+      modelOutcome(
+        ontology,
+        closure,
+        manager,
+        new Map([[ontology, { ...context, sourceStructure }]]),
+        request,
+      );
+    const source = context.sourceStructure;
+    assert.equal(source.statements.length, 2);
+    assert.notEqual(observe(source), observe({ ...source, statements: [] }));
+    assert.notEqual(
+      observe(source),
+      observe({ ...source, expressions: [source.statements[0].object] }),
+    );
+  },
+);
+
+test("RDF header, triple count and guessed declarations contribute independently", () => {
+  const root = {
+    getOntologyID: () => ({}),
+    getAxioms: () => [],
+    getAxiomCount: () => 0,
+    getAnnotations: () => [],
+    getImportsDeclarations: () => [],
+  };
+  const observe = (change = {}) =>
+    modelOutcome(root, new Set([root]), {
+      getOntologyFormat: () => ({
+        getOntologyLoaderMetaData: () => ({
+          getUnparsedTriples: () => [],
+          getHeaderState: () => "PARSED_ONE_HEADER",
+          getTripleCount: () => 1,
+          getGuessedDeclarations: () => [],
+          ...change,
+        }),
+      }),
+    });
+  for (const change of [
+    { getHeaderState: () => "PARSED_ZERO_HEADERS" },
+    { getTripleCount: () => 2 },
+    {
+      getGuessedDeclarations: () => [
+        { iri: { value: "urn:guessed" }, entityType: "OWLClass" },
+      ],
+    },
+  ])
+    assert.notEqual(observe(change), observe());
 });

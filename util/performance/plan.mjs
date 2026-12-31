@@ -120,6 +120,13 @@ function select({ fixture, profile, parsingMode, metric }, catalogue, n) {
   const request = {
     document,
     imports,
+    // comparisonCases recursively visits only the mapped fixture dependencies.
+    // Multiple aliases (and cycles back to the root) add no document.
+    requiredDocuments: [
+      ...new Set(imports.map(({ documentIRI }) => documentIRI)),
+    ]
+      .filter((iri) => iri !== document.documentIRI)
+      .sort(),
     requiredImportClosure:
       entry.definition.requiredImportClosure ??
       entry.input.verification?.expectedClosure ??
@@ -304,7 +311,7 @@ export async function planMeasurement(values, saved) {
             seconds +
             1.5 * (1 + rounds) +
             perLoad *
-              (1 + rounds * (metric === "process.peak-working-set" ? 1 : 2)),
+              (2 + rounds * (metric === "process.peak-working-set" ? 1 : 2)),
           0,
         ),
       );
