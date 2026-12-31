@@ -17,11 +17,11 @@ import {
   comparisonIdentity,
   sha256,
 } from "../owlapi-reference/comparison-evidence.mjs";
-import { admitBenchmarkReference } from "../owlapi-reference/comparison-oracle.mjs";
 import {
   benchmarkPolicy,
   checkHarness,
   count,
+  javaIdentity,
   measurementMethod,
 } from "./plan.mjs";
 import { checkBatchCounts, planDigest } from "./records.mjs";
@@ -142,19 +142,6 @@ export async function batchJavaEnvironment({ requests: [{ values }] }) {
 
 export function batchFixtures({ requests: [{ scratch, values }] }) {
   return sharedFixtureInputs(scratch, select(values));
-}
-
-async function javaIdentity(settings, scratch) {
-  const { oracle, jdk } = await admitBenchmarkReference(settings, scratch);
-  return {
-    source: "java-release",
-    version: oracle.version,
-    lockSha256: oracle.lockSha256,
-    orderedIdentity: comparisonIdentity(oracle),
-    jars: oracle.jars.length,
-    jdkSha256: comparisonIdentity(jdk),
-    maxHeapMiB: settings.javaHeapMiB,
-  };
 }
 
 async function rows(method, identity, definition, fixtures) {

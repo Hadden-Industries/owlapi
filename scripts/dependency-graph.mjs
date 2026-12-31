@@ -299,6 +299,7 @@ const measurementInternals = performanceModules(
   "input-identity",
   "measurement-host",
   "model-outcome",
+  "native-load",
   "network-clients",
   "process-qos",
   "resolution",

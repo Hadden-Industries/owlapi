@@ -44,6 +44,10 @@ import org.semanticweb.owlapi.model.AddAxiom;
 import org.semanticweb.owlapi.model.IRI;
 import org.semanticweb.owlapi.model.AddOntologyAnnotation;
 import org.semanticweb.owlapi.model.MissingImportHandlingStrategy;
+import org.semanticweb.owlapi.model.OWLAnonymousIndividual;
+import org.semanticweb.owlapi.model.OWLEntity;
+import org.semanticweb.owlapi.model.OWLLiteral;
+import org.semanticweb.owlapi.model.OWLObject;
 import org.semanticweb.owlapi.model.OWLDocumentFormat;
 import org.semanticweb.owlapi.model.OWLOntology;
 import org.semanticweb.owlapi.model.OWLOntologyAlreadyExistsException;
@@ -250,7 +254,7 @@ public final class RunOntologyComparisonCase {
         Map<String, Object> requestedImports = new LinkedHashMap<>();
         installImportMappings(manager, imports, requestedImports);
         if (request.path("performance").isObject()) {
-            sampleLoad(request, configuration, imports, acquisition);
+            sampleLoad(request, configuration, imports, acquisition, result);
             return result;
         }
         Path absent = resultPath.resolveSibling("absent-functional-import");
@@ -264,6 +268,11 @@ public final class RunOntologyComparisonCase {
                         acquisition.openRoot(Path.of(rootDocument.required("path").asText()), sourceFormat(request)),
                         configuration);
                 result.put("javaLoad", Map.of("status", "completed", "ontology", summarize(manager, expected)));
+                if (request.path("nativeLoadWitness").asBoolean()) {
+                    if (acquisition == null || acquisition.failurePhase != null)
+                        throw new IllegalStateException("Incomplete native source acquisition");
+                    result.put("nativeMembers", nativeMembers(manager, expected, true));
+                }
             } catch (Exception failure) {
                 result.put("javaLoad", sourceLoadFailure(failure));
                 result.put("structure", blocked("Java source load failed"));
@@ -693,15 +702,23 @@ public final class RunOntologyComparisonCase {
     }
 
     private static void sampleLoad(JsonNode request, OWLOntologyLoaderConfiguration configuration,
-        Map<String, IRI> imports, SourceAcquisition acquisition) throws Exception {
+        Map<String, IRI> imports, SourceAcquisition acquisition, Map<String, Object> settings) throws Exception {
         JsonNode protocol = request.required("performance");
         JsonNode document = request.required("document");
         String caseId = request.required("caseId").asText();
         String executionId = request.required("executionId").asText();
-        boolean cold = "cold".equals(protocol.required("mode").asText());
+        boolean standalone = "ontology-load/1".equals(protocol.path("protocol").asText());
+        boolean memoryOnly = standalone && "process.peak-working-set".equals(protocol.required("metric").asText());
+        if (standalone && (acquisition == null || !protocol.required("sampleId").isTextual()
+                || !protocol.required("sampleId").asText().matches("[0-9a-f]{64}")
+                || !List.of("ontology.load", "both", "process.peak-working-set").contains(protocol.path("metric").asText())
+                || protocol.size() != 4 || !"direct-load".equals(request.required("scenario").asText()))) {
+            throw new IllegalArgumentException("Invalid standalone load protocol");
+        }
+        boolean cold = standalone || "cold".equals(protocol.required("mode").asText());
         String sampleId = protocol.required("sampleId").asText();
         int warmups = cold ? 0 : protocol.required("warmups").asInt();
-        int repetitions = cold ? 1 : protocol.required("repetitions").asInt();
+        int repetitions = standalone && !memoryOnly ? 2 : cold ? 1 : protocol.required("repetitions").asInt();
         List<Long> wallNanos = new java.util.ArrayList<>();
         List<Long> refusalNanos = new java.util.ArrayList<>();
         List<Long> sourceToLoadNanos = new ArrayList<>();
@@ -726,17 +743,24 @@ public final class RunOntologyComparisonCase {
             observation.put("sourceToLoadNanos", sourceToLoadNanos);
             observation.put("sourceToLoadRefusalNanos", sourceToLoadRefusalNanos);
         }
+        if (standalone) {
+            observation.put("protocol", protocol.get("protocol"));
+            observation.put("metric", protocol.get("metric"));
+            observation.put("settings", settings);
+        }
         try {
             Path rootPath = Path.of(document.required("path").asText());
             for (int index = 0; index < warmups + repetitions; index++) {
                 ontology = null;
                 OWLOntologyManager manager = OWLManager.createOWLOntologyManager();
-                installImportMappings(manager, imports, new LinkedHashMap<>());
+                Map<String, Object> requests = new LinkedHashMap<>();
+                installImportMappings(manager, imports, requests);
+                boolean checkpoint = cold && index == 0;
                 OWLDocumentFormat format = sourceFormat(request);
                 try (InputStream stream = acquisition == null ? Files.newInputStream(rootPath) : null) {
                     OWLOntologyDocumentSource source = acquisition != null ? null : new StreamDocumentSource(stream,
                         IRI.create(document.required("documentIRI").asText()), format, null);
-                    if (cold) ComparisonMemoryCheckpoint.observe(JSON, caseId, executionId, sampleId, "before");
+                    if (checkpoint) ComparisonMemoryCheckpoint.observe(JSON, caseId, executionId, sampleId, "before");
                     if (acquisition != null) acquisition.failurePhase = null;
                     long sourceStart = acquisition == null ? 0 : System.nanoTime();
                     boolean entered = false;
@@ -750,10 +774,16 @@ public final class RunOntologyComparisonCase {
                         long end = System.nanoTime();
                         if (acquisition == null && (protocol.path("loadOnly").asBoolean()
                             || !"direct-load".equals(request.required("scenario").asText()))) throw error;
-                        if (cold) ComparisonMemoryCheckpoint.observe(JSON, caseId, executionId, sampleId, "after");
+                        if (checkpoint) ComparisonMemoryCheckpoint.observe(JSON, caseId, executionId, sampleId, "after");
                         if (index >= warmups) {
                             String phase = acquisition == null ? "public-load" : !entered ? "root-acquisition"
                                 : acquisition.failurePhase == null ? "public-load" : acquisition.failurePhase;
+                            if (standalone) {
+                                emitLevel(observation, index, requests, memoryOnly, end, sourceStart, start,
+                                    Map.of("status", "failed", "phase", entered ? phase : "source-construction",
+                                        "category", error.getClass().getSimpleName()));
+                                return;
+                            }
                             Map<String, Object> outcome = failure(phase, error);
                             if (refusal != null && (!refusal.get("category").equals(outcome.get("category"))
                                 || !refusal.get("phase").equals(phase))) {
@@ -766,7 +796,18 @@ public final class RunOntologyComparisonCase {
                         continue;
                     }
                     long end = System.nanoTime();
-                    if (cold) ComparisonMemoryCheckpoint.observe(JSON, caseId, executionId, sampleId, "after");
+                    if (checkpoint) ComparisonMemoryCheckpoint.observe(JSON, caseId, executionId, sampleId, "after");
+                    if (standalone) {
+                        if (acquisition.failurePhase != null)
+                            throw new IllegalStateException("Load masked an acquisition failure");
+                        var members = nativeMembers(manager, ontology, false);
+                        emitLevel(observation, index, requests, memoryOnly, end, sourceStart, start,
+                            Map.of("status", "completed",
+                                "identity", OntologyStructuralComparison.ontologyIdentity(ontology.getOntologyID()),
+                                "axioms", ontology.getAxiomCount(), "closure", members));
+                        if (index + 1 == repetitions) return;
+                        continue;
+                    }
                     if (protocol.path("loadOnly").asBoolean()) {
                         observation.put("witness", Map.of(
                             "identity", OntologyStructuralComparison.ontologyIdentity(ontology.getOntologyID()),
@@ -796,9 +837,99 @@ public final class RunOntologyComparisonCase {
             }
             observation.put("networkAttempts", OntologyReferenceContract.networkAccessAttemptCount());
         } catch (Exception failure) {
+            if (standalone) throw failure;
             observation.putAll(failure("public-load", failure));
         }
         System.out.println(JSON.writeValueAsString(observation));
+    }
+
+    private static List<Map<String, Object>> nativeMembers(OWLOntologyManager manager,
+        OWLOntology ontology, boolean includeDeclarations) {
+        return manager.importsClosure(ontology).map(member -> {
+            var item = OntologyStructuralComparison.ontologyIdentity(member.getOntologyID());
+            item.put("documentIRI", manager.getOntologyDocumentIRI(member).toString());
+            item.put("axioms", member.getAxiomCount());
+            item.put("directImports", member.importsDeclarations().count());
+            if (includeDeclarations) {
+                item.put("declarations", member.importsDeclarations()
+                    .map(declaration -> declaration.getIRI().toString()).sorted().toList());
+                item.put("modelSha256", nativeModelDigest(member));
+            }
+            return item;
+        }).sorted(OntologyStructuralComparison::compareOntologyIdentity).toList();
+    }
+
+    // Native public components only. Preserve operand order inside a statement,
+    // and sort fixed-size statement hashes within each unordered ontology set.
+    // Anonymous IDs are native observations, never a cross-engine equality proof.
+    private static Object nativeComponent(Object value) {
+        if (value instanceof IRI iri) return List.of("iri", iri.toString());
+        if (value instanceof OWLEntity entity) return List.of(entity.typeIndex(), entity.getIRI().toString());
+        if (value instanceof OWLAnonymousIndividual individual)
+            return List.of(individual.typeIndex(), individual.getID().getID());
+        if (value instanceof OWLLiteral literal)
+            return List.of(literal.typeIndex(), literal.getLiteral(), literal.getLang(),
+                literal.getDatatype().getIRI().toString());
+        if (value instanceof OWLObject owl)
+            return List.of(owl.typeIndex(), owl.components().map(RunOntologyComparisonCase::nativeComponent).toList());
+        // OWLAPI exposes some ordered subcomponents as streams (including
+        // annotations). Consume once in the same encounter order as lists.
+        if (value instanceof Stream<?> stream)
+            return stream.map(RunOntologyComparisonCase::nativeComponent).toList();
+        if (value instanceof Iterable<?> values) {
+            var items = new ArrayList<>();
+            for (Object item : values) items.add(nativeComponent(item));
+            return items;
+        }
+        if (value instanceof Enum<?> constant) return List.of(constant.getDeclaringClass().getName(), constant.name());
+        if (value instanceof Integer || value instanceof String || value instanceof Boolean) return value;
+        throw new IllegalArgumentException("Unsupported native model component " + value.getClass());
+    }
+
+    private static String nativeModelDigest(OWLOntology member) {
+        try {
+            var hash = MessageDigest.getInstance("SHA-256");
+            try (var output = new DigestOutputStream(OutputStream.nullOutputStream(), hash)) {
+                for (Stream<? extends OWLObject> statements : List.of(member.axioms(), member.annotations())) {
+                    var statement = MessageDigest.getInstance("SHA-256");
+                    var hashes = new ArrayList<String>();
+                    for (var iterator = statements.iterator(); iterator.hasNext();) {
+                        byte[] bytes = JSON.writeValueAsBytes(nativeComponent(iterator.next()));
+                        hashes.add(HexFormat.of().formatHex(statement.digest(bytes)));
+                    }
+                    hashes.sort(null);
+                    writeJsonRecord(output, hashes);
+                }
+            }
+            return HexFormat.of().formatHex(hash.digest());
+        } catch (IOException | java.security.NoSuchAlgorithmException failure) {
+            throw new IllegalStateException("Cannot bind native model", failure);
+        }
+    }
+
+    // Emit each finished level before constructing the next manager. Only scalar
+    // observations cross this boundary. The last level terminates the stream.
+    private static void emitLevel(Map<String, Object> observation, int index, Map<String, Object> requests,
+        boolean memoryOnly, long end, long sourceStart, long start, Map<String, Object> outcome) throws IOException {
+        var level = new LinkedHashMap<>(observation);
+        boolean completed = "completed".equals(outcome.get("status"));
+        level.putAll(outcome);
+        level.put("kind", completed && index == 0 && !memoryOnly ? "level" : "sample");
+        level.put("attempt", index + 1);
+        level.put("importRequests", requests);
+        level.put("networkAttempts", OntologyReferenceContract.networkAccessAttemptCount());
+        if (memoryOnly) {
+            level.remove("wallNanos");
+            level.remove("sourceToLoadNanos");
+            level.remove("sourceToLoadRefusalNanos");
+        } else {
+            level.put(completed ? "sourceToLoadNanos" : "sourceToLoadRefusalNanos",
+                List.of(exactNanos(end, sourceStart)));
+            if (!"source-construction".equals(outcome.get("phase"))) {
+                level.put(completed ? "wallNanos" : "refusalNanos", List.of(exactNanos(end, start)));
+            }
+        }
+        System.out.println(JSON.writeValueAsString(level));
     }
 
     private static long exactNanos(long end, long start) {

@@ -21,6 +21,7 @@ import {
 } from "../owlapi-reference/comparison-evidence.mjs";
 import { balancedTransport } from "../owlapi-reference/comparison-job.mjs";
 import { selectComparisonEnvelope } from "../owlapi-reference/comparison-envelopes.mjs";
+import { admitBenchmarkReference } from "../owlapi-reference/comparison-oracle.mjs";
 import { loadingInputs } from "./input-identity.mjs";
 import {
   admitBenchmarkPolicy,
@@ -208,6 +209,23 @@ export async function checkHarness({ code, harness }) {
 }
 
 export { admitBenchmarkPolicy };
+
+export async function javaIdentity(settings, scratch) {
+  const { oracle, jdk } = await admitBenchmarkReference(settings, scratch);
+  return releasedJavaIdentity(settings, oracle, jdk);
+}
+
+export function releasedJavaIdentity(settings, oracle, jdk) {
+  return {
+    source: "java-release",
+    version: oracle.version,
+    lockSha256: oracle.lockSha256,
+    orderedIdentity: comparisonIdentity(oracle),
+    jars: oracle.jars.length,
+    jdkSha256: comparisonIdentity(jdk),
+    maxHeapMiB: settings.javaHeapMiB,
+  };
+}
 
 export const benchmarkPolicy = async () =>
   admitBenchmarkPolicy(await json("benchmark-policy.json"));

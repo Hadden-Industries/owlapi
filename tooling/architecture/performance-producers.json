@@ -940,6 +940,22 @@
       "retirement": "Keep the shared path when retiring independent timing producers."
     },
     {
+      "id": "native-load",
+      "role": "shared",
+      "paths": [
+        "util/performance/native-load.mjs"
+      ],
+      "callers": "precheckNativeLoad and measureNativeLoad",
+      "subject": "Locked Java release and verified JDK",
+      "operation": "Resolve mapped catalogue loads and check each new manager against the untimed native model.",
+      "metrics": "System.nanoTime source and nested manager intervals in nanoseconds, cold process peak in bytes",
+      "output": "Untimed witness and ordered ontology-load/1 levels",
+      "readers": "Measurement controller",
+      "replacement": "Shared comparison launcher, source clock and checkpoint sampler",
+      "parity": "native-load.test.js checks closure, aliases, refusals, reload and memory-only observations.",
+      "retirement": "Keep the native workload while Java loads remain supported."
+    },
+    {
       "id": "batch-plan",
       "role": "shared",
       "paths": [
@@ -983,7 +999,7 @@
         "docs/performance/benchmark-policy.json"
       ],
       "callers": "measure and schedule",
-      "subject": "npm or archive JS consumer",
+      "subject": "npm or archive JS consumer, or locked Java release",
       "operation": "Select ontology.load, verify pinned inputs and method",
       "metrics": "Cold, reload and peak counts, estimate only",
       "output": "Portable plan and private load request",
