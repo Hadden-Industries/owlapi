@@ -20,7 +20,7 @@ import {
 } from "../owlapi-reference/comparison-evidence.mjs";
 import { balancedTransport } from "../owlapi-reference/comparison-job.mjs";
 import { selectComparisonEnvelope } from "../owlapi-reference/comparison-envelopes.mjs";
-import { inputDigest } from "./input-identity.mjs";
+import { loadingInputs } from "./input-identity.mjs";
 import { planDigest } from "./records.mjs";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
@@ -114,16 +114,6 @@ function select({ fixture, profile, parsingMode, metric }, catalogue, n) {
     (imports.length !== 1 || imports[0].id !== "ontovibe-imported")
   )
     throw Error("Expected pinned OntoViBe import");
-  const row = {
-    t: "case",
-    n,
-    fixture,
-    profile,
-    parsingMode,
-    metric,
-    input: inputDigest({ document, imports }),
-    share: 1,
-  };
   const request = {
     document,
     imports,
@@ -135,6 +125,14 @@ function select({ fixture, profile, parsingMode, metric }, catalogue, n) {
       remoteImports: mapped,
       missingImportHandling: mapped ? "throw" : "diagnostic",
     },
+  };
+  const row = {
+    t: "case",
+    n,
+    fixture,
+    metric,
+    ...loadingInputs(request),
+    share: 1,
   };
   return { row, request, entry };
 }

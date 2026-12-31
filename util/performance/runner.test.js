@@ -32,12 +32,17 @@ test("the package sees only the platform allowlist even when Node restores user 
   assert.deepEqual(JSON.parse(result), clean);
 });
 
+const expected = {
+  axioms: 42,
+  imports: 1,
+  settings: "a".repeat(64),
+  importCounts: "b".repeat(64),
+};
 const sample = {
   status: "completed",
   module: "apibinding/index.js",
   qos: "normal",
-  axioms: 42,
-  imports: 1,
+  ...expected,
   checkpoints: [1000, 2500].map((peakRssBytes, i) => ({
     phase: i ? "after" : "before",
     peakRssBytes,
@@ -48,7 +53,6 @@ const sample = {
     arrayBufferBytes: 4,
   })),
 };
-const expected = { axioms: 42, imports: 1 };
 
 test("memory alone records both process peaks and no timings, timed loads retain ordered clocks", () => {
   const memory = { status: "loaded", peak: [1000, 2500] };
@@ -61,10 +65,17 @@ test("memory alone records both process peaks and no timings, timed loads retain
     workerReading({ ...sample, ...clocks }, expected, "ontology.load"),
     { ...memory, ...clocks },
   );
-  assert.deepEqual(workerReading({ ...sample, imports: 0 }, expected, "both"), {
-    status: "mismatch",
-    reason: "counts",
-  });
+  for (const [change, reason] of [
+    [{ imports: 0 }, "counts"],
+    [{ importCounts: "c".repeat(64) }, "counts"],
+    [{ settings: "d".repeat(64) }, "settings"],
+  ]) {
+    const observed = { ...expected, ...change };
+    assert.deepEqual(
+      workerReading({ ...sample, ...clocks, ...change }, expected, "both"),
+      { status: "mismatch", reason, observations: [observed, observed] },
+    );
+  }
 });
 
 test("only failed OS observations allow replacements, never process errors or public refusals", () => {

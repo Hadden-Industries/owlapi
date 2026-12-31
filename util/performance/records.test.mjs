@@ -68,6 +68,11 @@ const cases = [
     ...series,
     metric: "process.peak-working-set",
     input: digest("source"),
+    sourceTransport: "lazy-stream",
+    loaderOptions: {
+      remoteImports: false,
+      missingImportHandling: "diagnostic",
+    },
     share: 1,
   },
 ];
@@ -93,7 +98,7 @@ const run = {
     qos: "normal",
     clock: "source-through-load",
     sampler: "peak-working-set",
-    module: "dist/index.js",
+    resolvedModule: "dist/index.js",
     compileCache: false,
   },
 };
@@ -102,6 +107,9 @@ const outcome = {
   case: 1,
   status: "loaded",
   outcome: digest("model"),
+  module: "dist/index.js",
+  settings: digest("settings"),
+  importCounts: digest("counts"),
   axioms: 6,
   imports: 0,
 };
@@ -117,6 +125,46 @@ const worker = (n) => ({
   outside: null,
 });
 const header = { plan, cases, run };
+
+it.each([null, "dist/index.js"])(
+  "credits the resolved module %s only for observed imports",
+  async (resolvedModule) => {
+    const draft = structuredClone(header);
+    draft.run.environment.resolvedModule = resolvedModule;
+    const writer = await createRun(directory, draft);
+    for (const module of [null, "other.js"])
+      await expect(writer.append({ ...outcome, module })).rejects.toThrow();
+    const failed = {
+      t: "outcome",
+      case: 1,
+      status: "unsupported",
+      module: null,
+      outcome: digest("missing"),
+    };
+    await writer.append(failed);
+    expect((await readRun(await writer.seal())).outcomes).toEqual([failed]);
+  },
+);
+
+it("retains settings drift without crediting a successful pair", async () => {
+  const draft = structuredClone(header);
+  draft.cases[0].metric = "both";
+  const writer = await createRun(directory, draft);
+  await writer.append(outcome);
+  const { axioms, imports, importCounts, settings } = outcome;
+  const first = { axioms, imports, importCounts, settings };
+  const row = {
+    ...worker(1),
+    status: "mismatch",
+    reason: "settings",
+    observations: [first, { ...first, settings: digest("other") }],
+  };
+  delete row.peak;
+  await writer.append(row);
+  expect((await readRun(await writer.seal("interrupted"))).workers).toEqual([
+    row,
+  ]);
+});
 
 it("flushes the complete plan before work, then commits exactly five memory readings by rename", async () => {
   const writer = await createRun(directory, header);
@@ -160,6 +208,8 @@ it.each([
   ["schema", (draft) => (draft.plan.schema = 2)],
   ["package", (draft) => (draft.plan.packages[0].host = "private")],
   ["rules", (draft) => (draft.plan.rules.releaseSet[0].unknown = true)],
+  ["transport", (draft) => (draft.cases[0].sourceTransport = "auto")],
+  ["options", (draft) => (draft.cases[0].loaderOptions.path = "home")],
   ["share", (draft) => (draft.cases[0].share = 2)],
   ["empty share", (draft) => (draft.plan.shares = 2)],
   ["default rounds", (draft) => (draft.plan.rules.rounds = 31)],
@@ -169,7 +219,7 @@ it.each([
   ["environment", (draft) => (draft.run.environment.host = "private")],
   [
     "module escape",
-    (draft) => (draft.run.environment.module = "../home/index.js"),
+    (draft) => (draft.run.environment.resolvedModule = "../home/index.js"),
   ],
   ["unknown package", (draft) => (draft.run.package = 2)],
 ])("refuses invalid %s before creating a partial", async (_, change) => {
@@ -274,6 +324,11 @@ it.each([
     "plan hash",
     (text) => text.replace("goodrelations", "different"),
     /plan digest/,
+  ],
+  [
+    "loaded module",
+    (text) => text.replace('"module":"dist/index.js"', '"module":"other.js"'),
+    /Loaded module/,
   ],
   ["run hash", (text) => text.replace("50000", "60000"), /run digest/],
   [

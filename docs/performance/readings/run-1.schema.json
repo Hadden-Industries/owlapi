@@ -282,6 +282,47 @@
         "control": {
           "type": "boolean",
           "description": "Whether the case also participates in the control run."
+        },
+        "sourceTransport": {
+          "enum": [
+            "eager-string",
+            "lazy-stream"
+          ],
+          "description": "Concrete acquisition method selected for the root and every mapped import."
+        },
+        "loaderOptions": {
+          "type": "object",
+          "description": "Explicit loader overrides selected independently of installed package defaults.",
+          "properties": {
+            "remoteImports": {
+              "type": "boolean",
+              "description": "Whether the offline mapper may resolve remote IRIs."
+            },
+            "remoteJsonLdContexts": {
+              "type": "boolean",
+              "description": "Override for fetching JSON-LD contexts."
+            },
+            "missingImportHandling": {
+              "enum": [
+                "throw",
+                "diagnostic"
+              ],
+              "description": "Requested response to unresolved imports."
+            },
+            "maxInputBytes": {
+              "$ref": "#/$defs/positive",
+              "description": "Requested upper bound on document input bytes."
+            },
+            "maxExpandedXmlBytes": {
+              "$ref": "#/$defs/positive",
+              "description": "Requested upper bound on expanded XML bytes."
+            }
+          },
+          "required": [
+            "remoteImports",
+            "missingImportHandling"
+          ],
+          "additionalProperties": false
         }
       },
       "required": [
@@ -292,7 +333,9 @@
         "parsingMode",
         "metric",
         "input",
-        "share"
+        "share",
+        "sourceTransport",
+        "loaderOptions"
       ],
       "additionalProperties": false
     },
@@ -350,14 +393,20 @@
           "const": "peak-working-set",
           "description": "Operating system memory counter used."
         },
-        "module": {
-          "type": "string",
-          "pattern": "^(?!\\.{1,2}(?:/|$))(?!.*\\/\\.{1,2}(?:/|$))[^/:\\\\\\x00]+(?:/[^/:\\\\\\x00]+)*$",
-          "description": "Loaded entry point as a POSIX path relative to the installed package."
-        },
         "compileCache": {
           "const": false,
           "description": "Attests that a shared compile cache could not supply work."
+        },
+        "resolvedModule": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/module"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Expected package-relative apibinding resolution, null if unavailable. Resolution alone does not establish loading."
         }
       },
       "required": [
@@ -373,7 +422,7 @@
         "qos",
         "clock",
         "sampler",
-        "module",
+        "resolvedModule",
         "compileCache"
       ],
       "additionalProperties": false,
@@ -550,6 +599,17 @@
             "imports": {
               "$ref": "#/$defs/count",
               "description": "Observed import count for checking timed loads."
+            },
+            "module": {
+              "$ref": "#/$defs/module"
+            },
+            "settings": {
+              "$ref": "#/$defs/sha",
+              "description": "SHA-256 of effective profile, parsing mode, limits, selected options and ordered root and import transports. Unlimited limits use the string unlimited."
+            },
+            "importCounts": {
+              "$ref": "#/$defs/sha",
+              "description": "SHA-256 binding each imported ontology and version IRI to its own axiom count, independent of closure order."
             }
           },
           "required": [
@@ -558,7 +618,10 @@
             "outcome",
             "status",
             "axioms",
-            "imports"
+            "imports",
+            "module",
+            "settings",
+            "importCounts"
           ],
           "additionalProperties": false
         },
@@ -582,16 +645,38 @@
                 "refused",
                 "crashed",
                 "timeout",
-                "unsupported"
+                "unsupported",
+                "mismatch"
               ],
               "description": "Precheck failure class determining whether measurement is possible."
+            },
+            "module": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/module"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Loaded apibinding entry or null when public imports did not complete."
+            },
+            "observations": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 1,
+              "description": "Observed settings and counts if the untimed load completed but failed verification.",
+              "items": {
+                "$ref": "#/$defs/observation"
+              }
             }
           },
           "required": [
             "t",
             "case",
             "outcome",
-            "status"
+            "status",
+            "module"
           ],
           "additionalProperties": false
         }
@@ -722,9 +807,19 @@
                 "process",
                 "counts",
                 "public-load",
-                "deadline"
+                "deadline",
+                "settings"
               ],
               "description": "Observed failure source for this excluded or unsuccessful round."
+            },
+            "observations": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 2,
+              "description": "Completed loads in order when counts or settings differ. Matching workers inherit their case outcome.",
+              "items": {
+                "$ref": "#/$defs/observation"
+              }
             }
           },
           "required": [
@@ -769,6 +864,39 @@
           "maxItems": 3
         }
       ]
+    },
+    "module": {
+      "type": "string",
+      "pattern": "^(?!\\.{1,2}(?:/|$))(?!.*\\/\\.{1,2}(?:/|$))[^/:\\\\\\x00]+(?:/[^/:\\\\\\x00]+)*$",
+      "description": "Loaded entry point as a POSIX path relative to the installed package."
+    },
+    "observation": {
+      "type": "object",
+      "properties": {
+        "settings": {
+          "$ref": "#/$defs/sha",
+          "description": "SHA-256 of effective profile, parsing mode, limits, selected options and ordered root and import transports. Unlimited limits use the string unlimited."
+        },
+        "importCounts": {
+          "$ref": "#/$defs/sha",
+          "description": "SHA-256 binding each imported ontology and version IRI to its own axiom count, independent of closure order."
+        },
+        "axioms": {
+          "$ref": "#/$defs/count",
+          "description": "Observed axiom count for checking timed loads."
+        },
+        "imports": {
+          "$ref": "#/$defs/count",
+          "description": "Observed import count for checking timed loads."
+        }
+      },
+      "required": [
+        "settings",
+        "importCounts",
+        "axioms",
+        "imports"
+      ],
+      "additionalProperties": false
     }
   }
 }

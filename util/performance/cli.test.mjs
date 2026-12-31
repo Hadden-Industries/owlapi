@@ -1,5 +1,6 @@
 /** Exercise the operator interface without using the public registry or starting a worker. */
 import assert from "node:assert/strict";
+import { measureRun } from "./runner.mjs";
 import { planMeasurement } from "./plan.mjs";
 import { createRequire } from "node:module";
 import {
@@ -120,6 +121,25 @@ test("list recovers a real interrupted measurement and the same plan repeats wit
     remoteImports: false,
     missingImportHandling: "diagnostic",
   });
+  assert.equal(cases[0].sourceTransport, requests[0].sourceTransport);
+  assert.deepEqual(cases[0].loaderOptions, requests[0].loaderOptions);
+  assert.notEqual(cases[0].loaderOptions, requests[0].loaderOptions);
+  if (["linux", "win32"].includes(process.platform)) {
+    for (const change of [
+      { sourceTransport: "eager-string" },
+      { loaderOptions: { ...requests[0].loaderOptions, maxInputBytes: 10 } },
+    ]) {
+      await assert.rejects(
+        measureRun({
+          plan,
+          cases,
+          requests: [{ ...requests[0], ...change }],
+          subject: { identity },
+        }),
+        /Request differs from frozen case/,
+      );
+    }
+  }
   assert.ok(expectedSeconds > 0);
   assert.ok(!JSON.stringify({ plan, cases }).includes("owlapi-cli-"));
   const id = "20261224T181500Z-123456ab";
@@ -148,7 +168,7 @@ test("list recovers a real interrupted measurement and the same plan repeats wit
         qos: "normal",
         clock: "source-through-load",
         sampler: "peak-working-set",
-        module: "dist/index.js",
+        resolvedModule: "dist/index.js",
         compileCache: false,
       },
     },

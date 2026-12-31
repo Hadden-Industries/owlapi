@@ -3,10 +3,17 @@ import { realpathSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import * as nodeModule from "node:module";
 import { relative, sep } from "node:path";
-import { sha256 } from "../owlapi-reference/comparison-evidence.mjs";
+import {
+  comparisonIdentity,
+  sha256,
+} from "../owlapi-reference/comparison-evidence.mjs";
 import { prepareComparisonLoad } from "../owlapi-reference/comparison-load.mjs";
-import { performanceWorkerReporter } from "../owlapi-reference/comparison-performance.mjs";
+import {
+  performanceWorkerReporter,
+  readSourceLoadTrial,
+} from "../owlapi-reference/comparison-performance.mjs";
 import { loadPublicApi } from "../owlapi-reference/comparison-subject.mjs";
+import { loadDifference } from "./worker-readings.mjs";
 import { modelOutcome } from "./model-outcome.mjs";
 import { observeProcessQos } from "./process-qos.mjs";
 import { restrictWorkerEnvironment } from "./worker-environment.mjs";
@@ -40,6 +47,98 @@ function cacheDisabled() {
   );
 }
 
+// Check the shared source clock even when the requested metric discards timings.
+function checkTrial({ configuration, sourceClock }, sample) {
+  const { sampleId, imports, loaderOptions = {}, sourceTransport } = request;
+  const { transport } = readSourceLoadTrial(
+    {
+      sampleId,
+      status: "completed",
+      clock: "source-through-load",
+      clockSource: "process.hrtime.bigint",
+      sourceTransport: sourceClock.transport,
+      documentLimits: configuration,
+      sourceToLoadNanos: [sample.sourceToLoadNanos],
+      wallNanos: [sample.wallNanos],
+      sourceToLoadRefusalNanos: [],
+    },
+    { imports, jsLoaderOptions: loaderOptions },
+    "js",
+    { sampleId, count: 1 },
+  );
+  if (
+    transport.root !== sourceTransport ||
+    transport.imports.some((item) => item.transport !== sourceTransport) ||
+    configuration.getBehaviorProfileId() !== request.behaviorProfileId ||
+    configuration.parsingMode !== request.parsingMode ||
+    Object.entries(loaderOptions).some(
+      ([key, value]) => configuration[key] !== value,
+    )
+  )
+    throw Error("Unexpected loader settings");
+}
+
+function settingsDigest({ configuration, sourceClock }) {
+  const limits = {};
+  for (const key of Object.keys(configuration)) {
+    if (!/^max[A-Z]|^timeoutMs$/u.test(key)) continue;
+    const value = configuration[key];
+    if (value === Infinity) limits[key] = "unlimited";
+    else if (Number.isSafeInteger(value) && value >= 0) limits[key] = value;
+    else throw Error("Invalid loader limit");
+  }
+  // Bind observed package defaults too. Do not copy arbitrary configuration values.
+  const options = {};
+  for (const key of [
+    "collectWarnings",
+    "loadAnnotationAxioms",
+    "remoteImports",
+    "remoteJsonLdContexts",
+    "sourceLocations",
+    "rdfDatasetGraphPolicy",
+    "missingImportHandling",
+  ]) {
+    options[key] = configuration[key] ?? null;
+  }
+  return comparisonIdentity({
+    profile: configuration.getBehaviorProfileId(),
+    parsingMode: configuration.parsingMode,
+    limits,
+    options,
+    transport: sourceClock.transport,
+  });
+}
+
+function axiomCount(ontology) {
+  const count = ontology.getAxiomCount();
+  if (!Number.isSafeInteger(count) || count < 0)
+    throw Error("Invalid axiom count");
+  return count;
+}
+
+// Do not rely on closure order or combine different documents into a single sum.
+function closureCounts(root, closure) {
+  const members = [];
+  for (const member of closure) {
+    if (member === root) continue;
+    const { ontologyIRI, versionIRI } = member.getOntologyID();
+    members.push(
+      comparisonIdentity([
+        ontologyIRI?.value ?? null,
+        versionIRI?.value ?? null,
+        axiomCount(member),
+      ]),
+    );
+  }
+  if (!closure.has(root) || members.length !== closure.size - 1)
+    throw Error("Invalid closure");
+  return {
+    axioms: axiomCount(root),
+    imports: members.length,
+    importCounts: comparisonIdentity(members.sort()),
+  };
+}
+
 async function measure() {
   if (
     !cacheDisabled() ||
@@ -54,17 +153,22 @@ async function measure() {
   restrictWorkerEnvironment();
   let prepared;
   try {
+    let resolved;
     const api = await loadPublicApi({
       consumerDirectory,
       packageDirectory,
       onResolve(subpath, path) {
         // loadPublicApi checks real containment before invoking this callback.
         if (subpath === "apibinding")
-          binding = relative(realpathSync(packageDirectory), realpathSync(path))
+          resolved = relative(
+            realpathSync(packageDirectory),
+            realpathSync(path),
+          )
             .split(sep)
             .join("/");
       },
     });
+    binding = resolved;
     prepared = prepareComparisonLoad(api, {
       ...request,
       performance: { clock: "source-through-load" },
@@ -91,30 +195,36 @@ async function measure() {
       );
     const root = sample.ontology;
     const closure = sample.manager.getImportsClosure(root);
-    const axioms = root.getAxiomCount();
-    const imports = closure.size - 1;
-    if (
-      !closure.has(root) ||
-      !Number.isSafeInteger(axioms) ||
-      axioms < 0 ||
-      !Number.isSafeInteger(imports) ||
-      imports < 0 ||
-      (counts && (counts.axioms !== axioms || counts.imports !== imports))
-    )
-      return failure("mismatch", "counts");
-    counts = { axioms, imports };
+    let current;
+    try {
+      current = {
+        ...closureCounts(root, closure),
+        settings: settingsDigest(prepared),
+      };
+    } catch (error) {
+      return failure("mismatch", "verification", error);
+    }
+    try {
+      checkTrial(prepared, sample);
+    } catch (error) {
+      return {
+        ...failure("mismatch", "trial", error),
+        reason: "settings",
+        observations: counts ? [counts, current] : [current],
+      };
+    }
+    const reason = counts && loadDifference(current, counts);
+    if (reason)
+      return {
+        ...failure("mismatch", reason),
+        reason,
+        observations: [counts, current],
+      };
+    counts = current;
     if (untimed) counts.outcome = modelOutcome(root, closure, sample.manager);
     if (timed) {
-      const { sourceToLoadNanos, wallNanos } = sample;
-      if (
-        !Number.isSafeInteger(sourceToLoadNanos) ||
-        !Number.isSafeInteger(wallNanos) ||
-        wallNanos <= 0 ||
-        sourceToLoadNanos < wallNanos
-      )
-        return failure("mismatch", "clock");
-      load.push(sourceToLoadNanos);
-      manager.push(wallNanos);
+      load.push(sample.sourceToLoadNanos);
+      manager.push(sample.wallNanos);
     }
   }
   if (!cacheDisabled()) return failure("unsupported", "cache");

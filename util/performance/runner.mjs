@@ -8,7 +8,7 @@ import { createRequire } from "node:module";
 import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isStrictDescendantPath } from "../../scripts/release-file-utils.mjs";
-import { inputDigest } from "./input-identity.mjs";
+import { loadingInputs } from "./input-identity.mjs";
 import { selectComparisonEnvelope } from "../owlapi-reference/comparison-envelopes.mjs";
 import { comparisonIdentity } from "../owlapi-reference/comparison-evidence.mjs";
 import {
@@ -42,11 +42,34 @@ async function prime(request) {
 /** Resolve without importing package code in the controller. Check each worker against this binding. */
 async function binding({ consumerDirectory, packageDirectory }) {
   const require = createRequire(join(consumerDirectory, "package.json"));
-  const file = await realpath(require.resolve("owlapi/apibinding"));
+  let path;
+  try {
+    path = require.resolve("owlapi/apibinding");
+  } catch (error) {
+    if (
+      ["MODULE_NOT_FOUND", "ERR_PACKAGE_PATH_NOT_EXPORTED"].includes(error.code)
+    )
+      return null;
+    throw error;
+  }
+  const file = await realpath(path);
   const root = await realpath(packageDirectory);
   if (!isStrictDescendantPath(root, file))
     throw Error("Unexpected installed module");
   return relative(root, file).split(sep).join("/");
+}
+
+// Check the full selection before admission and again across the Windows Job handoff.
+function checkRequests(cases, requests) {
+  for (const [
+    i,
+    { input, profile, parsingMode, sourceTransport, loaderOptions },
+  ] of cases.entries())
+    assert.deepEqual(
+      loadingInputs(requests[i]),
+      { input, profile, parsingMode, sourceTransport, loaderOptions },
+      "Request differs from frozen case",
+    );
 }
 
 /** Run under one Job admission on Windows. The direct path is Linux-only.
@@ -73,6 +96,7 @@ export async function measureRun({
     plan.packages[0],
     "Unexpected installed package",
   );
+  checkRequests(cases, requests);
   const { consumerDirectory, packageDirectory } = subject;
   const request = structuredClone({
     plan,
@@ -130,7 +154,10 @@ async function runAdmitted(request, envelope) {
       "Installed content changed",
     );
   const host = await measurementHost(envelope);
-  const environment = { ...host.environment, module: await binding(request) };
+  const environment = {
+    ...host.environment,
+    resolvedModule: await binding(request),
+  };
   await checkInstalled();
   const writer = await createRun(directory, {
     plan,
@@ -151,12 +178,6 @@ async function runAdmitted(request, envelope) {
   const ready = [];
   for (const [i, row] of cases.entries()) {
     const input = requests[i];
-    if (
-      inputDigest(input) !== row.input ||
-      input.behaviorProfileId !== row.profile ||
-      input.parsingMode !== row.parsingMode
-    )
-      throw Error("Request differs from frozen case");
     const slot = { row, input, lost: 0 };
     const { sample, failure } = await observe(
       request,
@@ -169,15 +190,22 @@ async function runAdmitted(request, envelope) {
     const status = loaded
       ? "loaded"
       : (failure?.status ??
-        (["unsupported", "refused"].includes(sample.status)
+        (["unsupported", "refused", "mismatch"].includes(sample.status)
           ? sample.status
           : "crashed"));
     const outcome = {
       t: "outcome",
       case: row.n,
       status,
+      module: sample?.module ?? null,
+      ...(sample?.observations && { observations: sample.observations }),
       outcome: sample?.outcome ?? comparisonIdentity(failure),
-      ...(loaded && { axioms: sample.axioms, imports: sample.imports }),
+      ...(loaded && {
+        axioms: sample.axioms,
+        imports: sample.imports,
+        settings: sample.settings,
+        importCounts: sample.importCounts,
+      }),
     };
     await writer.append(outcome);
     if (loaded) ready.push({ ...slot, outcome });
@@ -253,8 +281,8 @@ async function observe(request, { row, input }, round, env, environment) {
   if (
     sample &&
     (sample.qos !== environment.qos ||
-      ((sample.status === "completed" || sample.module !== null) &&
-        sample.module !== environment.module))
+      (sample.status === "completed" && sample.module === null) ||
+      (sample.module !== null && sample.module !== environment.resolvedModule))
   )
     throw Error("Worker module or process settings changed");
   return { sample, failure, start, finish, ms };
@@ -268,6 +296,7 @@ if (
 ) {
   const path = process.argv[3];
   const { request, environment } = JSON.parse(await readFile(path, "utf8"));
+  checkRequests(request.cases, request.requests);
   const result = await runAdmitted(request, environment);
   await writeFile(join(dirname(path), "result.json"), JSON.stringify(result), {
     flag: "wx",

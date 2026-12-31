@@ -56,6 +56,8 @@ async function sample({
   untimed = false,
   text = "load",
   source = subject,
+  exports = { "./*": "./public.mjs" },
+  request = {},
   environment = {},
 } = {}) {
   const directory = await mkdtemp(join(tmpdir(), "owlapi-worker-"));
@@ -67,7 +69,7 @@ async function sample({
     await writeFile(join(directory, "public.mjs"), source);
     await writeFile(
       join(directory, "package.json"),
-      JSON.stringify({ name: "owlapi", exports: { "./*": "./public.mjs" } }),
+      JSON.stringify({ name: "owlapi", exports }),
     );
     const ids = {
       caseId: "case",
@@ -85,6 +87,7 @@ async function sample({
         sourceTransport: "eager-string",
         consumerDirectory: directory,
         packageDirectory: directory,
+        ...request,
         metric,
         untimed,
       }),
@@ -124,6 +127,18 @@ async function sample({
     await rm(directory, { recursive: true, force: true });
   }
 }
+
+test("resolution and import failures never credit an unloaded module", async () => {
+  for (const options of [
+    { exports: {} },
+    { exports: { "./apibinding": "./public.mjs" } },
+    { source: 'throw Error("broken import")' },
+  ]) {
+    const { result } = await sample({ untimed: true, ...options });
+    assert.equal(result.status, "unsupported");
+    assert.equal(result.module, null);
+  }
+});
 
 test("the public package sees only OS essentials at import", async () => {
   const { result, stderr } = await sample({
@@ -168,6 +183,107 @@ test("one memory load or two ordered nested clocks with fresh managers", async (
     assert.ok(result.load[i] >= result.manager[i] && result.manager[i] > 0);
   }
 });
+
+test("reload must keep each imported ontology identity and axiom count", async () => {
+  for (const [iri, count, status] of [
+    ["fixed", "1", "completed"],
+    ["fixed", "2-managers", "mismatch"],
+    ["vary", "1", "mismatch"],
+  ]) {
+    const source = subject.replace(
+      "new Set([root])",
+      "new Set([root, {getOntologyID:()=>({ontologyIRI:{value:" +
+        (iri === "vary" ? "String(managers)" : "'urn:fixed'") +
+        "}}), getAxiomCount:()=>" +
+        count +
+        "}])",
+    );
+    const { result } = await sample({ source });
+    assert.equal(result.status, status);
+    if (status === "completed")
+      assert.match(result.importCounts, /^[a-f0-9]{64}$/u);
+    else
+      assert.notEqual(
+        result.observations[0].importCounts,
+        result.observations[1].importCounts,
+      );
+  }
+}, 15000);
+
+test("settings bind concrete root and ordered import transports without paths", async () => {
+  const imports = ["urn:a", "urn:b"].map((documentIRI) => ({
+    documentIRI,
+    ontologyIRI: documentIRI,
+  }));
+  const source = subject + "\nexport class StreamDocumentSource {}";
+  const observe = async (request) => {
+    const { result } = await sample({ source, request, untimed: true });
+    assert.equal(result.status, "completed");
+    return result.settings;
+  };
+  const eager = await observe({ imports });
+  assert.notEqual(await observe({ imports: imports.toReversed() }), eager);
+  assert.notEqual(
+    await observe({ imports, sourceTransport: "lazy-stream" }),
+    eager,
+  );
+}, 15000);
+
+test("effective limits distinguish unlimited from finite and must stay fixed", async () => {
+  const request = {
+    behaviorProfileId: "java-owlapi-5.5.1",
+    loaderOptions: {
+      remoteImports: false,
+      missingImportHandling: "diagnostic",
+    },
+  };
+  const source = subject.replace(
+    "Object.assign(this, options);",
+    "Object.assign(this, options); this.maxInputBytes = Infinity;",
+  );
+  const unlimited = await sample({ request, source, untimed: true });
+  assert.match(unlimited.result.settings, /^[a-f0-9]{64}$/u);
+  const alternate = await sample({
+    request,
+    source: source.replace(
+      "this.maxInputBytes",
+      "this.loadAnnotationAxioms = false; this.maxInputBytes",
+    ),
+    untimed: true,
+  });
+  assert.notEqual(alternate.result.settings, unlimited.result.settings);
+  const finite = await sample({
+    request,
+    source: source.replace("Infinity", "123"),
+    untimed: true,
+  });
+  assert.notEqual(finite.result.settings, unlimited.result.settings);
+  const changed = await sample({
+    request,
+    source: source.replace(
+      "({text}) {",
+      "({text},config) { if(managers===2) config.maxInputBytes=123;",
+    ),
+  });
+  assert.equal(changed.result.status, "mismatch");
+  assert.deepEqual(
+    changed.result.observations.map((o) => o.settings),
+    [unlimited.result.settings, finite.result.settings],
+  );
+  const ignored = await sample({
+    request: {
+      ...request,
+      loaderOptions: { ...request.loaderOptions, maxInputBytes: 123 },
+    },
+    source,
+    untimed: true,
+  });
+  assert.equal(ignored.result.status, "mismatch");
+  assert.equal(
+    ignored.result.observations[0].settings,
+    unlimited.result.settings,
+  );
+}, 20000);
 
 test("untimed fresh scopes agree until the package drops an annotation", async () => {
   const { result, stderr } = await sample({ untimed: true });

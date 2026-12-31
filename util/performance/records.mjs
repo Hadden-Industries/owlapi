@@ -118,6 +118,8 @@ function begin(plan, cases, run) {
     } else if (row.t === "outcome") {
       if (!slot || slot.status || record.workers.length)
         throw Error("Duplicate, late or unplanned outcome");
+      if (row.module !== null && row.module !== run.environment.resolvedModule)
+        throw Error("Loaded module differs from resolution");
       slot.status = row.status;
       record.outcomes.push(row);
     } else if (row.t === "worker") {

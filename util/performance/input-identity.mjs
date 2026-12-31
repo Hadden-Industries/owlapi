@@ -10,3 +10,14 @@ export function inputDigest({ document, imports }) {
     })),
   });
 }
+
+/** Bind all public loading inputs without retaining local paths or sharing mutable options. */
+export function loadingInputs(request) {
+  return {
+    input: inputDigest(request),
+    profile: request.behaviorProfileId,
+    parsingMode: request.parsingMode,
+    sourceTransport: request.sourceTransport,
+    loaderOptions: { ...request.loaderOptions },
+  };
+}
