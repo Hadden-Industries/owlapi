@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import {
   mkdirSync,
+  renameSync,
   readFileSync,
   realpathSync,
   writeFileSync,
@@ -164,14 +165,35 @@ export const publicRegistryEnvironment = (root) => {
 };
 
 /** Use native npm exact aliases/direct specs with a fresh cache; never fall back to local source. */
-export const installRegistryConsumer = ({
+export const installRegistryConsumer = (options) => {
+  assert.ok(
+    !Object.hasOwn(options, "offlineMeasurement"),
+    "Public qualification requires a fresh cache",
+  );
+  return installConsumer(options, false);
+};
+
+/** Reproduce an already admitted public recipient for private measurements only. */
+export const replayMeasurementConsumer = ({
   directory,
-  dependencyName = "owlapi",
   metadata,
-  npmCli = process.env.npm_execpath,
   original,
-  legacyStageTarball,
 }) => {
+  assert.ok(original);
+  installConsumer({ directory, metadata, original }, true);
+};
+
+function installConsumer(
+  {
+    directory,
+    dependencyName = "owlapi",
+    metadata,
+    npmCli = process.env.npm_execpath,
+    original,
+    legacyStageTarball,
+  },
+  offlineMeasurement,
+) {
   assertPackageIdentity(metadata);
   assertRegistryTarballUrl(metadata.dist?.tarball);
   if (!npmCli || ![PACKAGE_NAME, "owlapi"].includes(dependencyName))
@@ -232,7 +254,25 @@ export const installRegistryConsumer = ({
     `registry=${NPM_REGISTRY}\n@hadden-industries:registry=${NPM_REGISTRY}\n`,
   );
   const environment = publicRegistryEnvironment(directory);
+  // Only private offline measurements supply a fresh, digest-seeded cache.
+  // Normal public qualification always starts empty.
+  if (offlineMeasurement) {
+    const seed = join(dirname(directory), "offline-cache");
+    assert.ok(lstatSync(seed).isDirectory());
+    renameSync(seed, join(directory, "npm-cache"));
+  }
   const arguments_ = [
+    ...(offlineMeasurement
+      ? [
+          "--offline",
+          "--no-bin-links",
+          "--include=optional",
+          "--allow-file=none",
+          "--allow-directory=none",
+          "--allow-git=none",
+          "--allow-remote=none",
+        ]
+      : []),
     "--ignore-scripts",
     "--no-audit",
     "--no-fund",
@@ -274,7 +314,7 @@ export const installRegistryConsumer = ({
     legacyStageTarball,
   });
   return { identity, environment, npmArguments: arguments_ };
-};
+}
 
 /** Previously submitted stages retain their original installed-versus-locked equality contract. */
 export function observeLegacyRegistryGraph({

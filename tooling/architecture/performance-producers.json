@@ -1068,18 +1068,20 @@
       "paths": [
         "util/performance/subject.mjs",
         "util/performance/block-subjects.mjs",
+        "util/performance/block-packed.mjs",
+        "scripts/public-registry-consumer.mjs",
         "util/performance/dependency-pins.mjs",
         "util/owlapi-reference/comparison-subject.mjs",
         "util/owlapi-reference/comparison-campaign.mjs"
       ],
-      "callers": "installSubject, installCandidate, campaignSubject, format-performance via admitCheckoutParserStudy, signed preset admission via admitSignedSource and private comparison admission via admitBlockSources",
+      "callers": "installSubject, installCandidate, campaignSubject, format-performance via admitCheckoutParserStudy, signed preset admission via admitSignedSource and private comparison admission via admitBlockSources and admitBlockPacked",
       "subject": "npm or archive JS consumer or identified source",
       "operation": "Verify provenance, dependency pins, installation and sibling layout. With a saved identity, installSubject defaults to frozen replay and checks the digest and package identity before staging. Export signed blobs without installation and retain the development lock and patches as evidence only.",
       "metrics": "No clock",
       "output": "Verified subject and lock",
       "readers": "Load and comparison controllers",
       "replacement": "Single JS admission path",
-      "parity": "Refuse saved source or name drift, replay version or digest drift and silent fallback. Only standalone --like may substitute different archive bytes. block-subjects.test.mjs checks sibling paths and unpacked mode. signed-source.test.js checks signature, tree, bytes, dependencies, patch integrity and read-only re-admission against the original checkout and both consumer locks.",
+      "parity": "Refuse saved source or name drift, replay version or digest drift and silent fallback. Only standalone --like may substitute different archive bytes. block-subjects.test.mjs checks sibling paths and unpacked mode. block-packed.test.mjs checks private offline cache replay, retained pilot siblings, original registry locks and post-drain verification. signed-source.test.js checks signature, tree, bytes, dependencies, patch integrity and read-only re-admission against the original checkout and both consumer locks.",
       "retirement": "Keep one owner while referenced. Remove duplicates after parity."
     },
     {

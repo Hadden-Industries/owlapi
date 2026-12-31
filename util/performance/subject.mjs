@@ -145,6 +145,21 @@ function exactVersion(version) {
   );
 }
 
+export async function checkRegistryDigest(version, digest) {
+  const support = JSON.parse(
+    await readFile(
+      new URL("../../docs/release/support-designation.json", import.meta.url),
+      "utf8",
+    ),
+  );
+  if (version === support.stable)
+    assert.equal(
+      digest,
+      support.tarballSha256,
+      "Stable npm archive digest mismatch",
+    );
+}
+
 /**
  * Install in caller-owned empty scratch. A saved identity binds the subject
  * unless standalone --like selects different archive bytes. Only identity is
@@ -198,20 +213,7 @@ export async function installSubject(
       assertPackageIdentity(manifest, version);
     }
   }
-  if (source === "npm") {
-    const support = JSON.parse(
-      await readFile(
-        new URL("../../docs/release/support-designation.json", import.meta.url),
-        "utf8",
-      ),
-    );
-    if (version === support.stable)
-      assert.equal(
-        digest,
-        support.tarballSha256,
-        "Stable npm archive digest mismatch",
-      );
-  }
+  if (source === "npm") await checkRegistryDigest(version, digest);
   const fileName = "package.tgz";
   const path = join(directory, fileName);
   await writeFile(path, bytes, { flag: "wx" });
@@ -646,6 +648,7 @@ export async function admitInstalledCandidate(
   controls,
   path,
   coordinate,
+  cache = process.env.npm_config_cache,
 ) {
   exactVersion(coordinate.version);
   assertPackageIdentity(coordinate, coordinate.version);
@@ -663,12 +666,9 @@ export async function admitInstalledCandidate(
       lock,
       async (location) => {
         const { name, slots, version, integrity } = pins.get(location);
-        assert.ok(
-          process.env.npm_config_cache,
-          "Missing npm cache for candidate authentication",
-        );
+        assert.ok(cache, "Missing npm cache for candidate authentication");
         const data = await npm("cacache").get.byDigest(
-          join(process.env.npm_config_cache, "_cacache"),
+          join(cache, "_cacache"),
           integrity,
         );
         scratch ??= await mkdtemp(join(tmpdir(), "owlapi-candidate-"));

@@ -199,7 +199,13 @@ export { loadPublicApi } from "./comparison-public-api.mjs";
 export const installCandidate = async (
   candidateDirectory,
   outputDirectory,
-  { consumerLock, offline = false, expectedVersion, measurement = false } = {},
+  {
+    consumerLock,
+    offline = false,
+    expectedVersion,
+    measurement = false,
+    measurementCache,
+  } = {},
 ) => {
   const candidate = JSON.parse(
     await readFile(join(candidateDirectory, "candidate-manifest.json"), "utf8"),
@@ -215,6 +221,8 @@ export const installCandidate = async (
     throw new Error("Run candidate qualification through npm");
   const platform =
     measurement && currentResolutionPlatform(process.env.npm_execpath);
+  if (measurementCache !== undefined && !(measurement && offline))
+    throw new Error("Private cache requires offline measurement");
   const consumerDirectory = join(outputDirectory, "consumer");
   await mkdir(consumerDirectory);
   let lock = consumerLock;
@@ -279,6 +287,7 @@ export const installCandidate = async (
           ]
         : []),
       ...(offline ? ["--offline"] : []),
+      ...(measurementCache !== undefined ? ["--cache", measurementCache] : []),
     ],
     {
       cwd: consumerDirectory,

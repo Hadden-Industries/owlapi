@@ -1990,6 +1990,7 @@ export async function captureInstalledIdentity(
   candidateDirectory,
   consumerDirectory,
   admissions,
+  measurementCache,
 ) {
   const candidate = await readJson(
     join(candidateDirectory, "candidate-manifest.json"),
@@ -2039,6 +2040,7 @@ export async function captureInstalledIdentity(
         controls,
         tarballPath,
         candidate.package,
+        measurementCache,
       );
       admissions.set(consumerDirectory, { ...admission, tarballSha256 });
       contentSha256 = admission.installed;
