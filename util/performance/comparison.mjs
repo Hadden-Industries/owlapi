@@ -167,7 +167,7 @@ function replay(records) {
     let lost = false;
     for (const p of group.positions) {
       const outcome = precheck(roster.get(p), group.case);
-      if (!outcome) {
+      if (!outcome || outcome.status === "lost") {
         done.delete(group.case);
         continue;
       }
@@ -317,7 +317,10 @@ function decide(a, b, row, other, metric, state, control) {
   ])
     if (!same(x[key], y[key])) fields.push(key);
   // Only a single scheduled study can intentionally contrast methods.
-  if (!state && methods[0] !== methods[1]) fields.push("timing methods");
+  const qualification =
+    state?.plan.methods && !state.issues.length && state.done.has(row.n);
+  if (!qualification && methods[0] !== methods[1])
+    fields.push("timing methods");
   const measure = metric === "peak" ? "sampler" : "clock";
   const first = a.run.environment[measure],
     second = b.run.environment[measure];
@@ -333,12 +336,6 @@ function decide(a, b, row, other, metric, state, control) {
       : [...state.issues];
   if (state && !state.done.has(row.n))
     reasons.push(state.missing.get(row.n) ?? "incomplete case");
-  if (
-    control &&
-    control.status !== "pass" &&
-    control.status !== "indication-only"
-  )
-    reasons.push("control " + control.status);
   const groups = state?.samples.get(row.n) ?? [];
   if (state && groups.length !== state.plan.rounds) {
     reasons.push("incomplete paired rounds");
@@ -347,6 +344,15 @@ function decide(a, b, row, other, metric, state, control) {
         if (w.status === "lost")
           reasons.push("lost worker " + w.n + " " + w.reason);
   }
+  // Only fully replayed cases have a final retained sample. A control
+  // failure withholds inference without undoing whole-group exclusions.
+  const replayed = !reasons.length;
+  if (
+    control &&
+    control.status !== "pass" &&
+    control.status !== "indication-only"
+  )
+    reasons.push("control " + control.status);
   if (left === null || right === null)
     return refuse(
       "unavailable",
@@ -354,7 +360,7 @@ function decide(a, b, row, other, metric, state, control) {
       "missing " + metric + " observations",
     );
   result.percentDelta = percentDelta;
-  if (reasons.length) return refuse("context-only", ...new Set(reasons));
+  if (!replayed) return refuse("context-only", ...new Set(reasons));
   const ratios = [];
   const retainedLeft = [],
     retainedRight = [];
@@ -370,11 +376,13 @@ function decide(a, b, row, other, metric, state, control) {
     retainedLeft.push(denominator);
     retainedRight.push(numerator);
   }
+  const summary = describeIndependent(retainedLeft, retainedRight);
+  if (reasons.length) return { ...result, ...summary, reasons };
   const estimate = pairedEstimate(ratios);
   return {
     ...result,
-    left: median(retainedLeft),
-    right: median(retainedRight),
+    left: summary.left,
+    right: summary.right,
     eligibility: "comparable",
     reasons: [],
     estimate,

@@ -468,6 +468,31 @@ test.each([
   expect(report.control.status).toBe("unavailable");
   expect(report.results[0].estimate).toBeNull();
 });
+test.each(["unbound", "mixed", "order", "identity"])(
+  "a method contrast needs a verified dispatch (%s)",
+  (defect) => {
+    const [control, a, b] = share({ rounds: 4 });
+    a.plan.methods = ["indexed", "physical"];
+    if (defect === "unbound") delete b.run.roster;
+    if (defect === "mixed") {
+      b.run.roster = ["other-control", "other-indexed", "other-physical"];
+      b.run.run = b.run.roster[2];
+    }
+    if (defect === "order") b.workers[0].round++;
+    if (defect === "identity") a.plan.packages[1] = "different";
+    for (const [left, right] of [
+      [a, b],
+      [b, a],
+    ]) {
+      expect(compareRuns(left, right, [control]).results[0]).toMatchObject({
+        eligibility: "incompatible",
+        reasons: expect.arrayContaining(["timing methods"]),
+        percentDelta: null,
+        estimate: null,
+      });
+    }
+  },
+);
 test("short study labels methods and keeps controls descriptive", () => {
   const [control, a, b] = share({ rounds: 4 });
   a.plan.methods = ["indexed", "physical"];
@@ -475,8 +500,8 @@ test("short study labels methods and keeps controls descriptive", () => {
   expect(report.control.status).toBe("indication-only");
   expect(report.results[0].methods).toEqual(["physical", "indexed"]);
   expect(report.results[0].estimate.interval95).toBeNull();
-  a.plan.packages[1] = "different";
-  expect(compareRuns(a, b, [control]).results[0].estimate).toBeNull();
+  expect(report.results[0].percentDelta).toBeCloseTo(100 * (100 / 130 - 1));
+  expect(compareRuns(a, b, [control]).results[0].percentDelta).toBeCloseTo(30);
 });
 test("a single biased peak suppresses only that share", () => {
   const bad = share();
@@ -505,11 +530,51 @@ test("loss replaces both readings; exhausted losses remain terminal", () => {
   expect(compareRuns(one[2], one[1], [one[0]]).results[0].right).toBe(36);
   expect(result.workers).toHaveLength(14);
   expect(result.workers[1].load[0]).toBe(1);
+  for (const worker of one[0].workers) worker.peak[1] = 110;
+  const [biased] = compareCampaign(one);
+  expect(biased.results[0]).toMatchObject({
+    left: 36,
+    right: 130,
+    workers: result.workers,
+    eligibility: "context-only",
+    reasons: ["control fail"],
+    estimate: null,
+  });
+  expect(biased.results[0].percentDelta).toBeCloseTo(100 * (130 / 36 - 1));
+  const reverse = compareRuns(one[2], one[1], [one[0]]).results[0];
+  expect(reverse).toMatchObject({ left: 130, right: 36, estimate: null });
+  expect(reverse.percentDelta).toBeCloseTo(100 * (36 / 130 - 1));
   one[0].end.state = "interrupted";
   expect(compareCampaign(one)[0].results[0].left).toBe(31);
   const many = share({ loss: 3 });
   expect(completedCases(many)).toEqual(new Set([1]));
   expect(compareCampaign(many)[0].results[0].estimate).toBeNull();
+});
+test("a lost precheck leaves the case open unless a package failed", () => {
+  const files = share({ refuse: true });
+  files[2].outcomes[0] = { case: 1, status: "lost", reason: "launch" };
+  expect(completedCases(files)).toEqual(new Set());
+  expect(compareCampaign(files)[0].results[0].reasons).toEqual([
+    "lost precheck",
+  ]);
+  const later = share({ attempt: 2 });
+  expect(compareCampaign([...files, ...later])[0].results[0]).toMatchObject({
+    attempt: 2,
+    eligibility: "comparable",
+  });
+  files[1].outcomes[0] = { case: 1, status: "refused", reason: "public-load" };
+  files[1].workers = files[1].workers.filter((w) => w.case !== 1);
+  files
+    .flatMap((f) => f.workers)
+    .sort((a, b) => a.n - b.n)
+    .forEach((w, i) => {
+      w.n = i + 1;
+    });
+  expect(completedCases(files)).toEqual(new Set([1]));
+  expect(compareCampaign([...files, ...later])[0].results[0]).toMatchObject({
+    attempt: 1,
+    eligibility: "incompatible",
+  });
 });
 test("a refusal survives interruption before its peer precheck or file", () => {
   const files = share();
