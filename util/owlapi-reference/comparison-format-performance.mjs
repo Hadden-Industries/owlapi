@@ -3,6 +3,8 @@ import { isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
 import { RUN_COUNT, WARMUP_COUNT } from "../benchmarkSampling.mjs";
+import { admitCheckoutParserStudy } from "../performance/subject.mjs";
+import { workerEnvironment } from "../performance/worker-environment.mjs";
 import { benchmarkCorpusInputs } from "../verify-owlapi-rdfxml-corpus.mjs";
 import {
   comparisonIdentity,
@@ -11,6 +13,10 @@ import {
   sha256,
 } from "./comparison-evidence.mjs";
 import { resolveComparisonFixture } from "./comparison-fixtures.mjs";
+import {
+  comparisonJobMemory,
+  comparisonNodeHeapFlag,
+} from "./comparison-job.mjs";
 import { executeComparisonProcess } from "./comparison-oracle.mjs";
 import { captureSourceIdentity } from "./comparison-subject.mjs";
 
@@ -168,7 +174,7 @@ async function selectPrograms(request) {
   );
 }
 
-function verdict(definition, exitCode, receipt) {
+function verdict(definition, exitCode, receipt, source) {
   let raw;
   try {
     raw = JSON.parse(receipt);
@@ -180,6 +186,13 @@ function verdict(definition, exitCode, receipt) {
   }
   if (
     raw?.schemaVersion !== 1 ||
+    (source.mode !== "SOURCE" &&
+      (raw.environment?.node !== source.node ||
+        raw.environment.packageLockSha256 !== source.packageLockSha256 ||
+        comparisonIdentity(raw.environment.nodeArguments ?? null) !==
+          comparisonIdentity(source.nodeArguments) ||
+        raw.protocol?.garbageCollectionRequestedBeforeEachRun !==
+          source.nodeArguments.includes("--expose-gc"))) ||
     raw.protocol?.warmups !== definition.warmups ||
     raw.protocol?.measuredRuns !== definition.measuredRuns ||
     Boolean(raw.firstUse) !== definition.firstUse ||
@@ -214,25 +227,28 @@ function verdict(definition, exitCode, receipt) {
   };
 }
 
-async function formatSourceIdentity(repository) {
+// Read-only compatibility with the predecessor's content-based replay rule.
+async function historicalSourceIdentity(repository) {
   const { files, head } = await captureSourceIdentity(repository);
   // Planning edits do not enter any of the format workers' inputs.
   const inputs = files.filter(({ path }) => !path.startsWith("docs/plans/"));
   return { mode: "SOURCE", head, contentSha256: comparisonIdentity(inputs) };
 }
 
-async function runFormatWorker(worker, directory, timeout) {
+async function runFormatWorker(worker, directory, source, checkStudy) {
   const attempts = [];
   for (let index = 0; index < 5; index++) {
     let observation;
+    await checkStudy();
     try {
+      const env = workerEnvironment();
+      // Preserve the Job's heap limit without inheriting arbitrary Node hooks.
+      if (source.memory)
+        env.NODE_OPTIONS = comparisonNodeHeapFlag(source.memory.nodeHeapMiB);
       observation = await executeComparisonProcess(
         process.execPath,
-        [
-          ...process.execArgv.filter((flag) => flag === "--expose-gc"),
-          fileURLToPath(worker),
-        ],
-        { cwd: directory, timeout },
+        [...source.nodeArguments, fileURLToPath(worker)],
+        { cwd: directory, timeout: source.timeoutMs, env },
       );
     } catch (error) {
       observation = { stdout: "", stderr: error.message, exitCode: null };
@@ -252,6 +268,7 @@ async function runFormatWorker(worker, directory, timeout) {
 /** Keep the JS specialists' native samples, input inventory and original gate outcomes. */
 export async function runFormatPerformance(request, environment, repository) {
   if (
+    !(request.suite || request.scenario) ||
     (request.suite && request.suite !== "format-performance") ||
     (request.scenario && request.scenario !== "format-performance") ||
     request.profile ||
@@ -306,20 +323,41 @@ export async function runFormatPerformance(request, environment, repository) {
     await publishComparisonJson(directory, "preparation.json", report);
     return report;
   }
-  const source = await formatSourceIdentity(repository);
+  const admit = (selected) => {
+    const guarded =
+      process.platform === "win32" && environment.memoryGuard !== false;
+    if (
+      !guarded &&
+      (environment.nodeHeapMiB !== undefined ||
+        environment.memoryBudgetMiB !== undefined)
+    )
+      throw new Error("Parser study memory options require the Windows Job");
+    return admitCheckoutParserStudy(
+      repository,
+      selected,
+      environment,
+      guarded ? comparisonJobMemory(environment) : null,
+    );
+  };
   if (request.action === "verify") {
     const attempt = JSON.parse(await readFile(join(directory, "attempt.json")));
     const report = JSON.parse(
       await readFile(join(directory, "format-performance.json")),
     );
+    const historical = report.schemaVersion === 1;
+    const source = historical
+      ? await historicalSourceIdentity(repository)
+      : await admit(entries);
     if (
-      report.schemaVersion !== 1 ||
+      (!historical && report.schemaVersion !== 2) ||
       report.action !== "run" ||
       !Array.isArray(report.cases) ||
       report.cases.length !== entries.length ||
       report.source?.mode !== source.mode ||
       report.source.contentSha256 !== source.contentSha256 ||
-      attempt.schemaVersion !== 1 ||
+      (!historical &&
+        comparisonIdentity(report.source) !== comparisonIdentity(source)) ||
+      attempt.schemaVersion !== report.schemaVersion ||
       comparisonIdentity(attempt.source) !==
         comparisonIdentity(report.source) ||
       comparisonIdentity(attempt.definitions) !==
@@ -333,7 +371,7 @@ export async function runFormatPerformance(request, environment, repository) {
     for (const [index, { caseId, definition }] of entries.entries()) {
       const row = report.cases[index];
       const bytes = await readFile(join(directory, caseId + ".stdout"));
-      const observed = verdict(definition, row.exitCode, bytes);
+      const observed = verdict(definition, row.exitCode, bytes, source);
       const retries = row.idleRetries
         ? JSON.parse(await readFile(join(directory, caseId + ".retries.json")))
         : [];
@@ -359,9 +397,17 @@ export async function runFormatPerformance(request, environment, repository) {
     }
     return { ...report, action: "verify" };
   }
+  const source = await admit(entries);
+  const checkStudy = async () => {
+    const current = await admit(await selectPrograms(request));
+    if (comparisonIdentity(current) !== comparisonIdentity(source))
+      throw new Error(
+        "Source or worker changed during format performance measurement",
+      );
+  };
   await mkdir(directory);
   await publishComparisonJson(directory, "attempt.json", {
-    schemaVersion: 1,
+    schemaVersion: 2,
     source,
     definitions,
   });
@@ -370,7 +416,8 @@ export async function runFormatPerformance(request, environment, repository) {
     const { stdout, stderr, exitCode, attempts } = await runFormatWorker(
       worker,
       directory,
-      environment.timeoutMs ?? 1_200_000,
+      source,
+      checkStudy,
     );
     const raw = await publishComparisonFile(
       directory,
@@ -391,22 +438,12 @@ export async function runFormatPerformance(request, environment, repository) {
       exitCode,
       idleRetries: attempts.length,
       stdoutSha256: raw.sha256,
-      ...verdict(definition, exitCode, stdout),
+      ...verdict(definition, exitCode, stdout, source),
     });
   }
-  const completed = await selectPrograms(request);
-  if (
-    comparisonIdentity(completed.map(({ caseId }) => caseId)) !==
-      comparisonIdentity(entries.map(({ caseId }) => caseId)) ||
-    (await formatSourceIdentity(repository)).contentSha256 !==
-      source.contentSha256
-  ) {
-    throw new Error(
-      "Source or worker changed during format performance measurement",
-    );
-  }
+  await checkStudy();
   const report = {
-    schemaVersion: 1,
+    schemaVersion: 2,
     action: "run",
     source,
     definitions,

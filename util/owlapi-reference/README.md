@@ -358,6 +358,9 @@ These observations cover the JavaScript pipeline.
 The `format-performance` suite runs the 14 JavaScript format and mapping programs with their original sampling protocols.
 Use `--input` to select a program such as `rdfxml`.
 The suite retains the original samples and reports each program's result independently.
+New runs use `CHECKOUT_PARSER_STUDY` for JavaScript diagnostics only and cannot qualify an installed package or release.
+Verify them at the recorded checkout revision with the same working files, Node version, GC flag, worker selection and memory settings.
+Earlier `SOURCE` reports retain their original content-based verification rule.
 
 The `public-api-behavior` suite includes loader and writer configuration defaults, no-op identity and chained copies.
 It compares the supported settings with released Java and checks the default JavaScript writer's copy policy separately.

@@ -298,7 +298,7 @@
         "util/owlapi-reference/comparison-format-performance.mjs"
       ],
       "callers": "compare-java-js.mjs format performance",
-      "subject": "Checkout and pinned corpus",
+      "subject": "CHECKOUT_PARSER_STUDY via admitCheckoutParserStudy, diagnostic only. Historical SOURCE replay is read-only.",
       "operation": "Select, spawn named Node programs and verify their required rows",
       "metrics": "Per-program wall ms and heap bytes",
       "output": "Comparison evidence and verdict",
@@ -884,7 +884,7 @@
         "util/owlapi-reference/comparison-subject.mjs",
         "util/owlapi-reference/comparison-campaign.mjs"
       ],
-      "callers": "installSubject, installCandidate and campaignSubject",
+      "callers": "installSubject, installCandidate, campaignSubject and format-performance via admitCheckoutParserStudy",
       "subject": "npm or archive JS consumer or identified source",
       "operation": "Verify provenance, dependency pins, installation and sibling layout. With a saved identity, installSubject defaults to frozen replay and checks the digest and package identity before staging.",
       "metrics": "No clock",

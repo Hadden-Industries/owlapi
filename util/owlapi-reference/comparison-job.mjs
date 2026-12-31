@@ -565,13 +565,8 @@ export function snapshotCampaign(request, environment) {
   };
 }
 
-export async function runWindowsComparisonJob(request, environment, worker) {
-  const javaRdfLoad = usesJavaRdfLoad(request, environment);
-  if (javaRdfLoad) {
-    // Capture data before the first await. Never invoke caller serialization hooks.
-    ({ request, environment } = snapshotCampaign(request, environment));
-    await assertJavaRdfLoadJob(request, environment);
-  }
+/** Resolve the same Job limits for launch and checkout study replay. */
+export function comparisonJobMemory(environment) {
   const budgetMiB = environment.memoryBudgetMiB ?? 3072;
   if (
     !Number.isSafeInteger(budgetMiB) ||
@@ -590,6 +585,17 @@ export async function runWindowsComparisonJob(request, environment, worker) {
       "Node heap must be at least 64 MiB and smaller than the comparison job budget",
     );
   }
+  return { budgetMiB, nodeHeapMiB };
+}
+
+export async function runWindowsComparisonJob(request, environment, worker) {
+  const javaRdfLoad = usesJavaRdfLoad(request, environment);
+  if (javaRdfLoad) {
+    // Capture data before the first await. Never invoke caller serialization hooks.
+    ({ request, environment } = snapshotCampaign(request, environment));
+    await assertJavaRdfLoadJob(request, environment);
+  }
+  const { budgetMiB, nodeHeapMiB } = comparisonJobMemory(environment);
   if (!process.env.SystemRoot)
     throw new Error("Windows system PowerShell is unavailable");
   const javaHeapMiB =

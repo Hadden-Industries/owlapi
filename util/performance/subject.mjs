@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import {
+  lstat,
   mkdtemp,
   readFile,
   readdir,
@@ -9,7 +10,8 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { createRequire } from "node:module";
-import { join } from "node:path";
+import { isAbsolute, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { npmSemver } from "../../scripts/npm-semver.mjs";
 import {
   assertPackageIdentity,
@@ -22,8 +24,14 @@ import {
   assertInstalledCampaignFiles,
   pinnedConsumerLock,
 } from "../owlapi-reference/comparison-campaign.mjs";
-import { sha256 } from "../owlapi-reference/comparison-evidence.mjs";
-import { installCandidate } from "../owlapi-reference/comparison-subject.mjs";
+import {
+  comparisonIdentity,
+  sha256,
+} from "../owlapi-reference/comparison-evidence.mjs";
+import {
+  captureSourceIdentity,
+  installCandidate,
+} from "../owlapi-reference/comparison-subject.mjs";
 import {
   readConsumerControls,
   verifiedRuntimeFiles,
@@ -35,6 +43,93 @@ import {
   dependencyPins,
   validatePins,
 } from "./dependency-pins.mjs";
+
+/** Only the checkout containing these workers may supply parser internals.
+ * Bind the actual tree (including local edits) as well as its Git revision. */
+export async function admitCheckoutParserStudy(
+  repository,
+  entries,
+  environment,
+  memory,
+) {
+  assert.ok(
+    isAbsolute(repository ?? "") &&
+      (await realpath(repository)) ===
+        (await realpath(new URL("../../", import.meta.url))) &&
+      !process.env.GIT_DIR &&
+      !process.env.GIT_WORK_TREE &&
+      !process.env.GIT_INDEX_FILE &&
+      [
+        "candidateDirectory",
+        "packageDirectory",
+        "consumerDirectory",
+        "registryVersion",
+        "campaignDirectory",
+        "campaignAttempt",
+        "campaignRevision",
+        "campaignLock",
+        "campaignPacked",
+      ].every((key) => environment[key] === undefined),
+    "Expected only the local parser study checkout",
+  );
+  // A copied source tree nested inside another Git project must not borrow
+  // its parent's revision. Linked checkouts have a .git file.
+  const git = await lstat(join(repository, ".git"));
+  assert.ok(git.isDirectory() || git.isFile(), "Missing Git checkout");
+  assert.ok(
+    !Object.keys(environment.performanceProtocol ?? {}).length &&
+      !Object.keys(environment.benchmarkParameters ?? {}).length,
+    "Parser studies require the original worker options",
+  );
+  const timeoutMs = environment.timeoutMs ?? 1_200_000;
+  assert.ok(
+    Number.isSafeInteger(timeoutMs) &&
+      timeoutMs > 0 &&
+      timeoutMs <= 2_147_483_647,
+    "Invalid parser study timeout",
+  );
+  assert.ok(
+    entries.length &&
+      new Set(entries.map(({ definition }) => definition.input)).size ===
+        entries.length,
+    "Expected distinct parser study workers",
+  );
+  const { head, files, contentSha256 } =
+    await captureSourceIdentity(repository);
+  assert.match(head, /^[a-f0-9]{40}$/u);
+  const inputs = new Map(files.map(({ path, sha256 }) => [path, sha256]));
+  const packageLockSha256 = inputs.get("package-lock.json");
+  assert.ok(
+    packageLockSha256 && inputs.get("index.js"),
+    "Missing parser study checkout inputs",
+  );
+  const workers = entries.map(({ worker, definition, caseId }) => {
+    const path = `util/benchmark-owlapi-${definition.input}.mjs`;
+    assert.ok(
+      definition.scenario === "format-performance" &&
+        definition.engine === "javascript" &&
+        caseId === comparisonIdentity(definition) &&
+        fileURLToPath(worker) === join(repository, path) &&
+        inputs.get(path) &&
+        inputs.get(path) === definition.workerSha256,
+      "Parser study worker differs from the selected checkout",
+    );
+    return { path, caseId };
+  });
+  return {
+    mode: "CHECKOUT_PARSER_STUDY",
+    comparison: "diagnostic-only",
+    releaseEligible: false,
+    head,
+    contentSha256,
+    packageLockSha256,
+    workers,
+    memory,
+    node: process.version,
+    nodeArguments: process.execArgv.filter((flag) => flag === "--expose-gc"),
+    timeoutMs,
+  };
+}
 
 function exactVersion(version) {
   assert.ok(
