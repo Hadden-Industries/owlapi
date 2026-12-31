@@ -21,25 +21,9 @@ const admissions = new WeakMap();
 export async function preserveLoadWorkerFlags(request, frozen, host) {
   const selected = await selectPreserveLoadEnvelope(request);
   const { controller, worker } = selected;
-  const admission = await admissions.get(host)?.();
-  const reserve = admission?.reserveBytes;
-  if (
-    !isDeepStrictEqual(frozen, selected) ||
-    process.env.OWLAPI_COMPARISON_JOB_MIB !==
-      String(controller.windowsJobMiB) ||
-    process.env.OWLAPI_COMPARISON_NODE_HEAP_MIB !==
-      String(controller.nodeHeapMiB) ||
-    process.env.NODE_OPTIONS !==
-      comparisonNodeHeapFlag(controller.nodeHeapMiB) ||
-    admission?.budgetMiB !== controller.windowsJobMiB ||
-    !admitsPerformanceProcessor(admission.processor) ||
-    // Use the native physical-memory calculation within its standard bounds.
-    // The protected javaRdfLoad switch has a different Job and 1 GiB reserve.
-    !Number.isSafeInteger(reserve) ||
-    reserve < 2 * 1024 ** 3 ||
-    reserve > 6 * 1024 ** 3
-  )
+  if (!isDeepStrictEqual(frozen, selected))
     throw Error("No matching preserve-load/1 Windows Job admission");
+  await checkStandardJob(host, controller, "preserve-load/1");
   return Object.freeze([
     "--expose-gc",
     comparisonNodeHeapFlag(worker.nodeHeapMiB),
@@ -196,4 +180,31 @@ export async function measurementHost({
     return admission;
   });
   return host;
+}
+
+export async function verifyProfileHost(host, envelope) {
+  if (envelope.name !== "standard")
+    throw Error("Expected standard profile Job");
+  await checkStandardJob(host, envelope, "load-profile/1");
+}
+
+async function checkStandardJob(host, controller, protocol) {
+  const admission = await admissions.get(host)?.();
+  const reserve = admission?.reserveBytes;
+  if (
+    process.env.OWLAPI_COMPARISON_JOB_MIB !==
+      String(controller.windowsJobMiB) ||
+    process.env.OWLAPI_COMPARISON_NODE_HEAP_MIB !==
+      String(controller.nodeHeapMiB) ||
+    process.env.NODE_OPTIONS !==
+      comparisonNodeHeapFlag(controller.nodeHeapMiB) ||
+    admission?.budgetMiB !== controller.windowsJobMiB ||
+    !admitsPerformanceProcessor(admission.processor) ||
+    // Use the native physical-memory calculation within its standard bounds.
+    // The protected javaRdfLoad switch has a different Job and 1 GiB reserve.
+    !Number.isSafeInteger(reserve) ||
+    reserve < 2 * 1024 ** 3 ||
+    reserve > 6 * 1024 ** 3
+  )
+    throw Error("No matching " + protocol + " Windows Job admission");
 }

@@ -504,8 +504,15 @@ export function protectApplication(requestFile, request, workerURL) {
   );
   registerHooks({
     resolve(specifier, context, next) {
-      if (context.parentURL === workerURL && specifier === target)
-        return next(specifier, { ...context, parentURL: target });
+      if (
+        context.parentURL === workerURL &&
+        (specifier === target ||
+          (!compatibility &&
+            specifier ===
+              pathToFileURL(join(web, "src/app/js/ui/ontologySuggestions.js"))
+                .href))
+      )
+        return next(specifier, { ...context, parentURL: specifier });
       return next(specifier, context);
     },
   });

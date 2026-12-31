@@ -319,6 +319,7 @@ const measurementInternals = performanceModules(
   "process-qos",
   "profile-application",
   "profile-trial",
+  "profile-owner",
   "profile-observation",
   "resolution",
   "resolution-probe",

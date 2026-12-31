@@ -30,6 +30,21 @@ function javaSummary(data) {
   return r;
 }
 
+export function profileTimeout(req, repetitions) {
+  const warmups = 2;
+  const closureBytes = [req.document, ...req.imports].reduce(
+    (total, document) => total + document.byteLength,
+    0,
+  );
+  return Math.min(
+    900_000,
+    120_000 +
+      Math.ceil(closureBytes / (8 * 1024 ** 2)) *
+        (warmups + repetitions) *
+        2_000,
+  );
+}
+
 export async function profileLoad(
   req,
   folder,
@@ -48,17 +63,7 @@ export async function profileLoad(
     Number.isInteger(repetitions) && repetitions >= 1 && repetitions <= 96,
     "Expected 1 to 96 profile repetitions",
   );
-  const closureBytes = [req.document, ...req.imports].reduce(
-    (total, document) => total + document.byteLength,
-    0,
-  );
-  const timeoutMs = Math.min(
-    900_000,
-    120_000 +
-      Math.ceil(closureBytes / (8 * 1024 ** 2)) *
-        (warmups + repetitions) *
-        2_000,
-  );
+  const timeoutMs = profileTimeout(req, repetitions);
   const sampleId = "profile";
   const isJava = Boolean(req.oracleVersion);
   const performance = {
@@ -82,8 +87,7 @@ export async function profileLoad(
     await writeFile(settings, recorder);
   } else {
     w.options.env = {
-      ...process.env,
-      ...w.options.env,
+      ...(w.options.env ?? process.env),
       OWLAPI_LOAD_PROFILE: JSON.stringify({
         warmups,
         repetitions,
@@ -103,7 +107,7 @@ export async function profileLoad(
     const options = { ...command.options };
     delete options.timeout;
     const sample = await measureComparisonWorker(
-      { ...command, options },
+      { maxBuffer: 8 * 1024 ** 2, ...command, options },
       { caseId, executionId, sampleId: id },
       performance.mode,
       timeoutMs,
@@ -150,8 +154,7 @@ export async function profileLoad(
     );
     const controlPath = join(folder, "profile-control.json");
     controlWorker.options.env = {
-      ...process.env,
-      ...controlWorker.options.env,
+      ...(controlWorker.options.env ?? process.env),
       OWLAPI_LOAD_PROFILE: JSON.stringify({
         witnessOnly: true,
         warmups,

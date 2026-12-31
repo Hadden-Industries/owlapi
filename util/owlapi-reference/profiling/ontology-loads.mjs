@@ -56,6 +56,8 @@ const sourceFiles = [
   "js-stages.mjs",
   "v8-samples.mjs",
   "webvowl-open.mjs",
+  "webvowl-operations.mjs",
+  "webvowl-profile.mjs",
   "ReadLoadRecording.java",
   "../run-comparison-js.mjs",
   "../comparison-load.mjs",
@@ -80,7 +82,7 @@ const sourceFiles = [
   "../comparison-public-api.mjs",
   "../../../package-lock.json",
 ];
-async function sourceIdentity() {
+export async function sourceIdentity() {
   const files = Object.fromEntries(
     await Promise.all(
       sourceFiles.map(async (path) => [
@@ -178,23 +180,13 @@ async function inputs(cache, web, prepare) {
     );
     let asset;
     if (entry.presetKey) {
-      const example = examples.find((x) => x.name === entry.presetKey);
-      assert.equal(example.sourceSha256, document.sha256);
-      assert.equal(example.documentIri, document.documentIRI);
-      const syntaxByType = {
-        "application/rdf+xml": "rdfxml",
-        "text/turtle": "turtle",
-        "application/owl+xml": "owlxml",
-      };
-      assert.equal(syntaxByType[example.mediaType], document.syntax);
-      assert.deepEqual(
-        example.imports
-          .map((i) => [i.importIri, i.documentIri, i.sha256])
-          .sort(),
-        imports.map((i) => [i.ontologyIRI, i.documentIRI, i.sha256]).sort(),
+      asset = await canonicalAsset(
+        web,
+        examples,
+        entry.presetKey,
+        document,
+        imports,
       );
-      asset = join(web, "src/canonical-examples", example.name + ".json");
-      assert.equal(sha256(await readFile(asset)), example.artifactSha256);
     }
     rows.push({
       menuId: entry.id,
@@ -206,6 +198,25 @@ async function inputs(cache, web, prepare) {
   }
   return rows.sort((a, b) => a.menuId.localeCompare(b.menuId));
 }
+export async function canonicalAsset(web, examples, name, document, imports) {
+  const example = examples.find((x) => x.name === name);
+  assert.equal(example.sourceSha256, document.sha256);
+  assert.equal(example.documentIri, document.documentIRI);
+  const syntaxByType = {
+    "application/rdf+xml": "rdfxml",
+    "text/turtle": "turtle",
+    "application/owl+xml": "owlxml",
+  };
+  assert.equal(syntaxByType[example.mediaType], document.syntax);
+  assert.deepEqual(
+    example.imports.map((i) => [i.importIri, i.documentIri, i.sha256]).sort(),
+    imports.map((i) => [i.ontologyIRI, i.documentIRI, i.sha256]).sort(),
+  );
+  const asset = join(web, "src/canonical-examples", example.name + ".json");
+  assert.equal(sha256(await readFile(asset)), example.artifactSha256);
+  return asset;
+}
+
 function publicPin({ path, ...pin }) {
   return pin;
 }
@@ -239,7 +250,7 @@ function request(c, engine, source, selected, subject) {
   };
 }
 
-async function jsWorker(req, folder, name) {
+export async function jsWorker(req, folder, name) {
   const reqPath = join(folder, name + "-request.json"),
     resultPath = join(folder, name + "-result.json");
   await writeFile(reqPath, JSON.stringify(req), { flag: "wx" });
@@ -251,73 +262,8 @@ async function jsWorker(req, folder, name) {
   };
 }
 
-const { values } = parseArgs({
-  options: {
-    part: { type: "string" },
-    output: { type: "string" },
-    webvowl: { type: "string" },
-    jdk: { type: "string" },
-    cache: { type: "string" },
-    only: { type: "string" },
-    consumer: { type: "string" },
-    samples: { type: "string" },
-    "iceo-witness-output-mib": { type: "string" },
-    prepare: { type: "boolean", default: false },
-  },
-});
-const part = values.part ?? "profile";
-const witnessOutputMiB = values["iceo-witness-output-mib"];
-if (witnessOutputMiB !== undefined) {
-  assert.ok(
-    part === "profile" &&
-      values.consumer &&
-      packedWitnesses.some(({ id }) => values.only === id),
-    "--iceo-witness-output-mib requires --consumer and --only " +
-      packedWitnesses.map(({ id }) => id).join(" or "),
-  );
-  assert.ok(
-    /^[1-9]\d*$/u.test(witnessOutputMiB) &&
-      Number.isSafeInteger(Number(witnessOutputMiB) * 1024 ** 2),
-    "--iceo-witness-output-mib must be a positive whole number of MiB",
-  );
-}
-const witnessOutputBytes =
-  witnessOutputMiB === undefined
-    ? undefined
-    : Number(witnessOutputMiB) * 1024 ** 2;
-const app = [
-  "application",
-  "application-profile",
-  "application-source",
-  "reopen",
-].includes(part);
-if (!app && part !== "profile") throw Error("Unknown profiling part: " + part);
-if (!values.output) throw Error("Supply --output with a new results file");
-const out = resolve(values.output);
-const cache = resolve(
-  values.cache ?? join(root, ".release/java-js-comparison/cache"),
-);
-const web = resolve(values.webvowl ?? join(root, "../webvowl"));
-const repetitions =
-  values.samples === undefined ? undefined : Number(values.samples);
-if (repetitions !== undefined)
-  assert.ok(
-    Number.isInteger(repetitions) && repetitions >= 1 && repetitions <= 96,
-  );
-
-// Use the subjects/<identity>/consumer directory from a prepared --packed campaign.
-// node util/owlapi-reference/profiling/ontology-loads.mjs --consumer <directory> --cache <cache> --only universal-ontology/extended,universal-ontology/core --output <new-file>
-if (values.consumer) await profilePacked();
-else await profileSource();
-
-async function profilePacked() {
-  assert.equal(part, "profile");
-  assert.ok(
-    values.only,
-    "Supply --only with comma-separated catalogue input IDs",
-  );
-  assert.ok(!values.prepare, "Packed profiles require prepared offline inputs");
-  const consumerDirectory = await realpath(resolve(values.consumer));
+export async function packedProfileSubject(consumer) {
+  const consumerDirectory = await realpath(resolve(consumer));
   const packageDirectory = await realpath(
     join(consumerDirectory, "node_modules/owlapi"),
   );
@@ -357,6 +303,97 @@ async function profilePacked() {
     subject.contentSha256,
   );
 
+  return { consumerDirectory, packageDirectory, subject, tarballPath };
+}
+
+if (import.meta.main) await main();
+
+async function main() {
+  const { values } = parseArgs({
+    options: {
+      part: { type: "string" },
+      output: { type: "string" },
+      webvowl: { type: "string" },
+      jdk: { type: "string" },
+      cache: { type: "string" },
+      only: { type: "string" },
+      consumer: { type: "string" },
+      samples: { type: "string" },
+      "iceo-witness-output-mib": { type: "string" },
+      prepare: { type: "boolean", default: false },
+    },
+  });
+  const part = values.part ?? "profile";
+  const witnessOutputMiB = values["iceo-witness-output-mib"];
+  if (witnessOutputMiB !== undefined) {
+    assert.ok(
+      part === "profile" &&
+        values.consumer &&
+        packedWitnesses.some(({ id }) => values.only === id),
+      "--iceo-witness-output-mib requires --consumer and --only " +
+        packedWitnesses.map(({ id }) => id).join(" or "),
+    );
+    assert.ok(
+      /^[1-9]\d*$/u.test(witnessOutputMiB) &&
+        Number.isSafeInteger(Number(witnessOutputMiB) * 1024 ** 2),
+      "--iceo-witness-output-mib must be a positive whole number of MiB",
+    );
+  }
+  const witnessOutputBytes =
+    witnessOutputMiB === undefined
+      ? undefined
+      : Number(witnessOutputMiB) * 1024 ** 2;
+  const app = [
+    "application",
+    "application-profile",
+    "application-source",
+    "reopen",
+  ].includes(part);
+  if (!app && part !== "profile")
+    throw Error("Unknown profiling part: " + part);
+  if (!values.output) throw Error("Supply --output with a new results file");
+  const out = resolve(values.output);
+  const cache = resolve(
+    values.cache ?? join(root, ".release/java-js-comparison/cache"),
+  );
+  const web = resolve(values.webvowl ?? join(root, "../webvowl"));
+  const repetitions =
+    values.samples === undefined ? undefined : Number(values.samples);
+  if (repetitions !== undefined)
+    assert.ok(
+      Number.isInteger(repetitions) && repetitions >= 1 && repetitions <= 96,
+    );
+
+  // Use the subjects/<identity>/consumer directory from a prepared --packed campaign.
+  // node util/owlapi-reference/profiling/ontology-loads.mjs --consumer <directory> --cache <cache> --only universal-ontology/extended,universal-ontology/core --output <new-file>
+  if (values.consumer)
+    await profilePacked({
+      part,
+      values,
+      out,
+      cache,
+      repetitions,
+      witnessOutputBytes,
+    });
+  else await profileSource({ part, values, out, cache, web, app, repetitions });
+}
+
+async function profilePacked({
+  part,
+  values,
+  out,
+  cache,
+  repetitions,
+  witnessOutputBytes,
+}) {
+  assert.equal(part, "profile");
+  assert.ok(
+    values.only,
+    "Supply --only with comma-separated catalogue input IDs",
+  );
+  assert.ok(!values.prepare, "Packed profiles require prepared offline inputs");
+  const { consumerDirectory, packageDirectory, subject, tarballPath } =
+    await packedProfileSubject(values.consumer);
   const output = {
     part,
     mode: "PACKED",
@@ -445,7 +482,15 @@ async function profilePacked() {
   }
 }
 
-async function profileSource() {
+async function profileSource({
+  part,
+  values,
+  out,
+  cache,
+  web,
+  app,
+  repetitions,
+}) {
   const manifest = JSON.parse(git(root, "show", "HEAD:package.json"));
   const shippedPaths = [
     ...manifest.files.filter(

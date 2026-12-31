@@ -134,7 +134,7 @@ export async function compileNativeLoads(environment, directory, identity) {
   return java;
 }
 
-function nativeRequest(java, definition, caseId, executionId) {
+export function nativeRequest(java, definition, caseId, executionId) {
   assert.ok(digest(caseId) && digest(executionId));
   assert.equal(java.identity.version, oracleVersion);
   assert.ok(

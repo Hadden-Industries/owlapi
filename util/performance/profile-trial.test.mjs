@@ -5,6 +5,7 @@ import {
   comparisonIdentity,
   sha256,
 } from "../owlapi-reference/comparison-evidence.mjs";
+import { appendObservedWorker } from "./runner.mjs";
 import { batchBinding } from "./batch-progress.mjs";
 import { benchmarkPolicy } from "./plan.mjs";
 import { runProfileTrial, verifyProfileFiles } from "./profile-trial.mjs";
@@ -175,6 +176,7 @@ async function example(java = true, source = "webvowl-installed") {
   const ms = 10000;
   const events = [];
   const ports = {
+    appendObservedWorker,
     admitted: java
       ? { heap: false }
       : {

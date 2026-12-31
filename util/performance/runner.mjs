@@ -229,11 +229,21 @@ function isNativeTrial(plan) {
 }
 
 function isProgramTrial({ protocol }) {
-  return protocol === "parser-program/1" || protocol === "api-batch/1";
+  return ["parser-program/1", "api-batch/1", "load-profile/1"].includes(
+    protocol,
+  );
 }
 
 // Check the full selection before admission and again across the Windows Job handoff.
 function checkRequests(cases, requests, plan) {
+  if (plan.protocol === "load-profile/1") {
+    assert.equal(cases.length, 1);
+    assert.equal(requests.length, 1);
+    assert.deepEqual(Object.keys(requests[0]).sort(), ["input", "options"]);
+    const { load } = cases[0].definition;
+    assert.equal(inputDigest(requests[0].input), load.input);
+    return;
+  }
   if (isNativeTrial(plan)) {
     assert.equal(requests.length, cases.length);
     for (const [index, item] of requests.entries()) {
@@ -288,6 +298,12 @@ export function requireMeasurementHost() {
       "Linux measurement requires external supervision and confirmed worker exit",
     );
   if (process.platform !== "win32") throw Error("Unsupported measurement host");
+}
+
+export async function measurePreparedProfile(options, method, execution) {
+  const { planProfile } = await import("./profile-owner.mjs");
+  const trial = await planProfile(options, execution.scratch, method);
+  return measureRun({ ...execution, ...trial });
 }
 
 /** Run under one Job admission on Windows.
@@ -564,7 +580,13 @@ async function dispatchJob(
             controller,
           ),
         lockPath,
-        { requireConsumption: Boolean(request.batchStage || batchReceipt) },
+        {
+          requireConsumption: Boolean(
+            request.batchStage ||
+            batchReceipt ||
+            request.plan.protocol === "load-profile/1",
+          ),
+        },
       );
     if (request.batchStage) return await dispatch();
     let prepared;
@@ -684,6 +706,11 @@ export async function runVerifiedController(
     await verifyPreserveAdmission(request, replay, true);
   else if (!trial) await verifyInputs(requests);
   await checkHarness(method);
+  if (plan.protocol === "load-profile/1") {
+    const record = verifyPreparedRun(directory, owners[0], prepared);
+    const { reopenProfile } = await import("./profile-owner.mjs");
+    await reopenProfile(directory, record);
+  }
   if (!slots) return commitPreparedRun(directory, owners[0], prepared);
   if (!Array.isArray(prepared) || prepared.length !== owners.length)
     throw Error("Incomplete campaign handoff");
@@ -786,6 +813,20 @@ export async function runInstalledProtocol(
     if (isProgramTrial(plan)) {
       assert.ok(!slots, "Program trials must be standalone");
       checkRequests(cases, request.requests, plan);
+      if (plan.protocol === "load-profile/1") {
+        assert.equal(
+          prepareSampler,
+          prepareWorker,
+          "Missing protected profile launcher",
+        );
+        const { runProtectedProfile } = await import("./profile-owner.mjs");
+        return runProtectedProfile(
+          request,
+          standaloneRun(plan, header, host),
+          host,
+          { observeWindow, appendObservedWorker },
+        );
+      }
       return runProgramTrial(request, host, prepareSampler, header);
     }
     participants.push(

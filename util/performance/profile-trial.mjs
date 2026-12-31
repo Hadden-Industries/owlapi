@@ -7,7 +7,6 @@ import { sha256 } from "../owlapi-reference/comparison-evidence.mjs";
 import { batchBinding } from "./batch-progress.mjs";
 import { profileObservation } from "./profile-observation.mjs";
 import { createRun, profileTrace, verifyProfileTrace } from "./records.mjs";
-import { appendObservedWorker } from "./runner.mjs";
 
 // A compact report and its native attachments form ONE private trace. Bind
 // their exact bytes by role, without copying binary evidence into JSONL.
@@ -77,7 +76,7 @@ function launchFailure(error) {
 export async function runProfileTrial(
   { plan, cases, run, directory },
   host,
-  { observeWindow, launch, verify, retain, admitted },
+  { observeWindow, appendObservedWorker, launch, verify, retain, admitted },
 ) {
   assert.equal(plan.protocol, "load-profile/1");
   assert.equal(plan.mode, "standalone");
@@ -86,7 +85,13 @@ export async function runProfileTrial(
   assert.ok(host.environment.qos);
   assert.equal(run.environment.qos, host.environment.qos);
   assert.equal(typeof admitted.heap, "boolean");
-  for (const fn of [observeWindow, launch, verify, retain])
+  for (const fn of [
+    observeWindow,
+    appendObservedWorker,
+    launch,
+    verify,
+    retain,
+  ])
     assert.equal(typeof fn, "function");
   const [row] = cases;
   const [subject] = plan.packages;

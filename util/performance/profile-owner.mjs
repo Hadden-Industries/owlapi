@@ -1,0 +1,593 @@
+/** One diagnostic per Job. Private coordinates never enter the run file. */
+import assert from "node:assert/strict";
+import { canonicalJson } from "../../scripts/canonical-json.mjs";
+import { lstat, mkdir, readFile, realpath, writeFile } from "node:fs/promises";
+import { isAbsolute, join } from "node:path";
+import {
+  comparisonIdentity,
+  sha256,
+} from "../owlapi-reference/comparison-evidence.mjs";
+import { comparisonNodeHeapFlag } from "../owlapi-reference/comparison-job.mjs";
+import { executeComparisonProcess } from "../owlapi-reference/comparison-oracle.mjs";
+import {
+  canonicalAsset,
+  jsWorker,
+  packedProfileSubject,
+  sourceIdentity,
+} from "../owlapi-reference/profiling/ontology-loads.mjs";
+import {
+  profileLoad,
+  profileTimeout,
+} from "../owlapi-reference/profiling/profile-load-worker.mjs";
+import { assertWitnessBudget } from "../owlapi-reference/profiling/profile-witness.mjs";
+import { batchBinding } from "./batch-progress.mjs";
+import { dependencyPins } from "./dependency-pins.mjs";
+import {
+  compileNativeLoads,
+  nativeRequest,
+  precheckNativeLoad,
+  selectNativeLoads,
+} from "./native-load.mjs";
+import {
+  benchmarkPolicy,
+  checkHarness,
+  javaIdentity,
+  loadEnvelope,
+  resolveLoads,
+  selectLoads,
+} from "./plan.mjs";
+import { verifyProfileHost } from "./measurement-host.mjs";
+import { runProfileTrial, verifyProfileFiles } from "./profile-trial.mjs";
+import { planDigest } from "./records.mjs";
+import { readConsumerControls } from "./runtime-index.mjs";
+import { bindApplication } from "./profile-application.mjs";
+import { resolutionMonitor } from "./runtime-resolution.mjs";
+import { javaProfile } from "../owlapi-reference/comparison-cases.mjs";
+import {
+  admitWebVowlInstallation,
+  admitInstalledCandidate,
+  admitSignedSource,
+  reopenSignedSource,
+  signedSourceCoordinate,
+} from "./subject.mjs";
+import { verifyInputs } from "./verify-inputs.mjs";
+import { workerEnvironment } from "./worker-environment.mjs";
+
+const profiler = join(import.meta.dirname, "../owlapi-reference/profiling");
+const javaMethod = "jfr-method-trace";
+
+async function packed(consumer) {
+  const { consumerDirectory, packageDirectory, subject, tarballPath } =
+    await packedProfileSubject(consumer);
+  assert.equal(consumerDirectory, consumer);
+  assert.equal(packageDirectory, join(consumer, "node_modules/owlapi"));
+  const controls = await readConsumerControls(consumer);
+  const { name, version } = subject.candidate.package;
+  const admission = await admitInstalledCandidate(
+    consumer,
+    controls,
+    tarballPath,
+    { name, version },
+  );
+  assert.equal(admission.installed, subject.contentSha256);
+  return {
+    ...admission,
+    consumerDirectory,
+    packageDirectory,
+    identity: {
+      source: "archive",
+      name,
+      version,
+      archive: subject.tarballSha256,
+      installed: admission.installed,
+      dependencies: dependencyPins(JSON.parse(controls.resolved).packages),
+    },
+  };
+}
+
+function checkOptions(options) {
+  const { method, source, witnessOutputBytes } = options;
+  const java = method === javaMethod;
+  const web = ["webvowl-open", "webvowl-reopen"].includes(method);
+  assert.ok(java || web || method === "v8-stages");
+  const keys = ["source", "method", "fixture", "cache", "runCount"];
+  if (java) {
+    assert.equal(source, "java-release");
+    keys.push("javaHome", "mavenDirectory");
+  } else {
+    assert.ok(
+      source === "signed-source" ||
+        source === (web ? "webvowl-installed" : "archive"),
+    );
+    if (source === "signed-source") keys.push("commit");
+    if (web) {
+      keys.push("web", "npmCache", "menuId", "canonical", "compareView");
+      assert.ok(
+        isAbsolute(options.web) && typeof options.canonical === "boolean",
+      );
+      assert.ok(typeof options.menuId === "string" && options.menuId.length);
+    } else {
+      keys.push("profile");
+      assert.ok(typeof options.profile === "string");
+      if (source === "archive") {
+        keys.push("consumer", "witnessOutputBytes");
+        assert.ok(isAbsolute(options.consumer));
+        if (witnessOutputBytes !== undefined)
+          assert.ok(
+            Number.isSafeInteger(witnessOutputBytes) &&
+              witnessOutputBytes > 0 &&
+              witnessOutputBytes % 1024 ** 2 === 0,
+            "Expected a positive whole number of MiB",
+          );
+      }
+    }
+  }
+  for (const key of Object.keys(options))
+    assert.ok(keys.includes(key), "Unexpected profile option " + key);
+}
+
+// Selection reads only authenticated data. The chooser itself is a JS
+// module, so only the guarded application worker can evaluate it.
+async function application(options, load, signed) {
+  const {
+    web,
+    npmCache,
+    menuId,
+    compareView = false,
+    source,
+    canonical,
+  } = options;
+  const graph = await admitWebVowlInstallation(web, npmCache);
+  const { document, imports } = load;
+  const entry = { name: document.id, document, imports, menuId };
+  if (canonical) {
+    const { examples } = JSON.parse(
+      await readFile(
+        join(web, "docs/reviews/canonical-vowl-example-regeneration.json"),
+      ),
+    );
+    entry.asset = await canonicalAsset(
+      web,
+      examples,
+      entry.name,
+      document,
+      imports,
+    );
+  }
+  const bound = await bindApplication(
+    graph.sources,
+    { ...options, entry, compareView },
+    graph,
+    signed,
+  );
+  const { name, version, integrity } =
+    graph.sources.lock.packages["node_modules/owlapi"];
+  const identity = signed?.identity ?? {
+    source,
+    name,
+    version,
+    integrity,
+    installed: graph.installed,
+    lockSha256: graph.lockSha256,
+  };
+  const operation = canonical ? "open-canonical-model" : "open-owl-model";
+  const fields = {
+    operation,
+    compareView,
+    applicationSha256: bound.applicationSha256,
+  };
+  const inputBytes = (await lstat(entry.asset ?? document.path)).size;
+  return {
+    entry,
+    fields,
+    identity,
+    prepare: bound.prepare,
+    admitted: { ...fields, owlapi: signed ? "SOURCE" : version, inputBytes },
+  };
+}
+
+async function select(options, scratch, method, installation) {
+  await checkHarness(method);
+  const { fixture, profile, cache, runCount, source, witnessOutputBytes } =
+    options;
+  const java = options.method === javaMethod;
+  const web = ["webvowl-open", "webvowl-reopen"].includes(options.method);
+  assert.ok(java || web || options.method === "v8-stages");
+  assert.ok(isAbsolute(cache) && typeof fixture === "string");
+  assert.equal(java, source === "java-release");
+  assert.ok(Number.isInteger(runCount) && runCount >= 1 && runCount <= 96);
+  const policy = await benchmarkPolicy();
+  const selection = java
+    ? await selectNativeLoads(
+        {
+          source,
+          fixture: [fixture],
+          test: "ontology.load",
+          metric: "ontology.load",
+          "java-home": options.javaHome,
+          "maven-directory": options.mavenDirectory,
+        },
+        policy.rules,
+      )
+    : await selectLoads(
+        [
+          {
+            fixture,
+            profile: web ? javaProfile : profile,
+            metric: "ontology.load",
+            parsingMode: "compatible",
+          },
+        ],
+        policy.rules,
+      );
+  const { selected, catalogue, environment } = selection;
+  assert.equal(selected.length, 1);
+  const [{ row: load, entry }] = selected;
+  assert.ok(!entry.definition.expectedLoadRefusals);
+  if (witnessOutputBytes !== undefined) assert.equal(fixture, load.fixture);
+  const [input] = await resolveLoads(selected, catalogue, cache, false);
+  await verifyInputs([input]);
+  const envelope = await loadEnvelope("standard", [load]);
+  const app = web ? await application(options, input, installation) : undefined;
+  const identity = java
+    ? await javaIdentity(environment, scratch)
+    : (app?.identity ?? installation.identity);
+  if (java) assert.equal(identity.maxHeapMiB, envelope.javaMaxHeapMiB);
+  if (witnessOutputBytes !== undefined) {
+    assert.ok(!web && source === "archive");
+    assertWitnessBudget(
+      { ...input, input: load.fixture, consumerDirectory: options.consumer },
+      witnessOutputBytes,
+    );
+  }
+  const engine = java ? "java" : "javascript";
+  const definition = {
+    engine,
+    method: options.method,
+    load,
+    producerSha256: (await sourceIdentity()).sha256,
+    clock: java ? "jfr-duration" : "performance.now",
+    warmupCount: web ? 0 : 2,
+    runCount,
+    timeoutMs: web ? 180000 : profileTimeout(input, runCount),
+    releaseEligible: false,
+    ...(!java && { node: process.version, gc: false }),
+    ...(witnessOutputBytes !== undefined && { witnessOutputBytes }),
+    ...app?.fields,
+  };
+  const plan = {
+    t: "plan",
+    schema: 3,
+    envelope: "standard",
+    mode: "standalone",
+    engine,
+    protocol: "load-profile/1",
+    packages: [identity],
+    harness: method.harness,
+    code: method.code,
+    rounds: 1,
+    shares: 1,
+    ...policy,
+  };
+  const cases = [{ t: "case", n: 1, share: 1, definition }];
+  planDigest(plan, cases);
+  return { plan, cases, input, environment, envelope, app };
+}
+
+export async function planProfile(values, scratch, method) {
+  const options = structuredClone(values);
+  const { source } = options;
+  checkOptions(options);
+  const installation =
+    source === "archive"
+      ? await packed(options.consumer)
+      : source === "signed-source"
+        ? await admitSignedSource(
+            signedSourceCoordinate(options.commit),
+            scratch,
+          )
+        : undefined;
+  const { plan, cases, input } = await select(
+    options,
+    scratch,
+    method,
+    installation,
+  );
+  const [identity] = plan.packages;
+  const requests = [{ options, input }];
+  const frozen = comparisonIdentity({ plan, cases, requests });
+  return {
+    plan,
+    cases,
+    requests,
+    subject: {
+      ...installation,
+      identity,
+      async verify(request) {
+        assert.equal(request.scratch, scratch);
+        const { plan, cases, requests } = request;
+        assert.equal(comparisonIdentity({ plan, cases, requests }), frozen);
+        if (installation) {
+          assert.equal(await installation.verify(), identity.installed);
+          for (const key of [
+            "consumerDirectory",
+            "packageDirectory",
+            "controlDigest",
+            "runtimeEdges",
+          ])
+            assert.deepEqual(request[key], installation[key]);
+        }
+        await admit(request);
+        return identity.installed ?? identity.orderedIdentity;
+      },
+    },
+  };
+}
+
+async function admit(request) {
+  const {
+    plan,
+    cases,
+    scratch,
+    requests,
+    consumerDirectory,
+    packageDirectory,
+    controlDigest,
+  } = request;
+  const [{ options }] = requests;
+  const [identity] = plan.packages;
+  assert.equal(identity.source, options.source);
+  checkOptions(options);
+  const installation =
+    identity.source === "signed-source"
+      ? await reopenSignedSource(
+          signedSourceCoordinate(options.commit),
+          scratch,
+          identity,
+        )
+      : identity.source === "archive"
+        ? await packed(options.consumer)
+        : undefined;
+  assert.equal(installation?.consumerDirectory, consumerDirectory);
+  assert.equal(installation?.packageDirectory, packageDirectory);
+  assert.equal(installation?.controlDigest, controlDigest);
+  assert.deepEqual(installation?.runtimeEdges, request.runtimeEdges);
+  if (installation) {
+    assert.equal(
+      packageDirectory,
+      join(consumerDirectory, "node_modules/owlapi"),
+    );
+    assert.equal(await realpath(packageDirectory), packageDirectory);
+    assert.equal(await installation.verify(), identity.installed);
+  }
+  const current = await select(options, scratch, plan, installation);
+  assert.deepEqual(current.plan, plan);
+  assert.deepEqual(current.cases, cases);
+  assert.deepEqual(requests, [{ options, input: current.input }]);
+  return current;
+}
+
+// Never take an attachment path or a byte limit from a worker.
+async function bytes(path, limit) {
+  const file = await lstat(path);
+  assert.ok(
+    file.isFile() && file.nlink === 1 && file.size > 0 && file.size <= limit,
+  );
+  assert.equal(await realpath(path), path);
+  const result = await readFile(path);
+  assert.equal(result.length, file.size);
+  return result;
+}
+
+async function originals(folder, { method, applicationSha256 }, binding) {
+  const report = await bytes(join(folder, "report.json"), 8 * 1024 ** 2);
+  if (method === javaMethod)
+    return {
+      report,
+      jfr: await bytes(join(folder, "profile.jfr"), 128 * 1024 ** 2),
+    };
+  if (method !== "v8-stages") {
+    const receipt = await bytes(join(folder, "report.json.binding"), 4096);
+    assert.ok(
+      receipt.equals(
+        Buffer.from(
+          canonicalJson({
+            binding,
+            applicationSha256,
+            reportSha256: sha256(report),
+          }),
+        ),
+      ),
+      "Application receipt mismatch",
+    );
+    return { report };
+  }
+  const stages = await bytes(join(folder, "profile.json"), 8 * 1024 ** 2);
+  const control = await bytes(
+    join(folder, "profile-control.json"),
+    8 * 1024 ** 2,
+  );
+  // Preserve both original worker replies, including the witness-only
+  // control. The controller's combined report cannot replace either.
+  return { report, stages, control };
+}
+
+export async function reopenProfile(directory, { run, workers, cases }) {
+  assert.equal(workers.length, 1);
+  const [worker] = workers;
+  if (worker.status !== "completed") return;
+  assert.match(run.run, /^\d{8}T\d{6}Z-[0-9a-f]{8}$/u);
+  const folder = join(directory, run.run + ".profile");
+  verifyProfileFiles(
+    worker,
+    await originals(folder, cases[0].definition, worker.binding),
+  );
+}
+
+async function prepareApplication(options, app, folder, binding, definition) {
+  const request = join(folder, "application.json");
+  const output = join(folder, "report.json");
+  const reopen = definition.method === "webvowl-reopen";
+  const application = await app.prepare(join(folder, "application-index.json"));
+  assert.equal(application.applicationSha256, definition.applicationSha256);
+  assert.equal(application.version, app.identity.version);
+  await writeFile(
+    request,
+    JSON.stringify({
+      web: options.web,
+      entry: app.entry,
+      binding,
+      application,
+      cpu: !reopen && definition.runCount === 3,
+      compareView: definition.compareView,
+      reopen,
+    }),
+    { flag: "wx" },
+  );
+  const monitor = resolutionMonitor(request);
+  return async () => {
+    const child = await executeComparisonProcess(
+      process.execPath,
+      [
+        comparisonNodeHeapFlag(binding.nodeHeapMiB),
+        join(profiler, "webvowl-profile.mjs"),
+        request,
+        output,
+      ],
+      {
+        cwd: options.web,
+        env: workerEnvironment(),
+        timeout: definition.timeoutMs,
+      },
+    );
+    monitor.check({ requireCompletion: true });
+    assert.equal(child.exitCode, 0, "Application profile failed");
+  };
+}
+
+export async function runProtectedProfile(
+  request,
+  run,
+  host,
+  { observeWindow, appendObservedWorker },
+) {
+  const {
+    plan,
+    cases,
+    directory,
+    consumerDirectory,
+    packageDirectory,
+    requests,
+  } = request;
+  const [{ options }] = requests;
+  const selected = await loadEnvelope(plan.envelope, [
+    cases[0].definition.load,
+  ]);
+  await verifyProfileHost(host, selected);
+  const { input, environment, envelope, app } = await admit(request);
+  assert.deepEqual(selected, envelope);
+  const [row] = cases;
+  const { definition } = row;
+  const [subject] = plan.packages;
+  const java = plan.engine === "java";
+  assert.equal(run.environment.platform, "win32");
+  assert.equal(run.environment.jobMiB, envelope.windowsJobMiB);
+  assert.equal(run.environment.heapMiB, envelope.nodeHeapMiB);
+  assert.equal(envelope.nodeHeapMiB, 2048);
+  await verifyProfileHost(host, envelope);
+  const binding = batchBinding({
+    executionId: run.run,
+    subject,
+    row,
+    nodeHeapMiB: envelope.nodeHeapMiB,
+  });
+  assert.match(run.run, /^\d{8}T\d{6}Z-[0-9a-f]{8}$/u);
+  const folder = join(directory, run.run + ".profile");
+  await mkdir(folder, { mode: 0o700 });
+  const oracle = java
+    ? await compileNativeLoads(environment, request.scratch, subject)
+    : undefined;
+  const caseId = binding.program;
+  const executionId = comparisonIdentity(binding);
+  const expected = java
+    ? await precheckNativeLoad({
+        java: oracle,
+        directory: folder,
+        definition: input,
+        caseId,
+        executionId,
+      })
+    : undefined;
+  const open =
+    app &&
+    (await prepareApplication(options, app, folder, binding, definition));
+  async function launch() {
+    if (app) {
+      await open();
+    } else {
+      const req = java
+        ? {
+            ...nativeRequest(oracle, input, caseId, executionId),
+            input: definition.load.fixture,
+            compareStructure: true,
+            compareLoadedDocuments: true,
+            captureUnpairedModel: false,
+          }
+        : {
+            schemaVersion: 1,
+            scenario: "direct-load",
+            caseId,
+            executionId,
+            input: definition.load.fixture,
+            document: input.document,
+            imports: input.imports,
+            requiredImportClosure: input.requiredImportClosure,
+            compareStructure: true,
+            compareLoadedDocuments: true,
+            packageDirectory,
+            consumerDirectory,
+            behaviorProfileId: input.behaviorProfileId,
+            parsingMode: input.parsingMode,
+            loaderOptions: input.loaderOptions,
+            sourceTransport:
+              input.sourceTransport === "lazy-stream" ? "stream" : "string",
+          };
+      const worker = java
+        ? oracle.performanceWorker
+        : async (...args) => {
+            const command = await jsWorker(...args);
+            command.options.env = workerEnvironment();
+            return command;
+          };
+      const report = await profileLoad(
+        req,
+        folder,
+        worker,
+        undefined,
+        definition.runCount,
+        options.witnessOutputBytes,
+      );
+      if (java) assert.equal(report.axioms, expected.witness.axioms);
+      else assert.equal(report.control.sourceTransport, req.sourceTransport);
+      await writeFile(join(folder, "report.json"), JSON.stringify(report), {
+        flag: "wx",
+      });
+    }
+    return {
+      status: "completed",
+      binding,
+      files: await originals(folder, definition, binding),
+    };
+  }
+  return runProfileTrial({ plan, cases, directory, run }, host, {
+    admitted: { heap: false, ...app?.admitted },
+    observeWindow,
+    appendObservedWorker,
+    launch,
+    async verify() {
+      await admit(request);
+      await verifyProfileHost(host, envelope);
+    },
+    retain: () => originals(folder, definition, binding),
+  });
+}

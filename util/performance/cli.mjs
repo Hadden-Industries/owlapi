@@ -204,6 +204,28 @@ async function withMeasurementScratch(operation) {
   }
 }
 
+// Internal migration adapter. No public selector until writer cutover.
+export async function measureProfile(options, directory, lockPath) {
+  if (!isAbsolute(directory)) throw Error("Expected absolute run directory");
+  const { measurementMethod } = await import("./plan.mjs");
+  const method = await measurementMethod();
+  const runner = await import("./runner.mjs");
+  runner.requireMeasurementHost();
+  return withComparisonHostLock(async () => {
+    await recoverRuns(directory, (path) =>
+      console.error("Unverified incomplete opening: " + path),
+    );
+    return withMeasurementScratch((scratch) =>
+      runner.measurePreparedProfile(options, method, {
+        scratch,
+        directory,
+        lockPath,
+        prompt: retryPrompt(),
+      }),
+    );
+  }, lockPath);
+}
+
 /** Compare without recovery. Every producer holds the exclusive host lock through cleanup. */
 export async function performanceCommand([command, ...args], lockPath) {
   const parsed = argumentsFor(command, args);
