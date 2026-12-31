@@ -24,6 +24,7 @@ import {
 } from "../../scripts/package-identity.mjs";
 import { readReleaseSourcePatches } from "../../scripts/release-source-patches.mjs";
 import { verifySha512Sri } from "../third-party-evidence/digests.mjs";
+import { jsonEquals } from "../../scripts/canonical-json.mjs";
 import { indexRegistryOccurrences } from "../third-party-evidence/lock-graph.mjs";
 import { readGzipTarFile } from "../../scripts/release-artifacts.mjs";
 import {
@@ -414,9 +415,11 @@ async function exportBlobs(entries, root) {
         oid,
         "Signed blob mismatch",
       );
-      const file = join(root, path);
-      await mkdir(dirname(file), { recursive: true });
-      await writeFile(file, data, { flag: "wx" });
+      if (root !== undefined) {
+        const file = join(root, path);
+        await mkdir(dirname(file), { recursive: true });
+        await writeFile(file, data, { flag: "wx" });
+      }
       files.push({ ...entry, sha256: sha256(data) });
     }
     assert.equal(offset, bytes.length);
@@ -507,10 +510,20 @@ async function sourceInputs(root) {
   };
 }
 
-/** For the scheduled 320-load JS protocol only. The runner supplies a
+/** For signed scheduled loads. The runner supplies a
  * separate empty sibling per slot. Never pack a tree or run package scripts.
  * Retain evidence privately and put only its compact identity in the plan. */
 export async function admitSignedSource(coordinate, directory, prior) {
+  return signedInstallation(coordinate, directory, prior, false);
+}
+
+/** Rebuild the byte oracle from Git on drain, without modifying the export. */
+export async function reopenSignedSource(coordinate, directory, prior) {
+  assert.equal(prior?.source, "signed-source");
+  return signedInstallation(coordinate, directory, prior, true);
+}
+
+async function signedInstallation(coordinate, directory, prior, reopen) {
   const { source, commit, tree } = coordinate;
   assert.deepEqual(
     coordinate,
@@ -524,11 +537,12 @@ export async function admitSignedSource(coordinate, directory, prior) {
     "Unexpected measurement Node",
   );
   const consumerDirectory = join(await realpath(directory), "consumer");
-  assert.equal(
-    (await readdir(directory)).length,
-    0,
-    "Subject scratch must be empty",
-  );
+  if (!reopen)
+    assert.equal(
+      (await readdir(directory)).length,
+      0,
+      "Subject scratch must be empty",
+    );
   const entries = signedTree(commit, tree);
   for (const required of [
     "package.json",
@@ -542,8 +556,21 @@ export async function admitSignedSource(coordinate, directory, prior) {
     );
   const location = "node_modules/owlapi";
   const packageDirectory = join(consumerDirectory, location);
-  await mkdir(consumerDirectory);
-  const files = await exportBlobs(entries, packageDirectory);
+  if (!reopen) await mkdir(consumerDirectory);
+  const files = await exportBlobs(
+    entries,
+    reopen ? undefined : packageDirectory,
+  );
+  const expected = files.map(({ path, sha256 }) => [
+    location + "/" + path,
+    sha256,
+  ]);
+  const retained = reopen && (await readConsumerControls(consumerDirectory));
+  if (retained)
+    assertInstalledCampaignFiles(
+      await verifiedRuntimeFiles(consumerDirectory, retained.digest),
+      expected,
+    );
   const inputs = await sourceInputs(packageDirectory);
   const sourceSha256 = comparisonIdentity(files);
   const { name, version } = inputs.identity;
@@ -552,25 +579,28 @@ export async function admitSignedSource(coordinate, directory, prior) {
   const packages = {
     [location]: { name, version, source, commit, tree, sourceSha256 },
   };
-  const write = (file, value) =>
-    writeFile(join(consumerDirectory, file), JSON.stringify(value), {
-      flag: "wx",
-    });
-  await write("package.json", {
+  const control = async (file, value) => {
+    const path = join(consumerDirectory, file);
+    const bytes = Buffer.from(JSON.stringify(value));
+    if (reopen)
+      assert.ok(
+        bytes.equals(await readFile(path)),
+        "Changed signed consumer control",
+      );
+    else await writeFile(path, bytes, { flag: "wx" });
+  };
+  await control("package.json", {
     name: "owlapi-signed-source",
     private: true,
     type: "module",
     dependencies: { owlapi: "npm:" + name + "@" + version },
   });
-  await write("package-lock.json", { packages });
-  await write("node_modules/.package-lock.json", { packages });
+  await control("package-lock.json", { packages });
+  await control("node_modules/.package-lock.json", { packages });
   const controls = await readConsumerControls(consumerDirectory);
   assert.deepEqual(JSON.parse(controls.hidden), { packages });
   assert.deepEqual(JSON.parse(controls.resolved), { packages });
-  const expected = files.map(({ path, sha256 }) => [
-    location + "/" + path,
-    sha256,
-  ]);
+  if (retained) assert.equal(controls.digest, retained.digest);
   const admission = await admitInstallation(
     consumerDirectory,
     controls,
@@ -587,7 +617,10 @@ export async function admitSignedSource(coordinate, directory, prior) {
     installed: admission.installed,
   };
   if (prior)
-    assert.deepEqual(identity, prior, "Signed source differs from saved plan");
+    assert.ok(
+      jsonEquals(identity, prior),
+      "Signed source differs from saved plan",
+    );
   return {
     consumerDirectory,
     packageDirectory,

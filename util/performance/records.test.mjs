@@ -6289,6 +6289,11 @@ it("keeps a distinct JS baseline, preserves the ABBA order and binds the source 
     maxBlocks: 2,
     delta: 0.1,
   });
+  for (const i of [0, 1]) {
+    const changed = structuredClone(schedule);
+    changed.packages[i] = signedBlockSubject(changed.packages[i]);
+    expect(() => planDigest(changed, rows)).toThrow(/signed source/);
+  }
   const headers = blockHeaders(schedule, rows, dispatch);
   expect(headers.map(({ run }) => run.role)).toEqual([
     "control",
@@ -6370,6 +6375,60 @@ it("blocks nonportable inputs and oversized comparison dimensions before dispatc
   expect(() => blockDispatch(changed, rows)).toThrow(/size limit/);
   expect(() => [...pairedRounds(schedule, rows, 1, [2, 2])]).toThrow();
   expect(() => [...pairedRounds(schedule, rows, 1, [1, 3])]).toThrow();
+});
+
+function signedBlockSubject(subject) {
+  const fields = { ...subject };
+  delete fields.archive;
+  return {
+    ...fields,
+    source: "signed-source",
+    dependencies: [],
+    commit: "a".repeat(40),
+    tree: "b".repeat(40),
+    sourceSha256: digest("tree"),
+    packageLockSha256: digest("lock"),
+    developmentPinsSha256: digest("pins"),
+    node: run.environment.runtime.slice(1),
+    sourceNode: "22.10.0",
+    patches: [],
+  };
+}
+
+it("binds signed comparison sources to the runtime without archive fallback", async () => {
+  const { schedule, rows, dispatch } = await comparisonExample();
+  const subject = signedBlockSubject(schedule.packages[0]);
+  schedule.packages[0] = subject;
+  expect(blockHeaders(schedule, rows, dispatch)).toHaveLength(2);
+  schedule.envelope = "constrainedHost";
+  Object.assign(dispatch.environment, { heapMiB: 384, jobMiB: 1024 });
+  expect(blockHeaders(schedule, rows, dispatch)).toHaveLength(2);
+  schedule.envelope = "standard";
+  expect(() => blockHeaders(schedule, rows, dispatch)).toThrow(/dispatch/);
+  schedule.envelope = "javaRdfLoad";
+  Object.assign(dispatch.environment, { heapMiB: 1408, jobMiB: 2048 });
+  expect(blockHeaders(schedule, rows, dispatch)).toHaveLength(2);
+  subject.archive = digest("archive");
+  expect(() => planDigest(schedule, rows)).toThrow();
+  delete subject.archive;
+  subject.node = "1.2.3";
+  expect(() => blockHeaders(schedule, rows, dispatch)).toThrow(/dispatch/);
+});
+
+it("checks constrainedHost independently for Java, Node and the Job", async () => {
+  const { schedule, rows, dispatch } = await comparisonExample(true);
+  schedule.envelope = "constrainedHost";
+  expect(() => planDigest(schedule, rows)).toThrow(/Java heap/);
+  schedule.packages[1].maxHeapMiB = 384;
+  expect(() => blockHeaders(schedule, rows, dispatch)).toThrow(/dispatch/);
+  dispatch.environment.heapMiB = 384;
+  expect(() => blockHeaders(schedule, rows, dispatch)).toThrow(/dispatch/);
+  dispatch.environment.jobMiB = 1024;
+  expect(blockHeaders(schedule, rows, dispatch)).toHaveLength(3);
+  schedule.packages[0] = signedBlockSubject(schedule.packages[0]);
+  expect(blockHeaders(schedule, rows, dispatch)).toHaveLength(3);
+  schedule.envelope = "standard";
+  expect(() => planDigest(schedule, rows)).toThrow(/Java heap/);
 });
 
 it("keeps the Windows javaRdfLoad opt-in separate from ordinary mixed schedules", async () => {

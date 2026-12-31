@@ -860,9 +860,11 @@ function checkPreserveWorker(row, selected, run) {
 
 const blockProtocol = (plan) => plan.protocol === "comparison-load/1";
 
-// Preserve the two admitted comparison-load/1 envelopes on historical replay.
+// Preserve the admitted comparison-load/1 envelopes on historical replay.
 // The launcher separately checks the active budget and guarded Windows opt-in.
 function blockEnvelope(plan) {
+  if (plan.envelope === "constrainedHost")
+    return { heap: 384, job: 1024, java: 384 };
   return plan.envelope === "javaRdfLoad"
     ? { heap: 1408, job: 2048, java: 1024 }
     : { heap: 2048, job: 4096, java: 2048 };
@@ -921,6 +923,14 @@ function checkBlockPlan(plan, cases) {
         throw Error("Invalid comparison Java heap");
     } else {
       validatePins(subject.dependencies);
+      if (
+        subject.source === "signed-source" &&
+        (i !== 0 ||
+          balanced ||
+          new Set(subject.patches.map(([path]) => path)).size !==
+            subject.patches.length)
+      )
+        throw Error("Invalid comparison signed source");
       if (npmSemver.valid(subject.version) !== subject.version)
         throw Error("Invalid comparison subject version");
     }
@@ -1090,6 +1100,8 @@ function checkBlockHeader(plan, cases, run) {
   const { heap, job } = blockEnvelope(plan);
   const host = run.environment;
   if (
+    (plan.packages[0].source === "signed-source" &&
+      host.runtime !== "v" + plan.packages[0].node) ||
     host.heapMiB !== heap ||
     (host.platform === "win32"
       ? host.jobMiB !== job

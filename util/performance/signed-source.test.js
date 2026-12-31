@@ -94,6 +94,7 @@ jest.unstable_mockModule("node:child_process", () => ({
 }));
 const { admitSignedSource, signedSourceCoordinate } =
   await import("./subject.mjs");
+const { admitBlockSources } = await import("./block-subjects.mjs");
 
 beforeEach(async () => {
   directory = await mkdtemp(join(tmpdir(), "owlapi-source-"));
@@ -258,6 +259,83 @@ it("replays identical signed bytes in independent equal-length siblings with onl
   await writeFile(join(first.packageDirectory, patch), "changed");
   await expect(first.verify()).rejects.toThrow(/Installed content differs/u);
   expect(await second.verify()).toBe(first.identity.installed);
+});
+
+it("reopens signed comparison siblings without repairing checkout, package or lock drift", async () => {
+  const hash = (bytes) => createHash("sha256").update(bytes).digest("hex");
+  const inventory = {
+    ...files,
+    "package.json": JSON.stringify(manifest),
+    "package-lock.json": JSON.stringify(lock),
+  };
+  const observed = Object.keys(inventory)
+    .sort()
+    .map((path) => ({
+      path,
+      sha256: hash(inventory[path]),
+    }));
+  const candidate = {
+    head: commit,
+    mode: "SOURCE",
+    sourceCommit: commit,
+    files: observed,
+    contentSha256: hash(JSON.stringify(observed)),
+    sourceLockSha256: hash(inventory["package-lock.json"]),
+    dependencyGraphSha256: hash("{}"),
+    runtimeContentSha256: hash("[]"),
+  };
+  const siblings = await Promise.all(
+    ["a-", "b-"].map((prefix) => mkdtemp(join(directory, prefix))),
+  );
+  const admit = (prior, change) =>
+    admitBlockSources(
+      { requestedSubject: commit, packed: false },
+      { ...candidate, ...change },
+      siblings,
+      prior,
+    );
+  const first = await admit();
+  const slots = first.installations;
+  expect(slots[0].identity).toEqual(slots[1].identity);
+  expect(slots[0].identity).not.toBe(slots[1].identity);
+  expect(slots[0].packageDirectory).not.toBe(slots[1].packageDirectory);
+  const reopened = await admit(slots);
+  await reopened.verify();
+  expect(reopened.installations).toEqual(slots);
+  for (const key of [
+    "sourceLockSha256",
+    "contentSha256",
+    "runtimeContentSha256",
+    "dependencyGraphSha256",
+  ])
+    await expect(admit(slots, { [key]: hash("changed") })).rejects.toThrow(
+      /Campaign checkout/u,
+    );
+  const dirty = [...observed, { path: "untracked.js", sha256: hash("local") }];
+  await expect(
+    admit(slots, { files: dirty, contentSha256: hash(JSON.stringify(dirty)) }),
+  ).rejects.toThrow(/Campaign checkout/u);
+  await expect(admit([...slots].reverse())).rejects.toThrow(
+    /Changed comparison slot/u,
+  );
+  const changed = structuredClone(slots);
+  changed[1].controlDigest = hash("different lock");
+  await expect(admit(changed)).rejects.toThrow(/Changed comparison slot/u);
+  for (const file of [
+    join(slots[0].packageDirectory, "index.js"),
+    join(slots[1].packageDirectory, "package-lock.json"),
+    join(slots[0].consumerDirectory, "package.json"),
+    join(slots[1].consumerDirectory, "package-lock.json"),
+    join(slots[0].consumerDirectory, "node_modules", ".package-lock.json"),
+  ]) {
+    const bytes = await readFile(file);
+    await writeFile(file, Buffer.concat([bytes, Buffer.from(" ")]));
+    await expect(reopened.verify()).rejects.toThrow();
+    await expect(admit(slots)).rejects.toThrow();
+    expect((await readFile(file)).length).toBe(bytes.length + 1);
+    await writeFile(file, bytes);
+  }
+  await first.verify();
 });
 
 it("admits another pinned version without repacking, then rejects changed evidence", async () => {

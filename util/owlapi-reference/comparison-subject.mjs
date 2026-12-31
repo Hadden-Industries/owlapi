@@ -84,6 +84,9 @@ export async function installedContentDigest(consumerDirectory, locations) {
 const writeJson = (path, value) =>
   writeFile(path, `${JSON.stringify(value, null, 2)}\n`, { flag: "wx" });
 
+/** Legacy SOURCE hashes the ordered path/hash list in its original wire format. */
+export const sourceInventoryDigest = (files) => sha256(JSON.stringify(files));
+
 /** Bind source-mode evidence to actual bytes, including uncommitted task changes. */
 export const captureSourceIdentity = async (repository) => {
   const git = (...args) =>
@@ -114,7 +117,7 @@ export const captureSourceIdentity = async (repository) => {
   return {
     mode: "SOURCE",
     head: git("rev-parse", "HEAD").trim(),
-    contentSha256: sha256(JSON.stringify(files)),
+    contentSha256: sourceInventoryDigest(files),
     files,
   };
 };

@@ -2358,6 +2358,46 @@
       "additionalProperties": false,
       "description": "Admission refused the mapped root with one digest bit changed, bracketed by successful checks of the original request."
     },
+    "blockJavaRelease": {
+      "type": "object",
+      "properties": {
+        "source": {
+          "$ref": "#/$defs/javaRelease/properties/source"
+        },
+        "version": {
+          "$ref": "#/$defs/javaRelease/properties/version"
+        },
+        "lockSha256": {
+          "$ref": "#/$defs/javaRelease/properties/lockSha256"
+        },
+        "orderedIdentity": {
+          "$ref": "#/$defs/javaRelease/properties/orderedIdentity"
+        },
+        "jars": {
+          "$ref": "#/$defs/javaRelease/properties/jars"
+        },
+        "jdkSha256": {
+          "$ref": "#/$defs/javaRelease/properties/jdkSha256"
+        },
+        "maxHeapMiB": {
+          "enum": [
+            384,
+            1024,
+            2048
+          ]
+        }
+      },
+      "required": [
+        "source",
+        "version",
+        "lockSha256",
+        "orderedIdentity",
+        "jars",
+        "jdkSha256",
+        "maxHeapMiB"
+      ],
+      "additionalProperties": false
+    },
     "blockPlan": {
       "type": "object",
       "properties": {
@@ -2408,6 +2448,7 @@
         "envelope": {
           "enum": [
             "standard",
+            "constrainedHost",
             "javaRdfLoad"
           ]
         },
@@ -2419,7 +2460,10 @@
                 "$ref": "#/$defs/plan/properties/packages/items/oneOf/1"
               },
               {
-                "$ref": "#/$defs/javaRelease"
+                "$ref": "#/$defs/signedSource"
+              },
+              {
+                "$ref": "#/$defs/blockJavaRelease"
               }
             ]
           },
