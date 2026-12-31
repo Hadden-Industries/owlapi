@@ -92,6 +92,59 @@ test("source acquisition precedes the manager clock and each reload owns a fresh
   }
 });
 
+test("measurement admits only the selected source and constructs it inside the clock", async () => {
+  const api = await loadPublicApi({
+    packageDirectory: fileURLToPath(new URL("../../", import.meta.url)),
+  });
+  const document = {
+    syntax: "functional",
+    documentIRI: "urn:test:source",
+    path: fileURLToPath(
+      new URL("./fixtures/dl/phase10-structural.ofn", import.meta.url),
+    ),
+  };
+  const request = {
+    behaviorProfileId: "normative-v1",
+    parsingMode: "preserve",
+    imports: [],
+    document,
+    performance: { clock: "source-through-load", measurement: true },
+  };
+  const events = [];
+  const error = new TypeError("api.StringDocumentSource is not a constructor");
+  const selected = {
+    ...api,
+    get StringDocumentSource() {
+      events.push("selected");
+      return class {
+        constructor() {
+          events.push("constructed");
+          throw error;
+        }
+      };
+    },
+  };
+  const prepare = (sourceTransport) =>
+    prepareComparisonLoad(
+      selected,
+      { ...request, sourceTransport },
+      undefined,
+      [],
+    );
+  prepare("lazy-stream");
+  expect(events).toEqual([]);
+  const eager = prepare("eager-string");
+  expect(events).toEqual(["selected"]);
+  const refusal = await eager.loadTimed({
+    checkpoint: (phase) => events.push(phase),
+  });
+  expect(events).toEqual(["selected", "before", "constructed", "after"]);
+  expect(refusal.phase).toBe("source-construction");
+  expect(refusal.error).toBe(error);
+  expect(refusal.wallNanos).toBeUndefined();
+  expect(refusal.sourceToLoadNanos).toBeGreaterThanOrEqual(0);
+});
+
 test("only measurement standalone diagnostic mode defers an unmapped import to the offline manager", async () => {
   const api = await loadPublicApi({
     packageDirectory: fileURLToPath(new URL("../../", import.meta.url)),

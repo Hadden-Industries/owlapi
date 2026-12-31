@@ -12,6 +12,10 @@ import {
 
 const managerProfileErrors = new WeakSet();
 
+// Reflect.construct validates newTarget. The trap skips allocation through
+// its prototype, so admission runs neither package code nor prototype getters.
+const constructorProbe = new Proxy(Object, { construct: () => ({}) });
+
 /** Recognize only our own manager check, never a package error with matching text. */
 export function isManagerProfileMismatch(error) {
   return managerProfileErrors.has(error);
@@ -125,6 +129,7 @@ export function prepareComparisonLoad(
       });
     }
   };
+  let eagerSource;
   const openDocument = async (document, evidence) => {
     // A stream source handed to the manager is not evidence of consumption.
     // Reopening one source cannot account for another outstanding source.
@@ -201,7 +206,8 @@ export function prepareComparisonLoad(
       throw error;
     }
     acquired();
-    return new api.StringDocumentSource(text, {
+    const Source = eagerSource ?? api.StringDocumentSource;
+    return new Source(text, {
       documentIRI: api.IRI.create(document.documentIRI),
       format: formatHint,
       contentType: mime,
@@ -282,6 +288,17 @@ export function prepareComparisonLoad(
       })),
     },
   };
+  if (
+    measurement &&
+    sourceClock &&
+    (sourceClock.transport.root === "eager-string" ||
+      sourceClock.transport.imports.some(
+        (entry) => entry.transport === "eager-string",
+      ))
+  ) {
+    eagerSource = api.StringDocumentSource;
+    Reflect.construct(constructorProbe, [], eagerSource);
+  }
   const strictFirst = request.scenario === "strict-first";
 
   /** Run one load with optional asynchronous checkpoints outside the clocks.

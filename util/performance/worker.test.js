@@ -2910,6 +2910,30 @@ test.each([
   },
 );
 
+test.each([
+  ["missing", "class StringDocumentSource"],
+  ["arrow", "export const StringDocumentSource = () => ({}); class Unused"],
+])(
+  "an eager source that is %s stops before sampling",
+  async (_, replacement) => {
+    const { workerReading } = await import("./worker-readings.mjs");
+    const source = subject.replace(
+      "export class StringDocumentSource",
+      replacement,
+    );
+    const { result } = await sample({ source, useSampler: true });
+    const row = workerReading(result, {}, "both", result.qos);
+    assert.equal(result.status, "unsupported");
+    assert.equal(row.status, "refused");
+    assert.equal(row.reason, "prepare");
+    assert.equal(row.bindingObserved, true);
+    assert.equal(result.checkpoints.length, 0);
+    assert.equal(row.phase, undefined);
+    assert.equal(row.refusalLoad, undefined);
+    assert.equal(row.peak, undefined);
+  },
+);
+
 test("selected load getter is read once and an implemented method can throw the same TypeError", async () => {
   const source = subject.replace(
     "async loadOntologyFromOntologyDocument(",
