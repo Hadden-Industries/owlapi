@@ -1,5 +1,6 @@
 /** Exercise the operator interface without using the public registry or starting a worker. */
 import assert from "node:assert/strict";
+import { jest } from "@jest/globals";
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { comparisonCatalogue } from "../owlapi-reference/comparison-fixtures.mjs";
@@ -36,6 +37,91 @@ async function isolate() {
   return ["--directory", join(root, "runs"), "--cache", join(root, "cache")];
 }
 
+const packageIdentity = {
+  source: "npm",
+  name: "@hadden-industries/owlapi",
+  version: "0.1.0",
+  archive: "a".repeat(64),
+  installed: "b".repeat(64),
+};
+
+test("root declaration pins survive selection and affect the frozen input in both profiles", async () => {
+  const target = "../owlapi-reference/comparison-fixtures.mjs";
+  const original = await import(target);
+  try {
+    // Keep the published catalogue but stop at the byte acquisition boundary.
+    jest.unstable_mockModule(target, () => ({
+      ...original,
+      resolveComparisonFixture: async () => "unused",
+    }));
+    await jest.isolateModulesAsync(async () => {
+      const { planMeasurement } = await import("./plan.mjs");
+      const selection = await planMeasurement({
+        source: packageIdentity.source,
+        version: packageIdentity.version,
+        test: "ontology.load",
+        fixture: [
+          "ontovibe-imported",
+          "ontovibe",
+          "obo-gaz",
+          "universal-ontology/iso11179-3",
+        ],
+        "parsing-mode": ["preserve"],
+      });
+      const { requests, cases } = await selection.freeze(packageIdentity);
+      const ontology = "http://ontovibe.visualdataweb.org/imported";
+      const version = "http://ontovibe.visualdataweb.org/2.0/imported";
+      assert.equal(requests.length, 8);
+      assert.deepEqual(
+        cases
+          .filter((row) => row.fixture === "ontovibe-imported")
+          .map((row) => row.profile)
+          .sort(),
+        ["java-owlapi-5.5.1", "normative-v1"],
+      );
+      for (const [index, request] of requests.entries()) {
+        const { document, imports } = request;
+        if (document.id === "ontovibe") {
+          assert.equal(document.declaredOntologyIRI, null);
+          assert.equal(imports[0].ontologyIRI, version);
+          assert.equal(imports[0].declaredOntologyIRI, ontology);
+          assert.equal(imports[0].declaredVersionIRI, version);
+        } else if (document.id === "obo-gaz") {
+          assert.equal(
+            document.declaredOntologyIRI,
+            "http://purl.obolibrary.org/obo/TEMP",
+          );
+          assert.equal(document.declaredVersionIRI, null);
+        } else if (document.id === "universal-ontology/iso11179-3") {
+          assert.equal(
+            document.declaredOntologyIRI,
+            "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/",
+          );
+          assert.equal(document.declaredVersionIRI, document.documentIRI);
+          assert.notEqual(
+            document.declaredOntologyIRI,
+            document.declaredVersionIRI,
+          );
+        } else {
+          assert.equal(document.declaredOntologyIRI, ontology);
+          assert.equal(document.declaredVersionIRI, version);
+          assert.equal(inputDigest(request), cases[index].input);
+          for (const key of ["declaredOntologyIRI", "declaredVersionIRI"])
+            assert.notEqual(
+              inputDigest({
+                ...request,
+                document: { ...document, [key]: null },
+              }),
+              cases[index].input,
+            );
+        }
+      }
+    });
+  } finally {
+    jest.unstable_unmockModule(target);
+  }
+});
+
 test("both relative import documents are mandatory even if one declaration disappears", async () => {
   await isolate();
   const selection = await planMeasurement({
@@ -52,16 +138,7 @@ test("both relative import documents are mandatory even if one declaration disap
     requests: [request],
     cases: [row],
     expectedSeconds,
-  } = await selection.freeze(
-    {
-      source: "npm",
-      name: "@hadden-industries/owlapi",
-      version: "0.1.0",
-      archive: "a".repeat(64),
-      installed: "b".repeat(64),
-    },
-    join(root, "cache"),
-  );
+  } = await selection.freeze(packageIdentity, join(root, "cache"));
   const [left, right] = ["left", "right"].map(
     (name) => "https://owlapi.example.test/comparison/" + name + "/same.ttl",
   );

@@ -74,6 +74,8 @@ export function importEvidence(
 ) {
   const { document, imports, requiredImportClosure } = request;
   const members = [...closure];
+  if (!matchesMember(root, document))
+    throw new VerificationError("root-identity", "Root differs from fixture");
   if (
     !closure.has(root) ||
     (requiredImportClosure &&

@@ -99,6 +99,16 @@ function metricSeries(metric) {
   return metric === "both" ? 3 : metric === "ontology.load" ? 2 : 1;
 }
 
+// Resolve declarations before an import alias replaces the catalogue lookup IRI.
+function fixtureDocument(fixture) {
+  return {
+    ...documentIdentity(fixture),
+    declaredOntologyIRI:
+      fixture.declaredOntologyIRI ?? fixture.ontologyIRI ?? null,
+    declaredVersionIRI: fixture.declaredVersionIRI ?? null,
+  };
+}
+
 /** Preserve historical selector admission while passing the actual mode to the JS loader. */
 function select({ fixture, profile, parsingMode, metric }, catalogue, n) {
   if (!["preserve", "compatible", "strict"].includes(parsingMode))
@@ -113,13 +123,10 @@ function select({ fixture, profile, parsingMode, metric }, catalogue, n) {
     },
     catalogue,
   );
-  const document = documentIdentity(entry.input);
+  const document = fixtureDocument(entry.input);
   const imports = entry.imports.map(([ontologyIRI, member]) => ({
     ontologyIRI,
-    ...documentIdentity(member),
-    declaredOntologyIRI:
-      member.declaredOntologyIRI ?? member.ontologyIRI ?? null,
-    declaredVersionIRI: member.declaredVersionIRI ?? null,
+    ...fixtureDocument(member),
   }));
   const mapped = imports.length > 0;
   if (

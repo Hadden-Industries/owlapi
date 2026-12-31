@@ -104,6 +104,7 @@ async function sample({
   source = subject,
   exports = { "./*": "./public.mjs" },
   request = {},
+  rootPins = {},
   environment = {},
   missingQos = false,
   waitForEof = false,
@@ -150,6 +151,7 @@ async function sample({
           byteLength: Buffer.byteLength(text),
           syntax: "functional",
           documentIRI: "urn:test",
+          ...rootPins,
         },
         imports: [],
         behaviorProfileId: "normative-v1",
@@ -394,6 +396,27 @@ test("one memory load or two ordered nested clocks with fresh managers", async (
     assert.ok(result.load[i] >= result.manager[i] && result.manager[i] > 0);
   }
 });
+
+test.each([true, false])(
+  "root declaration pins reject consistent identity loss (untimed %s)",
+  async (untimed) => {
+    const rootPins = {
+      declaredOntologyIRI: "urn:root",
+      declaredVersionIRI: "urn:v",
+    };
+    const observe = async (ontology, version) => {
+      const source = subject.replace(
+        "getOntologyID: () => ({})",
+        `getOntologyID: () => ({ontologyIRI:{value:"${ontology}"},${version}})`,
+      );
+      return (await sample({ source, untimed, rootPins })).result.status;
+    };
+    const version = 'versionIRI:{value:"urn:v"}';
+    assert.equal(await observe("urn:root", version), "completed");
+    assert.equal(await observe("urn:root", ""), "mismatch");
+    assert.equal(await observe("urn:other", version), "mismatch");
+  },
+);
 
 const mapped = {
   requiredDocuments: ["urn:doc"],
