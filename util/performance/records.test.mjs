@@ -1051,12 +1051,14 @@ it("keeps acquisition loss apart from process exits and validates cold prefixes 
     { peak: [10] },
     { observations: [{ ...cold, axioms: 0 }] },
     { coldMismatch: "counts" },
-    { load: [100, 80], manager: [70, 60] },
+    { load: [100, 80], manager: [70, 60], observations: undefined },
   ])
     await expect(writer.append({ ...exit, ...change })).rejects.toThrow();
   await writer.append(exit);
   const timeout = {
     ...exit,
+    load: [100, 80],
+    manager: [70, 60],
     n: 2,
     round: 2,
     status: "timeout",
@@ -1074,7 +1076,11 @@ it("keeps acquisition loss apart from process exits and validates cold prefixes 
     attempt: 2,
     refusalLoad: 50,
     outcome: digest("io"),
+    refusalManager: 30,
   };
+  await expect(
+    writer.append({ ...io, refusalManager: undefined }),
+  ).rejects.toThrow();
   await expect(
     writer.append({ ...io, phase: "public-load" }),
   ).rejects.toThrow();
@@ -1109,6 +1115,128 @@ it("keeps acquisition loss apart from process exits and validates cold prefixes 
     lost,
   ]);
 });
+
+it("eager acquisition precedes the manager and post-reply exits retain complete work", async () => {
+  const draft = structuredClone(header);
+  draft.cases[0].metric = "both";
+  draft.cases[0].sourceTransport = "eager-string";
+  const writer = await createRun(directory, draft);
+  await writer.append(outcome);
+  const io = {
+    ...worker(1),
+    status: "lost",
+    reason: "acquisition",
+    phase: "root-acquisition",
+    attempt: 1,
+    refusalLoad: 40,
+    outcome: digest("io"),
+  };
+  await expect(writer.append({ ...io, refusalManager: 20 })).rejects.toThrow();
+  await expect(
+    writer.append({ ...io, exitAfterReply: "crashed" }),
+  ).rejects.toThrow();
+  const failed = { ...io, exitAfterReply: "crashed", status: "crashed" };
+  await writer.append(failed);
+  const { axioms, imports, settings, importCounts } = outcome;
+  const cold = { axioms, imports, settings, importCounts };
+  const row = {
+    ...worker(2),
+    load: [90, 80],
+    manager: [70, 60],
+    status: "crashed",
+    reason: "process",
+    observations: [cold, cold],
+    qosIssue: "changed",
+  };
+  await expect(
+    writer.append({ ...row, observations: [cold] }),
+  ).rejects.toThrow();
+  await writer.append(row);
+  const refused = {
+    ...worker(3),
+    status: "refused",
+    reason: "public-load",
+    phase: "public-load",
+    attempt: 1,
+    refusalLoad: 50,
+    refusalManager: 20,
+    outcome: digest("refused"),
+    exitAfterReply: "timeout",
+  };
+  await writer.append(refused);
+  const { workerFailure } = await import("./worker-readings.mjs");
+  const changed = { ...cold, axioms: axioms + 1 };
+  const reply = {
+    ...changed,
+    status: "completed",
+    load: row.load,
+    manager: row.manager,
+    qos: null,
+  };
+  const checkpoints = [100, 200].map((peakRssBytes, i) => ({
+    phase: i ? "after" : "before",
+    rssBytes: 90,
+    peakRssBytes,
+    heapUsedBytes: 10,
+    heapTotalBytes: 20,
+    externalBytes: 4,
+    arrayBufferBytes: 2,
+  }));
+  const drift = {
+    ...worker(4),
+    ...workerFailure(
+      { progress: { cold: changed, reply }, checkpoints },
+      outcome,
+      "both",
+      "normal",
+    ),
+  };
+  expect(drift).toMatchObject({
+    status: "crashed",
+    reason: "process",
+    coldMismatch: "counts",
+    observations: [changed, changed],
+    qosIssue: "missing",
+  });
+  await expect(
+    writer.append({ ...drift, coldMismatch: undefined }),
+  ).rejects.toThrow();
+  await writer.append(drift);
+  expect((await readRun(await writer.seal("interrupted"))).workers).toEqual([
+    failed,
+    row,
+    refused,
+    drift,
+  ]);
+});
+
+it.each(["completed", "refused", "lost"])(
+  "retains a %s precheck followed by a missed exit deadline",
+  async (status) => {
+    const { precheckFailure, precheckOutcome } =
+      await import("./worker-readings.mjs");
+    const verdict = {
+      ...outcome,
+      status,
+      ...(status === "lost" && { phase: "root-acquisition" }),
+    };
+    const { sample, failure } = precheckFailure({
+      code: "ABORT_ERR",
+      progress: { verdict, reply: { ...verdict, qos: "normal" } },
+    });
+    const row = precheckOutcome(1, sample, failure, "normal");
+    expect(row.status).toBe(status === "refused" ? "refused" : "timeout");
+    expect(row.outcome).toBe(outcome.outcome);
+    expect(row.qosIssue).toBeUndefined();
+    if (status === "completed")
+      expect(row.observations[0].axioms).toBe(outcome.axioms);
+    else expect(row.exitAfterReply).toBe("timeout");
+    const writer = await createRun(directory, header);
+    await writer.append(row);
+    await expect(writer.append(worker(1))).rejects.toThrow(/unplanned worker/u);
+    expect((await readRun(await writer.seal())).outcomes).toEqual([row]);
+  },
+);
 
 it("a failed input precheck records the phase and blocks scheduling", async () => {
   const writer = await createRun(directory, header);

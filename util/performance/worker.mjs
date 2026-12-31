@@ -220,6 +220,8 @@ async function measure() {
     // Leave traversal, digests and model checks outside the peak window.
     if (!untimed && index === 0)
       await checkpoint("after", { module: binding, ...clocks(), ...network });
+    if (index === 1 && request.retainProgress)
+      await flush({ kind: "reload", module: binding, ...clocks(), ...network });
     if (network) return network;
     const root = sample.ontology;
     let current, closure, proof;

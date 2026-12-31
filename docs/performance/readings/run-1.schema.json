@@ -651,6 +651,13 @@
               ],
               "description": "Precheck failure class determining whether measurement is possible."
             },
+            "exitAfterReply": {
+              "enum": [
+                "crashed",
+                "timeout"
+              ],
+              "description": "Additional process failure after the final QoS reply for an already unsuccessful precheck."
+            },
             "reason": {
               "const": "acquisition",
               "description": "Input I/O failed before a model could be checked."
@@ -819,6 +826,13 @@
                 "mismatch"
               ],
               "description": "Failure class distinguishing tool loss from package results."
+            },
+            "exitAfterReply": {
+              "enum": [
+                "crashed",
+                "timeout"
+              ],
+              "description": "Additional process failure after the final QoS reply for an already unsuccessful operation. Preserves typed refusals and prevents replacement."
             },
             "reason": {
               "enum": [

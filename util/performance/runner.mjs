@@ -29,6 +29,7 @@ import { reportAppendFailure, retryFailedAppend } from "./append-recovery.mjs";
 import { workerEnvironment } from "./worker-environment.mjs";
 import {
   measurementProgress,
+  precheckFailure,
   precheckOutcome,
   workerFailure,
   workerReading,
@@ -322,8 +323,7 @@ async function observe(
       measurementProgress(payload, environment.resolvedModule),
     );
   } catch (error) {
-    if (untimed && error.progress?.verdict)
-      sample = { ...error.progress.verdict, qos: null };
+    if (untimed) ({ sample, failure } = precheckFailure(error));
     else failure = workerFailure(error, outcome, row.metric, environment.qos);
   }
   const ms = performance.now() - before;

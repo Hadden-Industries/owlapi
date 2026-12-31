@@ -160,7 +160,14 @@ async function sample({
         ids,
         untimed ? "warm" : "cold",
         timeout,
-        measurementProgress({ metric, untimed }, "public.mjs"),
+        measurementProgress(
+          {
+            metric,
+            untimed,
+            sourceTransport: request.sourceTransport ?? "eager-string",
+          },
+          "public.mjs",
+        ),
       );
       return { result };
     }
@@ -661,6 +668,151 @@ test("abrupt reload exits and deadlines retain verified cold work", async () => 
   }
 }, 15000);
 
+for (const [action, status] of [
+  ["process.exit(8)", "crashed"],
+  ["for (;;) {}", "timeout"],
+]) {
+  test(
+    "reload verification " + status + " retains both completed clocks",
+    async () => {
+      const { workerFailure } = await import("./worker-readings.mjs");
+      const { result: expected } = await sample({ untimed: true });
+      const source = subject.replace(
+        "root => new Set([root,...imports])",
+        "root => { if(managers===2) {" +
+          action +
+          "} return new Set([root,...imports]) }",
+      );
+      await assert.rejects(
+        sample({ useSampler: true, source, timeout: 4000 }),
+        (error) => {
+          const row = workerFailure(error, expected, "both", expected.qos);
+          assert.equal(row.status, status);
+          assert.equal(row.load.length, 2);
+          assert.deepEqual(row.manager, error.progress.reload.manager);
+          assert.deepEqual(row.load, error.progress.reload.load);
+          assert.equal(row.observations.length, 1);
+          return true;
+        },
+      );
+    },
+    12000,
+  );
+
+  test(
+    "after the final reply " + status + " cannot become a replacement",
+    async () => {
+      const { workerFailure, precheckOutcome, precheckFailure } =
+        await import("./worker-readings.mjs");
+      const { result: expected } = await sample({ untimed: true });
+      const source =
+        subject +
+        `
+      const write=process.stdout.write.bind(process.stdout);
+      process.stdout.write=(line,...rest)=>JSON.parse(line).kind==="sample"
+        ? write(line,()=>{${action}}) : write(line,...rest);
+    `;
+      for (const untimed of [false, true]) {
+        await assert.rejects(
+          sample({ untimed, useSampler: true, source, timeout: 4500 }),
+          (error) => {
+            if (untimed) {
+              const { sample: pre, failure } = precheckFailure(error);
+              const row = precheckOutcome(1, pre, failure, expected.qos);
+              assert.equal(row.status, status);
+              assert.equal(row.outcome, expected.outcome);
+              assert.equal(row.observations[0].axioms, expected.axioms);
+              assert.equal(row.qosIssue, undefined);
+            } else {
+              const row = workerFailure(error, expected, "both", expected.qos);
+              assert.equal(row.status, status);
+              assert.equal(
+                row.reason,
+                status === "timeout" ? "deadline" : "process",
+              );
+              assert.equal(row.qosIssue, undefined);
+              assert.equal(row.load.length, 2);
+              assert.equal(row.peak.length, 2);
+              assert.equal(
+                workerFailure(error, expected, "both", "other").qosIssue,
+                "changed",
+              );
+            }
+            assert.equal(error.progress.reply.qos, expected.qos);
+            return true;
+          },
+        );
+      }
+    },
+    18000,
+  );
+}
+
+test("post-reply exits preserve a refusal or acquisition failure without a replacement", async () => {
+  const { workerFailure } = await import("./worker-readings.mjs");
+  const { result: expected } = await sample({ untimed: true });
+  const source =
+    subject +
+    `
+    const write=process.stdout.write.bind(process.stdout);
+    process.stdout.write=(line,...rest)=>JSON.parse(line).kind==="sample"
+      ? write(line,()=>process.exit(8)) : write(line,...rest);
+  `;
+  for (const missing of [undefined, "root"]) {
+    await assert.rejects(
+      sample({ text: "reload", missing, source, useSampler: true }),
+      (error) => {
+        const row = workerFailure(error, expected, "both", expected.qos);
+        assert.equal(row.exitAfterReply, "crashed");
+        assert.equal(row.status, missing ? "crashed" : "refused");
+        assert.equal(row.outcome, error.progress.verdict.outcome);
+        assert.equal(row.qosIssue, undefined);
+        assert.equal(row.attempt, missing ? 1 : 2);
+        return true;
+      },
+    );
+  }
+}, 15000);
+
+test("root I/O has a manager clock only when the stream is opened inside the manager", async () => {
+  for (const sourceTransport of ["lazy-stream", "eager-string"]) {
+    const source = subject.replace(
+      "({text}) {",
+      "(document) { await consume(document); const text=document.text;",
+    );
+    const options = {
+      source,
+      missing: "root",
+      useSampler: true,
+      request: { sourceTransport },
+    };
+    const { result } = await sample(options);
+    assert.equal(result.phase, "root-acquisition");
+    assert.equal(
+      Boolean(result.refusalManager),
+      sourceTransport === "lazy-stream",
+    );
+    const tamper =
+      source +
+      `
+      const write=process.stdout.write.bind(process.stdout);
+      process.stdout.write=(line,...rest)=>{
+        const row=JSON.parse(line);
+        const failure=row.operation??row;
+        if(failure.phase==="root-acquisition"){
+          if(failure.refusalManager) delete failure.refusalManager;
+          else failure.refusalManager=1;
+        }
+        return write(JSON.stringify(row)+"\\n",...rest);
+      };
+    `;
+    await assert.rejects(
+      sample({ ...options, source: tamper }),
+      /Inconsistent performance worker progress/u,
+    );
+  }
+}, 15000);
+
 test("input I/O loss is distinct from a package constructor refusal", async () => {
   const { precheckOutcome, workerReading } =
     await import("./worker-readings.mjs");
@@ -755,6 +907,11 @@ test("progress rejects out-of-order, changed module and contradictory cold repor
     'if(row.kind==="verdict") row.load[0]++;',
     'if(row.kind==="verdict") row.axioms++;',
     'if(row.kind==="cold") row.caseId="other";',
+    'if(row.kind==="reload") row.load[0]++;',
+    'if(row.kind==="reload") return rest[0]();',
+    'if(row.kind==="verdict") row.manager[1]++;',
+    'if(row.kind==="verdict") Object.assign(row,{status:"refused", phase:"public-load", attempt:3, refusalManager:1, refusalLoad:2, outcome:"a".repeat(64)});',
+    'if(row.kind==="sample") delete row.qos;',
   ]) {
     const source =
       subject +

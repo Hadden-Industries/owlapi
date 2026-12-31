@@ -16,6 +16,7 @@ import Ajv2020 from "ajv/dist/2020.js";
 import addFormats from "ajv-formats";
 import { appendFileIdentity, createAppender } from "./append-recovery.mjs";
 import { loadDifference } from "./load-observation.mjs";
+import { startsManager } from "../owlapi-reference/comparison-clock.mjs";
 const schemaPath = "../../docs/performance/readings/run-1.schema.json";
 const schemaUrl = new URL(schemaPath, import.meta.url);
 const schemaBytes = readFileSync(schemaUrl);
@@ -88,7 +89,7 @@ export function planDigest(plan, cases) {
 }
 
 /** Validate observed prefixes on append and replay. A failed operation is never a completed clock. */
-function checkReadings(row, { metric, expected }) {
+function checkReadings(row, { metric, expected, sourceTransport }) {
   const timed = metric !== "process.peak-working-set";
   const {
     load = [],
@@ -107,6 +108,7 @@ function checkReadings(row, { metric, expected }) {
     throw Error("Readings do not match selected metric or failure");
   };
   if (
+    (row.exitAfterReply && (!row.outcome || peak.length === 1)) ||
     load.length !== manager.length ||
     load.some((ns, i) => ns < manager[i]) ||
     peak[1] < peak[0] ||
@@ -139,7 +141,12 @@ function checkReadings(row, { metric, expected }) {
   }
   // Verify a cold prefix even if the second load never returned a verdict.
   const coldPrefix =
-    timed && observations && (observations.length === 1 || row.coldMismatch);
+    timed &&
+    observations &&
+    (observations.length === 1 ||
+      row.coldMismatch ||
+      reason === "process" ||
+      reason === "deadline");
   if (row.coldMismatch && !coldPrefix) invalid();
   if (
     coldPrefix &&
@@ -158,22 +165,22 @@ function checkReadings(row, { metric, expected }) {
     reason === "deadline" ||
     (reason === "process" && !row.outcome)
   ) {
-    const expected = {
+    const requiredStatus = {
       sampler: "lost",
       deadline: "timeout",
       process: "crashed",
     };
+    const verified = observations?.length === (timed ? 2 : 1);
     if (
-      status !== expected[reason] ||
+      status !== requiredStatus[reason] ||
       row.outcome ||
-      load.length > 1 ||
+      (load.length === 2 && !observations) ||
       (load.length && !peak.length) ||
       phase ||
       (observations &&
-        (peak.length !== 2 ||
-          load.length !== 1 ||
-          observations.length !== 1)) ||
-      row.qosIssue ||
+        (peak.length !== 2 || (timed && load.length < observations.length))) ||
+      (verified && timed && loadDifference(observations[0], observations[1])) ||
+      (row.qosIssue && !verified) ||
       (reason === "sampler" && peak.length === 2)
     )
       invalid();
@@ -181,7 +188,8 @@ function checkReadings(row, { metric, expected }) {
   }
   if (reason === "acquisition") {
     if (
-      status !== (row.coldMismatch ? "mismatch" : "lost") ||
+      status !==
+        (row.coldMismatch ? "mismatch" : (row.exitAfterReply ?? "lost")) ||
       !["root-acquisition", "import-acquisition"].includes(phase)
     )
       invalid();
@@ -217,9 +225,8 @@ function checkReadings(row, { metric, expected }) {
     (load.length !== attempt - 1 ||
       (timed &&
         (!refusalLoad ||
-          (["public-load", "import-acquisition"].includes(phase) &&
-            !refusalManager))) ||
-      (phase === "source-construction" && refusalManager) ||
+          startsManager(phase, sourceTransport) !==
+            (refusalManager !== undefined))) ||
       refusalManager > refusalLoad)
   )
     invalid();
@@ -244,7 +251,15 @@ function begin(plan, cases, run) {
   const slots = new Map(
     cases
       .filter((row) => row.share === run.share && (!run.control || row.control))
-      .map((row) => [row.n, { metric: row.metric, round: 0, lost: 0 }]),
+      .map((row) => [
+        row.n,
+        {
+          metric: row.metric,
+          sourceTransport: row.sourceTransport,
+          round: 0,
+          lost: 0,
+        },
+      ]),
   );
   if (!slots.size || run.package > plan.packages.length)
     throw Error("Unplanned share or package");
@@ -277,11 +292,13 @@ function begin(plan, cases, run) {
         throw Error("Duplicate, late or unplanned outcome");
       if (row.module !== null && row.module !== run.environment.resolvedModule)
         throw Error("Loaded module differs from resolution");
+      if (row.exitAfterReply && row.status === "lost")
+        throw Error("Process failure cannot be replaced");
       if (row.reason || row.phase) {
         if (
           row.reason !== "acquisition" ||
           !row.phase ||
-          row.status !== "lost" ||
+          row.status !== (row.exitAfterReply ?? "lost") ||
           !row.module ||
           row.observations
         )

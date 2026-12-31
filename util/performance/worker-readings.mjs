@@ -1,6 +1,7 @@
 /** Validate the measurement stream and derive run rows from its verified prefix. */
 import assert from "node:assert/strict";
 import { loadDifference } from "./load-observation.mjs";
+import { startsManager } from "../owlapi-reference/comparison-clock.mjs";
 import { comparisonIdentity } from "../owlapi-reference/comparison-evidence.mjs";
 import { hasMemoryCheckpoints } from "../owlapi-reference/comparison-performance.mjs";
 
@@ -22,29 +23,61 @@ function observedPeaks({ checkpoints }) {
   return peak.length ? { peak } : {};
 }
 
+function processFailure(error) {
+  return error.code === "ABORT_ERR"
+    ? { status: "timeout", reason: "deadline" }
+    : { status: "crashed", reason: "process" };
+}
+
+/** Before the reply only the QoS instrument is missing. After it, exit matters. */
+export function precheckFailure(error) {
+  const { verdict, reply } = error.progress ?? {};
+  if (!verdict) return { failure: processFailure(error) };
+  if (!reply) return { sample: { ...verdict, qos: null } };
+  return { sample: reply, failure: processFailure(error) };
+}
+
 /** Preserve the sampler's failure origin. Never classify stderr from a package. */
 export function workerFailure(error, expected, metric, qos) {
-  const { operation, cold, verdict } = error.progress ?? {};
-  const sample = verdict ?? operation;
-  if (sample?.status)
-    return workerReading(
-      { ...sample, cold, checkpoints: error.checkpoints, qos: null },
+  const { operation, cold, reload, verdict, reply } = error.progress ?? {};
+  const sample = reply ?? verdict ?? reload ?? operation;
+  if (sample?.status) {
+    const reading = workerReading(
+      {
+        ...sample,
+        cold,
+        checkpoints: error.checkpoints,
+        qos: reply?.qos ?? null,
+      },
       expected,
       metric,
       qos,
     );
+    if (!reply) return reading;
+    const failure = processFailure(error);
+    if (reply.status !== "completed")
+      return {
+        ...reading,
+        exitAfterReply: failure.status,
+        ...(reading.status === "lost" && { status: failure.status }),
+      };
+    const observed = observation(reply);
+    const coldMismatch = cold && loadDifference(cold, expected);
+    return {
+      ...reading,
+      ...failure,
+      ...(coldMismatch && { coldMismatch }),
+      observations: cold ? [cold, observed] : [observed],
+    };
+  }
   const evidence = {
     ...observedPeaks(error),
-    ...(operation &&
-      metric !== "process.peak-working-set" &&
-      clocks(operation)),
+    ...(sample && metric !== "process.peak-working-set" && clocks(sample)),
     ...coldEvidence(cold, expected),
   };
   if (error.code === "ERR_WORKING_SET_OBSERVATION")
     return { ...evidence, status: "lost", reason: "sampler" };
-  if (error.code === "ABORT_ERR")
-    return { ...evidence, status: "timeout", reason: "deadline" };
-  return { ...evidence, status: "crashed", reason: "process" };
+  return { ...evidence, ...processFailure(error) };
 }
 
 function qosEvidence(sample, expected) {
@@ -76,30 +109,31 @@ export function precheckOutcome(number, sample, failure, qos) {
     case: number,
     module: sample?.module ?? null,
     outcome: sample?.outcome ?? comparisonIdentity(failure),
+    ...(sample &&
+      failure &&
+      sample.status !== "completed" && { exitAfterReply: failure.status }),
     ...evidence,
   };
   if (sample?.status === "lost")
     return {
       ...row,
-      status: "lost",
+      status: failure?.status ?? "lost",
       reason: "acquisition",
       phase: sample.phase,
     };
   if (sample?.status === "completed") {
     const observed = observation(sample);
-    return evidence.qosIssue
+    return failure || evidence.qosIssue
       ? {
           ...row,
-          status: qosStatus(evidence.qosIssue),
+          status: failure?.status ?? qosStatus(evidence.qosIssue),
           observations: [observed],
         }
       : { ...row, status: "loaded", ...observed };
   }
-  const status =
-    failure?.status ??
-    (["unsupported", "refused", "mismatch"].includes(sample.status)
-      ? sample.status
-      : "crashed");
+  const status = ["unsupported", "refused", "mismatch"].includes(sample?.status)
+    ? sample.status
+    : (failure?.status ?? "crashed");
   return {
     ...row,
     status,
@@ -190,7 +224,10 @@ export function workerReading(sample, expected, metric, qos) {
 
 /** Validate the measurement-only stream as it arrives. A later exit cannot
  * revoke an accepted operation, verified cold observation or final verdict. */
-export function measurementProgress({ metric, untimed }, resolvedModule) {
+export function measurementProgress(
+  { metric, untimed, sourceTransport },
+  resolvedModule,
+) {
   const count = (value) => Number.isSafeInteger(value) && value >= 0;
   const timed = !untimed && metric !== "process.peak-working-set";
   const progress = {};
@@ -234,7 +271,9 @@ export function measurementProgress({ metric, untimed }, resolvedModule) {
       );
     if (message.phase) {
       requireProgress(
-        message.attempt === load.length + 1 && digest(message.outcome),
+        load.length < 2 &&
+          message.attempt === load.length + 1 &&
+          digest(message.outcome),
       );
       const source = message.phase === "source-construction";
       const input = ["root-acquisition", "import-acquisition"].includes(
@@ -250,12 +289,9 @@ export function measurementProgress({ metric, untimed }, resolvedModule) {
         requireProgress(
           Number.isSafeInteger(ns) &&
             ns > 0 &&
-            (wall === undefined
-              ? source || message.phase === "root-acquisition"
-              : !source &&
-                Number.isSafeInteger(wall) &&
-                wall > 0 &&
-                wall <= ns),
+            (startsManager(message.phase, sourceTransport)
+              ? positive(wall) && wall <= ns
+              : wall === undefined),
         );
       }
     } else
@@ -268,20 +304,24 @@ export function measurementProgress({ metric, untimed }, resolvedModule) {
       );
   }
   function accept(message, points) {
-    const { operation, cold, verdict } = progress;
+    const { operation, cold, reload, verdict } = progress;
     if (message.kind === "sample") {
       requireProgress(
         verdict &&
+          !progress.reply &&
+          (message.qos === null ||
+            (typeof message.qos === "string" && message.qos.length > 0)) &&
           Object.keys(message).every((key) =>
             ["caseId", "executionId", "sampleId", "kind", "qos"].includes(key),
           ),
       );
-      return {
+      progress.reply = {
         ...verdict,
         kind: "sample",
         qos: message.qos,
         ...(cold && { cold }),
       };
+      return progress.reply;
     }
     requireProgress(!verdict);
     if (message.kind === "checkpoint") {
@@ -318,6 +358,22 @@ export function measurementProgress({ metric, untimed }, resolvedModule) {
       progress.cold = { axioms, imports, settings, importCounts };
       return;
     }
+    if (message.kind === "reload") {
+      checkClocks(message);
+      requireProgress(
+        cold &&
+          !reload &&
+          points === 2 &&
+          !message.phase &&
+          message.load?.length === 2 &&
+          message.load[0] === operation.load[0] &&
+          message.manager[0] === operation.manager[0] &&
+          (message.status === undefined ||
+            (message.status === "mismatch" && digest(message.outcome))),
+      );
+      progress.reload = message;
+      return;
+    }
     requireProgress(message.kind === "verdict");
     checkClocks(message);
     requireProgress(
@@ -349,8 +405,17 @@ export function measurementProgress({ metric, untimed }, resolvedModule) {
             message.manager?.[0] === operation.manager[0],
         );
     }
-    if (message.attempt === 2 || message.load?.length === 2)
-      requireProgress(cold);
+    if (message.attempt === 2) requireProgress(cold && !reload);
+    if (reload || message.load?.length === 2)
+      requireProgress(
+        reload &&
+          message.load?.length === 2 &&
+          message.load[1] === reload.load[1] &&
+          message.manager[1] === reload.manager[1] &&
+          (!reload.status ||
+            (message.status === reload.status &&
+              message.outcome === reload.outcome)),
+      );
     if (message.status === "completed") {
       requireProgress(
         count(message.axioms) &&

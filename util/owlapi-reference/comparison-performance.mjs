@@ -14,6 +14,7 @@ import { createInterface } from "node:readline";
 import { median } from "./comparison-statistics.mjs";
 import { executeComparisonProcess } from "./comparison-oracle.mjs";
 import { comparisonIdentity } from "./comparison-evidence.mjs";
+import { startsManager } from "./comparison-clock.mjs";
 
 /** Identify the host basis of a native or JS resource series, including independently retained series. */
 export function comparisonMeasurementHost() {
@@ -669,9 +670,7 @@ export function readSourceLoadTrial(
     );
   }
   const beforeManager =
-    !completed &&
-    trial.phase === "root-acquisition" &&
-    observed.root === "eager-string";
+    !completed && !startsManager(trial.phase, observed.root);
   assert.equal(
     refusalNanos.length,
     beforeManager ? 0 : sourceToLoadRefusalNanos.length,
