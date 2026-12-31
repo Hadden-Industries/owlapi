@@ -3,6 +3,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { executeComparisonProcess } from "../comparison-oracle.mjs";
+import { measureComparisonWorker } from "../comparison-performance.mjs";
 
 const dir = dirname(fileURLToPath(import.meta.url));
 const recorder = `<?xml version="1.0" encoding="UTF-8"?>
@@ -43,6 +44,10 @@ export async function profileLoad(
       (baselineMs === undefined
         ? 4
         : Math.min(96, Math.max(4, Math.ceil(800 / baselineMs))));
+  assert.ok(
+    Number.isInteger(repetitions) && repetitions >= 1 && repetitions <= 96,
+    "Expected 1 to 96 profile repetitions",
+  );
   const closureBytes = [req.document, ...req.imports].reduce(
     (total, document) => total + document.byteLength,
     0,
@@ -91,7 +96,33 @@ export async function profileLoad(
       new URL("./js-stages.mjs", import.meta.url).href,
     );
   }
-  const sample = await readSample(w, sampleId, repetitions, timeoutMs);
+  const { caseId, executionId } = req;
+  async function readSample(command, id) {
+    // Drop the launcher's ordinary timeout. The profile includes the whole
+    // closure and every repetition under one shared worker deadline.
+    const options = { ...command.options };
+    delete options.timeout;
+    const sample = await measureComparisonWorker(
+      { ...command, options },
+      { caseId, executionId, sampleId: id },
+      performance.mode,
+      timeoutMs,
+    );
+    assert.equal(sample.status, "completed", sample.message);
+    assert.equal(sample.networkAttempts, 0);
+    assert.ok(Array.isArray(sample.wallNanos));
+    assert.equal(sample.wallNanos.length, repetitions);
+    assert.ok(
+      sample.wallNanos.every((ns) => Number.isSafeInteger(ns) && ns >= 0),
+    );
+    if (!isJava) {
+      assert.ok(sample.witness);
+      assert.equal(sample.witness.axioms, sample.axioms);
+      assert.ok(["string", "stream"].includes(sample.sourceTransport));
+    }
+    return sample;
+  }
+  const sample = await readSample(w, sampleId);
   let report;
   if (isJava) {
     const read = await executeComparisonProcess(
@@ -107,6 +138,7 @@ export async function profileLoad(
     );
     assert.equal(read.exitCode, 0, read.stderr);
     report = javaSummary(read.stdout);
+    assert.equal(report.windowsMs.length, repetitions);
   } else {
     report = JSON.parse(await readFile(output, "utf8"));
     assert.equal(report.iterations.length, repetitions);
@@ -132,12 +164,7 @@ export async function profileLoad(
       "--import",
       new URL("./js-stages.mjs", import.meta.url).href,
     );
-    const control = await readSample(
-      controlWorker,
-      controlId,
-      repetitions,
-      timeoutMs,
-    );
+    const control = await readSample(controlWorker, controlId);
     assert.deepEqual(sample.witness, control.witness);
     assert.equal(sample.sourceTransport, control.sourceTransport);
     const closure = JSON.parse(await readFile(controlPath, "utf8"));
@@ -174,22 +201,4 @@ export async function profileLoad(
     axioms: sample.axioms,
     ...report,
   };
-}
-
-async function readSample(worker, sampleId, repetitions, timeout) {
-  const observed = await executeComparisonProcess(worker.file, worker.args, {
-    ...worker.options,
-    timeout,
-  });
-  assert.equal(observed.exitCode, 0, observed.stderr);
-  const sample = observed.stdout
-    .trim()
-    .split(/\r?\n/u)
-    .filter((line) => line.startsWith("{"))
-    .map((line) => JSON.parse(line))
-    .find((event) => event.kind === "sample" && event.sampleId === sampleId);
-  assert.equal(sample?.status, "completed", sample?.message);
-  assert.equal(sample.networkAttempts, 0);
-  assert.equal(sample.wallNanos.length, repetitions);
-  return sample;
 }

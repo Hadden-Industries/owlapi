@@ -1,17 +1,18 @@
 // Diagnostic preload for a single worker. Instrumentation lives only in its process.
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
 import { readFile, realpath, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { PerformanceObserver } from "node:perf_hooks";
-import { createFunctionalWitnessWriter } from "../comparison-functional-witness.mjs";
+import { assertWitnessBudget, closureWitness } from "./profile-witness.mjs";
 import { pathToFileURL } from "node:url";
 import { loadPublicApi } from "../comparison-subject.mjs";
 import { createSampler } from "./v8-samples.mjs";
 
 const settings = JSON.parse(process.env.OWLAPI_LOAD_PROFILE);
 const request = JSON.parse(await readFile(process.argv[2], "utf8"));
+if (settings.witnessOutputBytes !== undefined)
+  assertWitnessBudget(request, settings.witnessOutputBytes);
 const root = await realpath(request.packageDirectory);
 const importInstalled = async (path) =>
   import(pathToFileURL(await realpath(join(root, path))).href);
@@ -150,52 +151,17 @@ if (sampler)
     return prepared;
   };
 
-// Serialize the final closure after measurement through the installed writer.
-async function closureWitness(manager, ontology) {
-  const override = settings.witnessOutputBytes;
-  let writer = manager;
-  if (override !== undefined) {
-    assert.ok(
-      request.consumerDirectory &&
-        request.input === "obo-iceo" &&
-        request.document.id === "obo-iceo" &&
-        Number.isSafeInteger(override) &&
-        override > 0,
-      "The output limit override is only available to the packed ICEO witness",
-    );
-    writer = await createFunctionalWitnessWriter(root, manager, override);
-  }
-  const hashes = [];
-  for (const member of manager.getImportsClosure(ontology)) {
-    const hash = createHash("sha256");
-    const target = new consumer.StreamDocumentTarget(async (chunks) => {
-      for await (const chunk of chunks) hash.update(chunk);
-    });
-    await writer.saveOntology(
-      member,
-      consumer.OWLDocumentFormats.FUNCTIONAL,
-      target,
-    );
-    hashes.push(hash.digest("hex"));
-  }
-  return {
-    closureSha256: hashes.sort(),
-    ...(override === undefined
-      ? {}
-      : {
-          closureMaxOutputBytes:
-            writer.maxOutputBytes === Infinity
-              ? "unlimited"
-              : writer.maxOutputBytes,
-        }),
-  };
-}
-
 function sealClosureAfterMeasurement(manager, ontology, report) {
   // The comparison worker emits its timing sample after the manager promise
   // resolves. Serialize once from the last successful load after that sample.
   process.once("beforeExit", async () => {
-    const closure = await closureWitness(manager, ontology);
+    const closure = await closureWitness(
+      root,
+      consumer,
+      manager,
+      ontology,
+      settings.witnessOutputBytes,
+    );
     const result = { ...report, ...closure };
     await writeFile(settings.output, JSON.stringify(result) + "\n", {
       flag: "wx",

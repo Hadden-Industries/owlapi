@@ -169,17 +169,30 @@ test("profile recording is limited to fixed files and flags on the selected JVM"
   await expect(
     performanceWorker({}, dir, "profile", "-javaagent:other"),
   ).rejects.toThrow("recording");
-  compiler.mockImplementationOnce((file, args, options, done) =>
-    done({ code: 1 }, "", "stop before recording"),
-  );
+  const caseId = sha256("case");
+  const executionId = sha256("execution");
   await expect(
     profileLoad(
-      { oracleVersion, document: { byteLength: 1 }, imports: [] },
+      {
+        oracleVersion,
+        caseId,
+        executionId,
+        document: { byteLength: 1 },
+        imports: [],
+      },
       dir,
       performanceWorker,
     ),
-  ).rejects.toThrow("stop before recording");
-  const [file, args] = compiler.mock.calls[0];
+  ).rejects.toThrow("interrupted sample");
+  const [{ file, args, options }, ids, mode, timeout] = sample.mock.calls[0];
+  expect(ids).toEqual({ caseId, executionId, sampleId: "profile" });
+  expect(mode).toBe("warm");
+  expect(timeout).toBe(132000);
+  expect(options).not.toHaveProperty("timeout");
+  const settings = await readFile(join(dir, "load.jfc"), "utf8");
+  expect(
+    settings.match(/<setting name="period">2 ms<\/setting>/gu),
+  ).toHaveLength(2);
   expect(file).toBe(jdk.javaPath);
   expect(args.slice(0, -1)).toEqual([
     "-Xlog:jfr+startup=off",

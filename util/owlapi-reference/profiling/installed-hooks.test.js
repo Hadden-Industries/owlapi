@@ -12,6 +12,10 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { loadPreparedDocument } from "../comparison-load.mjs";
+import { measureComparisonWorker } from "../comparison-performance.mjs";
+import { loadPublicApi } from "../comparison-public-api.mjs";
+import { closureWitness } from "./profile-witness.mjs";
 import { comparisonIdentity, sha256 } from "../comparison-evidence.mjs";
 import { executeComparisonProcess } from "../comparison-oracle.mjs";
 
@@ -99,35 +103,42 @@ test("the preload hooks the separately installed public manager and its executed
         },
       }),
     );
-    const child = await executeComparisonProcess(
-      process.execPath,
-      [
-        "--import",
-        new URL("./js-stages.mjs", import.meta.url).href,
-        worker,
-        request,
-        join(directory, "unused.json"),
-      ],
+    const sample = await measureComparisonWorker(
       {
-        env: {
-          ...process.env,
-          OWLAPI_LOAD_PROFILE: JSON.stringify({
-            warmups: 0,
-            repetitions: 1,
-            output,
-          }),
+        file: process.execPath,
+        args: [
+          "--import",
+          new URL("./js-stages.mjs", import.meta.url).href,
+          worker,
+          request,
+          join(directory, "unused.json"),
+        ],
+        options: {
+          env: {
+            ...process.env,
+            OWLAPI_LOAD_PROFILE: JSON.stringify({
+              warmups: 0,
+              repetitions: 1,
+              output,
+            }),
+          },
         },
       },
+      {
+        caseId: sha256("case"),
+        executionId: sha256("execution"),
+        sampleId: "test",
+      },
+      "warm",
+      120000,
     );
-    expect(child.stderr).toBe("");
-    expect(child.exitCode).toBe(0);
-    const reports = child.stdout.trim().split(/\r?\n/u).map(JSON.parse);
-    const sample = reports.find(({ kind }) => kind === "sample");
     assert.equal(sample?.status, "completed", JSON.stringify(sample));
     expect(sample).toMatchObject({
       status: "completed",
       networkAttempts: 0,
       axioms: 10,
+      witness: { axioms: 10 },
+      sourceTransport: expect.stringMatching(/^(?:string|stream)$/u),
     });
     const profile = JSON.parse(await readFile(output, "utf8"));
     expect(profile.moduleIdentity.publicManager).toBe(true);
@@ -164,12 +175,35 @@ test("the preload hooks the separately installed public manager and its executed
     expect(await control("control")).toEqual({
       closureSha256: profile.closureSha256,
     });
-    // Use the small fixture to compare writer bytes at both budgets.
+    // A renamed Turtle input cannot opt in to a different document's budget.
     const iceo = JSON.parse(await readFile(request, "utf8"));
     iceo.input = iceo.document.id = "obo-iceo";
     await writeFile(request, JSON.stringify(iceo));
     const witnessOutputBytes = 128 * 1024 ** 2;
-    expect(await control("control-with-override", witnessOutputBytes)).toEqual({
+    await expect(
+      control("control-with-override", witnessOutputBytes),
+    ).rejects.toThrow("Expected the pinned packed witness input");
+    // Compare the installed writer's bytes directly on the small fixture.
+    const api = await loadPublicApi(iceo);
+    const manager = api.OWLManager.createOWLOntologyManager({
+      behaviorProfileId: iceo.behaviorProfileId,
+    });
+    const ontology = await loadPreparedDocument(
+      manager,
+      new api.StringDocumentSource(text, {
+        format: "turtle",
+        documentIRI: iceo.document.documentIRI,
+      }),
+    );
+    expect(
+      await closureWitness(
+        packageDirectory,
+        api,
+        manager,
+        ontology,
+        witnessOutputBytes,
+      ),
+    ).toEqual({
       closureSha256: profile.closureSha256,
       closureMaxOutputBytes: witnessOutputBytes,
     });

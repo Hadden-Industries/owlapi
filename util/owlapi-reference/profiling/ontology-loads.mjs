@@ -39,6 +39,7 @@ import {
   readComparisonReport,
   reportLoadSummary,
 } from "../comparison-report-evidence.mjs";
+import { assertWitnessBudget, packedWitnesses } from "./profile-witness.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, "../../..");
@@ -51,6 +52,7 @@ const jsProgram = resolve(here, "../run-comparison-js.mjs");
 const sourceFiles = [
   "ontology-loads.mjs",
   "profile-load-worker.mjs",
+  "profile-witness.mjs",
   "js-stages.mjs",
   "v8-samples.mjs",
   "webvowl-open.mjs",
@@ -267,8 +269,11 @@ const part = values.part ?? "profile";
 const witnessOutputMiB = values["iceo-witness-output-mib"];
 if (witnessOutputMiB !== undefined) {
   assert.ok(
-    part === "profile" && values.consumer && values.only === "obo-iceo",
-    "--iceo-witness-output-mib requires --consumer and --only obo-iceo",
+    part === "profile" &&
+      values.consumer &&
+      packedWitnesses.some(({ id }) => values.only === id),
+    "--iceo-witness-output-mib requires --consumer and --only " +
+      packedWitnesses.map(({ id }) => id).join(" or "),
   );
   assert.ok(
     /^[1-9]\d*$/u.test(witnessOutputMiB) &&
@@ -410,6 +415,8 @@ async function profilePacked() {
           { caseId: selected.caseId, settings: selected.definition },
           { packageDirectory, consumerDirectory },
         );
+        if (witnessOutputBytes !== undefined)
+          assertWitnessBudget(req, witnessOutputBytes);
         row.engines[engine] = await profileLoad(
           req,
           folder,

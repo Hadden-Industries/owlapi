@@ -1588,11 +1588,11 @@
       ],
       "callers": "ontology-loads dynamic profileLoad",
       "subject": "Explicit checkout or prepared package or Java",
-      "operation": "Launch separate instrumented load and reduce recordings",
+      "operation": "Use measureComparisonWorker for the warm profile and separate JS control, then reduce native recordings",
       "metrics": "Sample counts and windows ms",
       "output": "Engine profile",
       "readers": "ontology-loads.mjs",
-      "replacement": "Common launcher with isolated profiling hooks",
+      "replacement": "Keep the shared worker boundary and bind private recordings to typed attachments.",
       "parity": "Match warmups, window counts and missing recording refusal.",
       "retirement": "Remove independent route after caller and reader parity."
     },
@@ -1600,11 +1600,12 @@
       "id": "profile-stages",
       "role": "producer",
       "paths": [
-        "util/owlapi-reference/profiling/js-stages.mjs"
+        "util/owlapi-reference/profiling/js-stages.mjs",
+        "util/owlapi-reference/profiling/profile-witness.mjs"
       ],
       "callers": "profileLoad Node child",
       "subject": "Explicit checkout or prepared package",
-      "operation": "Instrument per-document phases and GC overlap",
+      "operation": "Instrument per-document phases and GC overlap, then hash the final closure with the installed writer under the catalogue allowance",
       "metrics": "performance.now ms and RSS bytes",
       "output": "Stage observations",
       "readers": "profileLoad",
