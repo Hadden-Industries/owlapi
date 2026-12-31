@@ -172,7 +172,7 @@ function roster(prior, coordinates) {
 }
 
 async function install(coordinates, prior, scratch) {
-  const { installSubject } = await import("./subject.mjs");
+  const { installSubject, admitSignedSource } = await import("./subject.mjs");
   const subjects = [];
   async function slot(index, coordinate, pin) {
     const path = join(
@@ -180,7 +180,10 @@ async function install(coordinates, prior, scratch) {
       "slot-" + String(index).padStart(String(coordinates.length).length, "0"),
     );
     await mkdir(path);
-    const subject = await installSubject(coordinate, path, pin, "frozen");
+    const subject =
+      coordinate.source === "signed-source"
+        ? await admitSignedSource(coordinate, path, pin)
+        : await installSubject(coordinate, path, pin, "frozen");
     if (pin && !isDeepStrictEqual(subject.identity, pin))
       throw Error("Installed copy differs from saved identity");
     return subject;
@@ -205,10 +208,11 @@ export async function runSchedule(
   const { planCampaign, checkSavedSize } = await import("./campaign-plan.mjs");
   const method = await measurementMethod();
   return withComparisonHostLock(async () => {
-    const { campaign, prior, records, follows } = await resume(
-      values,
-      directory,
-    );
+    // A draft never recovers, resumes or opens an evidence file.
+    const preserve = values.test === "preserve-load";
+    const { campaign, prior, records, follows } = preserve
+      ? {}
+      : await resume(values, directory);
     const identity = follows ? { campaign, follows } : { campaign };
     const selection = await planCampaign(
       values,
@@ -237,10 +241,15 @@ export async function runSchedule(
     let drained = true;
     try {
       const subjects = await install(selection.coordinates, prior, root);
-      const { plan, cases, digest, requests } = await selection.freeze(
+      const frozen = await selection.freeze(
         subjects.slice(1).map((subject) => subject.identity),
         cache,
       );
+      if (preserve) {
+        const { draft, cases } = frozen;
+        return { status: "pending-trials", draft, cases };
+      }
+      const { plan, cases, digest, requests } = frozen;
       const assignments = pending ?? remaining(plan, cases, records);
       if (!runner) {
         const selected = new Set(assignments.flatMap((row) => row.assignment));

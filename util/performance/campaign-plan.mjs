@@ -1,6 +1,7 @@
 /** Freeze one roster and input order for all participants before dispatch. */
 import { randomBytes } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
+import { comparisonIdentity } from "../owlapi-reference/comparison-evidence.mjs";
 import {
   admitBenchmarkPolicy,
   benchmarkPolicy,
@@ -14,7 +15,8 @@ import {
   resolveLoads,
   selectLoads,
 } from "./plan.mjs";
-import { campaignRunBytes, planDigest } from "./records.mjs";
+import { readValidatedPreserveTrials } from "./preserve-trials.mjs";
+import { campaignRunBytes, newRunId, planDigest } from "./records.mjs";
 import {
   correctionPositions,
   matchesControls,
@@ -88,9 +90,9 @@ function projectedBytes(plan, cases, share, follows) {
       release: "11",
       arch: "x64",
       cpu: "CPU",
-      runtime: "v26.15.1",
-      heapMiB: 4096,
-      jobMiB: 8192,
+      runtime: plan.treatment?.node ?? "v26.15.1",
+      heapMiB: plan.treatment ? 2048 : 4096,
+      jobMiB: plan.treatment ? 4096 : 8192,
       affinity: "all",
       power: "balanced",
       qos: "normal",
@@ -172,20 +174,112 @@ function partition(base, ordinary, control, prior, follows) {
   throw Error("Campaign exceeds run size limit including controls");
 }
 
+const preserveOptions = new Set([
+  "directory",
+  "cache",
+  "json",
+  "dry-run",
+  "test",
+  "source-commit",
+  "npm",
+  "archive",
+]);
+
+async function preserveRoster(values, coordinates, prior) {
+  if (prior || values["dry-run"] !== true)
+    throw Error("Preserve trials require a new --dry-run until writer cutover");
+  for (const key of Object.keys(values))
+    if (!preserveOptions.has(key)) throw Error("Preset forbids --" + key);
+  const commits = values["source-commit"];
+  if (!commits) {
+    if (coordinates.length !== 2)
+      throw Error("Expected two package coordinates");
+    return coordinates;
+  }
+  if (
+    coordinates.length ||
+    commits.length !== 2 ||
+    commits[0] === commits[1] ||
+    commits.some((id) => !/^[0-9a-f]{40}$/u.test(id))
+  )
+    throw Error("Expected two distinct full source commits without packages");
+  const { signedSourceCoordinate } = await import("./subject.mjs");
+  return commits.map(signedSourceCoordinate);
+}
+
+async function preserveTreatment(coordinates) {
+  const { selectPreserveLoadEnvelope } =
+    await import("../owlapi-reference/comparison-envelopes.mjs");
+  let treatment;
+  for (const source of new Set(coordinates.map((item) => item.source))) {
+    const { node, worker } = await selectPreserveLoadEnvelope({
+      protocol: "preserve-load/1",
+      source,
+    });
+    const current = {
+      node,
+      ...worker,
+      entry: "root",
+      sampleIntervalMs: 5,
+      warmups: 1,
+    };
+    if (treatment && !isDeepStrictEqual(treatment, current))
+      throw Error("Inconsistent preserve treatment");
+    treatment = current;
+  }
+  return treatment;
+}
+
+/** Admit only the original schedule. Confirmation needs independent
+ * predecessor verification before it can enter this path. */
+export async function bindPreserveTrials(
+  { draft, cases, requests: supplied },
+  directory,
+) {
+  // Retain the same private requests through asynchronous verification and
+  // handoff, even if the caller changes its copy while files are open.
+  const requests = structuredClone(supplied);
+  if ("confirmation" in draft)
+    throw Error("Confirmation requires verified predecessor evidence");
+  if (!Array.isArray(requests) || requests.length !== cases.length)
+    throw Error("Expected complete private trial requests");
+  const records = await readValidatedPreserveTrials({
+    draft,
+    cases,
+    requests,
+    directory,
+  });
+  const plan = {
+    ...draft,
+    treatment: { ...draft.treatment, admission: comparisonIdentity(records) },
+  };
+  checkSavedSize(plan, cases, null);
+  return { plan, cases, requests, digest: planDigest(plan, cases) };
+}
+
 /** Plan before installation. Freeze after verification, returning requests indexed by case n minus one. */
 export async function planCampaign(values, coordinates, prior, invocation) {
+  const preserve = values.test === "preserve-load";
+  if (preserve) coordinates = await preserveRoster(values, coordinates, prior);
   if (coordinates.length < 2) throw Error("Expected at least two packages");
   for (const { source, version, archive } of coordinates)
     if (
-      source === "npm"
+      !(preserve && values["source-commit"] && source === "signed-source") &&
+      (source === "npm"
         ? !version || archive
-        : source !== "archive" || !archive || version
+        : source !== "archive" || !archive || version)
     )
       throw Error("Expected npm version or archive path");
   const method = invocation ?? (await measurementMethod());
   if (invocation) await checkHarness(method);
-  const { rules, controls } = await benchmarkPolicy();
-  const requested = selection(values, rules, prior);
+  const policy = await benchmarkPolicy();
+  const { rules, controls, revision } = policy;
+  const requested = preserve
+    ? correctionCases({ ...rules, controls, revision }).map((row) => ({
+        ...row,
+        metric: "preserve-load",
+      }))
+    : selection(values, rules, prior);
   const rounds =
     prior?.plan.rounds ?? count("rounds", values.rounds ?? rules.rounds);
   if (rounds < 2 || rounds % 2 || rounds > rules.maxRounds)
@@ -198,8 +292,17 @@ export async function planCampaign(values, coordinates, prior, invocation) {
   const resolved = control.map(({ row }) => row);
   if (!matchesControls(resolved, controls))
     throw Error("Resolved controls differ from benchmark policy");
-  // Until the writer changes version, every new plan must also replay as v2.
-  if (!validControlsV2(resolved)) throw Error("Invalid v2 campaign controls");
+  const treatment = preserve && (await preserveTreatment(coordinates));
+  if (preserve) {
+    if (selected.length !== 16 || rounds !== 10)
+      throw Error("Unexpected preserve schedule");
+    for (const { request, row } of selected) {
+      request.sourceTransport = "in-memory-string";
+      row.sourceTransport = request.sourceTransport;
+    }
+  }
+  if (!preserve && !validControlsV2(resolved))
+    throw Error("Invalid v2 campaign controls");
   const envelope = await loadEnvelope(
     prior?.plan.envelope ?? values.envelope,
     [...selected, ...control].map((item) => item.row),
@@ -212,9 +315,12 @@ export async function planCampaign(values, coordinates, prior, invocation) {
       if (
         identities.length !== coordinates.length ||
         identities.some(
-          ({ source, version }, i) =>
+          ({ source, version, commit, tree }, i) =>
             source !== coordinates[i].source ||
-            (source === "npm" && version !== coordinates[i].version),
+            (source === "npm" && version !== coordinates[i].version) ||
+            (source === "signed-source" &&
+              (commit !== coordinates[i].commit ||
+                tree !== coordinates[i].tree)),
         )
       )
         throw Error("Installed roster differs from coordinates");
@@ -233,6 +339,31 @@ export async function planCampaign(values, coordinates, prior, invocation) {
         harness: method.harness,
         ...(qualify && { methods: ["indexed", "physical"] }),
       };
+      if (preserve) {
+        if (envelope.name !== "standard")
+          throw Error("Unexpected preserve control envelope");
+        const draft = {
+          ...base,
+          schema: 3,
+          mode: "scheduled",
+          protocol: "preserve-load/1",
+          trialRuns: [newRunId(), newRunId()],
+          engine: "javascript",
+          revision,
+          controls,
+          treatment,
+        };
+        const ordered = [...selected, ...control];
+        const cases = ordered.map(({ row }, index) => ({
+          ...row,
+          n: index + 1,
+          ...(index >= selected.length && { control: true }),
+        }));
+        planDigest({ ...draft, mode: "trial" }, cases);
+        const requests = await resolveLoads(ordered, catalogue, cacheDirectory);
+        await checkHarness(method);
+        return { draft, cases, requests };
+      }
       const { plan, cases, ordered } = partition(
         base,
         selected,

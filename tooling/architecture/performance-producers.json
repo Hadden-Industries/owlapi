@@ -895,13 +895,13 @@
         "util/performance/campaign-cli.mjs"
       ],
       "callers": "performance schedule via cli.mjs",
-      "subject": "npm or archive JS consumer",
-      "operation": "Prepare and execute shared schedule with distinct participants. Pass frozen intent to installSubject for saved participants.",
+      "subject": "Installed npm/archive JS consumers or two isolated signed sources for the preserve-load dry run",
+      "operation": "Prepare and execute shared schedule with distinct participants. Pass frozen intent to installSubject for saved participants. Preserve-load returns a pending draft without dispatch or resumption.",
       "metrics": "hrtime.bigint ns and peak working set bytes",
       "output": "Campaign plan and runs",
       "readers": "performance compare",
       "replacement": "Same schedule and writer as standalone",
-      "parity": "Check predecessor chain and distinct control copies. Reject changed archive bytes before staging even at the saved version.",
+      "parity": "Check predecessor chain and distinct control copies. Reject changed archive bytes before staging even at the saved version. preserve-schedule.test.js checks ordered siblings and rejects mixed provenance and live dispatch.",
       "retirement": "Keep as shared owner. Retire only superseded logic after reader migration."
     },
     {
@@ -1000,13 +1000,13 @@
         "util/performance/pairing.mjs"
       ],
       "callers": "schedule and comparison readers",
-      "subject": "npm or archive JS consumer",
+      "subject": "Installed npm/archive JS consumers or two isolated signed sources for the preserve-load dry run",
       "operation": "Plan controls, participants and balanced rounds. Resolve the 16-case correction roster and its two starting orders.",
       "metrics": "Round counts, no clock",
-      "output": "Validated plan and round order",
+      "output": "Validated plan and round order or pending preserve draft with two reserved trial IDs",
       "readers": "Runner and comparison",
       "replacement": "Versioned policy and common scheduler",
-      "parity": "Change test controls once, reject stale set and replay v2. Match all 320 correction positions and 20 per confirmation against archived order.",
+      "parity": "Change test controls once, reject stale set and replay v2. Match all 320 correction positions and 20 per confirmation against archived order. Validate the trial plan before resolution and require both sealed trials plus private requests for admission.",
       "retirement": "Keep one owner while referenced. Remove duplicates after parity."
     },
     {

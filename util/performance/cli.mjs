@@ -62,6 +62,7 @@ const commands = {
     ...selection,
     ...runs,
     npm: repeated,
+    "source-commit": repeated,
     archive: repeated,
     plan: scalar,
     share: scalar,
@@ -95,6 +96,10 @@ function argumentsFor(command, args) {
     if (name === "archive")
       coordinates.push({ source: "archive", archive: value });
   }
+  if (values.test === "preserve-load" && command !== "schedule")
+    throw Error("Use schedule for --test preserve-load");
+  if (values["source-commit"] && values.test !== "preserve-load")
+    throw Error("--source-commit requires --test preserve-load");
   if (
     seen.has("quad-budget") &&
     (values.test !== "parser.program" || values.source !== "checkout")
