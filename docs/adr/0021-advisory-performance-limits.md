@@ -26,7 +26,7 @@ Consumers decide what performance they accept.
 The [producer policy](../release/producer-release-policy.json) replaces the historical requirement with `P20-PRODUCER-RESOURCES-001` in the [current catalogue](../release/producer-gates.json).
 Keep the historical plan, [catalogue](../release/gates.json) and past results unchanged.
 The exact retained tarball must still pass all three budgets for finite resources, installed package size and browser bundle size.
-Retain the raw measurements and decisions as blocking evidence.
+Retain the raw measurements, comparison inputs (including baselines) and decisions as blocking evidence.
 
 A wrong or missing model, a crash, a changed refusal, a parser resource limit violation or a failed work-count test still blocks release.
 The [criteria for keeping a speed optimization](../plans/2026-12-22-java-rdf-correctness-and-load-speed-implementation-plan.md#how-a-candidate-is-kept) still govern code selection.

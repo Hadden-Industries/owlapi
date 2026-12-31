@@ -64,7 +64,7 @@ test("resource and size budgets require PASS while performance advises the owner
     requirementId,
     preserveOwner: true,
     obligation:
-      "The exact retained tarball passes the approved finite-resource, installed-package-size and browser-bundle-size budgets, with raw measurements and decisions retained as blocking gate evidence. Performance results are retained and shown to the repository owner, including every result that is beyond a limit, inconclusive or not measured. They advise. The owner's signed benchmark disposition decides.",
+      "The exact retained tarball passes the approved finite-resource, installed-package-size and browser-bundle-size budgets, with raw measurements, comparison inputs (including baselines) and decisions retained as blocking gate evidence. Performance results are retained and shown to the repository owner, including every result that is beyond a limit, inconclusive or not measured. They advise. The owner's signed benchmark disposition decides.",
     downstreamOwner: "Consumers set their own performance acceptance.",
   });
   const required = {
