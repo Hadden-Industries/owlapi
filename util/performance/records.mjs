@@ -2460,6 +2460,7 @@ export function commitDrainedRuns(
   handoffs,
   terminals,
   previous = [],
+  originals,
 ) {
   if (
     !Array.isArray(owners) ||
@@ -2495,6 +2496,14 @@ export function commitDrainedRuns(
     assert.deepEqual(session.record.run, owner, "Owner header mismatch");
     assert.deepEqual(owner.roster, roster, "Owner roster mismatch");
     assert.equal(owner.plan, owners[0].plan, "Owner plan mismatch");
+    if (originals)
+      assert.equal(
+        comparisonIdentity(
+          session.record.workers.filter((row) => row.observation),
+        ),
+        comparisonIdentity(originals.filter((row) => row.role === owner.role)),
+        "Changed treatment evidence",
+      );
     const stage = writer(path, session, bytes, expected);
     return stage(structuredClone(terminals[i]));
   });

@@ -14,6 +14,9 @@ import {
   dispatchComparisonController,
   withComparisonController,
 } from "../../scripts/comparison-host-lock.mjs";
+import { canonicalJson, jsonEquals } from "../../scripts/canonical-json.mjs";
+import { inspectBlockHost, verifyBlockLaunch } from "./block-host.mjs";
+import { planJavaLoadSeries } from "./block-observation.mjs";
 import { verifyInputs } from "./verify-inputs.mjs";
 import { inputDigest, loadingInputs } from "./input-identity.mjs";
 import {
@@ -36,6 +39,10 @@ import {
   preserveLoadWorkerFlags,
 } from "./measurement-host.mjs";
 import {
+  blockDispatch,
+  blockHeaders,
+  blockWorker,
+  commitDrainedRuns,
   campaignRunBytes,
   validatePreserveWorker,
   preserveWorkerLimit,
@@ -57,8 +64,10 @@ import {
   methodForRun,
   observeWorkerGroups,
   pairedRounds,
+  plannedLoadWorkers,
   validControlsV2,
 } from "./pairing.mjs";
+import { observeLoadWorkers } from "../owlapi-reference/comparison-measurement.mjs";
 import { checkHarness } from "./plan.mjs";
 import { appendFailureFrame, retryFailedAppend } from "./append-recovery.mjs";
 import { workerEnvironment } from "./worker-environment.mjs";
@@ -709,84 +718,17 @@ export async function runInstalledProtocol(
       checkRequests(cases, request.requests, plan);
       return runProgramTrial(request, host, prepareSampler, header);
     }
-    const env = workerEnvironment();
-    const local = {
-      ...slot,
-      plan,
-      scratch: slots ? join(request.scratch, slot.run) : request.scratch,
-      resolutionMethod: methodForRun(plan, header),
-    };
-    const checkInstalled = async () => {
-      const files = await verifiedRuntimeFiles(
-        local.consumerDirectory,
-        local.controlDigest,
-      );
-      assert.equal(
-        comparisonIdentity(files),
-        plan.packages[header.package - 1].installed,
-        "Installed content changed",
-      );
-      return files;
-    };
-    const checkSeries = async () => {
-      const identity = plan.packages[header.package - 1];
-      if (identity.archive) {
-        const archive = join(dirname(local.consumerDirectory), "package.tgz");
-        assert.equal(
-          sha256(await readFile(archive)),
-          identity.archive,
-          "Staged archive changed",
-        );
-      }
-      if (!header.control) await authorize(header.package);
-      return checkInstalled();
-    };
-    const files = authorize ? await checkSeries() : await checkInstalled();
-    // Only the first subject also runs apibinding controls.
-    const rootOnly = trialPosition || (authorize && header.package === 2);
-    const environment = {
-      ...host.environment,
-      resolvedModule: rootOnly
-        ? await binding(local, env, "root")
-        : await binding(local, env),
-    };
-    if (authorize && !header.control) {
-      // The control still uses the ordinary apibinding probe and load clock.
-      const root = rootOnly
-        ? environment.resolvedModule
-        : await binding(local, env, "root");
-      assert.equal(root, "index.js");
-      local.preserve = {
-        authorize: () => authorize(header.package),
-        source: plan.packages[header.package - 1].source,
-        run: header,
-      };
-    }
-    const run = { t: "run", ...header, environment };
-    if (slots && campaignRunBytes(plan, cases, run) > plan.rules.maxRunBytes)
-      throw Error("Run exceeds size limit");
-    if (slots) await mkdir(local.scratch);
-    const runtimeIndex = await writeRuntimeIndex(
-      join(local.scratch, slot.run + ".runtime.json"),
-      files,
-      local.runtimeEdges,
+    participants.push(
+      await installedParticipant(
+        request,
+        slot,
+        header,
+        host,
+        prepareSampler,
+        authorize,
+        trialPosition,
+      ),
     );
-    participants.push({
-      run,
-      environment,
-      checkInstalled: authorize ? checkSeries : checkInstalled,
-      launch: (entry, round) =>
-        observe(
-          local,
-          entry,
-          round,
-          env,
-          environment,
-          checkInstalled,
-          runtimeIndex,
-          prepareSampler,
-        ),
-    });
   }
   await checkHarness(plan);
   for (const participant of participants)
@@ -810,6 +752,394 @@ export async function runInstalledProtocol(
   return slots
     ? participants.map((p) => p.writer.prepare())
     : first.writer.prepare();
+}
+
+async function installedParticipant(
+  request,
+  slot,
+  header,
+  host,
+  prepareSampler,
+  authorize,
+  trialPosition,
+) {
+  const { plan, cases, slots } = request;
+  const env = workerEnvironment();
+  const local = {
+    ...slot,
+    plan,
+    scratch: slots ? join(request.scratch, slot.run) : request.scratch,
+    resolutionMethod: methodForRun(plan, header),
+  };
+  const checkInstalled = async () => {
+    const files = await verifiedRuntimeFiles(
+      local.consumerDirectory,
+      local.controlDigest,
+    );
+    assert.equal(
+      comparisonIdentity(files),
+      plan.packages[header.package - 1].installed,
+      "Installed content changed",
+    );
+    return files;
+  };
+  const checkSeries = async () => {
+    const identity = plan.packages[header.package - 1];
+    if (identity.archive) {
+      const archive = join(dirname(local.consumerDirectory), "package.tgz");
+      assert.equal(
+        sha256(await readFile(archive)),
+        identity.archive,
+        "Staged archive changed",
+      );
+    }
+    if (!header.control) await authorize(header.package);
+    return checkInstalled();
+  };
+  const files = authorize ? await checkSeries() : await checkInstalled();
+  // Only the first subject also runs apibinding controls.
+  const rootOnly = trialPosition || (authorize && header.package === 2);
+  const environment = {
+    ...host.environment,
+    resolvedModule: rootOnly
+      ? await binding(local, env, "root")
+      : await binding(local, env),
+  };
+  if (authorize && !header.control) {
+    // The control still uses the ordinary apibinding probe and load clock.
+    const root = rootOnly
+      ? environment.resolvedModule
+      : await binding(local, env, "root");
+    assert.equal(root, "index.js");
+    local.preserve = {
+      authorize: () => authorize(header.package),
+      source: plan.packages[header.package - 1].source,
+      run: header,
+    };
+  }
+  const run = { t: "run", ...header, environment };
+  if (
+    slots &&
+    plan.protocol !== "comparison-load/1" &&
+    campaignRunBytes(plan, cases, run) > plan.rules.maxRunBytes
+  )
+    throw Error("Run exceeds size limit");
+  if (slots) await mkdir(local.scratch);
+  const runtimeIndex = await writeRuntimeIndex(
+    join(local.scratch, slot.run + ".runtime.json"),
+    files,
+    local.runtimeEdges,
+  );
+  return {
+    run,
+    environment,
+    checkInstalled: authorize ? checkSeries : checkInstalled,
+    launch: (entry, round) =>
+      observe(
+        local,
+        entry,
+        round,
+        env,
+        environment,
+        checkInstalled,
+        runtimeIndex,
+        prepareSampler,
+      ),
+  };
+}
+
+/** The private request crosses the Job boundary as JSON. Derive the
+ * treatment roster again on each side, without trusting supplied slots. */
+export function blockRequest(input) {
+  const request = JSON.parse(canonicalJson(input));
+  const { plan, cases, measurement, controls } = request;
+  assert.equal(plan.protocol, "comparison-load/1");
+  planDigest(plan, cases);
+  const turns = blockDispatch(plan, cases);
+  if (Object.hasOwn(request, "turns"))
+    assert.ok(jsonEquals(request.turns, turns), "Changed block slots");
+  request.turns = turns;
+  assert.ok(
+    jsonEquals(
+      measurement.roster,
+      turns.map(({ slot: { caseId, sampleId } }) => ({ caseId, sampleId })),
+    ),
+    "Changed measurement roster",
+  );
+  assert.ok(
+    jsonEquals(measurement.requestedProtocol, plan.performanceProtocol),
+  );
+  assert.ok(jsonEquals(measurement.sourceTiming, plan.sourceTiming ?? null));
+  const rows = cases.filter((row) => row.control);
+  assert.equal(controls.length, rows.length);
+  checkRequests(rows, controls, plan);
+  return request;
+}
+
+async function verifyBlockSources(request) {
+  const { installations, plan, controls, measurement } = request;
+  assert.equal(measurement.protectedJob, true);
+  assert.equal(measurement.platform, "win32");
+  const js = plan.packages.filter(
+    (subject) => subject.source !== "java-release",
+  );
+  assert.equal(installations.length, js.length + 1);
+  await checkRoots(installations);
+  for (const [i, slot] of installations.entries()) {
+    const identity = js[Math.max(i - 1, 0)];
+    assert.ok(jsonEquals(slot.identity, identity));
+    const files = await verifiedRuntimeFiles(
+      slot.consumerDirectory,
+      slot.controlDigest,
+    );
+    assert.equal(comparisonIdentity(files), identity.installed);
+    if (identity.archive)
+      assert.equal(
+        sha256(
+          await readFile(join(dirname(slot.consumerDirectory), "package.tgz")),
+        ),
+        identity.archive,
+      );
+    if (i)
+      assert.equal(
+        await binding(slot, workerEnvironment(), "root"),
+        "index.js",
+      );
+  }
+  await verifyInputs(controls);
+  await checkHarness(plan);
+}
+
+/** Only the Job observes its process QoS. All other fields, including the
+ * private installations and original attempt identity, come from the owner. */
+export function reconcileBlock(request, result) {
+  const expected = blockRequest(request);
+  assert.ok(!Object.hasOwn(expected.dispatch, "environment"));
+  assert.deepEqual(Object.keys(result).sort(), [
+    "handoffs",
+    "headers",
+    "request",
+  ]);
+  expected.dispatch.environment = result.request.dispatch.environment;
+  assert.ok(jsonEquals(expected, result.request), "Changed controller request");
+  const headers = blockHeaders(
+    expected.plan,
+    expected.cases,
+    expected.dispatch,
+  );
+  assert.ok(jsonEquals(headers, result.headers), "Changed controller headers");
+  return { expected, headers };
+}
+
+/** Internal adapter for the existing comparison owner under its host lock.
+ * dispatch runs the original protected comparison worker and seals the native
+ * stream. After drain, reopen must independently reconstruct the block
+ * from the original selection, installed subjects, Java, pilot and model
+ * receipts. Its ordered native samples are in-memory evidence only. It
+ * receives neither the controller result nor any controller pass flags.
+ * Never route a comparison envelope through campaign-cli. */
+export async function measureBlock({
+  lockPath,
+  request,
+  environment,
+  output,
+  dispatch,
+  reopen,
+}) {
+  requireMeasurementHost();
+  const origin = structuredClone({ request, environment, output });
+  assert.equal(origin.environment.measurement.protectedJob, true);
+  assert.equal(origin.environment.measurement.platform, "win32");
+  assert.ok(
+    origin.environment.measurementHostPath &&
+      origin.environment.memoryGuard !== false,
+  );
+  assert.equal(typeof reopen, "function");
+  await verifyBlockLaunch(origin);
+  const result = JSON.parse(
+    canonicalJson(
+      await dispatchComparisonController(dispatch, lockPath, {
+        requireConsumption: true,
+      }),
+    ),
+  );
+  const originals = structuredClone(await reopen(structuredClone(origin)));
+  const { expected, headers } = reconcileBlock(originals.block, result);
+  await verifyBlockSources(expected);
+  const { launch, telemetry, reserve } = await inspectBlockHost(expected, {
+    ...origin,
+    binding,
+  });
+  const owners = headers.map(({ run }) => run);
+  return commitDrainedRuns(
+    expected.directory,
+    owners,
+    result.handoffs,
+    owners.map(() => ({
+      t: "receipt",
+      drained: true,
+      launch,
+      telemetry,
+      reserve,
+    })),
+    originals.previous,
+    blockReadings(headers, expected.turns, originals.samples),
+  );
+}
+
+/** Project independent native receipts through the same slot validation
+ * before comparing them to the complete physical prefixes. */
+export function blockReadings(headers, turns, samples) {
+  assert.equal(samples.length, turns.length);
+  let finish = 0;
+  return turns.map((turn, i) => {
+    const header = headers.find(({ run }) => run.role === turn.role);
+    const row = blockWorker(header, turn.n, samples[i], finish, turns);
+    finish = samples[i].workerWindow.finishedAtMs;
+    return row;
+  });
+}
+
+/** The existing comparison worker admits treatment inside the Job. Only
+ * the control copy and candidate need the apibinding subpath. */
+export async function runBlockController(environment, grant, publish, admit) {
+  requireMeasurementHost();
+  return withComparisonController(grant ?? {}, async () => {
+    const host = await measurementHost(environment);
+    assert.ok(host.environment.qos);
+    const { block, ...workload } = await admit(host);
+    const request = blockRequest(block);
+    assert.ok(!Object.hasOwn(request.dispatch, "environment"));
+    const verify = async () => {
+      await verifyBlockSources(request);
+      await workload.verify();
+    };
+    await verify();
+    const launchers = [];
+    for (const slot of request.installations.slice(0, 2)) {
+      const run = request.dispatch.roster[launchers.length];
+      const participant = await installedParticipant(
+        { ...request, slots: request.installations },
+        { ...slot, run },
+        { run, package: 1, control: !launchers.length },
+        host,
+        prepareWorker,
+      );
+      assert.ok(participant.environment.resolvedModule);
+      request.dispatch.environment ??= participant.environment;
+      assert.deepEqual(participant.environment, request.dispatch.environment);
+      launchers.push(participant.launch);
+    }
+    const headers = blockHeaders(request.plan, request.cases, request.dispatch);
+    const handoffs = await runBlockProtocol(request, host, {
+      ...workload,
+      verify,
+      launchers,
+    });
+    await publish({ request, headers, handoffs });
+  });
+}
+
+/** Run all prechecks first. Then stream the exact legacy order into the
+ * participant files, followed by conventional timed controls. Return only
+ * physical handoffs. A thrown error leaves all flushed prefixes in place. */
+export async function runBlockProtocol(
+  input,
+  host,
+  { environment, launchers, sample, seal, verify },
+) {
+  const request = blockRequest(input);
+  const headers = blockHeaders(request.plan, request.cases, request.dispatch);
+  const { plan, cases, turns, directory, controls } = request;
+  const entries = cases.filter((row) => !row.control);
+  const rows = cases.filter((row) => row.control);
+  assert.ok(
+    jsonEquals(environment.performanceProtocol, plan.performanceProtocol),
+    "Unadmitted block slots",
+  );
+  assert.ok(
+    jsonEquals(environment.sourceTiming ?? null, plan.sourceTiming ?? null),
+  );
+  assert.ok(
+    jsonEquals(environment.balanced?.plan ?? null, plan.balanced ?? null),
+  );
+  assert.ok(!environment.isolatedLoad);
+  environment = {
+    ...environment,
+    javaLoadSeries:
+      plan.engine === "mixed" ? planJavaLoadSeries(entries) : null,
+  };
+  const expected = entries.flatMap(({ caseId }) =>
+    plannedLoadWorkers(caseId, environment).groups.flatMap(
+      ({ positions }) => positions,
+    ),
+  );
+  assert.ok(
+    jsonEquals(
+      expected,
+      turns.map(({ slot }) => slot),
+    ),
+    "Unadmitted block slots",
+  );
+  assert.equal(launchers.length, 2);
+  assert.equal(typeof sample, "function");
+  for (const launch of launchers) assert.equal(typeof launch, "function");
+  await verify();
+  const participants = [];
+  for (const header of headers) {
+    participants.push({
+      header,
+      writer: await createRun(directory, header),
+      environment: header.run.environment,
+      launch: launchers[participants.length],
+    });
+  }
+  let index = 0;
+  let finish = 0;
+  async function treatment() {
+    for (const entry of entries) {
+      await observeLoadWorkers(
+        entry.caseId,
+        environment,
+        async (slot) => {
+          const turn = turns[index];
+          assert.equal(turn?.case, entry.n, "Unexpected treatment case");
+          assert.ok(jsonEquals(slot, turn.slot), "Unexpected treatment slot");
+          const { header, writer } = participants.find(
+            ({ header }) => header.run.role === turn.role,
+          );
+          writer.beforeLaunch(entry.n, undefined, turn.n);
+          const observed = structuredClone(
+            await sample(structuredClone(entry), slot, structuredClone(turn)),
+          );
+          assert.ok(jsonEquals(slot, turn.slot), "Changed treatment slot");
+          const row = blockWorker(header, turn.n, observed, finish, turns);
+          await writer.append(row);
+          finish = observed.workerWindow.finishedAtMs;
+          index++;
+          return observed;
+        },
+        seal && ((...series) => seal(structuredClone(entry), ...series)),
+      );
+    }
+    assert.equal(index, turns.length, "Incomplete block schedule");
+    await verify();
+    return index;
+  }
+  await runPairedSchedule(
+    {
+      plan,
+      cases: rows,
+      requests: controls,
+      assignment: rows.map(({ n }) => n),
+      share: 1,
+    },
+    participants.slice(0, 2),
+    host,
+    treatment,
+  );
+  await verify();
+  return participants.map(({ writer }) => writer.handoff());
 }
 
 const parserWorker = fileURLToPath(
@@ -1089,6 +1419,7 @@ export async function runPairedSchedule(
   { plan, cases, requests, share, assignment },
   participants,
   host,
+  treatment,
 ) {
   const selected = new Set(assignment);
   const ready = new Map();
@@ -1104,7 +1435,9 @@ export async function runPairedSchedule(
       if (slot) entries.set(position, slot);
     }
   }
-  let n = 0;
+  if (treatment && [...ready.values()].some((entries) => entries.size !== 2))
+    throw Error("Incomplete comparison control prechecks");
+  let n = treatment ? await treatment() : 0;
   if (correction) {
     // The control prechecks are now durable. Neither series has replacements.
     // Recheck both installed exports at each boundary, including the crossover.

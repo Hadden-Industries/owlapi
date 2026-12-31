@@ -294,6 +294,7 @@ const measurementInternals = performanceModules(
   "batch-worker",
   "worker-guards",
   "binding-probe",
+  "block-host",
   "consumer-entry",
   "failure-outcome",
   "import-evidence",

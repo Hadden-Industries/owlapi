@@ -57,8 +57,9 @@ async function updateGrant(path, operation) {
 }
 
 async function revoke(path) {
-  await updateGrant(path, (database) =>
-    database.exec("DELETE FROM controller"),
+  return updateGrant(
+    path,
+    (database) => database.prepare("DELETE FROM controller").run().changes,
   );
 }
 
@@ -81,7 +82,7 @@ export class ControllerDrainError extends Error {}
 
 async function drainController(gate) {
   try {
-    await revoke(gate);
+    return await revoke(gate);
   } catch (cause) {
     throw new ControllerDrainError("Could not drain comparison controller", {
       cause,
@@ -91,18 +92,28 @@ async function drainController(gate) {
 
 /** Called under the exclusive host lock. Commit the private grant before
  * launching, then drain even a failed dispatch before retry or publication. */
-export async function dispatchComparisonController(dispatch, path = hostLock) {
+export async function dispatchComparisonController(
+  dispatch,
+  path = hostLock,
+  { requireConsumption = false } = {},
+) {
   const gate = controllerPath(path);
   const nonce = randomUUID();
   await updateGrant(gate, (database) => {
     database.exec("DELETE FROM controller");
     database.prepare("INSERT INTO controller VALUES (?)").run(nonce);
   });
+  let result, revoked;
   try {
-    return await dispatch({ gate, nonce });
+    result = await dispatch({ gate, nonce });
   } finally {
-    await drainController(gate);
+    revoked = await drainController(gate);
   }
+  // An unsuccessful launch retains its original error. Only a successful
+  // handoff needs to prove the controller consumed the one-use grant.
+  if (requireConsumption && revoked !== 0)
+    throw Error("Unused controller grant");
+  return result;
 }
 
 /** The controller takes only the second lock. Consume its grant while holding

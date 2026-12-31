@@ -1241,6 +1241,269 @@ const checkpoints = [100, 200].map((peakRssBytes, i) => ({
   externalBytes: 4,
   arrayBufferBytes: 2,
 }));
+// The legacy declared order is independent of the block dispatcher under test.
+async function blockCallerExample() {
+  const { schedule: plan, rows: cases, dispatch } = await comparisonExample();
+  const { selected } = await planner.selectLoads(plan.controls, plan.rules);
+  const { caseId, executionId } = cases[0];
+  const measurement = {
+    requestedProtocol: plan.performanceProtocol,
+    sourceTiming: null,
+    roster: ["js-cold-0", "js-warm-0"].map((sampleId) => ({
+      caseId,
+      sampleId,
+    })),
+  };
+  const request = runner.blockRequest({
+    plan,
+    cases,
+    dispatch,
+    directory,
+    controls: selected.map(({ request }) => request),
+    measurement,
+  });
+  const events = [];
+  const start = Date.now();
+  const host = { outside: () => [2, 4, 100] };
+  const workload = {
+    environment: {
+      jsPerformanceOnly: true,
+      performanceProtocol: structuredClone(plan.performanceProtocol),
+    },
+    verify: () => events.push("verify"),
+    launchers: ["copy", "candidate"].map((role) => ({ row }, round, n) => {
+      events.push([role, row.n, round, n]);
+      if (!round) return { outcome: { ...outcome, case: row.n } };
+      const reading = {
+        ...worker(n),
+        start: start + n * 1000,
+        case: row.n,
+        round,
+        load: [90, 80],
+        manager: [40, 30],
+      };
+      delete reading.outside;
+      return { reading, finish: reading.start + reading.ms };
+    }),
+    sample(entry, slot, { n }) {
+      expect(entry.executionId).toBe(executionId);
+      events.push(slot.sampleId);
+      return {
+        caseId,
+        executionId,
+        sampleId: slot.sampleId,
+        kind: "sample",
+        status: "completed",
+        networkAttempts: 0,
+        workerWindow: {
+          startedAtMs: start + n * 100,
+          finishedAtMs: start + n * 100 + 50,
+        },
+        checkpoints: n === 1 ? checkpoints : [],
+        wallNanos: [12],
+        axioms: 6,
+      };
+    },
+    seal: () => events.push("seal"),
+  };
+  return { request, events, workload, host };
+}
+
+test("block caller prechecks both copies and offsets conventional control numbers", async () => {
+  const { request, host, workload, events } = await blockCallerExample();
+  const handoffs = await runner.runBlockProtocol(request, host, workload);
+  expect(events.slice(0, 9)).toEqual([
+    "verify",
+    ["copy", 2, 0, undefined],
+    ["candidate", 2, 0, undefined],
+    ["copy", 3, 0, undefined],
+    ["candidate", 3, 0, undefined],
+    "js-cold-0",
+    "js-warm-0",
+    "seal",
+    "verify",
+  ]);
+  expect(events.slice(9, -1).map((entry) => entry[3])).toEqual([
+    3, 4, 5, 6, 7, 8, 9, 10,
+  ]);
+  expect(events.at(-1)).toBe("verify");
+  expect(handoffs.map(({ cursor }) => cursor)).toEqual([4, 6]);
+  expect(
+    readdirSync(directory).every((name) => name.endsWith(".partial.jsonl")),
+  ).toBe(true);
+});
+
+test("block caller rejects changed declarations and launch protocols before opening", async () => {
+  const { request, host, workload, events } = await blockCallerExample();
+  const forged = structuredClone(request);
+  forged.measurement.roster.reverse();
+  expect(() => runner.blockRequest(forged)).toThrow(/roster/);
+  const changed = structuredClone(request);
+  changed.turns[1].role = "control";
+  await expect(
+    runner.runBlockProtocol(changed, host, workload),
+  ).rejects.toThrow(/slots/);
+  workload.environment.performanceProtocol.warmups++;
+  await expect(
+    runner.runBlockProtocol(request, host, workload),
+  ).rejects.toThrow(/slots/);
+  expect(events).toEqual([]);
+  expect(readdirSync(directory)).toEqual([]);
+});
+
+test("block caller requires grant consumption, drains unused grants and preserves launcher errors", async () => {
+  const lock = join(directory, "private.sqlite");
+  const launch = (dispatch) =>
+    locks.dispatchComparisonController(dispatch, lock, {
+      requireConsumption: true,
+    });
+  await locks.withComparisonHostLock(async () => {
+    let unused;
+    await expect(
+      launch((grant) => {
+        unused = grant;
+        return "success";
+      }),
+    ).rejects.toThrow(/Unused controller grant/);
+    await expect(
+      locks.withComparisonController(unused, () => {}),
+    ).rejects.toThrow(/Expired/);
+    await expect(
+      launch(() => {
+        throw Error("failed dispatch");
+      }),
+    ).rejects.toThrow("failed dispatch");
+    await expect(
+      launch((grant) =>
+        locks.withComparisonController(grant, () => "complete"),
+      ),
+    ).resolves.toBe("complete");
+  }, lock);
+});
+
+test("block caller refuses a failed control before treatment and keeps the original outcome", async () => {
+  const { request, host, workload, events } = await blockCallerExample();
+  workload.launchers[0] = ({ row }) => ({
+    outcome: {
+      t: "outcome",
+      case: row.n,
+      module: null,
+      status: "lost",
+      reason: "launch",
+      outcome: digest('{"reason":"launch","status":"lost"}'),
+    },
+  });
+  await expect(
+    runner.runBlockProtocol(request, host, workload),
+  ).rejects.toThrow(/control prechecks/);
+  expect(events).not.toContain("js-cold-0");
+  const records = await Promise.all(
+    (await recoverRuns(directory)).map(readRun),
+  );
+  expect(
+    records.every(
+      ({ end, workers }) => end.state === "interrupted" && !workers.length,
+    ),
+  ).toBe(true);
+  expect(records.find(({ run }) => run.control).outcomes[0].reason).toBe(
+    "launch",
+  );
+});
+
+test("block caller reconstructs the handed-off headers and checks original readings before any receipt", async () => {
+  const { request, host, workload } = await blockCallerExample();
+  const originals = [];
+  const sample = workload.sample;
+  workload.sample = (...args) => {
+    const reading = sample(...args);
+    originals.push(structuredClone(reading));
+    return reading;
+  };
+  const handoffs = await runner.runBlockProtocol(request, host, workload);
+  const headers = blockHeaders(request.plan, request.cases, request.dispatch);
+  const result = { request, headers, handoffs };
+  const owner = structuredClone(request);
+  delete owner.dispatch.environment;
+  const checked = runner.reconcileBlock(owner, result);
+  expect(checked.headers).toEqual(headers);
+  expect(() =>
+    runner.reconcileBlock(owner, { ...result, reserve: "passed" }),
+  ).toThrow();
+  expect(() =>
+    runner.reconcileBlock(owner, { ...result, headers: headers.toReversed() }),
+  ).toThrow(/headers/);
+  expect(() =>
+    runner.reconcileBlock(owner, {
+      ...result,
+      request: { ...request, directory: "other" },
+    }),
+  ).toThrow(/controller request/);
+  const owners = checked.headers.map(({ run }) => run);
+  const terminals = owners.map(({ launch }) => ({
+    t: "receipt",
+    launch,
+    drained: true,
+    telemetry: digest("telemetry"),
+    reserve: "passed",
+  }));
+  const commit = () =>
+    commitDrainedRuns(
+      directory,
+      owners,
+      handoffs,
+      terminals,
+      [],
+      runner.blockReadings(headers, request.turns, originals),
+    );
+  originals[1].wallNanos[0]++;
+  expect(commit).toThrow(/treatment evidence/);
+  expect(
+    readdirSync(directory).every((name) => name.endsWith(".partial.jsonl")),
+  ).toBe(true);
+  originals[1].wallNanos[0]--;
+  expect(commit()).toHaveLength(2);
+});
+
+test("block caller refuses unprotected dispatch without creating a grant", async () => {
+  const dispatch = jest.fn();
+  const environment = {
+    measurement: { platform: "win32", protectedJob: false },
+  };
+  await expect(
+    runner.measureBlock({
+      request: {},
+      environment,
+      lockPath: join(directory, "private.sqlite"),
+      dispatch,
+      reopen: jest.fn(),
+    }),
+  ).rejects.toThrow();
+  expect(dispatch).not.toHaveBeenCalled();
+  expect(readdirSync(directory)).toEqual([]);
+});
+
+test("a changed warm worker leaves exactly the verified cold prefix", async () => {
+  const { request, host, workload, events } = await blockCallerExample();
+  const sample = workload.sample;
+  workload.sample = (entry, slot, turn) => {
+    const reading = sample(entry, slot, turn);
+    if (turn.n === 2) slot.protocol.repetitions++;
+    return reading;
+  };
+  await expect(
+    runner.runBlockProtocol(request, host, workload),
+  ).rejects.toThrow(/slot/);
+  expect(events).not.toContain("seal");
+  const records = await Promise.all(
+    (await recoverRuns(directory)).map(readRun),
+  );
+  expect(records).toHaveLength(2);
+  expect(records.every(({ end }) => end.state === "interrupted")).toBe(true);
+  expect(records.flatMap(({ workers }) => workers.map(({ n }) => n))).toEqual([
+    1,
+  ]);
+});
+
 const verifiedCold = {
   axioms: outcome.axioms,
   imports: outcome.imports,
