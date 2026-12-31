@@ -1,0 +1,321 @@
+/** V1 local run persistence. The caller holds the exclusive host lock throughout writing and recovery. */
+import { createHash, randomBytes } from "node:crypto";
+import {
+  writeFileSync,
+  readFileSync,
+  renameSync,
+  mkdirSync,
+  lstatSync,
+  readdirSync,
+  truncateSync,
+} from "node:fs";
+import { join, basename } from "node:path";
+import Ajv2020 from "ajv/dist/2020.js";
+import addFormats from "ajv-formats";
+const schema = JSON.parse(
+  readFileSync(
+    new URL(
+      "../../docs/performance/readings/run-1.schema.json",
+      import.meta.url,
+    ),
+    "utf8",
+  ),
+);
+
+const ajv = addFormats(new Ajv2020({ strict: true })).addSchema(schema, "run");
+const validators = new Map(
+  schema.oneOf.map(({ $ref }) => [
+    $ref.split("/").at(-1),
+    ajv.getSchema("run" + $ref),
+  ]),
+);
+const line = (row) => JSON.stringify(row) + "\n";
+const hash = () => createHash("sha256");
+const digest = (text) => hash().update(text).digest("hex");
+
+/** Validate against only the requested variant so diagnostics identify the offending field. */
+function check(row, type) {
+  const validate = validators.get(type);
+  if (row?.t !== type || !validate) throw Error("Expected " + type + " row");
+  if (!validate(row))
+    throw Error(
+      type +
+        ": " +
+        ajv.errorsText(validate.errors) +
+        " " +
+        validate.errors
+          .map((e) => e.params.additionalProperty)
+          .filter(Boolean)
+          .join(", "),
+    );
+}
+
+/** Name a fresh schedule or run by its UTC start and independent random suffix. */
+export function newRunId() {
+  return (
+    new Date().toISOString().slice(0, 19).replaceAll(/[-:]/g, "") +
+    "Z-" +
+    randomBytes(4).toString("hex")
+  );
+}
+
+/** Hash the validated UTF-8 plan as written. Reject unknown versions and ambiguous case references. */
+export function planDigest(plan, cases) {
+  check(plan, "plan");
+  if (
+    !Array.isArray(cases) ||
+    plan.rounds > plan.rules.maxRounds ||
+    plan.rules.rounds > plan.rules.maxRounds
+  )
+    throw Error("Invalid plan size or rounds");
+  const numbers = new Set();
+  const shares = new Set();
+  for (const row of cases) {
+    check(row, "case");
+    if (numbers.has(row.n) || row.share > plan.shares)
+      throw Error("Duplicate case or unplanned share");
+    numbers.add(row.n);
+    shares.add(row.share);
+  }
+  if (shares.size !== plan.shares) throw Error("Empty share");
+  return digest([plan, ...cases].map(line).join(""));
+}
+
+/** Track the per-case schedule in one pass for both append and replay. No row mutates a slot before validation. */
+function begin(plan, cases, run) {
+  check(run, "run");
+  const slots = new Map(
+    cases
+      .filter((row) => row.share === run.share && (!run.control || row.control))
+      .map((row) => [row.n, { metric: row.metric, round: 0, lost: 0 }]),
+  );
+  if (!slots.size || run.package > plan.packages.length)
+    throw Error("Unplanned share or package");
+  const record = { plan, cases, run, outcomes: [], workers: [], external: [] };
+  const body = hash().update(line(run));
+  let bytes = Buffer.byteLength([plan, ...cases, run].map(line).join(""));
+  // The longest state must always fit, even if a loss causes a replacement to cross a digit boundary.
+  const closingBytes = Buffer.byteLength(line(end("interrupted"))) - 1;
+  function reserve(size, workers) {
+    if (size + closingBytes + String(workers).length > plan.rules.maxRunBytes)
+      throw Error("Run exceeds size limit");
+  }
+  reserve(bytes, 0);
+  function accept(row) {
+    check(row, row.t);
+    const encoded = line(row);
+    const nextSize = bytes + Buffer.byteLength(encoded);
+    reserve(nextSize, record.workers.length + Number(row.t === "worker"));
+    const slot = slots.get(row.case);
+    if (row.t === "external") {
+      const bytes = Buffer.from(row.base64, "base64");
+      if (
+        bytes.toString("base64") !== row.base64 ||
+        digest(bytes) !== row.sha256
+      )
+        throw Error("Invalid external output");
+      record.external.push(row);
+    } else if (row.t === "outcome") {
+      if (!slot || slot.status || record.workers.length)
+        throw Error("Duplicate, late or unplanned outcome");
+      slot.status = row.status;
+      record.outcomes.push(row);
+    } else if (row.t === "worker") {
+      if (
+        slot?.status !== "loaded" ||
+        record.outcomes.length !== slots.size ||
+        row.n <= (record.workers.at(-1)?.n ?? 0) ||
+        row.round !== slot.round + 1 ||
+        row.round > plan.rounds + Math.min(slot.lost, 2)
+      )
+        throw Error("Duplicate, out of order or unplanned worker");
+      if (row.status === "loaded") {
+        const timed = slot.metric !== "process.peak-working-set";
+        if (
+          timed !== !!row.load ||
+          timed !== !!row.manager ||
+          (timed && row.load.some((ns, i) => ns < row.manager[i])) ||
+          row.peak[1] < row.peak[0]
+        )
+          throw Error("Readings do not match selected metric");
+      }
+      slot.round++;
+      if (row.status === "lost") slot.lost++;
+      record.workers.push(row);
+    } else throw Error("Unexpected " + row.t + " in run body");
+    bytes = nextSize;
+    body.update(encoded);
+  }
+  function end(state) {
+    if (state === "complete") {
+      for (const slot of slots.values())
+        if (
+          !slot.status ||
+          (slot.status === "loaded" &&
+            slot.round !== plan.rounds + Math.min(slot.lost, 2))
+        )
+          throw Error("Incomplete schedule");
+    }
+    const metadata = {
+      t: "end",
+      state,
+      planned: slots.size * plan.rounds,
+      recorded: record.workers.length,
+    };
+    // Even a full schedule may be interrupted between the last flush and rename.
+    const row = {
+      ...metadata,
+      sha256: body.copy().update(line(metadata)).digest("hex"),
+    };
+    check(row, "end");
+    return row;
+  }
+  return { record, accept, end };
+}
+
+/** Under the host lock, refuse collisions including dangling links before a rename can replace evidence. */
+function requireAbsent(path) {
+  if (lstatSync(path, { throwIfNoEntry: false }))
+    throw Error("Run already exists: " + path);
+}
+
+/** A second name could expose an uncommitted end or let recovery truncate another file. */
+function requirePrivateFile(info) {
+  if (!info.isFile() || info.nlink !== 1)
+    throw Error("Expected regular run file with one link");
+}
+
+/** Prepare the whole header before exposing a recoverable partial. Await each append before starting the next worker. */
+export async function createRun(directory, header) {
+  const { plan, cases, run } = structuredClone(header);
+  run.plan = planDigest(plan, cases);
+  const session = begin(plan, cases, run);
+  mkdirSync(directory, { recursive: true });
+  const stem = join(directory, run.run);
+  const path = stem + ".partial.jsonl";
+  requireAbsent(path);
+  requireAbsent(stem + ".jsonl");
+  writeFileSync(stem + ".opening", [plan, ...cases, run].map(line).join(""), {
+    flag: "wx",
+    flush: true,
+  });
+  renameSync(stem + ".opening", path);
+  return writer(path, session);
+}
+
+/** Flush each worker independently. A failed write poisons the handle until recovery on the next command. */
+function writer(path, session) {
+  const final = path.replace(/\.partial\.jsonl$/, ".jsonl");
+  let closed = false;
+  function flush(row) {
+    closed = true;
+    requirePrivateFile(lstatSync(path));
+    writeFileSync(path, line(row), { flag: "a", flush: true });
+  }
+  return {
+    path,
+    async append(row) {
+      if (closed) throw Error("Closed run");
+      const snapshot = structuredClone(row);
+      session.accept(snapshot);
+      flush(snapshot);
+      closed = false;
+    },
+    async seal(state = "complete") {
+      if (closed) throw Error("Closed run");
+      requireAbsent(final);
+      flush(session.end(state));
+      renameSync(path, final);
+      return final;
+    },
+  };
+}
+
+/** Validate compact lines before hashing so parsing cannot conceal modified bytes or duplicate keys. */
+function parse(path, recover = false) {
+  const info = lstatSync(path);
+  requirePrivateFile(info);
+  if (info.size > schema.$defs.rules.properties.maxRunBytes.maximum)
+    throw Error("Invalid run file or size");
+  const bytes = readFileSync(path);
+  const length = bytes.lastIndexOf(10) + 1;
+  if (!recover && length !== bytes.length) throw Error("Incomplete line");
+  const rows = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true })
+    .decode(bytes.subarray(0, length))
+    .split("\n")
+    .slice(0, -1)
+    .map((text) => {
+      const row = JSON.parse(text);
+      // json-identity-contract: bytes; owner: performance run v1; reason: The LF-delimited wire format requires exact compact bytes and forbids duplicate keys.
+      if (text !== JSON.stringify(row)) throw Error("Invalid line encoding");
+      return row;
+    });
+  const [plan] = rows;
+  const index = rows.findIndex((row) => row.t === "run");
+  if (index < 2) throw Error("Incomplete header");
+  const cases = rows.slice(1, index);
+  const run = rows[index];
+  if (planDigest(plan, cases) !== run.plan) throw Error("Invalid plan digest");
+  const session = begin(plan, cases, run);
+  if (bytes.length > plan.rules.maxRunBytes)
+    throw Error("Run exceeds size limit");
+  const end = rows.at(-1).t === "end" ? rows.pop() : null;
+  for (const row of rows.slice(index + 1)) session.accept(row);
+  let prefix = length;
+  if (end) {
+    if (length !== bytes.length) throw Error("Unexpected bytes after end");
+    check(end, "end");
+    const expected = session.end(end.state);
+    if (expected.recorded !== end.recorded || expected.planned !== end.planned)
+      throw Error("Invalid run counts");
+    if (expected.sha256 !== end.sha256) throw Error("Invalid run digest");
+    prefix -= Buffer.byteLength(line(end));
+  } else if (!recover) throw Error("Incomplete run");
+  return { session, prefix, end };
+}
+
+/** Return a sealed run or reject an invalid file, identifying it for the caller. */
+export async function readRun(path) {
+  try {
+    if (
+      !path.endsWith(".jsonl") ||
+      path.toLowerCase().endsWith(".partial.jsonl")
+    )
+      throw Error("Uncommitted run");
+    const { session, end } = parse(path);
+    return { ...session.record, end };
+  } catch (cause) {
+    throw Error(basename(path) + ": " + cause.message, { cause });
+  }
+}
+
+/** With the host lock held, recover valid v1 prefixes. Rename alone commits even when a complete end was flushed.
+ * Corrupt complete rows and name collisions are reported before any bytes in that file are changed.
+ */
+export async function recoverRuns(directory) {
+  const recovered = [];
+  if (!lstatSync(directory, { throwIfNoEntry: false })) return recovered;
+  for (const entry of readdirSync(directory, { withFileTypes: true })) {
+    const match = /^(\d{8}T\d{6}Z-[a-f0-9]{8})\.(opening|partial\.jsonl)$/.exec(
+      entry.name,
+    );
+    if (!match) continue;
+    try {
+      if (!entry.isFile()) throw Error("Expected regular file");
+      const path = join(directory, entry.name);
+      const stem = join(directory, match[1]);
+      const partial = stem + ".partial.jsonl";
+      requireAbsent(stem + ".jsonl");
+      if (path !== partial) requireAbsent(partial);
+      const { session, prefix } = parse(path, true);
+      if (session.record.run.run !== match[1]) throw Error("Run name mismatch");
+      if (path !== partial) renameSync(path, partial);
+      // Only remove the uncommitted end or a torn last line. A second kill here leaves the same recoverable prefix.
+      truncateSync(partial, prefix);
+      recovered.push(await writer(partial, session).seal("interrupted"));
+    } catch (cause) {
+      throw Error(entry.name + ": " + cause.message, { cause });
+    }
+  }
+  return recovered;
+}

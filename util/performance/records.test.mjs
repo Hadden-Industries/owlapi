@@ -1,0 +1,492 @@
+/** Exercise the v1 run format against isolated files, including real process exits. */
+import {
+  linkSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { fork } from "node:child_process";
+import { once } from "node:events";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createHash } from "node:crypto";
+import {
+  createRun,
+  readRun,
+  planDigest,
+  newRunId,
+  recoverRuns,
+} from "./records.mjs";
+
+let directory;
+beforeEach(() => {
+  directory = mkdtempSync(join(tmpdir(), "owlapi-run-"));
+});
+afterEach(() => rmSync(directory, { recursive: true }));
+
+const digest = (value) => createHash("sha256").update(value).digest("hex");
+const series = {
+  fixture: "goodrelations",
+  profile: "normative-v1",
+  parsingMode: "preserve",
+};
+const plan = {
+  t: "plan",
+  schema: 1,
+  packages: [
+    {
+      source: "npm",
+      name: "@hadden-industries/owlapi",
+      version: "0.1.0",
+      archive: digest("archive"),
+      installed: digest("installed"),
+    },
+  ],
+  rounds: 5,
+  shares: 1,
+  seed: "123456ab",
+  envelope: "standard",
+  rules: {
+    schemaVersion: 1,
+    releaseSet: [series],
+    rounds: 10,
+    maxRounds: 30,
+    maxRunBytes: 1000000,
+    maxCampaignBytes: 1000000,
+    sweepCut: 1.1,
+    releaseLimit: 1.2,
+  },
+  code: "a".repeat(40),
+  harness: digest("harness"),
+};
+const cases = [
+  {
+    t: "case",
+    n: 1,
+    ...series,
+    metric: "process.peak-working-set",
+    input: digest("source"),
+    share: 1,
+  },
+];
+const run = {
+  t: "run",
+  run: "20261224T181500Z-123456ab",
+  campaign: null,
+  follows: null,
+  share: 1,
+  attempt: 1,
+  control: false,
+  package: 1,
+  environment: {
+    platform: "win32",
+    release: "11",
+    arch: "x64",
+    cpu: "CPU",
+    runtime: "v26.15.1",
+    heapMiB: 4096,
+    jobMiB: 8192,
+    affinity: "all",
+    power: "balanced",
+    qos: "normal",
+    clock: "source-through-load",
+    sampler: "peak-working-set",
+    module: "dist/index.js",
+    compileCache: false,
+  },
+};
+const outcome = {
+  t: "outcome",
+  case: 1,
+  status: "loaded",
+  outcome: digest("model"),
+  axioms: 6,
+  imports: 0,
+};
+const worker = (n) => ({
+  t: "worker",
+  n,
+  case: 1,
+  round: n,
+  start: 1760000000000 + n * 1000,
+  ms: 120,
+  status: "loaded",
+  peak: [50000, 70000],
+  outside: null,
+});
+const header = { plan, cases, run };
+
+it("flushes the complete plan before work, then commits exactly five memory readings by rename", async () => {
+  const writer = await createRun(directory, header);
+  expect(readdirSync(directory)).toEqual([run.run + ".partial.jsonl"]);
+  const prefix = readFileSync(writer.path, "utf8");
+  expect(
+    prefix
+      .split("\n")
+      .slice(0, -1)
+      .map((line) => JSON.parse(line)),
+  ).toEqual([plan, ...cases, { ...run, plan: planDigest(plan, cases) }]);
+  await writer.append(outcome);
+  for (let n = 1; n <= 5; n++) await writer.append(worker(n));
+  const path = await writer.seal();
+  expect(readdirSync(directory)).toEqual([run.run + ".jsonl"]);
+  const lines = readFileSync(path, "utf8").split("\n");
+  expect(lines.pop()).toBe("");
+  const checksum = (rows) => digest(rows.join("\n") + "\n");
+  const record = await readRun(path);
+  expect(record).toMatchObject({
+    plan,
+    cases,
+    run: { ...run, plan: checksum(lines.slice(0, 2)) },
+    outcomes: [outcome],
+    end: {
+      t: "end",
+      planned: 5,
+      recorded: 5,
+      state: "complete",
+      sha256: checksum([
+        ...lines.slice(2, -1),
+        '{"t":"end","state":"complete","planned":5,"recorded":5}',
+      ]),
+    },
+  });
+  expect(record.workers).toEqual([1, 2, 3, 4, 5].map(worker));
+  expect(newRunId()).toMatch(/^\d{8}T\d{6}Z-[\da-f]{8}$/);
+});
+
+it.each([
+  ["schema", (draft) => (draft.plan.schema = 2)],
+  ["package", (draft) => (draft.plan.packages[0].host = "private")],
+  ["rules", (draft) => (draft.plan.rules.releaseSet[0].unknown = true)],
+  ["share", (draft) => (draft.cases[0].share = 2)],
+  ["empty share", (draft) => (draft.plan.shares = 2)],
+  ["default rounds", (draft) => (draft.plan.rules.rounds = 31)],
+  ["Windows job", (draft) => (draft.run.environment.jobMiB = null)],
+  ["Linux job", (draft) => (draft.run.environment.platform = "linux")],
+  ["duplicate case", (draft) => draft.cases.push({ ...draft.cases[0] })],
+  ["environment", (draft) => (draft.run.environment.host = "private")],
+  [
+    "module escape",
+    (draft) => (draft.run.environment.module = "../home/index.js"),
+  ],
+  ["unknown package", (draft) => (draft.run.package = 2)],
+])("refuses invalid %s before creating a partial", async (_, change) => {
+  const draft = structuredClone(header);
+  change(draft);
+  await expect(createRun(directory, draft)).rejects.toThrow();
+  expect(readdirSync(directory)).toEqual([]);
+});
+
+it("retains Linux without a Job and multicore activity even on lost attempts", async () => {
+  const draft = structuredClone(header);
+  Object.assign(draft.run.environment, { platform: "linux", jobMiB: null });
+  const writer = await createRun(directory, draft);
+  await writer.append(outcome);
+  const outside = [155.3, 270, 100];
+  await writer.append({ ...worker(1), outside });
+  const lost = { ...worker(2), status: "lost", reason: "sampler", outside };
+  delete lost.peak;
+  await writer.append(lost);
+  const saved = await readRun(await writer.seal("interrupted"));
+  expect(saved.workers.map((row) => row.outside)).toEqual([outside, outside]);
+  expect(saved.run.environment.jobMiB).toBeNull();
+});
+
+it.each([
+  { peak: [0, 1] },
+  { ms: 0 },
+  { load: [0, 100] },
+  { manager: [100, 0] },
+  { load: [99, 100] },
+  { manager: [100, 101] },
+  { outside: [0, 0, 101] },
+])("rejects impossible readings %j", async (changes) => {
+  const draft = structuredClone(header);
+  draft.cases[0].metric = "both";
+  const writer = await createRun(directory, draft);
+  await writer.append(outcome);
+  const row = { ...worker(1), load: [100, 100], manager: [100, 100] };
+  await expect(writer.append({ ...row, ...changes })).rejects.toThrow();
+  await writer.append(row);
+});
+
+it("refuses duplicate, unplanned and mistimed rows before writing", async () => {
+  const writer = await createRun(directory, header);
+  await expect(writer.append(worker(1))).rejects.toThrow();
+  await writer.append(outcome);
+  await writer.append(worker(1));
+  const prefix = readFileSync(writer.path);
+  for (const row of [
+    outcome,
+    worker(1),
+    { ...worker(2), n: 1 },
+    { ...worker(2), case: 2 },
+    { ...worker(2), round: 1 },
+    { ...worker(2), load: [1, 2], manager: [1, 2] },
+    { ...worker(2), status: "lost", reason: "sampler" },
+    { ...worker(2), unknown: true },
+  ]) {
+    await expect(writer.append(row)).rejects.toThrow();
+  }
+  await expect(writer.seal()).rejects.toThrow();
+  expect(readFileSync(writer.path)).toEqual(prefix);
+  await writer.seal("interrupted");
+  await expect(writer.append(worker(2))).rejects.toThrow();
+  await expect(createRun(directory, header)).rejects.toThrow();
+});
+
+it("retains failed tools alongside their two replacements, counts refusals as results and verifies external bytes", async () => {
+  const writer = await createRun(directory, header);
+  await writer.append(outcome);
+  for (let n = 1; n <= 7; n++) {
+    const row = worker(n);
+    delete row.peak;
+    if (n <= 2)
+      await writer.append({ ...row, status: "lost", reason: "sampler" });
+    else if (n === 4)
+      await writer.append({ ...row, status: "refused", reason: "public-load" });
+    else await writer.append(worker(n));
+  }
+  await expect(writer.append(worker(8))).rejects.toThrow();
+  const output = {
+    t: "external",
+    program: "control",
+    base64: "YQ==",
+    sha256: digest("a"),
+  };
+  await expect(writer.append({ ...output, base64: "Yg==" })).rejects.toThrow();
+  await writer.append(output);
+  const record = await readRun(await writer.seal());
+  expect(record.external).toEqual([output]);
+  expect(record.end).toMatchObject({ planned: 5, recorded: 7 });
+});
+
+it.each([
+  ["schema", (text) => text.replace('"schema":1', '"schema":2'), /schema/],
+  [
+    "environment",
+    (text) => text.replace('"arch":', '"host":"private","arch":'),
+    /host/,
+  ],
+  [
+    "plan hash",
+    (text) => text.replace("goodrelations", "different"),
+    /plan digest/,
+  ],
+  ["run hash", (text) => text.replace("50000", "60000"), /run digest/],
+  [
+    "worker count",
+    (text) => text.replace('"recorded":1', '"recorded":2'),
+    /count/,
+  ],
+  [
+    "planned count",
+    (text) => text.replace('"planned":5', '"planned":1'),
+    /count/,
+  ],
+  ["state", (text) => text.replace("interrupted", "complete"), /incomplete/i],
+  ["truncation", (text) => text.slice(0, -1), /incomplete/i],
+])("rejects altered %s at the reader", async (_, change, diagnostic) => {
+  const writer = await createRun(directory, header);
+  await writer.append(outcome);
+  await writer.append(worker(1));
+  const path = await writer.seal("interrupted");
+  const original = readFileSync(path, "utf8");
+  expect(change(original)).not.toEqual(original);
+  writeFileSync(path, change(original));
+  await expect(readRun(path)).rejects.toThrow(diagnostic);
+});
+
+/** Trigger a hard kill only once the real writer has flushed the requested file or fragment. */
+async function killAt(barrier) {
+  const child = fork(
+    new URL("./run-write-child.mjs", import.meta.url),
+    [directory, barrier],
+    { execArgv: [], windowsHide: true },
+  );
+  const exited = once(child, "exit");
+  try {
+    child.send({ header, rows: [outcome, ...[1, 2, 3, 4, 5].map(worker)] });
+    const reached = await Promise.race([
+      once(child, "message", { signal: AbortSignal.timeout(10000) }),
+      exited,
+    ]);
+    expect(reached).toEqual([barrier, undefined]);
+  } finally {
+    if (child.exitCode === null && child.signalCode === null)
+      child.kill("SIGKILL");
+    await exited;
+  }
+}
+
+it.each([
+  ["opening", 0],
+  ["header", 0],
+  ["outcome", 0],
+  ["worker1", 1],
+  ["worker2", 2],
+  ["worker3", 3],
+  ["torn-worker4", 3],
+  ["worker4", 4],
+  ["worker5", 5],
+  ["torn-end", 5],
+  ["end", 5],
+  ["rename", 5],
+])(
+  "recovers only complete lines after kill at %s",
+  async (barrier, count) => {
+    await killAt(barrier);
+    const [name] = readdirSync(directory);
+    const path = join(directory, name);
+    const before = readFileSync(path, "utf8");
+    expect(name).toBe(
+      run.run +
+        (barrier === "opening"
+          ? ".opening"
+          : barrier === "rename"
+            ? ".jsonl"
+            : ".partial.jsonl"),
+    );
+    if (barrier.startsWith("torn")) expect(before.endsWith("\n")).toBe(false);
+    if (barrier !== "rename") await expect(readRun(path)).rejects.toThrow();
+    const final = join(directory, run.run + ".jsonl");
+    expect(await recoverRuns(directory)).toEqual(
+      barrier === "rename" ? [] : [final],
+    );
+    const record = await readRun(final);
+    expect(record.cases).toEqual(cases);
+    expect(record.workers).toEqual([1, 2, 3, 4, 5].slice(0, count).map(worker));
+    expect(record.end).toMatchObject({
+      planned: 5,
+      recorded: count,
+      state: barrier === "rename" ? "complete" : "interrupted",
+    });
+    const prefix = before
+      .slice(0, before.lastIndexOf("\n") + 1)
+      .split('{"t":"end"')[0];
+    expect(readFileSync(final, "utf8").startsWith(prefix)).toBe(true);
+    expect(await recoverRuns(directory)).toEqual([]);
+    expect(readdirSync(directory)).toEqual([run.run + ".jsonl"]);
+  },
+  15000,
+);
+
+it("detects an interrupted run relabelled complete even after the last worker", async () => {
+  const writer = await createRun(directory, header);
+  await writer.append(outcome);
+  for (let n = 1; n <= 5; n++) await writer.append(worker(n));
+  const path = await writer.seal("interrupted");
+  writeFileSync(
+    path,
+    readFileSync(path, "utf8").replace("interrupted", "complete"),
+  );
+  await expect(readRun(path)).rejects.toThrow(/digest/);
+});
+
+it("cannot bypass global ordering by reusing the last worker object", async () => {
+  const writer = await createRun(directory, header);
+  await writer.append(outcome);
+  const row = worker(1);
+  await writer.append(row);
+  row.n = 0;
+  await expect(writer.append({ ...worker(2), n: 1 })).rejects.toThrow();
+  await writer.append(worker(2));
+  const saved = await readRun(await writer.seal("interrupted"));
+  expect(saved.workers.map((w) => w.n)).toEqual([1, 2]);
+});
+
+it("cannot read an uncommitted end through a hard link with a final name", async () => {
+  await killAt("end");
+  const partial = join(directory, run.run + ".partial.jsonl");
+  const alias = join(directory, "saved.jsonl");
+  linkSync(partial, alias);
+  await expect(readRun(alias)).rejects.toThrow(/link/);
+}, 15000);
+
+it("never writes through a hard link to other evidence", async () => {
+  const writer = await createRun(directory, header);
+  const other = join(directory, "saved.jsonl");
+  linkSync(writer.path, other);
+  const original = readFileSync(other);
+  await expect(writer.append(outcome)).rejects.toThrow();
+  await expect(recoverRuns(directory)).rejects.toThrow();
+  expect(readFileSync(other)).toEqual(original);
+});
+
+it("never seals or truncates a damaged LF-terminated row or overwrites earlier evidence", async () => {
+  const writer = await createRun(directory, header);
+  await writer.append(outcome);
+  const original = readFileSync(writer.path);
+  const final = join(directory, run.run + ".jsonl");
+  const damaged = Buffer.concat([original, Buffer.from('bad\n{"t":')]);
+  writeFileSync(writer.path, damaged);
+  await expect(recoverRuns(directory)).rejects.toThrow();
+  expect(readFileSync(writer.path)).toEqual(damaged);
+  writeFileSync(writer.path, original);
+  writeFileSync(final, "earlier evidence");
+  await expect(recoverRuns(directory)).rejects.toThrow();
+  expect(readFileSync(writer.path)).toEqual(original);
+  expect(readFileSync(final, "utf8")).toBe("earlier evidence");
+});
+
+it("reserves an interrupted end when a worker will not fit, and enforces the absolute limit", async () => {
+  const invalid = structuredClone(header);
+  invalid.plan.rules.maxRunBytes = 1000001;
+  await expect(createRun(directory, invalid)).rejects.toThrow();
+  const writer = await createRun(directory, header);
+  const unchanged = readFileSync(writer.path);
+  const bytes = Buffer.alloc(750000);
+  await expect(
+    writer.append({
+      t: "external",
+      program: "observer",
+      sha256: digest(bytes),
+      base64: bytes.toString("base64"),
+    }),
+  ).rejects.toThrow(/size/i);
+  expect(readFileSync(writer.path)).toEqual(unchanged);
+  const path = await writer.seal("interrupted");
+  expect((await readRun(path)).end).toMatchObject({ planned: 5, recorded: 0 });
+  writeFileSync(path, bytes, { flag: "a" });
+  writeFileSync(path, bytes, { flag: "a" });
+  await expect(readRun(path)).rejects.toThrow(/size/i);
+});
+
+it("selects control cases only and retains both clocks for both loads", async () => {
+  const draft = structuredClone(header);
+  draft.run.control = true;
+  draft.run.campaign = newRunId();
+  draft.cases.push({ ...cases[0], n: 2, fixture: "other" });
+  draft.cases[0].control = true;
+  draft.cases[0].metric = "both";
+  const writer = await createRun(directory, draft);
+  await expect(writer.append({ ...outcome, case: 2 })).rejects.toThrow();
+  await writer.append(outcome);
+  await expect(writer.append(worker(1))).rejects.toThrow();
+  for (let n = 1; n <= 5; n++)
+    await writer.append({
+      ...worker(n),
+      n: n * 2,
+      load: [200, 100],
+      manager: [150, 95],
+      outside: [1, 2, 100],
+    });
+  const result = await readRun(await writer.seal());
+  expect(result.end.planned).toBe(5);
+  expect(result.workers[4]).toMatchObject({
+    n: 10,
+    load: [200, 100],
+    manager: [150, 95],
+  });
+});
+
+it("reports an incomplete opening without discarding the only bytes", async () => {
+  await killAt("torn-opening");
+  const path = join(directory, run.run + ".opening");
+  const bytes = readFileSync(path);
+  expect(bytes.length).toBeGreaterThan(0);
+  await expect(recoverRuns(directory)).rejects.toThrow(/Incomplete header/);
+  expect(readFileSync(path)).toEqual(bytes);
+}, 15000);
