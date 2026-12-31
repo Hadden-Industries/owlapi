@@ -1,0 +1,2302 @@
+{
+  "schemaVersion": 1,
+  "baseline": "e539a4887a16c1ae3c8d028fa959a846e4e79a5a",
+  "rows": [
+    {
+      "id": "parser-functional",
+      "role": "producer",
+      "paths": [
+        "util/benchmark-owlapi-functional.mjs"
+      ],
+      "callers": "Direct Node or comparison-format-performance.mjs dynamic input functional",
+      "subject": "Checkout JS, generated functional fixtures",
+      "operation": "Large and deep loads, mismatch rejection",
+      "metrics": "sampleHeap performance.now wall ms, heap bytes",
+      "output": "JSON stdout",
+      "readers": "Format comparison and parser maintainer",
+      "replacement": "Parser workload under common runner, identify checkout internals separately.",
+      "parity": "Match predecessor case IDs, fixture digests, outcomes, warmups, sample boundaries and upper medians.",
+      "retirement": "Remove independent route after caller and reader parity."
+    },
+    {
+      "id": "parser-manchester",
+      "role": "producer",
+      "paths": [
+        "util/benchmark-owlapi-manchester.mjs"
+      ],
+      "callers": "Direct Node or comparison-format-performance.mjs dynamic input manchester",
+      "subject": "Checkout JS, generated manchester fixtures",
+      "operation": "Large load and mismatch rejection",
+      "metrics": "sampleHeap performance.now wall ms, heap bytes",
+      "output": "JSON stdout",
+      "readers": "Format comparison and parser maintainer",
+      "replacement": "Parser workload under common runner, identify checkout internals separately.",
+      "parity": "Match predecessor case IDs, fixture digests, outcomes, warmups, sample boundaries and upper medians.",
+      "retirement": "Remove independent route after caller and reader parity."
+    },
+    {
+      "id": "parser-owlxml",
+      "role": "producer",
+      "paths": [
+        "util/benchmark-owlapi-owlxml.mjs"
+      ],
+      "callers": "Direct Node or comparison-format-performance.mjs dynamic input owlxml",
+      "subject": "Checkout JS, generated owlxml fixtures",
+      "operation": "Large load and mismatch rejection",
+      "metrics": "sampleHeap performance.now wall ms, heap bytes",
+      "output": "JSON stdout",
+      "readers": "Format comparison and parser maintainer",
+      "replacement": "Parser workload under common runner, identify checkout internals separately.",
+      "parity": "Match predecessor case IDs, fixture digests, outcomes, warmups, sample boundaries and upper medians.",
+      "retirement": "Remove independent route after caller and reader parity."
+    },
+    {
+      "id": "parser-dl",
+      "role": "producer",
+      "paths": [
+        "util/benchmark-owlapi-dl.mjs"
+      ],
+      "callers": "Direct Node or comparison-format-performance.mjs dynamic input dl",
+      "subject": "Checkout JS, generated dl fixtures",
+      "operation": "Large and deep loads, phase 9/10 depth, load and mismatch controls",
+      "metrics": "sampleHeap performance.now wall ms, heap bytes",
+      "output": "JSON stdout",
+      "readers": "Format comparison and parser maintainer",
+      "replacement": "Parser workload under common runner, identify checkout internals separately.",
+      "parity": "Match predecessor case IDs, fixture digests, outcomes, warmups, sample boundaries and upper medians.",
+      "retirement": "Remove independent route after caller and reader parity."
+    },
+    {
+      "id": "parser-krss2",
+      "role": "producer",
+      "paths": [
+        "util/benchmark-owlapi-krss2.mjs"
+      ],
+      "callers": "Direct Node or comparison-format-performance.mjs dynamic input krss2",
+      "subject": "Checkout JS, generated krss2 fixtures",
+      "operation": "Large and deep loads, phase 10/11 depth, load and mismatch controls",
+      "metrics": "sampleHeap performance.now wall ms, heap bytes",
+      "output": "JSON stdout",
+      "readers": "Format comparison and parser maintainer",
+      "replacement": "Parser workload under common runner, identify checkout internals separately.",
+      "parity": "Match predecessor case IDs, fixture digests, outcomes, warmups, sample boundaries and upper medians.",
+      "retirement": "Remove independent route after caller and reader parity."
+    },
+    {
+      "id": "parser-krss1",
+      "role": "producer",
+      "paths": [
+        "util/benchmark-owlapi-krss1.mjs"
+      ],
+      "callers": "Direct Node or comparison-format-performance.mjs dynamic input krss1",
+      "subject": "Checkout JS, generated krss1 fixtures",
+      "operation": "Large and deep loads, phase 16/17 load and mismatch controls",
+      "metrics": "sampleHeap performance.now wall ms, heap bytes",
+      "output": "JSON stdout",
+      "readers": "Format comparison and parser maintainer",
+      "replacement": "Parser workload under common runner, identify checkout internals separately.",
+      "parity": "Match predecessor case IDs, fixture digests, outcomes, warmups, sample boundaries and upper medians.",
+      "retirement": "Remove independent route after caller and reader parity."
+    },
+    {
+      "id": "parser-rdfxml",
+      "role": "producer",
+      "paths": [
+        "util/benchmark-owlapi-rdfxml.mjs"
+      ],
+      "callers": "Direct Node or comparison-format-performance.mjs dynamic input rdfxml",
+      "subject": "Checkout JS, generated rdfxml fixtures",
+      "operation": "Syntax to RDF and end-to-end load, cold and warm",
+      "metrics": "sampleHeapWallLast performance.now wall ms, heap bytes",
+      "output": "JSON stdout",
+      "readers": "Format comparison and parser maintainer",
+      "replacement": "Parser workload under common runner, identify checkout internals separately.",
+      "parity": "Match predecessor case IDs, fixture digests, outcomes, warmups, sample boundaries and upper medians.",
+      "retirement": "Remove independent route after caller and reader parity."
+    },
+    {
+      "id": "parser-turtle",
+      "role": "producer",
+      "paths": [
+        "util/benchmark-owlapi-turtle.mjs"
+      ],
+      "callers": "Direct Node or comparison-format-performance.mjs dynamic input turtle",
+      "subject": "Checkout JS, generated turtle fixtures",
+      "operation": "Chunked syntax to RDF and end-to-end load, cold and warm",
+      "metrics": "sampleEventLoop performance.now wall ms, heap bytes, operation, final turn and delay ms",
+      "output": "JSON stdout",
+      "readers": "Format comparison and parser maintainer",
+      "replacement": "Parser workload under common runner, identify checkout internals separately.",
+      "parity": "Match predecessor case IDs, fixture digests, outcomes, warmups, sample boundaries and upper medians.",
+      "retirement": "Remove independent route after caller and reader parity."
+    },
+    {
+      "id": "parser-ntriples",
+      "role": "producer",
+      "paths": [
+        "util/benchmark-owlapi-ntriples.mjs"
+      ],
+      "callers": "Direct Node or comparison-format-performance.mjs dynamic input ntriples",
+      "subject": "Checkout JS, generated ntriples fixtures",
+      "operation": "Chunked syntax to RDF and end-to-end load, phase 11/12 controls",
+      "metrics": "sampleEventLoop performance.now wall ms, heap bytes, operation, final turn and delay ms",
+      "output": "JSON stdout",
+      "readers": "Format comparison and parser maintainer",
+      "replacement": "Parser workload under common runner, identify checkout internals separately.",
+      "parity": "Match predecessor case IDs, fixture digests, outcomes, warmups, sample boundaries and upper medians.",
+      "retirement": "Remove independent route after caller and reader parity."
+    },
+    {
+      "id": "parser-nquads",
+      "role": "producer",
+      "paths": [
+        "util/benchmark-owlapi-nquads.mjs"
+      ],
+      "callers": "Direct Node or comparison-format-performance.mjs dynamic input nquads",
+      "subject": "Checkout JS, generated nquads fixtures",
+      "operation": "Chunked syntax to RDF and end-to-end load, phase 12/13 controls",
+      "metrics": "sampleEventLoop performance.now wall ms, heap bytes, operation, final turn and delay ms",
+      "output": "JSON stdout",
+      "readers": "Format comparison and parser maintainer",
+      "replacement": "Parser workload under common runner, identify checkout internals separately.",
+      "parity": "Match predecessor case IDs, fixture digests, outcomes, warmups, sample boundaries and upper medians.",
+      "retirement": "Remove independent route after caller and reader parity."
+    },
+    {
+      "id": "parser-trig",
+      "role": "producer",
+      "paths": [
+        "util/benchmark-owlapi-trig.mjs"
+      ],
+      "callers": "Direct Node or comparison-format-performance.mjs dynamic input trig",
+      "subject": "Checkout JS, generated trig fixtures",
+      "operation": "Chunked syntax to RDF and end-to-end load, phase 13/14 controls",
+      "metrics": "sampleEventLoop performance.now wall ms, heap bytes, operation, final turn and delay ms",
+      "output": "JSON stdout",
+      "readers": "Format comparison and parser maintainer",
+      "replacement": "Parser workload under common runner, identify checkout internals separately.",
+      "parity": "Match predecessor case IDs, fixture digests, outcomes, warmups, sample boundaries and upper medians.",
+      "retirement": "Remove independent route after caller and reader parity."
+    },
+    {
+      "id": "parser-jsonld",
+      "role": "producer",
+      "paths": [
+        "util/benchmark-owlapi-jsonld.mjs"
+      ],
+      "callers": "Direct Node or comparison-format-performance.mjs dynamic input jsonld",
+      "subject": "Checkout JS, generated jsonld fixtures",
+      "operation": "Syntax to RDF and end-to-end load, phase 14/15 controls and scaled mismatch gate",
+      "metrics": "sampleJsonLdEventLoop performance.now wall ms, heap bytes, operation, final turn and delay ms",
+      "output": "JSON stdout",
+      "readers": "Format comparison and parser maintainer",
+      "replacement": "Parser workload under common runner, identify checkout internals separately.",
+      "parity": "Match predecessor case IDs, fixture digests, outcomes, warmups, sample boundaries and upper medians.",
+      "retirement": "Remove independent route after caller and reader parity."
+    },
+    {
+      "id": "parser-rdf-to-owl",
+      "role": "producer",
+      "paths": [
+        "util/benchmark-owlapi-rdf-to-owl.mjs"
+      ],
+      "callers": "Direct Node or comparison-format-performance.mjs dynamic input rdf-to-owl",
+      "subject": "Checkout JS, generated rdf-to-owl fixtures",
+      "operation": "Map declarations, long list and deep expressions to OWL",
+      "metrics": "sampleHeap performance.now wall ms, heap bytes",
+      "output": "JSON stdout",
+      "readers": "Format comparison and parser maintainer",
+      "replacement": "Parser workload under common runner, identify checkout internals separately.",
+      "parity": "Match predecessor case IDs, fixture digests, outcomes, warmups, sample boundaries and upper medians.",
+      "retirement": "Remove independent route after caller and reader parity."
+    },
+    {
+      "id": "parser-owl-to-rdf",
+      "role": "producer",
+      "paths": [
+        "util/benchmark-owlapi-owl-to-rdf.mjs"
+      ],
+      "callers": "Direct Node or comparison-format-performance.mjs dynamic input owl-to-rdf",
+      "subject": "Checkout JS, generated owl-to-rdf fixtures",
+      "operation": "Translate declarations, long list and deep expressions to quads",
+      "metrics": "sampleObservedHeap performance.now wall ms, heap bytes",
+      "output": "JSON stdout",
+      "readers": "Format comparison and parser maintainer",
+      "replacement": "Parser workload under common runner, identify checkout internals separately.",
+      "parity": "Match predecessor case IDs, fixture digests, outcomes, warmups, sample boundaries and upper medians.",
+      "retirement": "Remove independent route after caller and reader parity."
+    },
+    {
+      "id": "parser-sampling",
+      "role": "shared",
+      "paths": [
+        "util/benchmarkSampling.mjs",
+        "docs/performance/parser-benchmark-policy.json"
+      ],
+      "callers": "Parser programs import sample variants",
+      "subject": "Checkout operations",
+      "operation": "Warm up, sample and summarize each protocol",
+      "metrics": "performance.now ms, 5 ms interval or explicit heap observations in bytes",
+      "output": "Samples and upper medians",
+      "readers": "Parser programs",
+      "replacement": "Common sampler with distinct boundary modes",
+      "parity": "Replay even counts, wall-last and final-turn boundaries.",
+      "retirement": "Keep one owner while referenced. Remove duplicates after parity."
+    },
+    {
+      "id": "parser-admission",
+      "role": "shared",
+      "paths": [
+        "util/benchmarkEnvironment.mjs"
+      ],
+      "callers": "Parser imports and comparison controller",
+      "subject": "Host and parser controls",
+      "operation": "Check quiescence and bounded detection regression",
+      "metrics": "CPU times fraction, wall ms, heap bytes",
+      "output": "Refusals and gate results",
+      "readers": "Parser drivers and comparison admission",
+      "replacement": "Common admission and typed control checks",
+      "parity": "Busy host and scaled mismatch regressions still fail.",
+      "retirement": "Keep one owner while referenced. Remove duplicates after parity."
+    },
+    {
+      "id": "parser-registry",
+      "role": "shared",
+      "paths": [
+        "util/benchmarkParserRegistries.mjs"
+      ],
+      "callers": "Parser control imports",
+      "subject": "Checkout registries",
+      "operation": "Reconstruct predecessor parser sets",
+      "metrics": "No clock, phase membership",
+      "output": "Registry variants",
+      "readers": "Parser controls",
+      "replacement": "Named workload setup",
+      "parity": "Match phase membership and rejection behavior.",
+      "retirement": "Keep one owner while referenced. Remove duplicates after parity."
+    },
+    {
+      "id": "generated-fixture",
+      "role": "shared",
+      "paths": [
+        "util/generate-owlapi-benchmark-fixtures.cjs"
+      ],
+      "callers": "Node kind amount or require from benchmark fixtures",
+      "subject": "Generator version and parameters",
+      "operation": "Build syntax and import inputs",
+      "metrics": "Counts, depth or bytes, no clock",
+      "output": "Fixture text or graph",
+      "readers": "Parser and API workloads",
+      "replacement": "Catalogue fixture generator",
+      "parity": "Compare pinned bytes and closure edges.",
+      "retirement": "Keep one owner while referenced. Remove duplicates after parity."
+    },
+    {
+      "id": "format-programs",
+      "role": "producer",
+      "paths": [
+        "util/owlapi-reference/comparison-format-performance.mjs"
+      ],
+      "callers": "compare-java-js.mjs format performance",
+      "subject": "Checkout and pinned corpus",
+      "operation": "Select, spawn named Node programs and verify their required rows",
+      "metrics": "Per-program wall ms and heap bytes",
+      "output": "Comparison evidence and verdict",
+      "readers": "Comparison controller",
+      "replacement": "Common catalogue and runner",
+      "parity": "Reject duplicate or missing programs and incomplete controls.",
+      "retirement": "Remove independent route after caller and reader parity."
+    },
+    {
+      "id": "group-definitions",
+      "role": "shared",
+      "paths": [
+        "util/benchmark-owlapi-java-parity.mjs"
+      ],
+      "callers": "comparison-benchmarks, semantic verifiers and API surface imports",
+      "subject": "Shared generated fixtures",
+      "operation": "Define groups, operations, setup and fixture builders",
+      "metrics": "Group sizes, no clock",
+      "output": "Definitions and fixture files",
+      "readers": "JS and Java workloads and coverage tools",
+      "replacement": "Shared workload definitions",
+      "parity": "Match IDs, fixture hashes and consumed operation counts.",
+      "retirement": "Split before retiring old runners. Keep shared semantics."
+    },
+    {
+      "id": "group-js",
+      "role": "producer",
+      "paths": [
+        "util/benchmark-owlapi-java-parity.mjs"
+      ],
+      "callers": "runJsProfileBenchmarks and sampleBenchmarkMemory from comparison workers",
+      "subject": "Verified JS package or explicit source candidate",
+      "operation": "First use, warmups, batches and memory trials",
+      "metrics": "performance.now ms, heap bytes",
+      "output": "Grouped observations",
+      "readers": "comparison-benchmarks.mjs",
+      "replacement": "Common JS workload runner",
+      "parity": "Match first use, batch denominator, retained work and checkpoints.",
+      "retirement": "Remove independent route after caller and reader parity."
+    },
+    {
+      "id": "group-java-launch",
+      "role": "producer",
+      "paths": [
+        "util/benchmark-owlapi-java-parity.mjs"
+      ],
+      "callers": "runJavaBenchmarks via Java baseline resolution",
+      "subject": "Released Java classpath or separate pinned source oracle",
+      "operation": "Launch selected API groups from shared fixtures",
+      "metrics": "nanoTime to group ms",
+      "output": "Parsed JVM suite",
+      "readers": "Baseline resolver",
+      "replacement": "Locked common Java launcher",
+      "parity": "Compare selected IDs and reject wrong classpath.",
+      "retirement": "Remove independent route after caller and reader parity."
+    },
+    {
+      "id": "group-baseline-update",
+      "role": "producer",
+      "paths": [
+        "util/benchmark-owlapi-java-parity.mjs"
+      ],
+      "callers": "resolveJavaBaselineSuite and writeJavaBaseline",
+      "subject": "Pinned or fresh Java suite",
+      "operation": "Merge missing groups and replace baseline",
+      "metrics": "Grouped wall ms",
+      "output": "Java baseline JSON",
+      "readers": "Parity baseline readers",
+      "replacement": "Current record writer with provenance",
+      "parity": "Reject missing IDs and conflicting baseline inputs.",
+      "retirement": "Remove independent route after caller and reader parity."
+    },
+    {
+      "id": "group-baseline-read",
+      "role": "historical",
+      "paths": [
+        "util/benchmark-owlapi-java-parity.mjs",
+        "util/owlapi-reference/comparison-frozen-baselines.mjs"
+      ],
+      "callers": "readJavaBaselineBytes and readFrozenBenchmarkInput",
+      "subject": "Frozen Java and I/O inputs at 17cdb60b3a2920b7cb4da0000e87b374dedb578a",
+      "operation": "Read existing benchmark inputs only",
+      "metrics": "Stored group ms",
+      "output": "Baseline rows",
+      "readers": "Legacy parity resolver and I/O verifier",
+      "replacement": "Read-only versioned replay.",
+      "parity": "Pin old digest and forbid launch or update from reader.",
+      "retirement": "Keep only for named replay need. Remove on final reader migration."
+    },
+    {
+      "id": "group-controller",
+      "role": "producer",
+      "paths": [
+        "util/owlapi-reference/comparison-benchmarks.mjs"
+      ],
+      "callers": "compare-java-js api-benchmarks",
+      "subject": "Verified JS package or explicit source candidate and Released Java classpath or separate pinned source oracle",
+      "operation": "Select and judge equivalent groups and memory trials across 70 definitions and both profiles",
+      "metrics": "First-use and batch ms, memory bytes",
+      "output": "Comparison rows",
+      "readers": "Controller and report API rows",
+      "replacement": "Common group schedule and calculations",
+      "parity": "Check roster, consumption, exclusions and verdict against retained groups.",
+      "retirement": "Remove independent route after caller and reader parity."
+    },
+    {
+      "id": "group-java",
+      "role": "producer",
+      "paths": [
+        "util/owlapi-reference/BenchmarkPublicApiSurface.java"
+      ],
+      "callers": "Comparison and baseline JVM launches",
+      "subject": "Released Java classpath or separate pinned source oracle",
+      "operation": "First use, warmups, measured groups and memory checkpoints",
+      "metrics": "System.nanoTime to ms, memory bytes",
+      "output": "Native group results",
+      "readers": "JS launchers",
+      "replacement": "Java workload via locked launcher",
+      "parity": "Match batch work, warmups and first-use boundaries.",
+      "retirement": "Keep native workload. Remove duplicate lifecycle after migration."
+    },
+    {
+      "id": "group-semantic-controller",
+      "role": "gate",
+      "paths": [
+        "util/owlapi-reference/comparison-benchmarks.mjs"
+      ],
+      "callers": "runBenchmarkIoComparison and runBenchmarkApiSemanticsComparison",
+      "subject": "Verified JS package or explicit source candidate and Released Java classpath or separate pinned source oracle",
+      "operation": "Compare API and I/O meaning independently of timing",
+      "metrics": "No timing",
+      "output": "Semantic comparisons",
+      "readers": "Comparison verdicts",
+      "replacement": "Retain this obligation outside performance results.",
+      "parity": "Preserve mismatches without issuing timings.",
+      "retirement": "Keep separate while required. Recheck isolation on contract change."
+    },
+    {
+      "id": "api-semantics",
+      "role": "gate",
+      "paths": [
+        "util/verify-benchmark-api-semantics.mjs"
+      ],
+      "callers": "Comparison semantic imports",
+      "subject": "Verified JS package or explicit source candidate",
+      "operation": "Canonical API effects",
+      "metrics": "No timing",
+      "output": "JS semantic observations",
+      "readers": "comparison-benchmarks.mjs",
+      "replacement": "Retain this obligation outside performance results.",
+      "parity": "Reject wrong workload without timing.",
+      "retirement": "Keep separate while required. Recheck isolation on contract change."
+    },
+    {
+      "id": "api-native-semantics",
+      "role": "gate",
+      "paths": [
+        "util/owlapi-reference/VerifyBenchmarkApiSemantics.java"
+      ],
+      "callers": "Semantic JVM launch",
+      "subject": "Released Java classpath or separate pinned source oracle",
+      "operation": "Canonical API effects",
+      "metrics": "No timing",
+      "output": "Java semantic observations",
+      "readers": "Semantic verifier",
+      "replacement": "Retain this obligation outside performance results.",
+      "parity": "Preserve disagreement with JS without timing.",
+      "retirement": "Keep separate while required. Recheck isolation on contract change."
+    },
+    {
+      "id": "io-semantics",
+      "role": "gate",
+      "paths": [
+        "util/verify-benchmark-io-semantics.mjs"
+      ],
+      "callers": "Comparison semantic imports",
+      "subject": "Verified JS package or explicit source candidate",
+      "operation": "Declaration content after I/O",
+      "metrics": "No timing",
+      "output": "JS semantic observations",
+      "readers": "comparison-benchmarks.mjs",
+      "replacement": "Retain this obligation outside performance results.",
+      "parity": "Reject wrong workload without timing.",
+      "retirement": "Keep separate while required. Recheck isolation on contract change."
+    },
+    {
+      "id": "io-native-semantics",
+      "role": "gate",
+      "paths": [
+        "util/owlapi-reference/VerifyBenchmarkIoSemantics.java"
+      ],
+      "callers": "Semantic JVM launch",
+      "subject": "Released Java classpath or separate pinned source oracle",
+      "operation": "Declaration content after I/O",
+      "metrics": "No timing",
+      "output": "Java semantic observations",
+      "readers": "Semantic verifier",
+      "replacement": "Retain this obligation outside performance results.",
+      "parity": "Preserve disagreement with JS without timing.",
+      "retirement": "Keep separate while required. Recheck isolation on contract change."
+    },
+    {
+      "id": "api-surface",
+      "role": "gate",
+      "paths": [
+        "util/compare-java-api-surface.mjs",
+        "util/generate-java-api-surface.mjs",
+        "util/public-api-members.mjs"
+      ],
+      "callers": "Node API surface comparison",
+      "subject": "Java API and JS members",
+      "operation": "Map coverage against group definitions",
+      "metrics": "Member counts",
+      "output": "Surface differences",
+      "readers": "API maintainers",
+      "replacement": "Retain this obligation outside performance results.",
+      "parity": "Missing members remain visible without running groups.",
+      "retirement": "Keep separate while required. Recheck isolation on contract change."
+    },
+    {
+      "id": "legacy-controller",
+      "role": "producer",
+      "paths": [
+        "util/owlapi-reference/compare-java-js.mjs"
+      ],
+      "callers": "npm run compare:java-js including Node heap and protected subprocess modes",
+      "subject": "Verified JS package or explicit source candidate and Released Java classpath or separate pinned source oracle",
+      "operation": "Prepare, run and verify loads, balanced pilot and confirmation, JS-only and grouped trials",
+      "metrics": "hrtime.bigint or nanoTime ns, memory bytes or grouped ms and Date.now worker windows ms",
+      "output": "Attempts and reports",
+      "readers": "Legacy report and maintainers",
+      "replacement": "performance command and common lifecycle",
+      "parity": "Replay order, controls, worker refusal and incomplete attempt.",
+      "retirement": "Remove independent route after caller and reader parity."
+    },
+    {
+      "id": "legacy-correctness",
+      "role": "gate",
+      "paths": [
+        "util/owlapi-reference/compare-java-js.mjs",
+        "util/owlapi-reference/comparison-verdicts.mjs"
+      ],
+      "callers": "compare:java-js and release-semantics",
+      "subject": "Verified JS package or explicit source candidate and Released Java classpath or separate pinned source oracle",
+      "operation": "Judge behavior and structure without performance request",
+      "metrics": "No timing",
+      "output": "Comparison proof",
+      "readers": "Release corpus and semantic tests",
+      "replacement": "Retain this obligation outside performance results.",
+      "parity": "Reject semantic differences independently of speed.",
+      "retirement": "Keep separate while required. Recheck isolation on contract change."
+    },
+    {
+      "id": "legacy-js",
+      "role": "producer",
+      "paths": [
+        "util/owlapi-reference/run-comparison-js.mjs"
+      ],
+      "callers": "Controller Node request and result paths",
+      "subject": "Verified JS package or explicit source candidate",
+      "operation": "Load cold and warm, capture checkpoints and dynamic API groups",
+      "metrics": "hrtime.bigint ns, group ms and memory bytes",
+      "output": "JS result file",
+      "readers": "Comparison controller",
+      "replacement": "Common isolated JS worker",
+      "parity": "Compare transport, phases, model, missing trial and peak handling.",
+      "retirement": "Remove independent route after caller and reader parity."
+    },
+    {
+      "id": "legacy-java",
+      "role": "producer",
+      "paths": [
+        "util/owlapi-reference/RunOntologyComparisonCase.java"
+      ],
+      "callers": "Controller JVM case request",
+      "subject": "Released Java classpath or separate pinned source oracle",
+      "operation": "Cold and warm load trials and checkpoints",
+      "metrics": "System.nanoTime ns and memory bytes",
+      "output": "Java result",
+      "readers": "Comparison controller",
+      "replacement": "Common Java workload",
+      "parity": "Verify source start, manager start, missing input and closure.",
+      "retirement": "Remove independent route after caller and reader parity."
+    },
+    {
+      "id": "legacy-js-semantics",
+      "role": "gate",
+      "paths": [
+        "util/owlapi-reference/run-comparison-js.mjs"
+      ],
+      "callers": "Comparison semantic requests",
+      "subject": "Verified JS package or explicit source candidate",
+      "operation": "Observe behavior and structural model",
+      "metrics": "No timing",
+      "output": "Case observations",
+      "readers": "caseVerdict",
+      "replacement": "Retain this obligation outside performance results.",
+      "parity": "Semantic-only request produces no timing verdict.",
+      "retirement": "Keep separate while required. Recheck isolation on contract change."
+    },
+    {
+      "id": "legacy-java-semantics",
+      "role": "gate",
+      "paths": [
+        "util/owlapi-reference/RunOntologyComparisonCase.java"
+      ],
+      "callers": "Comparison semantic requests",
+      "subject": "Released Java classpath or separate pinned source oracle",
+      "operation": "Observe behavior and structural model",
+      "metrics": "No timing",
+      "output": "Case observations",
+      "readers": "caseVerdict",
+      "replacement": "Retain this obligation outside performance results.",
+      "parity": "Semantic-only request produces no timing verdict.",
+      "retirement": "Keep separate while required. Recheck isolation on contract change."
+    },
+    {
+      "id": "structure-diagnostics",
+      "role": "shared",
+      "paths": [
+        "util/owlapi-reference/OntologyStructuralComparison.java"
+      ],
+      "callers": "RunOntologyComparisonCase",
+      "subject": "Java ontology",
+      "operation": "Trace structural comparison phases",
+      "metrics": "System.nanoTime ns",
+      "output": "Phase diagnostics",
+      "readers": "Native case diagnostics",
+      "replacement": "Typed diagnostic attachment",
+      "parity": "Keep phase boundaries outside load measurements.",
+      "retirement": "Keep one owner while referenced. Remove duplicates after parity."
+    },
+    {
+      "id": "native-memory",
+      "role": "shared",
+      "paths": [
+        "util/owlapi-reference/ComparisonMemoryCheckpoint.java"
+      ],
+      "callers": "Native drivers",
+      "subject": "Java process",
+      "operation": "Observe JVM checkpoints",
+      "metrics": "Memory bytes",
+      "output": "Checkpoint observations",
+      "readers": "Load and grouped memory readers",
+      "replacement": "Shared Java checkpoint sampler",
+      "parity": "Preserve phase roster and unavailable signals.",
+      "retirement": "Keep one owner while referenced. Remove duplicates after parity."
+    },
+    {
+      "id": "worker-sampler",
+      "role": "shared",
+      "paths": [
+        "util/owlapi-reference/comparison-performance.mjs"
+      ],
+      "callers": "measureComparisonWorker and performanceWorkerReporter",
+      "subject": "Verified JS package or explicit source candidate and Released Java classpath or separate pinned source oracle",
+      "operation": "Spawn, sample and reconcile worker exits",
+      "metrics": "Wall ms, memory bytes",
+      "output": "Worker envelope",
+      "readers": "Controller and runner",
+      "replacement": "Shared process sampler",
+      "parity": "Exercise launch failure and post-spawn death.",
+      "retirement": "Keep one owner while referenced. Remove duplicates after parity."
+    },
+    {
+      "id": "load-statistics",
+      "role": "shared",
+      "paths": [
+        "util/owlapi-reference/comparison-performance.mjs",
+        "util/owlapi-reference/comparison-statistics.mjs",
+        "util/owlapi-reference/comparison-blocks.mjs"
+      ],
+      "callers": "Legacy load reports and balanced plan",
+      "subject": "Verified JS package or explicit source candidate and Released Java classpath or separate pinned source oracle",
+      "operation": "Compute isolated and balanced summaries and block counts",
+      "metrics": "Load ns, memory bytes, ratios",
+      "output": "Statistics and balanced design",
+      "readers": "Comparison reports",
+      "replacement": "Single estimator per protocol",
+      "parity": "Replay unbalanced blocks, source clock and median vectors.",
+      "retirement": "Keep one owner while referenced. Remove duplicates after parity."
+    },
+    {
+      "id": "host-envelope",
+      "role": "shared",
+      "paths": [
+        "util/owlapi-reference/comparison-measurement.mjs",
+        "docs/performance/java-js-memory-budgets.json",
+        "util/owlapi-reference/comparison-envelopes.mjs"
+      ],
+      "callers": "Comparison controllers",
+      "subject": "Host and worker roster",
+      "operation": "Seal admission and assess background CPU and reserves",
+      "metrics": "Date.now ms, CPU fractions, bytes",
+      "output": "Host envelope",
+      "readers": "Comparison and report update",
+      "replacement": "Common host admission",
+      "parity": "Reject missing windows and insufficient reserve.",
+      "retirement": "Keep one owner while referenced. Remove duplicates after parity."
+    },
+    {
+      "id": "windows-job",
+      "role": "shared",
+      "paths": [
+        "util/owlapi-reference/run-comparison-job.ps1",
+        "util/owlapi-reference/comparison-job.mjs"
+      ],
+      "callers": "PowerShell job via comparison-job",
+      "subject": "Windows child process tree",
+      "operation": "Constrain memory and enforce drain and timeout",
+      "metrics": "Stopwatch, wall limit, MiB budgets and bytes",
+      "output": "Job observations and exit",
+      "readers": "Comparison controllers",
+      "replacement": "Shared Windows guard",
+      "parity": "Refuse undersized heap and preserve timeout and drain failures.",
+      "retirement": "Keep one owner while referenced. Remove duplicates after parity."
+    },
+    {
+      "id": "npm-performance",
+      "role": "delegate",
+      "paths": [
+        "package.json",
+        "docs/development/npm-scripts.md",
+        "util/performance/README.md"
+      ],
+      "callers": "npm run performance",
+      "subject": "Forwarded arguments",
+      "operation": "Dispatch to CLI",
+      "metrics": "No clock",
+      "output": "Child exit and output",
+      "readers": "CLI",
+      "replacement": "performance command",
+      "parity": "Resolve script target and verify argument forwarding.",
+      "retirement": "Keep while target is authoritative."
+    },
+    {
+      "id": "npm-compare-java-js",
+      "role": "delegate",
+      "paths": [
+        "package.json",
+        "docs/development/npm-scripts.md",
+        "util/owlapi-reference/README.md"
+      ],
+      "callers": "npm run compare:java-js",
+      "subject": "Forwarded arguments",
+      "operation": "Dispatch to comparison controller",
+      "metrics": "No clock",
+      "output": "Child exit and output",
+      "readers": "comparison controller",
+      "replacement": "Common command and validated views",
+      "parity": "Resolve script target and verify argument forwarding.",
+      "retirement": "Remove after final migrated invocation."
+    },
+    {
+      "id": "npm-report-java-js",
+      "role": "delegate",
+      "paths": [
+        "package.json",
+        "docs/development/npm-scripts.md",
+        "docs/performance/performance-report-maintenance.md"
+      ],
+      "callers": "npm run report:java-js",
+      "subject": "Forwarded arguments",
+      "operation": "Dispatch to report command",
+      "metrics": "No clock",
+      "output": "Child exit and output",
+      "readers": "report command",
+      "replacement": "Common command and validated views",
+      "parity": "Resolve script target and verify argument forwarding.",
+      "retirement": "Remove after final migrated invocation."
+    },
+    {
+      "id": "npm-corpus-shadow",
+      "role": "delegate",
+      "paths": [
+        "package.json",
+        "docs/development/npm-scripts.md"
+      ],
+      "callers": "npm run corpus:shadow",
+      "subject": "Forwarded arguments",
+      "operation": "Dispatch to release corpus producer",
+      "metrics": "No clock",
+      "output": "Child exit and output",
+      "readers": "release corpus producer",
+      "replacement": "Keep release gate.",
+      "parity": "Resolve script target and verify argument forwarding.",
+      "retirement": "Keep while target is authoritative."
+    },
+    {
+      "id": "local-measure",
+      "role": "producer",
+      "paths": [
+        "util/performance/cli.mjs"
+      ],
+      "callers": "performance measure",
+      "subject": "npm or archive JS consumer",
+      "operation": "Plan or start standalone load",
+      "metrics": "hrtime.bigint ns and peak working set bytes",
+      "output": "Local run or dry plan",
+      "readers": "performance list and compare",
+      "replacement": "Shared schedule and current writer",
+      "parity": "Match dry-run scope, refusal and sealed attempt.",
+      "retirement": "Keep as shared owner. Retire only superseded logic after reader migration."
+    },
+    {
+      "id": "campaign-schedule",
+      "role": "producer",
+      "paths": [
+        "util/performance/campaign-cli.mjs"
+      ],
+      "callers": "performance schedule via cli.mjs",
+      "subject": "npm or archive JS consumer",
+      "operation": "Prepare and execute shared schedule with distinct participants",
+      "metrics": "hrtime.bigint ns and peak working set bytes",
+      "output": "Campaign plan and runs",
+      "readers": "performance compare",
+      "replacement": "Same schedule and writer as standalone",
+      "parity": "Check predecessor chain and distinct control copies.",
+      "retirement": "Keep as shared owner. Retire only superseded logic after reader migration."
+    },
+    {
+      "id": "saved-runs",
+      "role": "shared",
+      "paths": [
+        "util/performance/cli.mjs",
+        "util/performance/campaign-cli.mjs"
+      ],
+      "callers": "performance list and compare",
+      "subject": "Local standalone or campaign files",
+      "operation": "Read saved runs and render comparisons",
+      "metrics": "Stored ns, bytes and ratios",
+      "output": "List, text or JSON",
+      "readers": "CLI users",
+      "replacement": "Common validated projection",
+      "parity": "No pairing by digest alone. Reject incompatible methods.",
+      "retirement": "Keep one owner while referenced. Remove duplicates after parity."
+    },
+    {
+      "id": "case-plan",
+      "role": "shared",
+      "paths": [
+        "util/performance/plan.mjs",
+        "util/performance/input-identity.mjs",
+        "util/performance/verify-inputs.mjs",
+        "docs/performance/benchmark-policy.json"
+      ],
+      "callers": "measure and schedule",
+      "subject": "npm or archive JS consumer",
+      "operation": "Select ontology.load, verify pinned inputs and method",
+      "metrics": "Cold, reload and peak counts, estimate only",
+      "output": "Portable plan and private load request",
+      "readers": "Runner",
+      "replacement": "Catalogue metadata and policy",
+      "parity": "Rename pinned imported fixture and reject changed digest or closure.",
+      "retirement": "Keep one owner while referenced. Remove duplicates after parity."
+    },
+    {
+      "id": "campaign-plan",
+      "role": "shared",
+      "paths": [
+        "util/performance/campaign-plan.mjs",
+        "util/performance/pairing.mjs"
+      ],
+      "callers": "schedule and comparison readers",
+      "subject": "npm or archive JS consumer",
+      "operation": "Plan controls, participants and balanced rounds",
+      "metrics": "Round counts, no clock",
+      "output": "Validated plan and round order",
+      "readers": "Runner and comparison",
+      "replacement": "Versioned policy and common scheduler",
+      "parity": "Change test controls once, reject stale set and replay v2.",
+      "retirement": "Keep one owner while referenced. Remove duplicates after parity."
+    },
+    {
+      "id": "js-install",
+      "role": "shared",
+      "paths": [
+        "util/performance/subject.mjs",
+        "util/performance/dependency-pins.mjs",
+        "util/owlapi-reference/comparison-subject.mjs",
+        "util/owlapi-reference/comparison-campaign.mjs"
+      ],
+      "callers": "installSubject, installCandidate and campaignSubject",
+      "subject": "npm or archive JS consumer or identified source",
+      "operation": "Verify provenance, dependency pins, installation and sibling layout",
+      "metrics": "No clock",
+      "output": "Verified subject and lock",
+      "readers": "Load and comparison controllers",
+      "replacement": "Single JS admission path",
+      "parity": "Refuse package substitution and fallback. Keep equal sibling paths.",
+      "retirement": "Keep one owner while referenced. Remove duplicates after parity."
+    },
+    {
+      "id": "js-public-api",
+      "role": "shared",
+      "paths": [
+        "util/owlapi-reference/comparison-public-api.mjs"
+      ],
+      "callers": "loadPublicApi via comparison-subject",
+      "subject": "Selected JS entry",
+      "operation": "Resolve public exports",
+      "metrics": "No clock",
+      "output": "Loaded API",
+      "readers": "Comparison workers and semantics",
+      "replacement": "Common verified public entry",
+      "parity": "Reject absent export and wrong entry.",
+      "retirement": "Keep one owner while referenced. Remove duplicates after parity."
+    },
+    {
+      "id": "consumer-resolution",
+      "role": "shared",
+      "paths": [
+        "util/performance/resolution.mjs",
+        "util/performance/runtime-index.mjs",
+        "util/performance/runtime-resolution.mjs",
+        "util/performance/consumer-entry.mjs",
+        "util/owlapi-reference/comparison-resolution.mjs"
+      ],
+      "callers": "JS admission and runtime hooks",
+      "subject": "npm or archive JS consumer",
+      "operation": "Check installed files, import edges and package bindings",
+      "metrics": "No clock",
+      "output": "Verified index and resolution signals",
+      "readers": "Runner and worker",
+      "replacement": "Common resolution controls",
+      "parity": "Reject changed dependencies and escaped binding.",
+      "retirement": "Keep one owner while referenced. Remove duplicates after parity."
+    },
+    {
+      "id": "resolution-probe",
+      "role": "shared",
+      "paths": [
+        "util/performance/resolution-probe.mjs"
+      ],
+      "callers": "Generated consumer entry",
+      "subject": "npm or archive JS consumer",
+      "operation": "Probe dependency resolution outside timing",
+      "metrics": "No clock",
+      "output": "Probe observations",
+      "readers": "JS verification",
+      "replacement": "Shared untimed verification",
+      "parity": "Missing or incorrect binding cannot supply a valid reading.",
+      "retirement": "Keep one owner while referenced. Remove duplicates after parity."
+    },
+    {
+      "id": "binding-probe",
+      "role": "shared",
+      "paths": [
+        "util/performance/binding-probe.mjs"
+      ],
+      "callers": "Generated consumer entry",
+      "subject": "npm or archive JS consumer",
+      "operation": "Observe expected binding outside timing",
+      "metrics": "No clock",
+      "output": "Probe observations",
+      "readers": "JS verification",
+      "replacement": "Shared untimed verification",
+      "parity": "Missing or incorrect binding cannot supply a valid reading.",
+      "retirement": "Keep one owner while referenced. Remove duplicates after parity."
+    },
+    {
+      "id": "catalogue",
+      "role": "shared",
+      "paths": [
+        "util/owlapi-reference/comparison-cases.mjs",
+        "util/owlapi-reference/comparison-fixtures.mjs",
+        "util/owlapi-reference/comparison-fixtures.json",
+        "util/owlapi-reference/comparison-fixture-recovery.json",
+        "util/owlapi-reference/comparison-ifcowl.mjs",
+        "docs/performance/ontology-benchmark-fixtures.json"
+      ],
+      "callers": "Plan and comparison case selection",
+      "subject": "Pinned catalogue",
+      "operation": "Resolve cases, aliases, imports and transport",
+      "metrics": "Bytes and hashes, no clock",
+      "output": "Case and fixture requests",
+      "readers": "JS and Java workers",
+      "replacement": "Generic catalogue-to-request path",
+      "parity": "Preserve named historical scenarios, alias, missing import and cycle checks.",
+      "retirement": "Keep one owner while referenced. Remove duplicates after parity."
+    },
+    {
+      "id": "load-adapter",
+      "role": "shared",
+      "paths": [
+        "util/owlapi-reference/comparison-load.mjs",
+        "util/owlapi-reference/comparison-clock.mjs"
+      ],
+      "callers": "JS load workers",
+      "subject": "npm or archive JS consumer or explicit source",
+      "operation": "Prepare transport and execute manager load",
+      "metrics": "process.hrtime.bigint ns",
+      "output": "Load and model observations",
+      "readers": "Worker readers",
+      "replacement": "Common JS loader with explicit protocol",
+      "parity": "Preserve strict-first failure and source-through-load start.",
+      "retirement": "Keep one owner while referenced. Remove duplicates after parity."
+    },
+    {
+      "id": "isolated-runner",
+      "role": "producer",
+      "paths": [
+        "util/performance/runner.mjs"
+      ],
+      "callers": "measureRun, runSchedule and protected controller child",
+      "subject": "npm or archive JS consumer",
+      "operation": "Dispatch fresh workers and append observed trials",
+      "metrics": "hrtime.bigint ns and peak working set bytes",
+      "output": "Attempt stream",
+      "readers": "Records writer",
+      "replacement": "Common execution lifecycle",
+      "parity": "Preserve order, interrupted prefix, controller drain and memory refusal.",
+      "retirement": "Keep as shared owner. Retire only superseded logic after reader migration."
+    },
+    {
+      "id": "isolated-worker",
+      "role": "producer",
+      "paths": [
+        "util/performance/worker.mjs",
+        "util/performance/worker-environment.mjs",
+        "util/performance/network-clients.mjs"
+      ],
+      "callers": "Runner generated consumer entry",
+      "subject": "npm or archive JS consumer",
+      "operation": "Offline isolated load and reload with model evidence",
+      "metrics": "hrtime.bigint ns and peak working set bytes",
+      "output": "Worker observation",
+      "readers": "Runner",
+      "replacement": "Common JS engine worker",
+      "parity": "Retain same phase clocks and reject network or model mismatch.",
+      "retirement": "Keep as shared owner. Retire only superseded logic after reader migration."
+    },
+    {
+      "id": "reading-validation",
+      "role": "shared",
+      "paths": [
+        "util/performance/worker-readings.mjs",
+        "util/performance/load-observation.mjs",
+        "util/performance/failure-outcome.mjs",
+        "util/performance/structural-outcome.mjs",
+        "util/performance/model-outcome.mjs",
+        "util/performance/import-evidence.mjs"
+      ],
+      "callers": "Worker and runner",
+      "subject": "npm or archive JS consumer",
+      "operation": "Validate observations, outcomes and import evidence",
+      "metrics": "hrtime.bigint ns and peak working set bytes",
+      "output": "Readings or explicit failures",
+      "readers": "Records writer",
+      "replacement": "Common typed reading validation",
+      "parity": "Reject partial success on invalid closure or failed worker.",
+      "retirement": "Keep one owner while referenced. Remove duplicates after parity."
+    },
+    {
+      "id": "host",
+      "role": "shared",
+      "paths": [
+        "util/performance/measurement-host.mjs",
+        "util/performance/process-qos.mjs"
+      ],
+      "callers": "Runner",
+      "subject": "Local measurement host",
+      "operation": "Observe QoS and memory admission",
+      "metrics": "Host sampling ms and bytes",
+      "output": "Host facts",
+      "readers": "Runner",
+      "replacement": "Common host controls",
+      "parity": "Preserve reserve checks and dedicated-first Linux rule.",
+      "retirement": "Keep one owner while referenced. Remove duplicates after parity."
+    },
+    {
+      "id": "host-lock",
+      "role": "shared",
+      "paths": [
+        "scripts/comparison-host-lock.mjs"
+      ],
+      "callers": "CLI, comparison and test processes",
+      "subject": "Local controller tree",
+      "operation": "Serialize work and drain child processes",
+      "metrics": "Lock lifetime, no result clock",
+      "output": "Lease and drain outcome",
+      "readers": "Controllers",
+      "replacement": "Shared host lock",
+      "parity": "Competing controller and surviving child prevent admission.",
+      "retirement": "Keep one owner while referenced. Remove duplicates after parity."
+    },
+    {
+      "id": "jest-lock",
+      "role": "gate",
+      "paths": [
+        "scripts/jest-comparison-host-setup.mjs",
+        "scripts/jest-comparison-host-teardown.mjs",
+        "package.json"
+      ],
+      "callers": "Jest global setup and teardown",
+      "subject": "Test processes",
+      "operation": "Avoid concurrent host use",
+      "metrics": "No clock",
+      "output": "Lock state",
+      "readers": "Jest",
+      "replacement": "Retain this obligation outside performance results.",
+      "parity": "Check exclusion without emitting readings.",
+      "retirement": "Keep separate while required. Recheck isolation on contract change."
+    },
+    {
+      "id": "record-write",
+      "role": "shared",
+      "paths": [
+        "util/performance/records.mjs",
+        "util/performance/append-recovery.mjs"
+      ],
+      "callers": "Runner append and CLI recovery",
+      "subject": "Standalone v1 and scheduled v2",
+      "operation": "Serialize, validate, seal and recover local attempts",
+      "metrics": "Raw ns, bytes and sequence numbers",
+      "output": "JSONL files",
+      "readers": "Saved run readers",
+      "replacement": "Single current versioned writer",
+      "parity": "Verify size, predecessor and interrupted prefix without rewriting sealed files.",
+      "retirement": "Keep as shared owner. Retire only superseded logic after reader migration."
+    },
+    {
+      "id": "record-replay",
+      "role": "historical",
+      "paths": [
+        "util/performance/records.mjs",
+        "docs/performance/readings/run-1.schema.json",
+        "docs/performance/readings/run-2.schema.json",
+        "util/performance/pairing.mjs"
+      ],
+      "callers": "readRun via list and compare",
+      "subject": "v1 and v2 JSONL",
+      "operation": "Validate original schema and controls",
+      "metrics": "Original ns and bytes",
+      "output": "Validated runs",
+      "readers": "Saved comparisons",
+      "replacement": "Read-only versioned replay.",
+      "parity": "Replay without worker or rewrite. Reject weakened historical controls.",
+      "retirement": "Keep only for named replay need. Remove on final reader migration."
+    },
+    {
+      "id": "comparison-values",
+      "role": "shared",
+      "paths": [
+        "util/performance/comparison.mjs",
+        "util/performance/calculations.mjs"
+      ],
+      "callers": "savedComparison",
+      "subject": "Validated run sets",
+      "operation": "Calculate paired or independent comparisons",
+      "metrics": "ns, bytes, ratios and uncertainty",
+      "output": "Computed values",
+      "readers": "CLI comparison",
+      "replacement": "Single calculation per estimator",
+      "parity": "Compare frozen vectors, incompatible methods and missing rounds.",
+      "retirement": "Keep one owner while referenced. Remove duplicates after parity."
+    },
+    {
+      "id": "linux-qualification",
+      "role": "gate",
+      "paths": [
+        ".github/workflows/qualify-performance-linux.yml",
+        "util/performance/qualification/linux.mjs",
+        "util/performance/qualification/participant.mjs",
+        "util/performance/qualification/subreaper.py"
+      ],
+      "callers": "Linux harness workflow runs linux.mjs and child probes",
+      "subject": "Synthetic host participants",
+      "operation": "Exercise lock, drain and host restrictions",
+      "metrics": "hrtime.bigint ns and performance.now ms",
+      "output": "Qualification observations",
+      "readers": "Harness workflow",
+      "replacement": "Retain this obligation outside performance results.",
+      "parity": "Synthetic probes must not create campaign results.",
+      "retirement": "Keep separate while required. Recheck isolation on contract change."
+    },
+    {
+      "id": "legacy-protocol",
+      "role": "shared",
+      "paths": [
+        "util/owlapi-reference/comparison-job.mjs"
+      ],
+      "callers": "Comparison controller",
+      "subject": "Admitted subjects and prior pilot",
+      "operation": "Choose transport, heaps, roster and balanced schedule",
+      "metrics": "Round counts and MiB",
+      "output": "Plan and launch options",
+      "readers": "Windows and Node controllers",
+      "replacement": "Common schedule with explicit protocol",
+      "parity": "Preserve pilot binding, worker count and exact 320-load heap.",
+      "retirement": "Keep one owner while referenced. Remove duplicates after parity."
+    },
+    {
+      "id": "legacy-evidence",
+      "role": "shared",
+      "paths": [
+        "util/owlapi-reference/comparison-evidence.mjs"
+      ],
+      "callers": "Comparison and profile writers",
+      "subject": "Original observations",
+      "operation": "Fingerprint, publish and validate worker files",
+      "metrics": "Byte digests, no workload clock",
+      "output": "Immutable receipts",
+      "readers": "Comparison verification",
+      "replacement": "Current record writer for measurements",
+      "parity": "Reject partial worker file and changed harness.",
+      "retirement": "Keep shared identity and non-performance publication. Retire duplicate result writing after cutover."
+    },
+    {
+      "id": "oracle",
+      "role": "shared",
+      "paths": [
+        "util/owlapi-reference/comparison-oracle.mjs",
+        "util/owlapi-reference/validate-released-oracle.mjs",
+        "scripts/java-toolchain.mjs"
+      ],
+      "callers": "Comparison controller and profilers",
+      "subject": "Locked Java release or separate pinned source",
+      "operation": "Admit classpath and select JVM",
+      "metrics": "No clock",
+      "output": "Verified classpath and Java tools",
+      "readers": "Java launchers",
+      "replacement": "admitReleasedClasspath and one Java launcher",
+      "parity": "Reject jar drift, source substitution and undeclared JVM options.",
+      "retirement": "Keep one owner while referenced. Remove duplicates after parity."
+    },
+    {
+      "id": "java-observation",
+      "role": "shared",
+      "paths": [
+        "util/owlapi-reference/run-java-observation.mjs"
+      ],
+      "callers": "Node classpath file, source and output or runJavaObservation",
+      "subject": "Caller supplied Java classpath",
+      "operation": "Execute observation via JVM argument file",
+      "metrics": "Timeout ms, heap MiB",
+      "output": "Child stdout and status",
+      "readers": "Baseline and semantic callers",
+      "replacement": "Use verified launcher for measurements",
+      "parity": "Reject unverified measurement classpath. Preserve semantic invocation.",
+      "retirement": "Remove measurement bypass on final migration. Keep required correctness launcher."
+    },
+    {
+      "id": "classpath-helper",
+      "role": "gate",
+      "paths": [
+        "util/owlapi-reference/RunWithClasspath.java"
+      ],
+      "callers": "Java classpath file, extra entry and main class",
+      "subject": "Explicit classpath",
+      "operation": "Dispatch helper class",
+      "metrics": "No clock",
+      "output": "Child output",
+      "readers": "Java reference maintainers",
+      "replacement": "Retain this obligation outside performance results.",
+      "parity": "No accepted timing via arbitrary main class.",
+      "retirement": "Keep separate while required. Recheck isolation on contract change."
+    },
+    {
+      "id": "storage-fixture",
+      "role": "gate",
+      "paths": [
+        "util/performance/run-write-child.mjs"
+      ],
+      "callers": "records.test.mjs subprocess",
+      "subject": "Synthetic rows",
+      "operation": "Pause write or inject storage failure",
+      "metrics": "No clock",
+      "output": "Interrupted file",
+      "readers": "Record recovery tests",
+      "replacement": "Retain this obligation outside performance results.",
+      "parity": "Fixture cannot run a workload.",
+      "retirement": "Keep separate while required. Recheck isolation on contract change."
+    },
+    {
+      "id": "lock-fixture",
+      "role": "gate",
+      "paths": [
+        "util/performance/controller-lock-child.js"
+      ],
+      "callers": "records.test.mjs subprocess",
+      "subject": "Fixture SQLite lock",
+      "operation": "Coordinate contention",
+      "metrics": "No clock",
+      "output": "IPC barriers",
+      "readers": "Record lock tests",
+      "replacement": "Retain this obligation outside performance results.",
+      "parity": "Require contested lease and no live measurement.",
+      "retirement": "Keep separate while required. Recheck isolation on contract change."
+    },
+    {
+      "id": "profile-controller",
+      "role": "producer",
+      "paths": [
+        "util/owlapi-reference/profiling/ontology-loads.mjs"
+      ],
+      "callers": "Node ontology-loads.mjs with source or --consumer",
+      "subject": "Explicit checkout or prepared package and source-mode Java and WebVOWL inputs",
+      "operation": "Bind offline load or application profile to measured identity",
+      "metrics": "CPU samples, windows ms and bytes",
+      "output": "Profile JSON",
+      "readers": "profiling/results.mjs",
+      "replacement": "Common workload and typed attachments",
+      "parity": "Check source identity, input pins and paired reference model.",
+      "retirement": "Remove independent route after caller and reader parity."
+    },
+    {
+      "id": "profile-worker",
+      "role": "producer",
+      "paths": [
+        "util/owlapi-reference/profiling/profile-load-worker.mjs"
+      ],
+      "callers": "ontology-loads dynamic profileLoad",
+      "subject": "Explicit checkout or prepared package or Java",
+      "operation": "Launch separate instrumented load and reduce recordings",
+      "metrics": "Sample counts and windows ms",
+      "output": "Engine profile",
+      "readers": "ontology-loads.mjs",
+      "replacement": "Common launcher with isolated profiling hooks",
+      "parity": "Match warmups, window counts and missing recording refusal.",
+      "retirement": "Remove independent route after caller and reader parity."
+    },
+    {
+      "id": "profile-stages",
+      "role": "producer",
+      "paths": [
+        "util/owlapi-reference/profiling/js-stages.mjs"
+      ],
+      "callers": "profileLoad Node child",
+      "subject": "Explicit checkout or prepared package",
+      "operation": "Instrument per-document phases and GC overlap",
+      "metrics": "performance.now ms and RSS bytes",
+      "output": "Stage observations",
+      "readers": "profileLoad",
+      "replacement": "Typed stage attachment",
+      "parity": "Match totals, phase calls, GC overlap and model.",
+      "retirement": "Remove independent route after caller and reader parity."
+    },
+    {
+      "id": "profile-webvowl",
+      "role": "producer",
+      "paths": [
+        "util/owlapi-reference/profiling/webvowl-open.mjs"
+      ],
+      "callers": "ontology-loads application child",
+      "subject": "WebVOWL checkout and selected JS",
+      "operation": "Open through canonical VOWL operation and inspect preview",
+      "metrics": "performance.now ms and CPU samples",
+      "output": "Application profile",
+      "readers": "ontology-loads.mjs",
+      "replacement": "Application workload attachment",
+      "parity": "Keep preview and total clocks distinct. Preserve timeout.",
+      "retirement": "Remove independent route after caller and reader parity."
+    },
+    {
+      "id": "profile-v8",
+      "role": "shared",
+      "paths": [
+        "util/owlapi-reference/profiling/v8-samples.mjs"
+      ],
+      "callers": "Profiling JS imports",
+      "subject": "V8 inspector",
+      "operation": "Attribute sampled frames",
+      "metrics": "CPU sample counts",
+      "output": "Frame summaries",
+      "readers": "JS profilers",
+      "replacement": "Shared V8 attachment",
+      "parity": "Check frame attribution and unmatched samples.",
+      "retirement": "Keep one owner while referenced. Remove duplicates after parity."
+    },
+    {
+      "id": "profile-jfr",
+      "role": "shared",
+      "paths": [
+        "util/owlapi-reference/profiling/ReadLoadRecording.java"
+      ],
+      "callers": "profileLoad Java recording reader",
+      "subject": "JFR events",
+      "operation": "Reduce outermost load windows",
+      "metrics": "Instant and Duration to ms, sample counts",
+      "output": "Load sample summary",
+      "readers": "profileLoad",
+      "replacement": "JFR attachment",
+      "parity": "Exclude events outside measured windows.",
+      "retirement": "Keep one owner while referenced. Remove duplicates after parity."
+    },
+    {
+      "id": "profile-summary",
+      "role": "shared",
+      "paths": [
+        "util/owlapi-reference/profiling/results.mjs"
+      ],
+      "callers": "Node results.mjs source or --packed",
+      "subject": "Completed profiles",
+      "operation": "Join original trials and reduce CPU observations",
+      "metrics": "Sample counts and ms",
+      "output": "Summary JSON",
+      "readers": "Profile study maintainers",
+      "replacement": "Common calculations and typed projection",
+      "parity": "Reject mismatched profile pins and warmups.",
+      "retirement": "Keep one owner while referenced. Remove duplicates after parity."
+    },
+    {
+      "id": "profile-archive",
+      "role": "historical",
+      "paths": [
+        "docs/performance/ontology-load-and-webvowl-worker-profiles.json",
+        "docs/performance/ontology-load-optimization-studies.md"
+      ],
+      "callers": "Study links",
+      "subject": "Captured profile data",
+      "operation": "Read prior observations",
+      "metrics": "Stored samples and ms",
+      "output": "Study evidence",
+      "readers": "Optimization study readers",
+      "replacement": "Read-only versioned replay.",
+      "parity": "Resolve Git revision without a profiling run.",
+      "retirement": "Remove tracked profile after links point to original Git revision. Fold index into guide."
+    },
+    {
+      "id": "report-build",
+      "role": "shared",
+      "paths": [
+        "util/owlapi-reference/comparison-report.mjs",
+        "util/owlapi-reference/comparison-report-render.mjs",
+        "util/owlapi-reference/comparison-report-tables.mjs",
+        "util/owlapi-reference/comparison-report-table.js",
+        "util/owlapi-reference/comparison-report-version-view.mjs",
+        "util/owlapi-reference/comparison-report-versions.mjs",
+        "util/owlapi-reference/comparison-report-source-text.mjs",
+        "util/owlapi-reference/comparison-report.css"
+      ],
+      "callers": "report:java-js default and --check",
+      "subject": "Verified legacy editions",
+      "operation": "Render and check tracked HTML",
+      "metrics": "Stored load ns, group ms and memory bytes",
+      "output": "HTML or drift failure",
+      "readers": "Maintainers and portable workflow",
+      "replacement": "One generated site",
+      "parity": "Reproduce final bytes offline before retirement.",
+      "retirement": "Remove after byte-identical live delivery and caller migration."
+    },
+    {
+      "id": "report-update",
+      "role": "shared",
+      "paths": [
+        "util/owlapi-reference/comparison-report.mjs",
+        "util/owlapi-reference/comparison-report-update.mjs",
+        "util/owlapi-reference/comparison-report-acquisition.mjs"
+      ],
+      "callers": "report:java-js update",
+      "subject": "Verified comparison originals",
+      "operation": "Select attempts and validate predecessor",
+      "metrics": "Stored load ns, group ms and memory bytes",
+      "output": "Updated edition material",
+      "readers": "Report renderer",
+      "replacement": "Validated publication projection",
+      "parity": "Reject changed originals, predecessor and missing attempts.",
+      "retirement": "Remove after last update caller moves."
+    },
+    {
+      "id": "report-rows",
+      "role": "shared",
+      "paths": [
+        "util/owlapi-reference/comparison-report-rows.mjs"
+      ],
+      "callers": "readComparisonReportRows",
+      "subject": "Verified legacy editions",
+      "operation": "Compute observed ratios and select rows",
+      "metrics": "Stored load ns, group ms and memory bytes and ratios",
+      "output": "Display rows",
+      "readers": "Report renderer",
+      "replacement": "Common calculations",
+      "parity": "Compare original ratios and excluded pairs.",
+      "retirement": "Keep one owner while referenced. Remove duplicates after parity."
+    },
+    {
+      "id": "report-replay",
+      "role": "historical",
+      "paths": [
+        "util/owlapi-reference/comparison-report.mjs",
+        "util/owlapi-reference/comparison-report-edition.mjs",
+        "util/owlapi-reference/comparison-report-evidence.mjs",
+        "util/owlapi-reference/comparison-report-git.mjs"
+      ],
+      "callers": "report:java-js export and edition readers",
+      "subject": "Verified legacy editions",
+      "operation": "Read pinned Git editions and export offline",
+      "metrics": "Stored load ns, group ms and memory bytes",
+      "output": "Portable report",
+      "readers": "Historical report readers",
+      "replacement": "Read-only versioned replay.",
+      "parity": "Verify digest and read offline without running workers.",
+      "retirement": "Keep only for named replay need. Remove on final reader migration."
+    },
+    {
+      "id": "report-materialize",
+      "role": "gate",
+      "paths": [
+        "util/owlapi-reference/comparison-report.mjs"
+      ],
+      "callers": "report:java-js materialize",
+      "subject": "Local input files and root",
+      "operation": "Materialize comparison inputs",
+      "metrics": "No clock",
+      "output": "Output file",
+      "readers": "Report maintainers",
+      "replacement": "Retain this obligation outside performance results.",
+      "parity": "Reject missing mappings without launching benchmarks.",
+      "retirement": "Move required input handling then retire report command."
+    },
+    {
+      "id": "report-drilldown",
+      "role": "historical",
+      "paths": [
+        "util/owlapi-reference/comparison-report-connector.js",
+        "util/owlapi-reference/comparison-report-connector.mjs",
+        "docs/performance/comparison-report-selection.json",
+        "docs/performance/owlapi-performance-and-compatibility.html"
+      ],
+      "callers": "HTML table interaction",
+      "subject": "Pinned legacy trials",
+      "operation": "Read selected detailed trials",
+      "metrics": "Recorded ns converted to ms and bytes",
+      "output": "Interactive trial display",
+      "readers": "Legacy report users",
+      "replacement": "Read-only versioned replay.",
+      "parity": "Check archived trial links and no measurement dispatch.",
+      "retirement": "Remove tracked copy only after byte-identical live legacy delivery. Keep archive read-only."
+    },
+    {
+      "id": "portable-report",
+      "role": "gate",
+      "paths": [
+        ".github/workflows/qualify-source-portable.yml",
+        ".github/workflows/ci.yml"
+      ],
+      "callers": "npm run report:java-js -- --check",
+      "subject": "Tracked report",
+      "operation": "Offline reproduction",
+      "metrics": "No clock",
+      "output": "Drift status",
+      "readers": "Portable qualification",
+      "replacement": "Retain this obligation outside performance results.",
+      "parity": "Reproduce bytes without workers.",
+      "retirement": "Replace check after live legacy delivery proof."
+    },
+    {
+      "id": "migration-coverage",
+      "role": "gate",
+      "paths": [
+        "scripts/verify-comparison-migration.mjs",
+        ".github/workflows/ci.yml",
+        ".github/workflows/release.yml",
+        ".github/workflows/qualify-source-portable.yml",
+        "docs/compatibility/comparison-runner-migration.json"
+      ],
+      "callers": "Node --java-jest or --source-jest",
+      "subject": "Jest reports and frozen obligations",
+      "operation": "Check migrated case coverage",
+      "metrics": "Case counts",
+      "output": "Coverage status",
+      "readers": "CI and release",
+      "replacement": "Retain this obligation outside performance results.",
+      "parity": "Missing case or duplicate cannot earn coverage.",
+      "retirement": "Keep separate while required. Recheck isolation on contract change."
+    },
+    {
+      "id": "semantic-cases",
+      "role": "gate",
+      "paths": [
+        "util/owlapi-reference/comparison-configuration.mjs",
+        "util/owlapi-reference/comparison-jsonld.mjs",
+        "util/owlapi-reference/comparison-literal-construction.mjs",
+        "util/owlapi-reference/comparison-load-publication.mjs",
+        "util/owlapi-reference/comparison-locality.mjs",
+        "util/owlapi-reference/comparison-mutation.mjs",
+        "util/owlapi-reference/comparison-parser-behavior.mjs",
+        "util/owlapi-reference/comparison-profile-identity.mjs",
+        "util/owlapi-reference/comparison-profile.mjs",
+        "util/owlapi-reference/comparison-query.mjs",
+        "util/owlapi-reference/comparison-rdfxml-expansion.mjs",
+        "util/owlapi-reference/comparison-scoped-swrl.mjs",
+        "util/owlapi-reference/comparison-storage.mjs",
+        "util/owlapi-reference/comparison-writer-fixtures.mjs",
+        "util/owlapi-reference/comparison-writer.mjs",
+        "util/owlapi-reference/comparison-xml-provider.mjs",
+        "util/owlapi-reference/comparison-transport.mjs"
+      ],
+      "callers": "Comparison case dispatch",
+      "subject": "Selected JS and Java",
+      "operation": "Exercise parser, query, mutation, provider and writer contracts",
+      "metrics": "No workload clock",
+      "output": "Behavior observations",
+      "readers": "Comparison verdicts",
+      "replacement": "Retain this obligation outside performance results.",
+      "parity": "Retain mismatch and refusal checks without timing.",
+      "retirement": "Keep separate while required. Recheck isolation on contract change."
+    },
+    {
+      "id": "functional-witness",
+      "role": "gate",
+      "paths": [
+        "util/owlapi-reference/comparison-functional-witness.mjs"
+      ],
+      "callers": "Load and profile hooks",
+      "subject": "Pinned ICEO inputs",
+      "operation": "Bound and verify functional rendering",
+      "metrics": "MiB allowance",
+      "output": "Witness observations",
+      "readers": "Load verification",
+      "replacement": "Retain this obligation outside performance results.",
+      "parity": "Reject changed input or excessive output outside timing.",
+      "retirement": "Keep separate while required. Recheck isolation on contract change."
+    },
+    {
+      "id": "rdfxml-corpus",
+      "role": "gate",
+      "paths": [
+        "util/verify-owlapi-rdfxml-corpus.mjs",
+        "util/owlapi-reference/comparison-rdfxml-corpus.mjs"
+      ],
+      "callers": "Node corpus verification and comparison",
+      "subject": "Real RDF/XML documents",
+      "operation": "Verify parser observations against expected corpus",
+      "metrics": "No workload clock",
+      "output": "Corpus verdicts",
+      "readers": "Comparison and corpus maintainers",
+      "replacement": "Retain this obligation outside performance results.",
+      "parity": "Corrupt expected observation must fail without sampling.",
+      "retirement": "Keep separate while required. Recheck isolation on contract change."
+    },
+    {
+      "id": "format-corpus",
+      "role": "shared",
+      "paths": [
+        "util/verify-owlapi-rdfxml-corpus.mjs"
+      ],
+      "callers": "comparison-format-performance import",
+      "subject": "Pinned real-world inputs",
+      "operation": "Expose benchmarkCorpusInputs",
+      "metrics": "Bytes and SHA-256",
+      "output": "Fixture metadata",
+      "readers": "Format comparison",
+      "replacement": "Common catalogue",
+      "parity": "Match existing document pins.",
+      "retirement": "Keep one owner while referenced. Remove duplicates after parity."
+    },
+    {
+      "id": "reference-replay",
+      "role": "gate",
+      "paths": [
+        "util/owlapi-reference/comparison-reference-captures.mjs",
+        "util/owlapi-reference/compare-behavior-observations.mjs",
+        "util/owlapi-reference/compare-selected-parity.mjs"
+      ],
+      "callers": "Comparison capture suites",
+      "subject": "Pinned Java reference",
+      "operation": "Compare captured observations with original behavior",
+      "metrics": "No workload clock",
+      "output": "Semantic differences",
+      "readers": "Comparison maintainers",
+      "replacement": "Retain this obligation outside performance results.",
+      "parity": "Changed semantic capture fails without producing timings.",
+      "retirement": "Keep separate while required. Recheck isolation on contract change."
+    },
+    {
+      "id": "replay-behavior-research",
+      "role": "gate",
+      "paths": [
+        "util/owlapi-reference/replay-behavior-research.mjs"
+      ],
+      "callers": "Node classpath file and output directory or reference capture",
+      "subject": "Pinned Java reference",
+      "operation": "Regenerate behavior observations",
+      "metrics": "No workload clock",
+      "output": "Reference captures",
+      "readers": "Reference comparison",
+      "replacement": "Retain this obligation outside performance results.",
+      "parity": "Only semantic observations can satisfy replay.",
+      "retirement": "Keep separate while required. Recheck isolation on contract change."
+    },
+    {
+      "id": "replay-selected-parity",
+      "role": "gate",
+      "paths": [
+        "util/owlapi-reference/replay-selected-parity.mjs"
+      ],
+      "callers": "Node classpath file and output directory or reference capture",
+      "subject": "Pinned Java reference",
+      "operation": "Regenerate selected parity cases",
+      "metrics": "No workload clock",
+      "output": "Reference captures",
+      "readers": "Reference comparison",
+      "replacement": "Retain this obligation outside performance results.",
+      "parity": "Only semantic observations can satisfy replay.",
+      "retirement": "Keep separate while required. Recheck isolation on contract change."
+    },
+    {
+      "id": "query-timing",
+      "role": "gate",
+      "paths": [
+        "util/owlapi-reference/ObserveQueryTiming.java"
+      ],
+      "callers": "Java observation",
+      "subject": "Java stream API",
+      "operation": "Observe mutation between construction and consumption",
+      "metrics": "Callbacks and values",
+      "output": "Semantic rows",
+      "readers": "Behavior replay",
+      "replacement": "Retain this obligation outside performance results.",
+      "parity": "Check lazy stream behavior without elapsed time.",
+      "retirement": "Keep separate while required. Recheck isolation on contract change."
+    },
+    {
+      "id": "resource-limits",
+      "role": "gate",
+      "paths": [
+        "util/owlapi-reference/qualify-oversized-streams.mjs"
+      ],
+      "callers": "Node protected comparison",
+      "subject": "Checkout and frozen fixtures",
+      "operation": "Exercise oversized streams",
+      "metrics": "Heap and job MiB",
+      "output": "Resource qualification",
+      "readers": "Resource maintainers",
+      "replacement": "Retain this obligation outside performance results.",
+      "parity": "Enforce limits without accepting speed results.",
+      "retirement": "Keep separate while required. Recheck isolation on contract change."
+    },
+    {
+      "id": "job-qualification",
+      "role": "gate",
+      "paths": [
+        "util/owlapi-reference/qualify-windows-memory-job.mjs"
+      ],
+      "callers": "Node synthetic job",
+      "subject": "Windows allocation child",
+      "operation": "Check Job memory enforcement",
+      "metrics": "Memory bytes",
+      "output": "Guard qualification",
+      "readers": "Windows guard maintainers",
+      "replacement": "Retain this obligation outside performance results.",
+      "parity": "Allocation failure must never become a benchmark.",
+      "retirement": "Keep separate while required. Recheck isolation on contract change."
+    },
+    {
+      "id": "java-build-cost",
+      "role": "gate",
+      "paths": [
+        "util/owlapi-reference/reference-cost-observation.mjs",
+        ".github/workflows/ci.yml"
+      ],
+      "callers": "CI Node fresh reference cost screen",
+      "subject": "Pinned Java source and empty Maven repo",
+      "operation": "Observe native build cost only",
+      "metrics": "Date.now ms",
+      "output": "CI cost observation",
+      "readers": "Reference build maintainers",
+      "replacement": "Retain this obligation outside performance results.",
+      "parity": "No benchmark or application verdict reuse.",
+      "retirement": "Keep separate while required. Recheck isolation on contract change."
+    },
+    {
+      "id": "comparison-retention",
+      "role": "gate",
+      "paths": [
+        "scripts/retained-ontology-comparison.mjs",
+        ".github/workflows/release.yml"
+      ],
+      "callers": "Release Node retention step",
+      "subject": "Verified universal-ontology source attempt",
+      "operation": "Retain behavior and structure only",
+      "metrics": "Bytes and SHA-256",
+      "output": "Comparison proof archive",
+      "readers": "Release evidence readers",
+      "replacement": "Retain this obligation outside performance results.",
+      "parity": "Reject performance selection and changed originals.",
+      "retirement": "Keep separate while required. Recheck isolation on contract change."
+    },
+    {
+      "id": "corpus-shadow",
+      "role": "gate",
+      "paths": [
+        "scripts/release-corpus-producer.mjs",
+        "util/owlapi-reference/comparison-release-evidence.mjs",
+        ".github/workflows/release.yml"
+      ],
+      "callers": "npm run corpus:shadow -- shard",
+      "subject": "Verified release candidate",
+      "operation": "Prepare, run and verify release-semantics shard",
+      "metrics": "Case counts and digests",
+      "output": "Verified case receipts",
+      "readers": "Corpus qualification",
+      "replacement": "Retain this obligation outside performance results.",
+      "parity": "Reject incomplete shard and wrong import map without timing.",
+      "retirement": "Keep separate while required. Recheck isolation on contract change."
+    },
+    {
+      "id": "corpus-readmission",
+      "role": "gate",
+      "paths": [
+        "scripts/release-corpus-artifacts.mjs",
+        "scripts/corpus-qualification-manifest.mjs"
+      ],
+      "callers": "Corpus qualification imports",
+      "subject": "Original shard receipts",
+      "operation": "Read and reconcile artifacts",
+      "metrics": "performance.now deadline ms and byte caps",
+      "output": "Bound manifest",
+      "readers": "Release qualification",
+      "replacement": "Retain this obligation outside performance results.",
+      "parity": "Timeout or changed artifact fails without workload reading.",
+      "retirement": "Keep separate while required. Recheck isolation on contract change."
+    },
+    {
+      "id": "archive-workflow",
+      "role": "gate",
+      "paths": [
+        "scripts/release-npm-measurements.mjs",
+        ".github/workflows/release.yml"
+      ],
+      "callers": "Release plan, acquire, shard, retry-plan, retry-acquire, retry-shard and aggregate",
+      "subject": "Signed npm archive evidence",
+      "operation": "Locate and authenticate archives and aggregate scans",
+      "metrics": "Bytes, hashes, performance.now download deadline ms",
+      "output": "Aggregate and shard artifacts",
+      "readers": "Release qualification",
+      "replacement": "Retain this obligation outside performance results.",
+      "parity": "Reject incomplete roster. Deadlines cannot become load readings.",
+      "retirement": "Keep separate while required. Recheck isolation on contract change."
+    },
+    {
+      "id": "archive-baseline",
+      "role": "gate",
+      "paths": [
+        "scripts/npm-measurement-baseline.mjs"
+      ],
+      "callers": "Archive measurement imports",
+      "subject": "Signed npm archive evidence",
+      "operation": "Capture and admit native OS-scoped originals",
+      "metrics": "Bytes and digests",
+      "output": "Authenticated baseline",
+      "readers": "Archive planning",
+      "replacement": "Retain this obligation outside performance results.",
+      "parity": "Reject changed provenance independently of load timings.",
+      "retirement": "Keep separate while required. Recheck isolation on contract change."
+    },
+    {
+      "id": "archive-binding",
+      "role": "gate",
+      "paths": [
+        "scripts/npm-measurement-binding.mjs"
+      ],
+      "callers": "Archive measurement imports",
+      "subject": "Signed npm archive evidence",
+      "operation": "Bind native ZIP and signed qualification",
+      "metrics": "Bytes and digests",
+      "output": "Verified artifact identity",
+      "readers": "Release manifest",
+      "replacement": "Retain this obligation outside performance results.",
+      "parity": "Reject changed provenance independently of load timings.",
+      "retirement": "Keep separate while required. Recheck isolation on contract change."
+    },
+    {
+      "id": "archive-census",
+      "role": "gate",
+      "paths": [
+        "scripts/npm-measurement-census.mjs"
+      ],
+      "callers": "Archive measurement imports",
+      "subject": "Signed npm archive evidence",
+      "operation": "Hash scan input trees",
+      "metrics": "Bytes and digests",
+      "output": "Census root",
+      "readers": "Archive reuse",
+      "replacement": "Retain this obligation outside performance results.",
+      "parity": "Reject changed provenance independently of load timings.",
+      "retirement": "Keep separate while required. Recheck isolation on contract change."
+    },
+    {
+      "id": "archive-recipe",
+      "role": "gate",
+      "paths": [
+        "scripts/npm-measurement-recipe.mjs"
+      ],
+      "callers": "Archive measurement imports",
+      "subject": "Signed npm archive evidence",
+      "operation": "Check reviewed producer source and patch",
+      "metrics": "Bytes and digests",
+      "output": "Recipe digest",
+      "readers": "Baseline admission",
+      "replacement": "Retain this obligation outside performance results.",
+      "parity": "Reject changed provenance independently of load timings.",
+      "retirement": "Keep separate while required. Recheck isolation on contract change."
+    },
+    {
+      "id": "archive-producer",
+      "role": "gate",
+      "paths": [
+        "scripts/npm-measurement-producer.mjs"
+      ],
+      "callers": "Archive measurement imports",
+      "subject": "Signed npm archive evidence",
+      "operation": "Classify shard jobs and retries",
+      "metrics": "Bytes and digests",
+      "output": "Artifact roles",
+      "readers": "Archive aggregation",
+      "replacement": "Retain this obligation outside performance results.",
+      "parity": "Reject changed provenance independently of load timings.",
+      "retirement": "Keep separate while required. Recheck isolation on contract change."
+    },
+    {
+      "id": "archive-replay",
+      "role": "historical",
+      "paths": [
+        "scripts/npm-measurement-baseline.mjs",
+        "scripts/npm-measurement-binding.mjs"
+      ],
+      "callers": "replayArchivedNpmMeasurementBaseline and replayMeasurementAuthority",
+      "subject": "Signed npm archive evidence",
+      "operation": "Reopen original verification and signed objects",
+      "metrics": "Original hashes and timestamps",
+      "output": "Prior qualification authority",
+      "readers": "Release audit",
+      "replacement": "Read-only versioned replay.",
+      "parity": "Reject tampering without starting new measurements.",
+      "retirement": "Keep only for named replay need. Remove on final reader migration."
+    },
+    {
+      "id": "archive-reuse",
+      "role": "gate",
+      "paths": [
+        "util/third-party-evidence/current-archive-census.mjs",
+        "util/third-party-evidence/release-measurement-reuse.mjs",
+        "scripts/public-archive-verification.mjs"
+      ],
+      "callers": "Archive reuse and public verification",
+      "subject": "Signed npm archive evidence",
+      "operation": "Verify current scan inputs against evidence",
+      "metrics": "File counts and hashes",
+      "output": "Reuse decision",
+      "readers": "Public archive verification",
+      "replacement": "Retain this obligation outside performance results.",
+      "parity": "Changed census blocks reuse independently of timings.",
+      "retirement": "Keep separate while required. Recheck isolation on contract change."
+    },
+    {
+      "id": "archive-acquisition",
+      "role": "gate",
+      "paths": [
+        "util/acquire-npm-package-evidence.mjs"
+      ],
+      "callers": "Node archive acquisition",
+      "subject": "Registry archives",
+      "operation": "Enforce download and subprocess bounds",
+      "metrics": "performance.now timeout ms",
+      "output": "Package evidence",
+      "readers": "Third-party verification",
+      "replacement": "Retain this obligation outside performance results.",
+      "parity": "Timeout fails acquisition without workload result.",
+      "retirement": "Keep separate while required. Recheck isolation on contract change."
+    },
+    {
+      "id": "release-binding",
+      "role": "gate",
+      "paths": [
+        "scripts/release-qualification-manifest.mjs",
+        "scripts/staged-release.mjs",
+        "scripts/staged-release-followup.mjs"
+      ],
+      "callers": "Staging and qualification imports",
+      "subject": "Signed npm archive evidence",
+      "operation": "Bind and read aggregate evidence",
+      "metrics": "Artifact bytes and hashes",
+      "output": "Qualification proof",
+      "readers": "Release maintainers",
+      "replacement": "Retain this obligation outside performance results.",
+      "parity": "Missing or stale proof blocks qualification independently of speed.",
+      "retirement": "Keep separate while required. Recheck isolation on contract change."
+    },
+    {
+      "id": "transport",
+      "role": "gate",
+      "paths": [
+        "scripts/ci-verification.mjs",
+        "scripts/github-release.mjs",
+        "scripts/release-approvals.mjs",
+        "scripts/release-assurance.mjs",
+        "scripts/release-audit-evaluator-private.mjs",
+        "scripts/release-availability.mjs",
+        "scripts/release-channel-operation.mjs",
+        "scripts/release-ci-qualification.mjs",
+        "scripts/verify-immutable-release.mjs"
+      ],
+      "callers": "CI and release verification",
+      "subject": "Release artifacts and approvals",
+      "operation": "Enforce evidence validity and deadlines",
+      "metrics": "Monotonic elapsed ms",
+      "output": "Admission or expiry",
+      "readers": "Release gates",
+      "replacement": "Retain this obligation outside performance results.",
+      "parity": "Expired evidence fails admission without creating readings.",
+      "retirement": "Keep separate while required. Recheck isolation on contract change."
+    },
+    {
+      "id": "artifact-transport",
+      "role": "gate",
+      "paths": [
+        "tooling/artifact-transport/action.mjs",
+        "tooling/artifact-transport/collection.mjs",
+        "tooling/artifact-transport/payload.mjs",
+        "tooling/artifact-transport/sdk-adapter.mjs",
+        "tooling/artifact-transport/transport.mjs",
+        ".github/actions/retain-artifact/dist/action.mjs",
+        ".github/actions/retain-artifact/dist/sdk-worker.mjs",
+        ".github/actions/retain-artifact/dist/transport.mjs"
+      ],
+      "callers": "Workflow retain-artifact action",
+      "subject": "Workflow files",
+      "operation": "Bound artifact collection and transmission",
+      "metrics": "Transport deadlines and byte limits",
+      "output": "Artifact receipts",
+      "readers": "Workflow evidence readers",
+      "replacement": "Retain this obligation outside performance results.",
+      "parity": "Transport clocks cannot enter load results.",
+      "retirement": "Keep separate while required. Recheck isolation on contract change."
+    },
+    {
+      "id": "browser-rdf",
+      "role": "gate",
+      "paths": [
+        "util/measure-owlapi-rdf-browser-cost.mjs"
+      ],
+      "callers": "Direct Node browser cost",
+      "subject": "Checkout rdf entries",
+      "operation": "Bundle and count emitted code",
+      "metrics": "Bytes, no clock",
+      "output": "Size JSON",
+      "readers": "Browser cost maintainers",
+      "replacement": "Retain this obligation outside performance results.",
+      "parity": "Compare chunks and sizes without timing.",
+      "retirement": "Keep separate while required. Recheck isolation on contract change."
+    },
+    {
+      "id": "browser-rdfxml",
+      "role": "gate",
+      "paths": [
+        "util/measure-owlapi-rdfxml-browser-cost.mjs"
+      ],
+      "callers": "Direct Node browser cost",
+      "subject": "Checkout rdfxml entries",
+      "operation": "Bundle and count emitted code",
+      "metrics": "Bytes, no clock",
+      "output": "Size JSON",
+      "readers": "Browser cost maintainers",
+      "replacement": "Retain this obligation outside performance results.",
+      "parity": "Compare chunks and sizes without timing.",
+      "retirement": "Keep separate while required. Recheck isolation on contract change."
+    },
+    {
+      "id": "browser-turtle",
+      "role": "gate",
+      "paths": [
+        "util/measure-owlapi-turtle-browser-cost.mjs"
+      ],
+      "callers": "Direct Node browser cost",
+      "subject": "Checkout turtle entries",
+      "operation": "Bundle and count emitted code",
+      "metrics": "Bytes, no clock",
+      "output": "Size JSON",
+      "readers": "Browser cost maintainers",
+      "replacement": "Retain this obligation outside performance results.",
+      "parity": "Compare chunks and sizes without timing.",
+      "retirement": "Keep separate while required. Recheck isolation on contract change."
+    },
+    {
+      "id": "browser-packed",
+      "role": "gate",
+      "paths": [
+        "util/measure-packed-browser-cost.mjs"
+      ],
+      "callers": "Node or measurePackedBrowserCost",
+      "subject": "Packed consumer tarball",
+      "operation": "Bundle verified consumer and record graph",
+      "metrics": "Raw and gzip bytes",
+      "output": "Packed cost evidence",
+      "readers": "Browser governance",
+      "replacement": "Retain this obligation outside performance results.",
+      "parity": "Check tarball pin and gzip method independently of speed.",
+      "retirement": "Keep separate while required. Recheck isolation on contract change."
+    },
+    {
+      "id": "browser-bundle",
+      "role": "gate",
+      "paths": [
+        "util/browserBundleCost.mjs"
+      ],
+      "callers": "Browser cost imports",
+      "subject": "Bundle inputs",
+      "operation": "Build and analyze output chunks",
+      "metrics": "Code bytes",
+      "output": "Chunk statistics",
+      "readers": "Browser cost tools",
+      "replacement": "Retain this obligation outside performance results.",
+      "parity": "Match byte accounting without timing.",
+      "retirement": "Keep separate while required. Recheck isolation on contract change."
+    },
+    {
+      "id": "governance",
+      "role": "gate",
+      "paths": [
+        "governance.test.js",
+        "util/performancePreservation.test.js",
+        "util/browserBundleCost.test.js"
+      ],
+      "callers": "Jest",
+      "subject": "Pinned fixtures, API definitions and archived cost",
+      "operation": "Verify coverage, identities and preservation",
+      "metrics": "Counts, hashes and bytes",
+      "output": "Test assertions",
+      "readers": "CI tests",
+      "replacement": "Retain this obligation outside performance results.",
+      "parity": "Broken pins or coverage must fail independently of speed.",
+      "retirement": "Keep separate while required. Recheck isolation on contract change."
+    },
+    {
+      "id": "architecture",
+      "role": "gate",
+      "paths": [
+        "scripts/dependency-graph.mjs",
+        "scripts/workflow-governance.mjs"
+      ],
+      "callers": "Architecture and workflow checks",
+      "subject": "Maintained code and workflow edges",
+      "operation": "Check dependency boundaries and workflow obligations",
+      "metrics": "Dependency edges, no clock",
+      "output": "Policy violations",
+      "readers": "CI",
+      "replacement": "Retain this obligation outside performance results.",
+      "parity": "Unclassified producer fails. Ordinary correctness tests remain valid.",
+      "retirement": "Keep separate while required. Recheck isolation on contract change."
+    },
+    {
+      "id": "runtime-yields",
+      "role": "gate",
+      "paths": [
+        "internal/eventLoopTurn.js",
+        "internal/modularity/localityBudget.js"
+      ],
+      "callers": "Runtime scheduling and modularity calls",
+      "subject": "Library operations",
+      "operation": "Enforce timeouts and yield to host",
+      "metrics": "performance.now ms with host fallback for turns",
+      "output": "Scheduling decisions",
+      "readers": "Library consumers",
+      "replacement": "Retain this obligation outside performance results.",
+      "parity": "Yield or refuse without publishing readings.",
+      "retirement": "Keep separate while required. Recheck isolation on contract change."
+    },
+    {
+      "id": "oracle-evidence",
+      "role": "gate",
+      "paths": [
+        "util/owlapi-reference/record-released-oracle-evidence.mjs",
+        "util/owlapi-reference/refresh-released-oracle-presentation.mjs"
+      ],
+      "callers": "Node qualification workspace or --refresh-presentation",
+      "subject": "Released Java oracle",
+      "operation": "Record identities or update presentation",
+      "metrics": "Digests, no workload clock",
+      "output": "Compatibility evidence",
+      "readers": "Released oracle validator",
+      "replacement": "Retain this obligation outside performance results.",
+      "parity": "Reject identity drift without producing performance records.",
+      "retirement": "Keep separate while required. Recheck isolation on contract change."
+    },
+    {
+      "id": "package-files",
+      "role": "gate",
+      "paths": [
+        "scripts/build-release-candidate.mjs",
+        "scripts/run-locked-producer.mjs",
+        "package.json"
+      ],
+      "callers": "npm run build:release-candidate",
+      "subject": "Packed release candidate",
+      "operation": "Check dry and actual pack inventory",
+      "metrics": "File bytes",
+      "output": "Candidate inventory",
+      "readers": "Release qualification",
+      "replacement": "Retain this obligation outside performance results.",
+      "parity": "Detect changed contents without load measurements.",
+      "retirement": "Keep separate while required. Recheck isolation on contract change."
+    },
+    {
+      "id": "maintenance",
+      "role": "gate",
+      "paths": [
+        ".github/workflows/maintenance.yml",
+        "scripts/maintenance-published-health.mjs"
+      ],
+      "callers": "Maintenance tests, build:release-candidate and check:published-coordinate",
+      "subject": "Published coordinate and checkout",
+      "operation": "Check registry health and candidate obligations",
+      "metrics": "Identity and status, no workload clock",
+      "output": "Maintenance status",
+      "readers": "Maintainers",
+      "replacement": "Retain this obligation outside performance results.",
+      "parity": "No accepted timings from test or registry checks.",
+      "retirement": "Keep separate while required. Recheck isolation on contract change."
+    },
+    {
+      "id": "browser-qualification",
+      "role": "gate",
+      "paths": [
+        ".github/workflows/qualify-browser.yml",
+        "scripts/prepare-browser-consumers.mjs",
+        "scripts/browser-consumer-preparation.mjs",
+        "scripts/browser-consumer-evidence.mjs",
+        "scripts/run-browser-tests.mjs",
+        "scripts/serve-browser-consumers.mjs",
+        "scripts/browser-fixture-server.mjs"
+      ],
+      "callers": "Browser workflow and prepare, serve and test package scripts",
+      "subject": "Browser consumer fixtures",
+      "operation": "Check browser consumption and project coverage",
+      "metrics": "Project counts, no workload clock",
+      "output": "Consumer proof",
+      "readers": "Browser qualification",
+      "replacement": "Retain this obligation outside performance results.",
+      "parity": "Missing browser evidence cannot be replaced with size or time.",
+      "retirement": "Keep separate while required. Recheck isolation on contract change."
+    },
+    {
+      "id": "format-preservation",
+      "role": "gate",
+      "paths": [
+        "util/benchmarkAdmission.test.js",
+        "util/benchmarkSampling.test.js",
+        "util/benchmarkEnvironment.test.js",
+        "util/benchmarkParserRegistries.test.js"
+      ],
+      "callers": "Jest benchmark contract tests",
+      "subject": "Controlled parser inputs",
+      "operation": "Check protocol guards and sampler behavior",
+      "metrics": "Synthetic ms and bytes",
+      "output": "Assertions",
+      "readers": "Jest",
+      "replacement": "Retain this obligation outside performance results.",
+      "parity": "Test observations must not enter production results.",
+      "retirement": "Keep separate while required. Recheck isolation on contract change."
+    },
+    {
+      "id": "comparison-tests",
+      "role": "gate",
+      "paths": [
+        "util/owlapi-reference/compare-java-js.test.js",
+        "util/benchmark-owlapi-java-parity.test.js",
+        "util/verify-benchmark-api-semantics.test.js",
+        "util/verify-benchmark-io-semantics.test.js",
+        "util/compare-java-api-surface.test.js"
+      ],
+      "callers": "Jest comparison callers",
+      "subject": "Test fixtures and selected reference data",
+      "operation": "Check workload coverage, launch and semantic contracts",
+      "metrics": "Test-only counts and samples",
+      "output": "Assertions",
+      "readers": "Jest and coverage verifier",
+      "replacement": "Retain this obligation outside performance results.",
+      "parity": "Test attempts cannot qualify as accepted campaigns.",
+      "retirement": "Keep separate while required. Recheck isolation on contract change."
+    },
+    {
+      "id": "reference-distribution",
+      "role": "gate",
+      "paths": [
+        "util/owlapi-reference/historical-reference-distribution.mjs",
+        "util/owlapi-reference/reference-inputs.mjs",
+        "util/owlapi-reference/reference-native-build.mjs",
+        "util/owlapi-reference/reference-build-observation.mjs",
+        "util/owlapi-reference/reference-publication-build.mjs",
+        "util/owlapi-reference/reference-bundle.mjs",
+        "scripts/java-reference-command.mjs",
+        "scripts/java-reference-state.mjs",
+        "scripts/java-reference-publication.mjs",
+        "scripts/java-reference-reuse.mjs",
+        "scripts/java-reference-seed-command.mjs"
+      ],
+      "callers": "Java reference build and reuse commands",
+      "subject": "Pinned source distribution",
+      "operation": "Prepare and verify reference build provenance",
+      "metrics": "Artifact identities, no workload clock",
+      "output": "Reference bundle",
+      "readers": "Correctness oracle",
+      "replacement": "Retain this obligation outside performance results.",
+      "parity": "Reject changed source provenance and keep release identity separate.",
+      "retirement": "Keep separate while required. Recheck isolation on contract change."
+    }
+  ]
+}
