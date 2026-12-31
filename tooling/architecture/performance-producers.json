@@ -872,6 +872,22 @@
       "retirement": "Keep one owner while referenced. Remove duplicates after parity."
     },
     {
+      "id": "batch-plan",
+      "role": "shared",
+      "paths": [
+        "util/performance/batch-plan.mjs"
+      ],
+      "callers": "planBatchTrial and verifyBatchTrial",
+      "subject": "Installed npm or archive consumer, or locked Java release",
+      "operation": "Select ordered native groups from BENCHMARK_DEFINITIONS",
+      "metrics": "No clock. Pin fixture bytes, native parameters and timeout.",
+      "output": "Portable api-batch/1 plan and case, private invocation",
+      "readers": "Parent and controller",
+      "replacement": "Shared group selection, fixture generation and subject admission",
+      "parity": "batch-plan.test.mjs checks ordered native suites, refusal and drift.",
+      "retirement": "Keep the shared selector when retiring the legacy comparison producer."
+    },
+    {
       "id": "parser-plan",
       "role": "shared",
       "paths": [

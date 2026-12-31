@@ -30,8 +30,6 @@ import {
   summarizeBenchmarkMemory,
 } from "./comparison-performance.mjs";
 import { groupedMedian } from "./comparison-statistics.mjs";
-import { verifyBenchmarkApiSemantics } from "../verify-benchmark-api-semantics.mjs";
-import { verifyBenchmarkIoSemantics } from "../verify-benchmark-io-semantics.mjs";
 import { readFrozenBenchmarkInput } from "./comparison-frozen-baselines.mjs";
 
 const apiSemanticsHarness = new URL(
@@ -71,6 +69,11 @@ export async function benchmarkFixtureDigest({
         throw new Error(
           "Benchmark root import fixture differs between workers",
         );
+      if (
+        importClosure.texts &&
+        !bytes.equals(Buffer.from(importClosure.texts[iri]))
+      )
+        throw new Error("Benchmark import fixture differs between workers");
       return [iri, sha256(bytes)];
     }),
   );
@@ -134,6 +137,8 @@ export async function runBenchmarkIoComparison(request, environment) {
   await writeFile(classpathFile, classpath.jars.join(delimiter), {
     flag: "wx",
   });
+  const { verifyBenchmarkIoSemantics } =
+    await import("../verify-benchmark-io-semantics.mjs");
   const result = await verifyBenchmarkIoSemantics({
     classpathFile,
     javaHome: environment.javaHome,
@@ -297,6 +302,8 @@ export async function runBenchmarkApiSemanticsComparison(request, environment) {
       const filterIds = [
         ...new Set(entries.map(({ workload }) => workload.id)),
       ];
+      const { verifyBenchmarkApiSemantics } =
+        await import("../verify-benchmark-api-semantics.mjs");
       const result = await verifyBenchmarkApiSemantics({
         classpathFile,
         javaHome: environment.javaHome,

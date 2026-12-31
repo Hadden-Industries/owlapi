@@ -962,15 +962,12 @@ export const buildProfileOntology = (
   return ont;
 };
 
-export const prepareSharedFixtureDirectory = ({
-  syntaxCount = 100,
-  importClosureCount = 8,
-} = {}) => {
-  const rootDir = fs.mkdtempSync(
-    path.join(os.tmpdir(), "owlapi-parity-bench-"),
-  );
+/** Reconstruct expected bytes and mappings without modifying a running suite. */
+export const sharedFixtureInputs = (
+  rootDir,
+  { syntaxCount = 100, importClosureCount = 8 } = {},
+) => {
   const fixturesDir = path.join(rootDir, "fixtures");
-  fs.mkdirSync(fixturesDir, { recursive: true });
 
   const syntaxNames = [
     "functional",
@@ -992,7 +989,6 @@ export const prepareSharedFixtureDirectory = ({
       text = text.trim();
     }
     syntaxTexts[name] = text;
-    fs.writeFileSync(path.join(fixturesDir, `${name}.txt`), text, "utf8");
   }
 
   const jsonldText = JSON.stringify(
@@ -1002,7 +998,6 @@ export const prepareSharedFixtureDirectory = ({
     })),
   );
   syntaxTexts.jsonld = jsonldText;
-  fs.writeFileSync(path.join(fixturesDir, "jsonld.txt"), jsonldText, "utf8");
 
   const rdfMetadataText =
     "@prefix owl: <http://www.w3.org/2002/07/owl#> .\n" +
@@ -1015,16 +1010,12 @@ export const prepareSharedFixtureDirectory = ({
     ).join("\n") +
     "\n";
   syntaxTexts["rdf-metadata"] = rdfMetadataText;
-  fs.writeFileSync(
-    path.join(fixturesDir, "rdf-metadata.txt"),
-    rdfMetadataText,
-    "utf8",
-  );
 
   const rawClosure = JSON.parse(
     generateBenchmarkFixture("import-closure", { count: importClosureCount }),
   );
   const closureFiles = {};
+  const texts = {};
   let fileIndex = 0;
   for (const [docIri, rawHeader] of Object.entries(rawClosure.documents)) {
     const memberAxioms = Array.from(
@@ -1035,7 +1026,7 @@ export const prepareSharedFixtureDirectory = ({
     const enrichedText = `${rawHeader.slice(0, -1)} ${memberAxioms})`;
     const filePath = path.join(fixturesDir, `import-${fileIndex}.ofn`);
     fileIndex += 1;
-    fs.writeFileSync(filePath, enrichedText, "utf8");
+    texts[docIri] = enrichedText;
     closureFiles[docIri] = filePath;
   }
 
@@ -1045,13 +1036,30 @@ export const prepareSharedFixtureDirectory = ({
     syntaxTexts,
     importClosure: {
       rootIRI: rawClosure.entry,
-      rootText: fs.readFileSync(closureFiles[rawClosure.entry], "utf8"),
+      rootText: texts[rawClosure.entry],
+      texts,
       files: closureFiles,
     },
-    cleanup() {
-      fs.rmSync(rootDir, { recursive: true, force: true });
-    },
   };
+};
+
+/** When the caller supplies invocation scratch, it owns cleanup after drain. */
+export const prepareSharedFixtureDirectory = (parameters, scratch) => {
+  const rootDir =
+    scratch ?? fs.mkdtempSync(path.join(os.tmpdir(), "owlapi-parity-bench-"));
+  const fixtures = sharedFixtureInputs(rootDir, parameters);
+  const { fixturesDir, syntaxTexts, importClosure } = fixtures;
+  fs.mkdirSync(fixturesDir);
+  for (const [name, text] of Object.entries(syntaxTexts))
+    fs.writeFileSync(path.join(fixturesDir, `${name}.txt`), text, {
+      flag: "wx",
+    });
+  for (const [iri, file] of Object.entries(importClosure.files))
+    fs.writeFileSync(file, importClosure.texts[iri], { flag: "wx" });
+  if (scratch === undefined)
+    fixtures.cleanup = () =>
+      fs.rmSync(rootDir, { recursive: true, force: true });
+  return fixtures;
 };
 
 export function benchmarkImportClosureManager(
