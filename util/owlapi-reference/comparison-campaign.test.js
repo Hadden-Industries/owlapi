@@ -54,6 +54,57 @@ describe("checkout-local benchmark campaigns", () => {
     );
   });
 
+  it.each([
+    ["util", ["observer failed"]],
+    ["none", ["evaluated apibinding", "import failed"]],
+  ])(
+    "handles a failing first import with observer failure at %s",
+    async (stop, expected) => {
+      const root = await mkdtemp(join(tmpdir(), "owlapi-observer-"));
+      try {
+        await writeFile(
+          join(root, "package.json"),
+          JSON.stringify({
+            name: PACKAGE_NAME,
+            exports: { "./apibinding": "./first.mjs", "./*": "./other.mjs" },
+          }),
+        );
+        await writeFile(
+          join(root, "first.mjs"),
+          'console.log("evaluated apibinding"); throw new Error("import failed");',
+        );
+        await writeFile(join(root, "other.mjs"), "export {};");
+        // Let Node drain pending imports after the caller catches its error.
+        const child = spawnSync(
+          process.execPath,
+          [
+            "--unhandled-rejections=strict",
+            "--input-type=module",
+            "--eval",
+            `import { loadPublicApi } from "${new URL("./comparison-subject.mjs", import.meta.url).href}";
+           try {
+             await loadPublicApi({
+               packageDirectory: process.cwd(),
+               onResolve(subpath) {
+                 if (subpath === process.argv[1]) throw new Error("observer failed");
+               },
+             });
+           } catch (error) {
+             console.log(error.message);
+           }`,
+            stop,
+          ],
+          { cwd: root, encoding: "utf8", windowsHide: true },
+        );
+        if (child.error) throw child.error;
+        expect(child).toMatchObject({ status: 0, stderr: "" });
+        expect(child.stdout.trim().split(/\r?\n/u)).toEqual(expected);
+      } finally {
+        await rm(root, { recursive: true, force: true });
+      }
+    },
+  );
+
   it("checks a selected version before the archive and defaults to the checkout", async () => {
     const root = await mkdtemp(join(tmpdir(), "owlapi-version-"));
     try {

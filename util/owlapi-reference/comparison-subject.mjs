@@ -178,8 +178,8 @@ export function assertRegistryQualificationOutputDirectory(output) {
     );
 }
 
-/** Import selected public exports, notifying a synchronous observer of each
- * contained (subpath, absolute path) before import. Observer errors propagate. */
+/** Notify the synchronous observer of each contained (subpath, absolute path)
+ * before starting any imports, so a thrown error leaves no pending imports. */
 export const loadPublicApi = async ({
   packageDirectory,
   consumerDirectory,
@@ -202,22 +202,21 @@ export const loadPublicApi = async ({
   if (includeLocality) subpaths.push("modularity/locality");
   if (includeNodeTransport) subpaths.push("io/node");
   if (includeParameters) subpaths.push("model/parameters");
-  const modules = await Promise.all(
-    subpaths.map((subpath) => {
-      const path = require.resolve(`${dependencyName}/${subpath}`);
-      if (
-        !isStrictDescendantPath(
-          realpathSync(packageDirectory),
-          realpathSync(path),
-        )
+  const urls = subpaths.map((subpath) => {
+    const path = require.resolve(`${dependencyName}/${subpath}`);
+    if (
+      !isStrictDescendantPath(
+        realpathSync(packageDirectory),
+        realpathSync(path),
       )
-        throw new Error(
-          "Ontology qualification resolved outside the selected package.",
-        );
-      onResolve?.(subpath, path);
-      return import(pathToFileURL(path).href);
-    }),
-  );
+    )
+      throw new Error(
+        "Ontology qualification resolved outside the selected package.",
+      );
+    onResolve?.(subpath, path);
+    return pathToFileURL(path).href;
+  });
+  const modules = await Promise.all(urls.map((url) => import(url)));
   return Object.assign({}, ...modules);
 };
 
