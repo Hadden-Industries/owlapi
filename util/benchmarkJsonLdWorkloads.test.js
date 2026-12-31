@@ -1,6 +1,11 @@
 import { jest } from "@jest/globals";
 import { performance } from "node:perf_hooks";
 import process from "node:process";
+import { bindParserSetup } from "./performance/parser-worker.mjs";
+import {
+  parserContract,
+  parserInputPins,
+} from "./performance/parser-contract.mjs";
 import { setupJsonLd, setupParserProgram } from "./benchmark-owlapi-jsonld.mjs";
 import {
   phase14Descriptors,
@@ -113,13 +118,17 @@ it.each([false, true])(
     const { workloads, inputSha256 } = setup;
     expect(workloads).toHaveLength(8);
     expect(inputSha256).not.toHaveProperty("list");
-    const run = await runParserProgram(() => setup, {
-      ...hooks,
-      reportProof: async (proof) => {
+    const flags = budget ? options.argv : [];
+    const bound = bindParserSetup(
+      setup,
+      parserContract("jsonld", flags),
+      parserInputPins("jsonld", flags),
+      async (proof) => {
         await Promise.resolve();
         calls.push(["reported", proof]);
       },
-    });
+    );
+    const run = await runParserProgram(() => bound, hooks);
     expect(setup.workloads).toBe(workloads);
     expect(workloads).toHaveLength(budget ? 19 : 8);
     expect(run.inputSha256).toBe(inputSha256);

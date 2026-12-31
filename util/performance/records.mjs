@@ -21,6 +21,12 @@ import addFormats from "ajv-formats";
 import { npmSemver } from "../../scripts/npm-semver.mjs";
 import { appendFileIdentity, createAppender } from "./append-recovery.mjs";
 import { validatePins } from "./dependency-pins.mjs";
+import {
+  parserContract,
+  parserInputPins,
+  parserMeasurement,
+  parserProgramCase,
+} from "./parser-contract.mjs";
 import { checkPairedRounds } from "./pairing.mjs";
 import {
   coldCheckpointClockPairs,
@@ -186,12 +192,33 @@ function checkProgramPlan(plan, cases) {
       batchReplyLimit(definition) > rules.maxRunBytes
     )
       throw Error("Invalid API batch definition or size");
-  } else if (
-    !row.inputs ||
-    comparisonIdentity(definition) !== subject.workers[0].caseId
-  )
-    throw Error("Invalid parser program identity");
+  } else {
+    const { input, flags } = definition;
+    const contract = parserContract(input, flags);
+    const worker = subject.workers[0];
+    if (
+      worker.path !== contract.workerPath ||
+      worker.caseId !== comparisonIdentity(definition)
+    )
+      throw Error("Invalid parser program identity");
+    // Reconstruct from admitted pins, never from hashes supplied by this row.
+    const expected = parserProgramCase(
+      definition,
+      parserInputPins(input, flags),
+    );
+    if (comparisonIdentity(row) !== comparisonIdentity(expected))
+      throw Error("Invalid parser case or input pins");
+  }
   return 1;
+}
+
+// Reserve before dispatch and again during replay. Allow 4 KiB for the
+// envelope, binding, proofs and host activity, 256 bytes per bounded ASCII
+// phase and 512 per sample (up to nine scalar fields, including exponents).
+function parserReplyLimit({ resultIds, firstUse, warmups, measuredRuns }) {
+  const cold = Number(firstUse);
+  const samples = cold + resultIds.length * (warmups + measuredRuns);
+  return 4096 + 256 * (cold + resultIds.length) + 512 * samples;
 }
 
 // Reserve both rows before launching. The fixed allowance includes the
@@ -301,54 +328,76 @@ function checkProgramWorker(row, plan, program, run) {
     binding.program !== comparisonIdentity(program)
   )
     throw Error("Invalid program worker binding");
-  if (batch)
+  if (batch) {
+    if (Object.hasOwn(row, "proofs"))
+      throw Error("Unexpected API batch proofs");
     return checkBatchWorker(row, program.definition, subject, run.environment);
+  }
   if (
-    !phases.length ||
-    phases.length > 3 ||
-    phases.some((phase) => !phase.samples) ||
     binding.node !== subject.node ||
     binding.packageLockSha256 !== subject.packageLockSha256 ||
     binding.gc !== subject.nodeArguments.includes("--expose-gc") ||
     binding.nodeHeapMiB !== subject.memory.nodeHeapMiB
   )
     throw Error("Invalid parser worker binding");
-  const { resultIds, warmups, measuredRuns } = program.definition;
-  const ids = ["first-use", ...resultIds];
-  let elapsed = 0;
+  const { input, flags, warmups, measuredRuns } = program.definition;
+  const contract = parserContract(input, flags);
+  const { sampling, firstUse, proofs } = contract;
+  const schedule = firstUse
+    ? [{ ...firstUse, id: "first-use" }, ...contract.phases]
+    : contract.phases;
   const failed = row.status === "failed";
-  if (!failed && phases.length !== ids.length)
-    throw Error("Missing parser phase");
-  for (const [index, phase] of phases.entries()) {
-    const expected = index ? warmups + measuredRuns : 1;
-    // A worker can die after flushing the final sample but before clean exit.
-    // Operation failures still require an incomplete final phase.
-    const failure = failed && index === phases.length - 1;
-    const lostAfterSamples =
-      index === ids.length - 1 && ["timeout", "exit"].includes(row.reason);
+  if (
+    phases.length > schedule.length ||
+    (!failed &&
+      (phases.length !== schedule.length || row.ms > subject.timeoutMs))
+  )
+    throw Error("Invalid parser phase count or deadline");
+  // The graph checks are untimed, after first use and before any warmup.
+  // Never infer that a missing check succeeded from later timing samples.
+  if (proofs.length) {
+    const observed = row.proofs;
     if (
-      phase.id !== ids[index] ||
-      phase.unit !== (index === 1 ? "quads" : "axioms") ||
-      (failure
-        ? phase.samples.length > expected ||
-          (!lostAfterSamples && phase.samples.length === expected)
-        : phase.samples.length !== expected)
+      !observed ||
+      observed.length > proofs.length ||
+      (observed.length && !phases[0]?.samples?.length) ||
+      (phases.length > 1 && observed.length !== proofs.length) ||
+      comparisonIdentity(observed) !==
+        comparisonIdentity(proofs.slice(0, observed.length))
+    )
+      throw Error("Invalid parser proof prefix");
+  } else if (Object.hasOwn(row, "proofs")) {
+    throw Error("Unexpected parser proofs");
+  }
+
+  const observedHeap = sampling === "observed-heap";
+  let elapsed = 0;
+  for (const [index, phase] of phases.entries()) {
+    const expected = schedule[index];
+    const count = firstUse && !index ? 1 : warmups + measuredRuns;
+    // The operation may fail after the last sample (e.g. post-group
+    // consistency checks), or while preparing the next group.
+    const partial = failed && index === phases.length - 1;
+    if (
+      phase.id !== expected.id ||
+      phase.unit !== expected.unit ||
+      !phase.samples ||
+      phase.samples.length > count ||
+      (!partial && phase.samples.length !== count)
     )
       throw Error("Unexpected parser phase, unit or sample count");
-    for (const sample of phase.samples) {
+    const sizes = new Set();
+    for (const [position, sample] of phase.samples.entries()) {
+      parserMeasurement(sample, sample.consumed, expected, sampling, subject);
       elapsed += sample.wallMs;
-      const { peakHeapBytes, peakHeapDeltaBytes, retainedHeapDeltaBytes } =
-        sample;
-      if (
-        // The declaration corpus has one quad and one axiom per class.
-        sample.consumed !== program.inputs[index ? 1 : 0].count ||
-        peakHeapBytes > subject.memory.budgetMiB * 1024 ** 2 ||
-        peakHeapDeltaBytes >= peakHeapBytes ||
-        retainedHeapDeltaBytes > peakHeapDeltaBytes ||
-        retainedHeapDeltaBytes <= peakHeapDeltaBytes - peakHeapBytes
-      )
-        throw Error("Invalid parser consumption or heap reading");
+      if (sample.maxEventLoopDelayMs > row.ms + 1)
+        throw Error("Invalid parser clock interval");
+      if (observedHeap && position >= warmups) sizes.add(sample.outputQuads);
     }
+    // The native sampler checks only measured sizes, after the whole group.
+    // Preserve a divergent last prefix on failure, never a later group.
+    if (sizes.size > 1 && !partial)
+      throw Error("Inconsistent parser output quads");
   }
   // Process endpoints use integral UTC milliseconds. Individual samples
   // use the monotonic high-resolution clock and exclude process setup.
@@ -903,7 +952,9 @@ function begin(plan, cases, run) {
   const replyLimit =
     plan.protocol === "api-batch/1"
       ? batchReplyLimit(cases[0].definition)
-      : 16_384;
+      : plan.protocol === "parser-program/1"
+        ? parserReplyLimit(cases[0].definition)
+        : 0;
   const headerBytes = bytes;
   const program = plan.schema === 3;
   function beforeLaunch(number, round, globalN) {

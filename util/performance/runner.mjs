@@ -95,7 +95,8 @@ function checkRequests(cases, requests, plan) {
   }
   if (plan.protocol === "parser-program/1") {
     assert.equal(cases.length, 1);
-    assert.deepEqual(requests, [{ program: cases[0].definition.input }]);
+    const { input, flags = [] } = cases[0].definition;
+    assert.deepEqual(requests, [{ program: input, flags }]);
     return;
   }
   for (const [
@@ -546,7 +547,12 @@ async function verifyTrial(request) {
   await verifyParserTrial(request);
 }
 
-async function prepareParser(payload, scratch, heapMiB, prepareSampler) {
+async function prepareParser(
+  payload,
+  { scratch, plan },
+  heapMiB,
+  prepareSampler,
+) {
   const { subject, sampleId } = payload;
   const path = join(scratch, "parser-" + (Number(sampleId) - 1) + ".json");
   await writeFile(path, JSON.stringify(payload), { flag: "wx" });
@@ -554,6 +560,7 @@ async function prepareParser(payload, scratch, heapMiB, prepareSampler) {
   const sample = prepareSampler({
     heapFlag: comparisonNodeHeapFlag(heapMiB),
     nodeArguments: subject.nodeArguments,
+    maxBuffer: plan.rules.maxRunBytes,
     digest,
     path,
     options: {
@@ -577,7 +584,7 @@ async function prepareParser(payload, scratch, heapMiB, prepareSampler) {
 }
 
 async function runProgramTrial(request, host, prepareSampler, header) {
-  const { plan, cases, scratch, directory } = request;
+  const { plan, cases, directory } = request;
   const [subject] = plan.packages;
   const environment = { ...host.environment };
   delete environment.clock;
@@ -610,7 +617,7 @@ async function runProgramTrial(request, host, prepareSampler, header) {
       ? await (
           await import("./batch-launch.mjs")
         ).prepareBatch(request, payload, heapMiB, prepareSampler)
-      : await prepareParser(payload, scratch, heapMiB, prepareSampler);
+      : await prepareParser(payload, request, heapMiB, prepareSampler);
     await verifyTrial(request);
     await check();
     const {
@@ -826,6 +833,7 @@ function prepareWorker({
   options,
   nodeArguments,
   digest,
+  maxBuffer,
   batch,
 }) {
   if (batch) return measureComparisonWorker.bind(null, batch);
@@ -834,6 +842,7 @@ function prepareWorker({
     args: nodeArguments
       ? [...nodeArguments, heapFlag, parserWorker, path, digest]
       : [heapFlag, ...consumerEntryArgs(worker, path)],
+    maxBuffer,
     options,
   };
   return measureComparisonWorker.bind(null, command);

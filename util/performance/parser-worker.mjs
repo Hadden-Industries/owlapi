@@ -12,6 +12,12 @@ import {
   disableCompileCache,
   installOfflineClients,
 } from "./worker-guards.mjs";
+import {
+  parserContract,
+  parserInputPins,
+  parserMeasurement,
+  parserProgramCase,
+} from "./parser-contract.mjs";
 import { observeProcessQos } from "./process-qos.mjs";
 import { restrictWorkerEnvironment } from "./worker-environment.mjs";
 
@@ -25,25 +31,55 @@ const bindingFor = ({ executionId, subject, row }) => ({
   nodeHeapMiB: subject.memory.nodeHeapMiB,
 });
 
-// The parent retains only a verified prefix. No arbitrary worker output,
-// paths or exception text enter an accepted record.
+function attributes({ shape, chunkSize, inputBytes }) {
+  return {
+    ...(shape === undefined ? {} : { shape }),
+    ...(chunkSize === undefined ? {} : { chunkSize }),
+    ...(inputBytes === undefined ? {} : { inputBytes }),
+  };
+}
+
+// Validate the message before extending the retained prefix. A malformed
+// observation must never invalidate the last good sample on worker exit.
+function readSample(observation, expected, phase, index, contract, subject) {
+  const { measurement, consumed } = observation;
+  const { count } = consumed;
+  assert.deepEqual(observation, {
+    ...attributes(expected),
+    id: expected.id,
+    phase,
+    index,
+    measurement,
+    consumed: { unit: expected.unit, count },
+  });
+  const sample = parserMeasurement(
+    measurement,
+    count,
+    expected,
+    contract.sampling,
+    subject,
+  );
+  assert.deepEqual(measurement, sample);
+  return { ...sample, consumed: count };
+}
+
 export function parserProgress(payload) {
-  const { definition } = payload.row;
-  const ids = ["first-use", ...definition.resultIds];
+  const { input, flags, warmups, measuredRuns } = payload.row.definition;
+  const contract = parserContract(input, flags);
+  const { firstUse, proofs } = contract;
+  const schedule = firstUse ? [firstUse, ...contract.phases] : contract.phases;
   const phases = [];
+  const verified = [];
   let binding;
   let index = 0;
-  let complete = false;
-  function next() {
-    phases.push({
-      id: ids[index],
-      unit: index === 1 ? "quads" : "axioms",
-      samples: [],
-    });
+  let divergent = false;
+  let elapsed = 0;
+  function evidence() {
+    return { binding, phases, ...(proofs.length ? { proofs: verified } : {}) };
   }
   function failed(reason) {
     if (!binding) return { status: "refused", reason };
-    return { status: "failed", binding, phases, reason };
+    return { status: "failed", ...evidence(), reason };
   }
   return {
     failed,
@@ -61,7 +97,6 @@ export function parserProgress(payload) {
           "Unexpected parser binding",
         );
         binding = message.binding;
-        next();
         return;
       }
       if (message.kind === "sample") {
@@ -70,37 +105,117 @@ export function parserProgress(payload) {
           return failed(message.reason);
         }
         assert.equal(message.status, "completed");
-        assert.ok(complete, "Incomplete parser program");
-        return { status: "completed", binding, phases };
+        assert.ok(
+          !divergent && index === schedule.length,
+          "Incomplete parser program",
+        );
+        return { status: "completed", ...evidence() };
+      }
+      if (message.kind === "proof") {
+        assert.ok(index === 1 && verified.length < proofs.length);
+        assert.deepEqual(message.proof, proofs[verified.length]);
+        verified.push(proofs[verified.length]);
+        return;
       }
       assert.equal(message.kind, "observation");
-      assert.ok(!complete);
-      const { id, unit, samples } = phases.at(-1);
-      const offset = samples.length - definition.warmups;
-      const { observation } = message;
-      assert.equal(observation.id, index ? id : "generated-rdfxml-first-use");
-      assert.equal(observation.consumed.unit, unit);
-      assert.equal(
-        observation.phase,
-        !index ? "first-use" : offset < 0 ? "warmup" : "measured",
+      assert.ok(!divergent && index < schedule.length);
+      const expected = schedule[index];
+      const cold = expected === firstUse;
+      if (!cold) assert.equal(verified.length, proofs.length);
+      const samples = phases[index]?.samples ?? [];
+      const offset = samples.length - warmups;
+      const sample = readSample(
+        message.observation,
+        expected,
+        cold ? "first-use" : offset < 0 ? "warmup" : "measured",
+        cold || offset < 0 ? samples.length : offset,
+        contract,
+        payload.subject,
       );
-      assert.equal(
-        observation.index,
-        index && offset >= 0 ? offset : samples.length,
-      );
-      assert.equal(
-        observation.consumed.count,
-        payload.row.inputs[index ? 1 : 0].count,
-      );
-      samples.push({
-        ...observation.measurement,
-        consumed: observation.consumed.count,
-      });
-      if (!index || offset + 1 === definition.measuredRuns) {
+      assert.ok(elapsed + sample.wallMs <= payload.subject.timeoutMs);
+      elapsed += sample.wallMs;
+      if (!samples.length)
+        phases.push({
+          id: cold ? "first-use" : expected.id,
+          unit: expected.unit,
+          samples,
+        });
+      samples.push(sample);
+      if (cold || offset + 1 === measuredRuns) {
+        if (contract.sampling === "observed-heap")
+          divergent = samples
+            .slice(warmups)
+            .some((row) => row.outputQuads !== sample.outputQuads);
         index++;
-        complete = index === ids.length;
-        if (!complete) next();
       }
+    },
+  };
+}
+
+function checkWorkloads(workloads, phases) {
+  assert.equal(workloads.length, phases.length);
+  for (const [index, workload] of workloads.entries()) {
+    const expected = phases[index];
+    assert.equal(workload.id, expected.id);
+    assert.equal(workload.unit, expected.unit);
+    assert.equal(typeof workload.operation, "function");
+    assert.deepEqual(attributes(workload), attributes(expected));
+  }
+}
+
+// The optional controls are prepared after first use. Check generated bytes
+// before reporting any proof and again before allowing a large timed operation.
+export function bindParserSetup(setup, contract, pins, reportProof) {
+  const { sampling, generator, firstUse, phases, proofs, preparedInputKeys } =
+    contract;
+  assert.equal(setup.sampling, sampling);
+  if (contract.shape === "translation") {
+    assert.equal(setup.protocol.fixtureGenerator, generator);
+    assert.equal(
+      setup.protocol.heapSamplingIntervalQuads,
+      contract.intervalQuads,
+    );
+    assert.equal(
+      contract.intervalQuads
+        ? setup.protocol.ontologyConstructionIncluded
+        : setup.protocol.datasetConstructionIncluded,
+      false,
+    );
+  } else if (firstUse) {
+    const [cold, large] = contract.inputs;
+    assert.equal(setup.fixture.bytes, large.bytes);
+    assert.equal(setup.fixture.count, large.count);
+    if (contract.shape === "rdf")
+      assert.equal(setup.fixture.generator, generator);
+    checkWorkloads([setup.firstUse], [{ ...firstUse, inputBytes: cold.bytes }]);
+    assert.equal(setup.firstUse.path, firstUse.path);
+  } else assert.equal(setup.protocol.generator, generator);
+  if (!firstUse) assert.equal(setup.firstUse, undefined);
+  const prepare = setup.prepareWorkloads;
+  assert.equal(Boolean(prepare), Boolean(proofs.length));
+  if (!prepare) {
+    assert.deepEqual(setup.inputSha256 ?? {}, pins);
+    checkWorkloads(setup.workloads, phases);
+    return setup;
+  }
+  const initial = { ...pins };
+  for (const key of preparedInputKeys) delete initial[key];
+  assert.deepEqual(setup.inputSha256, initial);
+  checkWorkloads(setup.workloads, parserContract(contract.input).phases);
+  return {
+    ...setup,
+    async prepareWorkloads() {
+      let next = 0;
+      await prepare(async (proof) => {
+        assert.deepEqual(setup.inputSha256, pins);
+        assert.ok(next < proofs.length);
+        assert.deepEqual(proof, proofs[next]);
+        await reportProof(proof);
+        next++;
+      });
+      assert.equal(next, proofs.length);
+      assert.deepEqual(setup.inputSha256, pins);
+      checkWorkloads(setup.workloads, phases);
     },
   };
 }
@@ -126,39 +241,38 @@ async function trial(payload) {
       ),
       binding.packageLockSha256,
     );
-    assert.equal(row.definition.input, "rdfxml");
-    assert.equal(
-      sha256(
-        await readFile(
-          new URL("../benchmark-owlapi-rdfxml.mjs", import.meta.url),
-        ),
-      ),
-      row.definition.workerSha256,
-    );
+    const { input, flags, workerSha256 } = row.definition;
+    const contract = parserContract(input, flags);
+    const pins = parserInputPins(input, flags);
+    assert.deepEqual(row, parserProgramCase(row.definition, pins));
+    assert.deepEqual(subject.workers, [
+      { path: contract.workerPath, caseId: comparisonIdentity(row.definition) },
+    ]);
+    const worker = new URL("../../" + contract.workerPath, import.meta.url);
+    assert.equal(sha256(await readFile(worker)), workerSha256);
     restrictWorkerEnvironment();
     disableCompileCache();
     assert.equal(await observeProcessQos(), qos);
     const denied = installOfflineClients();
-    const { setupRdfXml } = await import("../benchmark-owlapi-rdfxml.mjs");
-    const { runParserProgram } = await import("../benchmarkSampling.mjs");
+    const { setupParserProgram } = await import(worker.href);
+    const { runParserProgram, SAMPLE_INTERVAL_MS, WARMUP_COUNT, RUN_COUNT } =
+      await import("../benchmarkSampling.mjs");
+    assert.equal(row.definition.warmups, WARMUP_COUNT);
+    assert.equal(row.definition.measuredRuns, RUN_COUNT);
+    if (contract.intervalMs !== undefined)
+      assert.equal(contract.intervalMs, SAMPLE_INTERVAL_MS);
     const { assertQuiescentMachine } =
       await import("../benchmarkEnvironment.mjs");
     await runParserProgram(
       () => {
-        const setup = setupRdfXml();
-        const [first, large] = row.inputs;
-        assert.equal(setup.firstUse.inputBytes, first.bytes);
-        assert.equal(setup.fixture.bytes, large.bytes);
-        assert.equal(setup.fixture.count, large.count);
-        assert.equal(setup.fixture.generator, row.generator);
-        assert.equal(setup.sampling, "heap-wall-last");
-        assert.deepEqual(setup.inputSha256, {
-          firstUse: first.sha256,
-          fixture: large.sha256,
-        });
-        assert.deepEqual(
-          setup.workloads.map(({ id }) => id),
-          row.definition.resultIds,
+        const setup = bindParserSetup(
+          setupParserProgram({ argv: contract.flags }),
+          contract,
+          pins,
+          (proof) => {
+            assert.equal(denied.length, 0);
+            return flush({ kind: "proof", proof });
+          },
         );
         assert.equal(denied.length, 0);
         emit({ kind: "ready", binding });

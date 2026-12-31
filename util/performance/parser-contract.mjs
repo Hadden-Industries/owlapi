@@ -579,3 +579,61 @@ export function parserProgramCase(definition, inputSha256 = {}) {
     aggregation: "median",
   };
 }
+
+// Both the progress reader and replay must agree before accepting a sample.
+// Return only the native fields allowed by this sampler.
+export function parserMeasurement(
+  measurement,
+  consumed,
+  expected,
+  sampling,
+  subject,
+) {
+  const {
+    wallMs,
+    peakHeapBytes,
+    peakHeapDeltaBytes,
+    retainedHeapDeltaBytes,
+    operationMs,
+    postOperationMs,
+    maxEventLoopDelayMs,
+    outputQuads,
+  } = measurement;
+  const eventLoop = ["event-loop", "jsonld-event-loop"].includes(sampling);
+  const observedHeap = sampling === "observed-heap";
+  const duration = (value) =>
+    Number.isFinite(value) && value >= 0 && value <= subject.timeoutMs;
+  const clocks = [operationMs, postOperationMs, maxEventLoopDelayMs];
+  if (
+    !duration(wallMs) ||
+    (eventLoop
+      ? !clocks.every(duration) || postOperationMs !== wallMs - operationMs
+      : clocks.some((value) => value !== undefined))
+  )
+    throw Error("Invalid parser clock method or interval");
+  if (
+    !Number.isSafeInteger(consumed) ||
+    consumed <= 0 ||
+    (observedHeap
+      ? outputQuads !== consumed
+      : outputQuads !== undefined ||
+        consumed !== expected.expectedConsumption) ||
+    ![peakHeapBytes, peakHeapDeltaBytes, retainedHeapDeltaBytes].every(
+      Number.isSafeInteger,
+    ) ||
+    peakHeapBytes > subject.memory.budgetMiB * 1024 ** 2 ||
+    peakHeapDeltaBytes < 0 ||
+    peakHeapDeltaBytes >= peakHeapBytes ||
+    retainedHeapDeltaBytes > peakHeapDeltaBytes ||
+    retainedHeapDeltaBytes <= peakHeapDeltaBytes - peakHeapBytes
+  )
+    throw Error("Invalid parser consumption or heap reading");
+  return {
+    wallMs,
+    peakHeapBytes,
+    peakHeapDeltaBytes,
+    retainedHeapDeltaBytes,
+    ...(eventLoop && { operationMs, postOperationMs, maxEventLoopDelayMs }),
+    ...(observedHeap && { outputQuads }),
+  };
+}

@@ -1,6 +1,13 @@
 /** Exercise the run formats against isolated files, including real process exits. */
 import { jest } from "@jest/globals";
 import { comparisonIdentity } from "../owlapi-reference/comparison-evidence.mjs";
+import {
+  parserContract,
+  parserDefinition,
+  parserInputPins,
+  parserProgramCase,
+  parserPrograms,
+} from "./parser-contract.mjs";
 import { failureOutcome } from "./failure-outcome.mjs";
 import * as locks from "../../scripts/comparison-host-lock.mjs";
 import { installedContentDigest } from "../owlapi-reference/comparison-subject.mjs";
@@ -253,14 +260,19 @@ async function parserExample() {
     n: 1,
     share: 1,
     definition,
+    shape: "rdf",
     inputs: [
       {
+        key: "firstUse",
+        kind: "rdfxml",
         count: 100,
         bytes: 5448,
         sha256:
           "d4695d0ccb86bc67be745ec332864556c83c2d1319c715c04c571726a5fb1ebd",
       },
       {
+        key: "fixture",
+        kind: "rdfxml",
         count: 50000,
         bytes: 2789048,
         sha256:
@@ -496,6 +508,186 @@ describe.each(["javascript", "java"])("%s native API batches", (engine) => {
   });
 });
 
+// Synthetic records exercise the entire family without starting a worker.
+// The independent RDF/XML fixture above preserves its known byte pins.
+async function familyExample(input, flags = []) {
+  const { header, receipt } = await parserExample();
+  const contract = parserContract(input, flags);
+  const definition = parserDefinition(input, flags, header.cases[0].definition);
+  const program = parserProgramCase(definition, parserInputPins(input, flags));
+  const [subject] = header.plan.packages;
+  subject.workers = [
+    { path: contract.workerPath, caseId: comparisonIdentity(definition) },
+  ];
+  header.cases = [program];
+  header.run.subject = comparisonIdentity(subject);
+  receipt.binding.subject = header.run.subject;
+  receipt.binding.program = comparisonIdentity(program);
+  receipt.ms = 1000;
+  if (contract.proofs.length) receipt.proofs = structuredClone(contract.proofs);
+  const rows = contract.firstUse
+    ? [{ ...contract.firstUse, id: "first-use" }, ...contract.phases]
+    : contract.phases;
+  receipt.phases = rows.map(({ id, unit, expectedConsumption }, group) => ({
+    id,
+    unit,
+    samples: Array.from({ length: id === "first-use" ? 1 : 6 }, (_, index) => {
+      const wallMs = 1.25 + index;
+      const quads = 100 + group + Number(index === 0);
+      return {
+        consumed:
+          expectedConsumption === "positive" ? quads : expectedConsumption,
+        wallMs,
+        peakHeapBytes: 1200,
+        peakHeapDeltaBytes: 500,
+        retainedHeapDeltaBytes: -15,
+        ...(contract.sampling === "observed-heap" && { outputQuads: quads }),
+        ...(contract.sampling.endsWith("event-loop") && {
+          operationMs: index + 1,
+          postOperationMs: 0.25,
+          maxEventLoopDelayMs: 0.125,
+        }),
+      };
+    }),
+  }));
+  return { header, receipt };
+}
+
+async function replayParser(file, receipt) {
+  file.beforeLaunch(1, 1);
+  await file.append(receipt);
+  await file.append(programPoll);
+  const replay = await readRun(await file.seal());
+  expect(replay.workers).toEqual([
+    { ...receipt, outside: programPoll.outside },
+  ]);
+}
+
+test.each(parserPrograms)(
+  "round trips native ordered %s samples",
+  async (input) => {
+    const { header, receipt } = await familyExample(input);
+    const file = await createRun(directory, header);
+    await replayParser(file, receipt);
+  },
+);
+
+test("reserves and replays all 115 JSON-LD observations and three proofs", async () => {
+  const { header, receipt } = await familyExample("jsonld", ["--quad-budget"]);
+  const file = await createRun(directory, header);
+  expect(receipt.phases.flatMap((phase) => phase.samples)).toHaveLength(115);
+  expect(Buffer.byteLength(JSON.stringify(receipt))).toBeGreaterThan(16384);
+  expect(receipt.proofs.map(({ profile }) => profile.maxQuads)).toEqual([
+    50000,
+    50000,
+    "unlimited",
+  ]);
+  expect(receipt.phases[11].samples[0].consumed).toBe(513);
+  expect(receipt.phases[12].unit).toBe("refusals");
+  for (const change of [
+    (r) => delete r.proofs,
+    (r) => r.proofs.reverse(),
+    (r) => r.proofs.pop(),
+    (r) => (r.proofs[0].expectedConsumption = 49999),
+    (r) => (r.gate = "pass"),
+    (r) => (r.phases[12].samples[0].consumed = 2),
+    (r) => (r.phases[1].samples[0].postOperationMs = 0),
+    (r) => (r.phases[1].samples[0].maxEventLoopDelayMs = 2000),
+    (r) => delete r.phases[0].samples[0].maxEventLoopDelayMs,
+    (r) => (r.phases[1].samples[0].outputQuads = 50000),
+  ]) {
+    const changed = structuredClone(receipt);
+    change(changed);
+    await expect(file.append(changed)).rejects.toThrow();
+  }
+  await replayParser(file, receipt);
+});
+
+test("rejects resealed budget records with reordered proofs, altered clocks or impossible activity", async () => {
+  const { header, receipt } = await familyExample("jsonld", ["--quad-budget"]);
+  const file = await createRun(directory, header);
+  await file.append(receipt);
+  await file.append(programPoll);
+  const path = await file.seal();
+  const original = readFileSync(path);
+  for (const [index, alter, error] of [
+    [3, (row) => row.proofs.reverse(), /proof/],
+    [3, (row) => row.phases.reverse(), /phase/],
+    [3, (row) => (row.phases[1].samples[0].operationMs = 0), /clock/],
+    [4, (row) => (row.outside = [2, 1, 100]), /activity/],
+  ]) {
+    writeFileSync(path, original);
+    resealFixture(path, (lines) => {
+      const row = JSON.parse(lines[index]);
+      alter(row);
+      lines[index] = JSON.stringify(row);
+    });
+    await expect(readRun(path)).rejects.toThrow(error);
+  }
+});
+
+test("retains a failed budget proof prefix only between first use and warmup", async () => {
+  const { header, receipt } = await familyExample("jsonld", ["--quad-budget"]);
+  const file = await createRun(directory, header);
+  receipt.status = "failed";
+  receipt.reason = "operation";
+  receipt.proofs.length = 2;
+  receipt.phases.length = 2;
+  await expect(file.append(receipt)).rejects.toThrow(/proof/);
+  receipt.phases.pop();
+  await expect(file.append({ ...receipt, phases: [] })).rejects.toThrow(
+    /proof/,
+  );
+  await replayParser(file, receipt);
+});
+
+test("accepts a failed operation after flushing the last observed sample", async () => {
+  const { header, receipt } = await familyExample("krss2");
+  const file = await createRun(directory, header);
+  await replayParser(file, {
+    ...receipt,
+    status: "failed",
+    reason: "operation",
+  });
+});
+
+test("preserves discrepant OWL output counts at the failed group boundary", async () => {
+  const { header, receipt } = await familyExample("owl-to-rdf");
+  const file = await createRun(directory, header);
+  const sample = receipt.phases[1].samples[3];
+  sample.outputQuads++;
+  await expect(file.append(receipt)).rejects.toThrow(/consumption/);
+  sample.consumed++;
+  await expect(file.append(receipt)).rejects.toThrow(/inconsistent/i);
+  receipt.status = "failed";
+  receipt.reason = "consumption";
+  await expect(file.append(receipt)).rejects.toThrow(/inconsistent/i);
+  receipt.phases.pop();
+  await replayParser(file, receipt);
+});
+
+test("rejects altered translation shape, sampler and unrequested proofs", async () => {
+  const { header, receipt } = await familyExample("rdf-to-owl");
+  for (const change of [
+    (h) => (h.cases[0].shapes[0].quads = 1),
+    (h) => (h.cases[0].sampler = "sampleObservedHeap"),
+    (h) => (h.cases[0].intervalQuads = 256),
+    (h) => (h.cases[0].definition.flags = ["--quad-budget"]),
+    (h) =>
+      (h.plan.packages[0].workers[0].path = "util/benchmark-owlapi-dl.mjs"),
+  ]) {
+    const changed = structuredClone(header);
+    change(changed);
+    expect(() => planDigest(changed.plan, changed.cases)).toThrow();
+  }
+  const file = await createRun(directory, header);
+  await expect(file.append({ ...receipt, proofs: [] })).rejects.toThrow(
+    /proof/,
+  );
+  receipt.phases[0].samples[0].operationMs = 1;
+  await expect(file.append(receipt)).rejects.toThrow(/clock/);
+});
+
 test("one parser dispatch survives owner verification and exact replay", async () => {
   const { header, receipt } = await parserExample();
   const file = await createRun(directory, header);
@@ -601,7 +793,9 @@ test("preserve the prefix up to a failed parser sample", async () => {
   const { header, receipt } = await parserExample();
   const file = await createRun(directory, header);
   const failed = { ...receipt, status: "failed", reason: "operation" };
-  await expect(file.append(failed)).rejects.toThrow(/sample count/);
+  const gap = structuredClone(failed);
+  gap.phases[0].samples = [];
+  await expect(file.append(gap)).rejects.toThrow(/sample count/);
   failed.phases.pop();
   failed.phases[1].samples.length = 2;
   await file.append(failed);

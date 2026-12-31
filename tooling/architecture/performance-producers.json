@@ -949,10 +949,10 @@
       ],
       "callers": "planParserTrial and verifyParserTrial",
       "subject": "CHECKOUT_PARSER_STUDY, diagnostic only",
-      "operation": "Define the native format program roster, phases and generated inputs. Select RDF/XML for the trial and bind worker, checkout, method and policy.",
+      "operation": "Define the native format program roster, phases and generated inputs. Bind the selected program and options, checkout, method and policy. Validate native samples during collection and replay.",
       "metrics": "No clock. Pin input bytes, sampling interval and counts.",
       "output": "Portable parser-program/1 plan and case, private program request",
-      "readers": "Parent and controller",
+      "readers": "Parent, controller and run reader",
       "replacement": "Shared program selection and checkout admission",
       "parity": "parserContract.test.js checks migrated result IDs, optional proofs, shapes and byte pins. parser-plan.test.mjs checks trial pins, ambiguous options and plan drift.",
       "retirement": "Keep the shared selector when retiring the legacy comparison producer."
@@ -1161,12 +1161,12 @@
       ],
       "callers": "Performance runner inside the admitted Windows controller",
       "subject": "CHECKOUT_PARSER_STUDY, diagnostic only",
-      "operation": "First use, syntax and end-to-end RDF/XML program",
-      "metrics": "Wall milliseconds, heap bytes and consumed quads or axioms",
+      "operation": "Run the selected parser or translator with native controls, including optional JSON-LD graph proofs. Public selection remains dry-run only.",
+      "metrics": "Native wall and optional event-loop milliseconds, heap bytes, typed consumption and observed output quads where applicable",
       "output": "Bound program progress and terminal status",
       "readers": "Performance runner and run log",
       "replacement": "Common parser program sampler and worker observation window",
-      "parity": "parser-trial.test.mjs checks the accepted prefix, failure and refusal handoff.",
+      "parity": "parser-trial.test.mjs checks native progress, proofs, interruption and refusal. records.test.mjs checks the full roster and replay.",
       "retirement": "Keep the shared worker while used by checkout programs."
     },
     {

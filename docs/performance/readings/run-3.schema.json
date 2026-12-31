@@ -189,7 +189,9 @@
             "type": "object",
             "properties": {
               "path": {
-                "const": "util/benchmark-owlapi-rdfxml.mjs"
+                "type": "string",
+                "maxLength": 128,
+                "pattern": "^util/benchmark-owlapi-[a-z0-9-]+\\.mjs$"
               },
               "caseId": {
                 "$ref": "run-1.schema.json#/$defs/sha"
@@ -282,23 +284,25 @@
           "const": "javascript"
         },
         "input": {
-          "const": "rdfxml"
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9._-]+$"
         },
         "resultIds": {
           "type": "array",
-          "minItems": 2,
-          "maxItems": 2,
-          "prefixItems": [
-            {
-              "const": "generated-rdfxml-large.syntax-to-rdf"
-            },
-            {
-              "const": "generated-rdfxml-large.end-to-end"
-            }
-          ]
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^[a-zA-Z0-9._-]+$"
+          },
+          "minItems": 1,
+          "maxItems": 19,
+          "uniqueItems": true
         },
         "firstUse": {
-          "const": true
+          "type": "boolean"
         },
         "warmups": {
           "const": 1
@@ -311,6 +315,14 @@
         },
         "workerSha256": {
           "$ref": "run-1.schema.json#/$defs/sha"
+        },
+        "flags": {
+          "type": "array",
+          "items": {
+            "const": "--quad-budget"
+          },
+          "minItems": 1,
+          "maxItems": 1
         }
       },
       "required": [
@@ -502,6 +514,14 @@
               "type": "integer",
               "minimum": 0,
               "maximum": 4
+            },
+            "proofs": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/proof"
+              },
+              "minItems": 0,
+              "maxItems": 3
             }
           },
           "required": [
@@ -586,6 +606,14 @@
               "type": "integer",
               "minimum": 0,
               "maximum": 4
+            },
+            "proofs": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/proof"
+              },
+              "minItems": 0,
+              "maxItems": 3
             }
           },
           "required": [
@@ -696,7 +724,7 @@
         "nodeHeapMiB"
       ],
       "additionalProperties": false,
-      "description": "Observed run, canonical checkout identity and canonical case row identity, including both generated input pins. Heap and GC reflect actual worker options."
+      "description": "Observed run, checkout and case identities including ordered input pins or translation shapes. Heap and GC reflect actual worker options."
     },
     "phase": {
       "type": "object",
@@ -710,7 +738,10 @@
         "unit": {
           "enum": [
             "quads",
-            "axioms"
+            "axioms",
+            "documents",
+            "refusals",
+            "input-quads"
           ]
         },
         "samples": {
@@ -728,7 +759,7 @@
         "samples"
       ],
       "additionalProperties": false,
-      "description": "One first-use manager load, then syntax and fresh manager loads. Each large phase starts with a discarded warm-up before five measurements. Retain completed samples before a failed operation. A timeout or process exit can occur after the last sample without completing the worker."
+      "description": "Optional first-use phase with one observation, then one warmup followed by five measured samples per workload in native order. On failure retain exactly the observed prefix, including any final fully sampled phase."
     },
     "sample": {
       "type": "object",
@@ -751,6 +782,18 @@
           "type": "integer",
           "minimum": -9007199254740991,
           "maximum": 9007199254740991
+        },
+        "outputQuads": {
+          "$ref": "run-1.schema.json#/$defs/positive"
+        },
+        "operationMs": {
+          "$ref": "#/$defs/sample/properties/wallMs"
+        },
+        "postOperationMs": {
+          "$ref": "#/$defs/sample/properties/wallMs"
+        },
+        "maxEventLoopDelayMs": {
+          "$ref": "#/$defs/sample/properties/wallMs"
         }
       },
       "required": [
@@ -761,7 +804,7 @@
         "retainedHeapDeltaBytes"
       ],
       "additionalProperties": false,
-      "description": "One operation. Elapsed milliseconds through sampler cancellation, before final heap read. Peak heap used and peak and retained changes from starting heap in bytes. Consumption counts use the enclosing phase unit."
+      "description": "One native operation with elapsed milliseconds and heap bytes. The event-loop samplers also retain operation, post-operation and maximum delay milliseconds. Only JSON-LD includes the last heap read in wall time. The observed-heap sampler records instantaneous heap peaks at the quad interval and output size. Consumption uses the enclosing unit."
     },
     "javaRelease": {
       "type": "object",
@@ -816,64 +859,99 @@
           "$ref": "#/$defs/definition"
         },
         "generator": {
-          "const": "owlapi-benchmark-corpus-v1"
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9._-]+$"
         },
         "inputs": {
           "type": "array",
-          "minItems": 2,
-          "maxItems": 2,
-          "prefixItems": [
-            {
-              "type": "object",
-              "properties": {
-                "count": {
-                  "const": 100
-                },
-                "bytes": {
-                  "const": 5448
-                },
-                "sha256": {
-                  "const": "d4695d0ccb86bc67be745ec332864556c83c2d1319c715c04c571726a5fb1ebd"
-                }
+          "items": {
+            "type": "object",
+            "properties": {
+              "key": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "pattern": "^[a-zA-Z0-9._-]+$"
               },
-              "required": [
-                "count",
-                "bytes",
-                "sha256"
-              ],
-              "additionalProperties": false
+              "kind": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "pattern": "^[a-zA-Z0-9._-]+$"
+              },
+              "bytes": {
+                "$ref": "run-1.schema.json#/$defs/positive"
+              },
+              "sha256": {
+                "$ref": "run-1.schema.json#/$defs/sha"
+              },
+              "count": {
+                "$ref": "run-1.schema.json#/$defs/positive"
+              },
+              "depth": {
+                "$ref": "run-1.schema.json#/$defs/positive"
+              },
+              "listItems": {
+                "$ref": "run-1.schema.json#/$defs/positive"
+              }
             },
-            {
-              "type": "object",
-              "properties": {
-                "count": {
-                  "const": 50000
-                },
-                "bytes": {
-                  "const": 2789048
-                },
-                "sha256": {
-                  "const": "eb47c87e00e9638cd33344e015c3a31c8a27ba3a92d1f978e37e8da323a58c28"
-                }
-              },
-              "required": [
-                "count",
-                "bytes",
-                "sha256"
-              ],
-              "additionalProperties": false
-            }
-          ],
-          "description": "UTF-8 StringDocumentSource inputs in first-use and shared large order."
+            "required": [
+              "key",
+              "kind",
+              "bytes",
+              "sha256"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 0,
+          "maxItems": 8
         },
         "sampler": {
-          "const": "sampleHeapWallLast"
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9._-]+$"
         },
         "intervalMs": {
           "const": 5
         },
         "aggregation": {
           "const": "median"
+        },
+        "shape": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9._-]+$"
+        },
+        "shapes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "axioms": {
+                "$ref": "run-1.schema.json#/$defs/positive"
+              },
+              "listItems": {
+                "$ref": "run-1.schema.json#/$defs/positive"
+              },
+              "expressionDepth": {
+                "$ref": "run-1.schema.json#/$defs/positive"
+              },
+              "quads": {
+                "$ref": "run-1.schema.json#/$defs/positive"
+              }
+            },
+            "minProperties": 1,
+            "additionalProperties": false
+          },
+          "minItems": 3,
+          "maxItems": 3
+        },
+        "intervalQuads": {
+          "const": 256
         }
       },
       "required": [
@@ -884,10 +962,11 @@
         "generator",
         "inputs",
         "sampler",
-        "intervalMs",
-        "aggregation"
+        "aggregation",
+        "shape"
       ],
-      "additionalProperties": false
+      "additionalProperties": false,
+      "description": "Replay reconstructs the exact definition, shape, sampler, interval and ordered UTF-8 input pins or typed fixtures from the parser contract. No machine paths or raw documents."
     },
     "batchCase": {
       "type": "object",
@@ -1115,6 +1194,53 @@
         "retainedHeapDeltaBytes"
       ],
       "additionalProperties": false
+    },
+    "proof": {
+      "type": "object",
+      "properties": {
+        "inputKey": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9._-]+$"
+        },
+        "profile": {
+          "type": "object",
+          "properties": {
+            "behaviorProfileId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[a-zA-Z0-9._-]+$"
+            },
+            "maxQuads": {
+              "oneOf": [
+                {
+                  "$ref": "run-1.schema.json#/$defs/positive"
+                },
+                {
+                  "const": "unlimited"
+                }
+              ]
+            }
+          },
+          "required": [
+            "behaviorProfileId",
+            "maxQuads"
+          ],
+          "additionalProperties": false
+        },
+        "expectedConsumption": {
+          "$ref": "run-1.schema.json#/$defs/positive"
+        }
+      },
+      "required": [
+        "inputKey",
+        "profile",
+        "expectedConsumption"
+      ],
+      "additionalProperties": false,
+      "description": "One completed untimed class graph check in required profile order. Only present for the budget option, after first use and before any warmup."
     }
   }
 }

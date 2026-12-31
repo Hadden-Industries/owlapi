@@ -50,6 +50,7 @@ const commands = {
   measure: {
     ...selection,
     ...batchOptions,
+    "quad-budget": flag,
     like: scalar,
     source: scalar,
     package: scalar,
@@ -94,6 +95,13 @@ function argumentsFor(command, args) {
     if (name === "archive")
       coordinates.push({ source: "archive", archive: value });
   }
+  if (
+    seen.has("quad-budget") &&
+    (values.test !== "parser.program" || values.source !== "checkout")
+  )
+    throw Error(
+      "--quad-budget requires --source checkout --test parser.program",
+    );
   if (values.test !== "api.batch") {
     for (const name of Object.keys(batchOptions))
       if (seen.has(name))

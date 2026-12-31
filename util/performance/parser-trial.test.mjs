@@ -4,6 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { performanceCommand } from "./cli.mjs";
 import { comparisonIdentity } from "../owlapi-reference/comparison-evidence.mjs";
+import { bindParserSetup, parserProgress } from "./parser-worker.mjs";
+import { parserContract, parserInputPins } from "./parser-contract.mjs";
 import { planParserTrial } from "./parser-plan.mjs";
 import { newRunId, planDigest, readRun, recoverRuns } from "./records.mjs";
 import { runInstalledProtocol, runVerifiedController } from "./runner.mjs";
@@ -24,8 +26,8 @@ afterEach(() => rm(directory, { recursive: true }));
 
 // Replace only the child process. Replay a fixed native observation sequence
 // through the actual progress reader, host observation and prepared-file handoff.
-async function execute(outcome, outside) {
-  const { plan, cases, requests, subject } = selection;
+async function execute(outcome, outside, trial = selection) {
+  const { plan, cases, requests, subject } = trial;
   const request = {
     plan,
     cases,
@@ -52,7 +54,15 @@ async function execute(outcome, outside) {
     },
     outside,
   };
-  const prepare = ({ options, heapFlag, nodeArguments, digest, path }) => {
+  const prepare = ({
+    options,
+    heapFlag,
+    nodeArguments,
+    digest,
+    path,
+    maxBuffer,
+  }) => {
+    expect(maxBuffer).toBe(1_000_000);
     if (outcome === "substitution") writeFileSync(path, "{}");
     expect(heapFlag).toBe("--max-old-space-size=2048");
     expect(nodeArguments).toEqual(subject.identity.nodeArguments);
@@ -87,6 +97,7 @@ async function execute(outcome, outside) {
           node: process.version,
         },
       });
+      if (typeof outcome === "function") return outcome(stream);
       for (const [id, unit, count] of [
         ["generated-rdfxml-first-use", "axioms", 1],
         ["generated-rdfxml-large.syntax-to-rdf", "quads", 6],
@@ -169,7 +180,7 @@ test("recovers a flushed timeout prefix if host polling is interrupted", async (
       status: "failed",
       reason: "timeout",
       outside: null,
-      phases: [{ samples: [{ consumed: 100 }] }, { samples: [] }],
+      phases: [{ samples: [{ consumed: 100 }] }],
     },
   ]);
 }, 60_000);
@@ -182,7 +193,7 @@ test("child death after the last sample retains all evidence without success", a
 }, 60_000);
 
 test("CLI selects the exact diagnostic trial and refuses live production", async () => {
-  const command = (...args) =>
+  const select = (program, ...args) =>
     performanceCommand(
       [
         "measure",
@@ -191,17 +202,36 @@ test("CLI selects the exact diagnostic trial and refuses live production", async
         "--test",
         "parser.program",
         "--fixture",
-        "rdfxml",
+        program,
         "--directory",
         directory,
         ...args,
       ],
       join(directory, "private.sqlite"),
     );
+  const command = (...args) => select("rdfxml", ...args);
+  await expect(select("jsonld", "--quad-budget")).rejects.toThrow(
+    /require --dry-run/u,
+  );
+  const extended = await select("jsonld", "--dry-run", "--quad-budget");
+  expect(extended.cases[0].definition.flags).toEqual(["--quad-budget"]);
+  expect(extended.cases[0].inputs.slice(-2).map(({ key }) => key)).toEqual([
+    "list",
+    "small",
+  ]);
   await expect(command()).rejects.toThrow(/require --dry-run/u);
   await expect(command("--dry-run", "--like", "unused")).rejects.toThrow(
     /Expected only/u,
   );
+  await expect(command("--dry-run", "--quad-budget")).rejects.toThrow(
+    /Invalid parser program flags/u,
+  );
+  await expect(command("--quad-budget", "--quad-budget")).rejects.toThrow(
+    /Duplicate --quad-budget/u,
+  );
+  await expect(
+    performanceCommand(["measure", "--quad-budget"]),
+  ).rejects.toThrow(/requires --source checkout/u);
   const { plan, cases } = selection;
   await expect(command("--dry-run")).resolves.toEqual({
     plan,
@@ -222,4 +252,236 @@ test("a worker binding refusal records the window without samples", async () => 
     { status: "refused", reason: "binding", outside: [0, 1, 100] },
   ]);
   expect(record.workers[0]).not.toHaveProperty("phases");
+}, 60_000);
+
+// Synthetic stream frames exercise native units and order without taking a
+// reading. The worker process and the public live command remain disabled.
+function streamFor(input, flags = []) {
+  const subject = selection.subject.identity;
+  const row = { definition: { input, flags, warmups: 1, measuredRuns: 2 } };
+  const stream = parserProgress({ executionId: "trial", subject, row });
+  stream.accept({
+    kind: "ready",
+    binding: {
+      run: "trial",
+      subject: comparisonIdentity(subject),
+      program: comparisonIdentity(row),
+      node: subject.node,
+      packageLockSha256: subject.packageLockSha256,
+      gc: subject.nodeArguments.includes("--expose-gc"),
+      nodeHeapMiB: subject.memory.nodeHeapMiB,
+    },
+  });
+  return stream;
+}
+
+const heap = {
+  wallMs: 4,
+  peakHeapBytes: 120,
+  peakHeapDeltaBytes: 20,
+  retainedHeapDeltaBytes: -1,
+};
+const loop = {
+  ...heap,
+  operationMs: 3,
+  postOperationMs: 1,
+  maxEventLoopDelayMs: 0,
+};
+
+test("rejects unverified bytes, retains first use and the exact proven graph prefix", async () => {
+  const flags = ["--quad-budget"];
+  const contract = parserContract("jsonld", flags);
+  const pins = parserInputPins("jsonld", flags);
+  const stream = streamFor("jsonld", flags);
+  const inputSha256 = { ...pins };
+  delete inputSha256.list;
+  delete inputSha256.small;
+  const proof = {
+    inputKey: "fixture",
+    profile: { behaviorProfileId: "normative-v1", maxQuads: 50000 },
+    expectedConsumption: 50000,
+  };
+  const operation = () => {
+    throw Error("Unexpected sampling");
+  };
+  const setup = {
+    sampling: "jsonld-event-loop",
+    fixture: { bytes: 4888891, count: 50000 },
+    firstUse: { ...contract.firstUse, operation, inputBytes: 9491 },
+    workloads: contract.phases
+      .slice(0, 8)
+      .map((phase) => ({ ...phase, operation })),
+    inputSha256,
+    async prepareWorkloads(report) {
+      Object.assign(inputSha256, pins);
+      await report(proof);
+      throw Error("Second graph failed");
+    },
+  };
+  const report = (value) => stream.accept({ kind: "proof", proof: value });
+  expect(() => report(proof)).toThrow();
+  expect(() =>
+    bindParserSetup(
+      { ...setup, inputSha256: { ...inputSha256, fixture: "0".repeat(64) } },
+      contract,
+      pins,
+      report,
+    ),
+  ).toThrow();
+  const bound = bindParserSetup(setup, contract, pins, report);
+  const cold = {
+    id: "generated-jsonld-first-use",
+    phase: "first-use",
+    index: 0,
+    consumed: { unit: "axioms", count: 100 },
+    measurement: loop,
+  };
+  stream.accept({ kind: "observation", observation: cold });
+  const warm = {
+    id: "generated-jsonld-large.syntax-to-rdf",
+    phase: "warmup",
+    index: 0,
+    consumed: { unit: "quads", count: 50000 },
+    measurement: loop,
+  };
+  expect(() =>
+    stream.accept({ kind: "observation", observation: warm }),
+  ).toThrow();
+  await expect(bound.prepareWorkloads()).rejects.toThrow("Second graph failed");
+  expect(() => report(proof)).toThrow();
+  expect(
+    stream.accept({ kind: "sample", status: "failed", reason: "operation" }),
+  ).toMatchObject({
+    phases: [{ id: "first-use", samples: [{ ...loop, consumed: 100 }] }],
+    proofs: [proof],
+  });
+});
+
+test("preserves a discrepant measured translation group without opening another", () => {
+  const stream = streamFor("owl-to-rdf");
+  const frame = (phase, index, count) => ({
+    kind: "observation",
+    observation: {
+      id: "generated-owl-declarations-large",
+      phase,
+      index,
+      shape: { axioms: 50000 },
+      consumed: { unit: "quads", count },
+      measurement: { ...heap, outputQuads: count },
+    },
+  });
+  const wrong = frame("warmup", 0, 5);
+  wrong.observation.shape.axioms++;
+  expect(() => stream.accept(wrong)).toThrow();
+  stream.accept(frame("warmup", 0, 5));
+  stream.accept(frame("measured", 0, 6));
+  stream.accept(frame("measured", 1, 7));
+  const next = frame("warmup", 0, 8);
+  next.observation.id = "generated-owl-list-long";
+  next.observation.shape = { listItems: 25000 };
+  expect(() => stream.accept(next)).toThrow();
+  expect(stream.failed("operation").phases).toEqual([
+    {
+      id: "generated-owl-declarations-large",
+      unit: "quads",
+      samples: [5, 6, 7].map((consumed) => ({
+        ...heap,
+        consumed,
+        outputQuads: consumed,
+      })),
+    },
+  ]);
+});
+
+test("invalid sampler fields and consumption do not contaminate the retained prefix", () => {
+  const stream = streamFor("turtle");
+  const observation = {
+    id: "generated-turtle-first-use",
+    phase: "first-use",
+    index: 0,
+    consumed: { unit: "axioms", count: 100 },
+    measurement: loop,
+  };
+  for (const change of [
+    { measurement: heap },
+    { measurement: { ...loop, postOperationMs: 2 } },
+    { measurement: { ...loop, arbitrary: "private" } },
+    { consumed: { unit: "quads", count: 100 } },
+    { phase: "warmup" },
+  ])
+    expect(() =>
+      stream.accept({
+        kind: "observation",
+        observation: { ...observation, ...change },
+      }),
+    ).toThrow();
+  expect(stream.failed("exit").phases).toEqual([]);
+  stream.accept({ kind: "observation", observation });
+  const warm = {
+    id: "generated-turtle-large.syntax-to-rdf.chunk-16384",
+    phase: "warmup",
+    index: 0,
+    consumed: { unit: "quads", count: 50000 },
+    measurement: loop,
+  };
+  expect(() =>
+    stream.accept({ kind: "observation", observation: warm }),
+  ).toThrow();
+  stream.accept({
+    kind: "observation",
+    observation: { ...warm, chunkSize: 16384 },
+  });
+  expect(stream.failed("timeout").phases.map(({ unit }) => unit)).toEqual([
+    "axioms",
+    "quads",
+  ]);
+});
+
+test("the guarded controller retains an inconsistent native translation group through the last measurement", async () => {
+  const trial = await planParserTrial({
+    source: "checkout",
+    test: "parser.program",
+    fixture: ["owl-to-rdf"],
+  });
+  const { runParserProgram } = await import("../benchmarkSampling.mjs");
+  const { setupParserProgram } =
+    await import("../benchmark-owlapi-owl-to-rdf.mjs");
+  const counts = [17, 18, 19, 18, 18, 18];
+  const worker = async (stream) => {
+    const contract = parserContract("owl-to-rdf");
+    const setup = setupParserProgram({
+      argv: contract.flags,
+      makeFixtures: () => ({}),
+    });
+    let cursor = 0;
+    const synthetic = (_, consume) => {
+      const outputQuads = counts[cursor++];
+      consume(outputQuads);
+      return { ...heap, wallMs: 0.01, outputQuads };
+    };
+    await expect(
+      runParserProgram(() => bindParserSetup(setup, contract, {}), {
+        check() {},
+        samplers: new Map([["observed-heap", synthetic]]),
+        observe: (observation) =>
+          stream.accept({ kind: "observation", observation }),
+      }),
+    ).rejects.toThrow("inconsistent dataset sizes");
+    return stream.accept({
+      kind: "sample",
+      status: "failed",
+      reason: "operation",
+    });
+  };
+  const record = await execute(worker, () => [0, 1, 100], trial);
+  const [result] = record.workers;
+  expect(result).toMatchObject({
+    status: "failed",
+    reason: "operation",
+    outside: [0, 1, 100],
+  });
+  expect(result.phases).toHaveLength(1);
+  expect(result.phases[0].samples.map((sample) => sample.outputQuads)).toEqual(
+    counts,
+  );
 }, 60_000);

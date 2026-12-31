@@ -14,7 +14,8 @@ test("parser planning refuses ambiguous selections before checkout admission", a
     { test: "ontology.load" },
     { fixture: "rdfxml" },
     { fixture: ["rdfxml", "rdfxml"] },
-    { fixture: ["functional"] },
+    { fixture: [] },
+    { "quad-budget": false },
     { archive: "candidate.tgz" },
     { rounds: "2" },
     { envelope: "standard" },
@@ -33,15 +34,19 @@ test("rebuild the diagnostic program from checkout bytes without executing it", 
     budgetMiB: 4096,
     nodeHeapMiB: 2048,
   });
-  assert.deepEqual(requests, [{ program: "rdfxml" }]);
+  assert.deepEqual(requests, [{ program: "rdfxml", flags: [] }]);
   assert.deepEqual(cases[0].inputs, [
     {
+      key: "firstUse",
+      kind: "rdfxml",
       count: 100,
       bytes: 5448,
       sha256:
         "d4695d0ccb86bc67be745ec332864556c83c2d1319c715c04c571726a5fb1ebd",
     },
     {
+      key: "fixture",
+      kind: "rdfxml",
       count: 50000,
       bytes: 2789048,
       sha256:
@@ -69,5 +74,38 @@ test("rebuild the diagnostic program from checkout bytes without executing it", 
   await assert.rejects(verifyParserTrial(trial), /Parser plan changed/u);
   subject.identity.nodeArguments = original;
   cases[0].inputs[1].sha256 = "0".repeat(64);
-  await assert.rejects(verifyParserTrial(trial), /inputs\/1\/sha256/u);
+  await assert.rejects(
+    verifyParserTrial(trial),
+    /Invalid parser case or input pins/u,
+  );
+}, 120_000);
+
+test("rejects unknown workers and flags outside their contract before admission", async () => {
+  await assert.rejects(
+    planParserTrial({ ...selection, fixture: ["../rdfxml"] }),
+    /Unknown format performance program/u,
+  );
+  await assert.rejects(
+    planParserTrial({ ...selection, "quad-budget": true }),
+    /Invalid parser program flags/u,
+  );
+});
+
+test("budget controls change the admitted worker case and request", async () => {
+  const values = { ...selection, fixture: ["jsonld"] };
+  const ordinary = await planParserTrial(values);
+  const extended = await planParserTrial({ ...values, "quad-budget": true });
+  assert.equal(ordinary.cases[0].definition.resultIds.length, 8);
+  assert.equal(extended.cases[0].definition.resultIds.length, 19);
+  assert.notEqual(
+    ordinary.subject.identity.workers[0].caseId,
+    extended.subject.identity.workers[0].caseId,
+  );
+  assert.deepEqual(extended.requests, [
+    { program: "jsonld", flags: ["--quad-budget"] },
+  ]);
+  await assert.rejects(
+    verifyParserTrial({ ...extended, requests: ordinary.requests }),
+    /Invalid parser request/u,
+  );
 }, 120_000);
