@@ -13,7 +13,7 @@ import {
 } from "node:fs/promises";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { createRun, newRunId, readRun } from "./records.mjs";
+import { createRun, newRunId, readRun, recoverRuns } from "./records.mjs";
 import { compareRuns, compareCampaign, completedCases } from "./comparison.mjs";
 import { pairedRounds } from "./pairing.mjs";
 import { ControllerDrainError } from "../../scripts/comparison-host-lock.mjs";
@@ -158,6 +158,7 @@ async function writers(
   attempt = 1,
   share = 1,
   roster = [newRunId(), newRunId(), newRunId()],
+  assignments,
 ) {
   const result = [];
   for (const slot of [0, 1, 2]) {
@@ -169,9 +170,9 @@ async function writers(
       follows,
       share,
       attempt,
-      assignment: cases
-        .filter((row) => row.share === share)
-        .map((row) => row.n),
+      assignment:
+        assignments?.[slot] ??
+        cases.filter((row) => row.share === share).map((row) => row.n),
       control: slot === 0,
       package: slot || 1,
       environment: {
@@ -335,6 +336,102 @@ async function sealedShare(saved, offset = 0) {
   }
   return Promise.all(files.map((file) => file.seal()));
 }
+test("recovered pre-roster files remain readable only as context", async () => {
+  const saved = await invoke("schedule", ...identical, ...focus, "--dry-run");
+  const ids = [];
+  for (const { path } of await writers(saved)) {
+    const lines = (await readFile(path, "utf8")).trimEnd().split("\n");
+    const header = JSON.parse(lines.pop());
+    ids.push(header.run);
+    delete header.roster;
+    await writeFile(path, [...lines, JSON.stringify(header), ""].join("\n"));
+  }
+  const paths = await recoverRuns(directory);
+  assert.equal(paths.length, 3);
+  for (const path of paths)
+    assert.equal((await readRun(path)).run.roster, undefined);
+  const pair = await invoke("compare", ids[1], ids[2]);
+  assert.equal(pair.results[0].estimate, null);
+  assert.ok(pair.results[0].reasons.includes("missing dispatch roster"));
+  assert.deepEqual(await invoke("compare", "--campaign", saved.campaign), [
+    pair,
+  ]);
+  await assert.rejects(
+    invoke("schedule", "--continue", saved.campaign),
+    /missing dispatch roster/,
+  );
+});
+test.each(["assignment", "plan"])(
+  "conflicting %s blocks recovery before mutation and every saved comparison",
+  async (kind) => {
+    const saved = await invoke("schedule", ...identical, ...focus, "--dry-run");
+    const conflict = kind === "assignment";
+    const other = await invoke(
+      "schedule",
+      ...identical,
+      ...(conflict
+        ? [...focus, "--parsing-mode", "compatible"]
+        : ["--release-set", "--rounds", "30"]),
+      "--dry-run",
+    );
+    const campaign = saved.campaign;
+    const paths = conflict ? [] : await sealedShare(saved);
+    const files = await writers(
+      { ...other, campaign },
+      2,
+      conflict ? 1 : 2,
+      undefined,
+      conflict
+        ? [
+            [1, 3, 4],
+            [1, 3, 4],
+            [2, 3, 4],
+          ]
+        : undefined,
+    );
+    if (conflict)
+      await files[2].append({
+        t: "outcome",
+        case: 2,
+        status: "unsupported",
+        reason: "missing-public-load",
+        module: "dist/index.js",
+        outcome: "d".repeat(64),
+      });
+    const snapshot = async () =>
+      Promise.all(
+        (await readdir(directory)).map(async (name) => [
+          name,
+          await readFile(join(directory, name)),
+        ]),
+      );
+    const before = await snapshot();
+    const error = conflict ? /assignment/ : /campaign plan|frozen campaign/i;
+    installs.length = 0;
+    await assert.rejects(
+      invoke("schedule", "--continue", campaign, "--share", "1", "--dry-run"),
+      error,
+    );
+    assert.deepEqual(await snapshot(), before);
+    assert.equal(installs.length, 0);
+    for (const file of files) paths.push(await file.seal("interrupted"));
+    const records = await Promise.all(paths.map(readRun));
+    const [, a, b] = records;
+    const companions = records.filter((f) => f !== a && f !== b);
+    for (const [left, right] of [
+      [a, b],
+      [b, a],
+    ]) {
+      assert.throws(() => compareRuns(left, right, companions), error);
+      await assert.rejects(
+        invoke("compare", left.run.run, right.run.run),
+        error,
+      );
+    }
+    await assert.rejects(invoke("compare", paths[1], paths[2]), error);
+    await assert.rejects(invoke("compare", "--campaign", campaign), error);
+  },
+);
 test("disjoint sealed dispatches cannot share participants or controls even with identical clocks", async () => {
   const saved = await invoke("schedule", ...identical, ...focus, "--dry-run");
   const [control, a, b] = await Promise.all(

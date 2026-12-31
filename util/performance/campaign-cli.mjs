@@ -16,7 +16,7 @@ import {
 } from "./records.mjs";
 import {
   checkFollows,
-  checkRosterIds,
+  validateCampaign,
   compareRuns,
   compareCampaign,
   completedCases,
@@ -32,26 +32,9 @@ export async function localRun(directory, name) {
   return record;
 }
 
-function validateCampaign(records, prior) {
-  const first = prior ?? records[0];
-  if (!first) return;
-  checkFollows(first.run, records);
-  checkRosterIds(records);
-  if (records.some(({ run }) => run.plan !== first.run.plan))
-    throw Error("Conflicting campaign plans");
-  const rosters = new Map();
-  for (const { run } of records) {
-    if (!run.roster) continue;
-    const key = run.share + "/" + run.attempt;
-    if (rosters.has(key) && !isDeepStrictEqual(rosters.get(key), run.roster))
-      throw Error("conflicting dispatch roster");
-    rosters.set(key, run.roster);
-  }
-}
-
 function campaignRecords(directories, campaign, operands) {
   const records = campaignRuns(directories, campaign, operands);
-  validateCampaign(records);
+  validateCampaign(records, { legacy: true });
   return records;
 }
 
@@ -148,7 +131,7 @@ async function resume(values, directory) {
       directory,
       (path) => console.error("Unverified incomplete opening: " + path),
       campaign,
-      (records) => validateCampaign(records, prior),
+      (records) => validateCampaign(records, { prior }),
     );
   const records = campaign ? campaignRecords([directory], campaign) : [];
   if (campaign) {

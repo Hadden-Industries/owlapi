@@ -40,7 +40,7 @@ export function checkFollows({ campaign, follows }, records) {
     throw Error("Invalid or conflicting campaign follows");
 }
 /** Reserve even absent participants before selecting a share or attempt. */
-export function checkRosterIds(records) {
+function checkRosterIds(records) {
   const owners = new Map();
   for (const record of records) {
     const { run } = record;
@@ -54,19 +54,72 @@ export function checkRosterIds(records) {
     else reserve(run.run, position(record));
   }
 }
-function dispatchIssue(records, workers) {
-  const [{ plan, run }] = records;
-  if (records.some((r) => !r.run.roster)) return "missing dispatch roster";
+function rosterIssue(records) {
+  const [{ plan }] = records;
+  const roster = records.find((r) => r.run.roster)?.run.roster;
   if (
-    run.roster.length !== plan.packages.length + 1 ||
-    new Set(run.roster).size !== run.roster.length ||
-    records.some(
-      (r) =>
-        !same(r.run.roster, run.roster) ||
-        run.roster[position(r)] !== r.run.run,
-    )
+    roster &&
+    (roster.length !== plan.packages.length + 1 ||
+      new Set(roster).size !== roster.length ||
+      records.some(
+        (r) =>
+          (r.run.roster && !same(r.run.roster, roster)) ||
+          roster[position(r)] !== r.run.run,
+      ))
   )
     return "conflicting dispatch roster";
+  if (records.some((r) => !r.run.roster)) return "missing dispatch roster";
+}
+
+/** Validate all checked headers before selecting any share, attempt or case.
+ * Only descriptive replay can represent an unverified dispatch as context. */
+export function validateCampaign(
+  records,
+  { prior = records[0], contextual = false, legacy = false } = {},
+) {
+  if (!prior) return [];
+  checkFollows(prior.run, records);
+  checkRosterIds(records);
+  const groups = new Map();
+  const ids = new Map();
+  for (const record of records) {
+    const { run, plan } = record;
+    const key = run.share + "/" + run.attempt;
+    if (ids.has(run.run) && ids.get(run.run) !== key)
+      throw Error("Conflicting run ID in campaign");
+    ids.set(run.run, key);
+    if (
+      plan.schema !== prior.plan.schema ||
+      (plan.schema !== 2 && !legacy) ||
+      run.campaign !== prior.run.campaign ||
+      run.plan !== prior.run.plan
+    )
+      throw Error("Expected one frozen campaign");
+    if (plan.schema !== 2) continue;
+    if (!groups.has(key)) groups.set(key, { files: [], roster: new Map() });
+    const { files, roster } = groups.get(key);
+    const slot = position(record);
+    if (roster.has(slot))
+      throw Error("conflicting dispatch roster: duplicate slot " + slot);
+    if (files.length && !same(run.assignment, files[0].run.assignment))
+      throw Error("Conflicting dispatch assignment");
+    roster.set(slot, record);
+    files.push(record);
+  }
+  for (const group of groups.values()) {
+    group.issue = rosterIssue(group.files);
+    if (
+      group.issue === "conflicting dispatch roster" &&
+      (!contextual || groups.size > 1)
+    )
+      throw Error(group.issue);
+    if (group.issue === "missing dispatch roster" && !contextual && !legacy)
+      throw Error(group.issue);
+  }
+  return [...groups.values()];
+}
+
+function clockIssue(workers) {
   // Carry the earliest finish relative to each integer start bin. Subtract
   // epochs before converting to ns so fractional overlaps survive replay.
   const nsPerMs = 1e6;
@@ -90,35 +143,21 @@ function dispatchIssue(records, workers) {
 
 // Reconstruct global worker numbers from prechecks. Only a group that
 // loses instrumentation may enqueue a retry. Preserve its readings for audit.
-function replay(records) {
+function replay({ files: records, roster, issue }) {
   const [{ plan, cases, run }] = records;
-  const roster = new Map();
-  for (const record of records) {
-    const slot = position(record);
-    if (roster.has(slot))
-      throw Error("conflicting dispatch roster: duplicate slot " + slot);
-    roster.set(slot, record);
-  }
   const issues = [];
   const rows = cases.filter(
     (row) => row.share === run.share && run.assignment.includes(row.n),
   );
   const done = new Set(rows.map((row) => row.n));
   const samples = new Map(rows.map((row) => [row.n, []]));
-  if (
-    new Set(records.map((r) => r.run.run)).size !== records.length ||
-    records.some(
-      (r) => r.run.plan !== run.plan || !same(r.run.assignment, run.assignment),
-    )
-  )
-    issues.push("conflicting participant or assignment");
   for (const p of slots(plan))
     if (!roster.has(p))
       issues.push(p ? "missing package " + p : "missing control");
   const workers = records
     .flatMap((r) => r.workers.map((w) => ({ ...w, position: position(r) })))
     .sort((a, b) => a.n - b.n);
-  const dispatchError = dispatchIssue(records, workers);
+  const dispatchError = issue ?? clockIssue(workers);
   if (dispatchError) issues.push(dispatchError);
   const byCase = new Map();
   for (const worker of workers) {
@@ -466,29 +505,19 @@ function separate(a, b) {
  * establish pairing. Run names and dates alone never establish an order. */
 export function compareRuns(left, right, companions = []) {
   if (left.run.control || right.run.control) throw Error("Select regular runs");
-  if (left.run.campaign && left.run.campaign === right.run.campaign) {
-    const records = [
+  if (!left.run.campaign || left.run.campaign !== right.run.campaign)
+    return separate(left, right);
+  const groups = validateCampaign(
+    [
       left,
       right,
       ...companions.filter((r) => r.run.campaign === left.run.campaign),
-    ];
-    checkFollows(left.run, records);
-    checkRosterIds(records);
-  }
-  if (
-    left.plan.schema !== 2 ||
-    right.plan.schema !== 2 ||
-    !matching(left, right)
-  )
-    return separate(left, right);
-  const files = [
-    left,
-    right,
-    ...companions.filter((other) => matching(left, other)),
-  ];
-  if (files.some(({ run }) => run.plan !== left.run.plan))
-    throw Error("Expected one frozen campaign");
-  const state = replay(files);
+    ],
+    { contextual: true, legacy: true },
+  );
+  if (!groups.length || !matching(left, right)) return separate(left, right);
+  // The left operand opens the first group.
+  const state = replay(groups[0]);
   return pairedReport(
     state,
     left,
@@ -500,27 +529,10 @@ export function compareRuns(left, right, companions = []) {
 }
 
 function attempts(records) {
-  if (records.length) checkFollows(records[0].run, records);
-  checkRosterIds(records);
-  const groups = new Map();
-  const ids = new Set();
-  for (const record of records) {
-    const { run, plan } = record;
-    if (ids.has(run.run)) throw Error("Conflicting run ID in campaign");
-    ids.add(run.run);
-    if (
-      plan.schema !== 2 ||
-      run.campaign !== records[0].run.campaign ||
-      run.plan !== records[0].run.plan
-    )
-      throw Error("Expected one frozen campaign");
-    const key = run.share + "/" + run.attempt;
-    if (!groups.has(key)) groups.set(key, []);
-    groups.get(key).push(record);
-  }
-  return [...groups.values()]
-    .map((files) => {
-      const state = replay(files);
+  return validateCampaign(records, { contextual: true })
+    .map((group) => {
+      const { files } = group;
+      const state = replay(group);
       // Checked package failures settle the case even when interruption
       // prevents replay of the full roster or any subsequent rounds.
       // Keep selection separate from completeness for paired credit.

@@ -228,6 +228,48 @@ test.each(["offset", "position", "extra"])(
     expect(() => completedCases(files)).toThrow(/unexpected/);
   },
 );
+test.each([{ number: 2 }, { attempt: 2 }])(
+  "a different frozen plan in %j invalidates even a complete pair",
+  (options) => {
+    const [control, a, b] = share();
+    const [other] = share(options);
+    other.run.plan = "another digest";
+    for (const files of [
+      [control, a, b, other],
+      [other, b, a, control],
+    ]) {
+      expect(() => compareCampaign(files)).toThrow(/frozen campaign/);
+      expect(() => completedCases(files)).toThrow(/frozen campaign/);
+      expect(() =>
+        compareRuns(
+          a,
+          b,
+          files.filter((f) => f.run.control),
+        ),
+      ).toThrow(/frozen campaign/);
+    }
+  },
+);
+test("a conflicting assignment cannot hide a terminal case in another attempt", () => {
+  const [control, a, b] = share({ attempt: 2, ordinaryCount: 2 });
+  for (const file of [control, a, b]) {
+    file.run.assignment = file === b ? [2, 3, 4] : [1, 2, 3];
+    file.workers = [];
+    file.outcomes = file === b ? [{ case: 4, status: "unsupported" }] : [];
+    file.end.state = "interrupted";
+  }
+  const [copy, left, right] = share({ ordinaryCount: 2 });
+  for (const files of [
+    [control, a, b],
+    [b, a, control],
+  ]) {
+    expect(() => compareCampaign(files)).toThrow(/assignment/);
+    expect(() => completedCases(files)).toThrow(/assignment/);
+    expect(() => compareRuns(left, right, [copy, ...files])).toThrow(
+      /assignment/,
+    );
+  }
+});
 test("matching attempt labels cannot map conflicting plans by case number", () => {
   const [control, a] = share();
   const b = share()[2];
