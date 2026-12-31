@@ -1,5 +1,7 @@
 /** Preserve the worker's nested clocks across first load, reload and refusal. */
-import { stat } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { stat, mkdtemp, writeFile, rm } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { prepareComparisonLoad } from "./comparison-load.mjs";
 import { loadPublicApi } from "./comparison-subject.mjs";
@@ -68,5 +70,105 @@ test("source acquisition precedes the manager clock and each reload owns a fresh
     }
   } finally {
     globalThis.fetch = fetch;
+  }
+});
+
+test("only measurement standalone diagnostic mode defers an unmapped import to the offline manager", async () => {
+  const api = await loadPublicApi({
+    packageDirectory: fileURLToPath(new URL("../../", import.meta.url)),
+  });
+  const directory = await mkdtemp(join(tmpdir(), "owlapi-standalone-"));
+  const path = join(directory, "source.ofn");
+  const fetch = globalThis.fetch;
+  try {
+    await writeFile(
+      path,
+      "Ontology(<urn:root> Import(<https://example.invalid/child>))",
+    );
+    for (const measurement of [false, true]) {
+      const prepared = prepareComparisonLoad(api, {
+        behaviorProfileId: "normative-v1",
+        parsingMode: "compatible",
+        document: { path, syntax: "functional", documentIRI: "urn:root" },
+        loaderOptions: {
+          remoteImports: false,
+          missingImportHandling: "diagnostic",
+        },
+        imports: [],
+        performance: { clock: "source-through-load", measurement },
+      });
+      const result = await prepared.loadTimed({ graph: measurement });
+      expect(prepared.networkRequests).toHaveLength(0);
+      if (measurement) {
+        expect(result.failed).toBeUndefined();
+        expect(result.graph.documents[0].context.diagnostics).toHaveLength(1);
+      } else expect(result.failed).toBe(true);
+    }
+  } finally {
+    globalThis.fetch = fetch;
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("a real manager consumes the mapped version and reports the same closure for both public APIs", async () => {
+  const { importEvidence } = await import("../performance/import-evidence.mjs");
+  const api = await loadPublicApi({
+    packageDirectory: fileURLToPath(new URL("../../", import.meta.url)),
+  });
+  const directory = await mkdtemp(join(tmpdir(), "owlapi-mapped-"));
+  const fetch = globalThis.fetch;
+  try {
+    async function fixture(iri, source) {
+      const path = join(directory, iri + ".ofn");
+      await writeFile(path, source);
+      return {
+        documentIRI: "urn:" + iri,
+        path,
+        syntax: "functional",
+        byteLength: Buffer.byteLength(source),
+      };
+    }
+    const document = await fixture(
+      "root",
+      "Ontology(<urn:root> Import(<urn:v>))",
+    );
+    const child = await fixture("child", "Ontology(<urn:child> <urn:v>)");
+    for (const behaviorProfileId of ["normative-v1", "java-owlapi-5.5.1"]) {
+      const request = {
+        behaviorProfileId,
+        parsingMode: "compatible",
+        document,
+        loaderOptions: { remoteImports: true, missingImportHandling: "throw" },
+        imports: ["urn:v", "urn:child"].map((ontologyIRI) => ({
+          ...child,
+          ontologyIRI,
+          declaredOntologyIRI: "urn:child",
+          declaredVersionIRI: "urn:v",
+        })),
+        performance: { clock: "source-through-load", measurement: true },
+        sourceTransport: "lazy-stream",
+      };
+      const prepared = prepareComparisonLoad(api, request);
+      const acquisitions = new Set();
+      for (const untimed of [true, false, false]) {
+        const sample = await prepared.loadTimed({ graph: untimed });
+        expect(sample.failed).toBeUndefined();
+        // A streaming parser may resolve an import before reaching the root EOF.
+        expect(sample.evidence.reads.toSorted()).toEqual([
+          "urn:child",
+          "urn:root",
+        ]);
+        const closure = sample.manager.getImportsClosure(sample.ontology);
+        expect(closure.size).toBe(2);
+        acquisitions.add(
+          importEvidence({ ...request, untimed }, sample, closure).acquisition,
+        );
+      }
+      expect(acquisitions.size).toBe(1);
+      expect(prepared.networkRequests).toHaveLength(0);
+    }
+  } finally {
+    globalThis.fetch = fetch;
+    await rm(directory, { recursive: true, force: true });
   }
 });

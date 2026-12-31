@@ -273,7 +273,7 @@
         },
         "input": {
           "$ref": "#/$defs/sha",
-          "description": "SHA-256 of the canonical pinned root document identity and mapped import identities, including each mapped ontology IRI."
+          "description": "SHA-256 of the canonical pinned root document identity and mapped import identities, including each mapped ontology IRI, declared ontology and version pins and required closure."
         },
         "share": {
           "$ref": "#/$defs/positive",
@@ -586,7 +586,7 @@
             },
             "outcome": {
               "$ref": "#/$defs/sha",
-              "description": "SHA-256 of the observed public model or unsuccessful outcome."
+              "description": "SHA-256 of the public model with per-document diagnostic classifications, or of a failure with typed RDF statement identity where available."
             },
             "status": {
               "const": "loaded",
@@ -605,11 +605,11 @@
             },
             "settings": {
               "$ref": "#/$defs/sha",
-              "description": "SHA-256 of effective profile, parsing mode, limits, selected options and ordered root and import transports. Unlimited limits use the string unlimited."
+              "description": "SHA-256 of effective profile, parsing mode, limits including the Java XML expansion count when applicable, selected options and ordered root and import transports. Unlimited limits use the string unlimited."
             },
             "importCounts": {
               "$ref": "#/$defs/sha",
-              "description": "SHA-256 binding each imported ontology and version IRI to its own axiom count, independent of closure order."
+              "description": "SHA-256 binding each imported ontology and version IRI to its own axiom count, plus root identity, import declarations, observed mappings and completed document reads, independent of closure order."
             }
           },
           "required": [
@@ -638,7 +638,7 @@
             },
             "outcome": {
               "$ref": "#/$defs/sha",
-              "description": "SHA-256 of the observed public model or unsuccessful outcome."
+              "description": "SHA-256 of the public model with per-document diagnostic classifications, or of a failure with typed RDF statement identity where available."
             },
             "status": {
               "enum": [
@@ -967,11 +967,11 @@
       "properties": {
         "settings": {
           "$ref": "#/$defs/sha",
-          "description": "SHA-256 of effective profile, parsing mode, limits, selected options and ordered root and import transports. Unlimited limits use the string unlimited."
+          "description": "SHA-256 of effective profile, parsing mode, limits including the Java XML expansion count when applicable, selected options and ordered root and import transports. Unlimited limits use the string unlimited."
         },
         "importCounts": {
           "$ref": "#/$defs/sha",
-          "description": "SHA-256 binding each imported ontology and version IRI to its own axiom count, independent of closure order."
+          "description": "SHA-256 binding each imported ontology and version IRI to its own axiom count, plus root identity, import declarations, observed mappings and completed document reads, independent of closure order."
         },
         "axioms": {
           "$ref": "#/$defs/count",

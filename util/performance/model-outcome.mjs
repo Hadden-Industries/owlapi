@@ -1,4 +1,5 @@
 /** Model evidence from public tuples only, independent of the installed writer. */
+import { diagnosticIdentity } from "./failure-outcome.mjs";
 import { createHash } from "node:crypto";
 
 const digest = (text) => createHash("sha256").update(text).digest("hex");
@@ -79,14 +80,19 @@ function unparsedOutcome(format) {
   return sortedDigest(hashes);
 }
 
-function collectDocument(ontology, isRoot, individuals, manager) {
+function collectDocument(ontology, isRoot, individuals, manager, contexts) {
   const { ontologyIRI, versionIRI } = ontology.getOntologyID();
   const declarations = [];
   for (const { iri } of ontology.getImportsDeclarations())
     declarations.push(digest(JSON.stringify(iri.value)));
+  const context = contexts?.get(ontology);
   const document = digest(
     JSON.stringify([
       isRoot,
+      context?.documentIRI.value ?? null,
+      (context?.diagnostics ?? []).map((details) =>
+        diagnosticIdentity({ category: details.code, details }),
+      ),
       ontologyIRI?.value ?? null,
       versionIRI?.value ?? null,
       sortedDigest(declarations),
@@ -109,13 +115,21 @@ function collectDocument(ontology, isRoot, individuals, manager) {
 }
 
 /** Resolve OWL references across the whole closure before hashing any document. */
-export function modelOutcome(root, closure, manager) {
+export function modelOutcome(root, closure, manager, contexts) {
   const individuals = referenceIndex("OWLAnonymousIndividual");
-  const rootOutcome = collectDocument(root, true, individuals, manager);
+  const rootOutcome = collectDocument(
+    root,
+    true,
+    individuals,
+    manager,
+    contexts,
+  );
   const imports = [];
   for (const member of closure)
     if (member !== root)
-      imports.push(collectDocument(member, false, individuals, manager));
+      imports.push(
+        collectDocument(member, false, individuals, manager, contexts),
+      );
   individuals.finish();
   return digest(
     rootOutcome() + sortedDigest(imports.map((outcome) => outcome())),

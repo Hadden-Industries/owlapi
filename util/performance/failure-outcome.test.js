@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {
   DocumentLoadError,
+  UnsupportedConstructError,
   ParserMismatchError,
   ResourceLimitError,
   UnparsableOntologyException,
@@ -40,4 +41,24 @@ test("private diagnostics neither change the digest nor leave the worker", () =>
   assert.deepEqual(original, { status: "refused", outcome: original.outcome });
   assert.match(original.outcome, /^[0-9a-f]{64}$/u);
   assert.deepEqual(failure("file:///home/bob/input.owl"), original);
+});
+
+test("a typed statement distinguishes refusals through parser causes without disclosing text", () => {
+  const triple = {
+    subject: "urn:source",
+    predicate: "urn:license",
+    object: "private-resource",
+  };
+  const wrapped = (details) =>
+    refusal(
+      new UnparsableOntologyException([
+        new DocumentLoadError(undefined, {
+          cause: new UnsupportedConstructError("private-path", details),
+        }),
+      ]),
+    );
+  const original = wrapped(triple);
+  assert.doesNotMatch(JSON.stringify(original), /private/u);
+  for (const field of Object.keys(triple))
+    assert.notDeepEqual(wrapped({ ...triple, [field]: "urn:other" }), original);
 });

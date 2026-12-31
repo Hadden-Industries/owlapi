@@ -107,6 +107,9 @@ function select({ fixture, profile, parsingMode, metric }, catalogue, n) {
   const imports = entry.imports.map(([ontologyIRI, member]) => ({
     ontologyIRI,
     ...documentIdentity(member),
+    declaredOntologyIRI:
+      member.declaredOntologyIRI ?? member.ontologyIRI ?? null,
+    declaredVersionIRI: member.declaredVersionIRI ?? null,
   }));
   const mapped = imports.length > 0;
   if (
@@ -117,6 +120,10 @@ function select({ fixture, profile, parsingMode, metric }, catalogue, n) {
   const request = {
     document,
     imports,
+    requiredImportClosure:
+      entry.definition.requiredImportClosure ??
+      entry.input.verification?.expectedClosure ??
+      null,
     behaviorProfileId: profile,
     parsingMode,
     sourceTransport: balancedTransport(entry, "auto"),

@@ -1,11 +1,18 @@
 import { documentIdentity } from "../owlapi-reference/comparison-cases.mjs";
 import { comparisonIdentity } from "../owlapi-reference/comparison-evidence.mjs";
 /** Keep the frozen input independent of host paths and bind imported IRIs to their actual documents. */
-export function inputDigest({ document, imports }) {
+export function inputDigest({
+  document,
+  imports,
+  requiredImportClosure = null,
+}) {
   return comparisonIdentity({
     document: documentIdentity(document),
+    requiredImportClosure,
     imports: imports.map((entry) => ({
       ontologyIRI: entry.ontologyIRI,
+      declaredOntologyIRI: entry.declaredOntologyIRI ?? null,
+      declaredVersionIRI: entry.declaredVersionIRI ?? null,
       ...documentIdentity(entry),
     })),
   });

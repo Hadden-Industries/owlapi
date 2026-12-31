@@ -12,6 +12,27 @@
     }
   },
   "objects": {
+    "dcd85810b10623520567700e4c6ab560ab9e16bd7f53387b893beee238b9f50c": {
+      "source": {
+        "kind": "https",
+        "url": "https://raw.githubusercontent.com/Hadden-Industries/universal-ontology/9a3b5bff5aeaff4540f14bdf65baeffc1c0d188d/src/external/ontology_v3.3.rdf",
+        "redirects": []
+      }
+    },
+    "bb1666593f9d7ba2ec9cb06dd4fcc17751ac8d523dc33ce22bcee6beeda778eb": {
+      "source": {
+        "kind": "https",
+        "url": "https://raw.githubusercontent.com/Hadden-Industries/universal-ontology/9a3b5bff5aeaff4540f14bdf65baeffc1c0d188d/src/external/wine.rdf",
+        "redirects": []
+      }
+    },
+    "a1875d19988b0bd17e5cd3a61f76440b6e0f7b1e07bd30237e6fb7341c170305": {
+      "source": {
+        "kind": "https",
+        "url": "https://raw.githubusercontent.com/Hadden-Industries/universal-ontology/9a3b5bff5aeaff4540f14bdf65baeffc1c0d188d/src/external/sosa.ttl",
+        "redirects": []
+      }
+    },
     "2b9cf727f4364e1832036487dbc3b49464f1d76e25b80fd5fb98ce89f467f8d2": {
       "source": {
         "kind": "https",

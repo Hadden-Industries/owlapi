@@ -20,24 +20,54 @@ const subject = `
 export const IRI = { create: value => ({ value }) };
 export const OWLDocumentFormats = { FUNCTIONAL: "functional" };
 export class StringDocumentSource {
-  constructor(text) { this.text = text; }
+  constructor(text, {documentIRI}) { this.text = text; this.documentIRI=documentIRI; }
+}
+export class StreamDocumentSource {
+  constructor(openBytes, {documentIRI}) { Object.assign(this,{openBytes,documentIRI}); }
 }
 export class OWLOntologyLoaderConfiguration {
   constructor(options) { Object.assign(this, options); }
+  getEntityExpansionLimit() { return "1024"; }
   getBehaviorProfileId() { return this.behaviorProfileId; }
 }
 let managers = 0;
 export const OWLManager = {
-  createOWLOntologyManager({behaviorProfileId}) {
+  createOWLOntologyManager({behaviorProfileId, iriMappers, documentLoader}) {
     console.error("manager", ++managers);
     let used = false;
+    const imports=[];
     return {
+      async loadOntologyGraphFromOntologyDocument(document, configuration){
+        const ontology = await this.loadOntologyFromOntologyDocument(document,configuration);
+        const importsClosure = [...this.getImportsClosure(ontology)];
+        const documents = importsClosure.map(member=>({ontology:member,context:{
+          documentIRI:member===ontology?document.documentIRI:member.documentIRI,
+          diagnostics: [],
+        }}));
+        return {ontology, importsClosure,documents};
+      },
       getBehaviorProfileId: () => behaviorProfileId,
-      getImportsClosure: root => new Set([root]),
+      getImportsClosure: root => new Set([root,...imports]),
       getOntologyFormat: () => undefined,
       async loadOntologyFromOntologyDocument({text}) {
         if (used || text === "refuse" || (text === "reload" && managers === 2)) throw Error("private-path");
         used = true;
+        async function consume(document) {
+          if(document.openBytes) for await(const bytes of document.openBytes()) {}
+        }
+        if(text==="mapped"){
+          const mapped=iriMappers[0].getDocumentIRI({value:"urn:alias"});
+          const child=await documentLoader.load(mapped);
+          await consume(child);
+          imports.push({
+            documentIRI:child.documentIRI,
+            getOntologyID:()=>({ontologyIRI:{value:"urn:fixed"},versionIRI:{value:"urn:v"}}),
+            getAxiomCount:()=>1,
+            getImportsDeclarations:()=>new Set(),
+            getAnnotations:()=>new Set(),
+            getAxioms:()=>new Set(),
+          });
+        }
         const scope = String(process.pid);
         const individual = ["OWLAnonymousIndividual", scope, "a"];
         return {
@@ -45,7 +75,7 @@ export const OWLManager = {
           getAxiomCount: () => text === "inconsistent" ? managers : 1,
           getAxioms: () => new Set([{toStructuralTuple: () =>
             ["OWLClassAssertionAxiom", ["OWLClass", ["IRI","urn:C"]], individual, []]}]),
-          getImportsDeclarations: () => new Set(),
+          getImportsDeclarations: () => new Set(text==="mapped"?[{iri:{value:"urn:alias"}}]:[]),
           getAnnotations: () => new Set([{toStructuralTuple: () =>
             ["OWLAnnotation", ["OWLAnnotationProperty", ["IRI","urn:p"]], individual, []]}]),
         };
@@ -72,6 +102,16 @@ async function sample({
     const path = join(directory, "input.ofn");
     const file = join(directory, "request.json");
     await writeFile(path, text);
+    if (request.imports)
+      request = {
+        ...request,
+        imports: request.imports.map((item) => ({
+          ...item,
+          path,
+          syntax: "functional",
+          byteLength: Buffer.byteLength(text),
+        })),
+      };
     await writeFile(join(directory, "public.mjs"), source);
     await writeFile(
       join(directory, "package.json"),
@@ -86,7 +126,12 @@ async function sample({
       file,
       JSON.stringify({
         ...ids,
-        document: { path, syntax: "functional", documentIRI: "urn:test" },
+        document: {
+          path,
+          byteLength: Buffer.byteLength(text),
+          syntax: "functional",
+          documentIRI: "urn:test",
+        },
         imports: [],
         behaviorProfileId: "normative-v1",
         parsingMode: "preserve",
@@ -206,50 +251,151 @@ test("one memory load or two ordered nested clocks with fresh managers", async (
   }
 });
 
-test("reload must keep each imported ontology identity and axiom count", async () => {
-  for (const [iri, count, status] of [
-    ["fixed", "1", "completed"],
-    ["fixed", "2-managers", "mismatch"],
-    ["vary", "1", "mismatch"],
-  ]) {
-    const source = subject.replace(
-      "new Set([root])",
-      "new Set([root, {getOntologyID:()=>({ontologyIRI:{value:" +
-        (iri === "vary" ? "String(managers)" : "'urn:fixed'") +
-        "}}), getAxiomCount:()=>" +
-        count +
-        "}])",
+const mapped = {
+  imports: ["urn:alias", "urn:fixed", "urn:unused"].map((ontologyIRI) => ({
+    documentIRI: ontologyIRI === "urn:unused" ? "urn:unused" : "urn:doc",
+    ontologyIRI,
+  })),
+  requiredImportClosure: [
+    { ontologyIRI: null, versionIRI: null },
+    { ontologyIRI: "urn:fixed", versionIRI: "urn:v" },
+  ],
+};
+test("an alias reads one document, skipping unreferenced alternatives, on each load", async () => {
+  const observe = async (source, untimed = false, request = mapped) => {
+    const { result } = await sample({
+      text: "mapped",
+      source,
+      untimed,
+      request,
+    });
+    return result;
+  };
+  const expected = await observe(subject, true);
+  assert.equal(expected.status, "completed");
+  assert.equal(expected.imports, 1);
+  const timed = await observe(subject);
+  assert.equal(timed.status, "completed");
+  assert.equal(timed.importCounts, expected.importCounts);
+  const warning = (owner) =>
+    subject.replace(
+      "diagnostics: []",
+      "diagnostics:member" +
+        owner +
+        'ontology?[{code:"MISSING_IMPORT",severity:"warning"}]:[]',
     );
-    const { result } = await sample({ source });
-    assert.equal(result.status, status);
+  const rootWarning = await observe(warning("==="), true);
+  const importWarning = await observe(warning("!=="), true);
+  assert.equal(rootWarning.status, "completed");
+  assert.equal(importWarning.status, "completed");
+  assert.notEqual(importWarning.outcome, rootWarning.outcome);
+  assert.notEqual(importWarning.outcome, expected.outcome);
+  const declared = {
+    imports: mapped.imports.map((entry) => ({
+      ...entry,
+      declaredOntologyIRI: "urn:fixed",
+      declaredVersionIRI: "urn:v",
+    })),
+  };
+  assert.equal((await observe(subject, true, declared)).status, "completed");
+  for (const field of ["urn:fixed", "urn:v"])
+    assert.equal(
+      (await observe(subject.replace(field, "urn:wrong"), true, declared))
+        .status,
+      "mismatch",
+    );
+  const differentOrder = await observe(subject, true, {
+    ...mapped,
+    imports: mapped.imports.toReversed(),
+  });
+  assert.equal(differentOrder.status, "completed");
+  assert.notEqual(differentOrder.settings, expected.settings);
+  assert.equal(differentOrder.importCounts, expected.importCounts);
+  for (const [before, after] of [
+    ['text==="mapped"', "false"],
+    ['value:"urn:v"', 'value:"urn:wrong"'],
+    [
+      "const child=await documentLoader.load(mapped);",
+      "const child={documentIRI:mapped};",
+    ],
+    ['iriMappers[0].getDocumentIRI({value:"urn:alias"})', '{value:"urn:doc"}'],
+    [
+      "await documentLoader.load(mapped)",
+      "managers===1?await documentLoader.load(mapped):{documentIRI:mapped}",
+    ],
+  ]) {
+    const changed = subject.replace(before, after);
+    assert.notEqual(changed, subject);
+    assert.equal((await observe(changed)).status, "mismatch", before);
+  }
+  const drift = await observe(
+    subject.replace("getAxiomCount:()=>1", "getAxiomCount:()=>2-managers"),
+  );
+  assert.equal(drift.status, "mismatch");
+  assert.notEqual(
+    drift.observations[0].importCounts,
+    drift.observations[1].importCounts,
+  );
+  assert.equal(
+    (
+      await observe(
+        subject.replace("documentIRI:member===", "documentIRI:true||member==="),
+        true,
+      )
+    ).status,
+    "mismatch",
+  );
+}, 20000);
+
+test("stream evidence requires EOF for the root and imported document", async () => {
+  const source = subject.replace(
+    "({text}) {",
+    "(document) { await consume(document); const text='mapped';",
+  );
+  const request = { ...mapped, sourceTransport: "lazy-stream" };
+  const eager = await sample({ text: "mapped", request: mapped });
+  assert.equal(eager.result.status, "completed");
+  for (const [before, after, status] of [
+    ["", "", "completed"],
+    ["await consume(child);", "", "mismatch"],
+    [
+      "await consume(child);",
+      "await consume(child); await documentLoader.load(mapped);",
+      "mismatch",
+    ],
+    ["await consume(document);", "", "mismatch"],
+    ["document.openBytes()) {}", "document.openBytes()) {break;}", "mismatch"],
+  ]) {
+    const { result } = await sample({
+      source: source.replace(before, after),
+      request,
+    });
+    assert.equal(result.status, status, before);
     if (status === "completed")
-      assert.match(result.importCounts, /^[a-f0-9]{64}$/u);
-    else
-      assert.notEqual(
-        result.observations[0].importCounts,
-        result.observations[1].importCounts,
-      );
+      assert.notEqual(result.settings, eager.result.settings);
   }
 }, 15000);
 
-test("settings bind concrete root and ordered import transports without paths", async () => {
-  const imports = ["urn:a", "urn:b"].map((documentIRI) => ({
-    documentIRI,
-    ontologyIRI: documentIRI,
-  }));
-  const source = subject + "\nexport class StreamDocumentSource {}";
-  const observe = async (request) => {
-    const { result } = await sample({ source, request, untimed: true });
-    assert.equal(result.status, "completed");
-    return result.settings;
-  };
-  const eager = await observe({ imports });
-  assert.notEqual(await observe({ imports: imports.toReversed() }), eager);
-  assert.notEqual(
-    await observe({ imports, sourceTransport: "lazy-stream" }),
-    eager,
+test("graph diagnostics change only the untimed outcome and keep private text out", async () => {
+  const original = await sample({ untimed: true });
+  const source = subject.replace(
+    "diagnostics: []",
+    'diagnostics:[{code:"MISSING_IMPORT",severity:"warning",message:"private-path"}]',
   );
-}, 15000);
+  const { result } = await sample({ untimed: true, source });
+  assert.equal(result.status, "completed");
+  assert.notEqual(result.outcome, original.result.outcome);
+  assert.doesNotMatch(JSON.stringify(result), /private-path/u);
+  assert.deepEqual(
+    (
+      await sample({
+        untimed: true,
+        source: source.replaceAll("private-path", "other-path"),
+      })
+    ).result,
+    result,
+  );
+});
 
 test("effective limits distinguish unlimited from finite and must stay fixed", async () => {
   const request = {
@@ -265,6 +411,13 @@ test("effective limits distinguish unlimited from finite and must stay fixed", a
   );
   const unlimited = await sample({ request, source, untimed: true });
   assert.match(unlimited.result.settings, /^[a-f0-9]{64}$/u);
+  const expansion = await sample({
+    request,
+    source: source.replace("1024", "2048"),
+    untimed: true,
+  });
+  assert.equal(expansion.result.status, "completed");
+  assert.notEqual(expansion.result.settings, unlimited.result.settings);
   const alternate = await sample({
     request,
     source: source.replace(

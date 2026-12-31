@@ -104,7 +104,16 @@ export function prepareComparisonLoad(api, request, directory) {
       });
     }
   };
-  const openDocument = async (document) => {
+  const openDocument = async (document, evidence) => {
+    // A stream source handed to the manager is not evidence of consumption.
+    // Count each opening separately, even for multiple aliases of one document.
+    if (evidence) evidence.pending++;
+    const acquired = () => {
+      if (evidence) {
+        evidence.pending--;
+        evidence.reads.push(document.documentIRI);
+      }
+    };
     const { format, mime } = comparisonSyntaxes[document.syntax];
     const formatHint =
       format === null ? undefined : api.OWLDocumentFormats[format];
@@ -137,6 +146,7 @@ export function prepareComparisonLoad(api, request, directory) {
               "Streamed ontology input no longer matches its pin",
             );
           }
+          acquired();
           if (document === request.document && !request.performance) {
             measureLoadPhase("input-consumed");
             if (!ingressRecorded) {
@@ -167,6 +177,7 @@ export function prepareComparisonLoad(api, request, directory) {
       recordAcquisitionFailure(document);
       throw error;
     }
+    acquired();
     return new api.StringDocumentSource(text, {
       documentIRI: api.IRI.create(document.documentIRI),
       format: formatHint,
@@ -189,30 +200,42 @@ export function prepareComparisonLoad(api, request, directory) {
       "Comparison loader settings differ from the case definition",
     );
   }
-  const createManager = () => {
+  // Only the standalone measurement policy delegates missing imports to the
+  // offline manager. The comparison harness always keeps exact mapping.
+  const measurement = request.performance?.measurement === true;
+  const standalone =
+    measurement &&
+    request.imports.length === 0 &&
+    request.loaderOptions?.remoteImports === false &&
+    request.loaderOptions.missingImportHandling === "diagnostic";
+  const createManager = (evidence) => {
     const manager = api.OWLManager.createOWLOntologyManager({
       behaviorProfileId: request.behaviorProfileId,
-      iriMappers: [
-        {
-          getDocumentIRI(iri) {
-            const documentIRI = definitionByIri.get(iri.value) ?? null;
-            importRequests.push({ ontologyIRI: iri.value, documentIRI });
-            if (!documentIRI)
-              throw new Error(
-                `No exact comparison import mapping for ${iri.value}`,
-              );
-            return api.IRI.create(documentIRI);
+      ...(!standalone && {
+        iriMappers: [
+          {
+            getDocumentIRI(iri) {
+              const documentIRI = definitionByIri.get(iri.value) ?? null;
+              const mapping = { ontologyIRI: iri.value, documentIRI };
+              importRequests.push(mapping);
+              evidence?.mappings.push(mapping);
+              if (!documentIRI)
+                throw new Error(
+                  `No exact comparison import mapping for ${iri.value}`,
+                );
+              return api.IRI.create(documentIRI);
+            },
+          },
+        ],
+        documentLoader: {
+          async load(iri) {
+            const document = documentByIri.get(iri.value);
+            if (!document)
+              throw new Error(`Unmapped comparison document: ${iri.value}`);
+            return openDocument(document, evidence);
           },
         },
-      ],
-      documentLoader: {
-        async load(iri) {
-          const document = documentByIri.get(iri.value);
-          if (!document)
-            throw new Error(`Unmapped comparison document: ${iri.value}`);
-          return openDocument(document);
-        },
-      },
+      }),
     });
     if (manager.getBehaviorProfileId() !== parameters.behaviorProfileId) {
       throw new Error(
@@ -241,15 +264,21 @@ export function prepareComparisonLoad(api, request, directory) {
   const strictFirst = request.scenario === "strict-first";
 
   /** Run one load with optional asynchronous checkpoints outside the clocks.
-   * Return the live manager and ontology, or a phased refusal. An eager read
+   * Return the live manager and ontology, or a phased refusal. Measurement
+   * workers also receive fresh acquisition evidence for each call and can
+   * request the public graph for their untimed precheck. An eager read
    * failure has no manager duration. Setup, checkpoint, strict-first and
    * manager-only loadOnly errors propagate to the worker's failure handler. */
-  async function loadTimed({ checkpoint, loadSequences } = {}) {
+  async function loadTimed({ checkpoint, loadSequences, graph = false } = {}) {
     if (strictFirst && sourceClock)
       throw new Error("Strict-first retries require their own timing method");
     let sourceTransport;
     let ontology;
-    let manager = createManager();
+    const evidence = measurement
+      ? { mappings: [], reads: [], pending: 0 }
+      : undefined;
+    let loadedGraph;
+    let manager = createManager(evidence);
     let document;
     if (!sourceClock) {
       document = await openDocument(request.document);
@@ -269,7 +298,8 @@ export function prepareComparisonLoad(api, request, directory) {
     let start;
     const sourceStart = sourceClock ? process.hrtime.bigint() : undefined;
     try {
-      if (sourceClock) document = await openDocument(request.document);
+      if (sourceClock)
+        document = await openDocument(request.document, evidence);
       start = process.hrtime.bigint();
       if (strictFirst) {
         const attempts = [];
@@ -285,6 +315,12 @@ export function prepareComparisonLoad(api, request, directory) {
         // The attempt sequence owns the strict manager.
         manager = undefined;
         ({ manager, value: ontology } = await retry);
+      } else if (measurement && graph) {
+        loadedGraph = await manager.loadOntologyGraphFromOntologyDocument(
+          document,
+          configuration,
+        );
+        ontology = loadedGraph.ontology;
       } else {
         ontology = await manager.loadOntologyFromOntologyDocument(
           document,
@@ -314,6 +350,7 @@ export function prepareComparisonLoad(api, request, directory) {
     return {
       manager,
       ontology,
+      ...(measurement && { evidence, graph: loadedGraph }),
       sourceTransport,
       wallNanos: exactNanos(end, start),
       sourceToLoadNanos: sourceClock ? exactNanos(end, sourceStart) : undefined,

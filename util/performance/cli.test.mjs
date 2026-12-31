@@ -258,3 +258,31 @@ test("dry run authenticates an archive but needs no runnable module or worker", 
   assert.ok(!JSON.stringify(result).includes("owlapi-cli-"));
   assert.ok(!(await readdir(root)).includes("runs"));
 }, 30000);
+
+test("benchmark additions recover only by exact hash from immutable sources", async () => {
+  const { comparisonFixtureRecovery } =
+    await import("../owlapi-reference/comparison-fixtures.mjs");
+  const { realWorldFixtures } = createRequire(import.meta.url)(
+    "../../docs/performance/ontology-benchmark-fixtures.json",
+  );
+  for (const [id, file] of [
+    ["real-small-sosa", "sosa.ttl"],
+    ["real-medium-wine", "wine.rdf"],
+    ["real-large-geonames", "ontology_v3.3.rdf"],
+  ]) {
+    const row = realWorldFixtures.find((item) => item.id === id);
+    assert.deepEqual(comparisonFixtureRecovery(row), {
+      source: {
+        kind: "https",
+        redirects: [],
+        url:
+          "https://raw.githubusercontent.com/Hadden-Industries/universal-ontology/9a3b5bff5aeaff4540f14bdf65baeffc1c0d188d/src/external/" +
+          file,
+      },
+    });
+    assert.equal(
+      comparisonFixtureRecovery({ ...row, sha256: "0".repeat(64) }),
+      null,
+    );
+  }
+});

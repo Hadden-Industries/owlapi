@@ -11,6 +11,7 @@ import {
 } from "../owlapi-reference/comparison-performance.mjs";
 import { loadPublicApi } from "../owlapi-reference/comparison-subject.mjs";
 import { failureOutcome as failure } from "./failure-outcome.mjs";
+import { importEvidence } from "./import-evidence.mjs";
 import { loadDifference } from "./worker-readings.mjs";
 import { modelOutcome } from "./model-outcome.mjs";
 import { observeProcessQos } from "./process-qos.mjs";
@@ -70,6 +71,15 @@ function settingsDigest({ configuration, sourceClock }) {
     else if (Number.isSafeInteger(value) && value >= 0) limits[key] = value;
     else throw Error("Invalid loader limit");
   }
+  // Java reads this private limit through a getter. Mirror the XML policy's
+  // signed-int parsing and effective unlimited value without importing local OWLAPI.
+  if (configuration.getBehaviorProfileId() === "java-owlapi-5.5.1") {
+    const raw = configuration.getEntityExpansionLimit();
+    const value = Number(raw);
+    if (!/^[+-]?\d+$/u.test(raw) || value < -2147483648 || value > 2147483647)
+      throw Error("Invalid entity expansion limit");
+    limits.entityExpansionLimit = value > 0 ? value : "unlimited";
+  }
   // Bind observed package defaults too. Do not copy arbitrary configuration values.
   const options = {};
   for (const key of [
@@ -100,7 +110,7 @@ function axiomCount(ontology) {
 }
 
 // Do not rely on closure order or combine different documents into a single sum.
-function closureCounts(root, closure) {
+function closureCounts(root, closure, acquisition) {
   const members = [];
   for (const member of closure) {
     if (member === root) continue;
@@ -118,7 +128,7 @@ function closureCounts(root, closure) {
   return {
     axioms: axiomCount(root),
     imports: members.length,
-    importCounts: comparisonIdentity(members.sort()),
+    importCounts: comparisonIdentity({ members: members.sort(), acquisition }),
   };
 }
 
@@ -157,7 +167,7 @@ async function measure() {
     binding = resolved;
     prepared = prepareComparisonLoad(api, {
       ...request,
-      performance: { clock: "source-through-load" },
+      performance: { clock: "source-through-load", measurement: true },
     });
   } catch (error) {
     return failure("unsupported", "prepare", error);
@@ -169,6 +179,7 @@ async function measure() {
   for (let index = 0; index < (timed ? 2 : 1); index++) {
     // Drop each live manager and ontology before starting the next load.
     const sample = await prepared.loadTimed({
+      graph: untimed,
       checkpoint: !untimed && index === 0 ? checkpoint : undefined,
     });
 
@@ -195,11 +206,12 @@ async function measure() {
     }
     if (prepared.networkRequests.length) return failure("mismatch", "network");
     const root = sample.ontology;
-    const closure = sample.manager.getImportsClosure(root);
-    let current;
+    let current, closure, proof;
     try {
+      closure = sample.manager.getImportsClosure(root);
+      proof = importEvidence(request, sample, closure);
       current = {
-        ...closureCounts(root, closure),
+        ...closureCounts(root, closure, proof.acquisition),
         settings: settingsDigest(prepared),
       };
     } catch (error) {
@@ -222,7 +234,13 @@ async function measure() {
         observations: [counts, current],
       };
     counts = current;
-    if (untimed) counts.outcome = modelOutcome(root, closure, sample.manager);
+    if (untimed)
+      counts.outcome = modelOutcome(
+        root,
+        closure,
+        sample.manager,
+        proof.contexts,
+      );
   }
   if (!cacheDisabled()) return failure("unsupported", "cache");
   return { status: "completed", ...counts };
