@@ -37,6 +37,25 @@ test("source acquisition precedes the manager clock and each reload owns a fresh
     const second = await loadTimed();
     expect(second.manager).not.toBe(first.manager);
     expect(second.ontology).not.toBe(first.ontology);
+    const broken = prepareComparisonLoad(
+      {
+        ...api,
+        StringDocumentSource: class {
+          constructor() {
+            throw Error("rejected by package");
+          }
+        },
+      },
+      {
+        ...request,
+        performance: { ...request.performance, measurement: true },
+      },
+    );
+    expect(await broken.loadTimed()).toMatchObject({
+      failed: true,
+      phase: "source-construction",
+      wallNanos: undefined,
+    });
     for (const sample of [first, second]) {
       expect(sample.ontology.getAxiomCount()).toBe(15);
       expect(sample.wallNanos).toBeGreaterThanOrEqual(0);

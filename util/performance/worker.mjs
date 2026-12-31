@@ -12,13 +12,13 @@ import {
 import { loadPublicApi } from "../owlapi-reference/comparison-subject.mjs";
 import { failureOutcome as failure } from "./failure-outcome.mjs";
 import { importEvidence } from "./import-evidence.mjs";
-import { loadDifference } from "./worker-readings.mjs";
+import { loadDifference } from "./load-observation.mjs";
 import { modelOutcome } from "./model-outcome.mjs";
 import { observeProcessQos } from "./process-qos.mjs";
 import { restrictWorkerEnvironment } from "./worker-environment.mjs";
 
 const request = JSON.parse(await readFile(process.argv[2], "utf8"));
-const { emit, checkpoint } = performanceWorkerReporter(request);
+const { emit, checkpoint, flush } = performanceWorkerReporter(request);
 const { consumerDirectory, packageDirectory, metric, untimed } = request;
 let binding = null;
 
@@ -135,6 +135,7 @@ function closureCounts(root, closure, acquisition) {
 // Collect each completed clock before verification can reject the load.
 const load = [];
 const manager = [];
+const clocks = () => (load.length ? { load, manager } : {});
 async function measure() {
   if (
     !cacheDisabled() ||
@@ -180,15 +181,20 @@ async function measure() {
     // Drop each live manager and ontology before starting the next load.
     const sample = await prepared.loadTimed({
       graph: untimed,
-      checkpoint: !untimed && index === 0 ? checkpoint : undefined,
+      checkpoint:
+        !untimed && index === 0
+          ? (phase) => {
+              if (phase === "before") return checkpoint(phase);
+            }
+          : undefined,
     });
 
     if (sample.failed) {
-      return {
+      const rejected = {
         ...(prepared.networkRequests.length
           ? failure("mismatch", "network")
           : failure(
-              sample.phase === "public-load" ? "refused" : "failed",
+              sample.phase.endsWith("-acquisition") ? "lost" : "refused",
               sample.phase,
               sample.error,
             )),
@@ -199,12 +205,22 @@ async function measure() {
           refusalManager: sample.wallNanos,
         }),
       };
+      if (!untimed && index === 0)
+        await checkpoint("after", { module: binding, ...rejected });
+      return rejected;
     }
     if (timed) {
       load.push(sample.sourceToLoadNanos);
       manager.push(sample.wallNanos);
     }
-    if (prepared.networkRequests.length) return failure("mismatch", "network");
+    const network = prepared.networkRequests.length
+      ? failure("mismatch", "network")
+      : undefined;
+    // Report the completed operation before waiting for a fallible OS query.
+    // Leave traversal, digests and model checks outside the peak window.
+    if (!untimed && index === 0)
+      await checkpoint("after", { module: binding, ...clocks(), ...network });
+    if (network) return network;
     const root = sample.ontology;
     let current, closure, proof;
     try {
@@ -234,6 +250,8 @@ async function measure() {
         observations: [counts, current],
       };
     counts = current;
+    if (timed && index === 0 && request.retainProgress)
+      await flush({ kind: "cold", module: binding, observation: counts });
     if (untimed)
       counts.outcome = modelOutcome(
         root,
@@ -249,11 +267,11 @@ async function measure() {
 const result = await measure().catch((error) =>
   failure("failed", "worker", error),
 );
-// Query the worker only after both clocks and the final memory checkpoint.
+// Flush before entering a potentially blocking QoS query.
+const verdict = { module: binding, ...clocks(), ...result };
+if (request.retainProgress) await flush({ kind: "verdict", ...verdict });
 emit({
   kind: "sample",
-  module: binding,
   qos: await observeProcessQos().catch(() => null),
-  ...(load.length > 0 && { load, manager }),
-  ...result,
+  ...(!request.retainProgress && verdict),
 });

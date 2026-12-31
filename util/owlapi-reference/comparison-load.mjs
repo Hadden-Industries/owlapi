@@ -337,7 +337,11 @@ export function prepareComparisonLoad(api, request, directory) {
         error,
         phase:
           acquisitionFailure ??
-          (start === undefined ? "root-acquisition" : "public-load"),
+          (start !== undefined
+            ? "public-load"
+            : measurement
+              ? "source-construction"
+              : "root-acquisition"),
         sourceTransport,
         wallNanos: start === undefined ? undefined : exactNanos(end, start),
         sourceToLoadNanos: sourceClock
@@ -347,6 +351,16 @@ export function prepareComparisonLoad(api, request, directory) {
     }
     const end = process.hrtime.bigint();
     if (checkpoint) await checkpoint("after");
+    // A diagnostic-mode manager can swallow an import read error and return
+    // an incomplete graph. The tool still lost its input.
+    if (measurement && acquisitionFailure)
+      return {
+        failed: true,
+        phase: acquisitionFailure,
+        error: Error("Input acquisition failed"),
+        wallNanos: exactNanos(end, start),
+        sourceToLoadNanos: exactNanos(end, sourceStart),
+      };
     return {
       manager,
       ontology,

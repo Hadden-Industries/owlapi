@@ -14,6 +14,7 @@ import { join, basename } from "node:path";
 import Ajv2020 from "ajv/dist/2020.js";
 import addFormats from "ajv-formats";
 import { appendFileIdentity, createAppender } from "./append-recovery.mjs";
+import { loadDifference } from "./load-observation.mjs";
 const schema = JSON.parse(
   readFileSync(
     new URL(
@@ -84,7 +85,7 @@ export function planDigest(plan, cases) {
 }
 
 /** Validate observed prefixes on append and replay. A failed operation is never a completed clock. */
-function checkReadings(row, metric) {
+function checkReadings(row, { metric, expected }) {
   const timed = metric !== "process.peak-working-set";
   const {
     load = [],
@@ -121,6 +122,7 @@ function checkReadings(row, metric) {
       (timed && load.length !== 2) ||
       phase ||
       observations ||
+      row.coldMismatch ||
       row.outcome
     )
       invalid();
@@ -132,7 +134,22 @@ function checkReadings(row, metric) {
       invalid();
     return;
   }
-  // Only a completed child message can supply clocks or a package verdict.
+  // Verify a cold prefix even if the second load never returned a verdict.
+  const coldPrefix =
+    timed && observations && (observations.length === 1 || row.coldMismatch);
+  if (row.coldMismatch && !coldPrefix) invalid();
+  if (
+    coldPrefix &&
+    (row.coldMismatch ?? null) !== loadDifference(observations[0], expected) &&
+    !(
+      status === "mismatch" &&
+      !row.coldMismatch &&
+      ["counts", "settings"].includes(reason)
+    )
+  )
+    invalid();
+  // The after checkpoint carries the original clocks before the OS query.
+  // Counts cannot arrive until that query has succeeded.
   if (
     reason === "sampler" ||
     reason === "deadline" ||
@@ -146,20 +163,30 @@ function checkReadings(row, metric) {
     if (
       status !== expected[reason] ||
       row.outcome ||
-      load.length ||
+      load.length > 1 ||
+      (load.length && !peak.length) ||
       phase ||
-      observations ||
+      (observations &&
+        (peak.length !== 2 ||
+          load.length !== 1 ||
+          observations.length !== 1)) ||
       row.qosIssue ||
       (reason === "sampler" && peak.length === 2)
     )
       invalid();
     return;
   }
-  if (status === "refused") {
+  if (reason === "acquisition") {
+    if (
+      status !== (row.coldMismatch ? "mismatch" : "lost") ||
+      !["root-acquisition", "import-acquisition"].includes(phase)
+    )
+      invalid();
+  } else if (status === "refused") {
     if (
       !row.outcome ||
       (reason === "public-load"
-        ? phase !== "public-load"
+        ? !["public-load", "source-construction"].includes(phase)
         : reason !== "prepare" || phase)
     )
       invalid();
@@ -171,20 +198,39 @@ function checkReadings(row, metric) {
       invalid();
   } else if (status !== "crashed" || reason !== "process") invalid();
 
-  if ((load.length || phase || observations) && peak.length !== 2) invalid();
+  if (
+    (load.length || phase || observations) &&
+    peak.length !== 2 &&
+    !(
+      peak.length === 1 &&
+      row.qosIssue === "missing" &&
+      !observations &&
+      (attempt === 1 || (status === "mismatch" && load.length <= 1))
+    )
+  )
+    invalid();
   if (
     phase &&
     (load.length !== attempt - 1 ||
       (timed &&
-        (!refusalLoad || (phase === "public-load" && !refusalManager))) ||
+        (!refusalLoad ||
+          (["public-load", "import-acquisition"].includes(phase) &&
+            !refusalManager))) ||
+      (phase === "source-construction" && refusalManager) ||
       refusalManager > refusalLoad)
   )
     invalid();
   if (
     observations &&
-    (status !== "mismatch" ||
-      phase ||
-      (timed && load.length !== observations.length))
+    !(
+      (status === "mismatch" &&
+        !phase &&
+        (!timed || load.length === observations.length)) ||
+      (timed &&
+        observations.length === 1 &&
+        load.length >= 1 &&
+        (!phase || attempt === 2))
+    )
   )
     invalid();
 }
@@ -228,12 +274,22 @@ function begin(plan, cases, run) {
         throw Error("Duplicate, late or unplanned outcome");
       if (row.module !== null && row.module !== run.environment.resolvedModule)
         throw Error("Loaded module differs from resolution");
-      if (
+      if (row.reason || row.phase) {
+        if (
+          row.reason !== "acquisition" ||
+          !row.phase ||
+          row.status !== "lost" ||
+          !row.module ||
+          row.observations
+        )
+          throw Error("Invalid input acquisition evidence");
+      } else if (
         row.status === "lost" &&
         (row.qosIssue !== "missing" || !row.observations || !row.module)
       )
         throw Error("Missing precheck evidence");
       slot.status = row.status;
+      slot.expected = { ...row };
       record.outcomes.push(row);
     } else if (row.t === "worker") {
       if (
@@ -244,7 +300,7 @@ function begin(plan, cases, run) {
         row.round > plan.rounds + Math.min(slot.lost, 2)
       )
         throw Error("Duplicate, out of order or unplanned worker");
-      checkReadings(row, slot.metric);
+      checkReadings(row, slot);
       slot.round++;
       if (row.status === "lost") slot.lost++;
       record.workers.push(row);

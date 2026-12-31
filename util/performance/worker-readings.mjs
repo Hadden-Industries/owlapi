@@ -1,3 +1,6 @@
+/** Validate the measurement stream and derive run rows from its verified prefix. */
+import assert from "node:assert/strict";
+import { loadDifference } from "./load-observation.mjs";
 import { comparisonIdentity } from "../owlapi-reference/comparison-evidence.mjs";
 import { hasMemoryCheckpoints } from "../owlapi-reference/comparison-performance.mjs";
 
@@ -5,37 +8,43 @@ import { hasMemoryCheckpoints } from "../owlapi-reference/comparison-performance
 function observedPeaks({ checkpoints }) {
   const phases = ["before", "after"];
   const peak = [];
-  for (const [i, phase] of phases.entries()) {
-    const point = checkpoints?.[i];
+  for (const i of phases.keys()) {
     if (
-      !hasMemoryCheckpoints({ checkpoints: [point] }, [phase], "js") ||
-      point.peakRssBytes < peak[0]
+      !hasMemoryCheckpoints(
+        { checkpoints: checkpoints?.slice(0, i + 1) },
+        phases.slice(0, i + 1),
+        "js",
+      )
     )
       break;
-    peak.push(point.peakRssBytes);
+    peak.push(checkpoints[i].peakRssBytes);
   }
   return peak.length ? { peak } : {};
 }
 
 /** Preserve the sampler's failure origin. Never classify stderr from a package. */
-export function workerFailure(error) {
+export function workerFailure(error, expected, metric, qos) {
+  const { operation, cold, verdict } = error.progress ?? {};
+  const sample = verdict ?? operation;
+  if (sample?.status)
+    return workerReading(
+      { ...sample, cold, checkpoints: error.checkpoints, qos: null },
+      expected,
+      metric,
+      qos,
+    );
+  const evidence = {
+    ...observedPeaks(error),
+    ...(operation &&
+      metric !== "process.peak-working-set" &&
+      clocks(operation)),
+    ...coldEvidence(cold, expected),
+  };
   if (error.code === "ERR_WORKING_SET_OBSERVATION")
-    return { ...observedPeaks(error), status: "lost", reason: "sampler" };
+    return { ...evidence, status: "lost", reason: "sampler" };
   if (error.code === "ABORT_ERR")
-    return { ...observedPeaks(error), status: "timeout", reason: "deadline" };
-  return { ...observedPeaks(error), status: "crashed", reason: "process" };
-}
-
-/** Use the same comparison across processes and between first load and reload. */
-export function loadDifference(sample, expected) {
-  if (sample.settings !== expected.settings) return "settings";
-  if (
-    sample.axioms !== expected.axioms ||
-    sample.imports !== expected.imports ||
-    sample.importCounts !== expected.importCounts
-  )
-    return "counts";
-  return null;
+    return { ...evidence, status: "timeout", reason: "deadline" };
+  return { ...evidence, status: "crashed", reason: "process" };
 }
 
 function qosEvidence(sample, expected) {
@@ -52,6 +61,13 @@ function observation({ settings, importCounts, axioms, imports }) {
   return { settings, importCounts, axioms, imports };
 }
 
+// Keep a completed first load independently of the reload's failure class.
+function coldEvidence(cold, expected) {
+  if (!cold) return {};
+  const coldMismatch = loadDifference(cold, expected);
+  return { observations: [cold], ...(coldMismatch && { coldMismatch }) };
+}
+
 /** Preserve a package verdict even when the process settings cannot be verified. */
 export function precheckOutcome(number, sample, failure, qos) {
   const evidence = qosEvidence(sample, qos);
@@ -62,6 +78,13 @@ export function precheckOutcome(number, sample, failure, qos) {
     outcome: sample?.outcome ?? comparisonIdentity(failure),
     ...evidence,
   };
+  if (sample?.status === "lost")
+    return {
+      ...row,
+      status: "lost",
+      reason: "acquisition",
+      phase: sample.phase,
+    };
   if (sample?.status === "completed") {
     const observed = observation(sample);
     return evidence.qosIssue
@@ -120,7 +143,14 @@ export function workerReading(sample, expected, metric, qos) {
     ...(timed && clocks(sample)),
     ...(sample.outcome && { outcome: sample.outcome }),
     ...(sample.phase && { phase: sample.phase, attempt: sample.attempt }),
+    ...(sample.status !== "completed" && coldEvidence(sample.cold, expected)),
   };
+  if (sample.status === "lost")
+    return {
+      ...evidence,
+      status: evidence.coldMismatch ? "mismatch" : "lost",
+      reason: "acquisition",
+    };
   if (sample.status === "refused")
     return { ...evidence, status: "refused", reason: "public-load" };
   if (sample.status === "unsupported")
@@ -156,4 +186,189 @@ export function workerReading(sample, expected, metric, qos) {
   if (evidence.qosIssue)
     return { ...evidence, status: qosStatus(evidence.qosIssue), reason: "qos" };
   return { ...evidence, status: "loaded" };
+}
+
+/** Validate the measurement-only stream as it arrives. A later exit cannot
+ * revoke an accepted operation, verified cold observation or final verdict. */
+export function measurementProgress({ metric, untimed }, resolvedModule) {
+  const count = (value) => Number.isSafeInteger(value) && value >= 0;
+  const timed = !untimed && metric !== "process.peak-working-set";
+  const progress = {};
+  const digest = (value) =>
+    typeof value === "string" && /^[a-f0-9]{64}$/u.test(value);
+  function requireProgress(condition) {
+    if (!condition) throw Error("Inconsistent performance worker progress");
+  }
+  function checkBinding(message) {
+    requireProgress(
+      message &&
+        ((message.module === null &&
+          ["unsupported", "failed"].includes(message.status)) ||
+          (typeof resolvedModule === "string" &&
+            message.module === resolvedModule)),
+    );
+  }
+  function checkClocks(message) {
+    const { load = [], manager = [] } = message;
+    requireProgress(
+      Array.isArray(load) &&
+        Array.isArray(manager) &&
+        load.length === manager.length &&
+        load.length <= 2 &&
+        load.every(
+          (ns, i) =>
+            Number.isSafeInteger(ns) &&
+            Number.isSafeInteger(manager[i]) &&
+            ns >= manager[i] &&
+            manager[i] > 0,
+        ),
+    );
+    if (!timed)
+      requireProgress(
+        !(
+          "load" in message ||
+          "manager" in message ||
+          "refusalLoad" in message ||
+          "refusalManager" in message
+        ),
+      );
+    if (message.phase) {
+      requireProgress(
+        message.attempt === load.length + 1 && digest(message.outcome),
+      );
+      const source = message.phase === "source-construction";
+      const input = ["root-acquisition", "import-acquisition"].includes(
+        message.phase,
+      );
+      requireProgress(
+        (source || input || message.phase === "public-load") &&
+          (message.status === "mismatch" ||
+            message.status === (input ? "lost" : "refused")),
+      );
+      if (timed) {
+        const { refusalManager: wall, refusalLoad: ns } = message;
+        requireProgress(
+          Number.isSafeInteger(ns) &&
+            ns > 0 &&
+            (wall === undefined
+              ? source || message.phase === "root-acquisition"
+              : !source &&
+                Number.isSafeInteger(wall) &&
+                wall > 0 &&
+                wall <= ns),
+        );
+      }
+    } else
+      requireProgress(
+        message.attempt === undefined &&
+          message.refusalLoad === undefined &&
+          message.refusalManager === undefined &&
+          message.status !== "refused" &&
+          message.status !== "lost",
+      );
+  }
+  function accept(message, points) {
+    const { operation, cold, verdict } = progress;
+    if (message.kind === "sample") {
+      requireProgress(
+        verdict &&
+          Object.keys(message).every((key) =>
+            ["caseId", "executionId", "sampleId", "kind", "qos"].includes(key),
+          ),
+      );
+      return {
+        ...verdict,
+        kind: "sample",
+        qos: message.qos,
+        ...(cold && { cold }),
+      };
+    }
+    requireProgress(!verdict);
+    if (message.kind === "checkpoint") {
+      requireProgress(!untimed);
+      if (message.phase === "before") {
+        requireProgress(message.operation === undefined);
+        return;
+      }
+      const current = message.operation;
+      checkBinding(current);
+      checkClocks(current);
+      requireProgress(
+        current.module &&
+          (current.phase ||
+            current.status === undefined ||
+            (current.status === "mismatch" && digest(current.outcome))) &&
+          (current.attempt === 1 || current.attempt === undefined) &&
+          (current.load?.length ?? 0) === Number(timed && !current.phase),
+      );
+      progress.operation = current;
+      return;
+    }
+    checkBinding(message);
+    if (message.kind === "cold") {
+      requireProgress(
+        timed && points === 2 && operation && !operation.status && !cold,
+      );
+      const { axioms, imports, settings, importCounts } = message.observation;
+      requireProgress(
+        count(axioms) &&
+          count(imports) &&
+          [settings, importCounts].every(digest),
+      );
+      progress.cold = { axioms, imports, settings, importCounts };
+      return;
+    }
+    requireProgress(message.kind === "verdict");
+    checkClocks(message);
+    requireProgress(
+      message.status === "completed" ||
+        (["unsupported", "failed", "mismatch", "refused", "lost"].includes(
+          message.status,
+        ) &&
+          digest(message.outcome)),
+    );
+    if (!untimed && !operation)
+      requireProgress(
+        ["unsupported", "failed"].includes(message.status) &&
+          !message.load &&
+          !message.phase,
+      );
+    if (operation) {
+      requireProgress(operation.module === message.module);
+      if (operation.status)
+        assert.deepEqual(message, {
+          caseId: message.caseId,
+          executionId: message.executionId,
+          sampleId: message.sampleId,
+          kind: "verdict",
+          ...operation,
+        });
+      if (operation.load)
+        requireProgress(
+          message.load?.[0] === operation.load[0] &&
+            message.manager?.[0] === operation.manager[0],
+        );
+    }
+    if (message.attempt === 2 || message.load?.length === 2)
+      requireProgress(cold);
+    if (message.status === "completed") {
+      requireProgress(
+        count(message.axioms) &&
+          count(message.imports) &&
+          digest(message.settings) &&
+          digest(message.importCounts) &&
+          (!untimed || digest(message.outcome)),
+      );
+      requireProgress(
+        points === (untimed ? 0 : 2) && (!timed || message.load?.length === 2),
+      );
+      if (cold)
+        for (const key of Object.keys(cold))
+          requireProgress(cold[key] === message[key]);
+    }
+    if (cold && message.observations)
+      assert.deepEqual(message.observations[0], cold);
+    progress.verdict = message;
+  }
+  return { progress, accept };
 }

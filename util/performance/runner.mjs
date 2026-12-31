@@ -28,6 +28,7 @@ import { performanceHarnessIdentity } from "./plan.mjs";
 import { reportAppendFailure, retryFailedAppend } from "./append-recovery.mjs";
 import { workerEnvironment } from "./worker-environment.mjs";
 import {
+  measurementProgress,
   precheckOutcome,
   workerFailure,
   workerReading,
@@ -265,7 +266,13 @@ async function runAdmitted(request, envelope) {
 
 /** One launch and one observation window. Exclude input verification and writing
  * request files from process duration. The comparison harness uses a 120 s deadline. */
-async function observe(request, { row, input }, round, env, environment) {
+async function observe(
+  request,
+  { row, input, outcome },
+  round,
+  env,
+  environment,
+) {
   const { consumerDirectory, packageDirectory, scratch, run } = request;
   const untimed = round === 0;
   const payload = {
@@ -276,6 +283,7 @@ async function observe(request, { row, input }, round, env, environment) {
     consumerDirectory,
     packageDirectory,
     metric: row.metric,
+    retainProgress: true,
     untimed,
   };
   const path = join(scratch, `worker-${row.n}-${round}.json`);
@@ -296,9 +304,12 @@ async function observe(request, { row, input }, round, env, environment) {
       payload,
       untimed ? "warm" : "cold",
       120_000,
+      measurementProgress(payload, environment.resolvedModule),
     );
   } catch (error) {
-    failure = workerFailure(error);
+    if (untimed && error.progress?.verdict)
+      sample = { ...error.progress.verdict, qos: null };
+    else failure = workerFailure(error, outcome, row.metric, environment.qos);
   }
   const ms = performance.now() - before;
   const finish = Date.now();

@@ -27,14 +27,24 @@ export function comparisonMeasurementHost() {
 }
 
 /** Suspend a JS worker outside its operation while the parent reads its OS counters. */
-export function performanceWorkerReporter({ caseId, executionId, sampleId }) {
-  const emit = (message) =>
+export function performanceWorkerReporter({
+  caseId,
+  executionId,
+  sampleId,
+  retainProgress,
+}) {
+  const emit = (message, callback) =>
     process.stdout.write(
       JSON.stringify({ caseId, executionId, sampleId, ...message }) + "\n",
+      callback,
     );
   return {
     emit,
-    async checkpoint(phase) {
+    flush: (message) =>
+      new Promise((resolve, reject) =>
+        emit(message, (error) => (error ? reject(error) : resolve())),
+      ),
+    async checkpoint(phase, operation) {
       const waiting = once(process.stdin, "data");
       const { heapUsed, heapTotal, external, arrayBuffers } =
         process.memoryUsage();
@@ -42,6 +52,7 @@ export function performanceWorkerReporter({ caseId, executionId, sampleId }) {
         kind: "checkpoint",
         phase,
         pid: process.pid,
+        ...(retainProgress && operation && { operation }),
         heapUsedBytes: heapUsed,
         heapTotalBytes: heapTotal,
         externalBytes: external,
@@ -95,12 +106,14 @@ async function observeWorkingSet(pid) {
 }
 
 /** A worker suspends outside the load clock until its parent has observed each checkpoint.
+ * An optional stream validates progress messages and retains the accepted prefix on failure.
  * Only OS sampling failures carry ERR_WORKING_SET_OBSERVATION. Child errors retain their code. */
 export async function measureComparisonWorker(
   worker,
   { caseId, executionId, sampleId, materializeAxioms = false },
   mode,
   timeoutMs,
+  stream,
 ) {
   const child = spawn(worker.file, worker.args, {
     ...worker.options,
@@ -111,10 +124,10 @@ export async function measureComparisonWorker(
   let failure;
   let stderr = "";
   child.on("error", (error) => {
-    failure = error;
+    if (error.code === "ABORT_ERR" || !failure) failure = error;
   });
   child.stdin.on("error", (error) => {
-    failure = error;
+    failure ??= error;
   });
   child.stderr.setEncoding("utf8").on("data", (chunk) => {
     stderr = (stderr + chunk).slice(-65_536);
@@ -146,14 +159,12 @@ export async function measureComparisonWorker(
         ) {
           throw new Error("Unexpected load measurement checkpoint");
         }
+        stream?.accept(message, checkpoints.length);
         let workingSet;
         try {
           workingSet = await observeWorkingSet(child.pid);
           if (
-            !Number.isSafeInteger(workingSet.rssBytes) ||
-            workingSet.rssBytes < 0 ||
-            !Number.isSafeInteger(workingSet.peakRssBytes) ||
-            workingSet.peakRssBytes < workingSet.rssBytes
+            !hasWorkingSet({ ...workingSet, phase }, phase, checkpoints.at(-1))
           ) {
             throw new Error("Invalid OS process working-set observation");
           }
@@ -164,7 +175,6 @@ export async function measureComparisonWorker(
           }
           const error = new Error("Working-set observation failed", { cause });
           error.code = "ERR_WORKING_SET_OBSERVATION";
-          error.checkpoints = checkpoints;
           throw error;
         }
         checkpoints.push({
@@ -181,13 +191,18 @@ export async function measureComparisonWorker(
         });
         child.stdin.write(".");
       } else if (message.kind === "sample") {
-        result = message;
+        result = stream ? stream.accept(message, checkpoints.length) : message;
         child.stdin.end();
+      } else if (stream) {
+        stream.accept(message, checkpoints.length);
       } else throw new Error("Unknown performance worker message");
     }
-  } catch (error) {
+  } catch (cause) {
     child.kill();
     await exited;
+    const error = failure?.code === "ABORT_ERR" ? failure : cause;
+    error.checkpoints = checkpoints;
+    if (stream) error.progress = stream.progress;
     throw error;
   } finally {
     lines.close();
@@ -198,6 +213,7 @@ export async function measureComparisonWorker(
       failure?.message ?? `Performance worker incomplete: ${stderr.trim()}`,
     );
     error.checkpoints = checkpoints;
+    if (stream) error.progress = stream.progress;
     if (failure?.code) {
       error.code = failure.code;
     }
@@ -241,13 +257,14 @@ function hasTimings(sample, identity, repetitions, slot) {
   );
 }
 
-function hasWorkingSet(point, phase) {
+function hasWorkingSet(point, phase, previous) {
   return (
     point?.phase === phase &&
     byteCount(point.rssBytes) &&
     point.rssBytes > 0 &&
     byteCount(point.peakRssBytes) &&
-    point.peakRssBytes >= point.rssBytes
+    point.peakRssBytes >= point.rssBytes &&
+    (!previous || point.peakRssBytes >= previous.peakRssBytes)
   );
 }
 
@@ -274,7 +291,7 @@ export function hasMemoryCheckpoints(sample, phases, engine) {
     sample.checkpoints.length === phases.length &&
     sample.checkpoints.every(
       (point, i) =>
-        hasWorkingSet(point, phases[i]) &&
+        hasWorkingSet(point, phases[i], sample.checkpoints[i - 1]) &&
         byteCount(point.heapUsedBytes) &&
         byteCount(point.heapTotalBytes) &&
         point.heapTotalBytes >= point.heapUsedBytes &&
@@ -455,7 +472,11 @@ export function loadPerformanceReport({
     hasTimings(sample, identityFor(engine), 1, slot) &&
     sample.checkpoints?.length === 2 &&
     sample.checkpoints.every((point, index) =>
-      hasWorkingSet(point, ["before", "after"][index]),
+      hasWorkingSet(
+        point,
+        ["before", "after"][index],
+        sample.checkpoints[index - 1],
+      ),
     );
   const allCompleted = engines.every((engine) => {
     const { cold, warm } = samples[engine];

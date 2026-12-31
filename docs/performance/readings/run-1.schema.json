@@ -651,6 +651,17 @@
               ],
               "description": "Precheck failure class determining whether measurement is possible."
             },
+            "reason": {
+              "const": "acquisition",
+              "description": "Input I/O failed before a model could be checked."
+            },
+            "phase": {
+              "enum": [
+                "root-acquisition",
+                "import-acquisition"
+              ],
+              "description": "Identifies the failed input without recording a local path."
+            },
             "module": {
               "anyOf": [
                 {
@@ -812,6 +823,7 @@
             "reason": {
               "enum": [
                 "sampler",
+                "acquisition",
                 "process",
                 "counts",
                 "public-load",
@@ -822,11 +834,18 @@
               ],
               "description": "Observed failure source for this excluded or unsuccessful round."
             },
+            "coldMismatch": {
+              "enum": [
+                "counts",
+                "settings"
+              ],
+              "description": "First difference between verified cold work and the precheck on an excluded reload."
+            },
             "observations": {
               "type": "array",
               "minItems": 1,
               "maxItems": 2,
-              "description": "Completed loads in order when counts or settings differ. Matching workers inherit their case outcome.",
+              "description": "Verified loads in order on mismatches and excluded reloads. Matching workers inherit their case outcome.",
               "items": {
                 "$ref": "#/$defs/observation"
               }
@@ -879,6 +898,7 @@
             "phase": {
               "enum": [
                 "public-load",
+                "source-construction",
                 "root-acquisition",
                 "import-acquisition"
               ],

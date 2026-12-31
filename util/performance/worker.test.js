@@ -95,6 +95,8 @@ async function sample({
   environment = {},
   missingQos = false,
   useSampler = false,
+  timeout = 10000,
+  missing,
 } = {}) {
   const directory = await mkdtemp(join(tmpdir(), "owlapi-worker-"));
   try {
@@ -107,7 +109,7 @@ async function sample({
         ...request,
         imports: request.imports.map((item) => ({
           ...item,
-          path,
+          path: missing === "import" ? path + ".missing" : path,
           syntax: "functional",
           byteLength: Buffer.byteLength(text),
         })),
@@ -127,7 +129,7 @@ async function sample({
       JSON.stringify({
         ...ids,
         document: {
-          path,
+          path: missing === "root" ? path + ".missing" : path,
           byteLength: Buffer.byteLength(text),
           syntax: "functional",
           documentIRI: "urn:test",
@@ -139,12 +141,14 @@ async function sample({
         consumerDirectory: directory,
         packageDirectory: directory,
         ...request,
+        retainProgress: useSampler,
         metric,
         untimed,
       }),
     );
     const worker = fileURLToPath(new URL("./worker.mjs", import.meta.url));
     if (useSampler) {
+      const { measurementProgress } = await import("./worker-readings.mjs");
       const { measureComparisonWorker } =
         await import("../owlapi-reference/comparison-performance.mjs");
       const result = await measureComparisonWorker(
@@ -154,8 +158,9 @@ async function sample({
           options: { cwd: directory, env: workerEnvironment() },
         },
         ids,
-        "cold",
-        10000,
+        untimed ? "warm" : "cold",
+        timeout,
+        measurementProgress({ metric, untimed }, "public.mjs"),
       );
       return { result };
     }
@@ -584,10 +589,21 @@ test("invalid OS counters are identified as lost observations", async () => {
 });
 
 test("failed reload retains the completed cold clocks and separate refusal", async () => {
+  const { result: expected } = await sample({ untimed: true });
   const { result } = await sample({ text: "reload", useSampler: true });
   const { workerReading } = await import("./worker-readings.mjs");
-  const reading = workerReading(result, {}, "both", result.qos);
+  const reading = workerReading(result, expected, "both", result.qos);
   assert.equal(reading.status, "refused");
+  assert.equal(reading.coldMismatch, undefined);
+  const changed = workerReading(
+    result,
+    { ...expected, axioms: 0 },
+    "both",
+    result.qos,
+  );
+  assert.equal(changed.status, "refused");
+  assert.equal(changed.coldMismatch, "counts");
+  assert.equal(reading.observations[0].axioms, 1);
   assert.equal(reading.outcome, result.outcome);
   assert.equal(reading.peak.length, 2);
   assert.deepEqual(
@@ -612,6 +628,226 @@ test("failed reload retains the completed cold clocks and separate refusal", asy
   for (const key of ["load", "manager", "refusalLoad", "refusalManager"])
     assert.ok(!(key in memory.result));
 });
+
+test("abrupt reload exits and deadlines retain verified cold work", async () => {
+  const { workerFailure } = await import("./worker-readings.mjs");
+  const { result: expected } = await sample({ untimed: true });
+  for (const [action, status] of [
+    ["process.exit(9)", "crashed"],
+    ["await new Promise(()=>setInterval(()=>{},1000))", "timeout"],
+  ]) {
+    const source = subject.replace(
+      "used = true;",
+      "if(managers===2) " + action + "; used = true;",
+    );
+    await assert.rejects(
+      sample({ useSampler: true, source, timeout: 3500 }),
+      (error) => {
+        const row = workerFailure(error, expected, "both", "normal");
+        assert.equal(row.status, status);
+        assert.equal(row.peak.length, 2);
+        assert.equal(row.load.length, 1);
+        assert.ok(row.load[0] >= row.manager[0] && row.manager[0] > 0);
+        assert.equal(row.observations[0].axioms, 1);
+        assert.equal(row.observations[0].settings, expected.settings);
+        assert.equal(
+          workerFailure(error, { ...expected, axioms: 2 }, "both", "normal")
+            .coldMismatch,
+          "counts",
+        );
+        return true;
+      },
+    );
+  }
+}, 15000);
+
+test("input I/O loss is distinct from a package constructor refusal", async () => {
+  const { precheckOutcome, workerReading } =
+    await import("./worker-readings.mjs");
+  for (const missing of ["root", "import"]) {
+    const options = {
+      missing,
+      text: "mapped",
+      request: mapped,
+      useSampler: true,
+    };
+    const { result: pre } = await sample({ ...options, untimed: true });
+    const { result } = await sample(options);
+    for (const row of [
+      precheckOutcome(1, pre, undefined, pre.qos),
+      workerReading(result, {}, "both", result.qos),
+    ]) {
+      assert.equal(row.status, "lost");
+      assert.equal(row.reason, "acquisition");
+      assert.equal(row.phase, missing + "-acquisition");
+    }
+    assert.equal(Boolean(result.refusalManager), missing === "import");
+  }
+  const swallowed = await sample({
+    text: "mapped",
+    request: mapped,
+    missing: "import",
+    useSampler: true,
+    source: subject.replace(
+      "await documentLoader.load(mapped)",
+      "await documentLoader.load(mapped).catch(()=>({documentIRI:mapped}))",
+    ),
+  });
+  assert.equal(swallowed.result.status, "lost");
+  assert.equal(swallowed.result.phase, "import-acquisition");
+  const { result } = await sample({
+    source: subject.replace("this.text = text;", 'throw Error("bad source");'),
+    useSampler: true,
+  });
+  assert.equal(result.status, "refused");
+  assert.equal(result.phase, "source-construction");
+  assert.ok(result.refusalLoad > 0);
+  assert.equal(result.refusalManager, undefined);
+}, 15000);
+
+test("the progress protocol verifies successful work before it accepts the QoS reply", async () => {
+  const { workerReading } = await import("./worker-readings.mjs");
+  const { result: expected } = await sample({
+    untimed: true,
+    useSampler: true,
+  });
+  for (const metric of ["both", "process.peak-working-set"]) {
+    const { result } = await sample({ metric, useSampler: true });
+    const row = workerReading(result, expected, metric, expected.qos);
+    assert.equal(row.status, "loaded");
+    assert.equal(row.peak.length, 2);
+    if (metric === "both") assert.equal(row.load.length, 2);
+    else assert.ok(!("load" in row || "manager" in row));
+  }
+}, 15000);
+
+test("a worker that exits in the QoS query has already flushed the verdict", async () => {
+  const { workerFailure } = await import("./worker-readings.mjs");
+  const { result: expected } = await sample({ untimed: true });
+  const source =
+    subject +
+    `
+    import os from "node:os";
+    import cp from "node:child_process";
+    import {syncBuiltinESMExports} from "node:module";
+    if(process.platform==="win32") cp.execFile=()=>process.exit(8);
+    else os.getPriority=()=>process.exit(8);
+    syncBuiltinESMExports();
+  `;
+  for (const text of ["load", "reload"]) {
+    await assert.rejects(
+      sample({ text, source, useSampler: true }),
+      (error) => {
+        const row = workerFailure(error, expected, "both", expected.qos);
+        assert.equal(row.status, text === "load" ? "lost" : "refused");
+        assert.equal(row.load.length, text === "load" ? 2 : 1);
+        assert.equal(row.qosIssue, "missing");
+        return true;
+      },
+    );
+  }
+}, 15000);
+
+test("progress rejects out-of-order, changed module and contradictory cold reports", async () => {
+  for (const replacement of [
+    'if(row.kind==="cold") row.module="other.mjs";',
+    'if(row.kind==="cold") row.kind="sample";',
+    'if(row.kind==="verdict") row.load[0]++;',
+    'if(row.kind==="verdict") row.axioms++;',
+    'if(row.kind==="cold") row.caseId="other";',
+  ]) {
+    const source =
+      subject +
+      `
+      const write=process.stdout.write.bind(process.stdout);
+      process.stdout.write=(line,...rest)=>{
+        const row=JSON.parse(line);
+        ${replacement}
+        return write(JSON.stringify(row)+"\\n",...rest);
+      };
+    `;
+    await assert.rejects(
+      sample({ source, useSampler: true }),
+      /Inconsistent performance worker progress|changed its performance case identity/u,
+    );
+  }
+}, 20000);
+
+test("zero RSS or decreasing after-peak retains the operation before acknowledgement", async () => {
+  const windows = process.platform === "win32";
+  const target = windows
+    ? "../owlapi-reference/comparison-oracle.mjs"
+    : "node:fs/promises";
+  const original = await import(target);
+  let counters;
+  try {
+    jest.unstable_mockModule(target, () => ({
+      ...original,
+      ...(windows
+        ? {
+            executeComparisonProcess: async () => ({
+              exitCode: 0,
+              stdout: JSON.stringify(counters.shift()),
+            }),
+          }
+        : {
+            readFile: async () => {
+              const { rssBytes, peakRssBytes } = counters.shift();
+              return (
+                "VmRSS: " +
+                rssBytes / 1024 +
+                " kB\nVmHWM: " +
+                peakRssBytes / 1024 +
+                " kB\n"
+              );
+            },
+          }),
+    }));
+    await jest.isolateModulesAsync(async () => {
+      const { workerFailure } = await import("./worker-readings.mjs");
+      for (const [text, metric, rssBytes, peakRssBytes] of [
+        ["refuse", "both", 0, 2048],
+        ["load", "both", 1024, 1024],
+        ["refuse", "process.peak-working-set", 1024, 1024],
+      ]) {
+        counters = [
+          { rssBytes: 1024, peakRssBytes: 2048 },
+          { rssBytes, peakRssBytes },
+        ];
+        await assert.rejects(
+          sample({ text, metric, useSampler: true }),
+          (error) => {
+            assert.equal(error.code, "ERR_WORKING_SET_OBSERVATION");
+            const row = workerFailure(error, {}, metric, "normal");
+            assert.deepEqual(row.peak, [2048]);
+            assert.equal(row.status, text === "refuse" ? "refused" : "lost");
+            if (text === "refuse") {
+              assert.match(row.outcome, /^[a-f0-9]{64}$/u);
+              assert.equal(row.phase, "public-load");
+              if (metric === "both")
+                assert.ok(
+                  row.refusalLoad >= row.refusalManager &&
+                    row.refusalManager > 0,
+                );
+              else
+                for (const field of [
+                  "load",
+                  "manager",
+                  "refusalLoad",
+                  "refusalManager",
+                ])
+                  assert.ok(!(field in row));
+            } else
+              assert.ok(row.load[0] >= row.manager[0] && row.manager[0] > 0);
+            return true;
+          },
+        );
+      }
+    });
+  } finally {
+    jest.unstable_unmockModule(target);
+  }
+}, 15000);
 
 test("failed worker QoS observation preserves completed and refused loads", async () => {
   const source =
