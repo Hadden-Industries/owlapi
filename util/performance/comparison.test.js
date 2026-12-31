@@ -82,7 +82,7 @@ function share({
       files[p].workers.push({
         case: c,
         n: ++n,
-        start: n * 1000,
+        start: 1760000000000 + Math.floor((n - 1) * 1000.25),
         ms: 1000.25,
         round,
         status: fail ? "lost" : "loaded",
@@ -113,6 +113,99 @@ test("a control checks six series and a swap reverses the estimate, not the work
   expect(reverse.estimate.geometricMean).toBeCloseTo(1 / 1.3);
   expect(reverse.workers).toEqual(cold.workers);
   expect([control, a, b]).toEqual(snapshot);
+});
+test("fractional elapsed time carries across the whole dispatch, including idle gaps", () => {
+  const files = share();
+  const workers = files.flatMap((f) => f.workers).sort((a, b) => a.n - b.n);
+  for (const worker of workers.slice(4)) worker.start += 400;
+  expect(completedCases(files)).toEqual(new Set([1]));
+  for (const worker of workers.slice(4, 9))
+    worker.start = workers[4].start + (worker.n - 5) * 1000;
+  expect(compareCampaign(files)[0].results[0].estimate).toBeNull();
+  expect(() => completedCases(files)).toThrow(/worker clocks/);
+});
+test.each(["reload", "cold refusal", "reload refusal"])(
+  "the enclosing elapsed clock includes %s but does not count manager time twice",
+  (kind) => {
+    const files = share();
+    const worker = files[2].workers[0];
+    worker.ms = 40.00000099999999;
+    worker.load = [20000000, 20000001];
+    worker.manager = [19000000, 19000000];
+    if (kind !== "reload") {
+      worker.status = "refused";
+      worker.refusalLoad = worker.load.pop();
+      worker.refusalManager = worker.manager.pop();
+      if (kind === "cold refusal") {
+        delete worker.load;
+        delete worker.manager;
+        worker.refusalLoad += 20000000;
+      }
+    }
+    expect(completedCases(files)).toEqual(new Set([1]));
+    worker.ms = 40;
+    expect(() => completedCases(files)).toThrow(/load clocks/);
+    expect(compareCampaign(files)[0].results[0].reasons).toContain(
+      "load clocks exceed worker duration",
+    );
+  },
+);
+test.each([{ attempt: 2 }, { number: 2 }])(
+  "missing roster IDs stay reserved across %j",
+  (options) => {
+    const first = share();
+    const later = share(options);
+    first[0].run.roster[2] = later[1].run.run;
+    const prefix = first.slice(0, 2);
+    expect(() => compareCampaign([...prefix, ...later])).toThrow(/run id/i);
+    expect(() =>
+      compareRuns(later[1], later[2], [later[0], ...prefix]),
+    ).toThrow(/run id/i);
+    if (options.attempt)
+      expect(() => completedCases([...prefix, ...later])).toThrow(/run id/i);
+  },
+);
+test("competing dispatches cannot mask a refusal in the same slot", () => {
+  const first = share({ refuse: true })[2];
+  first.run.roster = ["c", "a", "b"];
+  first.run.run = "b";
+  const files = share();
+  for (const order of [
+    [first, ...files],
+    [...files, first],
+  ]) {
+    expect(() => compareCampaign(order)).toThrow(
+      /conflicting dispatch roster/i,
+    );
+    expect(() => completedCases(order)).toThrow(/conflicting dispatch roster/i);
+  }
+  expect(() => compareRuns(files[1], files[2], [first, files[0]])).toThrow(
+    /conflicting dispatch roster/i,
+  );
+});
+test.each(["offset", "position", "extra"])(
+  "a contradictory global worker order (%s) cannot continue",
+  (change) => {
+    const files = share();
+    const workers = files.flatMap((f) => f.workers).sort((a, b) => a.n - b.n);
+    if (change === "offset") for (const worker of workers) worker.n++;
+    if (change === "position") workers[0].round++;
+    if (change === "extra")
+      files[2].workers.push({
+        ...workers.at(-1),
+        n: workers.length + 1,
+        start: workers.at(-1).start + 1001,
+      });
+    expect(compareCampaign(files)[0].results[0].estimate).toBeNull();
+    expect(() => completedCases(files)).toThrow(/unexpected/);
+  },
+);
+test("matching attempt labels cannot map conflicting plans by case number", () => {
+  const [control, a] = share();
+  const b = share()[2];
+  b.run.plan = "another digest";
+  b.cases[0].fixture = "another fixture";
+  expect(() => compareRuns(a, b, [control])).toThrow(/frozen campaign/);
 });
 test("legacy schedules lack dispatch proof even with identical worker positions", () => {
   const files = share();

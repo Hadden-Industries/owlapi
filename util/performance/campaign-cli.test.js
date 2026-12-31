@@ -144,9 +144,13 @@ test("replay binds ordered package pins and gives the control its own installati
   await assert.rejects(readdir(scratch), { code: "ENOENT" });
 });
 
-async function writers({ plan, cases, campaign, follows = null }, attempt = 1) {
+async function writers(
+  { plan, cases, campaign, follows = null },
+  attempt = 1,
+  share = 1,
+  roster = [newRunId(), newRunId(), newRunId()],
+) {
   const result = [];
-  const roster = [newRunId(), newRunId(), newRunId()];
   for (const slot of [0, 1, 2]) {
     const run = {
       t: "run",
@@ -154,9 +158,11 @@ async function writers({ plan, cases, campaign, follows = null }, attempt = 1) {
       roster,
       campaign,
       follows,
-      share: 1,
+      share,
       attempt,
-      assignment: cases.filter((row) => row.share === 1).map((row) => row.n),
+      assignment: cases
+        .filter((row) => row.share === share)
+        .map((row) => row.n),
       control: slot === 0,
       package: slot || 1,
       environment: {
@@ -250,6 +256,34 @@ test("the documented release plan can dispatch a single share without extra coor
   assert.deepEqual(
     assignment,
     saved.cases.filter((row) => row.share === 1).map((row) => row.n),
+  );
+});
+test("continuing a selected share checks run IDs reserved by other shares", async () => {
+  const saved = await invoke(
+    "schedule",
+    ...identical,
+    "--release-set",
+    "--rounds",
+    "30",
+    "--dry-run",
+  );
+  const reused = newRunId();
+  const first = await writers(saved, 1, 1, [newRunId(), newRunId(), reused]);
+  await first[0].seal("interrupted");
+  await first[1].seal("interrupted");
+  await rm(first[2].path);
+  const second = await writers(saved, 1, 2, [newRunId(), reused, newRunId()]);
+  for (const file of second) await file.seal("interrupted");
+  await assert.rejects(
+    invoke(
+      "schedule",
+      "--continue",
+      saved.campaign,
+      "--share",
+      "2",
+      "--dry-run",
+    ),
+    /run id/i,
   );
 });
 async function sealedShare(saved, offset = 0) {

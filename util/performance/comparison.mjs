@@ -39,6 +39,21 @@ export function checkFollows({ campaign, follows }, records) {
   )
     throw Error("Invalid or conflicting campaign follows");
 }
+/** Reserve even absent participants before selecting a share or attempt. */
+export function checkRosterIds(records) {
+  const owners = new Map();
+  for (const record of records) {
+    const { run } = record;
+    const reserve = (id, slot) => {
+      const owner = [run.share, run.attempt, slot].join("/");
+      if (owners.has(id) && owners.get(id) !== owner)
+        throw Error("Conflicting run ID in campaign");
+      owners.set(id, owner);
+    };
+    if (run.roster) run.roster.forEach(reserve);
+    else reserve(run.run, position(record));
+  }
+}
 function dispatchIssue(records, workers) {
   const [{ plan, run }] = records;
   if (records.some((r) => !r.run.roster)) return "missing dispatch roster";
@@ -52,12 +67,24 @@ function dispatchIssue(records, workers) {
     )
   )
     return "conflicting dispatch roster";
-  // Start is a whole wall-clock millisecond. Elapsed time is monotonic
-  // and fractional, so adjacent starts can differ by floor(elapsed).
-  for (let i = 1; i < workers.length; i++) {
-    const previous = workers[i - 1];
-    if (workers[i].start - previous.start < Math.floor(previous.ms))
-      return "reversed or overlapping worker clocks";
+  // Carry the earliest finish relative to each integer start bin. Subtract
+  // epochs before converting to ns so fractional overlaps survive replay.
+  const nsPerMs = 1e6;
+  let previous = workers[0]?.start;
+  let finish = 0;
+  for (const worker of workers) {
+    const start = Math.max(0, finish - (worker.start - previous) * nsPerMs);
+    if (start >= nsPerMs) return "reversed or overlapping worker clocks";
+    // performance.now() subtraction can leave fractional nanosecond noise.
+    // Each manager interval is already inside its source-through-load clock.
+    const elapsed = Math.round(worker.ms * nsPerMs);
+    const measured = (worker.load ?? []).reduce(
+      (total, ns) => total + ns,
+      worker.refusalLoad ?? 0,
+    );
+    if (measured > elapsed) return "load clocks exceed worker duration";
+    finish = start + elapsed;
+    previous = worker.start;
   }
 }
 
@@ -65,7 +92,13 @@ function dispatchIssue(records, workers) {
 // loses instrumentation may enqueue a retry. Preserve its readings for audit.
 function replay(records) {
   const [{ plan, cases, run }] = records;
-  const roster = new Map(records.map((record) => [position(record), record]));
+  const roster = new Map();
+  for (const record of records) {
+    const slot = position(record);
+    if (roster.has(slot))
+      throw Error("conflicting dispatch roster: duplicate slot " + slot);
+    roster.set(slot, record);
+  }
   const issues = [];
   const rows = cases.filter(
     (row) => row.share === run.share && run.assignment.includes(row.n),
@@ -73,7 +106,6 @@ function replay(records) {
   const done = new Set(rows.map((row) => row.n));
   const samples = new Map(rows.map((row) => [row.n, []]));
   if (
-    roster.size !== records.length ||
     new Set(records.map((r) => r.run.run)).size !== records.length ||
     records.some(
       (r) => r.run.plan !== run.plan || !same(r.run.assignment, run.assignment),
@@ -156,7 +188,9 @@ function replay(records) {
         worker.case !== group.case ||
         worker.round !== group.round
       ) {
-        issues.push("missing worker or unexpected order at " + (cursor + 1));
+        result.dispatchError =
+          "missing worker or unexpected order at " + (cursor + 1);
+        issues.push(result.dispatchError);
         done.clear();
         return result;
       }
@@ -170,7 +204,8 @@ function replay(records) {
     next = schedule.next(lost);
   }
   if (cursor !== workers.length) {
-    issues.push("unexpected worker " + (cursor + 1));
+    result.dispatchError = "unexpected worker " + (cursor + 1);
+    issues.push(result.dispatchError);
     done.clear();
   }
   if (records.some((r) => r.end.state !== "complete"))
@@ -423,22 +458,29 @@ function separate(a, b) {
  * establish pairing. Run names and dates alone never establish an order. */
 export function compareRuns(left, right, companions = []) {
   if (left.run.control || right.run.control) throw Error("Select regular runs");
-  if (left.run.campaign && left.run.campaign === right.run.campaign)
-    checkFollows(left.run, [
+  if (left.run.campaign && left.run.campaign === right.run.campaign) {
+    const records = [
+      left,
       right,
       ...companions.filter((r) => r.run.campaign === left.run.campaign),
-    ]);
+    ];
+    checkFollows(left.run, records);
+    checkRosterIds(records);
+  }
   if (
     left.plan.schema !== 2 ||
     right.plan.schema !== 2 ||
     !matching(left, right)
   )
     return separate(left, right);
-  const state = replay([
+  const files = [
     left,
     right,
     ...companions.filter((other) => matching(left, other)),
-  ]);
+  ];
+  if (files.some(({ run }) => run.plan !== left.run.plan))
+    throw Error("Expected one frozen campaign");
+  const state = replay(files);
   return pairedReport(
     state,
     left,
@@ -451,6 +493,7 @@ export function compareRuns(left, right, companions = []) {
 
 function attempts(records) {
   if (records.length) checkFollows(records[0].run, records);
+  checkRosterIds(records);
   const groups = new Map();
   const ids = new Set();
   for (const record of records) {

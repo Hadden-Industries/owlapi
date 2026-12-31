@@ -16,6 +16,7 @@ import {
 } from "./records.mjs";
 import {
   checkFollows,
+  checkRosterIds,
   compareRuns,
   compareCampaign,
   completedCases,
@@ -43,6 +44,7 @@ async function campaignRecords(directory, campaign) {
     if (record) records.push(record);
   }
   if (records.length) checkFollows(records[0].run, records);
+  checkRosterIds(records);
   return records;
 }
 
@@ -78,10 +80,9 @@ export async function savedComparison({ values, positionals }, directory) {
       for (const record of await campaignRecords(dir, campaign)) {
         const run = record.run;
         if (
-          run.share === share &&
-          run.attempt === attempt &&
-          run.run !== left.run.run &&
-          run.run !== right.run.run
+          run.share !== share ||
+          run.attempt !== attempt ||
+          (run.run !== left.run.run && run.run !== right.run.run)
         )
           companions.push(record);
       }
