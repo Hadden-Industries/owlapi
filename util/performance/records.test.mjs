@@ -5186,7 +5186,7 @@ it("requires successful admission of exactly the challenged input before changin
   await expect(challenge()).rejects.toThrow(/Missing frozen document/);
 });
 
-async function sealedTrials({ plan: draft, cases }, start) {
+async function trialInputs({ plan: draft, cases }) {
   Object.assign(draft, await planner.measurementMethod());
   delete draft.treatment.admission;
   const { selected } = await planner.selectLoads(cases, draft.rules);
@@ -5196,6 +5196,11 @@ async function sealedTrials({ plan: draft, cases }, start) {
       pin.path = join(directory, pin.sha256);
     return request;
   });
+  return requests;
+}
+
+async function sealedTrials({ plan: draft, cases }, start) {
+  const requests = await trialInputs({ plan: draft, cases });
   const rows = preserveTrialCases(cases);
   const read = (requests) =>
     readValidatedPreserveTrials({ draft, cases, directory, requests });
@@ -5286,7 +5291,7 @@ it("replays both sealed preserve trials offline but requires private bytes and h
 // Synthetic receipts only. Both orders and all controls go through the
 // normal append and seal contracts. The independent transcript test also
 // fixes the control order without using the production generator.
-async function sealedDispatch(start, predecessor) {
+async function sealedDispatch(start, predecessor, disagree = false) {
   const header = await preserveHeader(!!predecessor);
   const { plan, cases, run: dispatch } = header;
   if (predecessor) {
@@ -5331,7 +5336,7 @@ async function sealedDispatch(start, predecessor) {
             ...preserveDispatch(run, row.n, round),
             ready: { module: "index.js", busyFraction: 0.1, refused: false },
           });
-          if (row.n === 1 && p === 2)
+          if (row.n === 1 && p === 2 && (!disagree || !base))
             Object.assign(result.measurement, {
               wallMs: 16.5,
               operationMs: 16,
@@ -5364,6 +5369,113 @@ async function sealedDispatch(start, predecessor) {
   for (const { file } of slots) await file.seal();
   return dispatch.campaign;
 }
+
+it("binds a one-order crossing to its sealed original and only its own prepared repeat", async () => {
+  const start = Date.now() + 10000;
+  const follows = await sealedDispatch(start, undefined, true);
+  const header = await preserveHeader(true);
+  const { plan: draft, cases, run: dispatch } = header;
+  const { readPreserveOriginal: replay } =
+    await import("./preserve-reader.mjs");
+  const original = await replay({ directory, campaign: follows });
+  expect(original.results[0].orders.map(({ excess }) => excess)).toEqual([
+    true,
+    false,
+  ]);
+  delete draft.confirmation;
+  dispatch.follows = follows;
+  dispatch.roster[2] = newRunId();
+  const requests = await trialInputs(header);
+  const frozen = { draft, cases, requests, campaign: dispatch.campaign };
+  // Keep the real pin challenge, substituting only the cache file read.
+  jest.unstable_mockModule("./verify-inputs.mjs", () => ({
+    verifyInputs: (requests) =>
+      verifyInputs(requests, (path, pin) => {
+        if (path !== join(directory, pin.sha256))
+          throw Error("Stored bytes have the wrong digest for " + pin.id);
+        return true;
+      }),
+  }));
+  try {
+    await jest.isolateModulesAsync(async () => {
+      const { authorizeConfirmation } =
+        await import("./preserve-confirmation.mjs");
+      const select = (metric) =>
+        authorizeConfirmation(frozen, directory, {
+          replay,
+          selection: { follows, case: 1, metric },
+        });
+      await expect(select("peakHeapBytes")).rejects.toThrow(
+        /No eligible crossing/,
+      );
+      draft.confirmation = await select("wallMs");
+      expect(draft.confirmation.predecessor).toEqual(original.predecessor);
+      await sealedTrials(header, start + 500000);
+      const { bindPreserveTrials } = await import("./campaign-plan.mjs");
+      const bind = (options = {}) =>
+        bindPreserveTrials(frozen, directory, { replay, ...options });
+      const bound = await bind();
+      const { runVerifiedController, runInstalledProtocol } =
+        await import("./runner.mjs");
+      const trial = {
+        plan: { ...draft, mode: "trial" },
+        cases,
+        requests,
+        directory,
+        campaign: dispatch.campaign,
+        run: draft.trialRuns[0],
+      };
+      const launch = jest.fn();
+      const reopen = jest.fn(replay);
+      await expect(
+        runVerifiedController(trial, null, launch, reopen),
+      ).rejects.toThrow(/Reused confirmation identity/);
+      const host = { ...dispatch.environment };
+      delete host.resolvedModule;
+      await expect(
+        runInstalledProtocol(trial, { environment: host }, launch, reopen),
+      ).rejects.toThrow(/Reused confirmation identity/);
+      expect(reopen).toHaveBeenCalledTimes(2);
+      expect(launch).not.toHaveBeenCalled();
+      expect(bound).toMatchObject({
+        campaign: dispatch.campaign,
+        follows,
+        assignment: [1, 17, 18],
+        share: 1,
+        attempt: 1,
+      });
+      await expect(bind({ host: { cpu: "other" } })).rejects.toThrow(/host/);
+      const slots = dispatch.roster.map((run) => ({ run }));
+      frozen.slots = slots;
+      for (const [i, slot] of slots.entries()) {
+        const run = {
+          ...dispatch,
+          ...slot,
+          environment: original.participants[i].run.environment,
+          control: !i,
+          package: i || 1,
+        };
+        await createRun(directory, { plan: bound.plan, cases, run });
+      }
+      await expect(bind()).rejects.toThrow(/Reused confirmation identity/);
+      await expect(bind({ prepared: true })).resolves.toEqual(bound);
+      // A replacement roster and fresh trial IDs cannot erase an interruption.
+      await expect(
+        authorizeConfirmation(
+          {
+            ...frozen,
+            campaign: newRunId(),
+            draft: { ...draft, trialRuns: [newRunId(), newRunId()] },
+          },
+          directory,
+          { replay },
+        ),
+      ).rejects.toThrow(/already attempted/);
+    });
+  } finally {
+    jest.unstable_unmockModule("./verify-inputs.mjs");
+  }
+}, 30000);
 
 it("discovers all sealed preserve confirmations without supplied proof, private files or execution", async () => {
   const start = Date.now() + 10000;

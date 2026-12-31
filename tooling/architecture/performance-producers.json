@@ -1139,16 +1139,17 @@
       "id": "isolated-runner",
       "role": "producer",
       "paths": [
-        "util/performance/runner.mjs"
+        "util/performance/runner.mjs",
+        "util/performance/preserve-confirmation.mjs"
       ],
-      "callers": "measureRun, measureShare, capturePreserveTrials and protected controller child",
+      "callers": "measureRun, measureShare, capturePreserveTrials and protected controller child via campaign-cli.mjs",
       "subject": "npm, archive or signed-source JS consumer",
       "operation": "Dispatch fresh workers and append observed trials, treatments and controls",
       "metrics": "hrtime.bigint ns, peak working set bytes, preserve operation ms and heap bytes",
       "output": "Attempt stream",
       "readers": "Records writer",
       "replacement": "Common execution lifecycle",
-      "parity": "Preserve order, interrupted prefix, controller drain and memory refusal. preserve-capture.test.js, share-runner.test.mjs and preserve-controller.test.js check sealed trials, paired orders, controls and replacement limits.",
+      "parity": "Preserve order, interrupted prefix, controller drain and memory refusal. preserve-capture.test.js, share-runner.test.mjs and preserve-controller.test.js check sealed trials, paired orders, controls and replacement limits. Confirmations recheck the sealed predecessor, target and local attempts at dispatch.",
       "retirement": "Keep as shared owner. Retire only superseded logic after reader migration."
     },
     {

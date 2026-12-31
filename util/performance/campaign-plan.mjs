@@ -15,6 +15,11 @@ import {
   resolveLoads,
   selectLoads,
 } from "./plan.mjs";
+import {
+  authorizeConfirmation,
+  confirmationAssignment,
+  preserveTarget,
+} from "./preserve-confirmation.mjs";
 import { readValidatedPreserveTrials } from "./preserve-trials.mjs";
 import { campaignRunBytes, newRunId, planDigest } from "./records.mjs";
 import {
@@ -84,7 +89,15 @@ function projectedBytes(plan, cases, share, follows) {
     attempt: 1,
     control: false,
     package: 1,
-    assignment: cases.filter((row) => row.share === share).map((row) => row.n),
+    assignment: cases
+      .filter(
+        (row) =>
+          row.share === share &&
+          (!plan.confirmation ||
+            row.control ||
+            row.n === plan.confirmation.case),
+      )
+      .map((row) => row.n),
     environment: {
       platform: "win32",
       release: "11",
@@ -181,6 +194,9 @@ const preserveOptions = new Set([
   "dry-run",
   "test",
   "source-commit",
+  "case",
+  "metric",
+  "follows",
   "npm",
   "archive",
 ]);
@@ -230,17 +246,33 @@ async function preserveTreatment(coordinates) {
   return treatment;
 }
 
-/** Admit only the original schedule. Confirmation needs independent
- * predecessor verification before it can enter this path. */
+/** Never bind caller-supplied eligibility or a cached predecessor verdict. */
 export async function bindPreserveTrials(
-  { draft, cases, requests: supplied },
+  frozen,
   directory,
+  { prepared = false, replay, host } = {},
 ) {
-  // Retain the same private requests through asynchronous verification and
-  // handoff, even if the caller changes its copy while files are open.
-  const requests = structuredClone(supplied);
+  if ("confirmation" in frozen.draft && !frozen.draft.confirmation?.predecessor)
+    throw Error("Missing confirmation predecessor");
+  // Snapshot the validated wire fields before the first asynchronous read.
+  const { draft: source, cases: rows } = frozen;
+  if (source.mode !== "scheduled") throw Error("Expected scheduled draft");
+  planDigest({ ...source, mode: "trial" }, rows);
+  const snapshot = {
+    ...JSON.parse(JSON.stringify({ draft: source, cases: rows })),
+    requests: structuredClone(frozen.requests),
+    campaign: frozen.campaign,
+    slots: frozen.slots?.map(({ run }) => ({ run })),
+  };
+  const { draft, cases, requests, campaign, slots } = snapshot;
   if ("confirmation" in draft)
-    throw Error("Confirmation requires verified predecessor evidence");
+    await authorizeConfirmation(snapshot, directory, {
+      completed: 2,
+      slots,
+      prepared,
+      replay,
+      host,
+    });
   if (!Array.isArray(requests) || requests.length !== cases.length)
     throw Error("Expected complete private trial requests");
   const records = await readValidatedPreserveTrials({
@@ -253,13 +285,27 @@ export async function bindPreserveTrials(
     ...draft,
     treatment: { ...draft.treatment, admission: comparisonIdentity(records) },
   };
-  checkSavedSize(plan, cases, null);
-  return { plan, cases, requests, digest: planDigest(plan, cases) };
+  const follows = draft.confirmation?.predecessor.campaign ?? null;
+  checkSavedSize(plan, cases, follows);
+  return {
+    plan,
+    cases,
+    requests,
+    digest: planDigest(plan, cases),
+    ...(draft.confirmation && {
+      campaign,
+      follows,
+      share: 1,
+      attempt: 1,
+      assignment: confirmationAssignment(draft.confirmation.case, cases),
+    }),
+  };
 }
 
 /** Plan before installation. Freeze after verification, returning requests indexed by case n minus one. */
 export async function planCampaign(values, coordinates, prior, invocation) {
   const preserve = values.test === "preserve-load";
+  const target = preserve && preserveTarget(values);
   if (preserve) coordinates = await preserveRoster(values, coordinates, prior);
   if (coordinates.length < 2) throw Error("Expected at least two packages");
   for (const { source, version, archive } of coordinates)
@@ -310,7 +356,7 @@ export async function planCampaign(values, coordinates, prior, invocation) {
   const seed = prior?.plan.seed ?? randomBytes(4).toString("hex");
   return {
     coordinates,
-    async freeze(identities, cacheDirectory) {
+    async freeze(identities, cacheDirectory, directory, replay) {
       await checkHarness(method);
       if (
         identities.length !== coordinates.length ||
@@ -362,7 +408,17 @@ export async function planCampaign(values, coordinates, prior, invocation) {
         planDigest({ ...draft, mode: "trial" }, cases);
         const requests = await resolveLoads(ordered, catalogue, cacheDirectory);
         await checkHarness(method);
-        return { draft, cases, requests };
+        const frozen = { draft, cases, requests };
+        if (target) {
+          frozen.campaign = newRunId();
+          frozen.follows = target.follows;
+          draft.confirmation = await authorizeConfirmation(frozen, directory, {
+            selection: target,
+            replay,
+          });
+          frozen.assignment = confirmationAssignment(target.case, cases);
+        }
+        return frozen;
       }
       const { plan, cases, ordered } = partition(
         base,

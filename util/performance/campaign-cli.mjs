@@ -1,5 +1,7 @@
 /** Operators may dispatch a single frozen share or resume a local campaign. */
-import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
+import { reportAppendFailure } from "./append-recovery.mjs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
@@ -212,7 +214,7 @@ export async function runSchedule(
   const { planCampaign, checkSavedSize } = await import("./campaign-plan.mjs");
   const method = await measurementMethod();
   return withComparisonHostLock(async () => {
-    // A draft never recovers, resumes or opens an evidence file.
+    // A draft may read its predecessor, but never resumes or writes.
     const preserve = values.test === "preserve-load";
     const { campaign, prior, records, follows } = preserve
       ? {}
@@ -248,10 +250,17 @@ export async function runSchedule(
       const frozen = await selection.freeze(
         subjects.slice(1).map((subject) => subject.identity),
         cache,
+        directory,
+        replayOriginal,
       );
       if (preserve) {
-        const { draft, cases } = frozen;
-        return { status: "pending-trials", draft, cases };
+        const { draft, cases, campaign, follows, assignment } = frozen;
+        return {
+          status: "pending-trials",
+          draft,
+          cases,
+          ...(campaign && { campaign, follows, assignment }),
+        };
       }
       const { plan, cases, digest, requests } = frozen;
       const assignments = pending ?? remaining(plan, cases, records);
@@ -385,4 +394,39 @@ export function comparisonTable(result) {
     }
   }
   return lines.join("\n");
+}
+
+// Only command orchestration wires the sealed reader to measurement. No
+// report, eligibility flag or executable callback travels through Job JSON.
+async function replayOriginal(options) {
+  const { readPreserveOriginal } = await import("./preserve-reader.mjs");
+  return readPreserveOriginal(options);
+}
+
+// The launcher owns the request/result directory and waits for this controller.
+if (
+  process.argv[1] === fileURLToPath(import.meta.url) &&
+  process.argv[2] === "--protected-comparison" &&
+  process.platform === "win32"
+) {
+  const path = process.argv[3];
+  const {
+    request: { grant, ...request },
+    environment,
+  } = JSON.parse(await readFile(path, "utf8"));
+  try {
+    const { runInstalledSchedule } = await import("./runner.mjs");
+    await runInstalledSchedule(
+      request,
+      environment,
+      grant,
+      (result) =>
+        writeFile(join(dirname(path), "result.json"), JSON.stringify(result), {
+          flag: "wx",
+        }),
+      replayOriginal,
+    );
+  } catch (error) {
+    reportAppendFailure(error);
+  }
 }

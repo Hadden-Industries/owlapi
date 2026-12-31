@@ -11,7 +11,7 @@ import { loadingInputs } from "./input-identity.mjs";
 import { correctionLoads, correctionPositions } from "./pairing.mjs";
 import { selectLoads } from "./plan.mjs";
 import { readPreserveTrialEvidence } from "./preserve-trials.mjs";
-import { campaignFamily } from "./records.mjs";
+import { campaignFamily, campaignRuns } from "./records.mjs";
 
 const metrics = ["wallMs", "peakHeapBytes"];
 const slot = ({ run }) => (run.control ? 0 : run.package);
@@ -265,6 +265,26 @@ function link(original, repeat, request) {
   return { ...request, linked: true, rows: repeat.readings };
 }
 
+function originalResults(original) {
+  if (original.plan.confirmation) throw Error("Expected the original campaign");
+  return correctionPositions.flatMap((_, i) =>
+    metrics.map((metric) =>
+      correctionEstimate(i + 1, metric, original.readings),
+    ),
+  );
+}
+
+// Only the sealed original supplies positive authority. The live admission
+// check separately vetoes attempts from every header, including unsealed ones.
+export async function readPreserveOriginal({ directory, campaign }) {
+  const original = await replay(
+    directory,
+    campaign,
+    campaignRuns([directory], campaign),
+  );
+  return { ...original.evidence, results: originalResults(original) };
+}
+
 /** One explicit predecessor, at most one repeat per case and metric.
  * Interrupted dispatches stay visible. A rejected repeat never authorizes
  * another attempt or supplies confirmation for a different metric. */
@@ -284,12 +304,7 @@ export async function readPreserveComparison({ directory, campaign }) {
   }
   const original = await replay(directory, campaign, groups.get(campaign));
   groups.delete(campaign);
-  if (original.plan.confirmation) throw Error("Expected the original campaign");
-  const results = correctionPositions.flatMap((_, i) =>
-    metrics.map((metric) =>
-      correctionEstimate(i + 1, metric, original.readings),
-    ),
-  );
+  const results = originalResults(original);
   const repeats = [];
   const seen = new Set(identifiers(original));
   const schedules = [];

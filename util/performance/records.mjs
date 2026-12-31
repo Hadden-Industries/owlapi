@@ -1677,6 +1677,7 @@ function readRunBytes(path, target) {
         );
         start = lf + 1;
         if (row.t !== "run") continue;
+        if (target.headerOnly) return chunk.subarray(0, start);
         if (
           row.campaign !== target.campaign &&
           !(target.followers && row.follows === target.campaign)
@@ -1802,6 +1803,28 @@ export function participantIds(run) {
   return run.roster ?? [run.run];
 }
 
+const localFile =
+  /^(\d{8}T\d{6}Z-[a-f0-9]{8})\.(opening|partial\.jsonl|jsonl)$/;
+
+function* localFiles(directory) {
+  for (const name of readdirSync(directory).sort()) {
+    const match = localFile.exec(name);
+    if (match) yield match;
+  }
+}
+
+/** Reserve existing identities under the host lock, including unfinished
+ * dispatches. A header can veto a retry, never establish eligibility. */
+export function* localRunHeaders(directory) {
+  for (const [name, id, kind] of localFiles(directory)) {
+    const bytes = readRunBytes(join(directory, name), { headerOnly: true });
+    const { session } = parseBytes(bytes, true);
+    const { run, plan } = session.record;
+    if (run.run !== id) throw Error("Run name mismatch");
+    yield { run, plan, kind };
+  }
+}
+
 /** Collect verified snapshots before any rename. Global recovery visits only
  * unfinished files. Targeted recovery must also reconcile sealed rosters. */
 function discover(
@@ -1829,13 +1852,7 @@ function discover(
   for (const record of operands) add(record);
   for (const directory of directories) {
     if (!lstatSync(directory, { throwIfNoEntry: false })) continue;
-    for (const name of readdirSync(directory).sort()) {
-      const match =
-        /^(\d{8}T\d{6}Z-[a-f0-9]{8})\.(opening|partial\.jsonl|jsonl)$/.exec(
-          name,
-        );
-      if (!match) continue;
-      const [, id, kind] = match;
+    for (const [name, id, kind] of localFiles(directory)) {
       const sealed = kind === "jsonl";
       if (sealed ? !campaign : !recovery && !followers) continue;
       const path = join(directory, name);

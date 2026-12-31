@@ -68,6 +68,7 @@ const commands = {
     share: scalar,
     continue: scalar,
     follows: scalar,
+    case: scalar,
     "qualify-method": flag,
     "release-set": flag,
   },
@@ -98,6 +99,8 @@ function argumentsFor(command, args) {
   }
   if (values.test === "preserve-load" && command !== "schedule")
     throw Error("Use schedule for --test preserve-load");
+  if (values.case !== undefined && values.test !== "preserve-load")
+    throw Error("--case requires --test preserve-load");
   if (values["source-commit"] && values.test !== "preserve-load")
     throw Error("--source-commit requires --test preserve-load");
   if (

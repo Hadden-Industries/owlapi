@@ -10,6 +10,7 @@ const runs = new Map(),
   trials = new Map(),
   witnesses = new Map();
 jest.unstable_mockModule("./records.mjs", () => ({
+  campaignRuns: (_, campaign) => clone(runs.get(campaign)),
   campaignFamily: () => clone([...runs.values()].flat()),
 }));
 jest.unstable_mockModule("./preserve-trials.mjs", () => ({
