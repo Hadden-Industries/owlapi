@@ -24,7 +24,7 @@ import {
   planDigest,
   validateAppend,
 } from "./records.mjs";
-import { performanceHarnessIdentity } from "./plan.mjs";
+import { checkHarness } from "./plan.mjs";
 import { reportAppendFailure, retryFailedAppend } from "./append-recovery.mjs";
 import { workerEnvironment } from "./worker-environment.mjs";
 import {
@@ -148,36 +148,28 @@ export async function runVerifiedController(
 ) {
   const owner = { run, plan: planDigest(plan, cases) };
   const expected = plan.packages[0].installed;
-  const harness = plan.harness;
+  const method = { harness: plan.harness, code: plan.code };
   assert.equal(
     await subject.verify(),
     expected,
     "Installed content changed before measurement",
   );
-  await checkHarness(harness);
+  await checkHarness(method);
   const prepared = await dispatch();
   assert.equal(
     await subject.verify(),
     expected,
     "Installed content changed after measurement",
   );
-  await checkHarness(harness);
   await verifyInputs(requests);
+  await checkHarness(method);
   return commitPreparedRun(directory, owner, prepared);
-}
-
-async function checkHarness(expected) {
-  assert.equal(
-    await performanceHarnessIdentity(),
-    expected,
-    "Performance harness changed",
-  );
 }
 
 /** Run all untimed outcomes first. Each attempt is flushed before starting the next,
  * with at most two end-of-schedule replacements per case for instrumentation losses. */
 async function runAdmitted(request, envelope) {
-  const { plan, cases, requests, directory, consumerDirectory, run } = request;
+  const { plan, cases, directory, consumerDirectory, run } = request;
   const checkInstalled = async () =>
     assert.equal(
       await installedContentDigest(consumerDirectory),
@@ -191,7 +183,7 @@ async function runAdmitted(request, envelope) {
     resolvedModule: await binding(request),
   };
   await checkInstalled();
-  await checkHarness(plan.harness);
+  await checkHarness(plan);
   const writer = await createRun(directory, {
     plan,
     cases,
@@ -208,17 +200,28 @@ async function runAdmitted(request, envelope) {
     },
   });
   const env = workerEnvironment();
+  await runSchedule(writer, host, request, environment, (slot, round) =>
+    observe(request, slot, round, env, environment),
+  );
+  await checkInstalled();
+  return writer.prepare();
+}
+
+/** Refuse an unrecordable launch before observing any part of that attempt.
+ * A failed schedule leaves its flushed prefix for normal locked recovery. */
+export async function runSchedule(
+  writer,
+  host,
+  { plan, cases, requests },
+  environment,
+  launch,
+) {
   const ready = [];
   for (const [i, row] of cases.entries()) {
     const input = requests[i];
     const slot = { row, input, lost: 0 };
-    const { sample, failure } = await observe(
-      request,
-      slot,
-      0,
-      env,
-      environment,
-    );
+    writer.beforeLaunch(row.n, 0);
+    const { sample, failure } = await launch(slot, 0);
     const outcome = precheckOutcome(row.n, sample, failure, environment.qos);
     await writer.append(outcome);
     if (outcome.status === "loaded") ready.push({ ...slot, outcome });
@@ -227,13 +230,8 @@ async function runAdmitted(request, envelope) {
   for (let round = 1; round <= plan.rounds + 2; round++) {
     for (const slot of ready) {
       if (round > plan.rounds + Math.min(slot.lost, 2)) continue;
-      const { sample, failure, start, finish, ms } = await observe(
-        request,
-        slot,
-        round,
-        env,
-        environment,
-      );
+      writer.beforeLaunch(slot.row.n, round);
+      const { sample, failure, start, finish, ms } = await launch(slot, round);
       const reading =
         failure ??
         workerReading(sample, slot.outcome, slot.row.metric, environment.qos);
@@ -254,8 +252,6 @@ async function runAdmitted(request, envelope) {
       );
     }
   }
-  await checkInstalled();
-  return writer.prepare();
 }
 
 /** Flush the verified worker before the host may block waiting for the next interval. */
@@ -292,7 +288,7 @@ async function observe(
   const path = join(scratch, `worker-${row.n}-${round}.json`);
   await writeFile(path, JSON.stringify(payload), { flag: "wx" });
   await verifyInputs([input]);
-  await checkHarness(request.plan.harness);
+  await checkHarness(request.plan);
   const command = {
     file: process.execPath,
     args: [comparisonNodeHeapFlag(environment.heapMiB), worker, path],

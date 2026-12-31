@@ -237,7 +237,7 @@ it.each([
   "only the owner can publish a verified complete partial after %s",
   async (scenario) => {
     const draft = structuredClone(header);
-    draft.plan.harness = await planner.performanceHarnessIdentity();
+    Object.assign(draft.plan, await planner.measurementMethod());
     const request = { ...draft, directory, run: run.run, requests: [] };
     const partial = run.run + ".partial.jsonl";
     const path = join(directory, partial);
@@ -319,7 +319,7 @@ it("keeps all five workers interrupted when an optional peer appears before fina
     },
   };
   const draft = structuredClone(header);
-  draft.plan.harness = await planner.performanceHarnessIdentity();
+  Object.assign(draft.plan, await planner.measurementMethod());
   await expect(
     runner.runVerifiedController(
       { ...draft, directory, run: run.run, requests: [] },
@@ -371,7 +371,7 @@ it.each(["document", "import"])(
   "refuses a same-length change to the last worker's %s",
   async (changed) => {
     const draft = structuredClone(header);
-    draft.plan.harness = await planner.performanceHarnessIdentity();
+    Object.assign(draft.plan, await planner.measurementMethod());
     function pin(name) {
       const path = join(directory, name);
       writeFileSync(path, name);
@@ -444,11 +444,11 @@ it.each([
     import { readFileSync } from "node:fs";
     import { syncBuiltinESMExports } from "node:module";
     import { mock } from "node:test";
-    import { performanceHarnessIdentity } from "${new URL("./plan.mjs", import.meta.url)}";
+    import { measurementMethod, performanceHarnessIdentity } from "${new URL("./plan.mjs", import.meta.url)}";
     import { runVerifiedController } from "${new URL("./runner.mjs", import.meta.url)}";
     import { createRun } from "${new URL("./records.mjs", import.meta.url)}";
     const { directory, header, rows, target } = JSON.parse(readFileSync(0, "utf8"));
-    header.plan.harness = await performanceHarnessIdentity();
+    Object.assign(header.plan, await measurementMethod());
     const request = { ...header, directory, run: header.run.run, requests: [] };
     const subject = { verify: () => header.plan.packages[0].installed };
     let changed = true;
@@ -954,9 +954,9 @@ it("admits a minimal successful schedule exactly through its interrupted seal", 
   for (let i = 1; i <= 5; i++)
     await appendReading(writer, {
       ...worker(i),
-      start: 0,
+      start: Date.now(),
       ms: 1,
-      peak: [1, 1],
+      peak: [1024, 1024],
     });
   const size = readFileSync(await writer.seal("interrupted")).length;
   expect(size).toBeGreaterThan(1000);
@@ -973,6 +973,62 @@ it("admits a minimal successful schedule exactly through its interrupted seal", 
   expect(() => checkStandaloneSize(draft.plan, draft.cases)).toThrow(
     /size limit/,
   );
+});
+
+it("stops scheduling before the next worker can exhaust the interrupted seal", async () => {
+  const writer = await createRun(directory, header);
+  const padding = Buffer.alloc(
+    Math.floor(
+      ((plan.rules.maxRunBytes - readFileSync(writer.path).length - 2200) * 3) /
+        4,
+    ),
+  );
+  await writer.append({
+    t: "external",
+    program: "observer",
+    sha256: digest(padding),
+    base64: padding.toString("base64"),
+  });
+  const launches = [];
+  const host = { outside: async () => [12.345, 32.456, 100] };
+  await expect(
+    runner.runSchedule(
+      writer,
+      host,
+      { plan, cases, requests: [{}] },
+      run.environment,
+      async (slot, round) => {
+        launches.push(round);
+        return {
+          sample: {
+            ...outcome,
+            status: "completed",
+            qos: run.environment.qos,
+            checkpoints: [120000000, 240000000].map((peakRssBytes) => ({
+              peakRssBytes,
+            })),
+          },
+          start: Date.now(),
+          finish: Date.now(),
+          ms: 1754.220000001,
+        };
+      },
+    ),
+  ).rejects.toThrow(/size limit/);
+  expect(launches[0]).toBe(0);
+  expect(launches.length).toBeGreaterThan(1);
+  expect(launches.length).toBeLessThan(6);
+  const prefix = readFileSync(writer.path);
+  const [path] = await recoverRuns(directory);
+  expect(readFileSync(path).subarray(0, prefix.length).equals(prefix)).toBe(
+    true,
+  );
+  const record = await readRun(path);
+  expect(record.end).toMatchObject({
+    state: "interrupted",
+    recorded: launches.length - 1,
+  });
+  expect(record.workers.at(-1).outside).toEqual([12.345, 32.456, 100]);
 });
 
 it("reserves an interrupted end when a worker will not fit, and enforces the absolute limit", async () => {

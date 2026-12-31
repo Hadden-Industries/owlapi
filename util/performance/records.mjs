@@ -254,8 +254,9 @@ function checkReadings(row, { metric, expected, sourceTransport }) {
 /** Lower bound for a successful standalone schedule. Before installation only
  * rules and rounds are known. Check again with the entire frozen plan and
  * finally the real host header before opening the file. The
- * smallest valid fields exclude any allowance for retries or extra telemetry.
- * The writer still checks every actual byte, including larger observations. */
+ * minimum successful rows include the current epoch width. Unknown measurements
+ * can be larger. Before each launch the writer separately checks the widest
+ * single reply against the real prefix, including retries and telemetry. */
 export function checkStandaloneSize(plan, cases, header) {
   const sha = "0".repeat(64);
   const run = header ?? {
@@ -300,6 +301,7 @@ export function checkStandaloneSize(plan, cases, header) {
     };
     session.accept(outcome);
   }
+  const start = Date.now();
   let n = 0;
   for (let round = 1; round <= plan.rounds; round++) {
     for (const row of cases) {
@@ -308,10 +310,12 @@ export function checkStandaloneSize(plan, cases, header) {
         n: ++n,
         case: row.n,
         round,
-        start: 0,
+        start,
         ms: 1,
         status: "loaded",
-        peak: [1, 1],
+        // Linux reports KiB, Windows counts resident pages. Even a single
+        // positive unit takes at least four decimal digits in bytes.
+        peak: [1024, 1024],
         ...(row.metric !== "process.peak-working-set" && {
           load: [1, 1],
           manager: [1, 1],
@@ -321,6 +325,48 @@ export function checkStandaloneSize(plan, cases, header) {
       session.accept({ t: "activity", n, outside: null });
     }
   }
+}
+
+// Size the v1 error alternatives with every optional field present. They
+// contain the successful observations too. No fabricated row reaches disk.
+// The longest nonnegative binary64 JSON number uses 17 significant digits
+// and the leading "0.00000" just before exponential notation takes over.
+function widestReading(field) {
+  if (field.const !== undefined) return field.const;
+  if (field.enum)
+    return field.enum.reduce((a, b) =>
+      line(a).length >= line(b).length ? a : b,
+    );
+  if (field.$ref === "#/$defs/sha") return "0".repeat(64);
+  if (field.$ref)
+    return widestReading(schema.$defs[field.$ref.split("/").at(-1)]);
+  if (field.type === "integer") return field.maximum;
+  if (field.type === "number") return 1.0000000000000002e-6;
+  if (field.type === "array")
+    return (
+      field.prefixItems?.map(widestReading) ??
+      Array(field.maxItems).fill(widestReading(field.items))
+    );
+  if (field.type === "object")
+    return Object.fromEntries(
+      Object.entries(field.properties).map(([name, value]) => [
+        name,
+        widestReading(value),
+      ]),
+    );
+  throw Error("Unknown measurement field");
+}
+
+/** Reserve the longest result before launching, including the activity poll.
+ * The module is bound by the controller and has no schema length limit. */
+function launchBytes(type, known) {
+  const variant =
+    type === "activity" ? schema.$defs.activity : schema.$defs[type].oneOf[1];
+  const row = { ...known };
+  for (const [key, field] of Object.entries(variant.properties))
+    if (!Object.hasOwn(row, key)) row[key] = widestReading(field);
+  check(row, type);
+  return Buffer.byteLength(line(row));
 }
 
 /** Track the per-case schedule in one pass for both append and replay. No row mutates a slot before validation. */
@@ -352,6 +398,25 @@ function begin(plan, cases, run) {
       throw Error("Run exceeds size limit");
   }
   reserve(bytes, 0);
+  function beforeLaunch(number, round) {
+    const n = record.workers.length;
+    if (!round) {
+      const module = run.environment.resolvedModule;
+      const size = launchBytes("outcome", {
+        case: number,
+        module:
+          Buffer.byteLength(line(module)) > Buffer.byteLength(line(null))
+            ? module
+            : null,
+      });
+      reserve(bytes + size, n);
+      return;
+    }
+    const worker = launchBytes("worker", { n: n + 1, case: number, round });
+    const outside = widestReading(schema.$defs.outside.anyOf[1]);
+    const activity = launchBytes("activity", { n: n + 1, outside });
+    reserve(bytes + worker + activity, n + 1);
+  }
   function accept(row) {
     check(row, row.t);
     const encoded = line(row);
@@ -444,7 +509,7 @@ function begin(plan, cases, run) {
     check(row, "end");
     return row;
   }
-  return { record, accept, end };
+  return { record, accept, end, beforeLaunch };
 }
 
 /** Under the host lock, refuse collisions including dangling links before a rename can replace evidence. */
@@ -505,6 +570,7 @@ function writer(path, session, prefix) {
   }
   return {
     path,
+    beforeLaunch: session.beforeLaunch,
     async append(row) {
       if (closed) throw Error("Closed run");
       const snapshot = structuredClone(row);

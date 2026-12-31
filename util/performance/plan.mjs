@@ -190,9 +190,28 @@ export async function performanceHarnessIdentity() {
   });
 }
 
+/** Bind this invocation before any host-lock wait or acquisition. */
+export async function measurementMethod() {
+  return Object.freeze({
+    code: currentComparisonRevision(repository),
+    harness: await performanceHarnessIdentity(),
+  });
+}
+
+/** Refuse attribution to a changed checkout even if the other identity still matches. */
+export async function checkHarness({ code, harness }) {
+  if (
+    code !== currentComparisonRevision(repository) ||
+    harness !== (await performanceHarnessIdentity())
+  )
+    throw Error("Performance harness changed");
+}
+
 /** Select without installing. Freeze takes the verified package identity and absolute fixture cache,
  * validates the public rows, then resolves each unique document once. Refuse drift on replay. */
-export async function planMeasurement(values, saved) {
+export async function planMeasurement(values, saved, invocation) {
+  const method = invocation ?? (await measurementMethod());
+  if (invocation) await checkHarness(method);
   if (saved) {
     for (const key of [
       "test",
@@ -261,6 +280,7 @@ export async function planMeasurement(values, saved) {
         ? prior
         : undefined,
     async freeze(identity, cacheDirectory) {
+      await checkHarness(method);
       const plan = {
         t: "plan",
         schema: 1,
@@ -270,8 +290,8 @@ export async function planMeasurement(values, saved) {
         seed,
         envelope: envelope.name,
         rules,
-        code: currentComparisonRevision(repository),
-        harness: await performanceHarnessIdentity(),
+        code: method.code,
+        harness: method.harness,
       };
       const digest = planDigest(plan, cases);
       checkStandaloneSize(plan, cases);
@@ -341,6 +361,7 @@ export async function planMeasurement(values, saved) {
         (total, row) => total + metricSeries(row.metric),
         0,
       );
+      await checkHarness(method);
       return { plan, cases, requests, digest, expectedSeconds, series };
     },
   };

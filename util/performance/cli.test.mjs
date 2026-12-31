@@ -151,6 +151,58 @@ test("the optional guard counts cold memory and both timing phases, independent 
   );
 });
 
+test("the method is bound before the lock and remains bound until freeze", async () => {
+  await isolate();
+  const program = `
+    import assert from "node:assert/strict";
+    import fs from "node:fs/promises";
+    import { syncBuiltinESMExports } from "node:module";
+    import { mock } from "node:test";
+    import { performanceCommand } from "${new URL("./cli.mjs", import.meta.url)}";
+    import { planMeasurement } from "${new URL("./plan.mjs", import.meta.url)}";
+    const root = process.argv[1];
+    let changed = false;
+    const { readFile, mkdir } = fs;
+    mock.method(fs, "readFile", (path, ...args) =>
+      changed && String(path).endsWith("/subject.mjs") ? Buffer.from("changed") : readFile(path, ...args));
+    mock.method(fs, "mkdir", (...args) => {
+      changed = true;
+      return mkdir(...args);
+    });
+    syncBuiltinESMExports();
+    const options = ["--directory", root + "/runs"];
+    const lock = root + "/lock.sqlite";
+    await assert.rejects(performanceCommand(["measure", ...options], lock), /harness changed/i);
+    assert.deepEqual(await performanceCommand(["list", ...options], lock), []);
+    changed = false;
+    const selection = await planMeasurement({ archive: "unused", test: "ontology.load", fixture: ["cgmes-range-less"] });
+    changed = true;
+    await assert.rejects(selection.freeze({}, root), /harness changed/i);
+  `;
+  execFileSync(process.execPath, ["--input-type=module", "-e", program, root], {
+    windowsHide: true,
+  });
+});
+
+test("5220 workers recording both metrics cannot fit with epoch timestamps", async () => {
+  const fixture = comparisonCatalogue.fixtures
+    .filter((row) => row.role === "root")
+    .map((row) => row.id)
+    .sort((a, b) => a.length - b.length)
+    .slice(0, 29);
+  await assert.rejects(
+    planMeasurement({
+      archive: "unused",
+      test: "ontology.load",
+      fixture,
+      rounds: "30",
+      "parsing-mode": ["preserve", "compatible", "strict"],
+      metric: "both",
+    }),
+    /Run exceeds size limit/,
+  );
+});
+
 test("an impossible successful schedule stops before installation even for a dry run", async () => {
   const options = await isolate();
   const fixtures = comparisonCatalogue.fixtures

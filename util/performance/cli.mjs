@@ -7,7 +7,7 @@ import { parseArgs } from "node:util";
 import { createInterface } from "node:readline";
 import { withComparisonHostLock } from "../../scripts/comparison-host-lock.mjs";
 import { readRun, recoverRuns } from "./records.mjs";
-import { planMeasurement } from "./plan.mjs";
+import { measurementMethod, planMeasurement } from "./plan.mjs";
 import { installSubject } from "./subject.mjs";
 
 const home = join(homedir(), ".owlapi");
@@ -114,6 +114,7 @@ async function listRuns(directory) {
  * Invalid selection, acquisition and execution errors propagate after scratch cleanup. */
 export async function performanceCommand([command, ...args], lockPath) {
   const values = argumentsFor(command, args);
+  const method = command === "measure" ? await measurementMethod() : undefined;
   const directory = values.directory ?? join(home, "runs");
   return withComparisonHostLock(async () => {
     await recoverRuns(directory);
@@ -121,7 +122,7 @@ export async function performanceCommand([command, ...args], lockPath) {
     const saved = values.like
       ? await localRun(directory, values.like)
       : undefined;
-    const selection = await planMeasurement(values, saved);
+    const selection = await planMeasurement(values, saved, method);
     const scratch = await mkdtemp(join(tmpdir(), "owlapi-measure-"));
     try {
       const subject = await installSubject(
