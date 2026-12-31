@@ -1,6 +1,8 @@
 /** Measure installed subjects. The command owns the host lock, recovery
  * and private scratch throughout this call, including any interrupted run. */
 import assert from "node:assert/strict";
+import { setTimeout as delay } from "node:timers/promises";
+import { parserProgress } from "./parser-worker.mjs";
 import { existsSync } from "node:fs";
 import { mkdir, readFile, realpath, writeFile } from "node:fs/promises";
 import { execFileSync } from "node:child_process";
@@ -73,7 +75,12 @@ async function binding({ consumerDirectory, packageDirectory }, env) {
 }
 
 // Check the full selection before admission and again across the Windows Job handoff.
-function checkRequests(cases, requests) {
+function checkRequests(cases, requests, plan) {
+  if (plan.protocol === "parser-program/1") {
+    assert.equal(cases.length, 1);
+    assert.deepEqual(requests, [{ program: cases[0].definition.input }]);
+    return;
+  }
   for (const [
     i,
     { input, profile, parsingMode, sourceTransport, loaderOptions },
@@ -124,7 +131,7 @@ export async function measureRun({
     plan.packages[0],
     "Unexpected installed package",
   );
-  checkRequests(cases, requests);
+  checkRequests(cases, requests, plan);
   requireMeasurementHost();
   const { consumerDirectory, packageDirectory } = subject;
   const request = structuredClone({
@@ -210,8 +217,8 @@ export async function measureShare({
 }
 
 // Enforce the control contract on both sides of the controller handoff.
-function checkCampaignInputs({ cases, requests, share, assignment }) {
-  checkRequests(cases, requests);
+function checkCampaignInputs({ cases, requests, share, assignment, plan }) {
+  checkRequests(cases, requests, plan);
   const selected = new Set(assignment);
   const controls = cases.filter(
     (row) => row.control && row.share === share && selected.has(row.n),
@@ -342,7 +349,9 @@ function participantHeader(
 export async function runVerifiedController(request, subject, dispatch) {
   const { plan, cases, directory, run, requests, slots } = request;
   const digest = planDigest(plan, cases);
+  const parser = plan.protocol === "parser-program/1";
   if (slots) checkCampaignInputs(request);
+  if (parser) checkRequests(cases, requests, plan);
   const owners = slots
     ? slots.map((_, position) => ({
         ...participantHeader(request, position),
@@ -353,8 +362,10 @@ export async function runVerifiedController(request, subject, dispatch) {
     for (const [i, owner] of owners.entries()) {
       const participant = slots ? subject[i] : subject;
       assert.equal(
-        await participant.verify(),
-        plan.packages[(owner.package ?? 1) - 1].installed,
+        parser ? await participant.verify(request) : await participant.verify(),
+        parser
+          ? plan.packages[0].contentSha256
+          : plan.packages[(owner.package ?? 1) - 1].installed,
         "Installed content changed " + when + " measurement",
       );
     }
@@ -375,7 +386,7 @@ export async function runVerifiedController(request, subject, dispatch) {
     throw error;
   }
   await verifyAll("after");
-  await verifyInputs(requests);
+  if (!parser) await verifyInputs(requests);
   await checkHarness(method);
   if (!slots) return commitPreparedRun(directory, owners[0], prepared);
   if (!Array.isArray(prepared) || prepared.length !== owners.length)
@@ -397,7 +408,7 @@ export async function runInstalledSchedule(
 ) {
   requireMeasurementHost();
   return withComparisonController(grant ?? {}, async () => {
-    checkRequests(request.cases, request.requests);
+    checkRequests(request.cases, request.requests, request.plan);
     const host = await measurementHost(environment);
     await publish(await runInstalledProtocol(request, host, prepareWorker));
   });
@@ -426,6 +437,11 @@ export async function runInstalledProtocol(request, host, prepareSampler) {
           control: false,
           package: 1,
         };
+    if (plan.protocol === "parser-program/1") {
+      assert.ok(!slots, "Parser trials must be standalone");
+      checkRequests(cases, request.requests, plan);
+      return runParserTrial(request, host, prepareSampler, header);
+    }
     const local = {
       ...slot,
       plan,
@@ -496,6 +512,108 @@ export async function runInstalledProtocol(request, host, prepareSampler) {
   return slots
     ? participants.map((p) => p.writer.prepare())
     : first.writer.prepare();
+}
+
+const parserWorker = fileURLToPath(
+  new URL("./parser-worker.mjs", import.meta.url),
+);
+
+async function verifyTrial(request) {
+  const { verifyParserTrial } = await import("./parser-plan.mjs");
+  await verifyParserTrial(request);
+}
+
+async function runParserTrial(request, host, prepareSampler, header) {
+  const { plan, cases, scratch, directory } = request;
+  const [subject] = plan.packages;
+  const environment = { ...host.environment };
+  delete environment.clock;
+  delete environment.sampler;
+  // Selection reconstructs the standard envelope and deadline. Opening
+  // the run binds the admitted Job, Node runtime, heap and QoS to that plan.
+  const { heapMiB } = environment;
+  await verifyTrial(request);
+  const run = {
+    t: "run",
+    ...header,
+    subject: comparisonIdentity(subject),
+    environment,
+  };
+  const writer = await createRun(directory, { plan, cases, run });
+  for (let idleRetries = 0; ; idleRetries++) {
+    writer.beforeLaunch(1, 1);
+    const payload = {
+      caseId: comparisonIdentity(cases[0]),
+      executionId: header.run,
+      sampleId: String(idleRetries + 1),
+      row: cases[0],
+      qos: environment.qos,
+      subject,
+    };
+    const path = join(scratch, "parser-" + idleRetries + ".json");
+    await writeFile(path, JSON.stringify(payload), { flag: "wx" });
+    const digest = comparisonIdentity(payload);
+    const sample = prepareSampler({
+      heapFlag: comparisonNodeHeapFlag(heapMiB),
+      nodeArguments: subject.nodeArguments,
+      digest,
+      path,
+      options: {
+        env: workerEnvironment(),
+        cwd: scratch,
+        killSignal: "SIGKILL",
+      },
+    });
+    const stream = parserProgress(payload);
+    await verifyTrial(request);
+    assert.equal(
+      comparisonIdentity(JSON.parse(await readFile(path, "utf8"))),
+      digest,
+      "Changed parser launch request",
+    );
+    const {
+      start,
+      ms,
+      finish,
+      sample: reading,
+    } = await observeWindow(
+      () => sample(payload, "warm", subject.timeoutMs, stream),
+      (error) => {
+        if (error.workerStarted === undefined) throw error;
+        return {
+          sample: stream.failed(
+            !error.workerStarted
+              ? "launch"
+              : error.code === "ABORT_ERR"
+                ? "timeout"
+                : "exit",
+          ),
+        };
+      },
+    );
+    if (reading.checkpoints) {
+      assert.deepEqual(reading.checkpoints, []);
+      delete reading.checkpoints;
+    }
+    await verifyTrial(request);
+    if (
+      reading.status === "refused" &&
+      reading.reason === "idle" &&
+      idleRetries < 4
+    ) {
+      await delay(2_000);
+      continue;
+    }
+    const timing =
+      reading.reason === "launch" ? {} : { start, ms, idleRetries };
+    await appendObservedWorker(
+      writer,
+      host,
+      { t: "worker", n: 1, case: 1, round: 1, ...timing, ...reading },
+      finish,
+    );
+    return writer.prepare();
+  }
 }
 
 /** Finish all prechecks before observing a timed group. A refusal removes
@@ -591,7 +709,8 @@ export async function runSchedule(
 export async function appendObservedWorker(writer, host, row, finish) {
   const { n, start } = row;
   await writer.append(row);
-  const outside = await host.outside(start, finish);
+  const outside =
+    start === undefined ? null : await host.outside(start, finish);
   await writer.append({ t: "activity", n, outside });
 }
 
@@ -634,19 +753,25 @@ async function observe(
     options: { env, cwd: consumerDirectory, killSignal: "SIGKILL" },
   });
   const stream = measurementProgress(payload, environment.resolvedModule, path);
+  return observeWindow(
+    () => sampleAttempt(payload, untimed ? "warm" : "cold", 120_000, stream),
+    (error) =>
+      untimed
+        ? precheckFailure(error)
+        : {
+            failure: workerFailure(error, outcome, row.metric, environment.qos),
+          },
+  );
+}
+
+async function observeWindow(launch, onFailure) {
   const start = Date.now();
   const before = performance.now();
   let sample, failure;
   try {
-    sample = await sampleAttempt(
-      payload,
-      untimed ? "warm" : "cold",
-      120_000,
-      stream,
-    );
+    sample = await launch();
   } catch (error) {
-    if (untimed) ({ sample, failure } = precheckFailure(error));
-    else failure = workerFailure(error, outcome, row.metric, environment.qos);
+    ({ sample, failure } = onFailure(error));
   }
   const ms = performance.now() - before;
   const finish = Date.now();
@@ -654,10 +779,12 @@ async function observe(
 }
 
 // Keep the worker entry and real sampler together behind controller admission.
-function prepareWorker({ heapFlag, path, options }) {
+function prepareWorker({ heapFlag, path, options, nodeArguments, digest }) {
   const command = {
     file: process.execPath,
-    args: [heapFlag, ...consumerEntryArgs(worker, path)],
+    args: nodeArguments
+      ? [...nodeArguments, heapFlag, parserWorker, path, digest]
+      : [heapFlag, ...consumerEntryArgs(worker, path)],
     options,
   };
   return measureComparisonWorker.bind(null, command);

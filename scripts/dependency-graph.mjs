@@ -303,12 +303,19 @@ const measurementInternals = performanceModules(
   "runtime-resolution",
   "structural-outcome",
   "verify-inputs",
+  "parser-worker",
   "worker",
   "worker-environment",
   "worker-readings",
 );
 const measurement = [
-  ...performanceModules("plan", "campaign-plan", "runner", "subject"),
+  ...performanceModules(
+    "plan",
+    "campaign-plan",
+    "parser-plan",
+    "runner",
+    "subject",
+  ),
   ...measurementInternals,
 ];
 

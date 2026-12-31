@@ -8,7 +8,7 @@ import {
   ControllerDrainError,
   withComparisonHostLock,
 } from "../../scripts/comparison-host-lock.mjs";
-import { recoverRuns } from "./records.mjs";
+import { planDigest, recoverRuns } from "./records.mjs";
 import {
   runId,
   localRun,
@@ -174,6 +174,15 @@ export async function performanceCommand([command, ...args], lockPath) {
       console.error("Unverified incomplete opening: " + path),
     );
     if (command === "list") return listRuns(directory);
+    if (values.source === "checkout" || values.test === "parser.program") {
+      const { "dry-run": dryRun, ...options } = values;
+      delete options.directory;
+      if (!dryRun)
+        throw Error("Parser trials require --dry-run until writer cutover");
+      const { planParserTrial } = await import("./parser-plan.mjs");
+      const { plan, cases } = await planParserTrial(options, method);
+      return { plan, cases, digest: planDigest(plan, cases) };
+    }
     const saved = values.like
       ? await localRun(directory, values.like)
       : undefined;

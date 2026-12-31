@@ -135,7 +135,7 @@ const coldReports = new Set([
   "jsonld",
 ]);
 
-async function selectPrograms(request) {
+export async function selectPrograms(request) {
   const selection = request.input
     ? [request.input].flat()
     : [...programs.keys()];

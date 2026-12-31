@@ -192,12 +192,17 @@ function checkParserWorker(row, plan, program, run) {
     throw Error("Missing parser phase");
   for (const [index, phase] of phases.entries()) {
     const expected = index ? warmups + measuredRuns : 1;
+    // A worker can die after flushing the final sample but before clean exit.
+    // Operation failures still require an incomplete final phase.
     const failure = failed && index === phases.length - 1;
+    const lostAfterSamples =
+      index === ids.length - 1 && ["timeout", "exit"].includes(row.reason);
     if (
       phase.id !== ids[index] ||
       phase.unit !== (index === 1 ? "quads" : "axioms") ||
       (failure
-        ? phase.samples.length >= expected
+        ? phase.samples.length > expected ||
+          (!lostAfterSamples && phase.samples.length === expected)
         : phase.samples.length !== expected)
     )
       throw Error("Unexpected parser phase, unit or sample count");

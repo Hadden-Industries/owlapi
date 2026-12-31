@@ -840,6 +840,23 @@
       "retirement": "Keep one owner while referenced. Remove duplicates after parity."
     },
     {
+      "id": "parser-plan",
+      "role": "shared",
+      "paths": [
+        "util/performance/parser-plan.mjs",
+        "util/owlapi-reference/comparison-format-performance.mjs"
+      ],
+      "callers": "planParserTrial and verifyParserTrial",
+      "subject": "CHECKOUT_PARSER_STUDY, diagnostic only",
+      "operation": "Select the RDF/XML program and bind generated inputs, worker, checkout, method and policy",
+      "metrics": "No clock. Pin input bytes, sampling interval and counts.",
+      "output": "Portable parser-program/1 plan and case, private program request",
+      "readers": "Parent and controller",
+      "replacement": "Shared program selection and checkout admission",
+      "parity": "parser-plan.test.mjs checks generated pins, ambiguous options and plan drift.",
+      "retirement": "Keep the shared selector when retiring the legacy comparison producer."
+    },
+    {
       "id": "case-plan",
       "role": "shared",
       "paths": [
@@ -1033,6 +1050,22 @@
       "replacement": "Shared worker isolation",
       "parity": "Preserve the environment allowlist and explicit denial of network operations.",
       "retirement": "Keep while isolated workers or verification require these controls."
+    },
+    {
+      "id": "parser-worker",
+      "role": "producer",
+      "paths": [
+        "util/performance/parser-worker.mjs"
+      ],
+      "callers": "Performance runner inside the admitted Windows controller",
+      "subject": "CHECKOUT_PARSER_STUDY, diagnostic only",
+      "operation": "First use, syntax and end-to-end RDF/XML program",
+      "metrics": "Wall milliseconds, heap bytes and consumed quads or axioms",
+      "output": "Bound program progress and terminal status",
+      "readers": "Performance runner and run log",
+      "replacement": "Common parser program sampler and worker observation window",
+      "parity": "parser-trial.test.mjs checks the accepted prefix, failure and refusal handoff.",
+      "retirement": "Keep the shared worker while used by checkout programs."
     },
     {
       "id": "isolated-worker",

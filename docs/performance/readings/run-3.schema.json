@@ -741,7 +741,7 @@
         "samples"
       ],
       "additionalProperties": false,
-      "description": "One first-use manager load, then syntax and fresh manager loads. Each large phase starts with a discarded warm-up before five measurements. On failure only completed samples precede the failed operation in the final phase."
+      "description": "One first-use manager load, then syntax and fresh manager loads. Each large phase starts with a discarded warm-up before five measurements. Retain completed samples before a failed operation. A timeout or process exit can occur after the last sample without completing the worker."
     },
     "sample": {
       "type": "object",
