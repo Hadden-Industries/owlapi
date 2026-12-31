@@ -1,10 +1,40 @@
 /** Keep install-time npm discovery out of the measured worker process. */
-import { realpathSync } from "node:fs";
+import { lstatSync, readFileSync, realpathSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { isStrictDescendantPath } from "../../scripts/release-file-utils.mjs";
 import { PACKAGE_NAME } from "../../scripts/release-identity.mjs";
+
+/** Only the isolated consumer may select the preset's public root. Package
+ * identity and contents are admitted separately, before the worker starts. */
+export function resolvePublicRoot({
+  consumerDirectory,
+  packageDirectory,
+  resolveImport,
+}) {
+  if (
+    !consumerDirectory ||
+    typeof resolveImport !== "function" ||
+    packageDirectory !== join(consumerDirectory, "node_modules", "owlapi")
+  )
+    throw Error("Expected an isolated owlapi consumer");
+  const path = join(packageDirectory, "index.js");
+  const url = resolveImport("owlapi");
+  if (
+    url !== pathToFileURL(path).href ||
+    !lstatSync(path, { throwIfNoEntry: false })?.isFile() ||
+    realpathSync(path) !== path
+  )
+    throw Error("Unexpected owlapi root module");
+  // Node also accepts legacy main/index fallback without public exports.
+  const manifest = JSON.parse(
+    readFileSync(join(packageDirectory, "package.json"), "utf8"),
+  );
+  if (manifest.name !== PACKAGE_NAME || manifest.exports?.["."] === undefined)
+    throw Error("Expected an explicit owlapi root export");
+  return { path, url };
+}
 
 /** Notify the synchronous observer of each contained (subpath, absolute path)
  * before starting any imports, so a thrown error leaves no pending imports.
@@ -15,6 +45,7 @@ export const loadPublicApi = async ({
   consumerDirectory,
   resolveImport,
   onResolve,
+  entry = "subpaths",
   includeManchesterRenderer = false,
   includeProfiles = false,
   includeSearch = false,
@@ -22,6 +53,25 @@ export const loadPublicApi = async ({
   includeNodeTransport = false,
   includeParameters = false,
 }) => {
+  if (entry === "root") {
+    if (
+      includeManchesterRenderer ||
+      includeProfiles ||
+      includeSearch ||
+      includeLocality ||
+      includeNodeTransport ||
+      includeParameters
+    )
+      throw Error("Cannot mix root and subpath imports");
+    const { path, url } = resolvePublicRoot({
+      consumerDirectory,
+      packageDirectory,
+      resolveImport,
+    });
+    onResolve?.(".", path);
+    return import(url);
+  }
+  if (entry !== "subpaths") throw Error("Unknown public entry");
   const require = createRequire(
     join(consumerDirectory ?? packageDirectory, "package.json"),
   );

@@ -1002,14 +1002,14 @@
         "util/owlapi-reference/comparison-subject.mjs",
         "util/owlapi-reference/comparison-campaign.mjs"
       ],
-      "callers": "installSubject, installCandidate, campaignSubject and format-performance via admitCheckoutParserStudy",
+      "callers": "installSubject, installCandidate, campaignSubject, format-performance via admitCheckoutParserStudy and the signed preset admission tests via admitSignedSource",
       "subject": "npm or archive JS consumer or identified source",
-      "operation": "Verify provenance, dependency pins, installation and sibling layout. With a saved identity, installSubject defaults to frozen replay and checks the digest and package identity before staging.",
+      "operation": "Verify provenance, dependency pins, installation and sibling layout. With a saved identity, installSubject defaults to frozen replay and checks the digest and package identity before staging. Export signed blobs without installation and retain the development lock and patches as evidence only.",
       "metrics": "No clock",
       "output": "Verified subject and lock",
       "readers": "Load and comparison controllers",
       "replacement": "Single JS admission path",
-      "parity": "Refuse saved source or name drift, replay version or digest drift and silent fallback. Only standalone --like may substitute different archive bytes. Keep equal sibling paths.",
+      "parity": "Refuse saved source or name drift, replay version or digest drift and silent fallback. Only standalone --like may substitute different archive bytes. Keep equal sibling paths. signed-source.test.js checks signature, tree, bytes, dependencies, patch integrity and replay.",
       "retirement": "Keep one owner while referenced. Remove duplicates after parity."
     },
     {
@@ -1018,14 +1018,14 @@
       "paths": [
         "util/owlapi-reference/comparison-public-api.mjs"
       ],
-      "callers": "loadPublicApi via comparison-subject",
+      "callers": "loadPublicApi via comparison-subject and resolvePublicRoot via binding-probe",
       "subject": "Selected JS entry",
       "operation": "Resolve public exports",
       "metrics": "No clock",
       "output": "Loaded API",
       "readers": "Comparison workers and semantics",
       "replacement": "Common verified public entry",
-      "parity": "Reject absent export and wrong entry.",
+      "parity": "Reject absent export and wrong entry. worker.test.js checks the observed root against the guarded import, including relocation and redirection.",
       "retirement": "Keep one owner while referenced. Remove duplicates after parity."
     },
     {
@@ -1039,7 +1039,7 @@
         "util/owlapi-reference/comparison-resolution.mjs"
       ],
       "callers": "JS admission and runtime hooks",
-      "subject": "npm or archive JS consumer",
+      "subject": "npm, archive or isolated signed-source JS consumer",
       "operation": "Check installed files, import edges and package bindings",
       "metrics": "No clock",
       "output": "Verified index and resolution signals",
@@ -1055,7 +1055,7 @@
         "util/performance/resolution-probe.mjs"
       ],
       "callers": "Generated consumer entry",
-      "subject": "npm or archive JS consumer",
+      "subject": "npm, archive or isolated signed-source JS consumer",
       "operation": "Probe dependency resolution outside timing",
       "metrics": "No clock",
       "output": "Probe observations",
@@ -1071,8 +1071,8 @@
         "util/performance/binding-probe.mjs"
       ],
       "callers": "Generated consumer entry",
-      "subject": "npm or archive JS consumer",
-      "operation": "Observe expected binding outside timing",
+      "subject": "npm, archive or isolated signed-source JS consumer",
+      "operation": "Observe the expected apibinding or explicit index.js root outside timing without evaluating the package",
       "metrics": "No clock",
       "output": "Probe observations",
       "readers": "JS verification",

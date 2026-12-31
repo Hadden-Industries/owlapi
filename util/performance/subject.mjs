@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
   lstat,
+  mkdir,
   mkdtemp,
   readFile,
   readdir,
@@ -10,7 +13,7 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { createRequire } from "node:module";
-import { isAbsolute, join } from "node:path";
+import { dirname, isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { npmSemver } from "../../scripts/npm-semver.mjs";
 import {
@@ -19,6 +22,9 @@ import {
   NPM_REGISTRY,
   PACKAGE_NAME,
 } from "../../scripts/package-identity.mjs";
+import { readReleaseSourcePatches } from "../../scripts/release-source-patches.mjs";
+import { verifySha512Sri } from "../third-party-evidence/digests.mjs";
+import { indexRegistryOccurrences } from "../third-party-evidence/lock-graph.mjs";
 import { readGzipTarFile } from "../../scripts/release-artifacts.mjs";
 import {
   assertInstalledCampaignFiles,
@@ -289,6 +295,317 @@ export async function installSubject(
   };
 }
 
+// Read immutable local objects only. Never invoke checkout filters, export
+// substitutions or a shell. The caller selected the exact signed revision.
+function sourceGit(args, input) {
+  return execFileSync(
+    "git",
+    ["--no-lazy-fetch", "--no-replace-objects", ...args],
+    {
+      cwd: fileURLToPath(new URL("../../", import.meta.url)),
+      input,
+      stdio: "pipe",
+      windowsHide: true,
+      maxBuffer: 32 * 1024 * 1024,
+    },
+  );
+}
+
+/** Resolve the exact local tree before scheduling. Admission repeats the check. */
+export function signedSourceCoordinate(commit) {
+  assert.equal(typeof commit, "string");
+  assert.match(commit, /^[a-f0-9]{40}$/u);
+  assert.ok(
+    !Object.keys(process.env).some((name) =>
+      /^GIT_(?:DIR|WORK_TREE|COMMON_DIR|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|NAMESPACE)$/iu.test(
+        name,
+      ),
+    ),
+    "Unexpected source repository override",
+  );
+  assert.equal(
+    sourceGit(["rev-parse", "--verify", commit + "^{commit}"])
+      .toString()
+      .trim(),
+    commit,
+    "Unexpected signed revision",
+  );
+  sourceGit(["verify-commit", commit]);
+  const tree = sourceGit(["rev-parse", "--verify", commit + "^{tree}"])
+    .toString()
+    .trim();
+  assert.match(tree, /^[a-f0-9]{40}$/u);
+  return { source: "signed-source", commit, tree };
+}
+
+function signedTree(commit, tree) {
+  assert.equal(typeof tree, "string");
+  assert.match(tree, /^[a-f0-9]{40}$/u);
+  assert.equal(
+    signedSourceCoordinate(commit).tree,
+    tree,
+    "Unexpected signed tree",
+  );
+  const bytes = sourceGit(["ls-tree", "-rlz", tree]);
+  const entries = new TextDecoder("utf-8", { fatal: true })
+    .decode(bytes)
+    .split("\0");
+  assert.equal(entries.pop(), "");
+  const names = new Set();
+  return entries.map((entry) => {
+    const match = /^(100644|100755) blob ([a-f0-9]{40}) +([0-9]+)\t(.+)$/u.exec(
+      entry,
+    );
+    assert.ok(match, "Expected only regular signed blobs");
+    const [, mode, oid, length, path] = match;
+    const size = Number(length);
+    assert.ok(
+      size <= 16 * 1024 * 1024 &&
+        !names.has(path.toLowerCase()) &&
+        path
+          .split("/")
+          .every(
+            (part) =>
+              part &&
+              !/[\\:<>|"*?\p{Cc}]|[. ]$/u.test(part) &&
+              !/^(?:\.git|node_modules)$/iu.test(part) &&
+              !/^(?:con|prn|aux|nul|com[1-9\u00b9\u00b2\u00b3]|lpt[1-9\u00b9\u00b2\u00b3])(?:\.|$)/iu.test(
+                part,
+              ),
+          ),
+      "Unsafe signed source path or blob size",
+    );
+    names.add(path.toLowerCase());
+    return { path, mode, oid, size };
+  });
+}
+
+// Batch large trees without retaining the whole export in controller memory.
+// Hash the bytes we actually write against each signed Git blob identifier.
+async function exportBlobs(entries, root) {
+  const files = [];
+  for (let start = 0; start < entries.length;) {
+    let end = start;
+    let size = 0;
+    while (end < entries.length && size < 8 * 1024 * 1024)
+      size += entries[end++].size + 64;
+    const batch = entries.slice(start, end);
+    const bytes = sourceGit(
+      ["cat-file", "--batch"],
+      batch.map(({ oid }) => oid + "\n").join(""),
+    );
+    let offset = 0;
+    for (const entry of batch) {
+      const { path, oid, size } = entry;
+      const header = oid + " blob " + size + "\n";
+      assert.equal(
+        bytes.toString("utf8", offset, offset + header.length),
+        header,
+      );
+      offset += header.length;
+      const data = bytes.subarray(offset, offset + size);
+      offset += size;
+      assert.equal(bytes[offset++], 10);
+      assert.equal(
+        createHash("sha1")
+          .update("blob " + size + "\0")
+          .update(data)
+          .digest("hex"),
+        oid,
+        "Signed blob mismatch",
+      );
+      const file = join(root, path);
+      await mkdir(dirname(file), { recursive: true });
+      await writeFile(file, data, { flag: "wx" });
+      files.push({ ...entry, sha256: sha256(data) });
+    }
+    assert.equal(offset, bytes.length);
+    start = end;
+  }
+  return files;
+}
+
+/** The signed correction has no runtime packages. Preserve its entire
+ * development lock and native patches as evidence without installing tools
+ * or granting dev edges to workers. Refuse any other runtime graph. */
+async function sourceInputs(root) {
+  const read = (file) => readFile(join(root, file));
+  const lockBytes = await read("package-lock.json");
+  const lock = JSON.parse(lockBytes);
+  const manifest = JSON.parse(await read("package.json"));
+  const { name, version } = manifest;
+  exactVersion(version);
+  assertPackageIdentity(manifest, version);
+  assertPackageIdentity(lock, version);
+  assertPackageIdentity(lock.packages[""], version);
+  assert.equal(manifest.exports?.["."], "./index.js");
+  assert.equal(manifest.type, "module");
+  for (const pkg of [manifest, lock.packages[""]]) {
+    for (const field of [
+      "dependencies",
+      "optionalDependencies",
+      "peerDependencies",
+      "bundledDependencies",
+      "bundleDependencies",
+      "workspaces",
+    ])
+      assert.equal(
+        pkg[field],
+        undefined,
+        "Unsupported signed runtime dependencies",
+      );
+  }
+  assert.deepEqual(manifest.devDependencies, lock.packages[""].devDependencies);
+  const pins = dependencyPins(lock.packages);
+  const locations = validatePins(pins);
+  assert.equal(locations.size, Object.keys(lock.packages).length - 1);
+  for (const [dependency, range] of Object.entries(
+    manifest.devDependencies ?? {},
+  )) {
+    const pin = locations.get("node_modules/" + dependency);
+    assert.ok(
+      pin && !pin.name && npmSemver.satisfies(pin.version, range),
+      "Missing or incompatible signed development pin",
+    );
+  }
+  indexRegistryOccurrences(lock.packages);
+  const patches = readReleaseSourcePatches(manifest, lock, true);
+  const targets = new Set(Object.keys(manifest.patchedDependencies ?? {}));
+  assert.equal(lock.packages[""].patched, undefined, "Unexpected root patch");
+  for (const [location, pin] of locations) {
+    const pkg = lock.packages[location];
+    assert.ok(
+      pkg.dev === true && !pkg.link && !pkg.inBundle,
+      "Expected only locked dev dependencies",
+    );
+    const key = (pin.name ?? pin.slots.at(-1)) + "@" + pin.version;
+    assert.equal(
+      pkg.patched?.path,
+      manifest.patchedDependencies?.[key],
+      "Wrong signed patch target",
+    );
+    targets.delete(key);
+  }
+  assert.equal(targets.size, 0, "Missing signed patch target");
+  for (const [path, integrity] of patches)
+    verifySha512Sri(await read(path), integrity);
+  const sourceNode = (await read(".node-version")).toString().trim();
+  exactVersion(sourceNode);
+  return {
+    lockBytes,
+    pins,
+    identity: {
+      name,
+      version,
+      sourceNode,
+      node: process.versions.node,
+      packageLockSha256: sha256(lockBytes),
+      developmentPinsSha256: comparisonIdentity(pins),
+      patches: [...patches],
+      dependencies: [],
+    },
+  };
+}
+
+/** For the scheduled 320-load JS protocol only. The runner supplies a
+ * separate empty sibling per slot. Never pack a tree or run package scripts.
+ * Retain evidence privately and put only its compact identity in the plan. */
+export async function admitSignedSource(coordinate, directory, prior) {
+  const { source, commit, tree } = coordinate;
+  assert.deepEqual(
+    coordinate,
+    { source: "signed-source", commit, tree },
+    "Invalid signed source coordinate",
+  );
+  const pin = new URL("../../.node-version", import.meta.url);
+  assert.equal(
+    process.versions.node,
+    (await readFile(pin, "utf8")).trim(),
+    "Unexpected measurement Node",
+  );
+  const consumerDirectory = join(await realpath(directory), "consumer");
+  assert.equal(
+    (await readdir(directory)).length,
+    0,
+    "Subject scratch must be empty",
+  );
+  const entries = signedTree(commit, tree);
+  for (const required of [
+    "package.json",
+    "package-lock.json",
+    "index.js",
+    ".node-version",
+  ])
+    assert.ok(
+      entries.some(({ path }) => path === required),
+      "Missing source entry " + required,
+    );
+  const location = "node_modules/owlapi";
+  const packageDirectory = join(consumerDirectory, location);
+  await mkdir(consumerDirectory);
+  const files = await exportBlobs(entries, packageDirectory);
+  const inputs = await sourceInputs(packageDirectory);
+  const sourceSha256 = comparisonIdentity(files);
+  const { name, version } = inputs.identity;
+  // Private controls for the existing runtime index. Neither the source
+  // lock nor these controls are a consumer tarball or an npm resolution.
+  const packages = {
+    [location]: { name, version, source, commit, tree, sourceSha256 },
+  };
+  const write = (file, value) =>
+    writeFile(join(consumerDirectory, file), JSON.stringify(value), {
+      flag: "wx",
+    });
+  await write("package.json", {
+    name: "owlapi-signed-source",
+    private: true,
+    type: "module",
+    dependencies: { owlapi: "npm:" + name + "@" + version },
+  });
+  await write("package-lock.json", { packages });
+  await write("node_modules/.package-lock.json", { packages });
+  const controls = await readConsumerControls(consumerDirectory);
+  assert.deepEqual(JSON.parse(controls.hidden), { packages });
+  assert.deepEqual(JSON.parse(controls.resolved), { packages });
+  const expected = files.map(({ path, sha256 }) => [
+    location + "/" + path,
+    sha256,
+  ]);
+  const admission = await admitInstallation(
+    consumerDirectory,
+    controls,
+    expected,
+    { packages },
+    () => assert.fail("Unexpected signed runtime dependency"),
+  );
+  const identity = {
+    source,
+    commit,
+    tree,
+    sourceSha256,
+    ...inputs.identity,
+    installed: admission.installed,
+  };
+  if (prior)
+    assert.deepEqual(identity, prior, "Signed source differs from saved plan");
+  return {
+    consumerDirectory,
+    packageDirectory,
+    runtimeEdges: admission.runtimeEdges,
+    controlDigest: admission.controlDigest,
+    identity,
+    evidence: { files, lock: inputs.lockBytes, developmentPins: inputs.pins },
+    async verify() {
+      assert.deepEqual(
+        signedTree(commit, tree),
+        entries,
+        "Signed tree changed",
+      );
+      return admission.verify();
+    },
+  };
+}
+
 /** Reopen a measured candidate without replacing its original consumer lock.
  * Only installed occurrences need archives. Never refresh the npm cache here. */
 export async function admitInstalledCandidate(
@@ -348,11 +665,14 @@ async function admitInstallation(
   // dependencies. Only use it to locate occurrences, never as the byte oracle.
   const lock = JSON.parse(controls.hidden.toString("utf8"));
   const subject = "node_modules/owlapi";
-  assert.equal(
-    lock.packages[subject]?.integrity,
-    pinnedLock.packages[subject].integrity,
-    "Unexpected subject integrity",
-  );
+  if (pinnedLock.packages[subject].source === "signed-source")
+    assert.deepEqual(lock.packages[subject], pinnedLock.packages[subject]);
+  else
+    assert.equal(
+      lock.packages[subject]?.integrity,
+      pinnedLock.packages[subject].integrity,
+      "Unexpected subject integrity",
+    );
   for (const [location, entry] of Object.entries(pinnedLock.packages)) {
     if (location && !entry.optional)
       assert.ok(

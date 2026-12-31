@@ -1,6 +1,6 @@
 /** Exercise the real child protocol with a disposable public package. */
 import assert from "node:assert/strict";
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import dgram from "node:dgram";
 import { once } from "node:events";
 import { existsSync } from "node:fs";
@@ -63,6 +63,118 @@ test("worker bootstrap needs neither npm nor the checkout library", async () => 
     );
   } finally {
     await rm(cwd, { recursive: true, force: true });
+  }
+});
+
+// Exercise ESM selection from the consumer, including the actual import
+// resolution after the observer sees the URL. No measurement is launched.
+test.each([
+  ["first", "ok"],
+  ["relocated", "ok"],
+  ["wrong", "wrong"],
+  ["missing", "missing"],
+  ["legacy", "legacy"],
+  ["redirect", "redirect"],
+])("checks isolated public root in %s", async (name, mode) => {
+  const directory = await mkdtemp(join(tmpdir(), "owlapi-root-"));
+  try {
+    const cwd = join(directory, name);
+    const pkg = join(cwd, "node_modules", "owlapi");
+    await mkdir(pkg, { recursive: true });
+    const exports = { "./apibinding": "./other.js" };
+    if (mode !== "missing")
+      exports["."] = {
+        import: mode === "wrong" ? "./other.js" : "./index.js",
+        default: "./other.js",
+      };
+    await writeFile(
+      join(pkg, "package.json"),
+      JSON.stringify({
+        name: "@hadden-industries/owlapi",
+        type: "module",
+        exports: mode === "legacy" ? undefined : exports,
+        main: "./index.js",
+      }),
+    );
+    await writeFile(
+      join(pkg, "index.js"),
+      'console.log("evaluated"); export const selected = import.meta.url;',
+    );
+    await writeFile(join(pkg, "other.js"), 'console.log("wrong module");');
+    const runtimeIndex = await writeRuntimeIndex(
+      join(directory, "runtime.json"),
+      await installedContentFiles(cwd),
+      [],
+    );
+    const options = { cwd, env: workerEnvironment(), windowsHide: true };
+    const probe = fileURLToPath(
+      new URL("./binding-probe.mjs", import.meta.url),
+    );
+    const result = spawnSync(
+      process.execPath,
+      consumerEntryArgs(probe, "root"),
+      { ...options, encoding: "utf8" },
+    );
+    if (result.error) throw result.error;
+    if (mode === "wrong" || mode === "legacy") {
+      expect(result.status).toBe(1);
+      expect(result.stderr).toMatch(
+        /Unexpected owlapi root|explicit owlapi root/,
+      );
+    } else {
+      expect(result.status).toBe(0);
+      expect(JSON.parse(result.stdout)).toBe(
+        mode === "missing" ? null : join(pkg, "index.js"),
+      );
+    }
+    const script = `
+      import assert from "node:assert/strict";
+      import { registerHooks } from "node:module";
+      import { join } from "node:path";
+      import { pathToFileURL } from "node:url";
+      import { loadPublicApi } from "${new URL("../owlapi-reference/comparison-public-api.mjs", import.meta.url)}";
+      import { guardRuntimeResolution } from "${new URL("./runtime-resolution.mjs", import.meta.url)}";
+      const [mode, index] = process.argv.slice(1);
+      const consumerDirectory = process.cwd();
+      const packageDirectory = join(consumerDirectory, "node_modules", "owlapi");
+      const path = join(packageDirectory, "index.js");
+      const expected = pathToFileURL(path).href;
+      if (mode === "redirect") registerHooks({
+        resolve(specifier, context, next) {
+          return next(specifier === expected ? new URL("other.js", expected).href : specifier, context);
+        },
+      });
+      const resolveImport = guardRuntimeResolution(
+        { consumerDirectory, runtimeIndex: JSON.parse(index) },
+        () => { throw Error("guard rejected"); },
+        import.meta.url,
+        import.meta.resolve,
+      );
+      const entries = [];
+      const load = () => loadPublicApi({
+        entry: "root", consumerDirectory, packageDirectory, resolveImport,
+        onResolve: (...entry) => entries.push(entry),
+      });
+      if (mode === "ok") {
+        assert.equal((await load()).selected, expected);
+      } else {
+        await assert.rejects(load, {
+          wrong: /Unexpected owlapi root/,
+          legacy: /explicit owlapi root/,
+          missing: { code: "ERR_PACKAGE_PATH_NOT_EXPORTED" },
+          redirect: /guard rejected/,
+        }[mode]);
+      }
+      assert.deepEqual(entries, ["ok", "redirect"].includes(mode) ? [[".", path]] : []);
+    `;
+    const output = execFileSync(
+      process.execPath,
+      ["--input-type=module", "-e", script, mode, JSON.stringify(runtimeIndex)],
+      options,
+    );
+    expect(output.toString().trim()).toBe(mode === "ok" ? "evaluated" : "");
+  } finally {
+    await rm(directory, { recursive: true, force: true });
   }
 });
 
