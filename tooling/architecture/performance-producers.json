@@ -879,8 +879,8 @@
         "util/performance/cli.mjs"
       ],
       "callers": "performance measure",
-      "subject": "npm or archive JS consumer",
-      "operation": "Plan or start standalone load. Pass like intent to installSubject so --like can select changed archive bytes as a new subject.",
+      "subject": "npm or archive JS consumer, or locked Java release for dry-run only",
+      "operation": "Plan or start standalone JS loads. Pass like intent to installSubject so --like can select changed archive bytes as a new subject. Plan Java loads without installing JS or enabling live trials.",
       "metrics": "hrtime.bigint ns and peak working set bytes",
       "output": "Local run or dry plan",
       "readers": "performance list and compare",
@@ -945,7 +945,7 @@
       "paths": [
         "util/performance/native-load.mjs"
       ],
-      "callers": "precheckNativeLoad and measureNativeLoad",
+      "callers": "precheckNativeLoad and prepareNativeLoad",
       "subject": "Locked Java release and verified JDK",
       "operation": "Resolve mapped catalogue loads and check each new manager against the untimed native model.",
       "metrics": "System.nanoTime source and nested manager intervals in nanoseconds, cold process peak in bytes",
@@ -954,6 +954,22 @@
       "replacement": "Shared comparison launcher, source clock and checkpoint sampler",
       "parity": "native-load.test.js checks closure, aliases, refusals, reload and memory-only observations.",
       "retirement": "Keep the native workload while Java loads remain supported."
+    },
+    {
+      "id": "native-trial",
+      "role": "shared",
+      "paths": [
+        "util/performance/native-trial.mjs"
+      ],
+      "callers": "planNativeTrial and verifyNativeTrial",
+      "subject": "Locked Java release and verified JDK",
+      "operation": "Select standalone ontology loads and revalidate private request bindings across admission.",
+      "metrics": "No clock. Pin fixture bytes, release identity and standard envelope.",
+      "output": "Portable ontology-load/1 plan and cases, private invocation",
+      "readers": "Performance command and measurement controller",
+      "replacement": "Shared catalogue, released Java admission and controller",
+      "parity": "native-trial.test.mjs checks dry-run, drift, prechecks, dispatch and interruption.",
+      "retirement": "Keep the shared path while native ontology loads are supported."
     },
     {
       "id": "batch-plan",
@@ -1159,9 +1175,9 @@
         "util/performance/preserve-confirmation.mjs"
       ],
       "callers": "measureRun, measureShare, capturePreserveTrials and protected controller child via campaign-cli.mjs",
-      "subject": "npm, archive or signed-source JS consumer",
+      "subject": "npm, archive or signed-source JS consumer, or locked Java release under controlled tests",
       "operation": "Dispatch fresh workers and append observed trials, treatments and controls",
-      "metrics": "hrtime.bigint ns, peak working set bytes, preserve operation ms and heap bytes",
+      "metrics": "hrtime.bigint or System.nanoTime ns, peak working set bytes, preserve operation ms and heap bytes",
       "output": "Attempt stream",
       "readers": "Records writer",
       "replacement": "Common execution lifecycle",

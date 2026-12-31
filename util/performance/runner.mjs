@@ -15,7 +15,7 @@ import {
   withComparisonController,
 } from "../../scripts/comparison-host-lock.mjs";
 import { verifyInputs } from "./verify-inputs.mjs";
-import { loadingInputs } from "./input-identity.mjs";
+import { inputDigest, loadingInputs } from "./input-identity.mjs";
 import {
   selectComparisonEnvelope,
   selectPreserveLoadEnvelope,
@@ -44,6 +44,9 @@ import {
   createRun,
   newRunId,
   planDigest,
+  nativeDispatch,
+  nativeOutcome,
+  nativeWorker,
   preserveDispatch,
   preserveTrialCases,
   validateAppend,
@@ -209,12 +212,27 @@ export async function capturePreserveTrials({
   return bindPreserveTrials(frozen, directory, { replay });
 }
 
+function isNativeTrial(plan) {
+  return plan.protocol === "ontology-load/1" && plan.engine === "java";
+}
+
 function isProgramTrial({ protocol }) {
   return protocol === "parser-program/1" || protocol === "api-batch/1";
 }
 
 // Check the full selection before admission and again across the Windows Job handoff.
 function checkRequests(cases, requests, plan) {
+  if (isNativeTrial(plan)) {
+    assert.equal(requests.length, cases.length);
+    for (const [index, item] of requests.entries()) {
+      assert.deepEqual(
+        Object.keys(item).sort(),
+        index ? ["definition"] : ["definition", "values"],
+      );
+      assert.equal(inputDigest(item.definition), cases[index].input);
+    }
+    return;
+  }
   if (plan.protocol === "api-batch/1") {
     assert.equal(cases.length, 1);
     assert.equal(requests.length, 1);
@@ -543,7 +561,7 @@ export async function runVerifiedController(
 ) {
   const { plan, cases, directory, run, requests, slots } = request;
   const digest = planDigest(plan, cases);
-  const trial = isProgramTrial(plan);
+  const trial = isProgramTrial(plan) || isNativeTrial(plan);
   if (trial) assert.ok(!slots, "Program trials must be standalone");
   const position = preserveTrialPosition(request);
   if (position) await verifyTrialStart(request, position, replay);
@@ -662,7 +680,6 @@ export async function runInstalledProtocol(
       return admitted;
     };
   }
-  const env = workerEnvironment();
   const participants = [];
   for (const [position, slot] of (slots ?? [request]).entries()) {
     const header = slots
@@ -676,11 +693,22 @@ export async function runInstalledProtocol(
           control: false,
           package: trialPosition || 1,
         };
+    if (isNativeTrial(plan)) {
+      assert.ok(!slots, "Native trials must be standalone");
+      checkRequests(cases, request.requests, plan);
+      const run = standaloneRun(plan, header, host);
+      run.plan = planDigest(plan, cases);
+      const launch = await nativeLauncher(request, run, prepareSampler);
+      const writer = await createRun(directory, { plan, cases, run });
+      await runSchedule(writer, host, request, run.environment, launch);
+      return writer.prepare();
+    }
     if (isProgramTrial(plan)) {
       assert.ok(!slots, "Program trials must be standalone");
       checkRequests(cases, request.requests, plan);
       return runProgramTrial(request, host, prepareSampler, header);
     }
+    const env = workerEnvironment();
     const local = {
       ...slot,
       plan,
@@ -832,22 +860,118 @@ async function prepareParser(
   };
 }
 
-async function runProgramTrial(request, host, prepareSampler, header) {
-  const { plan, cases, directory } = request;
-  const [subject] = plan.packages;
+function nativeReason(error) {
+  if (error.workerStarted === false) return "launch";
+  if (error.code === "ABORT_ERR" || error.code === "ETIMEDOUT")
+    return "deadline";
+  if (error.code === "ERR_WORKING_SET_OBSERVATION") return "sampler";
+  if (error.code === "ERR_ASSERTION" || error instanceof SyntaxError)
+    return "verification";
+  return "process";
+}
+
+async function nativeLauncher(request, run, prepareSampler) {
+  const { verifyNativeTrial } = await import("./native-trial.mjs");
+  const check = () => verifyNativeTrial(request);
+  const environment = await check();
+  assert.equal(
+    run.environment.jobMiB,
+    environment.memoryBudgetMiB,
+    "Unexpected native Job budget",
+  );
+  assert.equal(
+    run.environment.heapMiB,
+    environment.nodeHeapMiB,
+    "Unexpected native controller heap",
+  );
+  const native = await prepareSampler({
+    native: {
+      environment,
+      directory: request.scratch,
+      identity: request.plan.packages[0],
+    },
+  });
+  return async (slot, round, n) => {
+    const { row, input } = slot;
+    const directory = join(request.scratch, "load-" + row.n + "-" + round);
+    await mkdir(directory);
+    const payload = {
+      ...nativeDispatch(run, row, round),
+      directory,
+      definition: input.definition,
+    };
+    await check();
+    if (round === 0) {
+      let expected, reason;
+      try {
+        expected = await native.precheck(payload);
+      } catch (error) {
+        reason = nativeReason(error);
+      }
+      await check();
+      return { expected, outcome: nativeOutcome(run, row, expected, reason) };
+    }
+    const launch = await native.prepare({
+      ...payload,
+      metric: row.metric,
+      expected: slot.expected,
+      timeoutMs: 120_000,
+    });
+    const { start, ms, finish, sample } = await observeWindow(
+      launch,
+      (error) => {
+        if (error.workerStarted === undefined) throw error;
+        return {
+          sample: {
+            reason: nativeReason(error),
+            levels: error.progress,
+            checkpoints: error.checkpoints,
+          },
+        };
+      },
+    );
+    const { levels, checkpoints, reason } = sample;
+    const reading = nativeWorker(run, row, {
+      n,
+      round,
+      ...(reason !== "launch" && { start, ms }),
+      levels,
+      checkpoints,
+      reason,
+    });
+    return { reading, finish, verify: check };
+  };
+}
+
+async function prepareNative({ environment, directory, identity }) {
+  const { compileNativeLoads, precheckNativeLoad, prepareNativeLoad } =
+    await import("./native-load.mjs");
+  const java = await compileNativeLoads(environment, directory, identity);
+  return {
+    precheck: (payload) => precheckNativeLoad({ ...payload, java }),
+    prepare: (payload) => prepareNativeLoad({ ...payload, java }),
+  };
+}
+
+function standaloneRun(plan, header, host) {
   const environment = { ...host.environment };
   delete environment.clock;
   delete environment.sampler;
-  // Selection reconstructs the standard envelope and deadline. Opening
-  // the run binds the admitted Job, Node runtime, heap and QoS to that plan.
-  const { heapMiB } = environment;
-  await verifyTrial(request);
-  const run = {
+  return {
     t: "run",
     ...header,
-    subject: comparisonIdentity(subject),
+    subject: comparisonIdentity(plan.packages[0]),
     environment,
   };
+}
+
+async function runProgramTrial(request, host, prepareSampler, header) {
+  const { plan, cases, directory } = request;
+  const [subject] = plan.packages;
+  const run = standaloneRun(plan, header, host);
+  const { environment } = run;
+  const { heapMiB } = environment;
+  await verifyTrial(request);
   const writer = await createRun(directory, { plan, cases, run });
   for (let idleRetries = 0; ; idleRetries++) {
     writer.beforeLaunch(1, 1);
@@ -1019,10 +1143,13 @@ export async function runPairedSchedule(
 async function precheck({ writer, launch, environment }, row, input) {
   const slot = { row, input, lost: 0 };
   writer.beforeLaunch(row.n, 0);
-  const { sample, failure } = await launch(slot, 0);
-  const outcome = precheckOutcome(row.n, sample, failure, environment.qos);
+  const result = await launch(slot, 0);
+  const outcome =
+    result.outcome ??
+    precheckOutcome(row.n, result.sample, result.failure, environment.qos);
   await writer.append(outcome);
-  if (outcome.status === "loaded") return { ...slot, outcome };
+  if (outcome.status === "loaded")
+    return { ...slot, outcome, expected: result.expected };
 }
 
 async function recordWorker(
@@ -1033,16 +1160,20 @@ async function recordWorker(
   n,
 ) {
   writer.beforeLaunch(slot.row.n, round, n);
-  const { sample, failure, start, finish, ms } = await launch(slot, round);
-  const reading =
-    failure ??
-    workerReading(sample, slot.outcome, slot.row.metric, environment.qos);
-  await appendObservedWorker(
-    writer,
-    host,
-    { t: "worker", n, case: slot.row.n, round, start, ms, ...reading },
-    finish,
-  );
+  const result = await launch(slot, round, n);
+  const { sample, failure, start, finish, ms } = result;
+  const reading = result.reading ?? {
+    t: "worker",
+    n,
+    case: slot.row.n,
+    round,
+    start,
+    ms,
+    ...(failure ??
+      workerReading(sample, slot.outcome, slot.row.metric, environment.qos)),
+  };
+  await appendObservedWorker(writer, host, reading, finish);
+  await result.verify?.();
   return reading.status === "lost";
 }
 
@@ -1297,8 +1428,10 @@ function prepareWorker({
   digest,
   maxBuffer,
   batch,
+  native,
   preserveFlags,
 }) {
+  if (native) return prepareNative(native);
   if (batch) return measureComparisonWorker.bind(null, batch);
   const command = {
     file: process.execPath,

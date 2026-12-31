@@ -468,7 +468,7 @@ export function nativeLoadStream(request, expected) {
 }
 
 /** One direct JVM per call. The caller owns pre-reading, admission and retention. */
-export async function measureNativeLoad({
+export async function prepareNativeLoad({
   java,
   directory,
   definition,
@@ -488,11 +488,19 @@ export async function measureNativeLoad({
   request.performance = { protocol, clock, metric, sampleId };
   const stream = nativeLoadStream(request, structuredClone(expected));
   const worker = await java.performanceWorker(request, directory, sampleId);
-  return measureComparisonWorker(
-    { ...worker, maxBuffer: 1024 * 1024 },
-    { caseId, executionId, sampleId },
-    "cold",
-    timeoutMs,
-    stream,
-  );
+  // Keep preparation outside the measured window. The shared sampler owns
+  // the deadline and waits for child close even after protocol failure.
+  const { cwd, env } = worker.options;
+  return () =>
+    measureComparisonWorker(
+      {
+        ...worker,
+        options: { cwd, env, killSignal: "SIGKILL" },
+        maxBuffer: 1024 * 1024,
+      },
+      { caseId, executionId, sampleId },
+      "cold",
+      timeoutMs,
+      stream,
+    );
 }

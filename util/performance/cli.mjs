@@ -111,9 +111,16 @@ function argumentsFor(command, args) {
       "--quad-budget requires --source checkout --test parser.program",
     );
   if (values.test !== "api.batch") {
-    for (const name of Object.keys(batchOptions))
+    for (const name of Object.keys(batchOptions)) {
+      if (
+        values.source === "java-release" &&
+        values.test === "ontology.load" &&
+        ["java-home", "maven-directory"].includes(name)
+      )
+        continue;
       if (seen.has(name))
         throw Error("--" + name + " requires --test api.batch");
+    }
   }
   if (command === "compare" && positionals.length !== (values.campaign ? 0 : 2))
     throw Error("Expected compare RUN RUN or compare --campaign ID");
@@ -218,6 +225,23 @@ export async function performanceCommand([command, ...args], lockPath) {
       console.error("Unverified incomplete opening: " + path),
     );
     if (command === "list") return listRuns(directory);
+    if (values.source === "java-release" && values.test === "ontology.load") {
+      const { "dry-run": dryRun, ...options } = values;
+      delete options.directory;
+      delete options.cache;
+      if (!dryRun)
+        throw Error("Native trials require --dry-run until writer cutover");
+      const { planNativeTrial } = await import("./native-trial.mjs");
+      return withMeasurementScratch(async (scratch) => {
+        const { plan, cases } = await planNativeTrial(
+          options,
+          scratch,
+          values.cache ?? join(home, "cache"),
+          method,
+        );
+        return { plan, cases, digest: planDigest(plan, cases) };
+      });
+    }
     if (values.test === "api.batch") {
       const { "dry-run": dryRun, ...options } = values;
       delete options.directory;

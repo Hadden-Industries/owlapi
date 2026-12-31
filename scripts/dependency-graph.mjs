@@ -325,6 +325,7 @@ const measurement = [
     "campaign-plan",
     "parser-plan",
     "batch-plan",
+    "native-trial",
     "runner",
     "subject",
   ),
