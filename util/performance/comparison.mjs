@@ -22,6 +22,8 @@ function same(left, right) {
 }
 const position = ({ run }) => (run.control ? 0 : run.package);
 const precheck = (record, n) => record?.outcomes.find((row) => row.case === n);
+const packageFailure = (row) =>
+  row && row.status !== "loaded" && row.status !== "lost";
 const slots = (plan) =>
   Array.from({ length: plan.packages.length + 1 }, (_, i) => i);
 const matching = (a, b) =>
@@ -213,10 +215,7 @@ function decide(a, b, row, other, metric, state, control) {
     eligibility,
     reasons,
   });
-  if (!x || !y) return refuse("unavailable", "missing case or precheck");
-  const failures = [x, y, ...leftRows, ...rightRows].filter(
-    (w) => w.status !== "loaded" && w.status !== "lost",
-  );
+  const failures = [x, y, ...leftRows, ...rightRows].filter(packageFailure);
   if (failures.length) {
     const incompatible = failures.some(
       (w) => w.status === "mismatch" || w.status === "refused",
@@ -226,8 +225,10 @@ function decide(a, b, row, other, metric, state, control) {
       ...new Set(
         failures.map((w) => [w.status, w.reason].filter(Boolean).join(" ")),
       ),
+      ...(!x || !y ? ["missing case or precheck"] : []),
     );
   }
+  if (!x || !y) return refuse("unavailable", "missing case or precheck");
   if (x.status === "lost" || y.status === "lost")
     return refuse("unavailable", "lost precheck");
   const fields = [
@@ -280,6 +281,8 @@ function decide(a, b, row, other, metric, state, control) {
   result.percentDelta = percentDelta;
   if (reasons.length) return refuse("context-only", ...new Set(reasons));
   const ratios = [];
+  const retainedLeft = [],
+    retainedRight = [];
   for (const group of groups) {
     const [l, r] = [a, b].map((record) =>
       group.find((w) => w.position === position(record)),
@@ -290,10 +293,14 @@ function decide(a, b, row, other, metric, state, control) {
     if (!(numerator > 0 && denominator > 0))
       return refuse("unavailable", "missing or nonpositive " + metric);
     ratios.push(numerator / denominator);
+    retainedLeft.push(denominator);
+    retainedRight.push(numerator);
   }
   const estimate = pairedEstimate(ratios);
   return {
     ...result,
+    left: median(retainedLeft),
+    right: median(retainedRight),
     eligibility: "comparable",
     reasons: [],
     estimate,
@@ -422,7 +429,17 @@ function attempts(records) {
     groups.get(key).push(record);
   }
   return [...groups.values()]
-    .map(replay)
+    .map((files) => {
+      const state = replay(files);
+      // Checked package failures settle the case even when interruption
+      // prevents replay of the full roster or any subsequent rounds.
+      // Keep selection separate from completeness for paired credit.
+      const terminal = new Set(state.done);
+      for (const file of files)
+        for (const row of [...file.outcomes, ...file.workers])
+          if (packageFailure(row)) terminal.add(row.case);
+      return { ...state, terminal };
+    })
     .sort((a, b) => a.run.share - b.run.share || a.run.attempt - b.run.attempt);
 }
 
@@ -435,7 +452,7 @@ export function completedCases(records) {
     if (state.run.share !== records[0].run.share)
       throw Error("Expected one campaign share");
     for (const row of state.rows)
-      if (!row.control && state.done.has(row.n)) completed.add(row.n);
+      if (!row.control && state.terminal.has(row.n)) completed.add(row.n);
   }
   return completed;
 }
@@ -447,7 +464,7 @@ export function compareCampaign(records) {
   const chosen = new Map();
   for (const state of states) {
     for (const row of state.rows) {
-      if (!row.control && !chosen.get(row.n)?.done.has(row.n))
+      if (!row.control && !chosen.get(row.n)?.terminal.has(row.n))
         chosen.set(row.n, state);
     }
   }

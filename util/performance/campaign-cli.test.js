@@ -304,15 +304,15 @@ test("continue retries unresolved ordinary cases and both controls with stored n
   );
   assert.deepEqual(saved.plan.methods, ["indexed", "physical"]);
   const files = await writers(saved);
-  for (const file of files.slice(1))
-    await file.append({
-      t: "outcome",
-      case: 1,
-      status: "unsupported",
-      reason: "missing-public-load",
-      module: "dist/index.js",
-      outcome: "d".repeat(64),
-    });
+  // The controller stopped before the peer precheck for the first case.
+  await files[1].append({
+    t: "outcome",
+    case: 1,
+    status: "unsupported",
+    reason: "missing-public-load",
+    module: "dist/index.js",
+    outcome: "d".repeat(64),
+  });
   measureShare.mockResolvedValueOnce(["copy", "left", "right"]);
   await invoke("schedule", "--continue", saved.campaign);
   const [{ attempt, assignment }] = measureShare.mock.calls[0];

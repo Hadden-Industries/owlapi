@@ -211,14 +211,82 @@ test("a single biased peak suppresses only that share", () => {
 });
 test("loss replaces both readings; exhausted losses remain terminal", () => {
   const one = share({ loss: 1 });
-  one[1].workers.find((w) => w.case === 1).load[0] = 1;
+  const left = one[1].workers.filter((w) => w.case === 1);
+  left.forEach((worker, i) => {
+    worker.load[0] = i * 10 + 1;
+  });
   const result = compareCampaign(one)[0].results[0];
-  expect(result.estimate.ratios).toEqual(Array(6).fill(1.3));
+  expect(result.estimate.ratios).toEqual(
+    [11, 21, 31, 41, 51, 61].map((n) => 130 / n),
+  );
+  expect(result.left).toBe(36);
+  expect(compareRuns(one[2], one[1], [one[0]]).results[0].right).toBe(36);
   expect(result.workers).toHaveLength(14);
+  expect(result.workers[1].load[0]).toBe(1);
+  one[0].end.state = "interrupted";
+  expect(compareCampaign(one)[0].results[0].left).toBe(31);
   const many = share({ loss: 3 });
   expect(completedCases(many)).toEqual(new Set([1]));
   expect(compareCampaign(many)[0].results[0].estimate).toBeNull();
 });
+test("a refusal survives interruption before its peer precheck or file", () => {
+  const files = share();
+  for (const file of files) {
+    file.workers = [];
+    file.outcomes = [];
+    file.end.state = "interrupted";
+  }
+  const refusal = { case: 1, status: "refused", reason: "public-load" };
+  files[1].outcomes.push(refusal);
+  for (const prefix of [files, files.slice(0, 2)]) {
+    expect(completedCases(prefix)).toEqual(new Set([1]));
+    const [report] = compareCampaign([...prefix, ...share({ attempt: 2 })]);
+    expect(report.results[0]).toMatchObject({
+      attempt: 1,
+      outcomes: [refusal, null],
+      eligibility: "incompatible",
+      estimate: null,
+      reasons: expect.arrayContaining(["refused public-load"]),
+    });
+  }
+});
+test.each(["crashed", "mismatch"])(
+  "a timed %s survives an incomplete group and a lost peer",
+  (status) => {
+    for (const peerLoss of [false, true]) {
+      const files = share();
+      const first = files[2].workers[0];
+      const last = first.n + Number(peerLoss);
+      for (const file of files) {
+        file.workers = file.workers.filter((w) => w.n <= last);
+        file.end.state = "interrupted";
+      }
+      if (peerLoss) {
+        const peer = files[1].workers.find((w) => w.n === last);
+        Object.assign(peer, { status: "lost", reason: "sampler" });
+        delete peer.load;
+        delete peer.peak;
+      }
+      expect(completedCases(files)).toEqual(new Set());
+      Object.assign(first, {
+        status,
+        reason: status === "crashed" ? "process" : "settings",
+      });
+      delete first.load;
+      delete first.peak;
+      expect(completedCases(files)).toEqual(new Set([1]));
+      const [report] = compareCampaign([...share({ attempt: 2 }), ...files]);
+      expect(report.results[0]).toMatchObject({
+        attempt: 1,
+        estimate: null,
+        eligibility: status === "crashed" ? "unavailable" : "incompatible",
+      });
+      expect(report.results[0].workers.map((w) => w.status)).toEqual(
+        peerLoss ? [status, "lost"] : [status],
+      );
+    }
+  },
+);
 test("a refusal remains incompatible without a replacement", () => {
   const files = share({ refuse: true });
   expect(completedCases(files)).toEqual(new Set([1]));
