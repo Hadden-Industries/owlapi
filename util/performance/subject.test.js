@@ -133,7 +133,7 @@ describe("performance subject", () => {
       return integrity;
     }
     // Keep both npm and pacote in a disposable, offline child environment.
-    async function install(prior, target = archive) {
+    async function install(prior, target = archive, omitOptional = false) {
       const work = await mkdtemp(join(root, "install-"));
       const result = JSON.parse(
         execFileSync(
@@ -165,15 +165,29 @@ describe("performance subject", () => {
             env: {
               ...Object.fromEntries(
                 Object.entries(process.env).filter(
-                  ([key]) => !/^npm_config_(cache|offline)$/iu.test(key),
+                  ([key]) =>
+                    !/^npm_config_(cache|offline|omit|include)$/iu.test(key),
                 ),
               ),
               npm_config_cache: cache,
               npm_config_offline: "true",
+              ...(omitOptional ? { npm_config_omit: "optional" } : {}),
             },
           },
         ),
       );
+      if (!result.error) {
+        const modules = join(work, "consumer", "node_modules");
+        expect(
+          JSON.parse(
+            await readFile(
+              join(modules, "fixture-supported/package.json"),
+              "utf8",
+            ),
+          ),
+        ).toMatchObject({ name: "fixture-supported", version: "4.0.0" });
+        expect(await readdir(modules)).not.toContain("fixture-skipped");
+      }
       return result;
     }
     const alias = "@fixture/alias";
@@ -181,7 +195,10 @@ describe("performance subject", () => {
     const leaf = "fixture-leaf";
     const fields = {
       dependencies: { [alias]: "npm:" + real + "@^1" },
-      optionalDependencies: { "fixture-skipped": "^3" },
+      optionalDependencies: {
+        "fixture-skipped": "^3",
+        "fixture-supported": "^4",
+      },
       peerDependencies: { "fixture-peer": "*" },
       peerDependenciesMeta: { "fixture-peer": { optional: true } },
     };
@@ -193,16 +210,25 @@ describe("performance subject", () => {
     const skipped = await publish("fixture-skipped", "3.0.0", {
       os: ["!" + process.platform],
     });
-    const first = await install();
+    const supported = await publish("fixture-supported", "4.0.0", {
+      os: [process.platform],
+    });
+    const first = await install(undefined, archive, true);
     expect(first).toMatchObject({
       dependencies: [
         { slots: [alias], name: real, version: "1.0.0", integrity: library },
         { slots: [leaf], version: "2.0.0", integrity: original },
         { slots: ["fixture-skipped"], version: "3.0.0", integrity: skipped },
+        {
+          slots: ["fixture-supported"],
+          version: "4.0.0",
+          integrity: supported,
+        },
       ],
     });
     await publish(leaf, "2.1.0");
     expect(await install(first)).toEqual(first);
+    expect(await install(first, archive, true)).toEqual(first);
     const prior = archive;
     archive = join(root, "other.tgz");
     await rm(join(root, "package"), { recursive: true });

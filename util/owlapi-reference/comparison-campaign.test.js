@@ -162,6 +162,7 @@ describe("checkout-local benchmark campaigns", () => {
           "--allow-directory=none",
           "--allow-git=none",
           "--allow-remote=none",
+          "--include=optional",
         ]),
       );
     } finally {

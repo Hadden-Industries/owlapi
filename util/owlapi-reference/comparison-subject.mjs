@@ -285,6 +285,9 @@ export const installCandidate = async (
             "--allow-directory=none",
             "--allow-git=none",
             "--allow-remote=none",
+            // Keep install and ci independent of caller omit settings. npm
+            // still skips optional packages incompatible with this platform.
+            "--include=optional",
           ]
         : []),
       ...(offline ? ["--offline"] : []),
