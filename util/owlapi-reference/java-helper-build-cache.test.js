@@ -22,6 +22,7 @@ import {
   ensureCachedJavaHelperBuild,
   hashJavaSources,
   hashOrderedClasspathEntries,
+  javaHelperDescriptor,
   probeJavaCompilerIdentity,
   resolveJavaHelperBuildCacheDirectory,
   verifyCachedJavaHelperBuild,
@@ -170,6 +171,62 @@ describe("verified Java helper build cache", () => {
     expect(second.buildKey).toBe(first.buildKey);
     expect(second.manifestSha256).toBe(first.manifestSha256);
     expect(await readdir(join(fixture.cacheDir, "staging"))).toEqual([]);
+  });
+
+  it("reopens the selected helper classes and guarded compiler flags without recompiling", async () => {
+    const fixture = await createBuildFixture();
+    const parameters = {
+      ...fixture.buildParameters(),
+      compilerOptions: {
+        launcher: ["-encoding", "UTF-8", "-J-Xmx256m"],
+        oracles: ["-encoding", "UTF-8", "-J-Xmx256m"],
+      },
+    };
+    const original = await ensureCachedJavaHelperBuild(parameters);
+    const hit = await ensureCachedJavaHelperBuild({
+      ...parameters,
+      classpathFile: fixture.classpathFile,
+      classpathEntries: undefined,
+      compileIntoDirectory: () => {
+        throw Error("Unexpected recompilation");
+      },
+    });
+    expect(hit.cacheStatus).toBe("hit");
+    const directory = join(fixture.cacheDir, "builds", original.buildKey);
+    const inspect = async (
+      options,
+      requiredOutputs = parameters.requiredOutputs,
+    ) => {
+      const descriptor = await javaHelperDescriptor(options);
+      return verifyCachedJavaHelperBuild(
+        directory,
+        descriptor,
+        computeJavaHelperBuildKey(descriptor),
+        { requiredOutputs },
+      );
+    };
+    expect(await inspect(parameters)).toMatchObject({
+      valid: true,
+      manifestSha256: original.manifestSha256,
+      classesDirectory: hit.compiledOracleDirectory,
+    });
+    expect(await inspect(parameters, ["Missing.class"])).toMatchObject({
+      valid: false,
+    });
+    expect(
+      await inspect({
+        ...parameters,
+        compilerOptions: {
+          ...parameters.compilerOptions,
+          oracles: ["-encoding", "UTF-8"],
+        },
+      }),
+    ).toMatchObject({ valid: false });
+    await writeFile(
+      join(hit.compiledOracleDirectory, "OracleA.class"),
+      "changed",
+    );
+    expect(await inspect(parameters)).toMatchObject({ valid: false });
   });
 
   it("invalidates the build key when Java sources, compiler identity/options, or ordered JARs change", async () => {

@@ -145,7 +145,7 @@ async function packedRoots(options, candidate, capture) {
     campaignLock,
     balanced,
   } = options;
-  assert.ok(candidateDirectory);
+  assert.ok(candidateDirectory, "Missing comparison candidate directory");
   if (!campaignDirectory) {
     assert.equal(candidate.sourceCommit, undefined);
     assert.equal(balanced, undefined);
@@ -293,9 +293,18 @@ export async function admitBlockPacked(
   const reopen = priorSlots !== undefined;
   const registry = candidate.mode === "PUBLIC_REGISTRY";
   assert.equal(start.packed, !registry);
+  // Only javaRdfLoad launches carry a separate schedule digest. For ordinary
+  // envelopes the attempt binds the schedule and the start binds its roster.
+  const ordinary = ["standard", "constrainedHost"].includes(
+    start.envelope?.name,
+  );
+  if (ordinary) assert.ok(jsonEquals(start.envelope, options.envelope));
   assert.equal(
     start.balancedSha256,
-    options.balanced ? comparisonIdentity(options.balanced) : undefined,
+    !ordinary && options.balanced
+      ? comparisonIdentity(options.balanced)
+      : undefined,
+    "Unexpected balanced launch digest",
   );
   let arms;
   if (registry) {

@@ -1353,16 +1353,17 @@
       "paths": [
         "util/performance/block-observation.mjs",
         "util/performance/block-host.mjs",
+        "util/performance/block-plan.mjs",
         "util/owlapi-reference/comparison-clock.mjs"
       ],
       "callers": "Comparison series planning, records and internal runner adapter pending comparison command integration",
       "subject": "Admitted JS and native Java load worker receipts",
-      "operation": "Group native inputs, validate cold, warm and balanced readings against ordered slots, and reconstruct host admission after controller drain",
+      "operation": "Reopen the original launch, subjects, Java helper and semantic receipts, group native inputs, validate cold, warm and balanced readings against ordered slots, and reconstruct host admission after controller drain",
       "metrics": "Manager and source-through-load ns, worker window ms, memory bytes, counts and refusals",
       "output": "Typed observation without private diagnostics and owner receipt bound to native host events",
       "readers": "Block observation replay and existing comparison clock readers",
       "replacement": "One shared validation path for the current writer and replay",
-      "parity": "block-observation.test.mjs, block-host.test.mjs and records.test.mjs check Java sharing, transport, nested timing, refusal, interruption, grant consumption and physical handoff without accepting isolated or allocation trials.",
+      "parity": "block-plan.test.mjs, block-observation.test.mjs, block-host.test.mjs and records.test.mjs check original selection, private bindings, Java sharing, transport, nested timing, refusal, interruption, grant consumption and physical handoff without accepting isolated or allocation trials.",
       "retirement": "Keep shared checks while referenced by current records or historical replay."
     },
     {

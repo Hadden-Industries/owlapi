@@ -14,7 +14,12 @@ import {
   publishPinnedBytes,
   verifyPinnedFile,
 } from "./comparison-fixtures.mjs";
-import { resolveJavaHelperBuildCacheDirectory } from "./java-helper-build-cache.mjs";
+import {
+  computeJavaHelperBuildKey,
+  javaHelperDescriptor,
+  resolveJavaHelperBuildCacheDirectory,
+  verifyCachedJavaHelperBuild,
+} from "./java-helper-build-cache.mjs";
 
 const profiles = new URL(
   "../../docs/compatibility/profiles/java-owlapi-5.5.1/",
@@ -479,6 +484,79 @@ async function compileBenchmarkMemoryWorker(
   return { worker, timeout };
 }
 
+function oracleCache(environment) {
+  return resolveJavaHelperBuildCacheDirectory(
+    environment.javaBuildCacheDirectory ??
+      (environment.cacheDirectory
+        ? join(environment.cacheDirectory, "java-helper-builds")
+        : undefined),
+  );
+}
+
+function oracleProgram() {
+  return { launcherSource: sourceFile("RunWithClasspath.java"), oracleSources };
+}
+
+function oracleFlags(environment) {
+  if (!environment.envelope) return undefined;
+  return {
+    launcher: ["-encoding", "UTF-8", "-J-Xmx256m"],
+    oracles: ["-encoding", "UTF-8", "-J-Xmx256m"],
+  };
+}
+
+async function oracleDigests() {
+  return Promise.all(
+    [...oracleSources, sourceFile("RunWithClasspath.java")].map(async (item) =>
+      sha256(await readFile(item)),
+    ),
+  );
+}
+
+/** Inspect the classes actually selected by the comparison build. Never
+ * repair a cache, run javac or obtain missing JARs during this check. */
+export async function verifyCompiledOracle(
+  directory,
+  environment,
+  pin = false,
+) {
+  const cache = oracleCache(environment);
+  if (!cache || !environment.envelope) throw Error("Missing comparison build");
+  const classpath = await admitReleasedClasspath(environment);
+  const { jdk } = comparisonJavaTools(environment, directory);
+  const locked = await readFile(
+    join(directory, "locked-java-classpath"),
+    "utf8",
+  );
+  if (locked !== classpath.jars.join(delimiter))
+    throw Error("Changed comparison classpath");
+  const descriptor = await javaHelperDescriptor({
+    ...oracleProgram(),
+    compilerIdentity: jdk.identity,
+    compilerOptions: oracleFlags(environment),
+    classpathEntries: classpath.jars,
+  });
+  const key = computeJavaHelperBuildKey(descriptor);
+  const build = await verifyCachedJavaHelperBuild(
+    join(cache, "builds", key),
+    descriptor,
+    key,
+    {
+      requiredOutputs: [
+        "RunWithClasspath.class",
+        "RunOntologyComparisonCase.class",
+      ],
+    },
+  );
+  if (!build.valid) throw Error("Changed comparison helper: " + build.reason);
+  const identity = {
+    ...classpath.identity,
+    jdk: jdk.identity,
+    harnessDigests: await oracleDigests(),
+  };
+  return pin ? { identity, manifestSha256: build.manifestSha256 } : identity;
+}
+
 /** Compile the ontology oracle and prepare fresh per-case JVM invocations. */
 export async function compileComparisonOracle(
   environment,
@@ -491,43 +569,23 @@ export async function compileComparisonOracle(
     environment,
     directory,
   );
-  const javaBuildCacheDirectory = resolveJavaHelperBuildCacheDirectory(
-    environment.javaBuildCacheDirectory ??
-      (environment.cacheDirectory
-        ? join(environment.cacheDirectory, "java-helper-builds")
-        : undefined),
-  );
+  const javaBuildCacheDirectory = oracleCache(environment);
   const classpathFile = join(directory, "locked-java-classpath");
   await writeFile(classpathFile, classpath.jars.join(delimiter), {
     flag: "wx",
   });
   const compilation = await compileOntologyReferenceOracles(
-    {
-      launcherSource: sourceFile("RunWithClasspath.java"),
-      classpathFile,
-      oracleSources,
-    },
+    { ...oracleProgram(), classpathFile },
     join(directory, "java-classes"),
     {
       executeProcess,
       cacheDirectory: javaBuildCacheDirectory,
       compilerIdentity: jdk.identity,
-      ...(environment.envelope
-        ? {
-            compilerOptions: {
-              launcher: ["-encoding", "UTF-8", "-J-Xmx256m"],
-              oracles: ["-encoding", "UTF-8", "-J-Xmx256m"],
-            },
-          }
-        : {}),
+      compilerOptions: oracleFlags(environment),
     },
   );
   const { compiledOracleDirectory } = compilation;
-  const harnessDigests = await Promise.all(
-    [...oracleSources, sourceFile("RunWithClasspath.java")].map(async (item) =>
-      sha256(await readFile(item)),
-    ),
-  );
+  const harnessDigests = await oracleDigests();
   const invocation = async (request, caseDirectory, name, recording) => {
     if (
       recording !== undefined &&

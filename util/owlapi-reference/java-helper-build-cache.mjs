@@ -454,6 +454,27 @@ const quarantineEntryDirectory = async (entryDirectory, discardDirectory) => {
   return false;
 };
 
+/** Recompute the same descriptor for read-only inspection after Job exit. */
+export async function javaHelperDescriptor({
+  compilerIdentity,
+  compilerOptions,
+  launcherSource,
+  oracleSources,
+  classpathEntries,
+}) {
+  const [sources, classpath] = await Promise.all([
+    hashJavaSources({ launcherSource, oracleSources }),
+    hashOrderedClasspathEntries(classpathEntries),
+  ]);
+  return {
+    schemaVersion: JAVA_HELPER_BUILD_CACHE_SCHEMA_VERSION,
+    compilerIdentity,
+    compilerOptions,
+    sources,
+    classpath,
+  };
+}
+
 /**
  * Compile into staging once per verified input key and atomically publish into cache.
  * Corrupt/incomplete entries fail verification and are quarantined before rebuilding.
@@ -486,17 +507,13 @@ export async function ensureCachedJavaHelperBuild({
       classpathFile,
       classpathDelimiter ?? (process.platform === "win32" ? ";" : ":"),
     ));
-  const [sources, classpath] = await Promise.all([
-    hashJavaSources({ launcherSource, oracleSources }),
-    hashOrderedClasspathEntries(resolvedClasspathEntries),
-  ]);
-  const expectedDescriptor = {
-    schemaVersion: JAVA_HELPER_BUILD_CACHE_SCHEMA_VERSION,
+  const expectedDescriptor = await javaHelperDescriptor({
     compilerIdentity,
     compilerOptions,
-    sources,
-    classpath,
-  };
+    launcherSource,
+    oracleSources,
+    classpathEntries: resolvedClasspathEntries,
+  });
   const buildKey = computeJavaHelperBuildKey(expectedDescriptor);
 
   const root = resolve(cacheDirectory);

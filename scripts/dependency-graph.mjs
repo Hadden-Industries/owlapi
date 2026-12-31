@@ -296,6 +296,7 @@ const measurementInternals = performanceModules(
   "binding-probe",
   "block-host",
   "block-packed",
+  "block-plan",
   "block-subjects",
   "consumer-entry",
   "failure-outcome",
