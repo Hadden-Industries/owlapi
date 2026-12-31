@@ -49,6 +49,13 @@ The comparison maintainer must consolidate the existing producers first and prov
    [SLICE-158](#slice-158--retire-what-the-new-route-replaces) must prove that none remain, including temporary wrappers.
    [SLICE-159](#slice-159--write-down-that-performance-limits-advise) stays independent and must land before the 0.2.0 release decision.
 
+**Resource decision of 1 January 2027.**
+The owner kept the original guarded JVM defaults and overrides as distinct diagnostics.
+Only an explicit named setting can earn budget credit.
+The [inspected consolidation revision](https://github.com/Hadden-Industries/owlapi/commit/5d98ea997e76f6fa9cc2e4a694725438fa946557) already distinguishes the original Windows Job from the standard parser settings.
+Apply the same distinction to the remaining comparison callers under [DEC-171](#dec-171--one-fresh-process-gives-the-first-and-the-second-load).
+This clarification preserves the [31 December amendment](https://github.com/Hadden-Industries/owlapi/commit/e539a4887a16c1ae3c8d028fa959a846e4e79a5a), the earlier measurements, the review range and every existing limit.
+
 **What stays in force.**
 Use the [existing harness](../../util/owlapi-reference/README.md), [report procedure](../performance/performance-report-maintenance.md) and [release procedure](../release/staged-operations.md) for each unmigrated obligation until its replacement has passed.
 Never count two producers for the same work.
@@ -311,6 +318,25 @@ On Linux preserve read-only and dry operations and the dedicated supervision dri
 Turn the compile cache off.
 Use the `standard` [envelope](../performance/java-js-memory-budgets.json) unless the plan names another.
 Record affinity, power plan and quality of service, and install packages at equal-length sibling paths.
+
+**Guarded comparison diagnostics.**
+The old Windows comparison command could request a Job without naming a budget.
+Applying the standard budget to that request would change the experiment.
+Keep the [original admission rules](../../util/owlapi-reference/comparison-measurement.mjs) and [native guard](../../util/owlapi-reference/run-comparison-job.ps1).
+Freeze what the caller requested, the settings actually passed to the worker and the JVM choices left to the verified JDK.
+Observe and verify the effective runtime settings, including the heap and collector, and keep the original garbage collection behavior.
+Refuse inconsistent evidence or missing proof before giving the affected result credit.
+
+- An unnamed comparison defaults to a 3,072 MiB Job.
+  Node gets half the Job rounded down, and an isolated Java load has the same default maximum heap.
+  Ordinary Java loads and grouped API calls retain the JVM default when no maximum was supplied.
+  Preserve valid overrides independently under the original bounds.
+- Keep this protocol distinct from a named budget, even if the numbers match.
+  Report the budget as `unassessed` for every unnamed diagnostic.
+  Do not infer a maximum from the Job, pool incompatible protocols or grant release credit.
+- Preserve the original named and balanced selections, their guards and the stricter opt-in for `javaRdfLoad`.
+  Only an explicitly selected named setting with the required matching observations can support a budget decision.
+  Keep all prior files readable at their recorded revisions.
 
 ### DEC-172 · A schedule creates pairs, and a reader compares them
 
@@ -1123,6 +1149,13 @@ A rollback can restore the preceding signed implementation when compatible with 
 Keep the new reader or use a forward fix if rollback would strand evidence.
 Never rewrite a sealed record or reopen a completed attempt.
 Independent inventory and tests of unaffected work can proceed.
+
+**Resource checks for QA-165 and QA-166.**
+Follow a guarded unnamed selection, an odd Job size, independent heap overrides and an explicit named selection from command to record and replay.
+Check the actual launch arguments and the worker's observed settings against the original guarded command.
+A conflicting named override, a changed collector, a substituted heap or a lost admission must fail.
+An unnamed run with the same numbers as a named budget stays diagnostic.
+If the original settings or evidence cannot be preserved, hold the affected switch and its dependents and keep the previous route working.
 
 ### SLICE-152 · Publish a campaign and let anyone browse it
 
