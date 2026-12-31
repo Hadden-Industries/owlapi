@@ -138,6 +138,15 @@ Match each ordinary or control result to workers by `case`, including lost round
 Position zero identifies the control copy.
 Direct run comparisons and two-package campaigns include workers on each result.
 
+Before creating any pairs, the campaign reader refuses the entire report if its estimated two-space JSON exceeds 134,217,728 UTF-16 code units.
+This is about a quarter of the qualification host's 536,870,888-unit single-string limit, leaving room for the result objects, serialization and copies.
+The estimate reserves 512 units per pair and 2,048 per metric result for structure, scalar summaries and diagnostics, plus 48 per round for an indented ratio.
+It adds escaped labels, run IDs, outcomes and audit data according to how often they appear, including controls and cases from missing shares.
+This conservative estimate can refuse a report that would fit.
+It limits expansion, not input validity or available heap.
+No pairs are silently omitted.
+You can still inspect individual runs, compare two runs directly and check continuation eligibility.
+
 ## Keep the installation private
 
 Allow no other writers to invocation scratch.

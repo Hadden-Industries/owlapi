@@ -17,6 +17,7 @@ function share({
   controlLoss = false,
   refuse = false,
   count = 2,
+  ordinaryCount = 1,
   attempt = 1,
 } = {}) {
   const plan = {
@@ -57,6 +58,12 @@ function share({
       }),
     }),
   );
+  while (cases.length < ordinaryCount + 2)
+    cases.push({
+      ...cases[0],
+      n: cases.length + 1,
+      fixture: "case-" + cases.length,
+    });
   const assignment = cases.map((r) => r.n);
   const roster = Array.from({ length: count + 1 }, (_, p) =>
     [number, attempt, p].join("-"),
@@ -294,6 +301,58 @@ test("a missing share remains visible, and one run ID cannot name two attempts",
   next[0].run.run = first[0].run.run;
   expect(() => compareCampaign([...first, ...next])).toThrow(/run id/i);
 });
+test("the complete 20-package, 28-case, ten-round report fits with its audit", () => {
+  const files = share({ count: 20, ordinaryCount: 28, rounds: 10 });
+  const reports = compareCampaign(files);
+  expect(reports).toHaveLength(190);
+  expect(
+    reports.every(
+      (r) =>
+        r.results.length === 84 &&
+        r.results.every((s) => s.estimate?.ratios.length === 10),
+    ),
+  ).toBe(true);
+  expect(reports[0].evidence.workers).toHaveLength(5640);
+  expect(reports[0].evidence.controlResults).toHaveLength(6);
+});
+
+test("a compact interrupted roster cannot expand into 41,958,000 results", () => {
+  const [, a, b] = share({ ordinaryCount: 28 });
+  a.plan.packages = Array(1000).fill("a");
+  const roster = Array.from({ length: 1001 }, (_, i) => "1-1-" + i);
+  for (const file of [a, b]) {
+    file.run.roster = roster;
+    file.workers = [];
+    file.outcomes = [];
+    file.end.state = "interrupted";
+  }
+  expect(completedCases([a])).toEqual(new Set());
+  expect(compareRuns(a, b).results).toHaveLength(84);
+  // Stop a regressed reader at its first precheck instead of exhausting memory.
+  a.outcomes.find = () => {
+    throw Error("began expansion");
+  };
+  expect(() => compareCampaign([a])).toThrow(/report exceeds size limit/);
+});
+
+test.each(["escaped fixture", "outcome", "absent share"])(
+  "budget includes repeated %s across the entire campaign",
+  (kind) => {
+    const [, a] = share({ count: kind === "outcome" ? 100 : 20 });
+    if (kind === "outcome") a.outcomes[0].module = "a".repeat(460000);
+    else if (kind === "escaped fixture")
+      a.cases[0].fixture = "\u0001".repeat(41000);
+    else {
+      a.cases[0].fixture = "a".repeat(125000);
+      a.cases.push({ ...a.cases[0], n: 4, share: 2 });
+    }
+    a.outcomes.find = () => {
+      throw Error("began expansion");
+    };
+    expect(() => compareCampaign([a])).toThrow(/report exceeds size limit/);
+  },
+);
+
 test.each([4, 8])(
   "JSON shares all worker evidence across %i packages",
   (count) => {

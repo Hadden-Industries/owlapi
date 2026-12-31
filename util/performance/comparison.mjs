@@ -549,6 +549,66 @@ export function completedCases(records) {
   return completed;
 }
 
+// Count printed UTF-16 units, including escapes and up to seven additional
+// levels of indentation. Only stringify individual checked record fields.
+function printed(value) {
+  const json = JSON.stringify(value ?? null, null, 2);
+  let size = json.length + 16;
+  for (let i = json.indexOf("\n"); i !== -1; i = json.indexOf("\n", i + 1))
+    size += 14;
+  return size;
+}
+
+// Bound both materialized series and their variable data before expanding
+// any pair. A participant appears in P-1 pairs, a control in just one audit.
+function checkReportSize(selections) {
+  let remaining = 128 * 1024 ** 2 - 4;
+  function charge(units) {
+    remaining -= units;
+    if (!(remaining >= 0)) throw Error("Campaign report exceeds size limit");
+  }
+  for (const { state, rows } of selections) {
+    const count = state.plan.packages.length;
+    const pairs = (count * (count - 1)) / 2;
+    const series = 2048 + 48 * state.plan.rounds;
+    charge(pairs * 512);
+    const copies = new Map();
+    for (const row of [...rows, ...state.rows.filter((r) => r.control)]) {
+      const width = metrics(row).length;
+      const total = row.control ? width : width * pairs;
+      charge(total * series);
+      charge(
+        total *
+          (printed(row.fixture) +
+            printed(row.profile) +
+            printed(row.parsingMode)),
+      );
+      copies.set(row.n, width * (row.control ? 1 : count - 1));
+    }
+    for (const [slot, file] of state.roster) {
+      if (slot) charge((count - 1) * printed(file.run.run));
+      for (const outcome of file.outcomes) {
+        const times = copies.get(outcome.case);
+        if (times) charge(times * printed(outcome));
+      }
+    }
+    // Two-package reports embed workers on each metric. Larger rosters
+    // retain the complete transcript once, including unselected cases.
+    for (const worker of state.workers) {
+      const times = copies.get(worker.case);
+      if (state.shared) charge(printed(worker));
+      else if (times) charge(times * printed(worker));
+      if (
+        times &&
+        (packageFailure(worker) || (!state.shared && worker.status === "lost"))
+      )
+        charge(times * (64 + printed(worker.reason)));
+    }
+    for (const issue of state.issues)
+      charge(printed(issue) * (state.shared ? 1 : 3 * copies.size));
+  }
+}
+
 /** One report per package pair and contributing share attempt. Retain the
  * first terminal observation, otherwise show the latest incomplete attempt. */
 export function compareCampaign(records) {
@@ -580,14 +640,19 @@ export function compareCampaign(records) {
     chosen.set(row.n, state);
   }
   states.push(...missing.values());
-  const reports = [];
+  const selections = [];
   for (const attempt of states) {
     const rows = attempt.rows.filter((row) => chosen.get(row.n) === attempt);
     if (!rows.length) continue;
+    const state = { ...attempt, shared: attempt.plan.packages.length > 2 };
+    selections.push({ state, rows });
+  }
+  checkReportSize(selections);
+  const reports = [];
+  for (const { state, rows } of selections) {
     // Keep the array of pair verdicts. For larger rosters the first pair
     // owns this attempt's transcript, including losses outside either arm.
     const evidenceIndex = reports.length;
-    const state = { ...attempt, shared: attempt.plan.packages.length > 2 };
     const control = controlReport(state);
     const evidence = {
       workers: state.workers,
