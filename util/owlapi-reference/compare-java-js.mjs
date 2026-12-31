@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { jsonEquals } from "../../scripts/canonical-json.mjs";
-import { homedir, tmpdir } from "node:os";
+import { arch, cpus, homedir, release, tmpdir } from "node:os";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import {
   lstat,
@@ -74,6 +74,7 @@ import { assertFunctionalWitnessObservation } from "./comparison-functional-witn
 import {
   admitPinnedSourceClasspath,
   admitReleasedClasspath,
+  verifyCompiledOracle,
   comparisonJavaTools,
   compileComparisonOracle,
   executeComparisonProcess,
@@ -93,9 +94,11 @@ import {
   assertMeasurementEnvelope,
   admitsFixedReserve,
   assessCampaignMeasurement,
+  backgroundCpuProtocol,
   declaresPerformanceAffinity,
   normalizeBackgroundCpuLimit,
   observeLoadWorkers,
+  plannedLoadWorkers,
   sealMeasurementHost,
 } from "./comparison-measurement.mjs";
 import {
@@ -1149,18 +1152,7 @@ export function publicLoadSampler({
       subject = { ...jsRequest, sourceTransport: sampling.jsTransport };
     }
     const startedAtMs = Date.now();
-    const performance = {
-      ...sampling,
-      mode,
-      sampleId: name,
-      ...(isolated
-        ? {
-            loadOnly: true,
-            materializeAxioms: isolated.materializeAxioms,
-            allocationProfile: isolated.allocationProfile,
-          }
-        : {}),
-    };
+    const performance = workerProtocol(slot, isolated);
     let result;
     try {
       let worker;
@@ -1226,6 +1218,19 @@ export function publicLoadSampler({
       });
     }
     return result;
+  };
+}
+
+function workerProtocol({ protocol, mode, sampleId }, isolated) {
+  return {
+    ...protocol,
+    mode,
+    sampleId,
+    ...(isolated && {
+      loadOnly: true,
+      materializeAxioms: isolated.materializeAxioms,
+      allocationProfile: isolated.allocationProfile,
+    }),
   };
 }
 
@@ -1384,6 +1389,8 @@ function caseRequests(
       ? { loaderOptions: definition.jsLoaderOptions }
       : {}),
   };
+  if (!oracle && environment.isolatedLoad?.engines.join() === "js")
+    return { jsRequest };
   const nativeRequest = {
     schemaVersion: 1,
     caseId,
@@ -4057,11 +4064,7 @@ async function initializeCase(output, entry) {
   return directory;
 }
 
-async function executeComparisonCases(request, environment, available, block) {
-  const planned = request.plannedCases ? new Set(request.plannedCases) : null;
-  const entries = planned
-    ? available.filter(({ caseId }) => planned.has(caseId))
-    : available;
+function isolatedSelection(request, entries) {
   const isolatedLoad = request.loadOnly
     ? {
         engines:
@@ -4082,6 +4085,596 @@ async function executeComparisonCases(request, environment, available, block) {
       request.measurements)
   )
     throw new Error("Invalid isolated load selection");
+  return isolatedLoad;
+}
+
+/** Internal selection shared by the owner and the protected Job. */
+export async function selectIsolatedInvocation(request, settings) {
+  assert.equal(request.action, "run");
+  assert.equal(request.loadOnly, true);
+  for (const key of Object.keys(request)) {
+    if (request[key] === undefined) continue;
+    assert.ok(
+      [
+        "action",
+        "loadOnly",
+        "input",
+        "scenario",
+        "profile",
+        "parsingMode",
+        "imports",
+        "javaXml",
+        "javaTurtle",
+        "loadEngine",
+        "sourceTransport",
+        "materializeAxioms",
+        "allocationProfile",
+      ].includes(key),
+      "Unexpected isolated request " + key,
+    );
+  }
+  assert.ok(request.input && request.input.length);
+  assert.ok(
+    request.scenario === undefined || request.scenario === "direct-load",
+  );
+  assert.ok(
+    request.loadEngine === undefined ||
+      ["js", "java", "both"].includes(request.loadEngine),
+  );
+  for (const key of ["materializeAxioms", "allocationProfile"])
+    if (request[key] !== undefined)
+      assert.equal(typeof request[key], "boolean");
+  assert.ok(!usesJavaRdfLoad(request, settings));
+  if (settings.memoryGuard !== undefined)
+    assert.equal(settings.memoryGuard, true);
+  for (const key of ["offline", "reservedHost"])
+    if (settings[key] !== undefined)
+      assert.equal(typeof settings[key], "boolean");
+  if (settings.timeoutMs !== undefined)
+    assert.ok(
+      Number.isSafeInteger(settings.timeoutMs) && settings.timeoutMs > 0,
+    );
+  normalizeBackgroundCpuLimit(settings.backgroundCpuLimit);
+  for (const key of Object.keys(settings)) {
+    if (settings[key] === undefined) continue;
+    assert.ok(
+      [
+        "cacheDirectory",
+        "outputDirectory",
+        "localSeeds",
+        "offline",
+        "javaHome",
+        "javaSelection",
+        "mavenDirectory",
+        "classpathFile",
+        "javaBuildCacheDirectory",
+        "envelopeName",
+        "memoryBudgetMiB",
+        "nodeHeapMiB",
+        "javaHeapMiB",
+        "memoryGuard",
+        "performanceProtocol",
+        "timeoutMs",
+        "reservedHost",
+        "backgroundCpuLimit",
+      ].includes(key),
+      "Unexpected isolated option " + key,
+    );
+  }
+  const entries = comparisonCases(request);
+  const isolatedLoad = isolatedSelection(request, entries);
+  assert.ok(
+    entries.length &&
+      entries.every(
+        ({ definition }) =>
+          !definition.originalRdfXml &&
+          !definition.loadSequence &&
+          definition.syntaxCoverage?.pairing !== "unsupported" &&
+          definition.oracle?.kind !== "pinned-source",
+      ),
+  );
+  const options = await selectComparisonEnvelope(
+    settings,
+    entries.map(({ input }) => input.id),
+  );
+  assert.ok(["standard", "constrainedHost"].includes(options.envelope.name));
+  const performanceProtocol = measurementProtocol(options);
+  assert.equal(Object.keys(performanceProtocol).length, 3);
+  const { checkIsolatedSize } = await import("../performance/records.mjs");
+  checkIsolatedSize(entries.length, performanceProtocol.coldSamples);
+  const roster = measurementRoster(entries, {
+    isolatedLoad,
+    performanceProtocol,
+  });
+  return { entries, options, isolatedLoad, performanceProtocol, roster };
+}
+
+async function isolatedLaunch(binding) {
+  const { request, settings, method, runs, launchId, installation } = binding;
+  const selection = await selectIsolatedInvocation(request, settings);
+  const { options, isolatedLoad, performanceProtocol, roster, entries } =
+    selection;
+  const output = options.outputDirectory;
+  assert.ok(isAbsolute(output) && isAbsolute(options.cacheDirectory));
+  assertSourceQualificationOutputDirectory(repository, output);
+  assert.equal(isolatedLoad.engines.includes("js"), Boolean(installation));
+  assert.equal(runs.length, isolatedLoad.engines.length);
+  const start = {
+    launchId,
+    platform: process.platform,
+    protectedJob: process.platform === "win32",
+    measurementScope: "manager-load",
+    sourceTiming: null,
+    requestedProtocol: performanceProtocol,
+    requestedMemory: {
+      jobMiB: options.memoryBudgetMiB,
+      nodeHeapMiB: options.nodeHeapMiB,
+      javaHeapMiB: options.javaHeapMiB,
+    },
+    envelope: options.envelope,
+    isolatedLoad,
+    roster,
+    method,
+    runs,
+    required: entries.map(({ caseId }) => caseId),
+    subject: installation?.identity ?? null,
+    packed: installation
+      ? installation.identity.source !== "signed-source"
+      : true,
+    reservedHost: options.reservedHost === true,
+    backgroundCpuLimit: normalizeBackgroundCpuLimit(options.backgroundCpuLimit),
+    backgroundCpuProtocol,
+  };
+  return {
+    entries,
+    output,
+    start,
+    options: {
+      ...options,
+      isolatedLoad,
+      performanceProtocol,
+      measurement: start,
+      measurementHostPath: join(output, "host-observations.jsonl"),
+    },
+  };
+}
+
+async function checkIsolatedSubject(slot) {
+  const { root, identity, consumerDirectory, packageDirectory, controlDigest } =
+    slot;
+  assert.equal(await realpath(root), root);
+  assert.equal(consumerDirectory, join(root, "consumer"));
+  assert.equal(
+    packageDirectory,
+    join(consumerDirectory, "node_modules", "owlapi"),
+  );
+  let admitted;
+  if (identity.source === "signed-source") {
+    const { reopenSignedSource, signedSourceCoordinate } =
+      await import("../performance/subject.mjs");
+    admitted = await reopenSignedSource(
+      signedSourceCoordinate(identity.commit),
+      root,
+      identity,
+    );
+  } else {
+    assert.ok(["npm", "archive"].includes(identity.source));
+    const path = join(root, "package.tgz");
+    assert.equal(sha256(await readFile(path)), identity.archive);
+    admitted = await admitInstalledCandidate(
+      consumerDirectory,
+      await readConsumerControls(consumerDirectory),
+      path,
+      { name: identity.name, version: identity.version },
+    );
+  }
+  assert.equal(admitted.controlDigest, controlDigest);
+  assert.equal(await admitted.verify(), identity.installed);
+}
+
+/** Rebuild the attempt from fixed inputs. Only the Job compiles the helper.
+ * Drain checks its manifest, JDK and ordered release classpath in place. */
+async function admitIsolated(binding, environment, prepare) {
+  const { method, runs, installation, directory } = binding;
+  const { entries, output, start, options } = await isolatedLaunch(binding);
+  const { isolatedLoad } = start;
+  const { checkHarness, benchmarkPolicy, releasedJavaIdentity } =
+    await import("../performance/plan.mjs");
+  const { verifyInputs } = await import("../performance/verify-inputs.mjs");
+  const expected = { ...start };
+  delete expected.launchId;
+  async function checkLaunch() {
+    await checkHarness(method);
+    assert.ok(
+      jsonEquals(await verifyMeasurementStart(output, expected), start),
+      "Changed isolated launch",
+    );
+    if (installation) await checkIsolatedSubject(installation);
+  }
+  await checkLaunch();
+  options.localSeeds = new Map(options.localSeeds);
+  options.packageDirectory = installation?.packageDirectory ?? null;
+  options.consumerDirectory = installation?.consumerDirectory ?? null;
+  let java;
+  let oracle = null;
+  let nativeIdentity;
+  if (isolatedLoad.engines.includes("java")) {
+    if (prepare)
+      java = await compileComparisonOracle(
+        options,
+        output,
+        await admitReleasedClasspath(options),
+      );
+    oracle = await verifyCompiledOracle(output, options, true);
+    if (prepare) {
+      assert.deepEqual(oracle.identity, java.identity);
+      assert.equal(oracle.manifestSha256, java.helperBuild.manifestSha256);
+    }
+    const { jdk, harnessDigests, ...release } = oracle.identity;
+    assert.ok(harnessDigests.length);
+    nativeIdentity = releasedJavaIdentity(options, release, jdk);
+  }
+  const participants = isolatedLoad.engines.map((engine, i) => ({
+    engine,
+    run: runs[i],
+    identity: engine === "java" ? nativeIdentity : installation.identity,
+  }));
+  const policy = await benchmarkPolicy();
+  const inputs = {
+    measurement: start,
+    participants,
+    policy,
+    oracle,
+    node: process.version,
+    harnessSha256: await currentHarnessIdentity(),
+  };
+  const executionId = comparisonIdentity(inputs);
+  const attempt = { schemaVersion: 1, executionId, ...inputs };
+  if (prepare) await publishComparisonJson(output, "attempt.json", attempt);
+  const requests = [];
+  const cases = [];
+  for (const entry of entries) {
+    if (prepare) await initializeCase(output, entry);
+    const { caseId, definition } = entry;
+    const pair = caseRequests(
+      entry,
+      options,
+      oracle?.identity,
+      ["load-only"],
+      executionId,
+      await resolvedDocuments(entry, options, false),
+    );
+    requests.push(pair);
+    cases.push({
+      t: "case",
+      n: cases.length + 1,
+      caseId,
+      definition,
+      executionId,
+      admission: comparisonIdentity({ attempt, requests: pair }),
+    });
+  }
+  async function verify() {
+    await checkLaunch();
+    assert.ok(
+      jsonEquals(await readJson(join(output, "attempt.json")), attempt),
+      "Changed isolated attempt",
+    );
+    if (oracle)
+      assert.deepEqual(
+        await verifyCompiledOracle(output, options, true),
+        oracle,
+      );
+    for (const { caseId, definition } of entries)
+      assert.ok(
+        jsonEquals(await readJson(join(output, caseId, "case.json")), {
+          caseId,
+          ...definition,
+        }),
+        "Changed isolated case",
+      );
+  }
+  if (!prepare) {
+    await verify();
+    for (const [i, { caseId }] of entries.entries()) {
+      const { groups } = plannedLoadWorkers(caseId, options);
+      for (const { positions } of groups)
+        for (const slot of positions) {
+          const pair = requests[i];
+          const subject =
+            slot.engine === "js" ? pair.jsRequest : pair.nativeRequest;
+          const actual = await readJson(
+            join(output, caseId, slot.sampleId + "-request.json"),
+          );
+          assert.ok(
+            jsonEquals(actual, {
+              ...subject,
+              performance: workerProtocol(slot, isolatedLoad),
+            }),
+            "Changed isolated worker request",
+          );
+        }
+    }
+    await verifyInputs(requests.map(({ jsRequest }) => jsRequest));
+  }
+  return {
+    input: {
+      method,
+      policy,
+      participants,
+      cases,
+      start,
+      isolatedLoad,
+      environment,
+      directory,
+      output,
+    },
+    attempt,
+    requests,
+    options,
+    java,
+    verify,
+  };
+}
+
+async function protectedIsolatedWorker(block, request, environment, publish) {
+  const { grant, binding } = block;
+  const { output, options, start } = await isolatedLaunch(binding);
+  assert.deepEqual(request, binding.request);
+  assert.deepEqual(environment, {
+    ...options,
+    localSeeds: new Map(options.localSeeds),
+  });
+  const { checkBlockAdmission } = await import("../performance/block-host.mjs");
+  const { runIsolatedController } =
+    await import("../performance/isolated-trial.mjs");
+  const samples = [];
+  let executionId;
+  await runIsolatedController(
+    options,
+    grant,
+    (result) => publish({ result, samples, executionId }),
+    async (host) => {
+      checkBlockAdmission(await nativeHostObservations(output), start.envelope);
+      const admitted = await admitIsolated(binding, host.environment, true);
+      executionId = admitted.attempt.executionId;
+      return { ...admitted, retain: (sample) => samples.push(sample) };
+    },
+    publicLoadSampler,
+  );
+}
+
+/** Validate the entire cold roster with the existing isolated report owner.
+ * The result remains diagnostic where work differs or profiling is active. */
+export function isolatedOutcomes(start, executionId, samples) {
+  const { isolatedLoad, required, requestedProtocol, roster } = start;
+  assert.equal(samples.length, roster.length);
+  const groups = new Map(
+    required.map((id) => [
+      id,
+      Object.fromEntries(
+        isolatedLoad.engines.map((engine) => [engine, { cold: [] }]),
+      ),
+    ]),
+  );
+  for (const [i, sample] of samples.entries()) {
+    const { caseId, sampleId } = roster[i];
+    assert.equal(sample.executionId, executionId);
+    assert.equal(sample.caseId, caseId);
+    assert.equal(sample.sampleId, sampleId);
+    const engine = sampleId.split("-")[0];
+    groups.get(caseId)[engine].cold.push(sample);
+  }
+  return required.map((caseId) => ({
+    caseId,
+    ...isolatedLoadReport(
+      groups.get(caseId),
+      { ...isolatedLoad, coldSamples: requestedProtocol.coldSamples },
+      { caseId, executionId },
+    ),
+  }));
+}
+
+async function drainIsolated(binding, reply) {
+  const { checkBlockSeal } = await import("../performance/block-host.mjs");
+  const { start, options, output } = await isolatedLaunch(binding);
+  const { samples, executionId } = reply;
+  const host = await readJson(join(output, "measurement-host.json"));
+  const { admission } = checkBlockSeal(
+    await readFile(options.measurementHostPath),
+    host,
+    executionId,
+    start,
+  );
+  for (const { workerWindow } of samples) {
+    assert.ok(workerWindow.startedAtMs >= Date.parse(admission.timestamp));
+    assert.ok(
+      workerWindow.finishedAtMs <=
+        Date.parse(host.original.observations.at(-1).timestamp),
+    );
+  }
+  const { input, attempt } = await admitIsolated(
+    binding,
+    {
+      platform: process.platform,
+      arch: arch(),
+      release: release(),
+      cpu: cpus()[0].model,
+      runtime: process.version,
+      heapMiB: options.nodeHeapMiB,
+      jobMiB: admission.budgetMiB,
+      affinity: admission.processor.appliedMask,
+      power: admission.powerPlan ?? "unavailable",
+      compileCache: false,
+    },
+    false,
+  );
+  assert.equal(executionId, attempt.executionId);
+  const measurement = assessCampaignMeasurement({
+    executionId,
+    plan: start,
+    seal: host,
+    samples,
+    pairedWork: false,
+  });
+  return { input, attempt, samples, measurement };
+}
+
+/** Internal adapter for the performance command. There is no CLI cutover here. */
+export async function measureProtectedIsolated(
+  request,
+  environment,
+  coordinate,
+  directory = join(homedir(), ".owlapi", "runs"),
+) {
+  const snapshot = structuredClone({
+    request,
+    settings: {
+      ...environment,
+      localSeeds: [...(environment.localSeeds ?? [])],
+    },
+    coordinate,
+  });
+  const clean = (value) =>
+    Object.fromEntries(
+      Object.entries(value).filter(([, item]) => item !== undefined),
+    );
+  request = clean(snapshot.request);
+  const settings = clean(snapshot.settings);
+  coordinate = snapshot.coordinate;
+  comparisonIdentity({ request, settings });
+  const { requireMeasurementHost } = await import("../performance/runner.mjs");
+  requireMeasurementHost();
+  const { isolatedLoad } = await selectIsolatedInvocation(request, settings);
+  assert.equal(Boolean(coordinate), isolatedLoad.engines.includes("js"));
+  assert.ok(
+    isAbsolute(settings.outputDirectory) && isAbsolute(settings.cacheDirectory),
+  );
+  assertSourceQualificationOutputDirectory(
+    repository,
+    settings.outputDirectory,
+  );
+  assert.ok(isAbsolute(directory));
+  const { measurementMethod } = await import("../performance/plan.mjs");
+  const { newRunId, readRun } = await import("../performance/records.mjs");
+  const { measureIsolated } = await import("../performance/isolated-trial.mjs");
+  const method = await measurementMethod();
+  return withComparisonHostLock(async () => {
+    let installation = null;
+    let subject;
+    let root;
+    let keep = false;
+    try {
+      if (coordinate) {
+        const { admitSignedSource, installSubject, signedSourceCoordinate } =
+          await import("../performance/subject.mjs");
+        root = await mkdtemp(
+          join(await realpath(tmpdir()), "owlapi-isolated-"),
+        );
+        if (coordinate.source === "signed-source") {
+          subject = await admitSignedSource(
+            signedSourceCoordinate(coordinate.commit),
+            root,
+          );
+        } else {
+          assert.ok(
+            !settings.offline,
+            "Package acquisition requires registry authentication",
+          );
+          subject = await installSubject(coordinate, root);
+        }
+        const { identity, consumerDirectory, packageDirectory, controlDigest } =
+          subject;
+        installation = {
+          root,
+          identity,
+          consumerDirectory,
+          packageDirectory,
+          controlDigest,
+        };
+      }
+      const binding = frozenSnapshot({
+        request,
+        settings,
+        installation,
+        method,
+        directory,
+        launchId: randomUUID(),
+        runs: isolatedLoad.engines.map(() => newRunId()),
+      });
+      const { options, start, output } = await isolatedLaunch(binding);
+      await mkdir(directory, { recursive: true });
+      await mkdir(dirname(output), { recursive: true });
+      await mkdir(output);
+      await publishComparisonJson(output, "measurement-start.json", {
+        plan: start,
+        sha256: comparisonIdentity(start),
+      });
+      let reply;
+      let cases;
+      let measurement;
+      const paths = await measureIsolated({
+        blockLaunchReceipt,
+        async dispatch(grant) {
+          try {
+            reply = await runWindowsComparisonJob(
+              request,
+              options,
+              fileURLToPath(import.meta.url),
+              { kind: "isolated-load/1", grant, binding },
+            );
+            return reply.result;
+          } finally {
+            const attempt = await optionalEvidence(
+              join(output, "attempt.json"),
+            );
+            const seal = sealMeasurementHost(
+              attempt?.executionId ?? null,
+              start,
+              await nativeHostObservations(output),
+              reply ? "exited" : "interrupted",
+            );
+            await publishComparisonJson(output, "measurement-host.json", seal);
+          }
+        },
+        async reopen() {
+          if (subject)
+            assert.equal(
+              await subject.verify(),
+              installation.identity.installed,
+            );
+          const retained = await drainIsolated(binding, reply);
+          cases = isolatedOutcomes(start, reply.executionId, reply.samples);
+          measurement = retained.measurement;
+          return retained;
+        },
+      });
+      assert.equal(paths.length, binding.runs.length);
+      for (const [i, path] of paths.entries()) {
+        const pin = reply.result.prepared[i];
+        assert.equal(path, join(directory, binding.runs[i] + ".jsonl"));
+        assert.equal(sha256(await readFile(path)), pin.sha256);
+        const record = await readRun(path);
+        assert.equal(record.run.run, binding.runs[i]);
+        assert.equal(record.run.launch, comparisonIdentity(start));
+        assert.deepEqual(record.end, pin.end);
+      }
+      return { executionId: reply.executionId, paths, cases, measurement };
+    } catch (error) {
+      keep = error instanceof ControllerDrainError;
+      throw error;
+    } finally {
+      if (root && !keep) await rm(root, { recursive: true, force: true });
+    }
+  });
+}
+
+async function executeComparisonCases(request, environment, available, block) {
+  const planned = request.plannedCases ? new Set(request.plannedCases) : null;
+  const entries = planned
+    ? available.filter(({ caseId }) => planned.has(caseId))
+    : available;
+  const isolatedLoad = isolatedSelection(request, entries);
   if (planned && (entries.length === 0 || entries.length !== planned.size))
     throw new Error(
       "The frozen corpus shard differs from the selected case registry",
@@ -5544,6 +6137,10 @@ export async function runComparisonWorker(mode, path) {
   environment.localSeeds = new Map(environment.localSeeds);
   const publish = (result) =>
     publishComparisonJson(dirname(path), "result.json", result);
+  if (block?.kind === "isolated-load/1") {
+    assert.equal(mode, "--protected-comparison");
+    return protectedIsolatedWorker(block, request, environment, publish);
+  }
   if (block !== undefined) {
     assert.ok(mode !== "--node-heap-comparison");
     const { verifyBlockLaunch } = await import("../performance/block-host.mjs");

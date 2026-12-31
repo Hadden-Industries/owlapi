@@ -1361,14 +1361,14 @@
         "util/performance/block-plan.mjs",
         "util/owlapi-reference/comparison-clock.mjs"
       ],
-      "callers": "Comparison series planning, records and protected runBlockCampaign adapter pending command cutover",
+      "callers": "Comparison series planning, records and protected runBlockCampaign and measureProtectedIsolated adapters pending command cutover",
       "subject": "Admitted JS and native Java load worker receipts",
       "operation": "Reopen the original launch, subjects, Java helper and semantic receipts, group native inputs, validate cold, warm and balanced readings against ordered slots, and reconstruct host admission after controller drain",
       "metrics": "Manager and source-through-load ns, worker window ms, memory bytes, counts and refusals",
       "output": "Typed observation without private diagnostics and owner receipt bound to native host events",
       "readers": "Block observation replay and existing comparison clock readers",
       "replacement": "One shared validation path for the current writer and replay",
-      "parity": "block-reader.test.mjs and block-receipts.test.mjs check sealed replay, private diagnostics, controls and shared Java ownership without campaign credit. comparison-block-route.test.mjs and block-owner.test.mjs exercise the protected Job wire, private siblings and post-drain replay. block-plan.test.mjs, block-observation.test.mjs, block-host.test.mjs and records.test.mjs check original selection, Java sharing, transport, nested timing, refusal, interruption, grant consumption and physical handoff for block runs. isolated-observation.test.mjs and records.test.mjs check separate standalone cold files, private witness and allocation pins, materialization, global order and interruption pending isolated command cutover.",
+      "parity": "block-reader.test.mjs and block-receipts.test.mjs check sealed replay, private diagnostics, controls and shared Java ownership without campaign credit. comparison-block-route.test.mjs and block-owner.test.mjs exercise the protected Job wire, private siblings and post-drain replay. block-plan.test.mjs, block-observation.test.mjs, block-host.test.mjs and records.test.mjs check original selection, Java sharing, transport, nested timing, refusal, interruption, grant consumption and physical handoff for block runs. isolated-observation.test.mjs and records.test.mjs check separate standalone cold files, private witness and allocation pins, materialization, global order and interruption. isolated-owner.test.mjs and isolated-handoff.test.mjs check cold selection, protected dispatch, worker requests, input bytes, host drain and sealed records offline with substituted engine and Job processes.",
       "retirement": "Keep shared checks while referenced by current records or historical replay."
     },
     {

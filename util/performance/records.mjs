@@ -907,17 +907,27 @@ function checkIsolatedPlan(plan, cases) {
   return Number(ids.size > 0);
 }
 
+/** Reject unbounded cold schedules before allocating the launch roster. */
+export function checkIsolatedSize(caseCount, coldSamples, limit = runLimit) {
+  const count = caseCount * coldSamples;
+  if (
+    !Number.isSafeInteger(count) ||
+    count < 1 ||
+    count * isolatedWorkerBytes > Math.min(runLimit, limit)
+  )
+    throw Error("Invalid isolated roster or size limit");
+  return count;
+}
+
 /** Keep original global launch positions, including gaps for the other
  * engine. Each role owns an independent standalone file and no roster. */
 export function isolatedDispatch(plan, cases) {
-  const count = cases.length * plan.performanceProtocol.coldSamples;
-  if (
-    !isolatedProtocol(plan) ||
-    !Number.isSafeInteger(count) ||
-    count < 1 ||
-    count * isolatedWorkerBytes > Math.min(runLimit, plan.rules.maxRunBytes)
-  )
-    throw Error("Invalid isolated roster or size limit");
+  if (!isolatedProtocol(plan)) throw Error("Invalid isolated protocol");
+  const count = checkIsolatedSize(
+    cases.length,
+    plan.performanceProtocol.coldSamples,
+    plan.rules.maxRunBytes,
+  );
   let n = 0;
   const turns = [];
   for (const entry of cases) {
