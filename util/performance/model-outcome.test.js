@@ -13,6 +13,7 @@ function outcome({
   drop = false,
   version = "urn:v1",
   declaration = "urn:import",
+  leftover,
 } = {}) {
   const blank = (id, documentScope = scope) => [
     "OWLAnonymousIndividual",
@@ -56,7 +57,19 @@ function outcome({
   return modelOutcome(
     root,
     new Set(reverse ? [imported, root] : [root, imported]),
-    { getOntologyFormat: () => undefined },
+    {
+      getOntologyFormat: (member) =>
+        member !== root || !leftover
+          ? undefined
+          : {
+              getOntologyLoaderMetaData: () => ({
+                getHeaderState: () => "PARSED_ONE_HEADER",
+                getTripleCount: () => 1,
+                getGuessedDeclarations: () => [],
+                getUnparsedTriples: () => [leftover],
+              }),
+            },
+    },
   );
 }
 
@@ -275,6 +288,188 @@ function observeFacts(axioms, diagnostics = [], triples = [], sourceStructure) {
 
 const factory = OWLManager.createOWLOntologyManager().getOWLDataFactory();
 const anonymous = (id) => factory.getOWLAnonymousIndividual(id);
+
+const profiles = ["normative-v1", "java-owlapi-5.5.1"];
+async function parseFacts(behaviorProfileId, body, format = "turtle") {
+  const manager = OWLManager.createOWLOntologyManager({ behaviorProfileId });
+  const text =
+    format === "turtle"
+      ? `@prefix owl: <http://www.w3.org/2002/07/owl#> .
+  @prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+  @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> . ${body}`
+      : `<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:owl="http://www.w3.org/2002/07/owl#">${body}</rdf:RDF>`;
+  const {
+    ontology,
+    documents: [{ context }],
+  } = await manager.loadOntologyGraphFromOntologyDocument(
+    new StringDocumentSource(text, { format, documentIRI: "urn:doc" }),
+    { behaviorProfileId, parsingMode: "compatible", collectWarnings: true },
+  );
+  const observe = (diagnostics = context.diagnostics) =>
+    modelOutcome(
+      ontology,
+      manager.getImportsClosure(ontology),
+      manager,
+      new Map([[ontology, { ...context, diagnostics }]]),
+    );
+  return { observe, diagnostics: context.diagnostics };
+}
+
+test.each(profiles)(
+  "mixed headers survive fresh %s parser blank labels",
+  async (profile) => {
+    const load = () =>
+      parseFacts(profile, "<urn:other> a owl:Ontology . _:a a owl:Ontology .");
+    const { observe, diagnostics } = await load();
+    assert.ok(
+      diagnostics.some((d) => d.code === "RDF_MULTIPLE_ONTOLOGY_HEADERS"),
+    );
+    assert.equal(observe(), (await load()).observe());
+  },
+);
+
+test("header resources include numeric blank labels and arbitrary absolute schemes", () => {
+  const observe = (id, iri = "x+scheme.foo:abc", selected = id) =>
+    observeFacts(
+      [],
+      [
+        {
+          code: "RDF_MULTIPLE_ONTOLOGY_HEADERS",
+          selectedOntologyIRI: selected,
+          candidateOntologyIRIs: [iri, id],
+        },
+      ],
+    );
+  assert.equal(observe("01"), observe("02"));
+  assert.notEqual(observe("01"), observe("01", "x+scheme.foo:def"));
+  assert.notEqual(observe("01"), observe("01", undefined, "02"));
+});
+
+test.each([
+  [
+    profiles[0],
+    "RDFXML_STRAY_ATTRIBUTE_SKIPPED",
+    '<owl:Ontology rdf:about="urn:doc" tyypo="x"/>',
+    ["attribute"],
+    "rdfxml",
+  ],
+  [
+    profiles[1],
+    "RDF_LIST_NON_NIL_TERMINATOR",
+    "<urn:z> owl:propertyChainAxiom [rdf:first <urn:q>; rdf:rest [rdf:first <urn:p>; rdf:rest <urn:end>]] .",
+    ["terminator"],
+    "turtle",
+  ],
+  ...profiles.map((profile) => [
+    profile,
+    "RDF_OWL_FULL_DATA_PROPERTY_RANGE_AS_CLASS",
+    "<urn:p> a owl:DatatypeProperty ; rdfs:range <urn:C> . <urn:C> a owl:Class .",
+    ["property", "range"],
+    "turtle",
+  ]),
+  [
+    profiles[1],
+    "RDF_UNDECLARED_ANNOTATION_PROPERTY",
+    '_:a a <urn:A> . _:a <urn:p> "x" .',
+    ["subject"],
+    "turtle",
+  ],
+])(
+  "%s retains %s recovery fields privately",
+  async (profile, code, body, keys, format) => {
+    const { observe, diagnostics } = await parseFacts(profile, body, format);
+    const original = diagnostics.find((d) => d.code === code);
+    assert.ok(original);
+    const change = (fields) =>
+      observe(
+        diagnostics.map((d) => (d === original ? { ...d, ...fields } : d)),
+      );
+    assert.equal(change({ message: "private", path: "private" }), observe());
+    for (const key of keys) {
+      assert.equal(typeof original[key], "string");
+      assert.notEqual(change({ [key]: "urn:changed" }), observe(), key);
+    }
+  },
+);
+
+test("partial resource warnings share blank identities while literal objects remain lexical", () => {
+  const observe = (id, subject = id, predicate = "urn:p", object = "01") =>
+    observeFacts(
+      [],
+      [
+        { code: "RDF_DETACHED_SUBCLASS_ANNOTATION", subject: id },
+        {
+          code: "RDF_REPEATED_CLASS_EXPRESSION_ANNOTATION",
+          subject,
+          predicate,
+        },
+        {
+          code: "RDF_OWL_FULL_OBJECT_PROPERTY_LITERAL",
+          subject: id,
+          predicate: "urn:q",
+          object,
+        },
+      ],
+    );
+  assert.equal(observe("01"), observe("02"));
+  assert.notEqual(observe("01"), observe("01", "02"));
+  assert.notEqual(observe("01"), observe("01", "01", "urn:z"));
+  assert.notEqual(observe("01"), observe("01", "01", "urn:p", "02"));
+});
+
+test("a parsed leftover follows the anchored OWL individual", async () => {
+  const observe = async (a, b, target) =>
+    (
+      await parseFacts(
+        profiles[0],
+        `<urn:A> a owl:Class . <urn:B> a owl:Class . _:${a} a <urn:A> . _:${b} a <urn:B> . _:${target} <urn:p> "x" .`,
+      )
+    ).observe();
+  assert.equal(await observe("a", "b", "a"), await observe("z", "y", "z"));
+  assert.notEqual(await observe("a", "b", "a"), await observe("a", "b", "b"));
+});
+
+test("only unambiguous local OWL labels anchor RDF references", () => {
+  const triple = (value) => ({
+    subject: { termType: "BlankNode", value },
+    predicate: { termType: "NamedNode", value: "urn:p" },
+    object: { termType: "Literal", value: "x" },
+  });
+  const original = outcome({ leftover: triple("a") });
+  assert.equal(
+    original,
+    outcome({
+      label: "z",
+      scope: "fresh",
+      reverse: true,
+      leftover: triple("z"),
+    }),
+  );
+  assert.notEqual(original, outcome({ leftover: triple("b") }));
+  const assertion = (scope, iri) => ({
+    toStructuralTuple: () => [
+      "OWLClassAssertionAxiom",
+      ["OWLClass", ["IRI", iri]],
+      ["OWLAnonymousIndividual", scope, "a"],
+      [],
+    ],
+  });
+  const axioms = [assertion("first", "urn:C"), assertion("second", "urn:D")];
+  assert.equal(
+    observeFacts(axioms, [], [triple("a")]),
+    observeFacts(axioms.reverse(), [], [triple("a")]),
+  );
+  const symmetric = ["a", "b"].map((id) =>
+    factory.getOWLClassAssertionAxiom(
+      factory.getOWLClass(IRI.create("urn:C")),
+      anonymous(id),
+    ),
+  );
+  assert.equal(
+    observeFacts(symmetric, [], [triple("a")]),
+    observeFacts(symmetric.reverse(), [], [triple("b")]),
+  );
+});
 const property = (id) => factory.getOWLObjectProperty(IRI.create("urn:" + id));
 
 test("an anchored oneOf tolerates factory reordering, a chain retains direction", () => {
@@ -447,10 +642,11 @@ test("RDF cycles are document-local and search exhaustion retains no partial cer
   );
   const spend = searchBudget();
   for (let i = 0; i < 999999; i++) spend();
-  const index = referenceIndex("BlankNode", spend);
+  const index = referenceIndex(spend);
+  const document = index.document("BlankNode");
   const hashes = [];
   for (const { subject, object } of cycle(["a", "b", "c"]))
-    index.collect(
+    document.collectRdf(
       [
         ["BlankNode", subject.value],
         ["BlankNode", object.value],

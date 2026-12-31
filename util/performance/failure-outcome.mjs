@@ -15,8 +15,9 @@ const list = (values, project) =>
 // Use a private tag so arbitrary lexical strings cannot become references.
 export const rdfBlank = Symbol("BlankNode");
 
+const blankReference = (value) => [rdfBlank, value];
 /** Project public RDF descriptors without retaining parser metadata. */
-export function rdfTerm(term, blank = (value) => [rdfBlank, value]) {
+export function rdfTerm(term, blank = blankReference) {
   const { termType, value, datatype, language, direction } = term ?? {};
   if (typeof termType !== "string" || typeof value !== "string") return null;
   if (termType === "BlankNode") return blank(value);
@@ -32,7 +33,15 @@ export function rdfTerm(term, blank = (value) => [rdfBlank, value]) {
     : [termType, value];
 }
 
-function statement(details, blank) {
+// Resource-only diagnostic slots expose term.value without termType. The
+// parser resolves named IRIs before reporting them. Mirror its scheme rule
+// here so a measured package never depends on checkout parser internals.
+function resource(value, blank) {
+  if (typeof value !== "string") return null;
+  return /^[A-Za-z][A-Za-z0-9+.-]*:/u.test(value) ? value : blank(value);
+}
+
+function statement(category, details, blank) {
   const { quad, graph, subject, predicate, object } = details;
   if (quad) {
     const terms = [quad.graph, quad.subject, quad.predicate, quad.object];
@@ -45,6 +54,15 @@ function statement(details, blank) {
     )
       return terms.map((term) => rdfTerm(term, blank));
   }
+  if (
+    category === "RDF_UNDECLARED_ANNOTATION_PROPERTY" ||
+    category === "RDF_DETACHED_SUBCLASS_ANNOTATION"
+  )
+    return ["subject", resource(subject, blank)];
+  if (category === "RDF_REPEATED_CLASS_EXPRESSION_ANNOTATION")
+    return ["annotation", resource(subject, blank), text(predicate)];
+  if (category === "RDF_OWL_FULL_OBJECT_PROPERTY_LITERAL")
+    return ["literal", resource(subject, blank), text(predicate), text(object)];
   return [subject, predicate, object].every(
     (value) => typeof value === "string",
   )
@@ -54,12 +72,12 @@ function statement(details, blank) {
 
 /** Only these structured facts enter the private digest. Generic error IRIs
  * may describe input paths, unlike typed import IRIs or RDF recovery facts. */
-export function diagnosticIdentity(category, details, blank) {
+export function diagnosticIdentity(category, details, blank = blankReference) {
   return [
     "diagnostic",
     identifier(category),
     identifier(details.severity),
-    statement(details, blank),
+    statement(category, details, blank),
     identifier(details.reason),
     identifier(details.resource),
     identifier(details.termType),
@@ -67,8 +85,20 @@ export function diagnosticIdentity(category, details, blank) {
     number(details.observed),
     number(details.line),
     number(details.column),
-    text(details.selectedOntologyIRI),
-    list(details.candidateOntologyIRIs, text),
+    resource(details.selectedOntologyIRI, blank),
+    list(details.candidateOntologyIRIs, (value) => resource(value, blank)),
+    category === "RDFXML_STRAY_ATTRIBUTE_SKIPPED"
+      ? text(details.attribute)
+      : null,
+    category === "RDF_LIST_NON_NIL_TERMINATOR"
+      ? resource(details.terminator, blank)
+      : null,
+    category === "RDF_OWL_FULL_DATA_PROPERTY_RANGE_AS_CLASS" ||
+    (category === "OWL_SYNTAX_ERROR" &&
+      typeof details.property === "string" &&
+      typeof details.range === "string")
+      ? [resource(details.property, blank), resource(details.range, blank)]
+      : null,
     text(details.subProperty),
     text(details.superProperty),
     text(details.importIRI?.value),

@@ -162,17 +162,15 @@ export function searchBudget() {
 
 /** Ground rows leave only a hash. Connected blank-bearing rows share one
  * bijection, with equal disconnected components counted independently. */
-export function referenceIndex(blankKind, spend) {
+export function referenceIndex(spend) {
   const labels = new Map();
-  function collect(tuple, context, hashes) {
+  const localNodes = [];
+  function collect(tuple, context, hashes, blankKind, resolve) {
     const references = new Set();
     function capture(part) {
       if (!Array.isArray(part)) return part;
       if (part[0] !== blankKind) return part.map(capture);
-      // json-identity-contract: ordered-tuple; owner: performance outcomes; reason: Scope and node ID occupy fixed positions within a single namespace.
-      const key = JSON.stringify(part);
-      if (!labels.has(key)) labels.set(key, new Reference());
-      const node = labels.get(key);
+      const node = resolve(part);
       references.add(node);
       return node;
     }
@@ -181,9 +179,39 @@ export function referenceIndex(blankKind, spend) {
     else for (const node of references) node.rows.add(row);
   }
 
+  // Collect every OWL row before RDF metadata. A bare RDF label identifies
+  // an OWL node only when exactly one scope uses it in this document.
+  function document(rdfTag) {
+    const local = new Map();
+    function individual(part) {
+      // json-identity-contract: ordered-tuple; owner: performance outcomes; reason: Scope and node ID occupy fixed positions within a single namespace.
+      const key = JSON.stringify(part);
+      if (!labels.has(key)) labels.set(key, new Reference());
+      const node = labels.get(key);
+      const id = part[2];
+      if (!local.has(id)) local.set(id, node);
+      else if (local.get(id) !== node) local.set(id, null);
+      return node;
+    }
+    function rdf([, id]) {
+      if (!local.get(id)) {
+        const node = new Reference();
+        local.set(id, node);
+        localNodes.push(node);
+      }
+      return local.get(id);
+    }
+    return {
+      collect: (tuple, context, hashes) =>
+        collect(tuple, context, hashes, "OWLAnonymousIndividual", individual),
+      collectRdf: (tuple, context, hashes) =>
+        collect(tuple, context, hashes, rdfTag, rdf),
+    };
+  }
+
   function finish() {
     const visited = new Set();
-    for (const start of labels.values()) {
+    for (const start of [...labels.values(), ...localNodes]) {
       if (visited.has(start)) continue;
       const nodes = new Set([start]);
       const rows = new Set();
@@ -199,5 +227,5 @@ export function referenceIndex(blankKind, spend) {
       for (const row of rows) row.hashes.push(hash);
     }
   }
-  return { collect, finish };
+  return { document, finish };
 }

@@ -14,29 +14,31 @@ function sortedDigest(hashes) {
 
 // A warning can name a blank from an unparsed triple. Diagnostic positions
 // are ordered, while triples are a multiset in the same document namespace.
-function metadataOutcome(format, diagnostics, spend) {
+function collectMetadata(format, diagnostics, document, individuals) {
   const metadata = format?.getOntologyLoaderMetaData();
-  const blanks = referenceIndex(rdfBlank, spend);
   const warnings = [];
   diagnostics.forEach((details, index) =>
-    blanks.collect(diagnosticIdentity(details.code, details), index, warnings),
+    individuals.collectRdf(
+      diagnosticIdentity(details.code, details),
+      document + "warning" + index,
+      warnings,
+    ),
   );
   const hashes = [];
   for (const { subject, predicate, object } of metadata?.getUnparsedTriples() ??
     [])
-    blanks.collect(
+    individuals.collectRdf(
       [rdfTerm(subject), rdfTerm(predicate), rdfTerm(object)],
-      "triple",
+      document + "triple",
       hashes,
     );
-  blanks.finish();
-  if (!metadata) return [sortedDigest(warnings), null];
+  if (!metadata) return () => [sortedDigest(warnings), null];
   const declarations = metadata
     .getGuessedDeclarations()
     .map(({ iri, entityType }) =>
       digest(JSON.stringify([iri.value, entityType])),
     );
-  return [
+  return () => [
     sortedDigest(warnings),
     metadata.getHeaderState(),
     metadata.getTripleCount(),
@@ -122,13 +124,13 @@ function collectSource(source, request, document, individuals) {
 function collectDocument(
   ontology,
   isRoot,
-  individuals,
+  index,
   manager,
   contexts,
   request,
   reported,
-  spend,
 ) {
+  const individuals = index.document(rdfBlank);
   const { ontologyIRI, versionIRI } = ontology.getOntologyID();
   const declarations = [];
   for (const { iri } of ontology.getImportsDeclarations())
@@ -141,11 +143,6 @@ function collectDocument(
       ontologyIRI?.value ?? null,
       versionIRI?.value ?? null,
       sortedDigest(declarations),
-      metadataOutcome(
-        manager.getOntologyFormat(ontology),
-        context?.diagnostics ?? [],
-        spend,
-      ),
     ]),
   );
   const axioms = [];
@@ -170,9 +167,16 @@ function collectDocument(
   const source = context
     ? collectSource(context.sourceStructure, request, document, individuals)
     : [];
+  const metadata = collectMetadata(
+    manager.getOntologyFormat(ontology),
+    context?.diagnostics ?? [],
+    document,
+    individuals,
+  );
   return () =>
     digest(
       document +
+        digest(JSON.stringify(metadata())) +
         sortedDigest(axioms) +
         sortedDigest(annotations) +
         sortedDigest(source),
@@ -188,8 +192,7 @@ export function modelOutcome(
   request = {},
   directCounts,
 ) {
-  const spend = searchBudget();
-  const individuals = referenceIndex("OWLAnonymousIndividual", spend);
+  const individuals = referenceIndex(searchBudget());
   const rootOutcome = collectDocument(
     root,
     true,
@@ -198,7 +201,6 @@ export function modelOutcome(
     contexts,
     request,
     directCounts?.get(root),
-    spend,
   );
   const imports = [];
   for (const member of closure)
@@ -212,7 +214,6 @@ export function modelOutcome(
           contexts,
           request,
           directCounts?.get(member),
-          spend,
         ),
       );
   individuals.finish();
