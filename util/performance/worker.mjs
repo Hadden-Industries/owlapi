@@ -13,7 +13,7 @@ import {
   performanceWorkerReporter,
   readSourceLoadTrial,
 } from "../owlapi-reference/comparison-performance.mjs";
-import { loadPublicApi } from "../owlapi-reference/comparison-subject.mjs";
+import { loadPublicApi } from "../owlapi-reference/comparison-public-api.mjs";
 import { failureOutcome as failure } from "./failure-outcome.mjs";
 import { importEvidence } from "./import-evidence.mjs";
 import {

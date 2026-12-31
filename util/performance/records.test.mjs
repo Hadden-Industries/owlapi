@@ -440,6 +440,7 @@ it("binds the literal schema bytes when a fresh process loads its validator", as
 
 it.each([
   "worker.mjs",
+  "comparison-public-api.mjs",
   "run-1.schema.json",
   "npm-semver.mjs",
   "release-artifacts.mjs",

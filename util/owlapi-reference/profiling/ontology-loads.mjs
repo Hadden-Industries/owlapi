@@ -66,12 +66,14 @@ const sourceFiles = [
   "../comparison-fixtures.mjs",
   "../comparison-functional-witness.mjs",
   "../../../scripts/release-file-utils.mjs",
+  "../../../scripts/release-identity.mjs",
   "../comparison-oracle.mjs",
   "../comparison-performance.mjs",
   "../comparison-clock.mjs",
   "../comparison-release-evidence.mjs",
   "../comparison-report-evidence.mjs",
   "../comparison-subject.mjs",
+  "../comparison-public-api.mjs",
   "../../../package-lock.json",
 ];
 async function sourceIdentity() {
