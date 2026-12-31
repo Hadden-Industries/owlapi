@@ -959,24 +959,39 @@ export function validateAppend(bytes, run) {
   if (session.record.run.run !== run) throw Error("Run name mismatch");
 }
 
-/** Validate compact lines before hashing so parsing cannot conceal modified bytes or duplicate keys.
- * Only an opening can have an unfinished header (null) and it can never contain worker data. */
-function parseBytes(bytes, recover, opening = false) {
+/** Decode only complete LF-delimited lines. Routing and full validation must agree on every header byte. */
+function* completeRows(bytes, length) {
+  const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+  for (let start = 0; start < length;) {
+    const end = bytes.indexOf(10, start);
+    const text = decoder.decode(bytes.subarray(start, end));
+    const row = JSON.parse(text);
+    // json-identity-contract: bytes; owner: performance run v1; reason: The LF-delimited wire format requires exact compact bytes and forbids duplicate keys.
+    if (text !== JSON.stringify(row)) throw Error("Invalid line encoding");
+    yield row;
+    start = end + 1;
+  }
+}
+
+/** Only an opening can have an unfinished header (null) and it can never contain worker data.
+ * For targeted discovery, skip unrelated bodies only after validating the complete local header.
+ */
+function parseBytes(bytes, recover, opening = false, target) {
   const length = bytes.lastIndexOf(10) + 1;
-  if (!recover && length !== bytes.length) throw Error("Incomplete line");
-  const rows = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true })
-    .decode(bytes.subarray(0, length))
-    .split("\n")
-    .slice(0, -1)
-    .map((text) => {
-      const row = JSON.parse(text);
-      // json-identity-contract: bytes; owner: performance run v1; reason: The LF-delimited wire format requires exact compact bytes and forbids duplicate keys.
-      if (text !== JSON.stringify(row)) throw Error("Invalid line encoding");
-      return row;
-    });
+  const iterator = completeRows(bytes, length);
+  const rows = [];
+  let index = -1;
+  while (true) {
+    const { done, value } = iterator.next();
+    if (done) break;
+    rows.push(value);
+    if (value.t === "run") {
+      index = rows.length - 1;
+      break;
+    }
+  }
   const [plan] = rows;
-  const index = rows.findIndex((row) => row.t === "run");
-  if (opening && index === -1) {
+  if (opening && index === -1 && !target) {
     if (rows.length) {
       checkPlanPrefix(plan, rows.slice(1));
       if (bytes.length > plan.rules.maxRunBytes)
@@ -988,8 +1003,9 @@ function parseBytes(bytes, recover, opening = false) {
     });
     return null;
   }
-  if (opening && (index !== rows.length - 1 || length !== bytes.length))
-    throw Error("Unexpected data after opening header");
+
+  if (index < 2 && !recover && length !== bytes.length)
+    throw Error("Incomplete line");
   if (index < 2) throw Error("Incomplete header");
   const cases = rows.slice(1, index);
   const run = rows[index];
@@ -997,8 +1013,17 @@ function parseBytes(bytes, recover, opening = false) {
   const session = begin(plan, cases, run);
   if (bytes.length > plan.rules.maxRunBytes)
     throw Error("Run exceeds size limit");
-  const end = rows.at(-1).t === "end" ? rows.pop() : null;
-  for (const row of rows.slice(index + 1)) session.accept(row);
+  if (target && run.run !== target.id) throw Error("Run name mismatch");
+  if (opening && (length !== bytes.length || !iterator.next().done))
+    throw Error("Unexpected data after opening header");
+  if (target && run.campaign !== target.campaign) return undefined;
+  if (!recover && length !== bytes.length) throw Error("Incomplete line");
+  let end = null;
+  for (const row of iterator) {
+    if (end) throw Error("Unexpected bytes after end");
+    if (row.t === "end") end = row;
+    else session.accept(row);
+  }
   let prefix = length;
   if (end) {
     if (length !== bytes.length) throw Error("Unexpected bytes after end");
@@ -1014,13 +1039,24 @@ function parseBytes(bytes, recover, opening = false) {
 
 /** Return a sealed run or reject an invalid file, identifying it for the caller. */
 export async function readRun(path) {
+  return readSealed(path);
+}
+
+/** Discovery is local only. Read selected files from exactly the bytes used to determine membership. */
+export async function readCampaignRun(path, campaign) {
+  return readSealed(path, { id: basename(path, ".jsonl"), campaign });
+}
+
+function readSealed(path, target) {
   try {
     if (
       !path.endsWith(".jsonl") ||
       path.toLowerCase().endsWith(".partial.jsonl")
     )
       throw Error("Uncommitted run");
-    const { session, end } = parseBytes(readRunBytes(path), false);
+    const parsed = parseBytes(readRunBytes(path), false, false, target);
+    if (!parsed) return undefined;
+    const { session, end } = parsed;
     return { ...session.record, end };
   } catch (cause) {
     throw Error(basename(path) + ": " + cause.message, { cause });
@@ -1031,7 +1067,7 @@ export async function readRun(path) {
  * Corrupt complete rows and name collisions are reported before any bytes in that file are changed.
  * An explicit reporter lets callers continue past untouched, unverified opening fragments.
  */
-export async function recoverRuns(directory, onIncompleteOpening) {
+export async function recoverRuns(directory, onIncompleteOpening, campaign) {
   const recovered = [];
   if (!lstatSync(directory, { throwIfNoEntry: false })) return recovered;
   for (const entry of readdirSync(directory, { withFileTypes: true })) {
@@ -1047,7 +1083,13 @@ export async function recoverRuns(directory, onIncompleteOpening) {
       requireAbsent(stem + ".jsonl");
       if (path !== partial) requireAbsent(partial);
       else requireAbsent(stem + ".opening");
-      const parsed = parseBytes(readRunBytes(path), true, path !== partial);
+      const parsed = parseBytes(
+        readRunBytes(path),
+        true,
+        path !== partial,
+        campaign ? { id: match[1], campaign } : undefined,
+      );
+      if (parsed === undefined) continue;
       if (!parsed) {
         if (!onIncompleteOpening) throw Error("Incomplete header");
         onIncompleteOpening(path);

@@ -18,6 +18,9 @@ let root, directory, dispatch, invoke;
 const requireMeasurementHost = jest.fn(),
   measureShare = jest.fn();
 beforeEach(async () => {
+  jest
+    .spyOn(globalThis, "fetch")
+    .mockRejectedValue(Error("Unexpected network request"));
   root = await mkdtemp(join(tmpdir(), "owlapi-campaign-cli-"));
   directory = join(root, "runs");
   installs.length = 0;
@@ -46,14 +49,27 @@ beforeEach(async () => {
     measureShare,
   }));
 
+  const { resolveComparisonFixture } = await import(rootFixtures);
+  assert.notEqual(resolveComparisonFixture, fixtures.resolveComparisonFixture);
   dispatch = (await import("./cli.mjs")).performanceCommand;
   invoke = (...args) =>
-    dispatch([...args, "--directory", directory], join(root, "lock"));
+    dispatch(
+      [
+        ...args,
+        "--directory",
+        directory,
+        ...(args[0] === "schedule" ? ["--cache", join(root, "cache")] : []),
+      ],
+      join(root, "lock"),
+    );
 });
 afterEach(async () => {
+  const requests = globalThis.fetch.mock.calls.length;
+  jest.restoreAllMocks();
   for (const target of [rootFixtures, "./subject.mjs", "./runner.mjs"])
     jest.unstable_unmockModule(target);
   await rm(root, { recursive: true, force: true });
+  assert.equal(requests, 0);
 });
 
 const coordinates = ["--npm", "0.1.0", "--archive", "trial.tgz"];
@@ -140,7 +156,7 @@ async function writers({ plan, cases, campaign, follows = null }, attempt = 1) {
       follows,
       share: 1,
       attempt,
-      assignment: cases.map((row) => row.n),
+      assignment: cases.filter((row) => row.share === 1).map((row) => row.n),
       control: slot === 0,
       package: slot || 1,
       environment: {
@@ -206,6 +222,8 @@ test("the documented release plan can dispatch a single share without extra coor
     "schedule",
     ...identical,
     "--release-set",
+    "--rounds",
+    "30",
     "--dry-run",
   );
   const path = join(root, "plan.json");
@@ -215,6 +233,20 @@ test("the documented release plan can dispatch a single share without extra coor
   assert.equal(result.shares.length, 1);
   const [{ share, assignment }] = measureShare.mock.calls[0];
   assert.equal(share, 1);
+  assert.ok(saved.plan.shares > 1);
+  const dry = await invoke(
+    "schedule",
+    "--plan",
+    path,
+    "--share",
+    "1",
+    "--dry-run",
+  );
+  assert.deepEqual(dry, {
+    ...saved,
+    series: (assignment.length - 2) * 3,
+    expectedSeconds: Math.ceil((assignment.length * 31 * 2040) / 280),
+  });
   assert.deepEqual(
     assignment,
     saved.cases.filter((row) => row.share === 1).map((row) => row.n),
@@ -360,12 +392,113 @@ test("continue retries unresolved ordinary cases and both controls with stored n
     outcome: "d".repeat(64),
   });
   measureShare.mockResolvedValueOnce(["copy", "left", "right"]);
+  const dry = await invoke(
+    "schedule",
+    "--continue",
+    saved.campaign,
+    "--dry-run",
+  );
   await invoke("schedule", "--continue", saved.campaign);
   const [{ attempt, assignment }] = measureShare.mock.calls[0];
   assert.equal(attempt, 2);
   expect(assignment).toEqual([2, 3, 4]);
-  expect(installs.slice(3).map((i) => i.pin)).toEqual([
+  assert.deepEqual(dry, { ...saved, series: 3, expectedSeconds: 110 });
+  expect(installs.slice(6).map((i) => i.pin)).toEqual([
     ...saved.plan.packages,
     saved.plan.packages[0],
   ]);
+});
+
+test("list identifies each campaign participant for continuation", async () => {
+  const saved = await invoke(
+    "schedule",
+    ...identical,
+    ...focus,
+    "--dry-run",
+    "--follows",
+    newRunId(),
+  );
+  const paths = await sealedShare(saved);
+  const list = await invoke("list");
+  for (const [slot, path] of paths.entries()) {
+    const row = list.find((r) => r.run === basename(path, ".jsonl"));
+    expect(row).toMatchObject({
+      campaign: saved.campaign,
+      follows: saved.follows,
+      share: 1,
+      attempt: 1,
+      control: slot === 0,
+      packagePosition: slot || 1,
+      package: saved.plan.packages[(slot || 1) - 1],
+    });
+  }
+});
+test("completed continuation reports no work without installations", async () => {
+  const saved = await invoke("schedule", ...identical, ...focus, "--dry-run");
+  await sealedShare(saved);
+  installs.length = 0;
+  assert.deepEqual(
+    await invoke("schedule", "--continue", saved.campaign, "--dry-run"),
+    { ...saved, expectedSeconds: 0, series: 0 },
+  );
+  assert.equal(installs.length, 0);
+});
+test("campaign discovery ignores unrelated damaged bodies and keeps global list strict", async () => {
+  const saved = await invoke("schedule", ...identical, ...focus, "--dry-run");
+  const paths = await sealedShare(saved);
+  const other = { ...saved, campaign: newRunId() };
+  const [bad] = await sealedShare(other);
+  const interrupted = newRunId();
+  const partial = await writers({ ...saved, campaign: interrupted });
+  const damaged = [bad, partial[0].path];
+  for (const path of damaged)
+    await writeFile(path, Buffer.from([255, 10]), { flag: "a" });
+  const snapshot = () =>
+    Promise.all(
+      [...damaged, ...partial.slice(1).map((f) => f.path)].map((path) =>
+        readFile(path),
+      ),
+    );
+  const before = await snapshot();
+  const [pair] = await invoke("compare", "--campaign", saved.campaign);
+  assert.deepEqual(await invoke("compare", ...paths.slice(1)), pair);
+  assert.deepEqual(
+    await invoke(
+      "compare",
+      ...paths.slice(1).map((path) => basename(path, ".jsonl")),
+    ),
+    pair,
+  );
+  await invoke("schedule", "--continue", saved.campaign);
+  assert.deepEqual(await snapshot(), before);
+  await assert.rejects(
+    invoke("compare", "--campaign", other.campaign),
+    /encoded data/i,
+  );
+  await assert.rejects(
+    invoke("schedule", "--continue", other.campaign),
+    /encoded data/i,
+  );
+  await assert.rejects(
+    invoke("schedule", "--continue", interrupted),
+    /encoded data/i,
+  );
+  await assert.rejects(invoke("list"), /encoded data/i);
+});
+test("malformed, torn or mismatched routing headers block discovery", async () => {
+  const saved = await invoke("schedule", ...identical, ...focus, "--dry-run");
+  await sealedShare(saved);
+  const [bad] = await sealedShare({ ...saved, campaign: newRunId() });
+  const text = await readFile(bad, "utf8");
+  for (const data of [
+    text.slice(0, text.indexOf('{"t":"run"') + 10),
+    text.replace('{"t":"run"', '{"t":"run","t":"run"'),
+    text.replaceAll(basename(bad, ".jsonl"), newRunId()),
+  ]) {
+    await writeFile(bad, data);
+    await assert.rejects(
+      invoke("compare", "--campaign", saved.campaign),
+      /Incomplete|encoding|mismatch/,
+    );
+  }
 });

@@ -139,6 +139,14 @@ async function listRuns(directory) {
       recorded: end.recorded,
       cases: cases.length,
       package: plan.packages[run.package - 1],
+      ...(plan.schema === 2 && {
+        campaign: run.campaign,
+        share: run.share,
+        attempt: run.attempt,
+        control: run.control,
+        follows: run.follows,
+        packagePosition: run.package,
+      }),
       sha256: end.sha256,
     });
   }

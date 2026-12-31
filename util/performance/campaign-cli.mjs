@@ -7,7 +7,13 @@ import {
   ControllerDrainError,
   withComparisonHostLock,
 } from "../../scripts/comparison-host-lock.mjs";
-import { newRunId, planDigest, readRun, recoverRuns } from "./records.mjs";
+import {
+  newRunId,
+  planDigest,
+  readCampaignRun,
+  readRun,
+  recoverRuns,
+} from "./records.mjs";
 import {
   checkFollows,
   compareRuns,
@@ -33,8 +39,8 @@ async function campaignRecords(directory, campaign) {
   });
   for (const file of files.sort()) {
     if (!file.endsWith(".jsonl") || !runId.test(file.slice(0, -6))) continue;
-    const record = await localRun(directory, file.slice(0, -6));
-    if (record.run.campaign === campaign) records.push(record);
+    const record = await readCampaignRun(join(directory, file), campaign);
+    if (record) records.push(record);
   }
   if (records.length) checkFollows(records[0].run, records);
   return records;
@@ -130,6 +136,11 @@ async function resume(values, directory) {
       run: { plan: saved.digest, follows: saved.follows ?? null },
     };
   }
+  await recoverRuns(
+    directory,
+    (path) => console.error("Unverified incomplete opening: " + path),
+    campaign,
+  );
   const records = campaign ? await campaignRecords(directory, campaign) : [];
   if (campaign) {
     prior ??= records[0];
@@ -200,13 +211,10 @@ export async function runSchedule(
   lockPath,
   prompt,
 ) {
-  const { measurementMethod } = await import("./plan.mjs");
+  const { measurementMethod, estimateLoads } = await import("./plan.mjs");
   const { planCampaign } = await import("./campaign-plan.mjs");
   const method = await measurementMethod();
   return withComparisonHostLock(async () => {
-    await recoverRuns(directory, (path) =>
-      console.error("Unverified incomplete opening: " + path),
-    );
     const { campaign, prior, records, follows } = await resume(
       values,
       directory,
@@ -220,23 +228,45 @@ export async function runSchedule(
     );
     const pending =
       prior && remaining(prior.plan, prior.cases, records, values.share);
-    if (pending?.length === 0 && !values["dry-run"])
+    if (pending?.length === 0) {
+      if (values["dry-run"])
+        return {
+          ...identity,
+          digest: prior.run.plan,
+          plan: prior.plan,
+          cases: prior.cases,
+          expectedSeconds: 0,
+          series: 0,
+        };
       return { ...identity, digest: prior.run.plan, shares: [] };
+    }
     const runner = values["dry-run"] ? undefined : await import("./runner.mjs");
     runner?.requireMeasurementHost();
     const root = await mkdtemp(join(tmpdir(), "owlapi-schedule-"));
     let drained = true;
     try {
       const subjects = await install(selection.coordinates, prior, root);
-      const { plan, cases, digest, requests, expectedSeconds, series } =
-        await selection.freeze(
-          subjects.slice(1).map((subject) => subject.identity),
-          cache,
-        );
-      if (!runner)
-        return { ...identity, plan, cases, digest, expectedSeconds, series };
+      const { plan, cases, digest, requests } = await selection.freeze(
+        subjects.slice(1).map((subject) => subject.identity),
+        cache,
+      );
+      const assignments = pending ?? remaining(plan, cases, records);
+      if (!runner) {
+        const selected = new Set(assignments.flatMap((row) => row.assignment));
+        return {
+          ...identity,
+          plan,
+          cases,
+          digest,
+          ...estimateLoads(
+            cases.filter((row) => selected.has(row.n)),
+            plan.rounds,
+            plan.packages.length,
+          ),
+        };
+      }
       const shares = [];
-      for (const assignment of pending ?? remaining(plan, cases, records)) {
+      for (const assignment of assignments) {
         const scratch = await mkdtemp(join(root, "share-"));
         const paths = await runner.measureShare({
           plan,

@@ -46,6 +46,8 @@ On Windows the protected writer holds a separate SQLite lock through its final r
 After a CLI exit, the next command or participating producer waits for the writer and revokes any delayed launch before proceeding.
 Leave both lock databases in place.
 `list` validates local records and shows their state and counts oldest first.
+Scheduled entries include the campaign ID for `--continue`, share, attempt, control flag, predecessor (`follows`) and one-based `packagePosition`.
+The control copy has position 1 and `control: true`.
 Keep local copies because publication is unverified.
 Use absolute paths for `--directory` (default `~/.owlapi/runs`) and the measurement fixture `--cache` (default `~/.owlapi/cache`).
 
@@ -70,8 +72,11 @@ Focused selections accept the same test, fixture, profile, parsing mode, metric 
 Choose an even round count.
 For timing-method qualification only, use `--qualify-method` with two identical packages to compare indexed and physical verification.
 
-A dry run installs and verifies each package and an independent copy of the first.
+A dry run with work pending installs and verifies each package and an independent copy of the first.
 It prints JSON with a campaign ID, plan, cases, digest, series count and estimated seconds.
+For `--share` or `--continue` the plan, cases and digest still cover the whole campaign.
+The series count covers pending ordinary cases and the time estimate also includes both controls for each pending share.
+A completed selection reports zero for both without installing packages.
 Use npm's `--silent` when redirecting stdout so only JSON enters the UTF-8 plan file.
 Use the same checkout and inputs on every machine.
 Assign each share once with `--plan FILE --share N` or omit `--share` to run the whole plan on one machine.
@@ -110,6 +115,10 @@ Supply two regular run IDs from `list`, two sealed file paths, or one campaign I
 Keep companion files including the control alongside the runs under their original names.
 For a distributed campaign, collect the sealed files in one directory and pass its absolute path with `--directory`.
 Comparison reads saved evidence without recovery, installation or workers.
+Campaign discovery validates local headers and checks all matching records in full.
+A damaged body in another campaign does not block comparison or continuation.
+Targeted recovery leaves other campaigns untouched and refuses unidentifiable headers.
+Use `list` to validate the whole directory.
 Left and right are medians, in nanoseconds for cold and reload and bytes for peak working set.
 Paired change uses the geometric mean of the per-round right/left ratios, expressed as a percentage change.
 The range below six rounds and the 95% interval for eligible longer comparisons are unitless ratios, with 1 meaning equal readings.
