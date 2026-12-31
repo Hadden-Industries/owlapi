@@ -53,7 +53,9 @@ The host lock coordinates participating commands only.
 
 The [runner](runner.mjs) verifies installed files and dependency resolution before and after the controller runs.
 It checks physical roots and inventory before opening the record, before each attempt and after the schedule.
-The inventory skips npm executable directories (`.bin`) and the top-level hidden npm lockfile.
+Fresh installs and replays disable npm executable links even when caller settings enable them.
+Every inventory rejects a `.bin` entry directly under any `node_modules` directory, including empty directories and links, regardless of case.
+Verification checks the hidden npm lockfile separately from the portable inventory.
 Each worker verifies the index digest before package import.
 Native lazy imports and requires stay inside the load clock when triggered during loading.
 The [resolution hook](runtime-resolution.mjs) checks actual target membership, caller directory ownership and permitted dependency edges in memory.

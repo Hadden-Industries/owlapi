@@ -7,6 +7,7 @@ import {
   readdir,
   realpath,
   rm,
+  symlink,
   writeFile,
 } from "node:fs/promises";
 import { createRequire } from "node:module";
@@ -177,12 +178,13 @@ describe("performance subject", () => {
               ...Object.fromEntries(
                 Object.entries(process.env).filter(
                   ([key]) =>
-                    !/^npm_config_(cache|offline|omit|include|os|cpu|libc|force|userconfig)$/iu.test(
+                    !/^npm_config_(bin_links|cache|offline|omit|include|os|cpu|libc|force|userconfig)$/iu.test(
                       key,
                     ),
                 ),
               ),
               npm_config_cache: cache,
+              npm_config_bin_links: "true",
               npm_config_offline: "true",
               ...(override
                 ? {
@@ -208,6 +210,7 @@ describe("performance subject", () => {
         ).toMatchObject({ name: "fixture-supported", version: "4.0.0" });
         const installed = await readdir(modules);
         for (const skipped of [
+          ".bin",
           "fixture-skipped",
           "fixture-wrong-cpu",
           "fixture-wrong-libc",
@@ -220,6 +223,7 @@ describe("performance subject", () => {
     const real = "@fixture/library";
     const leaf = "fixture-leaf";
     const fields = {
+      bin: { "fixture-cli": "index.js" },
       dependencies: { [alias]: "npm:" + real + "@^1" },
       optionalDependencies: {
         "fixture-skipped": "^3",
@@ -343,6 +347,31 @@ describe("performance subject", () => {
       /outside the pinned occurrence.*omitted-owlapi-peer/u,
     );
   }, 30000);
+
+  it.each(["shim", "empty nested directory", "junction"])(
+    "rejects a persistent npm executable entry after verification: %s",
+    async (kind) => {
+      await pack();
+      const subject = await installSubject(
+        { source: "archive", archive },
+        directory,
+      );
+      await subject.verify();
+      const modules = join(subject.consumerDirectory, "node_modules");
+      if (kind === "junction") {
+        await symlink(join(root, "package"), join(modules, ".BiN"), "junction");
+      } else if (kind === "empty nested directory") {
+        await mkdir(join(subject.packageDirectory, "node_modules", ".bin"), {
+          recursive: true,
+        });
+      } else {
+        await mkdir(join(modules, ".bin"));
+        await writeFile(join(modules, ".bin", "fixture-cli"), "unexpected");
+      }
+      await expect(subject.verify()).rejects.toThrow(/npm executable entry/u);
+    },
+    30000,
+  );
 
   it("authenticates a local historical version, ignores scripts and rechecks every installed byte", async () => {
     await pack();

@@ -21,13 +21,27 @@ import { comparisonIdentity, sha256 } from "./comparison-evidence.mjs";
 
 const REPOSITORY_ROOT = fileURLToPath(new URL("../../", import.meta.url));
 
-/** Fingerprint the installed bytes. A checkout campaign can scope the walk to its pinned runtime occurrences. */
-export async function installedContentFiles(consumerDirectory, locations) {
+/** Fingerprint installed bytes. Checkout campaigns can scope the walk to pinned
+ * occurrences. Measurements require an unscoped tree without npm shims. */
+export async function installedContentFiles(
+  consumerDirectory,
+  locations,
+  { rejectBinEntries = false } = {},
+) {
   const files = [];
   async function visit(relative, packageRoot) {
     for (const entry of await readdir(join(consumerDirectory, relative), {
       withFileTypes: true,
     })) {
+      // Check names before skipping directories or following any entry.
+      if (
+        rejectBinEntries &&
+        entry.name.toLowerCase() === ".bin" &&
+        basename(relative).toLowerCase() === "node_modules"
+      )
+        throw new Error(
+          `Unexpected npm executable entry: ${relative}/${entry.name}`,
+        );
       if (
         entry.name === ".bin" &&
         entry.isDirectory() &&
@@ -241,6 +255,8 @@ export const installCandidate = async (
             "--allow-directory=none",
             "--allow-git=none",
             "--allow-remote=none",
+            // Measurement inventories forbid npm shims on install and replay.
+            "--no-bin-links",
             // Keep install and ci independent of caller omit settings. npm
             // still skips optional packages incompatible with this platform.
             "--include=optional",

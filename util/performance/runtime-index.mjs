@@ -44,7 +44,9 @@ export async function verifiedRuntimeFiles(consumerDirectory, controlDigest) {
     controlDigest,
     "Installed content changed in consumer controls",
   );
-  return installedContentFiles(consumerDirectory);
+  return installedContentFiles(consumerDirectory, undefined, {
+    rejectBinEntries: true,
+  });
 }
 
 /** Write once to private invocation scratch after checking the inventory
