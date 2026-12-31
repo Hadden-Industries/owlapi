@@ -204,8 +204,7 @@ const preserveOptions = new Set([
 ]);
 
 async function preserveRoster(values, coordinates, prior) {
-  if (prior || values["dry-run"] !== true)
-    throw Error("Preserve trials require a new --dry-run until writer cutover");
+  if (prior) throw Error("Preserve trials require a new campaign");
   for (const key of Object.keys(values))
     if (!preserveOptions.has(key)) throw Error("Preset forbids --" + key);
   const commits = values["source-commit"];

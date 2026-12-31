@@ -1,8 +1,9 @@
 import { jest } from "@jest/globals";
-import { mkdtemp, rm } from "node:fs/promises";
-import { join } from "node:path";
+import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { basename, dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 
+import { ControllerDrainError } from "../../scripts/comparison-host-lock.mjs";
 import { loadingInputs } from "./input-identity.mjs";
 import { correctionLoads } from "./pairing.mjs";
 
@@ -70,6 +71,26 @@ jest.unstable_mockModule("./subject.mjs", () => ({
   }),
   admitSignedSource: admit,
   installSubject: admit,
+}));
+const capturePreserveTrials = jest.fn();
+const measureShare = jest.fn();
+const requireMeasurementHost = jest.fn();
+jest.unstable_mockModule("./runner.mjs", () => ({
+  capturePreserveTrials,
+  measureShare,
+  requireMeasurementHost,
+}));
+const trialReader = await import("./preserve-trials.mjs");
+const readTrials = jest.fn(trialReader.readValidatedPreserveTrials);
+jest.unstable_mockModule("./preserve-trials.mjs", () => ({
+  ...trialReader,
+  readValidatedPreserveTrials: readTrials,
+}));
+const authority = await import("./preserve-confirmation.mjs");
+const authorize = jest.fn(authority.authorizeConfirmation);
+jest.unstable_mockModule("./preserve-confirmation.mjs", () => ({
+  ...authority,
+  authorizeConfirmation: authorize,
 }));
 const { planDigest } = await import("./records.mjs");
 const { planCampaign, bindPreserveTrials, checkSavedSize } =
@@ -165,7 +186,13 @@ test("signed schedules use independent sibling slots and refuse overrides before
     second = "d9de07e995d2baf95f66bfa52878f385d5366176";
   const commits = ["--source-commit", first, "--source-commit", second];
   try {
-    await expect(invoke(...commits)).rejects.toThrow(/dry-run/u);
+    requireMeasurementHost.mockImplementationOnce(() => {
+      throw Error("host refusal");
+    });
+    await expect(invoke(...commits)).rejects.toThrow(/host refusal/u);
+    await expect(
+      invoke(...commits, "--continue", "20000102T000000Z-00000000"),
+    ).rejects.toThrow(/continue/u);
     for (const args of [
       ["--source-commit", "HEAD", "--source-commit", second],
       ["--source-commit", first, "--npm", "0.1.0"],
@@ -192,6 +219,8 @@ test("signed schedules use independent sibling slots and refuse overrides before
     expect(slots).toHaveLength(0);
     const result = await invoke("--dry-run", ...commits);
     expect(result.status).toBe("pending-trials");
+    expect(capturePreserveTrials).not.toHaveBeenCalled();
+    expect(measureShare).not.toHaveBeenCalled();
     expect(result).not.toHaveProperty("digest");
     expect(result).not.toHaveProperty("requests");
     expect(slots.map(({ coordinate }) => coordinate.commit)).toEqual([
@@ -262,4 +291,156 @@ test("installed dry runs preserve npm/archive order and separate the control", a
   } finally {
     await rm(root, { recursive: true, force: true });
   }
+});
+
+const follows = "20010102T000000Z-00000000";
+const repeat = ["--follows", follows, "--case", "9", "--metric", "wallMs"];
+
+async function withPreset(check) {
+  slots.length = 0;
+  jest.clearAllMocks();
+  const root = await mkdtemp(join(tmpdir(), "owlapi-preset-live-"));
+  const lockPath = join(root, "lock");
+  const invoke = (...args) =>
+    performanceCommand(
+      [
+        "schedule",
+        "--directory",
+        root,
+        "--test",
+        "preserve-load",
+        "--npm",
+        "0.1.0",
+        "--archive",
+        "local.tgz",
+        ...args,
+      ],
+      lockPath,
+    );
+  try {
+    await check(invoke, root, lockPath);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+}
+
+// Substitute the Job and its sealed evidence at the caller boundary. Keep
+// the real freeze, binding, digest, assignment and command lock.
+test.each([false, true])(
+  "single preserve dispatch, repeat %s",
+  async (confirm) => {
+    await withPreset(async (invoke, directory, lockPath) => {
+      if (confirm) {
+        const crossing = {
+          case: 9,
+          metric: "wallMs",
+          predecessor: {
+            campaign: follows,
+            share: 1,
+            attempt: 1,
+            plan: "a".repeat(64),
+            runs: ["b", "c", "d"].map((digit) => digit.repeat(64)),
+          },
+        };
+        authorize
+          .mockResolvedValueOnce(crossing)
+          .mockResolvedValueOnce(crossing);
+      }
+      readTrials.mockResolvedValueOnce([]);
+      capturePreserveTrials.mockImplementationOnce((input) =>
+        bindPreserveTrials(input, input.directory, { replay: input.replay }),
+      );
+      const paths = ["control", "first", "second"];
+      measureShare.mockResolvedValueOnce(paths);
+      const result = await invoke(...(confirm ? repeat : []));
+      expect(capturePreserveTrials).toHaveBeenCalledTimes(1);
+      expect(measureShare).toHaveBeenCalledTimes(1);
+      const [[trial]] = capturePreserveTrials.mock.calls;
+      const [[share]] = measureShare.mock.calls;
+      expect(trial.subjects.map((subject) => subject.identity)).toEqual(
+        packages,
+      );
+      expect(share.subjects.map((subject) => subject.identity)).toEqual([
+        packages[0],
+        ...packages,
+      ]);
+      expect(trial.draft.trialRuns).toHaveLength(2);
+      expect(new Set(trial.draft.trialRuns).size).toBe(2);
+      expect(share.plan.trialRuns).toEqual(trial.draft.trialRuns);
+      expect(share.plan.treatment.admission).toMatch(/^[a-f0-9]{64}$/u);
+      expect(share.requests).toEqual(trial.requests);
+      expect(share.requests).toHaveLength(18);
+      expect(trial.replay).toEqual(expect.any(Function));
+      expect(share.replay).toBe(trial.replay);
+      for (const input of [trial, share]) {
+        expect(input.directory).toBe(directory);
+        expect(input.lockPath).toBe(lockPath);
+        await expect(readdir(dirname(input.scratch))).rejects.toMatchObject({
+          code: "ENOENT",
+        });
+      }
+      expect(share.scratch).not.toBe(trial.scratch);
+      expect(share.campaign).toMatch(/^\d{8}T\d{6}Z-[a-f0-9]{8}$/u);
+      expect(share.follows).toBe(confirm ? follows : null);
+      expect(share.assignment).toEqual(
+        confirm ? [9, 17, 18] : Array.from({ length: 18 }, (_, i) => i + 1),
+      );
+      if (confirm) {
+        expect(share.campaign).toBe(trial.campaign);
+        expect(authorize.mock.calls[1][2]).toMatchObject({
+          completed: 2,
+          replay: trial.replay,
+        });
+      } else expect(authorize).not.toHaveBeenCalled();
+      expect(result).toEqual({
+        campaign: share.campaign,
+        ...(confirm && { follows }),
+        digest: planDigest(share.plan, share.cases),
+        shares: [{ share: 1, attempt: 1, paths }],
+      });
+    });
+  },
+);
+
+test("missing trial seals stop dispatch without recapture", async () => {
+  await withPreset(async (invoke) => {
+    capturePreserveTrials.mockImplementationOnce((input) =>
+      bindPreserveTrials(input, input.directory, { replay: input.replay }),
+    );
+    await expect(invoke()).rejects.toThrow(/ENOENT/u);
+    expect(capturePreserveTrials).toHaveBeenCalledTimes(1);
+    expect(measureShare).not.toHaveBeenCalled();
+    await expect(readdir(slots[0].path)).rejects.toMatchObject({
+      code: "ENOENT",
+    });
+  });
+});
+
+test("a missing predecessor refuses a repeat before any capture", async () => {
+  await withPreset(async (invoke) => {
+    await expect(invoke(...repeat)).rejects.toThrow();
+    expect(authorize).toHaveBeenCalledTimes(1);
+    expect(capturePreserveTrials).not.toHaveBeenCalled();
+    expect(measureShare).not.toHaveBeenCalled();
+  });
+});
+
+test("an undrained trial keeps scratch and stops the campaign", async () => {
+  await withPreset(async (invoke) => {
+    capturePreserveTrials.mockRejectedValueOnce(
+      new ControllerDrainError("drain failed"),
+    );
+    await expect(invoke()).rejects.toThrow(ControllerDrainError);
+    const [[trial]] = capturePreserveTrials.mock.calls;
+    const root = dirname(trial.scratch);
+    expect(dirname(root)).toBe(tmpdir());
+    expect(basename(root)).toMatch(/^owlapi-schedule-/u);
+    try {
+      expect(await readdir(root)).toContain(basename(trial.scratch));
+      for (const slot of slots) await readdir(slot.path);
+      expect(measureShare).not.toHaveBeenCalled();
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
 });

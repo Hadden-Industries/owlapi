@@ -232,7 +232,8 @@ export async function runSchedule(
   const { planCampaign, checkSavedSize } = await import("./campaign-plan.mjs");
   const method = await measurementMethod();
   return withComparisonHostLock(async () => {
-    // A draft may read its predecessor, but never resumes or writes.
+    // Preserve originals and confirmations always start fresh. Never recover
+    // or resume an interrupted attempt on this path.
     const preserve = values.test === "preserve-load";
     const { campaign, prior, records, follows } = preserve
       ? {}
@@ -271,7 +272,7 @@ export async function runSchedule(
         directory,
         replayOriginal,
       );
-      if (preserve) {
+      if (preserve && !runner) {
         const { draft, cases, campaign, follows, assignment } = frozen;
         return {
           status: "pending-trials",
@@ -280,8 +281,30 @@ export async function runSchedule(
           ...(campaign && { campaign, follows, assignment }),
         };
       }
-      const { plan, cases, digest, requests } = frozen;
-      const assignments = pending ?? remaining(plan, cases, records);
+      // Capture binds both sealed trials before returning a dispatchable
+      // plan. Only the two subjects run preflights, never the control copy.
+      const bound = preserve
+        ? await runner.capturePreserveTrials({
+            ...frozen,
+            subjects: subjects.slice(1),
+            directory,
+            scratch: await mkdtemp(join(root, "trials-")),
+            lockPath,
+            prompt,
+            replay: replayOriginal,
+          })
+        : frozen;
+      const { plan, cases, digest, requests } = bound;
+      let dispatch = identity,
+        assignments;
+      if (preserve && plan.confirmation) {
+        const { campaign, follows, share, attempt, assignment } = bound;
+        dispatch = { campaign, follows };
+        assignments = [{ share, attempt, assignment }];
+      } else {
+        if (preserve) dispatch = { campaign: newRunId() };
+        assignments = pending ?? remaining(plan, cases, records ?? []);
+      }
       if (!runner) {
         const selected = new Set(assignments.flatMap((row) => row.assignment));
         return {
@@ -307,8 +330,9 @@ export async function runSchedule(
           directory,
           scratch,
           lockPath,
-          campaign,
-          follows,
+          campaign: dispatch.campaign,
+          follows: dispatch.follows ?? null,
+          ...(preserve && { replay: replayOriginal }),
           ...assignment,
           prompt,
         });
@@ -318,7 +342,7 @@ export async function runSchedule(
           paths,
         });
       }
-      return { ...identity, digest, shares };
+      return { ...dispatch, digest, shares };
     } catch (error) {
       if (error instanceof ControllerDrainError) drained = false;
       throw error;
