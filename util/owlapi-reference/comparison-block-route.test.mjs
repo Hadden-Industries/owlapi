@@ -1,6 +1,10 @@
 import { jest } from "@jest/globals";
+import { createHash } from "node:crypto";
+import { pathToFileURL } from "node:url";
+import * as admission from "../performance/subject.mjs";
+import { mkdirSync, writeFileSync } from "node:fs";
+import * as registry from "../../scripts/public-registry-consumer.mjs";
 import {
-  mkdir,
   mkdtemp,
   readFile,
   readdir,
@@ -32,6 +36,7 @@ const qos = "power-throttling-control/state=0/0";
 const revision = campaign.currentComparisonRevision(process.cwd());
 const manifestSha256 = sha256("helper");
 const identity = {
+  jars: Array.from({ length: 64 }, (_, i) => i),
   version: oracle.oracleVersion,
   lockSha256: sha256(await readFile(oracle.oracleLockPath)),
   jdk: { version: "fixture" },
@@ -79,6 +84,13 @@ jest.unstable_mockModule("../../scripts/comparison-host-lock.mjs", () => ({
   async dispatchComparisonController(fn, _, options) {
     const value = await locks.dispatchComparisonController(fn, lock(), options);
     phase = "drained";
+    if (fault === "registry-receipt") {
+      const output = join(root, "attempt");
+      const {
+        required: [id],
+      } = await read(join(output, "attempt.json"));
+      await save(join(output, id, "js-cold-0-observed.json"), {});
+    }
     return value;
   },
 }));
@@ -99,7 +111,9 @@ async function launch(file, args) {
   expect(guarded).toBe(environment.envelopeName === "javaRdfLoad");
   expect(worker).toMatch(/compare-java-js\.mjs$/u);
   expect(request).toEqual(input.request);
-  scratch = input.scratch;
+  scratch = Array.isArray(input.scratch)
+    ? input.scratch
+    : [join(input.scratch, "arm-0"), join(input.scratch, "arm-1")];
   const stream = observations(environment).map(
     (event) => JSON.stringify(event) + "\n",
   );
@@ -146,6 +160,8 @@ jest.unstable_mockModule("../performance/measurement-host.mjs", () => ({
 jest.unstable_mockModule("./comparison-campaign.mjs", () => ({
   ...campaign,
   async campaignEnvironment(request, environment) {
+    if (!environment.campaignDirectory)
+      return campaign.campaignEnvironment(request, environment, process.cwd());
     const { output } = campaign.comparisonCampaignPaths(
       environment,
       process.cwd(),
@@ -165,7 +181,48 @@ jest.unstable_mockModule("./comparison-campaign.mjs", () => ({
 }));
 jest.unstable_mockModule("./comparison-subject.mjs", () => ({
   ...subject,
+  async installCandidate(candidateDirectory, output, options) {
+    expect(candidateDirectory).toBe(root);
+    expect(options).toMatchObject({
+      measurement: true,
+      offline: true,
+      measurementCache: root,
+    });
+    const consumerDirectory = join(output, "consumer");
+    fixtureConsumer(consumerDirectory);
+    const resolved = pathToFileURL(join(root, "fixture.tgz")).href;
+    const integrity =
+      "sha512-" + createHash("sha512").update("archive").digest("base64");
+    await save(join(consumerDirectory, "package-lock.json"), {
+      lockfileVersion: 3,
+      packages: {
+        "": { dependencies: { owlapi: resolved } },
+        "node_modules/owlapi": { resolved, integrity },
+      },
+    });
+    return {
+      consumerDirectory,
+      packageDirectory: join(consumerDirectory, "node_modules", "owlapi"),
+    };
+  },
   captureSourceIdentity: async () => ({ mode: "SOURCE", head: revision }),
+}));
+jest.unstable_mockModule("../performance/subject.mjs", () => ({
+  ...admission,
+  async admitInstalledCandidate(directory, controls, path, coordinate, cache) {
+    expect(cache).toBe(root);
+    expect(path).toBe(join(root, "fixture.tgz"));
+    expect(coordinate).toEqual({
+      name: PACKAGE_NAME,
+      version: PACKAGE_VERSION,
+    });
+    const verify = () => subject.installedContentDigest(directory);
+    return {
+      installed: await verify(),
+      controlDigest: controls.digest,
+      verify,
+    };
+  },
 }));
 jest.unstable_mockModule("./comparison-fixtures.mjs", () => ({
   ...fixtures,
@@ -175,58 +232,115 @@ jest.unstable_mockModule("./comparison-fixtures.mjs", () => ({
       ? fault !== "missing-input"
       : fixtures.verifyPinnedFile(path, pin),
 }));
+const metadata = { version: PACKAGE_VERSION, integrity: "fixture" };
+jest.unstable_mockModule("../../scripts/public-registry-consumer.mjs", () => ({
+  ...registry,
+  fetchRegistryMetadata: async (version) => {
+    expect(version).toBe(PACKAGE_VERSION);
+    events.push("metadata");
+    return metadata;
+  },
+  installRegistryConsumer({ directory, metadata: observed }) {
+    expect(observed).toEqual(metadata);
+    fixtureConsumer(directory);
+  },
+  verifyRegistryInstallation({ metadata: observed }) {
+    expect(observed).toEqual(metadata);
+    return {
+      mode: "PUBLIC_REGISTRY",
+      package: { name: PACKAGE_NAME, version: PACKAGE_VERSION },
+      integrity: metadata.integrity,
+    };
+  },
+}));
+jest.unstable_mockModule("../performance/block-packed.mjs", () => ({
+  async admitBlockPacked(start, candidate, options, directory, capture, prior) {
+    expect(candidate.mode).toBe(
+      start.packed ? "INSTALLED_CANDIDATE" : "PUBLIC_REGISTRY",
+    );
+    expect(options.registryMetadata).toEqual(
+      start.packed ? undefined : metadata,
+    );
+    expect(options.campaignBinding).toBeUndefined();
+    return siblings(
+      [join(directory, "arm-0"), join(directory, "arm-1")],
+      prior,
+      candidate,
+    );
+  },
+}));
 jest.unstable_mockModule("../performance/block-subjects.mjs", () => ({
   async admitBlockSources(start, candidate, dirs, prior) {
     expect(candidate.sourceCommit).toBe(start.requestedSubject);
-    const installations = [];
-    for (const dir of dirs) {
-      const consumerDirectory = join(dir, "consumer");
-      const packageDirectory = join(
-        consumerDirectory,
-        "node_modules",
-        "owlapi",
-      );
-      if (!prior) {
-        await mkdir(join(packageDirectory, "dist"), { recursive: true });
-        await save(join(packageDirectory, "package.json"), {
-          name: PACKAGE_NAME,
-          exports: { ".": "./index.js", "./apibinding": "./dist/index.js" },
-        });
-        for (const entry of ["index.js", "dist/index.js"])
-          await writeFile(join(packageDirectory, entry), "1");
-        for (const name of [
-          "package.json",
-          "package-lock.json",
-          "node_modules/.package-lock.json",
-        ])
-          await save(join(consumerDirectory, name), {});
-      }
-      installations.push({
-        consumerDirectory,
-        packageDirectory,
-        runtimeEdges: [],
-        controlDigest: (await readConsumerControls(consumerDirectory)).digest,
-        identity: {
-          name: PACKAGE_NAME,
-          version: PACKAGE_VERSION,
-          source: "signed-source",
-          dependencies: [],
-          commit: revision,
-          tree: "a".repeat(40),
-          sourceSha256: sha256("tree"),
-          packageLockSha256: sha256("lock"),
-          developmentPinsSha256: sha256("pins"),
-          node: process.versions.node,
-          sourceNode: "22.10.0",
-          patches: [],
-          installed: await subject.installedContentDigest(consumerDirectory),
-        },
-      });
-    }
-    if (prior) expect(installations).toEqual(prior);
-    return { installations, verify: async () => {} };
+    return siblings(dirs, prior);
   },
 }));
+function fixtureConsumer(consumerDirectory) {
+  const packageDirectory = join(consumerDirectory, "node_modules", "owlapi");
+  mkdirSync(join(packageDirectory, "dist"), { recursive: true });
+  writeFileSync(
+    join(packageDirectory, "package.json"),
+    JSON.stringify({
+      name: PACKAGE_NAME,
+      exports: { ".": "./index.js", "./apibinding": "./dist/index.js" },
+    }),
+  );
+  for (const entry of ["index.js", "dist/index.js"])
+    writeFileSync(join(packageDirectory, entry), "1");
+  for (const name of [
+    "package.json",
+    "package-lock.json",
+    "node_modules/.package-lock.json",
+  ])
+    writeFileSync(join(consumerDirectory, name), "{}");
+}
+async function siblings(dirs, prior, recipient) {
+  const installations = [];
+  for (const dir of dirs) {
+    const consumerDirectory = join(dir, "consumer");
+    const packageDirectory = join(consumerDirectory, "node_modules", "owlapi");
+    if (!prior) {
+      fixtureConsumer(consumerDirectory);
+      if (recipient) await writeFile(join(dir, "package.tgz"), "archive");
+    }
+    installations.push({
+      consumerDirectory,
+      packageDirectory,
+      runtimeEdges: [],
+      controlDigest: (await readConsumerControls(consumerDirectory)).digest,
+      ...(recipient &&
+        (recipient.package
+          ? { registryMetadata: metadata }
+          : { candidateDirectory: root })),
+      identity: recipient
+        ? {
+            ...(recipient.package ?? recipient.candidate.package),
+            source: recipient.package ? "npm" : "archive",
+            archive: sha256("archive"),
+            installed: recipient.contentSha256,
+            dependencies: [],
+          }
+        : {
+            name: PACKAGE_NAME,
+            version: PACKAGE_VERSION,
+            source: "signed-source",
+            dependencies: [],
+            commit: revision,
+            tree: "a".repeat(40),
+            sourceSha256: sha256("tree"),
+            packageLockSha256: sha256("lock"),
+            developmentPinsSha256: sha256("pins"),
+            node: process.versions.node,
+            sourceNode: "22.10.0",
+            patches: [],
+            installed: await subject.installedContentDigest(consumerDirectory),
+          },
+    });
+  }
+  if (prior) expect(installations).toEqual(prior);
+  return { installations, verify: async () => {} };
+}
+const strictAttempts = [{ parsingMode: "strict", status: "completed" }];
 const common = ({
   caseId,
   executionId,
@@ -254,6 +368,11 @@ jest.unstable_mockModule("./comparison-oracle.mjs", () => ({
   compileComparisonOracle: async () => ({
     identity,
     helperBuild: { manifestSha256 },
+    async performanceWorker(request, dir, name) {
+      const path = join(dir, name + "-request.json");
+      await save(path, request);
+      return { args: [path, "unused"] };
+    },
     async run(request, dir) {
       events.push("java");
       const result = common(request);
@@ -293,6 +412,9 @@ jest.unstable_mockModule("./comparison-oracle.mjs", () => ({
       networkRequests: [],
       importRequests: [],
       load: { status: "completed", closure: [{}], axioms: 6 },
+      ...(request.scenario === "strict-first" && {
+        loadAttempts: strictAttempts,
+      }),
       functional: {
         status: "completed",
         artifact: { name, sha256: sha256("model"), byteLength: 5 },
@@ -330,7 +452,7 @@ jest.unstable_mockModule("./comparison-performance.mjs", () => ({
     mode,
   ) {
     if (consumerDirectory) {
-      events.push(consumerDirectory);
+      events.push(untimed ? "precheck" : consumerDirectory);
       return {
         module: "dist/index.js",
         status: "completed",
@@ -347,7 +469,9 @@ jest.unstable_mockModule("./comparison-performance.mjs", () => ({
     }
     events.push(sampleId);
     const request = await read(command.args.at(-2));
-    expect(request.consumerDirectory).toBe(join(scratch[1], "consumer"));
+    const java = sampleId.startsWith("java-");
+    if (!java)
+      expect(request.consumerDirectory).toBe(join(scratch[1], "consumer"));
     expect(request.performance.sampleId).toBe(sampleId);
     if (fault === "worker-error" && mode === "cold")
       throw Error("private diagnostic");
@@ -359,42 +483,103 @@ jest.unstable_mockModule("./comparison-performance.mjs", () => ({
       status: "completed",
       networkAttempts: 0,
       axioms: 6,
-      sourceTransport: "string",
+      ...(!java && { sourceTransport: "string" }),
       wallNanos: [12],
-      checkpoints: mode === "cold" ? checkpoints : [],
+      ...(!java &&
+        request.scenario === "strict-first" && {
+          loadSequences: [strictAttempts],
+        }),
+      checkpoints:
+        mode !== "cold"
+          ? []
+          : java
+            ? checkpoints.map(
+                ({
+                  phase,
+                  rssBytes,
+                  peakRssBytes,
+                  heapUsedBytes,
+                  heapTotalBytes,
+                }) => ({
+                  phase,
+                  rssBytes,
+                  peakRssBytes,
+                  heapUsedBytes,
+                  heapTotalBytes,
+                }),
+              )
+            : checkpoints,
     };
   },
 }));
-const { runBlockCampaign, reopenProtectedBlock } =
+const { runBlockCampaign, runStandaloneBlock, reopenProtectedBlock } =
   await import("./compare-java-js.mjs");
-const { readRun } = await import("../performance/records.mjs");
+const { readRun, planDigest } = await import("../performance/records.mjs");
 const windows = process.platform === "win32" ? test : test.skip;
-windows.each(["ok", "worker-error", "changed", "interrupt", "affinity"])(
+windows.each([
+  "ok",
+  "worker-error",
+  "changed",
+  "interrupt",
+  "affinity",
+  "registry",
+  "registry-interrupt",
+  "registry-receipt",
+  "packed",
+])(
   "protected comparison joins native receipts and controller drain %s",
   async (problem) => {
     root = await mkdtemp(join(await realpath(tmpdir()), "block-route-"));
     events = [];
     phase = "job";
-    fault = problem;
+    const packed = problem === "packed";
+    const standalone = packed || problem.startsWith("registry");
+    fault = problem === "registry-interrupt" ? "interrupt" : problem;
     scratch = [];
     const runs = join(root, "records");
     try {
-      const pending = runBlockCampaign(
+      const output = standalone
+        ? join(root, "attempt")
+        : join(root, "runs", "fixture");
+      const run = standalone ? runStandaloneBlock : runBlockCampaign;
+      if (packed) {
+        await writeFile(join(root, "fixture.tgz"), "archive");
+        await save(join(root, "candidate-manifest.json"), {
+          package: { name: PACKAGE_NAME, version: PACKAGE_VERSION },
+          tarball: { fileName: "fixture.tgz", sha256: sha256("archive") },
+        });
+      }
+      const pending = run(
         {
           action: "run",
-          suite: "paired-corpus",
-          scenario: "direct-load",
+          ...(!packed && { suite: "paired-corpus", jsPerformanceOnly: true }),
+          scenario: packed ? "strict-first" : "direct-load",
           input: "goodrelations",
           profile: "normative-v1",
           parsingMode: "compatible",
           measurements: ["performance"],
-          jsPerformanceOnly: true,
         },
         {
-          campaignDirectory: root,
-          campaignAttempt: "fixture",
-          offline: true,
-          envelopeName: problem === "ok" ? "javaRdfLoad" : "standard",
+          ...(packed
+            ? {
+                outputDirectory: output,
+                candidateDirectory: root,
+                privateCache: root,
+                offline: true,
+              }
+            : standalone
+              ? { outputDirectory: output, registryVersion: PACKAGE_VERSION }
+              : {
+                  campaignDirectory: root,
+                  campaignAttempt: "fixture",
+                  offline: true,
+                }),
+          envelopeName:
+            problem === "ok"
+              ? "javaRdfLoad"
+              : packed
+                ? "constrainedHost"
+                : "standard",
           performanceProtocol: { coldSamples: 1, warmups: 0, repetitions: 1 },
         },
         runs,
@@ -404,25 +589,50 @@ windows.each(["ok", "worker-error", "changed", "interrupt", "affinity"])(
         expect(events).toEqual([]);
         return;
       }
-      if (problem === "ok" || problem === "worker-error") {
+      if (
+        problem === "ok" ||
+        problem === "worker-error" ||
+        problem === "registry" ||
+        packed
+      ) {
         const reply = await pending;
         expect(reply.status).toBe("verification-required");
-        expect(reply.runs).toHaveLength(2);
+        expect(reply.runs).toHaveLength(packed ? 3 : 2);
         for (const path of reply.runs) {
           const record = await readRun(path);
           expect(record.plan.protocol).toBe("comparison-load/1");
+          if (packed && path === reply.runs[0]) {
+            expect(record.cases[0].definition.loadSequence).toEqual([
+              "strict",
+              "compatible",
+            ]);
+            for (const steps of [
+              ["compatible", "strict"],
+              ["strict"],
+              ["strict", "compatible", "strict"],
+            ]) {
+              const cases = structuredClone(record.cases);
+              cases[0].definition.loadSequence = steps;
+              expect(() => planDigest(record.plan, cases)).toThrow(
+                /definition\/loadSequence/,
+              );
+            }
+          }
+          if (standalone)
+            expect(record.plan.packages[0].source).toBe(
+              packed ? "archive" : "npm",
+            );
           expect(JSON.stringify(record)).not.toContain("owlapi-block-");
           expect(JSON.stringify(record)).not.toContain("private diagnostic");
         }
         expect(events).toContain("drained");
         for (const dir of scratch)
           await expect(readdir(dir)).rejects.toMatchObject({ code: "ENOENT" });
-        const output = join(root, "runs", "fixture");
         const reopen = () =>
           reopenProtectedBlock(reply.runs, output, reply.pin);
         const view = await reopen();
         expect(view.eligible).toBe(false);
-        expect(view.attachments).toHaveLength(2);
+        expect(view.attachments).toHaveLength(packed ? 4 : 2);
         const path = join(output, "block-private.json");
         const bytes = await readFile(path);
         expect(reply.pin).toEqual({
@@ -473,7 +683,9 @@ windows.each(["ok", "worker-error", "changed", "interrupt", "affinity"])(
         await expect(pending).rejects.toThrow(
           problem === "changed"
             ? /Changed comparison Java binding/
-            : /interrupted Job/,
+            : problem === "registry-receipt"
+              ? /Changed native worker receipt/
+              : /interrupted Job/,
         );
         expect(
           (await readdir(runs)).filter((name) =>
@@ -483,11 +695,33 @@ windows.each(["ok", "worker-error", "changed", "interrupt", "affinity"])(
       }
       expect(
         events.filter((event) =>
-          ["js", "java", "js-cold-0", "js-warm-0"].includes(event),
+          [
+            "js",
+            "java",
+            "js-cold-0",
+            "js-warm-0",
+            "java-cold-0",
+            "java-warm-0",
+          ].includes(event),
         ),
-      ).toEqual(["js", "java", "js-cold-0", "js-warm-0"]);
+      ).toEqual(
+        packed
+          ? [
+              "js",
+              "java",
+              "js-cold-0",
+              "java-cold-0",
+              "js-warm-0",
+              "java-warm-0",
+            ]
+          : ["js", "java", "js-cold-0", "js-warm-0"],
+      );
       for (const dir of scratch)
         expect(events).toContain(join(dir, "consumer"));
+      if (standalone)
+        expect(events.filter((event) => event === "metadata")).toHaveLength(
+          packed ? 0 : 1,
+        );
     } finally {
       await rm(root, { recursive: true, force: true });
     }

@@ -1,4 +1,20 @@
-import { checkBlockSeal, checkBlockTelemetry } from "./block-host.mjs";
+import { randomUUID } from "node:crypto";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { PACKAGE_VERSION } from "../../scripts/package-identity.mjs";
+import {
+  checkBlockSeal,
+  checkBlockTelemetry,
+  verifyBlockLaunch,
+} from "./block-host.mjs";
+import {
+  measuresCampaign,
+  selectComparisonEnvelope,
+  usesJavaRdfLoad,
+} from "../owlapi-reference/comparison-envelopes.mjs";
+import { comparisonIdentity } from "../owlapi-reference/comparison-evidence.mjs";
+import { earlyMeasurementPlan } from "../owlapi-reference/comparison-job.mjs";
 import { sealMeasurementHost } from "../owlapi-reference/comparison-measurement.mjs";
 
 const GiB = 1024 ** 3;
@@ -115,4 +131,131 @@ test("rebuilds the attempt seal from native originals only", () => {
   expect(() => check(raw, interrupted)).toThrow();
   events[2].availableRamBytes--;
   expect(() => check(stream(events))).toThrow();
+});
+
+const windows = process.platform === "win32" ? test : test.skip;
+
+async function withLaunch(scenario, kind, check) {
+  const output = await mkdtemp(join(tmpdir(), "block-host-"));
+  try {
+    const special = kind === "guarded";
+    const request = {
+      action: "run",
+      scenario,
+      input: "goodrelations",
+      profile: "normative-v1",
+      parsingMode: "compatible",
+      measurements: ["performance"],
+      ...(special && { suite: "paired-corpus", jsPerformanceOnly: true }),
+    };
+    const environment = await selectComparisonEnvelope(
+      {
+        outputDirectory: output,
+        measurementHostPath: join(output, "host-observations.jsonl"),
+        backgroundCpuLimit: "off",
+        ...(special
+          ? { campaignDirectory: output, envelopeName: "javaRdfLoad" }
+          : kind === "registry"
+            ? {
+                registryVersion: PACKAGE_VERSION,
+                envelopeName: "constrainedHost",
+              }
+            : {
+                candidateDirectory: join(output, "packed"),
+                privateCache: output,
+                offline: true,
+                envelopeName: "standard",
+              }),
+      },
+      [request.input],
+    );
+    const expected = earlyMeasurementPlan(request, environment);
+    const plan = { ...expected, launchId: randomUUID() };
+    environment.expectedMeasurement = expected;
+    environment.measurement = plan;
+    const origin = { request, environment, output };
+    const path = join(output, "measurement-start.json");
+    await expect(verifyBlockLaunch(origin)).rejects.toThrow(/ENOENT/);
+    await writeFile(
+      path,
+      JSON.stringify({ plan, sha256: comparisonIdentity(plan) }),
+    );
+    expect(Boolean(measuresCampaign(request, environment))).toBe(special);
+    expect(usesJavaRdfLoad(request, environment)).toBe(special);
+    const result = await verifyBlockLaunch(origin);
+    expect(result.original).toEqual(plan);
+    expect(result.entries[0].definition.scenario).toBe(scenario);
+    await check(origin, result);
+    const other = { ...plan, launchId: randomUUID() };
+    await writeFile(
+      path,
+      JSON.stringify({ plan: other, sha256: comparisonIdentity(other) }),
+    );
+    await expect(verifyBlockLaunch(origin)).rejects.toThrow();
+  } finally {
+    await rm(output, { recursive: true, force: true });
+  }
+}
+
+windows.each([
+  ["direct-load", "packed"],
+  ["strict-first", "packed"],
+  ["direct-load", "registry"],
+  ["strict-first", "registry"],
+])("binds ordinary %s to the %s launch", async (scenario, kind) => {
+  await withLaunch(scenario, kind, async (origin, result) => {
+    expect(result.subject).toBe(
+      kind === "registry" ? "PUBLIC_REGISTRY" : "INSTALLED_CANDIDATE",
+    );
+    const { environment, request } = origin;
+    for (const change of [
+      { balancedKind: "js-js" },
+      { balancedPilot: true },
+      { balancedBlocks: 2 },
+      { pilotAttempt: "trial" },
+      { pilotClosure: {} },
+      { balanced: {} },
+      { campaignRevision: result.original.requestedSubject },
+      { loadClock: "source-through-load" },
+      { envelopeName: "javaRdfLoad" },
+      { expectedMeasurement: undefined },
+      { measurement: undefined },
+      { measurementHostPath: "elsewhere" },
+      { registryVersion: PACKAGE_VERSION, candidateDirectory: "packed" },
+      { registryVersion: undefined, candidateDirectory: undefined },
+    ])
+      await expect(
+        verifyBlockLaunch({
+          ...origin,
+          environment: { ...environment, ...change },
+        }),
+      ).rejects.toThrow();
+    for (const change of [
+      { measurements: ["structure"] },
+      { sourceTransport: "auto" },
+      { loadOnly: true },
+      { scenario: "closure-roundtrip" },
+    ])
+      await expect(
+        verifyBlockLaunch({ ...origin, request: { ...request, ...change } }),
+      ).rejects.toThrow();
+  });
+});
+
+windows("keeps the guarded campaign restricted to direct loads", async () => {
+  await withLaunch("direct-load", "guarded", async (origin, result) => {
+    expect(result.subject).toBeUndefined();
+    await expect(
+      verifyBlockLaunch({
+        ...origin,
+        request: { ...origin.request, scenario: "strict-first" },
+      }),
+    ).rejects.toThrow(/javaRdfLoad/);
+    await expect(
+      verifyBlockLaunch({
+        ...origin,
+        environment: { ...origin.environment, campaignDirectory: undefined },
+      }),
+    ).rejects.toThrow(/javaRdfLoad/);
+  });
 });

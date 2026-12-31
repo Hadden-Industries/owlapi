@@ -5,6 +5,7 @@ import { readFile } from "node:fs/promises";
 import { arch, cpus, release, totalmem } from "node:os";
 import { isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { PACKAGE_VERSION } from "../../scripts/package-identity.mjs";
 import {
   campaignToolchain,
   comparisonCampaignPaths,
@@ -32,6 +33,7 @@ import {
   coversMemoryReserve,
   sealMeasurementHost,
 } from "../owlapi-reference/comparison-measurement.mjs";
+import { assertRegistryQualificationOutputDirectory } from "../owlapi-reference/comparison-subject.mjs";
 import { blockHeaders, localRunHeaders } from "./records.mjs";
 import { workerEnvironment } from "./worker-environment.mjs";
 
@@ -101,10 +103,135 @@ export function checkBlockTelemetry(events, envelope, physicalBytes) {
   return admission;
 }
 
+/** Resolve the workload and subject identically at selection and launch.
+ * Original options and normalized Job settings have separate checks. */
+export function publicBlockSelection(request, environment) {
+  assert.equal(request.action, "run");
+  assert.ok(
+    Array.isArray(request.measurements) &&
+      request.measurements.includes("performance") &&
+      request.measurements.every((name) =>
+        ["structure", "behavior", "performance"].includes(name),
+      ),
+  );
+  assert.ok(
+    !request.loadOnly &&
+      request.plannedCases === undefined &&
+      !request.loadEngine &&
+      !request.materializeAxioms &&
+      !request.allocationProfile &&
+      !request.shard &&
+      !environment.benchmarkMode &&
+      !environment.javaBaselinePath &&
+      !environment.nativeObservations,
+    "Expected public comparison load controls",
+  );
+  assert.ok(
+    request.jsPerformanceOnly === undefined ||
+      typeof request.jsPerformanceOnly === "boolean",
+  );
+  assert.ok(
+    [undefined, "manager-load", "source-through-load"].includes(
+      environment.loadClock,
+    ),
+  );
+  const campaign = measuresCampaign(request, environment);
+  assert.ok(
+    !request.jsPerformanceOnly || request.suite === "paired-corpus",
+    "JavaScript-only timing requires a paired-corpus performance measurement",
+  );
+  const registry = environment.registryVersion !== undefined;
+  const packed = Boolean(
+    environment.candidateDirectory || environment.campaignPacked,
+  );
+  if (environment.candidateDirectory !== undefined)
+    assert.ok(
+      isAbsolute(environment.candidateDirectory),
+      "Expected absolute candidate directory",
+    );
+  assert.ok(
+    campaign ||
+      (!environment.campaignAttempt && !environment.campaignDirectory),
+  );
+  assert.ok(
+    !environment.campaignPacked ||
+      (campaign && !environment.candidateDirectory),
+  );
+  assert.ok(
+    !registry || (!campaign && !packed),
+    "Conflicting registry selection",
+  );
+  if (registry) {
+    assert.equal(environment.registryVersion, PACKAGE_VERSION);
+    assert.ok(
+      !environment.offline,
+      "Public registry selection requires original metadata access",
+    );
+  }
+  assert.ok(
+    campaign || registry || packed,
+    "Expected packed, registry or signed campaign",
+  );
+  const mode = registry
+    ? "PUBLIC_REGISTRY"
+    : packed
+      ? "INSTALLED_CANDIDATE"
+      : "SOURCE";
+  const entries = comparisonCases(request, environment.catalogue);
+  assert.ok(
+    entries.length &&
+      entries.every(
+        ({ definition }) =>
+          ["direct-load", "strict-first"].includes(definition.scenario) &&
+          !definition.measurements &&
+          !definition.oracle &&
+          definition.syntaxCoverage?.pairing !== "unsupported" &&
+          (!definition.originalRdfXml ||
+            request.measurements.includes("structure")),
+      ),
+    "Expected measurable public loads",
+  );
+  return { entries, campaign, mode };
+}
+
+/** The packed flag alone cannot distinguish registry from checkout. */
+function checkStandaloneLaunch(request, environment, mode, output) {
+  assert.ok(
+    ["standard", "constrainedHost"].includes(environment.envelope.name),
+  );
+  assert.ok([undefined, "manager-load"].includes(environment.loadClock));
+  assert.equal(request.sourceTransport, undefined);
+  assert.ok([undefined, "off"].includes(environment.backgroundCpuLimit));
+  assert.ok([undefined, false].includes(environment.campaignPacked));
+  assert.ok([undefined, false].includes(environment.balancedPilot));
+  for (const key of [
+    "campaignDirectory",
+    "campaignAttempt",
+    "campaignRevision",
+    "campaignLock",
+    "campaignBinding",
+    "balanced",
+    "balancedKind",
+    "balancedBlocks",
+    "pilotAttempt",
+    "pilotClosure",
+    "sourceTiming",
+    "isolatedLoad",
+  ])
+    assert.equal(environment[key], undefined, "Unexpected " + key);
+
+  if (mode === "PUBLIC_REGISTRY") {
+    assert.equal(environment.consumerLock, undefined);
+    assertRegistryQualificationOutputDirectory(output);
+  } else {
+    assert.equal(mode, "INSTALLED_CANDIDATE");
+    assert.equal(environment.offline, true);
+    assert.ok(isAbsolute(environment.privateCache ?? ""));
+  }
+}
+
 /** Check the owner selection before granting a Job and again after exit. */
 export async function verifyBlockLaunch({ request, environment, output }) {
-  assert.equal(request.action, "run");
-  assert.ok(measuresCampaign(request, environment));
   assert.ok(isAbsolute(output));
   assert.equal(comparisonCampaignPaths(environment, repository).output, output);
   assert.equal(
@@ -114,14 +241,20 @@ export async function verifyBlockLaunch({ request, environment, output }) {
   if (usesJavaRdfLoad(request, environment))
     await assertJavaRdfLoadJob(request, environment);
 
+  const { entries, campaign, mode } = publicBlockSelection(
+    request,
+    environment,
+  );
+  const subject = campaign ? undefined : mode;
+  if (subject) checkStandaloneLaunch(request, environment, subject, output);
   const expected = earlyMeasurementPlan(request, environment);
   assert.equal(expected.platform, "win32");
   assert.equal(expected.protectedJob, true);
+  assert.ok(environment.expectedMeasurement && environment.measurement);
   same(environment.expectedMeasurement, expected);
   const original = await verifyMeasurementStart(output, expected);
   same(environment.measurement, original);
 
-  const entries = comparisonCases(request, environment.catalogue);
   const selected = await selectComparisonEnvelope(
     environment,
     entries.map(({ input }) => input.id),
@@ -136,11 +269,11 @@ export async function verifyBlockLaunch({ request, environment, output }) {
   ])
     assert.equal(environment[key], selected[key]);
 
-  return { entries, selected, original };
+  return { entries, selected, original, subject };
 }
 
 async function launchEvidence(block, request, environment, output) {
-  const { entries, selected, original } = await verifyBlockLaunch({
+  const { entries, selected, original, subject } = await verifyBlockLaunch({
     request,
     environment,
     output,
@@ -159,6 +292,19 @@ async function launchEvidence(block, request, environment, output) {
     original.packed,
   );
   const { protocols } = inputs;
+  if (subject) {
+    assert.equal(inputs.candidate.mode, subject);
+    if (subject === "PUBLIC_REGISTRY")
+      assert.equal(
+        inputs.candidate.package.version,
+        environment.registryVersion,
+      );
+    assert.equal(inputs.candidate.sourceCommit, undefined);
+    assert.equal(protocols.reportCampaign, undefined);
+    assert.equal(protocols.balanced, undefined);
+    assert.equal(protocols.sourceThroughLoad, undefined);
+    assert.equal(block.plan.pilot, undefined);
+  }
   same(inputs.measurements, [...new Set(request.measurements)].sort());
   assert.equal(
     Boolean(protocols.jsPerformanceOnly),

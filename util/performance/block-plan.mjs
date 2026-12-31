@@ -5,18 +5,15 @@ import { readFile } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { jsonEquals } from "../../scripts/canonical-json.mjs";
-import { PACKAGE_VERSION } from "../../scripts/package-identity.mjs";
 import {
   campaignToolchain,
   comparisonCampaignPaths,
 } from "../owlapi-reference/comparison-campaign.mjs";
-import { comparisonCases } from "../owlapi-reference/comparison-cases.mjs";
 import {
   comparisonIdentity,
   currentHarnessIdentity,
 } from "../owlapi-reference/comparison-evidence.mjs";
 import {
-  measuresCampaign,
   selectComparisonEnvelope,
   usesJavaRdfLoad,
 } from "../owlapi-reference/comparison-envelopes.mjs";
@@ -26,14 +23,13 @@ import {
   resolveBalancedSchedule,
   snapshotCampaign,
   sourceProtocol,
-  verifyMeasurementStart,
 } from "../owlapi-reference/comparison-job.mjs";
 import {
   assertMeasurementEnvelope,
   normalizeBackgroundCpuLimit,
 } from "../owlapi-reference/comparison-measurement.mjs";
 import { verifyCompiledOracle } from "../owlapi-reference/comparison-oracle.mjs";
-import { verifyBlockLaunch } from "./block-host.mjs";
+import { publicBlockSelection, verifyBlockLaunch } from "./block-host.mjs";
 import { blockAdmission, planJavaLoadSeries } from "./block-observation.mjs";
 import { admitBlockPacked } from "./block-packed.mjs";
 import { admitBlockSources } from "./block-subjects.mjs";
@@ -56,39 +52,9 @@ export async function selectBlock(request, environment, replayBalancedPilot) {
   if (usesJavaRdfLoad(request, environment))
     ({ request, environment } = snapshotCampaign(request, environment));
   else ({ request, environment } = structuredClone({ request, environment }));
-  assert.equal(request.action, "run");
-  assert.ok(
-    Array.isArray(request.measurements) &&
-      request.measurements.includes("performance") &&
-      request.measurements.every((name) =>
-        ["structure", "behavior", "performance"].includes(name),
-      ),
-  );
-  assert.ok(
-    !request.loadOnly &&
-      request.plannedCases === undefined &&
-      !request.loadEngine &&
-      !request.materializeAxioms &&
-      !request.allocationProfile &&
-      !request.shard &&
-      !environment.benchmarkMode &&
-      !environment.javaBaselinePath &&
-      !environment.nativeObservations,
-    "Expected public comparison load controls",
-  );
-  assert.ok(
-    request.jsPerformanceOnly === undefined ||
-      typeof request.jsPerformanceOnly === "boolean",
-  );
-  assert.ok(
-    [undefined, "manager-load", "source-through-load"].includes(
-      environment.loadClock,
-    ),
-  );
-  const campaign = measuresCampaign(request, environment);
-  assert.ok(
-    !request.jsPerformanceOnly || request.suite === "paired-corpus",
-    "JavaScript-only timing requires a paired-corpus performance measurement",
+  const { entries, campaign, mode } = publicBlockSelection(
+    request,
+    environment,
   );
   assert.ok(
     campaign ||
@@ -97,43 +63,6 @@ export async function selectBlock(request, environment, replayBalancedPilot) {
         !environment.campaignLock),
     "Expected a paired-corpus campaign",
   );
-  const registry = environment.registryVersion !== undefined;
-  const packed = Boolean(
-    environment.candidateDirectory || environment.campaignPacked,
-  );
-  if (environment.candidateDirectory !== undefined)
-    assert.ok(
-      isAbsolute(environment.candidateDirectory),
-      "Expected absolute candidate directory",
-    );
-  assert.ok(
-    campaign ||
-      (!environment.campaignAttempt && !environment.campaignDirectory),
-  );
-  assert.ok(
-    !environment.campaignPacked ||
-      (campaign && !environment.candidateDirectory),
-  );
-  assert.ok(
-    !registry || (!campaign && !packed),
-    "Conflicting registry selection",
-  );
-  if (registry) {
-    assert.equal(environment.registryVersion, PACKAGE_VERSION);
-    assert.ok(
-      !environment.offline,
-      "Public registry selection requires original metadata access",
-    );
-  }
-  assert.ok(
-    campaign || registry || packed,
-    "Expected packed, registry or signed campaign",
-  );
-  const mode = registry
-    ? "PUBLIC_REGISTRY"
-    : packed
-      ? "INSTALLED_CANDIDATE"
-      : "SOURCE";
   for (const key of [
     "balanced",
     "pilotClosure",
@@ -152,20 +81,6 @@ export async function selectBlock(request, environment, replayBalancedPilot) {
     "comparisonBudget",
   ])
     assert.equal(environment[key], undefined, "Unexpected " + key);
-  const entries = comparisonCases(request, environment.catalogue);
-  assert.ok(
-    entries.length &&
-      entries.every(
-        ({ definition }) =>
-          ["direct-load", "strict-first"].includes(definition.scenario) &&
-          !definition.measurements &&
-          !definition.oracle &&
-          definition.syntaxCoverage?.pairing !== "unsupported" &&
-          (!definition.originalRdfXml ||
-            request.measurements.includes("structure")),
-      ),
-    "Expected measurable public loads",
-  );
   if (request.scenario === "strict-first") environment.timeoutMs ??= 240_000;
   assert.ok(!environment.javaCollector || environment.javaCollector === "G1");
   environment.backgroundCpuLimit = normalizeBackgroundCpuLimit(
@@ -337,20 +252,16 @@ export async function admitBlock(input, owners, priorPins) {
   );
   assert.ok(isAbsolute(output));
   async function checkLaunch() {
-    const original = campaign
-      ? (
-          await verifyBlockLaunch({
-            request,
-            output,
-            environment: {
-              ...selectedEnvironment,
-              measurement: start,
-              expectedMeasurement,
-              measurementHostPath: join(output, "host-observations.jsonl"),
-            },
-          })
-        ).original
-      : await verifyMeasurementStart(output, expectedMeasurement);
+    const { original } = await verifyBlockLaunch({
+      request,
+      output,
+      environment: {
+        ...selectedEnvironment,
+        measurement: start,
+        expectedMeasurement,
+        measurementHostPath: join(output, "host-observations.jsonl"),
+      },
+    });
     same(start, original);
     same(attempt, await json(join(output, "attempt.json")));
   }

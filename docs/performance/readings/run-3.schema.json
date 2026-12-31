@@ -3305,9 +3305,16 @@
               "additionalProperties": false
             },
             "loadSequence": {
-              "const": [
-                "strict",
-                "compatible"
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "prefixItems": [
+                {
+                  "const": "strict"
+                },
+                {
+                  "const": "compatible"
+                }
               ]
             },
             "syntaxCoverage": {
