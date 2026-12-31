@@ -1,7 +1,10 @@
 /** One isolated outcome, cold memory sample, or cold/warm pair (DEC-171). */
 import { readFileSync, realpathSync } from "node:fs";
+import http from "node:http";
+import https from "node:https";
 import * as nodeModule from "node:module";
 import { relative, sep } from "node:path";
+import { setImmediate } from "node:timers/promises";
 import { comparisonIdentity } from "../owlapi-reference/comparison-evidence.mjs";
 import {
   installOfflineFetch,
@@ -21,7 +24,7 @@ import { observeProcessQos } from "./process-qos.mjs";
 import { restrictWorkerEnvironment } from "./worker-environment.mjs";
 import {
   guardRuntimeResolution,
-  resolutionStop,
+  resolutionSignals,
 } from "./runtime-resolution.mjs";
 
 const requestPath = process.argv[2];
@@ -29,6 +32,26 @@ const request = JSON.parse(readFileSync(requestPath, "utf8"));
 const { emit, checkpoint, flush } = performanceWorkerReporter(request);
 const { consumerDirectory, packageDirectory, metric, untimed } = request;
 let binding = null;
+
+// Cover ordinary Node HTTP clients in this fresh measurement process. This
+// is an offline observation guard, not a sandbox for hostile package code.
+function installOfflineClients() {
+  const attempts = installOfflineFetch(() => "fetch");
+  function block() {
+    attempts.push("http");
+    throw new Error("Comparison workers run offline");
+  }
+  for (const client of [http, https]) {
+    client.request = block;
+    client.get = block;
+  }
+  http.ClientRequest = new Proxy(http.ClientRequest, {
+    apply: block,
+    construct: block,
+  });
+  nodeModule.syncBuiltinESMExports();
+  return attempts;
+}
 
 function cacheDisabled() {
   return (
@@ -170,6 +193,16 @@ const manager = [];
 const clocks = () => (load.length ? { load, manager } : {});
 let verifiedPublic;
 let graph;
+let networkRequests = [];
+let reportedAttempts = 0;
+const { stop, watchExit } = resolutionSignals(
+  requestPath,
+  request.retainProgress,
+);
+function networkAttempted() {
+  reportedAttempts = networkRequests.length;
+  return reportedAttempts > 0;
+}
 async function measure() {
   if (
     !cacheDisabled() ||
@@ -184,7 +217,6 @@ async function measure() {
   restrictWorkerEnvironment();
   // An import failure can be caught by the package. Stop before its handler
   // or the worker's public-refusal and progress recovery paths can run.
-  const stop = resolutionStop(requestPath, request.retainProgress);
   try {
     guardRuntimeResolution(request, stop);
   } catch {
@@ -194,7 +226,7 @@ async function measure() {
   try {
     let resolved;
     // Subject modules can call or capture fetch as soon as evaluation starts.
-    const networkRequests = installOfflineFetch();
+    networkRequests = installOfflineClients();
     const api = await loadPublicApi({
       consumerDirectory,
       packageDirectory,
@@ -246,7 +278,7 @@ async function measure() {
 
     if (sample.failed) {
       const rejected = {
-        ...(prepared.networkRequests.length
+        ...(networkAttempted()
           ? failure("mismatch", "network")
           : failure(
               sample.phase.endsWith("-acquisition")
@@ -272,7 +304,7 @@ async function measure() {
       load.push(sample.sourceToLoadNanos);
       manager.push(sample.wallNanos);
     }
-    const network = prepared.networkRequests.length
+    const network = networkAttempted()
       ? failure("mismatch", "network")
       : undefined;
     // Report the completed operation before waiting for a fallible OS query.
@@ -350,8 +382,8 @@ async function measure() {
     }
     // Package getters can catch a blocked fetch even in the final graph
     // diagnostics. Publish only the prefix verified without such attempts.
-    if (prepared.networkRequests.length)
-      return mismatch("network", undefined, counts);
+    await setImmediate();
+    if (networkAttempted()) return mismatch("network", undefined, counts);
     counts = current;
     if (timed && index === 0 && request.retainProgress)
       await flush({ kind: "cold", module: binding, observation: counts });
@@ -400,3 +432,6 @@ emit({
   qos: await observeProcessQos().catch(() => null),
   ...(!request.retainProgress && verdict),
 });
+// Arm after package initialization and the final reply. A late attempt
+// cannot be added to the verdict already sent to the controller.
+watchExit?.(() => networkRequests.length === reportedAttempts);

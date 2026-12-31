@@ -7,7 +7,11 @@ import { fileURLToPath } from "node:url";
 export class RuntimeResolutionError extends Error {}
 
 function signalPaths(path) {
-  return { approval: path + ".approved", closed: path + ".closed" };
+  return {
+    approval: path + ".approved",
+    closed: path + ".closed",
+    completed: path + ".completed",
+  };
 }
 
 function scratchIdentity(path, directory) {
@@ -18,13 +22,39 @@ function scratchIdentity(path, directory) {
 }
 
 /** A late exit listener may have closed and reused any numeric descriptor.
- * Signal synchronously in private, single-use scratch before running exit handlers. */
-export function resolutionStop(path, monitored) {
+ * Signal synchronously in private, single-use scratch. A rejected resolution
+ * can never certify completion, even if both negative signals fail. */
+export function resolutionSignals(path, monitored) {
   const exit = process.exit.bind(process);
-  if (!monitored) return () => exit(78);
-  const { approval, closed } = signalPaths(path);
+  if (!monitored) return { stop: () => exit(78) };
+  const { approval, closed, completed } = signalPaths(path);
   const original = scratchIdentity(approval, true);
-  return () => {
+  let rejected = false;
+  function watchExit(offline) {
+    function confirm(code) {
+      if (
+        rejected ||
+        code !== 0 ||
+        (process.exitCode ?? 0) !== 0 ||
+        process.rawListeners("exit").at(-1) !== confirm ||
+        !offline()
+      )
+        return;
+      try {
+        mkdirSync(completed);
+      } catch {
+        // Leave the reply uncertified. The controller checks after close.
+      }
+    }
+    // Only natural shutdown reaches beforeExit. More work can revive the loop
+    // and add listeners, so move confirmation to the end on every pass.
+    process.on("beforeExit", () => {
+      process.off("exit", confirm);
+      process.on("exit", confirm);
+    });
+  }
+  function stop() {
+    rejected = true;
     try {
       mkdirSync(closed);
     } catch (error) {
@@ -37,25 +67,29 @@ export function resolutionStop(path, monitored) {
     } finally {
       exit(78);
     }
-  };
+  }
+  return { stop, watchExit };
 }
 
-/** Only the first claimant can close this attempt. After child close, even a
- * complete reply needs the original request, approval and writable scratch.
+/** Only the first claimant can close this attempt. After child close, a normal
+ * reply also needs positive confirmation. Crashes can only leave a prefix.
  * The launcher reclaims these markers with the rest of the private scratch. */
 export function resolutionMonitor(path) {
-  const { approval, closed } = signalPaths(path);
+  const { approval, closed, completed } = signalPaths(path);
   const request = scratchIdentity(path, false);
+  if (lstatSync(completed, { throwIfNoEntry: false }))
+    throw new RuntimeResolutionError("Worker completion signal already exists");
   mkdirSync(approval);
   const original = scratchIdentity(approval, true);
   return {
-    check() {
+    check({ requireCompletion = false } = {}) {
       try {
         if (scratchIdentity(path, false) !== request)
           throw Error("Worker request changed");
         if (scratchIdentity(approval, true) !== original)
           throw Error("Worker approval changed");
         mkdirSync(closed);
+        if (requireCompletion) scratchIdentity(completed, true);
       } catch (cause) {
         throw new RuntimeResolutionError(
           cause.code === "EEXIST"

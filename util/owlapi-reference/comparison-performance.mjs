@@ -222,7 +222,9 @@ export async function measureComparisonWorker(
     lines.close();
   }
   const code = await exited;
-  stream?.guard?.check();
+  stream?.guard?.check({
+    requireCompletion: !failure && code === 0 && Boolean(result),
+  });
   if (failure || code !== 0 || !result) {
     const error = new Error(
       failure?.message ?? `Performance worker incomplete: ${stderr.trim()}`,

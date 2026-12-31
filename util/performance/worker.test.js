@@ -268,12 +268,102 @@ test.each([
   assert.doesNotMatch(JSON.stringify(result), /private-path/u);
 });
 
+test.each([
+  ["http", "get", "esm"],
+  ["http", "request", "cjs"],
+  ["https", "get", "cjs"],
+  ["https", "request", "esm"],
+  ["http", "ClientRequest", "esm"],
+])(
+  "blocks %s.%s through %s before the agent",
+  async (protocol, method, kind) => {
+    const capture =
+      kind === "esm"
+        ? `import { ${method} as send } from "node:${protocol}";`
+        : `import { createRequire } from "node:module";
+       const send = createRequire(import.meta.url)("node:${protocol}").${method};`;
+    // Even the unguarded implementation stops here before opening a socket.
+    const { result, stderr } = await sample({
+      source:
+        capture +
+        `
+      const agent = { protocol:"${protocol}:", addRequest(){ throw Error("reached agent"); } };
+      try { ${method === "ClientRequest" ? "new " : ""}send({agent, path:"/private-path"}); }
+      catch(error){ console.error(error.message); }
+    ` +
+        subject,
+    });
+    assert.match(stderr, /Comparison workers run offline/u);
+    assert.equal(result.status, "mismatch");
+    assert.doesNotMatch(JSON.stringify(result), /private-path/u);
+  },
+);
+
 test("capturing fetch without calling it remains offline", async () => {
   const { result } = await sample({
-    source: "const captured = globalThis.fetch;" + subject,
+    source:
+      'import { get } from "node:http"; import { request } from "node:https"; const captured = globalThis.fetch;' +
+      subject,
+    useSampler: true,
   });
   assert.equal(result.status, "completed");
   assert.equal(result.load.length, 2);
+});
+
+test.each([false, true])(
+  "drains queued fetch from final getters (untimed %s)",
+  async (untimed) => {
+    const queue =
+      'queueMicrotask(()=>fetch("data:,private-path").catch(()=>{}));';
+    const source = untimed
+      ? subject.replace(
+          "diagnostics: [],",
+          `get diagnostics(){ ${queue} return []; },`,
+        )
+      : subject.replace(
+          'getAxiomCount: () => text === "inconsistent" ? managers : 1,',
+          `getAxiomCount: () => { if(managers===2) ${queue} return 1; },`,
+        );
+    const { result } = await sample({ source, untimed, useSampler: true });
+    assert.equal(result.status, "mismatch");
+  },
+);
+
+test("checks delayed fetch through the last exit listener", async () => {
+  const run = (action) =>
+    sample({
+      source:
+        subject +
+        `
+      process.once("beforeExit",()=>{
+        process.on("exit",()=>{ ${action} });
+        setImmediate(()=>process.on("exit",()=>{}));
+      });`,
+      untimed: true,
+      useSampler: true,
+    });
+  assert.equal((await run("void globalThis.fetch")).result.status, "completed");
+  await assert.rejects(
+    run('fetch("data:,private-path").catch(()=>{});'),
+    RuntimeResolutionError,
+  );
+});
+
+test("validates attempts after the reply and accepts late listener registration", async () => {
+  const run = (action) =>
+    sample({
+      source: subject + `process.once("beforeExit",()=>{ ${action} });`,
+      untimed: true,
+      useSampler: true,
+    });
+  await assert.rejects(
+    run('setTimeout(()=>fetch("data:,private-path").catch(()=>{}),10);'),
+    RuntimeResolutionError,
+  );
+  assert.equal(
+    (await run('process.on("exit",()=>{});')).result.status,
+    "completed",
+  );
 });
 
 test.each([
@@ -493,6 +583,7 @@ test.each([
   ["sample", "reused"],
   ["sample", "reused request"],
   ["sample", "storage error"],
+  ["sample", "double storage error"],
   ["sample", "replaced approval"],
 ])(
   "guard rejection survives a changed exit after %s with %s channel",
@@ -543,8 +634,9 @@ test.each([
           fs.renameSync(approval, approval + ".old");
           fs.mkdirSync(approval);
         }
-        if (channel === "storage error" || channel === "replaced approval") {
+        if (channel.endsWith("storage error") || channel === "replaced approval") {
           fs.mkdirSync = () => { throw Error("synthetic I/O failure"); };
+          if (channel === "double storage error") fs.rmdirSync = fs.mkdirSync;
           require("node:module").syncBuiltinESMExports();
         }
         try { require("../../escape.cjs"); } catch {}
@@ -586,7 +678,7 @@ test.each([
           return { packageDirectory };
         },
       }),
-      channel === "storage error" || channel === "replaced approval"
+      channel.endsWith("storage error") || channel === "replaced approval"
         ? /Cannot verify worker resolution signal/u
         : /outside the pinned runtime graph/u,
     );

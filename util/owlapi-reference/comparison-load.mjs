@@ -57,11 +57,11 @@ function exactNanos(end, start) {
   return elapsed;
 }
 
-/** Block fetch for this worker's lifetime and return its live attempt log. */
-export function installOfflineFetch() {
+/** Block fetch for this worker's lifetime. Measurements record only a token. */
+export function installOfflineFetch(describe = String) {
   const networkRequests = [];
   globalThis.fetch = async (input) => {
-    networkRequests.push(String(input));
+    networkRequests.push(describe(input));
     throw new Error("Comparison workers run offline");
   };
   return networkRequests;
