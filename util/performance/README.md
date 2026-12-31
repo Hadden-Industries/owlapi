@@ -5,7 +5,7 @@ Run from the checkout through npm so the installer can locate npm via `npm_execp
 Use only trusted packages.
 Live qualification and release approval remain open.
 
-Linux supports `list` and `measure --dry-run`.
+Linux supports `list`, `compare` and dry runs of `measure` and `schedule`.
 Real measurements stop after selection, before installation, because controller death can leave a worker running without a deadline.
 Qualify external supervision and confirmed worker exit on dedicated Linux hosts first.
 Shared Linux hosts will also need managed cgroups and the common admission checks.
@@ -47,7 +47,7 @@ After a CLI exit, the next command or participating producer waits for the write
 Leave both lock databases in place.
 `list` validates local records and shows their state and counts oldest first.
 Keep local copies because publication is unverified.
-Use absolute paths for `--directory` (default `~/.owlapi/runs`) and the measure-only fixture `--cache` (default `~/.owlapi/cache`).
+Use absolute paths for `--directory` (default `~/.owlapi/runs`) and the measurement fixture `--cache` (default `~/.owlapi/cache`).
 
 Use `npm run performance -- measure --like RUN` with a local standalone run ID from `list`.
 Supply the archive again for archive replay, or specify another package version or archive to change the subject.
@@ -55,6 +55,51 @@ The selection, envelope, rounds and seed stay fixed.
 The [plan digest](records.mjs) binds the checkout revision, harness contents, policy, package and cases.
 Replay rejects method or input drift even when changing packages.
 Keep readings from different methods separate.
+
+## Schedule paired runs
+
+```sh
+npm run --silent performance -- schedule --npm 0.1.0 --npm 0.1.0 --release-set --dry-run > plan.json
+npm run performance -- schedule --plan plan.json --share 1
+npm run performance -- schedule --npm 0.1.0 --archive candidate.tgz --test ontology.load --fixture goodrelations --rounds 4
+```
+
+Supply at least two packages in order using repeated `--npm VERSION` or `--archive FILE.tgz` options.
+The release set is the default.
+Focused selections accept the same test, fixture, profile, parsing mode, metric and series count options as `measure`.
+Choose an even round count.
+For timing-method qualification only, use `--qualify-method` with two identical packages to compare indexed and physical verification.
+
+A dry run installs and verifies each package and an independent copy of the first.
+It prints JSON with a campaign ID, plan, cases, digest, series count and estimated seconds.
+Use npm's `--silent` when redirecting stdout so only JSON enters the UTF-8 plan file.
+Use the same checkout and inputs on every machine.
+Assign each share once with `--plan FILE --share N` or omit `--share` to run the whole plan on one machine.
+The command checks the frozen digest against local inputs before starting workers.
+Each share runs controls on GoodRelations and UO Extended using the first package and its copy.
+The resulting JSON includes the campaign ID, digest and each share's number, attempt and sealed file paths in order, starting with the control copy.
+
+Use `schedule --continue CAMPAIGN` to recover and retry unfinished cases from round one in a new attempt with both controls.
+On a distributed campaign specify `--share N` to avoid starting shares assigned elsewhere.
+Both replay and continuation reuse saved npm pins.
+If any slot uses an archive, repeat all package options in the original order with local paths to the same archives.
+
+## Compare sealed runs
+
+```sh
+npm run performance -- compare RUN1 RUN2
+npm run --silent performance -- compare --campaign CAMPAIGN --json
+```
+
+Supply two regular run IDs from `list`, two sealed file paths, or one campaign ID.
+Keep companion files including the control alongside the runs under their original names.
+For a distributed campaign, collect the sealed files in one directory and pass its absolute path with `--directory`.
+Comparison reads saved evidence without recovery, installation or workers.
+Left and right are medians, in nanoseconds for cold and reload and bytes for peak working set.
+Paired change uses the geometric mean of the per-round right/left ratios, expressed as a percentage change.
+The range below six rounds and the 95% interval for eligible longer comparisons are unitless ratios, with 1 meaning equal readings.
+Short schedules give indications only, and a failed control limits the result to context.
+Use `--json` for individual workers, control details and reasons for withheld verdicts.
 
 ## Keep the installation private
 

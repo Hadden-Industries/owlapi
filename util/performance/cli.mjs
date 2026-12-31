@@ -8,62 +8,99 @@ import {
   ControllerDrainError,
   withComparisonHostLock,
 } from "../../scripts/comparison-host-lock.mjs";
-import { readRun, recoverRuns } from "./records.mjs";
-import { measurementMethod, planMeasurement } from "./plan.mjs";
-import { installSubject } from "./subject.mjs";
+import { recoverRuns } from "./records.mjs";
+import {
+  runId,
+  localRun,
+  comparisonTable,
+  runSchedule,
+  savedComparison,
+} from "./campaign-cli.mjs";
 
 const home = join(homedir(), ".owlapi");
-const string = { type: "string" };
-const axis = { ...string, multiple: true };
-const options = {
-  directory: string,
-  cache: string,
-  like: string,
-  source: string,
-  package: string,
-  version: string,
-  archive: string,
-  test: string,
-  fixture: axis,
-  profile: axis,
-  "parsing-mode": axis,
-  metric: string,
-  rounds: string,
-  "expect-series": string,
-  envelope: string,
-  "dry-run": { type: "boolean" },
+const scalar = { type: "string" },
+  repeated = { ...scalar, multiple: true },
+  flag = { type: "boolean" };
+const runs = { directory: scalar, json: flag };
+const selection = {
+  directory: scalar,
+  cache: scalar,
+  "dry-run": flag,
+  test: scalar,
+  fixture: repeated,
+  profile: repeated,
+  "parsing-mode": repeated,
+  metric: scalar,
+  envelope: scalar,
+  rounds: scalar,
+  "expect-series": scalar,
 };
 
-/** Reject repeated scalar options rather than silently accepting the last one. */
+const commands = {
+  list: { directory: scalar },
+  measure: {
+    ...selection,
+    like: scalar,
+    source: scalar,
+    package: scalar,
+    version: scalar,
+    archive: scalar,
+  },
+  compare: { ...runs, campaign: scalar },
+  schedule: {
+    ...selection,
+    ...runs,
+    npm: repeated,
+    archive: repeated,
+    plan: scalar,
+    share: scalar,
+    continue: scalar,
+    "qualify-method": flag,
+    "release-set": flag,
+  },
+};
+
+/** Preserve package order across mixed coordinate types. */
 function argumentsFor(command, args) {
-  if (!["list", "measure"].includes(command))
-    throw Error("Expected measure or list");
-  const { values, tokens } = parseArgs({
+  if (!Object.hasOwn(commands, command))
+    throw Error("Expected measure or list, schedule or compare");
+  const options = commands[command];
+  const { tokens, values, positionals } = parseArgs({
     args,
     tokens: true,
-    options: command === "list" ? { directory: string } : options,
+    options,
+    allowPositionals: command === "compare",
   });
-  const seen = new Set();
-  for (const { name, value } of tokens) {
+  const coordinates = [],
+    seen = new Set();
+  for (const { kind, name, value } of tokens) {
+    if (kind !== "option") continue;
     if (value === "") throw Error("Empty --" + name);
     if (seen.has(name) && !options[name].multiple)
       throw Error("Duplicate --" + name);
     seen.add(name);
+    if (name === "npm") coordinates.push({ source: "npm", version: value });
+    if (name === "archive")
+      coordinates.push({ source: "archive", archive: value });
   }
+  if (command === "compare" && positionals.length !== (values.campaign ? 0 : 2))
+    throw Error("Expected compare RUN RUN or compare --campaign ID");
+  if (values.plan && values.continue)
+    throw Error("Choose --plan or --continue");
+  if (values.share && !values.plan && !values.continue)
+    throw Error("--share requires --plan or --continue");
+  for (const key of ["campaign", "continue"])
+    if (values[key] && !runId.test(values[key]))
+      throw Error("Expected campaign ID");
+  return { values, coordinates, positionals };
+}
+
+function runDirectory(values) {
   for (const name of ["directory", "cache"]) {
     if (values[name] && !isAbsolute(values[name]))
       throw Error("--" + name + " must be absolute");
   }
-  return values;
-}
-
-/** Never follow a caller-controlled path or alias a saved identity under another name. */
-async function localRun(directory, id) {
-  if (!/^\d{8}T\d{6}Z-[a-f0-9]{8}$/u.test(id))
-    throw Error("Expected --like RUN with a local run ID");
-  const record = await readRun(join(directory, id + ".jsonl"));
-  if (record.run.run !== id) throw Error("Run name mismatch: " + id);
-  return record;
+  return values.directory ?? join(home, "runs");
 }
 
 /** List validated local runs, oldest first. A checkout or remote-tracking ref
@@ -105,13 +142,22 @@ async function listRuns(directory) {
   return result;
 }
 
-/** Recover under the exclusive host lock. Tests supply a private lock for isolated runs.
- * Returns list entries, the resolved dry plan, or the path to the sealed measurement.
- * Invalid selection, acquisition and execution errors propagate after scratch cleanup. */
+/** Compare without recovery. Every producer holds the exclusive host lock through cleanup. */
 export async function performanceCommand([command, ...args], lockPath) {
-  const values = argumentsFor(command, args);
+  const parsed = argumentsFor(command, args);
+  const { values } = parsed;
+  const directory = runDirectory(values);
+  if (command === "compare") return savedComparison(parsed, directory);
+  if (command === "schedule")
+    return runSchedule(
+      parsed,
+      directory,
+      values.cache ?? join(home, "cache"),
+      lockPath,
+      retryPrompt(),
+    );
+  const { measurementMethod, planMeasurement } = await import("./plan.mjs");
   const method = command === "measure" ? await measurementMethod() : undefined;
-  const directory = values.directory ?? join(home, "runs");
   return withComparisonHostLock(async () => {
     await recoverRuns(directory, (path) =>
       console.error("Unverified incomplete opening: " + path),
@@ -126,6 +172,7 @@ export async function performanceCommand([command, ...args], lockPath) {
     const scratch = await mkdtemp(join(tmpdir(), "owlapi-measure-"));
     let drained = true;
     try {
+      const { installSubject } = await import("./subject.mjs");
       const subject = await installSubject(
         selection.coordinate,
         scratch,
@@ -146,10 +193,7 @@ export async function performanceCommand([command, ...args], lockPath) {
         subject,
         directory,
         scratch,
-        prompt:
-          import.meta.main && process.stdin.isTTY && process.stderr.isTTY
-            ? promptRetry
-            : undefined,
+        prompt: retryPrompt(),
       });
     } catch (error) {
       if (error instanceof ControllerDrainError) drained = false;
@@ -158,6 +202,12 @@ export async function performanceCommand([command, ...args], lockPath) {
       if (drained) await rm(scratch, { recursive: true, force: true });
     }
   }, lockPath);
+}
+
+function retryPrompt() {
+  return import.meta.main && process.stdin.isTTY && process.stderr.isTTY
+    ? promptRetry
+    : undefined;
 }
 
 /** Keep the lock and pending row until the operator retries, declines or closes the terminal. */
@@ -182,7 +232,13 @@ function promptRetry(path, cause) {
 if (import.meta.main) {
   try {
     const result = await performanceCommand(process.argv.slice(2));
-    process.stdout.write(JSON.stringify(result, null, 2) + "\n");
+    const table =
+      process.argv[2] === "compare" &&
+      !process.argv.slice(3).includes("--json");
+    process.stdout.write(
+      (table ? comparisonTable(result) : JSON.stringify(result, null, 2)) +
+        "\n",
+    );
   } catch (error) {
     console.error(error.message);
     if (error.retryFailure)
