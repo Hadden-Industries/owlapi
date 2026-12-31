@@ -8,7 +8,8 @@ import {
   parserProgramCase,
   parserPrograms,
 } from "./parser-contract.mjs";
-import { correctionPositions } from "./pairing.mjs";
+import { comparisonTable } from "./campaign-cli.mjs";
+import { correctionPositions, pairedRounds } from "./pairing.mjs";
 import {
   capturePinDrift,
   readValidatedPreserveTrials,
@@ -5185,8 +5186,7 @@ it("requires successful admission of exactly the challenged input before changin
   await expect(challenge()).rejects.toThrow(/Missing frozen document/);
 });
 
-it("replays both sealed preserve trials offline but requires private bytes and harness for live admission", async () => {
-  const { plan: draft, cases } = await preserveHeader();
+async function sealedTrials({ plan: draft, cases }, start) {
   Object.assign(draft, await planner.measurementMethod());
   delete draft.treatment.admission;
   const { selected } = await planner.selectLoads(cases, draft.rules);
@@ -5224,7 +5224,7 @@ it("replays both sealed preserve trials offline but requires private bytes and h
         n: i + 1,
         case: row.n,
         ...preserveDispatch(header.run, row.n, 1),
-        start: result.start + 1000 * (2 * index + i),
+        start: start + 1000 * (2 * index + i),
       });
       result.ready = { module: "index.js", busyFraction: 0.1, refused: false };
       result.observation.inputs = loadingInputs(request);
@@ -5256,6 +5256,13 @@ it("replays both sealed preserve trials offline but requires private bytes and h
     });
     seals.push((await readRun(await file.seal())).end.sha256);
   }
+  return { read, seals, requests };
+}
+
+it("replays both sealed preserve trials offline but requires private bytes and harness for live admission", async () => {
+  const header = await preserveHeader();
+  const { plan: draft } = header;
+  const { read, seals, requests } = await sealedTrials(header, Date.now());
   const records = await read();
   expect(records.map((r) => r.evidence.sha256)).toEqual(
     seals.flatMap((s) => [s, s, s]),
@@ -5275,6 +5282,127 @@ it("replays both sealed preserve trials offline but requires private bytes and h
   draft.treatment.admission = comparisonIdentity(records);
   await expect(read()).rejects.toThrow(/plan:/);
 });
+
+// Synthetic receipts only. Both orders and all controls go through the
+// normal append and seal contracts. The independent transcript test also
+// fixes the control order without using the production generator.
+async function sealedDispatch(start, predecessor) {
+  const header = await preserveHeader(!!predecessor);
+  const { plan, cases, run: dispatch } = header;
+  if (predecessor) {
+    plan.confirmation.predecessor = predecessor;
+    dispatch.follows = predecessor.campaign;
+  }
+  dispatch.roster[2] = newRunId();
+  const { read, requests } = await sealedTrials(header, start);
+  plan.treatment.admission = comparisonIdentity(await read());
+  const slots = [];
+  for (const [p, id] of dispatch.roster.entries()) {
+    const run = {
+      ...dispatch,
+      run: id,
+      control: !p,
+      package: p || 1,
+      environment:
+        p === 2
+          ? { ...dispatch.environment, resolvedModule: "index.js" }
+          : dispatch.environment,
+    };
+    const file = await createRun(directory, { plan, cases, run });
+    if (p !== 2)
+      for (const n of [17, 18]) await file.append({ ...outcome, case: n });
+    slots.push({ run, file });
+  }
+  let n = 0;
+  const next = () => ({
+    n: ++n,
+    start: start + 5000 + n * 1000,
+    outside: [2, 4, 100],
+  });
+  for (const base of [0, 5])
+    for (const row of cases.slice(0, predecessor ? 1 : 16))
+      for (let round = base + 1; round <= base + 5; round++)
+        for (const p of round % 2 ? [1, 2] : [2, 1]) {
+          const { file, run } = slots[p];
+          const result = preserveReading({ cases, run }, round);
+          const request = requests[row.n - 1];
+          Object.assign(result, next(), {
+            case: row.n,
+            ...preserveDispatch(run, row.n, round),
+            ready: { module: "index.js", busyFraction: 0.1, refused: false },
+          });
+          if (row.n === 1 && p === 2)
+            Object.assign(result.measurement, {
+              wallMs: 16.5,
+              operationMs: 16,
+            });
+          result.observation.inputs = loadingInputs(request);
+          result.observation.members = [
+            request.document,
+            ...request.imports,
+          ].map((pin, i) => ({
+            root: !i,
+            ontologyIRI: pin.declaredOntologyIRI ?? "urn:" + pin.id,
+            versionIRI: pin.declaredVersionIRI ?? null,
+            axioms: 1,
+            annotations: 0,
+          }));
+          result.observation.acquisition = request.imports.length
+            ? "3db9143e6d0e9b78d1c85e124e1be9b81becc882b04b5b8fb5b71ff4b6a6edbb"
+            : "99c3166da678dbcc8b7f39a6f89c7e162668bfea93f7043d8f3e8851ca958afb";
+          await appendReading(file, result);
+        }
+  for (const group of pairedRounds(plan, cases, 1, [17, 18]))
+    for (const p of group.positions)
+      await appendReading(slots[p].file, {
+        ...worker(group.round),
+        ...next(),
+        case: group.case,
+        load: [90, 80],
+        manager: [40, 30],
+      });
+  for (const { file } of slots) await file.seal();
+  return dispatch.campaign;
+}
+
+it("discovers all sealed preserve confirmations without supplied proof, private files or execution", async () => {
+  const start = Date.now() + 10000;
+  const campaign = await sealedDispatch(start);
+  const compare = () =>
+    performanceCommand([
+      "compare",
+      "--directory",
+      directory,
+      "--campaign",
+      campaign,
+    ]);
+  const first = await compare();
+  expect(first.issues).toEqual([]);
+  expect(first.workers).toHaveLength(360);
+  expect(first.results[0].request).toEqual({ case: 1, metric: "wallMs" });
+  const repeat = await sealedDispatch(start + 500000, first.predecessor);
+  const report = await compare();
+  expect(report.confirmations[0].issues).toEqual([]);
+  expect(report.confirmations[0].predecessor.campaign).toBe(repeat);
+  expect(report.confirmations[0].workers).toHaveLength(60);
+  expect(report.results[0].indication).toBe("confirmed-excess");
+  expect(comparisonTable(report)).toContain("confirmed-excess");
+  const path = join(directory, report.confirmations[0].participants[1].run.run);
+  renameSync(path + ".jsonl", path + ".partial.jsonl");
+  await expect(compare()).rejects.toThrow(/Unsealed campaign/);
+  renameSync(path + ".partial.jsonl", path + ".jsonl");
+  const trial = join(directory, report.plan.trialRuns[0] + ".jsonl");
+  const lines = readFileSync(trial, "utf8").trimEnd().split("\n");
+  const end = JSON.parse(lines.pop());
+  lines.push(JSON.stringify({ ...end, sha256: digest("wrong seal") }));
+  writeFileSync(trial, lines.join("\n") + "\n");
+  const invalid = await compare();
+  expect(
+    invalid.results.every(
+      (row) => !row.request && row.indication === "inconclusive",
+    ),
+  ).toBe(true);
+}, 15000);
 
 it("seals only the ordered preserve and mapped trial slots plus a typed control", async () => {
   const { plan: draft, cases } = await preserveHeader();

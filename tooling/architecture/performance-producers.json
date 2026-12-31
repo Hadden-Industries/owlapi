@@ -1333,10 +1333,11 @@
       "role": "shared",
       "paths": [
         "util/performance/comparison.mjs",
+        "util/performance/preserve-reader.mjs",
         "util/performance/calculations.mjs"
       ],
       "callers": "savedComparison",
-      "subject": "Validated run sets",
+      "subject": "Validated run sets including sealed preserve trials and all local confirmations",
       "operation": "Calculate paired or independent comparisons and separate correction medians by case, order and metric",
       "metrics": "ns, ms, bytes, ratios and uncertainty",
       "output": "Computed values",

@@ -1677,7 +1677,10 @@ function readRunBytes(path, target) {
         );
         start = lf + 1;
         if (row.t !== "run") continue;
-        if (row.campaign !== target.campaign) {
+        if (
+          row.campaign !== target.campaign &&
+          !(target.followers && row.follows === target.campaign)
+        ) {
           // Validate the entire header including the plan's own byte ceiling.
           const header = chunk.subarray(0, start);
           const { session } = parseBytes(header, true);
@@ -1801,7 +1804,13 @@ export function participantIds(run) {
 
 /** Collect verified snapshots before any rename. Global recovery visits only
  * unfinished files. Targeted recovery must also reconcile sealed rosters. */
-function discover(directories, campaign, operands, recovery) {
+function discover(
+  directories,
+  campaign,
+  operands,
+  recovery,
+  followers = false,
+) {
   const unrelated = new Set(),
     records = new Map(),
     pending = [];
@@ -1828,14 +1837,15 @@ function discover(directories, campaign, operands, recovery) {
       if (!match) continue;
       const [, id, kind] = match;
       const sealed = kind === "jsonl";
-      if (sealed ? !campaign : !recovery) continue;
+      if (sealed ? !campaign : !recovery && !followers) continue;
       const path = join(directory, name);
       try {
         const bytes = readRunBytes(
           path,
-          campaign && { campaign, id, unrelated },
+          campaign && { campaign, id, unrelated, followers },
         );
         if (!bytes) continue;
+        if (followers && !sealed) throw Error("Unsealed campaign evidence");
         const opening = kind === "opening";
         const parsed = parseBytes(
           bytes,
@@ -1872,6 +1882,12 @@ function discover(directories, campaign, operands, recovery) {
 /** Explicit paths may be renamed or duplicated in either companion directory. */
 export function campaignRuns(directories, campaign, operands = []) {
   return discover(directories, campaign, operands).records;
+}
+
+/** Read the complete local confirmation set in one directory pass. Never
+ * repair, rename or silently skip an unfinished dispatch during replay. */
+export function campaignFamily(directory, campaign) {
+  return discover([directory], campaign, [], undefined, true).records;
 }
 
 /** With the host lock held, recover valid prefixes. Rename alone commits even when a complete end was flushed.

@@ -44,6 +44,10 @@ export async function savedComparison({ values, positionals }, directory) {
   if (values.campaign) {
     const records = campaignRecords([directory], values.campaign);
     if (!records.length) throw Error("No saved runs for campaign");
+    if (records[0].plan.protocol === "preserve-load/1") {
+      const { readPreserveComparison } = await import("./preserve-reader.mjs");
+      return readPreserveComparison({ directory, campaign: values.campaign });
+    }
     return compareCampaign(records);
   }
   const local = positionals.map((value) => runId.test(value));
@@ -299,6 +303,27 @@ export async function runSchedule(
 
 /** Present the reader's verdicts and uncertainty in right-over-left ratio units. */
 export function comparisonTable(result) {
+  if (result.plan?.protocol === "preserve-load/1") {
+    return [
+      "Preserve comparison " + result.predecessor.campaign,
+      ...[result, ...result.confirmations].flatMap((record) => [
+        record.predecessor.campaign + " control " + record.control.status,
+        ...record.issues,
+      ]),
+      "Case  Metric  Main baseline/candidate  Reverse baseline/candidate  Indication",
+      ...result.results.map((row) =>
+        [
+          row.case,
+          row.metric,
+          ...row.orders.map(
+            (order) => (order.baseline ?? "-") + "/" + (order.candidate ?? "-"),
+          ),
+          row.indication,
+          ...(row.request ? ["confirmation requested"] : []),
+        ].join("  "),
+      ),
+    ].join("\n");
+  }
   const lines = [
     "Left → right | control",
     "Share.try  Case  Fixture/profile/mode  Metric  Left  Right  Change  Result",

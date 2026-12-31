@@ -315,6 +315,8 @@ const measurementInternals = performanceModules(
   "worker-environment",
   "worker-readings",
 );
+// Node-only readers compose admission checks and browser-safe estimators.
+const readers = performanceModules("preserve-reader");
 const measurement = [
   ...performanceModules(
     "plan",
@@ -330,6 +332,7 @@ const measurement = [
 // Keep disconnected production modules in scope and require a role for new ones.
 const performanceRoots = new Set([
   ...commands,
+  ...readers,
   ...records,
   ...measurement,
   ...calculations,
@@ -364,6 +367,7 @@ const performancePolicy = () => {
         to: {
           path: literalSet([
             ...commands,
+            ...readers,
             ...measurement,
             ...calculations,
             statistics,
@@ -376,7 +380,7 @@ const performancePolicy = () => {
         severity: "error",
         from: { path: literalSet(measurement) },
         to: {
-          path: literalSet([...commands, ...calculations]),
+          path: literalSet([...commands, ...readers, ...calculations]),
           reachable: true,
         },
       },

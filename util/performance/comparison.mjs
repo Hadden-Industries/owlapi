@@ -1,6 +1,11 @@
 import { median } from "../owlapi-reference/comparison-statistics.mjs";
 import { pairedEstimate } from "./calculations.mjs";
-import { methodForRun, pairedRounds, validControlsV2 } from "./pairing.mjs";
+import {
+  matchesControls,
+  methodForRun,
+  pairedRounds,
+  validControlsV2,
+} from "./pairing.mjs";
 
 function same(left, right) {
   if (left === right) return true;
@@ -147,7 +152,7 @@ function rosterStart(id) {
   return (((days * 24 + hour) * 60 + minute) * 60 + second) * 1000;
 }
 
-function clockIssue(workers, roster) {
+export function clockIssue(workers, roster) {
   // Missing participants can explain gaps, never two claims on one slot.
   for (let i = 1; i < workers.length; i++)
     if (workers[i].n === workers[i - 1].n)
@@ -182,6 +187,9 @@ function clockIssue(workers, roster) {
 function participantIssue(records, rows, timed) {
   const bindings = new Map();
   for (const { run, plan, outcomes } of records) {
+    // A preserve candidate binds only the root export. Baseline and
+    // control bind apibinding, even if both subjects have identical bytes.
+    if (plan.protocol === "preserve-load/1" && run.package === 2) continue;
     const { installed } = plan.packages[run.package - 1];
     const { resolvedModule } = run.environment;
     if (bindings.has(installed) && bindings.get(installed) !== resolvedModule)
@@ -198,11 +206,14 @@ function participantIssue(records, rows, timed) {
 
 // Reconstruct global worker numbers from prechecks. Only a group that
 // loses instrumentation may enqueue a retry. Preserve its readings for audit.
-function replay({ files: records, roster, issue }) {
+function replay({ files: records, roster, issue }, treatmentCount = 0) {
   const [{ plan, cases, run }] = records;
   const issues = [];
   const rows = cases.filter(
-    (row) => row.share === run.share && run.assignment.includes(row.n),
+    (row) =>
+      row.share === run.share &&
+      run.assignment.includes(row.n) &&
+      (!treatmentCount || row.control),
   );
   const done = new Set(rows.map((row) => row.n));
   const samples = new Map(rows.map((row) => [row.n, []]));
@@ -255,8 +266,15 @@ function replay({ files: records, roster, issue }) {
     done.clear();
     return result;
   }
-  let cursor = 0;
-  const schedule = pairedRounds(plan, cases, run.share, run.assignment);
+  // A preserve dispatch uses the same control protocol after its treatments.
+  // Keep the original global numbers and clock windows across the boundary.
+  let cursor = treatmentCount;
+  const schedule = pairedRounds(
+    plan,
+    treatmentCount ? rows : cases,
+    run.share,
+    run.assignment,
+  );
   let next = schedule.next();
   while (!next.done) {
     const group = next.value;
@@ -490,9 +508,11 @@ function decide(a, b, row, other, metric, state, control) {
   };
 }
 
-function controlReport(state) {
+function controlReport(state, definitions) {
   const controls = state.rows.filter((row) => row.control);
-  const valid = validControlsV2(controls);
+  const valid = definitions
+    ? matchesControls(controls, definitions)
+    : validControlsV2(controls);
   const controlState = valid ? state : { ...state, invalidControl: true };
   const results = controls.flatMap((row) =>
     metrics(row).map((metric) =>
@@ -516,6 +536,21 @@ function controlReport(state) {
           : "fail";
   }
   return { status, results };
+}
+/** The v3 reader validates one scheduled dispatch before invoking the same
+ * paired control estimator. Never combine attempts or renumber control slots. */
+export function preserveControls(files, treatmentCount) {
+  const roster = new Map(files.map((file) => [position(file), file]));
+  const issue =
+    roster.size !== files.length
+      ? "duplicate dispatch slot"
+      : rosterIssue(files);
+  const state = replay({ files, roster, issue }, treatmentCount);
+  return {
+    workers: state.workers,
+    issues: state.issues,
+    control: controlReport(state, state.plan.controls),
+  };
 }
 function pairedReport(
   state,
@@ -574,6 +609,8 @@ function separate(a, b) {
 /** Compare two checked reader outputs. Only the matching attempt can
  * establish pairing. Run names and dates alone never establish an order. */
 export function compareRuns(left, right, companions = []) {
+  if ([left, right].some(({ plan }) => plan.protocol === "preserve-load/1"))
+    throw Error("Preserve requires authenticated campaign replay");
   if (left.run.control || right.run.control) throw Error("Select regular runs");
   if (!left.run.campaign || left.run.campaign !== right.run.campaign)
     return separate(left, right);

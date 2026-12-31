@@ -138,7 +138,13 @@ async function trialRequests(rows, draft, requests) {
 
 /** Without requests this is sealed historical evidence only. A live controller
  * must supply its complete private request roster and recheck the harness. */
-export async function readValidatedPreserveTrials({
+export async function readValidatedPreserveTrials(options) {
+  return (await readPreserveTrialEvidence(options)).records;
+}
+
+// Keep the exact validated snapshots for replay of clocks and observations.
+// The admission digest binds only the original six evidence references.
+export async function readPreserveTrialEvidence({
   draft,
   cases,
   directory,
@@ -157,13 +163,14 @@ export async function readValidatedPreserveTrials({
   }
   const rows = preserveTrialCases(cases);
   const resolved = await trialRequests(rows, draft, requests);
-  const records = [];
+  const records = [],
+    files = [];
   const observations = [];
   for (const [i, id] of trialPlan.trialRuns.entries()) {
     const position = i + 1;
-    const { run, workers, end, pinDrift } = await readRun(
-      join(directory, id + ".jsonl"),
-    );
+    const file = await readRun(join(directory, id + ".jsonl"));
+    files.push(file);
+    const { run, workers, end, pinDrift } = file;
     assert.equal(run.plan, expected, "Trial context mismatch");
     assert.equal(run.package, position);
     assert.equal(run.run, id);
@@ -210,5 +217,5 @@ export async function readValidatedPreserveTrials({
   }
   if (live) await checkHarness(draft);
   assert.equal(comparisonIdentity({ draft, cases }), context);
-  return records;
+  return { records, files };
 }
