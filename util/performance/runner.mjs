@@ -1,8 +1,8 @@
-/** Measure a single installed subject. The command owns the host lock, recovery
+/** Measure installed subjects. The command owns the host lock, recovery
  * and private scratch throughout this call, including any interrupted run. */
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { readFile, realpath, writeFile } from "node:fs/promises";
+import { mkdir, readFile, realpath, writeFile } from "node:fs/promises";
 import { execFileSync } from "node:child_process";
 import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -24,14 +24,21 @@ import { comparisonIdentity } from "../owlapi-reference/comparison-evidence.mjs"
 import { verifiedRuntimeFiles, writeRuntimeIndex } from "./runtime-index.mjs";
 import { measurementHost } from "./measurement-host.mjs";
 import {
+  campaignRunBytes,
+  verifyPreparedRun,
   commitPreparedRun,
   createRun,
   newRunId,
   planDigest,
   validateAppend,
 } from "./records.mjs";
+import { pairedRounds } from "./pairing.mjs";
 import { checkHarness } from "./plan.mjs";
-import { reportAppendFailure, retryFailedAppend } from "./append-recovery.mjs";
+import {
+  appendFailureFrame,
+  reportAppendFailure,
+  retryFailedAppend,
+} from "./append-recovery.mjs";
 import { workerEnvironment } from "./worker-environment.mjs";
 import { consumerEntryArgs } from "./consumer-entry.mjs";
 import {
@@ -126,6 +133,128 @@ export async function measureRun({
     controlDigest: subject.controlDigest,
     run: newRunId(),
   });
+  return dispatchJob(request, subject, lockPath, prompt);
+}
+
+/** One Job per share under the caller's lock. Return paths in subject order:
+ * independent control copy first, then packages 1 through N. */
+export async function measureShare({
+  plan,
+  cases,
+  requests,
+  subjects,
+  directory,
+  scratch,
+  lockPath,
+  campaign,
+  share,
+  attempt,
+  assignment,
+  prompt,
+}) {
+  requireMeasurementHost();
+  planDigest(plan, cases);
+  if (
+    plan.schema !== 2 ||
+    subjects.length !== plan.packages.length + 1 ||
+    requests.length !== cases.length
+  )
+    throw Error("Invalid campaign roster");
+  checkRequests(cases, requests);
+  const slots = subjects.map(
+    (
+      {
+        identity,
+        consumerDirectory,
+        packageDirectory,
+        runtimeEdges,
+        controlDigest,
+      },
+      position,
+    ) => {
+      assert.deepEqual(
+        identity,
+        plan.packages[(position || 1) - 1],
+        "Unexpected installed package",
+      );
+      return {
+        consumerDirectory,
+        packageDirectory,
+        runtimeEdges,
+        controlDigest,
+        run: newRunId(),
+      };
+    },
+  );
+  const request = structuredClone({
+    plan,
+    cases,
+    requests,
+    directory,
+    scratch,
+    campaign,
+    share,
+    attempt,
+    assignment,
+    slots,
+  });
+  await checkParticipants(request);
+  return dispatchJob(request, subjects, lockPath, prompt);
+}
+
+// Resolve the actual installation roots so aliases cannot supply both arms.
+async function checkParticipants({ plan, slots }) {
+  if (
+    plan.schema !== 2 ||
+    slots.length !== plan.packages.length + 1 ||
+    new Set(slots.map((slot) => slot.run)).size !== slots.length
+  )
+    throw Error("Invalid campaign slots");
+  if (plan.methods) {
+    assert.deepEqual(
+      plan.methods,
+      ["indexed", "physical"],
+      "Unexpected timing methods",
+    );
+    assert.deepEqual(
+      plan.packages[0],
+      plan.packages[1],
+      "Timing methods require identical packages",
+    );
+  }
+  const roots = new Set();
+  for (const { consumerDirectory, packageDirectory } of slots) {
+    const physical = await realpath(consumerDirectory);
+    assert.equal(
+      physical,
+      consumerDirectory,
+      "Expected physical consumer directory",
+    );
+    assert.equal(
+      await realpath(packageDirectory),
+      join(physical, "node_modules", "owlapi"),
+      "Unexpected package root",
+    );
+    assert.equal(
+      packageDirectory,
+      join(physical, "node_modules", "owlapi"),
+      "Unexpected package path",
+    );
+    const root = dirname(physical);
+    if (
+      physical !== join(root, "consumer") ||
+      physical.length !== slots[0].consumerDirectory.length ||
+      dirname(root) !== dirname(dirname(slots[0].consumerDirectory))
+    )
+      throw Error("Expected equal-length sibling installations");
+    roots.add(root.toLowerCase());
+  }
+  if (roots.size !== slots.length)
+    throw Error("Expected independent installations");
+}
+
+async function dispatchJob(request, subject, lockPath, prompt) {
+  const { directory, scratch } = request;
   const envelope = await selectComparisonEnvelope(
     { envelopeName: request.plan.envelope },
     [],
@@ -147,33 +276,70 @@ export async function measureRun({
     );
   } catch (error) {
     if (error instanceof ControllerDrainError) throw error;
-    const partial = join(directory, request.run + ".partial.jsonl");
+    const runs = (request.slots ?? [request]).map((slot) => slot.run);
+    // Route just the failed append. The recovery owner authenticates the
+    // complete frame, physical prefix and row before changing any bytes.
+    const frame = appendFailureFrame(error) ?? error.cause?.stdout;
+    const run =
+      runs.find(
+        (id) =>
+          typeof frame === "string" &&
+          frame.startsWith('["append/1","' + id + '",'),
+      ) ?? runs[0];
     await retryFailedAppend(error, {
       directory,
-      run: request.run,
+      run,
       maxRunBytes: request.plan.rules.maxRunBytes,
       validate: validateAppend,
       prompt,
     });
-    if (existsSync(partial)) error.partial = partial;
+    const partials = runs
+      .map((id) => join(directory, id + ".partial.jsonl"))
+      .filter((path) => existsSync(path));
+    if (partials.length) error.partial = partials.join(", ");
     throw error;
   }
 }
 
-/** The owner verifies the installed graph on both sides of the controller handoff. */
-export async function runVerifiedController(
-  { plan, cases, directory, run, requests },
-  subject,
-  dispatch,
+/** Bind the campaign identity at both ends of the controller handoff. */
+function participantHeader(
+  { campaign, share, attempt, assignment, slots },
+  position,
 ) {
-  const owner = { run, plan: planDigest(plan, cases) };
-  const expected = plan.packages[0].installed;
+  return {
+    run: slots[position].run,
+    campaign,
+    share,
+    attempt,
+    assignment,
+    control: position === 0,
+    package: position || 1,
+    follows: null,
+  };
+}
+
+/** Authenticate all results before publishing even the first file. */
+export async function runVerifiedController(request, subject, dispatch) {
+  const { plan, cases, directory, run, requests, slots } = request;
+  const digest = planDigest(plan, cases);
+  const owners = slots
+    ? slots.map((_, position) => ({
+        ...participantHeader(request, position),
+        plan: digest,
+      }))
+    : [{ run, plan: digest }];
+  async function verifyAll(when) {
+    for (const [i, owner] of owners.entries()) {
+      const participant = slots ? subject[i] : subject;
+      assert.equal(
+        await participant.verify(),
+        plan.packages[(owner.package ?? 1) - 1].installed,
+        "Installed content changed " + when + " measurement",
+      );
+    }
+  }
   const method = { harness: plan.harness, code: plan.code };
-  assert.equal(
-    await subject.verify(),
-    expected,
-    "Installed content changed before measurement",
-  );
+  await verifyAll("before");
   await checkHarness(method);
   let prepared;
   try {
@@ -181,18 +347,23 @@ export async function runVerifiedController(
   } catch (error) {
     if (error instanceof ControllerDrainError) throw error;
     // A killed controller or truncated Job diagnostic may never report its filename.
-    const opening = join(directory, run + ".opening");
-    if (existsSync(opening)) error.opening = opening;
+    const openings = owners
+      .map((owner) => join(directory, owner.run + ".opening"))
+      .filter((path) => existsSync(path));
+    if (openings.length) error.opening = openings.join(", ");
     throw error;
   }
-  assert.equal(
-    await subject.verify(),
-    expected,
-    "Installed content changed after measurement",
-  );
+  await verifyAll("after");
   await verifyInputs(requests);
   await checkHarness(method);
-  return commitPreparedRun(directory, owner, prepared);
+  if (!slots) return commitPreparedRun(directory, owners[0], prepared);
+  if (!Array.isArray(prepared) || prepared.length !== owners.length)
+    throw Error("Incomplete campaign handoff");
+  for (const [i, owner] of owners.entries())
+    verifyPreparedRun(directory, owner, prepared[i]);
+  return owners.map((owner, i) =>
+    commitPreparedRun(directory, owner, prepared[i]),
+  );
 }
 
 /** Only an admitted Windows controller may obtain the production launcher.
@@ -217,61 +388,160 @@ export async function runInstalledSchedule(
 export async function runInstalledProtocol(request, host, prepareSampler) {
   if (typeof prepareSampler !== "function")
     throw Error("Missing worker sampler");
-  const { plan, cases, directory, consumerDirectory, run } = request;
-  const checkInstalled = async () => {
-    const files = await verifiedRuntimeFiles(
-      consumerDirectory,
-      request.controlDigest,
-    );
-    assert.equal(
-      comparisonIdentity(files),
-      plan.packages[0].installed,
-      "Installed content changed",
-    );
-    return files;
-  };
+  const { plan, cases, directory, slots } = request;
   if (!host.environment.qos) throw Error("Missing controller QoS observation");
-  const files = await checkInstalled();
+  if (slots) await checkParticipants(request);
   const env = workerEnvironment();
-  const environment = {
-    ...host.environment,
-    resolvedModule: await binding(request, env),
-  };
-  const runtimeIndex = await writeRuntimeIndex(
-    join(request.scratch, run + ".runtime.json"),
-    files,
-    request.runtimeEdges,
-  );
-  await checkHarness(plan);
-  const writer = await createRun(directory, {
-    plan,
-    cases,
-    run: {
-      t: "run",
+  const participants = [];
+  for (const [position, slot] of (slots ?? [request]).entries()) {
+    const header = slots
+      ? participantHeader(request, position)
+      : {
+          run: request.run,
+          campaign: null,
+          follows: null,
+          share: 1,
+          attempt: 1,
+          control: false,
+          package: 1,
+        };
+    const local = slots
+      ? {
+          ...slot,
+          plan,
+          scratch: join(request.scratch, slot.run),
+          resolutionMethod: plan.methods?.[header.package - 1] ?? "indexed",
+        }
+      : request;
+    const checkInstalled = async () => {
+      const files = await verifiedRuntimeFiles(
+        local.consumerDirectory,
+        local.controlDigest,
+      );
+      assert.equal(
+        comparisonIdentity(files),
+        plan.packages[header.package - 1].installed,
+        "Installed content changed",
+      );
+      return files;
+    };
+    const files = await checkInstalled();
+    const environment = {
+      ...host.environment,
+      resolvedModule: await binding(local, env),
+    };
+    const run = { t: "run", ...header, environment };
+    if (slots && campaignRunBytes(plan, cases, run) > plan.rules.maxRunBytes)
+      throw Error("Run exceeds size limit");
+    if (slots) await mkdir(local.scratch);
+    const runtimeIndex = await writeRuntimeIndex(
+      join(local.scratch, slot.run + ".runtime.json"),
+      files,
+      local.runtimeEdges,
+    );
+    participants.push({
       run,
-      campaign: null,
-      follows: null,
-      share: 1,
-      attempt: 1,
-      control: false,
-      package: 1,
-      environment,
-    },
-  });
-  await runSchedule(writer, host, request, environment, (slot, round) =>
-    observe(
-      request,
-      slot,
-      round,
-      env,
       environment,
       checkInstalled,
-      runtimeIndex,
-      prepareSampler,
-    ),
+      launch: (entry, round) =>
+        observe(
+          local,
+          entry,
+          round,
+          env,
+          environment,
+          checkInstalled,
+          runtimeIndex,
+          prepareSampler,
+        ),
+    });
+  }
+  await checkHarness(plan);
+  for (const participant of participants)
+    participant.writer = await createRun(directory, {
+      plan,
+      cases,
+      run: participant.run,
+    });
+  const [first] = participants;
+  if (slots) await runPairedSchedule(request, participants, host);
+  else
+    await runSchedule(
+      first.writer,
+      host,
+      request,
+      first.environment,
+      first.launch,
+    );
+  for (const participant of participants) await participant.checkInstalled();
+  return slots
+    ? participants.map((p) => p.writer.prepare())
+    : first.writer.prepare();
+}
+
+/** Finish all prechecks before observing a timed group. A refusal removes
+ * just that participant. An instrument loss replaces the entire group. */
+async function runPairedSchedule(
+  { plan, cases, requests, share, assignment },
+  participants,
+  host,
+) {
+  const selected = new Set(assignment);
+  const ready = new Map();
+  for (const [i, row] of cases.entries()) {
+    if (row.share !== share || !selected.has(row.n)) continue;
+    const entries = new Map();
+    ready.set(row.n, entries);
+    for (const [position, participant] of participants.entries()) {
+      if (row.control ? position > 1 : position === 0) continue;
+      const slot = await precheck(participant, row, requests[i]);
+      if (slot) entries.set(position, slot);
+    }
+  }
+  let n = 0;
+  const groups = pairedRounds(plan, cases, share, assignment);
+  let group = groups.next();
+  while (!group.done) {
+    const { case: number, positions, round } = group.value;
+    let lost = false;
+    for (const position of positions) {
+      const slot = ready.get(number).get(position);
+      if (!slot) continue;
+      if (await recordWorker(participants[position], host, slot, round, ++n))
+        lost = true;
+    }
+    group = groups.next(lost);
+  }
+}
+
+async function precheck({ writer, launch, environment }, row, input) {
+  const slot = { row, input, lost: 0 };
+  writer.beforeLaunch(row.n, 0);
+  const { sample, failure } = await launch(slot, 0);
+  const outcome = precheckOutcome(row.n, sample, failure, environment.qos);
+  await writer.append(outcome);
+  if (outcome.status === "loaded") return { ...slot, outcome };
+}
+
+async function recordWorker(
+  { writer, launch, environment },
+  host,
+  slot,
+  round,
+  n,
+) {
+  writer.beforeLaunch(slot.row.n, round, n);
+  const { sample, failure, start, finish, ms } = await launch(slot, round);
+  const reading =
+    failure ??
+    workerReading(sample, slot.outcome, slot.row.metric, environment.qos);
+  await appendObservedWorker(
+    writer,
+    host,
+    { t: "worker", n, case: slot.row.n, round, start, ms, ...reading },
+    finish,
   );
-  await checkInstalled();
-  return writer.prepare();
+  return reading.status === "lost";
 }
 
 /** Refuse an unrecordable launch before observing any part of that attempt.
@@ -283,40 +553,17 @@ export async function runSchedule(
   environment,
   launch,
 ) {
+  const participant = { writer, launch, environment };
   const ready = [];
   for (const [i, row] of cases.entries()) {
-    const input = requests[i];
-    const slot = { row, input, lost: 0 };
-    writer.beforeLaunch(row.n, 0);
-    const { sample, failure } = await launch(slot, 0);
-    const outcome = precheckOutcome(row.n, sample, failure, environment.qos);
-    await writer.append(outcome);
-    if (outcome.status === "loaded") ready.push({ ...slot, outcome });
+    const slot = await precheck(participant, row, requests[i]);
+    if (slot) ready.push(slot);
   }
   let n = 0;
   for (let round = 1; round <= plan.rounds + 2; round++) {
     for (const slot of ready) {
       if (round > plan.rounds + Math.min(slot.lost, 2)) continue;
-      writer.beforeLaunch(slot.row.n, round);
-      const { sample, failure, start, finish, ms } = await launch(slot, round);
-      const reading =
-        failure ??
-        workerReading(sample, slot.outcome, slot.row.metric, environment.qos);
-      if (reading.status === "lost") slot.lost++;
-      await appendObservedWorker(
-        writer,
-        host,
-        {
-          t: "worker",
-          n: ++n,
-          case: slot.row.n,
-          round,
-          start,
-          ms,
-          ...reading,
-        },
-        finish,
-      );
+      if (await recordWorker(participant, host, slot, round, ++n)) slot.lost++;
     }
   }
 }
@@ -345,6 +592,7 @@ async function observe(
   const untimed = round === 0;
   const payload = {
     ...input,
+    resolutionMethod: request.resolutionMethod ?? "indexed",
     caseId: String(row.n),
     executionId: run,
     sampleId: String(round),
