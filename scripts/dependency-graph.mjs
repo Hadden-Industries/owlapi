@@ -293,6 +293,7 @@ const records = performanceModules(
 const measurementInternals = performanceModules(
   "batch-launch",
   "batch-progress",
+  "batch-memory",
   "batch-worker",
   "worker-guards",
   "binding-probe",

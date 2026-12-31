@@ -25,12 +25,26 @@ import {
   oracleVersion,
 } from "./comparison-oracle.mjs";
 import {
-  hasMemoryCheckpoints,
   measureComparisonWorker,
   summarizeBenchmarkMemory,
 } from "./comparison-performance.mjs";
 import { groupedMedian } from "./comparison-statistics.mjs";
 import { readFrozenBenchmarkInput } from "./comparison-frozen-baselines.mjs";
+
+import {
+  benchmarkMemoryTrials,
+  boundMemoryProtocol,
+  checkMemoryTrial,
+  memoryRoster,
+  memoryTrialIdentity,
+  requireBenchmarkWitness,
+} from "../performance/block-observation.mjs";
+
+export { benchmarkMemoryTrials };
+
+export function memoryProtocol(coldSamples, binding, attemptId) {
+  return boundMemoryProtocol(coldSamples, binding, attemptId, process);
+}
 
 const apiSemanticsHarness = new URL(
   "./VerifyBenchmarkApiSemantics.java",
@@ -511,70 +525,6 @@ export function benchmarkBinding(
   };
 }
 
-export function memoryProtocol(
-  coldSamples,
-  { subject, fixtureSha256, javaBasis, definitions, limits, javascript },
-  attemptId,
-) {
-  if (
-    typeof attemptId !== "string" ||
-    !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/u.test(attemptId)
-  )
-    throw new Error("Missing API memory attempt identity");
-  const protocol = {
-    version: 1,
-    boundary: "first-api-workload-invocation",
-    platform: process.platform,
-    arch: process.arch,
-    coldSamples,
-    attemptId,
-    supported: ["win32", "linux"].includes(process.platform),
-  };
-  return {
-    ...protocol,
-    executionId: comparisonIdentity({
-      protocol,
-      subject,
-      fixtureSha256,
-      javaBasis,
-      definitions,
-      limits,
-      javascript,
-    }),
-  };
-}
-
-function memoryTrialIdentity(input, engine, index, executionId) {
-  return {
-    caseId: comparisonIdentity({ input, engine }),
-    executionId,
-    sampleId: `${engine}-cold-${index}`,
-  };
-}
-
-function checkMemoryTrial(trial, identity, input, key, javaVersion) {
-  const engine = key === "java" ? "java" : "js";
-  if (
-    trial?.kind !== "sample" ||
-    trial.status !== "completed" ||
-    trial.input !== input ||
-    trial.caseId !== identity.caseId ||
-    trial.executionId !== identity.executionId ||
-    trial.sampleId !== identity.sampleId ||
-    !Number.isSafeInteger(trial.verificationCount) ||
-    (engine === "java"
-      ? trial.owlapiVersion !== oracleVersion ||
-        trial.javaVersion !== javaVersion
-      : trial.behaviorProfileId !== key ||
-        trial.nodeVersion !== process.version) ||
-    !hasMemoryCheckpoints(trial, ["before", "after"], engine) ||
-    trial.checkpoints[1].peakRssBytes < trial.checkpoints[0].peakRssBytes
-  )
-    throw new Error(
-      `Invalid API memory sample for ${input} (${identity.sampleId})`,
-    );
-}
-
 /** Recompute each process-footprint summary from its two OS checkpoints. */
 export function benchmarkMemoryVerdict(
   entry,
@@ -610,7 +560,15 @@ export function benchmarkMemoryVerdict(
         index,
         protocol.executionId,
       );
-      checkMemoryTrial(trial, identity, input, key, basis.jdk.version);
+      checkMemoryTrial(
+        trial,
+        identity,
+        input,
+        key,
+        basis.jdk.version,
+        oracleVersion,
+        process.version,
+      );
       if (trial.verificationCount !== row.verificationCount)
         reason ??= "Cold workload checksum differs from the timed workload";
     }
@@ -625,57 +583,8 @@ export function benchmarkMemoryVerdict(
       };
 }
 
-function memoryRoster(definitions) {
-  const roster = new Map();
-  for (const { input, behaviorProfileId } of definitions) {
-    if (!roster.has(input)) roster.set(input, ["java"]);
-    roster.get(input).push(behaviorProfileId);
-  }
-  return roster;
-}
-
 const memoryFile = (input) => input + ".json";
 const localPath = (name) => fileURLToPath(new URL(name, import.meta.url));
-
-/** A Java sample serves every selected JS profile for that input and round. */
-export function* benchmarkMemoryTrials(definitions, protocol) {
-  if (!Number.isSafeInteger(protocol.coldSamples) || protocol.coldSamples < 1)
-    throw Error("API memory requires a positive cold sample count");
-  if (!protocol.supported) return;
-  for (const [input, engines] of memoryRoster(definitions)) {
-    for (let index = 0; index < protocol.coldSamples; index++) {
-      for (let slot = 0; slot < engines.length; slot++) {
-        const engine = engines[(slot + index) % engines.length];
-        yield {
-          input,
-          engine,
-          index,
-          slot,
-          identity: memoryTrialIdentity(
-            input,
-            engine,
-            index,
-            protocol.executionId,
-          ),
-          lastForInput:
-            index === protocol.coldSamples - 1 && slot === engines.length - 1,
-        };
-      }
-    }
-  }
-}
-
-function requireBenchmarkWitness(witness, fixtureSha256, { oracle, jdk }) {
-  if (
-    witness?.evidence?.summary?.failed !== 0 ||
-    witness.fixtureSha256 !== fixtureSha256 ||
-    witness.evidence.classpathLockSha256 !== oracle.lockSha256 ||
-    comparisonIdentity(witness.evidence.java) !== comparisonIdentity(jdk)
-  )
-    throw new Error(
-      "Live benchmarks require a successful matching independent Java witness",
-    );
-}
 
 /** Prepare one cold launch at a time. The controller owns host admission,
  * dispatch windows, subject rechecks and persistence. A stopped attempt
@@ -775,7 +684,15 @@ export async function* prepareBenchmarkMemory({
             "cold",
             timeout,
           );
-          checkMemoryTrial(sample, identity, input, engine, javaVersion);
+          checkMemoryTrial(
+            sample,
+            identity,
+            input,
+            engine,
+            javaVersion,
+            oracleVersion,
+            process.version,
+          );
           await check();
           completed = true;
           return sample;

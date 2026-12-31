@@ -1,5 +1,6 @@
 /** Local run persistence. The caller holds the exclusive host lock throughout writing and recovery. */
 import assert from "node:assert/strict";
+import { jsonEquals } from "../../scripts/canonical-json.mjs";
 import { createHash, randomBytes } from "node:crypto";
 import {
   closeSync,
@@ -46,6 +47,10 @@ import {
   requiresColdObservation,
 } from "./load-observation.mjs";
 import {
+  benchmarkMemoryTrials,
+  boundMemoryProtocol,
+  checkMemoryTrial,
+  requireBenchmarkWitness,
   blockObservation,
   readBlockObservation,
   planJavaLoadSeries,
@@ -124,17 +129,22 @@ function check(
   native = false,
   block = false,
   isolated = false,
+  memory = false,
 ) {
   const key = isolated
     ? "isolated" + type[0].toUpperCase() + type.slice(1)
-    : block && ["plan", "case", "run", "worker"].includes(type)
-      ? "block" + type[0].toUpperCase() + type.slice(1)
-      : native && ["plan", "case", "outcome", "worker"].includes(type)
-        ? "native" + type[0].toUpperCase() + type.slice(1)
-        : preserve &&
-            ["plan", "case", "run", "outcome", "worker"].includes(type)
-          ? "preserve" + type[0].toUpperCase() + type.slice(1)
-          : type;
+    : memory && ["case", "worker"].includes(type)
+      ? type === "case"
+        ? "memoryCase"
+        : "memoryWorker"
+      : block && ["plan", "case", "run", "worker"].includes(type)
+        ? "block" + type[0].toUpperCase() + type.slice(1)
+        : native && ["plan", "case", "outcome", "worker"].includes(type)
+          ? "native" + type[0].toUpperCase() + type.slice(1)
+          : preserve &&
+              ["plan", "case", "run", "outcome", "worker"].includes(type)
+            ? "preserve" + type[0].toUpperCase() + type.slice(1)
+            : type;
   const validate = validators[version - 1]?.get(key);
   if (row?.t !== type || !validate) throw Error("Expected " + type + " row");
   if (!validate(row))
@@ -406,6 +416,111 @@ function checkNativeRow(row, selected, run, expected) {
     throw Error("Invalid native load prefix");
 }
 
+const isBatchMemory = (plan) => plan.protocol === "api-memory/1";
+const memoryWorkerBytes = 3072;
+const batchProtocol = (plan) =>
+  plan.protocol === "api-batch/1" || isBatchMemory(plan);
+
+// Each role retains its original position, including the single Java worker
+// shared by both profile views. Never launch once per view.
+export function* batchMemoryDispatch({ cases: [{ definition, memory }] }) {
+  const definitions = definition.workloadIds.flatMap((input) =>
+    memory.profiles.map((behaviorProfileId) => ({ input, behaviorProfileId })),
+  );
+  let n = 0;
+  for (const trial of benchmarkMemoryTrials(definitions, memory.protocol)) {
+    if (trial.engine !== (definition.behaviorProfileId ?? "java")) continue;
+    const { input, slot, engine: role, index, identity } = trial;
+    yield { n: ++n, case: 1, round: index + 1, input, slot, role, identity };
+  }
+}
+
+// The caller supplies readRun results, the original benchmarkBinding and the
+// report returned by runBenchmarkApiSemanticsComparison(action: verify).
+// Verify provenance only. Observed-only witnesses and differing counts still
+// need the original workload verdict. This does not confer comparability.
+export function verifyBatchMemoryLinks(record, batch, witness, binding) {
+  const {
+    plan,
+    cases: [{ definition, memory }],
+    run,
+  } = record;
+  const { protocol, profiles } = memory;
+  const { javaBasis, limits, javascript, definitions } = binding;
+  const { oracle, jdk } = javaBasis;
+  const [subject] = plan.packages;
+  const host = run.environment;
+  requireBenchmarkWitness(witness, definition.fixtureSha256, javaBasis);
+  assert.equal(witness.schemaVersion, 2);
+  assert.equal(comparisonIdentity(witness), memory.witnessSha256);
+  assert.ok(jsonEquals(witness.subject, binding.subject));
+  assert.equal(javaBasis.kind, "fresh-observation");
+  assert.equal(jdk.version, memory.javaVersion);
+  assert.equal(binding.fixtureSha256, definition.fixtureSha256);
+  assert.ok(
+    jsonEquals(
+      boundMemoryProtocol(
+        protocol.coldSamples,
+        binding,
+        protocol.attemptId,
+        host,
+      ),
+      protocol,
+    ),
+  );
+  assert.equal(limits.windowsJobMiB, host.jobMiB);
+  assert.equal(javascript.node, host.runtime);
+  if (definition.engine === "java") {
+    assert.equal(comparisonIdentity(oracle), subject.orderedIdentity);
+    assert.equal(comparisonIdentity(jdk), subject.jdkSha256);
+    assert.equal(oracle.lockSha256, subject.lockSha256);
+    assert.equal(oracle.version, subject.version);
+    assert.equal(limits.javaHeapMiB, subject.maxHeapMiB);
+  } else {
+    assert.ok(jsonEquals(binding.subject, subject));
+    assert.equal(javascript.explicitGc, definition.gc);
+    assert.equal(limits.nodeHeapMiB, host.heapMiB);
+  }
+  assert.equal(
+    definitions.length,
+    definition.workloadIds.length * profiles.length,
+  );
+  assert.equal(witness.cases.length, definitions.length);
+  for (const [i, { caseId, ...entry }] of definitions.entries()) {
+    assert.equal(caseId, comparisonIdentity(entry));
+    assert.equal(
+      entry.input,
+      definition.workloadIds[Math.floor(i / profiles.length)],
+    );
+    assert.equal(entry.behaviorProfileId, profiles[i % profiles.length]);
+    assert.equal(entry.scenario, "api-benchmarks");
+    for (const key of [
+      "syntaxCount",
+      "importClosureCount",
+      "warmupCount",
+      "runCount",
+    ])
+      assert.equal(entry[key], definition[key]);
+    assert.equal(witness.cases[i].groupId, entry.input);
+    assert.equal(witness.cases[i].behaviorProfileId, entry.behaviorProfileId);
+  }
+  assert.equal(witness.evidence.syntaxCount, definition.syntaxCount);
+  assert.equal(
+    witness.evidence.importClosureCount,
+    definition.importClosureCount,
+  );
+  assert.equal(plan.protocol, "api-memory/1");
+  assert.ok(jsonEquals(batch.plan, { ...plan, protocol: "api-batch/1" }));
+  assert.ok(
+    jsonEquals(batch.cases, [{ t: "case", n: 1, share: 1, definition }]),
+  );
+  assert.ok(jsonEquals(batch.run.environment, host));
+  assert.notEqual(batch.run.run, run.run);
+  assert.equal(batch.end.state, "complete");
+  assert.equal(batch.end.sha256, memory.batchSha256);
+  assert.equal(batch.workers[0].status, "completed");
+}
+
 // One dispatch owns the complete program. Its cases are ordered inside
 // that process so first-use costs never become warm steady-state samples.
 function checkProgramPlan(plan, cases) {
@@ -416,7 +531,7 @@ function checkProgramPlan(plan, cases) {
     packages: [subject],
   } = plan;
   admitBenchmarkPolicy({ ...rules, revision, controls });
-  const batch = plan.protocol === "api-batch/1";
+  const batch = batchProtocol(plan);
   if (!batch) {
     if (subject.head !== plan.code || plan.engine !== "javascript")
       throw Error("Invalid checkout binding");
@@ -434,7 +549,19 @@ function checkProgramPlan(plan, cases) {
     throw Error("Expected one standalone program");
   if (!cases.length) return 0; // Torn opening.
   const [row] = cases;
-  check(row, "case", 3);
+  check(row, "case", 3, false, false, false, false, isBatchMemory(plan));
+  if (isBatchMemory(plan)) {
+    const { profiles, protocol } = row.memory;
+    if (
+      (plan.engine === "javascript" &&
+        !profiles.includes(row.definition.behaviorProfileId)) ||
+      protocol.coldSamples *
+        row.definition.workloadIds.length *
+        memoryWorkerBytes >
+        rules.maxRunBytes
+    )
+      throw Error("Invalid API memory roster or size");
+  }
   const definition = row.definition;
   if (batch) {
     const js = plan.engine === "javascript";
@@ -486,10 +613,8 @@ function batchReplyLimit({ workloadIds, runCount }) {
 
 // A failure before first use adds no group. Later failures can end in a
 // partial group, without adding warm-up timings or padding missing samples.
-function checkBatchWorker(row, definition, subject, host) {
-  const { binding, phases } = row;
+function checkBatchBinding(binding, definition, subject, host) {
   const js = definition.engine === "javascript";
-  const { workloadIds, runCount, warmupCount, timeoutMs } = definition;
   if (
     js
       ? binding.node !== host.runtime ||
@@ -501,6 +626,12 @@ function checkBatchWorker(row, definition, subject, host) {
         binding.maxHeapMiB !== subject.maxHeapMiB
   )
     throw Error("Invalid API batch binding");
+}
+
+function checkBatchWorker(row, definition, subject, host) {
+  const { phases } = row;
+  const js = definition.engine === "javascript";
+  const { workloadIds, runCount, warmupCount, timeoutMs } = definition;
   const failed = row.status === "failed";
   if (!failed && row.ms > timeoutMs)
     throw Error("Completed API batch exceeds deadline");
@@ -554,10 +685,30 @@ function checkBatchWorker(row, definition, subject, host) {
 }
 
 // A refusal after launch retains the interval but never operation timings.
-function checkProgramWorker(row, plan, program, run) {
+function checkProgramWorker(row, plan, program, run, turn) {
+  if (turn) {
+    for (const key of ["role", "slot", "input", "n", "round"])
+      if (turn[key] !== row[key]) throw Error("Unexpected API memory slot");
+    const js = plan.engine === "javascript";
+    const points = row.sample?.checkpoints ?? row.checkpoints;
+    if (
+      points &&
+      (row.start === undefined ||
+        !hasMemoryCheckpoints(
+          { checkpoints: points },
+          ["before", "after"].slice(0, points.length),
+          js ? "js" : "java",
+        ) ||
+        points.some(
+          (point) =>
+            !js && ("externalBytes" in point || "arrayBufferBytes" in point),
+        ))
+    )
+      throw Error("Invalid API memory checkpoints");
+  }
   const [subject] = plan.packages;
   const refused = row.status === "refused";
-  const batch = plan.protocol === "api-batch/1";
+  const batch = batchProtocol(plan);
   if (refused && ["unsupported", "admission", "launch"].includes(row.reason)) {
     if (
       row.start !== undefined ||
@@ -587,6 +738,28 @@ function checkProgramWorker(row, plan, program, run) {
   if (batch) {
     if (Object.hasOwn(row, "proofs"))
       throw Error("Unexpected API batch proofs");
+    checkBatchBinding(binding, program.definition, subject, run.environment);
+    if (turn) {
+      const sample = row.sample;
+      const js = plan.engine === "javascript";
+      if (
+        row.ms > program.definition.timeoutMs ||
+        ["nodeVersion", "behaviorProfileId"].some(
+          (key) => key in sample !== js,
+        ) ||
+        ["javaVersion", "owlapiVersion"].some((key) => key in sample === js)
+      )
+        throw Error("Invalid API memory engine or deadline");
+      return checkMemoryTrial(
+        sample,
+        turn.identity,
+        turn.input,
+        turn.role,
+        program.memory.javaVersion,
+        subject.version,
+        run.environment.runtime,
+      );
+    }
     return checkBatchWorker(row, program.definition, subject, run.environment);
   }
   if (
@@ -2094,24 +2267,30 @@ function begin(plan, cases, run) {
   const body = hash().update(line(run));
   let bytes = Buffer.byteLength([plan, ...cases, run].map(line).join(""));
   // The longest state must always fit, even if a loss causes a replacement to cross a digit boundary.
-  const planned = isolated
-    ? dispatch.length
-    : block
-      ? treatment.length + outcomes * rounds
-      : slots.size * rounds;
+  const memory = isBatchMemory(plan);
+  const roster = memory ? [...batchMemoryDispatch(record)] : [];
+  const planned = memory
+    ? roster.length
+    : isolated
+      ? dispatch.length
+      : block
+        ? treatment.length + outcomes * rounds
+        : slots.size * rounds;
   const closingBytes = Buffer.byteLength(line(end("interrupted"))) - 1;
   function reserve(size, workers) {
     if (size + closingBytes + String(workers).length > plan.rules.maxRunBytes)
       throw Error("Run exceeds size limit");
   }
   reserve(bytes, 0);
-  const replyLimit =
-    plan.protocol === "api-batch/1"
+  const replyLimit = memory
+    ? planned * memoryWorkerBytes
+    : plan.protocol === "api-batch/1"
       ? batchReplyLimit(cases[0].definition)
       : plan.protocol === "parser-program/1"
         ? parserReplyLimit(cases[0].definition)
         : 0;
   const headerBytes = bytes;
+  if (memory) reserve(bytes + replyLimit, planned);
   const native = nativeProtocol(plan);
   const program =
     plan.schema === 3 && !preserve && !native && !block && !isolated;
@@ -2232,6 +2411,19 @@ function begin(plan, cases, run) {
         throw Error("Invalid native dispatch");
       return;
     }
+    if (memory) {
+      const next = roster[record.workers.length];
+      if (
+        !next ||
+        awaitingActivity ||
+        record.workers.at(-1)?.status === "refused" ||
+        number !== 1 ||
+        round !== next.round ||
+        (globalN !== undefined && globalN !== next.n)
+      )
+        throw Error("Unplanned API memory launch");
+      return;
+    }
     if (program) {
       if (number !== 1 || round !== 1 || record.workers.length)
         throw Error("Unplanned program launch");
@@ -2300,7 +2492,10 @@ function begin(plan, cases, run) {
       )
         check(row, "worker", 3, false, false, true);
       else check(row, row.t);
-    } else check(row, row.t, plan.schema, preserve, native);
+    } else
+      check(row, row.t, plan.schema, preserve, native, false, false, memory);
+    if (memory && !["worker", "activity"].includes(row.t))
+      throw Error("Unexpected API memory row");
     if (native && !["worker", "activity", "outcome"].includes(row.t))
       throw Error("Unexpected native row");
     if (row.t === "pinDrift" && !trial) throw Error("Unexpected trial control");
@@ -2501,8 +2696,18 @@ function begin(plan, cases, run) {
       measured++;
     } else if (row.t === "worker") {
       if (program) {
-        beforeLaunch(row.case, row.round);
-        checkProgramWorker(row, plan, cases[0], run);
+        beforeLaunch(row.case, row.round, row.n);
+        if (memory && row.start !== undefined && row.start < previousFinishMs)
+          throw Error("Overlapping API memory workers");
+        checkProgramWorker(
+          row,
+          plan,
+          cases[0],
+          run,
+          roster[record.workers.length],
+        );
+        if (memory && row.start !== undefined)
+          previousFinishMs = row.start + row.ms;
         slot.status = row.status;
       } else if (slot?.metric === "preserve-load") {
         beforeLaunch(row.case, row.round, row.n);
@@ -2547,6 +2752,12 @@ function begin(plan, cases, run) {
   }
   function end(state) {
     if (state === "complete") {
+      if (
+        memory &&
+        (record.workers.length !== planned ||
+          record.workers.at(-1)?.status !== "completed")
+      )
+        throw Error("Incomplete API memory schedule");
       if (block && !record.receipt) throw Error("Missing comparison receipt");
       if (trial && !record.pinDrift)
         throw Error("Missing preserve trial control");

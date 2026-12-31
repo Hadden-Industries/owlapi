@@ -926,17 +926,18 @@
       "role": "shared",
       "paths": [
         "util/performance/batch-launch.mjs",
+        "util/performance/batch-memory.mjs",
         "util/performance/batch-progress.mjs",
         "util/performance/batch-worker.mjs"
       ],
-      "callers": "Guarded program trial in runner.mjs",
+      "callers": "Guarded program trial in runner.mjs and internal runBatchMemory adapter (offline tests only)",
       "subject": "Installed JavaScript consumer or admitted release JVM",
       "operation": "Launch one ordered API suite and validate its native observation prefix",
-      "metrics": "First use and measured wall ms, JS sampled or Java retained heap delta bytes",
+      "metrics": "First use and measured wall ms, JS sampled or Java retained heap delta bytes, separate rotating cold process checkpoints in bytes",
       "output": "Worker progress for the shared standalone writer",
       "readers": "Program trial controller and v3 run reader",
       "replacement": "Shared program lifecycle with native batch workers",
-      "parity": "batch-trial.test.mjs checks binding, ordering, interruption and native units.",
+      "parity": "batch-trial.test.mjs checks binding, ordering, interruption and native units. batch-memory.test.mjs and records.test.mjs check cold rotation, partial failures, witness and sealed batch links without comparison credit.",
       "retirement": "Keep the shared path when retiring independent timing producers."
     },
     {

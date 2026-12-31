@@ -409,3 +409,128 @@ export function readBlockObservation(row, context) {
     sample.category = context.expectedRefusal;
   return sample;
 }
+
+export function boundMemoryProtocol(
+  coldSamples,
+  { subject, fixtureSha256, javaBasis, definitions, limits, javascript },
+  attemptId,
+  host,
+) {
+  if (
+    typeof attemptId !== "string" ||
+    !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/u.test(attemptId)
+  )
+    throw new Error("Missing API memory attempt identity");
+  const protocol = {
+    version: 1,
+    boundary: "first-api-workload-invocation",
+    platform: host.platform,
+    arch: host.arch,
+    coldSamples,
+    attemptId,
+    supported: ["win32", "linux"].includes(host.platform),
+  };
+  return {
+    ...protocol,
+    executionId: comparisonIdentity({
+      protocol,
+      subject,
+      fixtureSha256,
+      javaBasis,
+      definitions,
+      limits,
+      javascript,
+    }),
+  };
+}
+
+export function memoryTrialIdentity(input, engine, index, executionId) {
+  return {
+    caseId: comparisonIdentity({ input, engine }),
+    executionId,
+    sampleId: `${engine}-cold-${index}`,
+  };
+}
+
+export function checkMemoryTrial(
+  trial,
+  identity,
+  input,
+  key,
+  javaVersion,
+  oracleVersion,
+  nodeVersion,
+) {
+  const engine = key === "java" ? "java" : "js";
+  if (
+    trial?.kind !== "sample" ||
+    trial.status !== "completed" ||
+    trial.input !== input ||
+    trial.caseId !== identity.caseId ||
+    trial.executionId !== identity.executionId ||
+    trial.sampleId !== identity.sampleId ||
+    !Number.isSafeInteger(trial.verificationCount) ||
+    (engine === "java"
+      ? trial.owlapiVersion !== oracleVersion ||
+        trial.javaVersion !== javaVersion
+      : trial.behaviorProfileId !== key || trial.nodeVersion !== nodeVersion) ||
+    !hasMemoryCheckpoints(trial, ["before", "after"], engine) ||
+    trial.checkpoints[1].peakRssBytes < trial.checkpoints[0].peakRssBytes
+  )
+    throw new Error(
+      `Invalid API memory sample for ${input} (${identity.sampleId})`,
+    );
+}
+
+export function memoryRoster(definitions) {
+  const roster = new Map();
+  for (const { input, behaviorProfileId } of definitions) {
+    if (!roster.has(input)) roster.set(input, ["java"]);
+    roster.get(input).push(behaviorProfileId);
+  }
+  return roster;
+}
+
+/** A Java sample serves every selected JS profile for that input and round. */
+export function* benchmarkMemoryTrials(definitions, protocol) {
+  if (!Number.isSafeInteger(protocol.coldSamples) || protocol.coldSamples < 1)
+    throw Error("API memory requires a positive cold sample count");
+  if (!protocol.supported) return;
+  for (const [input, engines] of memoryRoster(definitions)) {
+    for (let index = 0; index < protocol.coldSamples; index++) {
+      for (let slot = 0; slot < engines.length; slot++) {
+        const engine = engines[(slot + index) % engines.length];
+        yield {
+          input,
+          engine,
+          index,
+          slot,
+          identity: memoryTrialIdentity(
+            input,
+            engine,
+            index,
+            protocol.executionId,
+          ),
+          lastForInput:
+            index === protocol.coldSamples - 1 && slot === engines.length - 1,
+        };
+      }
+    }
+  }
+}
+
+export function requireBenchmarkWitness(
+  witness,
+  fixtureSha256,
+  { oracle, jdk },
+) {
+  if (
+    witness?.evidence?.summary?.failed !== 0 ||
+    witness.fixtureSha256 !== fixtureSha256 ||
+    witness.evidence.classpathLockSha256 !== oracle.lockSha256 ||
+    comparisonIdentity(witness.evidence.java) !== comparisonIdentity(jdk)
+  )
+    throw new Error(
+      "Live benchmarks require a successful matching independent Java witness",
+    );
+}

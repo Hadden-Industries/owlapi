@@ -1,5 +1,7 @@
 /** Exercise the run formats against isolated files, including real process exits. */
 import { isolatedLoadReport } from "../owlapi-reference/comparison-performance.mjs";
+import { boundMemoryProtocol } from "./block-observation.mjs";
+import { benchmarkComparisonCases } from "../owlapi-reference/comparison-benchmarks.mjs";
 import { jest } from "@jest/globals";
 import { comparisonIdentity } from "../owlapi-reference/comparison-evidence.mjs";
 import {
@@ -47,6 +49,8 @@ import {
   isolatedDispatch,
   isolatedWorker,
   verifyIsolatedRun,
+  batchMemoryDispatch,
+  verifyBatchMemoryLinks,
   blockDispatch,
   blockHeaders,
   blockWorker,
@@ -690,6 +694,88 @@ test("native separate source refusal from the first completed clock pair", async
   });
 });
 
+test("full cold roster reserves three rotations per input and retains interrupted prefixes", async () => {
+  const definitions = benchmarkComparisonCases({}).map(
+    ({ definition }) => definition,
+  );
+  const workloadIds = [...new Set(definitions.map(({ input }) => input))];
+  const profiles = ["java-owlapi-5.5.1", "normative-v1"];
+  expect(workloadIds).toHaveLength(70);
+  expect(definitions.map(({ behaviorProfileId }) => behaviorProfileId)).toEqual(
+    workloadIds.flatMap(() => profiles),
+  );
+  const roles = ["java", ...profiles];
+  for (const [i, role] of roles.entries()) {
+    const { header } = await batchExample(i ? "javascript" : "java");
+    const [row] = header.cases;
+    header.run.run = "20261224T181501Z-123456a" + i;
+    header.plan.protocol = "api-memory/1";
+    row.definition.workloadIds = workloadIds;
+    row.definition.runCount = 5;
+    if (i) row.definition.behaviorProfileId = role;
+    row.memory = {
+      metric: "cold-process-memory",
+      unit: "bytes",
+      profiles,
+      protocol: {
+        version: 1,
+        boundary: "first-api-workload-invocation",
+        platform: header.run.environment.platform,
+        arch: header.run.environment.arch,
+        coldSamples: 3,
+        attemptId: "12345678-1234-1234-1234-123456789abc",
+        executionId: digest("test roster"),
+        supported: true,
+      },
+      javaVersion: "17.0.13",
+      batchSha256: digest(role),
+      witnessSha256: digest("witness"),
+    };
+    const turns = [...batchMemoryDispatch(header)];
+    expect(turns.map(({ input, round, slot }) => [input, round, slot])).toEqual(
+      workloadIds.flatMap((input) =>
+        [1, 2, 3].map((round) => [input, round, (i + 4 - round) % 3]),
+      ),
+    );
+    const file = await createRun(directory, header);
+    const { identity, ...turn } = turns[0];
+    expect(identity.sampleId).toBe(role + "-cold-0");
+    await file.append({
+      t: "worker",
+      ...turn,
+      status: "refused",
+      reason: "timeout",
+      start: 100,
+      ms: 120001,
+      idleRetries: 0,
+      checkpoints: [
+        {
+          phase: "before",
+          rssBytes: 100,
+          peakRssBytes: 200,
+          heapUsedBytes: 10,
+          heapTotalBytes: 20,
+          ...(i && { externalBytes: 1, arrayBufferBytes: 0 }),
+        },
+      ],
+    });
+    await file.append(programPoll);
+    expect(() => file.beforeLaunch(1, 2, 2)).toThrow(/Unplanned API memory/);
+    expect(() => file.prepare()).toThrow(/Incomplete API memory/);
+    const replay = await readRun(await file.seal("interrupted"));
+    expect(replay.end).toMatchObject({
+      state: "interrupted",
+      planned: 210,
+      recorded: 1,
+    });
+    expect(replay.workers[0].checkpoints).toHaveLength(1);
+    row.memory.protocol.coldSamples = Number.MAX_SAFE_INTEGER;
+    expect(() => planDigest(header.plan, header.cases)).toThrow(
+      /roster or size/,
+    );
+  }
+});
+
 describe.each(["javascript", "java"])("%s native API batches", (engine) => {
   const js = engine === "javascript";
   test("bind the subject, ordered suite and diagnostic-only host", async () => {
@@ -724,6 +810,175 @@ describe.each(["javascript", "java"])("%s native API batches", (engine) => {
       await expect(createRun(directory, changed)).rejects.toThrow();
     }
     expect(readdirSync(directory)).toEqual([]);
+  });
+
+  test("retain cold API workers in their original rotating slots", async () => {
+    const { header, receipt } = await batchExample(engine);
+    const [program] = header.cases;
+    const { definition } = program;
+    const profiles = ["java-owlapi-5.5.1", "normative-v1"];
+    const {
+      fixtureSha256,
+      syntaxCount,
+      importClosureCount,
+      warmupCount,
+      runCount,
+    } = definition;
+    const definitions = definition.workloadIds.flatMap((input) =>
+      profiles.map((behaviorProfileId) => {
+        const d = {
+          schemaVersion: 1,
+          scenario: "api-benchmarks",
+          scenarioVersion: 1,
+          input,
+          behaviorProfileId,
+          syntaxCount,
+          importClosureCount,
+          warmupCount,
+          runCount,
+        };
+        return { caseId: comparisonIdentity(d), ...d };
+      }),
+    );
+    const jdk = { version: "17.0.13" };
+    const oracle = {
+      lockSha256: digest("lock"),
+      version: "5.5.1.2024-09-07T21:41:32Z",
+    };
+    const [subject] = header.plan.packages;
+    if (!js) {
+      subject.jdkSha256 = receipt.binding.jdkSha256 = comparisonIdentity(jdk);
+      subject.orderedIdentity = receipt.binding.orderedIdentity =
+        comparisonIdentity(oracle);
+      receipt.binding.subject = header.run.subject =
+        comparisonIdentity(subject);
+    }
+    const timed = await createRun(directory, header);
+    await timed.append(receipt);
+    await timed.append(programPoll);
+    const batch = await readRun(await timed.seal());
+    const binding = {
+      subject: js ? subject : plan.packages[0],
+      javaBasis: { kind: "fresh-observation", oracle, jdk },
+      fixtureSha256,
+      definitions,
+      javascript: { node: run.environment.runtime, explicitGc: true },
+      limits: { windowsJobMiB: 4096, nodeHeapMiB: 2048, javaHeapMiB: 2048 },
+    };
+    const witness = {
+      schemaVersion: 2,
+      subject: binding.subject,
+      fixtureSha256,
+      evidence: {
+        summary: { failed: 0 },
+        java: jdk,
+        classpathLockSha256: oracle.lockSha256,
+        syntaxCount,
+        importClosureCount,
+      },
+      cases: definitions.map(({ input, behaviorProfileId }) => ({
+        groupId: input,
+        behaviorProfileId,
+        status: "passed",
+        admission: "independently-witnessed",
+        semanticMatch: true,
+      })),
+    };
+    const protocol = boundMemoryProtocol(
+      2,
+      binding,
+      "12345678-1234-1234-1234-123456789abc",
+      header.run.environment,
+    );
+    header.plan.protocol = "api-memory/1";
+    header.run.run = "20261224T181501Z-123456ad";
+    program.memory = {
+      metric: "cold-process-memory",
+      unit: "bytes",
+      profiles,
+      protocol,
+      javaVersion: jdk.version,
+      batchSha256: batch.end.sha256,
+      witnessSha256: comparisonIdentity(witness),
+    };
+    const file = await createRun(directory, header);
+    const slots = [...batchMemoryDispatch(header)];
+    expect(slots.map(({ slot }) => slot)).toEqual(
+      js ? [2, 1, 2, 1] : [0, 2, 0, 2],
+    );
+    for (const { identity, ...turn } of slots) {
+      const row = {
+        t: "worker",
+        ...turn,
+        status: "completed",
+        start: receipt.start + turn.n * 100,
+        ms: 100,
+        idleRetries: 0,
+        binding: {
+          ...receipt.binding,
+          run: header.run.run,
+          program: comparisonIdentity(program),
+        },
+        sample: {
+          kind: "sample",
+          ...identity,
+          input: turn.input,
+          status: "completed",
+          verificationCount: turn.n < 3 ? 40 : 41,
+          ...(js
+            ? { behaviorProfileId: turn.role, nodeVersion: definition.node }
+            : { javaVersion: jdk.version, owlapiVersion: oracle.version }),
+          checkpoints: ["before", "after"].map((phase, i) => ({
+            phase,
+            rssBytes: 100,
+            peakRssBytes: 200 + i,
+            heapUsedBytes: 20,
+            heapTotalBytes: 50,
+            ...(js && { externalBytes: 10, arrayBufferBytes: 5 }),
+          })),
+        },
+      };
+      for (const change of [
+        (r) => r.slot++,
+        (r) => r.n++,
+        (r) => r.round++,
+        (r) => (r.sample.executionId = digest("other attempt")),
+        (r) => (r.sample.checkpoints[1].peakRssBytes = 150),
+        (r) => (r.sample.checkpoints[0].phase = "after"),
+        (r) => (r.sample.wallMs = 1),
+        (r) => (r.binding.subject = digest("another subject")),
+      ]) {
+        const changed = structuredClone(row);
+        change(changed);
+        await expect(file.append(changed)).rejects.toThrow();
+      }
+      await file.append(row);
+      await file.append({ ...programPoll, n: turn.n });
+      if (turn.n === 1)
+        expect(() => file.prepare()).toThrow(/Incomplete API memory/);
+    }
+    const replay = await readRun(await file.seal());
+    expect(replay.end).toMatchObject({ planned: 4, recorded: 4 });
+    expect(replay.workers[3].sample.checkpoints[1].peakRssBytes).toBe(201);
+    verifyBatchMemoryLinks(structuredClone(header), batch, witness, binding);
+    verifyBatchMemoryLinks(replay, batch, witness, binding);
+    const changedWitness = structuredClone(witness);
+    changedWitness.cases[0].status = "observed";
+    expect(() =>
+      verifyBatchMemoryLinks(replay, batch, changedWitness, binding),
+    ).toThrow();
+    const stale = structuredClone(binding);
+    stale.limits.javaHeapMiB++;
+    expect(() =>
+      verifyBatchMemoryLinks(replay, batch, witness, stale),
+    ).toThrow();
+    expect(() =>
+      verifyBatchMemoryLinks(replay, batch, null, binding),
+    ).toThrow();
+    batch.end.sha256 = digest("another run");
+    expect(() =>
+      verifyBatchMemoryLinks(replay, batch, witness, binding),
+    ).toThrow();
   });
 
   test("preserve whole batches, first use and native heap semantics", async () => {
