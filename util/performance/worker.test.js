@@ -13,6 +13,7 @@ import { workerEnvironment } from "./worker-environment.mjs";
 import { verifyResolution } from "./resolution.mjs";
 import {
   precheckFailure,
+  precheckOutcome,
   workerFailure as classifyWorkerFailure,
 } from "./worker-readings.mjs";
 
@@ -1159,6 +1160,76 @@ test("root I/O has a manager clock only when the stream is opened inside the man
   }
 }, 15000);
 
+test("abrupt graph replay preserves the verified public result without a reply", async () => {
+  const { result } = await sample({ untimed: true });
+  const { settings, importCounts, axioms, imports } = result;
+  const interrupted = async (action, status, iri = "urn:C") => {
+    const source = subject
+      .replace("urn:C", iri)
+      .replace(
+        "let used = false;",
+        `if(managers===2) {${action}} let used = false;`,
+      );
+    let row;
+    await assert.rejects(
+      sample({ untimed: true, useSampler: true, source, timeout: 3500 }),
+      (error) => {
+        const { sample: pre, failure } = precheckFailure(error);
+        row = precheckOutcome(1, pre, failure, result.qos);
+        assert.deepEqual(row, {
+          t: "outcome",
+          case: 1,
+          module: "public.mjs",
+          status,
+          outcome: row.outcome,
+          replayFailed: true,
+          observations: [{ settings, importCounts, axioms, imports }],
+          qosIssue: "missing",
+        });
+        return true;
+      },
+    );
+    return row.outcome;
+  };
+  const crashed = await interrupted("process.exit(8)", "crashed");
+  assert.notEqual(
+    await interrupted("process.exit(8)", "crashed", "urn:D"),
+    crashed,
+  );
+  assert.notEqual(await interrupted("for (;;) {}", "timeout"), crashed);
+}, 15000);
+
+test("public progress must agree with the graph verdict", async () => {
+  for (const [text, change] of [
+    ["load", 'if(row.kind==="public") return rest[0]();'],
+    ["load", 'if(row.kind==="public") write(line);'],
+    ["load", 'if(row.kind==="public") row.module=null;'],
+    ["load", 'if(row.kind==="public") row.publicCounts.imports=-1;'],
+    ["load", 'if(row.kind==="public") row.publicCounts.axioms++;'],
+    ["load", 'if(row.kind==="public") row.publicModel="a".repeat(64);'],
+    ["load", 'if(row.kind==="verdict") row.outcome="a".repeat(64);'],
+    ["reload", 'if(row.kind==="public") return rest[0]();'],
+    ["reload", 'if(row.kind==="verdict") row.observations[0].axioms++;'],
+    ["reload", 'if(row.kind==="verdict") row.replayDigest="b".repeat(64);'],
+    ["reload", 'if(row.kind==="verdict") delete row.replayFailed;'],
+  ]) {
+    const source =
+      subject +
+      `
+      const write=process.stdout.write.bind(process.stdout);
+      process.stdout.write=(line,...rest)=>{
+        const row=JSON.parse(line);
+        ${change}
+        return write(JSON.stringify(row)+"\\n",...rest);
+      };
+    `;
+    await assert.rejects(
+      sample({ text, source, untimed: true, useSampler: true }),
+      /Inconsistent performance worker progress/u,
+    );
+  }
+}, 20000);
+
 test("a failed graph replay keeps the verified public model and its single observation", async () => {
   const { precheckOutcome } = await import("./worker-readings.mjs");
   const precheck = async (text, source) => {
@@ -1176,6 +1247,13 @@ test("a failed graph replay keeps the verified public model and its single obser
   assert.equal(first.status, "refused");
   assert.equal(first.replayFailed, undefined);
   assert.equal(first.observations, undefined);
+  const graphMismatch = await precheck(
+    "load",
+    subject.replace('"urn:C"', 'managers===1?"urn:C":"urn:D"'),
+  );
+  assert.equal(graphMismatch.status, "mismatch");
+  assert.deepEqual(graphMismatch.observations, [...expected, ...expected]);
+  assert.equal(graphMismatch.replayFailed, undefined);
   const replay = await precheck("reload");
   assert.equal(replay.status, "mismatch");
   assert.equal(replay.replayFailed, true);
@@ -1331,6 +1409,19 @@ test("a worker that exits in the QoS query has already flushed the verdict", asy
     syncBuiltinESMExports();
   `;
   for (const text of ["load", "reload"]) {
+    await assert.rejects(
+      sample({ text, source, untimed: true, useSampler: true }),
+      (error) => {
+        const { sample: pre, failure } = precheckFailure(error);
+        const row = precheckOutcome(1, pre, failure, expected.qos);
+        assert.equal(row.status, text === "load" ? "lost" : "mismatch");
+        assert.equal(row.qosIssue, "missing");
+        assert.equal(row.replayFailed, text === "load" ? undefined : true);
+        assert.equal(row.outcome, error.progress.verdict.outcome);
+        assert.equal(row.exitAfterReply, undefined);
+        return true;
+      },
+    );
     await assert.rejects(
       sample({ text, source, useSampler: true }),
       (error) => {

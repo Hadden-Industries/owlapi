@@ -168,6 +168,7 @@ const load = [];
 const manager = [];
 const clocks = () => (load.length ? { load, manager } : {});
 let verifiedPublic;
+let graph;
 async function measure() {
   if (
     !cacheDisabled() ||
@@ -328,7 +329,7 @@ async function measure() {
               observations: [previous, current],
               ...(reason && { reason }),
             };
-          const graph = modelOutcome(
+          graph = modelOutcome(
             root,
             closure,
             sample.manager,
@@ -337,11 +338,12 @@ async function measure() {
             directCounts,
           );
           counts.outcome = comparisonIdentity({ publicModel, graph });
-          verifiedPublic = undefined;
         }
       } catch (error) {
         return mismatch("verification", error, previous, current);
       }
+      if (!replay && request.retainProgress)
+        await flush({ kind: "public", module: binding, ...verifiedPublic });
     }
   }
   if (!cacheDisabled()) return failure("unsupported", "cache");
@@ -358,9 +360,11 @@ const result = await measure().catch((error) =>
 );
 // Replay can fail even before a graph manager exists. Keep the public model
 // in the digest and expose only observations that actually completed.
+let replayDigest = graph;
 if (verifiedPublic && result.status !== "completed") {
   result.observations ??= [verifiedPublic.publicCounts];
-  if (result.observations.length === 1) result.replayFailed = true;
+  if (!graph && result.observations.length === 1) result.replayFailed = true;
+  replayDigest = result.outcome;
   result.outcome = comparisonIdentity({
     ...verifiedPublic,
     failure: result.outcome,
@@ -368,7 +372,8 @@ if (verifiedPublic && result.status !== "completed") {
 }
 // Flush before entering a potentially blocking QoS query.
 const verdict = { module: binding, ...clocks(), ...result };
-if (request.retainProgress) await flush({ kind: "verdict", ...verdict });
+if (request.retainProgress)
+  await flush({ kind: "verdict", ...verdict, replayDigest });
 emit({
   kind: "sample",
   qos: await observeProcessQos().catch(() => null),

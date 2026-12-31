@@ -44,10 +44,24 @@ function checkRuntime(error) {
     });
 }
 
-/** Before the reply only the QoS instrument is missing. After it, exit matters. */
+/** Preserve each completed stage independently of the final QoS reply. */
 export function precheckFailure(error) {
   checkRuntime(error);
-  const { verdict, reply } = error.progress ?? {};
+  const { verifiedPublic, verdict, reply } = error.progress ?? {};
+  if (!verdict && verifiedPublic) {
+    const { module, publicModel, publicCounts } = verifiedPublic;
+    const failure = processFailure(error);
+    return {
+      sample: {
+        module,
+        status: failure.status,
+        outcome: comparisonIdentity({ publicModel, publicCounts, failure }),
+        observations: [publicCounts],
+        replayFailed: true,
+        qos: null,
+      },
+    };
+  }
   if (!verdict) return { failure: processFailure(error) };
   if (!reply) return { sample: { ...verdict, qos: null } };
   return { sample: reply, failure: processFailure(error) };
@@ -151,7 +165,9 @@ export function precheckOutcome(number, sample, failure, qos) {
         }
       : { ...row, status: "loaded", ...observed };
   }
-  const status = ["unsupported", "refused", "mismatch"].includes(sample?.status)
+  const status = ["unsupported", "refused", "mismatch", "timeout"].includes(
+    sample?.status,
+  )
     ? sample.status
     : (failure?.status ?? "crashed");
   return { ...row, status };
@@ -319,8 +335,60 @@ export function measurementProgress(
           message.status !== "lost",
       );
   }
+  function checkedObservation(value) {
+    requireProgress(value && Object.keys(value).length === 4);
+    const { axioms, imports, settings, importCounts } = value;
+    requireProgress(
+      count(axioms) && count(imports) && [settings, importCounts].every(digest),
+    );
+    return { axioms, imports, settings, importCounts };
+  }
+  // The graph or failure digest must combine with the same model and counts
+  // that were flushed before the second manager could run.
+  function checkPrecheck(message) {
+    const { verifiedPublic } = progress;
+    const { observations, status, replayDigest, replayFailed } = message;
+    if (observations) {
+      requireProgress(message.module && Array.isArray(observations));
+      observations.forEach(checkedObservation);
+    }
+    if (!verifiedPublic) {
+      requireProgress(
+        status !== "completed" &&
+          !replayFailed &&
+          replayDigest === undefined &&
+          (observations === undefined ||
+            (status === "mismatch" && observations.length === 1)),
+      );
+      return;
+    }
+    const { module, publicModel, publicCounts } = verifiedPublic;
+    requireProgress(message.module === module && digest(replayDigest));
+    if (status === "completed") {
+      requireProgress(
+        !observations &&
+          !loadDifference(message, publicCounts) &&
+          message.outcome ===
+            comparisonIdentity({ publicModel, graph: replayDigest }),
+      );
+    } else {
+      requireProgress(
+        status !== "refused" &&
+          observations?.length ===
+            (replayFailed || status === "unsupported" ? 1 : 2) &&
+          (replayFailed || status === "mismatch" || status === "unsupported") &&
+          !loadDifference(observations[0], publicCounts) &&
+          message.outcome ===
+            comparisonIdentity({
+              publicModel,
+              publicCounts,
+              failure: replayDigest,
+            }),
+      );
+    }
+  }
   function accept(message, points) {
-    const { operation, cold, reload, verdict } = progress;
+    const { operation, cold, reload, verdict, verifiedPublic } = progress;
     if (message.kind === "sample") {
       requireProgress(
         verdict &&
@@ -361,17 +429,37 @@ export function measurementProgress(
       return;
     }
     checkBinding(message);
+    if (message.kind === "public") {
+      requireProgress(
+        untimed &&
+          points === 0 &&
+          !verifiedPublic &&
+          message.module &&
+          digest(message.publicModel) &&
+          Object.keys(message).every((key) =>
+            [
+              "caseId",
+              "executionId",
+              "sampleId",
+              "kind",
+              "module",
+              "publicModel",
+              "publicCounts",
+            ].includes(key),
+          ),
+      );
+      progress.verifiedPublic = {
+        module: message.module,
+        publicModel: message.publicModel,
+        publicCounts: checkedObservation(message.publicCounts),
+      };
+      return;
+    }
     if (message.kind === "cold") {
       requireProgress(
         timed && points === 2 && operation && !operation.status && !cold,
       );
-      const { axioms, imports, settings, importCounts } = message.observation;
-      requireProgress(
-        count(axioms) &&
-          count(imports) &&
-          [settings, importCounts].every(digest),
-      );
-      progress.cold = { axioms, imports, settings, importCounts };
+      progress.cold = checkedObservation(message.observation);
       return;
     }
     if (message.kind === "reload") {
@@ -441,7 +529,8 @@ export function measurementProgress(
             message.manager?.[0] === operation.manager[0],
         );
     }
-    if (!untimed) requireProgress(hasComparisonEvidence(message));
+    if (untimed) checkPrecheck(message);
+    else requireProgress(hasComparisonEvidence(message));
     if (requiresColdObservation(message)) requireProgress(cold);
     if (message.attempt === 2) requireProgress(!reload);
     if (reload || message.load?.length === 2)

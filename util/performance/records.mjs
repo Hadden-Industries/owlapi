@@ -480,6 +480,8 @@ function begin(plan, cases, run) {
         throw Error("Duplicate, late or unplanned outcome");
       if (row.module !== null && row.module !== run.environment.resolvedModule)
         throw Error("Loaded module differs from resolution");
+      if (row.observations && row.module === null)
+        throw Error("Precheck observations require a loaded module");
       if (row.exitAfterReply && row.status === "lost")
         throw Error("Process failure cannot be replaced");
       if (

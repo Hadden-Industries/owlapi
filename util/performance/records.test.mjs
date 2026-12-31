@@ -1724,6 +1724,79 @@ it.each(["completed", "refused", "lost"])(
   },
 );
 
+it.each(["crashed", "timeout"])(
+  "retains %s status during graph replay through interrupted recovery",
+  async (status) => {
+    const { precheckFailure, precheckOutcome } =
+      await import("./worker-readings.mjs");
+    const { sample, failure } = precheckFailure({
+      code: status === "timeout" ? "ABORT_ERR" : undefined,
+      progress: {
+        verifiedPublic: {
+          module: outcome.module,
+          publicModel: digest("public"),
+          publicCounts: verifiedCold,
+        },
+      },
+    });
+    const row = precheckOutcome(1, sample, failure, "normal");
+    expect(row).toMatchObject({
+      status,
+      module: outcome.module,
+      replayFailed: true,
+      observations: [verifiedCold],
+      qosIssue: "missing",
+    });
+    const writer = await createRun(directory, header);
+    await writer.append(row);
+    await expect(appendReading(writer, worker(1))).rejects.toThrow(
+      /unplanned worker/u,
+    );
+    const path = await writer.seal();
+    expect((await readRun(path)).outcomes).toEqual([row]);
+    const lines = readFileSync(path, "utf8").trimEnd().split("\n");
+    lines.pop();
+    writeFileSync(path, lines.join("\n") + "\n");
+    renameSync(path, writer.path);
+    const [recovered] = await recoverRuns(directory);
+    expect(await readRun(recovered)).toMatchObject({
+      outcomes: [row],
+      workers: [],
+      end: { state: "interrupted" },
+    });
+  },
+);
+
+it.each([
+  ["crashed", 1],
+  ["timeout", 1],
+  ["mismatch", 2],
+])(
+  "requires a module for %s precheck observations on append, sealed read and recovery",
+  async (status, count) => {
+    const writer = await createRun(directory, header);
+    const row = {
+      t: "outcome",
+      case: 1,
+      module: outcome.module,
+      status,
+      outcome: outcome.outcome,
+      observations: Array(count).fill(verifiedCold),
+    };
+    const invalid = { ...row, module: null };
+    await expect(writer.append(invalid)).rejects.toThrow();
+    await writer.append(row);
+    const path = await writer.seal();
+    resealFixture(path, (lines) => {
+      const index = lines.findIndex((line) => JSON.parse(line).t === "outcome");
+      lines[index] = JSON.stringify(invalid);
+    });
+    await expect(readRun(path)).rejects.toThrow(/module/);
+    renameSync(path, writer.path);
+    await expect(recoverRuns(directory)).rejects.toThrow(/module/);
+  },
+);
+
 it("acquisition on replay permits just the verified public observation through recovery", async () => {
   const writer = await createRun(directory, header);
   const row = {
