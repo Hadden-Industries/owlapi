@@ -60,6 +60,7 @@ const sourceFiles = [
   "../comparison-statistics.mjs",
   "../RunOntologyComparisonCase.java",
   "../comparison-campaign.mjs",
+  "../comparison-resolution.mjs",
   "../comparison-cases.mjs",
   "../comparison-evidence.mjs",
   "../comparison-fixtures.json",

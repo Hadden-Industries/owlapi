@@ -181,7 +181,7 @@ export { loadPublicApi } from "./comparison-public-api.mjs";
 export const installCandidate = async (
   candidateDirectory,
   outputDirectory,
-  { consumerLock, offline = false, expectedVersion } = {},
+  { consumerLock, offline = false, expectedVersion, platform } = {},
 ) => {
   const candidate = JSON.parse(
     await readFile(join(candidateDirectory, "candidate-manifest.json"), "utf8"),
@@ -244,6 +244,16 @@ export const installCandidate = async (
             // Keep install and ci independent of caller omit settings. npm
             // still skips optional packages incompatible with this platform.
             "--include=optional",
+          ]
+        : []),
+      // CLI settings override both npm_config_* and user configuration.
+      // Clear any configured libc when the host has no measured libc.
+      ...(platform
+        ? [
+            "--no-force",
+            "--os=" + platform.os,
+            "--cpu=" + platform.cpu,
+            "--libc=" + (platform.libc ?? ""),
           ]
         : []),
       ...(offline ? ["--offline"] : []),

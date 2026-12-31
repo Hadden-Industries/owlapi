@@ -182,7 +182,11 @@ export async function performanceHarnessIdentity() {
     "../../scripts/assert-workflow-runtime.mjs",
     "../../scripts/npm-semver.mjs",
     "../../scripts/release-artifacts.mjs",
+    "../../scripts/release-consumer-resolution.mjs",
     "../../scripts/release-identity.mjs",
+    "../../scripts/release-source-patches.mjs",
+    "../third-party-evidence/format.mjs",
+    "../third-party-evidence/lock-graph.mjs",
     ...(await readdir(import.meta.dirname)).sort(),
   ]) {
     if (

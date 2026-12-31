@@ -55,6 +55,41 @@ describe("performance dependency resolution", () => {
     await rm(root, { recursive: true, force: true });
   });
 
+  it("ignores an omitted peer visible only on the controller NODE_PATH", async () => {
+    packages[alias].peerDependencies[missing] = "*";
+    packages[alias].peerDependenciesMeta = { [missing]: { optional: true } };
+    await manifest(join(consumer, alias), packages[alias]);
+    const extra = join(root, "controller");
+    await manifest(join(extra, missing), { name: missing, version: "1.0.0" });
+    await writeFile(join(extra, missing, "index.js"), "");
+    // Node initializes global search paths at process startup.
+    execFileSync(
+      process.execPath,
+      [
+        "--input-type=module",
+        "-e",
+        `
+      import assert from "node:assert/strict";
+      import { readFileSync, realpathSync } from "node:fs";
+      import { createRequire } from "node:module";
+      import { join } from "node:path";
+      import { verifyResolution } from "./util/performance/resolution.mjs";
+      const [consumer, packages, alias, missing] = JSON.parse(readFileSync(0));
+      const lookup = createRequire(join(consumer, alias, "package.json"));
+      assert.equal(lookup.resolve(missing), realpathSync(join(process.env.NODE_PATH, missing, "index.js")));
+      const { recheck, runtimeEdges } = await verifyResolution(consumer, packages);
+      assert.deepEqual(runtimeEdges.find(edge => edge.name === missing), { from: alias, name: missing, to: null });
+      await recheck();
+    `,
+      ],
+      {
+        input: JSON.stringify([consumer, packages, alias, missing]),
+        env: { ...process.env, NODE_PATH: extra },
+        windowsHide: true,
+      },
+    );
+  });
+
   it.each(["optional", "optional peer"])(
     "allows an omitted %s but rejects its appearance above the consumer",
     async (kind) => {
@@ -70,6 +105,11 @@ describe("performance dependency resolution", () => {
       const { recheck } = await verifyResolution(consumer, packages);
       const ancestor = join(root, "node_modules", missing);
       await manifest(ancestor, { name: missing, version: "1.0.0" });
+      // The physical directory matters even without a resolvable root file.
+      for (const check of [recheck, () => verifyResolution(consumer, packages)])
+        await expect(check()).rejects.toThrow(
+          /outside the pinned occurrence.*omitted-owlapi-addon/u,
+        );
       await writeFile(join(ancestor, "index.js"), "module.exports = 1;");
       expect(
         execFileSync(
@@ -100,6 +140,9 @@ describe("performance dependency resolution", () => {
     await recheck();
     // A previous positive resolution must not mask a newly preferred sibling file.
     await writeFile(join(consumer, "node_modules", name + ".js"), "");
+    await expect(verifyResolution(consumer, packages)).rejects.toThrow(
+      /outside the pinned occurrence.*ordinary/u,
+    );
     await expect(recheck()).rejects.toThrow(
       /outside the pinned occurrence.*ordinary/u,
     );
@@ -131,10 +174,14 @@ describe("performance dependency resolution", () => {
   it("rejects an omitted dependency supplied as a bare CommonJS file", async () => {
     packages[alias].optionalDependencies = { [missing]: "*" };
     await manifest(join(consumer, alias), packages[alias]);
+    const { recheck } = await verifyResolution(consumer, packages);
     await mkdir(join(root, "node_modules/@fixture"), { recursive: true });
     await writeFile(
       join(root, "node_modules", missing + ".js"),
       "module.exports = 1;",
+    );
+    await expect(recheck()).rejects.toThrow(
+      /outside the pinned occurrence.*omitted-owlapi-addon/u,
     );
     await expect(verifyResolution(consumer, packages)).rejects.toThrow(
       /outside the pinned occurrence.*omitted-owlapi-addon/u,

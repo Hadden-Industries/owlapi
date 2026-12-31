@@ -151,6 +151,7 @@ const repository = fileURLToPath(new URL("../../", import.meta.url));
 const comparisonInputs = [
   "./compare-java-js.mjs",
   "./comparison-campaign.mjs",
+  "./comparison-resolution.mjs",
   "../third-party-evidence/archive-evidence.mjs",
   "../third-party-evidence/digests.mjs",
   "../../scripts/release-controller-blob.mjs",

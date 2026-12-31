@@ -4,9 +4,13 @@ import { readFileSync, realpathSync } from "node:fs";
 import { createRequire, isBuiltin } from "node:module";
 import { join } from "node:path";
 import { isStrictDescendantPath } from "../../scripts/release-file-utils.mjs";
+import { assertCampaignResolutions } from "../owlapi-reference/comparison-resolution.mjs";
 
 const root = realpathSync(process.cwd());
-for (const { from, name, to } of JSON.parse(readFileSync(0, "utf8"))) {
+const edges = JSON.parse(readFileSync(0, "utf8"));
+// Both lookups use Node's startup search paths in the worker environment.
+await assertCampaignResolutions(root, edges);
+for (const { from, name, to } of edges) {
   if (isBuiltin(name)) continue;
   const lookup = createRequire(join(root, from, "package.json"));
   let entry;

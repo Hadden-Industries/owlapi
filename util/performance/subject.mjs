@@ -9,6 +9,7 @@ import {
   PACKAGE_NAME,
 } from "../../scripts/package-identity.mjs";
 import { readGzipTarFile } from "../../scripts/release-artifacts.mjs";
+import { currentResolutionPlatform } from "../../scripts/release-consumer-resolution.mjs";
 import {
   assertInstalledCampaignFiles,
   pinnedConsumerLock,
@@ -112,7 +113,11 @@ export async function installSubject(
   const { consumerDirectory, packageDirectory } = await installCandidate(
     physicalDirectory,
     physicalDirectory,
-    { expectedVersion: version, consumerLock: graph?.lock },
+    {
+      expectedVersion: version,
+      consumerLock: graph?.lock,
+      platform: currentResolutionPlatform(process.env.npm_execpath),
+    },
   );
   const controls = await readConsumerControls(consumerDirectory);
   const resolved = JSON.parse(controls.resolved.toString("utf8"));

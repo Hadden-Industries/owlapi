@@ -4,7 +4,6 @@ import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { workerEnvironment } from "./worker-environment.mjs";
 import { PACKAGE_NAME } from "../../scripts/package-identity.mjs";
-import { assertCampaignResolutions } from "../owlapi-reference/comparison-campaign.mjs";
 
 /**
  * Return the verified runtime edges and a physical lookup check to repeat
@@ -57,7 +56,6 @@ export async function verifyResolution(consumerDirectory, packages) {
   );
   const input = JSON.stringify(edges);
   const recheck = async () => {
-    await assertCampaignResolutions(consumerDirectory, edges);
     // Node caches successful paths. Probe all edges together in a fresh worker environment.
     execFileSync(process.execPath, [probe], {
       input,

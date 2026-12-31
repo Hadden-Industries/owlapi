@@ -133,7 +133,18 @@ describe("performance subject", () => {
       return integrity;
     }
     // Keep both npm and pacote in a disposable, offline child environment.
-    async function install(prior, target = archive, omitOptional = false) {
+    const libc = npm("npm-install-checks").currentEnv.libc(process.platform);
+    const otherLibc = libc === "glibc" ? "musl" : "glibc";
+    const config = join(root, "fixture.npmrc");
+    await writeFile(
+      config,
+      [
+        "cpu=" + (process.arch === "x64" ? "arm64" : "x64"),
+        "libc=" + otherLibc,
+        "force=true",
+      ].join("\n"),
+    );
+    async function install(prior, target = archive, override = false) {
       const work = await mkdtemp(join(root, "install-"));
       const result = JSON.parse(
         execFileSync(
@@ -166,12 +177,21 @@ describe("performance subject", () => {
               ...Object.fromEntries(
                 Object.entries(process.env).filter(
                   ([key]) =>
-                    !/^npm_config_(cache|offline|omit|include)$/iu.test(key),
+                    !/^npm_config_(cache|offline|omit|include|os|cpu|libc|force|userconfig)$/iu.test(
+                      key,
+                    ),
                 ),
               ),
               npm_config_cache: cache,
               npm_config_offline: "true",
-              ...(omitOptional ? { npm_config_omit: "optional" } : {}),
+              ...(override
+                ? {
+                    npm_config_omit: "optional",
+                    npm_config_os:
+                      process.platform === "win32" ? "linux" : "win32",
+                    npm_config_userconfig: config,
+                  }
+                : {}),
             },
           },
         ),
@@ -186,7 +206,13 @@ describe("performance subject", () => {
             ),
           ),
         ).toMatchObject({ name: "fixture-supported", version: "4.0.0" });
-        expect(await readdir(modules)).not.toContain("fixture-skipped");
+        const installed = await readdir(modules);
+        for (const skipped of [
+          "fixture-skipped",
+          "fixture-wrong-cpu",
+          "fixture-wrong-libc",
+        ])
+          expect(installed).not.toContain(skipped);
       }
       return result;
     }
@@ -198,6 +224,8 @@ describe("performance subject", () => {
       optionalDependencies: {
         "fixture-skipped": "^3",
         "fixture-supported": "^4",
+        "fixture-wrong-cpu": "^1",
+        "fixture-wrong-libc": "^1",
       },
       peerDependencies: { "fixture-peer": "*" },
       peerDependenciesMeta: { "fixture-peer": { optional: true } },
@@ -212,6 +240,14 @@ describe("performance subject", () => {
     });
     const supported = await publish("fixture-supported", "4.0.0", {
       os: [process.platform],
+      cpu: [process.arch],
+      ...(libc ? { libc: [libc] } : {}),
+    });
+    const wrongCpu = await publish("fixture-wrong-cpu", "1.0.0", {
+      cpu: ["!" + process.arch],
+    });
+    const wrongLibc = await publish("fixture-wrong-libc", "1.0.0", {
+      libc: [otherLibc],
     });
     const first = await install(undefined, archive, true);
     expect(first).toMatchObject({
@@ -223,6 +259,12 @@ describe("performance subject", () => {
           slots: ["fixture-supported"],
           version: "4.0.0",
           integrity: supported,
+        },
+        { slots: ["fixture-wrong-cpu"], version: "1.0.0", integrity: wrongCpu },
+        {
+          slots: ["fixture-wrong-libc"],
+          version: "1.0.0",
+          integrity: wrongLibc,
         },
       ],
     });
