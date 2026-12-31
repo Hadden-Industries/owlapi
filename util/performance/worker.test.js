@@ -10,6 +10,7 @@ import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { jest, test as portableTest } from "@jest/globals";
 import { workerEnvironment } from "./worker-environment.mjs";
+import { consumerEntryArgs } from "./consumer-entry.mjs";
 import { RuntimeResolutionError } from "./runtime-resolution.mjs";
 import { verifyResolution } from "./resolution.mjs";
 import {
@@ -132,6 +133,7 @@ async function sample({
         })),
       };
     const installed = await installation?.(directory);
+    const consumerDirectory = installed?.consumerDirectory ?? directory;
     const packageDirectory = installed?.packageDirectory ?? directory;
     await writeFile(join(packageDirectory, "public.mjs"), source);
     if (!installed)
@@ -159,7 +161,7 @@ async function sample({
         behaviorProfileId: "normative-v1",
         parsingMode: "preserve",
         sourceTransport: "eager-string",
-        consumerDirectory: directory,
+        consumerDirectory,
         packageDirectory,
         runtimeEdges: [],
         ...installed,
@@ -177,8 +179,8 @@ async function sample({
       const observed = measureComparisonWorker(
         {
           file: process.execPath,
-          args: [worker, file],
-          options: { cwd: directory, env: workerEnvironment() },
+          args: consumerEntryArgs(worker, file),
+          options: { cwd: consumerDirectory, env: workerEnvironment() },
         },
         ids,
         untimed ? "warm" : "cold",
@@ -197,12 +199,12 @@ async function sample({
         return { result: await observed };
       } finally {
         if (installation)
-          assert.equal(existsSync(join(directory, "executed")), false);
+          assert.equal(existsSync(join(consumerDirectory, "executed")), false);
         await inspect?.(directory);
       }
     }
-    const child = spawn(process.execPath, [worker, file], {
-      cwd: directory,
+    const child = spawn(process.execPath, consumerEntryArgs(worker, file), {
+      cwd: consumerDirectory,
       env: {
         ...workerEnvironment(),
         ...environment,
@@ -709,6 +711,18 @@ test.each(["missing", "replaced"])(
     );
   },
 );
+
+test("loads import-only public entries with their full ESM URL", async () => {
+  const { result } = await sample({
+    untimed: true,
+    exports: { "./*": { import: "./public.mjs?mode=esm#binding" } },
+    source:
+      'if (!import.meta.url.endsWith("?mode=esm#binding")) throw Error("wrong URL");' +
+      subject,
+  });
+  assert.equal(result.status, "completed");
+  assert.equal(result.module, "public.mjs");
+});
 
 test("resolution and import failures never credit an unloaded module", async () => {
   for (const options of [

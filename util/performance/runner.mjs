@@ -27,6 +27,7 @@ import {
 import { checkHarness } from "./plan.mjs";
 import { reportAppendFailure, retryFailedAppend } from "./append-recovery.mjs";
 import { workerEnvironment } from "./worker-environment.mjs";
+import { consumerEntryArgs } from "./consumer-entry.mjs";
 import {
   measurementProgress,
   precheckFailure,
@@ -43,7 +44,7 @@ const worker = fileURLToPath(new URL("./worker.mjs", import.meta.url));
 async function binding({ consumerDirectory, packageDirectory }, env) {
   const probe = fileURLToPath(new URL("./binding-probe.mjs", import.meta.url));
   const path = JSON.parse(
-    execFileSync(process.execPath, [probe], {
+    execFileSync(process.execPath, consumerEntryArgs(probe), {
       env,
       cwd: consumerDirectory,
       windowsHide: true,
@@ -295,7 +296,10 @@ async function observe(
   await checkHarness(request.plan);
   const command = {
     file: process.execPath,
-    args: [comparisonNodeHeapFlag(environment.heapMiB), worker, path],
+    args: [
+      comparisonNodeHeapFlag(environment.heapMiB),
+      ...consumerEntryArgs(worker, path),
+    ],
     options: { env, cwd: consumerDirectory },
   };
   const stream = measurementProgress(payload, environment.resolvedModule, path);

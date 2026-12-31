@@ -179,10 +179,13 @@ export function assertRegistryQualificationOutputDirectory(output) {
 }
 
 /** Notify the synchronous observer of each contained (subpath, absolute path)
- * before starting any imports, so a thrown error leaves no pending imports. */
+ * before starting any imports, so a thrown error leaves no pending imports.
+ * Measurement supplies the consumer's import.meta.resolve. Other callers
+ * retain the existing require-based selection. */
 export const loadPublicApi = async ({
   packageDirectory,
   consumerDirectory,
+  resolveImport,
   onResolve,
   includeManchesterRenderer = false,
   includeProfiles = false,
@@ -194,6 +197,9 @@ export const loadPublicApi = async ({
   const require = createRequire(
     join(consumerDirectory ?? packageDirectory, "package.json"),
   );
+  const resolveUrl =
+    resolveImport ??
+    ((specifier) => pathToFileURL(require.resolve(specifier)).href);
   const dependencyName = consumerDirectory ? "owlapi" : PACKAGE_NAME;
   const subpaths = ["apibinding", "formats", "io", "model", "util"];
   if (includeManchesterRenderer) subpaths.push("manchestersyntax/renderer");
@@ -203,7 +209,8 @@ export const loadPublicApi = async ({
   if (includeNodeTransport) subpaths.push("io/node");
   if (includeParameters) subpaths.push("model/parameters");
   const urls = subpaths.map((subpath) => {
-    const path = require.resolve(`${dependencyName}/${subpath}`);
+    const url = resolveUrl(`${dependencyName}/${subpath}`);
+    const path = fileURLToPath(url);
     if (
       !isStrictDescendantPath(
         realpathSync(packageDirectory),
@@ -214,7 +221,7 @@ export const loadPublicApi = async ({
         "Ontology qualification resolved outside the selected package.",
       );
     onResolve?.(subpath, path);
-    return pathToFileURL(path).href;
+    return url;
   });
   const modules = await Promise.all(urls.map((url) => import(url)));
   return Object.assign({}, ...modules);

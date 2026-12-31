@@ -203,7 +203,7 @@ function networkAttempted() {
   reportedAttempts = networkRequests.length;
   return reportedAttempts > 0;
 }
-async function measure() {
+async function measure(resolveImport) {
   if (
     !cacheDisabled() ||
     !consumerDirectory ||
@@ -230,6 +230,7 @@ async function measure() {
     const api = await loadPublicApi({
       consumerDirectory,
       packageDirectory,
+      resolveImport,
       onResolve(subpath, path) {
         // loadPublicApi checks real containment before invoking this callback.
         if (subpath === "apibinding")
@@ -403,35 +404,38 @@ async function measure() {
   return { status: "completed", ...counts };
 }
 
-const result = await measure().catch((error) =>
-  isManagerProfileMismatch(error)
-    ? {
-        ...failure("mismatch", "manager-profile", error),
-        reason: "manager-profile",
-      }
-    : failure("failed", "worker", error),
-);
-// Replay can fail even before a graph manager exists. Keep the public model
-// in the digest and expose only observations that actually completed.
-let replayDigest = graph;
-if (verifiedPublic && result.status !== "completed") {
-  result.observations ??= [verifiedPublic.publicCounts];
-  if (!graph && result.observations.length === 1) result.replayFailed = true;
-  replayDigest = result.outcome;
-  result.outcome = comparisonIdentity({
-    ...verifiedPublic,
-    failure: result.outcome,
+/** The consumer bootstrap supplies its native ESM resolver before measurement. */
+export async function run(resolveImport) {
+  const result = await measure(resolveImport).catch((error) =>
+    isManagerProfileMismatch(error)
+      ? {
+          ...failure("mismatch", "manager-profile", error),
+          reason: "manager-profile",
+        }
+      : failure("failed", "worker", error),
+  );
+  // Replay can fail even before a graph manager exists. Keep the public model
+  // in the digest and expose only observations that actually completed.
+  let replayDigest = graph;
+  if (verifiedPublic && result.status !== "completed") {
+    result.observations ??= [verifiedPublic.publicCounts];
+    if (!graph && result.observations.length === 1) result.replayFailed = true;
+    replayDigest = result.outcome;
+    result.outcome = comparisonIdentity({
+      ...verifiedPublic,
+      failure: result.outcome,
+    });
+  }
+  // Flush before entering a potentially blocking QoS query.
+  const verdict = { module: binding, ...clocks(), ...result };
+  if (request.retainProgress)
+    await flush({ kind: "verdict", ...verdict, replayDigest });
+  emit({
+    kind: "sample",
+    qos: await observeProcessQos().catch(() => null),
+    ...(!request.retainProgress && verdict),
   });
+  // Arm after package initialization and the final reply. A late attempt
+  // cannot be added to the verdict already sent to the controller.
+  watchExit?.(() => networkRequests.length === reportedAttempts);
 }
-// Flush before entering a potentially blocking QoS query.
-const verdict = { module: binding, ...clocks(), ...result };
-if (request.retainProgress)
-  await flush({ kind: "verdict", ...verdict, replayDigest });
-emit({
-  kind: "sample",
-  qos: await observeProcessQos().catch(() => null),
-  ...(!request.retainProgress && verdict),
-});
-// Arm after package initialization and the final reply. A late attempt
-// cannot be added to the verdict already sent to the controller.
-watchExit?.(() => networkRequests.length === reportedAttempts);

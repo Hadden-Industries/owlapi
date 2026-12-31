@@ -489,23 +489,40 @@ it.each([
   },
 );
 
-it.each([false, true])(
-  "binds conditional exports in the worker environment and refuses changed progress (changed=%s)",
-  async (changed) => {
+it.each([
+  [
+    "dual",
+    { import: "./default.mjs", require: "./require.cjs" },
+    false,
+    "default.mjs",
+  ],
+  ["import only", { import: "./default.mjs" }, false, "default.mjs"],
+  ["changed progress", { import: "./default.mjs" }, true, "default.mjs"],
+  ["missing file", { import: "./missing.mjs" }, false, null],
+  ["require only", { require: "./require.cjs" }, false, null],
+])(
+  "binds conditional exports in the worker environment (%s)",
+  async (_name, targets, changed, expected) => {
     const consumer = join(directory, "consumer");
-    mkdirSync(join(consumer, "node_modules"), { recursive: true });
+    const installed = join(consumer, "node_modules", "owlapi");
+    mkdirSync(installed, { recursive: true });
+    writeFileSync(join(consumer, "evaluations"), "");
     writeFileSync(
-      join(consumer, "package.json"),
+      join(installed, "require.cjs"),
+      'throw Error("wrong condition")',
+    );
+    writeFileSync(
+      join(installed, "package.json"),
       JSON.stringify({
-        name: "owlapi",
+        name: "synthetic-subject",
         exports: {
-          "./*": { development: "./dev.mjs", default: "./default.mjs" },
+          "./*": { development: "./dev.mjs", ...targets },
         },
       }),
     );
     for (const name of ["dev", "default"]) {
       writeFileSync(
-        join(consumer, name + ".mjs"),
+        join(installed, name + ".mjs"),
         `
         import { appendFileSync } from "node:fs";
         appendFileSync("evaluations", "${name} ");
@@ -532,13 +549,14 @@ it.each([false, true])(
       import { measurementMethod } from "${new URL("./plan.mjs", import.meta.url)}";
       import { installedContentDigest } from "${new URL("../owlapi-reference/comparison-subject.mjs", import.meta.url)}";
       const { directory, consumer, header: { plan, cases, run }, document, changed } = JSON.parse(readFileSync(0, "utf8"));
-      assert.equal(createRequire(join(consumer, "package.json")).resolve("owlapi/apibinding"), join(consumer, "dev.mjs"));
+      const installed = join(consumer, "node_modules", "owlapi");
+      assert.equal(createRequire(join(consumer, "package.json")).resolve("owlapi/apibinding"), join(installed, "dev.mjs"));
       Object.assign(plan, await measurementMethod());
       const verify = () => installedContentDigest(consumer);
       plan.packages[0].installed = await verify();
       const request = {
         plan, cases, run: run.run, directory, scratch: directory,
-        consumerDirectory: consumer, packageDirectory: consumer, runtimeEdges: [],
+        consumerDirectory: consumer, packageDirectory: installed, runtimeEdges: [],
         requests: [{document, imports: [], sourceTransport: "lazy-stream", behaviorProfileId: "normative-v1", parsingMode: "preserve"}],
       };
       const result = runVerifiedController(request, { verify }, () => runInstalledSchedule(request, { environment: run.environment }));
@@ -563,7 +581,7 @@ it.each([false, true])(
       windowsHide: true,
     });
     expect(readFileSync(join(consumer, "evaluations"), "utf8")).toBe(
-      "default ",
+      expected ? "default " : "",
     );
     const final = join(directory, run.run + ".jsonl");
     if (changed) {
@@ -573,8 +591,8 @@ it.each([false, true])(
       ).not.toContain('"t":"outcome"');
     } else {
       expect(await readRun(final)).toMatchObject({
-        run: { environment: { resolvedModule: "default.mjs" } },
-        outcomes: [{ module: "default.mjs", status: "unsupported" }],
+        run: { environment: { resolvedModule: expected } },
+        outcomes: [{ module: expected, status: "unsupported" }],
       });
     }
   },
