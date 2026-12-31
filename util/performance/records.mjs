@@ -17,6 +17,7 @@ import addFormats from "ajv-formats";
 import { appendFileIdentity, createAppender } from "./append-recovery.mjs";
 import { validatePins } from "./dependency-pins.mjs";
 import {
+  completedLoadDifference,
   hasComparisonEvidence,
   loadDifference,
   requiresColdObservation,
@@ -243,7 +244,10 @@ function checkReadings(row, { metric, expected, sourceTransport }) {
   } else if (status === "mismatch") {
     if (
       !["counts", "settings", "public-load"].includes(reason) ||
-      !hasComparisonEvidence(row)
+      !hasComparisonEvidence(row) ||
+      // Settings can also fail an independent trial check.
+      (reason === "counts" &&
+        completedLoadDifference(observations, expected) !== reason)
     )
       invalid();
   } else if (status !== "crashed" || reason !== "process") invalid();

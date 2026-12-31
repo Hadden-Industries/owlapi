@@ -1182,6 +1182,61 @@ it("stops before host polling if the finished worker cannot be flushed", async (
   expect(polled).toBe(false);
 });
 
+const changedCounts = { ...verifiedCold, axioms: 0 };
+const changedSettings = { ...changedCounts, settings: digest("changed") };
+it.each([
+  ["peak only", [verifiedCold], [changedCounts]],
+  ["equal loads", [verifiedCold, verifiedCold], [changedCounts, changedCounts]],
+  [
+    "reload settings",
+    [changedCounts, changedSettings],
+    [verifiedCold, changedCounts],
+  ],
+  [
+    "precheck settings",
+    [changedSettings, changedSettings],
+    [changedSettings, { ...changedSettings, axioms: 1 }],
+  ],
+])(
+  "requires a counts difference for %s on append, recovery and resealed replay",
+  async (_name, invalid, valid) => {
+    const draft = structuredClone(header);
+    const timed = invalid.length === 2;
+    if (timed) draft.cases[0].metric = "both";
+    const writer = await createRun(directory, draft);
+    await writer.append(outcome);
+    const row = {
+      ...worker(1),
+      status: "mismatch",
+      reason: "counts",
+      ...(timed && { load: [90, 80], manager: [60, 50] }),
+      observations: invalid,
+    };
+    await expect(appendReading(writer, row)).rejects.toThrow(/Readings/);
+    await appendReading(writer, { ...row, observations: valid });
+    // Trial verification can fail independently of the observed digests.
+    await appendReading(writer, {
+      ...row,
+      ...worker(2),
+      status: "mismatch",
+      reason: "settings",
+      outcome: digest("trial"),
+      observations: timed ? [verifiedCold, verifiedCold] : [verifiedCold],
+    });
+    const path = await writer.seal("interrupted");
+    expect((await readRun(path)).workers).toHaveLength(2);
+    resealFixture(path, (lines) => {
+      const index = lines.findIndex((line) => JSON.parse(line).t === "worker");
+      const altered = JSON.parse(lines[index]);
+      altered.observations = invalid;
+      lines[index] = JSON.stringify(altered);
+    });
+    await expect(readRun(path)).rejects.toThrow(/Readings/);
+    renameSync(path, writer.path);
+    await expect(recoverRuns(directory)).rejects.toThrow(/Readings/);
+  },
+);
+
 it.each(["settings", "counts"])(
   "requires both completed %s observations on append, recovery and resealed replay",
   async (reason) => {

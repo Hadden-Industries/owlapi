@@ -39,3 +39,11 @@ export function loadDifference(sample, expected) {
     return "counts";
   return null;
 }
+
+/** The worker compares loads first. Only matching loads (or a single peak
+ * observation) reach the controller's comparison with the precheck. */
+export function completedLoadDifference([cold, reload], expected) {
+  return (
+    (reload && loadDifference(reload, cold)) ?? loadDifference(cold, expected)
+  );
+}
