@@ -1,6 +1,7 @@
 /** Synthetic public tuples let us vary only one model fact per observation. */
 import assert from "node:assert/strict";
-import { OWLManager, StringDocumentSource } from "../../index.js";
+import { IRI, OWLManager, StringDocumentSource } from "../../index.js";
+import { referenceIndex, searchBudget } from "./structural-outcome.mjs";
 import { modelOutcome } from "./model-outcome.mjs";
 
 function outcome({
@@ -240,4 +241,223 @@ test("RDF header, triple count and guessed declarations contribute independently
     },
   ])
     assert.notEqual(observe(change), observe());
+});
+
+function observeFacts(axioms, diagnostics = [], triples = [], sourceStructure) {
+  const root = {
+    getOntologyID: () => ({}),
+    getAxioms: () => axioms,
+    getAxiomCount: () => axioms.length,
+    getAnnotations: () => [],
+    getImportsDeclarations: () => [],
+  };
+  return modelOutcome(
+    root,
+    [root],
+    {
+      getOntologyFormat: () => ({
+        getOntologyLoaderMetaData: () => ({
+          getUnparsedTriples: () => triples,
+          getHeaderState: () => "PARSED_ONE_HEADER",
+          getTripleCount: () => triples.length,
+          getGuessedDeclarations: () => [],
+        }),
+      }),
+    },
+    new Map([
+      [
+        root,
+        { documentIRI: IRI.create("urn:root"), diagnostics, sourceStructure },
+      ],
+    ]),
+  );
+}
+
+const factory = OWLManager.createOWLOntologyManager().getOWLDataFactory();
+const anonymous = (id) => factory.getOWLAnonymousIndividual(id);
+const property = (id) => factory.getOWLObjectProperty(IRI.create("urn:" + id));
+
+test("an anchored oneOf tolerates factory reordering, a chain retains direction", () => {
+  const observe = (a, b, chain) =>
+    observeFacts([
+      factory.getOWLClassAssertionAxiom(
+        factory.getOWLClass(IRI.create("urn:C")),
+        anonymous(a),
+      ),
+      factory.getOWLSubClassOfAxiom(
+        factory.getOWLClass(IRI.create("urn:D")),
+        factory.getOWLObjectOneOf([anonymous(a), anonymous(b)]),
+      ),
+      factory.getOWLSubPropertyChainOfAxiom(chain.map(property), property("r")),
+    ]);
+  const expected = observe("a", "b", ["p", "q"]);
+  assert.equal(observe("z", "b", ["p", "q"]), expected);
+  assert.notEqual(observe("a", "b", ["q", "p"]), expected);
+});
+
+test("bijections preserve directed cycles, component multiplicity and symmetry", () => {
+  const cycle = (ids) =>
+    ids.map((id, i) =>
+      factory.getOWLObjectPropertyAssertionAxiom(
+        property("p"),
+        anonymous(id),
+        anonymous(ids[(i + 1) % ids.length]),
+      ),
+    );
+  const observe = (...cycles) => observeFacts(cycles.flatMap(cycle));
+  const abc = ["a", "b", "c"],
+    def = ["d", "e", "f"];
+  for (const ids of [
+    ["a", "c", "b"],
+    ["x", "y", "z"],
+    ["i", "k", "j"],
+  ])
+    assert.equal(observe(ids), observe(abc));
+  assert.equal(observe(abc, def), observe(def, abc));
+  assert.notEqual(observe(abc, def), observe([...abc, ...def]));
+  const set = (prefix) =>
+    observeFacts([
+      factory.getOWLSameIndividualAxiom(
+        Array.from({ length: 14 }, (_, i) => anonymous(prefix + i)),
+      ),
+    ]);
+  assert.equal(set("a"), set("z"));
+});
+
+test("typed warnings refer to the same blanks as document metadata", () => {
+  const named = (value) => ({ termType: "NamedNode", value });
+  const observe = (prefix, target = 0, other = target) => {
+    const triple = (i, id) => ({
+      subject: { termType: "BlankNode", value: prefix + i },
+      predicate: named("urn:p"),
+      object: named("urn:" + id),
+    });
+    const warning = (i) => ({
+      code: "RDF_WARNING",
+      quad: {
+        graph: { termType: "DefaultGraph", value: "" },
+        ...triple(i, "o"),
+      },
+    });
+    return observeFacts(
+      [],
+      [warning(target), warning(other)],
+      [triple(0, "a"), triple(1, "b")],
+    );
+  };
+  assert.equal(observe("first"), observe("second"));
+  assert.notEqual(observe("first"), observe("first", 1));
+  assert.notEqual(observe("first"), observe("first", 0, 1));
+});
+
+test("structured warning facts distinguish recoveries without arbitrary metadata", () => {
+  for (const [code, facts] of [
+    [
+      "RDF_MULTIPLE_ONTOLOGY_HEADERS",
+      {
+        selectedOntologyIRI: "urn:a",
+        candidateOntologyIRIs: ["urn:a", "urn:b"],
+      },
+    ],
+    [
+      "RDF_CROSS_CATEGORY_SUBPROPERTY",
+      { subProperty: "urn:p", superProperty: "urn:q" },
+    ],
+    [
+      "MISSING_IMPORT",
+      { importIRI: IRI.create("urn:i"), documentIRI: IRI.create("urn:d") },
+    ],
+    [
+      "RDF_PROPERTY_CATEGORY_PUNNING",
+      {
+        iri: "urn:p",
+        declaredCategories: ["data", "object"],
+        resolvedCategory: "object",
+        evidence: "range",
+      },
+    ],
+    ["RDF_NAMED_GRAPHS_IGNORED", { ignoredGraphCount: 1, ignoredQuadCount: 2 }],
+  ]) {
+    const observe = (change) =>
+      observeFacts([], [{ code, ...facts, ...change }]);
+    assert.equal(
+      observe(),
+      observe({ message: "private", path: "private", other: 1 }),
+    );
+    for (const key of Object.keys(facts))
+      assert.notEqual(observe(), observe({ [key]: undefined }), key);
+  }
+});
+
+test("deep unordered expressions, arity witnesses and statement annotations share the anchored mapping", () => {
+  const observe = (a, b, reverse, split = false) => {
+    const anchor = factory.getOWLClass(IRI.create("urn:C"));
+    let expression = factory.getOWLObjectOneOf([anonymous(a), anonymous(b)]);
+    const structuralKey = expression.structuralKey();
+    for (let i = 0; i < 24; i++)
+      expression = factory.getOWLObjectIntersectionOf([anchor, expression]);
+    const predicate = factory.getRDFSLabel();
+    const annotations = [a, b].map((id) =>
+      factory.getOWLAnnotation(predicate, anonymous(id)),
+    );
+    return observeFacts(
+      [factory.getOWLClassAssertionAxiom(anchor, anonymous(a))],
+      [],
+      [],
+      {
+        version: 1,
+        policy: "preserve",
+        roles: [],
+        expressions: [expression],
+        statements: [
+          {
+            subject: anonymous(split ? b : a),
+            predicate,
+            object: anonymous(b),
+            annotations: reverse ? annotations.reverse() : annotations,
+          },
+        ],
+        arityWitnesses: [
+          {
+            structuralKey,
+            kind: "OWLObjectOneOf",
+            field: "individuals",
+            minimum: 1,
+            originalCount: 2,
+          },
+        ],
+      },
+    );
+  };
+  assert.equal(observe("a", "b", false), observe("z", "b", true));
+  assert.notEqual(observe("a", "b", false), observe("a", "b", false, true));
+});
+
+test("RDF cycles are document-local and search exhaustion retains no partial certificate", () => {
+  const blank = (value) => ({ termType: "BlankNode", value });
+  const cycle = (ids) =>
+    ids.map((id, i) => ({
+      subject: blank(id),
+      predicate: { termType: "NamedNode", value: "urn:p" },
+      object: blank(ids[(i + 1) % ids.length]),
+    }));
+  assert.equal(
+    observeFacts([], [], cycle(["a", "b", "c"])),
+    observeFacts([], [], cycle(["c", "b", "a"]).reverse()),
+  );
+  const spend = searchBudget();
+  for (let i = 0; i < 999999; i++) spend();
+  const index = referenceIndex("BlankNode", spend);
+  const hashes = [];
+  for (const { subject, object } of cycle(["a", "b", "c"]))
+    index.collect(
+      [
+        ["BlankNode", subject.value],
+        ["BlankNode", object.value],
+      ],
+      "triple",
+      hashes,
+    );
+  assert.throws(() => index.finish(), /search exhausted/u);
+  assert.deepEqual(hashes, []);
 });

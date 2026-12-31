@@ -1,9 +1,9 @@
 /** Model evidence from public tuples only, independent of the installed writer. */
 import { VerificationError } from "./load-observation.mjs";
-import { diagnosticIdentity } from "./failure-outcome.mjs";
+import { diagnosticIdentity, rdfTerm, rdfBlank } from "./failure-outcome.mjs";
 import { createHash } from "node:crypto";
 
-const digest = (text) => createHash("sha256").update(text).digest("hex");
+import { digest, referenceIndex, searchBudget } from "./structural-outcome.mjs";
 
 // Keep fixed-size hashes in the sort, not a second serialized ontology.
 function sortedDigest(hashes) {
@@ -12,78 +12,32 @@ function sortedDigest(hashes) {
   return hash.digest("hex");
 }
 
-// Number references by their occurrences, never by a fresh parser scope.
-// Source labels only break ties. DEC-171 requires structural comparison for
-// differing digests, including unresolved symmetries after relabelling.
-function referenceIndex(blankKind) {
-  const labels = new Map();
-  const pending = [];
-
-  function collect(tuple, context, hashes) {
-    const references = [];
-    const shape = JSON.stringify(tuple, (_, part) => {
-      if (!Array.isArray(part) || part[0] !== blankKind) return part;
-      // Scoped identity is needed only during collection, never in the result.
-      const key = digest(JSON.stringify(part));
-      if (!labels.has(key))
-        labels.set(key, { tie: digest(part.at(-1)), uses: [] });
-      references.push(labels.get(key));
-      return [blankKind];
-    });
-    const hash = digest(shape);
-    if (!references.length) hashes.push(hash);
-    else {
-      references.forEach((label, index) =>
-        label.uses.push(digest(JSON.stringify([context, hash, index]))),
-      );
-      pending.push({ hash, references, hashes });
-    }
-  }
-
-  function finish() {
-    const individuals = [...labels.values()];
-    for (const label of individuals)
-      label.order = sortedDigest(label.uses) + label.tie;
-    individuals.sort((a, b) =>
-      a.order < b.order ? -1 : a.order > b.order ? 1 : 0,
-    );
-    individuals.forEach((label, id) => {
-      label.id = id;
-    });
-    for (const { hash, references, hashes } of pending)
-      hashes.push(
-        digest(JSON.stringify([hash, references.map(({ id }) => id)])),
-      );
-  }
-
-  return { collect, finish };
-}
-
-function rdfTerm({ termType, value, datatype, language, direction }) {
-  return termType === "Literal"
-    ? [termType, value, datatype.value, language, direction ?? null]
-    : [termType, value];
-}
-
-// RDF metadata blank labels are local to one parse, independent of OWL identities.
-function metadataOutcome(format) {
+// A warning can name a blank from an unparsed triple. Diagnostic positions
+// are ordered, while triples are a multiset in the same document namespace.
+function metadataOutcome(format, diagnostics, spend) {
   const metadata = format?.getOntologyLoaderMetaData();
-  if (!metadata) return null;
-  const blanks = referenceIndex("BlankNode");
+  const blanks = referenceIndex(rdfBlank, spend);
+  const warnings = [];
+  diagnostics.forEach((details, index) =>
+    blanks.collect(diagnosticIdentity(details.code, details), index, warnings),
+  );
   const hashes = [];
-  for (const { subject, predicate, object } of metadata.getUnparsedTriples())
+  for (const { subject, predicate, object } of metadata?.getUnparsedTriples() ??
+    [])
     blanks.collect(
       [rdfTerm(subject), rdfTerm(predicate), rdfTerm(object)],
       "triple",
       hashes,
     );
   blanks.finish();
+  if (!metadata) return [sortedDigest(warnings), null];
   const declarations = metadata
     .getGuessedDeclarations()
     .map(({ iri, entityType }) =>
       digest(JSON.stringify([iri.value, entityType])),
     );
   return [
+    sortedDigest(warnings),
     metadata.getHeaderState(),
     metadata.getTripleCount(),
     sortedDigest(declarations),
@@ -173,6 +127,7 @@ function collectDocument(
   contexts,
   request,
   reported,
+  spend,
 ) {
   const { ontologyIRI, versionIRI } = ontology.getOntologyID();
   const declarations = [];
@@ -183,13 +138,14 @@ function collectDocument(
     JSON.stringify([
       isRoot,
       context?.documentIRI.value ?? null,
-      (context?.diagnostics ?? []).map((details) =>
-        diagnosticIdentity({ category: details.code, details }),
-      ),
       ontologyIRI?.value ?? null,
       versionIRI?.value ?? null,
       sortedDigest(declarations),
-      metadataOutcome(manager.getOntologyFormat(ontology)),
+      metadataOutcome(
+        manager.getOntologyFormat(ontology),
+        context?.diagnostics ?? [],
+        spend,
+      ),
     ]),
   );
   const axioms = [];
@@ -232,7 +188,8 @@ export function modelOutcome(
   request = {},
   directCounts,
 ) {
-  const individuals = referenceIndex("OWLAnonymousIndividual");
+  const spend = searchBudget();
+  const individuals = referenceIndex("OWLAnonymousIndividual", spend);
   const rootOutcome = collectDocument(
     root,
     true,
@@ -241,6 +198,7 @@ export function modelOutcome(
     contexts,
     request,
     directCounts?.get(root),
+    spend,
   );
   const imports = [];
   for (const member of closure)
@@ -254,6 +212,7 @@ export function modelOutcome(
           contexts,
           request,
           directCounts?.get(member),
+          spend,
         ),
       );
   individuals.finish();

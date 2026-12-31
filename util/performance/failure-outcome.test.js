@@ -157,3 +157,29 @@ test.each(["strict", "compatible"])(
     assert.equal(outcomes.size, 6);
   },
 );
+
+test("ordered parser causes preserve blank sharing only within a document", () => {
+  const observe = (prefix, split = false, document = "urn:d") => {
+    const branch = (id, documentIRI) =>
+      new DocumentLoadError("private", {
+        documentIRI: { value: documentIRI },
+        cause: new UnsupportedConstructError(undefined, {
+          quad: {
+            graph: { termType: "DefaultGraph", value: "" },
+            subject: { termType: "BlankNode", value: prefix + id },
+            predicate: { termType: "NamedNode", value: "urn:p" },
+            object: { termType: "BlankNode", value: prefix + id },
+          },
+        }),
+      });
+    return refusal(
+      new UnparsableOntologyException([
+        branch(0, "urn:d"),
+        branch(split ? 1 : 0, document),
+      ]),
+    );
+  };
+  assert.deepEqual(observe("a"), observe("b"));
+  assert.notDeepEqual(observe("a"), observe("a", true));
+  assert.deepEqual(observe("a", false, "urn:e"), observe("a", true, "urn:e"));
+});
