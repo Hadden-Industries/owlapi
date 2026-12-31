@@ -3,6 +3,11 @@ import { isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
 import { RUN_COUNT, WARMUP_COUNT } from "../benchmarkSampling.mjs";
+import {
+  parserContract,
+  parserDefinition,
+  parserPrograms,
+} from "../performance/parser-contract.mjs";
 import { admitCheckoutParserStudy } from "../performance/subject.mjs";
 import { workerEnvironment } from "../performance/worker-environment.mjs";
 import { documentIdentity } from "./comparison-cases.mjs";
@@ -23,95 +28,6 @@ import {
 import { executeComparisonProcess } from "./comparison-oracle.mjs";
 import { captureSourceIdentity } from "./comparison-subject.mjs";
 
-const chunked = (format) => [
-  ...[16_384, 65_536, 262_144].map(
-    (size) => `generated-${format}-large.syntax-to-rdf.chunk-${size}`,
-  ),
-  `generated-${format}-large.end-to-end`,
-];
-const controls = (before, after, depth = false) => [
-  `generated-functional-large-phase${before}-control`,
-  `generated-functional-large-phase${after}`,
-  ...(depth
-    ? [
-        `generated-functional-depth-phase${before}-control`,
-        `generated-functional-depth-phase${after}`,
-      ]
-    : []),
-  `generated-mismatch-large-phase${before}-control`,
-  `generated-mismatch-large-phase${after}`,
-];
-
-// Freeze the predecessor's required report rows independently of a worker's output.
-const programs = new Map([
-  [
-    "functional",
-    [
-      "generated-functional-large",
-      "generated-functional-depth",
-      "generated-mismatch-large",
-    ],
-  ],
-  ["manchester", ["generated-manchester-large", "generated-mismatch-large"]],
-  ["owlxml", ["generated-owlxml-large", "generated-mismatch-large"]],
-  [
-    "rdfxml",
-    [
-      "generated-rdfxml-large.syntax-to-rdf",
-      "generated-rdfxml-large.end-to-end",
-    ],
-  ],
-  ["turtle", chunked("turtle")],
-  ["ntriples", [...chunked("ntriples"), ...controls(11, 12)]],
-  ["nquads", [...chunked("nquads"), ...controls(12, 13)]],
-  ["trig", [...chunked("trig"), ...controls(13, 14)]],
-  [
-    "jsonld",
-    [
-      "generated-jsonld-large.syntax-to-rdf",
-      "generated-jsonld-large.end-to-end",
-      "generated-functional-large-phase14-control",
-      "generated-functional-large-phase15",
-      "generated-mismatch-large-phase14-control",
-      "generated-mismatch-1m-phase15-scale",
-      "generated-mismatch-4m-phase15-scale",
-      "generated-mismatch-large-phase15",
-    ],
-  ],
-  [
-    "dl",
-    ["generated-dl-large", "generated-dl-depth", ...controls(9, 10, true)],
-  ],
-  [
-    "krss2",
-    [
-      "generated-krss2-large",
-      "generated-krss2-depth",
-      ...controls(10, 11, true),
-    ],
-  ],
-  [
-    "krss1",
-    ["generated-krss1-large", "generated-krss1-depth", ...controls(16, 17)],
-  ],
-  [
-    "rdf-to-owl",
-    [
-      "generated-rdf-declarations-large",
-      "generated-rdf-list-long",
-      "generated-rdf-expression-depth",
-    ],
-  ],
-  [
-    "owl-to-rdf",
-    [
-      "generated-owl-declarations-large",
-      "generated-owl-list-long",
-      "generated-owl-expression-depth",
-    ],
-  ],
-]);
-
 const sourceFile = (path) => new URL(path, import.meta.url);
 const evidenceFiles = [
   "../benchmarkEnvironment.mjs",
@@ -130,19 +46,11 @@ const evidenceFiles = [
   "../../docs/performance/parser-benchmark-policy.json",
   "../../docs/compatibility/ontology-resource-limits.json",
 ];
-const coldReports = new Set([
-  "rdfxml",
-  "turtle",
-  "ntriples",
-  "nquads",
-  "trig",
-  "jsonld",
-]);
 
 export async function selectPrograms(request) {
   const selection = request.input
     ? [request.input].flat()
-    : [...programs.keys()];
+    : [...parserPrograms];
   if (!selection.length || new Set(selection).size !== selection.length) {
     throw new Error("Select distinct format performance programs");
   }
@@ -156,24 +64,14 @@ export async function selectPrograms(request) {
   );
   return Promise.all(
     selection.map(async (input) => {
-      const resultIds = programs.get(input);
-      if (!resultIds)
-        throw new Error(`Unknown format performance program: ${input}`);
-      const worker = sourceFile(`../benchmark-owlapi-${input}.mjs`);
-      const definition = {
-        schemaVersion: 1,
-        scenario: "format-performance",
-        scenarioVersion: 1,
-        observationPoint: "format-program-sampling-run",
-        engine: "javascript",
-        input,
-        resultIds,
-        firstUse: coldReports.has(input),
+      const { workerPath } = parserContract(input);
+      const worker = sourceFile("../../" + workerPath);
+      const definition = parserDefinition(input, [], {
         warmups: WARMUP_COUNT,
         measuredRuns: RUN_COUNT,
         supportSha256,
         workerSha256: sha256(await readFile(worker)),
-      };
+      });
       return { caseId: comparisonIdentity(definition), definition, worker };
     }),
   );

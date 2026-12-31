@@ -278,7 +278,7 @@ export const extractGraph = async (root, inputs, policy = readPolicy()) => {
 const performanceModules = (...names) =>
   names.map((name) => `util/performance/${name}.mjs`);
 const statistics = "util/owlapi-reference/comparison-statistics.mjs";
-const pairing = performanceModules("pairing");
+const pureProtocols = performanceModules("pairing", "parser-contract");
 const calculations = performanceModules("calculations", "comparison");
 const commands = performanceModules("cli", "campaign-cli");
 const records = performanceModules(
@@ -330,7 +330,7 @@ const performanceRoots = new Set([
   ...records,
   ...measurement,
   ...calculations,
-  ...pairing,
+  ...pureProtocols,
   statistics,
 ]);
 const performanceTestDrivers = new Set([
@@ -378,7 +378,7 @@ const performancePolicy = () => {
         },
       },
       // The legacy measurement harness uses median internally. New measuring
-      // modules share the pairing protocol but must not import statistics.
+      // modules share pure protocols but must not import statistics.
       {
         name: "performance-measurement-no-statistics",
         severity: "error",
@@ -388,14 +388,16 @@ const performancePolicy = () => {
       {
         name: "performance-pure-leaves",
         severity: "error",
-        from: { path: literalSet([statistics, ...pairing]) },
+        from: { path: literalSet([statistics, ...pureProtocols]) },
         to: { path: ".*" },
       },
       {
         name: "performance-browser-calculations",
         severity: "error",
         from: { path: literalSet(calculations) },
-        to: { pathNot: literalSet([...calculations, ...pairing, statistics]) },
+        to: {
+          pathNot: literalSet([...calculations, ...pureProtocols, statistics]),
+        },
       },
     ],
   };
