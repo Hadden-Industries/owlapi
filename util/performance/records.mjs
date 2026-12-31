@@ -10,20 +10,16 @@ import {
   readdirSync,
   truncateSync,
 } from "node:fs";
+import { readFile } from "node:fs/promises";
 import { join, basename } from "node:path";
 import Ajv2020 from "ajv/dist/2020.js";
 import addFormats from "ajv-formats";
 import { appendFileIdentity, createAppender } from "./append-recovery.mjs";
 import { loadDifference } from "./load-observation.mjs";
-const schema = JSON.parse(
-  readFileSync(
-    new URL(
-      "../../docs/performance/readings/run-1.schema.json",
-      import.meta.url,
-    ),
-    "utf8",
-  ),
-);
+const schemaPath = "../../docs/performance/readings/run-1.schema.json";
+const schemaUrl = new URL(schemaPath, import.meta.url);
+const schemaBytes = readFileSync(schemaUrl);
+const schema = JSON.parse(schemaBytes.toString("utf8"));
 
 const ajv = addFormats(new Ajv2020({ strict: true })).addSchema(schema, "run");
 const validators = new Map(
@@ -35,6 +31,13 @@ const validators = new Map(
 const line = (row) => JSON.stringify(row) + "\n";
 const hash = () => createHash("sha256");
 const digest = (text) => hash().update(text).digest("hex");
+
+/** A changed schema cannot describe the validator already compiled by this process. */
+export async function runSchemaIdentity() {
+  if (!schemaBytes.equals(await readFile(schemaUrl)))
+    throw Error("Performance harness changed: run schema");
+  return [schemaPath, digest(schemaBytes)];
+}
 
 /** Validate against only the requested variant so diagnostics identify the offending field. */
 function check(row, type) {

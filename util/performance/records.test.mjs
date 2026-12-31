@@ -16,6 +16,8 @@ import { join } from "node:path";
 import { createHash } from "node:crypto";
 import { retryFailedAppend } from "./append-recovery.mjs";
 import { verifyResolution } from "./resolution.mjs";
+import { verifyPinnedFile } from "../owlapi-reference/comparison-fixtures.mjs";
+import { verifyInputs } from "./verify-inputs.mjs";
 import * as planner from "./plan.mjs";
 import * as runner from "./runner.mjs";
 import {
@@ -180,7 +182,7 @@ it.each([
   async (scenario) => {
     const draft = structuredClone(header);
     draft.plan.harness = await planner.performanceHarnessIdentity();
-    const request = { ...draft, directory, run: run.run };
+    const request = { ...draft, directory, run: run.run, requests: [] };
     const partial = run.run + ".partial.jsonl";
     const path = join(directory, partial);
     let checks = 0;
@@ -264,7 +266,7 @@ it("keeps all five workers interrupted when an optional peer appears before fina
   draft.plan.harness = await planner.performanceHarnessIdentity();
   await expect(
     runner.runVerifiedController(
-      { ...draft, directory, run: run.run },
+      { ...draft, directory, run: run.run, requests: [] },
       subject,
       async () => {
         const prepared = await preparedRun(draft);
@@ -282,8 +284,105 @@ it("keeps all five workers interrupted when an optional peer appears before fina
   });
 });
 
-it("detects changed worker bytes before dispatch and again before publication", () => {
+it("primes each pinned path once without dropping or trusting aliases", async () => {
+  const path = join(directory, "mapped");
+  writeFileSync(path, "x");
+  const document = { path, byteLength: 1, sha256: digest("x") };
+  const imports = ["urn:ontology", "urn:document"].map((ontologyIRI) => ({
+    ...document,
+    ontologyIRI,
+  }));
+  const request = { document, imports };
+  const opened = [];
+  await verifyInputs([request], (file, pin) => {
+    opened.push(file);
+    return verifyPinnedFile(file, pin);
+  });
+  expect(opened).toEqual([path]);
+  expect(request.imports.map((row) => row.ontologyIRI)).toEqual([
+    "urn:ontology",
+    "urn:document",
+  ]);
+  for (const change of [{ byteLength: 2 }, { sha256: digest("y") }])
+    await expect(
+      verifyInputs([
+        { document, imports: [imports[0], { ...imports[1], ...change }] },
+      ]),
+    ).rejects.toThrow(/Conflicting input pins/);
+});
+
+it.each(["document", "import"])(
+  "refuses a same-length change to the last worker's %s",
+  async (changed) => {
+    const draft = structuredClone(header);
+    draft.plan.harness = await planner.performanceHarnessIdentity();
+    function pin(name) {
+      const path = join(directory, name);
+      writeFileSync(path, name);
+      return { path, byteLength: name.length, sha256: digest(name) };
+    }
+    const document = pin("document");
+    const dependency = pin("import");
+    const imports = ["urn:ontology", "urn:document"].map((ontologyIRI) => ({
+      ...dependency,
+      ontologyIRI,
+    }));
+    const requests = [{ document, imports }];
+    const request = { ...draft, directory, run: run.run, requests };
+    const subject = { verify: () => plan.packages[0].installed };
+    await expect(
+      runner.runVerifiedController(request, subject, async () => {
+        await verifyInputs(requests);
+        const prepared = await preparedRun(draft);
+        writeFileSync(join(directory, changed), changed.toUpperCase());
+        return prepared;
+      }),
+    ).rejects.toThrow(/wrong digest/);
+    expect(readdirSync(directory)).not.toContain(run.run + ".jsonl");
+    const [file] = await recoverRuns(directory);
+    expect(await readRun(file)).toMatchObject({
+      end: { state: "interrupted", recorded: 5 },
+    });
+  },
+);
+
+it("binds the literal schema bytes when a fresh process loads its validator", async () => {
   const program = `
+    import fs from "node:fs";
+    import promises from "node:fs/promises";
+    import { syncBuiltinESMExports } from "node:module";
+    import { mock } from "node:test";
+    const schema = new URL("${new URL("../../docs/performance/readings/run-1.schema.json", import.meta.url)}");
+    const bytes = Buffer.concat([fs.readFileSync(schema), Buffer.from(" ")]);
+    for (const [api, method] of [[fs, "readFileSync"], [promises, "readFile"]]) {
+      const read = api[method];
+      mock.method(api, method, (path, ...args) =>
+        String(path) === schema.href ? bytes : read(path, ...args));
+    }
+    syncBuiltinESMExports();
+    const { performanceHarnessIdentity } = await import("${new URL("./plan.mjs", import.meta.url)}");
+    process.stdout.write(await performanceHarnessIdentity());
+  `;
+  const changed = execFileSync(
+    process.execPath,
+    ["--input-type=module", "-e", program],
+    { windowsHide: true, encoding: "utf8" },
+  );
+  expect(changed).toMatch(/^[a-f0-9]{64}$/u);
+  expect(changed).not.toEqual(await planner.performanceHarnessIdentity());
+});
+
+it.each([
+  "worker.mjs",
+  "run-1.schema.json",
+  "npm-semver.mjs",
+  "release-artifacts.mjs",
+  "assert-workflow-runtime.mjs",
+  "release-identity.mjs",
+])(
+  "detects changed %s bytes before dispatch and again before publication",
+  (target) => {
+    const program = `
     import assert from "node:assert/strict";
     import fs from "node:fs/promises";
     import { readFileSync } from "node:fs";
@@ -292,15 +391,17 @@ it("detects changed worker bytes before dispatch and again before publication", 
     import { performanceHarnessIdentity } from "${new URL("./plan.mjs", import.meta.url)}";
     import { runVerifiedController } from "${new URL("./runner.mjs", import.meta.url)}";
     import { createRun } from "${new URL("./records.mjs", import.meta.url)}";
-    const { directory, header, rows } = JSON.parse(readFileSync(0, "utf8"));
+    const { directory, header, rows, target } = JSON.parse(readFileSync(0, "utf8"));
     header.plan.harness = await performanceHarnessIdentity();
-    const request = { ...header, directory, run: header.run.run };
+    const request = { ...header, directory, run: header.run.run, requests: [] };
     const subject = { verify: () => header.plan.packages[0].installed };
     let changed = true;
     const read = fs.readFile;
     mock.method(fs, "readFile", (path, ...args) =>
-      changed && String(path).endsWith("worker.mjs") ? Buffer.from("changed") : read(path, ...args));
+      changed && String(path).endsWith(target) ? Buffer.from("changed") : read(path, ...args));
     syncBuiltinESMExports();
+    if (target === "run-1.schema.json")
+      await assert.rejects(performanceHarnessIdentity(), /harness changed/i);
     await assert.rejects(runVerifiedController(request, subject, () => assert.fail("dispatched")), /harness changed/i);
     changed = false;
     await assert.rejects(runVerifiedController(request, subject, async () => {
@@ -310,16 +411,18 @@ it("detects changed worker bytes before dispatch and again before publication", 
       return writer.prepare();
     }), /harness changed/i);
   `;
-  execFileSync(process.execPath, ["--input-type=module", "-e", program], {
-    input: JSON.stringify({
-      directory,
-      header,
-      rows: [outcome, ...[1, 2, 3, 4, 5].map(worker)],
-    }),
-    windowsHide: true,
-  });
-  expect(readdirSync(directory)).toEqual([run.run + ".partial.jsonl"]);
-});
+    execFileSync(process.execPath, ["--input-type=module", "-e", program], {
+      input: JSON.stringify({
+        directory,
+        header,
+        target,
+        rows: [outcome, ...[1, 2, 3, 4, 5].map(worker)],
+      }),
+      windowsHide: true,
+    });
+    expect(readdirSync(directory)).toEqual([run.run + ".partial.jsonl"]);
+  },
+);
 
 it.each([null, "dist/index.js"])(
   "credits the resolved module %s only for observed imports",
@@ -792,6 +895,67 @@ it("reports an incomplete opening without discarding the only bytes", async () =
   await expect(recoverRuns(directory)).rejects.toThrow(/Incomplete header/);
   expect(readFileSync(path)).toEqual(bytes);
 }, 15000);
+
+it.each(["loaded", "refused"])(
+  "persists a %s worker when the host activity file disappears",
+  async (status) => {
+    const draft = structuredClone(header);
+    draft.cases[0].metric = "both";
+    const writer = await createRun(directory, draft);
+    await writer.append(outcome);
+    const row = {
+      ...worker(1),
+      status,
+      ...(status === "loaded"
+        ? { load: [90, 50], manager: [60, 40] }
+        : {
+            reason: "public-load",
+            phase: "public-load",
+            attempt: 2,
+            load: [90],
+            manager: [60],
+            refusalLoad: 50,
+            refusalManager: 40,
+            outcome: digest("refusal"),
+          }),
+    };
+    const host = {
+      async outside() {
+        return readFileSync(join(directory, "absent.jsonl"));
+      },
+    };
+    await expect(
+      runner.appendObservedWorker(writer, host, row, row.start + row.ms),
+    ).rejects.toMatchObject({ code: "ENOENT" });
+    const [file] = await recoverRuns(directory);
+    expect(await readRun(file)).toMatchObject({
+      end: { state: "interrupted" },
+      workers: [row],
+    });
+  },
+);
+
+it("retains both errors when appending after a host failure also fails", async () => {
+  const failure = Error("host polling failed");
+  const append = Error("append failed");
+  const host = {
+    async outside() {
+      throw failure;
+    },
+  };
+  const writer = {
+    async append() {
+      throw append;
+    },
+  };
+  const row = worker(1);
+  await expect(
+    runner.appendObservedWorker(writer, host, row, row.start + row.ms),
+  ).rejects.toMatchObject({
+    message: expect.stringMatching(/append failed.*host polling failed/),
+    cause: failure,
+  });
+});
 
 it("round-trips an excluded warm refusal with its cold clocks and rejects inconsistent evidence", async () => {
   const { workerReading } = await import("./worker-readings.mjs");

@@ -21,7 +21,7 @@ import {
 import { balancedTransport } from "../owlapi-reference/comparison-job.mjs";
 import { selectComparisonEnvelope } from "../owlapi-reference/comparison-envelopes.mjs";
 import { loadingInputs } from "./input-identity.mjs";
-import { planDigest } from "./records.mjs";
+import { planDigest, runSchemaIdentity } from "./records.mjs";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
 const json = async (name) =>
@@ -146,8 +146,16 @@ function select({ fixture, profile, parsingMode, metric }, catalogue, n) {
 
 /** Hash the loaded comparison method and the actual performance sources. HEAD alone does not establish cleanliness. */
 export async function performanceHarnessIdentity() {
-  const files = [];
-  for (const file of (await readdir(import.meta.dirname)).sort()) {
+  // Subject installation and package identity also use these implementations
+  // outside the comparison roster. Keep the legacy comparison identity intact.
+  const files = [await runSchemaIdentity()];
+  for (const file of [
+    "../../scripts/assert-workflow-runtime.mjs",
+    "../../scripts/npm-semver.mjs",
+    "../../scripts/release-artifacts.mjs",
+    "../../scripts/release-identity.mjs",
+    ...(await readdir(import.meta.dirname)).sort(),
+  ]) {
     if (
       file.endsWith(".mjs") &&
       !file.endsWith(".test.mjs") &&

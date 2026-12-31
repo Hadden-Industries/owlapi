@@ -1,13 +1,13 @@
 /** Measure a single installed subject. The command owns the host lock, recovery
  * and private scratch throughout this call, including any interrupted run. */
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
-import { createReadStream, existsSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { readFile, realpath, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isStrictDescendantPath } from "../../scripts/release-file-utils.mjs";
+import { verifyInputs } from "./verify-inputs.mjs";
 import { loadingInputs } from "./input-identity.mjs";
 import { selectComparisonEnvelope } from "../owlapi-reference/comparison-envelopes.mjs";
 import {
@@ -36,20 +36,6 @@ import {
 
 const controller = fileURLToPath(import.meta.url);
 const worker = fileURLToPath(new URL("./worker.mjs", import.meta.url));
-
-/** Read the root and every mapped import before a process starts, without retaining their bytes. */
-async function prime(request) {
-  for (const document of [request.document, ...request.imports]) {
-    const hash = createHash("sha256");
-    let bytes = 0;
-    for await (const chunk of createReadStream(document.path)) {
-      hash.update(chunk);
-      bytes += chunk.length;
-    }
-    if (bytes !== document.byteLength || hash.digest("hex") !== document.sha256)
-      throw Error("Input differs from frozen document");
-  }
-}
 
 /** Resolve without importing package code in the controller. Check each worker against this binding. */
 async function binding({ consumerDirectory, packageDirectory }) {
@@ -154,7 +140,7 @@ export async function measureRun({
 
 /** The owner verifies the installed graph on both sides of the controller handoff. */
 export async function runVerifiedController(
-  { plan, cases, directory, run },
+  { plan, cases, directory, run, requests },
   subject,
   dispatch,
 ) {
@@ -174,6 +160,7 @@ export async function runVerifiedController(
     "Installed content changed after measurement",
   );
   await checkHarness(harness);
+  await verifyInputs(requests);
   return commitPreparedRun(directory, owner, prepared);
 }
 
@@ -202,6 +189,7 @@ async function runAdmitted(request, envelope) {
     resolvedModule: await binding(request),
   };
   await checkInstalled();
+  await checkHarness(plan.harness);
   const writer = await createRun(directory, {
     plan,
     cases,
@@ -248,20 +236,47 @@ async function runAdmitted(request, envelope) {
         failure ??
         workerReading(sample, slot.outcome, slot.row.metric, environment.qos);
       if (reading.status === "lost") slot.lost++;
-      await writer.append({
-        t: "worker",
-        n: ++n,
-        case: slot.row.n,
-        round,
-        start,
-        ms,
-        outside: await host.outside(start, finish),
-        ...reading,
-      });
+      await appendObservedWorker(
+        writer,
+        host,
+        {
+          t: "worker",
+          n: ++n,
+          case: slot.row.n,
+          round,
+          start,
+          ms,
+          outside: null,
+          ...reading,
+        },
+        finish,
+      );
     }
   }
   await checkInstalled();
   return writer.prepare();
+}
+
+/** Attach activity to a finished worker before flushing its row. */
+export async function appendObservedWorker(writer, host, row, finish) {
+  let outside;
+  try {
+    outside = await host.outside(row.start, finish);
+  } catch (pollError) {
+    try {
+      await writer.append({ ...row, outside: null });
+    } catch (appendError) {
+      // Preserve the append frame for retry and both diagnostics across the Job.
+      appendError.cause =
+        appendError.cause === undefined
+          ? pollError
+          : new AggregateError([appendError.cause, pollError]);
+      appendError.message += " (host activity: " + pollError.message + ")";
+      throw appendError;
+    }
+    throw pollError;
+  }
+  await writer.append({ ...row, outside });
 }
 
 /** One launch and one observation window. Exclude input verification and writing
@@ -288,7 +303,7 @@ async function observe(
   };
   const path = join(scratch, `worker-${row.n}-${round}.json`);
   await writeFile(path, JSON.stringify(payload), { flag: "wx" });
-  await prime(input);
+  await verifyInputs([input]);
   await checkHarness(request.plan.harness);
   const command = {
     file: process.execPath,
