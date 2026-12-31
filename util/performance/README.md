@@ -10,6 +10,18 @@ Real measurements stop after selection, before installation, because controller 
 Qualify external supervision and confirmed worker exit on dedicated Linux hosts first.
 Shared Linux hosts will also need managed cgroups and the common admission checks.
 
+## Qualify dedicated Linux supervision
+
+The [Linux qualification workflow](../../.github/workflows/qualify-performance-linux.yml) runs on pushes to `oh-one-oh-plus` that change the workflow or files under `util/performance/qualification/`.
+Other workflows can call it with `uses: ./.github/workflows/qualify-performance-linux.yml` and `contents: read`, without inputs or secrets.
+Manual dispatch becomes available once the workflow is on the default branch.
+
+Check the Actions log for the revision, Ubuntu image, kernel and runtime versions.
+The [drill](qualification/linux.mjs) reports startup, controller loss, supervisor loss, deadline expiry and clean exit.
+Require all five traces and all 14 affected suites with no skipped or pending tests.
+The denied-append case runs only on Windows.
+This job produces no benchmark readings and grants no Linux measurement or release approval.
+
 ## Plan and run
 
 ```sh

@@ -46,6 +46,24 @@ const mutateWorkflow = (fileName, mutate) => {
 
 describe("repository workflow governance", () => {
   test.each([
+    [["on", "push", "branches", 0], "main"],
+    [["on", "push", "paths", 1], "**"],
+    [["on", "workflow_call"], { secrets: { token: { required: true } } }],
+    [["jobs", "linux", "permissions", "contents"], "write"],
+    [["jobs", "linux", "runs-on"], "self-hosted"],
+    [["jobs", "linux", "steps", 0, "with", "persist-credentials"], true],
+    [["jobs", "linux", "steps", 4, "continue-on-error"], true],
+    [["jobs", "linux", "steps", 5, "run"], "npm test -- --passWithNoTests"],
+  ])("rejects Linux qualification drift at %j", (path, value) => {
+    const violations = mutateWorkflow("qualify-performance-linux.yml", (doc) =>
+      doc.setIn(path, value),
+    );
+    expect(violations).toContain(
+      "qualify-performance-linux.yml: preserve the dedicated read-only Linux qualification",
+    );
+  });
+
+  test.each([
     [
       "ci.yml",
       ["jobs", "support_designation", "steps", 0, "with", "ref"],

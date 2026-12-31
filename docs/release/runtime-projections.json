@@ -89,6 +89,7 @@
     "installed-qualification.yml": [],
     "stage-release.yml": [],
     "qualify-package.yml": [],
+    "qualify-performance-linux.yml": [],
     "qualify-source-json.yml": [],
     "qualify-source-portable.yml": [],
     "qualify-browser.yml": [],
@@ -519,6 +520,10 @@
     "qualify-package.yml": {
       "/jobs/produce/runs-on": "{{runtime:ubuntuRunner}}",
       "/jobs/produce/steps/3/run": "npm run record:runner -- --expected-os Linux --expected-arch X64 --label {{runtime:ubuntuRunner}} --shell bash"
+    },
+    "qualify-performance-linux.yml": {
+      "/jobs/linux/runs-on": "{{runtime:ubuntuRunner}}",
+      "/jobs/linux/steps/3/run": "npm run record:runner -- --expected-os Linux --expected-arch X64 --label {{runtime:ubuntuRunner}} --shell bash"
     },
     "qualify-source-json.yml": {
       "/jobs/source_json/runs-on": "{{runtime:ubuntuRunner}}",

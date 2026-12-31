@@ -84,6 +84,7 @@ const SCANCODE_SETUP = "./.github/actions/setup-scancode";
 const RETAIN_ARTIFACT = "./.github/actions/retain-artifact";
 const COMPARE_ONTOLOGY_FIXTURES = "./.github/actions/compare-ontology-fixtures";
 const candidateRetentionWorkflow = "candidate-retention.yml";
+const performanceLinuxWorkflow = "qualify-performance-linux.yml";
 const jsonSourceWorkflow = "qualify-source-json.yml";
 const portableSourceWorkflow = "qualify-source-portable.yml";
 const browserWorkflow = "qualify-browser.yml";
@@ -121,6 +122,7 @@ const EXPECTED_WORKFLOWS = [
   "maintenance.yml",
   browserWorkflow,
   "qualify-package.yml",
+  performanceLinuxWorkflow,
   jsonSourceWorkflow,
   portableSourceWorkflow,
   "recipient-material-replay.yml",
@@ -6179,6 +6181,97 @@ function validateCallGraph(workflows, actionOverrides, violations) {
   for (const file of Object.keys(workflows)) visit(file, null, []);
 }
 
+// A separate qualification must never become a measurement or publishing job.
+function validatePerformanceLinux(workflow, violations) {
+  const tests = [
+    "scripts/comparison-host-lock.test.js",
+    "scripts/producer-release-policy.test.js",
+    "util/deny-network.test.js",
+    "util/owlapi-reference/comparison-campaign.test.js",
+    "util/owlapi-reference/comparison-load.test.js",
+    "util/performance/append-recovery.test.js",
+    "util/performance/cli.test.mjs",
+    "util/performance/failure-outcome.test.js",
+    "util/performance/model-outcome.test.js",
+    "util/performance/records.test.mjs",
+    "util/performance/resolution.test.js",
+    "util/performance/runner.test.js",
+    "util/performance/subject.test.js",
+    "util/performance/worker.test.js",
+  ];
+  const runTests = [
+    "npm test -- --runInBand --runTestsByPath \\",
+    ...tests.map((file) => `  ${file} \\`),
+    '  --no-cache --json --outputFile="$RUNNER_TEMP/linux-jest.json"',
+    `node -e '
+  const r = require(process.argv[1]);
+  console.log({ suites: r.numTotalTestSuites, tests: r.numTotalTests,
+    passed: r.numPassedTests, skipped: r.numPendingTests, todo: r.numTodoTests });
+  if (r.numPassedTestSuites !== ${tests.length} || !r.numTotalTests ||
+      r.numPassedTests !== r.numTotalTests) process.exitCode = 1;
+' "$RUNNER_TEMP/linux-jest.json"`,
+    "",
+  ].join("\n");
+  add(
+    violations,
+    isDeepStrictEqual(workflow, {
+      name: "Linux performance harness qualification",
+      on: {
+        push: {
+          branches: ["oh-one-oh-plus"],
+          paths: [
+            `.github/workflows/${performanceLinuxWorkflow}`,
+            "util/performance/qualification/**",
+          ],
+        },
+        workflow_dispatch: null,
+        workflow_call: null,
+      },
+      permissions: {},
+      jobs: {
+        linux: {
+          "runs-on": UBUNTU.label,
+          "timeout-minutes": 45,
+          permissions: { contents: "read" },
+          defaults: { run: { shell: "bash" } },
+          steps: [
+            {
+              name: "Check out the qualification revision",
+              uses: actionReference("actions/checkout"),
+              with: { "persist-credentials": false },
+            },
+            {
+              name: "Set up the policy-owned Node/npm runtime",
+              uses: SHARED_SETUP,
+            },
+            {
+              name: "Install the reviewed dependency graph",
+              run: "npm ci",
+              "timeout-minutes": 20,
+            },
+            {
+              name: "Record the hosted runner identity",
+              run: `npm run record:runner -- --expected-os Linux --expected-arch X64 --label ${UBUNTU.label} --shell bash`,
+              "timeout-minutes": 5,
+            },
+            {
+              name: "Exercise dedicated process supervision",
+              run: "git rev-parse HEAD\nnode util/performance/qualification/linux.mjs\n",
+              "timeout-minutes": 5,
+            },
+            {
+              name: "Run the affected suites and require complete execution",
+              run: runTests,
+              "timeout-minutes": 15,
+            },
+          ],
+        },
+      },
+    }),
+    `${performanceLinuxWorkflow}: preserve the dedicated read-only Linux qualification`,
+  );
+}
+
 function validateScannerDiagnostic(workflow, violations) {
   const file = scannerDiagnosticWorkflow;
   const job = workflow?.jobs?.measure;
@@ -6480,6 +6573,7 @@ export const auditRepositoryControls = ({
   validateEvidenceWorkflows(workflows, violations);
   validateNativeProducerOutputs(workflows, violations);
   validateScannerDiagnostic(workflows[scannerDiagnosticWorkflow], violations);
+  validatePerformanceLinux(workflows[performanceLinuxWorkflow], violations);
   validateQualityTooling(workflows, violations);
   const ci = workflows["ci.yml"] ?? {};
   add(violations, ci.name === "CI", "ci.yml: wrong workflow name");

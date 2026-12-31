@@ -1,0 +1,66 @@
+name: Linux performance harness qualification
+
+on:
+  push:
+    branches: [oh-one-oh-plus]
+    paths:
+      - .github/workflows/qualify-performance-linux.yml
+      - util/performance/qualification/**
+  workflow_dispatch:
+  workflow_call:
+
+permissions: {}
+
+jobs:
+  linux:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out the qualification revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up the policy-owned Node/npm runtime
+        uses: ./.github/actions/setup-producer
+      - name: Install the reviewed dependency graph
+        run: npm ci
+        timeout-minutes: 20
+      - name: Record the hosted runner identity
+        run: npm run record:runner -- --expected-os Linux --expected-arch X64 --label ubuntu-26.04 --shell bash
+        timeout-minutes: 5
+      - name: Exercise dedicated process supervision
+        timeout-minutes: 5
+        run: |
+          git rev-parse HEAD
+          node util/performance/qualification/linux.mjs
+      - name: Run the affected suites and require complete execution
+        timeout-minutes: 15
+        run: |
+          npm test -- --runInBand --runTestsByPath \
+            scripts/comparison-host-lock.test.js \
+            scripts/producer-release-policy.test.js \
+            util/deny-network.test.js \
+            util/owlapi-reference/comparison-campaign.test.js \
+            util/owlapi-reference/comparison-load.test.js \
+            util/performance/append-recovery.test.js \
+            util/performance/cli.test.mjs \
+            util/performance/failure-outcome.test.js \
+            util/performance/model-outcome.test.js \
+            util/performance/records.test.mjs \
+            util/performance/resolution.test.js \
+            util/performance/runner.test.js \
+            util/performance/subject.test.js \
+            util/performance/worker.test.js \
+            --no-cache --json --outputFile="$RUNNER_TEMP/linux-jest.json"
+          node -e '
+            const r = require(process.argv[1]);
+            console.log({ suites: r.numTotalTestSuites, tests: r.numTotalTests,
+              passed: r.numPassedTests, skipped: r.numPendingTests, todo: r.numTodoTests });
+            if (r.numPassedTestSuites !== 14 || !r.numTotalTests ||
+                r.numPassedTests !== r.numTotalTests) process.exitCode = 1;
+          ' "$RUNNER_TEMP/linux-jest.json"
