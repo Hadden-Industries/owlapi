@@ -1,6 +1,7 @@
 import { groupedMedian } from "./owlapi-reference/comparison-statistics.mjs";
 import {
   benchmarkComparisonCases,
+  benchmarkMemoryTrials,
   benchmarkMemoryVerdict,
   benchmarkVerdict,
 } from "./owlapi-reference/comparison-benchmarks.mjs";
@@ -262,3 +263,44 @@ test.each(["java-owlapi-5.5.1", "normative-v1"])(
     expect(evaluate(raw).status).toBe("diagnostic-only");
   },
 );
+
+test("cold roster rotates all profiles and restarts with Java per group", () => {
+  const compat = "java-owlapi-5.5.1";
+  const normative = "normative-v1";
+  const definitions = [
+    { input: id, behaviorProfileId: compat },
+    { input: id, behaviorProfileId: normative },
+    { input: "second", behaviorProfileId: normative },
+  ];
+  const trials = [...benchmarkMemoryTrials(definitions, protocol)];
+  expect(trials.map(({ engine }) => engine)).toEqual([
+    "java",
+    compat,
+    normative,
+    compat,
+    normative,
+    "java",
+    normative,
+    "java",
+    compat,
+    "java",
+    normative,
+    normative,
+    "java",
+    "java",
+    normative,
+  ]);
+  expect(trials.filter((trial) => trial.lastForInput)).toEqual([
+    trials[8],
+    trials[14],
+  ]);
+  expect(trials[7]).toMatchObject({
+    input: id,
+    slot: 1,
+    index: 2,
+    identity: { sampleId: "java-cold-2", executionId: protocol.executionId },
+  });
+  expect([
+    ...benchmarkMemoryTrials(definitions, { ...protocol, supported: false }),
+  ]).toEqual([]);
+});

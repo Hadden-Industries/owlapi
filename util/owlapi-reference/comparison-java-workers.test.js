@@ -12,6 +12,7 @@ const jdk = {
   identity: { version: "selected" },
 };
 const compiler = jest.fn();
+const checkpoints = jest.fn();
 const sample = jest.fn(async () => {
   throw Error("interrupted sample");
 });
@@ -37,7 +38,7 @@ jest.unstable_mockModule("./run-import-closure-contract.mjs", () => ({
   }),
 }));
 jest.unstable_mockModule("./comparison-performance.mjs", () => ({
-  hasMemoryCheckpoints: jest.fn(),
+  hasMemoryCheckpoints: checkpoints,
   measureComparisonWorker: sample,
   summarizeBenchmarkMemory: jest.fn(),
 }));
@@ -346,5 +347,84 @@ memoryTest(
     await expect(runGroup()).rejects.toMatchObject({ code: "EEXIST", path });
     expect(await readFile(path, "utf8")).toBe("earlier invocation");
     expect(sample).not.toHaveBeenCalled();
+  },
+);
+
+const coldReading = (worker, identity) => ({
+  ...identity,
+  kind: "sample",
+  status: "completed",
+  input,
+  verificationCount: 42,
+  checkpoints: [{ peakRssBytes: 123 }, { peakRssBytes: 234 }],
+  ...(worker.file === process.execPath
+    ? { behaviorProfileId: profile, nodeVersion: process.version }
+    : { owlapiVersion: oracleVersion, javaVersion: jdk.identity.version }),
+});
+
+memoryTest(
+  "API memory request drift stops before the next worker or receipt",
+  async () => {
+    checkpoints.mockReturnValueOnce(true);
+    sample.mockImplementationOnce(async (worker, identity) => {
+      await writeFile(worker.args.at(-1), "{}");
+      return coldReading(worker, identity);
+    });
+    await expect(runGroup()).rejects.toThrow(
+      /API memory trial failed.*java-cold-0.*Changed API memory worker request/u,
+    );
+    expect(sample).toHaveBeenCalledTimes(1);
+    await expect(
+      readFile(join(environment.outputDirectory, "memory", input + ".json")),
+    ).rejects.toMatchObject({ code: "ENOENT" });
+  },
+);
+
+memoryTest(
+  "rotates to the installed JS worker and stops on a bad checkpoint",
+  async () => {
+    const selected = {
+      identity: { version: "selected" },
+      consumerDirectory: join(root, "consumer"),
+      packageDirectory: join(root, "package"),
+    };
+    environment.benchmarkSubject = () => selected;
+    environment.nodeHeapMiB = 768;
+    checkpoints.mockReturnValueOnce(true).mockReturnValueOnce(false);
+    sample
+      .mockImplementationOnce(coldReading)
+      .mockImplementationOnce(coldReading);
+    await expect(runGroup()).rejects.toThrow(
+      /API memory trial failed.*normative-v1-cold-0.*Invalid API memory sample/u,
+    );
+    expect(sample).toHaveBeenCalledTimes(2);
+    expect(
+      checkpoints.mock.calls.map(([, phases, engine]) => [phases, engine]),
+    ).toEqual([
+      [["before", "after"], "java"],
+      [["before", "after"], "js"],
+    ]);
+    const [worker, identity, mode, timeout] = sample.mock.calls[1];
+    expect([worker.file, mode, timeout]).toEqual([
+      process.execPath,
+      "cold",
+      4321,
+    ]);
+    expect(worker.args[0]).toBe("--max-old-space-size=768");
+    expect(worker.args[1]).toBe(
+      fileURLToPath(new URL("./run-comparison-js.mjs", import.meta.url)),
+    );
+    expect(JSON.parse(await readFile(worker.args[2], "utf8"))).toEqual({
+      ...identity,
+      input,
+      filterIds: [input],
+      scenario: "api-benchmarks",
+      behaviorProfileId: profile,
+      consumerDirectory: selected.consumerDirectory,
+      packageDirectory: selected.packageDirectory,
+    });
+    await expect(
+      readFile(join(environment.outputDirectory, "memory", input + ".json")),
+    ).rejects.toMatchObject({ code: "ENOENT" });
   },
 );

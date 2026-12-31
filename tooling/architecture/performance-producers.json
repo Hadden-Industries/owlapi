@@ -446,12 +446,12 @@
       ],
       "callers": "compare-java-js api-benchmarks",
       "subject": "Verified JS package or explicit source candidate and Released Java classpath or separate pinned source oracle",
-      "operation": "Select and judge equivalent groups and memory trials across 70 definitions and both profiles. Delegate timing and memory launches to admitBenchmarkReference.",
+      "operation": "Select and judge equivalent groups across 70 definitions and both profiles. Use admitBenchmarkReference for Java and prepareBenchmarkMemory for cold workers in benchmarkMemoryTrials order.",
       "metrics": "First-use and batch ms, memory bytes",
       "output": "Comparison rows",
       "readers": "Controller and report API rows",
       "replacement": "Common group schedule and calculations",
-      "parity": "Check roster, consumption, exclusions and verdict against retained groups. Verify locked jars at compilation and sampling, sampler timeout ownership and no result after interruption.",
+      "parity": "Check roster, consumption, exclusions and verdict against retained groups. Verify locked jars, rotating profile order, sampler timeout ownership and refusal on request drift, invalid checkpoints or interruption.",
       "retirement": "Remove independent route after caller and reader parity."
     },
     {

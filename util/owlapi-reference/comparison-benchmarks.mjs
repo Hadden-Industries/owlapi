@@ -484,7 +484,34 @@ export function benchmarkVerdict(
       };
 }
 
-function memoryProtocol(
+export function benchmarkBinding(
+  environment,
+  selected,
+  fixtureSha256,
+  javaBasis,
+  definitions,
+) {
+  return {
+    subject: selected.identity,
+    fixtureSha256,
+    javaBasis,
+    definitions,
+    javascript: {
+      node: process.version,
+      explicitGc: typeof globalThis.gc === "function",
+    },
+    limits: {
+      windowsJobMiB:
+        process.platform === "win32"
+          ? (environment.memoryBudgetMiB ?? null)
+          : null,
+      nodeHeapMiB: environment.nodeHeapMiB ?? null,
+      javaHeapMiB: environment.javaHeapMiB ?? null,
+    },
+  };
+}
+
+export function memoryProtocol(
   coldSamples,
   { subject, fixtureSha256, javaBasis, definitions, limits, javascript },
   attemptId,
@@ -525,6 +552,29 @@ function memoryTrialIdentity(input, engine, index, executionId) {
   };
 }
 
+function checkMemoryTrial(trial, identity, input, key, javaVersion) {
+  const engine = key === "java" ? "java" : "js";
+  if (
+    trial?.kind !== "sample" ||
+    trial.status !== "completed" ||
+    trial.input !== input ||
+    trial.caseId !== identity.caseId ||
+    trial.executionId !== identity.executionId ||
+    trial.sampleId !== identity.sampleId ||
+    !Number.isSafeInteger(trial.verificationCount) ||
+    (engine === "java"
+      ? trial.owlapiVersion !== oracleVersion ||
+        trial.javaVersion !== javaVersion
+      : trial.behaviorProfileId !== key ||
+        trial.nodeVersion !== process.version) ||
+    !hasMemoryCheckpoints(trial, ["before", "after"], engine) ||
+    trial.checkpoints[1].peakRssBytes < trial.checkpoints[0].peakRssBytes
+  )
+    throw new Error(
+      `Invalid API memory sample for ${input} (${identity.sampleId})`,
+    );
+}
+
 /** Recompute each process-footprint summary from its two OS checkpoints. */
 export function benchmarkMemoryVerdict(
   entry,
@@ -560,25 +610,7 @@ export function benchmarkMemoryVerdict(
         index,
         protocol.executionId,
       );
-      if (
-        trial?.kind !== "sample" ||
-        trial.status !== "completed" ||
-        trial.input !== input ||
-        trial.caseId !== identity.caseId ||
-        trial.executionId !== identity.executionId ||
-        trial.sampleId !== identity.sampleId ||
-        !Number.isSafeInteger(trial.verificationCount) ||
-        (engine === "java"
-          ? trial.owlapiVersion !== oracleVersion ||
-            trial.javaVersion !== basis.jdk.version
-          : trial.behaviorProfileId !== key ||
-            trial.nodeVersion !== process.version) ||
-        !hasMemoryCheckpoints(trial, ["before", "after"], engine) ||
-        trial.checkpoints[1].peakRssBytes < trial.checkpoints[0].peakRssBytes
-      )
-        throw new Error(
-          `Invalid API memory sample for ${input} (${identity.sampleId})`,
-        );
+      checkMemoryTrial(trial, identity, input, key, basis.jdk.version);
       if (trial.verificationCount !== row.verificationCount)
         reason ??= "Cold workload checksum differs from the timed workload";
     }
@@ -605,87 +637,184 @@ function memoryRoster(definitions) {
 const memoryFile = (input) => input + ".json";
 const localPath = (name) => fileURLToPath(new URL(name, import.meta.url));
 
-async function collectBenchmarkMemory(
+/** A Java sample serves every selected JS profile for that input and round. */
+export function* benchmarkMemoryTrials(definitions, protocol) {
+  if (!Number.isSafeInteger(protocol.coldSamples) || protocol.coldSamples < 1)
+    throw Error("API memory requires a positive cold sample count");
+  if (!protocol.supported) return;
+  for (const [input, engines] of memoryRoster(definitions)) {
+    for (let index = 0; index < protocol.coldSamples; index++) {
+      for (let slot = 0; slot < engines.length; slot++) {
+        const engine = engines[(slot + index) % engines.length];
+        yield {
+          input,
+          engine,
+          index,
+          slot,
+          identity: memoryTrialIdentity(
+            input,
+            engine,
+            index,
+            protocol.executionId,
+          ),
+          lastForInput:
+            index === protocol.coldSamples - 1 && slot === engines.length - 1,
+        };
+      }
+    }
+  }
+}
+
+function requireBenchmarkWitness(witness, fixtureSha256, { oracle, jdk }) {
+  if (
+    witness?.evidence?.summary?.failed !== 0 ||
+    witness.fixtureSha256 !== fixtureSha256 ||
+    witness.evidence.classpathLockSha256 !== oracle.lockSha256 ||
+    comparisonIdentity(witness.evidence.java) !== comparisonIdentity(jdk)
+  )
+    throw new Error(
+      "Live benchmarks require a successful matching independent Java witness",
+    );
+}
+
+/** Prepare one cold launch at a time. The controller owns host admission,
+ * dispatch windows, subject rechecks and persistence. A stopped attempt
+ * cannot advance or reuse its request file while the worker is running. */
+export async function* prepareBenchmarkMemory({
   environment,
   selected,
   fixtures,
   reference,
   definitions,
+  witness,
   protocol,
-) {
-  const directory = join(environment.outputDirectory, "memory");
-  await mkdir(directory);
-  const raw = new Map();
-  const receipts = [];
+}) {
+  const fixtureSha256 = await benchmarkFixtureDigest(fixtures);
+  requireBenchmarkWitness(witness, fixtureSha256, reference);
+  const binding = benchmarkBinding(
+    environment,
+    selected,
+    fixtureSha256,
+    {
+      kind: "fresh-observation",
+      oracle: reference.oracle,
+      jdk: reference.jdk,
+    },
+    definitions,
+  );
+  if (
+    !protocol.supported ||
+    comparisonIdentity(protocol) !==
+      comparisonIdentity(
+        memoryProtocol(protocol.coldSamples, binding, protocol.attemptId),
+      ) ||
+    comparisonIdentity(witness.subject) !==
+      comparisonIdentity(binding.subject) ||
+    witness.cases.length !== definitions.length ||
+    definitions.some(
+      ({ input, behaviorProfileId }, i) =>
+        witness.cases[i].groupId !== input ||
+        witness.cases[i].behaviorProfileId !== behaviorProfileId,
+    )
+  )
+    throw Error("Changed API memory binding or witness roster");
+  const trials = benchmarkMemoryTrials(structuredClone(definitions), {
+    ...protocol,
+  });
+  const { packageDirectory, consumerDirectory } = selected;
+  const { nodeHeapMiB } = environment;
+  const javaVersion = reference.jdk.version;
   const requestPath = join(fixtures.rootDir, "memory-request.json");
   const { worker: javaWorker, timeout } =
     await reference.compileMemoryWorker(requestPath);
   const jsWorker = {
     file: process.execPath,
     args: [
-      ...(environment.nodeHeapMiB
-        ? [`--max-old-space-size=${environment.nodeHeapMiB}`]
-        : []),
+      ...(nodeHeapMiB ? [`--max-old-space-size=${nodeHeapMiB}`] : []),
       localPath("./run-comparison-js.mjs"),
       requestPath,
       join(fixtures.rootDir, "unused.json"),
     ],
     options: { cwd: fixtures.rootDir },
   };
-  const fixtureSpec = benchmarkFixtureSpec(fixtures);
-  for (const [input, engines] of memoryRoster(definitions)) {
-    const samples = Object.fromEntries(engines.map((engine) => [engine, []]));
-    for (let index = 0; index < protocol.coldSamples; index++) {
-      for (let slot = 0; slot < engines.length; slot++) {
-        const engine = engines[(slot + index) % engines.length];
-        const identity = memoryTrialIdentity(
-          input,
-          engine,
-          index,
-          protocol.executionId,
-        );
-        await writeFile(
-          requestPath,
-          JSON.stringify({
-            ...fixtureSpec,
-            ...identity,
-            input,
-            filterIds: [input],
-            scenario: "api-benchmarks",
-            ...(engine === "java"
-              ? {}
-              : {
-                  behaviorProfileId: engine,
-                  packageDirectory: selected.packageDirectory,
-                  consumerDirectory: selected.consumerDirectory,
-                }),
-          }) + "\n",
-        );
-        try {
-          samples[engine].push(
-            await measureComparisonWorker(
-              engine === "java" ? javaWorker : jsWorker,
-              identity,
-              "cold",
-              timeout,
-            ),
-          );
-        } catch (error) {
-          throw new Error(
-            `API memory trial failed for ${input} (${identity.sampleId}): ${error.message}`,
-            { cause: error },
-          );
-        }
-      }
-    }
-    receipts.push(
-      await publishComparisonJson(directory, memoryFile(input), {
+  const fixtureSpec = structuredClone(benchmarkFixtureSpec(fixtures));
+  for (const trial of trials) {
+    const { input, engine, identity } = trial;
+    const java = engine === "java";
+    const bytes = Buffer.from(
+      JSON.stringify({
+        ...fixtureSpec,
+        ...identity,
         input,
-        executionId: protocol.executionId,
-        samples,
-      }),
+        filterIds: [input],
+        scenario: "api-benchmarks",
+        ...(java
+          ? {}
+          : { behaviorProfileId: engine, packageDirectory, consumerDirectory }),
+      }) + "\n",
     );
-    raw.set(input, samples);
+    await writeFile(requestPath, bytes);
+    let ready = true;
+    let completed = false;
+    async function check() {
+      if (!bytes.equals(await readFile(requestPath)))
+        throw Error("Changed API memory worker request");
+    }
+    try {
+      yield {
+        ...trial,
+        identity: Object.freeze(identity),
+        check,
+        async launch() {
+          if (!ready) throw Error("API memory trial already consumed");
+          ready = false;
+          await check();
+          const sample = await measureComparisonWorker(
+            java ? javaWorker : jsWorker,
+            identity,
+            "cold",
+            timeout,
+          );
+          checkMemoryTrial(sample, identity, input, engine, javaVersion);
+          await check();
+          completed = true;
+          return sample;
+        },
+      };
+      if (!completed) throw Error("Incomplete API memory trial");
+      await check();
+    } finally {
+      ready = false;
+    }
+  }
+}
+
+async function collectBenchmarkMemory(options) {
+  const directory = join(options.environment.outputDirectory, "memory");
+  await mkdir(directory);
+  const raw = new Map();
+  const receipts = [];
+  for await (const trial of prepareBenchmarkMemory(options)) {
+    const { input, engine, identity, lastForInput } = trial;
+    if (!raw.has(input)) raw.set(input, {});
+    const samples = raw.get(input);
+    samples[engine] ??= [];
+    try {
+      samples[engine].push(await trial.launch());
+    } catch (error) {
+      throw new Error(
+        `API memory trial failed for ${input} (${identity.sampleId}): ${error.message}`,
+        { cause: error },
+      );
+    }
+    if (lastForInput)
+      receipts.push(
+        await publishComparisonJson(directory, memoryFile(input), {
+          input,
+          executionId: identity.executionId,
+          samples,
+        }),
+      );
   }
   return { receipts, raw };
 }
@@ -971,15 +1100,7 @@ export async function runBenchmarkComparison(request, environment) {
           benchmarkFixtures: sharedFixtures,
           publicApi,
         });
-        if (
-          witness.evidence.summary.failed !== 0 ||
-          witness.fixtureSha256 !== fixtureSha256 ||
-          witness.evidence.classpathLockSha256 !== oracle.lockSha256 ||
-          comparisonIdentity(witness.evidence.java) !== comparisonIdentity(jdk)
-        )
-          throw new Error(
-            "Live benchmarks require a successful matching independent Java witness",
-          );
+        requireBenchmarkWitness(witness, fixtureSha256, reference);
         javaSuite = await runJava(parameters);
         javaBasis = {
           kind: "fresh-observation",
@@ -1028,37 +1149,27 @@ export async function runBenchmarkComparison(request, environment) {
         }),
       );
     }
-    const binding = {
-      subject: selected.identity,
+    const binding = benchmarkBinding(
+      environment,
+      selected,
       fixtureSha256,
       javaBasis,
       definitions,
-      javascript: {
-        node: process.version,
-        explicitGc: typeof globalThis.gc === "function",
-      },
-      limits: {
-        windowsJobMiB:
-          process.platform === "win32"
-            ? (environment.memoryBudgetMiB ?? null)
-            : null,
-        nodeHeapMiB: environment.nodeHeapMiB ?? null,
-        javaHeapMiB: environment.javaHeapMiB ?? null,
-      },
-    };
+    );
     const protocol =
       mode === "live"
         ? memoryProtocol(coldSamples, binding, randomUUID())
         : null;
     const memory = protocol?.supported
-      ? await collectBenchmarkMemory(
+      ? await collectBenchmarkMemory({
           environment,
           selected,
-          sharedFixtures,
+          fixtures: sharedFixtures,
           reference,
           definitions,
+          witness,
           protocol,
-        )
+        })
       : { receipts: [], raw: new Map() };
     const cases = entries.map(({ caseId, definition, workload }, index) => {
       const java = javaSuite.results.find((row) => row.id === definition.input);
