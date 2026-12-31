@@ -294,6 +294,7 @@ async function observe(
     args: [comparisonNodeHeapFlag(environment.heapMiB), worker, path],
     options: { env, cwd: consumerDirectory },
   };
+  const stream = measurementProgress(payload, environment.resolvedModule, path);
   const start = Date.now();
   const before = performance.now();
   let sample, failure;
@@ -303,7 +304,7 @@ async function observe(
       payload,
       untimed ? "warm" : "cold",
       120_000,
-      measurementProgress(payload, environment.resolvedModule, path),
+      stream,
     );
   } catch (error) {
     if (untimed) ({ sample, failure } = precheckFailure(error));

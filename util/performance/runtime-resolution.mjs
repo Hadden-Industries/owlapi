@@ -1,4 +1,4 @@
-import { ftruncateSync, realpathSync, statSync, writeSync } from "node:fs";
+import { lstatSync, mkdirSync, realpathSync, rmdirSync } from "node:fs";
 import { registerHooks } from "node:module";
 import { basename, dirname, isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -6,43 +6,64 @@ import { fileURLToPath } from "node:url";
 /** Only the controller constructs this error, after the child's pipes close. */
 export class RuntimeResolutionError extends Error {}
 
-/** A dedicated pipe carries a single synchronous byte even on abrupt exit.
- * If that write fails, invalidate the consumed, single-use scratch request. */
-export function resolutionStop(requestFd, monitored) {
+function signalPaths(path) {
+  return { approval: path + ".approved", closed: path + ".closed" };
+}
+
+function scratchIdentity(path, directory) {
+  const stat = lstatSync(path, { bigint: true });
+  if (directory ? !stat.isDirectory() : !stat.isFile() || !stat.size)
+    throw Error("Unexpected worker scratch entry");
+  return `${stat.dev}:${stat.ino}:${stat.birthtimeNs}:${stat.ctimeNs}:${stat.mtimeNs}:${stat.size}`;
+}
+
+/** A late exit listener may have closed and reused any numeric descriptor.
+ * Signal synchronously in private, single-use scratch before running exit handlers. */
+export function resolutionStop(path, monitored) {
   const exit = process.exit.bind(process);
+  if (!monitored) return () => exit(78);
+  const { approval, closed } = signalPaths(path);
+  const original = scratchIdentity(approval, true);
   return () => {
     try {
-      if (monitored && writeSync(3, "X") !== 1)
-        throw Error("Empty guard signal");
-    } catch {
-      ftruncateSync(requestFd);
+      mkdirSync(closed);
+    } catch (error) {
+      // A full volume may still allow removing our empty directory.
+      if (
+        error.code !== "EEXIST" &&
+        scratchIdentity(approval, true) === original
+      )
+        rmdirSync(approval);
     } finally {
       exit(78);
     }
   };
 }
 
-/** Check both channels even after a complete sample and a zero exit code. */
+/** Only the first claimant can close this attempt. After child close, even a
+ * complete reply needs the original request, approval and writable scratch.
+ * The launcher reclaims these markers with the rest of the private scratch. */
 export function resolutionMonitor(path) {
-  let rejected = false;
+  const { approval, closed } = signalPaths(path);
+  const request = scratchIdentity(path, false);
+  mkdirSync(approval);
+  const original = scratchIdentity(approval, true);
   return {
-    reject() {
-      rejected = true;
-    },
     check() {
-      if (!rejected) {
-        try {
-          if (statSync(path).size > 0) return;
-        } catch (cause) {
-          throw new RuntimeResolutionError(
-            "Cannot verify worker resolution signal",
-            { cause },
-          );
-        }
+      try {
+        if (scratchIdentity(path, false) !== request)
+          throw Error("Worker request changed");
+        if (scratchIdentity(approval, true) !== original)
+          throw Error("Worker approval changed");
+        mkdirSync(closed);
+      } catch (cause) {
+        throw new RuntimeResolutionError(
+          cause.code === "EEXIST"
+            ? "Worker resolved outside the pinned runtime graph"
+            : "Cannot verify worker resolution signal",
+          { cause },
+        );
       }
-      throw new RuntimeResolutionError(
-        "Worker resolved outside the pinned runtime graph",
-      );
     },
   };
 }

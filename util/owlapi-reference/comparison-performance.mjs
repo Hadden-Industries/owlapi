@@ -123,18 +123,10 @@ export async function measureComparisonWorker(
     child = spawn(worker.file, worker.args, {
       ...worker.options,
       windowsHide: true,
-      stdio: stream?.guard
-        ? ["pipe", "pipe", "pipe", "pipe"]
-        : ["pipe", "pipe", "pipe"],
+      stdio: ["pipe", "pipe", "pipe"],
       signal: AbortSignal.timeout(timeoutMs),
     });
     exited = new Promise((resolve) => child.once("close", resolve));
-    // The local measurement guard owns fd 3. Drain it independently of
-    // progress parsing and check it only once all child pipes have closed.
-    if (stream?.guard && child.stdio?.[3])
-      child.stdio[3]
-        .on("data", stream.guard.reject)
-        .on("error", stream.guard.reject);
     await once(child, "spawn");
   } catch (error) {
     if (exited) await exited;

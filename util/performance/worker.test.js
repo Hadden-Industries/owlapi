@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { getPriority, tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
@@ -112,6 +112,7 @@ async function sample({
   timeout = 10000,
   missing,
   installation,
+  inspect,
 } = {}) {
   const directory = await mkdtemp(join(tmpdir(), "owlapi-worker-"));
   try {
@@ -196,6 +197,7 @@ async function sample({
       } finally {
         if (installation)
           assert.equal(existsSync(join(directory, "executed")), false);
+        await inspect?.(directory);
       }
     }
     const child = spawn(process.execPath, [worker, file], {
@@ -484,12 +486,16 @@ test("package exit 78 remains a crash even with guard-like diagnostics", async (
 });
 
 test.each([
-  ["verdict", false],
-  ["sample", false],
-  ["sample", true],
+  ["verdict", "normal"],
+  ["sample", "normal"],
+  ["sample", "closed"],
+  ["sample", "reused"],
+  ["sample", "reused request"],
+  ["sample", "storage error"],
+  ["sample", "replaced approval"],
 ])(
-  "guard rejection survives a changed exit after %s with closed pipe %s",
-  async (kind, closed) => {
+  "guard rejection survives a changed exit after %s with %s channel",
+  async (kind, channel) => {
     const source =
       subject +
       `
@@ -499,7 +505,47 @@ test.each([
     const write=process.stdout.write.bind(process.stdout);
     process.stdout.write=(line,...rest)=>JSON.parse(line).kind==="${kind}"
       ? write(line,()=>{
-        if (${closed}) require("node:fs").closeSync(3);
+        const fs = require("node:fs");
+        const channel = ${JSON.stringify(channel)};
+        if (channel === "reused request") {
+          // Reassign a retained request handle before breaking the pipe.
+          const request = fs.statSync(process.argv[2], {bigint: true});
+          for (let fd = 4; fd < 64; fd++) {
+            try {
+              const entry = fs.fstatSync(fd, {bigint: true});
+              if (entry.dev === request.dev && entry.ino === request.ino) {
+                fs.closeSync(fd);
+                break;
+              }
+            } catch (error) {
+              if (error.code !== "EBADF") throw error;
+            }
+          }
+          fs.writeSync(fs.openSync("canary", "wx"), "unchanged");
+        }
+        if (channel === "closed" || channel.startsWith("reused")) {
+          // Only close the legacy pipe. Node may own fd 3 without it.
+          try {
+            const stat = fs.fstatSync(3);
+            if (!stat.isFile() && (process.platform === "win32" || stat.isFIFO() || stat.isSocket()))
+              fs.closeSync(3);
+          } catch (error) {
+            if (error.code !== "EBADF") throw error;
+          }
+          if (channel === "reused") {
+            const fd = fs.openSync("canary", "wx");
+            fs.writeSync(fd, "unchanged");
+          }
+        }
+        if (channel === "replaced approval") {
+          const approval = process.argv[2] + ".approved";
+          fs.renameSync(approval, approval + ".old");
+          fs.mkdirSync(approval);
+        }
+        if (channel === "storage error" || channel === "replaced approval") {
+          fs.mkdirSync = () => { throw Error("synthetic I/O failure"); };
+          require("node:module").syncBuiltinESMExports();
+        }
         try { require("../../escape.cjs"); } catch {}
       }) : write(line,...rest);
   `;
@@ -508,6 +554,20 @@ test.each([
         source,
         useSampler: true,
         untimed: true,
+        async inspect(root) {
+          if (channel.startsWith("reused"))
+            assert.equal(
+              await readFile(join(root, "canary"), "utf8"),
+              "unchanged",
+            );
+          if (channel === "storage error")
+            assert.equal(
+              existsSync(join(root, "request.json.approved")),
+              false,
+            );
+          if (channel === "replaced approval")
+            assert.equal(existsSync(join(root, "request.json.approved")), true);
+        },
         async installation(root) {
           const packageDirectory = join(root, "node_modules/owlapi");
           await mkdir(packageDirectory, { recursive: true });
@@ -525,29 +585,37 @@ test.each([
           return { packageDirectory };
         },
       }),
-      /outside the pinned runtime graph/u,
+      channel === "storage error" || channel === "replaced approval"
+        ? /Cannot verify worker resolution signal/u
+        : /outside the pinned runtime graph/u,
     );
   },
 );
 
-test("the controller refuses a sample if the scratch signal cannot be checked", async () => {
-  await assert.rejects(
-    sample({
-      source:
-        subject +
-        'import { unlinkSync } from "node:fs"; unlinkSync(process.argv[2]);',
-      useSampler: true,
-      untimed: true,
-    }),
-    (error) => {
-      assert.throws(
-        () => precheckFailure(error),
-        /Cannot verify worker resolution signal/u,
-      );
-      return true;
-    },
-  );
-});
+test.each(["missing", "replaced"])(
+  "the controller refuses a %s request",
+  async (state) => {
+    await assert.rejects(
+      sample({
+        source:
+          subject +
+          `import { renameSync, copyFileSync } from "node:fs";
+        const path = process.argv[2];
+        renameSync(path, path + ".old");
+        if ("${state}" === "replaced") copyFileSync(path + ".old", path);`,
+        useSampler: true,
+        untimed: true,
+      }),
+      (error) => {
+        assert.throws(
+          () => precheckFailure(error),
+          /Cannot verify worker resolution signal/u,
+        );
+        return true;
+      },
+    );
+  },
+);
 
 test("resolution and import failures never credit an unloaded module", async () => {
   for (const options of [

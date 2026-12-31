@@ -1,5 +1,5 @@
 /** One isolated outcome, cold memory sample, or cold/warm pair (DEC-171). */
-import { openSync, readFileSync, realpathSync } from "node:fs";
+import { readFileSync, realpathSync } from "node:fs";
 import * as nodeModule from "node:module";
 import { relative, sep } from "node:path";
 import { comparisonIdentity } from "../owlapi-reference/comparison-evidence.mjs";
@@ -24,10 +24,8 @@ import {
   resolutionStop,
 } from "./runtime-resolution.mjs";
 
-// The guard can still fire in an exit listener. Keep this scratch handle
-// until process teardown so its fallback never reopens a substituted path.
-const requestFd = openSync(process.argv[2], "r+");
-const request = JSON.parse(readFileSync(requestFd, "utf8"));
+const requestPath = process.argv[2];
+const request = JSON.parse(readFileSync(requestPath, "utf8"));
 const { emit, checkpoint, flush } = performanceWorkerReporter(request);
 const { consumerDirectory, packageDirectory, metric, untimed } = request;
 let binding = null;
@@ -186,7 +184,7 @@ async function measure() {
   restrictWorkerEnvironment();
   // An import failure can be caught by the package. Stop before its handler
   // or the worker's public-refusal and progress recovery paths can run.
-  const stop = resolutionStop(requestFd, request.retainProgress);
+  const stop = resolutionStop(requestPath, request.retainProgress);
   try {
     guardRuntimeResolution(request, stop);
   } catch {
