@@ -199,6 +199,26 @@ test.each([0, 2])(
     }
   },
 );
+test("a missing control permits gaps but not duplicate global positions at continuation", () => {
+  const [, a, b] = share();
+  const timeout = b.workers.at(-1);
+  Object.assign(timeout, { status: "timeout", reason: "deadline" });
+  delete timeout.load;
+  delete timeout.peak;
+  const surviving = [...a.workers, ...b.workers].sort((x, y) => x.n - y.n);
+  expect(surviving.some((w, i) => w.n > i + 1)).toBe(true);
+  expect(completedCases([b, a])).toEqual(new Set([1]));
+  // b starts first. Keep each file ordered and both clocks unchanged.
+  const peer = a.workers.find((w) => w.case === 1);
+  expect(peer.start).toBeGreaterThan(b.workers[0].start);
+  peer.n = b.workers[0].n;
+  for (const { workers } of [a, b])
+    expect(workers.every((w, i) => !i || w.n > workers[i - 1].n)).toBe(true);
+  expect(() => completedCases([b, a])).toThrow(/duplicate global worker/);
+  expect(compareRuns(b, a).results[0].reasons).toContain(
+    "duplicate global worker position",
+  );
+});
 test("timed work requires prechecks from each present participant", () => {
   const files = share();
   const control = files[0];
@@ -455,6 +475,37 @@ test("a compact interrupted roster cannot expand into 41,958,000 results", () =>
   expect(() => compareCampaign([a])).toThrow(/report exceeds size limit/);
 });
 
+test.each(["companions", "controls"])(
+  "direct reporting budgets escaped %s before expanding any metric",
+  (kind) => {
+    const [control, a, b, ...others] = share({ count: 6, rounds: 30 });
+    // 120 workers share a small input but print it on three metric rows.
+    const escaped = "\u0001".repeat(65000);
+    const sources = kind === "companions" ? others : [control, a];
+    for (const file of sources)
+      for (const worker of file.workers)
+        if ((worker.case === 1) === (kind === "companions"))
+          worker.outside = [escaped];
+    a.workers.filter = () => {
+      throw Error("began expansion");
+    };
+    expect(() => compareRuns(a, b, [control, ...others])).toThrow(
+      /report exceeds size limit/,
+    );
+  },
+);
+test("direct reporting charges only selected outcomes but audits every package", () => {
+  const files = share({ count: 100, ordinaryCount: 4 });
+  const [control, a, b, ...others] = files;
+  const escaped = "\u0001".repeat(20000);
+  for (const file of others)
+    for (const outcome of file.outcomes) outcome.module = escaped;
+  expect(() => compareCampaign(files)).toThrow(/report exceeds size limit/);
+  const report = compareRuns(a, b, [control, ...others]);
+  expect(report.results[0].workers).toHaveLength(600);
+  expect(report.control.results).toHaveLength(6);
+  expect(report.results[0].estimate).not.toBeNull();
+});
 test.each(["escaped fixture", "outcome", "absent share"])(
   "budget includes repeated %s across the entire campaign",
   (kind) => {
@@ -753,6 +804,47 @@ test("loss replaces both readings; exhausted losses remain terminal", () => {
   expect(completedCases(many)).toEqual(new Set([1]));
   expect(compareCampaign(many)[0].results[0].estimate).toBeNull();
 });
+test.each(["refused", "timeout", "different model"])(
+  "retained medians survive a third arm with %s in either direction",
+  (status) => {
+    const files = share({ count: 3, loss: 1 });
+    const [control, a, b, c] = files;
+    a.workers
+      .filter((w) => w.case === 1)
+      .forEach((w, i) => {
+        w.load[0] = 10 * i + 1;
+      });
+    if (status === "different model") c.outcomes[0].outcome = "other";
+    else {
+      c.outcomes[0].status = status;
+      c.workers = [];
+      files
+        .flatMap((f) => f.workers)
+        .sort((x, y) => x.n - y.n)
+        .forEach((w, i) => {
+          w.n = i + 1;
+        });
+    }
+    for (const worker of control.workers) worker.peak[1] = 110;
+    const [ab, ac] = compareCampaign(files);
+    expect(ab.control.status).toBe("fail");
+    expect(ab.results[0].left).toBe(36);
+    const failure = {
+      eligibility: status === "timeout" ? "unavailable" : "incompatible",
+      estimate: null,
+      percentDelta: null,
+    };
+    expect(ac.results[0]).toMatchObject({ ...failure, left: 36 });
+    const reverse = compareRuns(c, a, [control, b]).results[0];
+    expect(reverse).toMatchObject({ ...failure, right: 36 });
+    expect(reverse.workers).toEqual(
+      ab.evidence.workers.filter((w) => w.case === 1),
+    );
+    expect(
+      reverse.workers.filter((w) => w.position === 1).map((w) => w.load[0]),
+    ).toEqual([1, 11, 21, 31, 41, 51, 61]);
+  },
+);
 test("a lost precheck leaves the case open unless a package failed", () => {
   const files = share({ refuse: true });
   files[2].outcomes[0] = { case: 1, status: "lost", reason: "launch" };

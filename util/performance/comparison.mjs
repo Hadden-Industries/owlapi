@@ -148,6 +148,10 @@ function rosterStart(id) {
 }
 
 function clockIssue(workers, roster) {
+  // Missing participants can explain gaps, never two claims on one slot.
+  for (let i = 1; i < workers.length; i++)
+    if (workers[i].n === workers[i - 1].n)
+      return "duplicate global worker position";
   // Even absent participants had IDs before the first timed worker.
   for (const id of roster) {
     const start = rosterStart(id);
@@ -340,9 +344,21 @@ function decide(a, b, row, other, metric, state, control) {
     y = precheck(b, other.n);
   const leftRows = a?.workers.filter((w) => w.case === row.n) ?? [];
   const rightRows = b?.workers.filter((w) => w.case === other.n) ?? [];
+  const groups = state?.samples?.get(row.n) ?? [];
+  // A fully replayed case fixes each arm's sample before any peer or
+  // control verdict. Independent and incomplete observations stay raw.
+  const replayed =
+    state &&
+    !state.issues.length &&
+    state.done?.has(row.n) &&
+    groups.length === state.plan.rounds;
+  const sample = (file, raw) =>
+    replayed && file
+      ? groups.map((group) => group.get(position(file))).filter(Boolean)
+      : raw;
   const { left, right, percentDelta } = describeIndependent(
-    observed(leftRows, metric),
-    observed(rightRows, metric),
+    observed(sample(a, leftRows), metric),
+    observed(sample(b, rightRows), metric),
   );
   const workers = state
     ? (state.byCase.get(row.n) ?? [])
@@ -431,7 +447,6 @@ function decide(a, b, row, other, metric, state, control) {
       : [...state.issues];
   if (state && !state.done.has(row.n))
     reasons.push(state.missing.get(row.n) ?? "incomplete case");
-  const groups = state?.samples.get(row.n) ?? [];
   if (state && groups.length !== state.plan.rounds) {
     reasons.push("incomplete paired rounds");
     if (!state.shared)
@@ -439,9 +454,6 @@ function decide(a, b, row, other, metric, state, control) {
         if (w.status === "lost")
           reasons.push("lost worker " + w.n + " " + w.reason);
   }
-  // Only fully replayed cases have a final retained sample. A control
-  // failure withholds inference without undoing whole-group exclusions.
-  const replayed = !reasons.length;
   if (
     control &&
     control.status !== "pass" &&
@@ -457,8 +469,6 @@ function decide(a, b, row, other, metric, state, control) {
   result.percentDelta = percentDelta;
   if (!replayed) return refuse("context-only", ...new Set(reasons));
   const ratios = [];
-  const retainedLeft = [],
-    retainedRight = [];
   for (const group of groups) {
     const l = group.get(position(a)),
       r = group.get(position(b));
@@ -468,16 +478,11 @@ function decide(a, b, row, other, metric, state, control) {
     if (!(numerator > 0 && denominator > 0))
       return refuse("unavailable", "missing or nonpositive " + metric);
     ratios.push(numerator / denominator);
-    retainedLeft.push(denominator);
-    retainedRight.push(numerator);
   }
-  const summary = describeIndependent(retainedLeft, retainedRight);
-  if (reasons.length) return { ...result, ...summary, reasons };
+  if (reasons.length) return refuse("context-only", ...reasons);
   const estimate = pairedEstimate(ratios);
   return {
     ...result,
-    left: summary.left,
-    right: summary.right,
     eligibility: "comparable",
     reasons: [],
     estimate,
@@ -583,11 +588,13 @@ export function compareRuns(left, right, companions = []) {
   if (!groups.length || !matching(left, right)) return separate(left, right);
   // The left operand opens the first group.
   const state = replay(groups[0]);
+  const rows = state.rows.filter((row) => !row.control);
+  checkReportSize([{ state, rows, pair: [position(left), position(right)] }]);
   return pairedReport(
     state,
     left,
     right,
-    state.rows.filter((row) => !row.control),
+    rows,
     position(left),
     position(right),
   );
@@ -644,13 +651,15 @@ function checkReportSize(selections) {
     remaining -= units;
     if (!(remaining >= 0)) throw Error("Campaign report exceeds size limit");
   }
-  for (const { state, rows } of selections) {
-    const count = state.plan.packages.length;
+  for (const { state, rows, pair } of selections) {
+    const count = pair?.length ?? state.plan.packages.length;
     const pairs = (count * (count - 1)) / 2;
     const series = 2048 + 48 * state.plan.rounds;
     charge(pairs * 512);
     const copies = new Map();
+    const controls = new Set();
     for (const row of [...rows, ...state.rows.filter((r) => r.control)]) {
+      if (row.control) controls.add(row.n);
       const width = metrics(row).length;
       const total = row.control ? width : width * pairs;
       charge(total * series);
@@ -663,13 +672,16 @@ function checkReportSize(selections) {
       copies.set(row.n, width * (row.control ? 1 : count - 1));
     }
     for (const [slot, file] of state.roster) {
-      if (slot) charge((count - 1) * printed(file.run.run));
+      const selected = !pair || pair.includes(slot);
+      if (slot && selected) charge((count - 1) * printed(file.run.run));
       for (const outcome of file.outcomes) {
+        if (!selected && !controls.has(outcome.case)) continue;
         const times = copies.get(outcome.case);
         if (times) charge(times * printed(outcome));
       }
     }
-    // Two-package reports embed workers on each metric. Larger rosters
+    // Direct and two-package reports embed every worker on each metric,
+    // including companions outside the requested pair. Larger campaigns
     // retain the complete transcript once, including unselected cases.
     for (const worker of state.workers) {
       const times = copies.get(worker.case);
