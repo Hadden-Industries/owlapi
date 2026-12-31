@@ -19,6 +19,7 @@ import {
   shippedInventory,
   extractGraph,
   checkRuntime,
+  checkPerformance,
   checkTooling,
   TOOLING_ROOTS,
   publicExportRoots,
@@ -409,6 +410,67 @@ describe("native dependency graph contract", () => {
       }),
     120000,
   );
+
+  test("keeps performance calculations browser-only through every helper", async () =>
+    fixture(async ({ root, write }) => {
+      const statistics = "util/owlapi-reference/comparison-statistics.mjs";
+      const calculations = "util/performance/calculations.mjs";
+      const pairing = "util/performance/pairing.mjs";
+      write(statistics, "export const median = 1;");
+      write(pairing, "export const rounds = 2;");
+      write(
+        calculations,
+        'import "../owlapi-reference/comparison-statistics.mjs";',
+      );
+      write(
+        "util/performance/comparison.mjs",
+        'import "./calculations.mjs"; import "./pairing.mjs";',
+      );
+      expect((await checkPerformance(root)).errors).toEqual([]);
+      write(calculations, 'import "node:fs";');
+      write(pairing, 'import "legal";');
+      write(statistics, 'import "../../scripts/tool.js";');
+      expect(
+        (await checkPerformance(root)).errors.map(({ from }) => from),
+      ).toEqual(expect.arrayContaining([calculations, pairing, statistics]));
+    }));
+
+  test("separates performance records, measurement and command display", async () =>
+    fixture(async ({ root, write }) => {
+      const source = (name, text) =>
+        write(`util/performance/${name}.mjs`, text);
+      source("cli", 'import "./campaign-cli.mjs"; import "./records.mjs";');
+      source(
+        "campaign-cli",
+        'import "./comparison.mjs"; await import("./runner.mjs");',
+      );
+      source("comparison", 'import "./pairing.mjs";');
+      source("pairing", "export const rounds = 2;");
+      source("records", 'import "./append-recovery.mjs";');
+      source("append-recovery", 'import "node:fs";');
+      source("runner", 'import "./records.mjs"; import "./pairing.mjs";');
+      expect((await checkPerformance(root)).errors).toEqual([]);
+      source("worker", "export const entry = true;");
+      source("campaign-cli", 'await import("./worker.mjs");');
+      expect(
+        (await checkPerformance(root)).errors.map(({ rule }) => rule.name),
+      ).toContain("performance-command-entry-points");
+      source("append-recovery", 'import "../../scripts/bridge.mjs";');
+      write("scripts/bridge.mjs", 'import "../util/performance/cli.mjs";');
+      source("runner", 'import "./comparison.mjs";');
+      expect(
+        (await checkPerformance(root)).errors.map(({ rule }) => rule.name),
+      ).toEqual(
+        expect.arrayContaining([
+          "performance-records",
+          "performance-measurement",
+        ]),
+      );
+      source("nested/new", "export const disconnected = true;");
+      await expect(checkPerformance(root)).rejects.toThrow(
+        "util/performance/nested/new.mjs",
+      );
+    }));
 
   test.each(TOOLING_ROOTS)(
     "protects tooling root %s transitively",

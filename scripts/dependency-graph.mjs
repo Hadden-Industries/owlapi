@@ -271,6 +271,144 @@ export const extractGraph = async (root, inputs, policy = readPolicy()) => {
   return graph;
 };
 
+const performanceModules = (...names) =>
+  names.map((name) => `util/performance/${name}.mjs`);
+const statistics = "util/owlapi-reference/comparison-statistics.mjs";
+const pairing = performanceModules("pairing");
+const calculations = performanceModules("calculations", "comparison");
+const commands = performanceModules("cli", "campaign-cli");
+const records = performanceModules(
+  "records",
+  "append-recovery",
+  "dependency-pins",
+  "load-observation",
+);
+const measurementInternals = performanceModules(
+  "binding-probe",
+  "consumer-entry",
+  "failure-outcome",
+  "import-evidence",
+  "input-identity",
+  "measurement-host",
+  "model-outcome",
+  "network-clients",
+  "process-qos",
+  "resolution",
+  "resolution-probe",
+  "runtime-index",
+  "runtime-resolution",
+  "structural-outcome",
+  "verify-inputs",
+  "worker",
+  "worker-environment",
+  "worker-readings",
+);
+const measurement = [
+  ...performanceModules("plan", "campaign-plan", "runner", "subject"),
+  ...measurementInternals,
+];
+
+// Keep disconnected production modules in scope and require a role for new ones.
+const performanceRoots = new Set([
+  ...commands,
+  ...records,
+  ...measurement,
+  ...calculations,
+  ...pairing,
+  statistics,
+]);
+const performanceTestDrivers = new Set([
+  "util/performance/controller-lock-child.js",
+  "util/performance/run-write-child.mjs",
+  "util/performance/qualification/linux.mjs",
+  "util/performance/qualification/participant.mjs",
+]);
+
+const performancePolicy = () => {
+  const base = readPolicy();
+  return {
+    ...base,
+    forbidden: [
+      ...base.forbidden,
+      // The run and schedule commands orchestrate installation, planning
+      // and execution. Only the runner should wire up the measurement helpers.
+      {
+        name: "performance-command-entry-points",
+        severity: "error",
+        from: { path: literalSet(commands) },
+        to: { path: literalSet(measurementInternals) },
+      },
+      {
+        name: "performance-records",
+        severity: "error",
+        from: { path: literalSet(records) },
+        to: {
+          path: literalSet([
+            ...commands,
+            ...measurement,
+            ...calculations,
+            statistics,
+          ]),
+          reachable: true,
+        },
+      },
+      {
+        name: "performance-measurement",
+        severity: "error",
+        from: { path: literalSet(measurement) },
+        to: {
+          path: literalSet([...commands, ...calculations]),
+          reachable: true,
+        },
+      },
+      // The legacy measurement harness uses median internally. New measuring
+      // modules share the pairing protocol but must not import statistics.
+      {
+        name: "performance-measurement-no-statistics",
+        severity: "error",
+        from: { path: literalSet(measurement) },
+        to: { path: literalSet([statistics]) },
+      },
+      {
+        name: "performance-pure-leaves",
+        severity: "error",
+        from: { path: literalSet([statistics, ...pairing]) },
+        to: { path: ".*" },
+      },
+      {
+        name: "performance-browser-calculations",
+        severity: "error",
+        from: { path: literalSet(calculations) },
+        to: { pathNot: literalSet([...calculations, ...pairing, statistics]) },
+      },
+    ],
+  };
+};
+
+/** Check DEC-180 independently of the shipped runtime and tooling primitives. */
+export const checkPerformance = async (root = REPOSITORY_ROOT) => {
+  const inputs = authoredInventory(root).filter((file) => {
+    if (performanceRoots.has(file)) return true;
+    if (
+      file.startsWith("util/performance/") &&
+      !/\.test\.(?:js|mjs|cjs)$/u.test(file) &&
+      !performanceTestDrivers.has(file)
+    ) {
+      throw new Error(`Unclassified performance module: ${file}`);
+    }
+    return false;
+  });
+  const policy = performancePolicy();
+  const graph = await extractGraph(root, inputs, policy);
+  return {
+    graph,
+    policy,
+    errors: graph.summary.violations.filter(
+      ({ rule }) => rule.severity === "error",
+    ),
+  };
+};
+
 export const checkTooling = async (root = REPOSITORY_ROOT) => {
   const policy = toolingPolicy();
   const graph = await extractGraph(root, TOOLING_ROOTS, policy);
@@ -755,12 +893,14 @@ if (
       const result = await checkRuntime();
       const tooling =
         args[0] === "--check-architecture" ? await checkTooling() : null;
+      const performance = tooling ? await checkPerformance() : null;
       process.stdout.write(
         json({
           runtime: result.inventory.runtime.length,
           errors: result.errors,
           lexical: result.lexical,
           toolingErrors: tooling?.errors ?? [],
+          ...(performance && { performanceErrors: performance.errors }),
           warnings: result.graph.summary.violations.filter(
             ({ rule }) => rule.severity === "warn",
           ),
@@ -769,7 +909,8 @@ if (
       if (
         result.errors.length ||
         result.lexical.length ||
-        tooling?.errors.length
+        tooling?.errors.length ||
+        performance?.errors.length
       ) {
         process.exitCode = 1;
       }
