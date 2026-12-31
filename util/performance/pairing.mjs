@@ -117,7 +117,25 @@ export function* pairedRounds(plan, cases, share, selected) {
   const { rounds, seed, packages } = plan;
   const count = packages.length;
   checkPairedRounds(rounds);
-  if (count < 2) throw Error("Paired schedules require at least two packages");
+  if (
+    count < 2 &&
+    !(
+      count === 1 &&
+      plan.protocol === "comparison-load/1" &&
+      selected.length === 2 &&
+      new Set(selected).size === 2 &&
+      matchesControls(
+        cases.filter(
+          (row) =>
+            row.share === share &&
+            row.control === true &&
+            selected.includes(row.n),
+        ),
+        plan.controls,
+      )
+    )
+  )
+    throw Error("Paired schedules require at least two packages");
 
   const initial = uint32(Math.imul(parseInt(seed, 16), 0x85ebca6b) + share);
   const selection = new Set(selected);
@@ -399,5 +417,65 @@ export function* correctionLoads(confirmationCase) {
           yield { case: n, series, round, package: position };
       }
     }
+  }
+}
+
+// IDs have a checked fixed-width UTC shape. Replay cannot use host Date
+// services, and a calendar rollover must not normalize an invalid ID.
+function rosterStart(id) {
+  const year = Number(id.slice(0, 4)),
+    month = Number(id.slice(4, 6)),
+    day = Number(id.slice(6, 8));
+  const hour = Number(id.slice(9, 11)),
+    minute = Number(id.slice(11, 13)),
+    second = Number(id.slice(13, 15));
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const lengths = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  if (
+    month < 1 ||
+    month > 12 ||
+    day < 1 ||
+    day > lengths[month - 1] ||
+    hour > 23 ||
+    minute > 59 ||
+    second > 59
+  )
+    return NaN;
+  const through = (y) =>
+    365 * y + Math.floor(y / 4) - Math.floor(y / 100) + Math.floor(y / 400);
+  let days = through(year - 1) - through(1969) + day - 1;
+  for (let i = 0; i < month - 1; i++) days += lengths[i];
+  return (((days * 24 + hour) * 60 + minute) * 60 + second) * 1000;
+}
+
+export function clockIssue(workers, roster) {
+  // Missing participants can explain gaps, never two claims on one slot.
+  for (let i = 1; i < workers.length; i++)
+    if (workers[i].n === workers[i - 1].n)
+      return "duplicate global worker position";
+  // Even absent participants had IDs before the first timed worker.
+  for (const id of roster) {
+    const start = rosterStart(id);
+    if (!Number.isFinite(start)) return "invalid dispatch roster timestamp";
+    if (workers[0]?.start < start) return "worker predates dispatch roster";
+  }
+  // Carry the earliest finish relative to each integer start bin. Subtract
+  // epochs before converting to ns so fractional overlaps survive replay.
+  const nsPerMs = 1e6;
+  let previous = workers[0]?.start;
+  let finish = 0;
+  for (const worker of workers) {
+    const start = Math.max(0, finish - (worker.start - previous) * nsPerMs);
+    if (start >= nsPerMs) return "reversed or overlapping worker clocks";
+    // performance.now() subtraction can leave fractional nanosecond noise.
+    // Each manager interval is already inside its source-through-load clock.
+    const elapsed = Math.round(worker.ms * nsPerMs);
+    const measured = (worker.load ?? []).reduce(
+      (total, ns) => total + ns,
+      worker.refusalLoad ?? 0,
+    );
+    if (measured > elapsed) return "load clocks exceed worker duration";
+    finish = start + elapsed;
+    previous = worker.start;
   }
 }

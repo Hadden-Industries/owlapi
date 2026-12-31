@@ -28,6 +28,9 @@ import {
   parserProgramCase,
 } from "./parser-contract.mjs";
 import {
+  clockIssue,
+  pairedRounds,
+  plannedLoadWorkers,
   checkPairedRounds,
   correctionLoads,
   correctionPositions,
@@ -42,12 +45,18 @@ import {
   needsBindingObservation,
   requiresColdObservation,
 } from "./load-observation.mjs";
+import {
+  blockObservation,
+  readBlockObservation,
+  planJavaLoadSeries,
+} from "./block-observation.mjs";
 import { startsManager } from "../owlapi-reference/comparison-clock.mjs";
 import { comparisonIdentity } from "../owlapi-reference/comparison-evidence.mjs";
 const schemaPath = "../../docs/performance/readings/run-1.schema.json";
 const schemaUrl = new URL(schemaPath, import.meta.url);
 const schemaBytes = readFileSync(schemaUrl);
 const schema = JSON.parse(schemaBytes.toString("utf8"));
+const runLimit = schema.$defs.rules.properties.maxRunBytes.maximum;
 
 const campaignPath = "../../docs/performance/readings/run-2.schema.json";
 const campaignUrl = new URL(campaignPath, import.meta.url);
@@ -100,13 +109,23 @@ export async function runSchemaIdentity() {
 }
 
 /** Validate against only the requested variant so diagnostics identify the offending field. */
-function check(row, type, version = 1, preserve = false, native = false) {
+function check(
+  row,
+  type,
+  version = 1,
+  preserve = false,
+  native = false,
+  block = false,
+) {
   const key =
-    native && ["plan", "case", "outcome", "worker"].includes(type)
-      ? "native" + type[0].toUpperCase() + type.slice(1)
-      : preserve && ["plan", "case", "run", "outcome", "worker"].includes(type)
-        ? "preserve" + type[0].toUpperCase() + type.slice(1)
-        : type;
+    block && ["plan", "case", "run", "worker"].includes(type)
+      ? "block" + type[0].toUpperCase() + type.slice(1)
+      : native && ["plan", "case", "outcome", "worker"].includes(type)
+        ? "native" + type[0].toUpperCase() + type.slice(1)
+        : preserve &&
+            ["plan", "case", "run", "outcome", "worker"].includes(type)
+          ? "preserve" + type[0].toUpperCase() + type.slice(1)
+          : type;
   const validate = validators[version - 1]?.get(key);
   if (row?.t !== type || !validate) throw Error("Expected " + type + " row");
   if (!validate(row))
@@ -839,6 +858,390 @@ function checkPreserveWorker(row, selected, run) {
   }
 }
 
+const blockProtocol = (plan) => plan.protocol === "comparison-load/1";
+
+// Preserve the two admitted comparison-load/1 envelopes on historical replay.
+// The launcher separately checks the active budget and guarded Windows opt-in.
+function blockEnvelope(plan) {
+  return plan.envelope === "javaRdfLoad"
+    ? { heap: 1408, job: 2048, java: 1024 }
+    : { heap: 2048, job: 4096, java: 2048 };
+}
+
+function portableFacts(value) {
+  if (typeof value === "string")
+    return !/(?:\\|(?:^|[\s/])\.\.(?:\/|$)|(?:^|\s)(?:file:|[a-z]:\/|\/|~\/)|\p{Cc})/iu.test(
+      value,
+    );
+  return (
+    !value ||
+    typeof value !== "object" ||
+    Object.values(value).every(portableFacts)
+  );
+}
+
+function blockRoles(plan) {
+  return [
+    "control",
+    "candidate",
+    ...(plan.engine === "mixed" ? ["java"] : []),
+    ...(plan.balanced?.kind === "js-js" ? ["baseline"] : []),
+  ];
+}
+
+function checkBlockPlan(plan, cases) {
+  const { rules, revision, controls, packages, balanced, sourceTiming } = plan;
+  admitBenchmarkPolicy({ ...rules, revision, controls });
+  checkPairedRounds(plan.rounds);
+  const roles = blockRoles(plan);
+  if (
+    roles.length !== packages.length + 1 ||
+    plan.rounds > rules.maxRounds ||
+    (balanced?.kind === "js-java" && plan.engine !== "mixed") ||
+    (balanced && balanced.blocks > balanced.maxBlocks) ||
+    (plan.envelope === "javaRdfLoad" &&
+      (balanced
+        ? balanced.kind !== "js-js" || plan.engine !== "mixed"
+        : plan.engine !== "javascript")) ||
+    (balanced &&
+      (balanced.metric === "sourceToLoadNanos") !== !!sourceTiming) ||
+    (balanced?.mode === "confirmation") !== !!plan.pilot ||
+    (sourceTiming &&
+      Object.entries(plan.performanceProtocol).some(
+        ([key, value]) => sourceTiming[key] !== value,
+      )) ||
+    !Array.isArray(cases)
+  )
+    throw Error("Invalid comparison protocol");
+  for (const [i, subject] of packages.entries()) {
+    if ((subject.source === "java-release") !== (roles[i + 1] === "java"))
+      throw Error("Invalid comparison subject role");
+    if (subject.source === "java-release") {
+      if (subject.maxHeapMiB !== blockEnvelope(plan).java)
+        throw Error("Invalid comparison Java heap");
+    } else {
+      validatePins(subject.dependencies);
+      if (npmSemver.valid(subject.version) !== subject.version)
+        throw Error("Invalid comparison subject version");
+    }
+  }
+  const ids = new Set();
+  let count = 0;
+  for (const [index, row] of cases.entries()) {
+    if (row.n !== index + 1) throw Error("Invalid comparison case order");
+    if (row.control) {
+      check(row, "case");
+      if (
+        !ids.size ||
+        count >= controls.length ||
+        comparisonIdentity(row) !==
+          comparisonIdentity({
+            t: "case",
+            ...controls[count++],
+            n: row.n,
+            share: 1,
+            control: true,
+          })
+      )
+        throw Error("Invalid comparison controls");
+    } else {
+      check(row, "case", 3, false, false, true);
+      const {
+        scenario,
+        scenarioVersion,
+        observationPoint,
+        loadSequence,
+        importPolicy,
+      } = row.definition;
+      const strict = scenario === "strict-first";
+      if (
+        count ||
+        ids.has(row.caseId) ||
+        scenarioVersion !== (strict ? 2 : 1) ||
+        observationPoint !==
+          (strict
+            ? "public-strict-then-compatible-load"
+            : "public-direct-load") ||
+        !!loadSequence !== strict ||
+        (strict && sourceTiming) ||
+        (plan.envelope === "javaRdfLoad" &&
+          (strict || importPolicy !== "mapped")) ||
+        comparisonIdentity(row.definition) !== row.caseId ||
+        (balanced && index) ||
+        !portableFacts(row.definition)
+      )
+        throw Error("Invalid comparison definition");
+      ids.add(row.caseId);
+    }
+  }
+  if (count < controls.length) return 0;
+  // Validate exact ownership and bound the roster before admitting a header.
+  blockDispatch(plan, cases);
+  return 1;
+}
+
+/** One global position per process, even for byte-identical installations. */
+export function blockDispatch(plan, cases) {
+  const entries = cases.filter((row) => !row.control);
+  const mixed = plan.engine === "mixed";
+  const { balanced, performanceProtocol, sourceTiming } = plan;
+  const limit = Math.min(plan.rules.maxRunBytes, runLimit);
+  // Each candidate process reserves at least 4096 bytes plus 256 per
+  // reading. Bound dimensions before constructing even one worker group.
+  const count =
+    entries.length *
+      (performanceProtocol.coldSamples + 1) *
+      (sourceTiming ? 2 : 1) +
+    (balanced ? balanced.blocks * balanced.processes : 0);
+  if (
+    count * 4096 > limit ||
+    [performanceProtocol, sourceTiming, balanced].some(
+      (protocol) =>
+        protocol &&
+        (protocol.coldSamples > limit / 4096 ||
+          protocol.repetitions * 256 > limit ||
+          !Number.isSafeInteger(protocol.warmups + protocol.repetitions)),
+    )
+  )
+    throw Error("Comparison roster exceeds size limit");
+  const owners = mixed ? planJavaLoadSeries(entries) : new Map();
+  const environment = {
+    jsPerformanceOnly: !mixed,
+    javaLoadSeries: owners,
+    performanceProtocol: plan.performanceProtocol,
+    sourceTiming: plan.sourceTiming,
+    balanced: plan.balanced && { plan: plan.balanced },
+  };
+  const turns = [];
+  for (const entry of entries) {
+    const { caseId, n, javaOwner } = entry;
+    const owner = mixed ? (owners.get(caseId)?.caseId ?? caseId) : undefined;
+    if (owner !== javaOwner) throw Error("Invalid shared Java series owner");
+    const { groups } = plannedLoadWorkers(caseId, environment);
+    for (const { positions } of groups)
+      for (const slot of positions) {
+        const role =
+          slot.engine === "java"
+            ? "java"
+            : slot.variant === "A"
+              ? "baseline"
+              : "candidate";
+        turns.push({
+          n: turns.length + 1,
+          role,
+          slot,
+          case: n,
+          series: comparisonIdentity([
+            caseId,
+            role,
+            slot.clock,
+            !!slot.variant,
+          ]),
+        });
+      }
+  }
+  return turns;
+}
+
+function blockContext(header, turn, previousFinishMs) {
+  const { plan, cases, run } = header;
+  const { definition, executionId } = cases[turn.case - 1];
+  if (turn.role !== run.role) throw Error("Invalid comparison participant");
+  return {
+    slot: turn.slot,
+    definition,
+    executionId,
+    attempt: run.attempt,
+    position: turn.n - 1,
+    previousFinishMs,
+    transport:
+      turn.slot.clock === "source-through-load"
+        ? plan.sourceTiming.jsTransport
+        : plan.transport,
+  };
+}
+
+export function blockWorker(
+  header,
+  n,
+  sample,
+  previousFinishMs = 0,
+  dispatch = blockDispatch(header.plan, header.cases),
+) {
+  const turn = dispatch[n - 1];
+  if (!turn || turn.n !== n) throw Error("Invalid comparison position");
+  return {
+    t: "worker",
+    n,
+    case: turn.case,
+    role: turn.role,
+    series: turn.series,
+    observation: blockObservation(
+      sample,
+      blockContext(header, turn, previousFinishMs),
+    ),
+  };
+}
+
+function checkBlockHeader(plan, cases, run) {
+  check(run, "run", 3, false, false, true);
+  const roles = blockRoles(plan);
+  const i = roles.indexOf(run.role);
+  const { heap, job } = blockEnvelope(plan);
+  const host = run.environment;
+  if (
+    host.heapMiB !== heap ||
+    (host.platform === "win32"
+      ? host.jobMiB !== job
+      : plan.envelope === "javaRdfLoad") ||
+    !portableFacts(host) ||
+    i < 0 ||
+    run.roster.length !== roles.length ||
+    run.run !== run.roster[i] ||
+    run.roster.includes(run.campaign) ||
+    run.roster.includes(run.follows) ||
+    run.campaign === run.follows ||
+    run.share !== 1 ||
+    run.package !== (i || 1) ||
+    run.control !== (i === 0) ||
+    run.assignment.length !== cases.length ||
+    run.assignment.some((n, index) => n !== index + 1)
+  )
+    throw Error("Invalid comparison dispatch");
+}
+
+function checkBlockAttempt(plan, dispatch) {
+  const { attempt, predecessor, roster } = dispatch;
+  if (
+    !Number.isSafeInteger(attempt) ||
+    attempt < 1 ||
+    !Array.isArray(roster) ||
+    roster.length !== blockRoles(plan).length ||
+    (attempt === 1
+      ? predecessor !== null
+      : !Array.isArray(predecessor) ||
+        predecessor.length !== roster.length ||
+        new Set(predecessor).size !== roster.length)
+  )
+    throw Error("Invalid comparison dispatch");
+}
+
+export function blockHeaders(plan, cases, dispatch) {
+  checkBlockAttempt(plan, dispatch);
+  const identity = planDigest(plan, cases);
+  return blockRoles(plan).map((role, i) => {
+    const run = {
+      ...dispatch,
+      t: "run",
+      run: dispatch.roster[i],
+      plan: identity,
+      role,
+      control: !i,
+      package: i || 1,
+      share: 1,
+      assignment: cases.map(({ n }) => n),
+    };
+    // Reserve all roles before callers can open the first participant.
+    begin(plan, cases, run);
+    return JSON.parse(line({ plan, cases, run }));
+  });
+}
+
+/** Require sealed participants in roster order. This establishes completeness,
+ * not eligibility. Retain failed reserves, model disagreements and refusals. */
+export function verifyBlockRuns(records, previous = []) {
+  const { plan, cases, run } = records[0];
+  assert(blockProtocol(plan));
+  const {
+    roster,
+    campaign,
+    attempt,
+    follows,
+    environment,
+    launch,
+    predecessor,
+  } = run;
+  const headers = blockHeaders(plan, cases, {
+    roster,
+    campaign,
+    attempt,
+    follows,
+    environment,
+    launch,
+    predecessor,
+  });
+  assert.equal(records.length, headers.length);
+  if (attempt > 1) {
+    assert.equal(previous.length, headers.length);
+    assert.deepEqual(
+      previous.map((r) => r.end.sha256),
+      predecessor,
+    );
+    for (const [i, prior] of previous.entries()) {
+      assert.equal(prior.run.campaign, campaign);
+      assert.equal(prior.run.follows, follows);
+      assert.equal(prior.run.attempt, attempt - 1);
+      assert.equal(prior.run.role, headers[i].run.role);
+      assert.equal(prior.run.plan, run.plan);
+      assert.deepEqual(
+        prior.run.roster,
+        previous.map((r) => r.run.run),
+      );
+      assert(!roster.includes(prior.run.run));
+    }
+  } else assert.equal(previous.length, 0);
+  for (const [i, record] of records.entries()) {
+    assert.equal(planDigest(record.plan, record.cases), run.plan);
+    assert.deepEqual(record.run, headers[i].run);
+    assert.equal(record.end.state, "complete");
+    check(record.receipt, "receipt", 3);
+    assert.equal(record.receipt.launch, launch);
+    assert.deepEqual(record.receipt, records[0].receipt);
+  }
+  const controls = cases.filter((row) => row.control);
+  for (const record of records.slice(0, 2)) {
+    assert.equal(record.outcomes.length, controls.length);
+    assert(record.outcomes.every((row) => row.status === "loaded"));
+  }
+  const workers = records
+    .flatMap((record) => record.workers)
+    .sort((a, b) => a.n - b.n);
+  const issue = clockIssue(
+    workers.map((row) => {
+      if (!row.observation) return row;
+      const { startedAtMs, finishedAtMs } = row.observation.sample.workerWindow;
+      return { n: row.n, start: startedAtMs, ms: finishedAtMs - startedAtMs };
+    }),
+    roster,
+  );
+  if (issue) throw Error(issue);
+  let index = 0;
+  for (const turn of blockDispatch(plan, cases)) {
+    const row = workers[index++];
+    assert.equal(row.n, index);
+    assert.equal(row.role, turn.role);
+  }
+  const rounds = pairedRounds(
+    plan,
+    cases,
+    1,
+    controls.map((row) => row.n),
+  );
+  let lost;
+  for (let step = rounds.next(); !step.done; step = rounds.next(lost)) {
+    lost = false;
+    for (const i of step.value.positions) {
+      const row = workers[index++];
+      assert.equal(row.n, index);
+      assert(records[i].workers.includes(row));
+      assert.equal(row.case, step.value.case);
+      assert.equal(row.round, step.value.round);
+      lost ||= row.status === "lost";
+    }
+  }
+  assert.equal(index, workers.length);
+}
+
 /** Hash the validated UTF-8 plan as written. Reject unknown versions and ambiguous case references. */
 export function planDigest(plan, cases) {
   if (checkPlanPrefix(plan, cases) !== plan.shares) throw Error("Empty share");
@@ -871,7 +1274,9 @@ function checkPlanPrefix(plan, cases) {
     plan?.schema,
     preserveProtocol(plan),
     nativeProtocol(plan),
+    blockProtocol(plan),
   );
+  if (blockProtocol(plan)) return checkBlockPlan(plan, cases);
   if (nativeProtocol(plan)) return checkNativePlan(plan, cases);
   if (preserveProtocol(plan)) return checkPreservePlan(plan, cases);
   if (plan.schema === 3) return checkProgramPlan(plan, cases);
@@ -1279,6 +1684,12 @@ function launchBytes(type, known) {
 
 /** Project a shared assignment onto one package, including the dedicated control copy. */
 function participantCases(plan, cases, run) {
+  if (blockProtocol(plan)) {
+    checkBlockHeader(plan, cases, run);
+    return cases.filter((row) =>
+      row.control ? run.package === 1 : !run.control,
+    );
+  }
   const preserve = preserveProtocol(plan);
   if (preserve && plan.mode === "trial") {
     check(run, "run", 1);
@@ -1405,6 +1816,10 @@ export function campaignRunBytes(plan, cases, header) {
 /** Track the per-case schedule in one pass for both append and replay. No row mutates a slot before validation. */
 function begin(plan, cases, run) {
   const selected = participantCases(plan, cases, run);
+  const block = blockProtocol(plan);
+  const dispatch = block ? blockDispatch(plan, cases) : [];
+  const treatment = dispatch.filter((turn) => turn.role === run.role);
+  let previousFinishMs = 0;
   const preserve = preserveProtocol(plan);
   const trial = preserve && plan.mode === "trial";
   const rounds = trial ? 1 : plan.rounds;
@@ -1418,14 +1833,15 @@ function begin(plan, cases, run) {
           .filter((slot) => slot.package === run.package)
       : [];
   let measured = 0;
-  const outcomes = preserve
-    ? selected.filter((row) => row.control).length
-    : selected.length;
+  const outcomes =
+    preserve || block
+      ? selected.filter((row) => row.control).length
+      : selected.length;
   const slots = new Map(
     selected.map((row) => [
       row.n,
       {
-        metric: row.metric,
+        metric: block && !row.control ? "comparison-load" : row.metric,
         sourceTransport: row.sourceTransport,
         round: 0,
         lost: 0,
@@ -1439,6 +1855,9 @@ function begin(plan, cases, run) {
   const body = hash().update(line(run));
   let bytes = Buffer.byteLength([plan, ...cases, run].map(line).join(""));
   // The longest state must always fit, even if a loss causes a replacement to cross a digit boundary.
+  const planned = block
+    ? treatment.length + outcomes * rounds
+    : slots.size * rounds;
   const closingBytes = Buffer.byteLength(line(end("interrupted"))) - 1;
   function reserve(size, workers) {
     if (size + closingBytes + String(workers).length > plan.rules.maxRunBytes)
@@ -1453,7 +1872,42 @@ function begin(plan, cases, run) {
         : 0;
   const headerBytes = bytes;
   const native = nativeProtocol(plan);
-  const program = plan.schema === 3 && !preserve && !native;
+  const program = plan.schema === 3 && !preserve && !native && !block;
+  const receiptBytes = 256;
+  function awaitingReceipt() {
+    return (
+      block &&
+      !record.receipt &&
+      !awaitingActivity &&
+      measured === treatment.length &&
+      record.outcomes.length === outcomes &&
+      [...slots.values()].every(
+        (slot) =>
+          slot.metric === "comparison-load" ||
+          (slot.status &&
+            (slot.status !== "loaded" ||
+              slot.round >= rounds + Math.min(slot.lost, 2))),
+      )
+    );
+  }
+  if (block) {
+    // Refuse oversized plans before the first launch, including the two
+    // possible control replacements and the terminal owner receipt.
+    const maxN = dispatch.length + 2 * plan.controls.length * (rounds + 2);
+    let budget = bytes + receiptBytes;
+    for (const turn of treatment) budget += blockWorkerBytes(turn);
+    for (const row of selected.filter((item) => item.control))
+      budget +=
+        admissionBytes(row.n, run.environment.resolvedModule) +
+        (rounds + 2) * measuredBytes(row.n, rounds + 2, maxN);
+    reserve(budget, maxN);
+  }
+  function blockWorkerBytes({ slot, case: number }) {
+    const readings = slot.mode === "cold" ? 1 : slot.protocol.repetitions;
+    return (
+      4096 + readings * 256 + cases[number - 1].definition.imports.length * 32
+    );
+  }
   // Replay round-major dispatch independently of the scheduler. Advance
   // only after a validated worker so a rejected append consumes no turn.
   function* nativeTurns() {
@@ -1482,6 +1936,34 @@ function begin(plan, cases, run) {
   }
   if (trial) reserve(bytes + 2 * preserveBytes(2) + 512, 2);
   function beforeLaunch(number, round, globalN) {
+    if (block) {
+      const slot = slots.get(number);
+      const turn = treatment[measured];
+      if (!slot || awaitingActivity || record.receipt)
+        throw Error("Invalid comparison launch");
+      if (slot.metric === "comparison-load") {
+        if (
+          record.outcomes.length !== outcomes ||
+          !turn ||
+          turn.n !== globalN ||
+          turn.case !== number
+        )
+          throw Error("Invalid treatment dispatch");
+        return;
+      }
+      if (
+        !round
+          ? slot.status || record.workers.length
+          : turn ||
+            !Number.isSafeInteger(globalN) ||
+            globalN <= dispatch.length ||
+            slot.status !== "loaded" ||
+            round !== slot.round + 1 ||
+            round > rounds + 2
+      )
+        throw Error("Invalid comparison control dispatch");
+      return;
+    }
     if (native) {
       const slot = slots.get(number);
       if (
@@ -1550,7 +2032,20 @@ function begin(plan, cases, run) {
     reserve(bytes + size, n + 1);
   }
   function accept(row) {
-    check(row, row.t, plan.schema, preserve, native);
+    if (block) {
+      if (
+        record.receipt ||
+        !["outcome", "worker", "activity", "receipt"].includes(row.t)
+      )
+        throw Error("Unexpected comparison body row");
+      if (row.t === "receipt") check(row, "receipt", 3);
+      else if (
+        row.t === "worker" &&
+        slots.get(row.case)?.metric === "comparison-load"
+      )
+        check(row, "worker", 3, false, false, true);
+      else check(row, row.t);
+    } else check(row, row.t, plan.schema, preserve, native);
     if (native && !["worker", "activity", "outcome"].includes(row.t))
       throw Error("Unexpected native row");
     if (row.t === "pinDrift" && !trial) throw Error("Unexpected trial control");
@@ -1567,11 +2062,19 @@ function begin(plan, cases, run) {
     if (program && nextSize - headerBytes > replyLimit)
       throw Error("Program reply exceeds size limit");
     const slot = slots.get(row.case);
-    if (row.t === "activity") {
+    if (block && row.t === "receipt") {
+      if (
+        !awaitingReceipt() ||
+        row.launch !== run.launch ||
+        Buffer.byteLength(encoded) > receiptBytes
+      )
+        throw Error("Invalid comparison receipt");
+      record.receipt = row;
+    } else if (row.t === "activity") {
       if (row.n !== awaitingActivity?.n)
         throw Error("Unexpected worker activity");
       if (
-        (program || preserve || native) &&
+        (program || preserve || native || block) &&
         row.outside !== null &&
         (awaitingActivity.start === undefined ||
           row.outside[0] > row.outside[1] ||
@@ -1613,6 +2116,10 @@ function begin(plan, cases, run) {
       if (
         !slot ||
         slot.metric === "preserve-load" ||
+        slot.metric === "comparison-load" ||
+        (block &&
+          selected.filter((item) => item.control)[record.outcomes.length]?.n !==
+            row.case) ||
         slot.status ||
         record.workers.length
       )
@@ -1707,6 +2214,26 @@ function begin(plan, cases, run) {
       slot.status = row.status;
       slot.expected = { ...row };
       record.outcomes.push(row);
+    } else if (
+      block &&
+      row.t === "worker" &&
+      slot?.metric === "comparison-load"
+    ) {
+      beforeLaunch(row.case, undefined, row.n);
+      const turn = treatment[measured];
+      if (
+        row.role !== turn.role ||
+        row.series !== turn.series ||
+        Buffer.byteLength(encoded) > blockWorkerBytes(turn)
+      )
+        throw Error("Invalid comparison series or worker size");
+      const sample = readBlockObservation(
+        JSON.parse(encoded).observation,
+        blockContext(record, turn, previousFinishMs),
+      );
+      previousFinishMs = sample.workerWindow.finishedAtMs;
+      record.workers.push(row);
+      measured++;
     } else if (row.t === "worker") {
       if (program) {
         beforeLaunch(row.case, row.round);
@@ -1719,7 +2246,7 @@ function begin(plan, cases, run) {
         slot.round++;
         slot.status = "recorded";
       } else {
-        if (preserve) beforeLaunch(row.case, row.round, row.n);
+        if (preserve || block) beforeLaunch(row.case, row.round, row.n);
         if (
           (preserve && row.caseId !== undefined) ||
           slot?.status !== "loaded" ||
@@ -1732,7 +2259,9 @@ function begin(plan, cases, run) {
           row.round !== slot.round + 1 ||
           row.round >
             plan.rounds +
-              (plan.schema === 2 || preserve ? 2 : Math.min(slot.lost, 2))
+              (plan.schema === 2 || preserve || block
+                ? 2
+                : Math.min(slot.lost, 2))
         )
           throw Error("Duplicate, out of order or unplanned worker");
         if (native) {
@@ -1753,22 +2282,24 @@ function begin(plan, cases, run) {
   }
   function end(state) {
     if (state === "complete") {
+      if (block && !record.receipt) throw Error("Missing comparison receipt");
       if (trial && !record.pinDrift)
         throw Error("Missing preserve trial control");
       if (awaitingActivity) throw Error("Missing worker activity");
       for (const slot of slots.values())
         if (
-          !slot.status ||
-          (slot.metric === "preserve-load" && slot.round !== rounds) ||
-          (slot.status === "loaded" &&
-            slot.round < plan.rounds + Math.min(slot.lost, 2))
+          slot.metric !== "comparison-load" &&
+          (!slot.status ||
+            (slot.metric === "preserve-load" && slot.round !== rounds) ||
+            (slot.status === "loaded" &&
+              slot.round < plan.rounds + Math.min(slot.lost, 2)))
         )
           throw Error("Incomplete schedule");
     }
     const metadata = {
       t: "end",
       state,
-      planned: slots.size * rounds,
+      planned,
       recorded: record.workers.length,
     };
     // Even a full schedule may be interrupted between the last flush and rename.
@@ -1779,7 +2310,7 @@ function begin(plan, cases, run) {
     check(row, "end");
     return row;
   }
-  return { record, accept, end, beforeLaunch };
+  return { record, accept, end, beforeLaunch, awaitingReceipt };
 }
 
 /** Under the host lock, refuse collisions including dangling links before a rename can replace evidence. */
@@ -1797,6 +2328,7 @@ function requirePrivateFile(info) {
 /** Prepare the whole header before exposing a recoverable partial. Await each append before starting the next worker. */
 export async function createRun(directory, header) {
   const { plan, cases, run } = structuredClone(header);
+  if (blockProtocol(plan)) checkBlockAttempt(plan, run);
   run.plan = planDigest(plan, cases);
   if (plan.schema === 2 && !run.roster) throw Error("Expected dispatch roster");
   const session = begin(plan, cases, run);
@@ -1806,7 +2338,7 @@ export async function createRun(directory, header) {
       campaignRunBytes(plan, cases, run) > plan.rules.maxRunBytes
     )
       throw Error("Run exceeds size limit");
-  } else if (plan.schema === 3)
+  } else if (plan.schema === 3 && !blockProtocol(plan))
     session.beforeLaunch(1, nativeProtocol(plan) ? 0 : 1);
   else if (
     run.campaign === null &&
@@ -1838,8 +2370,8 @@ export async function createRun(directory, header) {
 }
 
 /** Flush each worker independently. A failed write poisons the handle until recovery on the next command. */
-function writer(path, session, prefix) {
-  const append = createAppender(path, prefix);
+function writer(path, session, prefix, binding, recovering = false) {
+  const append = createAppender(path, prefix, binding);
   const final = path.replace(/\.partial\.jsonl$/, ".jsonl");
   let closed = false;
   function flush(row) {
@@ -1848,18 +2380,49 @@ function writer(path, session, prefix) {
   }
   function prepare(state) {
     if (closed) throw Error("Closed run");
+    if (
+      needsReceipt(session) &&
+      !binding &&
+      !(recovering && state === "interrupted")
+    )
+      throw Error("Owner receipt required");
     requireAbsent(final);
     const end = session.end(state);
     flush(end);
     const { run, plan } = session.record.run;
     return { run, plan, ...append.receipt(), end };
   }
+  if (binding) {
+    // Preflight every terminal through the parser before flushing the first.
+    return (terminal) => {
+      if (terminal?.t !== "receipt") throw Error("Expected host receipt");
+      session.accept(terminal);
+      const record = { ...session.record, end: session.end("complete") };
+      return {
+        record,
+        prepare() {
+          requireAbsent(final);
+          flush(terminal);
+          closed = false;
+          return prepare("complete");
+        },
+      };
+    };
+  }
   return {
     path,
     beforeLaunch: session.beforeLaunch,
+    handoff() {
+      if (closed) throw Error("Closed run");
+      requireAbsent(final);
+      const handoff = prefixHandoff(session, append.receipt());
+      closed = true;
+      return handoff;
+    },
     async append(row) {
       if (closed) throw Error("Closed run");
       const snapshot = structuredClone(row);
+      if (snapshot?.t === "receipt") throw Error("Owner receipt required");
       session.accept(snapshot);
       flush(snapshot);
       closed = false;
@@ -1875,6 +2438,78 @@ function writer(path, session, prefix) {
   };
 }
 
+const drained = Symbol("drained owner");
+
+function needsReceipt({ record: { plan } }) {
+  return plan.schema === 3 && blockProtocol(plan);
+}
+
+function prefixHandoff(session, physical) {
+  if (!needsReceipt(session) || !session.awaitingReceipt())
+    throw Error("Expected complete block prefix");
+  const { run, workers } = session.record;
+  return { run: run.run, plan: run.plan, cursor: workers.length, ...physical };
+}
+
+/** Only the lock owner calls this after Job exit, grant drain and source checks.
+ * Owners are the exact independently frozen run rows in dispatch roster order.
+ * Terminals come from the owner, never the controller or an on-disk recovery. */
+export function commitDrainedRuns(
+  directory,
+  owners,
+  handoffs,
+  terminals,
+  previous = [],
+) {
+  if (
+    !Array.isArray(owners) ||
+    !owners.length ||
+    !Array.isArray(handoffs) ||
+    !Array.isArray(terminals) ||
+    owners.length !== handoffs.length ||
+    owners.length !== terminals.length
+  )
+    throw Error("Incomplete owner handoff");
+  const roster = Array.from(owners, ({ run }) => run);
+  if (
+    new Set(roster).size !== roster.length ||
+    roster.some(
+      (id) => typeof id !== "string" || !/^\d{8}T\d{6}Z-[a-f0-9]{8}$/.test(id),
+    )
+  )
+    throw Error("Invalid owner roster");
+  const staged = owners.map((owner, i) => {
+    const stem = join(directory, owner.run);
+    requireAbsent(stem + ".jsonl");
+    const path = stem + ".partial.jsonl";
+    const bytes = readRunBytes(path);
+    if (bytes.at(-1) !== 10) throw Error("Incomplete line");
+    const { session, end } = parseBytes(bytes, true);
+    if (end) throw Error("Unexpected end in handoff");
+    const expected = prefixHandoff(session, {
+      file: appendFileIdentity(lstatSync(path, { bigint: true })),
+      bytes: bytes.length,
+      sha256: digest(bytes),
+    });
+    assert.deepEqual(handoffs[i], expected, "Invalid prefix handoff");
+    assert.deepEqual(session.record.run, owner, "Owner header mismatch");
+    assert.deepEqual(owner.roster, roster, "Owner roster mismatch");
+    assert.equal(owner.plan, owners[0].plan, "Owner plan mismatch");
+    const stage = writer(path, session, bytes, expected);
+    return stage(structuredClone(terminals[i]));
+  });
+  verifyBlockRuns(
+    staged.map(({ record }) => record),
+    previous,
+  );
+  const prepared = staged.map(({ prepare }) => prepare());
+  for (const [i, owner] of owners.entries())
+    verifyPreparedRun(directory, owner, prepared[i], drained);
+  return owners.map((owner, i) =>
+    commitPreparedRun(directory, owner, prepared[i], drained),
+  );
+}
+
 function publish(path, final) {
   requireAbsent(final);
   renameSync(path, final);
@@ -1887,12 +2522,15 @@ export function verifyPreparedRun(
   directory,
   { run, plan, ...fields },
   prepared,
+  authority,
 ) {
   const stem = join(directory, run);
   requireAbsent(stem + ".jsonl");
   const path = stem + ".partial.jsonl";
   const bytes = readRunBytes(path);
   const { session, end } = parseBytes(bytes, false);
+  if (needsReceipt(session) && authority !== drained)
+    throw Error("Owner receipt required");
   assert.equal(session.record.run.run, run, "Run name mismatch");
   assert.equal(session.record.run.plan, plan, "Run plan mismatch");
   for (const [field, value] of Object.entries(fields))
@@ -1911,13 +2549,11 @@ export function verifyPreparedRun(
 }
 
 /** Reauthenticate immediately before the owner's rename, even after batch preflight. */
-export function commitPreparedRun(directory, expected, prepared) {
-  verifyPreparedRun(directory, expected, prepared);
+export function commitPreparedRun(directory, expected, prepared, authority) {
+  verifyPreparedRun(directory, expected, prepared, authority);
   const stem = join(directory, expected.run);
   return publish(stem + ".partial.jsonl", stem + ".jsonl");
 }
-
-const runLimit = schema.$defs.rules.properties.maxRunBytes.maximum;
 
 /** When routing, stop decoding at the run row. Even a growing file cannot
  * extend this snapshot past the schema limit or its initial size. */
@@ -2039,6 +2675,7 @@ function parseBytes(bytes, recover, opening = false, allowFragment = opening) {
   if (index < 2) throw Error("Incomplete header");
   const cases = rows.slice(1, index);
   const run = rows[index];
+  if (blockProtocol(plan)) checkBlockAttempt(plan, run);
   if (planDigest(plan, cases) !== run.plan) throw Error("Invalid plan digest");
   const session = begin(plan, cases, run);
   if (bytes.length > plan.rules.maxRunBytes)
@@ -2209,7 +2846,9 @@ export async function recoverRuns(
       // Only remove the uncommitted end or a torn last line. A second kill here leaves the same recoverable prefix.
       truncateSync(partial, prefix.length);
       recovered.push(
-        await writer(partial, session, prefix).seal("interrupted"),
+        await writer(partial, session, prefix, undefined, true).seal(
+          "interrupted",
+        ),
       );
     } catch (cause) {
       throw Error(path + ": " + cause.message, { cause });

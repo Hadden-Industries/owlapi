@@ -63,6 +63,35 @@ function jobError(stdout) {
   });
 }
 
+test("owner append rechecks the exact prefix between receipt and end", async () => {
+  await fixture(async (path) => {
+    const binding = createAppender(path, prefix).receipt();
+    const owner = createAppender(path, prefix, binding);
+    expect(() => createAppender(path, prefix + line, binding)).toThrow();
+    owner(line);
+    expect(readFileSync(path)).toEqual(expected);
+    const changed = expected.toString().replace("é", "ø");
+    writeFileSync(path, changed);
+    expect(() => owner('{"t":"end"}\n')).toThrow(/Conflicting/);
+    expect(readFileSync(path, "utf8")).toBe(changed);
+    writeFileSync(path, prefix);
+    renameSync(path, path + ".old");
+    writeFileSync(path, prefix);
+    expect(() => createAppender(path, prefix, binding)).toThrow(/Changed/);
+  });
+});
+
+test("controller stdout cannot supply the owner's terminal receipt", async () => {
+  await fixture(async (path, frame, options) => {
+    const error = jobError(frame.replace('"worker"', '"receipt"'));
+    let calls = 0;
+    await retryFailedAppend(error, { ...options, validate: () => calls++ });
+    expect(error.retryFailure).toBeDefined();
+    expect(calls).toBe(0);
+    expect(readFileSync(path, "utf8")).toBe(prefix);
+  });
+});
+
 test("retry reconciles zero, torn UTF-8 and complete unflushed writes exactly once", async () => {
   for (const size of [
     prefix.length,

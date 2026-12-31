@@ -43,6 +43,11 @@ import { verifyInputs } from "./verify-inputs.mjs";
 import * as planner from "./plan.mjs";
 import * as runner from "./runner.mjs";
 import {
+  blockDispatch,
+  blockHeaders,
+  blockWorker,
+  commitDrainedRuns,
+  verifyBlockRuns,
   campaignRunBytes,
   checkStandaloneSize,
   commitPreparedRun,
@@ -983,6 +988,34 @@ test("rejects altered translation shape, sampler and unrequested proofs", async 
   );
   receipt.phases[0].samples[0].operationMs = 1;
   await expect(file.append(receipt)).rejects.toThrow(/clock/);
+});
+
+test("owner completion cannot promote parser or legacy prefixes", async () => {
+  const { header, receipt } = await parserExample();
+  const file = await createRun(directory, header);
+  await file.append(receipt);
+  await file.append(programPoll);
+  const bytes = readFileSync(file.path);
+  const owner = { ...header.run, plan: planDigest(header.plan, header.cases) };
+  expect(() => file.handoff()).toThrow(/block prefix/);
+  const commit = () =>
+    commitDrainedRuns(directory, [owner], [{}], [{ t: "receipt" }]);
+  expect(commit).toThrow(/block prefix/);
+  expect(readFileSync(file.path)).toEqual(bytes);
+  writeFileSync(file.path, bytes.subarray(0, -1));
+  expect(commit).toThrow(/Incomplete line/);
+  writeFileSync(file.path, bytes);
+  file.prepare();
+  expect(commit).toThrow(/Unexpected end/);
+  const [path] = await recoverRuns(directory);
+  expect((await readRun(path)).end.state).toBe("interrupted");
+  expect(commit).toThrow(/already exists/);
+  const legacy = await createRun(directory, {
+    plan,
+    cases,
+    run: { ...run, run: newRunId() },
+  });
+  expect(() => legacy.handoff()).toThrow(/block prefix/);
 });
 
 test("one parser dispatch survives owner verification and exact replay", async () => {
@@ -5881,3 +5914,377 @@ it("seals only the ordered preserve and mapped trial slots plus a typed control"
   draft.packages[1].installed = digest("other tree");
   await expect(open()).rejects.toThrow(/Trial context mismatch/);
 });
+
+async function comparisonExample(mixed = false) {
+  const subject = { ...plan.packages[0], dependencies: [] };
+  const { header } = await batchExample("java");
+  const { controls, revision, rules } = await planner.benchmarkPolicy();
+  const schedule = {
+    ...plan,
+    schema: 3,
+    mode: "scheduled",
+    protocol: "comparison-load/1",
+    engine: mixed ? "mixed" : "javascript",
+    packages: mixed ? [subject, header.plan.packages[0]] : [subject],
+    performanceProtocol: { coldSamples: 1, warmups: 1, repetitions: 1 },
+    rounds: 2,
+    controls,
+    revision,
+    rules,
+  };
+  const definition = {
+    schemaVersion: 1,
+    scenario: "direct-load",
+    scenarioVersion: 1,
+    observationPoint: "public-direct-load",
+    importPolicy: "mapped",
+    imports: [],
+    behaviorProfileId: "normative-v1",
+    parsingMode: "compatible",
+    input: {
+      id: "example",
+      sha256: digest("ontology"),
+      byteLength: 10,
+      syntax: "turtle",
+      documentIRI: "urn:example",
+    },
+  };
+  const caseId = comparisonIdentity(definition);
+  const rows = [
+    {
+      t: "case",
+      n: 1,
+      caseId,
+      definition,
+      executionId: digest("execution"),
+      semantic: digest("model"),
+      admission: digest("admission"),
+      ...(mixed && { javaOwner: caseId }),
+    },
+    ...controls.map((spec, i) => ({
+      t: "case",
+      n: i + 2,
+      share: 1,
+      control: true,
+      ...spec,
+    })),
+  ];
+  const dispatch = {
+    campaign: newRunId(),
+    attempt: 1,
+    follows: null,
+    predecessor: null,
+    environment: { ...run.environment, heapMiB: 2048, jobMiB: 4096 },
+    launch: digest("launch"),
+    roster: [newRunId(), newRunId(), ...(mixed ? [newRunId()] : [])],
+  };
+  return { schedule, rows, dispatch };
+}
+
+it("retains one native series for two configurations and refuses a forged owner", async () => {
+  const { schedule, rows } = await comparisonExample(true);
+  const peer = structuredClone(rows[0]);
+  peer.definition.parsingMode = "strict";
+  peer.caseId = comparisonIdentity(peer.definition);
+  rows.splice(1, 0, peer);
+  rows.forEach((row, i) => {
+    row.n = i + 1;
+  });
+  planDigest(schedule, rows);
+  expect(blockDispatch(schedule, rows).map((turn) => turn.role)).toEqual([
+    "candidate",
+    "java",
+    "candidate",
+    "java",
+    "candidate",
+    "candidate",
+  ]);
+  peer.javaOwner = peer.caseId;
+  expect(() => planDigest(schedule, rows)).toThrow(/owner/);
+});
+
+it("keeps a distinct JS baseline, preserves the ABBA order and binds the source protocol", async () => {
+  const { schedule, rows, dispatch } = await comparisonExample();
+  const { balancedLoadPlan } =
+    await import("../owlapi-reference/comparison-blocks.mjs");
+  schedule.packages.push(structuredClone(schedule.packages[0]));
+  dispatch.roster.push(newRunId());
+  schedule.sourceTiming = {
+    ...schedule.performanceProtocol,
+    clock: "source-through-load",
+    jsTransport: "lazy-stream",
+    javaTransport: "file-stream",
+  };
+  schedule.balanced = balancedLoadPlan({
+    kind: "js-js",
+    mode: "control",
+    metric: "sourceToLoadNanos",
+    blocks: 2,
+    processes: 1,
+    repetitions: 1,
+    warmups: 0,
+    maxBlocks: 2,
+    delta: 0.1,
+  });
+  const headers = blockHeaders(schedule, rows, dispatch);
+  expect(headers.map(({ run }) => run.role)).toEqual([
+    "control",
+    "candidate",
+    "baseline",
+  ]);
+  const turns = blockDispatch(schedule, rows);
+  expect(turns.slice(4).map((turn) => turn.role)).toEqual([
+    "baseline",
+    "candidate",
+    "candidate",
+    "baseline",
+  ]);
+  expect(
+    turns.slice(2).every(({ slot }) => slot.clock === "source-through-load"),
+  ).toBe(true);
+  schedule.sourceTiming.repetitions++;
+  expect(() => planDigest(schedule, rows)).toThrow(/protocol/);
+});
+
+it("refuses stale policy, package role and predecessor changes", async () => {
+  const { schedule, rows, dispatch } = await comparisonExample(true);
+  expect(() =>
+    blockHeaders(schedule, rows, {
+      ...dispatch,
+      attempt: 2,
+    }),
+  ).toThrow(/dispatch/);
+  const stale = structuredClone(rows);
+  stale[1].input = digest("replacement");
+  expect(() => blockHeaders(schedule, stale, dispatch)).toThrow(/controls/);
+  expect(() =>
+    blockHeaders(
+      {
+        ...schedule,
+        packages: schedule.packages.toReversed(),
+      },
+      rows,
+      dispatch,
+    ),
+  ).toThrow(/role/);
+  expect(() =>
+    blockHeaders(schedule, rows, {
+      ...dispatch,
+      roster: dispatch.roster.slice(1),
+    }),
+  ).toThrow(/dispatch/);
+});
+
+it("blocks nonportable inputs and oversized comparison dimensions before dispatch", async () => {
+  const { schedule, rows, dispatch } = await comparisonExample();
+  for (const id of [
+    "C:\\private\\secret",
+    "file:///tmp/x",
+    "/tmp/input",
+    "a/../secret",
+  ]) {
+    const changed = structuredClone(rows);
+    changed[0].definition.input.id = id;
+    changed[0].caseId = comparisonIdentity(changed[0].definition);
+    expect(() => planDigest(schedule, changed)).toThrow(/definition/);
+  }
+  for (const key of ["coldSamples", "repetitions", "warmups"]) {
+    const changed = structuredClone(schedule);
+    changed.performanceProtocol[key] = Number.MAX_SAFE_INTEGER;
+    expect(() => blockHeaders(changed, rows, dispatch)).toThrow(/size limit/);
+    expect(() =>
+      blockHeaders(changed, rows, { ...dispatch, attempt: 2 }),
+    ).toThrow(/dispatch/);
+  }
+  const changed = structuredClone(schedule);
+  changed.sourceTiming = {
+    ...changed.performanceProtocol,
+    clock: "source-through-load",
+    javaTransport: "file-stream",
+    jsTransport: "auto",
+    coldSamples: Number.MAX_SAFE_INTEGER,
+  };
+  expect(() => blockDispatch(changed, rows)).toThrow(/size limit/);
+  expect(() => [...pairedRounds(schedule, rows, 1, [2, 2])]).toThrow();
+  expect(() => [...pairedRounds(schedule, rows, 1, [1, 3])]).toThrow();
+});
+
+it("keeps the Windows javaRdfLoad opt-in separate from ordinary mixed schedules", async () => {
+  const { schedule, rows, dispatch } = await comparisonExample();
+  schedule.envelope = "javaRdfLoad";
+  expect(() => blockHeaders(schedule, rows, dispatch)).toThrow(/dispatch/);
+  Object.assign(dispatch.environment, { heapMiB: 1408, jobMiB: 2048 });
+  expect(blockHeaders(schedule, rows, dispatch)).toHaveLength(2);
+  Object.assign(dispatch.environment, { platform: "linux", jobMiB: null });
+  expect(() => blockHeaders(schedule, rows, dispatch)).toThrow(/dispatch/);
+  const mixed = await comparisonExample(true);
+  mixed.schedule.envelope = "javaRdfLoad";
+  expect(() => planDigest(mixed.schedule, mixed.rows)).toThrow(/protocol/);
+});
+
+it.each(["complete", "interrupted", "failed", "refused", "retry"])(
+  "requires a drained comparison receipt (%s)",
+  async (state) => {
+    const { schedule, rows, dispatch } = await comparisonExample();
+    const previous = [];
+    if (state === "retry") {
+      for (const header of blockHeaders(schedule, rows, dispatch))
+        await createRun(directory, header);
+      const recovered = await Promise.all(
+        (await recoverRuns(directory)).map(readRun),
+      );
+      for (const id of dispatch.roster)
+        previous.push(recovered.find((record) => record.run.run === id));
+      dispatch.attempt = 2;
+      dispatch.predecessor = previous.map((record) => record.end.sha256);
+      dispatch.roster = [newRunId(), newRunId()];
+      dispatch.launch = digest("retry");
+    }
+    const headers = blockHeaders(schedule, rows, dispatch);
+    const files = [];
+    for (const header of headers) {
+      const file = await createRun(directory, header);
+      for (const number of [2, 3])
+        await file.append({ ...outcome, case: number });
+      files.push(file);
+    }
+    let n = 0;
+    const starts = Date.now();
+    const turns = blockDispatch(schedule, rows);
+    for (const { slot } of turns) {
+      n++;
+      const sample = {
+        caseId: rows[0].caseId,
+        executionId: rows[0].executionId,
+        sampleId: slot.sampleId,
+        kind: "sample",
+        status: "completed",
+        networkAttempts: 0,
+        workerWindow: {
+          startedAtMs: starts + n * 100,
+          finishedAtMs: starts + n * 100 + 50,
+        },
+        checkpoints: n === 1 ? checkpoints : [],
+        wallNanos: [12],
+        axioms: 6,
+      };
+      if (state === "refused" && n === 2) {
+        delete sample.axioms;
+        Object.assign(sample, {
+          status: "failed",
+          phase: "public-load",
+          category: "Error",
+          message: "private input",
+          wallNanos: [],
+          refusalNanos: [7],
+        });
+      }
+      const row = blockWorker(headers[1], n, sample, 0, turns);
+      await expect(files[1].append({ ...row, n: n + 1 })).rejects.toThrow();
+      await expect(
+        files[1].append({ ...row, series: digest("other") }),
+      ).rejects.toThrow();
+      await files[1].append(row);
+    }
+    for (const group of pairedRounds(schedule, rows, 1, [2, 3]))
+      for (const i of group.positions)
+        await appendReading(files[i], {
+          ...worker(++n),
+          start: starts + n * 1000,
+          case: group.case,
+          round: group.round,
+          load: [90, 80],
+          manager: [40, 30],
+          outside: [2, 4, 100],
+        });
+    const owners = headers.map(({ run }) => run);
+    await expect(files[0].append({ t: "receipt" })).rejects.toThrow(
+      /Owner receipt/,
+    );
+    expect(() => files[0].prepare()).toThrow(/Owner receipt/);
+    await expect(files[0].seal("interrupted")).rejects.toThrow(/Owner receipt/);
+    const handoffs = files.map((file) => file.handoff());
+    if (state === "interrupted") {
+      const paths = await recoverRuns(directory);
+      const records = await Promise.all(paths.map(readRun));
+      expect(records.every(({ end }) => end.state === "interrupted")).toBe(
+        true,
+      );
+      expect(() => verifyBlockRuns(records)).toThrow();
+      return;
+    }
+    const terminals = owners.map(() => ({
+      t: "receipt",
+      launch: dispatch.launch,
+      drained: true,
+      telemetry: digest("native telemetry"),
+      reserve: state === "failed" ? "failed" : "passed",
+    }));
+    expect(() =>
+      commitDrainedRuns(directory, owners, handoffs, [
+        terminals[0],
+        { ...terminals[1], launch: digest("other") },
+      ]),
+    ).toThrow();
+    const snapshots = files.map((file) => readFileSync(file.path));
+    expect(() =>
+      commitDrainedRuns(directory, owners, handoffs, [
+        terminals[0],
+        { ...terminals[1], telemetry: digest("different host") },
+      ]),
+    ).toThrow();
+    expect(() =>
+      commitDrainedRuns(directory, owners, handoffs.toReversed(), terminals),
+    ).toThrow(/handoff/);
+    const changed = snapshots[1]
+      .toString()
+      .replace(digest("counts"), digest("changed"));
+    writeFileSync(files[1].path, changed);
+    expect(() =>
+      commitDrainedRuns(directory, owners, handoffs, terminals),
+    ).toThrow(/handoff/);
+    expect(readFileSync(files[1].path, "utf8")).toEqual(changed);
+    writeFileSync(files[1].path, snapshots[1]);
+    expect(files.map((file) => readFileSync(file.path))).toEqual(snapshots);
+    if (previous.length) {
+      expect(() =>
+        commitDrainedRuns(
+          directory,
+          owners,
+          handoffs,
+          terminals,
+          previous.toReversed(),
+        ),
+      ).toThrow();
+      expect(files.map((file) => readFileSync(file.path))).toEqual(snapshots);
+    }
+    const paths = commitDrainedRuns(
+      directory,
+      owners,
+      handoffs,
+      terminals,
+      previous,
+    );
+    const records = await Promise.all(paths.map(readRun));
+    verifyBlockRuns(records, previous);
+    expect(() =>
+      verifyBlockRuns(
+        records.map(({ receipt, ...record }) => record),
+        previous,
+      ),
+    ).toThrow(/receipt/);
+    expect(records[0].receipt).toEqual(terminals[0]);
+    if (state === "refused") {
+      expect(records[1].workers[1].observation.sample.refusalNanos).toEqual([
+        7,
+      ]);
+      expect(readFileSync(paths[1], "utf8")).not.toContain("private input");
+    }
+    const original = records[1].workers[0].observation.sample.workerWindow;
+    original.startedAtMs = 0;
+    expect(() => verifyBlockRuns(records, previous)).toThrow(/predates/);
+    original.startedAtMs = starts + 100;
+    expect(() => verifyBlockRuns(records.slice(1))).toThrow();
+    expect(() => verifyBlockRuns(records.reverse())).toThrow();
+  },
+);

@@ -23,24 +23,45 @@ export function appendFileIdentity(info) {
 }
 
 /** Seed once with the exact flushed header or recovered prefix. Only validated lines enter here. */
-export function createAppender(path, prefix) {
+export function createAppender(path, prefix, binding) {
   const run = basename(path, ".partial.jsonl");
   const file = appendFileIdentity(lstatSync(path, { bigint: true }));
   const digest = hash().update(prefix);
   let length = Buffer.byteLength(prefix);
+  if (binding) {
+    checkFile(lstatSync(path, { bigint: true }), binding.file, length);
+    if (
+      file.some((part, i) => part !== binding.file[i]) ||
+      length !== binding.bytes ||
+      digest.copy().digest("hex") !== binding.sha256
+    )
+      throw Error("Changed run binding");
+  }
+  function appendFresh(line) {
+    checkFile(lstatSync(path, { bigint: true }), file, length);
+    // eslint-disable-next-line no-bitwise -- Node's "a" flag would also create a missing file.
+    const fd = openSync(path, constants.O_WRONLY | constants.O_APPEND);
+    try {
+      checkFile(fstatSync(fd, { bigint: true }), file, length);
+      writeFileSync(fd, line);
+      fsyncSync(fd);
+    } finally {
+      closeSync(fd);
+    }
+  }
   function append(line) {
     try {
       // Do not recreate a removed run or write through a replacement.
-      checkFile(lstatSync(path, { bigint: true }), file, length);
-      // eslint-disable-next-line no-bitwise -- Node's "a" flag would also create a missing file.
-      const fd = openSync(path, constants.O_WRONLY | constants.O_APPEND);
-      try {
-        checkFile(fstatSync(fd, { bigint: true }), file, length);
-        writeFileSync(fd, line);
-        fsyncSync(fd);
-      } finally {
-        closeSync(fd);
-      }
+      if (binding) {
+        // Recheck identity and exact bytes on the writing descriptor, including
+        // between the owner receipt and end. Never reconcile a tail here.
+        reconcile(path, run, {
+          file,
+          length,
+          digest: digest.copy().digest("hex"),
+          line: Buffer.from(line),
+        });
+      } else appendFresh(line);
     } catch (error) {
       if (!error.syscall) throw error;
       // Keep exactly one compact row, including its LF, independent of the advanced schedule.
@@ -81,7 +102,7 @@ export function reportAppendFailure(error) {
   process.exitCode = 1;
 }
 
-function decode(frame, run, limit) {
+function decode(frame, run, limit, local) {
   if (
     typeof frame !== "string" ||
     Buffer.byteLength(frame) > limit ||
@@ -101,7 +122,8 @@ function decode(frame, run, limit) {
   if (
     tag !== "append/1" ||
     id !== run ||
-    !["outcome", "worker", "activity", "external", "end"].includes(row?.t) ||
+    (!(local && row?.t === "receipt") &&
+      !["outcome", "worker", "activity", "external", "end"].includes(row?.t)) ||
     !Number.isSafeInteger(length) ||
     length <= 0 ||
     length + line.length > limit
@@ -127,10 +149,11 @@ function reconcile(path, run, { file, length, digest, line }, validate) {
     })
   )
     throw Error("Run already sealed");
-  checkFile(lstatSync(path, { bigint: true }), file, length, line.length);
+  const extra = validate ? line.length : 0;
+  checkFile(lstatSync(path, { bigint: true }), file, length, extra);
   const fd = openSync(path, "r+");
   try {
-    checkFile(fstatSync(fd, { bigint: true }), file, length, line.length);
+    checkFile(fstatSync(fd, { bigint: true }), file, length, extra);
     const bytes = readFileSync(fd);
     const prefix = bytes.subarray(0, length);
     const tail = bytes.subarray(length);
@@ -140,7 +163,7 @@ function reconcile(path, run, { file, length, digest, line }, validate) {
       !tail.equals(line.subarray(0, tail.length))
     )
       throw Error("Conflicting run bytes");
-    validate(Buffer.concat([prefix, line]), run);
+    if (validate) validate(Buffer.concat([prefix, line]), run);
     if (tail.length < line.length)
       writeFileSync(fd, line.subarray(tail.length));
     fsyncSync(fd);
@@ -159,7 +182,13 @@ export async function retryFailedAppend(
   if (!frame) return;
   const path = join(directory, run + ".partial.jsonl");
   try {
-    const pending = decode(frame, run, maxRunBytes);
+    if (typeof validate !== "function") throw Error("Missing append validator");
+    const pending = decode(
+      frame,
+      run,
+      maxRunBytes,
+      Boolean(appendFailureFrame(error)),
+    );
     for (;;) {
       try {
         reconcile(path, run, pending, validate);
