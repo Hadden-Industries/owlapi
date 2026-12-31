@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { createContext, SourceTextModule } from "node:vm";
 import { pairedRounds } from "./pairing.mjs";
+import { comparisonTable } from "./campaign-cli.mjs";
 import {
   compareRuns,
   compareCampaign,
@@ -13,6 +14,7 @@ function share({
   number = 1,
   rounds = 6,
   loss = 0,
+  controlLoss = false,
   refuse = false,
   count = 2,
   attempt = 1,
@@ -74,7 +76,8 @@ function share({
     let lost = false;
     for (const p of positions) {
       if (refuse && p === 2) continue;
-      const fail = p === 2 && round <= loss;
+      const fail =
+        (p === 2 && round <= loss) || (controlLoss && p === 0 && round === 1);
       lost ||= fail;
       files[p].workers.push({
         case: c,
@@ -176,6 +179,101 @@ test("a missing share remains visible, and one run ID cannot name two attempts",
   const next = share({ attempt: 2 });
   next[0].run.run = first[0].run.run;
   expect(() => compareCampaign([...first, ...next])).toThrow(/run id/i);
+});
+test.each([4, 8])(
+  "JSON shares all worker evidence across %i packages",
+  (count) => {
+    const files = share({ count, loss: 1, controlLoss: true });
+    const json = JSON.stringify(compareCampaign(files));
+    const reports = JSON.parse(json);
+    expect(reports).toHaveLength((count * (count - 1)) / 2);
+    const workers = files
+      .flatMap((file, position) =>
+        file.workers.map((w) => ({ ...w, position })),
+      )
+      .sort((a, b) => a.n - b.n);
+    expect(json.match(/"outside":/gu)?.length).toBe(workers.length);
+    for (const report of reports) {
+      expect(report.evidenceIndex).toBe(0);
+      expect(report.control.status).toBe("pass");
+      expect(
+        report.results.every((row) => row.eligibility === "comparable"),
+      ).toBe(true);
+    }
+    const { evidence } = reports[0];
+    expect(evidence.workers).toEqual(workers);
+    expect(evidence.controlResults).toHaveLength(6);
+    for (const result of evidence.controlResults)
+      expect(result.estimate.ratios).toEqual(Array(6).fill(1));
+    expect(evidence.workers).toContainEqual(
+      expect.objectContaining({
+        position: 0,
+        case: 2,
+        status: "lost",
+        round: 1,
+      }),
+    );
+    expect(evidence.workers).toContainEqual(
+      expect.objectContaining({
+        position: 0,
+        case: 2,
+        status: "loaded",
+        round: 7,
+      }),
+    );
+    expect(comparisonTable(reports)).toMatch(
+      /control lost worker \d+ sampler/u,
+    );
+    const other = reports.find(
+      (r) => r.leftPosition === 1 && r.rightPosition === 3,
+    );
+    expect(other.results[0].estimate.ratios).toEqual(Array(6).fill(1));
+    expect(evidence.workers).toContainEqual(
+      expect.objectContaining({ position: 2, status: "lost" }),
+    );
+    expect(evidence.workers).toContainEqual(
+      expect.objectContaining({ position: 3, round: 7 }),
+    );
+  },
+);
+test("missing files and a wholly absent share retain distinct package positions", () => {
+  const files = share({ count: 3 }).slice(0, 2);
+  files[0].cases.push(...share({ number: 2, count: 3 })[0].cases);
+  const reports = JSON.parse(JSON.stringify(compareCampaign(files)));
+  expect(reports.map((r) => [r.leftPosition, r.rightPosition])).toEqual([
+    [1, 2],
+    [1, 3],
+    [2, 3],
+    [1, 2],
+    [1, 3],
+    [2, 3],
+  ]);
+  expect(reports.map((r) => r.left)).toEqual([
+    "1-1-1",
+    "1-1-1",
+    null,
+    null,
+    null,
+    null,
+  ]);
+  expect(reports.every((r) => r.right === null)).toBe(true);
+  expect(reports.map((r) => r.evidenceIndex)).toEqual([0, 0, 0, 3, 3, 3]);
+  expect(reports[3].evidence.workers).toEqual([]);
+  expect(reports[3].results[0]).toMatchObject({
+    attempt: null,
+    share: 2,
+    estimate: null,
+  });
+  const table = comparisonTable(reports);
+  expect(table).toContain("missing package 2");
+  expect(table).toContain("missing package 3");
+  for (const label of [
+    "[1] - → [2] -",
+    "[1] - → [3] -",
+    "[2] - → [3] -",
+    "[1] 1-1-1 → [3] -",
+  ])
+    expect(table).toContain(label);
 });
 test("a campaign cannot change predecessor between shares or attempts", () => {
   for (const next of [share({ number: 2 }), share({ attempt: 2 })]) {

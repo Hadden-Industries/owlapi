@@ -115,6 +115,14 @@ Paired change uses the geometric mean of the per-round right/left ratios, expres
 The range below six rounds and the 95% interval for eligible longer comparisons are unitless ratios, with 1 meaning equal readings.
 Short schedules give indications only, and a failed control limits the result to context.
 Use `--json` for individual workers, control details and reasons for withheld verdicts.
+Bracketed numbers in paired comparisons identify one-based package positions (`leftPosition` and `rightPosition` in JSON).
+Missing run IDs remain null even when every file for a share is absent.
+
+For campaigns with more than two packages, each pair's `evidenceIndex` is the zero-based index of the first report for that share attempt in the JSON array.
+Read `reports[pair.evidenceIndex].evidence` for the attempt's `issues`, `controlResults` and complete ordered `workers`.
+Match each ordinary or control result to workers by `case`, including lost rounds and replacements across all positions.
+Position zero identifies the control copy.
+Direct run comparisons and two-package campaigns include workers on each result.
 
 ## Keep the installation private
 

@@ -88,6 +88,11 @@ function replay(records) {
     .sort((a, b) => a.n - b.n);
   const dispatchError = dispatchIssue(records, workers);
   if (dispatchError) issues.push(dispatchError);
+  const byCase = new Map();
+  for (const worker of workers) {
+    if (!byCase.has(worker.case)) byCase.set(worker.case, []);
+    byCase.get(worker.case).push(worker);
+  }
   const result = {
     dispatchError,
     plan,
@@ -95,6 +100,7 @@ function replay(records) {
     rows,
     roster,
     workers,
+    byCase,
     samples,
     issues,
     done,
@@ -125,7 +131,8 @@ function replay(records) {
   let next = schedule.next();
   while (!next.done) {
     const group = next.value;
-    const members = [];
+    const members = new Map();
+    let lost = false;
     for (const p of group.positions) {
       const outcome = precheck(roster.get(p), group.case);
       if (!outcome) {
@@ -156,9 +163,9 @@ function replay(records) {
       cursor++;
       // Outside activity is descriptive, even if polling produced no value.
       // Interrupted files independently withhold every estimate below.
-      members.push(worker);
+      members.set(p, worker);
+      lost ||= worker.status === "lost";
     }
-    const lost = members.some((w) => w.status === "lost");
     if (!lost) samples.get(group.case).push(members);
     next = schedule.next(lost);
   }
@@ -210,7 +217,7 @@ function decide(a, b, row, other, metric, state, control) {
     observed(rightRows, metric),
   );
   const workers = state
-    ? state.workers.filter((w) => w.case === row.n)
+    ? (state.byCase.get(row.n) ?? [])
     : [
         ...leftRows.map((w) => ({ ...w, position: 1 })),
         ...rightRows.map((w) => ({ ...w, position: 2 })),
@@ -227,7 +234,7 @@ function decide(a, b, row, other, metric, state, control) {
     share: run.share,
     attempt: run.attempt,
     metric,
-    workers,
+    ...(state?.shared ? {} : { workers }),
     left,
     right,
     outcomes: [x ?? null, y ?? null],
@@ -284,7 +291,11 @@ function decide(a, b, row, other, metric, state, control) {
   if (fields.length) return refuse("incompatible", ...fields);
   if (!metrics(row).includes(metric) || !metrics(other).includes(metric))
     return refuse("unavailable", "metric not selected");
-  const reasons = state ? [...state.issues] : ["separate measurements"];
+  const reasons = !state
+    ? ["separate measurements"]
+    : state.shared && state.issues.length
+      ? ["see attempt evidence"]
+      : [...state.issues];
   if (state && !state.done.has(row.n))
     reasons.push(state.missing.get(row.n) ?? "incomplete case");
   if (
@@ -296,9 +307,10 @@ function decide(a, b, row, other, metric, state, control) {
   const groups = state?.samples.get(row.n) ?? [];
   if (state && groups.length !== state.plan.rounds) {
     reasons.push("incomplete paired rounds");
-    for (const w of workers)
-      if (w.status === "lost")
-        reasons.push("lost worker " + w.n + " " + w.reason);
+    if (!state.shared)
+      for (const w of workers)
+        if (w.status === "lost")
+          reasons.push("lost worker " + w.n + " " + w.reason);
   }
   if (left === null || right === null)
     return refuse(
@@ -312,9 +324,8 @@ function decide(a, b, row, other, metric, state, control) {
   const retainedLeft = [],
     retainedRight = [];
   for (const group of groups) {
-    const [l, r] = [a, b].map((record) =>
-      group.find((w) => w.position === position(record)),
-    );
+    const l = group.get(position(a)),
+      r = group.get(position(b));
     if (!l || !r) return refuse("context-only", "missing paired worker");
     const numerator = reading(r, metric),
       denominator = reading(l, metric);
@@ -354,14 +365,23 @@ function controlReport(state) {
   }
   return { status, results };
 }
-function pairedReport(state, a, b, rows) {
-  const control = controlReport(state);
+function pairedReport(
+  state,
+  a,
+  b,
+  rows,
+  leftPosition,
+  rightPosition,
+  control = controlReport(state),
+) {
   const results = rows.flatMap((row) =>
     metrics(row).map((metric) =>
       decide(a, b, row, row, metric, state, control),
     ),
   );
   return {
+    leftPosition,
+    rightPosition,
     left: a?.run.run ?? null,
     right: b?.run.run ?? null,
     control,
@@ -424,6 +444,8 @@ export function compareRuns(left, right, companions = []) {
     left,
     right,
     state.rows.filter((row) => !row.control),
+    position(left),
+    position(right),
   );
 }
 
@@ -497,6 +519,8 @@ export function compareCampaign(records) {
         run: { share: row.share, attempt: null },
         plan: records[0].plan,
         workers: [],
+        byCase: new Map(),
+        issues: [],
         roster: new Map(),
         rows: [],
       });
@@ -506,14 +530,36 @@ export function compareCampaign(records) {
   }
   states.push(...missing.values());
   const reports = [];
-  for (const state of states) {
-    const rows = state.rows.filter((row) => chosen.get(row.n) === state);
+  for (const attempt of states) {
+    const rows = attempt.rows.filter((row) => chosen.get(row.n) === attempt);
     if (!rows.length) continue;
+    // Keep the array of pair verdicts. For larger rosters the first pair
+    // owns this attempt's transcript, including losses outside either arm.
+    const evidenceIndex = reports.length;
+    const state = { ...attempt, shared: attempt.plan.packages.length > 2 };
+    const control = controlReport(state);
+    const evidence = {
+      workers: state.workers,
+      issues: state.issues,
+      controlResults: control.results,
+    };
     for (let i = 1; i < state.plan.packages.length; i++) {
-      for (let j = i + 1; j <= state.plan.packages.length; j++)
-        reports.push(
-          pairedReport(state, state.roster.get(i), state.roster.get(j), rows),
+      for (let j = i + 1; j <= state.plan.packages.length; j++) {
+        const report = pairedReport(
+          state,
+          state.roster.get(i),
+          state.roster.get(j),
+          rows,
+          i,
+          j,
+          state.shared ? { status: control.status } : control,
         );
+        if (state.shared) {
+          report.evidenceIndex = evidenceIndex;
+          if (reports.length === evidenceIndex) report.evidence = evidence;
+        }
+        reports.push(report);
+      }
     }
   }
   return reports;

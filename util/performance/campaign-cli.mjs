@@ -274,12 +274,31 @@ export function comparisonTable(result) {
     "Share.try  Case  Fixture/profile/mode  Metric  Left  Right  Change  Result",
   ];
   const format = (value) => (value === null ? "-" : value.toPrecision(4));
+  const participant = (position, id) =>
+    (position ? "[" + position + "] " : "") + (id ?? "-");
   for (const report of [result].flat()) {
+    if (report.evidence) {
+      const { share, attempt } = report.results[0];
+      lines.push("Attempt evidence " + share + "." + (attempt ?? "-"));
+      for (const issue of report.evidence.issues) lines.push(issue);
+      for (const w of report.evidence.workers)
+        if (w.status === "lost")
+          lines.push(
+            [
+              "Case",
+              w.case,
+              w.position ? "package " + w.position : "control",
+              "lost worker",
+              w.n,
+              w.reason,
+            ].join(" "),
+          );
+    }
     lines.push(
       [
-        report.left ?? "-",
+        participant(report.leftPosition, report.left),
         "→",
-        report.right ?? "-",
+        participant(report.rightPosition, report.right),
         "|",
         report.control.status,
       ].join(" "),
