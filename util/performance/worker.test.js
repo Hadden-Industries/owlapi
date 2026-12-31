@@ -273,6 +273,61 @@ test("capturing fetch without calling it remains offline", async () => {
   assert.equal(result.load.length, 2);
 });
 
+test.each([
+  ["cold", "both", 1],
+  ["reload", "both", 2],
+  ["memory", "process.peak-working-set", 1],
+  ["public precheck", "both", 1],
+  ["graph diagnostics", "both", 2],
+])(
+  "rejects a caught fetch during %s verification",
+  async (stage, metric, index) => {
+    const graph = stage === "graph diagnostics";
+    const untimed = graph || stage === "public precheck";
+    const attempt =
+      'fetch("data:,private-path").catch(()=>console.error("blocked"));';
+    const source = graph
+      ? subject.replace(
+          "diagnostics: [],",
+          `get diagnostics(){ ${attempt} return []; },`,
+        )
+      : subject.replace(
+          'getAxiomCount: () => text === "inconsistent" ? managers : 1,',
+          `getAxiomCount: () => { if(managers===${index}) ${attempt} return 1; },`,
+        );
+    const options = { source, metric, untimed };
+    const direct = await sample(options);
+    assert.match(direct.stderr, /blocked/u);
+    assert.equal(direct.result.status, "mismatch");
+    assert.equal(direct.stderr.match(/manager /gu)?.length, index);
+    const { result } = await sample({ ...options, useSampler: true });
+    const { result: expected } = await sample({
+      source: source.replace(attempt, "void globalThis.fetch;"),
+      untimed: true,
+      useSampler: true,
+    });
+    assert.equal(expected.status, "completed");
+    const { workerReading } = await import("./worker-readings.mjs");
+    const row = untimed
+      ? precheckOutcome(1, result, undefined, result.qos)
+      : workerReading(result, expected, metric, result.qos);
+    assert.equal(row.status, "mismatch");
+    assert.equal(row.observations?.length, index === 2 ? 1 : undefined);
+    if (index === 2) {
+      const { axioms, imports, settings, importCounts } = expected;
+      assert.deepEqual(row.observations, [
+        { axioms, imports, settings, importCounts },
+      ]);
+    }
+    assert.equal(row.replayFailed, graph ? true : undefined);
+    const clocks = !untimed && metric === "both" ? index : undefined;
+    assert.equal(row.load?.length, clocks);
+    assert.equal(row.manager?.length, clocks);
+    assert.doesNotMatch(JSON.stringify(row), /private-path/u);
+  },
+  15000,
+);
+
 // Node can skip a nearer package for a missing subpath, even when both
 // occurrences are in the same authenticated consumer.
 test.each(["require", "import"])(

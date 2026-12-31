@@ -308,13 +308,10 @@ async function measure() {
         ...mismatch(reason, undefined, counts, current),
         reason,
       };
-    const previous = counts;
-    counts = current;
-    if (timed && index === 0 && request.retainProgress)
-      await flush({ kind: "cold", module: binding, observation: counts });
+    let model, graphDigest;
     if (untimed) {
       try {
-        const model = modelOutcome(
+        model = modelOutcome(
           root,
           closure,
           sample.manager,
@@ -322,9 +319,7 @@ async function measure() {
           request,
           directCounts,
         );
-        if (!replay) {
-          verifiedPublic = { publicModel: model, publicCounts: current };
-        } else {
+        if (replay) {
           const { publicModel } = verifiedPublic;
           if (!proof.contexts || model !== publicModel || reason)
             return {
@@ -333,13 +328,13 @@ async function measure() {
                 stage: "graph",
                 publicModel,
                 graphModel: model,
-                publicCounts: previous,
+                publicCounts: counts,
                 graphCounts: current,
               }),
-              observations: [previous, current],
+              observations: [counts, current],
               ...(reason && { reason }),
             };
-          graph = modelOutcome(
+          graphDigest = modelOutcome(
             root,
             closure,
             sample.manager,
@@ -347,12 +342,27 @@ async function measure() {
             request,
             directCounts,
           );
-          counts.outcome = comparisonIdentity({ publicModel, graph });
         }
       } catch (error) {
-        return mismatch("verification", error, previous, current);
+        return mismatch("verification", error, counts, current);
       }
-      if (!replay && request.retainProgress)
+    }
+    // Package getters can catch a blocked fetch even in the final graph
+    // diagnostics. Publish only the prefix verified without such attempts.
+    if (prepared.networkRequests.length)
+      return mismatch("network", undefined, counts);
+    counts = current;
+    if (timed && index === 0 && request.retainProgress)
+      await flush({ kind: "cold", module: binding, observation: counts });
+    if (replay) {
+      graph = graphDigest;
+      counts.outcome = comparisonIdentity({
+        publicModel: verifiedPublic.publicModel,
+        graph,
+      });
+    } else if (untimed) {
+      verifiedPublic = { publicModel: model, publicCounts: current };
+      if (request.retainProgress)
         await flush({ kind: "public", module: binding, ...verifiedPublic });
     }
   }
