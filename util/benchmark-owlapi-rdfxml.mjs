@@ -83,5 +83,7 @@ export function setupRdfXml({
   };
 }
 
+export { setupRdfXml as setupParserProgram };
+
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url)
   await printParserProgram(setupRdfXml);

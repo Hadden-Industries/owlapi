@@ -87,7 +87,7 @@ export async function sampleGroupedBatch({
 }
 
 /** Preserved sampling mode used by benchmark-owlapi-dl.mjs, benchmark-owlapi-functional.mjs, benchmark-owlapi-krss1.mjs, benchmark-owlapi-krss2.mjs, benchmark-owlapi-manchester.mjs, benchmark-owlapi-owlxml.mjs, benchmark-owlapi-rdf-to-owl.mjs. */
-export const sampleHeap = async (operation) => {
+export const sampleHeap = async (operation, consume) => {
   globalThis.gc?.();
   const startHeapBytes = process.memoryUsage().heapUsed;
   let peakHeapBytes = startHeapBytes;
@@ -95,14 +95,16 @@ export const sampleHeap = async (operation) => {
     peakHeapBytes = Math.max(peakHeapBytes, process.memoryUsage().heapUsed);
   }, SAMPLE_INTERVAL_MS);
   const startedAt = performance.now();
+  let output;
   try {
-    await operation();
+    output = await operation();
   } finally {
     clearInterval(sampler);
   }
   const wallMs = performance.now() - startedAt;
   const endHeapBytes = process.memoryUsage().heapUsed;
   peakHeapBytes = Math.max(peakHeapBytes, endHeapBytes);
+  consume?.(output);
   return {
     wallMs,
     peakHeapBytes,
@@ -187,32 +189,14 @@ export const sampleObservedHeap = async (operation) => {
 
 /** Preserved sampling mode used by benchmark-owlapi-rdfxml.mjs. */
 export const sampleHeapWallLast = async (operation, consume) => {
-  globalThis.gc?.();
-  const startHeapBytes = process.memoryUsage().heapUsed;
-  let peakHeapBytes = startHeapBytes;
-  const sampler = setInterval(() => {
-    peakHeapBytes = Math.max(peakHeapBytes, process.memoryUsage().heapUsed);
-  }, SAMPLE_INTERVAL_MS);
-  const startedAt = performance.now();
-  let output;
-  try {
-    output = await operation();
-  } finally {
-    clearInterval(sampler);
-  }
-  const wallMs = performance.now() - startedAt;
-  const endHeapBytes = process.memoryUsage().heapUsed;
-  peakHeapBytes = Math.max(peakHeapBytes, endHeapBytes);
-  consume?.(output);
-  return {
-    peakHeapBytes,
-    peakHeapDeltaBytes: Math.max(0, peakHeapBytes - startHeapBytes),
-    retainedHeapDeltaBytes: endHeapBytes - startHeapBytes,
-    wallMs,
-  };
+  const { wallMs, ...heap } = await sampleHeap(operation, consume);
+  return { ...heap, wallMs };
 };
 
-const parserSamplers = new Map([["heap-wall-last", sampleHeapWallLast]]);
+const parserSamplers = new Map([
+  ["heap-wall-last", sampleHeapWallLast],
+  ["heap", sampleHeap],
+]);
 
 // Retain first use and warmups for the common record path, without adding
 // another await to the operation or including projection in its clock.
@@ -221,7 +205,8 @@ export async function runParserProgram(
   { check = assertQuiescentMachine, samplers = parserSamplers, observe } = {},
 ) {
   await check();
-  const { sampling, fixture, inputSha256, firstUse, workloads } = setup();
+  const { sampling, fixture, protocol, inputSha256, firstUse, workloads } =
+    setup();
   const sample = samplers.get(sampling);
   if (!sample) throw new Error("Unsupported parser sampling protocol");
   const observations = [];
@@ -252,6 +237,7 @@ export async function runParserProgram(
   return {
     sampling,
     fixture,
+    protocol,
     inputSha256,
     firstUse: firstUse && {
       inputBytes: firstUse.inputBytes,
@@ -279,7 +265,7 @@ function parserEnvironment() {
 }
 
 // Transitional projection for the existing comparison-format reader.
-export function parserReport({ fixture, firstUse, observations }) {
+export function parserReport({ fixture, protocol, firstUse, observations }) {
   const rows = new Map();
   for (const { id, phase, measurement } of observations) {
     if (phase !== "measured") continue;
@@ -301,6 +287,7 @@ export function parserReport({ fixture, firstUse, observations }) {
     firstUse,
     measuredOn: new Date().toISOString(),
     protocol: {
+      ...protocol,
       aggregation: benchmarkPolicy.aggregation,
       fixture,
       garbageCollectionRequestedBeforeEachRun:

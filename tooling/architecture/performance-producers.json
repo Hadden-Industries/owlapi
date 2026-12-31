@@ -4,7 +4,7 @@
   "rows": [
     {
       "id": "parser-functional",
-      "role": "producer",
+      "role": "delegate",
       "paths": [
         "util/benchmark-owlapi-functional.mjs"
       ],
@@ -14,13 +14,13 @@
       "metrics": "sampleHeap performance.now wall ms, heap bytes",
       "output": "JSON stdout",
       "readers": "Format comparison and parser maintainer",
-      "replacement": "Parser workload under common runner, identify checkout internals separately.",
+      "replacement": "Keep setupFunctional as a checkout-only workload. Move the format caller to the common record path.",
       "parity": "Match predecessor case IDs, fixture digests, outcomes, warmups, sample boundaries and upper medians.",
-      "retirement": "Remove independent route after caller and reader parity."
+      "retirement": "Remove direct Node delegation after format caller and reader parity."
     },
     {
       "id": "parser-manchester",
-      "role": "producer",
+      "role": "delegate",
       "paths": [
         "util/benchmark-owlapi-manchester.mjs"
       ],
@@ -30,13 +30,13 @@
       "metrics": "sampleHeap performance.now wall ms, heap bytes",
       "output": "JSON stdout",
       "readers": "Format comparison and parser maintainer",
-      "replacement": "Parser workload under common runner, identify checkout internals separately.",
+      "replacement": "Keep setupManchester as a checkout-only workload. Move the format caller to the common record path.",
       "parity": "Match predecessor case IDs, fixture digests, outcomes, warmups, sample boundaries and upper medians.",
-      "retirement": "Remove independent route after caller and reader parity."
+      "retirement": "Remove direct Node delegation after format caller and reader parity."
     },
     {
       "id": "parser-owlxml",
-      "role": "producer",
+      "role": "delegate",
       "paths": [
         "util/benchmark-owlapi-owlxml.mjs"
       ],
@@ -46,13 +46,13 @@
       "metrics": "sampleHeap performance.now wall ms, heap bytes",
       "output": "JSON stdout",
       "readers": "Format comparison and parser maintainer",
-      "replacement": "Parser workload under common runner, identify checkout internals separately.",
+      "replacement": "Keep setupOwlXml as a checkout-only workload. Move the format caller to the common record path.",
       "parity": "Match predecessor case IDs, fixture digests, outcomes, warmups, sample boundaries and upper medians.",
-      "retirement": "Remove independent route after caller and reader parity."
+      "retirement": "Remove direct Node delegation after format caller and reader parity."
     },
     {
       "id": "parser-dl",
-      "role": "producer",
+      "role": "delegate",
       "paths": [
         "util/benchmark-owlapi-dl.mjs"
       ],
@@ -62,13 +62,13 @@
       "metrics": "sampleHeap performance.now wall ms, heap bytes",
       "output": "JSON stdout",
       "readers": "Format comparison and parser maintainer",
-      "replacement": "Parser workload under common runner, identify checkout internals separately.",
+      "replacement": "Keep setupDl as a checkout-only workload. Move the format caller to the common record path.",
       "parity": "Match predecessor case IDs, fixture digests, outcomes, warmups, sample boundaries and upper medians.",
-      "retirement": "Remove independent route after caller and reader parity."
+      "retirement": "Remove direct Node delegation after format caller and reader parity."
     },
     {
       "id": "parser-krss2",
-      "role": "producer",
+      "role": "delegate",
       "paths": [
         "util/benchmark-owlapi-krss2.mjs"
       ],
@@ -78,13 +78,13 @@
       "metrics": "sampleHeap performance.now wall ms, heap bytes",
       "output": "JSON stdout",
       "readers": "Format comparison and parser maintainer",
-      "replacement": "Parser workload under common runner, identify checkout internals separately.",
+      "replacement": "Keep setupKrss2 as a checkout-only workload. Move the format caller to the common record path.",
       "parity": "Match predecessor case IDs, fixture digests, outcomes, warmups, sample boundaries and upper medians.",
-      "retirement": "Remove independent route after caller and reader parity."
+      "retirement": "Remove direct Node delegation after format caller and reader parity."
     },
     {
       "id": "parser-krss1",
-      "role": "producer",
+      "role": "delegate",
       "paths": [
         "util/benchmark-owlapi-krss1.mjs"
       ],
@@ -94,9 +94,9 @@
       "metrics": "sampleHeap performance.now wall ms, heap bytes",
       "output": "JSON stdout",
       "readers": "Format comparison and parser maintainer",
-      "replacement": "Parser workload under common runner, identify checkout internals separately.",
+      "replacement": "Keep setupKrss1 as a checkout-only workload. Move the format caller to the common record path.",
       "parity": "Match predecessor case IDs, fixture digests, outcomes, warmups, sample boundaries and upper medians.",
-      "retirement": "Remove independent route after caller and reader parity."
+      "retirement": "Remove direct Node delegation after format caller and reader parity."
     },
     {
       "id": "parser-rdfxml",
@@ -233,7 +233,7 @@
         "util/benchmarkSampling.mjs",
         "docs/performance/parser-benchmark-policy.json"
       ],
-      "callers": "RDF/XML delegates to runParserProgram. Remaining parser programs import sample variants.",
+      "callers": "Text parsers and RDF/XML delegate to runParserProgram. Remaining parser programs import sample variants.",
       "subject": "Checkout operations",
       "operation": "Warm up, sample and summarize each protocol",
       "metrics": "performance.now ms, 5 ms interval or explicit heap observations in bytes",
@@ -257,6 +257,22 @@
       "readers": "Parser drivers and comparison admission",
       "replacement": "Common admission and typed control checks",
       "parity": "Busy host and scaled mismatch regressions still fail.",
+      "retirement": "Keep one owner while referenced. Remove duplicates after parity."
+    },
+    {
+      "id": "parser-documents",
+      "role": "shared",
+      "paths": [
+        "util/benchmarkParserDocuments.mjs"
+      ],
+      "callers": "Text parser workloads via setupParserDocuments",
+      "subject": "Generated checkout documents and phase-specific registries",
+      "operation": "Prepare fixture identities, load documents and verify mismatch refusals",
+      "metrics": "Documents or refusals per operation, no independent clock",
+      "output": "Workloads and input hashes",
+      "readers": "runParserProgram",
+      "replacement": "Shared checkout workload setup",
+      "parity": "Verify source order, digests, descriptor selection, refusal and interruption.",
       "retirement": "Keep one owner while referenced. Remove duplicates after parity."
     },
     {
@@ -2380,7 +2396,8 @@
         "util/benchmark-owlapi-rdfxml.test.js",
         "util/benchmarkSampling.test.js",
         "util/benchmarkEnvironment.test.js",
-        "util/benchmarkParserRegistries.test.js"
+        "util/benchmarkParserRegistries.test.js",
+        "util/benchmarkParserDocuments.test.js"
       ],
       "callers": "Jest benchmark contract tests",
       "subject": "Controlled parser inputs",
