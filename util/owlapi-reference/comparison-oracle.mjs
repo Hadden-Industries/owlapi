@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { basename, delimiter, dirname, isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -204,6 +204,15 @@ export function executeComparisonProcess(file, args, options) {
   });
 }
 
+/** Keep the full ordered classpath off the Windows command line for both JDK tools. */
+async function javaArgumentFile(path, args) {
+  const quote = (value) =>
+    '"' + value.replaceAll("\\", "\\\\").replaceAll('"', '\\"') + '"';
+
+  await writeFile(path, args.map(quote).join("\n"), { flag: "wx" });
+  return "@" + path;
+}
+
 /** Resolve the selected tools and sanitized child environment for both oracle paths. */
 export function comparisonJavaTools(environment, directory) {
   const heapMiB = environment.javaHeapMiB;
@@ -269,6 +278,55 @@ export function comparisonJavaTools(environment, directory) {
     heapMiB,
     initialHeapMiB,
     executeProcess,
+    /** Prepare a direct JVM launch so the sampler observes the actual worker PID. */
+    async compiledWorker({
+      argumentFile,
+      classes,
+      classpath,
+      mainClass,
+      requestPath,
+      resultPath,
+      ontologyOptions,
+    }) {
+      const paths = [
+        `-Djava.io.tmpdir=${directory}`,
+        `-XX:ErrorFile=${join(dirname(argumentFile), "hs_err_pid%p.log")}`,
+      ];
+      const heap = heapMiB === undefined ? [] : [`-Xmx${heapMiB}m`];
+      // Group trials reuse a descriptor and replace the request for each sample.
+      // Only the ontology protocol applies the initial heap and collector envelope.
+      const grouped = mainClass === "BenchmarkPublicApiSurface";
+      const flags = grouped
+        ? [
+            ...heap,
+            "-Duser.language=en",
+            "-Duser.country=GB",
+            "-Duser.timezone=UTC",
+            "-Dfile.encoding=UTF-8",
+            ...paths,
+          ]
+        : [
+            ...paths,
+            ...heap,
+            ...(initialHeapMiB === undefined ? [] : [`-Xms${initialHeapMiB}m`]),
+            ...(environment.javaCollector === "G1" ? ["-XX:+UseG1GC"] : []),
+            ...ontologyOptions,
+          ];
+      const fileArg = await javaArgumentFile(argumentFile, [
+        ...flags,
+        "-cp",
+        [classes, ...classpath.jars].join(delimiter),
+        mainClass,
+        ...(grouped ? [] : [requestPath, resultPath]),
+      ]);
+      return {
+        file: jdk.javaPath,
+        args: grouped ? [fileArg, requestPath] : [fileArg],
+        // The group sampler owns its timeout via AbortSignal.
+        options: { cwd: directory, env, ...(grouped ? {} : { timeout }) },
+        ...(grouped ? {} : { resultPath }),
+      };
+    },
   };
 }
 
@@ -296,6 +354,43 @@ export async function expandRdfXmlEntities(
     );
 }
 
+/** Compile the grouped checkpoint driver outside the sampled JVM using the admitted JARs. */
+export async function compileBenchmarkMemoryWorker(
+  environment,
+  directory,
+  classpath,
+  requestPath,
+) {
+  const { executeProcess, compiledWorker, timeout } = comparisonJavaTools(
+    environment,
+    directory,
+  );
+  const classes = join(directory, "classes");
+  await mkdir(classes);
+  const args = await javaArgumentFile(join(directory, "javac.args"), [
+    "-encoding",
+    "UTF-8",
+    "-cp",
+    classpath.jars.join(delimiter),
+    "-d",
+    classes,
+    sourceFile("BenchmarkPublicApiSurface.java"),
+    sourceFile("ComparisonMemoryCheckpoint.java"),
+  ]);
+  const compiler = await executeProcess("javac", [args]);
+  if (compiler.exitCode !== 0)
+    throw new Error("API memory worker compilation failed: " + compiler.stderr);
+  const worker = await compiledWorker({
+    argumentFile: join(directory, "java.args"),
+    classes,
+    classpath,
+    mainClass: "BenchmarkPublicApiSurface",
+    requestPath,
+  });
+  return { worker, timeout };
+}
+
+/** Compile the ontology oracle and prepare fresh per-case JVM invocations. */
 export async function compileComparisonOracle(
   environment,
   directory,
@@ -303,8 +398,10 @@ export async function compileComparisonOracle(
 ) {
   const { compileOntologyReferenceOracles } =
     await import("./run-import-closure-contract.mjs");
-  const { jdk, env, timeout, heapMiB, initialHeapMiB, executeProcess } =
-    comparisonJavaTools(environment, directory);
+  const { jdk, compiledWorker, executeProcess } = comparisonJavaTools(
+    environment,
+    directory,
+  );
   const javaBuildCacheDirectory = resolveJavaHelperBuildCacheDirectory(
     environment.javaBuildCacheDirectory ??
       (environment.cacheDirectory
@@ -349,55 +446,40 @@ export async function compileComparisonOracle(
     await writeFile(requestPath, JSON.stringify(request) + "\n", {
       flag: "wx",
     });
-    const arguments_ = [
-      `-Djava.io.tmpdir=${directory}`,
-      `-XX:ErrorFile=${join(caseDirectory, "hs_err_pid%p.log")}`,
-      ...(heapMiB === undefined ? [] : [`-Xmx${heapMiB}m`]),
-      ...(initialHeapMiB === undefined ? [] : [`-Xms${initialHeapMiB}m`]),
-      ...(environment.javaCollector === "G1" ? ["-XX:+UseG1GC"] : []),
-      "-Djavax.xml.accessExternalDTD=",
-      "-Djavax.xml.accessExternalSchema=",
-      // Java's ZIP fixture encodes the timezone in its extended timestamp.
-      ...(request.transport?.kind === "compression"
-        ? ["-Duser.timezone=UTC"]
-        : []),
-      ...(request.javaXml === "historical-idmp"
-        ? [
-            "-Djdk.xml.entityExpansionLimit=64000",
-            "-Djdk.xml.totalEntitySizeLimit=50000000",
-            "-Djdk.xml.maxGeneralEntitySizeLimit=0",
-            "-Djdk.xml.maxParameterEntitySizeLimit=1000000",
-          ]
-        : []),
-      ...(request.originalRdfXml
-        ? [
-            `-Djdk.xml.entityExpansionLimit=${
-              request.originalRdfXml.limits.entityExpansionLimit
-            }`,
-            `-Djdk.xml.totalEntitySizeLimit=${
-              request.originalRdfXml.limits.totalEntitySizeLimit
-            }`,
-          ]
-        : []),
-      "-cp",
-      [compiledOracleDirectory, ...classpath.jars].join(delimiter),
-      "RunOntologyComparisonCase",
+    return compiledWorker({
+      argumentFile,
+      classes: compiledOracleDirectory,
+      classpath,
+      mainClass: "RunOntologyComparisonCase",
       requestPath,
       resultPath,
-    ];
-    // Use the Java launcher's argument-file syntax to avoid the Windows
-    // command-line limit and keep the observed PID tied to the actual JVM.
-    const quote = (value) =>
-      '"' + value.replaceAll("\\", "\\\\").replaceAll('"', '\\"') + '"';
-    await writeFile(argumentFile, arguments_.map(quote).join("\n"), {
-      flag: "wx",
+      ontologyOptions: [
+        "-Djavax.xml.accessExternalDTD=",
+        "-Djavax.xml.accessExternalSchema=",
+        // Java's ZIP fixture encodes the timezone in its extended timestamp.
+        ...(request.transport?.kind === "compression"
+          ? ["-Duser.timezone=UTC"]
+          : []),
+        ...(request.javaXml === "historical-idmp"
+          ? [
+              "-Djdk.xml.entityExpansionLimit=64000",
+              "-Djdk.xml.totalEntitySizeLimit=50000000",
+              "-Djdk.xml.maxGeneralEntitySizeLimit=0",
+              "-Djdk.xml.maxParameterEntitySizeLimit=1000000",
+            ]
+          : []),
+        ...(request.originalRdfXml
+          ? [
+              `-Djdk.xml.entityExpansionLimit=${
+                request.originalRdfXml.limits.entityExpansionLimit
+              }`,
+              `-Djdk.xml.totalEntitySizeLimit=${
+                request.originalRdfXml.limits.totalEntitySizeLimit
+              }`,
+            ]
+          : []),
+      ],
     });
-    return {
-      file: jdk.javaPath,
-      args: ["@" + argumentFile],
-      options: { cwd: directory, env, timeout },
-      resultPath,
-    };
   };
   return {
     identity: { ...classpath.identity, jdk: jdk.identity, harnessDigests },

@@ -26,7 +26,7 @@ import {
 } from "./comparison-evidence.mjs";
 import {
   admitReleasedClasspath,
-  comparisonJavaTools,
+  compileBenchmarkMemoryWorker,
   oracleVersion,
 } from "./comparison-oracle.mjs";
 import {
@@ -621,56 +621,13 @@ async function collectBenchmarkMemory(
   await mkdir(directory);
   const raw = new Map();
   const receipts = [];
-  const { jdk, env, timeout, executeProcess } = comparisonJavaTools(
+  const requestPath = join(fixtures.rootDir, "memory-request.json");
+  const { worker: javaWorker, timeout } = await compileBenchmarkMemoryWorker(
     environment,
     fixtures.rootDir,
+    classpath,
+    requestPath,
   );
-  const classes = join(fixtures.rootDir, "classes");
-  await mkdir(classes);
-  // Compile outside the measured JVM. Argument files allow the full pinned classpath on Windows.
-  const compileArgs = join(fixtures.rootDir, "javac.args");
-  await writeFile(
-    compileArgs,
-    [
-      "-encoding",
-      "UTF-8",
-      "-cp",
-      classpath.jars.join(delimiter),
-      "-d",
-      classes,
-      localPath("./BenchmarkPublicApiSurface.java"),
-      localPath("./ComparisonMemoryCheckpoint.java"),
-    ]
-      .map((value) => JSON.stringify(value))
-      .join("\n"),
-  );
-  const compiler = await executeProcess("javac", ["@" + compileArgs]);
-  if (compiler.exitCode !== 0)
-    throw new Error("API memory worker compilation failed: " + compiler.stderr);
-  const javaArgs = join(fixtures.rootDir, "java.args");
-  await writeFile(
-    javaArgs,
-    [
-      ...(environment.javaHeapMiB ? [`-Xmx${environment.javaHeapMiB}m`] : []),
-      "-Duser.language=en",
-      "-Duser.country=GB",
-      "-Duser.timezone=UTC",
-      "-Dfile.encoding=UTF-8",
-      `-Djava.io.tmpdir=${fixtures.rootDir}`,
-      `-XX:ErrorFile=${join(fixtures.rootDir, "hs_err_pid%p.log")}`,
-      "-cp",
-      [classes, ...classpath.jars].join(delimiter),
-      "BenchmarkPublicApiSurface",
-    ]
-      .map((value) => JSON.stringify(value))
-      .join("\n"),
-  );
-  const requestPath = join(fixtures.rootDir, "memory-request.json");
-  const javaWorker = {
-    file: jdk.javaPath,
-    args: ["@" + javaArgs, requestPath],
-    options: { cwd: fixtures.rootDir, env },
-  };
   const jsWorker = {
     file: process.execPath,
     args: [

@@ -1,0 +1,217 @@
+/** Inspect the actual worker handoff without invoking a JDK or timing a workload. */
+import { afterEach, beforeEach, expect, jest, test } from "@jest/globals";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { delimiter, join } from "node:path";
+import { sha256 } from "./comparison-evidence.mjs";
+
+const jdk = {
+  javaPath: "selected-java",
+  javacPath: "selected-javac",
+  identity: { version: "selected" },
+};
+const compiler = jest.fn((file, args, options, done) => done(null, "", ""));
+const sample = jest.fn(async () => {
+  throw Error("interrupted sample");
+});
+const verifyPinnedFile = jest.fn(async () => true);
+let root, fixtures, environment;
+jest.unstable_mockModule("node:child_process", () => ({
+  ...jest.requireActual("node:child_process"),
+  execFile: compiler,
+}));
+jest.unstable_mockModule("../../scripts/java-toolchain.mjs", () => ({
+  javaProcessEnvironment: () => ({ PATH: "clean" }),
+  javaToolchainSelection: () => undefined,
+  observeSelectedJavaJdk: () => jdk,
+}));
+jest.unstable_mockModule("./comparison-fixtures.mjs", () => ({
+  verifyPinnedFile,
+  fetchPinnedBytes: jest.fn(),
+  publishPinnedBytes: jest.fn(),
+}));
+jest.unstable_mockModule("./run-import-closure-contract.mjs", () => ({
+  compileOntologyReferenceOracles: async (_, compiledOracleDirectory) => ({
+    compiledOracleDirectory,
+  }),
+}));
+jest.unstable_mockModule("./comparison-performance.mjs", () => ({
+  hasMemoryCheckpoints: jest.fn(),
+  measureComparisonWorker: sample,
+  summarizeBenchmarkMemory: jest.fn(),
+}));
+const {
+  admitReleasedClasspath,
+  compileComparisonOracle,
+  oracleLockPath,
+  oracleVersion,
+} = await import("./comparison-oracle.mjs");
+const lock = await readFile(oracleLockPath);
+const paths = JSON.parse(lock).orderedExecutionClasspath;
+const profile = "normative-v1";
+const input = "group";
+jest.unstable_mockModule("../benchmark-owlapi-java-parity.mjs", () => ({
+  BEHAVIOR_PROFILES: [profile],
+  BENCHMARK_DEFINITIONS: [{ id: input }],
+  DEFAULT_JAVA_BASELINE_OUTPUT: "",
+  benchmarkFixtureSpec: () => ({}),
+  loadJavaBaseline: jest.fn(),
+  readJavaBaselineBytes: jest.fn(),
+  resolveJavaBaselineSuite: jest.fn(),
+  loadBenchmarkApi: () => ({}),
+  prepareSharedFixtureDirectory: () => fixtures,
+  runJavaBenchmarks: () => ({
+    owlapiVersion: oracleVersion,
+    javaVersion: jdk.identity.version,
+    results: [{ id: input }],
+  }),
+  runJsProfileBenchmarks: () => ({}),
+}));
+jest.unstable_mockModule("../verify-benchmark-io-semantics.mjs", () => ({
+  verifyBenchmarkIoSemantics: jest.fn(),
+}));
+jest.unstable_mockModule("../verify-benchmark-api-semantics.mjs", () => ({
+  verifyBenchmarkApiSemantics: () => ({
+    summary: { failed: 0 },
+    classpathLockSha256: sha256(lock),
+    java: jdk.identity,
+    rows: [{ groupId: input, behaviorProfileId: profile }],
+  }),
+}));
+const { runBenchmarkComparison } = await import("./comparison-benchmarks.mjs");
+beforeEach(async () => {
+  jest.clearAllMocks();
+  root = await mkdtemp(join(tmpdir(), "worker with spaces-"));
+  fixtures = {
+    rootDir: join(root, "fixtures"),
+    syntaxTexts: {},
+    importClosure: { files: {}, rootIRI: "urn:root" },
+    cleanup: () => {},
+  };
+  await mkdir(fixtures.rootDir);
+  environment = {
+    javaHome: join(root, "jdk"),
+    mavenDirectory: join(root, "runtime"),
+    javaHeapMiB: 512,
+    javaInitialHeapMiB: 128,
+    javaCollector: "G1",
+    timeoutMs: 4321,
+    outputDirectory: join(root, "output"),
+    benchmarkMode: "live",
+    benchmarkSubject: () => ({ identity: { version: "selected" } }),
+  };
+});
+afterEach(async () => {
+  await rm(root, { recursive: true, force: true });
+});
+
+async function argumentsFrom(argument) {
+  expect(argument.startsWith("@")).toBe(true);
+  return (await readFile(argument.slice(1), "utf8"))
+    .split("\n")
+    .map((line) => JSON.parse(line));
+}
+const locked = () =>
+  paths.map((path) => join(environment.mavenDirectory, path)).join(delimiter);
+test("ontology workers keep XML policy and envelope on the direct JVM", async () => {
+  const classpath = await admitReleasedClasspath(environment);
+  const oracle = await compileComparisonOracle(environment, root, classpath);
+  const worker = await oracle.performanceWorker(
+    { transport: { kind: "compression" } },
+    fixtures.rootDir,
+    "trial",
+  );
+  expect(worker.file).toBe(jdk.javaPath);
+  expect(worker.options).toMatchObject({ cwd: root, timeout: 4321 });
+  expect(worker.args).toHaveLength(1);
+  expect(await argumentsFrom(worker.args[0])).toEqual([
+    "-Djava.io.tmpdir=" + root,
+    "-XX:ErrorFile=" + join(fixtures.rootDir, "hs_err_pid%p.log"),
+    "-Xmx512m",
+    "-Xms128m",
+    "-XX:+UseG1GC",
+    "-Djavax.xml.accessExternalDTD=",
+    "-Djavax.xml.accessExternalSchema=",
+    "-Duser.timezone=UTC",
+    "-cp",
+    join(root, "java-classes") + delimiter + locked(),
+    "RunOntologyComparisonCase",
+    join(fixtures.rootDir, "trial-request.json"),
+    join(fixtures.rootDir, "trial-result.pending"),
+  ]);
+});
+
+const memoryTest = ["linux", "win32"].includes(process.platform)
+  ? test
+  : test.skip;
+const runGroup = () =>
+  runBenchmarkComparison({ action: "run", input, profile }, environment);
+memoryTest(
+  "an unverified released jar stops the group before compilation or sampling",
+  async () => {
+    verifyPinnedFile.mockResolvedValueOnce(false);
+    await expect(runGroup()).rejects.toThrow(
+      "Missing verified Java runtime JAR: " + paths[0],
+    );
+    expect(compiler).not.toHaveBeenCalled();
+    expect(sample).not.toHaveBeenCalled();
+  },
+);
+memoryTest(
+  "group memory samples use the same locked jars and leave timeout to the sampler",
+  async () => {
+    await expect(runGroup()).rejects.toThrow(
+      /API memory trial failed.*interrupted sample/u,
+    );
+    const dir = fixtures.rootDir;
+    expect(compiler.mock.calls[0][0]).toBe(jdk.javacPath);
+    expect(
+      (await argumentsFrom(compiler.mock.calls[0][1].at(-1))).slice(0, 6),
+    ).toEqual([
+      "-encoding",
+      "UTF-8",
+      "-cp",
+      locked(),
+      "-d",
+      join(dir, "classes"),
+    ]);
+    expect(sample).toHaveBeenCalledTimes(1);
+    const [worker, identity, kind, timeout] = sample.mock.calls[0];
+    expect([identity.sampleId, kind, timeout]).toEqual([
+      "java-cold-0",
+      "cold",
+      4321,
+    ]);
+    expect(worker.file).toBe(jdk.javaPath);
+    expect(worker.options).toEqual({
+      cwd: dir,
+      env: { PATH: join(environment.javaHome, "bin") + delimiter + "clean" },
+    });
+    expect(worker.args.slice(1)).toEqual([join(dir, "memory-request.json")]);
+    expect(await argumentsFrom(worker.args[0])).toEqual([
+      "-Xmx512m",
+      "-Duser.language=en",
+      "-Duser.country=GB",
+      "-Duser.timezone=UTC",
+      "-Dfile.encoding=UTF-8",
+      "-Djava.io.tmpdir=" + dir,
+      "-XX:ErrorFile=" + join(dir, "hs_err_pid%p.log"),
+      "-cp",
+      join(dir, "classes") + delimiter + locked(),
+      "BenchmarkPublicApiSurface",
+    ]);
+    await expect(
+      readFile(join(environment.outputDirectory, "benchmarks.json")),
+    ).rejects.toMatchObject({ code: "ENOENT" });
+  },
+);
+memoryTest(
+  "a pre-existing JVM argument file cannot be replaced by a grouped trial",
+  async () => {
+    const path = join(fixtures.rootDir, "java.args");
+    await writeFile(path, "earlier invocation");
+    await expect(runGroup()).rejects.toMatchObject({ code: "EEXIST", path });
+    expect(await readFile(path, "utf8")).toBe("earlier invocation");
+    expect(sample).not.toHaveBeenCalled();
+  },
+);
