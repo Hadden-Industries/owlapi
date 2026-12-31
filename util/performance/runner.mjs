@@ -181,7 +181,8 @@ async function runAdmitted(request, envelope) {
   return runInstalledSchedule(request, await measurementHost(envelope));
 }
 
-/** Drive the installed schedule using the observations of the admitted host. */
+/** Check the installation before opening the run, before each dispatch and
+ * after the final observation, including schedules without a loaded case. */
 export async function runInstalledSchedule(request, host) {
   const { plan, cases, directory, consumerDirectory, run } = request;
   const checkInstalled = async () =>
@@ -214,7 +215,7 @@ export async function runInstalledSchedule(request, host) {
     },
   });
   await runSchedule(writer, host, request, environment, (slot, round) =>
-    observe(request, slot, round, env, environment),
+    observe(request, slot, round, env, environment, checkInstalled),
   );
   await checkInstalled();
   return writer.prepare();
@@ -275,14 +276,15 @@ export async function appendObservedWorker(writer, host, row, finish) {
   await writer.append({ t: "activity", n, outside });
 }
 
-/** One launch and one observation window. Exclude input verification and writing
- * request files from process duration. The comparison harness uses a 120 s deadline. */
+/** One launch and one observation window. Keep request preparation and identity
+ * checks outside process duration and the sampler's 120 s deadline. */
 async function observe(
   request,
   { row, input, outcome },
   round,
   env,
   environment,
+  checkInstalled,
 ) {
   const { consumerDirectory, packageDirectory, scratch, run } = request;
   const untimed = round === 0;
@@ -302,6 +304,7 @@ async function observe(
   await writeFile(path, JSON.stringify(payload), { flag: "wx" });
   await verifyInputs([input]);
   await checkHarness(request.plan);
+  await checkInstalled();
   const command = {
     file: process.execPath,
     args: [

@@ -172,7 +172,12 @@ function select({ fixture, profile, parsingMode, metric }, catalogue, n) {
 export async function performanceHarnessIdentity() {
   // Subject installation and package identity also use these implementations
   // outside the comparison roster. Keep the legacy comparison identity intact.
-  const files = [await runSchemaIdentity()];
+  // comparison-fixtures reads the checkout manifest at worker startup.
+  const manifest = "../../package.json";
+  const files = [
+    await runSchemaIdentity(),
+    [manifest, sha256(await readFile(new URL(manifest, import.meta.url)))],
+  ];
   for (const file of [
     "../../scripts/assert-workflow-runtime.mjs",
     "../../scripts/npm-semver.mjs",

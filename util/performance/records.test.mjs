@@ -1,4 +1,6 @@
 /** Exercise the v1 run format against isolated files, including real process exits. */
+import { jest } from "@jest/globals";
+import { installedContentDigest } from "../owlapi-reference/comparison-subject.mjs";
 import {
   linkSync,
   mkdirSync,
@@ -350,6 +352,88 @@ it("keeps all five workers interrupted when an optional peer appears before fina
   });
 });
 
+it.each(["subject", "dependency", "scratch"])(
+  "checks installed bytes between precheck and worker after a change to %s",
+  async (change) => {
+    const consumerDirectory = join(directory, "consumer");
+    const packageDirectory = join(consumerDirectory, "node_modules", "owlapi");
+    const dependency = join(consumerDirectory, "node_modules", "dep");
+    mkdirSync(join(packageDirectory, "dist"), { recursive: true });
+    mkdirSync(dependency);
+    writeFileSync(
+      join(packageDirectory, "package.json"),
+      '{"exports":{"./apibinding":"./dist/index.js"}}',
+    );
+    const paths = {
+      subject: join(packageDirectory, outcome.module),
+      dependency: join(dependency, "index.js"),
+      scratch: join(directory, "scratch.js"),
+    };
+    for (const path of Object.values(paths)) writeFileSync(path, "1");
+    const path = join(directory, "input");
+    writeFileSync(path, "x");
+    const document = { path, byteLength: 1, sha256: digest("x") };
+    const verify = () => installedContentDigest(consumerDirectory);
+    const draft = structuredClone(header);
+    Object.assign(draft.plan, await planner.measurementMethod());
+    draft.plan.packages[0].installed = await verify();
+    const request = {
+      ...draft,
+      directory,
+      scratch: directory,
+      run: run.run,
+      consumerDirectory,
+      packageDirectory,
+      requests: [{ document, imports: [] }],
+    };
+    const host = { environment: run.environment, outside: () => null };
+    const launches = [];
+    // Replace only the sampler. Restore the byte on a forbidden launch so
+    // end-of-schedule verification alone cannot catch the substitution.
+    const target = "../owlapi-reference/comparison-performance.mjs";
+    const original = await import(target);
+    try {
+      jest.unstable_mockModule(target, () => ({
+        ...original,
+        measureComparisonWorker: async (_, { untimed, sampleId }) => {
+          launches.push(sampleId);
+          writeFileSync(paths[change], untimed ? "2" : "1");
+          return {
+            ...verifiedCold,
+            module: outcome.module,
+            ...(untimed && { outcome: outcome.outcome }),
+            status: "completed",
+            qos: run.environment.qos,
+            checkpoints,
+          };
+        },
+      }));
+      await jest.isolateModulesAsync(async () => {
+        const { runInstalledSchedule } = await import("./runner.mjs");
+        const result = runner.runVerifiedController(request, { verify }, () =>
+          runInstalledSchedule(request, host),
+        );
+        if (change === "scratch") {
+          expect((await readRun(await result)).end.state).toBe("complete");
+          expect(launches).toEqual(["0", "1", "2", "3", "4", "5"]);
+          return;
+        }
+        await expect(result).rejects.toThrow(/Installed content changed/);
+        expect(launches).toEqual(["0"]);
+        expect(readdirSync(directory)).not.toContain(run.run + ".jsonl");
+        const [file] = await recoverRuns(directory);
+        expect(await readRun(file)).toMatchObject({
+          outcomes: [outcome],
+          workers: [],
+          end: { state: "interrupted", recorded: 0 },
+        });
+      });
+    } finally {
+      jest.unstable_unmockModule(target);
+    }
+  },
+);
+
 it("primes each pinned path once without dropping or trusting aliases", async () => {
   const path = join(directory, "mapped");
   writeFileSync(path, "x");
@@ -440,6 +524,7 @@ it("binds the literal schema bytes when a fresh process loads its validator", as
 
 it.each([
   "worker.mjs",
+  new URL("../../package.json", import.meta.url).href,
   "comparison-public-api.mjs",
   "run-1.schema.json",
   "npm-semver.mjs",
