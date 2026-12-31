@@ -62,7 +62,7 @@ Consumer runtime qualification separately selects exact npm 10.9.11, whose decla
 Local development uses the Node range in [`package.json`](package.json) under `devEngines.runtime`.
 Consumer admission is derived from the lowest maintained-family minimum.
 The selected Node version must also be supported by npm and the locked development dependencies.
-Producer tooling uses Node 26.15.0; consumer references remain Node 22.24.0, 24.24.0 and 26.15.0.
+Producer tooling uses Node 26.15.1; consumer references remain Node 22.24.0, 24.24.0 and 26.15.1.
 
 <!-- runtime-policy:end -->
 
