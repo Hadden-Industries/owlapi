@@ -15,7 +15,8 @@ import {
   runWindowsComparisonJob,
 } from "../owlapi-reference/comparison-job.mjs";
 import { measureComparisonWorker } from "../owlapi-reference/comparison-performance.mjs";
-import { installedContentDigest } from "../owlapi-reference/comparison-subject.mjs";
+import { comparisonIdentity } from "../owlapi-reference/comparison-evidence.mjs";
+import { runtimeFiles, writeRuntimeIndex } from "./runtime-index.mjs";
 import { measurementHost } from "./measurement-host.mjs";
 import {
   commitPreparedRun,
@@ -185,19 +186,26 @@ async function runAdmitted(request, envelope) {
  * after the final observation, including schedules without a loaded case. */
 export async function runInstalledSchedule(request, host) {
   const { plan, cases, directory, consumerDirectory, run } = request;
-  const checkInstalled = async () =>
+  const checkInstalled = async () => {
+    const files = await runtimeFiles(consumerDirectory);
     assert.equal(
-      await installedContentDigest(consumerDirectory),
+      comparisonIdentity(files),
       plan.packages[0].installed,
       "Installed content changed",
     );
+    return files;
+  };
   if (!host.environment.qos) throw Error("Missing controller QoS observation");
   const env = workerEnvironment();
   const environment = {
     ...host.environment,
     resolvedModule: await binding(request, env),
   };
-  await checkInstalled();
+  const runtimeIndex = await writeRuntimeIndex(
+    join(request.scratch, run + ".runtime.json"),
+    await checkInstalled(),
+    request.runtimeEdges,
+  );
   await checkHarness(plan);
   const writer = await createRun(directory, {
     plan,
@@ -215,7 +223,15 @@ export async function runInstalledSchedule(request, host) {
     },
   });
   await runSchedule(writer, host, request, environment, (slot, round) =>
-    observe(request, slot, round, env, environment, checkInstalled),
+    observe(
+      request,
+      slot,
+      round,
+      env,
+      environment,
+      checkInstalled,
+      runtimeIndex,
+    ),
   );
   await checkInstalled();
   return writer.prepare();
@@ -285,6 +301,7 @@ async function observe(
   env,
   environment,
   checkInstalled,
+  runtimeIndex,
 ) {
   const { consumerDirectory, packageDirectory, scratch, run } = request;
   const untimed = round === 0;
@@ -293,7 +310,7 @@ async function observe(
     caseId: String(row.n),
     executionId: run,
     sampleId: String(round),
-    runtimeEdges: request.runtimeEdges,
+    runtimeIndex,
     consumerDirectory,
     packageDirectory,
     metric: row.metric,

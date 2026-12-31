@@ -7,7 +7,7 @@ export function consumerEntryArgs(entry, ...args) {
     "-e",
     `import { pathToFileURL } from "node:url";
      const entry = await import(pathToFileURL(process.argv[1]));
-     await entry.run(import.meta.resolve);`,
+     await entry.run(import.meta.resolve, import.meta.url);`,
     entry,
     ...args,
   ];

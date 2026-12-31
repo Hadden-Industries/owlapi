@@ -9,6 +9,7 @@ import {
   readFileSync,
   readdirSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { execFileSync, fork, spawnSync } from "node:child_process";
@@ -352,7 +353,7 @@ it("keeps all five workers interrupted when an optional peer appears before fina
   });
 });
 
-it.each(["subject", "dependency", "scratch"])(
+it.each(["subject", "dependency", "scratch", "node_modules link"])(
   "checks installed bytes between precheck and worker after a change to %s",
   async (change) => {
     const consumerDirectory = join(directory, "consumer");
@@ -384,6 +385,7 @@ it.each(["subject", "dependency", "scratch"])(
       run: run.run,
       consumerDirectory,
       packageDirectory,
+      runtimeEdges: [],
       requests: [{ document, imports: [] }],
     };
     const host = { environment: run.environment, outside: () => null };
@@ -397,7 +399,13 @@ it.each(["subject", "dependency", "scratch"])(
         ...original,
         measureComparisonWorker: async (_, { untimed, sampleId }) => {
           launches.push(sampleId);
-          writeFileSync(paths[change], untimed ? "2" : "1");
+          if (change === "node_modules link") {
+            const root = join(consumerDirectory, "node_modules");
+            const moved = join(directory, "moved");
+            renameSync(root, moved);
+            symlinkSync(moved, root, "junction");
+            expect(await verify()).toEqual(draft.plan.packages[0].installed);
+          } else writeFileSync(paths[change], untimed ? "2" : "1");
           return {
             ...verifiedCold,
             module: outcome.module,
@@ -418,7 +426,11 @@ it.each(["subject", "dependency", "scratch"])(
           expect(launches).toEqual(["0", "1", "2", "3", "4", "5"]);
           return;
         }
-        await expect(result).rejects.toThrow(/Installed content changed/);
+        await expect(result).rejects.toThrow(
+          change === "node_modules link"
+            ? /physical installation root/
+            : /Installed content changed/,
+        );
         expect(launches).toEqual(["0"]);
         expect(readdirSync(directory)).not.toContain(run.run + ".jsonl");
         const [file] = await recoverRuns(directory);

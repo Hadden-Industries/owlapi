@@ -14,6 +14,7 @@ import { jest, test as portableTest } from "@jest/globals";
 import { workerEnvironment } from "./worker-environment.mjs";
 import { consumerEntryArgs } from "./consumer-entry.mjs";
 import { RuntimeResolutionError } from "./runtime-resolution.mjs";
+import { runtimeFiles, writeRuntimeIndex } from "./runtime-index.mjs";
 import { verifyResolution } from "./resolution.mjs";
 import {
   precheckFailure,
@@ -160,7 +161,7 @@ async function sample({
 } = {}) {
   const directory = await mkdtemp(join(tmpdir(), "owlapi-worker-"));
   try {
-    // Self-resolution exercises the same alias without an install or symlink.
+    // Reproduce the consumer's alias without an install or symlink.
     const path = join(directory, "input.ofn");
     const file = join(directory, "request.json");
     await writeFile(path, text);
@@ -176,13 +177,20 @@ async function sample({
       };
     const installed = await installation?.(directory);
     const consumerDirectory = installed?.consumerDirectory ?? directory;
-    const packageDirectory = installed?.packageDirectory ?? directory;
+    const packageDirectory =
+      installed?.packageDirectory ?? join(directory, "node_modules/owlapi");
+    if (!installed) await mkdir(packageDirectory, { recursive: true });
     await writeFile(join(packageDirectory, "public.mjs"), source);
     if (!installed)
       await writeFile(
-        join(directory, "package.json"),
+        join(packageDirectory, "package.json"),
         JSON.stringify({ name: "owlapi", exports }),
       );
+    const runtimeIndex = await writeRuntimeIndex(
+      join(directory, "runtime.json"),
+      await runtimeFiles(consumerDirectory),
+      installed?.runtimeEdges ?? [],
+    );
     const ids = {
       caseId: "case",
       executionId: "execution",
@@ -205,8 +213,7 @@ async function sample({
         sourceTransport: "eager-string",
         consumerDirectory,
         packageDirectory,
-        runtimeEdges: [],
-        ...installed,
+        runtimeIndex,
         ...request,
         retainProgress: useSampler,
         metric,
@@ -602,6 +609,111 @@ test.each([
   },
   15000,
 );
+
+test("refuses changed runtime index bytes before importing the subject", async () => {
+  await assert.rejects(
+    sample({
+      useSampler: true,
+      preload:
+        'import {appendFileSync} from "node:fs"; appendFileSync("runtime.json"," ");',
+      source:
+        'import {writeFileSync} from "node:fs"; writeFileSync("executed","subject");' +
+        subject,
+      inspect(root) {
+        assert.equal(existsSync(join(root, "executed")), false);
+      },
+    }),
+    /outside the pinned runtime graph/u,
+  );
+});
+
+test.each(["import", "require"])(
+  "lazy %s uses only in-memory ownership",
+  async (loader) => {
+    const { result, stderr } = await sample({
+      source:
+        `
+      import fs from "node:fs";
+      import {createRequire, syncBuiltinESMExports} from "node:module";
+      const require = createRequire(new URL("./synthetic.cjs", import.meta.url));
+      for (const name of ["realpathSync","lstatSync","statSync","readFileSync","existsSync"]) {
+        const native = fs[name];
+        fs[name] = Object.assign(function(...args) {
+          // Node's own nextResolve can call these APIs from deeper frames.
+          if (new Error().stack.split("\\n")[2].includes("runtime-resolution.mjs")) console.error("hook lookup",name);
+          return native(...args);
+        },native);
+      }
+      syncBuiltinESMExports();
+      ` +
+        subject.replace(
+          "used = true;",
+          `used = true;
+        await ${loader}("./lazy.cjs");
+        try { await ${loader}("./missing.cjs"); }
+        catch(error) { console.error(error.code); }
+      `,
+        ),
+      async installation(root) {
+        const packageDirectory = join(root, "node_modules/owlapi");
+        await mkdir(packageDirectory, { recursive: true });
+        await writeFile(
+          join(packageDirectory, "package.json"),
+          '{"exports":{"./*":"./public.mjs"}}',
+        );
+        await writeFile(
+          join(packageDirectory, "lazy.cjs"),
+          'console.error("lazy evaluated")',
+        );
+        return { packageDirectory };
+      },
+    });
+    assert.equal(result.status, "completed");
+    assert.doesNotMatch(stderr, /hook lookup/u);
+    assert.match(stderr, /manager 1\r?\nlazy evaluated/u);
+    assert.equal(
+      stderr.split(
+        loader === "import" ? "ERR_MODULE_NOT_FOUND" : "MODULE_NOT_FOUND",
+      ).length,
+      3,
+    );
+  },
+);
+
+test.each([
+  ["import", 'await import("./extra.cjs")'],
+  ["require", 'require("./extra.cjs")'],
+  [
+    "unknown caller",
+    'createRequire(new URL("../../unknown.cjs",import.meta.url))("owlapi/model")',
+  ],
+  [
+    ".bin",
+    'createRequire(new URL("../.bin/tool.cjs",import.meta.url))("owlapi/model")',
+  ],
+])("rejects unverified %s ownership", async (_, operation) => {
+  await assert.rejects(
+    sample({
+      useSampler: true,
+      source:
+        `
+      import {createRequire} from "node:module";
+      import {mkdirSync,writeFileSync} from "node:fs";
+      const require=createRequire(import.meta.url);
+      mkdirSync(new URL("../.bin/",import.meta.url));
+      writeFileSync(new URL("./extra.cjs",import.meta.url),'require("node:fs").writeFileSync("executed","outside")');
+      ` +
+        subject.replace(
+          "used = true;",
+          `used = true; try { ${operation}; } catch {}`,
+        ),
+      inspect(root) {
+        assert.equal(existsSync(join(root, "executed")), false);
+      },
+    }),
+    /outside the pinned runtime graph/u,
+  );
+});
 
 // Node can skip a nearer package for a missing subpath, even when both
 // occurrences are in the same authenticated consumer.
@@ -2367,10 +2479,7 @@ test("a failed graph replay keeps the verified public model and its single obser
   assert.deepEqual(changed.observations, expected);
   assert.notEqual(changed.outcome, replay.outcome);
   for (const [action, status] of [
-    [
-      'writeFileSync(new URL("./input.ofn",import.meta.url),Uint8Array.of(255))',
-      "lost",
-    ],
+    ['writeFileSync("input.ofn",Uint8Array.of(255))', "lost"],
     ['throw Error("manager failed")', "crashed"],
     ['fetch("urn:offline").catch(()=>{})', "mismatch"],
   ]) {

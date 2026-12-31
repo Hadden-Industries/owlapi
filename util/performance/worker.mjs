@@ -264,7 +264,7 @@ function withNetworkEvidence(typed, status = typed.status) {
     outcome: comparisonIdentity({ network: true, failure: typed.outcome }),
   };
 }
-async function measure(resolveImport) {
+async function measure(resolveImport, consumerURL) {
   if (
     !cacheDisabled() ||
     !consumerDirectory ||
@@ -280,7 +280,12 @@ async function measure(resolveImport) {
   // An import failure can be caught by the package. Stop before its handler
   // or the worker's public-refusal and progress recovery paths can run.
   try {
-    guardRuntimeResolution(request, stop);
+    resolveImport = guardRuntimeResolution(
+      request,
+      stop,
+      consumerURL,
+      resolveImport,
+    );
   } catch {
     stop();
   }
@@ -491,8 +496,8 @@ async function measure(resolveImport) {
 }
 
 /** The consumer bootstrap supplies its native ESM resolver before measurement. */
-export async function run(resolveImport) {
-  let result = await measure(resolveImport).catch((error) =>
+export async function run(resolveImport, consumerURL) {
+  let result = await measure(resolveImport, consumerURL).catch((error) =>
     isManagerProfileMismatch(error)
       ? {
           ...failure("mismatch", "manager-profile", error),

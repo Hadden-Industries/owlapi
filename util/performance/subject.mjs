@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFile, readdir, writeFile } from "node:fs/promises";
+import { readFile, readdir, realpath, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { npmSemver } from "../../scripts/npm-semver.mjs";
@@ -14,10 +14,8 @@ import {
   pinnedConsumerLock,
 } from "../owlapi-reference/comparison-campaign.mjs";
 import { sha256 } from "../owlapi-reference/comparison-evidence.mjs";
-import {
-  installCandidate,
-  installedContentFiles,
-} from "../owlapi-reference/comparison-subject.mjs";
+import { installCandidate } from "../owlapi-reference/comparison-subject.mjs";
+import { runtimeFiles } from "./runtime-index.mjs";
 import { inspectPackageTarball } from "../third-party-evidence/archive-evidence.mjs";
 import { verifyResolution } from "./resolution.mjs";
 import {
@@ -107,9 +105,10 @@ export async function installSubject(
       pins,
     );
   let graph = replay ? await authenticate(prior.dependencies) : undefined;
+  const physicalDirectory = await realpath(directory);
   const { consumerDirectory, packageDirectory } = await installCandidate(
-    directory,
-    directory,
+    physicalDirectory,
+    physicalDirectory,
     { expectedVersion: version, consumerLock: graph?.lock },
   );
   const resolved = JSON.parse(
@@ -157,7 +156,7 @@ export async function installSubject(
 
   const verifyFiles = async () =>
     assertInstalledCampaignFiles(
-      await installedContentFiles(consumerDirectory),
+      await runtimeFiles(consumerDirectory),
       expected,
     );
   const installed = await verifyFiles();

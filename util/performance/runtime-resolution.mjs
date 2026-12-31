@@ -1,7 +1,8 @@
-import { lstatSync, mkdirSync, realpathSync, rmdirSync } from "node:fs";
+import { lstatSync, mkdirSync, readFileSync, rmdirSync } from "node:fs";
 import { registerHooks } from "node:module";
 import { basename, dirname, isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { sha256 } from "../owlapi-reference/comparison-evidence.mjs";
 
 /** The controller rejects an inconsistent binding or a failed resolution signal. */
 export class RuntimeResolutionError extends Error {}
@@ -102,48 +103,60 @@ export function resolutionMonitor(path) {
   };
 }
 
-/** Install only in a fresh measurement worker after loading the harness.
- * Bind both CommonJS and ESM to the nearest authenticated package owning
- * the caller and the actual file, before Node can execute that file. */
+/** The private installation must have no other writers. The controller checks
+ * it between workers, which cannot detect a substitution restored between
+ * scans. Keep native lazy resolution inside the load and check its actual
+ * result in memory before Node can execute it. */
 export function guardRuntimeResolution(
-  { consumerDirectory, packageDirectory, runtimeEdges },
+  { consumerDirectory, runtimeIndex },
   reject,
+  consumerURL,
+  resolveImport,
 ) {
-  const consumer = realpathSync(consumerDirectory);
-  const subject = realpathSync(packageDirectory);
+  const bytes = readFileSync(runtimeIndex.path);
+  if (sha256(bytes) !== runtimeIndex.sha256)
+    throw new RuntimeResolutionError("Changed runtime index");
+  const { runtimeEdges, directories } = JSON.parse(bytes.toString("utf8"));
+  const subject = "node_modules/owlapi";
   const packages = new Map([[subject, new Map()]]);
   for (const { from, name, to } of runtimeEdges) {
     if (!from) continue;
-    const caller = join(consumer, from);
-    const target = to && join(consumer, to);
-    if (!packages.has(caller)) packages.set(caller, new Map());
-    if (target && !packages.has(target)) packages.set(target, new Map());
-    packages.get(caller).set(name, target);
+    if (!packages.has(from)) packages.set(from, new Map());
+    if (to && !packages.has(to)) packages.set(to, new Map());
+    packages.get(from).set(name, to);
   }
+  const index = new Map(
+    directories.map(({ dir, root, names }) => [
+      join(consumerDirectory, dir),
+      { root, files: new Set(names) },
+    ]),
+  );
+  const loaderURL = new URL(
+    "../owlapi-reference/comparison-public-api.mjs",
+    import.meta.url,
+  ).href;
+  const publicEntries = new Set();
+  let resolving;
 
   function owner(url, parent = false) {
     if (!url?.startsWith("file:")) return;
     const file = fileURLToPath(url);
     // createRequire can use a synthetic filename in an existing directory.
-    let path = parent
-      ? realpathSync(dirname(file))
-      : dirname(realpathSync(file));
-    while (!packages.has(path)) {
-      // Unknown nested packages cannot inherit the enclosing package's edges.
-      if (basename(path) === "node_modules") return;
-      const parent = dirname(path);
-      if (parent === path) return;
-      path = parent;
-    }
-    return path;
+    const directory = index.get(dirname(file));
+    if (directory && (parent || directory.files.has(basename(file))))
+      return directory.root;
   }
 
   function permitted(specifier, parentURL, url) {
+    // import.meta.resolve can return a missing file. Let loadPublicApi do its
+    // normal existence and containment checks before authorizing an import.
+    if (parentURL === consumerURL && resolving === specifier) return true;
     const target = owner(url);
     if (!target) return false;
+    if (parentURL === loaderURL)
+      return target === subject && specifier === url && publicEntries.has(url);
     const caller = owner(parentURL, true);
-    // The harness enters through loadPublicApi's verified file URLs.
-    if (!caller) return target === subject;
+    if (!caller) return false;
     const edges = packages.get(caller);
     if (
       isAbsolute(specifier) ||
@@ -175,4 +188,14 @@ export function guardRuntimeResolution(
       return resolved;
     },
   });
+  return (specifier) => {
+    resolving = specifier;
+    try {
+      const url = resolveImport(specifier);
+      publicEntries.add(url);
+      return url;
+    } finally {
+      resolving = undefined;
+    }
+  };
 }
