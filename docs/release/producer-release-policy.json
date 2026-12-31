@@ -58,6 +58,13 @@
       "downstreamOwner": "Consumer bundled notices and dependency ownership."
     },
     {
+      "historicalRequirementId": "P20-RESOURCES-001",
+      "requirementId": "P20-PRODUCER-RESOURCES-001",
+      "preserveOwner": true,
+      "obligation": "The exact retained tarball passes the approved finite-resource, installed-package-size and browser-bundle-size budgets, with raw measurements and decisions retained as blocking gate evidence. Performance results are retained and shown to the repository owner, including every result that is beyond a limit, inconclusive or not measured. They advise. The owner's signed benchmark disposition decides.",
+      "downstreamOwner": "Consumers set their own performance acceptance."
+    },
+    {
       "historicalRequirementId": "P20-WEBVOWL-001",
       "requirementId": "P20-OWL-CONTRACT-001",
       "obligation": "Verify the stable or separately accepted same-surface package through the same installed public OWL contract suite, exact public registry coordinate, native alias, byte identity and production graph. Consumer adoption does not define producer qualification.",

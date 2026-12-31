@@ -409,7 +409,10 @@ Enabling sparse checkout after an ordinary full clone does not reclaim Git objec
 ## Preparing a pull request
 
 - Keep each change cohesive and explain its user-visible, compatibility, and provenance consequences.
-- Add focused tests before implementation changes and run the applicable package tests, lint, formatting, conformance, and performance gates.
+- Add focused tests before implementation changes and run the applicable package tests, lint, formatting, conformance checks, and benchmarks.
+  Retain performance results and show the repository owner every exceeded limit, inconclusive result, and missing measurement.
+  Under [ADR 0021](docs/adr/0021-advisory-performance-limits.md), performance results advise the owner, whose signed benchmark disposition decides whether to accept them for release.
+  The exact retained tarball must still pass the finite-resource, installed-package-size, and browser-bundle-size budgets.
 - Add a proportionate amount of comments where future maintainers need the reason for a boundary, compatibility adaptation, security rule, or non-obvious algorithm.
   Comments should explain context and constraints rather than restate syntax.
 - Update consumer documentation and machine-readable registries whenever a public capability, binding, dependency seam, limitation, or controlled deviation changes.

@@ -25,10 +25,14 @@ Java parser work must preserve the released acceptance, provider limits, fallbac
   Both passes share cancellation, deadline, and token-length controls; count the governed document token budget only once.
 - Keep detection within `maxSniffBytes`.
   Compatibility recovery is available only after a positive detector match; syntax hints do not authorize broad fallback.
-- Gate large-input mismatch detection under implementation-plan §20.6.
-  Wall time always retains the 20% relative limit.
-  Peak heap must meet that relative limit or remain below the fixed 64 KiB ceiling across 1 MiB, 4 MiB, and 16 MiB inputs.
+- Measure large-input mismatch detection under implementation-plan §20.6.
+  Compare wall time against the 20% relative limit.
+  For peak heap, report whether it meets that relative limit or remains below the fixed 64 KiB ceiling across 1 MiB, 4 MiB, and 16 MiB inputs.
   The absolute branch is never available to valid parsing, translation, publication, or rendering workloads.
+- Retain performance results and show the repository owner every excess, inconclusive case, and missing measurement.
+  Performance results never block release.
+  The owner records the decision in the [signed benchmark disposition](../adr/0021-advisory-performance-limits.md).
+  Parser resource limits, work-count tests, and the retained tarball's finite-resource, installed-package-size, and browser-bundle-size budgets remain mandatory.
 - Put every XML syntax behind one `XmlParserAdapter`: browsers use native `DOMParser`, Node loads the governed DOM implementation lazily, and neither environment-specific nodes nor parser errors cross the adapter boundary.
 - Apply the default-deny XML entity policy before DOM construction.
   Reject external subsets, external entities, parameter entities, and unsupported DTD markup; bound internal general-entity declarations, replacement length, expansion depth, and expanded bytes before parsing.
@@ -236,7 +240,7 @@ Java parser work must preserve the released acceptance, provider limits, fallbac
   Phase 13 embeds 114 entries: 60 accepted documents and 54 required syntax failures.
   Generate positive quad-count and graph-kind expectations before the adapter runs so graph normalization cannot validate itself.
 - Keep RDF 1.2 triple terms at the existing explicit unsupported OWL boundary when reconstruction cannot represent them.
-- Repeat resource, cancellation, differential, integration, browser, performance, provenance, and learning gates for the independent syntax.
+- Repeat performance measurements and the resource, cancellation, differential, integration, browser, provenance, and learning gates for the independent syntax.
 
 ## Phase 14 TriG evidence
 
@@ -251,7 +255,7 @@ Java parser work must preserve the released acceptance, provider limits, fallbac
   The other 12 former N3.js 2.2.0 exclusions are now required regression cases.
   Dependency gaps must remain enumerable and governed, never disappear from the inventory.
 - Prove that broad Notation3 implication syntax remains unsupported even though the private dependency can parse a wider language.
-- Repeat resource, cancellation, differential, integration, browser, performance, provenance, and learning gates for the independent syntax.
+- Repeat performance measurements and the resource, cancellation, differential, integration, browser, provenance, and learning gates for the independent syntax.
 
 ## Phase 15 JSON-LD evidence
 
@@ -302,7 +306,7 @@ Java parser work must preserve the released acceptance, provider limits, fallbac
 - When a legacy production has no justified OWL structural mapping, consuming it without inventing semantics can be the correct compatibility choice.
   Conversely, when a production explicitly returns an OWL axiom and the whole-document loop merely drops it, retain the intended axiom and govern the correction.
 - Keep project grammar probes, adjacent dialects, extended-dialect negatives, converted real ontologies, and first-party historical corpora as separate evidence classes.
-  A verified zero qualifying corpus is a machine-readable result, not a reason to weaken grammar, oracle, integration, resource, or performance gates.
+  Even when the machine-readable result shows no qualifying corpus, keep the grammar, oracle, integration, and resource gates and repeat the applicable performance measurements.
 - Cross-format structural evidence can use the smallest subset every format expresses cleanly.
   Filter incidental declarations, then require exact axiom keys across KRSS1, KRSS2, Functional, Manchester, OWL/XML, RDF/XML, Turtle, and DL.
 - Keep recognized-format failures fatal.

@@ -51,6 +51,44 @@ test("current release graph removes application prerequisites and preserves prod
     ),
   ).toBe(false);
 });
+test("resource and size budgets require PASS while performance advises the owner", () => {
+  const requirementId = "P20-PRODUCER-RESOURCES-001";
+  const active = buildProducerReleaseGates(historical);
+  // The catalogue carries a digest, so check the approved wording at its source.
+  expect(
+    PRODUCER_RELEASE_POLICY.replacements.find(
+      (row) => row.historicalRequirementId === "P20-RESOURCES-001",
+    ),
+  ).toEqual({
+    historicalRequirementId: "P20-RESOURCES-001",
+    requirementId,
+    preserveOwner: true,
+    obligation:
+      "The exact retained tarball passes the approved finite-resource, installed-package-size and browser-bundle-size budgets, with raw measurements and decisions retained as blocking gate evidence. Performance results are retained and shown to the repository owner, including every result that is beyond a limit, inconclusive or not measured. They advise. The owner's signed benchmark disposition decides.",
+    downstreamOwner: "Consumers set their own performance acceptance.",
+  });
+  const required = {
+    owner: "PACKAGE_MAINTAINER",
+    applicability: { mode: "ALWAYS" },
+    blocking: "REQUIRED",
+    permittedFinalResults: ["PASS"],
+    waiverPolicy: "NO_ORDINARY_WAIVER",
+  };
+  expect(
+    active.requirements.find((row) => row.requirementId === requirementId),
+  ).toMatchObject({ ...required, childGateIds: [`${requirementId}-VERIFY`] });
+  expect(
+    active.leafGates.find((row) => row.ownerRequirementId === requirementId),
+  ).toMatchObject({
+    ...required,
+    gateId: `${requirementId}-VERIFY`,
+    checklistGateIds: ["P20-CHECK-009"],
+  });
+  expect(
+    active.checklistGates.find((row) => row.gateId === "P20-CHECK-009")
+      .coveredRequirementIds,
+  ).toEqual([requirementId]);
+});
 test("migration cannot turn old PASS flags into current producer qualification", () => {
   const first = buildProducerReleaseGates(historical);
   const changed = JSON.parse(JSON.stringify(PRODUCER_RELEASE_POLICY));

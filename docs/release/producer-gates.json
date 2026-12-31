@@ -3,7 +3,7 @@
   "schemaVersion": 2,
   "catalogue": {
     "historicalCatalogueSha256": "0739ca4d182123f692c61e0ff9a4f2636144c70cd5452a3ac5feaf38003a9551",
-    "policySha256": "2e7db21ecaf075d825cac18e57e68622911e34be8d60333bf340abbb97affd3c",
+    "policySha256": "eea96733d843118483fd38f3f36c3a8d426247f4f9fcb77e94024f34fd7700cf",
     "sourcePaths": [
       "docs/implementation-plan.md",
       "docs/plans/java-api-parity-precondition.md",
@@ -1181,10 +1181,10 @@
       ]
     },
     {
-      "requirementId": "P20-RESOURCES-001",
+      "requirementId": "P20-PRODUCER-RESOURCES-001",
       "phase": 20,
-      "sourceAnchor": "p20-resources-001",
-      "requirementDigest": "sha256:2e7673300ce95301cd8a300ebad10f30b9bab5ce4357f257e878921462a1d23b",
+      "sourceAnchor": "p20-producer-resources-001",
+      "requirementDigest": "sha256:53f70260e077f9f3d5241dfd46843269836d97f71dac7a3910df62a65af2d5c1",
       "checkpoint": "20",
       "prerequisiteRequirementIds": [],
       "owner": "PACKAGE_MAINTAINER",
@@ -1193,12 +1193,12 @@
       },
       "blocking": "REQUIRED",
       "verification": {
-        "kind": "AUTOMATED",
-        "command": "npm run qualify:release -- --requirement P20-RESOURCES-001"
+        "kind": "HYBRID",
+        "command": "npm run qualify:release -- --requirement P20-PRODUCER-RESOURCES-001"
       },
       "evidence": {
         "recordPath": "docs/provenance/releases/<version>/gates.json",
-        "jsonPointer": "/requirements/P20-RESOURCES-001"
+        "jsonPointer": "/requirements/P20-PRODUCER-RESOURCES-001"
       },
       "permittedFinalResults": [
         "PASS"
@@ -1210,7 +1210,7 @@
       ],
       "waiverPolicy": "NO_ORDINARY_WAIVER",
       "childGateIds": [
-        "P20-RESOURCES-001-VERIFY"
+        "P20-PRODUCER-RESOURCES-001-VERIFY"
       ]
     },
     {
@@ -1980,7 +1980,7 @@
     {
       "gateId": "P19-CHECK-002",
       "phase": 19,
-      "rowDigest": "sha256:b0427659558820fcad722dbc21426eeb98e0a01539b0bd89173a51e029f1cf44",
+      "rowDigest": "sha256:038a3c208336e50a326aa56f252d5c22d81225940f02b7f4573324b6e1fabcfb",
       "coveredRequirementIds": [
         "P19-PRODUCER-DOCUMENTATION-001"
       ]
@@ -1988,7 +1988,7 @@
     {
       "gateId": "P19-CHECK-003",
       "phase": 19,
-      "rowDigest": "sha256:af9fbc07fd69a9577b41addf7a4f3c99d8a662cf533f6cb6a124f3d992fb8518",
+      "rowDigest": "sha256:eddda1627eb678254ed0bd3e7b34e9cad6d7d09c4f8d6bf4747eba8b398d40c8",
       "coveredRequirementIds": [
         "P19-PRODUCER-SCOPE-001"
       ]
@@ -2029,7 +2029,7 @@
     {
       "gateId": "P19-CHECK-008",
       "phase": 19,
-      "rowDigest": "sha256:872ad376cbe8f9c14a0b9bd100e403338fe26c602908cf7a7f10c25f323d8680",
+      "rowDigest": "sha256:03e4e6629773acae8f5b0f7f451cb4764113e9be128f0f2aad749230a770c233",
       "coveredRequirementIds": [
         "P19-SECURITY-GOVERNANCE-001",
         "P19-CI-NODE-FLOORS-001"
@@ -2079,7 +2079,7 @@
     {
       "gateId": "P19-CHECK-014",
       "phase": 19,
-      "rowDigest": "sha256:42adf94335292a4aed84514d2e723ae87923696875635d9032fb542e4a4391df",
+      "rowDigest": "sha256:a7dba3e2de5ad887bbfb8262e030ee54d0ad81ccdd20926cce0140880f3d155e",
       "coveredRequirementIds": [
         "P19-OWL-CONTRACT-001"
       ]
@@ -2087,7 +2087,7 @@
     {
       "gateId": "P19-CHECK-015",
       "phase": 19,
-      "rowDigest": "sha256:dc86d238215d159b65e77c005bdb01502bc199aff264bff7cfbde32db8acb2bf",
+      "rowDigest": "sha256:b47e725f6571e43b84f1b1cc77e193220331b8cfda05ecb762ab01ff3ed2bcdd",
       "coveredRequirementIds": [
         "P19-OWL-CONTRACT-001",
         "P19-DEPENDENCIES-001"
@@ -2153,7 +2153,7 @@
     {
       "gateId": "P19-CHECK-023",
       "phase": 19,
-      "rowDigest": "sha256:7ace6732cdfedda9f080e096214cf873d14c23ab3c843f9298a3657775db42f5",
+      "rowDigest": "sha256:954987b113ae6556db5b94f264780e4002abcba43826fb6c0eafbd8944a48fd2",
       "coveredRequirementIds": [
         "P19-PACKAGE-001",
         "P19-PRODUCER-DOCUMENTATION-001"
@@ -2170,7 +2170,7 @@
     {
       "gateId": "P19-CHECK-025",
       "phase": 19,
-      "rowDigest": "sha256:f3d55dc4711e665eb467ceaff661b873c886b4346fe531cfb61ffd03a8728b4d",
+      "rowDigest": "sha256:352f2eb29ce18c50c5e1ce2cca8dd8eeb6431ea1ca3db5f5bc45d9c4941d9af5",
       "coveredRequirementIds": [
         "P19-OWL-CONTRACT-001"
       ]
@@ -2186,7 +2186,7 @@
     {
       "gateId": "P19-CHECK-027",
       "phase": 19,
-      "rowDigest": "sha256:5910ee462433723b5da21618078a529d2912dddb852c7c2414c74e76a0d659d6",
+      "rowDigest": "sha256:3c3d0a12c40a3e562ab84c2faa200a17c3afbc1e9b06bfa78a7dfd7a8f60bbc0",
       "coveredRequirementIds": [
         "P19-NODE-FLOORS-001",
         "P19-LOCKED-TOOLCHAIN-001"
@@ -2195,7 +2195,7 @@
     {
       "gateId": "P19-CHECK-028",
       "phase": 19,
-      "rowDigest": "sha256:89403983b196afcecec49fd459fe9ae3f83e6940b38999135c2fb9f45cb67dad",
+      "rowDigest": "sha256:66b41162ad4b0c8338f5e683a2c96141bb1e94ca98bbb381e2de50d6a581c323",
       "coveredRequirementIds": [
         "P19-LOCKED-TOOLCHAIN-001",
         "P19-PACKAGE-001",
@@ -2205,7 +2205,7 @@
     {
       "gateId": "P19-CHECK-029",
       "phase": 19,
-      "rowDigest": "sha256:4df782ba216e3184ecf82030118f9e01dbb5a53d5025f22bf3931c18022cd4fe",
+      "rowDigest": "sha256:030fda1e5c2c9d7a959a376037b903db8d48fc0ba6cdefd29935d63590be1fad",
       "coveredRequirementIds": [
         "P19-PACKAGE-001",
         "P19-LOCKED-TOOLCHAIN-001"
@@ -2214,7 +2214,7 @@
     {
       "gateId": "P19-CHECK-030",
       "phase": 19,
-      "rowDigest": "sha256:9c25756ef3c094a404839a5939da979a622a9bad946c45c632413db2ce63fe69",
+      "rowDigest": "sha256:a14055dd32372f52b9c6ead080be28bcb7e8473e72ea05773c58e099621ed19b",
       "coveredRequirementIds": [
         "P19-PRODUCER-DOCUMENTATION-001",
         "P19-PACKAGE-001"
@@ -2223,7 +2223,7 @@
     {
       "gateId": "P19-CHECK-031",
       "phase": 19,
-      "rowDigest": "sha256:a4e689beebd29e66607682595b07fbd6909a73561921b0cba28a4ca4c8dadcd2",
+      "rowDigest": "sha256:1a74c375263945de953b95159796c2dbf411f09d2885a7a4c4dd88ef82db3adb",
       "coveredRequirementIds": [
         "P19-NODE-FLOORS-001",
         "P19-BROWSER-001"
@@ -2232,7 +2232,7 @@
     {
       "gateId": "P19-CHECK-032",
       "phase": 19,
-      "rowDigest": "sha256:a096d11eced1992e2343697a9bcab0f60df1855fcb455b133c9f25181dab1d79",
+      "rowDigest": "sha256:da4640ad22874f1531b372ddc1fd0561067da1104eac9941016b52947b2632ad",
       "coveredRequirementIds": [
         "P19-BROWSER-001",
         "P19-LOCKED-TOOLCHAIN-001"
@@ -2241,7 +2241,7 @@
     {
       "gateId": "P19-CHECK-033",
       "phase": 19,
-      "rowDigest": "sha256:610f98a805c8d29e65a8a06d2ff64ea07ae892681c821680f1b94d3bef9cf5a1",
+      "rowDigest": "sha256:9ba5255aa5ac00e4d73a0913b0d01cade91416030f806c06772e0c2f7953f905",
       "coveredRequirementIds": [
         "P19-PRODUCER-DOCUMENTATION-001"
       ]
@@ -2249,7 +2249,7 @@
     {
       "gateId": "P19-CHECK-034",
       "phase": 19,
-      "rowDigest": "sha256:e92d6b9e04f2051c01e43db1786bb56ed589413a32c93efb39efe7d98d6fed96",
+      "rowDigest": "sha256:155df462a7bbbb976bed4109a49ac98999dfd839be6a5d4c47702f88f105851b",
       "coveredRequirementIds": [
         "P19-PRODUCER-DOCUMENTATION-001"
       ]
@@ -2257,7 +2257,7 @@
     {
       "gateId": "P19-CHECK-035",
       "phase": 19,
-      "rowDigest": "sha256:b9611e8837e359692cbd104154d48a5ded18dc8d1638f683cd0430f3601aff85",
+      "rowDigest": "sha256:82fbc78fe895fd392f7ac91716d6c7676755283e364faa62a4f09c9ec365f191",
       "coveredRequirementIds": [
         "P19-PRODUCER-DOCUMENTATION-001",
         "P19-SECURITY-GOVERNANCE-001"
@@ -2266,7 +2266,7 @@
     {
       "gateId": "P19-CHECK-036",
       "phase": 19,
-      "rowDigest": "sha256:ef5bdb5c354518122a7cda851e6c7225124ee7d4637eff6dadccb8b842c1d281",
+      "rowDigest": "sha256:217211bcb4e8876021fa61dd0d2355caa818170082d747143351c4fb46fd1f51",
       "coveredRequirementIds": [
         "P19-PRODUCER-DOCUMENTATION-001",
         "P19-PACKAGE-001"
@@ -2275,7 +2275,7 @@
     {
       "gateId": "P19-CHECK-037",
       "phase": 19,
-      "rowDigest": "sha256:4965af9ffb0b71afdc797e71c6aa31cf6003ac17b08808d445306c9698a22459",
+      "rowDigest": "sha256:0a106952e8b43f94137353285b2482821ab93dcb7ea7f77e6d83c8767e8112cb",
       "coveredRequirementIds": [
         "P19-PRODUCER-DOCUMENTATION-001"
       ]
@@ -2283,7 +2283,7 @@
     {
       "gateId": "P19-CHECK-038",
       "phase": 19,
-      "rowDigest": "sha256:27d65b079727d2b688526c1d0e8747844ec619190002835515afc8770d24e6ae",
+      "rowDigest": "sha256:98c4026d82ac9aeabc6a01b0630222b8d70e3c8b1275ab4f52cfcea95edd2d43",
       "coveredRequirementIds": [
         "P19-PUBLICATION-001",
         "P19-CI-NODE-FLOORS-001"
@@ -2316,7 +2316,7 @@
     {
       "gateId": "P19-CHECK-042",
       "phase": 19,
-      "rowDigest": "sha256:4e5dcb7f03f1b5c1cc1c84aa502f6f0d4fbea80188576ae3d4ed5fa848536fa0",
+      "rowDigest": "sha256:0bae65bc0797e4d61fa33e2f0c60b99625479186628cbe00a9632d9dfbee6f70",
       "coveredRequirementIds": [
         "P19-NAMESPACE-001",
         "P19-PRODUCER-DOCUMENTATION-001"
@@ -2398,7 +2398,7 @@
     {
       "gateId": "P19-CHECK-052",
       "phase": 19,
-      "rowDigest": "sha256:f526f4552b8a9d9f7e1f9730ebd983f83d93e18bf75589dd8345215d83115fe7",
+      "rowDigest": "sha256:6ba3b9639832bc7e3a8dd8b29f56318c51c342927366915b6e7fcf0d2b8a7507",
       "coveredRequirementIds": [
         "P19-RIGHTS-001",
         "P19-PRODUCER-DOCUMENTATION-001"
@@ -2423,7 +2423,7 @@
     {
       "gateId": "P19-CHECK-055",
       "phase": 19,
-      "rowDigest": "sha256:e0c95c69459b7a3f93ee9fe5eec74ce6b2b7bea8d344b4c1266288b53f16cf65",
+      "rowDigest": "sha256:7bb74d6f19d4cc5b42b9472c55fa87c6fba0a36fda3c1373cc29e47df93a7cf3",
       "coveredRequirementIds": [
         "P19-RIGHTS-001",
         "P19-PRODUCER-DOCUMENTATION-001"
@@ -2450,7 +2450,7 @@
     {
       "gateId": "P19-CHECK-058",
       "phase": 19,
-      "rowDigest": "sha256:559dcf4406012356beb5f2d3ee429a6c8c55ff02913432624b260eeea5167572",
+      "rowDigest": "sha256:32d63ce72273fdc0edbbec1333abb91fb8bc91e1082a804610434c2110384e18",
       "coveredRequirementIds": [
         "P19-PACKAGE-001",
         "P19-PRODUCER-DOCUMENTATION-001"
@@ -2475,7 +2475,7 @@
     {
       "gateId": "P19-CHECK-061",
       "phase": 19,
-      "rowDigest": "sha256:69ed7343f5cac423588496f8c77ab84bc032a3aff4058af4d4ee6e526f0f22d0",
+      "rowDigest": "sha256:47bb909f82f0b2976c3abea3f20f7bdbf31a7f6830dfddb2d1d16ee2439a7059",
       "coveredRequirementIds": [
         "P19-DEPENDENCIES-001",
         "P19-SECURITY-GOVERNANCE-001",
@@ -2485,7 +2485,7 @@
     {
       "gateId": "P19-CHECK-062",
       "phase": 19,
-      "rowDigest": "sha256:e5f0d746e5e43db70aea7e28c7dc337fe6315eac1bb0dcff355b178ba62d0e40",
+      "rowDigest": "sha256:ebe3cd329dc54abb8b6576b0845c433ee62806c8cbd9db2fabf82faf3b6986ef",
       "coveredRequirementIds": [
         "P19-CI-NODE-FLOORS-001"
       ]
@@ -2493,7 +2493,7 @@
     {
       "gateId": "P19-CHECK-063",
       "phase": 19,
-      "rowDigest": "sha256:4a9ff29fe56d99205eedbd24dd96022f7e4edb94a68a667a6b024fc5387bc430",
+      "rowDigest": "sha256:a042e0e169382c29fedc4cd0a9f91727eab031ead1d248c50325e95352812d2c",
       "coveredRequirementIds": [
         "P19-CI-NODE-FLOORS-001"
       ]
@@ -2501,7 +2501,7 @@
     {
       "gateId": "P19-CHECK-064",
       "phase": 19,
-      "rowDigest": "sha256:cfddb21456c3979fda652407f3dc94778d2f717a0c250649afdfd5bde4e25aa8",
+      "rowDigest": "sha256:eb9a849e8c694117c95a032f6fa9f361c0cd91641b951dc137949891b9aa764e",
       "coveredRequirementIds": [
         "P19-CI-NODE-FLOORS-001",
         "P19-NODE-FLOORS-001"
@@ -2510,7 +2510,7 @@
     {
       "gateId": "P19-CHECK-065",
       "phase": 19,
-      "rowDigest": "sha256:7e3b0336f29f3cbd56508fb520b45d4e2c4ce619d139bacaeec6e0e9620d12eb",
+      "rowDigest": "sha256:eaa4c0b2ea22ce6b19da997505688852128d91ee03e73bfda92706627ad1f19f",
       "coveredRequirementIds": [
         "P19-CI-NODE-FLOORS-001",
         "P19-EVIDENCE-001"
@@ -2519,7 +2519,7 @@
     {
       "gateId": "P19-CHECK-066",
       "phase": 19,
-      "rowDigest": "sha256:91d0a599e018f2ccae465ef3909ca44b705bd696a61106aef7255e219fa70e83",
+      "rowDigest": "sha256:088574ab39516b9c230805098d56881648ac1ee26b02a18ae7d55fedad6d6ec5",
       "coveredRequirementIds": [
         "P19-CI-NODE-FLOORS-001",
         "P19-NODE-FLOORS-001"
@@ -2528,7 +2528,7 @@
     {
       "gateId": "P19-CHECK-067",
       "phase": 19,
-      "rowDigest": "sha256:98b172caceea3e9aee3af48b66cd0a0e4b47324e2e5856c561bd8e8c08dc30d4",
+      "rowDigest": "sha256:b51786575c52bf279751a3111de155c2284fb9a79ec44b72a4697d78c99ec8b6",
       "coveredRequirementIds": [
         "P19-NODE-FLOORS-001",
         "P19-CI-NODE-FLOORS-001"
@@ -2537,7 +2537,7 @@
     {
       "gateId": "P19-CHECK-068",
       "phase": 19,
-      "rowDigest": "sha256:16c535350ba059c2e0c721457832a5e7a5bd28f9f63999806bb0959ece8e66f7",
+      "rowDigest": "sha256:f923376c436ee4e17937b831edd4947812d047f3f7c34184f6c2f8cfb58e7232",
       "coveredRequirementIds": [
         "P19-CI-NODE-FLOORS-001",
         "P19-LOCKED-TOOLCHAIN-001"
@@ -2546,7 +2546,7 @@
     {
       "gateId": "P19-CHECK-069",
       "phase": 19,
-      "rowDigest": "sha256:52eff47694b649467077371124dec32ca7eda5b06c2c48cce4dae0e16d3ca244",
+      "rowDigest": "sha256:a9de6183e73aa34f5e5aba9e9e4e0eaab186b330c39497860da093ba40496835",
       "coveredRequirementIds": [
         "P19-CI-NODE-FLOORS-001"
       ]
@@ -2554,7 +2554,7 @@
     {
       "gateId": "P19-CHECK-070",
       "phase": 19,
-      "rowDigest": "sha256:38a11763a71f21c8dcd0416861719e6cc16d8690df0f09f013bfdf2521a1c85d",
+      "rowDigest": "sha256:d23eb28d65f8524b5dd4eec6c8601665ecde5ac3caba992e24b83355a22181b9",
       "coveredRequirementIds": [
         "P19-CI-NODE-FLOORS-001",
         "P19-GATES-001"
@@ -2563,7 +2563,7 @@
     {
       "gateId": "P19-CHECK-071",
       "phase": 19,
-      "rowDigest": "sha256:3c90fd10e98c8dd3d943b7e2a5090bc92e89c6bd087e2368b3dfe4b2ec7f17cf",
+      "rowDigest": "sha256:856a712fe65933289fa26ff0c39ed7e86a296d6e559b7a9fd3a756e11d7a4729",
       "coveredRequirementIds": [
         "P19-CI-NODE-FLOORS-001"
       ]
@@ -2571,7 +2571,7 @@
     {
       "gateId": "P19-CHECK-072",
       "phase": 19,
-      "rowDigest": "sha256:51f80ca917ebdb88af1373a4ff4d9f87b9d7d2f995409a449ede8ec9c378d970",
+      "rowDigest": "sha256:1b1db68f5ae3fcb54520abd9b358b7d039a6b1141113bd7cda0b533c922d8fe2",
       "coveredRequirementIds": [
         "P19-CI-NODE-FLOORS-001"
       ]
@@ -2579,7 +2579,7 @@
     {
       "gateId": "P19-CHECK-073",
       "phase": 19,
-      "rowDigest": "sha256:fb94715c1bdfe4bd733ab32ea4e3b1cc459a4233ac5d2e2e58b9b3a27fd197a6",
+      "rowDigest": "sha256:25e50692936eb1260837102a0bee5f305896818ba33d44c156f277e664bce21a",
       "coveredRequirementIds": [
         "P19-CI-NODE-FLOORS-001",
         "P19-SECURITY-GOVERNANCE-001"
@@ -2588,7 +2588,7 @@
     {
       "gateId": "P19-CHECK-074",
       "phase": 19,
-      "rowDigest": "sha256:2d446d6635d9179d6c534d42536480a2f5bffee9179af3e77ca8e3ad6a593b43",
+      "rowDigest": "sha256:8c9d5c9e96e91bbb6b854a132bc9c44f477272d4c874005581fc25bbf84d3831",
       "coveredRequirementIds": [
         "P19-DEPENDENCIES-001",
         "P19-CI-NODE-FLOORS-001"
@@ -2597,7 +2597,7 @@
     {
       "gateId": "P19-CHECK-075",
       "phase": 19,
-      "rowDigest": "sha256:3a8f7aff8798b2f5925a36f8b1aa7a9f48a518162b65c4dc80a874430479fdb8",
+      "rowDigest": "sha256:575bf449a16a8854a40ee6433b83ce36cb9614d798b82cceab41a56f93aab2c5",
       "coveredRequirementIds": [
         "P19-DEPENDENCIES-001",
         "P19-SECURITY-GOVERNANCE-001",
@@ -2607,7 +2607,7 @@
     {
       "gateId": "P19-CHECK-076",
       "phase": 19,
-      "rowDigest": "sha256:e60f79c61cae604bb1c46df044f5a855257958c09fcde8319803ed81322978c4",
+      "rowDigest": "sha256:55a076749e9433b7324e938d549b093cda983090dfe71b923a64548a8056f4a8",
       "coveredRequirementIds": [
         "P19-LOCKED-TOOLCHAIN-001",
         "P19-CI-NODE-FLOORS-001"
@@ -2643,7 +2643,7 @@
     {
       "gateId": "P19-CHECK-080",
       "phase": 19,
-      "rowDigest": "sha256:dee5680ee60c06b96a756836e347ae5a4f92349b57eabd23455810bdbc787d97",
+      "rowDigest": "sha256:c6a1d8610fe5bf5141e8be4aa06d6cd442ada878fef6bfa7092da73206f5ebf4",
       "coveredRequirementIds": [
         "P19-PUBLICATION-001",
         "P19-EVIDENCE-001",
@@ -2678,7 +2678,7 @@
     {
       "gateId": "P19-CHECK-084",
       "phase": 19,
-      "rowDigest": "sha256:a645812055684e4ab4fee7bf2f0752b7cd6aeefa4625b84307933e5f9bd24998",
+      "rowDigest": "sha256:f926a7c9f39c2a9d3339eb4d2812fd1ae671ee644861073c0e75357a74a004ed",
       "coveredRequirementIds": [
         "P19-PUBLICATION-001",
         "P19-CI-NODE-FLOORS-001"
@@ -2687,7 +2687,7 @@
     {
       "gateId": "P19-CHECK-085",
       "phase": 19,
-      "rowDigest": "sha256:0baf2dd5f779bdf9014df5ce5dd9b3aa74e7eafae5009602cad9206e6e6259dd",
+      "rowDigest": "sha256:86eb927508f41a80566c10921b8bb48e4a3e1a94d106e60dba83c743cb4aba2a",
       "coveredRequirementIds": [
         "P19-PUBLICATION-001",
         "P19-CI-NODE-FLOORS-001"
@@ -2705,7 +2705,7 @@
     {
       "gateId": "P19-CHECK-087",
       "phase": 19,
-      "rowDigest": "sha256:7f015a724811dfabe306ef6a5874aabc2304c534dd27e78c002f334120b92500",
+      "rowDigest": "sha256:bd5ecfed18cba66eb38ac873647a40e931a7f3491e37599191a11c746a3f1dff",
       "coveredRequirementIds": [
         "P19-PUBLIC-AVAILABILITY-001",
         "P19-EVIDENCE-001"
@@ -2730,7 +2730,7 @@
     {
       "gateId": "P19-CHECK-090",
       "phase": 19,
-      "rowDigest": "sha256:c2b50af05eea8713075108a5f1ad2a95ad01345ebe5717a833e1b801c6e479f8",
+      "rowDigest": "sha256:9cba2c1f4261d598181d444920f6f5b1b4b29f1fc1e5b7cdbb0d9daf4c955f49",
       "coveredRequirementIds": [
         "P19-CI-NODE-FLOORS-001",
         "P19-PUBLICATION-001"
@@ -2756,7 +2756,7 @@
     {
       "gateId": "P19-CHECK-093",
       "phase": 19,
-      "rowDigest": "sha256:f2346b0200ca26196772225ae483e5b759f944f3a90c60d6b39686b8e6af1597",
+      "rowDigest": "sha256:8844f44e33363ec82afb59319954bb54fc2bc7e138ffd706421ce54d826c1fe2",
       "coveredRequirementIds": [
         "P19-EVIDENCE-001",
         "P19-GATES-001",
@@ -2832,7 +2832,7 @@
     {
       "gateId": "P20-CHECK-008",
       "phase": 20,
-      "rowDigest": "sha256:2799c436aeefcebb9685405a37bd492c526098d2a0b953b42166aa4dbab8a8c3",
+      "rowDigest": "sha256:f7ab60d867d6b58f191578fe2b513c752947a3df11af25f61c341a2c6d8ebf94",
       "coveredRequirementIds": [
         "P20-RELEASE-001",
         "P20-CHANNEL-001",
@@ -2851,9 +2851,9 @@
     {
       "gateId": "P20-CHECK-009",
       "phase": 20,
-      "rowDigest": "sha256:53fdfef272cd6eac9fad10bc603b38cb520fbd25fcf97cfd6b6577c2efb93386",
+      "rowDigest": "sha256:090982d8feeb947d0bdbefebfb4b97b65c08d98a838546f9090aec34047e62f5",
       "coveredRequirementIds": [
-        "P20-RESOURCES-001"
+        "P20-PRODUCER-RESOURCES-001"
       ]
     },
     {
@@ -2884,7 +2884,7 @@
     {
       "gateId": "P20-CHECK-013",
       "phase": 20,
-      "rowDigest": "sha256:538d4163421f467358d75cf1679a67da5bf05e0743c5b0c639cf8d69292e3158",
+      "rowDigest": "sha256:6131aab51774caca65e9bcdddce286696d3257d83d9abfadc422e41e5a7c2493",
       "coveredRequirementIds": [
         "P20-OWL-CONTRACT-001"
       ]
@@ -2892,7 +2892,7 @@
     {
       "gateId": "P20-CHECK-014",
       "phase": 20,
-      "rowDigest": "sha256:312644ba3526d8572b1576eb3048d022cff30aaba55fe1c98de20b7c120ac88f",
+      "rowDigest": "sha256:d9bb35c64821eb656fca5a59b7d140a956aeb294c468141a09f93c5ebfd63663",
       "coveredRequirementIds": [
         "P20-PRODUCER-BACKUP-001"
       ]
@@ -2958,7 +2958,7 @@
     {
       "gateId": "P21-CHECK-003",
       "phase": 21,
-      "rowDigest": "sha256:e9120b5afab299577133a9c659b4ffaa68fce38b4fabdce183ffc03dd91a12d7",
+      "rowDigest": "sha256:dffea74217fe2175d3937956593d952627bf158c0c6ecbd5f57f05d138ab1a6a",
       "coveredRequirementIds": [
         "P21-OWL-CONTRACT-001"
       ]
@@ -2966,7 +2966,7 @@
     {
       "gateId": "P21-CHECK-004",
       "phase": 21,
-      "rowDigest": "sha256:209e5a916b650c17823e3532a4f0b6c11b3bfd122a5aa701461f3282778c1977",
+      "rowDigest": "sha256:62494acef2d377324e27faeba3cb37192e9c66248eb07078c9516e31d4af4ad1",
       "coveredRequirementIds": [
         "P21-PRODUCER-CHECKPOINT-001"
       ]
@@ -3038,7 +3038,7 @@
     {
       "gateId": "P22-CHECK-009",
       "phase": 22,
-      "rowDigest": "sha256:ccbec865f1eac3f84251a6eca87045587a890eb5ca1d9ffe6c57578aed58fe54",
+      "rowDigest": "sha256:b96a51493c27546553a52eae060a08bb90ccc80003a119d2b9074d00cc89aff0",
       "coveredRequirementIds": [
         "P22-OWL-CONTRACT-001"
       ]
@@ -3054,7 +3054,7 @@
     {
       "gateId": "P22-CHECK-011",
       "phase": 22,
-      "rowDigest": "sha256:75c58b4c486ba7731757f2365e1140cbdc09c32103ef7088649bd16d33f7c5fa",
+      "rowDigest": "sha256:d635f5637c4cb42b88838bc5e0aaaec24a09017283e1e22a434ee8984a140e4c",
       "coveredRequirementIds": [
         "P22-PRODUCER-CORPUS-001"
       ]
@@ -4225,8 +4225,8 @@
       "waiverPolicy": "NO_ORDINARY_WAIVER"
     },
     {
-      "gateId": "P20-RESOURCES-001-VERIFY",
-      "ownerRequirementId": "P20-RESOURCES-001",
+      "gateId": "P20-PRODUCER-RESOURCES-001-VERIFY",
+      "ownerRequirementId": "P20-PRODUCER-RESOURCES-001",
       "checklistGateIds": [
         "P20-CHECK-009"
       ],
@@ -4236,12 +4236,12 @@
       },
       "blocking": "REQUIRED",
       "verification": {
-        "kind": "AUTOMATED",
-        "command": "npm run qualify:release -- --requirement P20-RESOURCES-001"
+        "kind": "HYBRID",
+        "command": "npm run qualify:release -- --requirement P20-PRODUCER-RESOURCES-001"
       },
       "evidence": {
         "recordPath": "docs/provenance/releases/<version>/gates.json",
-        "jsonPointer": "/requirements/P20-RESOURCES-001"
+        "jsonPointer": "/requirements/P20-PRODUCER-RESOURCES-001"
       },
       "permittedFinalResults": [
         "PASS"
