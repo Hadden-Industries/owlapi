@@ -287,6 +287,7 @@ const records = performanceModules(
   "dependency-pins",
   "load-observation",
   "block-observation",
+  "isolated-observation",
   "block-receipts",
 );
 const measurementInternals = performanceModules(
@@ -297,6 +298,7 @@ const measurementInternals = performanceModules(
   "binding-probe",
   "block-host",
   "block-owner",
+  "isolated-trial",
   "block-packed",
   "block-plan",
   "block-subjects",

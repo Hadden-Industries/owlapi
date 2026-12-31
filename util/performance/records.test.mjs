@@ -1,4 +1,5 @@
 /** Exercise the run formats against isolated files, including real process exits. */
+import { isolatedLoadReport } from "../owlapi-reference/comparison-performance.mjs";
 import { jest } from "@jest/globals";
 import { comparisonIdentity } from "../owlapi-reference/comparison-evidence.mjs";
 import {
@@ -43,6 +44,9 @@ import { verifyInputs } from "./verify-inputs.mjs";
 import * as planner from "./plan.mjs";
 import * as runner from "./runner.mjs";
 import {
+  isolatedDispatch,
+  isolatedWorker,
+  verifyIsolatedRun,
   blockDispatch,
   blockHeaders,
   blockWorker,
@@ -6615,3 +6619,340 @@ it.each(["complete", "interrupted", "failed", "refused", "retry"])(
     expect(() => verifyBlockRuns(records.reverse())).toThrow();
   },
 );
+
+async function isolatedExample(engine, together = false) {
+  const { schedule, rows, dispatch } = await comparisonExample(true);
+  const js = engine === "js";
+  const subject = schedule.packages[js ? 0 : 1];
+  const { environment } = dispatch;
+  for (const field of ["clock", "sampler", "resolvedModule"])
+    delete environment[field];
+  if (!js) {
+    delete environment.runtime;
+    delete environment.compileCache;
+  }
+  delete schedule.rounds;
+  delete schedule.seed;
+  const entry = rows[0];
+  delete entry.semantic;
+  delete entry.javaOwner;
+  return {
+    plan: {
+      ...schedule,
+      protocol: "isolated-load/1",
+      mode: "standalone",
+      engine: js ? "javascript" : "java",
+      packages: [subject],
+      performanceProtocol: { coldSamples: 2, warmups: 1, repetitions: 4 },
+      isolatedLoad: {
+        engines: together ? ["js", "java"] : [engine],
+        sourceTransport: "stream",
+        materializeAxioms: true,
+        allocationProfile: js && !together,
+      },
+    },
+    cases: [entry],
+    run: {
+      ...run,
+      run: newRunId(),
+      subject: comparisonIdentity(subject),
+      launch: dispatch.launch,
+      environment,
+    },
+  };
+}
+
+function isolatedOriginal(header, i) {
+  const { caseId, executionId } = header.cases[0];
+  const java = header.plan.engine === "java";
+  const sampleId = (java ? "java" : "js") + "-cold-" + i;
+  const verifiedProfiles = header.plan.isolatedLoad.allocationProfile
+    ? ["-load.heapprofile", ".heapprofile"].map((suffix) => ({
+        name: sampleId + suffix,
+        byteLength: 100,
+        sha256: digest(sampleId + suffix),
+      }))
+    : [];
+  const memory = [
+    ...checkpoints,
+    { ...checkpoints[1], phase: "materialized", peakRssBytes: 300 },
+  ].map((point) => {
+    const copy = { ...point };
+    if (java) {
+      delete copy.externalBytes;
+      delete copy.arrayBufferBytes;
+    }
+    return copy;
+  });
+  return {
+    verifiedProfiles,
+    sample: {
+      caseId,
+      executionId,
+      sampleId,
+      kind: "sample",
+      status: "completed",
+      workerWindow: { startedAtMs: 100 + 2 * i, finishedAtMs: 101 + 2 * i },
+      checkpoints: memory,
+      networkAttempts: 0,
+      wallNanos: [17 + i],
+      axioms: 6,
+      witness: {
+        identity: { ontologyIRI: "urn:private", versionIRI: null },
+        axioms: 6,
+        ontologyAnnotations: 1,
+        imports: [],
+      },
+      ...(!java && { sourceTransport: "stream" }),
+      ...(verifiedProfiles.length && {
+        allocationProfile: verifiedProfiles[0],
+      }),
+    },
+  };
+}
+
+it.each([
+  ["js", false, [1, 2]],
+  ["java", false, [1, 2]],
+  ["js", true, [1, 3]],
+  ["java", true, [2, 4]],
+])(
+  "keeps isolated %s cold positions (both %s)",
+  async (engine, both, order) => {
+    const header = await isolatedExample(engine, both);
+    const turns = isolatedDispatch(header.plan, header.cases);
+    expect(turns.map((turn) => turn.n)).toEqual(order);
+    const file = await createRun(directory, header);
+    const originals = order.map((_, i) => isolatedOriginal(header, i));
+    for (const [i, n] of order.entries()) {
+      const { sample, verifiedProfiles } = originals[i];
+      const row = isolatedWorker(header, n, sample, verifiedProfiles);
+      expect(JSON.stringify(row)).not.toMatch(/urn:private|heapprofile/);
+      const bad = structuredClone(row);
+      bad.observation.isolated.witness.axioms++;
+      await expect(file.append(bad)).rejects.toThrow();
+      const extra = structuredClone(row);
+      extra.observation.isolated.path = "private";
+      await expect(file.append(extra)).rejects.toThrow();
+      await expect(file.append({ ...row, n: n + 1 })).rejects.toThrow();
+      file.beforeLaunch(1, undefined, n);
+      await file.append(row);
+    }
+    const record = await readRun(await file.seal());
+    expect(record.run.campaign).toBeNull();
+    expect(record.run.roster).toBeUndefined();
+    expect(record.end).toMatchObject({ planned: 2, recorded: 2 });
+    const replay = verifyIsolatedRun(record, header, originals);
+    expect(replay).toEqual(originals.map(({ sample }) => sample));
+    if (!both) {
+      const report = isolatedLoadReport(
+        { [engine]: { cold: replay } },
+        { ...header.plan.isolatedLoad, coldSamples: 2 },
+        header.cases[0],
+      );
+      expect(report.status).toBe(
+        engine === "js" ? "diagnostic-only" : "observed",
+      );
+      expect(
+        (report.summary ?? report.diagnosticSummary)[engine],
+      ).toMatchObject({ coldMedianNanos: 17.5, materializedPeakBytes: 300 });
+    }
+    const stale = structuredClone(header);
+    stale.run.launch = digest("other");
+    expect(() => verifyIsolatedRun(record, stale, originals)).toThrow();
+    const changed = structuredClone(originals);
+    changed[0].sample.witness.identity.ontologyIRI = "urn:other";
+    expect(() => verifyIsolatedRun(record, header, changed)).toThrow();
+    if (originals[0].verifiedProfiles.length) {
+      originals[0].verifiedProfiles[1].sha256 = digest("swapped");
+      expect(() => verifyIsolatedRun(record, header, originals)).toThrow();
+    }
+  },
+);
+
+it("recovers a private worker failure prefix without granting completion", async () => {
+  const header = await isolatedExample("java");
+  const file = await createRun(directory, header);
+  const { caseId, executionId } = header.cases[0];
+  const row = isolatedWorker(header, 1, {
+    caseId,
+    executionId,
+    sampleId: "java-cold-0",
+    status: "failed",
+    kind: "worker-error",
+    category: "private category",
+    workerWindow: { startedAtMs: 1, finishedAtMs: 2 },
+  });
+  await file.append(row);
+  await expect(file.seal()).rejects.toThrow(/Incomplete isolated/);
+  const [path] = await recoverRuns(directory);
+  const record = await readRun(path);
+  expect(record.end).toMatchObject({ state: "interrupted", recorded: 1 });
+  expect(record.workers).toEqual([row]);
+  expect(JSON.stringify(record)).not.toContain("private category");
+  expect(() => verifyIsolatedRun(record, header, [])).toThrow();
+});
+
+it("rejects isolated role, subject, runtime and size drift before launch", async () => {
+  const header = await isolatedExample("java");
+  for (const change of [
+    (item) => (item.plan.isolatedLoad.engines = ["js"]),
+    (item) => (item.plan.isolatedLoad.engines = ["java", "js"]),
+    (item) => (item.run.control = true),
+    (item) => item.plan.controls.pop(),
+    (item) => (item.plan.isolatedLoad.allocationProfile = true),
+    (item) => (item.plan.packages[0].orderedIdentity = digest("other")),
+    (item) => (item.run.environment.runtime = "v26.15.1"),
+    (item) => (item.plan.performanceProtocol.coldSamples = 1000000),
+  ]) {
+    const changed = structuredClone(header);
+    change(changed);
+    await expect(createRun(directory, changed)).rejects.toThrow();
+  }
+});
+
+async function isolatedTrialFixture(engines = ["js", "java"]) {
+  const fixtures = await Promise.all(
+    engines.map((engine) => isolatedExample(engine, engines.length === 2)),
+  );
+  const { plan, cases, run } = fixtures[0];
+  const { isolatedLoad, performanceProtocol } = plan;
+  const order = [0, 1].flatMap((i) =>
+    engines.map((role) => role + "-cold-" + i),
+  );
+  const output = join(directory, "private");
+  mkdirSync(join(output, cases[0].caseId), { recursive: true });
+  const input = {
+    directory,
+    output,
+    cases,
+    method: { code: plan.code, harness: plan.harness },
+    policy: plan,
+    environment: run.environment,
+    isolatedLoad,
+    participants: engines.map((engine, i) => ({
+      engine,
+      identity: fixtures[i].plan.packages[0],
+      run: fixtures[i].run.run,
+    })),
+    start: {
+      platform: "win32",
+      protectedJob: true,
+      envelope: { name: plan.envelope },
+      requestedMemory: { nodeHeapMiB: 2048, javaHeapMiB: 2048, jobMiB: 4096 },
+      measurementScope: "manager-load",
+      sourceTiming: null,
+      isolatedLoad,
+      requestedProtocol: performanceProtocol,
+      roster: order.map((sampleId) => ({ caseId: cases[0].caseId, sampleId })),
+    },
+  };
+  const samples = [];
+  const workload = {
+    verify: jest.fn(async () => {}),
+    async sample(n, slot) {
+      expect(n).toBe(1);
+      expect(slot.sampleId).toBe(order[samples.length]);
+      const fixture = fixtures[engines.indexOf(slot.engine)];
+      const { sample } = isolatedOriginal(
+        fixture,
+        Number(slot.sampleId.at(-1)),
+      );
+      const start = 100 + 2 * samples.length;
+      sample.workerWindow = { startedAtMs: start, finishedAtMs: start + 1 };
+      if (isolatedLoad.allocationProfile) {
+        for (const suffix of ["-load.heapprofile", ".heapprofile"]) {
+          const name = slot.sampleId + suffix;
+          writeFileSync(join(output, slot.caseId, name), name);
+        }
+        sample.allocationProfile.byteLength =
+          sample.allocationProfile.name.length;
+      }
+      samples.push(sample);
+      return sample;
+    },
+  };
+  return { input, samples, workload, order };
+}
+
+it("preflights all isolated files and publishes no pair", async () => {
+  const { runIsolatedProtocol, publishIsolated } =
+    await import("./isolated-trial.mjs");
+  const { input, samples, workload, order } = await isolatedTrialFixture();
+  const prepared = await runIsolatedProtocol(input, workload);
+  expect(samples.map((sample) => sample.sampleId)).toEqual(order);
+  expect(workload.verify).toHaveBeenCalledTimes(2);
+  const stale = structuredClone(prepared);
+  stale[1].sha256 = digest("changed");
+  await expect(publishIsolated(input, samples, stale)).rejects.toThrow();
+  const overlap = structuredClone(samples);
+  overlap[1].workerWindow.startedAtMs = 100;
+  await expect(publishIsolated(input, overlap, prepared)).rejects.toThrow(
+    /Overlapping/,
+  );
+  expect(
+    readdirSync(directory).filter((name) => name.endsWith(".partial.jsonl")),
+  ).toHaveLength(2);
+  const paths = await publishIsolated(input, samples, prepared);
+  const files = await Promise.all(paths.map(readRun));
+  expect(files.map((file) => file.workers.map((row) => row.n))).toEqual([
+    [1, 3],
+    [2, 4],
+  ]);
+  for (const file of files) {
+    expect(file.run.campaign).toBeNull();
+    expect(file.run.roster).toBeUndefined();
+    expect(file.run.launch).toBe(comparisonIdentity(input.start));
+    expect(file.end.state).toBe("complete");
+  }
+});
+
+it("checks both private allocation profiles again after drain", async () => {
+  const { runIsolatedProtocol, publishIsolated } =
+    await import("./isolated-trial.mjs");
+  const { input, samples, workload } = await isolatedTrialFixture(["js"]);
+  const prepared = await runIsolatedProtocol(input, workload);
+  const folder = join(input.output, input.cases[0].caseId);
+  for (const suffix of ["-load.heapprofile", ".heapprofile"]) {
+    const name = "js-cold-1" + suffix;
+    writeFileSync(join(folder, name), "changed");
+    await expect(publishIsolated(input, samples, prepared)).rejects.toThrow();
+    writeFileSync(join(folder, name), name);
+  }
+  const [path] = await publishIsolated(input, samples, prepared);
+  expect(readFileSync(path, "utf8")).not.toContain("heapprofile");
+});
+
+it("rejects roster drift before launch and preserves a typed Java failure", async () => {
+  const { runIsolatedProtocol } = await import("./isolated-trial.mjs");
+  const { input, samples, workload } = await isolatedTrialFixture(["java"]);
+  const changed = structuredClone(input);
+  await expect(
+    runIsolatedProtocol(input, { ...workload, verify: async () => false }),
+  ).rejects.toThrow(/admission refused/);
+  changed.start.roster[0].sampleId = "java-warm-0";
+  await expect(runIsolatedProtocol(changed, workload)).rejects.toThrow();
+  expect(samples).toEqual([]);
+  const { caseId, executionId } = input.cases[0];
+  await expect(
+    runIsolatedProtocol(input, {
+      ...workload,
+      async sample(n, slot) {
+        if (slot.sampleId === "java-cold-1") throw Error("interrupted");
+        return {
+          caseId,
+          executionId,
+          sampleId: slot.sampleId,
+          status: "failed",
+          kind: "worker-error",
+          category: "private category",
+          workerWindow: { startedAtMs: 1, finishedAtMs: 2 },
+        };
+      },
+    }),
+  ).rejects.toThrow("interrupted");
+  const [path] = await recoverRuns(directory);
+  const file = await readRun(path);
+  expect(file.end).toMatchObject({ state: "interrupted", recorded: 1 });
+  expect(JSON.stringify(file.workers)).not.toContain("private category");
+});

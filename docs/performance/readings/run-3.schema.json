@@ -1,8 +1,20 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "OwlAPI typed performance run v3",
-  "description": "Standalone Java ontology loads, parser and API programs, scheduled preserve-load comparisons and comparison-load/1 worker blocks with a drained host receipt. Each line is a compact UTF-8 object followed by LF. The plan selects a single protocol. Only a verified dispatch and its complete evidence can support a comparison.",
+  "description": "Standalone isolated cold loads, Java ontology loads, parser and API programs, scheduled preserve-load comparisons and comparison-load/1 worker blocks with a drained host receipt. Each line is a compact UTF-8 object followed by LF. The plan selects a single protocol. Only a verified dispatch and its complete evidence can support a comparison.",
   "oneOf": [
+    {
+      "$ref": "#/$defs/isolatedPlan"
+    },
+    {
+      "$ref": "#/$defs/isolatedCase"
+    },
+    {
+      "$ref": "#/$defs/isolatedRun"
+    },
+    {
+      "$ref": "#/$defs/isolatedWorker"
+    },
     {
       "$ref": "#/$defs/nativePlan"
     },
@@ -71,6 +83,439 @@
     }
   ],
   "$defs": {
+    "isolatedPlan": {
+      "type": "object",
+      "properties": {
+        "t": {
+          "$ref": "#/$defs/plan/properties/t"
+        },
+        "schema": {
+          "$ref": "#/$defs/plan/properties/schema"
+        },
+        "shares": {
+          "$ref": "#/$defs/plan/properties/shares"
+        },
+        "rules": {
+          "$ref": "#/$defs/plan/properties/rules"
+        },
+        "revision": {
+          "$ref": "#/$defs/plan/properties/revision"
+        },
+        "controls": {
+          "$ref": "#/$defs/plan/properties/controls"
+        },
+        "code": {
+          "$ref": "#/$defs/plan/properties/code"
+        },
+        "harness": {
+          "$ref": "#/$defs/plan/properties/harness"
+        },
+        "mode": {
+          "$ref": "#/$defs/plan/properties/mode"
+        },
+        "engine": {
+          "$ref": "#/$defs/plan/properties/engine"
+        },
+        "protocol": {
+          "const": "isolated-load/1"
+        },
+        "envelope": {
+          "enum": [
+            "standard",
+            "constrainedHost"
+          ]
+        },
+        "packages": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/blockPlan/properties/packages/items"
+          },
+          "minItems": 1,
+          "maxItems": 1
+        },
+        "performanceProtocol": {
+          "$ref": "#/$defs/blockPlan/properties/performanceProtocol"
+        },
+        "isolatedLoad": {
+          "type": "object",
+          "properties": {
+            "engines": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 2,
+              "uniqueItems": true,
+              "items": {
+                "enum": [
+                  "js",
+                  "java"
+                ]
+              }
+            },
+            "sourceTransport": {
+              "enum": [
+                "auto",
+                "stream",
+                "string"
+              ]
+            },
+            "materializeAxioms": {
+              "type": "boolean"
+            },
+            "allocationProfile": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "engines",
+            "sourceTransport",
+            "materializeAxioms",
+            "allocationProfile"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "t",
+        "schema",
+        "shares",
+        "rules",
+        "revision",
+        "controls",
+        "code",
+        "harness",
+        "mode",
+        "engine",
+        "protocol",
+        "envelope",
+        "packages",
+        "performanceProtocol",
+        "isolatedLoad"
+      ],
+      "additionalProperties": false
+    },
+    "isolatedCase": {
+      "type": "object",
+      "properties": {
+        "t": {
+          "$ref": "#/$defs/blockCase/properties/t"
+        },
+        "n": {
+          "$ref": "#/$defs/blockCase/properties/n"
+        },
+        "caseId": {
+          "$ref": "#/$defs/blockCase/properties/caseId"
+        },
+        "definition": {
+          "$ref": "#/$defs/blockCase/properties/definition"
+        },
+        "executionId": {
+          "$ref": "#/$defs/blockCase/properties/executionId"
+        },
+        "admission": {
+          "$ref": "#/$defs/blockCase/properties/admission"
+        }
+      },
+      "required": [
+        "t",
+        "n",
+        "caseId",
+        "definition",
+        "executionId",
+        "admission"
+      ],
+      "additionalProperties": false
+    },
+    "isolatedRun": {
+      "type": "object",
+      "properties": {
+        "t": {
+          "$ref": "#/$defs/run/properties/t"
+        },
+        "run": {
+          "$ref": "#/$defs/run/properties/run"
+        },
+        "plan": {
+          "$ref": "#/$defs/run/properties/plan"
+        },
+        "share": {
+          "$ref": "#/$defs/run/properties/share"
+        },
+        "attempt": {
+          "$ref": "#/$defs/run/properties/attempt"
+        },
+        "control": {
+          "$ref": "#/$defs/run/properties/control"
+        },
+        "follows": {
+          "$ref": "#/$defs/run/properties/follows"
+        },
+        "package": {
+          "$ref": "#/$defs/run/properties/package"
+        },
+        "campaign": {
+          "$ref": "#/$defs/run/properties/campaign"
+        },
+        "subject": {
+          "$ref": "#/$defs/run/properties/subject"
+        },
+        "launch": {
+          "$ref": "#/$defs/plan/properties/harness"
+        },
+        "environment": {
+          "type": "object",
+          "properties": {
+            "release": {
+              "$ref": "#/$defs/environment/properties/release"
+            },
+            "arch": {
+              "$ref": "#/$defs/hostLabel"
+            },
+            "cpu": {
+              "$ref": "#/$defs/environment/properties/cpu"
+            },
+            "runtime": {
+              "$ref": "#/$defs/environment/properties/runtime"
+            },
+            "affinity": {
+              "$ref": "#/$defs/environment/properties/affinity"
+            },
+            "power": {
+              "$ref": "#/$defs/environment/properties/power"
+            },
+            "compileCache": {
+              "$ref": "#/$defs/environment/properties/compileCache"
+            },
+            "platform": {
+              "enum": [
+                "win32",
+                "linux"
+              ]
+            },
+            "heapMiB": {
+              "$ref": "#/$defs/blockWorker/properties/n"
+            },
+            "jobMiB": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/blockWorker/properties/n"
+                },
+                {
+                  "const": null
+                }
+              ]
+            },
+            "qos": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9 ._=/:-]+$",
+              "maxLength": 256
+            }
+          },
+          "required": [
+            "release",
+            "arch",
+            "cpu",
+            "affinity",
+            "power",
+            "platform",
+            "heapMiB",
+            "jobMiB",
+            "qos"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "t",
+        "run",
+        "plan",
+        "share",
+        "attempt",
+        "control",
+        "follows",
+        "package",
+        "campaign",
+        "subject",
+        "launch",
+        "environment"
+      ],
+      "additionalProperties": false
+    },
+    "isolatedWorker": {
+      "type": "object",
+      "properties": {
+        "t": {
+          "$ref": "#/$defs/blockWorker/properties/t"
+        },
+        "n": {
+          "$ref": "#/$defs/blockWorker/properties/n"
+        },
+        "case": {
+          "$ref": "#/$defs/blockWorker/properties/case"
+        },
+        "observation": {
+          "type": "object",
+          "properties": {
+            "position": {
+              "$ref": "#/$defs/blockWorker/properties/observation/properties/position"
+            },
+            "attempt": {
+              "$ref": "#/$defs/blockWorker/properties/observation/properties/attempt"
+            },
+            "engine": {
+              "$ref": "#/$defs/blockWorker/properties/observation/properties/engine"
+            },
+            "mode": {
+              "$ref": "#/$defs/blockWorker/properties/observation/properties/mode"
+            },
+            "clock": {
+              "$ref": "#/$defs/blockWorker/properties/observation/properties/clock"
+            },
+            "unit": {
+              "$ref": "#/$defs/blockWorker/properties/observation/properties/unit"
+            },
+            "warmups": {
+              "$ref": "#/$defs/blockWorker/properties/observation/properties/warmups"
+            },
+            "repetitions": {
+              "$ref": "#/$defs/blockWorker/properties/observation/properties/repetitions"
+            },
+            "sample": {
+              "$ref": "#/$defs/blockWorker/properties/observation/properties/sample"
+            },
+            "isolated": {
+              "type": "object",
+              "properties": {
+                "sourceTransport": {
+                  "$ref": "#/$defs/isolatedPlan/properties/isolatedLoad/properties/sourceTransport"
+                },
+                "materializeAxioms": {
+                  "$ref": "#/$defs/isolatedPlan/properties/isolatedLoad/properties/materializeAxioms"
+                },
+                "allocationProfile": {
+                  "$ref": "#/$defs/isolatedPlan/properties/isolatedLoad/properties/allocationProfile"
+                },
+                "witness": {
+                  "type": "object",
+                  "properties": {
+                    "axioms": {
+                      "$ref": "#/$defs/blockWorker/properties/observation/properties/position"
+                    },
+                    "ontologyAnnotations": {
+                      "$ref": "#/$defs/blockWorker/properties/observation/properties/position"
+                    },
+                    "importCount": {
+                      "$ref": "#/$defs/blockWorker/properties/observation/properties/position"
+                    },
+                    "identitySha256": {
+                      "$ref": "#/$defs/plan/properties/harness"
+                    },
+                    "witnessSha256": {
+                      "$ref": "#/$defs/plan/properties/harness"
+                    }
+                  },
+                  "required": [
+                    "axioms",
+                    "ontologyAnnotations",
+                    "importCount",
+                    "identitySha256",
+                    "witnessSha256"
+                  ],
+                  "additionalProperties": false
+                },
+                "materialized": {
+                  "type": "object",
+                  "properties": {
+                    "phase": {
+                      "const": "materialized"
+                    },
+                    "rssBytes": {
+                      "$ref": "#/$defs/blockWorker/properties/observation/properties/sample/properties/checkpoints/items/properties/rssBytes"
+                    },
+                    "peakRssBytes": {
+                      "$ref": "#/$defs/blockWorker/properties/observation/properties/sample/properties/checkpoints/items/properties/peakRssBytes"
+                    },
+                    "heapUsedBytes": {
+                      "$ref": "#/$defs/blockWorker/properties/observation/properties/sample/properties/checkpoints/items/properties/heapUsedBytes"
+                    },
+                    "heapTotalBytes": {
+                      "$ref": "#/$defs/blockWorker/properties/observation/properties/sample/properties/checkpoints/items/properties/heapTotalBytes"
+                    },
+                    "externalBytes": {
+                      "$ref": "#/$defs/blockWorker/properties/observation/properties/sample/properties/checkpoints/items/properties/externalBytes"
+                    },
+                    "arrayBufferBytes": {
+                      "$ref": "#/$defs/blockWorker/properties/observation/properties/sample/properties/checkpoints/items/properties/arrayBufferBytes"
+                    }
+                  },
+                  "required": [
+                    "phase",
+                    "rssBytes",
+                    "peakRssBytes",
+                    "heapUsedBytes",
+                    "heapTotalBytes"
+                  ],
+                  "additionalProperties": false
+                },
+                "profiles": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "enum": [
+                          "live",
+                          "exit"
+                        ]
+                      },
+                      "sha256": {
+                        "$ref": "#/$defs/plan/properties/harness"
+                      },
+                      "byteLength": {
+                        "$ref": "#/$defs/blockWorker/properties/n"
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "sha256",
+                      "byteLength"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "minItems": 2,
+                  "maxItems": 2
+                }
+              },
+              "required": [
+                "sourceTransport",
+                "materializeAxioms",
+                "allocationProfile"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "position",
+            "attempt",
+            "engine",
+            "mode",
+            "clock",
+            "unit",
+            "warmups",
+            "repetitions",
+            "sample",
+            "isolated"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "t",
+        "n",
+        "case",
+        "observation"
+      ],
+      "additionalProperties": false
+    },
     "nativePlan": {
       "type": "object",
       "properties": {

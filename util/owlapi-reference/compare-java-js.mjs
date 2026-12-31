@@ -1118,7 +1118,7 @@ export function blockLaunchReceipt(sample) {
   };
 }
 
-function publicLoadSampler({
+export function publicLoadSampler({
   directory,
   environment,
   java,

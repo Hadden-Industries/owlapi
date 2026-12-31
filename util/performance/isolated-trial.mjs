@@ -1,0 +1,329 @@
+/** Internal isolated load adapter. The protected comparison owner reconstructs
+ * the admission on both sides of the Job and keeps native originals private. */
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { createReadStream } from "node:fs";
+import { lstat, realpath } from "node:fs/promises";
+import { isAbsolute, join } from "node:path";
+import {
+  dispatchComparisonController,
+  withComparisonController,
+} from "../../scripts/comparison-host-lock.mjs";
+import { jsonEquals } from "../../scripts/canonical-json.mjs";
+import { comparisonIdentity } from "../owlapi-reference/comparison-evidence.mjs";
+import { measurementRoster } from "../owlapi-reference/comparison-job.mjs";
+import { observeLoadWorkers } from "../owlapi-reference/comparison-measurement.mjs";
+import { checkLaunchReceipts } from "./block-owner.mjs";
+import { checkHarness } from "./plan.mjs";
+import { measurementHost } from "./measurement-host.mjs";
+import {
+  commitPreparedRun,
+  createRun,
+  isolatedDispatch,
+  isolatedWorker,
+  planDigest,
+  verifyIsolatedRun,
+  verifyPreparedRun,
+} from "./records.mjs";
+import { requireMeasurementHost } from "./runner.mjs";
+import { verifyInputs } from "./verify-inputs.mjs";
+
+// Retain the wire order used by planDigest. Reject lossy conversions.
+function copyJson(value) {
+  const copy = JSON.parse(JSON.stringify(value));
+  assert.ok(jsonEquals(value, copy));
+  return copy;
+}
+
+// No campaign or pair. Run IDs and subjects are in the declared engine order.
+// The admission digest in every case is supplied by the comparison owner.
+function schedule(input) {
+  const {
+    method,
+    policy,
+    participants,
+    cases,
+    start,
+    isolatedLoad,
+    environment,
+    directory,
+    output,
+  } = copyJson(input);
+  assert.ok(isAbsolute(directory) && isAbsolute(output));
+  assert.equal(start.platform, "win32");
+  assert.equal(start.protectedJob, true);
+  assert.equal(start.measurementScope, "manager-load");
+  assert.equal(start.sourceTiming, null);
+  assert.ok(
+    !Object.hasOwn(start, "balancedSha256") &&
+      !Object.hasOwn(start, "pilotTimingEligible"),
+  );
+  assert.deepEqual(start.isolatedLoad, isolatedLoad);
+  assert.equal(environment.platform, start.platform);
+  assert.equal(environment.jobMiB, start.requestedMemory.jobMiB);
+  assert.equal(environment.heapMiB, start.requestedMemory.nodeHeapMiB);
+  assert.ok(environment.qos);
+  assert.ok(participants.length > 0);
+  assert.deepEqual(
+    participants.map((p) => p.engine),
+    isolatedLoad.engines,
+  );
+  assert.equal(
+    new Set(participants.map((p) => p.run)).size,
+    participants.length,
+  );
+  const sampling = {
+    isolatedLoad,
+    performanceProtocol: start.requestedProtocol,
+  };
+  const launch = comparisonIdentity(start);
+  const turns = [];
+  const headers = participants.map(({ engine, identity, run }) => {
+    const plan = {
+      t: "plan",
+      schema: 3,
+      envelope: start.envelope.name,
+      mode: "standalone",
+      engine: engine === "java" ? "java" : "javascript",
+      protocol: "isolated-load/1",
+      packages: [identity],
+      code: method.code,
+      harness: method.harness,
+      shares: 1,
+      rules: policy.rules,
+      revision: policy.revision,
+      controls: policy.controls,
+      ...sampling,
+    };
+    const digest = planDigest(plan, cases);
+    for (const turn of isolatedDispatch(plan, cases)) turns.push(turn);
+    const host = { ...environment };
+    delete host.sampler;
+    delete host.clock;
+    if (engine === "java") {
+      delete host.runtime;
+      delete host.compileCache;
+      host.heapMiB = start.requestedMemory.javaHeapMiB;
+    }
+    return {
+      plan,
+      cases,
+      run: {
+        t: "run",
+        run,
+        plan: digest,
+        launch,
+        environment: host,
+        subject: comparisonIdentity(identity),
+        share: 1,
+        package: 1,
+        attempt: 1,
+        follows: null,
+        campaign: null,
+        control: false,
+      },
+    };
+  });
+  assert.deepEqual(start.roster, measurementRoster(cases, sampling));
+  turns.sort((a, b) => a.n - b.n);
+  assert.equal(turns.length, start.roster.length);
+  for (const [i, turn] of turns.entries()) {
+    assert.equal(turn.n, i + 1);
+    const { caseId, sampleId } = turn.slot;
+    assert.deepEqual(start.roster[i], { caseId, sampleId });
+  }
+  return { headers, turns, sampling, directory, output, cases, start };
+}
+
+async function profiles(output, slot, sample, isolatedLoad) {
+  if (!isolatedLoad.allocationProfile || sample.status !== "completed")
+    return [];
+  const pins = [];
+  for (const suffix of ["-load.heapprofile", ".heapprofile"]) {
+    const name = slot.sampleId + suffix;
+    const path = join(output, slot.caseId, name);
+    const info = await lstat(path);
+    assert.equal(await realpath(path), path);
+    assert.ok(info.isFile() && info.nlink === 1 && info.size > 0);
+    const hash = createHash("sha256");
+    let byteLength = 0;
+    for await (const chunk of createReadStream(path)) {
+      byteLength += chunk.length;
+      assert.ok(byteLength <= info.size);
+      hash.update(chunk);
+    }
+    assert.equal(byteLength, info.size);
+    pins.push({ name, byteLength, sha256: hash.digest("hex") });
+  }
+  assert.deepEqual(pins[0], sample.allocationProfile);
+  return pins;
+}
+
+function checkWindow(sample, previous) {
+  const { startedAtMs, finishedAtMs } = sample.workerWindow;
+  assert.ok(startedAtMs >= previous, "Overlapping isolated workers");
+  return finishedAtMs;
+}
+
+/** Serial global positions, independent standalone files. No worker is
+ * reused. An exception leaves the flushed prefixes for locked recovery. */
+export async function runIsolatedProtocol(input, { verify, sample }) {
+  const { headers, turns, sampling, directory, output, cases } =
+    schedule(input);
+  assert.notEqual(await verify(), false, "Isolated admission refused");
+  const writers = new Map();
+  for (const header of headers) {
+    const engine = header.plan.engine === "java" ? "java" : "js";
+    writers.set(engine, { header, writer: await createRun(directory, header) });
+  }
+  let index = 0;
+  let previous = 0;
+  for (const entry of cases) {
+    await observeLoadWorkers(entry.caseId, sampling, async (slot) => {
+      const turn = turns[index];
+      assert.equal(turn.case, entry.n);
+      assert.deepEqual(slot, turn.slot);
+      const { header, writer } = writers.get(slot.engine);
+      writer.beforeLaunch(entry.n, undefined, turn.n);
+      const result = copyJson(await sample(entry.n, copyJson(slot)));
+      previous = checkWindow(result, previous);
+      const pins = await profiles(output, slot, result, sampling.isolatedLoad);
+      await writer.append(isolatedWorker(header, turn.n, result, pins));
+      index++;
+      return result;
+    });
+  }
+  assert.equal(index, turns.length);
+  assert.notEqual(await verify(), false, "Isolated admission refused");
+  return Array.from(writers.values(), ({ writer }) => writer.prepare());
+}
+
+/** The grant is consumed inside the existing Windows Job. admit must check
+ * the frozen invocation, installed subjects, requests and native admission. */
+export async function runIsolatedController(
+  environment,
+  grant,
+  publish,
+  admit,
+  publicLoadSampler,
+) {
+  requireMeasurementHost();
+  return withComparisonController(grant, async () => {
+    const host = await measurementHost(environment);
+    const { input, requests, java, verify, retain, options } =
+      await admit(host);
+    const { cases, output, start, isolatedLoad } = input;
+    assert.deepEqual(input.environment, host.environment);
+    assert.equal(requests.length, cases.length);
+    assert.deepEqual(options.isolatedLoad, isolatedLoad);
+    assert.deepEqual(options.performanceProtocol, start.requestedProtocol);
+    assert.deepEqual(options.measurement, start);
+    assert.ok(
+      !options.balanced && !options.sourceTiming && !options.javaLoadSeries,
+    );
+    assert.equal(options.nodeHeapMiB, start.requestedMemory.nodeHeapMiB);
+    assert.equal(options.memoryBudgetMiB, start.requestedMemory.jobMiB);
+    if (isolatedLoad.engines.includes("java"))
+      assert.equal(options.javaHeapMiB, start.requestedMemory.javaHeapMiB);
+    const samplers = requests.map(({ jsRequest, nativeRequest }, i) => {
+      const { caseId, executionId } = cases[i];
+      assert.equal(jsRequest.caseId, caseId);
+      assert.equal(jsRequest.executionId, executionId);
+      assert.equal(jsRequest.sourceTransport, isolatedLoad.sourceTransport);
+      if (isolatedLoad.engines.includes("java")) {
+        assert.equal(nativeRequest.caseId, caseId);
+        assert.equal(nativeRequest.executionId, executionId);
+        assert.deepEqual(nativeRequest.document, jsRequest.document);
+        assert.deepEqual(nativeRequest.imports, jsRequest.imports);
+      }
+      return publicLoadSampler({
+        directory: join(output, caseId),
+        environment: options,
+        java,
+        jsRequest,
+        nativeRequest,
+        block: true,
+      });
+    });
+    const prepared = await runIsolatedProtocol(input, {
+      async verify() {
+        await checkHarness(input.method);
+        assert.notEqual(await verify(), false, "Isolated admission refused");
+        await verifyInputs(requests.map(({ jsRequest }) => jsRequest));
+      },
+      async sample(n, slot) {
+        const sample = await samplers[n - 1](slot);
+        await retain(copyJson(sample));
+        return sample;
+      },
+    });
+    await publish({ prepared, qos: host.environment.qos });
+  });
+}
+
+/** Only after grant drain and owner-side reconstruction. Recheck all
+ * attachment bytes and worker windows before publishing even one run. */
+export async function publishIsolated(input, samples, prepared) {
+  const { headers, turns, output, sampling, directory } = schedule(input);
+  samples = copyJson(samples);
+  prepared = copyJson(prepared);
+  assert.equal(samples.length, turns.length);
+  assert.equal(prepared.length, headers.length);
+  const originals = new Map(
+    sampling.isolatedLoad.engines.map((engine) => [engine, []]),
+  );
+  let previous = 0;
+  for (const [i, { slot }] of turns.entries()) {
+    const sample = samples[i];
+    previous = checkWindow(sample, previous);
+    const verifiedProfiles = await profiles(
+      output,
+      slot,
+      sample,
+      sampling.isolatedLoad,
+    );
+    originals.get(slot.engine).push({ sample, verifiedProfiles });
+  }
+  for (const [i, header] of headers.entries()) {
+    const record = verifyPreparedRun(directory, header.run, prepared[i]);
+    verifyIsolatedRun(
+      record,
+      header,
+      originals.get(sampling.isolatedLoad.engines[i]),
+    );
+  }
+  return headers.map(({ run }, i) =>
+    commitPreparedRun(directory, run, prepared[i]),
+  );
+}
+
+/** Called under withComparisonHostLock. Reopen reconstructs the original
+ * attempt, requests and host telemetry independently of the Job result.
+ * Only process QoS is observed exclusively inside the Job. */
+export async function measureIsolated({
+  lockPath,
+  dispatch,
+  reopen,
+  blockLaunchReceipt,
+}) {
+  requireMeasurementHost();
+  const { prepared, qos } = await dispatchComparisonController(
+    dispatch,
+    lockPath,
+    {
+      requireConsumption: true,
+    },
+  );
+  const { input, attempt, samples } = copyJson(await reopen());
+  assert.ok(!Object.hasOwn(input.environment, "qos"));
+  input.environment.qos = qos;
+  await checkHarness(input.method);
+  const { output, start } = input;
+  await checkLaunchReceipts(
+    output,
+    { start, attempt },
+    samples,
+    blockLaunchReceipt,
+  );
+  return publishIsolated(input, samples, prepared);
+}

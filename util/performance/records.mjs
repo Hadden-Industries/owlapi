@@ -50,7 +50,14 @@ import {
   readBlockObservation,
   planJavaLoadSeries,
 } from "./block-observation.mjs";
-import { startsManager } from "../owlapi-reference/comparison-clock.mjs";
+import {
+  isolatedObservation,
+  readIsolatedObservation,
+} from "./isolated-observation.mjs";
+import {
+  hasMemoryCheckpoints,
+  startsManager,
+} from "../owlapi-reference/comparison-clock.mjs";
 import { comparisonIdentity } from "../owlapi-reference/comparison-evidence.mjs";
 const schemaPath = "../../docs/performance/readings/run-1.schema.json";
 const schemaUrl = new URL(schemaPath, import.meta.url);
@@ -116,9 +123,11 @@ function check(
   preserve = false,
   native = false,
   block = false,
+  isolated = false,
 ) {
-  const key =
-    block && ["plan", "case", "run", "worker"].includes(type)
+  const key = isolated
+    ? "isolated" + type[0].toUpperCase() + type.slice(1)
+    : block && ["plan", "case", "run", "worker"].includes(type)
       ? "block" + type[0].toUpperCase() + type.slice(1)
       : native && ["plan", "case", "outcome", "worker"].includes(type)
         ? "native" + type[0].toUpperCase() + type.slice(1)
@@ -858,6 +867,183 @@ function checkPreserveWorker(row, selected, run) {
   }
 }
 
+const isolatedProtocol = (plan) => plan.protocol === "isolated-load/1";
+const isolatedRole = (plan) => (plan.engine === "java" ? "java" : "js");
+// Fixed digests, three bounded checkpoints, two attachment pins and one
+// native duration. No variable-length private strings or imported IRIs.
+const isolatedWorkerBytes = 4096;
+
+function checkIsolatedPlan(plan, cases) {
+  const { rules, revision, controls, isolatedLoad } = plan;
+  admitBenchmarkPolicy({ ...rules, revision, controls });
+  const role = isolatedRole(plan);
+  checkLoadSubjects(plan, [role]);
+  if (
+    !isolatedLoad.engines.includes(role) ||
+    (isolatedLoad.engines.length === 2 && isolatedLoad.engines[0] !== "js") ||
+    (isolatedLoad.allocationProfile &&
+      (role !== "js" || isolatedLoad.engines.length !== 1)) ||
+    !Array.isArray(cases)
+  )
+    throw Error("Invalid isolated selection");
+  const ids = new Set();
+  for (const [index, row] of cases.entries()) {
+    check(row, "case", 3, false, false, false, true);
+    const { definition, caseId } = row;
+    if (
+      row.n !== index + 1 ||
+      ids.has(caseId) ||
+      row.executionId !== cases[0].executionId ||
+      definition.scenario !== "direct-load" ||
+      definition.scenarioVersion !== 1 ||
+      definition.observationPoint !== "public-direct-load" ||
+      definition.loadSequence !== undefined ||
+      comparisonIdentity(definition) !== caseId ||
+      !portableFacts(definition)
+    )
+      throw Error("Invalid isolated case");
+    ids.add(caseId);
+  }
+  return Number(ids.size > 0);
+}
+
+/** Keep original global launch positions, including gaps for the other
+ * engine. Each role owns an independent standalone file and no roster. */
+export function isolatedDispatch(plan, cases) {
+  const count = cases.length * plan.performanceProtocol.coldSamples;
+  if (
+    !isolatedProtocol(plan) ||
+    !Number.isSafeInteger(count) ||
+    count < 1 ||
+    count * isolatedWorkerBytes > Math.min(runLimit, plan.rules.maxRunBytes)
+  )
+    throw Error("Invalid isolated roster or size limit");
+  let n = 0;
+  const turns = [];
+  for (const entry of cases) {
+    const { groups } = plannedLoadWorkers(entry.caseId, plan);
+    for (const { positions } of groups)
+      for (const slot of positions) {
+        n++;
+        if (slot.engine === isolatedRole(plan))
+          turns.push({ n, case: entry.n, slot });
+      }
+  }
+  if (turns.length !== count) throw Error("Missing isolated role");
+  return turns;
+}
+
+function isolatedContext(header, turn, previousFinishMs, verifiedProfiles) {
+  const { definition, executionId } = header.cases[turn.case - 1];
+  return {
+    slot: turn.slot,
+    definition,
+    executionId,
+    position: turn.n - 1,
+    attempt: header.run.attempt,
+    previousFinishMs,
+    isolatedLoad: header.plan.isolatedLoad,
+    verifiedProfiles,
+  };
+}
+
+export function isolatedWorker(header, n, sample, verifiedProfiles = []) {
+  const turn = isolatedDispatch(header.plan, header.cases).find(
+    (item) => item.n === n,
+  );
+  if (!turn) throw Error("Invalid isolated position");
+  return {
+    t: "worker",
+    n,
+    case: turn.case,
+    observation: isolatedObservation(
+      sample,
+      isolatedContext(header, turn, 0, verifiedProfiles),
+    ),
+  };
+}
+
+// Recovery can validate the closed projection without access to specialist
+// originals. A structurally complete prefix grants no measurement credit.
+function checkIsolatedProjection(row, context) {
+  const { isolated, ...base } = row;
+  const sample = readBlockObservation(base, {
+    ...context,
+    transport: context.isolatedLoad.sourceTransport,
+  });
+  const { materializeAxioms, allocationProfile, sourceTransport } =
+    context.isolatedLoad;
+  const { witness, materialized, profiles } = isolated;
+  const completed = sample.status === "completed";
+  const { engine } = context.slot;
+  if (
+    isolated.materializeAxioms !== materializeAxioms ||
+    isolated.allocationProfile !== allocationProfile ||
+    isolated.sourceTransport !== sourceTransport ||
+    (completed
+      ? !witness ||
+        witness.axioms !== sample.axioms ||
+        sample.networkAttempts !== 0 ||
+        !!materialized !== materializeAxioms
+      : sample.networkAttempts !== undefined ||
+        (witness &&
+          (engine !== "java" ||
+            sample.kind !== "sample" ||
+            sample.checkpoints.length !== 2)) ||
+        (engine === "java" &&
+          sample.kind === "sample" &&
+          materialized &&
+          !witness)) ||
+    !!profiles !== (completed && allocationProfile) ||
+    (profiles &&
+      (profiles[0].kind !== "live" || profiles[1].kind !== "exit")) ||
+    (materialized &&
+      (!materializeAxioms ||
+        (engine === "java" &&
+          ("externalBytes" in materialized ||
+            "arrayBufferBytes" in materialized)) ||
+        !hasMemoryCheckpoints(
+          { checkpoints: [...sample.checkpoints, materialized] },
+          ["before", "after", "materialized"],
+          engine,
+        )))
+  )
+    throw Error("Invalid isolated projection");
+  return sample.workerWindow.finishedAtMs;
+}
+
+/** The owner independently reconstructs the admitted header, including the
+ * launch, and authenticates original samples and attachment bytes in order.
+ * Only these verified native samples may feed isolatedLoadReport. */
+export function verifyIsolatedRun(record, header, originals) {
+  const { plan, cases, run } = header;
+  assert(isolatedProtocol(plan));
+  assert.deepEqual(record.plan, plan);
+  assert.deepEqual(record.cases, cases);
+  assert.deepEqual(record.run, { ...run, plan: planDigest(plan, cases) });
+  const session = begin(plan, cases, record.run);
+  const turns = isolatedDispatch(plan, cases);
+  assert.equal(record.workers.length, turns.length);
+  assert.equal(originals.length, turns.length);
+  let previous = 0;
+  const samples = turns.map((turn, index) => {
+    const row = record.workers[index];
+    session.accept(row);
+    const { sample, verifiedProfiles } = originals[index];
+    const context = isolatedContext(header, turn, previous, verifiedProfiles);
+    assert.deepEqual(row.observation, isolatedObservation(sample, context));
+    const native = readIsolatedObservation(
+      row.observation,
+      context,
+      sample.witness,
+    );
+    previous = native.workerWindow.finishedAtMs;
+    return native;
+  });
+  assert.deepEqual(record.end, session.end("complete"));
+  return samples;
+}
+
 const blockProtocol = (plan) => plan.protocol === "comparison-load/1";
 
 // Preserve the admitted comparison-load/1 envelopes on historical replay.
@@ -891,6 +1077,30 @@ export function blockRoles(plan) {
   ];
 }
 
+function checkLoadSubjects(plan, roles) {
+  const { packages, balanced } = plan;
+  for (const [i, subject] of packages.entries()) {
+    if ((subject.source === "java-release") !== (roles[i] === "java"))
+      throw Error("Invalid comparison subject role");
+    if (subject.source === "java-release") {
+      if (subject.maxHeapMiB !== blockEnvelope(plan).java)
+        throw Error("Invalid comparison Java heap");
+    } else {
+      validatePins(subject.dependencies);
+      if (
+        subject.source === "signed-source" &&
+        (i !== 0 ||
+          balanced ||
+          new Set(subject.patches.map(([path]) => path)).size !==
+            subject.patches.length)
+      )
+        throw Error("Invalid comparison signed source");
+      if (npmSemver.valid(subject.version) !== subject.version)
+        throw Error("Invalid comparison subject version");
+    }
+  }
+}
+
 function checkBlockPlan(plan, cases) {
   const { rules, revision, controls, packages, balanced, sourceTiming } = plan;
   admitBenchmarkPolicy({ ...rules, revision, controls });
@@ -915,26 +1125,7 @@ function checkBlockPlan(plan, cases) {
     !Array.isArray(cases)
   )
     throw Error("Invalid comparison protocol");
-  for (const [i, subject] of packages.entries()) {
-    if ((subject.source === "java-release") !== (roles[i + 1] === "java"))
-      throw Error("Invalid comparison subject role");
-    if (subject.source === "java-release") {
-      if (subject.maxHeapMiB !== blockEnvelope(plan).java)
-        throw Error("Invalid comparison Java heap");
-    } else {
-      validatePins(subject.dependencies);
-      if (
-        subject.source === "signed-source" &&
-        (i !== 0 ||
-          balanced ||
-          new Set(subject.patches.map(([path]) => path)).size !==
-            subject.patches.length)
-      )
-        throw Error("Invalid comparison signed source");
-      if (npmSemver.valid(subject.version) !== subject.version)
-        throw Error("Invalid comparison subject version");
-    }
-  }
+  checkLoadSubjects(plan, roles.slice(1));
   const ids = new Set();
   let count = 0;
   for (const [index, row] of cases.entries()) {
@@ -1287,7 +1478,9 @@ function checkPlanPrefix(plan, cases) {
     preserveProtocol(plan),
     nativeProtocol(plan),
     blockProtocol(plan),
+    isolatedProtocol(plan),
   );
+  if (isolatedProtocol(plan)) return checkIsolatedPlan(plan, cases);
   if (blockProtocol(plan)) return checkBlockPlan(plan, cases);
   if (nativeProtocol(plan)) return checkNativePlan(plan, cases);
   if (preserveProtocol(plan)) return checkPreservePlan(plan, cases);
@@ -1696,6 +1889,25 @@ function launchBytes(type, known) {
 
 /** Project a shared assignment onto one package, including the dedicated control copy. */
 function participantCases(plan, cases, run) {
+  if (isolatedProtocol(plan)) {
+    check(run, "run", 3, false, false, false, true);
+    const [subject] = plan.packages;
+    const host = run.environment;
+    const { heap, job, java } = blockEnvelope(plan);
+    const js = plan.engine === "javascript";
+    if (
+      run.subject !== comparisonIdentity(subject) ||
+      !portableFacts(host) ||
+      host.heapMiB !== (js ? heap : java) ||
+      host.jobMiB !== (host.platform === "win32" ? job : null) ||
+      Object.hasOwn(host, "runtime") !== js ||
+      Object.hasOwn(host, "compileCache") !== js ||
+      (subject.source === "signed-source" &&
+        host.runtime !== "v" + subject.node)
+    )
+      throw Error("Invalid isolated host or subject");
+    return cases;
+  }
   if (blockProtocol(plan)) {
     checkBlockHeader(plan, cases, run);
     return cases.filter((row) =>
@@ -1829,7 +2041,12 @@ export function campaignRunBytes(plan, cases, header) {
 function begin(plan, cases, run) {
   const selected = participantCases(plan, cases, run);
   const block = blockProtocol(plan);
-  const dispatch = block ? blockDispatch(plan, cases) : [];
+  const isolated = isolatedProtocol(plan);
+  const dispatch = block
+    ? blockDispatch(plan, cases)
+    : isolated
+      ? isolatedDispatch(plan, cases)
+      : [];
   const treatment = dispatch.filter((turn) => turn.role === run.role);
   let previousFinishMs = 0;
   const preserve = preserveProtocol(plan);
@@ -1867,9 +2084,11 @@ function begin(plan, cases, run) {
   const body = hash().update(line(run));
   let bytes = Buffer.byteLength([plan, ...cases, run].map(line).join(""));
   // The longest state must always fit, even if a loss causes a replacement to cross a digit boundary.
-  const planned = block
-    ? treatment.length + outcomes * rounds
-    : slots.size * rounds;
+  const planned = isolated
+    ? dispatch.length
+    : block
+      ? treatment.length + outcomes * rounds
+      : slots.size * rounds;
   const closingBytes = Buffer.byteLength(line(end("interrupted"))) - 1;
   function reserve(size, workers) {
     if (size + closingBytes + String(workers).length > plan.rules.maxRunBytes)
@@ -1884,7 +2103,9 @@ function begin(plan, cases, run) {
         : 0;
   const headerBytes = bytes;
   const native = nativeProtocol(plan);
-  const program = plan.schema === 3 && !preserve && !native && !block;
+  const program =
+    plan.schema === 3 && !preserve && !native && !block && !isolated;
+  if (isolated) reserve(bytes + planned * isolatedWorkerBytes, planned);
   const receiptBytes = 256;
   function awaitingReceipt() {
     return (
@@ -1948,6 +2169,17 @@ function begin(plan, cases, run) {
   }
   if (trial) reserve(bytes + 2 * preserveBytes(2) + 512, 2);
   function beforeLaunch(number, round, globalN) {
+    if (isolated) {
+      const turn = dispatch[measured];
+      if (
+        !turn ||
+        turn.case !== number ||
+        turn.n !== globalN ||
+        round !== undefined
+      )
+        throw Error("Invalid isolated launch");
+      return;
+    }
     if (block) {
       const slot = slots.get(number);
       const turn = treatment[measured];
@@ -2044,7 +2276,8 @@ function begin(plan, cases, run) {
     reserve(bytes + size, n + 1);
   }
   function accept(row) {
-    if (block) {
+    if (isolated) check(row, "worker", 3, false, false, false, true);
+    else if (block) {
       if (
         record.receipt ||
         !["outcome", "worker", "activity", "receipt"].includes(row.t)
@@ -2074,7 +2307,17 @@ function begin(plan, cases, run) {
     if (program && nextSize - headerBytes > replyLimit)
       throw Error("Program reply exceeds size limit");
     const slot = slots.get(row.case);
-    if (block && row.t === "receipt") {
+    if (isolated) {
+      beforeLaunch(row.case, undefined, row.n);
+      if (Buffer.byteLength(encoded) > isolatedWorkerBytes)
+        throw Error("Oversized isolated worker");
+      previousFinishMs = checkIsolatedProjection(
+        JSON.parse(encoded).observation,
+        isolatedContext(record, dispatch[measured], previousFinishMs),
+      );
+      record.workers.push(row);
+      measured++;
+    } else if (block && row.t === "receipt") {
       if (
         !awaitingReceipt() ||
         row.launch !== run.launch ||
@@ -2298,8 +2541,11 @@ function begin(plan, cases, run) {
       if (trial && !record.pinDrift)
         throw Error("Missing preserve trial control");
       if (awaitingActivity) throw Error("Missing worker activity");
+      if (isolated && measured !== planned)
+        throw Error("Incomplete isolated schedule");
       for (const slot of slots.values())
         if (
+          !isolated &&
           slot.metric !== "comparison-load" &&
           (!slot.status ||
             (slot.metric === "preserve-load" && slot.round !== rounds) ||
@@ -2350,6 +2596,8 @@ export async function createRun(directory, header) {
       campaignRunBytes(plan, cases, run) > plan.rules.maxRunBytes
     )
       throw Error("Run exceeds size limit");
+  } else if (isolatedProtocol(plan)) {
+    // All cold process slots were reserved together in begin().
   } else if (plan.schema === 3 && !blockProtocol(plan))
     session.beforeLaunch(1, nativeProtocol(plan) ? 0 : 1);
   else if (
@@ -2567,6 +2815,7 @@ export function verifyPreparedRun(
     { run, plan, file, bytes: bytes.length, sha256: digest(bytes), end },
     "Invalid controller handoff",
   );
+  return { ...session.record, end };
 }
 
 /** Reauthenticate immediately before the owner's rename, even after batch preflight. */

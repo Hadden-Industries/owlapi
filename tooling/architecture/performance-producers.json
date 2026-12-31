@@ -1352,6 +1352,8 @@
       "role": "shared",
       "paths": [
         "util/performance/block-observation.mjs",
+        "util/performance/isolated-observation.mjs",
+        "util/performance/isolated-trial.mjs",
         "util/performance/block-receipts.mjs",
         "util/performance/block-reader.mjs",
         "util/performance/block-host.mjs",
@@ -1366,7 +1368,7 @@
       "output": "Typed observation without private diagnostics and owner receipt bound to native host events",
       "readers": "Block observation replay and existing comparison clock readers",
       "replacement": "One shared validation path for the current writer and replay",
-      "parity": "block-reader.test.mjs and block-receipts.test.mjs check sealed replay, private diagnostics, controls and shared Java ownership without campaign credit. comparison-block-route.test.mjs and block-owner.test.mjs exercise the protected Job wire, private siblings and post-drain replay. block-plan.test.mjs, block-observation.test.mjs, block-host.test.mjs and records.test.mjs check original selection, Java sharing, transport, nested timing, refusal, interruption, grant consumption and physical handoff without accepting isolated or allocation trials.",
+      "parity": "block-reader.test.mjs and block-receipts.test.mjs check sealed replay, private diagnostics, controls and shared Java ownership without campaign credit. comparison-block-route.test.mjs and block-owner.test.mjs exercise the protected Job wire, private siblings and post-drain replay. block-plan.test.mjs, block-observation.test.mjs, block-host.test.mjs and records.test.mjs check original selection, Java sharing, transport, nested timing, refusal, interruption, grant consumption and physical handoff for block runs. isolated-observation.test.mjs and records.test.mjs check separate standalone cold files, private witness and allocation pins, materialization, global order and interruption pending isolated command cutover.",
       "retirement": "Keep shared checks while referenced by current records or historical replay."
     },
     {
