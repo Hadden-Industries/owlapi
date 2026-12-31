@@ -359,10 +359,9 @@ function checkReadings(row, { metric, expected, sourceTransport }) {
 
 /** Lower bound for a successful standalone schedule. Before installation only
  * rules and rounds are known. Check again with the entire frozen plan and
- * finally the real host header before opening the file. The
- * minimum successful rows include the current epoch width. Unknown measurements
- * can be larger. Before each launch the writer separately checks the widest
- * single reply against the real prefix, including retries and telemetry. */
+ * finally the real host header before opening the file. Reserve one widest
+ * reply against each minimal successful prefix, then advance only by the
+ * minimum rows. The writer repeats the check with actual telemetry and retries. */
 export function checkStandaloneSize(plan, cases, header) {
   const sha = "0".repeat(64);
   const run = header ?? {
@@ -394,6 +393,7 @@ export function checkStandaloneSize(plan, cases, header) {
   };
   const session = begin(plan, cases, run);
   for (const { n } of cases) {
+    session.beforeLaunch(n, 0);
     const outcome = {
       t: "outcome",
       case: n,
@@ -411,6 +411,7 @@ export function checkStandaloneSize(plan, cases, header) {
   let n = 0;
   for (let round = 1; round <= plan.rounds; round++) {
     for (const row of cases) {
+      session.beforeLaunch(row.n, round);
       const worker = {
         t: "worker",
         n: ++n,

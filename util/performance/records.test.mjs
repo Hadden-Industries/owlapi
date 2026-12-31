@@ -1359,9 +1359,9 @@ it("never seals or truncates a damaged LF-terminated row or overwrites earlier e
   expect(readFileSync(final, "utf8")).toBe("earlier evidence");
 });
 
-it("admits a minimal successful schedule exactly through its interrupted seal", async () => {
+it("admits the first launchable schedule and rejects even one byte less", async () => {
   const draft = structuredClone(header);
-  draft.plan.rules.maxRunBytes = 9999;
+  // Match the dry header's encoded widths, including the resolved module.
   Object.assign(draft.run.environment, {
     release: "1",
     arch: "a",
@@ -1374,30 +1374,110 @@ it("admits a minimal successful schedule exactly through its interrupted seal", 
     qos: "q",
     resolvedModule: "m",
   });
-  const writer = await createRun(directory, draft);
-  await writer.append({ ...outcome, module: "m" });
-  for (let i = 1; i <= 5; i++)
-    await appendReading(writer, {
-      ...worker(i),
-      start: Date.now(),
-      ms: 1,
-      peak: [1024, 1024],
-    });
-  const size = readFileSync(await writer.seal("interrupted")).length;
-  expect(size).toBeGreaterThan(1000);
-  draft.plan.rules.maxRunBytes = size;
+  const { environment } = draft.run;
+  const rules = draft.plan.rules;
+  const sample = {
+    settings: outcome.settings,
+    importCounts: outcome.importCounts,
+    axioms: outcome.axioms,
+    imports: outcome.imports,
+    status: "completed",
+    qos: environment.qos,
+    module: environment.resolvedModule,
+    checkpoints: ["before", "after"].map((phase) => ({
+      phase,
+      peakRssBytes: 1024,
+      rssBytes: 1024,
+      heapUsedBytes: 10,
+      heapTotalBytes: 20,
+      externalBytes: 8,
+      arrayBufferBytes: 4,
+    })),
+  };
+  // A campaign uses the same writer and scheduler without standalone
+  // admission. Probe its launch boundary independently of the dry check.
+  const campaign = newRunId();
+  async function probe(cap, id) {
+    rules.maxRunBytes = cap;
+    draft.run.run = newRunId();
+    draft.run.campaign = id;
+    const writer = await createRun(directory, draft);
+    const launches = [];
+    try {
+      await runner.runSchedule(
+        writer,
+        { outside: async () => null },
+        { ...draft, requests: [{}] },
+        environment,
+        async (slot, round) => {
+          launches.push(round);
+          return {
+            sample: round ? sample : { ...sample, outcome: outcome.outcome },
+            start: Date.now(),
+            finish: Date.now(),
+            ms: 1,
+          };
+        },
+      );
+    } catch (error) {
+      if (error.message !== "Run exceeds size limit") throw error;
+    }
+    const path = await writer.seal("interrupted");
+    const saved = await readRun(path);
+    expect(saved.workers.every((row) => row.status === "loaded")).toBe(true);
+    expect(saved.workers).toHaveLength(Math.max(0, launches.length - 1));
+    const bytes = readFileSync(path);
+    // Both zero and five recorded workers use one digit in the seal.
+    const lines = bytes.toString().trimEnd().split("\n");
+    const empty = [...lines.slice(0, 3), lines.at(-1), ""].join("\n");
+    return { launches, size: bytes.length, empty: Buffer.byteLength(empty) };
+  }
+  const all = [0, 1, 2, 3, 4, 5];
+  let high = rules.maxRunBytes;
+  const full = await probe(high, campaign);
+  expect(full.launches).toEqual(all);
+  // The byte cap itself is printed once in the plan.
+  function fittingCap(bytes, original) {
+    const fixed = bytes - String(original).length;
+    let cap = fixed + 1;
+    while (cap !== fixed + String(cap).length) cap = fixed + String(cap).length;
+    return cap;
+  }
+  const precheck = await probe(fittingCap(full.empty, high), campaign);
+  expect(precheck.launches).toEqual([]);
+  let low = fittingCap(full.size, high);
+  const minimum = await probe(low, campaign);
+  expect(minimum.launches.length).toBeLessThan(all.length);
+  while (high - low > 1) {
+    const mid = Math.floor((high + low) / 2);
+    if ((await probe(mid, campaign)).launches.length === all.length) high = mid;
+    else low = mid;
+  }
+  expect((await probe(low, campaign)).launches).toEqual(all.slice(0, -1));
+  const extra = JSON.stringify(campaign).length - JSON.stringify(null).length;
+  const first = fittingCap(high - extra, high);
+  const smallest = fittingCap(full.size - extra, plan.rules.maxRunBytes);
+  expect(first).toBeGreaterThan(smallest);
+  const admitted = await probe(first, null);
+  expect(admitted.launches).toEqual(all);
+  expect(admitted.size).toBe(smallest);
   checkStandaloneSize(draft.plan, draft.cases);
   draft.run.run = newRunId();
-  draft.run.environment.cpu = "longer host description";
-  await expect(createRun(directory, draft)).rejects.toThrow(/size limit/);
-  expect(readdirSync(directory)).toHaveLength(1);
+  const files = readdirSync(directory);
+  for (const cap of [first - 1, smallest]) {
+    rules.maxRunBytes = cap;
+    expect(() => checkStandaloneSize(draft.plan, draft.cases)).toThrow(
+      /size limit/,
+    );
+    await expect(createRun(directory, draft)).rejects.toThrow(/size limit/);
+  }
+  rules.maxRunBytes = first;
   expect(() =>
     checkStandaloneSize(draft.plan, [{ ...draft.cases[0], metric: "both" }]),
   ).toThrow(/size limit/);
-  draft.plan.rules.maxRunBytes--;
-  expect(() => checkStandaloneSize(draft.plan, draft.cases)).toThrow(
-    /size limit/,
-  );
+  draft.run.environment.cpu = "longer host description";
+  await expect(createRun(directory, draft)).rejects.toThrow(/size limit/);
+  expect(readdirSync(directory)).toEqual(files);
 });
 
 it("stops scheduling before the next worker can exhaust the interrupted seal", async () => {
