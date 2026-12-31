@@ -135,7 +135,8 @@ function checkReadings(row, { metric, expected, sourceTransport }) {
   const invalid = () => {
     throw Error("Readings do not match selected metric or failure");
   };
-  if (!validSettingsReport(row)) invalid();
+  if (!validSettingsReport(row) || !hasComparisonEvidence(row, timed, expected))
+    invalid();
   if (
     row.failedSettings !== undefined &&
     (!phase ||
@@ -269,7 +270,9 @@ function checkReadings(row, { metric, expected, sourceTransport }) {
         (peak.length !== 2 || (timed && load.length < observations.length))) ||
       (verified && timed && loadDifference(observations[0], observations[1])) ||
       (row.qosIssue && !verified) ||
-      (reason === "sampler" && peak.length === 2)
+      (reason === "sampler" &&
+        (peak.length === 2 ||
+          (peak.length === 1 && load.length !== Number(timed))))
     )
       invalid();
     return;
@@ -307,7 +310,11 @@ function checkReadings(row, { metric, expected, sourceTransport }) {
       !row.outcome ||
       (reason === "public-load"
         ? !["public-load", "source-construction"].includes(phase)
-        : reason !== "prepare" || phase)
+        : reason !== "prepare" ||
+          phase ||
+          peak.length ||
+          load.length ||
+          observations)
     )
       invalid();
   } else if (status === "mismatch") {
@@ -315,8 +322,7 @@ function checkReadings(row, { metric, expected, sourceTransport }) {
       !["counts", "settings", "public-load"].includes(reason) ||
       // Unlike a count difference, a network or verification failure
       // cannot be established from the completed observations alone.
-      (reason === "public-load" && !phase && !row.outcome) ||
-      !hasComparisonEvidence(row, timed, expected)
+      (reason === "public-load" && !phase && !row.outcome)
     )
       invalid();
   } else if (status !== "crashed" || reason !== "process") invalid();

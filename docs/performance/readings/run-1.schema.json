@@ -1004,6 +1004,10 @@
               "$ref": "#/$defs/sha",
               "description": "Digest of the worker failure classification, typed diagnostics and nested causes without private messages."
             },
+            "trialFailure": {
+              "$ref": "#/$defs/sha",
+              "description": "Independent measured trial verification failure including any blocked network attempt. It cannot be inferred from counts and effective settings. For this failure, outcome hashes the canonical object containing trialFailure and observations in load order."
+            },
             "attempt": {
               "enum": [
                 1,

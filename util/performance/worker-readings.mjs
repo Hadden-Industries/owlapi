@@ -290,6 +290,9 @@ function classifyReading(sample, expected, metric, qos) {
     ...qosEvidence(sample, qos),
     ...(timed && clocks(sample)),
     ...(sample.outcome && { outcome: sample.outcome }),
+    ...(sample.trialFailure !== undefined && {
+      trialFailure: sample.trialFailure,
+    }),
     ...(sample.failedSettings !== undefined && {
       failedSettings: sample.failedSettings,
     }),
@@ -489,6 +492,15 @@ export function measurementProgress(
   }
   function accept(message, points) {
     const { operation, cold, reload, verdict, verifiedPublic } = progress;
+    requireProgress(
+      message.trialFailure === undefined ||
+        (!untimed &&
+          message.kind === "verdict" &&
+          points === 2 &&
+          operation &&
+          !operation.status &&
+          Boolean(cold) === Boolean(reload)),
+    );
     if (message.kind === "sample") {
       requireProgress(
         verdict &&
@@ -519,6 +531,7 @@ export function measurementProgress(
       checkClocks(current);
       requireProgress(
         current.failedSettings === undefined &&
+          current.trialFailure === undefined &&
           current.module &&
           (current.phase ||
             current.status === undefined ||
@@ -678,6 +691,16 @@ export function measurementProgress(
             message.reason === "missing-graph-load") &&
           message.observations?.length === 1,
       );
+    if (message.status === "unsupported" && !missingLoad(message.reason))
+      requireProgress(
+        points === 0 &&
+          !operation &&
+          !verifiedPublic &&
+          !message.observations &&
+          !message.load &&
+          !message.manager &&
+          message.peak === undefined,
+      );
     if (missingLoad(message.reason))
       requireProgress(
         message.status === "unsupported" &&
@@ -712,7 +735,13 @@ export function measurementProgress(
           !message.phase,
       );
     if (untimed) checkPrecheck(message);
-    else requireProgress(hasComparisonEvidence(message, timed));
+    else {
+      if (message.observations) {
+        requireProgress(Array.isArray(message.observations));
+        message.observations.forEach(checkedObservation);
+      }
+      requireProgress(hasComparisonEvidence(message, timed));
+    }
     if (operation) {
       if (operation.status) {
         // Graph verdicts wrap the checked failure in the public model digest.

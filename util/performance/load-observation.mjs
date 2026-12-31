@@ -66,11 +66,22 @@ export function needsBindingObservation({ reason, peak, load }) {
   );
 }
 
+/** Keep the independent trial failure bound to the exact observed prefix. */
+export function trialOutcome(trialFailure, observations) {
+  return comparisonIdentity({ trialFailure, observations });
+}
+
 /** Only the controller has the precheck. Worker comparisons use the reload
  * against the cold load, or report a separate trial failure with its digest. */
 export function hasComparisonEvidence(row, timed, expected) {
   const { status, reason, load, manager, observations, phase, failedSettings } =
     row;
+  const { trialFailure } = row;
+  if (
+    trialFailure !== undefined &&
+    (phase || status !== "mismatch" || reason !== "settings")
+  )
+    return false;
   if (phase && reason === "settings")
     return status === "mismatch" && failedSettings !== undefined;
   if (status !== "mismatch" || !["counts", "settings"].includes(reason))
@@ -84,7 +95,12 @@ export function hasComparisonEvidence(row, timed, expected) {
   )
     return false;
   // Trial checks precede the comparison and may stop even the first load.
-  if (reason === "settings" && row.outcome) return true;
+  if (trialFailure !== undefined)
+    return (
+      typeof trialFailure === "string" &&
+      /^[a-f0-9]{64}$/u.test(trialFailure) &&
+      row.outcome === trialOutcome(trialFailure, observations)
+    );
   if (timed && clocks !== 2) return false;
   return completedLoadDifference(observations, expected) === reason;
 }

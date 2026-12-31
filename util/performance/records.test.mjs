@@ -1,5 +1,7 @@
 /** Exercise the v1 run format against isolated files, including real process exits. */
 import { jest } from "@jest/globals";
+import { comparisonIdentity } from "../owlapi-reference/comparison-evidence.mjs";
+import { failureOutcome } from "./failure-outcome.mjs";
 import * as locks from "../../scripts/comparison-host-lock.mjs";
 import { installedContentDigest } from "../owlapi-reference/comparison-subject.mjs";
 import {
@@ -1940,6 +1942,15 @@ it("stops before host polling if the finished worker cannot be flushed", async (
 const changedCounts = { ...verifiedCold, axioms: 0 };
 const changedSettings = { ...changedCounts, settings: digest("changed") };
 
+function trialEvidence(observations) {
+  const trialFailure = digest("trial");
+  return {
+    observations,
+    trialFailure,
+    outcome: comparisonIdentity({ trialFailure, observations }),
+  };
+}
+
 it("distinguishes a first-load trial failure from a completed counts comparison in worker progress", async () => {
   const { measurementProgress } = await import("./worker-readings.mjs");
   const request = join(directory, "request");
@@ -1961,8 +1972,74 @@ it("distinguishes a first-load trial failure from a completed counts comparison 
     outcome: digest("trial"),
   };
   expect(() => accept({ ...verdict, reason: "counts" }, 2)).toThrow(/progress/);
-  accept({ ...verdict, reason: "settings" }, 2);
+  expect(() => accept({ ...verdict, reason: "settings" }, 2)).toThrow(
+    /progress/,
+  );
+  const trial = {
+    ...verdict,
+    reason: "settings",
+    ...trialEvidence(verdict.observations),
+  };
+  expect(() => accept({ ...trial, observations: [verifiedCold] }, 2)).toThrow(
+    /progress/,
+  );
+  expect(() => accept({ ...trial, status: "failed" }, 2)).toThrow(/progress/);
+  expect(() => accept({ ...trial, trialFailure: digest("other") }, 2)).toThrow(
+    /progress/,
+  );
+  accept(trial, 2);
 });
+
+it.each(["before", "cold", "reload", "memory"])(
+  "rejects preparation after %s progress",
+  async (stage) => {
+    const { measurementProgress } = await import("./worker-readings.mjs");
+    const request = join(directory, "request");
+    writeFileSync(request, "{}");
+    const { accept } = measurementProgress(
+      { metric: stage === "memory" ? "process.peak-working-set" : "both" },
+      outcome.module,
+      request,
+    );
+    const operation = {
+      module: outcome.module,
+      ...(stage !== "memory" && { load: [90], manager: [60] }),
+    };
+    accept({ kind: "binding", module: outcome.module }, 0);
+    accept({ kind: "checkpoint", phase: "before" }, 0);
+    if (stage === "before") {
+      expect(() =>
+        accept(
+          {
+            module: outcome.module,
+            kind: "verdict",
+            status: "unsupported",
+            outcome: digest("prepare"),
+          },
+          1,
+        ),
+      ).toThrow(/progress/);
+      return;
+    }
+    accept({ kind: "checkpoint", phase: "after", operation }, 1);
+    if (stage === "reload")
+      accept(
+        { kind: "cold", module: outcome.module, observation: verifiedCold },
+        2,
+      );
+    expect(() =>
+      accept(
+        {
+          ...operation,
+          kind: "verdict",
+          status: "unsupported",
+          outcome: digest("prepare"),
+        },
+        2,
+      ),
+    ).toThrow(/progress/);
+  },
+);
 
 it("keeps a memory-only network failure when the second peak is missing", async () => {
   const { workerFailure } = await import("./worker-readings.mjs");
@@ -1996,6 +2073,12 @@ it("keeps a memory-only network failure when the second peak is missing", async 
 
 it.each([
   ["one peak after a network failure", "ontology.load"],
+  ["one peak after sampler loss", "both"],
+  ["preparation with peaks", "process.peak-working-set"],
+  ["preparation with one peak", "both"],
+  ["preparation with a completed load", "both"],
+  ["counts relabelled as settings", "both"],
+  ["altered trial observation", "both"],
   ["scrubbed reload after differing counts", "both"],
   ["unproved settings after one load", "both"],
   ["unproved settings after equal loads", "ontology.load"],
@@ -2041,6 +2124,63 @@ it.each([
       invalid = { ...valid };
       delete invalid.load;
       delete invalid.manager;
+    } else if (kind === "one peak after sampler loss") {
+      valid = workerFailure(
+        {
+          code: "ERR_WORKING_SET_OBSERVATION",
+          checkpoints: checkpoints.slice(0, 1),
+          progress: { operation: cold },
+        },
+        outcome,
+        metric,
+        "normal",
+      );
+      expect(valid).toEqual({
+        ...cold,
+        status: "lost",
+        reason: "sampler",
+        peak: [100],
+      });
+      invalid = { status: "lost", reason: "sampler", peak: [100] };
+    } else if (kind.startsWith("preparation")) {
+      valid = {
+        status: "refused",
+        reason: "prepare",
+        outcome: digest("unsupported"),
+        bindingObserved: true,
+        peak: undefined,
+      };
+      invalid =
+        kind === "preparation with one peak"
+          ? { ...valid, peak: [100] }
+          : {
+              ...valid,
+              peak: [100, 200],
+              bindingObserved: undefined,
+              ...(timed && cold),
+            };
+    } else if (kind === "counts relabelled as settings") {
+      const observations = [verifiedCold, changedCounts];
+      valid = {
+        ...pair,
+        status: "mismatch",
+        reason: "counts",
+        observations,
+        outcome: comparisonIdentity({
+          failure: failureOutcome("mismatch", "counts").outcome,
+          code: null,
+          observations,
+        }),
+      };
+      invalid = { ...valid, reason: "settings" };
+    } else if (kind === "altered trial observation") {
+      valid = {
+        ...pair,
+        status: "mismatch",
+        reason: "settings",
+        ...trialEvidence([verifiedCold, verifiedCold]),
+      };
+      invalid = { ...valid, observations: [verifiedCold, changedCounts] };
     } else if (kind === "scrubbed reload after differing counts") {
       valid = {
         ...pair,
@@ -2057,7 +2197,7 @@ it.each([
         observations:
           timed && !single ? [verifiedCold, verifiedCold] : [verifiedCold],
       };
-      valid = { ...invalid, outcome: digest("trial") };
+      valid = { ...invalid, ...trialEvidence(invalid.observations) };
     }
     await expect(
       appendReading(writer, { ...worker(1), ...invalid }),
@@ -2203,8 +2343,7 @@ it.each([
       ...worker(2),
       status: "mismatch",
       reason: "settings",
-      outcome: digest("trial"),
-      observations: timed ? [verifiedCold, verifiedCold] : [verifiedCold],
+      ...trialEvidence(timed ? [verifiedCold, verifiedCold] : [verifiedCold]),
     });
     const path = await writer.seal("interrupted");
     expect((await readRun(path)).workers).toHaveLength(2);
@@ -2303,6 +2442,9 @@ it("keeps failed settings independently of counts and rejects drift labelled a r
     outcome: digest("typed"),
     failedSettings: digest("other"),
   };
+  await expect(
+    appendReading(writer, { ...failure, trialFailure: digest("trial") }),
+  ).rejects.toThrow(/Readings/);
   await expect(
     appendReading(writer, {
       ...failure,

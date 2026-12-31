@@ -1664,6 +1664,59 @@ test("untimed fresh scopes agree until the package drops an annotation", async (
   assert.notEqual(changed.result.outcome, result.outcome);
 });
 
+test("a real counts verdict cannot be relabelled as settings in progress", async () => {
+  const source =
+    subject +
+    `
+    const write=process.stdout.write.bind(process.stdout);
+    process.stdout.write=(line,...rest)=>{
+      const row=JSON.parse(line);
+      if(row.kind==="verdict" && row.reason==="counts") row.reason="settings";
+      return write(JSON.stringify(row)+"\\n",...rest);
+    };
+  `;
+  await assert.rejects(
+    sample({ text: "inconsistent", source, useSampler: true }),
+    /Inconsistent performance worker progress/u,
+  );
+});
+
+test.each([
+  ["both", 1],
+  ["both", 2],
+  ["process.peak-working-set", 1],
+])("measured trial proof for %s attempt %i", async (metric, attempt) => {
+  const { workerReading } = await import("./worker-readings.mjs");
+  const { comparisonIdentity } =
+    await import("../owlapi-reference/comparison-evidence.mjs");
+  const source = subject.replace(
+    "({text}) {",
+    `({text},config) { if(managers===${attempt}) config.missingImportHandling="throw";`,
+  );
+  const { result } = await sample({
+    source,
+    metric,
+    useSampler: true,
+    request: { loaderOptions: { missingImportHandling: "diagnostic" } },
+  });
+  const reading = workerReading(
+    result,
+    result.observations?.[0],
+    metric,
+    result.qos,
+  );
+  assert.equal(reading.reason, "settings");
+  assert.match(reading.trialFailure, /^[a-f0-9]{64}$/u);
+  assert.equal(reading.observations.length, attempt);
+  assert.equal(
+    reading.outcome,
+    comparisonIdentity({
+      trialFailure: reading.trialFailure,
+      observations: reading.observations,
+    }),
+  );
+});
+
 test("load refusals and inconsistent counts never expose private diagnostics", async () => {
   for (const [text, status] of [
     ["refuse", "refused"],

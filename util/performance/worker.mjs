@@ -18,6 +18,7 @@ import { failureOutcome as failure } from "./failure-outcome.mjs";
 import { importEvidence } from "./import-evidence.mjs";
 import {
   loadDifference,
+  trialOutcome,
   VerificationError,
   verifiedRejection,
 } from "./load-observation.mjs";
@@ -427,9 +428,11 @@ async function measure(resolveImport, consumerURL) {
         );
       checkTrial(prepared, sample);
     } catch (error) {
+      const trial = mismatch("trial", error, counts, current);
       return {
-        ...mismatch("trial", error, counts, current),
+        ...trial,
         reason: "settings",
+        ...(!untimed && { trialFailure: trial.outcome }),
       };
     }
     const reason = counts && loadDifference(current, counts);
@@ -496,7 +499,7 @@ async function measure(resolveImport, consumerURL) {
         await flush({ kind: "public", module: binding, ...verifiedPublic });
     }
   }
-  if (!cacheDisabled()) return failure("unsupported", "cache");
+  if (!cacheDisabled()) return failure("failed", "cache");
   return { status: "completed", ...counts };
 }
 
@@ -526,6 +529,12 @@ export async function run(resolveImport, consumerURL) {
       result = verifiedRejection(rejected, evidence);
     } else {
       result = withNetworkEvidence(result);
+      // Include any queued blocked request in the failure before binding it
+      // to the measured observations. Prechecks have their own graph envelope.
+      if (result.trialFailure !== undefined) {
+        result.trialFailure = result.outcome;
+        result.outcome = trialOutcome(result.trialFailure, result.observations);
+      }
     }
   }
   // Replay can fail even before a graph manager exists. Keep the public model
