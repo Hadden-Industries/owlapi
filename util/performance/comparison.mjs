@@ -28,6 +28,15 @@ const matching = (a, b) =>
   a.run.campaign === b.run.campaign &&
   a.run.share === b.run.share &&
   a.run.attempt === b.run.attempt;
+
+/** One predecessor for the entire campaign, including interrupted attempts. */
+export function checkFollows({ campaign, follows }, records) {
+  if (
+    (follows != null && follows === campaign) ||
+    records.some(({ run }) => run.follows !== follows)
+  )
+    throw Error("Invalid or conflicting campaign follows");
+}
 // Reconstruct global worker numbers from prechecks. Only a group that
 // loses instrumentation may enqueue a retry. Preserve its readings for audit.
 function replay(records) {
@@ -43,10 +52,7 @@ function replay(records) {
     roster.size !== records.length ||
     new Set(records.map((r) => r.run.run)).size !== records.length ||
     records.some(
-      (r) =>
-        r.run.plan !== run.plan ||
-        !same(r.run.assignment, run.assignment) ||
-        r.run.follows !== run.follows,
+      (r) => r.run.plan !== run.plan || !same(r.run.assignment, run.assignment),
     )
   )
     issues.push("conflicting participant or assignment");
@@ -373,6 +379,11 @@ function separate(a, b) {
  * establish pairing. Run names and dates alone never establish an order. */
 export function compareRuns(left, right, companions = []) {
   if (left.run.control || right.run.control) throw Error("Select regular runs");
+  if (left.run.campaign && left.run.campaign === right.run.campaign)
+    checkFollows(left.run, [
+      right,
+      ...companions.filter((r) => r.run.campaign === left.run.campaign),
+    ]);
   if (
     left.plan.schema !== 2 ||
     right.plan.schema !== 2 ||
@@ -393,6 +404,7 @@ export function compareRuns(left, right, companions = []) {
 }
 
 function attempts(records) {
+  if (records.length) checkFollows(records[0].run, records);
   const groups = new Map();
   const ids = new Set();
   for (const record of records) {

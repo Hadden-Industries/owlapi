@@ -10,6 +10,12 @@ jest.unstable_mockModule(fixtures, () => ({
   ...original,
   resolveComparisonFixture: resolve,
 }));
+const records = await import("./records.mjs");
+const size = jest.fn(records.campaignRunBytes);
+jest.unstable_mockModule("./records.mjs", () => ({
+  ...records,
+  campaignRunBytes: size,
+}));
 const { planCampaign } = await import("./campaign-plan.mjs");
 const policy = JSON.parse(
   readFileSync(
@@ -90,6 +96,17 @@ test("rebuilds the same multi-share plan on continuation and refuses drift", asy
   await expect(
     task.freeze([packages[0], { ...packages[1], installed: "d".repeat(64) }]),
   ).rejects.toThrow(/saved/i);
+});
+
+test("initial sizing and frozen replay count the predecessor in the header", async () => {
+  const follows = "20261224T181500Z-b81e6d02";
+  size.mockClear();
+  const saved = await freeze({ ...focused, follows });
+  await freeze({}, { ...saved, run: { plan: saved.digest, follows } });
+  expect(size.mock.calls.map(([, , header]) => header.follows)).toEqual([
+    follows,
+    follows,
+  ]);
 });
 
 test("method study is explicit, focused and restricted to identical packages", async () => {

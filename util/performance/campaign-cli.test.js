@@ -127,16 +127,16 @@ test("replay binds ordered package pins and gives the control its own installati
   await assert.rejects(readdir(scratch), { code: "ENOENT" });
 });
 
-async function writers({ plan, cases, campaign }) {
+async function writers({ plan, cases, campaign, follows = null }, attempt = 1) {
   const result = [];
   for (const slot of [0, 1, 2]) {
     const run = {
       t: "run",
       run: newRunId(),
       campaign,
-      follows: null,
+      follows,
       share: 1,
-      attempt: 1,
+      attempt,
       assignment: cases.map((row) => row.n),
       control: slot === 0,
       package: slot || 1,
@@ -163,6 +163,41 @@ async function writers({ plan, cases, campaign }) {
 }
 
 const identical = ["--npm", "0.1.0", "--npm", "0.1.0"];
+test("a repeat starts independently and dispatches without its predecessor", async () => {
+  const follows = newRunId();
+  const args = ["schedule", ...identical, ...focus, "--dry-run", "--follows"];
+  await assert.rejects(invoke(...args, "bad"), /campaign ID/);
+  const saved = await invoke(...args, follows);
+  assert.notEqual(saved.campaign, follows);
+  assert.equal(saved.follows, follows);
+  const path = join(root, "repeat.json");
+  const replay = ["schedule", "--plan", path];
+  for (const invalid of ["bad", saved.campaign, [follows]]) {
+    await writeFile(path, JSON.stringify({ ...saved, follows: invalid }));
+    await assert.rejects(invoke(...replay), /follows/);
+  }
+  await writeFile(path, JSON.stringify(saved));
+  await assert.rejects(invoke(...replay, "--follows", newRunId()), /follows/);
+  measureShare.mockResolvedValueOnce(["copy", "left", "right"]);
+  const result = await invoke(...replay);
+  assert.equal(result.follows, follows);
+  assert.equal(measureShare.mock.calls[0][0].follows, follows);
+  await writers(saved);
+  await writeFile(path, JSON.stringify({ ...saved, follows: newRunId() }));
+  await assert.rejects(invoke(...replay), /follows/);
+  const resume = ["schedule", "--continue", saved.campaign];
+  await assert.rejects(invoke(...resume, "--follows", newRunId()), /follows/);
+  measureShare.mockResolvedValueOnce(["copy", "left", "right"]);
+  await invoke(...resume);
+  assert.equal(measureShare.mock.calls[1][0].follows, follows);
+  assert.equal(measureShare.mock.calls[1][0].attempt, 2);
+  await writers({ ...saved, follows: null }, 2);
+  await assert.rejects(invoke(...resume), /follows/);
+  await assert.rejects(
+    invoke("compare", "--campaign", saved.campaign),
+    /follows/,
+  );
+});
 test("the documented release plan can dispatch a single share without extra coordinates", async () => {
   const saved = await invoke(
     "schedule",

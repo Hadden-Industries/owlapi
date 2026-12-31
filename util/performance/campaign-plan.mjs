@@ -58,12 +58,12 @@ function selection(values, rules, prior) {
 
 // The controller repeats admission with real module paths and host telemetry.
 // Package one includes every launch type in the share, including both controls.
-function projectedBytes(plan, cases, share) {
+function projectedBytes(plan, cases, share, follows) {
   return campaignRunBytes(plan, cases, {
     t: "run",
     run: "20000101T000000Z-00000000",
     campaign: "20000101T000000Z-00000001",
-    follows: null,
+    follows,
     share,
     attempt: 1,
     control: false,
@@ -88,7 +88,7 @@ function projectedBytes(plan, cases, share) {
   });
 }
 
-function partition(base, ordinary, control, prior) {
+function partition(base, ordinary, control, prior, follows) {
   const total = ordinary.length;
   if (!total) throw Error("Expected at least one ordinary case");
   if (prior) {
@@ -116,7 +116,7 @@ function partition(base, ordinary, control, prior) {
         "Saved plan no longer matches packages, harness, policy or inputs",
       );
     for (let share = 1; share <= plan.shares; share++)
-      if (projectedBytes(plan, cases, share) > plan.rules.maxRunBytes)
+      if (projectedBytes(plan, cases, share, follows) > plan.rules.maxRunBytes)
         throw Error("Saved run exceeds size limit");
     return { plan, cases, ordered };
   }
@@ -144,7 +144,7 @@ function partition(base, ordinary, control, prior) {
     // Floor boundaries put a largest group last, with the widest case numbers.
     // Every file repeats the entire header. Adding shares without reducing the
     // largest group only increases that cost. Visit distinct ceilings only.
-    if (projectedBytes(plan, cases, shares) <= plan.rules.maxRunBytes)
+    if (projectedBytes(plan, cases, shares, follows) <= plan.rules.maxRunBytes)
       return { plan, cases, ordered };
     const width = Math.ceil(total / shares);
     if (width === 1) break;
@@ -214,6 +214,7 @@ export async function planCampaign(values, coordinates, prior, invocation) {
         selected,
         control,
         prior,
+        prior?.run.follows ?? values.follows ?? null,
       );
       const digest = planDigest(plan, cases);
       const requests = await resolveLoads(ordered, catalogue, cacheDirectory);

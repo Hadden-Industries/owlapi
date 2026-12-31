@@ -55,6 +55,7 @@ const commands = {
     plan: scalar,
     share: scalar,
     continue: scalar,
+    follows: scalar,
     "qualify-method": flag,
     "release-set": flag,
   },
@@ -89,7 +90,9 @@ function argumentsFor(command, args) {
     throw Error("Choose --plan or --continue");
   if (values.share && !values.plan && !values.continue)
     throw Error("--share requires --plan or --continue");
-  for (const key of ["campaign", "continue"])
+  if (values.follows && (values.plan || values.continue))
+    throw Error("--follows requires a new campaign");
+  for (const key of ["campaign", "continue", "follows"])
     if (values[key] && !runId.test(values[key]))
       throw Error("Expected campaign ID");
   return { values, coordinates, positionals };

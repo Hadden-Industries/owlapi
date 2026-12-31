@@ -165,6 +165,12 @@ test("a missing share remains visible, and one run ID cannot name two attempts",
   next[0].run.run = first[0].run.run;
   expect(() => compareCampaign([...first, ...next])).toThrow(/run id/i);
 });
+test("a campaign cannot change predecessor between shares or attempts", () => {
+  for (const next of [share({ number: 2 }), share({ attempt: 2 })]) {
+    for (const { run } of next) run.follows = "20261224T181500Z-b81e6d02";
+    expect(() => compareCampaign([...share(), ...next])).toThrow(/follows/);
+  }
+});
 test("independent selection reports both unmatched cases", () => {
   const [, a] = share();
   const [, , b] = share({ number: 2 });

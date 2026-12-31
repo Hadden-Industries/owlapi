@@ -147,6 +147,7 @@ export async function measureShare({
   scratch,
   lockPath,
   campaign,
+  follows = null,
   share,
   attempt,
   assignment,
@@ -193,6 +194,7 @@ export async function measureShare({
     directory,
     scratch,
     campaign,
+    follows,
     share,
     attempt,
     assignment,
@@ -303,7 +305,7 @@ async function dispatchJob(request, subject, lockPath, prompt) {
 
 /** Bind the campaign identity at both ends of the controller handoff. */
 function participantHeader(
-  { campaign, share, attempt, assignment, slots },
+  { campaign, follows = null, share, attempt, assignment, slots },
   position,
 ) {
   return {
@@ -314,7 +316,7 @@ function participantHeader(
     assignment,
     control: position === 0,
     package: position || 1,
-    follows: null,
+    follows,
   };
 }
 

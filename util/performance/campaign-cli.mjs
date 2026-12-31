@@ -8,7 +8,12 @@ import {
   withComparisonHostLock,
 } from "../../scripts/comparison-host-lock.mjs";
 import { newRunId, planDigest, readRun, recoverRuns } from "./records.mjs";
-import { compareRuns, compareCampaign, completedCases } from "./comparison.mjs";
+import {
+  checkFollows,
+  compareRuns,
+  compareCampaign,
+  completedCases,
+} from "./comparison.mjs";
 
 export const runId = /^\d{8}T\d{6}Z-[a-f0-9]{8}$/u;
 
@@ -31,6 +36,7 @@ async function campaignRecords(directory, campaign) {
     const record = await localRun(directory, file.slice(0, -6));
     if (record.run.campaign === campaign) records.push(record);
   }
+  if (records.length) checkFollows(records[0].run, records);
   return records;
 }
 
@@ -121,13 +127,18 @@ async function resume(values, directory) {
     prior = {
       plan: saved.plan,
       cases: saved.cases,
-      run: { plan: saved.digest },
+      run: { plan: saved.digest, follows: saved.follows ?? null },
     };
   }
-  if (!campaign) return { campaign: newRunId(), records: [] };
-  const records = await campaignRecords(directory, campaign);
-  prior ??= records[0];
-  if (!prior) throw Error("No saved runs for campaign");
+  const records = campaign ? await campaignRecords(directory, campaign) : [];
+  if (campaign) {
+    prior ??= records[0];
+    if (!prior) throw Error("No saved runs for campaign");
+  } else campaign = newRunId();
+  const follows = prior ? prior.run.follows : (values.follows ?? null);
+  if (follows !== null && (typeof follows !== "string" || !runId.test(follows)))
+    throw Error("Invalid campaign follows");
+  checkFollows({ campaign, follows }, records);
   if (records.some(({ run }) => run.plan !== prior.run.plan))
     throw Error("Conflicting campaign plans");
   if (
@@ -137,7 +148,7 @@ async function resume(values, directory) {
     )
   )
     throw Error("Saved share exists, use --continue");
-  return { prior, records, campaign };
+  return { prior, records, campaign, follows };
 }
 
 function roster(prior, coordinates) {
@@ -196,7 +207,11 @@ export async function runSchedule(
     await recoverRuns(directory, (path) =>
       console.error("Unverified incomplete opening: " + path),
     );
-    const { campaign, prior, records } = await resume(values, directory);
+    const { campaign, prior, records, follows } = await resume(
+      values,
+      directory,
+    );
+    const identity = follows ? { campaign, follows } : { campaign };
     const selection = await planCampaign(
       values,
       roster(prior, coordinates),
@@ -206,7 +221,7 @@ export async function runSchedule(
     const pending =
       prior && remaining(prior.plan, prior.cases, records, values.share);
     if (pending?.length === 0 && !values["dry-run"])
-      return { campaign, digest: prior.run.plan, shares: [] };
+      return { ...identity, digest: prior.run.plan, shares: [] };
     const runner = values["dry-run"] ? undefined : await import("./runner.mjs");
     runner?.requireMeasurementHost();
     const root = await mkdtemp(join(tmpdir(), "owlapi-schedule-"));
@@ -219,7 +234,7 @@ export async function runSchedule(
           cache,
         );
       if (!runner)
-        return { campaign, plan, cases, digest, expectedSeconds, series };
+        return { ...identity, plan, cases, digest, expectedSeconds, series };
       const shares = [];
       for (const assignment of pending ?? remaining(plan, cases, records)) {
         const scratch = await mkdtemp(join(root, "share-"));
@@ -232,6 +247,7 @@ export async function runSchedule(
           scratch,
           lockPath,
           campaign,
+          follows,
           ...assignment,
           prompt,
         });
@@ -241,7 +257,7 @@ export async function runSchedule(
           paths,
         });
       }
-      return { campaign, digest, shares };
+      return { ...identity, digest, shares };
     } catch (error) {
       if (error instanceof ControllerDrainError) drained = false;
       throw error;

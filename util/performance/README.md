@@ -79,6 +79,11 @@ The command checks the frozen digest against local inputs before starting worker
 Each share runs controls on GoodRelations and UO Extended using the first package and its copy.
 The resulting JSON includes the campaign ID, digest and each share's number, attempt and sealed file paths in order, starting with the control copy.
 
+To repeat or check an earlier campaign, add `--follows CAMPAIGN` to a new schedule with its own packages and selection.
+This creates a fresh campaign with independent rounds. The earlier files are neither required nor changed.
+The dry-run JSON carries `follows` alongside the new campaign ID. Distribute that file unchanged.
+Every participant, including the control, records the link. Both `--plan` and `--continue` inherit it and reject an explicit `--follows`.
+
 Use `schedule --continue CAMPAIGN` to recover and retry unfinished cases from round one in a new attempt with both controls.
 On a distributed campaign specify `--share N` to avoid starting shares assigned elsewhere.
 Both replay and continuation reuse saved npm pins.
