@@ -2698,6 +2698,13 @@ test("the format performance suite registers all 14 programs and their sampling 
     "real-large-geonames",
     "real-largest-schemaorg",
   ]);
+  expect(fixtures.map(({ syntax }) => syntax)).toEqual([
+    "turtle",
+    "rdfxml",
+    "rdfxml",
+    "rdfxml",
+  ]);
+  expect(JSON.stringify(fixtures)).not.toContain("localEvidencePath");
 });
 
 test("public configuration behavior cases bind the supported loader and writer operations", async () => {

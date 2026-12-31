@@ -10,6 +10,7 @@ import {
   normativeProfile,
 } from "../owlapi-reference/comparison-cases.mjs";
 import {
+  admitBenchmarkFixtures,
   comparisonCatalogue,
   resolveComparisonFixture,
 } from "../owlapi-reference/comparison-fixtures.mjs";
@@ -36,29 +37,15 @@ const json = async (name) =>
     ),
   );
 
-/** Use benchmark byte pins without following machine-specific local evidence paths. */
-async function catalogueForLoads() {
-  const names = new Map([
-    ["real-small-sosa", "sosa"],
-    ["real-medium-wine", "wine"],
-    ["real-large-geonames", "geonames"],
-  ]);
-  const { realWorldFixtures } = await json("ontology-benchmark-fixtures.json");
-  const additions = realWorldFixtures
-    .filter((row) => names.has(row.id))
-    .map((row) => ({
-      id: names.get(row.id),
-      syntax: row.id === "real-small-sosa" ? "turtle" : "rdfxml",
-      role: "root",
-      documentIRI: row.source,
-      byteLength: row.bytes,
-      sha256: row.sha256,
-      acquisition: "publisher",
-      source: { kind: "https", url: row.source, redirects: [] },
-    }));
+/** Extend only the performance selection, leaving the comparison suites unchanged. */
+function catalogueForLoads() {
+  const additions = admitBenchmarkFixtures();
   return {
     ...comparisonCatalogue,
     fixtures: [...comparisonCatalogue.fixtures, ...additions],
+    benchmarkAliases: new Map(
+      additions.map(({ benchmarkId, id }) => [benchmarkId, id]),
+    ),
   };
 }
 
@@ -175,9 +162,11 @@ export async function performanceHarnessIdentity() {
   // outside the comparison roster. Keep the legacy comparison identity intact.
   // comparison-fixtures reads the checkout manifest at worker startup.
   const manifest = "../../package.json";
+  const benchmarks = "../../docs/performance/ontology-benchmark-fixtures.json";
   const files = [
     await runSchemaIdentity(),
     [manifest, sha256(await readFile(new URL(manifest, import.meta.url)))],
+    [benchmarks, sha256(await readFile(new URL(benchmarks, import.meta.url)))],
   ];
   for (const file of [
     "../../scripts/assert-workflow-runtime.mjs",
@@ -229,11 +218,21 @@ export const benchmarkPolicy = () => json("benchmark-policy.json");
 
 /** Select and pin public rows without acquiring any fixture bytes. */
 export async function selectLoads(requested, rules, existingCatalogue) {
-  const catalogue = existingCatalogue ?? (await catalogueForLoads());
+  const catalogue = existingCatalogue ?? catalogueForLoads();
+  const spellings = new Map();
   const selected = [];
   let caseBytes = 0;
   for (const item of requested) {
-    const selection = select(item, catalogue, selected.length + 1);
+    const fixture =
+      catalogue.benchmarkAliases?.get(item.fixture) ?? item.fixture;
+    if (spellings.has(fixture) && spellings.get(fixture) !== item.fixture)
+      throw Error("Duplicate benchmark fixture selection " + fixture);
+    spellings.set(fixture, item.fixture);
+    const selection = select(
+      { ...item, fixture },
+      catalogue,
+      selected.length + 1,
+    );
     caseBytes += Buffer.byteLength(JSON.stringify(selection.row)) + 1;
     if (caseBytes > rules.maxRunBytes) throw Error("Run exceeds size limit");
     selected.push(selection);

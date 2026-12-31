@@ -670,6 +670,68 @@
       ]
     }
   ],
+  "benchmarkFixtures": [
+    {
+      "id": "sosa",
+      "benchmarkId": "real-small-sosa",
+      "syntax": "turtle",
+      "role": "root",
+      "documentIRI": "https://github.com/w3c/sdw-sosa-ssn/raw/refs/heads/gh-pages/ssn/rdf/ontology/core/sosa.ttl",
+      "byteLength": 2997,
+      "sha256": "a1875d19988b0bd17e5cd3a61f76440b6e0f7b1e07bd30237e6fb7341c170305",
+      "acquisition": "publisher",
+      "source": {
+        "kind": "https",
+        "url": "https://github.com/w3c/sdw-sosa-ssn/raw/refs/heads/gh-pages/ssn/rdf/ontology/core/sosa.ttl",
+        "redirects": []
+      }
+    },
+    {
+      "id": "wine",
+      "benchmarkId": "real-medium-wine",
+      "syntax": "rdfxml",
+      "role": "root",
+      "documentIRI": "https://www.w3.org/TR/2003/PR-owl-guide-20031209/wine",
+      "byteLength": 78225,
+      "sha256": "bb1666593f9d7ba2ec9cb06dd4fcc17751ac8d523dc33ce22bcee6beeda778eb",
+      "acquisition": "publisher",
+      "source": {
+        "kind": "https",
+        "url": "https://www.w3.org/TR/2003/PR-owl-guide-20031209/wine",
+        "redirects": []
+      }
+    },
+    {
+      "id": "geonames",
+      "benchmarkId": "real-large-geonames",
+      "syntax": "rdfxml",
+      "role": "root",
+      "documentIRI": "https://www.geonames.org/ontology/ontology_v3.3.rdf",
+      "byteLength": 532782,
+      "sha256": "dcd85810b10623520567700e4c6ab560ab9e16bd7f53387b893beee238b9f50c",
+      "acquisition": "publisher",
+      "source": {
+        "kind": "https",
+        "url": "https://www.geonames.org/ontology/ontology_v3.3.rdf",
+        "redirects": []
+      }
+    },
+    {
+      "id": "schemaorg",
+      "benchmarkId": "real-largest-schemaorg",
+      "syntax": "rdfxml",
+      "role": "root",
+      "documentIRI": "https://schema.org/docs/schemaorg.owl",
+      "byteLength": 1987111,
+      "sha256": "6ffe9fec45c718321acd943b6d8ac47bdafb2fa0ed4bac1135c82f06f0c881a0",
+      "acquisition": "local-only",
+      "source": {
+        "kind": "https",
+        "url": "https://schema.org/docs/schemaorg.owl",
+        "redirects": []
+      }
+    }
+  ],
   "fixtures": [
     {
       "id": "syntax-manchester",

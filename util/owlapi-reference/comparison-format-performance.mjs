@@ -5,14 +5,17 @@ import { setTimeout as delay } from "node:timers/promises";
 import { RUN_COUNT, WARMUP_COUNT } from "../benchmarkSampling.mjs";
 import { admitCheckoutParserStudy } from "../performance/subject.mjs";
 import { workerEnvironment } from "../performance/worker-environment.mjs";
-import { benchmarkCorpusInputs } from "../verify-owlapi-rdfxml-corpus.mjs";
+import { documentIdentity } from "./comparison-cases.mjs";
 import {
   comparisonIdentity,
   publishComparisonFile,
   publishComparisonJson,
   sha256,
 } from "./comparison-evidence.mjs";
-import { resolveComparisonFixture } from "./comparison-fixtures.mjs";
+import {
+  admitBenchmarkFixtures,
+  resolveComparisonFixture,
+} from "./comparison-fixtures.mjs";
 import {
   comparisonJobMemory,
   comparisonNodeHeapFlag,
@@ -109,13 +112,6 @@ const programs = new Map([
   ],
 ]);
 
-const fixtures = benchmarkCorpusInputs.map(({ id, source, bytes, sha256 }) => ({
-  id,
-  documentIRI: source,
-  syntax: id === "real-small-sosa" ? "turtle" : "rdfxml",
-  byteLength: bytes,
-  sha256,
-}));
 const sourceFile = (path) => new URL(path, import.meta.url);
 const evidenceFiles = [
   "../benchmarkEnvironment.mjs",
@@ -286,6 +282,11 @@ export async function runFormatPerformance(request, environment, repository) {
     );
   }
   const entries = await selectPrograms(request);
+  const inputs = admitBenchmarkFixtures();
+  const fixtures = inputs.map((input) => ({
+    ...documentIdentity(input),
+    id: input.benchmarkId,
+  }));
   const definitions = entries.map(({ caseId, definition }) => ({
     caseId,
     ...definition,
@@ -303,12 +304,12 @@ export async function runFormatPerformance(request, environment, repository) {
   }
   if (request.action === "prepare") {
     await mkdir(directory);
-    for (const input of fixtures) {
+    for (const input of inputs) {
       await resolveComparisonFixture(
         {
           ...input,
+          id: input.benchmarkId,
           acquisition: "local-only",
-          source: { kind: "https", url: input.documentIRI, redirects: [] },
         },
         environment,
         true,

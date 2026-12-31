@@ -332,6 +332,53 @@ export const comparisonWitnesses = Object.freeze([
   ].map((fixture) => ({ ...fixture, suite: "java-permissive" })),
 ]);
 
+/** Admit the legacy benchmark metadata without copying local evidence paths.
+ * These roots are opt-in and never expand an ordinary comparison suite. */
+export function admitBenchmarkFixtures(
+  catalogue = comparisonCatalogue,
+  rows = JSON.parse(
+    readFileSync(
+      new URL(
+        "../../docs/performance/ontology-benchmark-fixtures.json",
+        import.meta.url,
+      ),
+      "utf8",
+    ),
+  ).realWorldFixtures,
+) {
+  const names = new Set(
+    [...catalogue.fixtures, ...comparisonWitnesses].map(({ id }) => id),
+  );
+  const pending = new Map();
+  for (const fixture of catalogue.benchmarkFixtures) {
+    assertFixturePin(fixture);
+    for (const name of [fixture.id, fixture.benchmarkId]) {
+      if (typeof name !== "string" || !name.trim() || names.has(name))
+        throw Error("Invalid or duplicate benchmark fixture name " + name);
+      names.add(name);
+    }
+    pending.set(fixture.id, fixture);
+  }
+  const admitted = rows.map(({ fixtureId, id, source, bytes, sha256 }) => {
+    const fixture = pending.get(fixtureId);
+    if (
+      !fixture ||
+      id !== fixture.benchmarkId ||
+      source !== fixture.documentIRI ||
+      source !== fixture.source.url ||
+      fixture.source.kind !== "https" ||
+      new URL(source).protocol !== "https:" ||
+      bytes !== fixture.byteLength ||
+      sha256 !== fixture.sha256
+    )
+      throw Error("Benchmark fixture mismatch for " + id);
+    pending.delete(fixtureId);
+    return fixture;
+  });
+  if (pending.size) throw Error("Incomplete benchmark fixture inventory");
+  return admitted;
+}
+
 function assertFixturePin(fixture) {
   if (
     !Number.isSafeInteger(fixture.byteLength) ||

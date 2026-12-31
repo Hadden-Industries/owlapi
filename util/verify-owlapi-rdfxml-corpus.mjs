@@ -67,7 +67,6 @@ const rdfXmlFixtures = benchmarkCorpus.realWorldFixtures.filter(({ id }) =>
   expectations.has(id),
 );
 
-export const benchmarkCorpusInputs = benchmarkCorpus.realWorldFixtures;
 export const rdfXmlCorpusEvidence = rdfXmlFixtures.map((fixture) => ({
   fixture,
   expected: {

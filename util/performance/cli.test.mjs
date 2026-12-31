@@ -3,9 +3,12 @@ import assert from "node:assert/strict";
 import { jest } from "@jest/globals";
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { comparisonCatalogue } from "../owlapi-reference/comparison-fixtures.mjs";
+import {
+  admitBenchmarkFixtures,
+  comparisonCatalogue,
+} from "../owlapi-reference/comparison-fixtures.mjs";
 import { measureRun } from "./runner.mjs";
-import { planMeasurement } from "./plan.mjs";
+import { expand, planMeasurement, selectLoads } from "./plan.mjs";
 import { inputDigest } from "./input-identity.mjs";
 import { importEvidence } from "./import-evidence.mjs";
 import { createRequire } from "node:module";
@@ -671,12 +674,127 @@ test("list and archive dry run work without Java, checkout modules or the legacy
   assert.ok(!(await readdir(root)).includes("runs"));
 }, 30000);
 
+const { realWorldFixtures } = createRequire(import.meta.url)(
+  "../../docs/performance/ontology-benchmark-fixtures.json",
+);
+
+test("benchmark aliases select the same portable load and preserve historical input hashes", async () => {
+  // First three from 0f16dbe9. Schema.org independently hashed from the recorded
+  // pin and the same empty import contract, using sorted JSON keys.
+  const expected = [
+    [
+      "sosa",
+      "turtle",
+      "14c867be865795555076b51112def1831f2dd1abbc943e790d6bc85416ed82cc",
+    ],
+    [
+      "wine",
+      "rdfxml",
+      "16c8ac9e7157f0501edd2749a7bf21ff49e49d8f1617e45554c0522949253a04",
+    ],
+    [
+      "geonames",
+      "rdfxml",
+      "03ff9aaf95980a369fb7efc12df7f4179c53f1d2d2d8ba6c3459f2adea635ec4",
+    ],
+    [
+      "schemaorg",
+      "rdfxml",
+      "6fe6864dcd1c515425caf7cddd5e46080e23cc82404a17d8c7485205fc25a0e1",
+    ],
+  ];
+  const select = (fixture) =>
+    selectLoads(
+      expand({ test: "ontology.load", fixture, profile: ["normative-v1"] }),
+      { maxRunBytes: 10000 },
+    );
+  const { selected } = await select(realWorldFixtures.map(({ id }) => id));
+  assert.deepEqual(
+    selected,
+    (await select(expected.map(([id]) => id))).selected,
+  );
+  for (const [i, [id, syntax, input]] of expected.entries()) {
+    const { sha256, bytes, source, localEvidencePath } = realWorldFixtures[i];
+    const { request, row } = selected[i];
+    assert.equal(row.fixture, id);
+    assert.equal(row.input, input);
+    assert.deepEqual(request, {
+      document: {
+        id,
+        sha256,
+        byteLength: bytes,
+        syntax,
+        documentIRI: source,
+        declaredOntologyIRI: null,
+        declaredVersionIRI: null,
+      },
+      imports: [],
+      requiredDocuments: [],
+      requiredImportClosure: null,
+      behaviorProfileId: "normative-v1",
+      parsingMode: "compatible",
+      sourceTransport: "lazy-stream",
+      loaderOptions: {
+        remoteImports: false,
+        missingImportHandling: "diagnostic",
+      },
+    });
+    assert.ok(!JSON.stringify(selected).includes(localEvidencePath));
+  }
+  await assert.rejects(
+    select(["wine", "real-medium-wine"]),
+    /Duplicate benchmark fixture/,
+  );
+});
+
+test("benchmark admission rejects drift, omissions and ambiguous names before acquisition", () => {
+  const [first, ...rest] = realWorldFixtures;
+  for (const patch of [
+    { id: "other" },
+    { fixtureId: "wine" },
+    { source: "https://example.com/" },
+    { bytes: 1 },
+    { sha256: "0".repeat(64) },
+  ]) {
+    assert.throws(
+      () =>
+        admitBenchmarkFixtures(comparisonCatalogue, [
+          { ...first, ...patch },
+          ...rest,
+        ]),
+      /fixture mismatch/,
+    );
+  }
+  assert.throws(
+    () => admitBenchmarkFixtures(comparisonCatalogue, rest),
+    /Incomplete/,
+  );
+  assert.throws(
+    () =>
+      admitBenchmarkFixtures(comparisonCatalogue, [
+        first,
+        ...realWorldFixtures,
+      ]),
+    /fixture mismatch/,
+  );
+  for (const patch of [
+    { id: "wine" },
+    { benchmarkId: "wine" },
+    { benchmarkId: "goodrelations" },
+    { benchmarkId: "real-medium-wine" },
+  ]) {
+    const catalogue = structuredClone(comparisonCatalogue);
+    Object.assign(catalogue.benchmarkFixtures[0], patch);
+    assert.throws(
+      () => admitBenchmarkFixtures(catalogue),
+      /duplicate benchmark fixture/,
+    );
+  }
+});
+
 test("benchmark additions recover only by exact hash from immutable sources", async () => {
   const { comparisonFixtureRecovery } =
     await import("../owlapi-reference/comparison-fixtures.mjs");
-  const { realWorldFixtures } = createRequire(import.meta.url)(
-    "../../docs/performance/ontology-benchmark-fixtures.json",
-  );
   for (const [id, file] of [
     ["real-small-sosa", "sosa.ttl"],
     ["real-medium-wine", "wine.rdf"],

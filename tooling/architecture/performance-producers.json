@@ -1670,16 +1670,16 @@
       "id": "format-corpus",
       "role": "shared",
       "paths": [
-        "util/verify-owlapi-rdfxml-corpus.mjs"
+        "util/owlapi-reference/comparison-fixtures.mjs"
       ],
-      "callers": "comparison-format-performance import",
+      "callers": "comparison-format-performance.mjs and performance/plan.mjs",
       "subject": "Pinned real-world inputs",
-      "operation": "Expose benchmarkCorpusInputs",
+      "operation": "admitBenchmarkFixtures checks legacy IDs and byte pins against the shared catalogue",
       "metrics": "Bytes and SHA-256",
       "output": "Fixture metadata",
-      "readers": "Format comparison",
-      "replacement": "Common catalogue",
-      "parity": "Match existing document pins.",
+      "readers": "Format comparison and ontology load plans",
+      "replacement": "Common catalogue replaces the diagnostic verifier export",
+      "parity": "cli.test.mjs checks frozen input hashes, aliases and refusals. compare-java-js.test.js checks format listings.",
       "retirement": "Keep one owner while referenced. Remove duplicates after parity."
     },
     {
