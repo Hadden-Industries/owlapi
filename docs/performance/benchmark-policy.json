@@ -1,0 +1,151 @@
+{
+  "schemaVersion": 1,
+  "releaseSet": [
+    {
+      "fixture": "ontovibe-imported",
+      "profile": "normative-v1",
+      "parsingMode": "preserve"
+    },
+    {
+      "fixture": "muto",
+      "profile": "normative-v1",
+      "parsingMode": "preserve"
+    },
+    {
+      "fixture": "universal-ontology/skos.rdf",
+      "profile": "normative-v1",
+      "parsingMode": "preserve"
+    },
+    {
+      "fixture": "goodrelations",
+      "profile": "normative-v1",
+      "parsingMode": "preserve"
+    },
+    {
+      "fixture": "sosa",
+      "profile": "normative-v1",
+      "parsingMode": "compatible"
+    },
+    {
+      "fixture": "ontovibe",
+      "profile": "normative-v1",
+      "parsingMode": "compatible"
+    },
+    {
+      "fixture": "wine",
+      "profile": "normative-v1",
+      "parsingMode": "compatible"
+    },
+    {
+      "fixture": "geonames",
+      "profile": "normative-v1",
+      "parsingMode": "compatible"
+    },
+    {
+      "fixture": "universal-ontology/extended",
+      "profile": "normative-v1",
+      "parsingMode": "compatible"
+    },
+    {
+      "fixture": "universal-ontology/core",
+      "profile": "normative-v1",
+      "parsingMode": "compatible"
+    },
+    {
+      "fixture": "universal-ontology/reference-data",
+      "profile": "normative-v1",
+      "parsingMode": "compatible"
+    },
+    {
+      "fixture": "universal-ontology/iso11179-3",
+      "profile": "normative-v1",
+      "parsingMode": "compatible"
+    },
+    {
+      "fixture": "ontovibe-imported",
+      "profile": "java-owlapi-5.5.1",
+      "parsingMode": "preserve"
+    },
+    {
+      "fixture": "muto",
+      "profile": "java-owlapi-5.5.1",
+      "parsingMode": "preserve"
+    },
+    {
+      "fixture": "universal-ontology/skos.rdf",
+      "profile": "java-owlapi-5.5.1",
+      "parsingMode": "preserve"
+    },
+    {
+      "fixture": "goodrelations",
+      "profile": "java-owlapi-5.5.1",
+      "parsingMode": "preserve"
+    },
+    {
+      "fixture": "sosa",
+      "profile": "java-owlapi-5.5.1",
+      "parsingMode": "compatible"
+    },
+    {
+      "fixture": "ontovibe",
+      "profile": "java-owlapi-5.5.1",
+      "parsingMode": "compatible"
+    },
+    {
+      "fixture": "wine",
+      "profile": "java-owlapi-5.5.1",
+      "parsingMode": "compatible"
+    },
+    {
+      "fixture": "geonames",
+      "profile": "java-owlapi-5.5.1",
+      "parsingMode": "compatible"
+    },
+    {
+      "fixture": "universal-ontology/extended",
+      "profile": "java-owlapi-5.5.1",
+      "parsingMode": "compatible"
+    },
+    {
+      "fixture": "universal-ontology/core",
+      "profile": "java-owlapi-5.5.1",
+      "parsingMode": "compatible"
+    },
+    {
+      "fixture": "universal-ontology/reference-data",
+      "profile": "java-owlapi-5.5.1",
+      "parsingMode": "compatible"
+    },
+    {
+      "fixture": "universal-ontology/iso11179-3",
+      "profile": "java-owlapi-5.5.1",
+      "parsingMode": "compatible"
+    },
+    {
+      "fixture": "obo-cdno",
+      "profile": "java-owlapi-5.5.1",
+      "parsingMode": "compatible"
+    },
+    {
+      "fixture": "obo-vbo",
+      "profile": "java-owlapi-5.5.1",
+      "parsingMode": "compatible"
+    },
+    {
+      "fixture": "obo-mro",
+      "profile": "java-owlapi-5.5.1",
+      "parsingMode": "compatible"
+    },
+    {
+      "fixture": "obo-iceo",
+      "profile": "java-owlapi-5.5.1",
+      "parsingMode": "compatible"
+    }
+  ],
+  "rounds": 10,
+  "maxRounds": 30,
+  "maxRunBytes": 1000000,
+  "maxCampaignBytes": 1000000,
+  "sweepCut": 1.1,
+  "releaseLimit": 1.2
+}

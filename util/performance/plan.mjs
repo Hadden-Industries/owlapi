@@ -1,0 +1,301 @@
+/** Plan one package before any worker starts. Only the private requests contain local paths. */
+import { randomBytes } from "node:crypto";
+import { readFile, readdir } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
+import { captureHarnessIdentity } from "../owlapi-reference/compare-java-js.mjs";
+import { currentComparisonRevision } from "../owlapi-reference/comparison-campaign.mjs";
+import {
+  comparisonCases,
+  documentIdentity,
+  javaProfile,
+  normativeProfile,
+} from "../owlapi-reference/comparison-cases.mjs";
+import {
+  comparisonCatalogue,
+  resolveComparisonFixture,
+} from "../owlapi-reference/comparison-fixtures.mjs";
+import {
+  comparisonIdentity,
+  sha256,
+} from "../owlapi-reference/comparison-evidence.mjs";
+import { balancedTransport } from "../owlapi-reference/comparison-job.mjs";
+import { selectComparisonEnvelope } from "../owlapi-reference/comparison-envelopes.mjs";
+import { inputDigest } from "./input-identity.mjs";
+import { planDigest } from "./records.mjs";
+
+const repository = fileURLToPath(new URL("../../", import.meta.url));
+const json = async (name) =>
+  JSON.parse(
+    await readFile(
+      new URL("../../docs/performance/" + name, import.meta.url),
+      "utf8",
+    ),
+  );
+
+/** Use benchmark byte pins without following machine-specific local evidence paths. */
+async function catalogueForLoads() {
+  const names = new Map([
+    ["real-small-sosa", "sosa"],
+    ["real-medium-wine", "wine"],
+    ["real-large-geonames", "geonames"],
+  ]);
+  const { realWorldFixtures } = await json("ontology-benchmark-fixtures.json");
+  const additions = realWorldFixtures
+    .filter((row) => names.has(row.id))
+    .map((row) => ({
+      id: names.get(row.id),
+      syntax: row.id === "real-small-sosa" ? "turtle" : "rdfxml",
+      role: "root",
+      documentIRI: row.source,
+      byteLength: row.bytes,
+      sha256: row.sha256,
+      acquisition: "publisher",
+      source: { kind: "https", url: row.source, redirects: [] },
+    }));
+  return {
+    ...comparisonCatalogue,
+    fixtures: [...comparisonCatalogue.fixtures, ...additions],
+  };
+}
+
+function count(name, value) {
+  if (!/^[1-9]\d*$/u.test(value) || !Number.isSafeInteger(Number(value)))
+    throw Error("Expected positive integer --" + name);
+  return Number(value);
+}
+
+/** Match exact axis values. A repeated value selects the same case only once. */
+function expand(values) {
+  if (values.test !== "ontology.load" || !values.fixture)
+    throw Error("Expected --test ontology.load and --fixture");
+  const metric = values.metric ?? "both";
+  if (!["process.peak-working-set", "ontology.load", "both"].includes(metric))
+    throw Error("Unknown --metric");
+  const cases = [];
+  for (const fixture of new Set(values.fixture)) {
+    for (const profile of new Set(
+      values.profile ?? [normativeProfile, javaProfile],
+    )) {
+      for (const parsingMode of new Set(
+        values["parsing-mode"] ?? ["compatible"],
+      )) {
+        cases.push({ fixture, profile, parsingMode, metric });
+      }
+    }
+  }
+  const expected = count("expect-series", values["expect-series"] ?? 1);
+  if (cases.length !== expected)
+    throw Error("Expected " + expected + " series, selected " + cases.length);
+  return cases;
+}
+
+/** Preserve historical selector admission while passing the actual mode to the JS loader. */
+function select({ fixture, profile, parsingMode, metric }, catalogue, n) {
+  if (!["preserve", "compatible", "strict"].includes(parsingMode))
+    throw Error("Unknown parsing mode " + parsingMode);
+  const [entry] = comparisonCases(
+    {
+      input: fixture,
+      profile,
+      scenario: "direct-load",
+      imports: "mapped",
+      ...(parsingMode === "preserve" ? {} : { parsingMode }),
+    },
+    catalogue,
+  );
+  const document = documentIdentity(entry.input);
+  const imports = entry.imports.map(([ontologyIRI, member]) => ({
+    ontologyIRI,
+    ...documentIdentity(member),
+  }));
+  const mapped = imports.length > 0;
+  if (
+    fixture === "ontovibe" &&
+    (imports.length !== 1 || imports[0].id !== "ontovibe-imported")
+  )
+    throw Error("Expected pinned OntoViBe import");
+  const row = {
+    t: "case",
+    n,
+    fixture,
+    profile,
+    parsingMode,
+    metric,
+    input: inputDigest({ document, imports }),
+    share: 1,
+  };
+  const request = {
+    document,
+    imports,
+    behaviorProfileId: profile,
+    parsingMode,
+    sourceTransport: balancedTransport(entry, "auto"),
+    loaderOptions: {
+      ...entry.definition.jsLoaderOptions,
+      remoteImports: mapped,
+      missingImportHandling: mapped ? "throw" : "diagnostic",
+    },
+  };
+  return { row, request, entry };
+}
+
+/** Hash the loaded comparison method and the actual performance sources. HEAD alone does not establish cleanliness. */
+async function harness() {
+  const files = [];
+  for (const file of (await readdir(import.meta.dirname)).sort()) {
+    if (
+      file.endsWith(".mjs") &&
+      !file.endsWith(".test.mjs") &&
+      file !== "run-write-child.mjs"
+    ) {
+      files.push([
+        file,
+        sha256(await readFile(new URL(file, import.meta.url))),
+      ]);
+    }
+  }
+  return comparisonIdentity({
+    comparison: await captureHarnessIdentity(),
+    files,
+  });
+}
+
+/** Select without installing. Freeze takes the verified package identity and absolute fixture cache,
+ * validates the public rows, then resolves each unique document once. Refuse drift on replay. */
+export async function planMeasurement(values, saved) {
+  if (saved) {
+    for (const key of [
+      "test",
+      "fixture",
+      "profile",
+      "parsing-mode",
+      "metric",
+      "envelope",
+      "rounds",
+      "expect-series",
+    ]) {
+      if (values[key] !== undefined)
+        throw Error("--like cannot change --" + key);
+    }
+    if (
+      saved.plan.packages.length !== 1 ||
+      saved.plan.shares !== 1 ||
+      saved.run.campaign !== null ||
+      saved.run.control
+    )
+      throw Error("Expected a single-package measurement for --like");
+  }
+  const prior = saved?.plan.packages[0];
+  const source = values.source ?? (values.archive ? "archive" : prior?.source);
+  const coordinate = {
+    source,
+    name: values.package ?? prior?.name,
+    version: values.version ?? (source === "npm" ? prior?.version : undefined),
+    archive: values.archive,
+  };
+  if (
+    source === "archive"
+      ? !values.archive
+      : source !== "npm" || !coordinate.version || values.archive
+  )
+    throw Error("Expected --source npm --version VERSION or --archive FILE");
+  const rules = await json("benchmark-policy.json");
+  const rounds =
+    saved?.plan.rounds ?? count("rounds", values.rounds ?? rules.rounds);
+  if (rounds > rules.maxRounds)
+    throw Error("Too many --rounds, maximum " + rules.maxRounds);
+  const requested = saved?.cases ?? expand(values);
+  const catalogue = await catalogueForLoads();
+  const selected = requested.map((item, index) =>
+    select(item, catalogue, index + 1),
+  );
+  const cases = selected.map((item) => item.row);
+  const { envelope } = await selectComparisonEnvelope(
+    { envelopeName: saved?.plan.envelope ?? values.envelope ?? "standard" },
+    cases.map((item) => item.fixture),
+  );
+  if (envelope.name === "javaRdfLoad")
+    throw Error("javaRdfLoad requires a guarded paired campaign");
+  const seed = saved?.plan.seed ?? randomBytes(4).toString("hex");
+  return {
+    coordinate,
+    async freeze(identity, cacheDirectory) {
+      const plan = {
+        t: "plan",
+        schema: 1,
+        packages: [identity],
+        rounds,
+        shares: 1,
+        seed,
+        envelope: envelope.name,
+        rules,
+        code: currentComparisonRevision(repository),
+        harness: await harness(),
+      };
+      const digest = planDigest(plan, cases);
+      if (saved) {
+        if (
+          planDigest({ ...plan, packages: [prior] }, cases) !== saved.run.plan
+        )
+          throw Error(
+            "Saved plan no longer matches the harness, policy or inputs",
+          );
+        if (
+          identity.source === prior.source &&
+          identity.version === prior.version &&
+          identity.archive === prior.archive &&
+          digest !== saved.run.plan
+        )
+          throw Error("Installed content changed for the saved package");
+        if (
+          identity.source === "npm" &&
+          prior.source === "npm" &&
+          identity.version === prior.version &&
+          digest !== saved.run.plan
+        )
+          throw Error("Package differs from saved plan");
+      }
+      const paths = new Map();
+      async function pathFor(fixture) {
+        if (!paths.has(fixture.sha256))
+          paths.set(
+            fixture.sha256,
+            await resolveComparisonFixture(
+              fixture,
+              { cacheDirectory, catalogue },
+              true,
+            ),
+          );
+        return paths.get(fixture.sha256);
+      }
+      const requests = [];
+      for (const { request, entry } of selected) {
+        const document = {
+          ...request.document,
+          path: await pathFor(entry.input),
+        };
+        const imports = [];
+        for (const [index, [, member]] of entry.imports.entries())
+          imports.push({
+            ...request.imports[index],
+            path: await pathFor(member),
+          });
+        requests.push({ ...request, document, imports });
+      }
+      // SLICE-154 estimates 34 minutes for 28 cases x 10 rounds x two packages,
+      // including 1.5 s startup per worker. Amortize the remaining time per load.
+      const perLoad = ((34 * 60) / (28 * 10 * 2) - 1.5) / 2;
+      const expectedSeconds = Math.ceil(
+        cases.reduce(
+          (seconds, { metric }) =>
+            seconds +
+            1.5 * (1 + rounds) +
+            perLoad *
+              (1 + rounds * (metric === "process.peak-working-set" ? 1 : 2)),
+          0,
+        ),
+      );
+      return { plan, cases, requests, digest, expectedSeconds };
+    },
+  };
+}

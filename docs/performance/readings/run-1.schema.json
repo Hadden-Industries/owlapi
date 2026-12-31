@@ -273,7 +273,7 @@
         },
         "input": {
           "$ref": "#/$defs/sha",
-          "description": "SHA-256 of fixture bytes at planning time."
+          "description": "SHA-256 of the canonical pinned root document identity and mapped import identities, including each mapped ontology IRI."
         },
         "share": {
           "$ref": "#/$defs/positive",

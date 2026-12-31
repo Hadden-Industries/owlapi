@@ -1,0 +1,240 @@
+/** Exercise the operator interface without using the public registry or starting a worker. */
+import assert from "node:assert/strict";
+import { planMeasurement } from "./plan.mjs";
+import { createRequire } from "node:module";
+import {
+  mkdir,
+  mkdtemp,
+  readdir,
+  rm,
+  writeFile,
+  rename,
+} from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { performanceCommand } from "./cli.mjs";
+import { createRun, readRun } from "./records.mjs";
+
+const selection =
+  "measure --source npm --version 0.1.0 --test ontology.load --fixture goodrelations --profile normative-v1 --parsing-mode preserve --metric process.peak-working-set --rounds 5 --expect-series 1".split(
+    " ",
+  );
+
+let root;
+afterEach(async () => {
+  if (root) await rm(root, { recursive: true, force: true });
+});
+async function isolate() {
+  root = await mkdtemp(join(tmpdir(), "owlapi-cli-"));
+
+  return ["--directory", join(root, "runs"), "--cache", join(root, "cache")];
+}
+
+test("wrong exact fixture and unexpected expansion fail before worker or installation", async () => {
+  const options = await isolate();
+  const run = (args) =>
+    performanceCommand([...args, ...options], join(root, "lock.sqlite"));
+  await assert.rejects(
+    run(selection.with(8, "goodrelatons")),
+    /Unknown comparison input/,
+  );
+  await assert.rejects(
+    run([...selection, "--profile", "java-owlapi-5.5.1"]),
+    /Expected 1 series.*2/,
+  );
+  await assert.rejects(
+    run([...selection, "--rounds", "3"]),
+    /Duplicate.*rounds/,
+  );
+  await assert.rejects(run(selection.with(16, "31")), /rounds/);
+  await assert.rejects(run(selection.with(12, "preserv")), /parsing mode/);
+  await assert.rejects(run(selection.with(14, "peak")), /metric/);
+  await assert.rejects(
+    run(["measure", "--like", "../other", "--rounds", "2"]),
+    /--like/,
+  );
+  assert.equal((await readdir(root)).join(","), "lock.sqlite");
+});
+test("list recovers a real interrupted measurement and the same plan repeats with its seed", async () => {
+  const [, directory, , cache] = await isolate();
+  const lock = join(root, "lock.sqlite");
+  const identity = {
+    source: "npm",
+    name: "@hadden-industries/owlapi",
+    version: "0.1.0",
+    archive: "a".repeat(64),
+    installed: "b".repeat(64),
+  };
+  const selection = await planMeasurement({
+    source: "npm",
+    version: "0.1.0",
+    test: "ontology.load",
+    fixture: ["cgmes-range-less"],
+    profile: ["normative-v1"],
+    "parsing-mode": ["preserve"],
+    metric: "process.peak-working-set",
+    rounds: "5",
+  });
+  const { plan, cases, digest, requests, expectedSeconds } =
+    await selection.freeze(identity, cache);
+  assert.equal(plan.rules.releaseSet.length, 28);
+  // DEC-176 extends the 13 December preserve-role series. SKOS is the UO document.
+  const expected = new Set();
+  for (const profile of ["normative-v1", "java-owlapi-5.5.1"]) {
+    for (const fixture of [
+      "ontovibe-imported",
+      "muto",
+      "universal-ontology/skos.rdf",
+      "goodrelations",
+    ])
+      expected.add({ fixture, profile, parsingMode: "preserve" });
+    for (const fixture of [
+      "sosa",
+      "ontovibe",
+      "wine",
+      "geonames",
+      "universal-ontology/extended",
+      "universal-ontology/core",
+      "universal-ontology/reference-data",
+      "universal-ontology/iso11179-3",
+    ])
+      expected.add({ fixture, profile, parsingMode: "compatible" });
+  }
+  for (const fixture of ["obo-cdno", "obo-vbo", "obo-mro", "obo-iceo"])
+    expected.add({
+      fixture,
+      profile: "java-owlapi-5.5.1",
+      parsingMode: "compatible",
+    });
+  assert.deepEqual(new Set(plan.rules.releaseSet), expected);
+  assert.equal(plan.rounds, 5);
+  assert.equal(plan.envelope, "standard");
+  assert.equal(cases.length, 1);
+  assert.equal(cases[0].metric, "process.peak-working-set");
+  assert.equal(requests[0].parsingMode, "preserve");
+  assert.equal(
+    requests[0].document.sha256,
+    "db54b9679d5a10a2cde2b5771d2233d262452ceea6a7b009558e4418aaae7650",
+  );
+  assert.deepEqual(requests[0].loaderOptions, {
+    remoteImports: false,
+    missingImportHandling: "diagnostic",
+  });
+  assert.ok(expectedSeconds > 0);
+  assert.ok(!JSON.stringify({ plan, cases }).includes("owlapi-cli-"));
+  const id = "20261224T181500Z-123456ab";
+  await createRun(directory, {
+    plan,
+    cases,
+    run: {
+      t: "run",
+      run: id,
+      campaign: null,
+      follows: null,
+      share: 1,
+      attempt: 1,
+      control: false,
+      package: 1,
+      environment: {
+        platform: "win32",
+        release: "11",
+        arch: "x64",
+        cpu: "CPU",
+        runtime: "v26.15.1",
+        heapMiB: 2048,
+        jobMiB: 4096,
+        affinity: "all",
+        power: "balanced",
+        qos: "normal",
+        clock: "source-through-load",
+        sampler: "peak-working-set",
+        module: "dist/index.js",
+        compileCache: false,
+      },
+    },
+  });
+  const list = () =>
+    performanceCommand(["list", "--directory", directory], lock);
+  const [row] = await list();
+  assert.equal(row.run, id);
+  assert.equal(row.localOnly, true);
+  assert.ok(Number.isInteger(row.ageSeconds));
+  assert.equal(row.state, "interrupted");
+  assert.equal(row.planned, 5);
+  assert.equal(row.recorded, 0);
+  const saved = await readRun(join(directory, id + ".jsonl"));
+  assert.equal(saved.run.plan, digest);
+  const repeat = await planMeasurement({ like: id }, saved);
+  assert.equal(repeat.coordinate.version, identity.version);
+  assert.equal((await repeat.freeze(identity, cache)).digest, digest);
+  await assert.rejects(
+    repeat.freeze({ ...identity, installed: "f".repeat(64) }, cache),
+    /changed/,
+  );
+  await assert.rejects(
+    performanceCommand(
+      ["measure", "--like", id, "--directory", directory, "--rounds", "3"],
+      lock,
+    ),
+    /--like cannot change/,
+  );
+  const other = await planMeasurement({ like: id, version: "0.2.0" }, saved);
+  const changed = await other.freeze(
+    { ...identity, version: "0.2.0", archive: "c".repeat(64) },
+    cache,
+  );
+  assert.notEqual(changed.digest, digest);
+  assert.equal(changed.plan.seed, plan.seed);
+  assert.deepEqual(changed.cases, cases);
+  const alias = "20261224T181501Z-123456ab";
+  await rename(
+    join(directory, id + ".jsonl"),
+    join(directory, alias + ".jsonl"),
+  );
+  await assert.rejects(list(), /Run name mismatch/);
+  await assert.rejects(
+    performanceCommand(
+      ["measure", "--like", alias, "--directory", directory],
+      lock,
+    ),
+    /Run name mismatch/,
+  );
+});
+
+test("dry run authenticates an archive but needs no runnable module or worker", async () => {
+  const options = await isolate();
+  const archive = join(root, "example.tgz");
+  await mkdir(join(root, "package"));
+  await writeFile(
+    join(root, "package/package.json"),
+    JSON.stringify({ name: "@hadden-industries/owlapi", version: "0.1.0" }),
+  );
+  await writeFile(
+    join(root, "package/index.js"),
+    'throw Error("must not execute")',
+  );
+  await createRequire(process.env.npm_execpath)("tar").c(
+    { cwd: root, gzip: true, file: archive },
+    ["package/package.json", "package/index.js"],
+  );
+  const result = await performanceCommand(
+    [
+      "measure",
+      "--archive",
+      archive,
+      "--dry-run",
+      ...selection.with(8, "cgmes-range-less").slice(5),
+      ...options,
+    ],
+    join(root, "lock.sqlite"),
+  );
+  assert.equal(result.plan.packages[0].source, "archive");
+  assert.equal(result.plan.packages[0].version, "0.1.0");
+  assert.equal(result.plan.rounds, 5);
+  assert.equal(result.cases.length, 1);
+  assert.equal(result.cases[0].metric, "process.peak-working-set");
+  assert.match(result.digest, /^[0-9a-f]{64}$/u);
+  assert.ok(result.expectedSeconds > 0);
+  assert.ok(!JSON.stringify(result).includes("owlapi-cli-"));
+  assert.ok(!(await readdir(root)).includes("runs"));
+}, 30000);

@@ -1,0 +1,275 @@
+/** Measure a single installed subject. The command owns the host lock, recovery
+ * and private scratch throughout this call, including any interrupted run. */
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { createReadStream, existsSync } from "node:fs";
+import { readFile, realpath, writeFile } from "node:fs/promises";
+import { createRequire } from "node:module";
+import { dirname, join, relative, sep } from "node:path";
+import { fileURLToPath } from "node:url";
+import { isStrictDescendantPath } from "../../scripts/release-file-utils.mjs";
+import { inputDigest } from "./input-identity.mjs";
+import { selectComparisonEnvelope } from "../owlapi-reference/comparison-envelopes.mjs";
+import { comparisonIdentity } from "../owlapi-reference/comparison-evidence.mjs";
+import {
+  comparisonNodeHeapFlag,
+  runWindowsComparisonJob,
+} from "../owlapi-reference/comparison-job.mjs";
+import { measureComparisonWorker } from "../owlapi-reference/comparison-performance.mjs";
+import { installedContentDigest } from "../owlapi-reference/comparison-subject.mjs";
+import { measurementHost } from "./measurement-host.mjs";
+import { createRun, newRunId, planDigest } from "./records.mjs";
+import { workerEnvironment } from "./worker-environment.mjs";
+import { workerFailure, workerReading } from "./worker-readings.mjs";
+
+const controller = fileURLToPath(import.meta.url);
+const worker = fileURLToPath(new URL("./worker.mjs", import.meta.url));
+
+/** Read the root and every mapped import before a process starts, without retaining their bytes. */
+async function prime(request) {
+  for (const document of [request.document, ...request.imports]) {
+    const hash = createHash("sha256");
+    let bytes = 0;
+    for await (const chunk of createReadStream(document.path)) {
+      hash.update(chunk);
+      bytes += chunk.length;
+    }
+    if (bytes !== document.byteLength || hash.digest("hex") !== document.sha256)
+      throw Error("Input differs from frozen document");
+  }
+}
+
+/** Resolve without importing package code in the controller. Check each worker against this binding. */
+async function binding({ consumerDirectory, packageDirectory }) {
+  const require = createRequire(join(consumerDirectory, "package.json"));
+  const file = await realpath(require.resolve("owlapi/apibinding"));
+  const root = await realpath(packageDirectory);
+  if (!isStrictDescendantPath(root, file))
+    throw Error("Unexpected installed module");
+  return relative(root, file).split(sep).join("/");
+}
+
+/** Run under one Job admission on Windows. The direct path is Linux-only.
+ * Errors after opening a run leave its partial for the next recovery pass. */
+export async function measureRun({
+  plan,
+  cases,
+  requests,
+  subject,
+  directory,
+  scratch,
+}) {
+  if (!["linux", "win32"].includes(process.platform))
+    throw Error("Unsupported measurement host");
+  planDigest(plan, cases);
+  if (
+    plan.packages.length !== 1 ||
+    plan.shares !== 1 ||
+    requests.length !== cases.length
+  )
+    throw Error("Expected one package and one request per case");
+  assert.deepEqual(
+    subject.identity,
+    plan.packages[0],
+    "Unexpected installed package",
+  );
+  const { consumerDirectory, packageDirectory } = subject;
+  const request = structuredClone({
+    plan,
+    cases,
+    requests,
+    directory,
+    scratch,
+    consumerDirectory,
+    packageDirectory,
+    run: newRunId(),
+  });
+  const envelope = await selectComparisonEnvelope(
+    { envelopeName: request.plan.envelope },
+    [],
+  );
+  const expected = request.plan.packages[0].installed;
+  assert.equal(
+    await subject.verify(),
+    expected,
+    "Installed content changed before measurement",
+  );
+  try {
+    const result =
+      process.platform === "win32"
+        ? await runWindowsComparisonJob(
+            request,
+            {
+              ...envelope,
+              measurementHostPath: join(scratch, "host-observations.jsonl"),
+            },
+            controller,
+          )
+        : await runAdmitted(request, envelope);
+    assert.equal(
+      await subject.verify(),
+      expected,
+      "Installed content changed after measurement",
+    );
+    return result;
+  } catch (error) {
+    const partial = join(directory, request.run + ".partial.jsonl");
+    if (existsSync(partial)) error.partial = partial;
+    throw error;
+  }
+}
+
+/** Run all untimed outcomes first. Each attempt is flushed before starting the next,
+ * with at most two end-of-schedule replacements per case for sampler losses. */
+async function runAdmitted(request, envelope) {
+  const { plan, cases, requests, directory, consumerDirectory, run } = request;
+  const checkInstalled = async () =>
+    assert.equal(
+      await installedContentDigest(consumerDirectory),
+      plan.packages[0].installed,
+      "Installed content changed",
+    );
+  const host = await measurementHost(envelope);
+  const environment = { ...host.environment, module: await binding(request) };
+  await checkInstalled();
+  const writer = await createRun(directory, {
+    plan,
+    cases,
+    run: {
+      t: "run",
+      run,
+      campaign: null,
+      follows: null,
+      share: 1,
+      attempt: 1,
+      control: false,
+      package: 1,
+      environment,
+    },
+  });
+  const env = workerEnvironment();
+  const ready = [];
+  for (const [i, row] of cases.entries()) {
+    const input = requests[i];
+    if (
+      inputDigest(input) !== row.input ||
+      input.behaviorProfileId !== row.profile ||
+      input.parsingMode !== row.parsingMode
+    )
+      throw Error("Request differs from frozen case");
+    const slot = { row, input, lost: 0 };
+    const { sample, failure } = await observe(
+      request,
+      slot,
+      0,
+      env,
+      environment,
+    );
+    const loaded = sample?.status === "completed";
+    const status = loaded
+      ? "loaded"
+      : (failure?.status ??
+        (["unsupported", "refused"].includes(sample.status)
+          ? sample.status
+          : "crashed"));
+    const outcome = {
+      t: "outcome",
+      case: row.n,
+      status,
+      outcome: sample?.outcome ?? comparisonIdentity(failure),
+      ...(loaded && { axioms: sample.axioms, imports: sample.imports }),
+    };
+    await writer.append(outcome);
+    if (loaded) ready.push({ ...slot, outcome });
+  }
+  let n = 0;
+  for (let round = 1; round <= plan.rounds + 2; round++) {
+    for (const slot of ready) {
+      if (round > plan.rounds + Math.min(slot.lost, 2)) continue;
+      const { sample, failure, start, finish, ms } = await observe(
+        request,
+        slot,
+        round,
+        env,
+        environment,
+      );
+      const reading =
+        failure ?? workerReading(sample, slot.outcome, slot.row.metric);
+      if (reading.status === "lost") slot.lost++;
+      await writer.append({
+        t: "worker",
+        n: ++n,
+        case: slot.row.n,
+        round,
+        start,
+        ms,
+        outside: await host.outside(start, finish),
+        ...reading,
+      });
+    }
+  }
+  await checkInstalled();
+  return writer.seal();
+}
+
+/** One launch and one observation window. Exclude input verification and writing
+ * request files from process duration. The comparison harness uses a 120 s deadline. */
+async function observe(request, { row, input }, round, env, environment) {
+  const { consumerDirectory, packageDirectory, scratch, run } = request;
+  const untimed = round === 0;
+  const payload = {
+    ...input,
+    caseId: String(row.n),
+    executionId: run,
+    sampleId: String(round),
+    consumerDirectory,
+    packageDirectory,
+    metric: row.metric,
+    untimed,
+  };
+  const path = join(scratch, `worker-${row.n}-${round}.json`);
+  await writeFile(path, JSON.stringify(payload), { flag: "wx" });
+  await prime(input);
+  const command = {
+    file: process.execPath,
+    args: [comparisonNodeHeapFlag(environment.heapMiB), worker, path],
+    options: { env, cwd: consumerDirectory },
+  };
+  const start = Date.now();
+  const before = performance.now();
+  let sample, failure;
+  try {
+    sample = await measureComparisonWorker(
+      command,
+      payload,
+      untimed ? "warm" : "cold",
+      120_000,
+    );
+  } catch (error) {
+    failure = workerFailure(error);
+  }
+  const ms = performance.now() - before;
+  const finish = Date.now();
+  if (
+    sample &&
+    (sample.qos !== environment.qos ||
+      ((sample.status === "completed" || sample.module !== null) &&
+        sample.module !== environment.module))
+  )
+    throw Error("Worker module or process settings changed");
+  return { sample, failure, start, finish, ms };
+}
+
+// The launcher owns the request/result directory and waits for this controller.
+if (
+  process.argv[1] === controller &&
+  process.argv[2] === "--protected-comparison" &&
+  process.platform === "win32"
+) {
+  const path = process.argv[3];
+  const { request, environment } = JSON.parse(await readFile(path, "utf8"));
+  const result = await runAdmitted(request, environment);
+  await writeFile(join(dirname(path), "result.json"), JSON.stringify(result), {
+    flag: "wx",
+  });
+}
