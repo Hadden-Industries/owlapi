@@ -1,5 +1,12 @@
 import { afterEach, beforeEach, expect, jest, test } from "@jest/globals";
-import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import {
+  access,
+  mkdir,
+  mkdtemp,
+  realpath,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -69,6 +76,10 @@ const install = jest.fn(async ({ source }, scratch) => {
   };
 });
 jest.unstable_mockModule("./subject.mjs", () => ({ installSubject: install }));
+for (const path of ["../../index.js", "./runner.mjs"])
+  jest.unstable_mockModule(path, () => {
+    throw Error("Unexpected runtime import: " + path);
+  });
 for (const name of ["api", "io"])
   jest.unstable_mockModule(`../verify-benchmark-${name}-semantics.mjs`, () => {
     throw Error("Unexpected correctness harness");
@@ -79,6 +90,8 @@ const {
   batchFixtures,
   batchJavaEnvironment,
 } = await import("./batch-plan.mjs");
+const { performanceCommand } = await import("./cli.mjs");
+const { planDigest } = await import("./records.mjs");
 const { benchmarkPolicy, measurementMethod } = await import("./plan.mjs");
 let scratch;
 beforeEach(async () => {
@@ -122,6 +135,113 @@ const definition = {
     "3d821ebba5c97991c44147d084ec02eba550c520dcbf1061293b3cc0115b2be5",
   timeoutMs: 120_000,
 };
+
+function command(...args) {
+  return performanceCommand(
+    ["measure", "--directory", join(scratch, "runs"), ...args],
+    join(scratch, "lock.sqlite"),
+  );
+}
+
+const group = [
+  "--test",
+  "api.batch",
+  "--fixture",
+  second,
+  "--fixture",
+  first,
+  "--syntax-count",
+  "2",
+  "--import-closure-count",
+  "2",
+  "--warmups",
+  "0",
+  "--repetitions",
+  "1",
+];
+
+test.each([
+  ["java-release", "--java-home", tmpdir(), "--maven-directory", tmpdir()],
+  ["archive", "--archive", "local.tgz", "--profile", "normative-v1"],
+  ["npm", "--version", "0.1.0", "--profile", "normative-v1"],
+])(
+  "CLI previews %s without runtime imports or private handoff data",
+  async (source, ...options) => {
+    const result = await command(
+      "--dry-run",
+      ...group,
+      "--source",
+      source,
+      ...options,
+    );
+    const { plan, cases } = result;
+    const isJava = source === "java-release";
+    const engine = isJava ? "java" : "javascript";
+    expect(plan).toMatchObject({
+      protocol: "api-batch/1",
+      engine,
+      packages: [{ source }],
+    });
+    expect(cases).toEqual([
+      {
+        t: "case",
+        n: 1,
+        share: 1,
+        definition: {
+          ...definition,
+          engine,
+          ...(!isJava && {
+            behaviorProfileId: "normative-v1",
+            node: process.version,
+            gc: typeof globalThis.gc === "function",
+          }),
+        },
+      },
+    ]);
+    expect(result).toStrictEqual({
+      plan,
+      cases,
+      digest: planDigest(plan, cases),
+    });
+    expect(install).toHaveBeenCalledTimes(isJava ? 0 : 1);
+    expect(reference).toHaveBeenCalledTimes(isJava ? 1 : 0);
+    const [[, directory]] = (isJava ? reference : install).mock.calls;
+    expect(JSON.stringify(result)).not.toContain("owlapi-measure-");
+    for (const path of [directory, join(scratch, "runs")])
+      await expect(access(path)).rejects.toMatchObject({ code: "ENOENT" });
+  },
+  30_000,
+);
+
+test("CLI refuses live or mixed batch requests before admission", async () => {
+  const archive = ["--source", "archive", "--archive", "local.tgz"];
+  const profile = ["--profile", "normative-v1"];
+  await expect(command(...group, ...archive, ...profile)).rejects.toThrow(
+    /require --dry-run/u,
+  );
+  for (const extra of [
+    ["--like", "unused"],
+    ["--rounds", "1"],
+    ["--cache", scratch],
+    ["--metric", "both"],
+    ["--java-home", scratch],
+  ])
+    await expect(
+      command("--dry-run", ...group, ...archive, ...profile, ...extra),
+    ).rejects.toThrow("Expected api.batch options");
+  await expect(command("--dry-run", ...group, ...archive)).rejects.toThrow(
+    "Expected one explicit --profile",
+  );
+  await expect(
+    command("--dry-run", ...group, "--archive", "local.tgz", ...profile),
+  ).rejects.toThrow("require --source");
+  for (const protocol of ["ontology.load", "parser.program"])
+    await expect(
+      command("--dry-run", "--test", protocol, "--warmups", "0"),
+    ).rejects.toThrow("requires --test api.batch");
+  expect(install).not.toHaveBeenCalled();
+  expect(reference).not.toHaveBeenCalled();
+}, 30_000);
 
 test("ordered native Java suite has no JS subject or profile and verifies the original imports", async () => {
   const method = await measurementMethod();

@@ -36,10 +36,20 @@ const selection = {
   "expect-series": scalar,
 };
 
+const batchOptions = {
+  "syntax-count": scalar,
+  "import-closure-count": scalar,
+  warmups: scalar,
+  repetitions: scalar,
+  "java-home": scalar,
+  "maven-directory": scalar,
+};
+
 const commands = {
   list: { directory: scalar },
   measure: {
     ...selection,
+    ...batchOptions,
     like: scalar,
     source: scalar,
     package: scalar,
@@ -83,6 +93,11 @@ function argumentsFor(command, args) {
     if (name === "npm") coordinates.push({ source: "npm", version: value });
     if (name === "archive")
       coordinates.push({ source: "archive", archive: value });
+  }
+  if (values.test !== "api.batch") {
+    for (const name of Object.keys(batchOptions))
+      if (seen.has(name))
+        throw Error("--" + name + " requires --test api.batch");
   }
   if (command === "compare" && positionals.length !== (values.campaign ? 0 : 2))
     throw Error("Expected compare RUN RUN or compare --campaign ID");
@@ -153,6 +168,19 @@ async function listRuns(directory) {
   return result;
 }
 
+async function withMeasurementScratch(operation) {
+  const scratch = await mkdtemp(join(tmpdir(), "owlapi-measure-"));
+  let drained = true;
+  try {
+    return await operation(scratch);
+  } catch (error) {
+    if (error instanceof ControllerDrainError) drained = false;
+    throw error;
+  } finally {
+    if (drained) await rm(scratch, { recursive: true, force: true });
+  }
+}
+
 /** Compare without recovery. Every producer holds the exclusive host lock through cleanup. */
 export async function performanceCommand([command, ...args], lockPath) {
   const parsed = argumentsFor(command, args);
@@ -174,6 +202,18 @@ export async function performanceCommand([command, ...args], lockPath) {
       console.error("Unverified incomplete opening: " + path),
     );
     if (command === "list") return listRuns(directory);
+    if (values.test === "api.batch") {
+      const { "dry-run": dryRun, ...options } = values;
+      delete options.directory;
+      if (!dryRun)
+        throw Error("Batch trials require --dry-run until writer cutover");
+      if (!options.source) throw Error("Batch trials require --source");
+      const { planBatchTrial } = await import("./batch-plan.mjs");
+      return withMeasurementScratch(async (scratch) => {
+        const { plan, cases } = await planBatchTrial(options, scratch, method);
+        return { plan, cases, digest: planDigest(plan, cases) };
+      });
+    }
     if (values.source === "checkout" || values.test === "parser.program") {
       const { "dry-run": dryRun, ...options } = values;
       delete options.directory;
@@ -189,9 +229,7 @@ export async function performanceCommand([command, ...args], lockPath) {
     const selection = await planMeasurement(values, saved, method);
     const runner = values["dry-run"] ? undefined : await import("./runner.mjs");
     runner?.requireMeasurementHost();
-    const scratch = await mkdtemp(join(tmpdir(), "owlapi-measure-"));
-    let drained = true;
-    try {
+    return withMeasurementScratch(async (scratch) => {
       const { installSubject } = await import("./subject.mjs");
       const subject = await installSubject(
         selection.coordinate,
@@ -216,12 +254,7 @@ export async function performanceCommand([command, ...args], lockPath) {
         scratch,
         prompt: retryPrompt(),
       });
-    } catch (error) {
-      if (error instanceof ControllerDrainError) drained = false;
-      throw error;
-    } finally {
-      if (drained) await rm(scratch, { recursive: true, force: true });
-    }
+    });
   }, lockPath);
 }
 

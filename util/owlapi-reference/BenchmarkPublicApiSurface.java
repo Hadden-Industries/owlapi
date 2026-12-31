@@ -248,6 +248,31 @@ public final class BenchmarkPublicApiSurface {
 
   private record BenchmarkDef(String id, LongSupplier operation) {}
 
+  // The legacy timing request has no progress channel. Keep the memory
+  // trial's existing top-level sampleId and checkpoint protocol independent.
+  private record TimingProgress(String executionId, String caseId, String sampleId) {
+    void send(String kind, Map<String, Object> values) throws Exception {
+      Map<String, Object> message = new LinkedHashMap<>(values);
+      message.put("executionId", executionId);
+      message.put("caseId", caseId);
+      message.put("sampleId", sampleId);
+      message.put("kind", kind);
+      System.out.println(JSON.writeValueAsString(message));
+      System.out.flush();
+    }
+
+    void observe(String id, String phase, int index, long count, Object measurement)
+        throws Exception {
+      Map<String, Object> observation = new LinkedHashMap<>();
+      observation.put("id", id);
+      observation.put("phase", phase);
+      observation.put("index", index);
+      observation.put("consumed", Map.of("unit", "verification-count", "count", count));
+      observation.put("measurement", measurement);
+      send("observation", Map.of("observation", observation));
+    }
+  }
+
   public static void main(String[] args) throws Exception {
     System.setProperty(JSONLDSettings.SECURE_MODE.getKey(), "true");
     System.setProperty(JSONLDSettings.WHITELIST.getKey(), "[]");
@@ -1414,6 +1439,16 @@ public final class BenchmarkPublicApiSurface {
               }));
     }
 
+    TimingProgress progress = null;
+    if (!memoryTrial && specNode.has("timingProgress")) {
+      var channel = specNode.required("timingProgress");
+      progress = new TimingProgress(channel.required("executionId").asText(),
+          channel.required("caseId").asText(), channel.required("sampleId").asText());
+      progress.send("ready", Map.of(
+          "javaVersion", System.getProperty("java.version"),
+          "owlapiVersion", VersionInfo.getVersionInfo().getVersion(),
+          "maxHeapMiB", Runtime.getRuntime().maxMemory() / (1024 * 1024)));
+    }
     List<Map<String, Object>> results = new ArrayList<>();
     for (BenchmarkDef bench : benchmarks) {
       if (!filterIds.isEmpty() && !filterIds.contains(bench.id)) {
@@ -1442,8 +1477,12 @@ public final class BenchmarkPublicApiSurface {
       long coldStartNs = System.nanoTime();
       long verificationCount = bench.operation.getAsLong();
       double firstUseWallMs = roundMs(System.nanoTime() - coldStartNs);
+      if (progress != null) {
+        progress.observe(bench.id, "first-use", 0, verificationCount, Map.of("wallMs", firstUseWallMs));
+      }
       for (int w = 0; w < warmupCount; w++) {
-        bench.operation.getAsLong();
+        long count = bench.operation.getAsLong();
+        if (progress != null) progress.observe(bench.id, "warmup", w, count, null);
       }
 
       List<Map<String, Object>> measurements = new ArrayList<>();
@@ -1470,6 +1509,7 @@ public final class BenchmarkPublicApiSurface {
         m.put("wallMs", wallMs);
         m.put("retainedHeapDeltaBytes", heapDelta);
         measurements.add(m);
+        if (progress != null) progress.observe(bench.id, "measured", r, count, m);
       }
 
       Map<String, Object> row = new LinkedHashMap<>();
@@ -1480,6 +1520,10 @@ public final class BenchmarkPublicApiSurface {
       results.add(row);
     }
 
+    if (progress != null) {
+      progress.send("sample", Map.of("status", "completed"));
+      return;
+    }
     Map<String, Object> output = new LinkedHashMap<>();
     output.put("javaVersion", System.getProperty("java.version"));
     output.put("javaVmName", System.getProperty("java.vm.name"));

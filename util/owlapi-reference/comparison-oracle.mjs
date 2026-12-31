@@ -399,7 +399,7 @@ export async function admitBenchmarkReference(environment, directory) {
     compileMemoryWorker: (requestPath) =>
       compileBenchmarkMemoryWorker(tools, directory, classpath, requestPath),
     // Keep source-file execution and its fixed output and timeout limits.
-    async runTiming(spec) {
+    async runTiming(spec, prepare) {
       const requestPath = join(directory, "spec.json");
       await writeFile(requestPath, JSON.stringify(spec), { flag: "wx" });
       const worker = await prepareJavaWorker(
@@ -420,6 +420,19 @@ export async function admitBenchmarkReference(environment, directory) {
           maxBuffer: 8 * 1024 * 1024,
         },
       );
+      // Streaming trials use the same direct source-file JVM. The guarded
+      // sampler owns the deadline and observes child close on every path.
+      if (prepare) {
+        const { timeout, maxBuffer, env } = worker.options;
+        return prepare({
+          ...worker,
+          options: { env, killSignal: "SIGKILL" },
+          requestPath,
+          argumentFile: worker.args[0].slice(1),
+          timeout,
+          maxBuffer,
+        });
+      }
       const result = await executeComparisonProcess(
         worker.file,
         worker.args,

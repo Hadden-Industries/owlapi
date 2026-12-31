@@ -1,11 +1,14 @@
 /** One isolated outcome, cold memory sample, or cold/warm pair (DEC-171). */
 import { readFileSync, realpathSync } from "node:fs";
-import nodeModule, { syncBuiltinESMExports } from "node:module";
+import {
+  cacheDisabled,
+  disableCompileCache,
+  installOfflineClients,
+} from "./worker-guards.mjs";
 import { relative, sep } from "node:path";
 import { setImmediate } from "node:timers/promises";
 import { comparisonIdentity } from "../owlapi-reference/comparison-evidence.mjs";
 import {
-  installOfflineFetch,
   isManagerProfileMismatch,
   prepareComparisonLoad,
 } from "../owlapi-reference/comparison-load.mjs";
@@ -23,7 +26,6 @@ import {
   verifiedRejection,
 } from "./load-observation.mjs";
 import { modelOutcome } from "./model-outcome.mjs";
-import { blockNetworkClients } from "./network-clients.mjs";
 import { observeProcessQos } from "./process-qos.mjs";
 import { restrictWorkerEnvironment } from "./worker-environment.mjs";
 import {
@@ -36,36 +38,6 @@ const request = JSON.parse(readFileSync(requestPath, "utf8"));
 const { emit, checkpoint, flush } = performanceWorkerReporter(request);
 const { consumerDirectory, packageDirectory, metric, untimed } = request;
 let binding = null;
-
-// Count attempts even when the package catches the error. Leave the child
-// process API available for the worker's QoS observation.
-function installOfflineClients() {
-  const attempts = installOfflineFetch(() => "fetch");
-  blockNetworkClients(() => {
-    attempts.push("network");
-    throw new Error("Comparison workers run offline");
-  });
-  return attempts;
-}
-
-// Capture the native observer before any subject can resync built-in exports.
-const { getCompileCacheDir } = nodeModule;
-function cacheDisabled() {
-  return (
-    !Object.hasOwn(process.env, "NODE_OPTIONS") &&
-    !Object.hasOwn(process.env, "NODE_COMPILE_CACHE") &&
-    typeof getCompileCacheDir === "function" &&
-    getCompileCacheDir() === undefined
-  );
-}
-
-// Node checks NODE_DISABLE_COMPILE_CACHE at call time, after our environment
-// allowlist has removed it. Keep both public APIs disabled until worker exit.
-function disableCompileCache() {
-  const status = nodeModule.constants.compileCacheStatus.DISABLED;
-  nodeModule.enableCompileCache = () => ({ status });
-  syncBuiltinESMExports();
-}
 
 // Check the shared source clock even when the requested metric discards timings.
 function checkTrial({ configuration, sourceClock }, sample) {

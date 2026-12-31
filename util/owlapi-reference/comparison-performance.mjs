@@ -149,9 +149,21 @@ export async function measureComparisonWorker(
     ? ["before", "after", "materialized"]
     : ["before", "after"];
   let result;
+  // Bound raw bytes before readline can buffer an unterminated line.
+  if (worker.maxBuffer !== undefined) {
+    let remaining = worker.maxBuffer;
+    child.stdout.on("data", (chunk) => {
+      remaining -= chunk.length;
+      if (remaining < 0 && !failure) {
+        failure = Error("Worker output exceeded its limit");
+        child.kill(worker.options?.killSignal);
+      }
+    });
+  }
   const lines = createInterface({ input: child.stdout, crlfDelay: Infinity });
   try {
     for await (const line of lines) {
+      if (worker.maxBuffer !== undefined && failure) throw failure;
       const message = JSON.parse(line);
       if (
         message.caseId !== caseId ||

@@ -872,6 +872,24 @@
       "retirement": "Keep one owner while referenced. Remove duplicates after parity."
     },
     {
+      "id": "batch-trial",
+      "role": "shared",
+      "paths": [
+        "util/performance/batch-launch.mjs",
+        "util/performance/batch-progress.mjs",
+        "util/performance/batch-worker.mjs"
+      ],
+      "callers": "Guarded program trial in runner.mjs",
+      "subject": "Installed JavaScript consumer or admitted release JVM",
+      "operation": "Launch one ordered API suite and validate its native observation prefix",
+      "metrics": "First use and measured wall ms, JS sampled or Java retained heap delta bytes",
+      "output": "Worker progress for the shared standalone writer",
+      "readers": "Program trial controller and v3 run reader",
+      "replacement": "Shared program lifecycle with native batch workers",
+      "parity": "batch-trial.test.mjs checks binding, ordering, interruption and native units.",
+      "retirement": "Keep the shared path when retiring independent timing producers."
+    },
+    {
       "id": "batch-plan",
       "role": "shared",
       "paths": [
@@ -1086,6 +1104,7 @@
       "role": "shared",
       "paths": [
         "util/performance/worker-environment.mjs",
+        "util/performance/worker-guards.mjs",
         "util/performance/network-clients.mjs",
         "util/deny-network.mjs"
       ],

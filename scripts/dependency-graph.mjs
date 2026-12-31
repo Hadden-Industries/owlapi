@@ -288,6 +288,10 @@ const records = performanceModules(
   "load-observation",
 );
 const measurementInternals = performanceModules(
+  "batch-launch",
+  "batch-progress",
+  "batch-worker",
+  "worker-guards",
   "binding-probe",
   "consumer-entry",
   "failure-outcome",

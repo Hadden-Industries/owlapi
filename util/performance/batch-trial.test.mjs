@@ -1,0 +1,444 @@
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  realpath,
+  rm,
+  writeFile,
+} from "node:fs/promises";
+
+import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { comparisonIdentity } from "../owlapi-reference/comparison-evidence.mjs";
+import { jest } from "@jest/globals";
+import * as java from "../../scripts/java-toolchain.mjs";
+import * as pinned from "../owlapi-reference/comparison-fixtures.mjs";
+import { batchProgress } from "./batch-progress.mjs";
+
+jest.unstable_mockModule("../../scripts/java-toolchain.mjs", () => ({
+  ...java,
+  javaProcessEnvironment: () => ({ PATH: "clean" }),
+  observeSelectedJavaJdk: () => ({
+    javaPath: "selected-java",
+    identity: { version: "21" },
+  }),
+}));
+jest.unstable_mockModule("../owlapi-reference/comparison-fixtures.mjs", () => ({
+  ...pinned,
+  verifyPinnedFile: async () => true,
+}));
+const { measureComparisonWorker } =
+  await import("../owlapi-reference/comparison-performance.mjs");
+const { newRunId, readRun, recoverRuns } = await import("./records.mjs");
+const { planBatchTrial } = await import("./batch-plan.mjs");
+const { runInstalledProtocol, runVerifiedController } =
+  await import("./runner.mjs");
+
+const fixture = ["manager.createOWLOntologyManager", "model.IRI.create"];
+let directory;
+let selection;
+let scratch;
+
+beforeAll(async () => {
+  directory = await realpath(await mkdtemp(join(tmpdir(), "owlapi-group-")));
+  const archive = join(directory, "fixture.tgz");
+  scratch = join(directory, "trial");
+  await mkdir(scratch);
+  await mkdir(join(directory, "package"));
+  await writeFile(
+    join(directory, "package/package.json"),
+    JSON.stringify({ name: "@hadden-industries/owlapi", version: "0.1.0" }),
+  );
+  await writeFile(
+    join(directory, "package/index.js"),
+    'throw Error("unexpected execution")',
+  );
+  await createRequire(process.env.npm_execpath)("tar").c(
+    { cwd: directory, gzip: true, file: archive },
+    ["package/package.json", "package/index.js"],
+  );
+  selection = await planBatchTrial(
+    {
+      test: "api.batch",
+      fixture,
+      profile: ["normative-v1"],
+      archive,
+      warmups: "1",
+      repetitions: "1",
+      "syntax-count": "2",
+      "import-closure-count": "2",
+    },
+    scratch,
+  );
+}, 60_000);
+
+afterAll(async () => {
+  if (directory) await rm(directory, { recursive: true });
+});
+
+function observation(id, phase, measurement, behaviorProfileId) {
+  return {
+    kind: "observation",
+    observation: {
+      id,
+      phase,
+      index: 0,
+      behaviorProfileId,
+      consumed: { unit: "verification-count", count: 100 },
+      measurement,
+    },
+  };
+}
+
+// A dependency-free local package goes through actual installation and
+// authentication. Only the child is replaced. Never run a performance study.
+async function execute(outcome, outside) {
+  const { plan, cases, requests, subject } = selection;
+  const { consumerDirectory, packageDirectory, runtimeEdges, controlDigest } =
+    subject;
+  const request = {
+    plan,
+    cases,
+    requests,
+    scratch,
+    directory,
+    consumerDirectory,
+    packageDirectory,
+    runtimeEdges,
+    controlDigest,
+    run: newRunId(),
+  };
+  const host = testHost(outside);
+  let launches = 0;
+  const prepare = ({ batch }) => {
+    expect(batch.file).toBe(process.execPath);
+    expect(batch.options.cwd).toBe(consumerDirectory);
+    expect(batch.options.killSignal).toBe("SIGKILL");
+    expect(batch.args).toContain("--max-old-space-size=2048");
+    const [path, digest] = batch.args.slice(-2);
+    return async (payload, mode, timeout, stream) => {
+      launches++;
+      const input = JSON.parse(await readFile(path, "utf8"));
+      expect(comparisonIdentity(input)).toBe(digest);
+      expect(input.runtimeIndex.sha256).toMatch(/^[a-f0-9]{64}$/u);
+      expect(input.packageDirectory).toBe(packageDirectory);
+      expect(input.executionId).toBe(request.run);
+      expect(input.nodeHeapMiB).toBe(host.environment.heapMiB);
+      if (outcome === "binding")
+        return measureComparisonWorker(batch, payload, mode, timeout, stream);
+      expect(mode).toBe("warm");
+      expect(timeout).toBe(120_000);
+      if (outcome === "launch")
+        throw Object.assign(Error("launch"), { workerStarted: false });
+      stream.accept({
+        kind: "ready",
+        binding: {
+          run: request.run,
+          subject: comparisonIdentity(subject.identity),
+          program: comparisonIdentity(cases[0]),
+          installed: subject.identity.installed,
+          node: process.version,
+          nodeHeapMiB: 2048,
+          gc: batch.args.includes("--expose-gc"),
+        },
+      });
+      const { behaviorProfileId } = payload.row.definition;
+      for (const id of fixture) {
+        stream.accept(
+          observation(id, "first-use", { wallMs: 0 }, behaviorProfileId),
+        );
+        stream.accept(observation(id, "warmup", null, behaviorProfileId));
+        if (outcome === "timeout") {
+          stream.guard.check();
+          throw Object.assign(Error("timeout"), {
+            workerStarted: true,
+            code: "ABORT_ERR",
+          });
+        }
+        stream.accept(
+          observation(
+            id,
+            "measured",
+            {
+              wallMs: 0,
+              sampledHeapDeltaBytes: -17,
+            },
+            behaviorProfileId,
+          ),
+        );
+      }
+      if (outcome === "postcheck") {
+        stream.guard.check();
+        throw Object.assign(Error("postcheck"), { workerStarted: true });
+      }
+      const result = stream.accept({ kind: "sample", status: "completed" });
+      await mkdir(path + ".completed");
+      stream.guard.check({ requireCompletion: true });
+      if (outcome === "substitution") await writeFile(path, "{}");
+      return { ...result, checkpoints: [] };
+    };
+  };
+  const path = await runVerifiedController(request, subject, () =>
+    runInstalledProtocol(request, host, prepare),
+  );
+  expect(launches).toBe(1);
+  return readRun(path);
+}
+
+test("one process and observation window for two ordered API workloads", async () => {
+  const record = await execute("completed", (start, finish) => {
+    expect(finish).toBeGreaterThanOrEqual(start);
+    return [1, 2, 100];
+  });
+  expect(record.workers).toMatchObject([
+    {
+      status: "completed",
+      idleRetries: 0,
+      outside: [1, 2, 100],
+      phases: fixture.map((id) => ({
+        id,
+        verificationCount: 100,
+        warmupCount: 1,
+        measurements: [{ wallMs: 0, sampledHeapDeltaBytes: -17 }],
+      })),
+    },
+  ]);
+}, 60_000);
+
+test("the guarded child refuses an archive without the required API before timing", async () => {
+  const record = await execute("binding", () => null);
+  expect(record.workers[0]).toMatchObject({
+    status: "refused",
+    reason: "binding",
+  });
+  expect(record.workers[0]).not.toHaveProperty("phases");
+}, 60_000);
+
+test("bounded worker stdout terminates an unterminated oversized frame", async () => {
+  const worker = {
+    file: process.execPath,
+    args: [
+      "-e",
+      "process.stdout.write('x'.repeat(4096));setInterval(()=>{},1000)",
+    ],
+    options: { killSignal: "SIGKILL" },
+    maxBuffer: 1024,
+  };
+  await expect(
+    measureComparisonWorker(worker, {}, "warm", 10000),
+  ).rejects.toMatchObject({
+    workerStarted: true,
+    message: "Worker output exceeded its limit",
+  });
+}, 15000);
+
+test("postcheck exit preserves the complete prefix without crediting success", async () => {
+  const record = await execute("postcheck", () => null);
+  expect(record.workers[0]).toMatchObject({
+    status: "failed",
+    reason: "exit",
+    phases: fixture.map((id) => ({
+      id,
+      measurements: [{ sampledHeapDeltaBytes: -17 }],
+    })),
+  });
+}, 60000);
+
+test("failed launch has no attributed batch interval", async () => {
+  const record = await execute("launch", () => {
+    throw Error("Unexpected host polling");
+  });
+  expect(record.workers[0]).toMatchObject({
+    status: "refused",
+    reason: "launch",
+  });
+  expect(record.workers[0]).not.toHaveProperty("start");
+}, 60_000);
+
+test("recover completed warmups after host interruption", async () => {
+  await expect(
+    execute("timeout", () => {
+      throw Error("Interrupted polling");
+    }),
+  ).rejects.toThrow("Interrupted polling");
+  const [path] = await recoverRuns(directory);
+  const record = await readRun(path);
+  expect(record.workers[0]).toMatchObject({
+    status: "failed",
+    reason: "timeout",
+    phases: [{ id: fixture[0], warmupCount: 1, measurements: [] }],
+  });
+}, 60_000);
+
+test("changed private batch input prevents publication", async () => {
+  await expect(execute("substitution", () => null)).rejects.toThrow();
+}, 60_000);
+
+test("direct JVM progress requires admitted versions, ordered groups and native heap units", () => {
+  const payload = {
+    executionId: "trial",
+    subject: {
+      version: "release",
+      jdkSha256: "jdk",
+      orderedIdentity: "release",
+      maxHeapMiB: 2048,
+    },
+    row: {
+      definition: {
+        engine: "java",
+        workloadIds: fixture,
+        warmupCount: 0,
+        runCount: 1,
+      },
+    },
+  };
+  const stream = batchProgress(payload, "21");
+  const ready = {
+    kind: "ready",
+    javaVersion: "21",
+    owlapiVersion: "release",
+    maxHeapMiB: 2048,
+  };
+  for (const change of [
+    { javaVersion: "17" },
+    { owlapiVersion: "other" },
+    { maxHeapMiB: 512 },
+  ])
+    expect(() => stream.accept({ ...ready, ...change })).toThrow();
+  stream.accept(ready);
+  expect(() =>
+    stream.accept(observation(fixture[1], "first-use", { wallMs: 0 })),
+  ).toThrow();
+  for (const id of fixture) {
+    stream.accept(observation(id, "first-use", { wallMs: 0.125 }));
+    expect(() =>
+      stream.accept(
+        observation(id, "measured", {
+          wallMs: 0.001,
+          sampledHeapDeltaBytes: 3,
+        }),
+      ),
+    ).toThrow();
+    stream.accept(
+      observation(id, "measured", { wallMs: 0.001, retainedHeapDeltaBytes: 3 }),
+    );
+  }
+  expect(stream.accept({ kind: "sample", status: "completed" })).toMatchObject({
+    status: "completed",
+    phases: fixture.map((id) => ({
+      id,
+      measurements: [{ wallMs: 0.001, retainedHeapDeltaBytes: 3 }],
+    })),
+  });
+});
+
+function testHost(outside) {
+  return {
+    environment: {
+      platform: "win32",
+      release: "11",
+      arch: "x64",
+      cpu: "CPU",
+      runtime: process.version,
+      heapMiB: 2048,
+      jobMiB: 4096,
+      affinity: "all",
+      power: "balanced",
+      qos: "power-throttling-control/state=0/0",
+      compileCache: false,
+      clock: "source-through-load",
+      sampler: "peak-working-set",
+    },
+    outside,
+  };
+}
+
+test("a separate source-file Java launch retains a complete standalone suite", async () => {
+  const scratch = join(directory, "java trial");
+  await mkdir(scratch);
+  const { plan, cases, requests, subject } = await planBatchTrial(
+    {
+      test: "api.batch",
+      fixture,
+      source: "java-release",
+      "java-home": scratch,
+      "maven-directory": scratch,
+      "syntax-count": "2",
+      "import-closure-count": "2",
+      warmups: "0",
+      repetitions: "1",
+    },
+    scratch,
+  );
+  const request = {
+    plan,
+    cases,
+    requests,
+    scratch,
+    directory,
+    run: newRunId(),
+  };
+  let launches = 0;
+  const host = testHost(() => null);
+  const prepare =
+    ({ batch }) =>
+    async (payload, mode, timeout, stream) => {
+      launches++;
+      expect(batch.file).toBe("selected-java");
+      expect(batch.options).toMatchObject({ killSignal: "SIGKILL" });
+      expect(batch.maxBuffer).toBe(8 * 1024 * 1024);
+      expect(mode).toBe("warm");
+      expect(timeout).toBe(120000);
+      expect(batch.args).toEqual(["@" + batch.argumentFile]);
+      const args = (await readFile(batch.argumentFile, "utf8"))
+        .split("\n")
+        .map((line) => JSON.parse(line));
+      expect(args).toContain("-Xmx2048m");
+      expect(args.at(-2)).toMatch(/BenchmarkPublicApiSurface\.java$/u);
+      expect(args.at(-1)).toBe(batch.requestPath);
+      const spec = JSON.parse(await readFile(batch.requestPath, "utf8"));
+      expect(spec).toMatchObject({
+        filterIds: fixture,
+        warmupCount: 0,
+        runCount: 1,
+        timingProgress: {
+          executionId: request.run,
+          caseId: payload.caseId,
+          sampleId: "1",
+        },
+      });
+      expect(spec).not.toHaveProperty("sampleId");
+      stream.accept({
+        kind: "ready",
+        javaVersion: "21",
+        owlapiVersion: subject.identity.version,
+        maxHeapMiB: 2048,
+      });
+      for (const id of fixture) {
+        stream.accept(observation(id, "first-use", { wallMs: 0 }));
+        stream.accept(
+          observation(id, "measured", {
+            wallMs: 0,
+            retainedHeapDeltaBytes: 13,
+          }),
+        );
+      }
+      return {
+        ...stream.accept({ kind: "sample", status: "completed" }),
+        checkpoints: [],
+      };
+    };
+  const path = await runVerifiedController(request, subject, () =>
+    runInstalledProtocol(request, host, prepare),
+  );
+  expect(launches).toBe(1);
+  const record = await readRun(path);
+  expect(record.workers[0]).toMatchObject({
+    status: "completed",
+    phases: fixture.map((id) => ({
+      id,
+      measurements: [{ retainedHeapDeltaBytes: 13 }],
+    })),
+  });
+}, 60000);

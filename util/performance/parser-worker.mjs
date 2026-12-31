@@ -1,15 +1,17 @@
 /** Isolated checkout parser trial. No load or working-set checkpoints. */
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { getCompileCacheDir } from "node:module";
 import {
   comparisonIdentity,
   sha256,
 } from "../owlapi-reference/comparison-evidence.mjs";
 import { comparisonNodeHeapFlag } from "../owlapi-reference/comparison-job.mjs";
 import { performanceWorkerReporter } from "../owlapi-reference/comparison-performance.mjs";
-import { installOfflineFetch } from "../owlapi-reference/comparison-load.mjs";
-import { blockNetworkClients } from "./network-clients.mjs";
+import {
+  cacheDisabled,
+  disableCompileCache,
+  installOfflineClients,
+} from "./worker-guards.mjs";
 import { observeProcessQos } from "./process-qos.mjs";
 import { restrictWorkerEnvironment } from "./worker-environment.mjs";
 
@@ -111,8 +113,7 @@ async function trial(payload) {
   let reason = "binding";
   try {
     assert.equal(process.platform, "win32");
-    assert.equal(process.env.NODE_OPTIONS, undefined);
-    assert.equal(getCompileCacheDir(), undefined);
+    assert.ok(cacheDisabled());
     assert.deepEqual(process.execArgv, [
       ...subject.nodeArguments,
       comparisonNodeHeapFlag(binding.nodeHeapMiB),
@@ -135,12 +136,9 @@ async function trial(payload) {
       row.definition.workerSha256,
     );
     restrictWorkerEnvironment();
+    disableCompileCache();
     assert.equal(await observeProcessQos(), qos);
-    const denied = installOfflineFetch(() => "fetch");
-    blockNetworkClients(() => {
-      denied.push("network");
-      throw Error("Parser workers run offline");
-    });
+    const denied = installOfflineClients();
     const { setupRdfXml } = await import("../benchmark-owlapi-rdfxml.mjs");
     const { runParserProgram } = await import("../benchmarkSampling.mjs");
     const { assertQuiescentMachine } =

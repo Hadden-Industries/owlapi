@@ -74,8 +74,25 @@ async function binding({ consumerDirectory, packageDirectory }, env) {
   return relative(root, file).split(sep).join("/");
 }
 
+function isProgramTrial({ protocol }) {
+  return protocol === "parser-program/1" || protocol === "api-batch/1";
+}
+
 // Check the full selection before admission and again across the Windows Job handoff.
 function checkRequests(cases, requests, plan) {
+  if (plan.protocol === "api-batch/1") {
+    assert.equal(cases.length, 1);
+    assert.equal(requests.length, 1);
+    // Full reconstruction, including the private coordinate, is asynchronous
+    // and runs on both sides of the handoff before opening any records.
+    assert.deepEqual(
+      Object.keys(requests[0]).sort(),
+      plan.engine === "javascript"
+        ? ["binding", "scratch", "values"]
+        : ["scratch", "values"],
+    );
+    return;
+  }
   if (plan.protocol === "parser-program/1") {
     assert.equal(cases.length, 1);
     assert.deepEqual(requests, [{ program: cases[0].definition.input }]);
@@ -349,9 +366,10 @@ function participantHeader(
 export async function runVerifiedController(request, subject, dispatch) {
   const { plan, cases, directory, run, requests, slots } = request;
   const digest = planDigest(plan, cases);
-  const parser = plan.protocol === "parser-program/1";
+  const trial = isProgramTrial(plan);
+  if (trial) assert.ok(!slots, "Program trials must be standalone");
   if (slots) checkCampaignInputs(request);
-  if (parser) checkRequests(cases, requests, plan);
+  if (trial) checkRequests(cases, requests, plan);
   const owners = slots
     ? slots.map((_, position) => ({
         ...participantHeader(request, position),
@@ -361,11 +379,12 @@ export async function runVerifiedController(request, subject, dispatch) {
   async function verifyAll(when) {
     for (const [i, owner] of owners.entries()) {
       const participant = slots ? subject[i] : subject;
+      const identity = plan.packages[(owner.package ?? 1) - 1];
       assert.equal(
-        parser ? await participant.verify(request) : await participant.verify(),
-        parser
-          ? plan.packages[0].contentSha256
-          : plan.packages[(owner.package ?? 1) - 1].installed,
+        trial ? await participant.verify(request) : await participant.verify(),
+        identity.contentSha256 ??
+          identity.orderedIdentity ??
+          identity.installed,
         "Installed content changed " + when + " measurement",
       );
     }
@@ -386,7 +405,7 @@ export async function runVerifiedController(request, subject, dispatch) {
     throw error;
   }
   await verifyAll("after");
-  if (!parser) await verifyInputs(requests);
+  if (!trial) await verifyInputs(requests);
   await checkHarness(method);
   if (!slots) return commitPreparedRun(directory, owners[0], prepared);
   if (!Array.isArray(prepared) || prepared.length !== owners.length)
@@ -437,10 +456,10 @@ export async function runInstalledProtocol(request, host, prepareSampler) {
           control: false,
           package: 1,
         };
-    if (plan.protocol === "parser-program/1") {
-      assert.ok(!slots, "Parser trials must be standalone");
+    if (isProgramTrial(plan)) {
+      assert.ok(!slots, "Program trials must be standalone");
       checkRequests(cases, request.requests, plan);
-      return runParserTrial(request, host, prepareSampler, header);
+      return runProgramTrial(request, host, prepareSampler, header);
     }
     const local = {
       ...slot,
@@ -519,11 +538,45 @@ const parserWorker = fileURLToPath(
 );
 
 async function verifyTrial(request) {
+  if (request.plan.protocol === "api-batch/1") {
+    const { verifyBatchTrial } = await import("./batch-plan.mjs");
+    return verifyBatchTrial(request);
+  }
   const { verifyParserTrial } = await import("./parser-plan.mjs");
   await verifyParserTrial(request);
 }
 
-async function runParserTrial(request, host, prepareSampler, header) {
+async function prepareParser(payload, scratch, heapMiB, prepareSampler) {
+  const { subject, sampleId } = payload;
+  const path = join(scratch, "parser-" + (Number(sampleId) - 1) + ".json");
+  await writeFile(path, JSON.stringify(payload), { flag: "wx" });
+  const digest = comparisonIdentity(payload);
+  const sample = prepareSampler({
+    heapFlag: comparisonNodeHeapFlag(heapMiB),
+    nodeArguments: subject.nodeArguments,
+    digest,
+    path,
+    options: {
+      env: workerEnvironment(),
+      cwd: scratch,
+      killSignal: "SIGKILL",
+    },
+  });
+  const stream = parserProgress(payload);
+  return {
+    stream,
+    launch: () => sample(payload, "warm", subject.timeoutMs, stream),
+    async check() {
+      assert.equal(
+        comparisonIdentity(JSON.parse(await readFile(path, "utf8"))),
+        digest,
+        "Changed parser launch request",
+      );
+    },
+  };
+}
+
+async function runProgramTrial(request, host, prepareSampler, header) {
   const { plan, cases, scratch, directory } = request;
   const [subject] = plan.packages;
   const environment = { ...host.environment };
@@ -548,55 +601,43 @@ async function runParserTrial(request, host, prepareSampler, header) {
       sampleId: String(idleRetries + 1),
       row: cases[0],
       qos: environment.qos,
+      ...(plan.engine === "javascript" &&
+        plan.protocol === "api-batch/1" && { nodeHeapMiB: heapMiB }),
       subject,
     };
-    const path = join(scratch, "parser-" + idleRetries + ".json");
-    await writeFile(path, JSON.stringify(payload), { flag: "wx" });
-    const digest = comparisonIdentity(payload);
-    const sample = prepareSampler({
-      heapFlag: comparisonNodeHeapFlag(heapMiB),
-      nodeArguments: subject.nodeArguments,
-      digest,
-      path,
-      options: {
-        env: workerEnvironment(),
-        cwd: scratch,
-        killSignal: "SIGKILL",
-      },
-    });
-    const stream = parserProgress(payload);
+    const batch = plan.protocol === "api-batch/1";
+    const { launch, stream, check } = batch
+      ? await (
+          await import("./batch-launch.mjs")
+        ).prepareBatch(request, payload, heapMiB, prepareSampler)
+      : await prepareParser(payload, scratch, heapMiB, prepareSampler);
     await verifyTrial(request);
-    assert.equal(
-      comparisonIdentity(JSON.parse(await readFile(path, "utf8"))),
-      digest,
-      "Changed parser launch request",
-    );
+    await check();
     const {
       start,
       ms,
       finish,
       sample: reading,
-    } = await observeWindow(
-      () => sample(payload, "warm", subject.timeoutMs, stream),
-      (error) => {
-        if (error.workerStarted === undefined) throw error;
-        return {
-          sample: stream.failed(
-            !error.workerStarted
-              ? "launch"
-              : error.code === "ABORT_ERR"
-                ? "timeout"
-                : "exit",
-          ),
-        };
-      },
-    );
+    } = await observeWindow(launch, (error) => {
+      if (error.workerStarted === undefined) throw error;
+      return {
+        sample: stream.failed(
+          !error.workerStarted
+            ? "launch"
+            : error.code === "ABORT_ERR"
+              ? "timeout"
+              : "exit",
+        ),
+      };
+    });
     if (reading.checkpoints) {
       assert.deepEqual(reading.checkpoints, []);
       delete reading.checkpoints;
     }
+    await check();
     await verifyTrial(request);
     if (
+      !batch &&
       reading.status === "refused" &&
       reading.reason === "idle" &&
       idleRetries < 4
@@ -779,7 +820,15 @@ async function observeWindow(launch, onFailure) {
 }
 
 // Keep the worker entry and real sampler together behind controller admission.
-function prepareWorker({ heapFlag, path, options, nodeArguments, digest }) {
+function prepareWorker({
+  heapFlag,
+  path,
+  options,
+  nodeArguments,
+  digest,
+  batch,
+}) {
+  if (batch) return measureComparisonWorker.bind(null, batch);
   const command = {
     file: process.execPath,
     args: nodeArguments

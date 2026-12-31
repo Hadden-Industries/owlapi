@@ -26,12 +26,14 @@ export const DEFAULT_JAVA_BASELINE_OUTPUT = path.resolve(
 export async function loadBenchmarkApi({
   packageDirectory,
   consumerDirectory,
+  resolveImport,
 } = {}) {
   if (!packageDirectory)
     throw new Error("Missing grouped benchmark package directory");
   const api = await loadPublicApi({
     packageDirectory,
     consumerDirectory,
+    resolveImport,
     includeManchesterRenderer: true,
     includeProfiles: true,
     includeSearch: true,
@@ -1175,6 +1177,8 @@ export const runJsProfileBenchmarks = async (
     );
 
     const closureManager = createImportClosureManager();
+    if (observe && closureManager.getBehaviorProfileId() !== behaviorProfileId)
+      throw Error("Unexpected grouped benchmark behavior profile");
     const loadedClosureRoot =
       await closureManager.loadOntologyFromOntologyDocument(
         new StringDocumentSource(fixtures.importClosure.rootText, {
