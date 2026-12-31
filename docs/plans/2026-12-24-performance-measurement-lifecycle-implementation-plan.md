@@ -1,6 +1,6 @@
 # Measure each package on its own, then reuse the results
 
-**Draft implementation plan · OwlAPI 0.2.0 · 24 December 2026, revised 25 December · HISEW R2 proposed · Every question answered · Awaiting acceptance and file approvals**
+**OwlAPI 0.2.0 · HISEW R2 · Accepted plan of 24–25 December 2026 · Owner amendment of 31 December 2026**
 
 A saved measurement should answer later questions without being repeated.
 How fast is this package, and how much memory does it need?
@@ -10,9 +10,10 @@ Does the release candidate meet its limits?
 This plan delivers the [performance measurement design](../designs/performance-measurement-lifecycle/design.md), with the changes listed in its [24 December update](../designs/performance-measurement-lifecycle/design.md#24-december-update).
 It also takes over the [performance measurements still open](#open-measurements-in-one-place) in eight earlier plans, so that each one is run once and closed in one place.
 
-**Planning only.**
-Nothing here has been built, and no benchmark was run for this plan.
-Each new figure says whether it was measured, simulated or estimated.
+**Next milestone · [SLICE-151A](#slice-151a--consolidate-measurement-before-publication).**
+The owner requires one measurement lifecycle before publication or any new producer.
+This amendment changes delivery order and ownership.
+It preserves the accepted performance thresholds, non-performance release gates and historical observations.
 
 | Reader's question                                     | Start here                                                         |
 | ----------------------------------------------------- | ------------------------------------------------------------------ |
@@ -27,31 +28,38 @@ Each new figure says whether it was measured, simulated or estimated.
 
 ## Current direction
 
-1. Build the smallest useful path first.
-   Measure one package, keep the result and repeat it.
-2. Add a fair comparison of two saved runs.
-3. Publish the readings so that anyone can browse them, and let the release decision reuse them.
-4. Measure the 0.2.0 candidate against npm 0.1.0 once, for every plan that is waiting on it.
-5. Widen to Java, to hosted runners and to every supported call after the core path works.
+**Controlling decision of 31 December.**
+The owner moved the work to consolidate existing Java, parser and grouped API infrastructure from SLICE-154, SLICE-155 and SLICE-156 into SLICE-151A.
+The previous order would let a site and new producers depend on incompatible sources, clocks and result files.
+A command that dispatches to several independent runners would keep that problem.
+The comparison maintainer must consolidate the existing producers first and prove that every live route uses the shared owners.
 
-**What can start.**
-[SLICE-159](#slice-159--write-down-that-performance-limits-advise) corrects one written release rule and depends on nothing.
-[SLICE-150](#slice-150--measure-one-package-and-keep-the-result) and then [SLICE-151](#slice-151--compare-two-saved-runs-fairly) can start beside it.
-All three wait for the owner to accept this plan and approve their [file changes](#approvals-rollout-and-recovery).
-SLICE-150 also needs one [harness edit](#delivery-slices), timed with the 22 December plan.
-
-**What waits.**
-SLICE-152 needs approval for the site workflow, and GitHub Pages turned on for this repository.
-SLICE-154 needs the frozen candidate, and its items close when the readings are public.
-SLICE-157 needs approval for a new workflow, and SLICE-156 waits for its results.
+1. SLICE-150 and SLICE-151 are settled for local progression at their signed checkpoints.
+   The [original accepted revision](https://github.com/Hadden-Industries/owlapi/commit/0fb412f2600da367053a3840057910396f122a29) contains this plan at Git blob `863cf3d35010ab488cdc97e65a80cb3b9fe99843`.
+   [SLICE-151](https://github.com/Hadden-Industries/owlapi/commit/6c0b3d65354a7ca3feb505c91c0ca93aeee8f903) is the inspected implementation base for this amendment.
+2. Start [SLICE-151A](#slice-151a--consolidate-measurement-before-publication) with the inventory and the checks that distinguish equivalent work from a changed protocol.
+   Migrate the live paths and close the [blocking checks](#consolidation-acceptance) before SLICE-152 or any dependent producer work.
+3. Build the only maintained report site in SLICE-152.
+   SLICE-153 reuses the same facts for the release decision.
+   The site workflow requires its approvals and the owner must enable Pages with Actions as the source.
+4. Keep candidate measurements in SLICE-154, Java and API comparisons in SLICE-155, expanded coverage in SLICE-156 and the hosted pilot in SLICE-157.
+   These are separate execution decisions.
+   The owner has authorized no additional performance campaign by accepting this amendment.
+5. Retire a superseded path when its last reader moves.
+   [SLICE-158](#slice-158--retire-what-the-new-route-replaces) must prove that none remain, including temporary wrappers.
+   [SLICE-159](#slice-159--write-down-that-performance-limits-advise) stays independent and must land before the 0.2.0 release decision.
 
 **What stays in force.**
-Use the [existing harness](../../util/owlapi-reference/README.md), [report procedure](../performance/performance-report-maintenance.md) and [release procedure](../release/staged-operations.md) until the slice that replaces each one lands.
+Use the [existing harness](../../util/owlapi-reference/README.md), [report procedure](../performance/performance-report-maintenance.md) and [release procedure](../release/staged-operations.md) for each unmigrated obligation until its replacement has passed.
+Never count two producers for the same work.
+Freeze the last legacy report for read-only access.
+Keep its tracked bytes unchanged until the generated site actually serves it.
 If 0.2.0 must ship before SLICE-153, the owner records the benchmark disposition by hand, as for 0.1.0.
 
 ## Questions for the owner
 
-All five are answered.
+The original five answers remain in force.
+The 31 December amendment governs the order in which the team implements them.
 
 | Question                     | The owner's words                                                                                                                                                                                                           | What it settles                                                                                                                                                                                          |
 | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -62,7 +70,8 @@ All five are answered.
 | **Q5 · Older limits**        | "Yes, advise only" · 25 December                                                                                                                                                                                            | The limits accepted in earlier plans advise too. [SLICE-159](#slice-159--write-down-that-performance-limits-advise) puts that into the release rules.                                                    |
 
 **What the conditions changed.**
-Checking the draft against them on 25 December showed four gaps, which are now closed.
+The 25 December revision resolved four design gaps.
+The statements below describe the intended publication format.
 
 - One published file per run would have meant 120 files for a full sweep.
   A campaign is now one file, and a full sweep takes about six.
@@ -73,8 +82,19 @@ Checking the draft against them on 25 December showed four gaps, which are now c
 - Nothing said which part of the code may use which.
   [DEC-180](#dec-180--keep-readings-calculations-and-pages-apart) now does, and an existing check enforces it.
 
-**Still needed from the owner.**
-Acceptance of this plan, the [file approvals](#approvals-rollout-and-recovery) and, before SLICE-152, GitHub Pages turned on for this repository.
+**Scope of the subsequent decisions.**
+The owner accepted controlled, stable, freshly verified installations with no concurrent writer, and Windows-only real measurement.
+Keep dependency-edge checks and native lazy imports inside their specified boundaries.
+A transient substitution restored before rechecking is outside this timing method's guarantee.
+The separate dedicated Linux supervision exercise did not qualify Linux measurement or shared hosts.
+
+The six tracked P2s, issues [135](https://github.com/Hadden-Industries/owlapi/issues/135), [136](https://github.com/Hadden-Industries/owlapi/issues/136), [137](https://github.com/Hadden-Industries/owlapi/issues/137), [138](https://github.com/Hadden-Industries/owlapi/issues/138), [139](https://github.com/Hadden-Industries/owlapi/issues/139) and [140](https://github.com/Hadden-Industries/owlapi/issues/140), stayed open and did not block SLICE-150 progression.
+The owner waived one full SLICE-150 review, carried comparative method qualification into SLICE-151 and waived only the genuine different-day demonstration for QA-151.
+Independent observations still get no paired verdict.
+The last SLICE-151 repair had targeted review only, as directed.
+None of these decisions relaxes SLICE-151A or the final cumulative check.
+
+The [approval boundaries](#approvals-rollout-and-recovery) still apply to the site, repository settings, campaigns, release and publication.
 
 **Deferred until there is something to decide.**
 
@@ -85,10 +105,26 @@ Acceptance of this plan, the [file approvals](#approvals-rollout-and-recovery) a
 
 ## Starting point
 
-I inspected `oh-one-oh-plus` at `73d91c9488a45ffc698d85d1f97f09726d3a54dd` with a clean working tree.
-The planning, routing, quality and tracing procedures come from the sibling `software-engineering-workflow` at `de3b5c02`.
-They match the installed HISEW `0.1.0-dev.54`.
-This is a methodology-only route, so no engine execution was started.
+**Inspection for the amendment.**
+The clean checkout was `oh-one-oh-plus` at signed `6c0b3d65354a7ca3feb505c91c0ca93aeee8f903`.
+Use the methodology-only route in the sibling `software-engineering-workflow` at `f12fc1b694aa477e4b52f73461aa90465de3ebac`, including its engineering principles and DRY-01.
+No installed engine or Store is involved.
+
+- The [performance command](../../util/performance/cli.mjs) already measures, schedules, lists and compares.
+  Its [record owner](../../util/performance/records.mjs) writes v1 standalone and v2 scheduled files.
+  The [paired protocol](../../util/performance/pairing.mjs) already gives planning, dispatch and comparison one frozen v2 control specification.
+  Keep it for v2 replay.
+- Of 15 tracked `util/benchmark-owlapi-*.mjs` programs, 13 mention `loadOntologyFromOntologyDocument` and eight import `../index.js`.
+  These overlapping counts describe one filename family.
+  The full inventory is still due.
+  [Java parity](../../util/benchmark-owlapi-java-parity.mjs) also supplies fixtures and semantics used outside measurement.
+- The [current selector](../../util/performance/plan.mjs) maps three benchmark names, infers syntax from a name and singles out OntoViBe.
+  The [current harness identity](../../util/owlapi-reference/comparison-evidence.mjs) reads a literal roster in the legacy controller.
+  Removing that controller prematurely would break current admission as well as future replay.
+
+**Original planning observations, 24–25 December.**
+The following table describes `73d91c9488a45ffc698d85d1f97f09726d3a54dd` and the planning procedure at `de3b5c02`.
+It is historical context, including the then-current tools and hosted assumptions.
 
 | Observed                                                                                                                                                                                                                                                                                                                                               | Why it matters here                                                                                                                              |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -110,14 +146,17 @@ This is a methodology-only route, so no engine execution was started.
 | The harness records core affinity, power plan and each process's peak working set for Node and Java. It does not record process quality of service or Node's compile cache, and unguarded workers inherit `NODE_OPTIONS`.                                                                                                                              | Reuse the sampler and the guarded job. Close these three gaps.                                                                                   |
 | The statistics worth reusing are private functions of [comparison-blocks.mjs](../../util/owlapi-reference/comparison-blocks.mjs) and [comparison-verdicts.mjs](../../util/owlapi-reference/comparison-verdicts.mjs). Both files import a module that starts processes and reads files.                                                                 | A web page cannot load them as they are. They need a file of their own.                                                                          |
 
-Recheck the base, the release tooling and the [22 December plan](2026-12-22-java-rdf-correctness-and-load-speed-implementation-plan.md) before the first edit.
-That plan is active and shares the harness.
+Before changing measured code, reconcile the live release tooling and any outstanding pilot or confirmation with the [22 December plan](2026-12-22-java-rdf-correctness-and-load-speed-implementation-plan.md).
+That plan still owns its optimization experiments.
 
 ## Purpose and limits
 
 Maintainers need to know whether a candidate is fit to ship.
 Library users need to know what an upgrade will do to their load times and memory.
 Both should reach the answer from the same saved facts.
+One public command family must use one verified resolver and launcher per engine, one catalogue-to-request path, one measurement lifecycle, one current record family and reader, one owner per calculation and one maintained results site.
+Different engines can execute the same declared case natively.
+Each observation still needs its own prescribed state, process boundary and readings.
 
 **Preserve.**
 
@@ -137,11 +176,12 @@ Both should reach the answer from the same saved facts.
 
 **Rules every slice keeps.**
 
-1. A run file describes one package.
-   It holds no baseline, ratio or verdict.
+1. A sealed run describes one participant under a frozen protocol.
+   Retain inputs, observations and outcomes without storing a derived comparison as another authority.
 2. No reading is edited or dropped.
    A later record can supersede or withdraw a run and must say why.
-3. Two readings form a pair only if one schedule created that pair before measuring.
+3. Two readings form a pair only when one verified dispatch scheduled them together.
+   A matching plan digest, matching machine description or shared campaign name cannot establish this.
 4. A refusal, a crash or a missing case never counts as fast and never passes a limit.
 5. Whatever can be rebuilt from kept facts is rebuilt.
 6. Each rule has one home.
@@ -150,61 +190,80 @@ Both should reach the answer from the same saved facts.
 ## Design decisions
 
 ```text
-npm release, local archive or Maven package
-   │  measure or schedule
-   ▼
-one sealed run file per package ──► compare ──► answer on screen
-   │  publish: one file per campaign
-   ▼
-campaign file ──► this repository ──► report site
-   │
-   └─► qualify ──► draft decision ──► the owner signs ──► the release keeps a copy
+verified npm package, local archive, released Java or explicit non-release study
+    │  one performance command family
+    ▼
+admit → select work → dispatch fresh participants → validate and seal each run
+    │
+    ├─► compare → CLI text and JSON
+    ├─► publish → validated campaign files → generated site and downloads
+    └─► qualify → draft decision → owner signature → release evidence
 ```
 
-All command names below are proposals.
+The settled command already supports `measure`, `schedule`, `list` and `compare`.
+Publication, qualification and the extended workload selections below are planned.
 
 ### DEC-170 · One sealed file per run is the only record
 
-Start the file with the frozen plan and its list of cases.
-Then append one JSON line per finished worker to a `.partial.jsonl` file and flush it.
-At the end add a closing line with the planned and recorded counts and a SHA-256, then rename the file to `.jsonl`.
-The rename is the commit.
-Nothing else has to change at the same moment, so the design's four-file generation and its recovery journal are unnecessary.
+Extend the [existing record implementation](../../util/performance/records.mjs) and its schemas.
+SLICE-151A delivers one current, versioned JSON Lines write contract for all new measurements.
+A standalone run and a scheduled run use the same writer and validator.
+The schedule mode, engine, workload and metric are independent fields.
+They must distinguish a single run, a paired group, a block and a batch without inventing sample values.
 
-Keep the files in the per-user `~/.owlapi/` folder, which already holds the [host lock](../../scripts/comparison-host-lock.mjs).
+Start a file with the exact frozen plan and case list.
+Validate each append, flush complete observations to the private partial file and seal counts and checksums before renaming.
+The rename commits that run.
+Verify every prepared participant before publishing the first file.
+A partial set after an interruption is never proof of a complete dispatch.
+
+Keep local runs in `~/.owlapi/runs`, under the per-user folder that already holds the [host lock](../../scripts/comparison-host-lock.mjs).
 `.release/` is scratch space, and one campaign can span several worktrees.
 A test or a hosted job passes its own folder instead.
 Name a run by its UTC start time and eight random hexadecimal digits, and name a campaign in the same way.
 The digest in a run's `end` line is the run's identity as evidence, and stays the same when the run is published.
 
-```text
-{"t":"plan","schema":1,"packages":[…],"rounds":10,"shares":1,"seed":…,"envelope":"standard","rules":{…},"code":"73d91c94…","harness":"sha256:…"}
-{"t":"case","n":1,"case":"goodrelations/normative-v1/preserve","input":"sha256:…","share":1}
-{"t":"run","run":"20261224T181500Z-3f9a1c07","campaign":"20261224T181500Z-b81e6d02","follows":null,"share":1,"attempt":1,"control":false,"plan":"sha256:…","package":{…},"environment":{…}}
-{"t":"outcome","case":1,"status":"loaded","outcome":"sha256:…"}
-{"t":"worker","n":1,"case":1,"round":1,"gap":…,"ms":…,"load":[…,…],"manager":[…,…],"peak":[…,…],"outside":[…]}
-{"t":"end","state":"complete","planned":280,"recorded":280,"sha256":"…"}
-```
+**What the record must explain.**
 
-This illustrates the shape and is not an existing interface.
+| Part                  | Facts to retain                                                                                                                                                                                                  |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Frozen plan and cases | Protocol and version, package and engine identities, stable case IDs, exact input and import pins, settings, expected work, metrics, units, scope, envelope, seed, order, control definitions, rules and harness |
+| Run                   | Run ID and role, campaign when scheduled, share, attempt, predecessor, assignment, ordered dispatch roster, host conditions and effective engine settings                                                        |
+| Work and observations | Actual bindings and outcomes, checks, position, clocks, raw units, ordered samples, warm-up and batch counts, required activity and failure evidence                                                             |
+| End                   | Completion state, planned and recorded counts, plan binding and checksum of the run's original lines                                                                                                             |
+| Specialist evidence   | Typed observations or references with purpose, producer identity, digest and scope when a trace cannot be recovered from the measurements                                                                        |
+
+Use the same validation for local files, recovery and the [publication projection](#dec-174--keep-one-file-per-campaign-in-this-repository).
+Version any changed meaning.
+The [standalone schema](../performance/readings/run-1.schema.json) and [scheduled schema](../performance/readings/run-2.schema.json) retain their original semantics for reading and recovery only after cutover.
+No automatic backfill or new execution under a retired schema is permitted.
 
 - The `run` line holds a checksum of the shared plan, and the `end` line holds a checksum of the run's own lines.
   Runs can therefore share one copy of the plan, and each can still be checked on its own.
-- Runs with the same `campaign` and `share` were measured together.
-  A run of a single package has no campaign, and can be published in a file of its own.
-- `n` is the worker's place in the whole schedule, so the files of a pair show together that their workers alternated.
-- `attempt` counts the tries at a share, and `follows` names the campaign that this one repeats or checks.
+- A single-package run has no campaign.
+  In a scheduled run, verify the common frozen plan and assignment, share, attempt, unique ordered roster, actual package positions and chronological feasibility.
+  Include independent control copies.
+  A missing roster leaves historical observations available as context in the stricter reader.
+  Never synthesize one from a directory or convert unpaired data into a pair.
+- `n` is the worker's place across the whole dispatch.
+  Check starts against roster creation, elapsed time against enclosed operations and the ordered sequence against the schedule.
+- `attempt` counts tries at a share.
+  `follows` names the earlier campaign checked by a fresh schedule.
+  Preserve the dispatch request and predecessor with their own evidence bindings.
 - The plan carries the rules that it used, and names the commit of this repository that holds the harness.
 
-SLICE-150 describes every field, unit and state in a JSON Schema before the first run is kept, because a published file is permanent.
-It leaves out any field that can be worked out from the others.
-A reader stops with a clear message at a newer schema number or an unknown field.
-A changed meaning needs a new number, and old files are never rewritten.
+A reader rejects an unknown field, unsupported version, impossible count or inconsistent identity before assigning credit.
+Reserve space under the existing limits before installation when identities are known and again with the actual participant headers.
+Keep all sealed originals unchanged.
 
 **Interrupted runs.**
-After a kill, the next command checks the partial file and seals it as `interrupted`.
-`schedule --continue CAMPAIGN` writes new files for the cases that are not complete, as the next attempt at the same share, and starts each case from its first round.
-`compare` takes a case only from files that hold all of its rounds.
+Under the exclusive lock, an authorized recovery checks the complete verified prefix, preserves ambiguous files and seals a recoverable partial as interrupted.
+A read-only comparison never performs recovery.
+Check contradictions across all claimed IDs before mutation.
+`schedule --continue CAMPAIGN` starts unresolved cases at round one in a new attempt with the full controls.
+Retain terminal package failures even if a peer is absent.
+A lost precheck remains unresolved.
+Do not pool attempts or let a new follow-up alter its predecessor.
 
 **Plan digest.**
 It covers the packages, cases, settings, envelope, rounds, seed, rules and harness.
@@ -216,7 +275,7 @@ Rejected: a SQLite file, which a reviewer cannot read in Git, and a run index ed
 
 ### DEC-171 · One fresh process gives the first and the second load
 
-For each case, round and package, start one process and load the document twice.
+For the paired ontology load protocol, start one process per case, round and package and load the document twice.
 Keep both times in order.
 The first is the cold load, and the second is the warm reload.
 Read the process peak after the first load and before the second.
@@ -231,30 +290,37 @@ Check the work outside the clock.
 Before the rounds, one untimed process per case and package writes the `outcome` digest.
 The harness forms it from the public model of the root and every import, with sorted axioms and annotations.
 It does not use the package's own writer, whose changes could look like a different model.
-Equal digests mean equal work.
-The existing structural comparison settles different ones, and until then the case is incompatible.
+Matching digests support model agreement only with the same declared inputs, work and effective settings.
+Use the existing structural comparison to investigate differences.
+Keep the case incompatible until equivalence is established.
 Every timed process also reports its axiom and import counts, which must match.
 
 The design used separate processes for cold and warm loads.
 The warm process has to load once anyway, and that load is a cold one.
 Using it lowers the catalogue part of a four-round sweep from 17.3 to 12.7 hours in the design's own cost model.
 
-For an API call, start one process per round and time batches of the call with varied inputs.
-Make each batch at least one millisecond long, because the Windows clock can tick every 100 nanoseconds.
+For a new API case, use one process per round and batches of at least one millisecond with varied inputs.
 Keep each batch's duration and count, and use every result.
+Existing grouped API, parser, profiling and 320-load workloads keep their own prescribed boundaries.
+Never divide group time among methods, pair incompatible protocols or substitute sampled heap for OS working set.
 
-Pass a worker only `PATH`, `SystemRoot`, `TEMP` and `TMP` on Windows, or `PATH`, `HOME`, `TMPDIR` and `LANG` on Linux, with the same values for every package.
-That clears inherited Node options.
+Pass only the worker environment allowed by [the shared filter](../../util/performance/worker-environment.mjs).
+Exclude inherited Node options and keep JVM settings explicit.
+Windows is the qualified measurement host.
+On Linux preserve read-only and dry operations and the dedicated supervision drill, with real measurement disabled pending separate qualification.
 Turn the compile cache off.
 Use the `standard` [envelope](../performance/java-js-memory-budgets.json) unless the plan names another.
 Record affinity, power plan and quality of service, and install packages at equal-length sibling paths.
 
 ### DEC-172 · A schedule creates pairs, and a reader compares them
 
-`measure` handles one package.
-`schedule` takes two or more packages as equals and measures them in rounds.
-It writes one run file per package and names no baseline.
-One command starts all packages, instead of the design's separate submissions.
+Use `npm run performance --` for one command family.
+`measure` handles a standalone participant.
+`schedule` runs two or more admitted participants as equals under one frozen protocol.
+The common lifecycle owns admission, ordering, clocks, sampling, attempts, failures, retention and output.
+An engine supplies its native operation.
+A workload supplies setup, the operation, consumption, validation and declared protocol parameters.
+No workload independently installs, times, judges, persists or renders accepted performance evidence.
 
 A **campaign** is everything measured under one frozen plan to answer one question.
 It is measured in one or more **shares**.
@@ -264,24 +330,34 @@ In the [hosted pilot](#slice-157--try-github-hosted-runners) they repeat the sam
 `compare` takes two runs or a whole campaign.
 In a campaign it compares each case within its own share and shows one table.
 
-- Each round runs every package once, close together, with one worker at a time.
+- For paired loads, each round runs every admitted participant once, close together, with one worker at a time.
 - With two packages, each goes first in half of the rounds.
   With more, their positions rotate.
   The case order is shuffled for each round.
-- Every schedule also measures its first package against itself on GoodRelations and UO Extended.
+- Every scheduled load comparison measures its first package against an independent copy on GoodRelations and UO Extended.
   This **control** has its own run file.
-  - With six rounds or more, it passes when the 99% interval of each measure contains 1.
+  The authoritative policy declares the full input identities, transport, options, profiles, modes and metrics once.
+  Resolve and freeze the versioned obligations before dispatch.
+  Check the selected policy revision and the actual requests and bindings at admission, handoff and replay.
+  Keep the exact [v2 obligations](../../util/performance/pairing.mjs) for old evidence.
+  A renamed fixture with a substituted input, missing metric or weakened policy fails even if the file checksums were recomputed.
+  Unsupported workloads need an explicit compatible control or remain ineligible.
+  - With six rounds or more, the control passes when the 99% interval of each measure contains 1.
     With two cases and three measures, a sound schedule fails this about once in 17 times.
     After a failure, the results of that schedule are context only.
   - With fewer rounds it gives no verdict.
     The sweep reports how often its controls were flagged, because that is the rate of false flags to expect.
 - The roster, seed, order and rules are frozen before the first worker starts.
 - A round is excluded only under a rule that the plan froze, and then for every package in it.
-  By default there is no limit on other activity, as in the harness today.
-  Activity is recorded and shown, and noise widens the interval.
+  Apply whole-group exclusions before computing any eligible arm summary, including for unavailable peers or a failed control.
+  Keep the original observations and host activity visible.
+  By default there is no limit on other host activity in the paired load protocol.
+  Noise widens the interval.
 - A round that the measuring tools lost, such as one without a memory reading, is replaced at the end of the schedule, at most twice per case.
   The lost round stays on record.
-  A crash or a refusal by the package is a result and is never replaced.
+  A crash or refusal is a result and is never replaced.
+  Invalid control definitions must also withhold the detailed control estimates.
+  Refuse contradictory surviving positions even if other files are missing.
 
 `compare` decides first whether two runs can be compared, using the design's four verdicts.
 Then it reports a result.
@@ -294,7 +370,7 @@ Then it reports a result.
 | Different work, clock or memory measure, or a load against a refusal | **Incompatible**      | Both outcomes and the fields that conflict                                                          |
 | One side crashed, is unsupported or is missing                       | **Unavailable**       | What exists, and the reason for the gap                                                             |
 
-Take the logarithm of the ratio in each round, average it and use a Student interval over the rounds.
+For paired load estimates take the logarithm of each round's ratio, average it and use a Student interval over the rounds.
 **Spread** in this plan means the standard deviation of those logarithms.
 A spread of 0.10 is a swing of about 10% from one round to the next.
 **Slower** means that the whole 95% interval lies above 1, and **Faster** that it lies below.
@@ -302,23 +378,33 @@ Each describes one case and is not corrected for the number of cases.
 The process is the unit of evidence, so repeated calls inside one process never add rounds.
 With fewer than six rounds, no 95% interval can be given without assuming how the noise behaves.
 
-Reuse the tested median, Student, sign-interval and incomplete-beta code of the existing harness, after moving it as described under [delivery](#delivery-slices).
-The existing Student table covers 95% only, so the control's 99% check uses the existing Student probability function.
-Leave the existing `speedup` and `inconclusive` outcomes alone, because archived evidence is replayed through them.
+Reuse the [existing statistics](../../util/owlapi-reference/comparison-statistics.mjs) and [paired estimates](../../util/performance/calculations.mjs).
+Keep the estimator and observation unit explicit.
+The 320-load preset, parser medians, grouped API work and historical block analyses keep their own methods.
+For example, the upper middle of 1 and 3 is 3, while the midpoint median is 2.
+Check both conventions independently against [the parser sampler](../../util/benchmarkSampling.mjs) and the paired statistics.
+Preserve the shared code for a given estimator across CLI, site and qualification.
+The matched JS to Java peak ratio uses the two fresh-process medians under the [memory policy](../performance/java-js-memory-budgets.json), with the inclusive limit applied before rounding.
+Keep the archived `speedup` and `inconclusive` outcomes unchanged.
+
+Separate common machine, work and envelope constraints from engine facts such as JDK, classpath, collector, Node flags, binding and native transport.
+Require equivalent work, compatible clocks, units, operation boundary and sampler before cross-engine inference.
+A protocol, input, failure or clock mismatch remains visible with its reason.
+Method qualification can deliberately change the resolver only in a verified single dispatch of the same installed package.
 
 ### DEC-173 · Keep only what cannot be rebuilt
 
-| Fact                                                                        | Treatment                                                                                                                                 | Reason                                                                                                                                                                           |
-| --------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Every time and memory reading, in order, including first loads              | Keep                                                                                                                                      | A new run gives different values.                                                                                                                                                |
-| The frozen plan: packages, cases, input digests, limits, rules and harness  | Keep once per campaign                                                                                                                    | It says what was meant to be measured, so a case that never ran stays visible.                                                                                                   |
-| The package and computer of each run: digests, versions, flags and settings | Keep once per run                                                                                                                         | They say what was measured, and where.                                                                                                                                           |
-| Worker order, start and duration                                            | Keep                                                                                                                                      | They prove that a pair really ran together.                                                                                                                                      |
-| Refusals, crashes, timeouts and excluded rounds, with reasons               | Keep                                                                                                                                      | Leaving them out would flatter the result.                                                                                                                                       |
-| Host activity, sampled every second                                         | Reduce to totals, highest interval and coverage per worker. Keep the samples only for a round that was excluded because of other activity | 45 hours of samples compress to about 1.7 MB, against 0.4 MB for the reduced form. Both sizes are synthetic. The reduced form can still be tested against other activity limits. |
-| Model counts, messages and effective settings                               | Keep the verdict and a digest                                                                                                             | The checker rebuilds them from the pinned package and input. Keep the full text if a replay does not give the same digest.                                                       |
-| Medians, ratios, intervals, verdicts, tables and pages                      | Rebuild                                                                                                                                   | They follow from the readings and the rules.                                                                                                                                     |
-| Logs, profiles and traces                                                   | Leave in scratch, unless one explains a failure                                                                                           | They answer a different question.                                                                                                                                                |
+| Fact                                                                        | Treatment                                                                                                                                                   | Reason                                                                                                                                                                           |
+| --------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Every time and memory reading, in order, including first loads              | Keep                                                                                                                                                        | A new run gives different values.                                                                                                                                                |
+| The frozen plan: packages, cases, input digests, limits, rules and harness  | Keep once per campaign                                                                                                                                      | It says what was meant to be measured, so a case that never ran stays visible.                                                                                                   |
+| The package and computer of each run: digests, versions, flags and settings | Keep once per run                                                                                                                                           | They say what was measured, and where.                                                                                                                                           |
+| Dispatch roster, worker order, start and duration                           | Keep                                                                                                                                                        | Jointly verify who ran together and whether the recorded timeline was possible.                                                                                                  |
+| Refusals, crashes, timeouts and excluded rounds, with reasons               | Keep                                                                                                                                                        | Leaving them out would flatter the result.                                                                                                                                       |
+| Host activity, sampled every second                                         | Reduce to totals, highest interval and coverage per worker. Keep the samples only for a round that was excluded because of other activity                   | 45 hours of samples compress to about 1.7 MB, against 0.4 MB for the reduced form. Both sizes are synthetic. The reduced form can still be tested against other activity limits. |
+| Model counts, messages and effective settings                               | Keep the verdict and a digest                                                                                                                               | The checker rebuilds them from the pinned package and input. Keep the full text if a replay does not give the same digest.                                                       |
+| Medians, ratios, intervals, verdicts, tables and pages                      | Rebuild                                                                                                                                                     | They follow from the readings and the rules.                                                                                                                                     |
+| Logs, profiles and traces                                                   | Keep irreproducible specialist observations or failure evidence under their owning retention rules. Discard disposable copies only after verified recovery. | An attachment can explain a result without becoming a second authority for it.                                                                                                   |
 
 ### DEC-174 · Keep one file per campaign in this repository
 
@@ -327,11 +413,17 @@ The readings live in this repository, in a folder of their own, as long as the f
 The [evidence policy](../development/evidence-retention.md) already asks for this.
 It keeps raw samples in protected Git commits and rebuilds tables and pages from them.
 
-`publish` joins a campaign into one JSON Lines file.
-It holds the frozen plan once, followed by each sealed run, byte for byte.
-A file is at most 1 MB, the largest object that GitHub recommends.
-A run that does not fit starts another file, so no run is ever divided.
-Only the first file holds the plan, and each run in the others names the campaign and the plan's checksum.
+SLICE-151A provides one validated projection.
+In SLICE-152, `publish` uses it to join the campaign.
+Keep the exact LF-terminated plan and case prefix once and the original bytes from each `run` through its `end`.
+A file is at most 1 MB.
+Never divide a sealed run.
+Only the first file holds the shared prefix, and every later run identifies the campaign and plan checksum.
+Reassemble each original and verify its complete file digest, plan digest, end checksum, role and counts.
+The reader merges activity into a worker view, so serializing that view would lose the original wire representation.
+Reject reordering, missing or conflicting attempts and divergent copies before writing anything.
+Account explicitly for missing shares and reasons.
+An identical verified copy may appear only once.
 
 | Campaign                                    | Files | Files if each run had its own |    Text | Packed in Git |
 | ------------------------------------------- | ----: | ----------------------------: | ------: | ------------: |
@@ -347,7 +439,7 @@ In the full sweep, leaving out the field names would save 5%, and storing each f
 ```text
 docs/performance/readings/….jsonl            one file per campaign
 docs/performance/readings/withdrawn.jsonl    one line per withdrawn run, with the reason
-docs/performance/readings/run-1.schema.json  every field, unit and state
+docs/performance/readings/run-*.schema.json  current contract and retained historical definitions
 docs/performance/performance-results.md      what the data is, what each field means, and a link to the site
 util/performance/                            the code that measures, calculates and builds the site
 util/performance/page/                       the page: HTML, style and script
@@ -356,7 +448,10 @@ util/performance/page/                       the page: HTML, style and script
 - Publish a campaign when it has ended, with every attempt, including failed ones.
   It is then closed, and further rounds belong to a new campaign that names it.
 - Publish only when the harness matches the commit that the plan names, and that commit is in the history of the branch.
-- Put another tool's original output, such as a parser control, into the same file, with one line per program.
+- Keep specialist readings in the common record.
+  Preserve required original traces as typed evidence with verified identity and a privacy check.
+  A release disposition and an attachment each have their own purpose.
+  Neither supplies a second set of measured facts.
 - Never change a published file or a published version of the schema.
   To withdraw a run, add a line to `withdrawn.jsonl`.
 - Commit nothing that can be rebuilt, such as a result, a table or a list of files.
@@ -408,8 +503,12 @@ data/results/….json                          generated: the results of one cam
 legacy/….html                                the last legacy report, unchanged
 ```
 
+This site is the only maintained human-facing performance report.
+The CLI text, JSON, downloads, reader export and release draft use the same calculated values.
 The page files hold no reading, result or limit.
 Everything under `data/` can be used without the page.
+Serve the last legacy report as a read-only, byte-identical historical artifact.
+No second report generator or parallel campaign store is permitted.
 [asv](https://asv.readthedocs.io/en/stable/dev.html) publishes its results the same way, with fixed page files that fetch separate JSON data.
 
 **Costs and trade-offs.**
@@ -494,7 +593,8 @@ The control and the display of every round are there to catch anything else.
 **Set the rounds from the measured spread.**
 Ten rounds give an unchanged case at least a 99% chance of passing when its spread is 0.10 or less.
 A spread of 0.15 needs 15 rounds and 0.20 needs 25.
-Set the count from the spread that SLICE-151 measures, freeze it before measuring the candidate, and stop at 30.
+Use the SLICE-151 spread where the measurement method still matches.
+Freeze an even round count that meets the selected precision before measuring the candidate, and stop at 30.
 A case that needs more than 30 stays inconclusive on this host.
 
 The release set has 28 cases.
@@ -570,43 +670,60 @@ Never remove a difficult case to improve the count.
 
 The archived edition at `01ed0fff` keeps its bytes, clocks, readers and verdicts.
 Do not convert it.
-Its runs were not scheduled together, so converting them could offer context only.
-Link to it, and copy its report into the site.
+Do not infer a pair from independent runs or a conversion.
+Follow the [design's supersession note](../designs/performance-measurement-lifecycle/design.md#5-file-ownership) and keep the last verified legacy HTML unchanged.
 
-Keep the [parser policy](../performance/parser-benchmark-policy.json), [memory budgets](../performance/java-js-memory-budgets.json) and [fixture list](../performance/ontology-benchmark-fixtures.json) as the owners of their rules.
-A new `docs/performance/benchmark-policy.json` holds only the new rules: the release set, limits, round counts, sweep cut and size limits.
-Every plan carries a copy of the rules it used, so a published campaign can be read without this file.
+Retain the [parser policy](../performance/parser-benchmark-policy.json), [memory budgets](../performance/java-js-memory-budgets.json) and [fixture list](../performance/ontology-benchmark-fixtures.json) as the owners of their existing rules.
+Use [benchmark-policy.json](../performance/benchmark-policy.json) for the release set, comparison controls, limits, round counts, sweep cut and size limits of the current lifecycle.
+The policy selects stable IDs and versions.
+The fixture catalogue owns the admitted input facts.
+Freeze the resolved rules in the plan and verify them against their own version, so a change today neither weakens old obligations nor silently upgrades old readings.
+
+For v1, v2 and the earlier archive keep readers with the original clocks, units, controls and eligibility rules.
+A pre-roster file by itself cannot establish joint dispatch.
+Original findings remain attached to their signed source, unmodified files and contemporary dispatch evidence.
+Do not start a retired producer to read its results.
+[SLICE-158](#slice-158--retire-what-the-new-route-replaces) sets the test for retaining any live historical reader.
 
 ### DEC-180 · Keep readings, calculations and pages apart
 
 **Settled by the owner on 25 December**, as the condition for the site.
 Each part has one job.
-Of the other parts, it may use only those that its arrow points to.
+Each part has one job.
+The arrows show allowed dependencies.
+Workload definitions describe the operation and checks but have no independent reporting or scheduling authority.
 
 ```text
-measuring ───────────────► records
-commands, site builder ──► records and calculations
-page ────────────────────► calculations, and the files under data/
+measurement lifecycle ──► workload, engine, case resolution and records
+commands ───────────────► lifecycle, records and calculations
+site builder ───────────► records and calculations
+page ───────────────────► calculations and data/
 ```
 
-| Part         | Its one job                                                                     | Must not                                       |
-| ------------ | ------------------------------------------------------------------------------- | ---------------------------------------------- |
-| Records      | Define the fields, and write, seal and check files                              | Compare or display                             |
-| Measuring    | Run packages and write records                                                  | Compare or display                             |
-| Calculations | Decide whether runs can be compared, and work out ratios, intervals and results | Touch a file, the network, the clock or a page |
-| Commands     | Read records, call the calculations, then print, draft or publish               | Hold a rule or a limit                         |
-| Site builder | Check the files, call the calculations and write `data/`                        | Write page markup                              |
-| Page         | Show, filter and export                                                         | Hold a reading, a result or a limit            |
+| Part         | Its one job                                                                                                   | Must not                                                    |
+| ------------ | ------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| Records      | Define the fields, and write, seal and check files                                                            | Compare or display                                          |
+| Measuring    | Admit and run fresh subjects, control the host, time, sample, validate and pass typed observations to records | Compare, render, or let a workload create its own lifecycle |
+| Calculations | Decide whether runs can be compared, and work out ratios, intervals and results                               | Touch a file, the network, the clock or a page              |
+| Commands     | Read records, call the calculations, then print, draft or publish                                             | Hold a rule or a limit                                      |
+| Site builder | Check the files, call the calculations and write `data/`                                                      | Write page markup                                           |
+| Page         | Show, filter and export                                                                                       | Hold a reading, a result or a limit                         |
 
-- **One calculation for every reader.**
-  `compare`, `qualify` and the site use the same file, so their numbers cannot differ.
-  The page runs it only for a pair that the reader picks.
-- **One home for each rule.**
-  Fields are in the schema, limits in the policy files and statistics in one file without imports.
-- **Checked on every change.**
-  The existing import check, `npm run verify:architecture`, gets a rule for each arrow.
-  I tried the rules for the calculations and the page on scratch files, and the check caught both forbidden imports.
-  An import check cannot see a call to a global function such as `fetch`, so a test also runs the calculations with the network, the clock and random numbers blocked.
+- **One implementation per estimator.**
+  `compare`, `qualify` and the site builder call the same [comparison functions](../../util/performance/comparison.mjs) and [calculations](../../util/performance/calculations.mjs).
+  The page uses them when the reader picks a pair.
+  Keep genuinely different estimators separate, with a named method and independent examples.
+- **One owner per decision.**
+  The schema defines record fields, policies define selection and limits, catalogue data defines inputs, and the shared validators enforce these contracts.
+  The critical comparison is what an independent caller accepts or rejects.
+  Reusing a name, command or wrapper while retaining a second implementation fails DRY-01.
+- **Checks across the repository.**
+  Extend [the dependency graph](../../scripts/dependency-graph.mjs) beyond its current performance roots to include every maintained route into measurement.
+  Combine entry-point discovery, declared edges, structural checks and runtime witnesses at each boundary.
+  The [blocking checks](#consolidation-acceptance) specify the required mutations.
+  Run the calculations with network access, the clock and random numbers blocked.
+  Charge report growth to the requested contrasts, metrics and evidence actually retained.
+  Reject an excessive expansion before building it, without suppressing a smaller valid comparison.
 
 This is the common [split into presentation, domain logic and data](https://martinfowler.com/bliki/PresentationDomainDataLayering.html).
 It lets a web page and a command line share the same logic without copying it.
@@ -617,77 +734,90 @@ Each item keeps its original limit, which now advises.
 Close it here with a link to the published result, including when the result is unwelcome.
 A result beyond its limit goes to the owner with the release draft.
 
-| ID   | What is still unknown                                                                                                          | Where it was left open                                                                                                                                                                                                                                                                                          | What closes it                                                                                                                               | Slice     |
-| ---- | ------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
-| M-1  | What the preserve-mode role correction costs                                                                                   | [13 December, SLICE-132](2026-12-13-preserve-role-publication.md#measuring-the-signed-correction)                                                                                                                                                                                                               | The accepted 320-load check of the signed correction against its signed parent                                                               | 154       |
-| M-2  | Whether the Java RDF traversal stays within 1.20                                                                               | [15 December, SLICE-140](2026-12-15-java-rdf-traversal-implementation-plan.md#work-and-performance-gates)                                                                                                                                                                                                       | The same check of the candidate against that plan's runtime baselines, on a quiet host                                                       | 154       |
-| M-3  | How far 0.2.0 remains from 0.1.0                                                                                               | [22 December, SLICE-147](2026-12-22-java-rdf-correctness-and-load-speed-implementation-plan.md#slice-147--qualify-the-integrated-reader)                                                                                                                                                                        | The release set, candidate against npm 0.1.0. SLICE-147 still reconciles its 356 configurations and reports time by phase.                   | 154       |
-| M-4  | Whether the first-party RDF/XML changes hold on the installed package                                                          | [7 December, next steps](2026-12-07-rdfxml-memory-for-speed-and-dependency-patches.md#status-on-7-december-2026)                                                                                                                                                                                                | The four UO roots in the same campaign                                                                                                       | 154       |
-| M-5  | Whether Wine still loads more slowly than in 0.1.0                                                                             | [13 December, SLICE-126 and SLICE-128](2026-12-13-preserve-role-and-wine-performance.md#slice-126--remove-redundant-entity-work-on-a-real-wine-load). Under the Java profile it took 26% to 49% longer on a busy host.                                                                                          | Wine under both profiles in the same campaign                                                                                                | 154       |
-| M-6  | Whether JSON-LD and the changed parsers stay within 20%                                                                        | [11 December, SLICE-118](2026-12-11-post-0.1.0-runtime-and-release-remediation.md)                                                                                                                                                                                                                              | The existing [parser controls](../performance/performance-report-maintenance.md#run-a-parser-control) on the candidate                       | 154       |
-| M-7  | Paired JavaScript and Java times and memory across the corpus                                                                  | [1 December, SLICE-009 and SLICE-010](2026-12-01-ontology-load-performance-and-benchmark-evidence.md#slice-009--cross-engine-blocks-memory-verdicts-and-the-post-010-baseline). In the archived edition 144 of 356 configurations have no memory verdict, and only four rows use the source-through-load clock. | Paired rounds on the source-through-load clock, starting with the UO roots                                                                   | 155       |
-| M-8  | Six RDF API groups above 1.10 times Java                                                                                       | [28 October, AC-003](2026-10-28-remaining-java-api-performance-parity-implementation-plan.md). The owner accepted the gap for rc.3 on 30 October.                                                                                                                                                               | Fresh paired rounds for those groups                                                                                                         | 155       |
-| M-9  | The `normative-v1` parser defaults on Linux and on a Mac laptop                                                                | [15 December, holds](2026-12-15-java-rdf-traversal-implementation-plan.md#current-direction-and-holds) and [ADR 0017](../adr/0017-owlapi-0.2.0-parser-resource-limits.md)                                                                                                                                       | A hosted Linux run in the pilot. The Mac stays open until a device is available.                                                             | 157       |
-| M-10 | Seven profiling counters that the [stage profiler](../../util/owlapi-reference/profiling/js-stages.mjs) reports as unavailable | [1 December, SLICE-003](2026-12-01-ontology-load-performance-and-benchmark-evidence.md#slice-003--attribute-cost-on-the-installed-public-path)                                                                                                                                                                  | Closed by accepting this plan, without building them. The changes they were meant to guide have landed. Reopen one when a decision needs it. | This plan |
+| ID   | What is still unknown                                                                                                          | Where it was left open                                                                                                                                                                                                                                                                                          | What closes it                                                                                                                                                 | Slice     |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
+| M-1  | What the preserve-mode role correction costs                                                                                   | [13 December, SLICE-132](2026-12-13-preserve-role-publication.md#measuring-the-signed-correction)                                                                                                                                                                                                               | The accepted 320-load check of the signed correction against its signed parent                                                                                 | 154       |
+| M-2  | Whether the Java RDF traversal stays within 1.20                                                                               | [15 December, SLICE-140](2026-12-15-java-rdf-traversal-implementation-plan.md#work-and-performance-gates)                                                                                                                                                                                                       | The same check of the candidate against that plan's runtime baselines, on a quiet host                                                                         | 154       |
+| M-3  | How far 0.2.0 remains from 0.1.0                                                                                               | [22 December, SLICE-147](2026-12-22-java-rdf-correctness-and-load-speed-implementation-plan.md#slice-147--qualify-the-integrated-reader)                                                                                                                                                                        | The release set, candidate against npm 0.1.0. SLICE-147 still reconciles its 356 configurations and reports time by phase.                                     | 154       |
+| M-4  | Whether the first-party RDF/XML changes hold on the installed package                                                          | [7 December, next steps](2026-12-07-rdfxml-memory-for-speed-and-dependency-patches.md#status-on-7-december-2026)                                                                                                                                                                                                | The four UO roots in the same campaign                                                                                                                         | 154       |
+| M-5  | Whether Wine still loads more slowly than in 0.1.0                                                                             | [13 December, SLICE-126 and SLICE-128](2026-12-13-preserve-role-and-wine-performance.md#slice-126--remove-redundant-entity-work-on-a-real-wine-load). Under the Java profile it took 26% to 49% longer on a busy host.                                                                                          | Wine under both profiles in the same campaign                                                                                                                  | 154       |
+| M-6  | Whether JSON-LD and the changed parsers stay within 20%                                                                        | [11 December, SLICE-118](2026-12-11-post-0.1.0-runtime-and-release-remediation.md)                                                                                                                                                                                                                              | The existing [parser controls](../performance/performance-report-maintenance.md#run-a-parser-control) run as common workloads against their accepted baselines | 154       |
+| M-7  | Paired JavaScript and Java times and memory across the corpus                                                                  | [1 December, SLICE-009 and SLICE-010](2026-12-01-ontology-load-performance-and-benchmark-evidence.md#slice-009--cross-engine-blocks-memory-verdicts-and-the-post-010-baseline). In the archived edition 144 of 356 configurations have no memory verdict, and only four rows use the source-through-load clock. | Paired rounds on the source-through-load clock, starting with the UO roots                                                                                     | 155       |
+| M-8  | Six RDF API groups above 1.10 times Java                                                                                       | [28 October, AC-003](2026-10-28-remaining-java-api-performance-parity-implementation-plan.md). The owner accepted the gap for rc.3 on 30 October.                                                                                                                                                               | Fresh paired rounds for those groups                                                                                                                           | 155       |
+| M-9  | The `normative-v1` parser defaults on Linux and on a Mac laptop                                                                | [15 December, holds](2026-12-15-java-rdf-traversal-implementation-plan.md#current-direction-and-holds) and [ADR 0017](../adr/0017-owlapi-0.2.0-parser-resource-limits.md)                                                                                                                                       | A hosted Linux run in the pilot. The Mac stays open until a device is available.                                                                               | 157       |
+| M-10 | Seven profiling counters that the [stage profiler](../../util/owlapi-reference/profiling/js-stages.mjs) reports as unavailable | [1 December, SLICE-003](2026-12-01-ontology-load-performance-and-benchmark-evidence.md#slice-003--attribute-cost-on-the-installed-public-path)                                                                                                                                                                  | Closed by accepting this plan, without building them. The changes they were meant to guide have landed. Reopen one when a decision needs it.                   | This plan |
 
 The per-candidate experiments of SLICE-143 to SLICE-146 stay with the 22 December plan.
 They guide code changes and use its [retention rule](2026-12-22-java-rdf-correctness-and-load-speed-implementation-plan.md#how-a-candidate-is-kept).
 
 ## Acceptance
 
-| Slice     | Requirement                                                                                                         | Accepted when                                                                                                     | Must also hold        | Decisions         |
-| --------- | ------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- | --------------------- | ----------------- |
-| SLICE-150 | REQ-150 · One command measures one package and keeps a complete record                                              | AC-150 · The record explains itself with no other OWLAPI package or Java present                                  | QA-150                | DEC-170, 171, 173 |
-| SLICE-151 | REQ-151 · Saved runs can be compared later without changing them                                                    | AC-151 · Known answers are reproduced, and unpaired runs get no verdict                                           | QA-151, 162           | DEC-172, 180      |
-| SLICE-152 | REQ-152 · Anyone can find, check and export a published result, stored in few files and apart from its presentation | AC-152 · A new reader answers a stated question from the README link without a clone                              | QA-152, 154, 160, 161 | DEC-174, 175, 180 |
-| SLICE-153 | REQ-153 · The owner sees the measured facts from saved runs before signing a release                                | AC-153 · A draft decision states every outcome, and is produced without starting a worker                         | QA-153, 163           | DEC-174, 176, 177 |
-| SLICE-154 | REQ-154 · The 0.2.0 candidate has measured answers to M-1 to M-6                                                    | AC-154 · Each item links to a published result with its own rule applied                                          | QA-154                | DEC-176, 178      |
-| SLICE-155 | REQ-155 · Java is measured alone and compared under declared equivalence                                            | AC-155 · A Java run completes with no JavaScript OWLAPI installed, and M-7 and M-8 link to published results      | QA-155                | DEC-172, 179      |
-| SLICE-156 | REQ-156 · Every supported call and load is accounted for                                                            | AC-156 · Each one is measured, refused, unsupported or listed as missing                                          | QA-156                | DEC-178           |
-| SLICE-157 | REQ-157 · Hosted results are trusted only as far as they have been shown to work                                    | AC-157 · The pilot's false-fail rate and sensitivity are measured on fresh jobs                                   | QA-157                | DEC-172, 176      |
-| SLICE-158 | REQ-158 · One route remains, and nothing generated is committed                                                     | AC-158 · Every retired file's readers have moved, and its last bytes remain retrievable                           | QA-158                | DEC-173, 179      |
-| SLICE-159 | REQ-159 · The written release rules match the owner's decision                                                      | AC-159 · No current rule lets a performance result hold a release, and every other release condition is unchanged | QA-159                | DEC-176           |
+| Slice      | Requirement                                                                                 | Accepted when                                                                                                                                                       | Must also hold        | Decisions                   |
+| ---------- | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- | --------------------------- |
+| SLICE-150  | REQ-150 · One command measures one package and keeps a complete record                      | AC-150 · The record explains itself with no other OWLAPI package or Java present                                                                                    | QA-150                | DEC-170, 171, 173           |
+| SLICE-151  | REQ-151 · Saved runs can be compared later without changing them                            | AC-151 · Known answers are reproduced, and unpaired runs get no verdict                                                                                             | QA-151, 162           | DEC-172, 180                |
+| SLICE-151A | REQ-151A · Every live producer uses the shared measurement and record owners                | AC-151A · Zero unclassified paths or competing implementations. The catalogue, workload, evidence and enforcement checks all pass.                                  | QA-164–168            | DEC-170–175, 177, 179–180   |
+| SLICE-152  | REQ-152 · One maintained site presents validated campaigns independently of the page assets | AC-152 · A reader follows the README link without a clone. CLI, site, exports and release values agree on identical inputs.                                         | QA-152, 154, 160, 161 | DEC-174, 175, 180           |
+| SLICE-153  | REQ-153 · The owner sees the measured facts from saved runs before signing a release        | AC-153 · A draft decision states every outcome, and is produced without starting a worker                                                                           | QA-153, 163           | DEC-174, 176, 177           |
+| SLICE-154  | REQ-154 · The 0.2.0 candidate has measured answers to M-1 to M-6                            | AC-154 · Each item links to a published result with its own rule applied                                                                                            | QA-154                | DEC-176, 178                |
+| SLICE-155  | REQ-155 · Java is measured alone and compared under declared equivalence                    | AC-155 · A Java run completes with no JavaScript OWLAPI installed, and M-7 and M-8 link to published results                                                        | QA-155                | DEC-172, 179                |
+| SLICE-156  | REQ-156 · Every supported call and load is accounted for                                    | AC-156 · Each one is measured, refused, unsupported or listed as missing                                                                                            | QA-156                | DEC-178                     |
+| SLICE-157  | REQ-157 · Hosted results are trusted only as far as they have been shown to work            | AC-157 · The pilot's false-fail rate and sensitivity are measured on fresh jobs                                                                                     | QA-157                | DEC-172, 176                |
+| SLICE-158  | REQ-158 · Retire every superseded executable measurement module and route                   | AC-158 · Zero obsolete producers, wrappers, dangling live references or unexplained exceptions. Replacements and historical reads pass with the guard still active. | QA-158, 168           | DEC-170, 173, 175, 179, 180 |
+| SLICE-159  | REQ-159 · The written release rules match the owner's decision                              | AC-159 · No current rule lets a performance result hold a release, and every other release condition is unchanged                                                   | QA-159                | DEC-176                     |
 
 **Conditions that must hold when something goes wrong.**
-All are hard constraints.
-The comparison maintainer owns QA-150 to QA-152, QA-154 to QA-158 and QA-160 to QA-162.
+These are behavioral requirements.
+The comparison maintainer owns QA-150 to QA-152, QA-154 to QA-158, QA-160 to QA-162 and QA-164 to QA-168.
 The release maintainer owns QA-153, QA-159 and QA-163.
 
-| ID     | When                                                                | Then                                                                                                    | Shown by                                                                                     |
-| ------ | ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| QA-150 | The coordinator is killed after three of five workers               | Three verified readings survive, marked as an interrupted run that no reader treats as complete         | Kill test at every write step                                                                |
-| QA-151 | The two packages were measured on different days                    | Both values appear as context, with no interval, verdict or release credit                              | Two real standalone runs                                                                     |
-| QA-152 | A published file has one changed byte                               | The page and the reader reject that file by name, and other campaigns still open                        | Altered copy in a test site                                                                  |
-| QA-153 | A case failed, was inconclusive or was not measured                 | The draft names it before the place to sign, and the owner can still sign                               | A draft for each outcome                                                                     |
-| QA-154 | The first result is unwelcome                                       | It stays published, and any repeat is a new linked campaign with its own rounds                         | Campaign list and this repository's history                                                  |
-| QA-155 | One engine loads a document and the other refuses it                | Both outcomes are shown and no ratio is formed                                                          | Existing refusal fixtures                                                                    |
-| QA-156 | A new public method is added                                        | It appears as missing a benchmark until it has a case                                                   | Temporary method in a test package                                                           |
-| QA-157 | Two packages run on different hosted machines                       | They are never paired                                                                                   | Two jobs with one package each                                                               |
-| QA-158 | A retired file is still named by a script, test or document         | Its removal fails the slice                                                                             | Repository search and the existing link and architecture checks                              |
-| QA-159 | The release catalogue is regenerated without the performance budget | The resource, package-size and bundle-size budgets are still required, with "pass" as their only result | The wording of the new entry, and a comparison of both catalogues that finds no other change |
-| QA-160 | The page gets a new design, or another campaign is published        | A new design changes nothing under `data/`, and a new campaign changes none of the page files           | Two builds compared file by file                                                             |
-| QA-161 | A full sweep was measured on 40 machines                            | It is published in about one file per megabyte, and each run in it can still be checked on its own      | A synthetic sweep, then the pilot                                                            |
-| QA-162 | The control fails in one share of a campaign                        | Only that share's results become context, and all readings stay published                               | A test share with one deliberately biased installation                                       |
-| QA-163 | A release is running                                                | Its evidence comes from the signed checkpoint, and no readings are added to `main` until it is complete | A release rehearsal with the campaign file in the checkpoint alone                           |
+| ID     | When                                                                                                               | Then                                                                                                                                                  | Shown by                                                                                             |
+| ------ | ------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| QA-150 | The coordinator is killed after three of five workers                                                              | Three verified readings survive, marked as an interrupted run that no reader treats as complete                                                       | Kill test at every write step                                                                        |
+| QA-151 | Runs are independent, including runs made on different days                                                        | Both values appear as context with no interval, verdict or release credit                                                                             | Independent-run checks. The owner waived the two-real-days demonstration only.                       |
+| QA-152 | A published file has one changed byte                                                                              | The page and the reader reject that file by name, and other campaigns still open                                                                      | Altered copy in a test site                                                                          |
+| QA-153 | A case failed, was inconclusive or was not measured                                                                | The draft names it before the place to sign, and the owner can still sign                                                                             | A draft for each outcome                                                                             |
+| QA-154 | The first result is unwelcome                                                                                      | It stays published, and any repeat is a new linked campaign with its own rounds                                                                       | Campaign list and this repository's history                                                          |
+| QA-155 | One engine loads a document and the other refuses it                                                               | Both outcomes are shown and no ratio is formed                                                                                                        | Existing refusal fixtures                                                                            |
+| QA-156 | A new public method is added                                                                                       | It appears as missing a benchmark until it has a case                                                                                                 | Temporary method in a test package                                                                   |
+| QA-157 | Two packages run on different hosted machines                                                                      | They are never paired                                                                                                                                 | Two jobs with one package each                                                                       |
+| QA-158 | A renamed tool, wrapper, generated command, workflow or documented route can still invoke retired measurement code | The check fails and identifies its caller. Historical reads remain possible without measuring.                                                        | Fresh inventory reconciliation, negative invocation tests, archived replay and retained CI mutations |
+| QA-159 | The release catalogue is regenerated without the performance budget                                                | The resource, package-size and bundle-size budgets are still required, with "pass" as their only result                                               | The wording of the new entry, and a comparison of both catalogues that finds no other change         |
+| QA-160 | The page gets a new design, or another campaign is published                                                       | A new design changes nothing under `data/`, and a new campaign changes none of the page files                                                         | Two builds compared file by file                                                                     |
+| QA-161 | A full sweep was measured on 40 machines                                                                           | It is published in about one file per megabyte, and each run in it can still be checked on its own                                                    | A synthetic sweep, then the pilot                                                                    |
+| QA-162 | The control fails in one share of a campaign                                                                       | Only that share's results become context, and all readings stay published                                                                             | A test share with one deliberately biased installation                                               |
+| QA-163 | A release is running                                                                                               | Its evidence comes from the signed checkpoint, and no readings are added to `main` until it is complete                                               | A release rehearsal with the campaign file in the checkpoint alone                                   |
+| QA-164 | A new supported ontology with mapped imports is added and then renamed by data alone                               | Both IDs perform equivalent work with distinct provenance. Missing imports, false pins, invalid closure and unsupported combinations fail explicitly. | Catalogue-only additions, alias and cycle examples and independent model counts                      |
+| QA-165 | A package, source, classpath or transport is replaced, or one contributor has only one engine                      | No silent fallback or accidental comparison. The supported single-engine path still runs.                                                             | JS without Java, released Java without JS OWLAPI, substitutions and refusals                         |
+| QA-166 | An interrupted attempt, older schema or different measurement protocol reaches a new consumer                      | Original evidence survives. No false completion, pair, unit conversion or cross-protocol verdict.                                                     | Kill and resume, historical fixtures, independent metrics and projection round trips                 |
+| QA-167 | A control is changed in a test policy, weakened in a saved file or dispatched with substituted bytes               | Writer and reader follow the admitted version together. Old records keep their obligations. Substitutions and stale or weakened controls fail.        | Policy-version variation plus correctly rehashed invalid examples at admission and replay            |
+| QA-168 | A producer outside the new directory, an indirect helper or a retired command bypasses an owner                    | CI names the bypass. A legitimate correctness caller and a supported fixture-only addition pass.                                                      | Repository discovery, architecture mutations and end-to-end command witnesses                        |
 
 ## Delivery slices
 
-**One harness edit.**
-The harness identifies itself by a [fixed list of files](../../util/owlapi-reference/compare-java-js.mjs), and a confirmation must match its pilot's harness.
-Editing a listed file between the two would break that link for the 22 December plan.
-Two changes are needed.
-Move the statistics that DEC-172 reuses into a file without imports, so that a web page can run them too.
-Move the JavaScript worker's loading and clock code into a module that a second worker can import.
-Add both new files to the fixed list.
-Make these changes together, when no pilot of that plan is waiting for its confirmation, after telling its maintainer.
-Put everything else in new files, predicted under `util/performance/`.
+**Protect earlier evidence.**
+The statistics and loading extraction originally planned here has landed.
+The [harness identity](../../util/owlapi-reference/comparison-evidence.mjs) and [pilot verification](../../util/owlapi-reference/comparison-job.mjs) still bind measured inputs to a revision.
+Before changing a bound file, the comparison maintainer must locate open pilot and confirmation links and check their exact method, launch, baseline, transport and policy.
+Finish or preserve each pair on its pinned revision.
+If its future confirmation would become impossible, hold the conflicting cutover until the owner settles the experiment.
+A new digest or `--follows` cannot repair the original link.
 
 **Order and parallel work.**
-SLICE-159 stands alone and should land before the 0.2.0 release decision.
-After SLICE-151, the slices 152, 155 and 157 touch different files and can proceed at the same time.
-SLICE-153 needs the publishing half of SLICE-152.
-SLICE-156 needs the site and the hosted pilot, so it follows SLICE-152 and SLICE-157.
-The comparison maintainer integrates, and only one campaign runs on a host at a time.
+
+- SLICE-150 and SLICE-151 are settled locally.
+  SLICE-151A is the next mandatory milestone.
+  No SLICE-152 implementation, workflow or site changes and no other dependent producer work may start before its acceptance.
+- After SLICE-151A, 152, 154, 155 and 157 may proceed on independent inputs when their approvals and execution prerequisites hold.
+  SLICE-153 requires the publishing half of 152.
+  Publication of later campaign answers requires the approved route in 152 or the signed release checkpoint.
+  SLICE-156 follows 152 and 157.
+  SLICE-158 reconciles all retirements after the last consumers move.
+  SLICE-159 stays independent.
+- Read-only inventories and independent test design can run in parallel.
+  Serialize edits to shared contracts and use one writer per physical checkout.
+  The comparison maintainer integrates.
+  Only one campaign runs on a host at a time.
 
 ### SLICE-150 · Measure one package and keep the result
 
@@ -713,7 +843,8 @@ npm run performance -- measure --source npm --version 0.1.0 --test ontology.load
 - Write the run file as in DEC-170.
   Describe its fields in a JSON Schema, and check each file with the validator that the release scripts already use.
   Say for each field why it cannot be worked out from the others.
-- Include the fields that campaigns, attempts, controls and other tools' output need, so that later slices do not need a second schema.
+- Preserve the original standalone contract for replay.
+  SLICE-151 added scheduled v2 files and SLICE-151A unifies new writes.
 - Repeat a saved plan with `--like RUN`.
 - List saved runs, and show which exist only on this computer.
 
@@ -765,12 +896,15 @@ Reverting it leaves saved files readable as text.
   Ratios 0.80, 0.82, 0.79 and 0.81 give −19.5%, and 0.85, 1.08, 0.97 and 1.11 give −0.3%.
 - Match intervals computed independently in R or SciPy for three sets of rounds, including one of ten.
 - Swap the two runs and get reciprocal ratios and the same verdict in the other direction.
-- Compare npm 0.1.0 with itself on the whole release set, which takes about as long as a release comparison.
-  The average ratio over all cases must lie within 2% of 1, which would expose a path bias like the one seen on 7 December.
-  Every case must stay below 1.20, and the measured spread sets the round counts.
-- Slow one small and one large case by a factor of 1.3 in a test copy of the package.
-  Both must be reported as slower.
+- Compare npm 0.1.0 with itself on the whole release set.
+  Require the geometric mean across cases for each metric to lie within 2% of 1.
+  Each case's point ratio must stay below 1.20.
+  Report 95% intervals reaching the limit separately and retain the spread for future planning.
+- Request a 30% delay on one small and one large case in a test copy.
+  Both first load and reload on each must be reported as slower, with all four intervals above one.
+  The observed end-to-end delay need not be exactly 30%.
 - From the two run files alone, show that the workers of a pair alternated.
+  Require the independent control and a verified shared dispatch for a paired verdict.
 
 **Prove it refuses.**
 
@@ -780,18 +914,224 @@ Reverting it leaves saved files readable as text.
 - Comparing leaves both files' digests unchanged and starts no worker.
 - An import of `node:fs` into the calculations fails the architecture check.
 - The calculations give the same answers with the network, the clock and random numbers blocked.
-- Check QA-151 with two standalone runs from different days, and check QA-162.
+- Check QA-151's independent-run behavior and QA-162.
+  The actual two-day demonstration was waived on 31 December.
+  The context-only rule remains mandatory.
 
 **Undo.**
 Remove the two commands.
 Runs remain valid on their own.
 
-### SLICE-152 · Publish a campaign and let anyone browse it
+### SLICE-151A · Consolidate measurement before publication
 
-**After** SLICE-151, once the owner has approved the site workflow.
+**After** settled SLICE-151.
+**Blocks** SLICE-152 and every dependent new producer.
+The comparison maintainer owns the migration and the release maintainer verifies existing release consumers.
+Use REQ-151A, AC-151A and QA-164 to QA-168 to decide whether the milestone can close.
 
 **Outcome.**
-The owner merges one file of readings, and a reader opens the result from a link.
+A maintainer can trace any new performance result from the command or automation that requested it to the admitted subject, declared work, original samples and one calculation.
+Given the same request, a second caller cannot silently acquire a different subject or write a parallel result for the same decision.
+Existing workloads keep their real protocol differences.
+The user still invokes the [performance command](../../util/performance/cli.mjs).
+
+Deliver A through E in order.
+Commit each checked capability promptly.
+Carry a representative positive, refusal and interruption through the real caller at every handoff.
+Extend shared code as each path needs it, then finish the single write cutover in E.
+Until cutover, give each migrated workload exactly one active production path.
+Exercise the proposed writer with deterministic test data without dual writing live measurements.
+
+#### A. Find every producer and consumer
+
+Start with one parser invocation and follow it to the actual subject, operation, readings, verdict and final reader.
+Compare it with a semantic test using the same operation.
+The inventory must distinguish who measures and decides from who merely exercises the API.
+A filename search or a list of imports alone cannot make that distinction.
+
+Maintain **one migration table** under `tooling/architecture/`, linked to existing dependency discovery.
+Use one row per entry point and role, including separate rows for mixed modules.
+Check the table against `git ls-files`, executable package scripts, workflow steps, documented commands and actual imports and spawns.
+Classify every discovery as a live workload, shared owner, transitional delegate, historical reader or separate non-performance obligation.
+Record caller and invocation, subject source, case, operation, clocks and units, output, readers, replacement owner, parity witness, disposition and deletion trigger.
+For each exception record the narrow reason, named reader, isolation check and review condition.
+Derive the checks and before/after counts from this table and existing inventory data.
+Do not copy lists into each check.
+It must never select workloads or duplicate a runtime registry.
+
+Inspect the following starting points and search beyond them by behavior.
+
+- Follow [package scripts](../../package.json), workflows, direct Node, Java and PowerShell commands, generated invocations, subprocesses, dynamic imports, documented maintainer commands and transitive helpers.
+  Trace `compare:java-js`, `report:java-js`, the [legacy controller](../../util/owlapi-reference/compare-java-js.mjs), [JS worker](../../util/owlapi-reference/run-comparison-js.mjs), `comparison-*` producers and [profiling](../../util/owlapi-reference/profiling/ontology-loads.mjs).
+- Reconcile all 15 `util/benchmark-owlapi-*.mjs` tools, independent parser programs, [samplers](../../util/benchmarkSampling.mjs), [grouped definitions and launchers](../../util/owlapi-reference/comparison-benchmarks.mjs), [Java parity](../../util/benchmark-owlapi-java-parity.mjs) and native drivers including [BenchmarkPublicApiSurface.java](../../util/owlapi-reference/BenchmarkPublicApiSurface.java).
+- Follow the [release corpus producer](../../scripts/release-corpus-producer.mjs), `scripts/npm-measurement-*`, [release archive measurements](../../scripts/release-npm-measurements.mjs), browser cost tools, profile attachments and historical replay to their actual consumers.
+  Classify archive authentication, release transport, package and browser size, resource enforcement and semantic checks by what they decide.
+  Preserve these obligations even when their names include “measurement”.
+  They cannot issue a second accepted timing result.
+
+Capture small existing examples before moving a caller.
+Keep the source revision, workload, input pins, starting state, expected work, output and failure boundary.
+Prefer independently verified old records or controlled fixtures.
+Include a valid mapped load, a refusal and a verified interrupted prefix.
+Record search scope, unresolved dynamic edges and coverage limits.
+An unclassified path holds the gate.
+
+#### B. Admit and launch the selected subject
+
+Use [subject.mjs](../../util/performance/subject.mjs) and its existing [installCandidate](../../util/owlapi-reference/comparison-subject.mjs) path for verified npm and archive consumers.
+Route both existing and new callers through [loadPublicApi](../../util/owlapi-reference/comparison-public-api.mjs) and the [shared load operation](../../util/owlapi-reference/comparison-load.mjs) where they measure public loads.
+Keep the installed-content and archive identities, dependency pins, resolved module, dependency-edge checks, offline execution and final inventory checks.
+Stage identical versions independently in equal-length sibling paths.
+A missing binding or changed file stops the relevant work.
+
+For released Java, route [admitReleasedClasspath](../../util/owlapi-reference/comparison-oracle.mjs), the dependency lock, tool selection and compiled performance worker into one shared launcher.
+Reuse [RunWithClasspath.java](../../util/owlapi-reference/RunWithClasspath.java), the existing process and sampler machinery, and the performance worker returned by `compileComparisonOracle`.
+Remove separate argument construction by individual benchmark callers.
+Keep the pinned source oracle an explicit correctness mode.
+A source checkout, a patched candidate and a released artifact are different subjects.
+
+If a syntax study needs checkout-only parser internals, use one named non-release mode with its commit, effective content, options and permitted comparisons recorded.
+Never substitute it for an installed subject or grant release credit.
+Refuse a missing or ambiguous source before timing.
+Prove JS operation without Java and released Java operation without JS OWLAPI.
+Exercise wrong classpaths, switched archives, missing APIs, dependency drift and a legitimate different-version relocation.
+
+#### C. Resolve ontology work from data
+
+Use [comparison-fixtures.json](../../util/owlapi-reference/comparison-fixtures.json) and the existing [resolver](../../util/owlapi-reference/comparison-fixtures.mjs), [case selector](../../util/owlapi-reference/comparison-cases.mjs), input identity and [transport selector](../../util/owlapi-reference/comparison-job.mjs).
+Retain one authoritative description of each fixture.
+Link any existing benchmark metadata to stable fixture IDs and admitted byte pins.
+Record aliases, acquisition source, format, document and ontology IRIs, version IRIs, import graph, expected closure, capabilities and expected outcomes.
+Resolve aliases before walking the graph.
+Preserve distinct import bindings and visit each reachable document once, including cycles back to the root.
+Expose private filesystem paths only to the local request builder.
+
+Replace the SOSA, Wine and GeoNames bridge and syntax test in [plan.mjs](../../util/performance/plan.mjs) with metadata.
+Express the required OntoViBe module and full closure in data.
+Trace ifcOWL and every other named exception to a declared scenario or an archive-only reader.
+Reject a missing mandatory import, bad alias, changed pin or invalid closure without retrieving a network substitute.
+Generic execution may branch on declared syntax or capability.
+It must never choose behavior by ontology name.
+Policy selects cases, the catalogue describes the work, and each engine consumes the same resolved request natively.
+
+Declare the two current controls and their full configurations once in the admitted version of [benchmark-policy.json](../performance/benchmark-policy.json).
+Bind the resolved input digests, transport and exact option sets into the frozen plan.
+Validate against the authorized policy version at selection, launch, recovery and replay.
+Keep the independent v2 contract unchanged.
+Reject a purported update that weakens an obligation by editing both the control and its self-reported digest.
+
+Prove QA-164 and QA-167 with a new pinned fixture of a supported syntax, mapped imports and a renamed variant.
+Change only data.
+Require equal work, clocks, effective settings and model outcomes with distinct recorded identities.
+The [input digest](../../util/performance/input-identity.mjs) includes document identity, so equivalent work need not produce an identical input digest.
+Exercise a permitted change in one test policy, a stale reader, substituted inputs and old-policy replay.
+
+#### D. Move existing workloads through the common lifecycle
+
+Migrate one syntax-only parser case first, then an end-to-end ontology load, one grouped API workload and released Java.
+For each, run the real caller against the shared admission, scheduling, worker, validation and evidence paths under controlled tests.
+Finish every remaining live producer in the inventory.
+A temporary entry point may delegate to the common path during migration.
+The existing command family remains the only public interface for new performance work.
+It may neither acquire or sample independently nor decide, persist or render its own result.
+Remove it as soon as the last consumer moves.
+
+- Preserve each parser's warm-up, batch, sampling, consumption and aggregation rules.
+  Retain syntax-only and end-to-end distinctions, terminal timer turns, wall time versus operation time and the existing JSON-LD behavior.
+  Preserve the distinct [sampling operations](../../util/benchmarkSampling.mjs), including the parser-specific order of heap and wall observations.
+  Keep [parser policy](../performance/parser-benchmark-policy.json) at one warm-up and five measured runs.
+- Implement the accepted [320-load preset](2026-12-13-preserve-role-publication.md#measuring-the-signed-correction) before candidate execution.
+  On Windows x64 under the pinned Node version, use a fresh process with `--expose-gc --max-old-space-size=512`, one discarded warm-up, a fresh manager and one measured in-memory load.
+  Preserve the 5 ms event-loop sampler and terminal turn, 16 cases, two subjects, five alternating rounds and the opposite starting order.
+  Keep each order's five-sample medians of wall time and peak heap separate, with a positive baseline.
+  A median above 1.20 times its baseline triggers the original case-specific confirmation in both orders.
+  Missing proof or disagreement remains inconclusive.
+  A confirmed excess informs the owner under DEC-176.
+  The 320 measured loads exclude warm-ups and trials.
+- Reuse the paired first and second loads of DEC-171, legacy block definitions when applicable, grouped API setup and consumption, and Java's real classpath and heap settings.
+  Retain each native unit and each independent sample.
+  A grouped duration never becomes a per-method latency.
+  Profiles can contribute typed observations or attachments when they explain work that the ordinary clocks cannot.
+- Keep the [host lock](../../scripts/comparison-host-lock.mjs), controller drain, verified participant order, memory admission, process isolation, deadlines, refusal and model checks.
+  Reuse code and validated static descriptions only.
+  No live manager, process, cache of mutable model state or timed sample crosses independent measurements.
+  The prescribed warm-up or second load within one trial remains part of that trial.
+
+The 512 MiB Node preset has no exact match among the existing named [budgets](../performance/java-js-memory-budgets.json).
+Bind it to a dedicated reviewed protocol setting through [envelope admission](../../util/owlapi-reference/comparison-envelopes.mjs), retaining host guards.
+Do not override an existing budget or use the similarly named `javaRdfLoad` profile.
+That profile remains restricted to its guarded Windows opt-ins.
+If the historical preset and present resource contract cannot both be satisfied, hold that migration and obtain the owner's precise setting decision before execution.
+
+#### E. Cut over to one writer and reader
+
+Extend [records.mjs](../../util/performance/records.mjs) with the versioned fields in DEC-170.
+Use one active write version for standalone and scheduled runs, including Java, groups, parser controls and specialist observations.
+Make mode and protocol explicit.
+Carry identity, case-specific units and scope, ordered raw samples, consumed work and outcomes, control, attempt and predecessor.
+Share the schema, append, recovery and publication checks across callers.
+Preserve the historical readers independently of the current writer.
+Update selection, byte projection, worker dispatch, record validation, comparison, continuation and publication together where they depend on version.
+
+Keep the sealed local representation authoritative.
+Prove the [single publication projection](#dec-174--keep-one-file-per-campaign-in-this-repository) in private fixtures without publishing.
+Retain specialist originals when required and reject private text, invalid attachments, conflicting copies and unknown fields.
+An attachment cannot override a measurement.
+A partial write, missing participant, failed control, unverified schedule or absent reading must withhold the relevant credit.
+A resume starts only eligible work.
+Leave historical prefixes recoverable without using old schemas to emit fresh measurements.
+
+Move the live harness identity away from the retiring controller before deleting it.
+Bind the transitive measured sources, workload definitions, Java helpers, schemas, policies and settings to the current identity.
+Read historical rosters from their exact Git objects without executing retired producers.
+Changing a bound input invalidates only claims that depend on it.
+Never relabel a historical measurement as a run of the new code.
+
+#### Consolidation acceptance
+
+**Blocking gate for SLICE-152 and new producers.**
+The following must all pass at the signed milestone.
+
+1. Reconcile the table with a fresh repository-wide scan.
+   Require zero unclassified paths and zero independent implementations of the same decision.
+   Each temporary entry still live is a tested delegate with a named final consumer.
+   A retained correctness, size, release or historical role has a reason, reader and check.
+2. Trace every producer from a real invocation through admission to its validated record, including refusal and interruption.
+   For each changed route compare work, inputs, outcome, sample count and units, exclusions, eligibility and calculations against independently authored examples or verified historical evidence.
+   Test stale controls, earlier formats, incompatible protocols, imported closure, unsupported input and a valid alternative.
+   Compare semantic results and protocol boundaries without requiring noisy elapsed times to match byte for byte.
+3. Prove one current writer and one reader through a standalone run and a scheduled run.
+   Equal digests from independent runs stay unpaired.
+   Reassemble every projection example exactly and check that CLI and reader values agree.
+   A grouped case must retain its original unit.
+4. Extend [the architecture check](../../scripts/dependency-graph.mjs), its tests and the existing governance and CI path.
+   Combine structural checks, reachability through helpers and runtime witnesses across all maintained entry points.
+   Mutate a producer outside `util/performance/`, a direct checkout or package load, a classpath bypass, an ontology-name branch, an independent writer or calculation and a legacy command that starts timing again.
+   Each must fail for its stated reason.
+   A legitimate correctness caller and a data-only fixture addition must still pass.
+   A general ban on imports, clocks or tests would fail this check.
+5. Exercise the [affected checks](#checks), including architecture, workflow governance, lint and formatting.
+   Require the guarded full milestone review from the settled SLICE-151 head through the signed consolidation head, including this amendment and every implementation commit.
+   Retain that base across repairs.
+   No site or new producer can substitute for this evidence.
+
+**Interruption and rollback.**
+Migrate one verified workload at a time.
+If equivalence fails, keep its previous working route as the only active one, preserve both sets of diagnostic evidence and stop dependent work.
+Identify the smallest conflicting contract, affected caller and owner decision.
+A rollback can restore the preceding signed implementation when compatible with the files already created.
+Keep the new reader or use a forward fix if rollback would strand evidence.
+Never rewrite a sealed record or reopen a completed attempt.
+Independent inventory and tests of unaffected work can proceed.
+
+### SLICE-152 · Publish a campaign and let anyone browse it
+
+**After** [SLICE-151A acceptance](#consolidation-acceptance) and approval of the site workflow.
+Do not start implementation, including workflow and site changes, before the consolidation gate passes.
+
+**Outcome.**
+The owner merges the validated readings, and a reader opens the only maintained performance report from a link.
+CLI text, JSON, downloads and the release decision are views or consumers of the same calculations.
 
 **Set up once.**
 The owner turns on GitHub Pages for this repository, with Actions as its source.
@@ -799,7 +1139,8 @@ The `main` branch is already protected against force pushes and deletion.
 
 **Build.**
 
-- `publish` collects the runs of a campaign from one or more folders and joins them as in DEC-174.
+- `publish` gathers every attempt from one or more folders and calls the existing validated projection from SLICE-151A.
+  It cannot introduce a second representation, generator or campaign store.
   It writes the file to the readings folder of the current checkout and stops, so that the owner can review and sign the commit.
   It reminds the owner to keep the file off `main` while a release is running.
 - A workflow on `main` checks every file against its digests, writes the files under `data/`, adds the page files and the legacy report, and deploys the site.
@@ -810,7 +1151,10 @@ The `main` branch is already protected against force pushes and deletion.
   State which license covers the data.
   This repository's license applies unless the owner chooses another.
 - Move the README, documentation index and [release link check](../../scripts/release-documentation.mjs) to the site address in the same change.
-- Remove the generated HTML and `comparison-report-selection.json` once the site serves the legacy report byte for byte.
+- Keep the last legacy report read-only.
+  Record its digest and verify the bytes actually delivered from the live site against the tracked file before removing the generated HTML and `comparison-report-selection.json`.
+  A local build, workflow success or planned URL alone cannot justify removal.
+  If delivery is unavailable, keep the files and their protection in place.
 
 **Prove it works.**
 
@@ -818,7 +1162,10 @@ The `main` branch is already protected against force pushes and deletion.
   Open its rounds and export them.
 - Recompute that row from the exported file in R or SciPy, using only the field descriptions, and get the same ratio and interval.
 - For one pair, `compare`, the file under `data/results/` and the reader's export give the same numbers.
-- Build the site from two different sets of readings.
+- For the same inputs verify that CLI text and JSON, `data/results/`, site display, exported rounds and values consumed by SLICE-153 agree on eligibility, units, exclusions, ratio, interval and limits.
+  Compare unrounded values before checking display rounding.
+  Use an independent expected value and a failed-control example.
+  Exercise the release-facing data contract here and its actual stage consumer in SLICE-153.
   Only files under `data/` differ.
 - First open requests no readings, and a saved copy works offline.
 - Complete the same task with the keyboard alone, at 320 pixels wide and in grayscale.
@@ -842,7 +1189,7 @@ Leave the published readings in place.
 
 ### SLICE-153 · Reuse the evidence in the release decision
 
-**After** SLICE-151 and the publishing half of SLICE-152.
+**After** SLICE-151A and the publishing half of SLICE-152.
 
 **Outcome.**
 `qualify` reads saved runs for an archive and drafts the decision that the owner signs.
@@ -860,7 +1207,8 @@ Leave the published readings in place.
 
 **Prove it works.**
 
-- With saved runs in place, the draft appears without starting a worker.
+- The draft appears from saved records without starting a worker.
+  Check the values against the CLI, site and exported data for the identical inputs, including a refusal and a failed control.
 - The existing stage admission tests accept the new file once the owner sets it to `ACCEPTED`, including one that lists a failed case.
 - The recorded 0.1.0 comparison, with 227 of 228 files identical and one metadata field changed, counts as the same runtime.
 - A release rehearsal shows the campaign file inside the release's evidence archive.
@@ -878,32 +1226,34 @@ The owner can always write the decision by hand, as for 0.1.0.
 
 ### SLICE-154 · Measure the 0.2.0 candidate
 
-**Measure after** SLICE-151, on the frozen candidate archive.
+**Measure after** SLICE-151A and approval of the frozen candidate and execution window.
 **Close when** the readings are public, in the signed checkpoint or on `main`.
 SLICE-153 uses them for the release decision.
 
 **Outcome.**
 M-1 to M-6 have answers, and the release owner can decide.
 
-| Campaign                | Packages                                                            | Work                                               | Estimate                                    |
-| ----------------------- | ------------------------------------------------------------------- | -------------------------------------------------- | ------------------------------------------- |
-| Accepted 320-load check | The pairs named by M-1 and M-2, and npm 0.1.0 against the candidate | 16 cases, two starting orders, five rounds each    | About 10 minutes per pair                   |
-| Release set             | npm 0.1.0 against the candidate, with the control                   | 28 cases, ten rounds or the count set in SLICE-151 | 34 minutes of loads and 7 minutes of checks |
-| Parser controls         | Each changed parser on the candidate against its accepted baseline  | Existing programs, one warm-up and five runs       | As today                                    |
+| Campaign                | Packages                                                            | Work                                                                                | Estimate                                                                          |
+| ----------------------- | ------------------------------------------------------------------- | ----------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| Accepted 320-load check | The pairs named by M-1 and M-2, and npm 0.1.0 against the candidate | The migrated 16-case preset, two starting orders, five alternating rounds per order | About 10 minutes per pair                                                         |
+| Release set             | npm 0.1.0 against the candidate, with both controls                 | 28 cases, rounds frozen under DEC-176 before candidate measurement                  | The earlier ten-round self-comparison took about 37 minutes on the reference host |
+| Parser controls         | Each changed parser on the candidate against its accepted baseline  | Existing parser programs as common workloads, one warm-up and five runs             | Reassess using the migrated protocol                                              |
 
-The release-set estimate uses archived load times and assumes 1.5 seconds of overhead per worker.
-Replace it with the time that SLICE-151 measures for the same cases.
-
-**Build two small additions.**
-
-- Before measuring, offer the accepted 320-load check as a preset, because the scripts that ran it on 13 December are outside the repository and expect a retired file layout.
-  It uses a fresh process with a 512 MiB heap, one warm-up load, one load under the [maintained sampler](../../util/benchmarkSampling.mjs) and five rounds in each of two starting orders.
-  It reports against the existing 1.20 median rule.
-- With SLICE-152, let `publish` add the original output of the parser controls to the release campaign, with one line per program.
+**Use the shared path.**
+The 37-minute figure came from a Windows self-comparison of npm 0.1.0 under the SLICE-151 protocol.
+It neither establishes a candidate result nor guarantees the cost of the new method.
+Use [the migrated preset and parser workloads](#d-move-existing-workloads-through-the-common-lifecycle).
+Preserve syntax-only and end-to-end coverage, the original sampler, positive baselines, order-specific medians and thresholds.
+Keep source-only experiments distinct from installed candidate evidence.
+A checkout-only parser study cannot answer an installed-package question.
+Retain specialist originals through DEC-170 and use the single projection of DEC-174.
+Do not run an independent parser timing route or append a second program's verdict to the campaign.
 
 **Run it.**
 
-- Take the exact revisions from the plan that owns each item, pack each one in an isolated worktree and record its commit beside the archive digest.
+- Use the exact revisions named by the owning plan, with their admitted source or package mode.
+  Record the commit beside each archive digest and isolate every installation.
+  Creation of an additional worktree requires separate owner permission.
 - Reserve the host.
   Freeze the round counts, limits and exclusion rules before the candidate is measured.
 - Measure once.
@@ -920,13 +1270,15 @@ Readings are never withdrawn because of what they show.
 
 ### SLICE-155 · Measure the Java package on its own
 
-**After** SLICE-151.
+**After** SLICE-151A and a separately authorized execution window.
 M-7 and M-8 close when SLICE-152 has published the readings.
 
 **Outcome.**
 Java OWLAPI 5.5.1 has its own run files, and JavaScript is compared with it only where the work matches.
 
-- Resolve the released Maven package through the existing [oracle admission](../../util/owlapi-reference/comparison-oracle.mjs), and write the same record types.
+- Use the released classpath and shared launcher already verified in SLICE-151A.
+  Check that the selected package, classpath lock and observed native worker still match.
+  A source correctness oracle cannot substitute for released Java.
 - Compare on the source-through-load clock, which covers opening the document in both engines.
 - Start with the four UO roots and two small controls, then CDNO, VBO, MRO and ICEO, then the rest of the corpus.
 - Report against the existing 2.00 times peak-memory limit, and report the load-time aim separately.
@@ -940,12 +1292,14 @@ Java OWLAPI 5.5.1 has its own run files, and JavaScript is compared with it only
 - Check QA-155.
 
 **Undo.**
-Remove the adapter.
-Existing cross-engine evidence is unaffected.
+Stop the campaign and preserve the sealed evidence, including refusals.
+Keep the shared adapter needed by migrated callers and the historical reader.
 
 ### SLICE-156 · Cover every supported call and load
 
-**After** SLICE-152 and SLICE-157.
+**After** SLICE-151A, SLICE-152 and SLICE-157.
+Use the migrated grouped API infrastructure.
+Only new coverage, selection and authorized sweep execution belong here.
 
 **Discovery first.**
 List the callable surface of the installed package and match it to cases.
@@ -955,9 +1309,11 @@ Settle which constructors and returned objects are supported before counting the
 **Then deliver.**
 
 - Give each supported call a case with varied inputs, a checked result and a stated starting condition.
-- Keep the 70 grouped workloads as they are, and never divide a group's time among its members.
-- Run the sweep on hosted runners as in DEC-178.
-  A case with an incomplete round starts its rounds again in a new job.
+- Preserve the 70 grouped workloads' inputs, result consumption, batching and grouping.
+  Never divide a group's time among its members.
+- Run the sweep on qualified hosts as in DEC-178.
+  An eligible interrupted case starts fresh rounds in another job under the same plan and a new attempt.
+  A terminal package result remains visible and cannot be replaced as a tool loss.
 - Confirm flagged cases as in DEC-178.
 
 **Prove it.**
@@ -974,8 +1330,13 @@ Remove a case and return its call to the missing list.
 
 ### SLICE-157 · Try GitHub-hosted runners
 
-**After** SLICE-151 and approval of a manual workflow.
-Its readings are published once SLICE-152 is ready.
+**After** SLICE-151A, separate approval of a manual workflow and verified Linux measurement admission.
+The dedicated [Linux supervision exercise](../../.github/workflows/qualify-performance-linux.yml) checked worker drain under an outer owner.
+It did not lift the Windows-only measurement guard or qualify hosted results.
+Before real use, prove dedicated runner isolation through controller failure and complete drain.
+A shared host additionally needs managed cgroup containment and common admission for every producer.
+Keep this pilot separate from that assurance.
+Publish the pilot readings once SLICE-152 is ready.
 
 **Question.**
 Can hosted machines tell a slower package from noise, and how much slower are they than the reference computer?
@@ -1014,26 +1375,48 @@ Pilot readings stay published as context.
 
 ### SLICE-158 · Retire what the new route replaces
 
-**After** SLICE-152, SLICE-154, SLICE-155 and SLICE-156.
+**After** SLICE-151A and the migrations of SLICE-152, SLICE-153, SLICE-154, SLICE-155, SLICE-156 and SLICE-157 that own the final readers.
+Retirement starts earlier, as soon as each final reader moves.
 
-| Current file in `docs/performance`                                                                | Disposition                                                                                                |
-| ------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `owlapi-performance-and-compatibility.html`, `comparison-report-selection.json`                   | Removed in SLICE-152. The site keeps the last report.                                                      |
-| `ontology-load-and-webvowl-worker-profiles.json`                                                  | Remove after its links point to the Git revision that keeps it. It is 735 KB of the 1.24 MB tracked today. |
-| `ontology-load-optimization-studies.md`                                                           | Fold its short index into the maintenance guide, and update the links from ADR 0016 and ADR 0017.          |
-| `performance-results.md`                                                                          | Keep as a short introduction to the site and the guide to the fields. Stop copying results into it.        |
-| `performance-report-maintenance.md`                                                               | Keep as the only how-to, rewritten for the new commands.                                                   |
-| `parser-benchmark-policy.json`, `java-js-memory-budgets.json`, `ontology-benchmark-fixtures.json` | Keep unchanged.                                                                                            |
+**Outcome.**
+No superseded executable measurement code, forwarding wrapper or independent results route remains.
+Reconcile [the original migration table](#a-find-every-producer-and-consumer) against a new repository-wide scan.
+For each role record its before and after counts, disposition, replacement, final caller, deletion trigger, evidence and recovery revision.
+Account for renames, copied helpers, dynamic paths, subprocesses, generated commands and documented invocations.
 
-Remove the old report writer and the update command after their last reader has moved.
-Keep the code that replays archived evidence only while a maintained test uses it.
-Apart from the readings, tracked performance files should fall from 1.24 MB to roughly 30 KB.
+- Remove obsolete launchers, installers, package and classpath resolvers, ontology loaders, samplers, calculators, writers, wrappers, report and update commands, package scripts, workflow paths and stale configuration.
+  Split shared correctness, workload and gate code from obsolete producer responsibilities before deletion.
+  Preserve the selected owner for every retained decision.
+  For example, the [API verifier](../../util/verify-benchmark-api-semantics.mjs), [I/O verifier](../../util/verify-benchmark-io-semantics.mjs) and [API surface comparison](../../util/compare-java-api-surface.mjs) must retain their semantic and coverage checks when the old timing entry point goes away.
+- Exercise the replacement end to end through its real caller.
+  Prove the old executable route cannot start work or produce accepted evidence independently.
+  Remove every transitional wrapper by this gate.
+  A historical reader may remain only with a maintained replay need, a named consumer and a check that it cannot launch measurement.
+- Reconcile the following documentation and data alongside the executable inventory.
+
+| Current file in `docs/performance`                                                                | Disposition                                                                                                                                                |
+| ------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `owlapi-performance-and-compatibility.html`, `comparison-report-selection.json`                   | Remove only after SLICE-152 proves byte-identical live delivery of the last report. Keep a read-only historical copy on the site.                          |
+| `ontology-load-and-webvowl-worker-profiles.json`                                                  | Remove after its links point to the Git revision that keeps it. It is 735 KB of the 1.24 MB tracked today.                                                 |
+| `ontology-load-optimization-studies.md`                                                           | Fold its short index into the maintenance guide, and update the links from ADR 0016 and ADR 0017.                                                          |
+| `performance-results.md`                                                                          | Keep as a short introduction to the site and the guide to the fields. Stop copying results into it.                                                        |
+| `performance-report-maintenance.md`                                                               | Keep as the only how-to, rewritten for the new commands.                                                                                                   |
+| `parser-benchmark-policy.json`, `java-js-memory-budgets.json`, `ontology-benchmark-fixtures.json` | Preserve their remaining policy and provenance roles. Retire only duplicated fields whose final reader has migrated and whose replacement has been proved. |
+| `benchmark-policy.json` and `readings/`                                                           | Retain the current authority, sealed data, withdrawals and the historical schema definitions needed for replay.                                            |
 
 **Prove it.**
-Check QA-158, and open every removed file at its recorded revision.
+Run QA-158 and QA-168 through current callers and archived revisions.
+Require zero superseded producers or wrappers, zero dangling live references, zero unclassified paths and zero unexplained exceptions.
+Show the prior and current counts with proof for each disposition.
+Verify correctness, parser resource, provenance, package-size, browser-bundle and all unrelated release gates still work.
+Open archived versions at their recorded revisions and check that original results and withdrawals are still readable.
+Keep the repository-wide CI guard and its mutation checks after cleanup.
+A reduction in bytes or file count cannot satisfy this gate.
 
 **Undo.**
-Restore a file from Git.
+Recover the last required bytes and their readers from the recorded revision.
+If a live replacement regresses, restore one compatible signed route or repair it forward.
+Do not restore parallel producers, remove historical evidence or take down the last verified report.
 
 ### SLICE-159 · Write down that performance limits advise
 
@@ -1087,79 +1470,126 @@ Remove the entry, regenerate the catalogue and record the reversal in a new ADR.
 
 ## Checks
 
-Run focused checks from the repository root while working on a slice, then the repository checks before handing it over.
-These commands exist today.
-They were read, not run, for this plan.
+Use focused checks through the actual caller while working on a slice, followed by the affected repository checks at integration.
+These commands are declared in [package.json](../../package.json).
+The SLICE-151 evidence covers its signed revisions.
+The amendment does not claim that migration checks have run.
 
 ```sh
 npm test -- --runInBand --runTestsByPath <changed test files>
 npm run verify:architecture
 npm run lint:js
+npm run lint:json-identity
+npm run verify:workflow-governance
 npm run format:check
 ```
 
-| Claim                          | Independent source for the expected answer                                                                                    |
-| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
-| Statistics are right           | R's `t.test` and `binom.test` or their SciPy equivalents, and the design's worked examples. Never the output of the new code. |
-| The right package was measured | npm's recorded digest and the released Java dependency lock                                                                   |
-| The loaded model is right      | The existing Java comparison and recorded model digests                                                                       |
-| Published evidence is intact   | `sha256sum` on the published files, without the new code                                                                      |
-| The release check still holds  | The [stage admission tests](../../scripts/release-stage-authorization.test.js), unchanged                                     |
-| A saved result stays small     | `git count-objects` on a scratch repository holding only the evidence commit                                                  |
+| Claim                          | Independent source for the expected answer                                                                                                                              |
+| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Statistics are right           | R's `t.test` and `binom.test` or their SciPy equivalents, and the design's worked examples. Never the output of the new code.                                           |
+| The right package was measured | npm's recorded digest and the released Java dependency lock                                                                                                             |
+| The loaded model is right      | The existing Java comparison and recorded model digests                                                                                                                 |
+| Published evidence is intact   | `sha256sum` on the published files, without the new code                                                                                                                |
+| The release check still holds  | The [stage admission tests](../../scripts/release-stage-authorization.test.js), unchanged                                                                               |
+| A saved result stays small     | Actual encoded sizes, independent reconstruction and `git count-objects` on an isolated evidence fixture                                                                |
+| Consolidation preserves work   | Original input pins, accepted model and import digests, independently specified protocol counts and adverse fixtures, with a second implementation for numerical checks |
+| No live bypass survives        | A fresh scan against the migration table, negative invocations of retired commands, structural mutations and positive integration traces through the declared owners    |
+
+**SLICE-151A evidence.**
+Start with the existing [campaign](../../util/performance/campaign-cli.test.js), [record](../../util/performance/records.test.mjs), [comparison](../../util/performance/comparison.test.js), [load](../../util/owlapi-reference/comparison-load.test.js), [sampler](../../util/benchmarkSampling.test.js), [Java parity](../../util/benchmark-owlapi-java-parity.test.js), [lock](../../scripts/comparison-host-lock.test.js) and [dependency graph](../../scripts/dependency-graph.test.js) tests.
+Extend them through real consumers.
+Check the [release corpus](../../scripts/release-corpus-producer.test.js), [npm evidence binding](../../scripts/npm-measurement-binding.test.js) and [browser budget](../../util/browserBundleCost.test.js) at any changed boundary.
+Add the proposed QA-164 to QA-168 witnesses alongside their owning tests.
+For deterministic tests, isolate the external process, remote input, file or clock being simulated and run the actual decision logic.
+A fake cannot establish installed admission, real process drain or runtime cost.
+Mark any unavailable live proof as outstanding and hold its dependent gate.
+No new performance campaigns are authorized here.
+
+On a growing catalogue, count discovered producers, resolved documents, verification calls, process launches, retained samples and output bytes by protocol.
+Compare the same selection with a larger roster, repeated import aliases, a missing share and an interrupted attempt.
+Read each distinct document once per applicable verification pass while checking every binding.
+Keep per-dispatch installation checks and fresh workers.
+For P participants, expect P × (P − 1) / 2 ordinary contrasts, with one shared worker transcript per contributing multi-package attempt.
+Do not multiply that transcript by every contrast.
+Check both the direct pair and aggregate budgets before expansion.
+Preserve the valid single-pair alternative and never silently truncate results.
 
 **Assurance for R2.**
-The accepted revision of this plan is the baseline.
-An independent reviewer checks SLICE-151, SLICE-153 and the SLICE-154 results from the files alone.
-SLICE-152 also needs a security review of the site workflow's permissions and the handling of recorded text.
+The original accepted plan and its dated amendment govern their respective scopes.
+The amendment commit belongs in the handoff.
+Include it and all consolidation code in the full ordinary range from the settled SLICE-151 head.
+Keep the original baseline for final cumulative coverage.
+Use the sibling workflow's bounded repair rules by acceptance decision across revisions.
+The targeted follow-up for SLICE-151 covered its R3 repairs only.
+An independent native reviewer checked the historical SLICE-151 results from files alone.
+Cross-vendor verification remains unmet under the owner's no-external-review instruction.
+Carry that gap forward explicitly.
+SLICE-153 and the SLICE-154 results still need independent checks from the files alone.
+SLICE-152 also needs security assessment of the site workflow's permissions and the handling of recorded text.
+Final security assessment follows integrated verification and settlement of ordinary findings.
 An implementer cannot sign the release decision.
 
 ## Approvals, rollout and recovery
 
 **Why R2.**
 The plan changes what a release decision rests on and one written release rule, publishes data and changes where evidence is kept.
-It touches no library code or user data, and each step can be reversed.
+The amended route also changes which producers can supply evidence to independent readers.
+It changes no public OWLAPI behavior or user data.
 The repository owner decides, and the comparison maintainer integrates.
 
-**Approvals still needed.**
-[Governance](../governance.md) asks for approval of the exact file and setting.
-Accepting this plan does not grant these.
+**Approval boundaries.**
+[Governance](../governance.md) applies to each file and setting.
+The owner's implementation instruction covers plan-required in-repository configuration edits and signed local commits with the approved detailed messages.
+Use the existing authorized publication route.
+The 150 and 151 rows record the completed scope.
+The remaining rows describe work in their named slices.
+This amendment grants no new permission for a provider, performance campaign, release, branch, worktree, host setting, public readings or deployment.
 
-| When      | Change                                                                                                                                                                   |
-| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| SLICE-150 | A `performance` script in `package.json`. Regenerate the third-party and rights facts that bind that file.                                                               |
-| SLICE-150 | `docs/performance/benchmark-policy.json`, with the release set, round counts and size limits                                                                             |
-| SLICE-151 | Import rules for the new files in `scripts/dependency-graph.mjs`                                                                                                         |
-| SLICE-152 | `.github/workflows/performance-site.yml`, with a build job that only reads and a deploy job that has `pages: write` and `id-token: write`                                |
-| SLICE-152 | The new workflow and its deploy job in the closed lists of `scripts/workflow-governance.mjs`, and pins for GitHub's Pages actions in `docs/release/action-versions.json` |
-| SLICE-152 | GitHub Pages for this repository, which the owner turns on                                                                                                               |
-| SLICE-152 | Remove the retired page from `.prettierignore`                                                                                                                           |
-| SLICE-153 | The 1.20 figure in `benchmark-policy.json`                                                                                                                               |
-| SLICE-157 | `.github/workflows/performance-hosted.yml`, started by hand with read-only access, and its entry in `scripts/workflow-governance.mjs`                                    |
-| SLICE-158 | Removal of the old report command from `package.json`                                                                                                                    |
-| SLICE-159 | The entry shown in that slice for `docs/release/producer-release-policy.json`, the regenerated `producer-gates.json` and the ADR                                         |
+| When       | Change                                                                                                                                                                                                                  |
+| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| SLICE-150  | A `performance` script in `package.json`. Regenerate the third-party and rights facts that bind that file.                                                                                                              |
+| SLICE-150  | `docs/performance/benchmark-policy.json`, with the release set, round counts and size limits                                                                                                                            |
+| SLICE-151  | Import rules in `scripts/dependency-graph.mjs`, the scheduled v2 format and the dedicated Linux supervision fixture and workflow                                                                                        |
+| SLICE-151A | Extend the existing performance command and record owner, current versioned schema and policy, authoritative catalogue and selected workload declarations. Preserve v1 and v2 readers.                                  |
+| SLICE-151A | Reconcile `package.json`, `scripts/dependency-graph.mjs`, existing workflow governance and CI checks with the migration table. Recompute affected manifest, dependency and rights facts when their bound inputs change. |
+| SLICE-151A | The 320-load protocol requires exactly 512 MiB of Node heap within guarded admission. Preserve existing Job, reserve and release limits. A conflicting budget or new limit needs an explicit owner decision.            |
+| SLICE-152  | `.github/workflows/performance-site.yml`, with a build job that only reads and a deploy job that has `pages: write` and `id-token: write`                                                                               |
+| SLICE-152  | The new workflow and its deploy job in the closed lists of `scripts/workflow-governance.mjs`, and pins for GitHub's Pages actions in `docs/release/action-versions.json`                                                |
+| SLICE-152  | GitHub Pages for this repository, which the owner turns on                                                                                                                                                              |
+| SLICE-152  | Remove the retired page from `.prettierignore`                                                                                                                                                                          |
+| SLICE-153  | Bind the release decision to the versioned 1.20 rule already present in `benchmark-policy.json`. Preserve the existing stage authorization.                                                                             |
+| SLICE-157  | `.github/workflows/performance-hosted.yml`, started by hand with read-only access, and its entry in `scripts/workflow-governance.mjs`                                                                                   |
+| SLICE-158  | Remove every superseded entry point and obsolete script, workflow path, command and configuration identified by the migration table. Retain the CI guard and refresh affected generated facts.                          |
+| SLICE-159  | The entry shown in that slice for `docs/release/producer-release-policy.json`, the regenerated `producer-gates.json` and the ADR                                                                                        |
 
-Signing, pushing, publishing a release and changing a limit always stay with the owner.
+The owner retains release signing, changes to limits, site activation and publication of readings.
+Push authority for the implementation branch does not authorize merging to `main` or publishing a release.
 
-| If this happens                          | Do this                                                                                                                                                                                                              |
-| ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| A run is interrupted                     | Seal the verified part as interrupted. Continue the schedule with the cases that are not complete.                                                                                                                   |
-| The disk fills or a write fails          | Stop measuring, keep the partial file and report its path. Retry the write without measuring again.                                                                                                                  |
-| The control fails                        | Show the results of that schedule as context only. Keep its readings, and find the cause before a new schedule.                                                                                                      |
-| The computer is lost before publishing   | Those readings are gone. `list` therefore shows unpublished runs and their age.                                                                                                                                      |
-| A push fails or its outcome is unclear   | Read the remote commit first. Push again only if it is absent.                                                                                                                                                       |
-| Private text was published               | Take the page down and tell the owner. Removing the text from this repository's history would change every later commit, including released ones, so only the owner can decide that. Removal does not recall copies. |
-| A published run turns out to be wrong    | Publish a signed withdrawal with the reason. Keep the original visible and marked.                                                                                                                                   |
-| The site is down                         | Results stay readable in `docs/performance/readings/` and through `compare`.                                                                                                                                         |
-| Readings reached `main` during a release | The release tools refuse the new `main`. Revert that change, finish the release with its reviewed controller step, then add the readings again.                                                                      |
+| If this happens                                                 | Do this                                                                                                                                                                                                              |
+| --------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A run is interrupted                                            | Validate membership before mutation. Seal the verified prefix as interrupted. Continue only eligible cases under a compatible plan, leaving all prior attempts readable.                                             |
+| A migrated workload disagrees with the accepted example         | Stop that cutover and block the site. Keep the last working route and original observations. Record the differing work, boundary or unit and the evidence needed to resolve it.                                      |
+| A pilot still awaits its confirmation                           | Protect the exact measured inputs and the old reader. Hold changes that would invalidate the link until the owner settles the experiment.                                                                            |
+| A historical reader or release gate depends on a retired module | Stop its removal. Move the shared responsibility first and repeat the end-to-end witness and negative invocation test.                                                                                               |
+| The disk fills or a write fails                                 | Stop measuring, keep the partial file and report its path. Retry the write without measuring again.                                                                                                                  |
+| The control fails                                               | Show the results of that schedule as context only. Keep its readings, and find the cause before a new schedule.                                                                                                      |
+| The computer is lost before publishing                          | Those readings are gone. `list` therefore shows unpublished runs and their age.                                                                                                                                      |
+| A push fails or its outcome is unclear                          | Read the remote commit first. Push again only if it is absent.                                                                                                                                                       |
+| Private text was published                                      | Take the page down and tell the owner. Removing the text from this repository's history would change every later commit, including released ones, so only the owner can decide that. Removal does not recall copies. |
+| A published run turns out to be wrong                           | Publish a signed withdrawal with the reason. Keep the original visible and marked.                                                                                                                                   |
+| The site is down                                                | Results stay readable in `docs/performance/readings/` and through `compare`.                                                                                                                                         |
+| Readings reached `main` during a release                        | The release tools refuse the new `main`. Revert that change, finish the release with its reviewed controller step, then add the readings again.                                                                      |
 
-The release maintainer watches the first release that uses this route.
-Look for a missing case, an outcome the owner did not notice, and a reader who cannot find an answer.
+The comparison maintainer monitors migration counts, missing cases, verification failures and attempted bypasses at each signed cutover.
+The release maintainer watches the first release that uses this route for lost evidence, unacknowledged results and changes to blocking gates.
 
 ## Research and reuse
 
-The research was done on 24 December 2026, and the sources on structure and data publishing were added on 25 December.
-I reopened the sources below, except where the table says otherwise.
-For the papers I reopened the abstracts, and the fuller reading comes from the research pass.
+The original research was done on 24 December 2026.
+The original author added the sources on structure and data publishing on 25 December, reopening the sources below except where the table says otherwise.
+The paper checks used abstracts and the fuller reading came from the research pass.
+The 31 December amendment reuses those selections and verifies the existing repository interfaces.
+No new platform, pricing, version or licence guarantee follows from the historical comparison.
 
 | Practice                                                                | Source                                                                                                                                                                                                                                                                       | What this plan does with it                                                                                           |
 | ----------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
@@ -1183,26 +1613,29 @@ I found no benchmarking source that prescribes it, so it is this plan's own choi
 **Software considered.**
 No existing tool measures both engines, records raw readings and Windows peak memory, and compares paired rounds.
 
-| Candidate, current version                                    | What it offers                                        | Why it does not replace this work                                                                                 |
-| ------------------------------------------------------------- | ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| hyperfine 2.0.0                                               | Times any command and keeps each run                  | No Windows memory, paired rounds or check of the work done                                                        |
-| pyperf 2.11.0                                                 | A good model of runs, warm-ups and metadata           | Compares runs as unpaired, and adds Python                                                                        |
-| asv 0.6.6                                                     | Raw samples and a generated site                      | Built around the commits of a Python project                                                                      |
-| Bencher, Conbench, CodSpeed                                   | Hosted history and alerts                             | Need a server or account, or keep summaries instead of readings                                                   |
-| JMH 1.37                                                      | The reference for Java microbenchmarks                | Java only. It remains an option for warm Java calls.                                                              |
-| `node:bench` in Node 26.9 and later                           | Built in, with ordered raw samples                    | In early development and behind a flag. Review it when it is stable, because it could replace the API batch loop. |
-| The [existing harness](../../util/owlapi-reference/README.md) | Verified packages, guarded jobs, samplers, statistics | Reused. It lacks single-package runs, a slower verdict and a small published record.                              |
+| Candidate at the December design inspection                                                                               | What it offers                                                                                              | Why it does not replace this work                                                                                         |
+| ------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| hyperfine 2.0.0                                                                                                           | Times any command and keeps each run                                                                        | No Windows memory, paired rounds or check of the work done                                                                |
+| pyperf 2.11.0                                                                                                             | A good model of runs, warm-ups and metadata                                                                 | Compares runs as unpaired, and adds Python                                                                                |
+| asv 0.6.6                                                                                                                 | Raw samples and a generated site                                                                            | Built around the commits of a Python project                                                                              |
+| Bencher, Conbench, CodSpeed                                                                                               | Hosted history and alerts                                                                                   | Need a server or account, or keep summaries instead of readings                                                           |
+| JMH 1.37                                                                                                                  | The reference for Java microbenchmarks                                                                      | Java only. It remains an option for warm Java calls.                                                                      |
+| `node:bench` in Node 26.9 and later                                                                                       | Built in, with ordered raw samples                                                                          | In early development and behind a flag. Review it when it is stable, because it could replace the API batch loop.         |
+| The [existing harness](../../util/owlapi-reference/README.md) and [performance command](../../util/performance/README.md) | Verified packages, guarded jobs, samplers, standalone and scheduled storage, statistics and slower verdicts | Reuse these owners and close the remaining gaps in producer coverage, native protocol parity and shared record semantics. |
 
-Local code is limited to the coordinator, the run file, the comparison rules and the pages.
-Node's own file, hashing and process functions cover the rest.
-No new dependency is selected.
+The amendment selects no new provider, library or tool.
+The existing software-selection comparison still applies to these responsibilities.
+Use supported implementations already admitted by the repository.
+Reopen version, rights and selection checks before adopting any new dependency or mechanism outside those boundaries.
 
 **Not established.**
 
 - The size of real campaign files.
   The table in DEC-174 uses synthetic records, and SLICE-152 replaces it with measured sizes.
-- The spread of the new worker protocol on this host.
-  SLICE-151 measures it before any round count is frozen.
+- How well the measured Windows spread transfers to the consolidated protocol.
+  In the SLICE-151 self-comparison 79 of 84 series had spread at most 0.10, and three intervals reached 1.20.
+  Reassess the affected evidence before setting future counts.
+  Do not treat the diagnostic as a candidate qualification.
 - Whether Firefox and Safari let a page opened from disk fetch the pinned files.
   Only Chrome was tested.
 - How long GitHub lets one reader download pinned files without signing in.
@@ -1210,8 +1643,12 @@ No new dependency is selected.
 
 ## What would change this plan
 
-- SLICE-151 finds a difference between a package and itself.
-  Fix the worker or the host first.
+- The same-package control disagrees or an engine executes different work.
+  Preserve the observation and investigate the cause before another schedule.
+  The original failed delay share remains context only.
+  The separately authorized self-comparison and linked delay study did not erase it or authorize further repeats.
+- Consolidation uncovers an unclassified producer, a genuine conflict between protocol and guard, or an active pilot that cannot be preserved.
+  Hold SLICE-152, preserve the current working path and ask only for the decision that changes the affected acceptance condition.
 - The measured spread calls for more than 30 rounds in many release cases.
   Ask the owner whether to shorten the set or accept more inconclusive results.
 - A campaign takes more than twice the space given in DEC-174.
