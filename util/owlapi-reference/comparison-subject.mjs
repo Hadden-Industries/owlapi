@@ -16,6 +16,7 @@ import { isStrictDescendantPath } from "../../scripts/release-file-utils.mjs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { assertPackageIdentity } from "../../scripts/package-identity.mjs";
+import { currentResolutionPlatform } from "../../scripts/release-consumer-resolution.mjs";
 import { bindRetainedConsumerLock } from "./comparison-release-evidence.mjs";
 import { comparisonIdentity, sha256 } from "./comparison-evidence.mjs";
 
@@ -195,7 +196,7 @@ export { loadPublicApi } from "./comparison-public-api.mjs";
 export const installCandidate = async (
   candidateDirectory,
   outputDirectory,
-  { consumerLock, offline = false, expectedVersion, platform } = {},
+  { consumerLock, offline = false, expectedVersion, measurement = false } = {},
 ) => {
   const candidate = JSON.parse(
     await readFile(join(candidateDirectory, "candidate-manifest.json"), "utf8"),
@@ -209,6 +210,8 @@ export const installCandidate = async (
     throw new Error("Candidate tarball digest mismatch");
   if (!process.env.npm_execpath)
     throw new Error("Run candidate qualification through npm");
+  const platform =
+    measurement && currentResolutionPlatform(process.env.npm_execpath);
   const consumerDirectory = join(outputDirectory, "consumer");
   await mkdir(consumerDirectory);
   let lock = consumerLock;
@@ -249,7 +252,7 @@ export const installCandidate = async (
       "--no-audit",
       "--no-fund",
       // Only the root archive may come from disk, including on measurement replay.
-      ...(expectedVersion !== undefined
+      ...(expectedVersion !== undefined || measurement
         ? [
             "--allow-file=root",
             "--allow-directory=none",

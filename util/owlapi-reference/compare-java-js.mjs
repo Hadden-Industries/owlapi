@@ -5,6 +5,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { readControllerBlob } from "../../scripts/release-controller-blob.mjs";
 import { PACKAGE_VERSION } from "../../scripts/package-identity.mjs";
+import { admitInstalledCandidate } from "../performance/subject.mjs";
+import { readConsumerControls } from "../performance/runtime-index.mjs";
 import {
   withComparisonHostLock,
   withComparisonHostProducerLock,
@@ -200,6 +202,15 @@ const comparisonInputs = [
   "./VerifyBenchmarkApiSemantics.java",
   "./comparison-release-evidence.mjs",
   "./comparison-subject.mjs",
+  "../performance/subject.mjs",
+  "../performance/runtime-index.mjs",
+  "../performance/dependency-pins.mjs",
+  "../performance/resolution.mjs",
+  "../performance/resolution-probe.mjs",
+  "../performance/worker-environment.mjs",
+  "../../scripts/release-consumer-resolution.mjs",
+  "../../scripts/npm-semver.mjs",
+  "../../scripts/release-artifacts.mjs",
   "./comparison-public-api.mjs",
   "./run-import-closure-contract.mjs",
   "./comparison-writer.mjs",
@@ -1673,6 +1684,7 @@ export function assertPublishedComparisonRow(row, complete, publicReceipts) {
 export async function captureInstalledIdentity(
   candidateDirectory,
   consumerDirectory,
+  admissions,
 ) {
   const candidate = await readJson(
     join(candidateDirectory, "candidate-manifest.json"),
@@ -1686,9 +1698,11 @@ export async function captureInstalledIdentity(
   const integrity = `sha512-${createHash("sha512").update(tarball).digest("base64")}`;
   if (tarballSha256 !== candidate.tarball.sha256)
     throw new Error("Candidate tarball digest mismatch");
-  const dependencyLock = await readFile(
-    join(consumerDirectory, "package-lock.json"),
-  );
+  const controls =
+    admissions && (await readConsumerControls(consumerDirectory));
+  const dependencyLock =
+    controls?.resolved ??
+    (await readFile(join(consumerDirectory, "package-lock.json")));
   if (candidate.tarball.integrity && candidate.tarball.integrity !== integrity)
     throw new Error(
       "Installed consumer integrity differs from the candidate tarball",
@@ -1702,6 +1716,29 @@ export async function captureInstalledIdentity(
       integrity,
     },
   );
+  // Keep the original normalized lock as evidence. Private run bindings
+  // additionally authenticate the installed bytes before any timing starts.
+  let contentSha256;
+  if (admissions) {
+    const prior = admissions.get(consumerDirectory);
+    if (prior) {
+      if (
+        prior.tarballSha256 !== tarballSha256 ||
+        prior.controlDigest !== controls.digest
+      )
+        throw Error("Installed content changed in consumer controls");
+      contentSha256 = await prior.verify();
+    } else {
+      const admission = await admitInstalledCandidate(
+        consumerDirectory,
+        controls,
+        tarballPath,
+        candidate.package,
+      );
+      admissions.set(consumerDirectory, { ...admission, tarballSha256 });
+      contentSha256 = admission.installed;
+    }
+  } else contentSha256 = await installedContentDigest(consumerDirectory);
   return {
     mode: "INSTALLED_CANDIDATE",
     candidate,
@@ -1716,7 +1753,7 @@ export async function captureInstalledIdentity(
         ),
       ),
     ),
-    contentSha256: await installedContentDigest(consumerDirectory),
+    contentSha256,
   };
 }
 
@@ -1725,7 +1762,8 @@ async function observeComparisonSubject(options) {
     const observed = await campaignSubject(
       options,
       repository,
-      captureInstalledIdentity,
+      (root, consumer) =>
+        captureInstalledIdentity(root, consumer, options.admissions),
       false,
     );
     if (observed.source) {
@@ -1744,7 +1782,11 @@ async function observeComparisonSubject(options) {
   }
   const directory = join(options.outputDirectory, "consumer");
   if (options.candidateDirectory)
-    return captureInstalledIdentity(options.candidateDirectory, directory);
+    return captureInstalledIdentity(
+      options.candidateDirectory,
+      directory,
+      options.admissions,
+    );
   if (options.registryMetadata) {
     const identity = verifyRegistryInstallation({
       directory,
@@ -1779,16 +1821,21 @@ async function installComparisonSubject(options) {
     const installed = await installCandidate(
       options.candidateDirectory,
       options.outputDirectory,
-      { consumerLock: options.consumerLock, offline: options.offline },
+      {
+        consumerLock: options.consumerLock,
+        offline: options.offline,
+        measurement: Boolean(options.admissions),
+      },
     );
     options.packageDirectory = installed.packageDirectory;
     options.consumerDirectory = installed.consumerDirectory;
   }
 }
 
-function benchmarkEnvironment(environment) {
+function benchmarkEnvironment(environment, measure = false) {
   const options = {
     ...environment,
+    admissions: measure ? new Map() : undefined,
     packageDirectory: environment.packageDirectory ?? repository,
   };
   return {
@@ -2942,6 +2989,12 @@ async function executeComparison(request, environment = {}) {
   }
   const options = await campaignEnvironment(request, environment, repository);
   if (options.campaignDirectory && request.action === "prepare") {
+    options.admissions =
+      request.suite === "api-benchmarks" ||
+      measuresCampaign(request, options) ||
+      (request.loadOnly && request.loadEngine !== "java")
+        ? new Map()
+        : undefined;
     await campaignSubject(options, repository, captureInstalledIdentity, true);
     if (
       request.suite === "api-benchmarks" ||
@@ -3253,7 +3306,10 @@ async function executeSelectedComparison(request, environment = {}) {
         environment.outputDirectory,
       );
     }
-    return runBenchmarkComparison(request, benchmarkEnvironment(environment));
+    return runBenchmarkComparison(
+      request,
+      benchmarkEnvironment(environment, request.action === "run"),
+    );
   }
   return executeComparisonCases(
     request,
@@ -3303,6 +3359,7 @@ async function executeComparisonCases(request, environment, available) {
   const options = {
     ...environment,
     isolatedLoad,
+    admissions: undefined,
     packageDirectory: environment.packageDirectory ?? repository,
   };
   if (
@@ -3485,6 +3542,11 @@ async function executeComparisonCases(request, environment, available) {
   } else {
     await mkdir(options.outputDirectory);
   }
+  if (
+    measurements.includes("performance") ||
+    isolatedLoad?.engines.includes("js")
+  )
+    options.admissions = new Map();
   await installComparisonSubject(options);
   const candidate = await observeComparisonSubject(options);
   if (!candidate)
@@ -3653,7 +3715,8 @@ async function balancedBaseline(options, candidate) {
   return retainedCampaignSubject(
     options.campaignDirectory,
     baseline,
-    captureInstalledIdentity,
+    (root, consumer) =>
+      captureInstalledIdentity(root, consumer, options.admissions),
   );
 }
 

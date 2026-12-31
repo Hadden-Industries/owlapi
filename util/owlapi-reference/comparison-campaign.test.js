@@ -333,6 +333,7 @@ describe("checkout-local benchmark campaigns", () => {
         {
           consumerLock: lock,
           offline: true,
+          measurement: true,
         },
       );
 
@@ -344,6 +345,31 @@ describe("checkout-local benchmark campaigns", () => {
           await readFile(join(packageDirectory, "package.json"), "utf8"),
         ),
       ).toEqual(manifest);
+      await expect(
+        captureInstalledIdentity(root, consumerDirectory),
+      ).resolves.toMatchObject({ tarballSha256, dependencyGraphSha256: graph });
+      const admissions = new Map();
+      const measure = () =>
+        captureInstalledIdentity(root, consumerDirectory, admissions);
+      await expect(measure()).resolves.toEqual(
+        await captureInstalledIdentity(root, consumerDirectory),
+      );
+      const extra = join(packageDirectory, "unexpected.js");
+      await writeFile(extra, "export default 1");
+      await expect(measure()).rejects.toThrow(/Installed content differs/u);
+      await expect(
+        captureInstalledIdentity(root, consumerDirectory, new Map()),
+      ).rejects.toThrow(/Installed content differs/u);
+      await unlink(extra);
+      const hidden = join(consumerDirectory, "node_modules/.package-lock.json");
+      const control = JSON.parse(await readFile(hidden, "utf8"));
+      control.packages["node_modules/owlapi"].integrity = "sha512-other";
+      await writeFile(hidden, JSON.stringify(control));
+      await expect(measure()).rejects.toThrow(/consumer controls/u);
+      await expect(
+        captureInstalledIdentity(root, consumerDirectory, new Map()),
+      ).rejects.toThrow(/subject integrity/u);
+      // Archived verification keeps the original evidence contract.
       await expect(
         captureInstalledIdentity(root, consumerDirectory),
       ).resolves.toMatchObject({ tarballSha256, dependencyGraphSha256: graph });

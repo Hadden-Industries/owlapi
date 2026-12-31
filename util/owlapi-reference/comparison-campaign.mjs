@@ -1046,6 +1046,7 @@ async function prepareSharedSubject(selected, options, observe) {
     const installed = await installCandidate(canonical, stage, {
       consumerLock: lock,
       offline: options.offline,
+      measurement: Boolean(options.admissions),
     });
     const identity = await observe(canonical, installed.consumerDirectory);
     assert.equal(identity.dependencyGraphSha256, graph);

@@ -1,5 +1,13 @@
 import assert from "node:assert/strict";
-import { readFile, readdir, realpath, writeFile } from "node:fs/promises";
+import {
+  mkdtemp,
+  readFile,
+  readdir,
+  realpath,
+  rm,
+  writeFile,
+} from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { npmSemver } from "../../scripts/npm-semver.mjs";
@@ -10,7 +18,6 @@ import {
   PACKAGE_NAME,
 } from "../../scripts/package-identity.mjs";
 import { readGzipTarFile } from "../../scripts/release-artifacts.mjs";
-import { currentResolutionPlatform } from "../../scripts/release-consumer-resolution.mjs";
 import {
   assertInstalledCampaignFiles,
   pinnedConsumerLock,
@@ -136,7 +143,7 @@ export async function installSubject(
     {
       expectedVersion: version,
       consumerLock: graph?.lock,
-      platform: currentResolutionPlatform(process.env.npm_execpath),
+      measurement: true,
     },
   );
   const controls = await readConsumerControls(consumerDirectory);
@@ -156,48 +163,24 @@ export async function installSubject(
       "Unexpected dependency URL",
     );
 
-  // npm's hidden lock describes the installed tree, excluding skipped optional
-  // dependencies. Only use it to locate occurrences, never as the byte oracle.
-  const lock = JSON.parse(controls.hidden.toString("utf8"));
-  for (const [location, entry] of Object.entries(lock.packages)) {
-    if (location === "node_modules/owlapi" || !location) continue;
-    const pinned = graph.lock.packages[location];
-    assert.ok(pinned, "Unrecorded installed dependency");
-    for (const field of ["version", "integrity", "resolved"])
-      assert.equal(
-        entry[field],
-        pinned[field],
-        "Installed dependency differs from lock",
-      );
-    assert.equal(
-      entry.name ?? location.split("node_modules/").at(-1),
-      pinned.name,
-    );
-    for (const pair of graph.files.get(location)) expected.push(pair);
-  }
-
-  const controlDigest = controls.digest;
-  const verifyFiles = async () =>
-    assertInstalledCampaignFiles(
-      await verifiedRuntimeFiles(consumerDirectory, controlDigest),
-      expected,
-    );
-  const installed = await verifyFiles();
+  const admission = await admitInstallation(
+    consumerDirectory,
+    controls,
+    expected,
+    graph.lock,
+    (location) => graph.files.get(location),
+  );
+  const { installed } = admission;
   if (replay)
     assert.equal(
       installed,
       prior.installed,
       "Installed content changed for the saved package",
     );
-  // Only authenticated manifests can define the graph. Ancestor lookups can
-  // change independently of the files inside the consumer.
-  const { runtimeEdges, recheck } = await verifyResolution(
-    consumerDirectory,
-    lock.packages,
-  );
   return {
-    runtimeEdges,
-    controlDigest,
+    runtimeEdges: admission.runtimeEdges,
+    controlDigest: admission.controlDigest,
+    verify: admission.verify,
     consumerDirectory,
     packageDirectory,
     identity: {
@@ -208,6 +191,114 @@ export async function installSubject(
       installed,
       dependencies,
     },
+  };
+}
+
+/** Reopen a measured candidate without replacing its original consumer lock.
+ * Only installed occurrences need archives. Never refresh the npm cache here. */
+export async function admitInstalledCandidate(
+  consumerDirectory,
+  controls,
+  path,
+  coordinate,
+) {
+  exactVersion(coordinate.version);
+  assertPackageIdentity(coordinate, coordinate.version);
+  const npm = createRequire(process.env.npm_execpath);
+  const inventory = await inspectPackageTarball(path, coordinate);
+  const expected = archiveFiles(npm, inventory, "node_modules/owlapi");
+  const lock = JSON.parse(controls.resolved);
+  const pins = validatePins(dependencyPins(lock.packages));
+  let scratch;
+  try {
+    return await admitInstallation(
+      consumerDirectory,
+      controls,
+      expected,
+      lock,
+      async (location) => {
+        const { name, slots, version, integrity } = pins.get(location);
+        assert.ok(
+          process.env.npm_config_cache,
+          "Missing npm cache for candidate authentication",
+        );
+        const data = await npm("cacache").get.byDigest(
+          join(process.env.npm_config_cache, "_cacache"),
+          integrity,
+        );
+        scratch ??= await mkdtemp(join(tmpdir(), "owlapi-candidate-"));
+        const file = join(scratch, "dependency.tgz");
+        await writeFile(file, data);
+        const inspected = await inspectPackageTarball(file, {
+          name: name ?? slots.at(-1),
+          version,
+        });
+        return archiveFiles(npm, inspected, location);
+      },
+    );
+  } finally {
+    if (scratch) await rm(scratch, { recursive: true, force: true });
+  }
+}
+
+/** Both fresh and retained installations need the same byte and lookup proof. */
+async function admitInstallation(
+  consumerDirectory,
+  controls,
+  expected,
+  pinnedLock,
+  dependencyFiles,
+) {
+  // npm's hidden lock describes the installed tree, excluding skipped optional
+  // dependencies. Only use it to locate occurrences, never as the byte oracle.
+  const lock = JSON.parse(controls.hidden.toString("utf8"));
+  const subject = "node_modules/owlapi";
+  assert.equal(
+    lock.packages[subject]?.integrity,
+    pinnedLock.packages[subject].integrity,
+    "Unexpected subject integrity",
+  );
+  for (const [location, entry] of Object.entries(pinnedLock.packages)) {
+    if (location && !entry.optional)
+      assert.ok(
+        Object.hasOwn(lock.packages, location),
+        "Missing required installed dependency: " + location,
+      );
+  }
+  for (const [location, entry] of Object.entries(lock.packages)) {
+    if (location === "node_modules/owlapi" || !location) continue;
+    const pinned = pinnedLock.packages[location];
+    assert.ok(pinned, "Unrecorded installed dependency");
+    for (const field of ["version", "integrity", "resolved"])
+      assert.equal(
+        entry[field],
+        pinned[field],
+        "Installed dependency differs from lock",
+      );
+    assert.equal(
+      entry.name ?? location.split("node_modules/").at(-1),
+      pinned.name ?? location.split("node_modules/").at(-1),
+    );
+    for (const pair of await dependencyFiles(location)) expected.push(pair);
+  }
+
+  const controlDigest = controls.digest;
+  const verifyFiles = async () =>
+    assertInstalledCampaignFiles(
+      await verifiedRuntimeFiles(consumerDirectory, controlDigest),
+      expected,
+    );
+  const installed = await verifyFiles();
+  // Only authenticated manifests can define the graph. Ancestor lookups can
+  // change independently of the files inside the consumer.
+  const { runtimeEdges, recheck } = await verifyResolution(
+    consumerDirectory,
+    lock.packages,
+  );
+  return {
+    runtimeEdges,
+    controlDigest,
+    installed,
     async verify() {
       const digest = await verifyFiles();
       await recheck();

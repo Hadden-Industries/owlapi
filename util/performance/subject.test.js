@@ -210,12 +210,28 @@ describe("performance subject", () => {
             "--input-type=module",
             "-e",
             `
-        import { installSubject } from "./util/performance/subject.mjs";
-        import { readFileSync, existsSync } from "node:fs";
+        import { admitInstalledCandidate, installSubject } from "./util/performance/subject.mjs";
+        import { readConsumerControls } from "./util/performance/runtime-index.mjs";
+        import assert from "node:assert/strict";
+        import { readFileSync, existsSync, writeFileSync } from "node:fs";
         const [coordinate, work, prior, intent] = JSON.parse(readFileSync(0));
         try {
           const subject = await installSubject(coordinate, work, prior, intent);
           await subject.verify();
+          const consumer = subject.consumerDirectory;
+          const reopen = async () => admitInstalledCandidate(consumer, await readConsumerControls(consumer), coordinate.archive, subject.identity);
+          const reopened = await reopen();
+          assert.equal(reopened.installed, subject.identity.installed);
+          assert.deepEqual(reopened.runtimeEdges, subject.runtimeEdges);
+          const cache = process.env.npm_config_cache;
+          process.env.npm_config_cache = work + "/empty-cache";
+          await assert.rejects(reopen, { code: "ENOENT" });
+          await reopened.verify();
+          process.env.npm_config_cache = cache;
+          const hidden = JSON.parse((await readConsumerControls(consumer)).hidden);
+          delete hidden.packages["node_modules/fixture-leaf"];
+          writeFileSync(consumer + "/node_modules/.package-lock.json", JSON.stringify(hidden));
+          await assert.rejects(reopen, /Missing required installed dependency/);
           console.log(JSON.stringify(subject.identity));
         } catch (error) {
           console.log(JSON.stringify({ error: error.message, installed: existsSync(work + "/consumer") }));
