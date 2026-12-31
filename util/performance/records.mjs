@@ -2,6 +2,10 @@
 import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
 import {
+  closeSync,
+  fstatSync,
+  openSync,
+  readSync,
   writeFileSync,
   readFileSync,
   renameSync,
@@ -944,13 +948,65 @@ export function commitPreparedRun(directory, expected, prepared) {
   return publish(stem + ".partial.jsonl", stem + ".jsonl");
 }
 
-/** Reject aliases and oversized input before reading any run bytes. */
-function readRunBytes(path) {
+const runLimit = schema.$defs.rules.properties.maxRunBytes.maximum;
+
+/** When routing, stop decoding at the run row. Even a growing file cannot
+ * extend this snapshot past the schema limit or its initial size. */
+function readRunBytes(path, target) {
   const info = lstatSync(path);
   requirePrivateFile(info);
-  if (info.size > schema.$defs.rules.properties.maxRunBytes.maximum)
-    throw Error("Invalid run file or size");
-  return readFileSync(path);
+  const fd = openSync(path, "r");
+  try {
+    const file = fstatSync(fd);
+    requirePrivateFile(file);
+    if (file.dev !== info.dev || file.ino !== info.ino)
+      throw Error("Run changed during read");
+    const bytes = Buffer.allocUnsafe(Math.min(file.size, runLimit));
+    let offset = 0,
+      start = 0;
+    let routing = Boolean(target);
+    while (offset < bytes.length) {
+      if (!routing && file.size > runLimit)
+        throw Error("Invalid run file or size");
+      const count = readSync(
+        fd,
+        bytes,
+        offset,
+        Math.min(bytes.length - offset, 8192),
+      );
+      if (!count) throw Error("Run changed during read");
+      const previous = offset;
+      offset += count;
+      if (!routing) continue;
+      const chunk = bytes.subarray(0, offset);
+      for (
+        let lf = chunk.indexOf(10, previous);
+        lf !== -1;
+        lf = chunk.indexOf(10, start)
+      ) {
+        const [row] = completeRows(
+          chunk.subarray(start, lf + 1),
+          lf + 1 - start,
+        );
+        start = lf + 1;
+        if (row.t !== "run") continue;
+        if (row.campaign !== target.campaign) {
+          // Validate the entire header including the plan's own byte ceiling.
+          const header = chunk.subarray(0, start);
+          const { session } = parseBytes(header, true);
+          if (session.record.run.run !== target.id)
+            throw Error("Run name mismatch");
+          return undefined;
+        }
+        routing = false;
+        break;
+      }
+    }
+    if (file.size > runLimit) throw Error("Invalid run file or size");
+    return bytes;
+  } finally {
+    closeSync(fd);
+  }
 }
 
 /** Reuse the complete schedule, schema and digest checks before repairing any tail. */
@@ -973,10 +1029,8 @@ function* completeRows(bytes, length) {
   }
 }
 
-/** Only an opening can have an unfinished header (null) and it can never contain worker data.
- * For targeted discovery, skip unrelated bodies only after validating the complete local header.
- */
-function parseBytes(bytes, recover, opening = false, target) {
+/** Only an opening can have an unfinished header (null) and it can never contain worker data. */
+function parseBytes(bytes, recover, opening = false, allowFragment = opening) {
   const length = bytes.lastIndexOf(10) + 1;
   const iterator = completeRows(bytes, length);
   const rows = [];
@@ -991,7 +1045,7 @@ function parseBytes(bytes, recover, opening = false, target) {
     }
   }
   const [plan] = rows;
-  if (opening && index === -1 && !target) {
+  if (allowFragment && index === -1) {
     if (rows.length) {
       checkPlanPrefix(plan, rows.slice(1));
       if (bytes.length > plan.rules.maxRunBytes)
@@ -1013,10 +1067,8 @@ function parseBytes(bytes, recover, opening = false, target) {
   const session = begin(plan, cases, run);
   if (bytes.length > plan.rules.maxRunBytes)
     throw Error("Run exceeds size limit");
-  if (target && run.run !== target.id) throw Error("Run name mismatch");
   if (opening && (length !== bytes.length || !iterator.next().done))
     throw Error("Unexpected data after opening header");
-  if (target && run.campaign !== target.campaign) return undefined;
   if (!recover && length !== bytes.length) throw Error("Incomplete line");
   let end = null;
   for (const row of iterator) {
@@ -1039,64 +1091,110 @@ function parseBytes(bytes, recover, opening = false, target) {
 
 /** Return a sealed run or reject an invalid file, identifying it for the caller. */
 export async function readRun(path) {
-  return readSealed(path);
-}
-
-/** Discovery is local only. Read selected files from exactly the bytes used to determine membership. */
-export async function readCampaignRun(path, campaign) {
-  return readSealed(path, { id: basename(path, ".jsonl"), campaign });
-}
-
-function readSealed(path, target) {
   try {
     if (
       !path.endsWith(".jsonl") ||
       path.toLowerCase().endsWith(".partial.jsonl")
     )
       throw Error("Uncommitted run");
-    const parsed = parseBytes(readRunBytes(path), false, false, target);
-    if (!parsed) return undefined;
-    const { session, end } = parsed;
+    const { session, end } = parseBytes(readRunBytes(path), false);
     return { ...session.record, end };
   } catch (cause) {
     throw Error(basename(path) + ": " + cause.message, { cause });
   }
 }
 
+/** Collect verified snapshots before any rename. Global recovery visits only
+ * unfinished files. Targeted recovery must also reconcile sealed rosters. */
+function discover(directories, campaign, operands, recovery) {
+  const unrelated = new Set(),
+    records = new Map(),
+    pending = [];
+  function add(record) {
+    const { run, end } = record;
+    const existing = records.get(run.run);
+    if (
+      existing &&
+      (!end ||
+        existing.run.plan !== run.plan ||
+        existing.end?.sha256 !== end.sha256)
+    )
+      throw Error("Conflicting run evidence: " + run.run);
+    records.set(run.run, record);
+  }
+  for (const record of operands) add(record);
+  for (const directory of directories) {
+    if (!lstatSync(directory, { throwIfNoEntry: false })) continue;
+    for (const name of readdirSync(directory).sort()) {
+      const match =
+        /^(\d{8}T\d{6}Z-[a-f0-9]{8})\.(opening|partial\.jsonl|jsonl)$/.exec(
+          name,
+        );
+      if (!match) continue;
+      const [, id, kind] = match;
+      const sealed = kind === "jsonl";
+      if (sealed ? !campaign : !recovery) continue;
+      const path = join(directory, name);
+      try {
+        const bytes = readRunBytes(path, campaign && { campaign, id });
+        if (!bytes) {
+          unrelated.add(id);
+          continue;
+        }
+        const opening = kind === "opening";
+        const parsed = parseBytes(
+          bytes,
+          !sealed,
+          opening,
+          opening && !campaign,
+        );
+        const stem = join(directory, id);
+        const partial = stem + ".partial.jsonl";
+        if (!sealed) {
+          requireAbsent(stem + ".jsonl");
+          requireAbsent(opening ? partial : stem + ".opening");
+        }
+        if (!parsed) {
+          if (!recovery.onIncompleteOpening) throw Error("Incomplete header");
+          recovery.onIncompleteOpening(path);
+          continue;
+        }
+        const { session, prefix, end } = parsed;
+        if (session.record.run.run !== id) throw Error("Run name mismatch");
+        if (campaign) add({ ...session.record, end });
+        if (!sealed) pending.push({ path, partial, session, prefix });
+      } catch (cause) {
+        throw Error(path + ": " + cause.message, { cause });
+      }
+    }
+  }
+  for (const { run } of records.values())
+    if (unrelated.has(run.run) || run.roster?.some((id) => unrelated.has(id)))
+      throw Error("Conflicting campaign membership for dispatch participant");
+  return { records: [...records.values()], pending };
+}
+
+/** Explicit paths may be renamed or duplicated in either companion directory. */
+export function campaignRuns(directories, campaign, operands = []) {
+  return discover(directories, campaign, operands).records;
+}
+
 /** With the host lock held, recover valid prefixes. Rename alone commits even when a complete end was flushed.
- * Corrupt complete rows and name collisions are reported before any bytes in that file are changed.
  * An explicit reporter lets callers continue past untouched, unverified opening fragments.
  */
-export async function recoverRuns(directory, onIncompleteOpening, campaign) {
+export async function recoverRuns(
+  directory,
+  onIncompleteOpening,
+  campaign,
+  validate,
+) {
+  const { records, pending } = discover([directory], campaign, [], {
+    onIncompleteOpening,
+  });
+  validate?.(records);
   const recovered = [];
-  if (!lstatSync(directory, { throwIfNoEntry: false })) return recovered;
-  for (const entry of readdirSync(directory, { withFileTypes: true })) {
-    const match = /^(\d{8}T\d{6}Z-[a-f0-9]{8})\.(opening|partial\.jsonl)$/.exec(
-      entry.name,
-    );
-    if (!match) continue;
-    const path = join(directory, entry.name);
+  for (const { path, partial, session, prefix } of pending) {
     try {
-      if (!entry.isFile()) throw Error("Expected regular file");
-      const stem = join(directory, match[1]);
-      const partial = stem + ".partial.jsonl";
-      requireAbsent(stem + ".jsonl");
-      if (path !== partial) requireAbsent(partial);
-      else requireAbsent(stem + ".opening");
-      const parsed = parseBytes(
-        readRunBytes(path),
-        true,
-        path !== partial,
-        campaign ? { id: match[1], campaign } : undefined,
-      );
-      if (parsed === undefined) continue;
-      if (!parsed) {
-        if (!onIncompleteOpening) throw Error("Incomplete header");
-        onIncompleteOpening(path);
-        continue;
-      }
-      const { session, prefix } = parsed;
-      if (session.record.run.run !== match[1]) throw Error("Run name mismatch");
       if (path !== partial) renameSync(path, partial);
       // Only remove the uncommitted end or a torn last line. A second kill here leaves the same recoverable prefix.
       truncateSync(partial, prefix.length);

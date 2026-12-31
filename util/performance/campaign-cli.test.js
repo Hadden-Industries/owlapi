@@ -1,7 +1,16 @@
 /** Exercise command dispatch without installing real packages or starting a worker. */
 import assert from "node:assert/strict";
 import { jest } from "@jest/globals";
-import { mkdtemp, readdir, rm, writeFile, readFile } from "node:fs/promises";
+import {
+  copyFile,
+  mkdir,
+  mkdtemp,
+  readdir,
+  rename,
+  rm,
+  writeFile,
+  readFile,
+} from "node:fs/promises";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { createRun, newRunId, readRun } from "./records.mjs";
@@ -216,8 +225,11 @@ test("a repeat starts independently and dispatches without its predecessor", asy
   await invoke(...resume);
   assert.equal(measureShare.mock.calls[1][0].follows, follows);
   assert.equal(measureShare.mock.calls[1][0].attempt, 2);
-  await writers({ ...saved, follows: null }, 2);
+  const conflicting = await writers({ ...saved, follows: null }, 2);
+  const before = await readdir(directory);
   await assert.rejects(invoke(...resume), /follows/);
+  assert.deepEqual(await readdir(directory), before);
+  for (const file of conflicting) await file.seal("interrupted");
   await assert.rejects(
     invoke("compare", "--campaign", saved.campaign),
     /follows/,
@@ -519,6 +531,113 @@ test("campaign discovery ignores unrelated damaged bodies and keeps global list 
   );
   await assert.rejects(invoke("list"), /encoded data/i);
 });
+test("independent follow-ups never recover predecessor or unrelated files", async () => {
+  const saved = await invoke("schedule", ...identical, ...focus, "--dry-run");
+  await writers(saved);
+  const [bad] = await writers({ ...saved, campaign: newRunId() });
+  await writeFile(bad.path, "broken\n", { flag: "a" });
+  const before = await readdir(directory);
+  for (const flags of [["--dry-run"], []]) {
+    measureShare.mockResolvedValueOnce(["copy", "left", "right"]);
+    const result = await invoke(
+      "schedule",
+      ...identical,
+      ...focus,
+      "--follows",
+      saved.campaign,
+      ...flags,
+    );
+    assert.equal(result.follows, saved.campaign);
+    assert.deepEqual(await readdir(directory), before);
+  }
+});
+
+async function flipCampaign(path, campaign) {
+  const other = campaign.slice(0, -1) + (campaign.endsWith("0") ? "1" : "0");
+  await writeFile(
+    path,
+    (await readFile(path, "utf8")).replace(campaign, other),
+  );
+}
+
+test.each(["opening", "partial", "sealed"])(
+  "continuation reconciles %s IDs before touching any file",
+  async (state) => {
+    const saved = await invoke("schedule", ...identical, ...focus, "--dry-run");
+    const files = await writers(saved);
+    await files[0].seal("interrupted");
+    let path = files[2].path;
+    if (state === "sealed") path = await files[2].seal("interrupted");
+    if (state === "opening") {
+      const opening = path.replace(".partial.jsonl", ".opening");
+      await rename(path, opening);
+      path = opening;
+    }
+    await flipCampaign(path, saved.campaign);
+    const snapshot = async () =>
+      Promise.all(
+        (await readdir(directory)).map(async (name) => [
+          name,
+          await readFile(join(directory, name)),
+        ]),
+      );
+    const before = await snapshot();
+    await assert.rejects(
+      invoke("schedule", "--continue", saved.campaign, "--dry-run"),
+      /campaign membership/i,
+    );
+    assert.deepEqual(await snapshot(), before);
+    await rm(path);
+    const remaining = await invoke(
+      "schedule",
+      "--continue",
+      saved.campaign,
+      "--dry-run",
+    );
+    assert.ok(remaining.series > 0);
+  },
+);
+
+test("two directories reconcile copies, explicit operands and damaged companion IDs", async () => {
+  const saved = await invoke("schedule", ...identical, ...focus, "--dry-run");
+  const paths = await sealedShare(saved);
+  const expected = await invoke("compare", ...paths.slice(1));
+  const copy = join(root, "copy");
+  await mkdir(copy);
+  const copies = paths.map((path) => join(copy, basename(path)));
+  for (const [i, path] of paths.entries()) await copyFile(path, copies[i]);
+  const compare = () => invoke("compare", paths[1], copies[2]);
+  assert.deepEqual(await compare(), expected);
+  await rm(paths[0]);
+  await flipCampaign(copies[0], saved.campaign);
+  await assert.rejects(compare(), /campaign membership/i);
+  await rm(copies[0]);
+  assert.equal((await compare()).results[0].estimate, null);
+  const roster = paths.map((path) => basename(path, ".jsonl"));
+  await rename(directory, join(root, "original"));
+  const files = await writers(saved, 1, 1, roster);
+  for (const file of files) await file.seal("interrupted");
+  await assert.rejects(compare(), /conflicting run/i);
+});
+
+test("discovery bounds header reads independently from selected body limits", async () => {
+  const saved = await invoke("schedule", ...identical, ...focus, "--dry-run");
+  await sealedShare(saved);
+  const other = { ...saved, campaign: newRunId() };
+  const [bad] = await sealedShare(other);
+  await writeFile(bad, Buffer.alloc(1000001, 255), { flag: "a" });
+  await invoke("compare", "--campaign", saved.campaign);
+  await invoke("schedule", "--continue", saved.campaign, "--dry-run");
+  await assert.rejects(invoke("compare", "--campaign", other.campaign), /size/);
+  await assert.rejects(
+    invoke("schedule", "--continue", other.campaign),
+    /size/,
+  );
+  await assert.rejects(invoke("list"), /size/);
+  await writeFile(bad, Buffer.alloc(1000001, 32));
+  await assert.rejects(invoke("compare", "--campaign", saved.campaign), /size/);
+});
+
 test("malformed, torn or mismatched routing headers block discovery", async () => {
   const saved = await invoke("schedule", ...identical, ...focus, "--dry-run");
   await sealedShare(saved);

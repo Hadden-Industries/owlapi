@@ -86,7 +86,8 @@ The resulting JSON includes the campaign ID, digest and each share's number, att
 
 To repeat or check an earlier campaign, add `--follows CAMPAIGN` to a new schedule with its own packages and selection.
 This creates a fresh campaign with independent rounds.
-The earlier files are neither required nor changed.
+The new schedule skips recovery, including during a dry run.
+It leaves predecessor and unrelated files untouched.
 The dry-run JSON carries `follows` alongside the new campaign ID.
 Distribute that file unchanged.
 Every participant, including the control, records the link.
@@ -115,9 +116,13 @@ Supply two regular run IDs from `list`, two sealed file paths, or one campaign I
 Keep companion files including the control alongside the runs under their original names.
 For a distributed campaign, collect the sealed files in one directory and pass its absolute path with `--directory`.
 Comparison reads saved evidence without recovery, installation or workers.
-Campaign discovery validates local headers and checks all matching records in full.
-A damaged body in another campaign does not block comparison or continuation.
-Targeted recovery leaves other campaigns untouched and refuses unidentifiable headers.
+Campaign discovery validates headers within the 1 MB limit and checks matching records in full.
+Comparison checks sealed files in both operand directories.
+It counts copies of a run once when the verified plan and closing digests agree.
+Conflicting copies or a participant listed in a selected roster under a different campaign ID block discovery.
+A damaged or oversized body in another campaign does not block comparison or continuation.
+Targeted recovery checks sealed, partial and opening files together before changing any of them.
+It leaves other campaigns untouched and refuses unidentifiable headers.
 Use `list` to validate the whole directory.
 Left and right are medians, in nanoseconds for cold and reload and bytes for peak working set.
 Paired change uses the geometric mean of the per-round right/left ratios, expressed as a percentage change.

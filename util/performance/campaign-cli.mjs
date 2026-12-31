@@ -1,5 +1,5 @@
 /** Operators may dispatch a single frozen share or resume a local campaign. */
-import { mkdir, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
@@ -10,7 +10,7 @@ import {
 import {
   newRunId,
   planDigest,
-  readCampaignRun,
+  campaignRuns,
   readRun,
   recoverRuns,
 } from "./records.mjs";
@@ -32,26 +32,33 @@ export async function localRun(directory, name) {
   return record;
 }
 
-async function campaignRecords(directory, campaign) {
-  const records = [];
-  const files = await readdir(directory).catch((error) => {
-    if (error.code === "ENOENT") return [];
-    throw error;
-  });
-  for (const file of files.sort()) {
-    if (!file.endsWith(".jsonl") || !runId.test(file.slice(0, -6))) continue;
-    const record = await readCampaignRun(join(directory, file), campaign);
-    if (record) records.push(record);
-  }
-  if (records.length) checkFollows(records[0].run, records);
+function validateCampaign(records, prior) {
+  const first = prior ?? records[0];
+  if (!first) return;
+  checkFollows(first.run, records);
   checkRosterIds(records);
+  if (records.some(({ run }) => run.plan !== first.run.plan))
+    throw Error("Conflicting campaign plans");
+  const rosters = new Map();
+  for (const { run } of records) {
+    if (!run.roster) continue;
+    const key = run.share + "/" + run.attempt;
+    if (rosters.has(key) && !isDeepStrictEqual(rosters.get(key), run.roster))
+      throw Error("conflicting dispatch roster");
+    rosters.set(key, run.roster);
+  }
+}
+
+function campaignRecords(directories, campaign, operands) {
+  const records = campaignRuns(directories, campaign, operands);
+  validateCampaign(records);
   return records;
 }
 
 /** Read committed evidence directly, even on a host that cannot measure. */
 export async function savedComparison({ values, positionals }, directory) {
   if (values.campaign) {
-    const records = await campaignRecords(directory, values.campaign);
+    const records = campaignRecords([directory], values.campaign);
     if (!records.length) throw Error("No saved runs for campaign");
     return compareCampaign(records);
   }
@@ -63,29 +70,28 @@ export async function savedComparison({ values, positionals }, directory) {
       local[0] ? localRun(directory, value) : readRun(value),
     ),
   );
-  const { campaign, share, attempt } = left.run;
-  const companions = [];
+  const { campaign } = left.run;
   if (
-    campaign &&
-    campaign === right.run.campaign &&
-    share === right.run.share &&
-    attempt === right.run.attempt
-  ) {
+    left.run.run === right.run.run &&
+    (left.run.plan !== right.run.plan || left.end.sha256 !== right.end.sha256)
+  )
+    throw Error("Conflicting run evidence");
+  if (
+    campaign !== right.run.campaign &&
+    (left.run.roster?.includes(right.run.run) ||
+      right.run.roster?.includes(left.run.run))
+  )
+    throw Error("Conflicting campaign membership for dispatch participant");
+  const companions = [];
+  if (campaign && campaign === right.run.campaign) {
     const dirs = new Set(
       local[0]
         ? [directory]
         : positionals.map((path) => dirname(resolve(path))),
     );
-    for (const dir of dirs) {
-      for (const record of await campaignRecords(dir, campaign)) {
-        const run = record.run;
-        if (
-          run.share !== share ||
-          run.attempt !== attempt ||
-          (run.run !== left.run.run && run.run !== right.run.run)
-        )
-          companions.push(record);
-      }
+    for (const record of campaignRecords(dirs, campaign, [left, right])) {
+      if (record.run.run !== left.run.run && record.run.run !== right.run.run)
+        companions.push(record);
     }
   }
   return compareRuns(left, right, companions);
@@ -134,15 +140,17 @@ async function resume(values, directory) {
     prior = {
       plan: saved.plan,
       cases: saved.cases,
-      run: { plan: saved.digest, follows: saved.follows ?? null },
+      run: { campaign, plan: saved.digest, follows: saved.follows ?? null },
     };
   }
-  await recoverRuns(
-    directory,
-    (path) => console.error("Unverified incomplete opening: " + path),
-    campaign,
-  );
-  const records = campaign ? await campaignRecords(directory, campaign) : [];
+  if (!values.follows)
+    await recoverRuns(
+      directory,
+      (path) => console.error("Unverified incomplete opening: " + path),
+      campaign,
+      (records) => validateCampaign(records, prior),
+    );
+  const records = campaign ? campaignRecords([directory], campaign) : [];
   if (campaign) {
     prior ??= records[0];
     if (!prior) throw Error("No saved runs for campaign");
@@ -151,8 +159,6 @@ async function resume(values, directory) {
   if (follows !== null && (typeof follows !== "string" || !runId.test(follows)))
     throw Error("Invalid campaign follows");
   checkFollows({ campaign, follows }, records);
-  if (records.some(({ run }) => run.plan !== prior.run.plan))
-    throw Error("Conflicting campaign plans");
   if (
     values.plan &&
     records.some(
