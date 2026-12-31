@@ -1345,6 +1345,23 @@
       "retirement": "Keep separate while required. Recheck isolation on contract change."
     },
     {
+      "id": "block-observation",
+      "role": "shared",
+      "paths": [
+        "util/performance/block-observation.mjs",
+        "util/owlapi-reference/comparison-clock.mjs"
+      ],
+      "callers": "Comparison Java series planning and clock validation, block-observation.test.mjs pending records integration",
+      "subject": "Admitted JS and native Java load worker receipts",
+      "operation": "Group native inputs and validate cold, warm and balanced readings against ordered slots",
+      "metrics": "Manager and source-through-load ns, worker window ms, memory bytes, counts and refusals",
+      "output": "Typed observation without private diagnostics",
+      "readers": "Block observation replay and existing comparison clock readers",
+      "replacement": "One shared validation path for the current writer and replay",
+      "parity": "Check Java sharing, transport, nested timing, refusal, interruption and ordered prefix without accepting isolated or allocation trials.",
+      "retirement": "Keep shared checks while referenced by current records or historical replay."
+    },
+    {
       "id": "record-write",
       "role": "shared",
       "paths": [

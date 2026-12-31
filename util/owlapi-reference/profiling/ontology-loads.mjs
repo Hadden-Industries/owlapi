@@ -71,6 +71,7 @@ const sourceFiles = [
   "../comparison-oracle.mjs",
   "../comparison-performance.mjs",
   "../comparison-clock.mjs",
+  "../../performance/block-observation.mjs",
   "../comparison-release-evidence.mjs",
   "../comparison-report-evidence.mjs",
   "../comparison-subject.mjs",

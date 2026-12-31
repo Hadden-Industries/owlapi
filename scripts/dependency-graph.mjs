@@ -286,6 +286,7 @@ const records = performanceModules(
   "append-recovery",
   "dependency-pins",
   "load-observation",
+  "block-observation",
 );
 const measurementInternals = performanceModules(
   "batch-launch",

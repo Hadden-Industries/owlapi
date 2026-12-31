@@ -182,6 +182,7 @@ const comparisonInputs = [
   "./run-comparison-job.ps1",
   "./comparison-measurement.mjs",
   "../performance/pairing.mjs",
+  "../performance/block-observation.mjs",
   "./comparison-blocks.mjs",
   "./comparison-envelopes.mjs",
   "./comparison-verdicts.mjs",
