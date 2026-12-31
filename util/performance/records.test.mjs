@@ -159,7 +159,8 @@ it("retains settings drift without crediting a successful pair", async () => {
     reason: "settings",
     observations: [first, { ...first, settings: digest("other") }],
   };
-  delete row.peak;
+  row.load = [8, 6];
+  row.manager = [7, 5];
   await writer.append(row);
   expect((await readRun(await writer.seal("interrupted"))).workers).toEqual([
     row,
@@ -296,7 +297,14 @@ it("retains failed tools alongside their two replacements, counts refusals as re
     if (n <= 2)
       await writer.append({ ...row, status: "lost", reason: "sampler" });
     else if (n === 4)
-      await writer.append({ ...row, status: "refused", reason: "public-load" });
+      await writer.append({
+        ...worker(n),
+        status: "refused",
+        reason: "public-load",
+        phase: "public-load",
+        attempt: 1,
+        outcome: digest("refused"),
+      });
     else await writer.append(worker(n));
   }
   await expect(writer.append(worker(8))).rejects.toThrow();
@@ -545,3 +553,105 @@ it("reports an incomplete opening without discarding the only bytes", async () =
   await expect(recoverRuns(directory)).rejects.toThrow(/Incomplete header/);
   expect(readFileSync(path)).toEqual(bytes);
 }, 15000);
+
+it("round-trips an excluded warm refusal with its cold clocks and rejects inconsistent evidence", async () => {
+  const { workerReading } = await import("./worker-readings.mjs");
+  const draft = structuredClone(header);
+  draft.cases[0].metric = "both";
+  const writer = await createRun(directory, draft);
+  await writer.append(outcome);
+  const evidence = {
+    status: "refused",
+    phase: "public-load",
+    attempt: 2,
+    load: [90],
+    manager: [60],
+    refusalLoad: 50,
+    refusalManager: 40,
+    outcome: digest("refusal"),
+  };
+  const checkpoints = [100, 200].map((peakRssBytes, i) => ({
+    phase: i ? "after" : "before",
+    rssBytes: 90,
+    peakRssBytes,
+    heapUsedBytes: 10,
+    heapTotalBytes: 20,
+    externalBytes: 4,
+    arrayBufferBytes: 2,
+  }));
+  const reading = workerReading(
+    { ...evidence, checkpoints, qos: null },
+    outcome,
+    "both",
+    "normal",
+  );
+  expect(reading).toEqual({
+    ...evidence,
+    peak: [100, 200],
+    qosIssue: "missing",
+    reason: "public-load",
+  });
+  const row = { ...worker(1), ...reading };
+  for (const change of [
+    { load: [], manager: [] },
+    { load: undefined, manager: undefined },
+    { manager: [100] },
+    { manager: [40, 30] },
+    { attempt: 1 },
+    { peak: [200, 100] },
+    { peak: [100] },
+    { refusalManager: 51 },
+    { status: "timeout", reason: "deadline" },
+    { status: "crashed", reason: "sampler" },
+    { outcome: null },
+  ])
+    await expect(writer.append({ ...row, ...change })).rejects.toThrow();
+  await writer.append(row);
+  const path = await writer.seal("interrupted");
+  expect((await readRun(path)).workers).toEqual([row]);
+  writeFileSync(
+    path,
+    readFileSync(path, "utf8").replace('"attempt":2', '"attempt":1'),
+  );
+  await expect(readRun(path)).rejects.toThrow(/Readings do not match/u);
+});
+
+it("retains a lost precheck without starting a schedule", async () => {
+  const { precheckOutcome } = await import("./worker-readings.mjs");
+  const row = precheckOutcome(
+    1,
+    { ...outcome, status: "completed", qos: null },
+    undefined,
+    "normal",
+  );
+  const writer = await createRun(directory, header);
+  await writer.append(row);
+  await expect(writer.append(worker(1))).rejects.toThrow(/unplanned worker/u);
+  expect((await readRun(await writer.seal())).outcomes).toEqual([row]);
+});
+
+it("rejects invented clocks and peaks on failed memory workers", async () => {
+  const writer = await createRun(directory, header);
+  await writer.append(outcome);
+  const row = { ...worker(1), status: "lost", reason: "sampler", peak: [100] };
+  for (const extra of [
+    { peak: [100, 200] },
+    { load: [90], manager: [40] },
+    { status: "timeout" },
+    { outcome: digest("fabricated") },
+    { refusalLoad: 50 },
+  ])
+    await expect(writer.append({ ...row, ...extra })).rejects.toThrow();
+  await writer.append(row);
+  const lost = {
+    ...worker(2),
+    status: "lost",
+    reason: "qos",
+    qosIssue: "missing",
+  };
+  await writer.append(lost);
+  expect((await readRun(await writer.seal("interrupted"))).workers).toEqual([
+    row,
+    lost,
+  ]);
+});

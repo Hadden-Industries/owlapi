@@ -646,7 +646,8 @@
                 "crashed",
                 "timeout",
                 "unsupported",
-                "mismatch"
+                "mismatch",
+                "lost"
               ],
               "description": "Precheck failure class determining whether measurement is possible."
             },
@@ -669,6 +670,13 @@
               "items": {
                 "$ref": "#/$defs/observation"
               }
+            },
+            "qosIssue": {
+              "enum": [
+                "missing",
+                "changed"
+              ],
+              "description": "Worker QoS observation failed or differed from the controller. A package failure takes precedence."
             }
           },
           "required": [
@@ -808,7 +816,9 @@
                 "counts",
                 "public-load",
                 "deadline",
-                "settings"
+                "settings",
+                "qos",
+                "prepare"
               ],
               "description": "Observed failure source for this excluded or unsuccessful round."
             },
@@ -820,6 +830,67 @@
               "items": {
                 "$ref": "#/$defs/observation"
               }
+            },
+            "qosIssue": {
+              "enum": [
+                "missing",
+                "changed"
+              ],
+              "description": "Worker QoS observation failed or differed from the controller. A package failure takes precedence."
+            },
+            "peak": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/positive"
+              },
+              "minItems": 1,
+              "maxItems": 2,
+              "description": "Observed prefix only. OS peak working set in bytes before and after the first load."
+            },
+            "load": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/positive"
+              },
+              "minItems": 1,
+              "maxItems": 2,
+              "description": "Observed prefix only. Source-through-load elapsed nanoseconds for first load and reload."
+            },
+            "manager": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/positive"
+              },
+              "minItems": 1,
+              "maxItems": 2,
+              "description": "Observed prefix only. Manager call nanoseconds for first load and reload."
+            },
+            "outcome": {
+              "$ref": "#/$defs/sha",
+              "description": "Digest of the worker failure classification, typed diagnostics and nested causes without private messages."
+            },
+            "attempt": {
+              "enum": [
+                1,
+                2
+              ],
+              "description": "One-based load that failed, distinguishing cold refusal from reload refusal."
+            },
+            "phase": {
+              "enum": [
+                "public-load",
+                "root-acquisition",
+                "import-acquisition"
+              ],
+              "description": "Stage at which the unsuccessful load ended."
+            },
+            "refusalLoad": {
+              "$ref": "#/$defs/positive",
+              "description": "Source-through-failure nanoseconds for the unsuccessful attempt only."
+            },
+            "refusalManager": {
+              "$ref": "#/$defs/positive",
+              "description": "Manager call nanoseconds for the unsuccessful attempt, if the call began."
             }
           },
           "required": [
@@ -833,7 +904,28 @@
             "status",
             "reason"
           ],
-          "additionalProperties": false
+          "additionalProperties": false,
+          "dependentRequired": {
+            "load": [
+              "manager"
+            ],
+            "manager": [
+              "load"
+            ],
+            "phase": [
+              "attempt",
+              "outcome"
+            ],
+            "attempt": [
+              "phase"
+            ],
+            "refusalLoad": [
+              "phase"
+            ],
+            "refusalManager": [
+              "refusalLoad"
+            ]
+          }
         }
       ]
     },

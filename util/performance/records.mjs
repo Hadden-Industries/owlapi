@@ -81,6 +81,112 @@ export function planDigest(plan, cases) {
   return digest([plan, ...cases].map(line).join(""));
 }
 
+/** Validate observed prefixes on append and replay. A failed operation is never a completed clock. */
+function checkReadings(row, metric) {
+  const timed = metric !== "process.peak-working-set";
+  const {
+    load = [],
+    manager = [],
+    peak = [],
+    refusalLoad,
+    refusalManager,
+    phase,
+    attempt,
+    status,
+    reason,
+    observations,
+  } = row;
+
+  const invalid = () => {
+    throw Error("Readings do not match selected metric or failure");
+  };
+  if (
+    load.length !== manager.length ||
+    load.some((ns, i) => ns < manager[i]) ||
+    peak[1] < peak[0] ||
+    (!timed &&
+      (load.length ||
+        refusalLoad ||
+        refusalManager ||
+        attempt === 2 ||
+        observations?.length === 2))
+  )
+    invalid();
+
+  if (status === "loaded" || reason === "qos") {
+    if (
+      peak.length !== 2 ||
+      (timed && load.length !== 2) ||
+      phase ||
+      observations ||
+      row.outcome
+    )
+      invalid();
+    if (
+      reason === "qos" &&
+      (!row.qosIssue ||
+        status !== (row.qosIssue === "missing" ? "lost" : "mismatch"))
+    )
+      invalid();
+    return;
+  }
+  // Only a completed child message can supply clocks or a package verdict.
+  if (
+    reason === "sampler" ||
+    reason === "deadline" ||
+    (reason === "process" && !row.outcome)
+  ) {
+    const expected = {
+      sampler: "lost",
+      deadline: "timeout",
+      process: "crashed",
+    };
+    if (
+      status !== expected[reason] ||
+      row.outcome ||
+      load.length ||
+      phase ||
+      observations ||
+      row.qosIssue ||
+      (reason === "sampler" && peak.length === 2)
+    )
+      invalid();
+    return;
+  }
+  if (status === "refused") {
+    if (
+      !row.outcome ||
+      (reason === "public-load"
+        ? phase !== "public-load"
+        : reason !== "prepare" || phase)
+    )
+      invalid();
+  } else if (status === "mismatch") {
+    if (
+      !["counts", "settings", "public-load"].includes(reason) ||
+      (["counts", "settings"].includes(reason) && !observations)
+    )
+      invalid();
+  } else if (status !== "crashed" || reason !== "process") invalid();
+
+  if ((load.length || phase || observations) && peak.length !== 2) invalid();
+  if (
+    phase &&
+    (load.length !== attempt - 1 ||
+      (timed &&
+        (!refusalLoad || (phase === "public-load" && !refusalManager))) ||
+      refusalManager > refusalLoad)
+  )
+    invalid();
+  if (
+    observations &&
+    (status !== "mismatch" ||
+      phase ||
+      (timed && load.length !== observations.length))
+  )
+    invalid();
+}
+
 /** Track the per-case schedule in one pass for both append and replay. No row mutates a slot before validation. */
 function begin(plan, cases, run) {
   check(run, "run");
@@ -120,6 +226,11 @@ function begin(plan, cases, run) {
         throw Error("Duplicate, late or unplanned outcome");
       if (row.module !== null && row.module !== run.environment.resolvedModule)
         throw Error("Loaded module differs from resolution");
+      if (
+        row.status === "lost" &&
+        (row.qosIssue !== "missing" || !row.observations || !row.module)
+      )
+        throw Error("Missing precheck evidence");
       slot.status = row.status;
       record.outcomes.push(row);
     } else if (row.t === "worker") {
@@ -131,16 +242,7 @@ function begin(plan, cases, run) {
         row.round > plan.rounds + Math.min(slot.lost, 2)
       )
         throw Error("Duplicate, out of order or unplanned worker");
-      if (row.status === "loaded") {
-        const timed = slot.metric !== "process.peak-working-set";
-        if (
-          timed !== !!row.load ||
-          timed !== !!row.manager ||
-          (timed && row.load.some((ns, i) => ns < row.manager[i])) ||
-          row.peak[1] < row.peak[0]
-        )
-          throw Error("Readings do not match selected metric");
-      }
+      checkReadings(row, slot.metric);
       slot.round++;
       if (row.status === "lost") slot.lost++;
       record.workers.push(row);

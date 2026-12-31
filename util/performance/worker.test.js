@@ -7,8 +7,12 @@ import { getPriority, tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
-import { jest } from "@jest/globals";
+import { jest, test as portableTest } from "@jest/globals";
 import { workerEnvironment } from "./worker-environment.mjs";
+
+const test = ["linux", "win32"].includes(process.platform)
+  ? portableTest
+  : portableTest.skip;
 
 // The package records manager creations on stderr so an extra load cannot
 // hide behind a correct-looking sample. Each manager accepts one call only.
@@ -32,7 +36,7 @@ export const OWLManager = {
       getImportsClosure: root => new Set([root]),
       getOntologyFormat: () => undefined,
       async loadOntologyFromOntologyDocument({text}) {
-        if (used || text === "refuse") throw Error("private-path");
+        if (used || text === "refuse" || (text === "reload" && managers === 2)) throw Error("private-path");
         used = true;
         const scope = String(process.pid);
         const individual = ["OWLAnonymousIndividual", scope, "a"];
@@ -59,6 +63,8 @@ async function sample({
   exports = { "./*": "./public.mjs" },
   request = {},
   environment = {},
+  missingQos = false,
+  useSampler = false,
 } = {}) {
   const directory = await mkdtemp(join(tmpdir(), "owlapi-worker-"));
   try {
@@ -93,6 +99,21 @@ async function sample({
       }),
     );
     const worker = fileURLToPath(new URL("./worker.mjs", import.meta.url));
+    if (useSampler) {
+      const { measureComparisonWorker } =
+        await import("../owlapi-reference/comparison-performance.mjs");
+      const result = await measureComparisonWorker(
+        {
+          file: process.execPath,
+          args: [worker, file],
+          options: { cwd: directory, env: workerEnvironment() },
+        },
+        ids,
+        "cold",
+        10000,
+      );
+      return { result };
+    }
     const child = spawn(process.execPath, [worker, file], {
       cwd: directory,
       env: {
@@ -115,7 +136,8 @@ async function sample({
     assert.equal((await exited)[0], 0, stderr);
     const result = messages.pop();
     assert.deepEqual(result, { ...result, ...ids, kind: "sample" });
-    if (process.platform === "win32")
+    if (missingQos) assert.equal(result.qos, null);
+    else if (process.platform === "win32")
       assert.match(result.qos, /^power-throttling-control\/state=\d+\/\d+$/u);
     else assert.equal(result.qos, "nice=" + getPriority());
     assert.deepEqual(
@@ -301,7 +323,7 @@ test("untimed fresh scopes agree until the package drops an annotation", async (
   assert.notEqual(changed.result.outcome, result.outcome);
 });
 
-test("load refusals and inconsistent counts never expose private diagnostics or timings", async () => {
+test("load refusals and inconsistent counts never expose private diagnostics", async () => {
   for (const [text, status] of [
     ["refuse", "refused"],
     ["inconsistent", "mismatch"],
@@ -310,7 +332,8 @@ test("load refusals and inconsistent counts never expose private diagnostics or 
     assert.equal(result.status, status);
     assert.match(result.outcome, /^[a-f0-9]{64}$/u);
     assert.doesNotMatch(JSON.stringify(result), /private-path/u);
-    assert.ok(!("load" in result || "manager" in result));
+    if (text === "inconsistent") assert.equal(result.load.length, 2);
+    else assert.equal(result.attempt, 1);
   }
 });
 
@@ -339,25 +362,28 @@ function measureChild(measure, source, timeout = 5000) {
   );
 }
 
-test("timeouts retain their abort code and crashes stay process failures", async () => {
-  const { measureComparisonWorker } =
-    await import("../owlapi-reference/comparison-performance.mjs");
-  await assert.rejects(
-    measureChild(measureComparisonWorker, "process.stdin.resume()", 100),
-    {
-      code: "ABORT_ERR",
-      checkpoints: [],
-    },
-  );
-  await assert.rejects(
-    measureChild(measureComparisonWorker, "process.exit(1)"),
-    (error) => {
-      assert.match(error.message, /Performance worker incomplete/u);
-      assert.equal(error.code, undefined);
-      return true;
-    },
-  );
-});
+portableTest(
+  "timeouts retain their abort code and crashes stay process failures",
+  async () => {
+    const { measureComparisonWorker } =
+      await import("../owlapi-reference/comparison-performance.mjs");
+    await assert.rejects(
+      measureChild(measureComparisonWorker, "process.stdin.resume()", 100),
+      {
+        code: "ABORT_ERR",
+        checkpoints: [],
+      },
+    );
+    await assert.rejects(
+      measureChild(measureComparisonWorker, "process.exit(1)"),
+      (error) => {
+        assert.match(error.message, /Performance worker incomplete/u);
+        assert.equal(error.code, undefined);
+        return true;
+      },
+    );
+  },
+);
 
 test("invalid OS counters are identified as lost observations", async () => {
   // Inject an impossible peak only at the external OS counter boundary.
@@ -402,4 +428,82 @@ test("invalid OS counters are identified as lost observations", async () => {
   } finally {
     jest.unstable_unmockModule(target);
   }
+});
+
+test("failed reload retains the completed cold clocks and separate refusal", async () => {
+  const { result } = await sample({ text: "reload", useSampler: true });
+  const { workerReading } = await import("./worker-readings.mjs");
+  const reading = workerReading(result, {}, "both", result.qos);
+  assert.equal(reading.status, "refused");
+  assert.equal(reading.outcome, result.outcome);
+  assert.equal(reading.peak.length, 2);
+  assert.deepEqual(
+    reading.peak,
+    result.checkpoints.map((point) => point.peakRssBytes),
+  );
+  assert.deepEqual(reading.load, result.load);
+  assert.deepEqual(reading.manager, result.manager);
+  assert.equal(result.status, "refused");
+  assert.equal(result.attempt, 2);
+  assert.equal(result.phase, "public-load");
+  assert.equal(result.load.length, 1);
+  assert.equal(result.manager.length, 1);
+  assert.ok(result.load[0] >= result.manager[0] && result.manager[0] > 0);
+  assert.ok(
+    result.refusalLoad >= result.refusalManager && result.refusalManager > 0,
+  );
+  const memory = await sample({
+    metric: "process.peak-working-set",
+    text: "refuse",
+  });
+  for (const key of ["load", "manager", "refusalLoad", "refusalManager"])
+    assert.ok(!(key in memory.result));
+});
+
+test("failed worker QoS observation preserves completed and refused loads", async () => {
+  const source =
+    subject +
+    `
+ import os from "node:os";
+ import { syncBuiltinESMExports } from "node:module";
+ if(process.platform==="win32") delete process.env.SystemRoot;
+ else { os.getPriority=()=>{throw Error("private-path")};syncBuiltinESMExports(); }
+ `;
+  for (const text of ["load", "reload"]) {
+    const { result } = await sample({ source, missingQos: true, text });
+    assert.equal(result.status, text === "load" ? "completed" : "refused");
+    assert.equal(result.load.length, text === "load" ? 2 : 1);
+    assert.doesNotMatch(JSON.stringify(result), /private-path/u);
+  }
+});
+
+portableTest("unsupported hosts reject QoS observation", async () => {
+  const { observeProcessQos } = await import("./process-qos.mjs");
+  await assert.rejects(
+    observeProcessQos("darwin"),
+    /Unsupported measurement host/u,
+  );
+});
+
+test("a process exit after the first checkpoint retains that OS peak", async () => {
+  const { measureComparisonWorker } =
+    await import("../owlapi-reference/comparison-performance.mjs");
+  const { workerFailure } = await import("./worker-readings.mjs");
+  const source = `
+console.log(JSON.stringify({ kind: "checkpoint", pid: process.pid,
+phase: "before", caseId: "case", executionId: "execution", sampleId: "sample",
+heapUsedBytes:10,heapTotalBytes:20,externalBytes:4,arrayBufferBytes:1 }));
+process.stdin.once("data",()=>process.exit(1));`;
+  await assert.rejects(
+    measureChild(measureComparisonWorker, source),
+    (error) => {
+      assert.equal(error.checkpoints.length, 1);
+      assert.deepEqual(workerFailure(error), {
+        status: "crashed",
+        reason: "process",
+        peak: [error.checkpoints[0].peakRssBytes],
+      });
+      return true;
+    },
+  );
 });

@@ -73,7 +73,13 @@ test("memory alone records both process peaks and no timings, timed loads retain
     const observed = { ...expected, ...change };
     assert.deepEqual(
       workerReading({ ...sample, ...clocks, ...change }, expected, "both"),
-      { status: "mismatch", reason, observations: [observed, observed] },
+      {
+        ...clocks,
+        peak: memory.peak,
+        status: "mismatch",
+        reason,
+        observations: [observed, observed],
+      },
     );
   }
 });
@@ -139,4 +145,61 @@ test("the plan ignores staging paths and binds the root, imported bytes and mapp
       inputDigest({ document, imports: [{ ...mapped, ...change }] }),
       original,
     );
+});
+
+test("lost QoS and changed QoS cannot credit a successful measurement or obscure refusal", () => {
+  const clocks = { load: [9, 7], manager: [6, 5] };
+  for (const [qos, qosIssue] of [
+    [null, "missing"],
+    ["other", "changed"],
+  ]) {
+    const measured = { ...sample, ...clocks, qos };
+    assert.deepEqual(workerReading(measured, expected, "both", "normal"), {
+      status: qosIssue === "changed" ? "mismatch" : "lost",
+      reason: "qos",
+      qosIssue,
+      peak: [1000, 2500],
+      ...clocks,
+    });
+    const refused = workerReading(
+      { ...measured, status: "refused", outcome: "d".repeat(64) },
+      expected,
+      "both",
+      "normal",
+    );
+    assert.equal(refused.status, "refused");
+    assert.equal(refused.qosIssue, qosIssue);
+    assert.equal(refused.outcome, "d".repeat(64));
+  }
+});
+
+test("process and sampler errors retain the valid observed prefix", () => {
+  for (const code of ["ABORT_ERR", "ERR_WORKING_SET_OBSERVATION", undefined]) {
+    const error = { code, checkpoints: sample.checkpoints.slice(0, 1) };
+    assert.deepEqual(workerFailure(error).peak, [1000]);
+    assert.equal(
+      workerFailure({ ...error, checkpoints: sample.checkpoints.slice(1) })
+        .peak,
+      undefined,
+    );
+  }
+});
+
+test("untimed QoS failure retains the model or refusal digest and blocks scheduling", async () => {
+  const { precheckOutcome } = await import("./worker-readings.mjs");
+  const outcome = "e".repeat(64);
+  for (const [status, result] of [
+    ["completed", "lost"],
+    ["refused", "refused"],
+  ]) {
+    const row = precheckOutcome(
+      1,
+      { ...sample, status, outcome, qos: null },
+      undefined,
+      "normal",
+    );
+    assert.equal(row.status, result);
+    assert.equal(row.qosIssue, "missing");
+    assert.equal(row.outcome, outcome);
+  }
 });

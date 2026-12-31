@@ -27,9 +27,9 @@ public static class PowerThrottling {
 `;
 
 /** Observe this Node process outside the measured operation, never the PowerShell helper. */
-export async function observeProcessQos() {
-  if (process.platform === "linux") return "nice=" + getPriority();
-  if (process.platform !== "win32") throw Error("Unsupported measurement host");
+export async function observeProcessQos(platform = process.platform) {
+  if (platform === "linux") return "nice=" + getPriority();
+  if (platform !== "win32") throw Error("Unsupported measurement host");
   const powershell = join(
     process.env.SystemRoot,
     "System32",

@@ -3,16 +3,14 @@ import { realpathSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import * as nodeModule from "node:module";
 import { relative, sep } from "node:path";
-import {
-  comparisonIdentity,
-  sha256,
-} from "../owlapi-reference/comparison-evidence.mjs";
+import { comparisonIdentity } from "../owlapi-reference/comparison-evidence.mjs";
 import { prepareComparisonLoad } from "../owlapi-reference/comparison-load.mjs";
 import {
   performanceWorkerReporter,
   readSourceLoadTrial,
 } from "../owlapi-reference/comparison-performance.mjs";
 import { loadPublicApi } from "../owlapi-reference/comparison-subject.mjs";
+import { failureOutcome as failure } from "./failure-outcome.mjs";
 import { loadDifference } from "./worker-readings.mjs";
 import { modelOutcome } from "./model-outcome.mjs";
 import { observeProcessQos } from "./process-qos.mjs";
@@ -22,21 +20,6 @@ const request = JSON.parse(await readFile(process.argv[2], "utf8"));
 const { emit, checkpoint } = performanceWorkerReporter(request);
 const { consumerDirectory, packageDirectory, metric, untimed } = request;
 let binding = null;
-
-// Retain a stable classification without diagnostic text, paths or stack traces.
-function failure(status, phase, error) {
-  const category = error?.code ?? error?.name;
-  return {
-    status,
-    outcome: sha256(
-      JSON.stringify([
-        status,
-        phase,
-        typeof category === "string" ? category : null,
-      ]),
-    ),
-  };
-}
 
 function cacheDisabled() {
   return (
@@ -139,6 +122,9 @@ function closureCounts(root, closure) {
   };
 }
 
+// Collect each completed clock before verification can reject the load.
+const load = [];
+const manager = [];
 async function measure() {
   if (
     !cacheDisabled() ||
@@ -178,21 +164,36 @@ async function measure() {
   }
 
   const timed = !untimed && metric !== "process.peak-working-set";
-  const load = [];
-  const manager = [];
+
   let counts;
   for (let index = 0; index < (timed ? 2 : 1); index++) {
     // Drop each live manager and ontology before starting the next load.
     const sample = await prepared.loadTimed({
       checkpoint: !untimed && index === 0 ? checkpoint : undefined,
     });
+
+    if (sample.failed) {
+      return {
+        ...(prepared.networkRequests.length
+          ? failure("mismatch", "network")
+          : failure(
+              sample.phase === "public-load" ? "refused" : "failed",
+              sample.phase,
+              sample.error,
+            )),
+        attempt: index + 1,
+        phase: sample.phase,
+        ...(timed && {
+          refusalLoad: sample.sourceToLoadNanos,
+          refusalManager: sample.wallNanos,
+        }),
+      };
+    }
+    if (timed) {
+      load.push(sample.sourceToLoadNanos);
+      manager.push(sample.wallNanos);
+    }
     if (prepared.networkRequests.length) return failure("mismatch", "network");
-    if (sample.failed)
-      return failure(
-        sample.phase === "public-load" ? "refused" : "failed",
-        sample.phase,
-        sample.error,
-      );
     const root = sample.ontology;
     const closure = sample.manager.getImportsClosure(root);
     let current;
@@ -222,13 +223,9 @@ async function measure() {
       };
     counts = current;
     if (untimed) counts.outcome = modelOutcome(root, closure, sample.manager);
-    if (timed) {
-      load.push(sample.sourceToLoadNanos);
-      manager.push(sample.wallNanos);
-    }
   }
   if (!cacheDisabled()) return failure("unsupported", "cache");
-  return { status: "completed", ...counts, ...(timed && { load, manager }) };
+  return { status: "completed", ...counts };
 }
 
 const result = await measure().catch((error) =>
@@ -238,6 +235,7 @@ const result = await measure().catch((error) =>
 emit({
   kind: "sample",
   module: binding,
-  qos: await observeProcessQos(),
+  qos: await observeProcessQos().catch(() => null),
+  ...(load.length > 0 && { load, manager }),
   ...result,
 });

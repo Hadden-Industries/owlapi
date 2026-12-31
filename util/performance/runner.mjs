@@ -10,7 +10,6 @@ import { fileURLToPath } from "node:url";
 import { isStrictDescendantPath } from "../../scripts/release-file-utils.mjs";
 import { loadingInputs } from "./input-identity.mjs";
 import { selectComparisonEnvelope } from "../owlapi-reference/comparison-envelopes.mjs";
-import { comparisonIdentity } from "../owlapi-reference/comparison-evidence.mjs";
 import {
   comparisonNodeHeapFlag,
   runWindowsComparisonJob,
@@ -20,7 +19,11 @@ import { installedContentDigest } from "../owlapi-reference/comparison-subject.m
 import { measurementHost } from "./measurement-host.mjs";
 import { createRun, newRunId, planDigest } from "./records.mjs";
 import { workerEnvironment } from "./worker-environment.mjs";
-import { workerFailure, workerReading } from "./worker-readings.mjs";
+import {
+  precheckOutcome,
+  workerFailure,
+  workerReading,
+} from "./worker-readings.mjs";
 
 const controller = fileURLToPath(import.meta.url);
 const worker = fileURLToPath(new URL("./worker.mjs", import.meta.url));
@@ -144,7 +147,7 @@ export async function measureRun({
 }
 
 /** Run all untimed outcomes first. Each attempt is flushed before starting the next,
- * with at most two end-of-schedule replacements per case for sampler losses. */
+ * with at most two end-of-schedule replacements per case for instrumentation losses. */
 async function runAdmitted(request, envelope) {
   const { plan, cases, requests, directory, consumerDirectory, run } = request;
   const checkInstalled = async () =>
@@ -154,6 +157,7 @@ async function runAdmitted(request, envelope) {
       "Installed content changed",
     );
   const host = await measurementHost(envelope);
+  if (!host.environment.qos) throw Error("Missing controller QoS observation");
   const environment = {
     ...host.environment,
     resolvedModule: await binding(request),
@@ -186,29 +190,9 @@ async function runAdmitted(request, envelope) {
       env,
       environment,
     );
-    const loaded = sample?.status === "completed";
-    const status = loaded
-      ? "loaded"
-      : (failure?.status ??
-        (["unsupported", "refused", "mismatch"].includes(sample.status)
-          ? sample.status
-          : "crashed"));
-    const outcome = {
-      t: "outcome",
-      case: row.n,
-      status,
-      module: sample?.module ?? null,
-      ...(sample?.observations && { observations: sample.observations }),
-      outcome: sample?.outcome ?? comparisonIdentity(failure),
-      ...(loaded && {
-        axioms: sample.axioms,
-        imports: sample.imports,
-        settings: sample.settings,
-        importCounts: sample.importCounts,
-      }),
-    };
+    const outcome = precheckOutcome(row.n, sample, failure, environment.qos);
     await writer.append(outcome);
-    if (loaded) ready.push({ ...slot, outcome });
+    if (outcome.status === "loaded") ready.push({ ...slot, outcome });
   }
   let n = 0;
   for (let round = 1; round <= plan.rounds + 2; round++) {
@@ -222,7 +206,8 @@ async function runAdmitted(request, envelope) {
         environment,
       );
       const reading =
-        failure ?? workerReading(sample, slot.outcome, slot.row.metric);
+        failure ??
+        workerReading(sample, slot.outcome, slot.row.metric, environment.qos);
       if (reading.status === "lost") slot.lost++;
       await writer.append({
         t: "worker",
@@ -280,11 +265,10 @@ async function observe(request, { row, input }, round, env, environment) {
   const finish = Date.now();
   if (
     sample &&
-    (sample.qos !== environment.qos ||
-      (sample.status === "completed" && sample.module === null) ||
+    ((sample.status === "completed" && sample.module === null) ||
       (sample.module !== null && sample.module !== environment.resolvedModule))
   )
-    throw Error("Worker module or process settings changed");
+    throw Error("Worker module changed");
   return { sample, failure, start, finish, ms };
 }
 
