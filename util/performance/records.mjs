@@ -18,7 +18,6 @@ import { appendFileIdentity, createAppender } from "./append-recovery.mjs";
 import { validatePins } from "./dependency-pins.mjs";
 import {
   coldCheckpointClockPairs,
-  completedLoadDifference,
   hasComparisonEvidence,
   hasExpectedBinding,
   loadDifference,
@@ -180,7 +179,10 @@ function checkReadings(row, { metric, expected, sourceTransport }) {
     ((row.exitAfterReply || row.exitAfterVerdict) &&
       (!row.outcome || peak.length === 1)) ||
     load.length !== manager.length ||
-    (peak.length === 2 &&
+    // The operation is reported before sampling the second peak. A network
+    // mismatch proves that report even when the sampler stops the worker.
+    ((peak.length === 2 ||
+      (status === "mismatch" && reason === "public-load")) &&
       load.length < coldCheckpointClockPairs(timed, phase)) ||
     load.some((ns, i) => ns < manager[i]) ||
     peak[1] < peak[0] ||
@@ -314,10 +316,7 @@ function checkReadings(row, { metric, expected, sourceTransport }) {
       // Unlike a count difference, a network or verification failure
       // cannot be established from the completed observations alone.
       (reason === "public-load" && !phase && !row.outcome) ||
-      !hasComparisonEvidence(row) ||
-      // Settings can also fail an independent trial check.
-      (reason === "counts" &&
-        completedLoadDifference(observations, expected) !== reason)
+      !hasComparisonEvidence(row, timed, expected)
     )
       invalid();
   } else if (status !== "crashed" || reason !== "process") invalid();
@@ -613,7 +612,11 @@ function begin(plan, cases, run) {
             comparisonIdentity({ status: row.status, reason: row.reason })
         )
           throw Error("Invalid precheck launch evidence");
-      } else if (row.reason === "settings" || (row.phase && !row.reason)) {
+      } else if (
+        row.status === "refused" ||
+        row.reason === "settings" ||
+        (row.phase && !row.reason)
+      ) {
         if (!(
           row.status === "mismatch" ||
           (!row.reason &&

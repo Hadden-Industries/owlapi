@@ -1717,6 +1717,173 @@ it("stops before host polling if the finished worker cannot be flushed", async (
 
 const changedCounts = { ...verifiedCold, axioms: 0 };
 const changedSettings = { ...changedCounts, settings: digest("changed") };
+
+it("distinguishes a first-load trial failure from a completed counts comparison in worker progress", async () => {
+  const { measurementProgress } = await import("./worker-readings.mjs");
+  const request = join(directory, "request");
+  writeFileSync(request, "{}");
+  const { accept } = measurementProgress(
+    { metric: "both" },
+    outcome.module,
+    request,
+  );
+  const operation = { module: outcome.module, load: [90], manager: [60] };
+  accept({ kind: "binding", module: outcome.module }, 0);
+  accept({ kind: "checkpoint", phase: "before" }, 0);
+  accept({ kind: "checkpoint", phase: "after", operation }, 1);
+  const verdict = {
+    ...operation,
+    kind: "verdict",
+    status: "mismatch",
+    observations: [changedCounts],
+    outcome: digest("trial"),
+  };
+  expect(() => accept({ ...verdict, reason: "counts" }, 2)).toThrow(/progress/);
+  accept({ ...verdict, reason: "settings" }, 2);
+});
+
+it("keeps a memory-only network failure when the second peak is missing", async () => {
+  const { workerFailure } = await import("./worker-readings.mjs");
+  const writer = await createRun(directory, header);
+  await writer.append(outcome);
+  const reading = workerFailure(
+    {
+      code: "ERR_WORKING_SET_OBSERVATION",
+      checkpoints: checkpoints.slice(0, 1),
+      progress: {
+        operation: { status: "mismatch", outcome: digest("network") },
+      },
+    },
+    outcome,
+    "process.peak-working-set",
+    "normal",
+  );
+  expect(reading).toEqual({
+    peak: [100],
+    qosIssue: "missing",
+    status: "mismatch",
+    reason: "public-load",
+    outcome: digest("network"),
+  });
+  const row = { ...worker(1), ...reading };
+  await appendReading(writer, row);
+  expect((await readRun(await writer.seal("interrupted"))).workers).toEqual([
+    row,
+  ]);
+});
+
+it.each([
+  ["one peak after a network failure", "ontology.load"],
+  ["scrubbed reload after differing counts", "both"],
+  ["unproved settings after one load", "both"],
+  ["unproved settings after equal loads", "ontology.load"],
+  ["unproved settings at peak", "process.peak-working-set"],
+])(
+  "requires evidence for %s on append, resealed replay and recovery",
+  async (kind, metric) => {
+    const { workerFailure } = await import("./worker-readings.mjs");
+    const draft = structuredClone(header);
+    draft.cases[0].metric = metric;
+    const writer = await createRun(directory, draft);
+    await writer.append(outcome);
+    const cold = { load: [90], manager: [60] };
+    const pair = { load: [90, 80], manager: [60, 50] };
+    const timed = metric !== "process.peak-working-set";
+    const single = kind === "unproved settings after one load";
+    let valid, invalid;
+    if (kind === "one peak after a network failure") {
+      valid = workerFailure(
+        {
+          code: "ERR_WORKING_SET_OBSERVATION",
+          checkpoints: checkpoints.slice(0, 1),
+          progress: {
+            operation: {
+              ...cold,
+              status: "mismatch",
+              outcome: digest("network"),
+            },
+          },
+        },
+        outcome,
+        metric,
+        "normal",
+      );
+      expect(valid).toEqual({
+        ...cold,
+        peak: [100],
+        qosIssue: "missing",
+        status: "mismatch",
+        reason: "public-load",
+        outcome: digest("network"),
+      });
+      invalid = { ...valid };
+      delete invalid.load;
+      delete invalid.manager;
+    } else if (kind === "scrubbed reload after differing counts") {
+      valid = {
+        ...pair,
+        status: "mismatch",
+        reason: "counts",
+        observations: [changedCounts, changedCounts],
+      };
+      invalid = { ...valid, ...cold, observations: [changedCounts] };
+    } else {
+      invalid = {
+        ...(timed && (single ? cold : pair)),
+        status: "mismatch",
+        reason: "settings",
+        observations:
+          timed && !single ? [verifiedCold, verifiedCold] : [verifiedCold],
+      };
+      valid = { ...invalid, outcome: digest("trial") };
+    }
+    await expect(
+      appendReading(writer, { ...worker(1), ...invalid }),
+    ).rejects.toThrow(/Readings/);
+    const row = { ...worker(1), ...valid };
+    await appendReading(writer, row);
+    const path = await writer.seal("interrupted");
+    expect((await readRun(path)).workers).toEqual([row]);
+    resealFixture(path, (lines) => {
+      const index = lines.findIndex((line) => JSON.parse(line).t === "worker");
+      lines[index] = JSON.stringify({
+        ...worker(1),
+        ...invalid,
+        outside: undefined,
+      });
+    });
+    await expect(readRun(path)).rejects.toThrow(/Readings/);
+    renameSync(path, writer.path);
+    await expect(recoverRuns(directory)).rejects.toThrow(/Readings/);
+  },
+);
+
+it("requires the refusal phase even when failed settings are also removed", async () => {
+  const writer = await createRun(directory, header);
+  const invalid = {
+    t: "outcome",
+    case: 1,
+    module: outcome.module,
+    status: "refused",
+    outcome: digest("refused"),
+  };
+  await expect(writer.append(invalid)).rejects.toThrow(/precheck/);
+  const row = {
+    ...invalid,
+    phase: "public-load",
+    failedSettings: outcome.settings,
+  };
+  await writer.append(row);
+  const path = await writer.seal();
+  expect((await readRun(path)).outcomes).toEqual([row]);
+  resealFixture(path, (lines) => {
+    const index = lines.findIndex((line) => JSON.parse(line).t === "outcome");
+    lines[index] = JSON.stringify(invalid);
+  });
+  await expect(readRun(path)).rejects.toThrow(/precheck/);
+  renameSync(path, writer.path);
+  await expect(recoverRuns(directory)).rejects.toThrow(/precheck/);
+});
 it.each([
   ["peak verification", "process.peak-working-set", {}],
   ["cold network", "both", { load: [90], manager: [60] }],
@@ -2106,6 +2273,9 @@ it.each([{ axioms: 1 }, { settings: digest("graph") }])(
     );
     const writer = await createRun(directory, header);
     await expect(writer.append({ ...row, status: "refused" })).rejects.toThrow(
+      /Invalid unsuccessful precheck/,
+    );
+    await expect(writer.append({ ...row, status: "timeout" })).rejects.toThrow(
       /graph comparison/,
     );
     await writer.append(row);
@@ -2786,6 +2956,10 @@ it.each(
     const verdict = {
       ...outcome,
       status,
+      ...(status === "refused" && {
+        phase: "public-load",
+        failedSettings: outcome.settings,
+      }),
       ...(status === "lost" && {
         phase: "root-acquisition",
         failedSettings: outcome.settings,
@@ -2888,6 +3062,10 @@ it.each([
       module: outcome.module,
       status,
       outcome: outcome.outcome,
+      ...(status === "refused" && {
+        phase: "public-load",
+        failedSettings: outcome.settings,
+      }),
       ...(count && { observations: Array(count).fill(verifiedCold) }),
     };
     const invalid = { ...row, module: null };

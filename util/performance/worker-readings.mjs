@@ -712,7 +712,7 @@ export function measurementProgress(
           !message.phase,
       );
     if (untimed) checkPrecheck(message);
-    else requireProgress(hasComparisonEvidence(message));
+    else requireProgress(hasComparisonEvidence(message, timed));
     if (operation) {
       if (operation.status) {
         // Graph verdicts wrap the checked failure in the public model digest.

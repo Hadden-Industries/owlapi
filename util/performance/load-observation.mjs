@@ -66,23 +66,27 @@ export function needsBindingObservation({ reason, peak, load }) {
   );
 }
 
-/** A completed comparison needs evidence for every clock. An interruption
- * during verification can still leave just the verified cold observation. */
-export function hasComparisonEvidence({
-  status,
-  reason,
-  load,
-  observations,
-  phase,
-  failedSettings,
-}) {
+/** Only the controller has the precheck. Worker comparisons use the reload
+ * against the cold load, or report a separate trial failure with its digest. */
+export function hasComparisonEvidence(row, timed, expected) {
+  const { status, reason, load, manager, observations, phase, failedSettings } =
+    row;
   if (phase && reason === "settings")
     return status === "mismatch" && failedSettings !== undefined;
-  return (
-    status !== "mismatch" ||
-    !["counts", "settings"].includes(reason) ||
-    (Array.isArray(observations) && observations.length === (load?.length ?? 1))
-  );
+  if (status !== "mismatch" || !["counts", "settings"].includes(reason))
+    return true;
+  const clocks = load?.length ?? 0;
+  if (
+    !Array.isArray(observations) ||
+    clocks !== (manager?.length ?? 0) ||
+    observations.length !== (timed ? clocks : 1) ||
+    !observations.length
+  )
+    return false;
+  // Trial checks precede the comparison and may stop even the first load.
+  if (reason === "settings" && row.outcome) return true;
+  if (timed && clocks !== 2) return false;
+  return completedLoadDifference(observations, expected) === reason;
 }
 
 /** The after checkpoint carries a completed clock pair for an unphased
@@ -110,8 +114,9 @@ export function loadDifference(sample, expected) {
 
 /** The worker compares loads first. Only matching loads (or a single peak
  * observation) reach the controller's comparison with the precheck. */
-export function completedLoadDifference([cold, reload], expected) {
+function completedLoadDifference([cold, reload], expected) {
   return (
-    (reload && loadDifference(reload, cold)) ?? loadDifference(cold, expected)
+    (reload && loadDifference(reload, cold)) ??
+    (expected && loadDifference(cold, expected))
   );
 }
