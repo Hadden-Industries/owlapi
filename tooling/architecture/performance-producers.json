@@ -180,19 +180,19 @@
     },
     {
       "id": "parser-jsonld",
-      "role": "producer",
+      "role": "delegate",
       "paths": [
         "util/benchmark-owlapi-jsonld.mjs"
       ],
       "callers": "Direct Node or comparison-format-performance.mjs dynamic input jsonld",
       "subject": "Checkout JS, generated jsonld fixtures",
-      "operation": "Syntax to RDF and end-to-end load, phase 14/15 controls and scaled mismatch gate",
+      "operation": "Syntax to RDF and end-to-end load, phase 14/15 controls and scaled mismatch gate, optional quad-budget graph proofs, list and refusal controls",
       "metrics": "sampleJsonLdEventLoop performance.now wall ms, heap bytes, operation, final turn and delay ms",
       "output": "JSON stdout",
       "readers": "Format comparison and parser maintainer",
-      "replacement": "Parser workload under common runner, identify checkout internals separately.",
+      "replacement": "Keep setupJsonLd as a checkout-only workload. Move the format caller to the common record path.",
       "parity": "Match predecessor case IDs, fixture digests, outcomes, warmups, sample boundaries and upper medians.",
-      "retirement": "Remove independent route after caller and reader parity."
+      "retirement": "Remove direct Node delegation after format caller and reader parity."
     },
     {
       "id": "parser-rdf-to-owl",
@@ -233,9 +233,9 @@
         "util/benchmarkSampling.mjs",
         "docs/performance/parser-benchmark-policy.json"
       ],
-      "callers": "Text parsers, RDF/XML and N3-based parsers delegate to runParserProgram. Remaining parser programs import sample variants.",
+      "callers": "Text parsers, RDF/XML, JSON-LD and N3-based parsers delegate to runParserProgram. Remaining parser programs import sample variants.",
       "subject": "Checkout operations",
-      "operation": "Warm up, sample and summarize each protocol",
+      "operation": "Warm up and sample each protocol, then project shared parser summaries",
       "metrics": "performance.now ms, 5 ms interval or explicit heap observations in bytes",
       "output": "Samples and upper medians, ordered parser observations and transitional stdout projection",
       "readers": "Parser programs",
@@ -251,7 +251,7 @@
       ],
       "callers": "Parser imports and comparison controller",
       "subject": "Host and parser controls",
-      "operation": "Check quiescence and bounded detection regression",
+      "operation": "Check quiescence and re-export the shared bounded detection gate",
       "metrics": "CPU times fraction, wall ms, heap bytes",
       "output": "Refusals and gate results",
       "readers": "Parser drivers and comparison admission",
@@ -267,7 +267,7 @@
         "util/benchmarkParserControls.mjs",
         "util/benchmarkRdfWorkloads.mjs"
       ],
-      "callers": "Text and RDF workloads via setupParserDocuments and setupRdfWorkloads",
+      "callers": "Text and RDF workloads via setupParserDocuments and setupRdfWorkloads, JSON-LD via benchmarkParserControls",
       "subject": "Generated checkout documents and phase-specific registries",
       "operation": "Prepare fixture identities, load documents and verify mismatch refusals",
       "metrics": "Documents, quads, axioms or refusals per operation, no independent clock",
@@ -696,6 +696,22 @@
       "replacement": "Shared process sampler",
       "parity": "Exercise launch failure and post-spawn death.",
       "retirement": "Keep one owner while referenced. Remove duplicates after parity."
+    },
+    {
+      "id": "parser-statistics",
+      "role": "shared",
+      "paths": [
+        "util/owlapi-reference/comparison-statistics.mjs"
+      ],
+      "callers": "benchmarkSampling.mjs and benchmarkEnvironment.mjs",
+      "subject": "Checkout parser samples",
+      "operation": "Compute independent upper medians and the JSON-LD mismatch gate",
+      "metrics": "Wall, operation, final turn and delay ms, heap bytes",
+      "output": "Ordered rows and bounded detection verdict",
+      "readers": "Parser report and format comparison",
+      "replacement": "summarizeParserProgram",
+      "parity": "Replay the archived JSON-LD baseline and ordered scale, split clocks and failure exit.",
+      "retirement": "Keep one estimator per protocol while referenced."
     },
     {
       "id": "group-statistics",
@@ -2400,6 +2416,7 @@
         "util/benchmarkEnvironment.test.js",
         "util/benchmarkParserRegistries.test.js",
         "util/benchmarkParserDocuments.test.js",
+        "util/benchmarkJsonLdWorkloads.test.js",
         "util/benchmarkRdfWorkloads.test.js"
       ],
       "callers": "Jest benchmark contract tests",

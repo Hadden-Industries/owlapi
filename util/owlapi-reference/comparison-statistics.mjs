@@ -181,3 +181,278 @@ export function tProbabilityWithin(logs, target) {
   const tail = incompleteBeta(df / 2, 0.5, df / (df + t * t)) / 2;
   return t < 0 ? tail : 1 - tail;
 }
+
+/** Upper middle for even sample counts, without mutating the observations. */
+export const parserMedian = (values) => {
+  const sorted = [...values].sort((left, right) => left - right);
+  return sorted[Math.floor(sorted.length / 2)];
+};
+
+function parserMedians(measurements, keys) {
+  return Object.fromEntries(
+    keys.map((key) => [
+      key,
+      parserMedian(measurements.map((entry) => entry[key])),
+    ]),
+  );
+}
+
+export const medianEventLoopTimes = (measurements) =>
+  parserMedians(measurements, ["wallMs", "operationMs", "postOperationMs"]);
+
+const DEFAULT_MAX_REGRESSION_FRACTION = 0.2;
+const DEFAULT_MAX_BOUNDED_DETECTION_HEAP_BYTES = 64 * 1024;
+
+const relativeChange = (baseline, candidate) =>
+  baseline === 0
+    ? candidate === 0
+      ? 0
+      : Number.POSITIVE_INFINITY
+    : candidate / baseline - 1;
+
+const requireNonNegativeFiniteNumber = (value, name) => {
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 0) {
+    throw new TypeError(`${name} must be a non-negative finite number`);
+  }
+  return value;
+};
+
+export const evaluateBoundedDetectionGate = ({
+  baseline,
+  candidate,
+  maxAbsolutePeakHeapDeltaBytes = DEFAULT_MAX_BOUNDED_DETECTION_HEAP_BYTES,
+  maxRelativeRegression = DEFAULT_MAX_REGRESSION_FRACTION,
+  scaleSamples,
+}) => {
+  const baselineWallMs = requireNonNegativeFiniteNumber(
+    baseline.wallMs,
+    "baseline.wallMs",
+  );
+  const candidateWallMs = requireNonNegativeFiniteNumber(
+    candidate.wallMs,
+    "candidate.wallMs",
+  );
+  const baselinePeakHeapDeltaBytes = requireNonNegativeFiniteNumber(
+    baseline.peakHeapDeltaBytes,
+    "baseline.peakHeapDeltaBytes",
+  );
+  const candidatePeakHeapDeltaBytes = requireNonNegativeFiniteNumber(
+    candidate.peakHeapDeltaBytes,
+    "candidate.peakHeapDeltaBytes",
+  );
+  requireNonNegativeFiniteNumber(
+    maxAbsolutePeakHeapDeltaBytes,
+    "maxAbsolutePeakHeapDeltaBytes",
+  );
+  requireNonNegativeFiniteNumber(
+    maxRelativeRegression,
+    "maxRelativeRegression",
+  );
+
+  const wallChange = relativeChange(baselineWallMs, candidateWallMs);
+  const peakHeapDeltaChange = relativeChange(
+    baselinePeakHeapDeltaBytes,
+    candidatePeakHeapDeltaBytes,
+  );
+  const withinWallLimit = wallChange <= maxRelativeRegression;
+  const withinRelativeHeapLimit = peakHeapDeltaChange <= maxRelativeRegression;
+  const withinAbsoluteHeapCeiling =
+    candidatePeakHeapDeltaBytes <= maxAbsolutePeakHeapDeltaBytes;
+  const usesAbsoluteHeapAlternative =
+    !withinRelativeHeapLimit && withinAbsoluteHeapCeiling;
+  const scale =
+    scaleSamples === undefined
+      ? undefined
+      : evaluateBoundedDetectionScale({
+          maxAbsolutePeakHeapDeltaBytes,
+          samples: scaleSamples,
+        });
+  const scalePass =
+    scale === undefined ? !usesAbsoluteHeapAlternative : scale.pass;
+
+  // Large parser workloads retain the relative heap gate. The absolute branch
+  // is only for designated mismatch signals, where allocator-sized changes can
+  // dominate a tiny denominator. That branch is unavailable without scaling
+  // evidence proving rejection did not copy or parse progressively larger input.
+  return Object.freeze({
+    maxAbsolutePeakHeapDeltaBytes,
+    maxRelativeRegression,
+    pass:
+      withinWallLimit &&
+      (withinRelativeHeapLimit || usesAbsoluteHeapAlternative) &&
+      scalePass,
+    peakHeapDeltaChange,
+    ...(scale === undefined ? {} : { scale }),
+    usesAbsoluteHeapAlternative,
+    wallChange,
+    withinAbsoluteHeapCeiling,
+    withinRelativeHeapLimit,
+    withinWallLimit,
+  });
+};
+
+export function evaluateBoundedDetectionScale({
+  maxAbsolutePeakHeapDeltaBytes = DEFAULT_MAX_BOUNDED_DETECTION_HEAP_BYTES,
+  samples,
+}) {
+  if (!Array.isArray(samples) || samples.length < 3) {
+    throw new TypeError(
+      "bounded detection scaling requires at least three samples",
+    );
+  }
+  let previousInputBytes = 0;
+  const peakHeapDeltas = samples.map(
+    ({ inputBytes, peakHeapDeltaBytes }, index) => {
+      const normalizedInputBytes = requireNonNegativeFiniteNumber(
+        inputBytes,
+        `samples[${index}].inputBytes`,
+      );
+      if (
+        normalizedInputBytes === 0 ||
+        normalizedInputBytes <= previousInputBytes
+      ) {
+        throw new TypeError(
+          "bounded detection sample sizes must be positive and strictly increasing",
+        );
+      }
+      previousInputBytes = normalizedInputBytes;
+      return requireNonNegativeFiniteNumber(
+        peakHeapDeltaBytes,
+        `samples[${index}].peakHeapDeltaBytes`,
+      );
+    },
+  );
+  requireNonNegativeFiniteNumber(
+    maxAbsolutePeakHeapDeltaBytes,
+    "maxAbsolutePeakHeapDeltaBytes",
+  );
+
+  return Object.freeze({
+    maxAbsolutePeakHeapDeltaBytes,
+    maxObservedPeakHeapDeltaBytes: Math.max(...peakHeapDeltas),
+    pass: peakHeapDeltas.every(
+      (peakHeapDeltaBytes) =>
+        peakHeapDeltaBytes <= maxAbsolutePeakHeapDeltaBytes,
+    ),
+  });
+}
+
+// The same-run Phase 14 control is diagnostic. The accepted measurements
+// remain the denominator, even when that control is faster or slower.
+const ACCEPTED_PHASE14_MISMATCH = Object.freeze({
+  peakHeapDeltaBytes: 42_816,
+  wallMs: 13.34,
+});
+
+function boundedDetection(rows) {
+  const samples = [
+    "generated-mismatch-1m-phase15-scale",
+    "generated-mismatch-4m-phase15-scale",
+    "generated-mismatch-large-phase15",
+  ].map((id) => {
+    const row = rows.get(id);
+    if (!row) throw Error("Missing bounded detection sample");
+    const { inputBytes, median } = row;
+    return {
+      inputBytes,
+      peakHeapDeltaBytes: median.peakHeapDeltaBytes,
+      wallMs: median.wallMs,
+    };
+  });
+  const { scale, ...pair } = evaluateBoundedDetectionGate({
+    baseline: ACCEPTED_PHASE14_MISMATCH,
+    candidate: samples.at(-1),
+    scaleSamples: samples,
+  });
+  return Object.freeze({
+    baseline: Object.freeze({
+      ...ACCEPTED_PHASE14_MISMATCH,
+      id: "phase14.accepted.generated-mismatch-large",
+    }),
+    pair: Object.freeze(pair),
+    pass: pair.pass,
+    scale: Object.freeze({ ...scale, samples: Object.freeze(samples) }),
+  });
+}
+
+// Preserve any prior exit status unless the original JSON-LD gate failed.
+export function parserGateExitCode(summary) {
+  return summary.gates?.boundedDetection.pass === false ? 1 : undefined;
+}
+
+// Only completed, validated runs enter this projection. Keep the samples in
+// native order. Output size describes the work, never a clock or divisor.
+export function summarizeParserProgram(
+  { sampling, observations },
+  measuredRuns,
+) {
+  const rows = new Map();
+  for (const {
+    id,
+    phase,
+    measurement,
+    index,
+    chunkSize,
+    inputBytes,
+    shape,
+  } of observations) {
+    if (phase !== "measured") continue;
+    if (!rows.has(id))
+      rows.set(id, {
+        ...(chunkSize === undefined ? {} : { chunkSize }),
+        id,
+        ...(inputBytes === undefined ? {} : { inputBytes }),
+        ...(shape === undefined ? {} : { shape }),
+        ...(sampling === "observed-heap"
+          ? { outputQuads: measurement.outputQuads }
+          : {}),
+        measurements: [],
+      });
+    const row = rows.get(id);
+    if (index !== row.measurements.length)
+      throw Error("Unexpected parser sample order");
+    row.measurements.push(measurement);
+  }
+  if (!rows.size) throw Error("Missing measured parser workloads");
+  for (const row of rows.values()) {
+    const { measurements } = row;
+    if (measurements.length !== measuredRuns)
+      throw Error("Incomplete measured parser workload");
+    row.median = parserMedians(
+      measurements,
+      Object.keys(measurements[0]).filter((key) => key !== "outputQuads"),
+    );
+  }
+  return {
+    results: Array.from(rows.values()),
+    ...(sampling === "jsonld-event-loop"
+      ? { gates: { boundedDetection: boundedDetection(rows) } }
+      : {}),
+  };
+}
+
+// The v3 reader validates the worker, definition and matching contract first.
+// A fully flushed failed worker is still evidence only, never a result.
+export function summarizeParserWorker(
+  contract,
+  { warmups, measuredRuns },
+  { status, phases },
+) {
+  if (status !== "completed") throw Error("Incomplete parser worker");
+  const groups = phases.slice(contract.firstUse ? 1 : 0);
+  if (groups.length !== contract.phases.length)
+    throw Error("Incomplete parser schedule");
+  const observations = groups.flatMap(({ id, samples }, position) => {
+    const workload = contract.phases[position];
+    if (workload.id !== id) throw Error("Unexpected parser workload");
+    return samples.slice(warmups).map((sample, index) => {
+      const measurement = { ...sample };
+      delete measurement.consumed;
+      return { ...workload, phase: "measured", index, measurement };
+    });
+  });
+  return summarizeParserProgram(
+    { sampling: contract.sampling, observations },
+    measuredRuns,
+  );
+}

@@ -3,7 +3,11 @@ import { readFileSync } from "node:fs";
 import { cpus, release, totalmem } from "node:os";
 import { performance } from "node:perf_hooks";
 import process from "node:process";
-import { groupedMedian } from "./owlapi-reference/comparison-statistics.mjs";
+import {
+  groupedMedian,
+  parserGateExitCode,
+  summarizeParserProgram,
+} from "./owlapi-reference/comparison-statistics.mjs";
 import { assertQuiescentMachine } from "./benchmarkEnvironment.mjs";
 
 const benchmarkPolicy = JSON.parse(
@@ -18,11 +22,10 @@ const benchmarkPolicy = JSON.parse(
 export const RUN_COUNT = benchmarkPolicy.measuredRuns;
 export const WARMUP_COUNT = benchmarkPolicy.warmupRuns;
 export const SAMPLE_INTERVAL_MS = 5;
-/** Upper middle for even sample counts, without mutating the observations. */
-export const median = (values) => {
-  const sorted = [...values].sort((left, right) => left - right);
-  return sorted[Math.floor(sorted.length / 2)];
-};
+export {
+  parserMedian as median,
+  medianEventLoopTimes,
+} from "./owlapi-reference/comparison-statistics.mjs";
 
 // A group is one batch. Its consumption count verifies the work, never a
 // denominator for converting the measured wall time into per-call timings.
@@ -154,18 +157,10 @@ const sampleWithFinalTurn = async (operation, wallAfterHeap, consume) => {
   };
 };
 
-export const sampleJsonLdEventLoop = (operation) =>
-  sampleWithFinalTurn(operation, true);
+export const sampleJsonLdEventLoop = (operation, consume) =>
+  sampleWithFinalTurn(operation, true, consume);
 export const sampleEventLoop = (operation, consume) =>
   sampleWithFinalTurn(operation, false, consume);
-
-export const medianEventLoopTimes = (measurements) => ({
-  wallMs: median(measurements.map(({ wallMs }) => wallMs)),
-  operationMs: median(measurements.map(({ operationMs }) => operationMs)),
-  postOperationMs: median(
-    measurements.map(({ postOperationMs }) => postOperationMs),
-  ),
-});
 
 /** Preserved sampling mode used by benchmark-owlapi-owl-to-rdf.mjs. */
 export const sampleObservedHeap = async (operation) => {
@@ -199,21 +194,32 @@ const parserSamplers = new Map([
   ["heap-wall-last", sampleHeapWallLast],
   ["heap", sampleHeap],
   ["event-loop", sampleEventLoop],
+  ["jsonld-event-loop", sampleJsonLdEventLoop],
 ]);
 
 // Retain first use and warmups for the common record path, without adding
 // another await to the operation or including projection in its clock.
 export async function runParserProgram(
   setup,
-  { check = assertQuiescentMachine, samplers = parserSamplers, observe } = {},
+  {
+    check = assertQuiescentMachine,
+    samplers = parserSamplers,
+    observe,
+    reportProof,
+  } = {},
 ) {
   await check();
+  const program = setup();
   const { sampling, fixture, protocol, inputSha256, firstUse, workloads } =
-    setup();
+    program;
   const sample = samplers.get(sampling);
   if (!sample) throw new Error("Unsupported parser sampling protocol");
   const observations = [];
-  const take = async ({ id, operation, unit, chunkSize }, phase, index) => {
+  const take = async (
+    { id, operation, unit, chunkSize, inputBytes },
+    phase,
+    index,
+  ) => {
     let count;
     const measurement = await sample(operation, (value) => {
       count = value;
@@ -221,6 +227,9 @@ export async function runParserProgram(
     if (!Number.isSafeInteger(count) || count <= 0)
       throw new Error("Missing parser consumption evidence");
     const observation = {
+      ...(phase === "first-use" || inputBytes === undefined
+        ? {}
+        : { inputBytes }),
       ...(chunkSize === undefined ? {} : { chunkSize }),
       id,
       phase,
@@ -232,6 +241,7 @@ export async function runParserProgram(
     observations.push(observation);
   };
   if (firstUse) await take(firstUse, "first-use", 0);
+  if (program.prepareWorkloads) await program.prepareWorkloads(reportProof);
   for (const workload of workloads) {
     for (let index = 0; index < WARMUP_COUNT; index += 1)
       await take(workload, "warmup", index);
@@ -269,27 +279,13 @@ function parserEnvironment() {
 }
 
 // Transitional projection for the existing comparison-format reader.
-export function parserReport({ fixture, protocol, firstUse, observations }) {
-  const rows = new Map();
-  for (const { id, phase, measurement, chunkSize } of observations) {
-    if (phase !== "measured") continue;
-    if (!rows.has(id)) rows.set(id, { chunkSize, measurements: [] });
-    rows.get(id).measurements.push(measurement);
-  }
-  const results = Array.from(rows, ([id, { measurements, chunkSize }]) => ({
-    ...(chunkSize === undefined ? {} : { chunkSize }),
-    id,
-    measurements,
-    median: Object.fromEntries(
-      Object.keys(measurements[0]).map((key) => [
-        key,
-        median(measurements.map((entry) => entry[key])),
-      ]),
-    ),
-  }));
+export function parserReport(run) {
+  const { fixture, protocol, firstUse } = run;
+  const { results, gates } = summarizeParserProgram(run, RUN_COUNT);
   return {
     environment: parserEnvironment(),
     firstUse,
+    ...(gates && { gates }),
     measuredOn: new Date().toISOString(),
     protocol: {
       ...protocol,
@@ -308,5 +304,8 @@ export function parserReport({ fixture, protocol, firstUse, observations }) {
 
 export async function printParserProgram(setup) {
   const run = await runParserProgram(setup);
-  process.stdout.write(`${JSON.stringify(parserReport(run), null, 2)}\n`);
+  const report = parserReport(run);
+  process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
+  const exitCode = parserGateExitCode(report);
+  if (exitCode !== undefined) process.exitCode = exitCode;
 }
