@@ -274,8 +274,17 @@ function clocks(sample) {
   return result;
 }
 
+// Success reports matching counts once. Discarding a separate failure report
+// could hide a contradictory reload behind those counts.
+function checkMeasuredObservations(sample) {
+  if (sample.status === "completed" && Object.hasOwn(sample, "observations"))
+    throw Error(
+      "Inconsistent performance worker progress: observations on success",
+    );
+}
+
 /** Preserve observed evidence on excluded attempts. Reject malformed completed
- * clock pairs rather than attributing instrumentation errors to the package. */
+ * clocks or observations rather than attributing protocol errors to the package. */
 export function workerReading(sample, expected, metric, qos) {
   return withBinding(
     classifyReading(sample, expected, metric, qos),
@@ -284,6 +293,7 @@ export function workerReading(sample, expected, metric, qos) {
 }
 
 function classifyReading(sample, expected, metric, qos) {
+  checkMeasuredObservations(sample);
   const timed = metric !== "process.peak-working-set";
   const evidence = {
     ...observedPeaks(sample),
@@ -736,6 +746,7 @@ export function measurementProgress(
       );
     if (untimed) checkPrecheck(message);
     else {
+      checkMeasuredObservations(message);
       if (message.observations) {
         requireProgress(Array.isArray(message.observations));
         message.observations.forEach(checkedObservation);

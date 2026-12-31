@@ -1953,6 +1953,62 @@ it("stops before host polling if the finished worker cannot be flushed", async (
 const changedCounts = { ...verifiedCold, axioms: 0 };
 const changedSettings = { ...changedCounts, settings: digest("changed") };
 
+it.each(["both", "process.peak-working-set"])(
+  "rejects failure observations on completed %s verdicts",
+  async (metric) => {
+    const { measurementProgress, workerReading } =
+      await import("./worker-readings.mjs");
+    const request = join(directory, "request");
+    writeFileSync(request, "{}");
+    const { accept, progress } = measurementProgress(
+      { metric },
+      outcome.module,
+      request,
+    );
+    const timed = metric === "both";
+    const operation = {
+      module: outcome.module,
+      ...(timed && { load: [90], manager: [60] }),
+    };
+    const completed = {
+      module: outcome.module,
+      ...(timed && { load: [90, 80], manager: [60, 50] }),
+    };
+    accept({ kind: "binding", module: outcome.module }, 0);
+    accept({ kind: "checkpoint", phase: "before" }, 0);
+    accept({ kind: "checkpoint", phase: "after", operation }, 1);
+    if (timed) {
+      accept(
+        { kind: "cold", module: outcome.module, observation: verifiedCold },
+        2,
+      );
+      accept({ kind: "reload", ...completed }, 2);
+    }
+    const verdict = {
+      ...completed,
+      ...verifiedCold,
+      kind: "verdict",
+      status: "completed",
+    };
+    const classify = (sample) =>
+      workerReading({ ...sample, checkpoints }, outcome, metric);
+    expect(classify(verdict).status).toBe("loaded");
+    for (const observations of [
+      timed ? [verifiedCold, changedCounts] : [changedCounts],
+      timed ? [verifiedCold, verifiedCold] : [verifiedCold],
+      verifiedCold,
+      null,
+    ]) {
+      const invalid = { ...verdict, observations };
+      expect(() => accept(invalid, 2)).toThrow(/progress/);
+      expect(progress.verdict).toBeUndefined();
+      expect(() => classify(invalid)).toThrow(/observations/);
+    }
+    accept(verdict, 2);
+    expect(progress.verdict).toEqual(verdict);
+  },
+);
+
 function trialEvidence(observations) {
   const trialFailure = digest("trial");
   return {
