@@ -2,7 +2,7 @@ import { reportView } from "./comparison-report-connector.mjs";
 import { isDeepStrictEqual } from "node:util";
 import { readFileSync } from "node:fs";
 import { comparisonFixtureRecovery } from "./comparison-fixtures.mjs";
-import { median } from "./comparison-performance.mjs";
+import { median } from "./comparison-statistics.mjs";
 import {
   comparisonReportRows,
   profileNames,

@@ -1,16 +1,11 @@
-import { median } from "./comparison-performance.mjs";
+import {
+  mean,
+  median,
+  signInterval,
+  studentCritical,
+  variance,
+} from "./comparison-statistics.mjs";
 
-const mean = (values) =>
-  values.reduce((sum, value) => sum + value, 0) / values.length;
-const variance = (values) => {
-  if (values.length < 2) return 0;
-  const origin = values[0];
-  const average = mean(values.map((value) => value - origin));
-  return (
-    values.reduce((sum, value) => sum + (value - origin - average) ** 2, 0) /
-    (values.length - 1)
-  );
-};
 const positiveSample = (value) => Number.isSafeInteger(value) && value > 0;
 const blockOrder = ["AB", "BA", "BA", "AB"];
 export const balancedPilotDesign = Object.freeze({
@@ -95,53 +90,6 @@ export function balancedLoadPlan({
 export function plannedBlockCount(sigma, delta, maximum) {
   const blocks = Math.ceil(7.85 * (sigma / delta) ** 2) + 2;
   return { blocks, status: blocks > maximum ? "below-resolution" : "planned" };
-}
-
-// Two-sided 95% Student critical values for 1 through 30 degrees of freedom.
-const tCritical = [
-  12.706204736, 4.30265273, 3.182446305, 2.776445105, 2.570581836, 2.446911851,
-  2.364624252, 2.306004135, 2.262157163, 2.228138852, 2.20098516, 2.17881283,
-  2.160368656, 2.144786688, 2.131449546, 2.119905299, 2.109815578, 2.10092204,
-  2.093024054, 2.085963447, 2.079613845, 2.073873068, 2.06865761, 2.063898562,
-  2.059538553, 2.055529439, 2.051830516, 2.048407142, 2.045229642, 2.042272456,
-];
-
-function studentCritical(degrees) {
-  if (degrees <= tCritical.length) return tCritical[degrees - 1];
-  // Cornish-Fisher expansion through order df^-4 beyond the tabulated range.
-  const z = 1.959963984540054;
-  return (
-    z +
-    (z ** 3 + z) / (4 * degrees) +
-    (5 * z ** 5 + 16 * z ** 3 + 3 * z) / (96 * degrees ** 2) +
-    (3 * z ** 7 + 19 * z ** 5 + 17 * z ** 3 - 15 * z) / (384 * degrees ** 3) +
-    (79 * z ** 9 + 776 * z ** 7 + 1482 * z ** 5 - 1920 * z ** 3 - 945 * z) /
-      (92160 * degrees ** 4)
-  );
-}
-
-function signInterval(values, alpha) {
-  const sorted = [...values].sort((a, b) => a - b);
-  const n = sorted.length;
-  // Accumulate the binomial tail in log space so large rosters do not start at zero.
-  let logProbability = -n * Math.LN2;
-  let tail = 0;
-  let excluded = 0;
-  for (let i = 0; i < Math.ceil(n / 2); i++) {
-    const next = tail + Math.exp(logProbability);
-    if (next > alpha / 2) break;
-    tail = next;
-    excluded = i + 1;
-    logProbability += Math.log(n - i) - Math.log(i + 1);
-  }
-  return {
-    lower: excluded ? sorted[excluded - 1] : null,
-    upper: excluded ? sorted[n - excluded] : null,
-    confidence: 1 - 2 * tail,
-    below: sorted.filter((value) => value < 1).length,
-    equal: sorted.filter((value) => value === 1).length,
-    above: sorted.filter((value) => value > 1).length,
-  };
 }
 
 const ratioBlock = ([a, b]) => ({

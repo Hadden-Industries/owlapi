@@ -16,6 +16,7 @@ import {
   assertSourceQualificationOutputDirectory,
   installCandidate,
   installedContentFiles,
+  loadPublicApi,
 } from "./comparison-subject.mjs";
 import { sha256 } from "./comparison-evidence.mjs";
 import { retainedDependencyGraphIdentity } from "./comparison-release-evidence.mjs";
@@ -38,6 +39,87 @@ import { join } from "node:path";
 const repository = fileURLToPath(new URL("../../", import.meta.url));
 
 describe("checkout-local benchmark campaigns", () => {
+  it("reports the actual public entries selected for a load", async () => {
+    const entries = [];
+    const api = await loadPublicApi({
+      packageDirectory: repository,
+      onResolve: (subpath, path) => entries.push([subpath, path]),
+    });
+    expect(api.OWLManager).toBeDefined();
+    expect(entries).toEqual(
+      ["apibinding", "formats", "io", "model", "util"].map((subpath) => [
+        subpath,
+        join(repository, subpath, "index.js"),
+      ]),
+    );
+  });
+
+  it("checks a selected version before the archive and defaults to the checkout", async () => {
+    const root = await mkdtemp(join(tmpdir(), "owlapi-version-"));
+    try {
+      const version = "0.1.0";
+      expect(version).not.toBe(PACKAGE_VERSION);
+      await writeFile(
+        join(root, "candidate-manifest.json"),
+        JSON.stringify({
+          package: { name: PACKAGE_NAME, version },
+          tarball: { fileName: "../invalid.tgz" },
+        }),
+      );
+      await expect(installCandidate(root, root)).rejects.toThrow(
+        /unexpected package coordinate/u,
+      );
+      await expect(
+        installCandidate(root, root, { expectedVersion: version }),
+      ).rejects.toThrow(/must be a basename/u);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("restricts unbound versioned installs to the selected archive and registry dependencies", async () => {
+    const root = await mkdtemp(join(tmpdir(), "owlapi-install-args-"));
+    const original = process.env.npm_execpath;
+    try {
+      const pkg = { name: PACKAGE_NAME, version: "0.1.0" };
+      const fileName = "package.tgz";
+      await writeFile(join(root, fileName), "fixture");
+      await writeFile(
+        join(root, "candidate-manifest.json"),
+        JSON.stringify({
+          package: pkg,
+          tarball: { fileName, sha256: sha256("fixture") },
+        }),
+      );
+      // Capture the real process arguments without invoking npm or a registry.
+      process.env.npm_execpath = join(root, "capture.mjs");
+      await writeFile(
+        process.env.npm_execpath,
+        `import { mkdirSync, writeFileSync } from "node:fs";
+         mkdirSync("node_modules/owlapi", { recursive: true });
+         writeFileSync("node_modules/owlapi/package.json", JSON.stringify(${JSON.stringify(pkg)}));
+         console.log(JSON.stringify(process.argv.slice(2)));`,
+      );
+      await installCandidate(root, root, { expectedVersion: pkg.version });
+      expect(
+        JSON.parse(await readFile(join(root, "candidate-install.log"), "utf8")),
+      ).toEqual(
+        expect.arrayContaining([
+          "install",
+          "--ignore-scripts",
+          "--allow-file=root",
+          "--allow-directory=none",
+          "--allow-git=none",
+          "--allow-remote=none",
+        ]),
+      );
+    } finally {
+      if (original === undefined) delete process.env.npm_execpath;
+      else process.env.npm_execpath = original;
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
   it("rejects an external directory alias leading into tracked source", async () => {
     const root = await mkdtemp(join(tmpdir(), "owlapi-output-alias-")),
       alias = join(root, "alias");

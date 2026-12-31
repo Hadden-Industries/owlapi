@@ -32,9 +32,9 @@ import {
 import {
   hasMemoryCheckpoints,
   measureComparisonWorker,
-  median,
   summarizeBenchmarkMemory,
 } from "./comparison-performance.mjs";
+import { median } from "./comparison-statistics.mjs";
 import { verifyBenchmarkApiSemantics } from "../verify-benchmark-api-semantics.mjs";
 import { verifyBenchmarkIoSemantics } from "../verify-benchmark-io-semantics.mjs";
 import { readFrozenBenchmarkInput } from "./comparison-frozen-baselines.mjs";

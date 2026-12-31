@@ -56,6 +56,8 @@ const sourceFiles = [
   "webvowl-open.mjs",
   "ReadLoadRecording.java",
   "../run-comparison-js.mjs",
+  "../comparison-load.mjs",
+  "../comparison-statistics.mjs",
   "../RunOntologyComparisonCase.java",
   "../comparison-campaign.mjs",
   "../comparison-cases.mjs",
@@ -446,6 +448,7 @@ async function profileSource() {
     ...shippedPaths,
     "util/owlapi-reference/profiling",
     "util/owlapi-reference/run-comparison-js.mjs",
+    "util/owlapi-reference/comparison-load.mjs",
   ]);
   const measuredSource = git(root, "rev-parse", "HEAD");
   const selectedIds = values.only ? new Set(values.only.split(",")) : undefined;

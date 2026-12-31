@@ -162,6 +162,8 @@ const comparisonInputs = [
   "./comparison-rdfxml-expansion.mjs",
   "./ExpandRdfXmlEntities.java",
   "./run-comparison-js.mjs",
+  "./comparison-load.mjs",
+  "./comparison-statistics.mjs",
   "./comparison-functional-witness.mjs",
   "../../scripts/release-file-utils.mjs",
   "./comparison-evidence.mjs",

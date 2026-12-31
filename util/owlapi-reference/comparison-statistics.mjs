@@ -1,0 +1,146 @@
+/** Numeric kernels shared by comparison replay and browser readers.
+ * Callers supply finite samples and validate their experiment design. */
+
+/** Median of a nonempty sample, leaving the input order untouched. */
+export const median = (values) => {
+  const sorted = [...values].sort((left, right) => left - right);
+  const center = Math.floor(sorted.length / 2);
+  return sorted.length % 2
+    ? sorted[center]
+    : (sorted[center - 1] + sorted[center]) / 2;
+};
+
+/** Arithmetic mean of a nonempty sample. */
+export const mean = (values) =>
+  values.reduce((sum, value) => sum + value, 0) / values.length;
+
+/** Sample variance about a shifted origin, or zero below two samples. */
+export const variance = (values) => {
+  if (values.length < 2) return 0;
+  const origin = values[0];
+  const average = mean(values.map((value) => value - origin));
+  return (
+    values.reduce((sum, value) => sum + (value - origin - average) ** 2, 0) /
+    (values.length - 1)
+  );
+};
+
+// Two-sided 95% Student critical values for 1 through 30 degrees of freedom.
+const tCritical = [
+  12.706204736, 4.30265273, 3.182446305, 2.776445105, 2.570581836, 2.446911851,
+  2.364624252, 2.306004135, 2.262157163, 2.228138852, 2.20098516, 2.17881283,
+  2.160368656, 2.144786688, 2.131449546, 2.119905299, 2.109815578, 2.10092204,
+  2.093024054, 2.085963447, 2.079613845, 2.073873068, 2.06865761, 2.063898562,
+  2.059538553, 2.055529439, 2.051830516, 2.048407142, 2.045229642, 2.042272456,
+];
+
+/** Two-sided 95% Student critical value for positive integral degrees of freedom. */
+export function studentCritical(degrees) {
+  if (degrees <= tCritical.length) return tCritical[degrees - 1];
+  // Cornish-Fisher expansion through order df^-4 beyond the tabulated range.
+  const z = 1.959963984540054;
+  return (
+    z +
+    (z ** 3 + z) / (4 * degrees) +
+    (5 * z ** 5 + 16 * z ** 3 + 3 * z) / (96 * degrees ** 2) +
+    (3 * z ** 7 + 19 * z ** 5 + 17 * z ** 3 - 15 * z) / (384 * degrees ** 3) +
+    (79 * z ** 9 + 776 * z ** 7 + 1482 * z ** 5 - 1920 * z ** 3 - 945 * z) /
+      (92160 * degrees ** 4)
+  );
+}
+
+/** Exact two-sided sign interval and counts relative to one for paired ratios.
+ * Unbounded endpoints are null when the sample cannot support the requested alpha. */
+export function signInterval(values, alpha) {
+  const sorted = [...values].sort((a, b) => a - b);
+  const n = sorted.length;
+  // Accumulate the binomial tail in log space so large rosters do not start at zero.
+  let logProbability = -n * Math.LN2;
+  let tail = 0;
+  let excluded = 0;
+  for (let i = 0; i < Math.ceil(n / 2); i++) {
+    const next = tail + Math.exp(logProbability);
+    if (next > alpha / 2) break;
+    tail = next;
+    excluded = i + 1;
+    logProbability += Math.log(n - i) - Math.log(i + 1);
+  }
+  return {
+    lower: excluded ? sorted[excluded - 1] : null,
+    upper: excluded ? sorted[n - excluded] : null,
+    confidence: 1 - 2 * tail,
+    below: sorted.filter((value) => value < 1).length,
+    equal: sorted.filter((value) => value === 1).length,
+    above: sorted.filter((value) => value > 1).length,
+  };
+}
+
+// Lanczos approximation used to normalize the incomplete beta distribution.
+const lanczosCoefficients = [
+  676.5203681218851, -1259.1392167224028, 771.3234287776531, -176.6150291621406,
+  12.507343278686905, -0.13857109526572012, 9.984369578019572e-6,
+  1.5056327351493116e-7,
+];
+
+/** Log gamma for positive arguments used in the Student tail. */
+function logGamma(value) {
+  const z = value - 1;
+  const sum = lanczosCoefficients.reduce(
+    (total, coefficient, index) => total + coefficient / (z + index + 1),
+    0.9999999999998099,
+  );
+  const t = z + 7.5;
+  return (
+    0.5 * Math.log(2 * Math.PI) + (z + 0.5) * Math.log(t) - t + Math.log(sum)
+  );
+}
+
+/** Evaluate the continued fraction or reject nonconvergence. */
+function betaFraction(a, b, x) {
+  const tiny = 1e-300;
+  const safe = (value) => (Math.abs(value) < tiny ? tiny : value);
+  let c = 1;
+  let d = 1 / safe(1 - ((a + b) * x) / (a + 1));
+  let value = d;
+  for (let k = 1; k <= 200; k++) {
+    const twice = 2 * k;
+    const advance = (numerator) => {
+      d = 1 / safe(1 + numerator * d);
+      c = safe(1 + numerator / c);
+      return c * d;
+    };
+    value *= advance((k * (b - k) * x) / ((a + twice - 1) * (a + twice)));
+    const step = advance(
+      -((a + k) * (a + b + k) * x) / ((a + twice) * (a + twice + 1)),
+    );
+    value *= step;
+    if (Math.abs(step - 1) <= 3e-14) return value;
+  }
+  throw Error("Student t tail did not converge");
+}
+
+/** Regularized incomplete beta for positive shape parameters and x in [0,1]. */
+function incompleteBeta(a, b, x) {
+  if (x <= 0 || x >= 1) return x <= 0 ? 0 : 1;
+  if (x > (a + 1) / (a + b + 2)) return 1 - incompleteBeta(b, a, 1 - x);
+  const scale = Math.exp(
+    logGamma(a + b) -
+      logGamma(a) -
+      logGamma(b) +
+      a * Math.log(x) +
+      b * Math.log1p(-x),
+  );
+  return (scale * betaFraction(a, b, x)) / a;
+}
+
+/** One-sided Student probability for paired log ratios against a log target.
+ * Constant samples must beat the target strictly. Nonconvergent tails throw. */
+export function tProbabilityWithin(logs, target) {
+  const average = mean(logs);
+  const df = logs.length - 1;
+  const squared = logs.reduce((sum, value) => sum + (value - average) ** 2, 0);
+  if (squared === 0) return average < target ? 0 : 1;
+  const t = (average - target) / Math.sqrt(squared / (df * logs.length));
+  const tail = incompleteBeta(df / 2, 0.5, df / (df + t * t)) / 2;
+  return t < 0 ? tail : 1 - tail;
+}

@@ -156,8 +156,10 @@ function accountingBounds(point, protocol) {
     : { start: NaN, end: NaN };
 }
 
-/** Rebuild the upper estimate from each full accounting interval touching a worker. */
-function backgroundActivity(limit, events, windows, protocol) {
+/** Rebuild outside-job CPU coverage and estimates from ordered accounting
+ * events and worker windows. Count full intervals touching any worker.
+ * Reject noncanonical limits and unknown protocol versions. */
+export function backgroundActivity(limit, events, windows, protocol) {
   if (normalizeBackgroundCpuLimit(limit) !== limit)
     throw Error(
       "The measurement plan does not contain a canonical background CPU limit",

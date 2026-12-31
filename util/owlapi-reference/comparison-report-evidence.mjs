@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { lstat, mkdir, readFile, realpath, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { median } from "./comparison-statistics.mjs";
 import { readControllerBlob } from "../../scripts/release-controller-blob.mjs";
 import { analyzeBalancedLoads } from "./comparison-blocks.mjs";
 import {
@@ -25,7 +26,6 @@ import {
 } from "./comparison-report-edition.mjs";
 import { resolveComparisonCatalogue } from "./comparison-fixtures.mjs";
 import {
-  median,
   readSourceLoadTrial,
   reportSourceLoadSummary,
   sourceThroughLoadClock,

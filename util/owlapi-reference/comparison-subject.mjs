@@ -178,9 +178,12 @@ export function assertRegistryQualificationOutputDirectory(output) {
     );
 }
 
+/** Import selected public exports, notifying a synchronous observer of each
+ * contained (subpath, absolute path) before import. Observer errors propagate. */
 export const loadPublicApi = async ({
   packageDirectory,
   consumerDirectory,
+  onResolve,
   includeManchesterRenderer = false,
   includeProfiles = false,
   includeSearch = false,
@@ -211,22 +214,24 @@ export const loadPublicApi = async ({
         throw new Error(
           "Ontology qualification resolved outside the selected package.",
         );
+      onResolve?.(subpath, path);
       return import(pathToFileURL(path).href);
     }),
   );
   return Object.assign({}, ...modules);
 };
 
-/** Native npm installs only the verified retained tarball; Java never enters runtime deps. */
+/** Verify the retained tarball and installed package against the caller's
+ * pinned version, defaulting both identity checks to the checkout version. */
 export const installCandidate = async (
   candidateDirectory,
   outputDirectory,
-  { consumerLock, offline = false } = {},
+  { consumerLock, offline = false, expectedVersion } = {},
 ) => {
   const candidate = JSON.parse(
     await readFile(join(candidateDirectory, "candidate-manifest.json"), "utf8"),
   );
-  assertPackageIdentity(candidate.package);
+  assertPackageIdentity(candidate.package, expectedVersion);
   if (basename(candidate.tarball.fileName) !== candidate.tarball.fileName)
     throw new Error("Candidate tarball must be a basename");
   const tarballPath = resolve(candidateDirectory, candidate.tarball.fileName);
@@ -274,6 +279,16 @@ export const installCandidate = async (
       "--ignore-scripts",
       "--no-audit",
       "--no-fund",
+      // Only the root archive may come from disk when a measurement
+      // resolves its dependency graph without a retained consumer lock.
+      ...(expectedVersion !== undefined && !bound
+        ? [
+            "--allow-file=root",
+            "--allow-directory=none",
+            "--allow-git=none",
+            "--allow-remote=none",
+          ]
+        : []),
       ...(offline ? ["--offline"] : []),
     ],
     {
@@ -291,6 +306,7 @@ export const installCandidate = async (
         "utf8",
       ),
     ),
+    expectedVersion,
   );
   return {
     packageDirectory: join(consumerDirectory, "node_modules", "owlapi"),

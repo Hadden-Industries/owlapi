@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readControllerBlob } from "../../scripts/release-controller-blob.mjs";
 import { sha256 } from "./comparison-evidence.mjs";
-import { median } from "./comparison-performance.mjs";
+import { median } from "./comparison-statistics.mjs";
 
 const digest = /^[a-f0-9]{64}$/u;
 const series = ["main", "reverse"];

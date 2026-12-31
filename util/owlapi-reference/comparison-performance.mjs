@@ -11,6 +11,7 @@ import {
 } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
+import { median } from "./comparison-statistics.mjs";
 import { executeComparisonProcess } from "./comparison-oracle.mjs";
 import { comparisonIdentity } from "./comparison-evidence.mjs";
 
@@ -194,14 +195,6 @@ export async function measureComparisonWorker(
   }
   return { ...result, checkpoints };
 }
-
-export const median = (values) => {
-  const sorted = [...values].sort((left, right) => left - right);
-  const center = Math.floor(sorted.length / 2);
-  return sorted.length % 2
-    ? sorted[center]
-    : (sorted[center - 1] + sorted[center]) / 2;
-};
 
 /** Compute process-footprint medians from paired OS checkpoints in each cold trial. */
 export function summarizeBenchmarkMemory(trials) {

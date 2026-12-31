@@ -6,13 +6,11 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { performance } from "node:perf_hooks";
 import { isDeepStrictEqual } from "node:util";
 import { randomUUID } from "node:crypto";
+import { median } from "./owlapi-reference/comparison-statistics.mjs";
 import { runJavaObservation } from "./owlapi-reference/run-java-observation.mjs";
 import { loadPublicApi } from "./owlapi-reference/comparison-subject.mjs";
 import { readFrozenBenchmarkInput } from "./owlapi-reference/comparison-frozen-baselines.mjs";
-import {
-  median,
-  performanceWorkerReporter,
-} from "./owlapi-reference/comparison-performance.mjs";
+import { performanceWorkerReporter } from "./owlapi-reference/comparison-performance.mjs";
 
 const require = createRequire(import.meta.url);
 const {
