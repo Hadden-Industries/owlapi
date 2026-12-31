@@ -30,6 +30,7 @@ export const OWLManager = {
     return {
       getBehaviorProfileId: () => behaviorProfileId,
       getImportsClosure: root => new Set([root]),
+      getOntologyFormat: () => undefined,
       async loadOntologyFromOntologyDocument({text}) {
         if (used || text === "refuse") throw Error("private-path");
         used = true;

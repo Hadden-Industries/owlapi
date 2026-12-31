@@ -10,69 +10,114 @@ function sortedDigest(hashes) {
   return hash.digest("hex");
 }
 
-function documentOutcome(ontology) {
-  const { ontologyIRI, versionIRI } = ontology.getOntologyID();
+// Number references by their occurrences, never by a fresh parser scope.
+// Source labels only break ties. DEC-171 requires structural comparison for
+// differing digests, including unresolved symmetries after relabelling.
+function referenceIndex(blankKind) {
   const labels = new Map();
   const pending = [];
-  const axioms = [];
-  const annotations = [];
 
-  // A fresh parser scope must not change the result. Assign each individual
-  // a document-local number using the shapes and positions of its occurrences.
-  // Tied contexts use source labels, so differences still need the structural
-  // comparison prescribed by DEC-171. Never merge equally shaped individuals.
-  function collect(values, kind, hashes) {
-    for (const value of values) {
-      const references = [];
-      const shape = JSON.stringify(value.toStructuralTuple(), (_, tuple) => {
-        if (!Array.isArray(tuple) || tuple[0] !== "OWLAnonymousIndividual")
-          return tuple;
-        // json-identity-contract: ordered-tuple; owner: performance model outcome; reason: The type, scope and local identifier are positional and distinguish individual references within one document.
-        const key = JSON.stringify(tuple);
-        if (!labels.has(key)) labels.set(key, { key, uses: [] });
-        references.push(labels.get(key));
-        return ["OWLAnonymousIndividual"];
-      });
-      const hash = digest(shape);
-      if (!references.length) hashes.push(hash);
-      else {
-        references.forEach((label, index) =>
-          label.uses.push(digest(JSON.stringify([kind, hash, index]))),
-        );
-        pending.push({ hash, references, hashes });
-      }
+  function collect(tuple, context, hashes) {
+    const references = [];
+    const shape = JSON.stringify(tuple, (_, part) => {
+      if (!Array.isArray(part) || part[0] !== blankKind) return part;
+      // Scoped identity is needed only during collection, never in the result.
+      const key = digest(JSON.stringify(part));
+      if (!labels.has(key))
+        labels.set(key, { tie: digest(part.at(-1)), uses: [] });
+      references.push(labels.get(key));
+      return [blankKind];
+    });
+    const hash = digest(shape);
+    if (!references.length) hashes.push(hash);
+    else {
+      references.forEach((label, index) =>
+        label.uses.push(digest(JSON.stringify([context, hash, index]))),
+      );
+      pending.push({ hash, references, hashes });
     }
   }
 
-  collect(ontology.getAxioms(), "axiom", axioms);
-  collect(ontology.getAnnotations(), "annotation", annotations);
-  const individuals = [...labels.values()];
-  for (const label of individuals)
-    label.order = sortedDigest(label.uses) + label.key;
-  individuals.sort((a, b) =>
-    a.order < b.order ? -1 : a.order > b.order ? 1 : 0,
-  );
-  individuals.forEach((label, id) => {
-    label.id = id;
-  });
-  for (const { hash, references, hashes } of pending)
-    hashes.push(digest(JSON.stringify([hash, references.map(({ id }) => id)])));
+  function finish() {
+    const individuals = [...labels.values()];
+    for (const label of individuals)
+      label.order = sortedDigest(label.uses) + label.tie;
+    individuals.sort((a, b) =>
+      a.order < b.order ? -1 : a.order > b.order ? 1 : 0,
+    );
+    individuals.forEach((label, id) => {
+      label.id = id;
+    });
+    for (const { hash, references, hashes } of pending)
+      hashes.push(
+        digest(JSON.stringify([hash, references.map(({ id }) => id)])),
+      );
+  }
 
-  return digest(
-    JSON.stringify([
-      ontologyIRI?.value ?? null,
-      versionIRI?.value ?? null,
-      [...ontology.getImportsDeclarations()].map(({ iri }) => iri.value).sort(),
-      sortedDigest(axioms),
-      sortedDigest(annotations),
-    ]),
-  );
+  return { collect, finish };
 }
 
-/** Bind the root separately from its unordered transitive imports. */
-export function modelOutcome(root, closure) {
+function rdfTerm({ termType, value, datatype, language, direction }) {
+  return termType === "Literal"
+    ? [termType, value, datatype.value, language, direction ?? null]
+    : [termType, value];
+}
+
+// RDF metadata blank labels are local to one parse, independent of OWL identities.
+function unparsedOutcome(format) {
+  const metadata = format?.getOntologyLoaderMetaData();
+  if (!metadata) return null;
+  const blanks = referenceIndex("BlankNode");
+  const hashes = [];
+  for (const { subject, predicate, object } of metadata.getUnparsedTriples())
+    blanks.collect(
+      [rdfTerm(subject), rdfTerm(predicate), rdfTerm(object)],
+      "triple",
+      hashes,
+    );
+  blanks.finish();
+  return sortedDigest(hashes);
+}
+
+function collectDocument(ontology, isRoot, individuals, manager) {
+  const { ontologyIRI, versionIRI } = ontology.getOntologyID();
+  const declarations = [];
+  for (const { iri } of ontology.getImportsDeclarations())
+    declarations.push(digest(JSON.stringify(iri.value)));
+  const document = digest(
+    JSON.stringify([
+      isRoot,
+      ontologyIRI?.value ?? null,
+      versionIRI?.value ?? null,
+      sortedDigest(declarations),
+      unparsedOutcome(manager.getOntologyFormat(ontology)),
+    ]),
+  );
+  const axioms = [];
+  const annotations = [];
+  for (const value of ontology.getAxioms())
+    individuals.collect(value.toStructuralTuple(), document + "axiom", axioms);
+  for (const value of ontology.getAnnotations())
+    individuals.collect(
+      value.toStructuralTuple(),
+      document + "annotation",
+      annotations,
+    );
+
+  return () =>
+    digest(document + sortedDigest(axioms) + sortedDigest(annotations));
+}
+
+/** Resolve OWL references across the whole closure before hashing any document. */
+export function modelOutcome(root, closure, manager) {
+  const individuals = referenceIndex("OWLAnonymousIndividual");
+  const rootOutcome = collectDocument(root, true, individuals, manager);
   const imports = [];
   for (const member of closure)
-    if (member !== root) imports.push(documentOutcome(member));
-  return digest(documentOutcome(root) + sortedDigest(imports));
+    if (member !== root)
+      imports.push(collectDocument(member, false, individuals, manager));
+  individuals.finish();
+  return digest(
+    rootOutcome() + sortedDigest(imports.map((outcome) => outcome())),
+  );
 }

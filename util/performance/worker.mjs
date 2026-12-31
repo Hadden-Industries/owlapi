@@ -103,7 +103,7 @@ async function measure() {
     )
       return failure("mismatch", "counts");
     counts = { axioms, imports };
-    if (untimed) counts.outcome = modelOutcome(root, closure);
+    if (untimed) counts.outcome = modelOutcome(root, closure, sample.manager);
     if (timed) {
       const { sourceToLoadNanos, wallNanos } = sample;
       if (
