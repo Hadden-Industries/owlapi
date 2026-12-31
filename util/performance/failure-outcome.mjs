@@ -3,8 +3,41 @@ import {
   comparisonStageFailure,
 } from "../owlapi-reference/comparison-evidence.mjs";
 
+/** Hash only RDF descriptor fields, even when a parser adds private metadata. */
+function statementIdentity(details, quad) {
+  const terms = quad
+    ? [quad.graph, quad.subject, quad.predicate, quad.object]
+    : null;
+  if (
+    terms?.every(
+      (term) =>
+        typeof term?.termType === "string" && typeof term.value === "string",
+    )
+  ) {
+    const text = (field) => (typeof field === "string" ? field : null);
+    const term = ({ termType, value, datatype, language, direction }) =>
+      termType === "Literal"
+        ? [
+            termType,
+            value,
+            text(datatype?.termType),
+            text(datatype?.value),
+            text(language),
+            text(direction),
+          ]
+        : [termType, value];
+    return comparisonIdentity(terms.map(term));
+  }
+  const { graph, subject, predicate, object } = details;
+  return subject !== undefined &&
+    predicate !== undefined &&
+    object !== undefined
+    ? comparisonIdentity([graph ?? "", subject, predicate, object])
+    : null;
+}
+
 /** Project typed diagnostic fields only. Messages and source paths remain private. */
-export function diagnosticIdentity({ category, details }) {
+export function diagnosticIdentity({ category, details }, quad = details.quad) {
   const identifier = (value) =>
     typeof value === "string" && /^[A-Za-z_][A-Za-z0-9_-]*$/u.test(value)
       ? value
@@ -12,18 +45,7 @@ export function diagnosticIdentity({ category, details }) {
   return {
     category: identifier(category),
     severity: identifier(details.severity),
-    // Keep the exact lexical RDF terms in the hash only, including the graph.
-    statement:
-      details.subject !== undefined &&
-      details.predicate !== undefined &&
-      details.object !== undefined
-        ? comparisonIdentity([
-            details.graph ?? "",
-            details.subject,
-            details.predicate,
-            details.object,
-          ])
-        : null,
+    statement: statementIdentity(details, quad),
     reason: identifier(details.reason),
     resource: identifier(details.resource),
     termType: identifier(details.termType),
@@ -43,7 +65,8 @@ export function failureOutcome(status, phase, error) {
     seen.add(current);
     const failure = comparisonStageFailure(phase, current);
     const result = {
-      ...diagnosticIdentity(failure),
+      // The comparison report keeps only scalar fields from each error.
+      ...diagnosticIdentity(failure, current?.quad),
       parserFailures: failure.parserFailures
         ? current.errors.map((item) => classify(item, depth + 1))
         : null,
