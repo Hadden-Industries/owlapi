@@ -1141,14 +1141,14 @@
       "paths": [
         "util/performance/runner.mjs"
       ],
-      "callers": "measureRun, runSchedule and protected controller child",
-      "subject": "npm or archive JS consumer",
-      "operation": "Dispatch fresh workers and append observed trials",
-      "metrics": "hrtime.bigint ns and peak working set bytes",
+      "callers": "measureRun, measureShare, capturePreserveTrials and protected controller child",
+      "subject": "npm, archive or signed-source JS consumer",
+      "operation": "Dispatch fresh workers and append observed trials, treatments and controls",
+      "metrics": "hrtime.bigint ns, peak working set bytes, preserve operation ms and heap bytes",
       "output": "Attempt stream",
       "readers": "Records writer",
       "replacement": "Common execution lifecycle",
-      "parity": "Preserve order, interrupted prefix, controller drain and memory refusal.",
+      "parity": "Preserve order, interrupted prefix, controller drain and memory refusal. preserve-capture.test.js, share-runner.test.mjs and preserve-controller.test.js check sealed trials, paired orders, controls and replacement limits.",
       "retirement": "Keep as shared owner. Retire only superseded logic after reader migration."
     },
     {

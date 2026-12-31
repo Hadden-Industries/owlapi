@@ -542,7 +542,12 @@ export function preserveDispatch(run, number, round) {
 
 // A closed byte budget includes both legal payloads and failure prefixes.
 // The native result is always kept before attempting semantic verification.
-const preserveWorkerLimit = 4096;
+export const preserveWorkerLimit = 4096;
+
+export function validatePreserveWorker(row, selected, run) {
+  check(row, "worker", 3, true);
+  checkPreserveWorker(row, selected, run);
+}
 
 function checkPreserveWorker(row, selected, run) {
   const { ready, measurement, observation, status, reason, start, ms } = row;

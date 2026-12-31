@@ -16,25 +16,45 @@ import {
 } from "../../scripts/comparison-host-lock.mjs";
 import { verifyInputs } from "./verify-inputs.mjs";
 import { loadingInputs } from "./input-identity.mjs";
-import { selectComparisonEnvelope } from "../owlapi-reference/comparison-envelopes.mjs";
+import {
+  selectComparisonEnvelope,
+  selectPreserveLoadEnvelope,
+} from "../owlapi-reference/comparison-envelopes.mjs";
 import {
   comparisonNodeHeapFlag,
   runWindowsComparisonJob,
 } from "../owlapi-reference/comparison-job.mjs";
 import { measureComparisonWorker } from "../owlapi-reference/comparison-performance.mjs";
-import { comparisonIdentity } from "../owlapi-reference/comparison-evidence.mjs";
+import {
+  comparisonIdentity,
+  sha256,
+} from "../owlapi-reference/comparison-evidence.mjs";
 import { verifiedRuntimeFiles, writeRuntimeIndex } from "./runtime-index.mjs";
-import { measurementHost } from "./measurement-host.mjs";
+import { resolutionMonitor } from "./runtime-resolution.mjs";
+import {
+  measurementHost,
+  preserveLoadWorkerFlags,
+} from "./measurement-host.mjs";
 import {
   campaignRunBytes,
+  validatePreserveWorker,
+  preserveWorkerLimit,
   verifyPreparedRun,
   commitPreparedRun,
   createRun,
   newRunId,
   planDigest,
+  preserveDispatch,
+  preserveTrialCases,
   validateAppend,
 } from "./records.mjs";
-import { methodForRun, pairedRounds, validControlsV2 } from "./pairing.mjs";
+import {
+  correctionLoads,
+  matchesControls,
+  methodForRun,
+  pairedRounds,
+  validControlsV2,
+} from "./pairing.mjs";
 import { checkHarness } from "./plan.mjs";
 import {
   appendFailureFrame,
@@ -56,10 +76,10 @@ const worker = fileURLToPath(new URL("./worker.mjs", import.meta.url));
 
 /** Node selects conditional exports at startup. Probe once with the same
  * environment as every launch, outside all worker observation windows. */
-async function binding({ consumerDirectory, packageDirectory }, env) {
+async function binding({ consumerDirectory, packageDirectory }, env, ...entry) {
   const probe = fileURLToPath(new URL("./binding-probe.mjs", import.meta.url));
   const path = JSON.parse(
-    execFileSync(process.execPath, consumerEntryArgs(probe), {
+    execFileSync(process.execPath, consumerEntryArgs(probe, ...entry), {
       env,
       cwd: consumerDirectory,
       windowsHide: true,
@@ -72,6 +92,99 @@ async function binding({ consumerDirectory, packageDirectory }, env) {
   if (!isStrictDescendantPath(root, file))
     throw Error("Unexpected installed module");
   return relative(root, file).split(sep).join("/");
+}
+
+const preserve = (plan) => plan.protocol === "preserve-load/1";
+
+function presetRequest(plan, position) {
+  return {
+    protocol: plan.protocol,
+    source: plan.packages[position - 1].source,
+  };
+}
+
+// The digest in the schedule is a commitment, never authorization by itself.
+// Reopen the private trial evidence at each boundary, including in the Job.
+async function verifyPreserveAdmission({ plan, cases, directory, requests }) {
+  const { bindPreserveTrials } = await import("./campaign-plan.mjs");
+  const draft = structuredClone(plan);
+  delete draft.treatment.admission;
+  const bound = await bindPreserveTrials({ draft, cases, requests }, directory);
+  assert.equal(
+    bound.digest,
+    planDigest(plan, cases),
+    "Unverified preserve trials",
+  );
+  await verifyInputs(requests);
+}
+
+function preserveTrialPosition({ plan, run, slots, cases, requests }) {
+  if (!preserve(plan) || plan.mode !== "trial") return 0;
+  assert.ok(
+    !("confirmation" in plan),
+    "Confirmation requires verified predecessor evidence",
+  );
+  assert.ok(!slots && !Object.hasOwn(plan.treatment, "admission"));
+  const position = plan.trialRuns.indexOf(run) + 1;
+  assert.ok(position === 1 || position === 2, "Unexpected trial run");
+  assert.equal(requests.length, cases.length);
+  checkRequests(cases, requests, plan);
+  return position;
+}
+
+/** Caller owns the existing host lock and two independent installations.
+ * Capture once, in frozen order. A failed trial must never be replaced. */
+export async function capturePreserveTrials({
+  draft,
+  cases,
+  requests,
+  subjects,
+  directory,
+  scratch,
+  lockPath,
+  prompt,
+}) {
+  requireMeasurementHost();
+  assert.ok(preserve(draft) && draft.mode === "scheduled");
+  assert.ok(!Object.hasOwn(draft.treatment, "admission"));
+  assert.ok(
+    !("confirmation" in draft),
+    "Confirmation requires verified predecessor evidence",
+  );
+  const frozen = structuredClone({ draft, cases, requests });
+  const plan = { ...frozen.draft, mode: "trial" };
+  planDigest(plan, frozen.cases);
+  assert.equal(subjects.length, 2);
+  assert.equal(plan.trialRuns.length, 2);
+  assert.equal(new Set(plan.trialRuns).size, 2);
+  const installations = subjects.map((subject, i) => {
+    assert.deepEqual(subject.identity, plan.packages[i]);
+    const { consumerDirectory, packageDirectory, runtimeEdges, controlDigest } =
+      subject;
+    return structuredClone({
+      consumerDirectory,
+      packageDirectory,
+      runtimeEdges,
+      controlDigest,
+    });
+  });
+  await checkRoots(installations);
+  for (const [i, run] of plan.trialRuns.entries()) {
+    const request = {
+      ...installations[i],
+      plan,
+      cases: frozen.cases,
+      requests: frozen.requests,
+      run,
+      directory,
+      scratch: join(scratch, run),
+      presets: [await selectPreserveLoadEnvelope(presetRequest(plan, i + 1))],
+    };
+    await mkdir(request.scratch);
+    await dispatchJob(request, subjects[i], lockPath, prompt);
+  }
+  const { bindPreserveTrials } = await import("./campaign-plan.mjs");
+  return bindPreserveTrials(frozen, directory);
 }
 
 function isProgramTrial({ protocol }) {
@@ -187,7 +300,7 @@ export async function measureShare({
   requireMeasurementHost();
   planDigest(plan, cases);
   if (
-    plan.schema !== 2 ||
+    (plan.schema !== 2 && !preserve(plan)) ||
     subjects.length !== plan.packages.length + 1 ||
     requests.length !== cases.length
   )
@@ -230,7 +343,13 @@ export async function measureShare({
     assignment,
     slots,
   });
-  await checkParticipants(request);
+  if (preserve(plan)) {
+    request.presets = await Promise.all(
+      request.plan.packages.map((_, i) =>
+        selectPreserveLoadEnvelope(presetRequest(request.plan, i + 1)),
+      ),
+    );
+  }
   return dispatchJob(request, subjects, lockPath, prompt);
 }
 
@@ -241,6 +360,23 @@ function checkCampaignInputs({ cases, requests, share, assignment, plan }) {
   const controls = cases.filter(
     (row) => row.control && row.share === share && selected.has(row.n),
   );
+  if (preserve(plan)) {
+    assert.equal(share, 1);
+    assert.equal(requests.length, cases.length);
+    assert.ok(matchesControls(controls, plan.controls));
+    assert.deepEqual(
+      assignment,
+      cases
+        .filter(
+          (row) =>
+            row.control ||
+            !plan.confirmation ||
+            row.n === plan.confirmation.case,
+        )
+        .map((row) => row.n),
+    );
+    return;
+  }
   if (!validControlsV2(controls)) throw Error("Invalid v2 campaign controls");
 }
 
@@ -249,7 +385,7 @@ async function checkParticipants(request) {
   const { plan, slots } = request;
   checkCampaignInputs(request);
   if (
-    plan.schema !== 2 ||
+    (plan.schema !== 2 && !preserve(plan)) ||
     slots.length !== plan.packages.length + 1 ||
     new Set(slots.map((slot) => slot.run)).size !== slots.length
   )
@@ -266,6 +402,10 @@ async function checkParticipants(request) {
       "Timing methods require identical packages",
     );
   }
+  await checkRoots(slots);
+}
+
+async function checkRoots(slots) {
   const roots = new Set();
   for (const { consumerDirectory, packageDirectory } of slots) {
     const physical = await realpath(consumerDirectory);
@@ -303,6 +443,10 @@ async function dispatchJob(request, subject, lockPath, prompt) {
     { envelopeName: request.plan.envelope },
     [],
   );
+  if (preserve(request.plan)) {
+    for (const preset of request.presets)
+      assert.deepEqual(preset.controller, envelope.envelope);
+  }
   try {
     return await runVerifiedController(request, subject, () =>
       dispatchComparisonController(
@@ -369,14 +513,20 @@ export async function runVerifiedController(request, subject, dispatch) {
   const digest = planDigest(plan, cases);
   const trial = isProgramTrial(plan);
   if (trial) assert.ok(!slots, "Program trials must be standalone");
-  if (slots) checkCampaignInputs(request);
+  const position = preserveTrialPosition(request);
+  if (position) await verifyInputs(requests);
+  else if (preserve(plan)) {
+    assert.ok(slots, "Preserve loads require a campaign");
+    await verifyPreserveAdmission(request);
+  }
+  if (slots) await checkParticipants(request);
   if (trial) checkRequests(cases, requests, plan);
   const owners = slots
     ? slots.map((_, position) => ({
         ...participantHeader(request, position),
         plan: digest,
       }))
-    : [{ run, plan: digest }];
+    : [{ run, plan: digest, ...(position && { package: position }) }];
   async function verifyAll(when) {
     for (const [i, owner] of owners.entries()) {
       const participant = slots ? subject[i] : subject;
@@ -406,7 +556,8 @@ export async function runVerifiedController(request, subject, dispatch) {
     throw error;
   }
   await verifyAll("after");
-  if (!trial) await verifyInputs(requests);
+  if (preserve(plan) && !position) await verifyPreserveAdmission(request);
+  else if (!trial) await verifyInputs(requests);
   await checkHarness(method);
   if (!slots) return commitPreparedRun(directory, owners[0], prepared);
   if (!Array.isArray(prepared) || prepared.length !== owners.length)
@@ -428,7 +579,12 @@ export async function runInstalledSchedule(
 ) {
   requireMeasurementHost();
   return withComparisonController(grant ?? {}, async () => {
-    checkRequests(request.cases, request.requests, request.plan);
+    if (
+      !request.slots &&
+      !preserve(request.plan) &&
+      !isProgramTrial(request.plan)
+    )
+      checkRequests(request.cases, request.requests, request.plan);
     const host = await measurementHost(environment);
     await publish(await runInstalledProtocol(request, host, prepareWorker));
   });
@@ -443,6 +599,27 @@ export async function runInstalledProtocol(request, host, prepareSampler) {
   const { plan, cases, directory, slots } = request;
   if (!host.environment.qos) throw Error("Missing controller QoS observation");
   if (slots) await checkParticipants(request);
+  const trialPosition = preserveTrialPosition(request);
+  let authorize;
+  if (preserve(plan)) {
+    planDigest(plan, cases);
+    if (trialPosition) await verifyInputs(request.requests);
+    else {
+      assert.equal(slots?.length, 3, "Expected control and two subjects");
+      await verifyPreserveAdmission(request);
+    }
+    const positions = trialPosition ? [trialPosition] : [1, 2];
+    assert.equal(request.presets.length, positions.length);
+    authorize = async (number) => {
+      const admitted = await preserveLoadWorkerFlags(
+        presetRequest(plan, number),
+        request.presets[positions.indexOf(number)],
+        host,
+      );
+      assert.deepEqual(admitted, ["--expose-gc", comparisonNodeHeapFlag(512)]);
+      return admitted;
+    };
+  }
   const env = workerEnvironment();
   const participants = [];
   for (const [position, slot] of (slots ?? [request]).entries()) {
@@ -455,7 +632,7 @@ export async function runInstalledProtocol(request, host, prepareSampler) {
           share: 1,
           attempt: 1,
           control: false,
-          package: 1,
+          package: trialPosition || 1,
         };
     if (isProgramTrial(plan)) {
       assert.ok(!slots, "Program trials must be standalone");
@@ -480,11 +657,40 @@ export async function runInstalledProtocol(request, host, prepareSampler) {
       );
       return files;
     };
-    const files = await checkInstalled();
+    const checkSeries = async () => {
+      const identity = plan.packages[header.package - 1];
+      if (identity.archive) {
+        const archive = join(dirname(local.consumerDirectory), "package.tgz");
+        assert.equal(
+          sha256(await readFile(archive)),
+          identity.archive,
+          "Staged archive changed",
+        );
+      }
+      if (!header.control) await authorize(header.package);
+      return checkInstalled();
+    };
+    const files = authorize ? await checkSeries() : await checkInstalled();
+    // Only the first subject also runs apibinding controls.
+    const rootOnly = trialPosition || (authorize && header.package === 2);
     const environment = {
       ...host.environment,
-      resolvedModule: await binding(local, env),
+      resolvedModule: rootOnly
+        ? await binding(local, env, "root")
+        : await binding(local, env),
     };
+    if (authorize && !header.control) {
+      // The control still uses the ordinary apibinding probe and load clock.
+      const root = rootOnly
+        ? environment.resolvedModule
+        : await binding(local, env, "root");
+      assert.equal(root, "index.js");
+      local.preserve = {
+        authorize: () => authorize(header.package),
+        source: plan.packages[header.package - 1].source,
+        run: header,
+      };
+    }
     const run = { t: "run", ...header, environment };
     if (slots && campaignRunBytes(plan, cases, run) > plan.rules.maxRunBytes)
       throw Error("Run exceeds size limit");
@@ -497,7 +703,7 @@ export async function runInstalledProtocol(request, host, prepareSampler) {
     participants.push({
       run,
       environment,
-      checkInstalled,
+      checkInstalled: authorize ? checkSeries : checkInstalled,
       launch: (entry, round) =>
         observe(
           local,
@@ -519,7 +725,8 @@ export async function runInstalledProtocol(request, host, prepareSampler) {
       run: participant.run,
     });
   const [first] = participants;
-  if (slots) await runPairedSchedule(request, participants, host);
+  if (trialPosition) await runPreserveTrialSchedule(request, first, host);
+  else if (slots) await runPairedSchedule(request, participants, host);
   else
     await runSchedule(
       first.writer,
@@ -664,17 +871,64 @@ async function runProgramTrial(request, host, prepareSampler, header) {
   }
 }
 
+async function observePreserve(participant, host, row, input, round, n) {
+  participant.writer.beforeLaunch(row.n, round, n);
+  const { sample, start, finish, ms } = await participant.launch(
+    { row, input, n },
+    round,
+  );
+  const timing = sample.reason === "launch" ? {} : { start, ms };
+  await appendObservedWorker(
+    participant.writer,
+    host,
+    {
+      t: "worker",
+      n,
+      case: row.n,
+      round,
+      ...preserveDispatch(participant.run, row.n, round),
+      ...timing,
+      ...sample,
+    },
+    finish,
+  );
+}
+
+export async function runPreserveTrialSchedule(
+  { cases, requests },
+  participant,
+  host,
+) {
+  const { capturePinDrift } = await import("./preserve-trials.mjs");
+  const rows = preserveTrialCases(cases);
+  for (const [i, row] of rows.entries())
+    await observePreserve(
+      participant,
+      host,
+      row,
+      requests[row.n - 1],
+      1,
+      i + 1,
+    );
+  const mapped = rows[1];
+  await participant.writer.append(
+    await capturePinDrift(mapped, requests[mapped.n - 1]),
+  );
+}
+
 /** Finish all prechecks before observing a timed group. A refusal removes
  * just that participant. An instrument loss replaces the entire group. */
-async function runPairedSchedule(
+export async function runPairedSchedule(
   { plan, cases, requests, share, assignment },
   participants,
   host,
 ) {
   const selected = new Set(assignment);
   const ready = new Map();
+  const correction = preserve(plan);
   for (const [i, row] of cases.entries()) {
     if (row.share !== share || !selected.has(row.n)) continue;
+    if (correction && !row.control) continue;
     const entries = new Map();
     ready.set(row.n, entries);
     for (const [position, participant] of participants.entries()) {
@@ -684,7 +938,28 @@ async function runPairedSchedule(
     }
   }
   let n = 0;
-  const groups = pairedRounds(plan, cases, share, assignment);
+  if (correction) {
+    // The control prechecks are now durable. Neither series has replacements.
+    // Recheck both installed exports at each boundary, including the crossover.
+    const checkExports = async () => {
+      for (const participant of participants)
+        await participant.checkInstalled();
+    };
+    let series;
+    for (const turn of correctionLoads(plan.confirmation?.case)) {
+      if (turn.series !== series) {
+        await checkExports();
+        series = turn.series;
+      }
+      const participant = participants[turn.package];
+      const row = cases[turn.case - 1];
+      const input = requests[turn.case - 1];
+      const round = turn.round + (series === "reverse" ? 5 : 0);
+      await observePreserve(participant, host, row, input, round, ++n);
+    }
+    await checkExports();
+  }
+  const groups = pairedRounds(plan, cases, share, [...ready.keys()]);
   let group = groups.next();
   while (!group.done) {
     const { case: number, positions, round } = group.value;
@@ -766,7 +1041,7 @@ export async function appendObservedWorker(writer, host, row, finish) {
  * checks outside process duration and the sampler's 120 s deadline. */
 async function observe(
   request,
-  { row, input, outcome },
+  { row, input, outcome, n },
   round,
   env,
   environment,
@@ -789,17 +1064,58 @@ async function observe(
     retainProgress: true,
     untimed,
   };
+  const treatment = row.metric === "preserve-load";
+  if (preserve(request.plan)) {
+    assert.equal(treatment, !row.control);
+    if (treatment) assert.equal(request.preserve.run.control, false);
+  }
+  if (treatment) {
+    assert.ok(!untimed && request.preserve);
+    Object.assign(payload, {
+      ...preserveDispatch(request.preserve.run, row.n, round),
+      entry: request.plan.treatment.entry,
+      nodeHeapMiB: request.plan.treatment.nodeHeapMiB,
+      exposeGc: request.plan.treatment.exposeGc,
+      sampleIntervalMs: request.plan.treatment.sampleIntervalMs,
+      warmups: request.plan.treatment.warmups,
+      source: request.preserve.source,
+      node: request.plan.treatment.node,
+      protocol: request.plan.protocol,
+      qos: environment.qos,
+    });
+  }
   const path = join(scratch, `worker-${row.n}-${round}.json`);
   await writeFile(path, JSON.stringify(payload), { flag: "wx" });
   await verifyInputs([input]);
   await checkHarness(request.plan);
   await checkInstalled();
   const sampleAttempt = prepareSampler({
+    ...(treatment && {
+      preserveFlags: await request.preserve.authorize(),
+      digest: comparisonIdentity(payload),
+      // Bound the four raw frames, including repeated dispatch fields.
+      maxBuffer: 4 * preserveWorkerLimit,
+    }),
     heapFlag: comparisonNodeHeapFlag(environment.heapMiB),
     path,
     // A package can ignore SIGTERM and keep the host lock past the deadline.
     options: { env, cwd: consumerDirectory, killSignal: "SIGKILL" },
   });
+  if (treatment) {
+    const stream = preserveProgress(payload, path, row, n, environment);
+    const result = await observeWindow(
+      (start, before) => {
+        stream.begin(start, before);
+        return sampleAttempt(payload, "warm", 120_000, stream);
+      },
+      (error) => ({ sample: stream.failed(error) }),
+    );
+    if (result.sample.checkpoints) {
+      assert.deepEqual(result.sample.checkpoints, []);
+      delete result.sample.checkpoints;
+    }
+    return result;
+  }
   const stream = measurementProgress(payload, environment.resolvedModule, path);
   return observeWindow(
     () => sampleAttempt(payload, untimed ? "warm" : "cold", 120_000, stream),
@@ -817,7 +1133,7 @@ async function observeWindow(launch, onFailure) {
   const before = performance.now();
   let sample, failure;
   try {
-    sample = await launch();
+    sample = await launch(start, before);
   } catch (error) {
     ({ sample, failure } = onFailure(error));
   }
@@ -825,6 +1141,110 @@ async function observeWindow(launch, onFailure) {
   const finish = Date.now();
   return { sample, failure, start, finish, ms };
 }
+
+// The sampler checks IDs and closure. Authenticate the attempt and retain only
+// the ordered progress prefix, even if the child dies after the last operation.
+// The record owner checks the complete frame (including interrupted prefixes).
+export function preserveProgress(
+  { caseId, executionId, sampleId, attempt },
+  path,
+  selected,
+  n,
+  environment,
+) {
+  let start, before;
+  const validate = (reading) =>
+    validatePreserveWorker(
+      {
+        t: "worker",
+        n,
+        case: selected.n,
+        round: Number(sampleId),
+        caseId,
+        executionId,
+        sampleId,
+        attempt,
+        start,
+        ms: performance.now() - before,
+        ...reading,
+      },
+      selected,
+      { run: executionId, attempt, environment },
+    );
+  const progress = {};
+  const guard = resolutionMonitor(path);
+  const stages = ["ready", "measurement", "observation"];
+  let terminal = false;
+  return {
+    guard,
+    progress,
+    begin(epoch, monotonic) {
+      start = epoch;
+      before = monotonic;
+    },
+    accept(message, count) {
+      const { kind, ...body } = message;
+      assert.equal(count, 0);
+      assert.ok(!terminal);
+      for (const [key, expected] of Object.entries({
+        caseId,
+        executionId,
+        sampleId,
+        attempt,
+      })) {
+        assert.equal(body[key], expected);
+        delete body[key];
+      }
+      if (kind === "sample") {
+        const { status, reason } = body;
+        assert.deepEqual(
+          body,
+          reason === undefined ? { status } : { status, reason },
+        );
+        assert.ok(
+          status === "completed"
+            ? progress.observation && reason === undefined
+            : status === (progress.ready ? "failed" : "refused") &&
+                typeof reason === "string" &&
+                !["exit", "timeout", "launch", "admission"].includes(reason),
+        );
+        validate({ ...progress, ...body });
+        terminal = true;
+        return { ...progress, ...body };
+      }
+      assert.ok(typeof kind === "string");
+      assert.equal(kind, stages[Object.keys(progress).length]);
+      if (kind !== "ready") assert.deepEqual(Object.keys(body), [kind]);
+      const next = kind === "ready" ? body : body[kind];
+      assert.ok(next && typeof next === "object");
+      // Only advance after proving that an immediate child exit would leave
+      // a valid interrupted record. No synthetic exit is ever appended.
+      validate({
+        ...progress,
+        [kind]: next,
+        status: "failed",
+        reason: "timeout",
+      });
+      progress[kind] = next;
+    },
+    failed(error) {
+      if (typeof error.workerStarted !== "boolean") throw error;
+      return {
+        ...progress,
+        status: progress.ready ? "failed" : "refused",
+        reason: !error.workerStarted
+          ? "launch"
+          : error.code === "ABORT_ERR"
+            ? "timeout"
+            : "exit",
+      };
+    },
+  };
+}
+
+const preserveWorker = fileURLToPath(
+  new URL("./preserve-worker.mjs", import.meta.url),
+);
 
 // Keep the worker entry and real sampler together behind controller admission.
 function prepareWorker({
@@ -835,13 +1255,16 @@ function prepareWorker({
   digest,
   maxBuffer,
   batch,
+  preserveFlags,
 }) {
   if (batch) return measureComparisonWorker.bind(null, batch);
   const command = {
     file: process.execPath,
-    args: nodeArguments
-      ? [...nodeArguments, heapFlag, parserWorker, path, digest]
-      : [heapFlag, ...consumerEntryArgs(worker, path)],
+    args: preserveFlags
+      ? [...preserveFlags, ...consumerEntryArgs(preserveWorker, path, digest)]
+      : nodeArguments
+        ? [...nodeArguments, heapFlag, parserWorker, path, digest]
+        : [heapFlag, ...consumerEntryArgs(worker, path)],
     maxBuffer,
     options,
   };

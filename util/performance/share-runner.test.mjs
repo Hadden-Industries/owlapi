@@ -11,9 +11,9 @@ import { createHash } from "node:crypto";
 import { installedContentDigest } from "../owlapi-reference/comparison-subject.mjs";
 import { readConsumerControls } from "./runtime-index.mjs";
 import { jest } from "@jest/globals";
-import { measurementMethod, selectLoads } from "./plan.mjs";
+import { benchmarkPolicy, measurementMethod, selectLoads } from "./plan.mjs";
 import { loadingInputs } from "./input-identity.mjs";
-import { controlsV2 } from "./pairing.mjs";
+import { controlsV2, correctionPositions } from "./pairing.mjs";
 import { newRunId, readRun } from "./records.mjs";
 import { compareCampaign } from "./comparison.mjs";
 
@@ -22,7 +22,18 @@ let directory;
 const { verifyInputs } = await import("./verify-inputs.mjs");
 jest.unstable_mockModule("./verify-inputs.mjs", () => ({
   verifyInputs: (requests) =>
-    verifyInputs(requests, (path, pin) => path === join(directory, pin.sha256)),
+    verifyInputs(requests, (path, pin) => {
+      if (path !== join(directory, pin.sha256))
+        throw Error("Stored bytes have the wrong digest for " + pin.id);
+      return true;
+    }),
+}));
+const flags = jest.fn();
+jest.unstable_mockModule("./measurement-host.mjs", () => ({
+  measurementHost: () => {
+    throw Error("Unexpected native controller");
+  },
+  preserveLoadWorkerFlags: flags,
 }));
 const { runInstalledProtocol, runVerifiedController } =
   await import("./runner.mjs");
@@ -118,7 +129,7 @@ function writeConsumerControls(consumer) {
   for (const path of Object.values(paths)) writeFileSync(path, "{}");
 }
 /** Keep the real installation, binding, writer and publication paths. Use catalogue pins without downloads or live sampling. */
-async function fixture(refusal = false) {
+async function fixture(refusal = false, root = false) {
   const slots = [],
     subjects = [];
   for (const i of [0, 1, 2]) {
@@ -127,8 +138,14 @@ async function fixture(refusal = false) {
     mkdirSync(join(packageDirectory, "dist"), { recursive: true });
     writeFileSync(
       join(packageDirectory, "package.json"),
-      '{"exports":{"./apibinding":"./dist/index.js"}}',
+      root
+        ? '{"name":"@hadden-industries/owlapi","exports":{".":"./index.js","./apibinding":"./dist/index.js"}}'
+        : '{"exports":{"./apibinding":"./dist/index.js"}}',
     );
+    if (root) {
+      writeFileSync(join(packageDirectory, "index.js"), "1");
+      writeFileSync(join(directory, "slot" + i, "package.tgz"), "archive");
+    }
     writeFileSync(join(packageDirectory, outcome.module), "1");
     writeConsumerControls(consumerDirectory);
     slots.push({
@@ -386,3 +403,192 @@ test.each([
     expect(readdirSync(directory).sort()).toEqual(["slot0", "slot1", "slot2"]);
   },
 );
+
+// Use actual package binding, launch payloads, progress, seals and live trial
+// reconstruction. Only the native grant, cache reads and worker are simulated.
+test("both sealed preserve trials bind the scheduled dispatch before the first control", async () => {
+  const { request, subjects } = await fixture(false, true);
+  const { rules, controls, revision } = await benchmarkPolicy();
+  const { selected } = await selectLoads(
+    [
+      ...correctionPositions.map((i) => ({
+        ...rules.releaseSet[i],
+        metric: "preserve-load",
+      })),
+      ...controls,
+    ],
+    rules,
+  );
+  const cases = selected.map(({ row, request }, i) => {
+    if (i < 16)
+      row.sourceTransport = request.sourceTransport = "in-memory-string";
+    else row.control = true;
+    for (const pin of [request.document, ...request.imports])
+      pin.path = join(directory, pin.sha256);
+    return row;
+  });
+  const requests = selected.map(({ request }) => request);
+  const { methods, ...base } = request.plan;
+  expect(methods).toHaveLength(2);
+  const draft = {
+    ...base,
+    schema: 3,
+    mode: "scheduled",
+    protocol: "preserve-load/1",
+    engine: "javascript",
+    rounds: 10,
+    trialRuns: [newRunId(), newRunId()],
+    rules,
+    controls,
+    revision,
+    packages: base.packages.map((p, i) => ({
+      ...p,
+      source: i ? "archive" : "npm",
+      dependencies: [],
+    })),
+    treatment: {
+      node: environment.runtime,
+      nodeHeapMiB: 512,
+      exposeGc: true,
+      entry: "root",
+      sampleIntervalMs: 5,
+      warmups: 1,
+    },
+  };
+  const host = {
+    environment: { ...environment, heapMiB: 2048, jobMiB: 4096 },
+    outside: () => [2, 4, 100],
+  };
+  const sampler = jest.fn(
+    ({ preserveFlags, maxBuffer }) =>
+      async (payload, mode, timeout, stream) => {
+        expect([mode, timeout, maxBuffer]).toEqual(["warm", 120000, 16384]);
+        expect(preserveFlags).toEqual([
+          "--expose-gc",
+          "--max-old-space-size=512",
+        ]);
+        expect(payload).toMatchObject({
+          ...draft.treatment,
+          untimed: false,
+          attempt: 1,
+          qos: "normal",
+        });
+        const { caseId, sampleId, executionId, attempt } = payload;
+        const send = (kind, body) =>
+          stream.accept(
+            { kind, caseId, sampleId, executionId, attempt, ...body },
+            0,
+          );
+        const ready = { module: "index.js", busyFraction: 0.1, refused: false };
+        expect(() => send("ready", { ...ready, refused: true })).toThrow();
+        expect(stream.progress).toEqual({});
+        send("ready", ready);
+        const measurement = {
+          wallMs: 0,
+          operationMs: 0,
+          postOperationMs: 0,
+          maxEventLoopDelayMs: 0,
+          peakHeapBytes: 1024,
+          peakHeapDeltaBytes: 1,
+          retainedHeapDeltaBytes: -1,
+        };
+        expect(() =>
+          send("measurement", { measurement: { ...measurement, wallMs: 9 } }),
+        ).toThrow();
+        expect(stream.progress).toEqual({ ready });
+        send("measurement", { measurement });
+        const observation = {
+          inputs: loadingInputs(payload),
+          model: digest("model"),
+          settings: digest("settings"),
+          acquisition:
+            caseId === "1"
+              ? "99c3166da678dbcc8b7f39a6f89c7e162668bfea93f7043d8f3e8851ca958afb"
+              : "3db9143e6d0e9b78d1c85e124e1be9b81becc882b04b5b8fb5b71ff4b6a6edbb",
+          members: [payload.document, ...payload.imports].map((p, i) => ({
+            root: !i,
+            ontologyIRI: p.declaredOntologyIRI,
+            versionIRI: p.declaredVersionIRI,
+            axioms: 1,
+            annotations: 0,
+          })),
+        };
+        expect(() =>
+          send("observation", { observation: { ...observation, members: [] } }),
+        ).toThrow();
+        expect(stream.failed({ workerStarted: true })).toEqual({
+          ready,
+          measurement,
+          status: "failed",
+          reason: "exit",
+        });
+        send("observation", { observation });
+        return send("sample", { status: "completed" });
+      },
+  );
+  flags
+    .mockRejectedValueOnce(Error("no grant"))
+    .mockResolvedValue(["--expose-gc", "--max-old-space-size=512"]);
+  for (const [i, run] of draft.trialRuns.entries()) {
+    mkdirSync(join(directory, run + "-scratch"));
+    const trial = {
+      ...request.slots[i + 1],
+      directory,
+      scratch: join(directory, run + "-scratch"),
+      run,
+      plan: { ...draft, mode: "trial" },
+      cases,
+      requests,
+      presets: [{}],
+    };
+    const dispatch = () => runInstalledProtocol(trial, host, sampler);
+    if (!i) {
+      await expect(dispatch()).rejects.toThrow("no grant");
+      expect(sampler).not.toHaveBeenCalled();
+    }
+    const path = await runVerifiedController(trial, subjects[i + 1], dispatch);
+    const record = await readRun(path);
+    expect(record.run.environment.resolvedModule).toBe("index.js");
+    expect(record.workers.map((w) => w.case)).toEqual([1, 10]);
+    expect(record.pinDrift.reason).toBe("digest");
+    const { checkPreserveObservation } = await import("./preserve-trials.mjs");
+    expect(() =>
+      checkPreserveObservation(
+        { ...record.workers[0], outside: null },
+        requests[0],
+        false,
+      ),
+    ).toThrow("Missing trial activity");
+  }
+  expect(sampler).toHaveBeenCalledTimes(4);
+  const { bindPreserveTrials } = await import("./campaign-plan.mjs");
+  const bound = await bindPreserveTrials({ draft, cases, requests }, directory);
+  Object.assign(request, bound, {
+    presets: [{}, {}],
+    assignment: cases.map((c) => c.n),
+  });
+  const stop = jest.fn(() => {
+    throw Error("control reached");
+  });
+  const admission = bound.plan.treatment.admission;
+  bound.plan.treatment.admission = digest("wrong");
+  await expect(runVerifiedController(request, subjects, stop)).rejects.toThrow(
+    "Unverified preserve trials",
+  );
+  expect(stop).not.toHaveBeenCalled();
+  bound.plan.treatment.admission = admission;
+  writeFileSync(join(directory, "slot2", "package.tgz"), "substitute");
+  await expect(runInstalledProtocol(request, host, stop)).rejects.toThrow(
+    "Staged archive changed",
+  );
+  expect(stop).not.toHaveBeenCalled();
+  writeFileSync(join(directory, "slot2", "package.tgz"), "archive");
+  request.scratch = join(directory, "verified");
+  mkdirSync(request.scratch);
+  await expect(
+    runVerifiedController(request, subjects, () =>
+      runInstalledProtocol(request, host, stop),
+    ),
+  ).rejects.toThrow("control reached");
+  expect(stop.mock.calls[0][0].preserveFlags).toBeUndefined();
+}, 30000);
