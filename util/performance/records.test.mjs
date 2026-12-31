@@ -1623,11 +1623,20 @@ it.each([
 ])("retains %i failed launches in %i attempts", async (losses, recorded) => {
   const writer = await createRun(directory, header);
   const loss = { status: "lost", reason: "launch" };
-  const crash = { status: "crashed", reason: "process" };
-  const deadline = { status: "timeout", reason: "deadline" };
+  const crash = {
+    status: "crashed",
+    reason: "process",
+    bindingObserved: false,
+  };
+  const deadline = {
+    status: "timeout",
+    reason: "deadline",
+    bindingObserved: true,
+  };
   const refusal = {
     status: "refused",
     reason: "prepare",
+    bindingObserved: true,
     outcome: digest("unsupported"),
   };
   const attempts = [
@@ -1847,6 +1856,179 @@ it("eager acquisition precedes the manager and post-reply exits retain complete 
     refused,
     drift,
   ]);
+});
+
+it.each(["binding", "operation"])(
+  "rejects contradictory %s evidence on append, replay and recovery",
+  async (stage) => {
+    const writer = await createRun(directory, header);
+    await writer.append(outcome);
+    const row = {
+      ...worker(1),
+      peak: [100],
+      status: "crashed",
+      ...(stage === "binding"
+        ? { reason: "process", bindingObserved: true }
+        : {
+            reason: "acquisition",
+            phase: "root-acquisition",
+            attempt: 1,
+            outcome: digest("input"),
+            exitAfterOperation: "crashed",
+            qosIssue: "missing",
+          }),
+    };
+    const changes =
+      stage === "binding"
+        ? [
+            { bindingObserved: false },
+            { bindingObserved: undefined },
+            { peak: [100, 200] },
+          ]
+        : [
+            { status: "lost" },
+            { exitAfterOperation: "timeout" },
+            { exitAfterReply: "crashed" },
+            { exitAfterVerdict: "crashed" },
+            { bindingObserved: true },
+            { qosIssue: undefined },
+            { outcome: undefined },
+            { peak: undefined },
+          ];
+    for (const change of changes)
+      await expect(
+        appendReading(writer, { ...row, ...change }),
+      ).rejects.toThrow();
+    await appendReading(writer, row);
+    const path = await writer.seal("interrupted");
+    expect((await readRun(path)).workers).toEqual([row]);
+    resealFixture(path, (lines) => {
+      const index = lines.findIndex((line) => JSON.parse(line).t === "worker");
+      lines[index] = JSON.stringify({
+        ...JSON.parse(lines[index]),
+        ...changes[0],
+      });
+    });
+    await expect(readRun(path)).rejects.toThrow(/Readings/);
+    renameSync(path, writer.path);
+    await expect(recoverRuns(directory)).rejects.toThrow(/Readings/);
+  },
+);
+
+it("retains a reload mismatch before verdict with cold settings, clocks and the process failure", async () => {
+  const { workerFailure } = await import("./worker-readings.mjs");
+  const draft = structuredClone(header);
+  draft.cases[0].metric = "both";
+  const writer = await createRun(directory, draft);
+  await writer.append(outcome);
+  const reload = {
+    status: "mismatch",
+    outcome: digest("network"),
+    load: [120, 90],
+    manager: [60, 50],
+  };
+  const cold = { ...verifiedCold, settings: digest("drift") };
+  const reading = workerFailure(
+    { code: "ABORT_ERR", progress: { cold, reload }, checkpoints },
+    outcome,
+    "both",
+    "normal",
+  );
+  expect(reading).toEqual({
+    ...reload,
+    peak: [100, 200],
+    reason: "public-load",
+    exitAfterOperation: "timeout",
+    observations: [cold],
+    coldMismatch: "settings",
+    qosIssue: "missing",
+  });
+  const row = { ...worker(1), ...reading };
+  for (const change of [
+    { observations: undefined },
+    { observations: [cold, cold] },
+    { attempt: 1 },
+    { peak: [100] },
+  ])
+    await expect(
+      appendReading(writer, { ...row, ...change }),
+    ).rejects.toThrow();
+  await appendReading(writer, row);
+  expect((await readRun(await writer.seal("interrupted"))).workers).toEqual([
+    row,
+  ]);
+});
+
+it("keeps acquisition exits before verdict through scheduling and interrupted recovery", async () => {
+  const { workerFailure } = await import("./worker-readings.mjs");
+  const draft = structuredClone(header);
+  draft.cases[0].metric = "both";
+  const writer = await createRun(directory, draft);
+  const operation = {
+    status: "lost",
+    phase: "import-acquisition",
+    attempt: 1,
+    refusalLoad: 50,
+    refusalManager: 20,
+    outcome: digest("acquisition"),
+  };
+  const codes = [
+    undefined,
+    "ABORT_ERR",
+    "ERR_WORKING_SET_OBSERVATION",
+    undefined,
+    "ABORT_ERR",
+    undefined,
+  ];
+  await runner.runSchedule(
+    writer,
+    { outside: async () => null },
+    { ...draft, requests: [{}] },
+    run.environment,
+    async (slot, round) => {
+      if (!round)
+        return { sample: { ...outcome, status: "completed", qos: "normal" } };
+      const { start, ms } = worker(round);
+      const failure = workerFailure(
+        {
+          code: codes[round - 1],
+          progress: { operation },
+          checkpoints: checkpoints.slice(0, round <= 3 ? 1 : 2),
+        },
+        outcome,
+        "both",
+        "normal",
+      );
+      return { start, ms, finish: start + ms, failure };
+    },
+  );
+  const path = await writer.seal();
+  const { workers } = await readRun(path);
+  expect(workers.map((row) => row.status)).toEqual([
+    "crashed",
+    "timeout",
+    "lost",
+    "crashed",
+    "timeout",
+    "crashed",
+  ]);
+  for (const row of workers) {
+    expect(row).toMatchObject({
+      ...operation,
+      status: row.status,
+      reason: "acquisition",
+      qosIssue: "missing",
+    });
+    expect(row.exitAfterOperation).toBe(
+      row.status === "lost" ? undefined : row.status,
+    );
+  }
+  const lines = readFileSync(path, "utf8").trimEnd().split("\n");
+  lines.pop();
+  writeFileSync(path, lines.join("\n") + "\n");
+  renameSync(path, writer.path);
+  const [recovered] = await recoverRuns(directory);
+  expect((await readRun(recovered)).workers).toEqual(workers);
 });
 
 it("only a normal reply with missing QoS earns a replacement after a verdict", async () => {

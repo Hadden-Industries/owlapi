@@ -210,10 +210,21 @@ export async function measureComparisonWorker(
     }
   } catch (cause) {
     // Apply the launcher's deadline signal to immediate protocol failures too.
-    child.kill(worker.options?.killSignal);
+    const killSignal = worker.options?.killSignal;
+    const stopped = child.kill(killSignal);
     const code = await exited;
     stream?.guard?.check();
-    const error = failure?.code === "ABORT_ERR" ? failure : cause;
+    // The child can exit between the failed OS query and the kill. Only
+    // credit a sampler stop when the launcher actually terminated it.
+    let error = failure?.code === "ABORT_ERR" ? failure : cause;
+    if (
+      stream &&
+      error.code === "ERR_WORKING_SET_OBSERVATION" &&
+      (!stopped || child.signalCode !== (killSignal ?? "SIGTERM"))
+    )
+      error = new Error("Performance worker exited during observation", {
+        cause,
+      });
     error.workerStarted = true;
     error.workerExitCode = code;
     error.checkpoints = checkpoints;

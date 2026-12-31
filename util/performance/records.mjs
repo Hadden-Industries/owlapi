@@ -21,6 +21,7 @@ import {
   hasComparisonEvidence,
   hasExpectedBinding,
   loadDifference,
+  needsBindingObservation,
   requiresColdObservation,
 } from "./load-observation.mjs";
 import { startsManager } from "../owlapi-reference/comparison-clock.mjs";
@@ -117,6 +118,34 @@ function checkReadings(row, { metric, expected, sourceTransport }) {
   const invalid = () => {
     throw Error("Readings do not match selected metric or failure");
   };
+  if (
+    needsBindingObservation(row) !== (row.bindingObserved !== undefined) ||
+    (row.bindingObserved === false && peak.length)
+  )
+    invalid();
+  // Only an unsuccessful cold operation or a reload network mismatch
+  // reports a failure digest before the verdict. The OS read may still fail.
+  if (row.exitAfterOperation) {
+    const reload = load.length === 2;
+    if (
+      row.exitAfterVerdict ||
+      row.exitAfterReply ||
+      !row.outcome ||
+      row.qosIssue !== "missing" ||
+      !peak.length ||
+      (reason !== "acquisition" && reason !== "public-load") ||
+      (phase
+        ? attempt !== 1
+        : status !== "mismatch" ||
+          Boolean(load.length) !== timed ||
+          attempt ||
+          refusalLoad ||
+          refusalManager) ||
+      (observations?.length ?? 0) !== Number(reload) ||
+      (reload && peak.length !== 2)
+    )
+      invalid();
+  }
   if (
     ((row.exitAfterReply || row.exitAfterVerdict) &&
       (!row.outcome || peak.length === 1)) ||
@@ -233,7 +262,10 @@ function checkReadings(row, { metric, expected, sourceTransport }) {
       status !==
         (row.coldMismatch
           ? "mismatch"
-          : (row.exitAfterReply ?? row.exitAfterVerdict ?? "lost")) ||
+          : (row.exitAfterReply ??
+            row.exitAfterVerdict ??
+            row.exitAfterOperation ??
+            "lost")) ||
       !["root-acquisition", "import-acquisition"].includes(phase)
     )
       invalid();
@@ -382,6 +414,7 @@ function widestReading(field) {
   if (field.$ref)
     return widestReading(schema.$defs[field.$ref.split("/").at(-1)]);
   if (field.type === "integer") return field.maximum;
+  if (field.type === "boolean") return false;
   if (field.type === "number") return 1.0000000000000002e-6;
   if (field.type === "array")
     return (

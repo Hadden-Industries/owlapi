@@ -4,6 +4,7 @@ import {
   hasComparisonEvidence,
   hasExpectedBinding,
   loadDifference,
+  needsBindingObservation,
   requiresColdObservation,
 } from "./load-observation.mjs";
 import {
@@ -98,14 +99,22 @@ export function workerFailure(error, expected, metric, qos) {
       metric,
       qos,
     );
-    if (!reply && !verdict) return reading;
+    // A sampler stop cancels the acknowledgement itself. Any independent
+    // exit before the verdict is additional evidence, even on input loss.
+    if (error.code === "ERR_WORKING_SET_OBSERVATION") return reading;
     const failure = processFailure(error);
-    if (sample.status !== "completed")
+    if (sample.status !== "completed") {
+      const stage = reply
+        ? "exitAfterReply"
+        : verdict
+          ? "exitAfterVerdict"
+          : "exitAfterOperation";
       return {
         ...reading,
-        [reply ? "exitAfterReply" : "exitAfterVerdict"]: failure.status,
+        [stage]: failure.status,
         ...(reading.status === "lost" && { status: failure.status }),
       };
+    }
     const observed = observation(sample);
     const coldMismatch = cold && loadDifference(cold, expected);
     return {
@@ -122,7 +131,18 @@ export function workerFailure(error, expected, metric, qos) {
   };
   if (error.code === "ERR_WORKING_SET_OBSERVATION")
     return { ...evidence, status: "lost", reason: "sampler" };
-  return { ...evidence, ...processFailure(error) };
+  return withBinding(
+    { ...evidence, ...processFailure(error) },
+    error.progress?.binding,
+  );
+}
+
+// The path is already in the run header. Only retain whether this worker
+// actually reported importing it when the operation cannot establish that.
+function withBinding(reading, binding) {
+  return needsBindingObservation(reading)
+    ? { ...reading, bindingObserved: Boolean(binding) }
+    : reading;
 }
 
 function qosEvidence(sample, expected) {
@@ -219,6 +239,13 @@ function clocks(sample) {
 
 /** Preserve observed evidence on excluded attempts without promoting a partial pair. */
 export function workerReading(sample, expected, metric, qos) {
+  return withBinding(
+    classifyReading(sample, expected, metric, qos),
+    sample.module,
+  );
+}
+
+function classifyReading(sample, expected, metric, qos) {
   const timed = metric !== "process.peak-working-set";
   const evidence = {
     ...observedPeaks(sample),
@@ -430,7 +457,7 @@ export function measurementProgress(
     }
     requireProgress(!verdict);
     if (message.kind === "checkpoint") {
-      requireProgress(!untimed);
+      requireProgress(!untimed && progress.binding);
       if (message.phase === "before") {
         requireProgress(message.operation === undefined);
         return;
@@ -452,8 +479,7 @@ export function measurementProgress(
     checkBinding(message);
     if (message.kind === "binding") {
       requireProgress(
-        untimed &&
-          points === 0 &&
+        points === 0 &&
           !progress.binding &&
           Object.keys(message).every((key) =>
             ["caseId", "executionId", "sampleId", "kind", "module"].includes(
@@ -464,7 +490,7 @@ export function measurementProgress(
       progress.binding = message.module;
       return;
     }
-    if (untimed) requireProgress(message.module === (progress.binding ?? null));
+    requireProgress(message.module === (progress.binding ?? null));
     if (message.kind === "public") {
       requireProgress(
         untimed &&

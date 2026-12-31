@@ -873,6 +873,17 @@
               ],
               "description": "Failure class distinguishing tool loss from package results."
             },
+            "bindingObserved": {
+              "type": "boolean",
+              "description": "Whether this worker confirmed importing the resolved module before an early process failure or preparation refusal. False gives no import credit for resolution alone. Omitted when the operation already establishes binding."
+            },
+            "exitAfterOperation": {
+              "enum": [
+                "crashed",
+                "timeout"
+              ],
+              "description": "Process failure after an unsuccessful operation report and before its verdict. Excludes controller stops for invalid OS observations and prevents replacement."
+            },
             "exitAfterVerdict": {
               "enum": [
                 "crashed",

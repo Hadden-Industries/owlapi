@@ -60,6 +60,14 @@ test("memory alone records both process peaks and no timings, timed loads retain
     workerReading(sample, expected, "process.peak-working-set"),
     memory,
   );
+  assert.deepEqual(
+    workerReading(
+      { ...sample, checkpoints: [{}] },
+      expected,
+      "process.peak-working-set",
+    ),
+    { status: "crashed", reason: "process", bindingObserved: true },
+  );
   const clocks = { load: [900, 600], manager: [800, 450] };
   assert.deepEqual(
     workerReading({ ...sample, ...clocks }, expected, "ontology.load"),
@@ -95,17 +103,67 @@ test("only failed OS observations allow replacements, never process errors or pu
         "Performance worker incomplete: Could not read Windows process working set",
       ),
     ),
-    { status: "crashed", reason: "process" },
+    { status: "crashed", reason: "process", bindingObserved: false },
   );
   assert.deepEqual(workerFailure({ code: "ABORT_ERR" }), {
     status: "timeout",
     reason: "deadline",
+    bindingObserved: false,
   });
   assert.deepEqual(workerReading({ status: "refused" }, expected, "both"), {
     status: "refused",
     reason: "public-load",
   });
 });
+test("after-checkpoint process failures retain the operation and only sampler stops remain replaceable", () => {
+  const operation = {
+    status: "lost",
+    phase: "import-acquisition",
+    attempt: 1,
+    refusalLoad: 45,
+    refusalManager: 30,
+    outcome: "c".repeat(64),
+  };
+  for (const [code, status] of [
+    [undefined, "crashed"],
+    ["ABORT_ERR", "timeout"],
+    ["ERR_WORKING_SET_OBSERVATION", "lost"],
+  ]) {
+    const reading = workerFailure(
+      {
+        code,
+        progress: { operation },
+        checkpoints: sample.checkpoints.slice(0, 1),
+      },
+      expected,
+      "both",
+      "normal",
+    );
+    assert.deepEqual(reading, {
+      ...operation,
+      status,
+      peak: [1000],
+      reason: "acquisition",
+      qosIssue: "missing",
+      ...(status !== "lost" && { exitAfterOperation: status }),
+    });
+  }
+  for (const status of ["refused", "mismatch"]) {
+    const reading = workerFailure(
+      {
+        progress: { operation: { ...operation, status, phase: "public-load" } },
+        checkpoints: sample.checkpoints,
+      },
+      expected,
+      "both",
+      "normal",
+    );
+    assert.equal(reading.status, status);
+    assert.equal(reading.exitAfterOperation, "crashed");
+    assert.equal(reading.outcome, operation.outcome);
+  }
+});
+
 test("the plan ignores staging paths and binds the root, imported bytes and mapped IRI", () => {
   const document = {
     id: "root",

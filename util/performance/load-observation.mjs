@@ -28,6 +28,16 @@ export function hasExpectedBinding(
   );
 }
 
+/** Before a recorded operation, an exit or preparation refusal can precede
+ * import. Later operations and OS sampling already require a bound module. */
+export function needsBindingObservation({ reason, peak, load }) {
+  return (
+    ["process", "deadline", "prepare"].includes(reason) &&
+    (peak?.length ?? 0) < 2 &&
+    !load?.length
+  );
+}
+
 /** A completed comparison needs evidence for every clock. An interruption
  * during verification can still leave just the verified cold observation. */
 export function hasComparisonEvidence({ status, reason, load, observations }) {

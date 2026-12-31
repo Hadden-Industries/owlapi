@@ -244,7 +244,7 @@ async function measure(resolveImport) {
     });
     binding = resolved;
     // Preparation and the first manager can terminate before model verification.
-    if (untimed && request.retainProgress)
+    if (request.retainProgress)
       await flush({ kind: "binding", module: binding });
     prepared = prepareComparisonLoad(
       api,

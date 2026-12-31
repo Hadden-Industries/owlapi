@@ -572,7 +572,10 @@ test("package exit 78 remains a crash even with guard-like diagnostics", async (
       assert.equal(error.workerExitCode, 78);
       const crash = { status: "crashed", reason: "process" };
       assert.deepEqual(precheckFailure(error), { failure: crash });
-      assert.deepEqual(classifyWorkerFailure(error), crash);
+      assert.deepEqual(classifyWorkerFailure(error), {
+        ...crash,
+        bindingObserved: false,
+      });
       return true;
     },
   );
@@ -733,6 +736,61 @@ test("resolution and import failures never credit an unloaded module", async () 
     const { result } = await sample({ untimed: true, ...options });
     assert.equal(result.status, "unsupported");
     assert.equal(result.module, null);
+  }
+});
+
+test.each([
+  ["both", "process.exit(17)", false, "crashed", 0],
+  [
+    "both",
+    subject.replace("Object.assign(this, options);", "process.exit(17)"),
+    true,
+    "crashed",
+    0,
+  ],
+  [
+    "process.peak-working-set",
+    subject.replace("used = true;", "for (;;) {}"),
+    true,
+    "timeout",
+    1,
+  ],
+])(
+  "measurement %s preserves binding before the after checkpoint %#",
+  async (metric, source, bound, status, points) => {
+    await assert.rejects(
+      sample({ source, metric, useSampler: true, timeout: 3500 }),
+      (error) => {
+        assert.equal(error.progress.binding, bound ? "public.mjs" : undefined);
+        assert.equal(error.progress.operation, undefined);
+        assert.equal(error.checkpoints.length, points);
+        const row = classifyWorkerFailure(error, {}, metric, "normal");
+        assert.equal(row.status, status);
+        assert.equal(row.bindingObserved, bound);
+        return true;
+      },
+    );
+  },
+  10000,
+);
+
+test("measurement distinguishes import failure from configuration refusal", async () => {
+  const { workerReading } = await import("./worker-readings.mjs");
+  for (const [source, bound] of [
+    ['throw Error("broken import")', false],
+    [
+      subject.replace(
+        "Object.assign(this, options);",
+        'throw Error("configuration")',
+      ),
+      true,
+    ],
+  ]) {
+    const { result } = await sample({ source, useSampler: true });
+    assert.equal(result.module, bound ? "public.mjs" : null);
+    const row = workerReading(result, {}, "both", result.qos);
+    assert.equal(row.reason, "prepare");
+    assert.equal(row.bindingObserved, bound);
   }
 });
 
@@ -1240,16 +1298,20 @@ test("inherited Node settings stop the worker before loading", async () => {
 });
 
 /** Drive the shared sampler against a real local process with no package or CLI. */
-function measureChild(measure, source, timeout = 5000) {
+function measureChild(measure, source, timeout = 5000, stream) {
   return measure(
     {
       file: process.execPath,
       args: ["-e", source],
-      options: { env: workerEnvironment() },
+      options: {
+        env: workerEnvironment(),
+        ...(stream && { killSignal: "SIGKILL" }),
+      },
     },
     { caseId: "case", executionId: "execution", sampleId: "sample" },
     "cold",
     timeout,
+    stream,
   );
 }
 
@@ -1296,7 +1358,10 @@ portableTest(
         assert.equal(error.workerExitCode, 17);
         const failure = { status: "crashed", reason: "process" };
         assert.deepEqual(precheckFailure(error), { failure });
-        assert.deepEqual(classifyWorkerFailure(error), failure);
+        assert.deepEqual(classifyWorkerFailure(error), {
+          ...failure,
+          bindingObserved: false,
+        });
         return true;
       },
     );
@@ -1310,7 +1375,24 @@ test("invalid OS counters are identified as lost observations", async () => {
     ? "../owlapi-reference/comparison-oracle.mjs"
     : "node:fs/promises";
   const original = await import(target);
+  const processes = await import("node:child_process");
+  let race = false;
   try {
+    jest.unstable_mockModule("node:child_process", () => ({
+      ...processes,
+      spawn(...args) {
+        const child = processes.spawn(...args);
+        if (race) {
+          // Model a failed kill when the child wins the exit race. Let
+          // the real fixture exit with its own code instead of a signal.
+          child.kill = () => {
+            child.stdin.end();
+            return false;
+          };
+        }
+        return child;
+      },
+    }));
     jest.unstable_mockModule(target, () => ({
       ...original,
       ...(windows
@@ -1328,7 +1410,7 @@ test("invalid OS counters are identified as lost observations", async () => {
       const source = `
         console.log(JSON.stringify({ kind: "checkpoint", pid: process.pid,
           phase: "before", caseId: "case", executionId: "execution", sampleId: "sample" }));
-        process.stdin.resume();`;
+        process.stdin.once("end",()=>process.exit(17)).resume();`;
       await assert.rejects(
         measureChild(measureComparisonWorker, source),
         (error) => {
@@ -1342,8 +1424,25 @@ test("invalid OS counters are identified as lost observations", async () => {
           return true;
         },
       );
+      const stream = { accept() {}, progress: {} };
+      for (const [exits, monitored, status] of [
+        [false, stream, "lost"],
+        [true, stream, "crashed"],
+        [true, undefined, "lost"],
+      ]) {
+        race = exits;
+        await assert.rejects(
+          measureChild(measureComparisonWorker, source, 5000, monitored),
+          (error) => {
+            assert.equal(error.workerExitCode, exits ? 17 : null);
+            assert.equal(classifyWorkerFailure(error).status, status);
+            return true;
+          },
+        );
+      }
     });
   } finally {
+    jest.unstable_unmockModule("node:child_process");
     jest.unstable_unmockModule(target);
   }
 });
@@ -1592,6 +1691,47 @@ test("post-reply exits preserve a refusal or acquisition failure without a repla
     );
   }
 }, 15000);
+
+test.each([
+  ["process.exit(17)", "crashed", "both"],
+  ["for (;;) {}", "timeout", "process.peak-working-set"],
+])(
+  "cold acquisition before verdict retains %s",
+  async (action, status, metric) => {
+    const source =
+      subject +
+      `
+    const write=process.stdout.write.bind(process.stdout);
+    process.stdout.write=(line,...rest)=>JSON.parse(line).kind==="verdict"
+      ? (()=>{${action}})() : write(line,...rest);
+  `;
+    await assert.rejects(
+      sample({
+        source,
+        metric,
+        useSampler: true,
+        missing: "root",
+        timeout: 3500,
+      }),
+      (error) => {
+        const { operation, verdict } = error.progress;
+        assert.equal(verdict, undefined);
+        assert.equal(operation.status, "lost");
+        assert.equal(error.checkpoints.length, 2);
+        const row = classifyWorkerFailure(error, {}, metric, "normal");
+        assert.equal(row.status, status);
+        assert.equal(row.exitAfterOperation, status);
+        assert.equal(row.reason, "acquisition");
+        assert.equal(row.phase, "root-acquisition");
+        assert.equal(row.outcome, operation.outcome);
+        assert.equal(row.refusalLoad, operation.refusalLoad);
+        assert.equal(row.qosIssue, "missing");
+        return true;
+      },
+    );
+  },
+  10000,
+);
 
 test("root I/O has a manager clock only when the stream is opened inside the manager", async () => {
   for (const sourceTransport of ["lazy-stream", "eager-string"]) {
@@ -1863,6 +2003,7 @@ test("the progress protocol verifies successful work before it accepts the QoS r
     const { result } = await sample({ metric, useSampler: true });
     const row = workerReading(result, expected, metric, expected.qos);
     assert.equal(row.status, "loaded");
+    assert.ok(!("bindingObserved" in row));
     assert.equal(row.peak.length, 2);
     if (metric === "both") assert.equal(row.load.length, 2);
     else assert.ok(!("load" in row || "manager" in row));
@@ -1952,6 +2093,9 @@ test.each(["binding", "public", "verdict", "cold"])(
 
 test("progress rejects out-of-order and contradictory cold reports", async () => {
   for (const replacement of [
+    'if(row.kind==="binding") return rest[0]();',
+    'if(row.kind==="binding") write(line);',
+    'if(row.kind==="binding") row.extra=true;',
     'if(row.kind==="cold") row.kind="sample";',
     'if(row.kind==="verdict") row.load[0]++;',
     'if(row.kind==="verdict") row.axioms++;',
@@ -2012,9 +2156,10 @@ test("zero RSS or decreasing after-peak retains the operation before acknowledge
     }));
     await jest.isolateModulesAsync(async () => {
       const { workerFailure } = await import("./worker-readings.mjs");
-      for (const [text, metric, rssBytes, peakRssBytes] of [
+      for (const [text, metric, rssBytes, peakRssBytes, missing] of [
         ["refuse", "both", 0, 2048],
         ["load", "both", 1024, 1024],
+        ["load", "both", 1024, 1024, "root"],
         ["refuse", "process.peak-working-set", 1024, 1024],
       ]) {
         counters = [
@@ -2022,13 +2167,18 @@ test("zero RSS or decreasing after-peak retains the operation before acknowledge
           { rssBytes, peakRssBytes },
         ];
         await assert.rejects(
-          sample({ text, metric, useSampler: true }),
+          sample({ text, metric, missing, useSampler: true }),
           (error) => {
             assert.equal(error.code, "ERR_WORKING_SET_OBSERVATION");
             const row = workerFailure(error, {}, metric, "normal");
             assert.deepEqual(row.peak, [2048]);
+            assert.equal(row.exitAfterOperation, undefined);
             assert.equal(row.status, text === "refuse" ? "refused" : "lost");
-            if (text === "refuse") {
+            if (missing) {
+              assert.equal(row.reason, "acquisition");
+              assert.equal(row.outcome, error.progress.operation.outcome);
+              assert.ok(row.refusalLoad > 0);
+            } else if (text === "refuse") {
               assert.match(row.outcome, /^[a-f0-9]{64}$/u);
               assert.equal(row.phase, "public-load");
               if (metric === "both")
@@ -2082,24 +2232,17 @@ portableTest("unsupported hosts reject QoS observation", async () => {
 });
 
 test("a process exit after the first checkpoint retains that OS peak", async () => {
-  const { measureComparisonWorker } =
-    await import("../owlapi-reference/comparison-performance.mjs");
   const { workerFailure } = await import("./worker-readings.mjs");
-  const source = `
-console.log(JSON.stringify({ kind: "checkpoint", pid: process.pid,
-phase: "before", caseId: "case", executionId: "execution", sampleId: "sample",
-heapUsedBytes:10,heapTotalBytes:20,externalBytes:4,arrayBufferBytes:1 }));
-process.stdin.once("data",()=>process.exit(1));`;
-  await assert.rejects(
-    measureChild(measureComparisonWorker, source),
-    (error) => {
-      assert.equal(error.checkpoints.length, 1);
-      assert.deepEqual(workerFailure(error), {
-        status: "crashed",
-        reason: "process",
-        peak: [error.checkpoints[0].peakRssBytes],
-      });
-      return true;
-    },
-  );
+  const source = subject.replace("used = true;", "process.exit(1);");
+  await assert.rejects(sample({ source, useSampler: true }), (error) => {
+    assert.equal(error.workerExitCode, 1);
+    assert.equal(error.checkpoints.length, 1);
+    assert.deepEqual(workerFailure(error), {
+      status: "crashed",
+      reason: "process",
+      bindingObserved: true,
+      peak: [error.checkpoints[0].peakRssBytes],
+    });
+    return true;
+  });
 });
