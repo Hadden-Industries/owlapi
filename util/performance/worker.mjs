@@ -315,6 +315,13 @@ async function measure(resolveImport) {
       };
       const cold = !untimed && index === 0;
       if (cold) await checkpoint("after", { module: binding, ...rejected });
+      else if (request.retainProgress)
+        // Settings getters can terminate the process even after a typed refusal.
+        await flush({
+          kind: "unsuccessful",
+          module: binding,
+          operation: { module: binding, ...clocks(), ...rejected },
+        });
       let actual;
       try {
         actual = observeSettings(prepared);
@@ -329,7 +336,7 @@ async function measure(resolveImport) {
           (counts !== undefined && counts.settings !== actual.settings),
         network: networkAttempted(),
       };
-      if (cold && request.retainProgress)
+      if (request.retainProgress)
         await flush({ kind: "rejection", module: binding, ...evidence });
       return verifiedRejection(rejected, evidence);
     }

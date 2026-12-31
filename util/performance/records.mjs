@@ -104,6 +104,17 @@ function checkPlanPrefix(plan, cases) {
   return shares.size;
 }
 
+// A single peak proves the sampler never acknowledged the operation.
+// Otherwise an exit before the verdict can fall on either side of verification.
+function validSettingsReport(row) {
+  const reported = row.failedSettings !== undefined;
+  if (!row.phase || row.peak?.length === 1)
+    return !reported && !row.settingsPending;
+  if (row.settingsPending)
+    return row.exitAfterOperation && !reported && row.reason !== "settings";
+  return reported;
+}
+
 /** Validate observed prefixes on append and replay. A failed operation is never a completed clock. */
 function checkReadings(row, { metric, expected, sourceTransport }) {
   const timed = metric !== "process.peak-working-set";
@@ -123,6 +134,7 @@ function checkReadings(row, { metric, expected, sourceTransport }) {
   const invalid = () => {
     throw Error("Readings do not match selected metric or failure");
   };
+  if (!validSettingsReport(row)) invalid();
   if (
     row.failedSettings !== undefined &&
     (!phase ||
@@ -138,10 +150,10 @@ function checkReadings(row, { metric, expected, sourceTransport }) {
     (row.bindingObserved === false && peak.length)
   )
     invalid();
-  // Only an unsuccessful cold operation or a reload network mismatch
-  // reports a failure digest before the verdict. The OS read may still fail.
+  // A reload refusal has only one completed clock pair. A completed
+  // reload with a network mismatch has two. Both retain cold evidence.
   if (row.exitAfterOperation) {
-    const reload = load.length === 2;
+    const reload = requiresColdObservation(row);
     if (
       row.exitAfterVerdict ||
       row.exitAfterReply ||
@@ -151,13 +163,12 @@ function checkReadings(row, { metric, expected, sourceTransport }) {
       (reason !== "acquisition" &&
         reason !== "public-load" &&
         !(phase && reason === "settings")) ||
-      (phase
-        ? attempt !== 1
-        : status !== "mismatch" ||
+      (!phase &&
+        (status !== "mismatch" ||
           Boolean(load.length) !== timed ||
           attempt ||
           refusalLoad ||
-          refusalManager) ||
+          refusalManager)) ||
       (observations?.length ?? 0) !== Number(reload) ||
       (reload && peak.length !== 2)
     )
@@ -546,6 +557,14 @@ function begin(plan, cases, run) {
       if (row.exitAfterReply && row.status === "lost")
         throw Error("Process failure cannot be replaced");
       if (
+        row.exitAfterOperation &&
+        (!row.phase ||
+          row.exitAfterVerdict ||
+          row.exitAfterReply ||
+          row.qosIssue !== "missing")
+      )
+        throw Error("Invalid precheck operation exit");
+      if (
         row.replayFailed &&
         (!row.module ||
           row.observations?.length !== 1 ||
@@ -556,11 +575,16 @@ function begin(plan, cases, run) {
       )
         throw Error("Invalid graph replay evidence");
       if (
-        row.failedSettings !== undefined &&
-        (!row.phase ||
-          !row.module ||
-          Boolean(row.observations) !== Boolean(row.replayFailed) ||
-          (row.failedSettings === null && row.reason !== "settings"))
+        !validSettingsReport(row) ||
+        (row.reason === "settings" && !row.phase) ||
+        (row.phase &&
+          (!row.module ||
+            Boolean(row.observations) !== Boolean(row.replayFailed) ||
+            (row.reason !== "settings" &&
+              (row.failedSettings === null ||
+                (row.replayFailed &&
+                  !row.settingsPending &&
+                  row.failedSettings !== row.observations[0].settings)))))
       )
         throw Error("Invalid failed settings evidence");
       if (row.reason === "launch") {
@@ -575,25 +599,23 @@ function begin(plan, cases, run) {
         )
           throw Error("Invalid precheck launch evidence");
       } else if (row.reason === "settings" || (row.phase && !row.reason)) {
-        if (
-          row.failedSettings === undefined ||
-          !(
-            row.status === "mismatch" ||
-            (!row.reason &&
-              row.status === "refused" &&
-              !row.replayFailed &&
-              ["public-load", "source-construction"].includes(row.phase))
-          )
-        )
+        if (!(
+          row.status === "mismatch" ||
+          (!row.reason &&
+            row.status === "refused" &&
+            !row.replayFailed &&
+            ["public-load", "source-construction"].includes(row.phase))
+        ))
           throw Error("Invalid unsuccessful precheck");
       } else if (row.reason || row.phase) {
         if (
           row.reason !== "acquisition" ||
           !["root-acquisition", "import-acquisition"].includes(row.phase) ||
           row.status !==
-            (row.exitAfterReply ?? row.exitAfterVerdict ?? "lost") ||
-          !row.module ||
-          Boolean(row.observations) !== Boolean(row.replayFailed)
+            (row.exitAfterReply ??
+              row.exitAfterVerdict ??
+              row.exitAfterOperation ??
+              "lost")
         )
           throw Error("Invalid input acquisition evidence");
       } else if (row.observations?.length === 2 && row.status !== "mismatch")

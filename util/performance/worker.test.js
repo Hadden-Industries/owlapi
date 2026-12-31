@@ -1591,6 +1591,102 @@ test("failed settings retain typed statements, blocked network evidence and the 
   );
 }, 15000);
 
+test.each([
+  [false, "reload", "crashed"],
+  [false, "reload", "timeout"],
+  [true, "refuse", "crashed"],
+  [true, "reload", "timeout"],
+])(
+  "interruption in failed settings keeps the typed operation (untimed %s, %s, %s)",
+  async (untimed, text, exit) => {
+    const { result: expected } = await sample({ untimed: true });
+    const action = exit === "timeout" ? "for (;;) {}" : "process.exit(17)";
+    const source = subject.replace(
+      "return this.behaviorProfileId;",
+      `if(managers===${text === "reload" ? 2 : 1}) { ${action} } return this.behaviorProfileId;`,
+    );
+    await assert.rejects(
+      sample({ text, source, untimed, useSampler: true, timeout: 3500 }),
+      (error) => {
+        assert.equal(error.progress.verdict, undefined);
+        const { sample: pre, failure } = untimed ? precheckFailure(error) : {};
+        const row = untimed
+          ? precheckOutcome(1, pre, failure, "normal")
+          : classifyWorkerFailure(error, expected, "both", "normal");
+        assert.equal(row.phase, "public-load");
+        assert.equal(row.exitAfterOperation, exit);
+        assert.equal(
+          row.status,
+          untimed && text === "reload" ? "mismatch" : "refused",
+        );
+        assert.equal(row.failedSettings, undefined);
+        assert.equal(row.settingsPending, true);
+        assert.match(row.outcome, /^[a-f0-9]{64}$/u);
+        assert.equal(row.qosIssue, "missing");
+        const { settings, importCounts, axioms, imports } = expected;
+        assert.deepEqual(
+          row.observations,
+          text === "reload"
+            ? [{ settings, importCounts, axioms, imports }]
+            : undefined,
+        );
+        if (untimed) {
+          assert.equal(row.module, "public.mjs");
+          assert.equal(row.replayFailed, text === "reload" ? true : undefined);
+          assert.equal(row.load, undefined);
+          assert.equal(row.refusalLoad, undefined);
+        } else {
+          assert.equal(row.attempt, 2);
+          assert.equal(row.load.length, 1);
+          assert.ok(row.load[0] >= row.manager[0] && row.manager[0] > 0);
+          assert.ok(
+            row.refusalLoad >= row.refusalManager && row.refusalManager > 0,
+          );
+          assert.equal(row.peak.length, 2);
+        }
+        return true;
+      },
+    );
+  },
+  10000,
+);
+
+test.each([false, true])(
+  "verified reload failure survives exit just before verdict (untimed %s)",
+  async (untimed) => {
+    const { result: verified } = await sample({
+      text: "reload",
+      untimed,
+      useSampler: true,
+    });
+    const source =
+      subject +
+      `
+    const write=process.stdout.write.bind(process.stdout);
+    process.stdout.write=(line,...rest)=>JSON.parse(line).kind==="verdict"
+      ? process.exit(17) : write(line,...rest);
+  `;
+    await assert.rejects(
+      sample({ text: "reload", untimed, useSampler: true, source }),
+      (error) => {
+        const { sample: pre, failure } = untimed ? precheckFailure(error) : {};
+        const row = untimed
+          ? precheckOutcome(1, pre, failure, "normal")
+          : classifyWorkerFailure(error, verified.cold, "both", "normal");
+        assert.equal(row.exitAfterOperation, "crashed");
+        assert.equal(row.failedSettings, verified.failedSettings);
+        assert.equal(row.settingsPending, undefined);
+        assert.equal(row.outcome, verified.outcome);
+        assert.deepEqual(
+          row.observations,
+          untimed ? verified.observations : [verified.cold],
+        );
+        return true;
+      },
+    );
+  },
+);
+
 test("failed reload retains the completed cold clocks and separate refusal", async () => {
   const { result: expected } = await sample({ untimed: true });
   const { result } = await sample({ text: "reload", useSampler: true });
@@ -1967,6 +2063,9 @@ test("public progress must agree with the graph verdict", async () => {
     ["load", 'if(row.kind==="public") row.publicModel="a".repeat(64);'],
     ["load", 'if(row.kind==="verdict") row.outcome="a".repeat(64);'],
     ["reload", 'if(row.kind==="public") return rest[0]();'],
+    ["reload", 'if(row.kind==="unsuccessful") return rest[0]();'],
+    ["reload", 'if(row.kind==="unsuccessful") row.operation.axioms=1;'],
+    ["reload", 'if(row.kind==="rejection") row.failedSettings="a".repeat(64);'],
     ["reload", 'if(row.kind==="verdict") row.observations[0].axioms++;'],
     ["reload", 'if(row.kind==="verdict") row.replayDigest="b".repeat(64);'],
     ["reload", 'if(row.kind==="verdict") delete row.replayFailed;'],

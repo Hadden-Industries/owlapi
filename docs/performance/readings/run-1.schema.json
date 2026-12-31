@@ -619,7 +619,7 @@
           "type": "null"
         }
       ],
-      "description": "Effective settings digest for an unsuccessful load, independent of completed observations. Null indicates unreadable settings. An interrupted checkpoint can lack verification entirely."
+      "description": "Effective settings digest for an unsuccessful load, independent of completed observations. Null indicates unreadable settings. Required after verification, including when a later verdict or reply is interrupted."
     },
     "outcome": {
       "oneOf": [
@@ -700,6 +700,17 @@
                 "lost"
               ],
               "description": "Precheck failure class determining whether measurement is possible."
+            },
+            "exitAfterOperation": {
+              "enum": [
+                "crashed",
+                "timeout"
+              ],
+              "description": "Additional process failure after an unsuccessful public load or graph replay and before its verdict."
+            },
+            "settingsPending": {
+              "const": true,
+              "description": "The process ended before reporting verification. The operation alone cannot distinguish this from an exit after verification but before the verdict."
             },
             "exitAfterVerdict": {
               "enum": [
@@ -900,6 +911,10 @@
                 "timeout"
               ],
               "description": "Process failure after an unsuccessful operation report and before its verdict. Excludes controller stops for invalid OS observations and prevents replacement."
+            },
+            "settingsPending": {
+              "const": true,
+              "description": "Both peaks arrived but the process ended before reporting failed settings. A single peak already establishes that verification could not start."
             },
             "exitAfterVerdict": {
               "enum": [

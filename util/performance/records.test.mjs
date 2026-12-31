@@ -834,6 +834,7 @@ it("retains failed tools alongside their two replacements, counts refusals as re
         reason: "public-load",
         phase: "public-load",
         attempt: 1,
+        failedSettings: outcome.settings,
         outcome: digest("refused"),
       });
     else await appendReading(writer, worker(n));
@@ -1423,6 +1424,7 @@ it.each(["loaded", "refused"])(
             reason: "public-load",
             phase: "public-load",
             attempt: 2,
+            failedSettings: outcome.settings,
             observations: [verifiedCold],
             load: [90],
             manager: [60],
@@ -1601,6 +1603,7 @@ it.each(["public-load", "acquisition"])(
       status: reason === "acquisition" ? "lost" : "refused",
       reason,
       phase: reason === "acquisition" ? "root-acquisition" : "public-load",
+      failedSettings: outcome.settings,
       attempt: 2,
       load: [90],
       manager: [60],
@@ -1651,6 +1654,106 @@ it("keeps failed settings independently of counts and rejects drift labelled a r
   ]);
 });
 
+it.each(["reload", "graph", "graph drift"])(
+  "rejects missing or contradictory %s settings on append, replay and recovery",
+  async (kind) => {
+    const draft = structuredClone(header);
+    draft.cases[0].metric = "both";
+    const writer = await createRun(directory, draft);
+    const reload = kind === "reload";
+    if (reload) await writer.append(outcome);
+    const row = {
+      ...(reload
+        ? {
+            ...worker(1),
+            status: "refused",
+            reason: "public-load",
+            phase: "public-load",
+            attempt: 2,
+            load: [90],
+            manager: [60],
+            refusalLoad: 50,
+            refusalManager: 40,
+          }
+        : {
+            t: "outcome",
+            case: 1,
+            module: outcome.module,
+            status: "lost",
+            reason: "acquisition",
+            phase: "root-acquisition",
+            replayFailed: true,
+          }),
+      outcome: digest("failed"),
+      failedSettings: outcome.settings,
+      observations: [verifiedCold],
+    };
+    const invalid = { ...row };
+    if (kind === "graph drift") invalid.failedSettings = digest("changed");
+    else delete invalid.failedSettings;
+    const append = (value) =>
+      reload ? appendReading(writer, value) : writer.append(value);
+    await expect(append(invalid)).rejects.toThrow(/Readings|settings/);
+    await append(row);
+    const path = await writer.seal("interrupted");
+    resealFixture(path, (lines) => {
+      const index = lines.findIndex((line) => JSON.parse(line).t === row.t);
+      lines[index] = JSON.stringify({
+        ...JSON.parse(lines[index]),
+        failedSettings: invalid.failedSettings,
+      });
+    });
+    await expect(readRun(path)).rejects.toThrow(/Readings|settings/);
+    renameSync(path, writer.path);
+    await expect(recoverRuns(directory)).rejects.toThrow(/Readings|settings/);
+  },
+);
+
+it.each(["reload", "public", "graph"])(
+  "retains %s interruption before failed settings without inventing counts",
+  async (kind) => {
+    const draft = structuredClone(header);
+    draft.cases[0].metric = "both";
+    const writer = await createRun(directory, draft);
+    const reload = kind === "reload";
+    if (reload) await writer.append(outcome);
+    const row = {
+      ...(reload
+        ? {
+            ...worker(1),
+            reason: "public-load",
+            attempt: 2,
+            load: [90],
+            manager: [60],
+            refusalLoad: 50,
+            refusalManager: 40,
+          }
+        : { t: "outcome", case: 1, module: outcome.module }),
+      status: kind === "graph" ? "mismatch" : "refused",
+      phase: "public-load",
+      outcome: digest("failed"),
+      exitAfterOperation: "timeout",
+      settingsPending: true,
+      qosIssue: "missing",
+      ...(kind === "graph" && { replayFailed: true }),
+      ...(kind !== "public" && { observations: [verifiedCold] }),
+    };
+    const append = (value) =>
+      reload ? appendReading(writer, value) : writer.append(value);
+    for (const change of [
+      { exitAfterVerdict: "timeout" },
+      { qosIssue: undefined },
+      { observations: [verifiedCold, verifiedCold] },
+      { settingsPending: undefined },
+      { failedSettings: outcome.settings },
+    ])
+      await expect(append({ ...row, ...change })).rejects.toThrow();
+    await append(row);
+    const record = await readRun(await writer.seal("interrupted"));
+    expect(reload ? record.workers : record.outcomes).toEqual([row]);
+  },
+);
+
 it("round-trips an excluded warm refusal with its cold clocks and rejects inconsistent evidence", async () => {
   const { workerReading } = await import("./worker-readings.mjs");
   const draft = structuredClone(header);
@@ -1661,6 +1764,7 @@ it("round-trips an excluded warm refusal with its cold clocks and rejects incons
     status: "refused",
     phase: "public-load",
     attempt: 2,
+    failedSettings: outcome.settings,
     load: [90],
     manager: [60],
     refusalLoad: 50,
@@ -1900,6 +2004,7 @@ it("keeps acquisition loss apart from process exits and validates cold prefixes 
     reason: "acquisition",
     phase: "root-acquisition",
     attempt: 2,
+    failedSettings: outcome.settings,
     refusalLoad: 50,
     outcome: digest("io"),
     refusalManager: 30,
@@ -1954,6 +2059,7 @@ it("eager acquisition precedes the manager and post-reply exits retain complete 
     reason: "acquisition",
     phase: "root-acquisition",
     attempt: 1,
+    failedSettings: outcome.settings,
     refusalLoad: 40,
     outcome: digest("io"),
   };
@@ -1990,6 +2096,7 @@ it("eager acquisition precedes the manager and post-reply exits retain complete 
     refusalManager: 20,
     outcome: digest("refused"),
     exitAfterReply: "timeout",
+    failedSettings: outcome.settings,
   };
   await appendReading(writer, refused);
   const { workerFailure } = await import("./worker-readings.mjs");
@@ -2217,6 +2324,7 @@ it("only a normal reply with missing QoS earns a replacement after a verdict", a
     status: "refused",
     outcome: digest("refused"),
     phase: "public-load",
+    failedSettings: outcome.settings,
     attempt: 1,
     refusalLoad: 50,
     refusalManager: 20,
@@ -2296,7 +2404,10 @@ it.each(
     const verdict = {
       ...outcome,
       status,
-      ...(status === "lost" && { phase: "root-acquisition" }),
+      ...(status === "lost" && {
+        phase: "root-acquisition",
+        failedSettings: outcome.settings,
+      }),
     };
     const { sample, failure } = precheckFailure({
       code: "ABORT_ERR",
@@ -2421,6 +2532,7 @@ it("acquisition on replay permits just the verified public observation through r
     reason: "acquisition",
     phase: "root-acquisition",
     outcome: digest("io"),
+    failedSettings: outcome.settings,
     replayFailed: true,
     observations: [verifiedCold],
   };
@@ -2521,6 +2633,7 @@ it("a failed input precheck records the phase and blocks scheduling", async () =
     reason: "acquisition",
     phase: "import-acquisition",
     outcome: digest("io"),
+    failedSettings: outcome.settings,
   };
   await expect(writer.append({ ...row, status: "crashed" })).rejects.toThrow();
   await writer.append(row);

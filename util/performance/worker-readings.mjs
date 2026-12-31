@@ -50,7 +50,25 @@ function checkRuntime(error) {
 /** Preserve each completed stage independently of the final QoS reply. */
 export function precheckFailure(error) {
   checkRuntime(error);
-  const { binding, verifiedPublic, verdict, reply } = error.progress ?? {};
+  const { binding, verifiedPublic, operation, verdict, reply } =
+    error.progress ?? {};
+  if (!verdict && operation?.phase)
+    return {
+      sample: {
+        ...operation,
+        ...(verifiedPublic && {
+          observations: [verifiedPublic.publicCounts],
+          replayFailed: true,
+          outcome: comparisonIdentity({
+            publicModel: verifiedPublic.publicModel,
+            publicCounts: verifiedPublic.publicCounts,
+            failure: operation.outcome,
+          }),
+        }),
+        qos: null,
+      },
+      failure: { ...processFailure(error), beforeVerdict: true },
+    };
   if (!verdict && verifiedPublic) {
     const { module, publicModel, publicCounts } = verifiedPublic;
     const failure = processFailure(error);
@@ -113,6 +131,10 @@ export function workerFailure(error, expected, metric, qos) {
       return {
         ...reading,
         [stage]: failure.status,
+        ...(stage === "exitAfterOperation" &&
+          sample.phase &&
+          reading.peak?.length === 2 &&
+          sample.failedSettings === undefined && { settingsPending: true }),
         ...(reading.status === "lost" && { status: failure.status }),
       };
     }
@@ -175,9 +197,11 @@ export function precheckOutcome(number, sample, failure, qos) {
     case: number,
     module: sample?.module ?? null,
     outcome: sample?.outcome ?? comparisonIdentity(failure),
+    ...(sample?.phase && { phase: sample.phase }),
+    ...(failure?.beforeVerdict &&
+      sample?.failedSettings === undefined && { settingsPending: true }),
     ...(sample?.failedSettings !== undefined && {
       failedSettings: sample.failedSettings,
-      phase: sample.phase,
     }),
     ...(sample?.phase &&
       sample.reason === "settings" && { reason: "settings" }),
@@ -186,8 +210,11 @@ export function precheckOutcome(number, sample, failure, qos) {
     ...(sample &&
       failure &&
       sample.status !== "completed" && {
-        [failure.beforeReply ? "exitAfterVerdict" : "exitAfterReply"]:
-          failure.status,
+        [failure.beforeVerdict
+          ? "exitAfterOperation"
+          : failure.beforeReply
+            ? "exitAfterVerdict"
+            : "exitAfterReply"]: failure.status,
       }),
     ...evidence,
   };
@@ -508,15 +535,54 @@ export function measurementProgress(
       return;
     }
     requireProgress(message.module === (progress.binding ?? null));
-    // The after checkpoint is acknowledged before settings getters run.
-    // Retain the checked rejection even if the worker exits before its verdict.
+    // Cold failures arrive in the OS checkpoint. A later failure must extend
+    // the verified prefix without replacing its clocks or claiming counts.
+    if (message.kind === "unsuccessful") {
+      const current = message.operation;
+      checkBinding(current);
+      checkClocks(current);
+      requireProgress(
+        current.phase &&
+          current.module &&
+          Object.keys(current).every((key) =>
+            [
+              "module",
+              "status",
+              "outcome",
+              "attempt",
+              "phase",
+              "load",
+              "manager",
+              "refusalLoad",
+              "refusalManager",
+            ].includes(key),
+          ) &&
+          (untimed
+            ? points === 0 &&
+              !operation &&
+              (!verifiedPublic || current.status !== "refused")
+            : points === 2 &&
+              cold &&
+              !reload &&
+              !operation.status &&
+              current.attempt === 2 &&
+              current.load[0] === operation.load[0] &&
+              current.manager[0] === operation.manager[0]),
+      );
+      progress.operation = current;
+      return;
+    }
+    // Retain verified settings even if the worker exits before its verdict.
     if (message.kind === "rejection") {
       requireProgress(
-        !untimed &&
-          points === 2 &&
+        points === (untimed ? 0 : 2) &&
           operation?.phase &&
           operation.failedSettings === undefined &&
           typeof message.network === "boolean" &&
+          (!(verifiedPublic || cold) ||
+            message.settingsMismatch ||
+            message.failedSettings ===
+              (verifiedPublic?.publicCounts ?? cold).settings) &&
           typeof message.settingsMismatch === "boolean" &&
           (digest(message.failedSettings) ||
             (message.failedSettings === null && message.settingsMismatch)),
@@ -529,6 +595,7 @@ export function measurementProgress(
         untimed &&
           points === 0 &&
           !verifiedPublic &&
+          !operation &&
           message.module &&
           digest(message.publicModel) &&
           Object.keys(message).every((key) =>
@@ -561,6 +628,7 @@ export function measurementProgress(
       checkClocks(message);
       requireProgress(
         cold &&
+          !operation.status &&
           !reload &&
           points === 2 &&
           !message.phase &&
@@ -575,6 +643,7 @@ export function measurementProgress(
     }
     requireProgress(message.kind === "verdict");
     checkClocks(message);
+    requireProgress(Boolean(message.phase) === Boolean(operation?.phase));
     requireProgress(
       message.phase
         ? digest(message.failedSettings) ||
@@ -616,23 +685,32 @@ export function measurementProgress(
           !message.load &&
           !message.phase,
       );
+    if (untimed) checkPrecheck(message);
+    else requireProgress(hasComparisonEvidence(message));
     if (operation) {
-      if (operation.status)
+      if (operation.status) {
+        // Graph verdicts wrap the checked failure in the public model digest.
+        // checkPrecheck independently verifies that wrapper and its counts.
         assert.deepEqual(message, {
           caseId: message.caseId,
           executionId: message.executionId,
           sampleId: message.sampleId,
           kind: "verdict",
           ...operation,
+          ...(verifiedPublic && {
+            outcome: message.outcome,
+            replayDigest: operation.outcome,
+            replayFailed: true,
+            observations: [verifiedPublic.publicCounts],
+          }),
         });
+      }
       if (operation.load)
         requireProgress(
           message.load?.[0] === operation.load[0] &&
             message.manager?.[0] === operation.manager[0],
         );
     }
-    if (untimed) checkPrecheck(message);
-    else requireProgress(hasComparisonEvidence(message));
     if (requiresColdObservation(message)) requireProgress(cold);
     if (message.attempt === 2) requireProgress(!reload);
     if (reload || message.load?.length === 2)
