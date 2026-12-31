@@ -422,86 +422,85 @@ it.each([
     const launches = [];
     // Replace only the sampler. Restore the byte on a forbidden launch so
     // end-of-schedule verification alone cannot catch the substitution.
-    const target = "../owlapi-reference/comparison-performance.mjs";
-    const original = await import(target);
-    try {
-      jest.unstable_mockModule(target, () => ({
-        ...original,
-        measureComparisonWorker: async (_, { untimed, sampleId }) => {
-          launches.push(sampleId);
-          if (change === "node_modules link") {
-            const root = join(consumerDirectory, "node_modules");
-            const moved = join(directory, "moved");
-            renameSync(root, moved);
-            symlinkSync(moved, root, "junction");
-            expect(await verify()).toEqual(draft.plan.packages[0].installed);
-          } else if (change === "after last worker") {
-            if (sampleId === "5") writeFileSync(controls.hidden, "{ }");
-          } else if (change === "control link") {
-            rmSync(controls.lock);
-            symlinkSync(packageDirectory, controls.lock, "junction");
-          } else if (change === "deleted") {
-            if (untimed) rmSync(controls.lock);
-          } else if (change === "replacement") {
-            if (untimed) {
-              renameSync(controls.manifest, join(directory, "original"));
-              writeFileSync(controls.manifest, "{}");
-            }
-          } else if (controls[change]) {
-            writeFileSync(controls[change], untimed ? "{ }" : "{}");
-          } else writeFileSync(paths[change], untimed ? "2" : "1");
-          return {
-            ...verifiedCold,
-            module: outcome.module,
-            ...(untimed && { outcome: outcome.outcome }),
-            status: "completed",
-            qos: run.environment.qos,
-            checkpoints,
-          };
-        },
-      }));
-      await jest.isolateModulesAsync(async () => {
-        const { runInstalledSchedule } = await import("./runner.mjs");
-        const result = runner.runVerifiedController(request, { verify }, () =>
-          runInstalledSchedule(request, host),
-        );
-        if (change === "scratch") {
-          expect((await readRun(await result)).end.state).toBe("complete");
-          expect(launches).toEqual(["0", "1", "2", "3", "4", "5"]);
-          return;
-        }
-        const failures = {
-          "node_modules link": /physical installation root/,
-          "control link": /Unexpected consumer control entry/,
-          deleted: /ENOENT.*package-lock\.json/,
+    const prepareSampler =
+      () =>
+      async ({ untimed, sampleId }) => {
+        launches.push(sampleId);
+        if (change === "node_modules link") {
+          const root = join(consumerDirectory, "node_modules");
+          const moved = join(directory, "moved");
+          renameSync(root, moved);
+          symlinkSync(moved, root, "junction");
+          expect(await verify()).toEqual(draft.plan.packages[0].installed);
+        } else if (change === "after last worker") {
+          if (sampleId === "5") writeFileSync(controls.hidden, "{ }");
+        } else if (change === "control link") {
+          rmSync(controls.lock);
+          symlinkSync(packageDirectory, controls.lock, "junction");
+        } else if (change === "deleted") {
+          if (untimed) rmSync(controls.lock);
+        } else if (change === "replacement") {
+          if (untimed) {
+            renameSync(controls.manifest, join(directory, "original"));
+            writeFileSync(controls.manifest, "{}");
+          }
+        } else if (controls[change]) {
+          writeFileSync(controls[change], untimed ? "{ }" : "{}");
+        } else writeFileSync(paths[change], untimed ? "2" : "1");
+        return {
+          ...verifiedCold,
+          module: outcome.module,
+          ...(untimed && { outcome: outcome.outcome }),
+          status: "completed",
+          qos: run.environment.qos,
+          checkpoints,
         };
-        await expect(result).rejects.toThrow(
-          failures[change] ?? /Installed content changed/,
-        );
-        expect(readdirSync(directory)).not.toContain(run.run + ".jsonl");
-        if (change === "before admission") {
-          expect(launches).toEqual([]);
-          expect(readdirSync(directory)).not.toContain(
-            run.run + ".partial.jsonl",
-          );
-          return;
-        }
-        const recorded = change === "after last worker" ? 5 : 0;
-        expect(launches).toEqual(
-          ["0", "1", "2", "3", "4", "5"].slice(0, recorded + 1),
-        );
-        const [file] = await recoverRuns(directory);
-        expect(await readRun(file)).toMatchObject({
-          outcomes: [outcome],
-          ...(recorded === 0 && { workers: [] }),
-          end: { state: "interrupted", recorded },
-        });
-      });
-    } finally {
-      jest.unstable_unmockModule(target);
+      };
+    const result = runner.runVerifiedController(request, { verify }, () =>
+      runner.runInstalledProtocol(request, host, prepareSampler),
+    );
+    if (change === "scratch") {
+      expect((await readRun(await result)).end.state).toBe("complete");
+      expect(launches).toEqual(["0", "1", "2", "3", "4", "5"]);
+      return;
     }
+    const failures = {
+      "node_modules link": /physical installation root/,
+      "control link": /Unexpected consumer control entry/,
+      deleted: /ENOENT.*package-lock\.json/,
+    };
+    await expect(result).rejects.toThrow(
+      failures[change] ?? /Installed content changed/,
+    );
+    expect(readdirSync(directory)).not.toContain(run.run + ".jsonl");
+    if (change === "before admission") {
+      expect(launches).toEqual([]);
+      expect(readdirSync(directory)).not.toContain(run.run + ".partial.jsonl");
+      return;
+    }
+    const recorded = change === "after last worker" ? 5 : 0;
+    expect(launches).toEqual(
+      ["0", "1", "2", "3", "4", "5"].slice(0, recorded + 1),
+    );
+    const [file] = await recoverRuns(directory);
+    expect(await readRun(file)).toMatchObject({
+      outcomes: [outcome],
+      ...(recorded === 0 && { workers: [] }),
+      end: { state: "interrupted", recorded },
+    });
   },
 );
+
+it("refuses an installed schedule without a sampler before setup", async () => {
+  const request = {
+    get plan() {
+      throw Error("read schedule without a sampler");
+    },
+  };
+  await expect(runner.runInstalledProtocol(request, {})).rejects.toThrow(
+    /Missing worker sampler/,
+  );
+});
 
 it("primes each pinned path once without dropping or trusting aliases", async () => {
   const path = join(directory, "mapped");
@@ -721,7 +720,10 @@ it.each([
       import { readFileSync } from "node:fs";
       import { createRequire } from "node:module";
       import { join } from "node:path";
-      import { runInstalledSchedule, runVerifiedController } from "${new URL("./runner.mjs", import.meta.url)}";
+      import { runInstalledProtocol, runVerifiedController } from "${new URL("./runner.mjs", import.meta.url)}";
+      import { consumerEntryArgs } from "${new URL("./consumer-entry.mjs", import.meta.url)}";
+      import { measureComparisonWorker } from "${new URL("../owlapi-reference/comparison-performance.mjs", import.meta.url)}";
+      import { fileURLToPath } from "node:url";
       import { readConsumerControls } from "${new URL("./runtime-index.mjs", import.meta.url)}";
       import { RuntimeResolutionError } from "${new URL("./runtime-resolution.mjs", import.meta.url)}";
       import { measurementMethod } from "${new URL("./plan.mjs", import.meta.url)}";
@@ -757,7 +759,16 @@ it.each([
         });
         syncBuiltinESMExports();
       }
-      const result = runVerifiedController(request, { verify }, () => runInstalledSchedule(request, { environment: run.environment }));
+      // Exercise only this synthetic consumer, including its real timeout and exit.
+      const worker = fileURLToPath("${new URL("./worker.mjs", import.meta.url)}");
+      const prepareFixture = ({ heapFlag, path, options }) => {
+        assert.equal(options.cwd, consumer);
+        return measureComparisonWorker.bind(null, {
+          file: process.execPath, args: [heapFlag, ...consumerEntryArgs(worker, path)], options,
+        });
+      };
+      const result = runVerifiedController(request, { verify }, () =>
+        runInstalledProtocol(request, { environment: run.environment }, prepareFixture));
       if (changed) await assert.rejects(result, RuntimeResolutionError);
       else await result;
       if (stalled) {

@@ -237,12 +237,17 @@ test("Linux refuses real measurement after selection and before installation", a
     import { join } from "node:path";
     import { performanceCommand } from "${new URL("./cli.mjs", import.meta.url)}";
     import { planMeasurement } from "${new URL("./plan.mjs", import.meta.url)}";
-    import { measureRun } from "${new URL("./runner.mjs", import.meta.url)}";
+    import { measureRun, runInstalledSchedule } from "${new URL("./runner.mjs", import.meta.url)}";
     const root = process.argv[1];
     const lock = join(root, "lock.sqlite");
     const args = ["measure", "--archive", join(root, "missing.tgz"), "--test", "ontology.load",
       "--fixture", "cgmes-range-less", "--directory", root];
+    const untouched = { get plan() { throw Error("read schedule before admission"); } };
+    const host = { platform: "win32", get environment() { throw Error("read host before admission"); } };
+    if (process.platform === "win32")
+      await assert.rejects(runInstalledSchedule(untouched, host), /Invalid controller grant/);
     Object.defineProperty(process, "platform", { value: "linux" });
+    await assert.rejects(runInstalledSchedule(untouched, host), /Linux measurement requires external supervision/);
     const command = (...extra) => performanceCommand([...args, ...extra], lock);
     await assert.rejects(command("--expect-series", "999"), /Expected 999 series/);
     await assert.rejects(command("--dry-run"), { code: "ENOENT" });

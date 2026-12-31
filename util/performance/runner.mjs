@@ -195,9 +195,28 @@ export async function runVerifiedController(
   return commitPreparedRun(directory, owner, prepared);
 }
 
+/** Only an admitted Windows controller may obtain the production launcher.
+ * Hold its grant until the controller has published the prepared result. */
+export async function runInstalledSchedule(
+  request,
+  environment,
+  grant,
+  publish,
+) {
+  requireMeasurementHost();
+  return withComparisonController(grant ?? {}, async () => {
+    checkRequests(request.cases, request.requests);
+    const host = await measurementHost(environment);
+    await publish(await runInstalledProtocol(request, host, prepareWorker));
+  });
+}
+
 /** Check the installation before opening the run, before each dispatch and
- * after the final observation, including schedules without a loaded case. */
-export async function runInstalledSchedule(request, host) {
+ * after the final observation. The caller prepares a sampler per attempt
+ * without launching the worker until the observation window opens. */
+export async function runInstalledProtocol(request, host, prepareSampler) {
+  if (typeof prepareSampler !== "function")
+    throw Error("Missing worker sampler");
   const { plan, cases, directory, consumerDirectory, run } = request;
   const checkInstalled = async () => {
     const files = await verifiedRuntimeFiles(
@@ -248,6 +267,7 @@ export async function runInstalledSchedule(request, host) {
       environment,
       checkInstalled,
       runtimeIndex,
+      prepareSampler,
     ),
   );
   await checkInstalled();
@@ -319,6 +339,7 @@ async function observe(
   environment,
   checkInstalled,
   runtimeIndex,
+  prepareSampler,
 ) {
   const { consumerDirectory, packageDirectory, scratch, run } = request;
   const untimed = round === 0;
@@ -339,22 +360,18 @@ async function observe(
   await verifyInputs([input]);
   await checkHarness(request.plan);
   await checkInstalled();
-  const command = {
-    file: process.execPath,
-    args: [
-      comparisonNodeHeapFlag(environment.heapMiB),
-      ...consumerEntryArgs(worker, path),
-    ],
+  const sampleAttempt = prepareSampler({
+    heapFlag: comparisonNodeHeapFlag(environment.heapMiB),
+    path,
     // A package can ignore SIGTERM and keep the host lock past the deadline.
     options: { env, cwd: consumerDirectory, killSignal: "SIGKILL" },
-  };
+  });
   const stream = measurementProgress(payload, environment.resolvedModule, path);
   const start = Date.now();
   const before = performance.now();
   let sample, failure;
   try {
-    sample = await measureComparisonWorker(
-      command,
+    sample = await sampleAttempt(
       payload,
       untimed ? "warm" : "cold",
       120_000,
@@ -369,6 +386,16 @@ async function observe(
   return { sample, failure, start, finish, ms };
 }
 
+// Keep the worker entry and real sampler together behind controller admission.
+function prepareWorker({ heapFlag, path, options }) {
+  const command = {
+    file: process.execPath,
+    args: [heapFlag, ...consumerEntryArgs(worker, path)],
+    options,
+  };
+  return measureComparisonWorker.bind(null, command);
+}
+
 // The launcher owns the request/result directory and waits for this controller.
 if (
   process.argv[1] === controller &&
@@ -381,20 +408,11 @@ if (
     environment,
   } = JSON.parse(await readFile(path, "utf8"));
   try {
-    await withComparisonController(grant, async () => {
-      checkRequests(request.cases, request.requests);
-      const result = await runInstalledSchedule(
-        request,
-        await measurementHost(environment),
-      );
-      await writeFile(
-        join(dirname(path), "result.json"),
-        JSON.stringify(result),
-        {
-          flag: "wx",
-        },
-      );
-    });
+    await runInstalledSchedule(request, environment, grant, (result) =>
+      writeFile(join(dirname(path), "result.json"), JSON.stringify(result), {
+        flag: "wx",
+      }),
+    );
   } catch (error) {
     reportAppendFailure(error);
   }
