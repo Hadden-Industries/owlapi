@@ -352,6 +352,13 @@ export function prepareComparisonLoad(api, request, directory) {
       };
     }
     const end = process.hrtime.bigint();
+    // The source may keep running during a checkpoint. Only input acquired by
+    // the end of this load can corroborate its measured clocks.
+    const completedEvidence = evidence && {
+      pending: evidence.pending,
+      reads: evidence.reads.slice(),
+      mappings: evidence.mappings.slice(),
+    };
     if (checkpoint) await checkpoint("after");
     // A diagnostic-mode manager can swallow an import read error and return
     // an incomplete graph. The tool still lost its input.
@@ -366,7 +373,7 @@ export function prepareComparisonLoad(api, request, directory) {
     return {
       manager,
       ontology,
-      ...(measurement && { evidence, graph: loadedGraph }),
+      ...(measurement && { evidence: completedEvidence, graph: loadedGraph }),
       sourceTransport,
       wallNanos: exactNanos(end, start),
       sourceToLoadNanos: sourceClock ? exactNanos(end, sourceStart) : undefined,

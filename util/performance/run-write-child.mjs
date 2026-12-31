@@ -27,13 +27,14 @@ mock.method(fs, "writeFileSync", (path, data, options) => {
   const step =
     row.t === "plan"
       ? "opening"
-      : row.t === "worker"
-        ? "worker" + row.n
+      : row.t === "worker" || row.t === "activity"
+        ? row.t + row.n
         : row.t;
   const torn = barrier === "torn-" + step;
   if (
-    step === "worker3" &&
-    ["ENOSPC-zero", "ENOSPC-partial"].includes(barrier)
+    (step === "worker3" &&
+      ["ENOSPC-zero", "ENOSPC-partial"].includes(barrier)) ||
+    (step === "activity3" && barrier === "ENOSPC-activity")
   ) {
     if (barrier === "ENOSPC-partial") write(path, data.slice(0, 10), options);
     throw Object.assign(Error(barrier), {
@@ -50,7 +51,17 @@ const { createRun } = await import("./records.mjs");
 const writer = await createRun(directory, header);
 if (barrier === "header") pause();
 try {
-  for (const row of rows) await writer.append(row);
+  for (const row of rows) {
+    if (barrier === "polling" && row.n === 3) {
+      const { appendObservedWorker } = await import("./runner.mjs");
+      await appendObservedWorker(
+        writer,
+        { outside: pause },
+        row,
+        row.start + row.ms,
+      );
+    } else await writer.append(row);
+  }
   await writer.seal();
   if (barrier === "rename") pause();
 } catch (error) {

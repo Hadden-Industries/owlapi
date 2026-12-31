@@ -135,11 +135,32 @@ const worker = (n) => ({
   outside: null,
 });
 const header = { plan, cases, run };
+const fixtureRows = [
+  outcome,
+  ...[1, 2, 3, 4, 5].flatMap((n) => {
+    const { outside, ...row } = worker(n);
+    return [row, { t: "activity", n, outside }];
+  }),
+];
+
+function appendReading(
+  writer,
+  { outside, ...row },
+  host = { outside: async () => outside },
+) {
+  return runner.appendObservedWorker(writer, host, row, row.start + row.ms);
+}
+const verifiedCold = {
+  axioms: outcome.axioms,
+  imports: outcome.imports,
+  settings: outcome.settings,
+  importCounts: outcome.importCounts,
+};
 
 async function preparedRun(draft) {
   const writer = await createRun(directory, draft);
   await writer.append(outcome);
-  for (let n = 1; n <= 5; n++) await writer.append(worker(n));
+  for (let n = 1; n <= 5; n++) await appendReading(writer, worker(n));
   return writer.prepare();
 }
 
@@ -159,7 +180,7 @@ function controllerResult(draft, fail) {
       input: JSON.stringify({
         directory,
         draft,
-        rows: [outcome, ...[1, 2, 3, 4, 5].map(worker)],
+        rows: fixtureRows,
         fail,
       }),
       windowsHide: true,
@@ -417,7 +438,7 @@ it.each([
         directory,
         header,
         target,
-        rows: [outcome, ...[1, 2, 3, 4, 5].map(worker)],
+        rows: fixtureRows,
       }),
       windowsHide: true,
     });
@@ -460,7 +481,7 @@ it("retains settings drift without crediting a successful pair", async () => {
   };
   row.load = [8, 6];
   row.manager = [7, 5];
-  await writer.append(row);
+  await appendReading(writer, row);
   expect((await readRun(await writer.seal("interrupted"))).workers).toEqual([
     row,
   ]);
@@ -477,7 +498,7 @@ it("flushes the complete plan before work, then commits exactly five memory read
       .map((line) => JSON.parse(line)),
   ).toEqual([plan, ...cases, { ...run, plan: planDigest(plan, cases) }]);
   await writer.append(outcome);
-  for (let n = 1; n <= 5; n++) await writer.append(worker(n));
+  for (let n = 1; n <= 5; n++) await appendReading(writer, worker(n));
   const path = await writer.seal();
   expect(readdirSync(directory)).toEqual([run.run + ".jsonl"]);
   const lines = readFileSync(path, "utf8").split("\n");
@@ -535,10 +556,10 @@ it("retains Linux without a Job and multicore activity even on lost attempts", a
   const writer = await createRun(directory, draft);
   await writer.append(outcome);
   const outside = [155.3, 270, 100];
-  await writer.append({ ...worker(1), outside });
+  await appendReading(writer, { ...worker(1), outside });
   const lost = { ...worker(2), status: "lost", reason: "sampler", outside };
   delete lost.peak;
-  await writer.append(lost);
+  await appendReading(writer, lost);
   const saved = await readRun(await writer.seal("interrupted"));
   expect(saved.workers.map((row) => row.outside)).toEqual([outside, outside]);
   expect(saved.run.environment.jobMiB).toBeNull();
@@ -551,22 +572,21 @@ it.each([
   { manager: [100, 0] },
   { load: [99, 100] },
   { manager: [100, 101] },
-  { outside: [0, 0, 101] },
 ])("rejects impossible readings %j", async (changes) => {
   const draft = structuredClone(header);
   draft.cases[0].metric = "both";
   const writer = await createRun(directory, draft);
   await writer.append(outcome);
   const row = { ...worker(1), load: [100, 100], manager: [100, 100] };
-  await expect(writer.append({ ...row, ...changes })).rejects.toThrow();
-  await writer.append(row);
+  await expect(appendReading(writer, { ...row, ...changes })).rejects.toThrow();
+  await appendReading(writer, row);
 });
 
 it("refuses duplicate, unplanned and mistimed rows before writing", async () => {
   const writer = await createRun(directory, header);
-  await expect(writer.append(worker(1))).rejects.toThrow();
+  await expect(appendReading(writer, worker(1))).rejects.toThrow();
   await writer.append(outcome);
-  await writer.append(worker(1));
+  await appendReading(writer, worker(1));
   const prefix = readFileSync(writer.path);
   for (const row of [
     outcome,
@@ -578,12 +598,12 @@ it("refuses duplicate, unplanned and mistimed rows before writing", async () => 
     { ...worker(2), status: "lost", reason: "sampler" },
     { ...worker(2), unknown: true },
   ]) {
-    await expect(writer.append(row)).rejects.toThrow();
+    await expect(appendReading(writer, row)).rejects.toThrow();
   }
   await expect(writer.seal()).rejects.toThrow();
   expect(readFileSync(writer.path)).toEqual(prefix);
   await writer.seal("interrupted");
-  await expect(writer.append(worker(2))).rejects.toThrow();
+  await expect(appendReading(writer, worker(2))).rejects.toThrow();
   await expect(createRun(directory, header)).rejects.toThrow();
 });
 
@@ -594,9 +614,13 @@ it("retains failed tools alongside their two replacements, counts refusals as re
     const row = worker(n);
     delete row.peak;
     if (n <= 2)
-      await writer.append({ ...row, status: "lost", reason: "sampler" });
+      await appendReading(writer, {
+        ...row,
+        status: "lost",
+        reason: "sampler",
+      });
     else if (n === 4)
-      await writer.append({
+      await appendReading(writer, {
         ...worker(n),
         status: "refused",
         reason: "public-load",
@@ -604,9 +628,9 @@ it("retains failed tools alongside their two replacements, counts refusals as re
         attempt: 1,
         outcome: digest("refused"),
       });
-    else await writer.append(worker(n));
+    else await appendReading(writer, worker(n));
   }
-  await expect(writer.append(worker(8))).rejects.toThrow();
+  await expect(appendReading(writer, worker(8))).rejects.toThrow();
   const output = {
     t: "external",
     program: "control",
@@ -653,7 +677,7 @@ it.each([
 ])("rejects altered %s at the reader", async (_, change, diagnostic) => {
   const writer = await createRun(directory, header);
   await writer.append(outcome);
-  await writer.append(worker(1));
+  await appendReading(writer, worker(1));
   const path = await writer.seal("interrupted");
   const original = readFileSync(path, "utf8");
   expect(change(original)).not.toEqual(original);
@@ -661,7 +685,7 @@ it.each([
   await expect(readRun(path)).rejects.toThrow(diagnostic);
 });
 
-it.each(["zero", "partial", "flush"])(
+it.each(["zero", "partial", "flush", "activity"])(
   "retains worker three exactly once after ENOSPC-%s",
   async (fault) => {
     const child = fork(
@@ -673,7 +697,7 @@ it.each(["zero", "partial", "flush"])(
     let stderr = "";
     child.stdout.setEncoding("utf8").on("data", (chunk) => (stdout += chunk));
     child.stderr.setEncoding("utf8").on("data", (chunk) => (stderr += chunk));
-    child.send({ header, rows: [outcome, ...[1, 2, 3, 4, 5].map(worker)] });
+    child.send({ header, rows: fixtureRows });
     expect(await once(child, "close")).toEqual([1, null]);
     expect(stderr).toContain("ENOSPC-" + fault);
     const error = Error("Comparison memory job failed", {
@@ -697,6 +721,15 @@ it.each(["zero", "partial", "flush"])(
     }
     await retryFailedAppend(error, options);
     expect(error.retryFailure).toBeUndefined();
+    if (fault === "activity") {
+      const path = join(directory, run.run + ".partial.jsonl");
+      const lines = readFileSync(path, "utf8").trimEnd().split("\n");
+      expect(JSON.parse(lines.at(-1))).toEqual({
+        t: "activity",
+        n: 3,
+        outside: null,
+      });
+    }
     const [path] = await recoverRuns(directory);
     const saved = await readRun(path);
     expect(saved.workers).toEqual([1, 2, 3].map(worker));
@@ -714,7 +747,7 @@ async function killAt(barrier) {
   );
   const exited = once(child, "exit");
   try {
-    child.send({ header, rows: [outcome, ...[1, 2, 3, 4, 5].map(worker)] });
+    child.send({ header, rows: fixtureRows });
     const reached = await Promise.race([
       once(child, "message", { signal: AbortSignal.timeout(10000) }),
       exited,
@@ -734,6 +767,9 @@ it.each([
   ["worker1", 1],
   ["worker2", 2],
   ["worker3", 3],
+  ["polling", 3],
+  ["torn-activity3", 3],
+  ["activity3", 3],
   ["torn-worker4", 3],
   ["worker4", 4],
   ["worker5", 5],
@@ -779,10 +815,37 @@ it.each([
   15000,
 );
 
+// Independently reseal a changed body to isolate semantic validation from byte integrity.
+function resealFixture(path, change) {
+  const lines = readFileSync(path, "utf8").trimEnd().split("\n");
+  const end = JSON.parse(lines.pop());
+  delete end.sha256;
+  change(lines);
+  const body = [...lines.slice(2), JSON.stringify(end)].join("\n") + "\n";
+  writeFileSync(
+    path,
+    [...lines, JSON.stringify({ ...end, sha256: digest(body) })].join("\n") +
+      "\n",
+  );
+}
+
+it("rejects a complete end missing the last activity even with a recomputed seal", async () => {
+  await killAt("end");
+  const path = join(directory, run.run + ".partial.jsonl");
+  resealFixture(path, (lines) => {
+    expect(JSON.parse(lines.pop())).toEqual({
+      t: "activity",
+      n: 5,
+      outside: null,
+    });
+  });
+  await expect(recoverRuns(directory)).rejects.toThrow(/activity/);
+}, 15000);
+
 it("detects an interrupted run relabelled complete even after the last worker", async () => {
   const writer = await createRun(directory, header);
   await writer.append(outcome);
-  for (let n = 1; n <= 5; n++) await writer.append(worker(n));
+  for (let n = 1; n <= 5; n++) await appendReading(writer, worker(n));
   const path = await writer.seal("interrupted");
   writeFileSync(
     path,
@@ -795,10 +858,10 @@ it("cannot bypass global ordering by reusing the last worker object", async () =
   const writer = await createRun(directory, header);
   await writer.append(outcome);
   const row = worker(1);
-  await writer.append(row);
+  await appendReading(writer, row);
   row.n = 0;
-  await expect(writer.append({ ...worker(2), n: 1 })).rejects.toThrow();
-  await writer.append(worker(2));
+  await expect(appendReading(writer, { ...worker(2), n: 1 })).rejects.toThrow();
+  await appendReading(writer, worker(2));
   const saved = await readRun(await writer.seal("interrupted"));
   expect(saved.workers.map((w) => w.n)).toEqual([1, 2]);
 });
@@ -855,7 +918,12 @@ it("admits a minimal successful schedule exactly through its interrupted seal", 
   const writer = await createRun(directory, draft);
   await writer.append({ ...outcome, module: "m" });
   for (let i = 1; i <= 5; i++)
-    await writer.append({ ...worker(i), start: 0, ms: 1, peak: [1, 1] });
+    await appendReading(writer, {
+      ...worker(i),
+      start: 0,
+      ms: 1,
+      peak: [1, 1],
+    });
   const size = readFileSync(await writer.seal("interrupted")).length;
   expect(size).toBeGreaterThan(1000);
   draft.plan.rules.maxRunBytes = size;
@@ -906,9 +974,9 @@ it("selects control cases only and retains both clocks for both loads", async ()
   const writer = await createRun(directory, draft);
   await expect(writer.append({ ...outcome, case: 2 })).rejects.toThrow();
   await writer.append(outcome);
-  await expect(writer.append(worker(1))).rejects.toThrow();
+  await expect(appendReading(writer, worker(1))).rejects.toThrow();
   for (let n = 1; n <= 5; n++)
-    await writer.append({
+    await appendReading(writer, {
       ...worker(n),
       n: n * 2,
       load: [200, 100],
@@ -949,6 +1017,7 @@ it.each(["loaded", "refused"])(
             reason: "public-load",
             phase: "public-load",
             attempt: 2,
+            observations: [verifiedCold],
             load: [90],
             manager: [60],
             refusalLoad: 50,
@@ -961,9 +1030,9 @@ it.each(["loaded", "refused"])(
         return readFileSync(join(directory, "absent.jsonl"));
       },
     };
-    await expect(
-      runner.appendObservedWorker(writer, host, row, row.start + row.ms),
-    ).rejects.toMatchObject({ code: "ENOENT" });
+    await expect(appendReading(writer, row, host)).rejects.toMatchObject({
+      code: "ENOENT",
+    });
     const [file] = await recoverRuns(directory);
     expect(await readRun(file)).toMatchObject({
       end: { state: "interrupted" },
@@ -972,11 +1041,44 @@ it.each(["loaded", "refused"])(
   },
 );
 
-it("retains both errors when appending after a host failure also fails", async () => {
+it("requires exactly one matching activity row before completing a run", async () => {
+  const writer = await createRun(directory, header);
+  await writer.append(outcome);
+  const outside = [10, 20, 100];
+  for (let n = 1; n < 5; n++) {
+    await appendReading(writer, { ...worker(n), outside });
+  }
+  const last = worker(5);
+  delete last.outside;
+  await writer.append(last);
+  await expect(writer.seal()).rejects.toThrow(/activity/);
+  await expect(
+    writer.append({ t: "activity", n: 5, outside: [0, 0, 101] }),
+  ).rejects.toThrow();
+  await expect(writer.append({ t: "activity", n: 4, outside })).rejects.toThrow(
+    /activity/,
+  );
+  await writer.append({ t: "activity", n: 5, outside: null });
+  await expect(writer.append({ t: "activity", n: 5, outside })).rejects.toThrow(
+    /activity/,
+  );
+  const record = await readRun(await writer.seal());
+  expect(record.workers.map((w) => w.outside)).toEqual([
+    outside,
+    outside,
+    outside,
+    outside,
+    null,
+  ]);
+});
+
+it("stops before host polling if the finished worker cannot be flushed", async () => {
+  let polled = false;
   const failure = Error("host polling failed");
   const append = Error("append failed");
   const host = {
     async outside() {
+      polled = true;
       throw failure;
     },
   };
@@ -986,13 +1088,43 @@ it("retains both errors when appending after a host failure also fails", async (
     },
   };
   const row = worker(1);
-  await expect(
-    runner.appendObservedWorker(writer, host, row, row.start + row.ms),
-  ).rejects.toMatchObject({
-    message: expect.stringMatching(/append failed.*host polling failed/),
-    cause: failure,
-  });
+  await expect(appendReading(writer, row, host)).rejects.toBe(append);
+  expect(polled).toBe(false);
 });
+
+it.each(["public-load", "acquisition"])(
+  "rejects a warm %s failure without verified cold evidence on append, recovery and resealed replay",
+  async (reason) => {
+    const draft = structuredClone(header);
+    draft.cases[0].metric = "both";
+    const writer = await createRun(directory, draft);
+    await writer.append(outcome);
+    const row = {
+      ...worker(1),
+      status: reason === "acquisition" ? "lost" : "refused",
+      reason,
+      phase: reason === "acquisition" ? "root-acquisition" : "public-load",
+      attempt: 2,
+      load: [90],
+      manager: [60],
+      refusalLoad: 50,
+      refusalManager: 40,
+      outcome: digest("failure"),
+    };
+    await expect(appendReading(writer, row)).rejects.toThrow(/Readings/);
+    await appendReading(writer, { ...row, observations: [verifiedCold] });
+    const path = await writer.seal("interrupted");
+    resealFixture(path, (lines) => {
+      const index = lines.findIndex((line) => JSON.parse(line).t === "worker");
+      const altered = JSON.parse(lines[index]);
+      delete altered.observations;
+      lines[index] = JSON.stringify(altered);
+    });
+    await expect(readRun(path)).rejects.toThrow(/Readings/);
+    renameSync(path, writer.path);
+    await expect(recoverRuns(directory)).rejects.toThrow(/Readings/);
+  },
+);
 
 it("round-trips an excluded warm refusal with its cold clocks and rejects inconsistent evidence", async () => {
   const { workerReading } = await import("./worker-readings.mjs");
@@ -1020,13 +1152,14 @@ it("round-trips an excluded warm refusal with its cold clocks and rejects incons
     arrayBufferBytes: 2,
   }));
   const reading = workerReading(
-    { ...evidence, checkpoints, qos: null },
+    { ...evidence, cold: verifiedCold, checkpoints, qos: null },
     outcome,
     "both",
     "normal",
   );
   expect(reading).toEqual({
     ...evidence,
+    observations: [verifiedCold],
     peak: [100, 200],
     qosIssue: "missing",
     reason: "public-load",
@@ -1045,8 +1178,10 @@ it("round-trips an excluded warm refusal with its cold clocks and rejects incons
     { status: "crashed", reason: "sampler" },
     { outcome: null },
   ])
-    await expect(writer.append({ ...row, ...change })).rejects.toThrow();
-  await writer.append(row);
+    await expect(
+      appendReading(writer, { ...row, ...change }),
+    ).rejects.toThrow();
+  await appendReading(writer, row);
   const path = await writer.seal("interrupted");
   expect((await readRun(path)).workers).toEqual([row]);
   writeFileSync(
@@ -1054,6 +1189,31 @@ it("round-trips an excluded warm refusal with its cold clocks and rejects incons
     readFileSync(path, "utf8").replace('"attempt":2', '"attempt":1'),
   );
   await expect(readRun(path)).rejects.toThrow(/Readings do not match/u);
+});
+
+it("keeps the public and graph observations together on a failed precheck", async () => {
+  const { precheckOutcome } = await import("./worker-readings.mjs");
+  const observations = [verifiedCold, { ...verifiedCold, axioms: 1 }];
+  const row = precheckOutcome(
+    1,
+    {
+      status: "mismatch",
+      module: outcome.module,
+      outcome: digest("disagreement"),
+      observations,
+      qos: "normal",
+    },
+    undefined,
+    "normal",
+  );
+  const writer = await createRun(directory, header);
+  await expect(writer.append({ ...row, status: "refused" })).rejects.toThrow(
+    /graph comparison/,
+  );
+  await writer.append(row);
+  expect((await readRun(await writer.seal())).outcomes[0].observations).toEqual(
+    observations,
+  );
 });
 
 it("retains a lost precheck without starting a schedule", async () => {
@@ -1066,7 +1226,9 @@ it("retains a lost precheck without starting a schedule", async () => {
   );
   const writer = await createRun(directory, header);
   await writer.append(row);
-  await expect(writer.append(worker(1))).rejects.toThrow(/unplanned worker/u);
+  await expect(appendReading(writer, worker(1))).rejects.toThrow(
+    /unplanned worker/u,
+  );
   expect((await readRun(await writer.seal())).outcomes).toEqual([row]);
 });
 
@@ -1090,8 +1252,10 @@ it("keeps acquisition loss apart from process exits and validates cold prefixes 
     { coldMismatch: "counts" },
     { load: [100, 80], manager: [70, 60], observations: undefined },
   ])
-    await expect(writer.append({ ...exit, ...change })).rejects.toThrow();
-  await writer.append(exit);
+    await expect(
+      appendReading(writer, { ...exit, ...change }),
+    ).rejects.toThrow();
+  await appendReading(writer, exit);
   const timeout = {
     ...exit,
     load: [100, 80],
@@ -1103,7 +1267,7 @@ it("keeps acquisition loss apart from process exits and validates cold prefixes 
     observations: [{ ...cold, axioms: 0 }],
     coldMismatch: "counts",
   };
-  await writer.append(timeout);
+  await appendReading(writer, timeout);
   const io = {
     ...worker(3),
     ...prefix,
@@ -1116,12 +1280,12 @@ it("keeps acquisition loss apart from process exits and validates cold prefixes 
     refusalManager: 30,
   };
   await expect(
-    writer.append({ ...io, refusalManager: undefined }),
+    appendReading(writer, { ...io, refusalManager: undefined }),
   ).rejects.toThrow();
   await expect(
-    writer.append({ ...io, phase: "public-load" }),
+    appendReading(writer, { ...io, phase: "public-load" }),
   ).rejects.toThrow();
-  await writer.append(io);
+  await appendReading(writer, io);
   const refused = {
     ...worker(4),
     peak: [100],
@@ -1134,7 +1298,7 @@ it("keeps acquisition loss apart from process exits and validates cold prefixes 
     outcome: digest("refusal"),
     qosIssue: "missing",
   };
-  await writer.append(refused);
+  await appendReading(writer, refused);
   const lost = {
     ...worker(5),
     status: "lost",
@@ -1143,7 +1307,7 @@ it("keeps acquisition loss apart from process exits and validates cold prefixes 
     load: [90],
     manager: [60],
   };
-  await writer.append(lost);
+  await appendReading(writer, lost);
   expect((await readRun(await writer.seal("interrupted"))).workers).toEqual([
     exit,
     timeout,
@@ -1168,12 +1332,14 @@ it("eager acquisition precedes the manager and post-reply exits retain complete 
     refusalLoad: 40,
     outcome: digest("io"),
   };
-  await expect(writer.append({ ...io, refusalManager: 20 })).rejects.toThrow();
   await expect(
-    writer.append({ ...io, exitAfterReply: "crashed" }),
+    appendReading(writer, { ...io, refusalManager: 20 }),
+  ).rejects.toThrow();
+  await expect(
+    appendReading(writer, { ...io, exitAfterReply: "crashed" }),
   ).rejects.toThrow();
   const failed = { ...io, exitAfterReply: "crashed", status: "crashed" };
-  await writer.append(failed);
+  await appendReading(writer, failed);
   const { axioms, imports, settings, importCounts } = outcome;
   const cold = { axioms, imports, settings, importCounts };
   const row = {
@@ -1186,9 +1352,9 @@ it("eager acquisition precedes the manager and post-reply exits retain complete 
     qosIssue: "changed",
   };
   await expect(
-    writer.append({ ...row, observations: [cold] }),
+    appendReading(writer, { ...row, observations: [cold] }),
   ).rejects.toThrow();
-  await writer.append(row);
+  await appendReading(writer, row);
   const refused = {
     ...worker(3),
     status: "refused",
@@ -1200,7 +1366,7 @@ it("eager acquisition precedes the manager and post-reply exits retain complete 
     outcome: digest("refused"),
     exitAfterReply: "timeout",
   };
-  await writer.append(refused);
+  await appendReading(writer, refused);
   const { workerFailure } = await import("./worker-readings.mjs");
   const changed = { ...cold, axioms: axioms + 1 };
   const reply = {
@@ -1236,9 +1402,9 @@ it("eager acquisition precedes the manager and post-reply exits retain complete 
     qosIssue: "missing",
   });
   await expect(
-    writer.append({ ...drift, coldMismatch: undefined }),
+    appendReading(writer, { ...drift, coldMismatch: undefined }),
   ).rejects.toThrow();
-  await writer.append(drift);
+  await appendReading(writer, drift);
   expect((await readRun(await writer.seal("interrupted"))).workers).toEqual([
     failed,
     row,
@@ -1270,7 +1436,9 @@ it.each(["completed", "refused", "lost"])(
     else expect(row.exitAfterReply).toBe("timeout");
     const writer = await createRun(directory, header);
     await writer.append(row);
-    await expect(writer.append(worker(1))).rejects.toThrow(/unplanned worker/u);
+    await expect(appendReading(writer, worker(1))).rejects.toThrow(
+      /unplanned worker/u,
+    );
     expect((await readRun(await writer.seal())).outcomes).toEqual([row]);
   },
 );
@@ -1288,7 +1456,9 @@ it("a failed input precheck records the phase and blocks scheduling", async () =
   };
   await expect(writer.append({ ...row, status: "crashed" })).rejects.toThrow();
   await writer.append(row);
-  await expect(writer.append(worker(1))).rejects.toThrow(/unplanned worker/u);
+  await expect(appendReading(writer, worker(1))).rejects.toThrow(
+    /unplanned worker/u,
+  );
   expect((await readRun(await writer.seal())).outcomes).toEqual([row]);
 });
 
@@ -1303,15 +1473,15 @@ it("rejects invented clocks and peaks on failed memory workers", async () => {
     { outcome: digest("fabricated") },
     { refusalLoad: 50 },
   ])
-    await expect(writer.append({ ...row, ...extra })).rejects.toThrow();
-  await writer.append(row);
+    await expect(appendReading(writer, { ...row, ...extra })).rejects.toThrow();
+  await appendReading(writer, row);
   const lost = {
     ...worker(2),
     status: "lost",
     reason: "qos",
     qosIssue: "missing",
   };
-  await writer.append(lost);
+  await appendReading(writer, lost);
   expect((await readRun(await writer.seal("interrupted"))).workers).toEqual([
     row,
     lost,

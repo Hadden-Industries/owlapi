@@ -101,7 +101,7 @@ function decode(frame, run, limit) {
   if (
     tag !== "append/1" ||
     id !== run ||
-    !["outcome", "worker", "external", "end"].includes(row?.t) ||
+    !["outcome", "worker", "activity", "external", "end"].includes(row?.t) ||
     !Number.isSafeInteger(length) ||
     length <= 0 ||
     length + line.length > limit

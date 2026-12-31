@@ -270,12 +270,13 @@ async function measure() {
       };
     }
     const reason = counts && loadDifference(current, counts);
-    if (reason)
+    if (reason && !replay)
       return {
         ...failure("mismatch", reason),
         reason,
-        observations: replay ? [counts] : [counts, current],
+        observations: [counts, current],
       };
+    const previous = counts;
     counts = current;
     if (timed && index === 0 && request.retainProgress)
       await flush({ kind: "cold", module: binding, observation: counts });
@@ -291,8 +292,19 @@ async function measure() {
         );
         if (!replay) publicModel = model;
         else {
-          if (!proof.contexts || model !== publicModel)
-            return failure("mismatch", "graph");
+          if (!proof.contexts || model !== publicModel || reason)
+            return {
+              status: "mismatch",
+              outcome: comparisonIdentity({
+                stage: "graph",
+                publicModel,
+                graphModel: model,
+                publicCounts: previous,
+                graphCounts: current,
+              }),
+              observations: [previous, current],
+              ...(reason && { reason }),
+            };
           const graph = modelOutcome(
             root,
             closure,

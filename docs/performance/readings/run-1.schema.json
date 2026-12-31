@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "OwlAPI performance run v1",
-  "description": "One compact UTF-8 JSON object per LF. Plan and cases precede the run, outcomes, workers, optional original tool output and end. Arrays preserve observation order.",
+  "description": "One compact UTF-8 JSON object per LF. Plan and cases precede the run, outcomes, workers with separate host activity, optional original tool output and end. Arrays preserve observation order.",
   "oneOf": [
     {
       "$ref": "#/$defs/plan"
@@ -17,6 +17,9 @@
     },
     {
       "$ref": "#/$defs/worker"
+    },
+    {
+      "$ref": "#/$defs/activity"
     },
     {
       "$ref": "#/$defs/external"
@@ -683,8 +686,8 @@
             "observations": {
               "type": "array",
               "minItems": 1,
-              "maxItems": 1,
-              "description": "Observed settings and counts if the untimed load completed but failed verification.",
+              "maxItems": 2,
+              "description": "Observed settings and counts if the untimed load completed but failed verification. For a graph mismatch, public and graph observations appear in load order.",
               "items": {
                 "$ref": "#/$defs/observation"
               }
@@ -738,9 +741,6 @@
               "description": "Elapsed process duration in milliseconds, including setup.",
               "exclusiveMinimum": 0
             },
-            "outside": {
-              "$ref": "#/$defs/outside"
-            },
             "status": {
               "const": "loaded",
               "description": "Successful worker producing original readings."
@@ -780,7 +780,6 @@
             "round",
             "start",
             "ms",
-            "outside",
             "status",
             "peak"
           ],
@@ -813,9 +812,6 @@
               "type": "number",
               "description": "Elapsed process duration in milliseconds, including setup.",
               "exclusiveMinimum": 0
-            },
-            "outside": {
-              "$ref": "#/$defs/outside"
             },
             "status": {
               "enum": [
@@ -934,7 +930,6 @@
             "round",
             "start",
             "ms",
-            "outside",
             "status",
             "reason"
           ],
@@ -962,6 +957,29 @@
           }
         }
       ]
+    },
+    "activity": {
+      "description": "Follows its flushed worker immediately unless interrupted during sampling. A completed run requires one per worker.",
+      "type": "object",
+      "properties": {
+        "t": {
+          "const": "activity",
+          "description": "Identifies the separate host observation."
+        },
+        "n": {
+          "$ref": "#/$defs/positive",
+          "description": "Execution slot identifying the measured interval."
+        },
+        "outside": {
+          "$ref": "#/$defs/outside"
+        }
+      },
+      "required": [
+        "t",
+        "n",
+        "outside"
+      ],
+      "additionalProperties": false
     },
     "outside": {
       "description": "Mean and peak outside CPU use (100 per fully occupied core), then sampling coverage (0 to 100 percent). Null when unavailable.",

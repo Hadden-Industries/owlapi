@@ -1,6 +1,9 @@
 /** Validate the measurement stream and derive run rows from its verified prefix. */
 import assert from "node:assert/strict";
-import { loadDifference } from "./load-observation.mjs";
+import {
+  loadDifference,
+  requiresColdObservation,
+} from "./load-observation.mjs";
 import { resolutionFailureExit } from "./runtime-resolution.mjs";
 import { startsManager } from "../owlapi-reference/comparison-clock.mjs";
 import { comparisonIdentity } from "../owlapi-reference/comparison-evidence.mjs";
@@ -416,7 +419,8 @@ export function measurementProgress(
             message.manager?.[0] === operation.manager[0],
         );
     }
-    if (message.attempt === 2) requireProgress(cold && !reload);
+    if (requiresColdObservation(message)) requireProgress(cold);
+    if (message.attempt === 2) requireProgress(!reload);
     if (reload || message.load?.length === 2)
       requireProgress(
         reload &&

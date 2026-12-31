@@ -105,6 +105,7 @@ async function sample({
   request = {},
   environment = {},
   missingQos = false,
+  waitForEof = false,
   useSampler = false,
   timeout = 10000,
   missing,
@@ -206,9 +207,17 @@ async function sample({
     let stderr = "";
     child.stderr.setEncoding("utf8").on("data", (chunk) => (stderr += chunk));
     const messages = [];
+    const eof =
+      waitForEof &&
+      new Promise((resolve) => {
+        child.stderr.on("data", () => {
+          if (stderr.includes("late-eof")) resolve();
+        });
+      });
     for await (const line of createInterface({ input: child.stdout })) {
       const row = JSON.parse(line);
       messages.push(row);
+      if (row.phase === "after" && waitForEof) await eof;
       if (row.kind === "checkpoint") child.stdin.write(".");
       else child.stdin.end();
     }
@@ -483,6 +492,23 @@ test("an alias reads one document, skipping unreferenced alternatives, on each l
   );
 }, 20000);
 
+test("a stream reaching EOF during the checkpoint cannot repair an incomplete load", async () => {
+  const source = subject.replace(
+    "({text}) {",
+    `(document) {
+    const text='load';
+    if (managers===1) consume(document).then(()=>console.error("late-eof"));
+    else await consume(document);`,
+  );
+  const { result, stderr } = await sample({
+    source,
+    request: { sourceTransport: "lazy-stream" },
+    waitForEof: true,
+  });
+  assert.match(stderr, /late-eof/u);
+  assert.equal(result.status, "mismatch");
+});
+
 test("stream evidence requires EOF for the root and imported document", async () => {
   const source = subject.replace(
     "({text}) {",
@@ -620,9 +646,12 @@ test("the public operation runs first and agrees with a separate graph including
       .status,
     "completed",
   );
+  const mismatches = new Set();
   for (const change of [
     "ontology.getAnnotations=()=>new Set();",
     'imports[0].getAxioms=()=>new Set([{toStructuralTuple:()=>["different"]}]);',
+    'ontology.getAxiomCount=()=>2;ontology.getAxioms=()=>new Set(["a","b"].map(x=>({toStructuralTuple:()=>[x]})));',
+    'ontology.getAxiomCount=()=>3;ontology.getAxioms=()=>new Set(["a","b","c"].map(x=>({toStructuralTuple:()=>[x]})));',
     "ontology.getAxiomCount=()=>2;",
   ]) {
     const source = subject.replace(
@@ -636,6 +665,8 @@ test("the public operation runs first and agrees with a separate graph including
       untimed: true,
     });
     assert.equal(result.status, "mismatch", change);
+    assert.ok(!mismatches.has(result.outcome), change);
+    mismatches.add(result.outcome);
   }
 });
 

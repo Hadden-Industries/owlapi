@@ -15,7 +15,10 @@ import { join, basename } from "node:path";
 import Ajv2020 from "ajv/dist/2020.js";
 import addFormats from "ajv-formats";
 import { appendFileIdentity, createAppender } from "./append-recovery.mjs";
-import { loadDifference } from "./load-observation.mjs";
+import {
+  loadDifference,
+  requiresColdObservation,
+} from "./load-observation.mjs";
 import { startsManager } from "../owlapi-reference/comparison-clock.mjs";
 const schemaPath = "../../docs/performance/readings/run-1.schema.json";
 const schemaUrl = new URL(schemaPath, import.meta.url);
@@ -140,6 +143,7 @@ function checkReadings(row, { metric, expected, sourceTransport }) {
     return;
   }
   // Verify a cold prefix even if the second load never returned a verdict.
+  if (requiresColdObservation(row) && !observations) invalid();
   const coldPrefix =
     timed &&
     observations &&
@@ -174,7 +178,6 @@ function checkReadings(row, { metric, expected, sourceTransport }) {
     if (
       status !== requiredStatus[reason] ||
       row.outcome ||
-      (load.length === 2 && !observations) ||
       (load.length && !peak.length) ||
       phase ||
       (observations &&
@@ -304,7 +307,6 @@ export function checkStandaloneSize(plan, cases, header) {
         round,
         start: 0,
         ms: 1,
-        outside: null,
         status: "loaded",
         peak: [1, 1],
         ...(row.metric !== "process.peak-working-set" && {
@@ -313,6 +315,7 @@ export function checkStandaloneSize(plan, cases, header) {
         }),
       };
       session.accept(worker);
+      session.accept({ t: "activity", n, outside: null });
     }
   }
 }
@@ -336,6 +339,7 @@ function begin(plan, cases, run) {
   if (!slots.size || run.package > plan.packages.length)
     throw Error("Unplanned share or package");
   const record = { plan, cases, run, outcomes: [], workers: [], external: [] };
+  let awaitingActivity;
   const body = hash().update(line(run));
   let bytes = Buffer.byteLength([plan, ...cases, run].map(line).join(""));
   // The longest state must always fit, even if a loss causes a replacement to cross a digit boundary.
@@ -351,7 +355,14 @@ function begin(plan, cases, run) {
     const nextSize = bytes + Buffer.byteLength(encoded);
     reserve(nextSize, record.workers.length + Number(row.t === "worker"));
     const slot = slots.get(row.case);
-    if (row.t === "external") {
+    if (row.t === "activity") {
+      if (row.n !== awaitingActivity?.n)
+        throw Error("Unexpected worker activity");
+      awaitingActivity.outside = row.outside;
+      awaitingActivity = undefined;
+    } else if (awaitingActivity) {
+      throw Error("Missing worker activity");
+    } else if (row.t === "external") {
       const bytes = Buffer.from(row.base64, "base64");
       if (
         bytes.toString("base64") !== row.base64 ||
@@ -375,7 +386,9 @@ function begin(plan, cases, run) {
           row.observations
         )
           throw Error("Invalid input acquisition evidence");
-      } else if (
+      } else if (row.observations?.length === 2 && row.status !== "mismatch")
+        throw Error("Unexpected graph comparison");
+      else if (
         row.status === "lost" &&
         (row.qosIssue !== "missing" || !row.observations || !row.module)
       )
@@ -395,13 +408,17 @@ function begin(plan, cases, run) {
       checkReadings(row, slot);
       slot.round++;
       if (row.status === "lost") slot.lost++;
-      record.workers.push(row);
+      // The decoded view combines the pair. Keep the hashed worker untouched
+      // and expose null for the last worker if polling was interrupted.
+      awaitingActivity = { ...row, outside: null };
+      record.workers.push(awaitingActivity);
     } else throw Error("Unexpected " + row.t + " in run body");
     bytes = nextSize;
     body.update(encoded);
   }
   function end(state) {
     if (state === "complete") {
+      if (awaitingActivity) throw Error("Missing worker activity");
       for (const slot of slots.values())
         if (
           !slot.status ||

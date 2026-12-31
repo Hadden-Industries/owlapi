@@ -248,7 +248,6 @@ async function runAdmitted(request, envelope) {
           round,
           start,
           ms,
-          outside: null,
           ...reading,
         },
         finish,
@@ -259,26 +258,12 @@ async function runAdmitted(request, envelope) {
   return writer.prepare();
 }
 
-/** Attach activity to a finished worker before flushing its row. */
+/** Flush the verified worker before the host may block waiting for the next interval. */
 export async function appendObservedWorker(writer, host, row, finish) {
-  let outside;
-  try {
-    outside = await host.outside(row.start, finish);
-  } catch (pollError) {
-    try {
-      await writer.append({ ...row, outside: null });
-    } catch (appendError) {
-      // Preserve the append frame for retry and both diagnostics across the Job.
-      appendError.cause =
-        appendError.cause === undefined
-          ? pollError
-          : new AggregateError([appendError.cause, pollError]);
-      appendError.message += " (host activity: " + pollError.message + ")";
-      throw appendError;
-    }
-    throw pollError;
-  }
-  await writer.append({ ...row, outside });
+  const { n, start } = row;
+  await writer.append(row);
+  const outside = await host.outside(start, finish);
+  await writer.append({ t: "activity", n, outside });
 }
 
 /** One launch and one observation window. Exclude input verification and writing
