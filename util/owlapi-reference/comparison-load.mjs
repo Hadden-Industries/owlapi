@@ -57,13 +57,27 @@ function exactNanos(end, start) {
   return elapsed;
 }
 
+/** Block fetch for this worker's lifetime and return its live attempt log. */
+export function installOfflineFetch() {
+  const networkRequests = [];
+  globalThis.fetch = async (input) => {
+    networkRequests.push(String(input));
+    throw new Error("Comparison workers run offline");
+  };
+  return networkRequests;
+}
+
 /** Prepare one worker's pinned documents, configuration and fresh-manager factory.
- * Installs an offline fetch guard for the process lifetime. Use one request per
+ * Reuse the log from installOfflineFetch or install the guard here. Use one request per
  * worker and load sequentially. Untimed stream evidence requires a directory.
  * Incompatible profiles and unavailable requested transports throw. */
-export function prepareComparisonLoad(api, request, directory) {
+export function prepareComparisonLoad(
+  api,
+  request,
+  directory,
+  networkRequests = installOfflineFetch(),
+) {
   const importRequests = [];
-  const networkRequests = [];
   const parameters = {
     behaviorProfileId: request.behaviorProfileId,
     parsingMode: request.parsingMode,
@@ -192,10 +206,6 @@ export function prepareComparisonLoad(api, request, directory) {
       format: formatHint,
       contentType: mime,
     });
-  };
-  globalThis.fetch = async (input) => {
-    networkRequests.push(String(input));
-    throw new Error("Comparison workers run offline");
   };
   const configuration = new api.OWLOntologyLoaderConfiguration({
     ...parameters,

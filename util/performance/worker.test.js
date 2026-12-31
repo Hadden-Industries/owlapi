@@ -242,6 +242,37 @@ async function sample({
   }
 }
 
+test.each([
+  [
+    "during import",
+    'await fetch("data:,private-path").catch(()=>console.error("blocked"));',
+    subject,
+  ],
+  [
+    "through a module capture during load",
+    "const captured = globalThis.fetch;",
+    subject.replace(
+      "used = true;",
+      'await captured("data:,private-path").catch(()=>console.error("blocked")); used = true;',
+    ),
+  ],
+])("records a caught fetch %s", async (_, initialization, body) => {
+  const { result, stderr } = await sample({ source: initialization + body });
+  assert.equal(result.status, "mismatch");
+  assert.match(stderr, /blocked/u);
+  assert.equal(result.load.length, 1);
+  assert.equal(result.observations, undefined);
+  assert.doesNotMatch(JSON.stringify(result), /private-path/u);
+});
+
+test("capturing fetch without calling it remains offline", async () => {
+  const { result } = await sample({
+    source: "const captured = globalThis.fetch;" + subject,
+  });
+  assert.equal(result.status, "completed");
+  assert.equal(result.load.length, 2);
+});
+
 // Node can skip a nearer package for a missing subpath, even when both
 // occurrences are in the same authenticated consumer.
 test.each(["require", "import"])(

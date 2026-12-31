@@ -4,6 +4,7 @@ import * as nodeModule from "node:module";
 import { relative, sep } from "node:path";
 import { comparisonIdentity } from "../owlapi-reference/comparison-evidence.mjs";
 import {
+  installOfflineFetch,
   isManagerProfileMismatch,
   prepareComparisonLoad,
 } from "../owlapi-reference/comparison-load.mjs";
@@ -194,6 +195,8 @@ async function measure() {
   let prepared;
   try {
     let resolved;
+    // Subject modules can call or capture fetch as soon as evaluation starts.
+    const networkRequests = installOfflineFetch();
     const api = await loadPublicApi({
       consumerDirectory,
       packageDirectory,
@@ -209,10 +212,15 @@ async function measure() {
       },
     });
     binding = resolved;
-    prepared = prepareComparisonLoad(api, {
-      ...request,
-      performance: { clock: "source-through-load", measurement: true },
-    });
+    prepared = prepareComparisonLoad(
+      api,
+      {
+        ...request,
+        performance: { clock: "source-through-load", measurement: true },
+      },
+      undefined,
+      networkRequests,
+    );
   } catch (error) {
     return failure("unsupported", "prepare", error);
   }
