@@ -344,6 +344,11 @@ async function measure(resolveImport, consumerURL) {
           : undefined,
     });
 
+    if (sample.missing)
+      return {
+        ...failure("unsupported", sample.missing),
+        reason: sample.missing,
+      };
     if (sample.failed) {
       const typed = failure(
         sample.phase.endsWith("-acquisition")

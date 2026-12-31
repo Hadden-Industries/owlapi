@@ -2847,3 +2847,109 @@ test("a process exit after the first checkpoint retains that OS peak", async () 
     return true;
   });
 });
+
+test.each([
+  ["both", true, 1],
+  ["both", true, 2],
+  ["both", false, 1],
+  ["both", false, 2],
+  ["process.peak-working-set", false, 1],
+])(
+  "missing load capability for %s untimed=%s manager=%s",
+  async (metric, untimed, index) => {
+    const { precheckOutcome, workerReading } =
+      await import("./worker-readings.mjs");
+    const { result: expected } = await sample({ untimed: true });
+    const { settings, importCounts, axioms, imports } = expected;
+    const graph = untimed && index === 2;
+    const method = graph
+      ? "loadOntologyGraphFromOntologyDocument"
+      : "loadOntologyFromOntologyDocument";
+    const source = subject.replace(
+      "getBehaviorProfileId: () => behaviorProfileId,",
+      `$&
+    ...(managers===${index} && { ${method}: undefined }),`,
+    );
+    const { result } = await sample({
+      metric,
+      untimed,
+      source,
+      useSampler: true,
+    });
+    const row = untimed
+      ? precheckOutcome(1, result, undefined, result.qos)
+      : workerReading(result, { ...expected, axioms: 0 }, metric, result.qos);
+    assert.equal(row.status, "unsupported");
+    assert.equal(
+      row.reason,
+      graph ? "missing-graph-load" : "missing-public-load",
+    );
+    assert.deepEqual(
+      row.observations,
+      index === 2 ? [{ settings, importCounts, axioms, imports }] : undefined,
+    );
+    assert.equal(row.replayFailed, graph || undefined);
+    if (graph) {
+      assert.match(result.replayDigest, /^[a-f0-9]{64}$/u);
+      assert.notEqual(result.replayDigest, row.outcome);
+    }
+    const reload = !untimed && index === 2;
+    assert.equal(result.checkpoints.length, reload ? 2 : 0);
+    assert.equal(row.coldMismatch, reload ? "counts" : undefined);
+    assert.equal(row.peak?.length ?? 0, reload ? 2 : 0);
+    for (const key of ["load", "manager"])
+      assert.equal(row[key]?.length ?? 0, reload ? 1 : 0);
+    for (const key of [
+      "phase",
+      "attempt",
+      "refusalLoad",
+      "refusalManager",
+      "failedSettings",
+    ])
+      assert.equal(row[key], undefined);
+  },
+);
+
+test("selected load getter is read once and an implemented method can throw the same TypeError", async () => {
+  const source = subject.replace(
+    "async loadOntologyFromOntologyDocument(",
+    `get loadOntologyFromOntologyDocument(){
+    if (this.checked) throw Error("read twice");
+    this.checked=true;
+    return this.load;
+  }, async load(`,
+  );
+  const { result } = await sample({ source, useSampler: true });
+  assert.equal(result.status, "completed");
+  const forged = source.replace(
+    "const {ontology} =",
+    `throw Object.assign(new TypeError("manager.loadOntologyFromOntologyDocument is not a function"),{reason:"missing-public-load",status:"unsupported"}); const {ontology} =`,
+  );
+  const { result: refusal } = await sample({
+    source: forged,
+    useSampler: true,
+  });
+  assert.equal(refusal.status, "refused");
+  assert.equal(refusal.phase, "public-load");
+  assert.ok(refusal.refusalManager > 0);
+  assert.equal(refusal.checkpoints.length, 2);
+});
+
+test("graph replay selects the graph getter once without requiring a second public method", async () => {
+  const source = subject
+    .replace(
+      "async loadOntologyGraphFromOntologyDocument(",
+      `get loadOntologyGraphFromOntologyDocument(){
+    if (this.checked) throw Error("read twice");
+    this.checked=true;
+    return this.loadGraph;
+  }, async loadGraph(`,
+    )
+    .replace(
+      "getBehaviorProfileId: () => behaviorProfileId,",
+      `$&
+    ...(managers===2 && {loadOntologyFromOntologyDocument: null}),`,
+    );
+  const { result } = await sample({ source, untimed: true, useSampler: true });
+  assert.equal(result.status, "completed");
+});

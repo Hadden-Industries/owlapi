@@ -35,6 +35,11 @@ export class VerificationError extends Error {
   }
 }
 
+/** Only graph replay can retain a prior public observation at precheck. */
+export function missingLoad(reason) {
+  return reason === "missing-public-load" || reason === "missing-graph-load";
+}
+
 /** A binding can be absent only before the public API has loaded. Worker
  * verdicts use failed, while stored process failures distinguish the exit. */
 export function hasExpectedBinding(
@@ -44,6 +49,7 @@ export function hasExpectedBinding(
   if (module !== null)
     return typeof resolvedModule === "string" && module === resolvedModule;
   return (
+    !missingLoad(reason) &&
     !observations &&
     (["unsupported", "failed", "crashed", "timeout"].includes(status) ||
       (status === "lost" && reason === "launch"))

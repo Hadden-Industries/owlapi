@@ -3050,3 +3050,82 @@ it("rejects invented clocks and peaks on failed memory workers", async () => {
     lost,
   ]);
 });
+
+it.each([false, true])(
+  "missing load capability precheck retains only verified evidence graph=%s",
+  async (graph) => {
+    const writer = await createRun(directory, header);
+    const row = {
+      t: "outcome",
+      case: 1,
+      module: outcome.module,
+      status: "unsupported",
+      reason: graph ? "missing-graph-load" : "missing-public-load",
+      outcome: digest("missing"),
+      ...(graph && { observations: [verifiedCold], replayFailed: true }),
+    };
+    for (const extra of [
+      { module: null },
+      { status: "refused" },
+      { phase: "public-load", failedSettings: outcome.settings },
+      { reason: graph ? "missing-public-load" : "missing-graph-load" },
+    ])
+      await expect(writer.append({ ...row, ...extra })).rejects.toThrow();
+    await writer.append(row);
+    expect((await readRun(await writer.seal())).outcomes).toEqual([row]);
+  },
+);
+
+it.each(["both", "process.peak-working-set"])(
+  "missing load capability accepts only the completed prefix for %s",
+  async (metric) => {
+    const draft = structuredClone(header);
+    draft.cases[0].metric = metric;
+    const writer = await createRun(directory, draft);
+    await writer.append(outcome);
+    const row = {
+      ...worker(1),
+      status: "unsupported",
+      reason: "missing-public-load",
+      outcome: digest("missing"),
+    };
+    delete row.peak;
+    for (const extra of [
+      { status: "refused" },
+      { reason: "prepare" },
+      { peak: [1, 2] },
+      { observations: [verifiedCold] },
+      { refusalLoad: 30 },
+    ])
+      await expect(
+        appendReading(writer, { ...row, ...extra }),
+      ).rejects.toThrow();
+    await appendReading(writer, row);
+    const saved = [row];
+    if (metric === "both") {
+      const reload = {
+        ...row,
+        ...worker(2),
+        status: "unsupported",
+        load: [90],
+        manager: [60],
+        observations: [changedCounts],
+        coldMismatch: "counts",
+      };
+      for (const extra of [
+        { observations: undefined },
+        { coldMismatch: undefined },
+        { peak: undefined },
+        { load: [90, 80], manager: [60, 50] },
+      ])
+        await expect(
+          appendReading(writer, { ...reload, ...extra }),
+        ).rejects.toThrow();
+      await appendReading(writer, reload);
+      saved.push(reload);
+    }
+    expect((await readRun(await writer.seal("interrupted"))).workers).toEqual(
+      saved,
+    );
+  },
+);

@@ -729,10 +729,12 @@
             "reason": {
               "enum": [
                 "acquisition",
+                "missing-public-load",
+                "missing-graph-load",
                 "settings",
                 "launch"
               ],
-              "description": "The input was unavailable, settings failed verification or the precheck process could not start. For launch loss the outcome hashes only the status and reason."
+              "description": "The input was unavailable, the selected public or graph load method was not callable, settings failed verification or the precheck process could not start. For launch loss the outcome hashes only the status and reason."
             },
             "failedSettings": {
               "$ref": "#/$defs/failedSettings"
@@ -894,6 +896,7 @@
             "status": {
               "enum": [
                 "refused",
+                "unsupported",
                 "crashed",
                 "timeout",
                 "lost",
@@ -938,13 +941,14 @@
                 "process",
                 "counts",
                 "manager-profile",
+                "missing-public-load",
                 "public-load",
                 "deadline",
                 "settings",
                 "qos",
                 "prepare"
               ],
-              "description": "Observed failure source for this excluded or unsuccessful round. Launch means the process never started. A manager profile mismatch precedes the affected load and its clocks."
+              "description": "Observed failure source for this excluded or unsuccessful round. Launch means the process never started. A manager profile mismatch or missing public load method precedes the affected load and its clocks."
             },
             "coldMismatch": {
               "enum": [

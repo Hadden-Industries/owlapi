@@ -5,6 +5,7 @@ import {
   hasComparisonEvidence,
   hasExpectedBinding,
   loadDifference,
+  missingLoad,
   needsBindingObservation,
   requiresColdObservation,
   verifiedRejection,
@@ -199,6 +200,7 @@ export function precheckOutcome(number, sample, failure, qos) {
     module: sample?.module ?? null,
     outcome: sample?.outcome ?? comparisonIdentity(failure),
     ...(sample?.phase && { phase: sample.phase }),
+    ...(missingLoad(sample?.reason) && { reason: sample.reason }),
     ...(failure?.beforeVerdict &&
       sample?.failedSettings === undefined && { settingsPending: true }),
     ...(sample?.failedSettings !== undefined && {
@@ -308,6 +310,11 @@ function classifyReading(sample, expected, metric, qos) {
     };
   if (sample.status === "refused")
     return { ...evidence, status: "refused", reason: "public-load" };
+  if (
+    sample.status === "unsupported" &&
+    sample.reason === "missing-public-load"
+  )
+    return { ...evidence, status: "unsupported", reason: sample.reason };
   if (sample.status === "unsupported")
     return { ...evidence, status: "refused", reason: "prepare" };
   if (sample.status === "mismatch")
@@ -667,10 +674,26 @@ export function measurementProgress(
         untimed &&
           message.replayFailed === true &&
           message.module &&
-          ["lost", "mismatch", "failed"].includes(message.status) &&
+          (["lost", "mismatch", "failed"].includes(message.status) ||
+            message.reason === "missing-graph-load") &&
           message.observations?.length === 1,
       );
-    if (message.reason === "manager-profile")
+    if (missingLoad(message.reason))
+      requireProgress(
+        message.status === "unsupported" &&
+          message.module &&
+          !message.phase &&
+          !reload &&
+          (message.reason === "missing-graph-load") ===
+            Boolean(verifiedPublic) &&
+          Boolean(message.replayFailed) === Boolean(verifiedPublic) &&
+          (message.observations?.length ?? 0) ===
+            Number(Boolean(verifiedPublic)) &&
+          (operation
+            ? timed && cold && points === 2 && message.load?.length === 1
+            : points === 0 && !message.load && !message.manager),
+      );
+    else if (message.reason === "manager-profile")
       requireProgress(
         message.status === "mismatch" &&
           !message.phase &&

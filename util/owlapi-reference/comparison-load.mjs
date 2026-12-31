@@ -300,6 +300,18 @@ export function prepareComparisonLoad(
       : undefined;
     let loadedGraph;
     let manager = createManager(evidence);
+    // Resolve only the selected measurement operation, once per manager.
+    // An absent callable starts neither a load nor its sampling window.
+    let selectedLoad;
+    if (measurement && !strictFirst) {
+      selectedLoad = graph
+        ? manager.loadOntologyGraphFromOntologyDocument
+        : manager.loadOntologyFromOntologyDocument;
+      if (typeof selectedLoad !== "function")
+        return {
+          missing: graph ? "missing-graph-load" : "missing-public-load",
+        };
+    }
     let document;
     if (!sourceClock) {
       document = await openDocument(request.document);
@@ -336,12 +348,15 @@ export function prepareComparisonLoad(
         // The attempt sequence owns the strict manager.
         manager = undefined;
         ({ manager, value: ontology } = await retry);
-      } else if (measurement && graph) {
-        loadedGraph = await manager.loadOntologyGraphFromOntologyDocument(
+      } else if (measurement) {
+        const value = await Reflect.apply(selectedLoad, manager, [
           document,
           configuration,
-        );
-        ontology = loadedGraph.ontology;
+        ]);
+        if (graph) {
+          loadedGraph = value;
+          ontology = loadedGraph.ontology;
+        } else ontology = value;
       } else {
         ontology = await manager.loadOntologyFromOntologyDocument(
           document,

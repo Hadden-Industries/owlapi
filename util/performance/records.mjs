@@ -22,6 +22,7 @@ import {
   hasComparisonEvidence,
   hasExpectedBinding,
   loadDifference,
+  missingLoad,
   needsBindingObservation,
   requiresColdObservation,
 } from "./load-observation.mjs";
@@ -271,10 +272,10 @@ function checkReadings(row, { metric, expected, sourceTransport }) {
       invalid();
     return;
   }
-  if (reason === "manager-profile") {
+  if (reason === "manager-profile" || reason === "missing-public-load") {
     // Manager creation precedes both clocks and the first checkpoint.
     if (
-      status !== "mismatch" ||
+      status !== (reason === "manager-profile" ? "mismatch" : "unsupported") ||
       !row.outcome ||
       phase ||
       attempt ||
@@ -574,6 +575,7 @@ function begin(plan, cases, run) {
           row.observations?.length !== 1 ||
           !(
             row.reason === "acquisition" ||
+            row.reason === "missing-graph-load" ||
             ["mismatch", "crashed", "timeout"].includes(row.status)
           ))
       )
@@ -591,7 +593,16 @@ function begin(plan, cases, run) {
                   row.failedSettings !== row.observations[0].settings)))))
       )
         throw Error("Invalid failed settings evidence");
-      if (row.reason === "launch") {
+      if (missingLoad(row.reason)) {
+        const graph = row.reason === "missing-graph-load";
+        if (
+          row.status !== "unsupported" ||
+          row.phase ||
+          Boolean(row.replayFailed) !== graph ||
+          (row.observations?.length ?? 0) !== Number(graph)
+        )
+          throw Error("Invalid missing load capability evidence");
+      } else if (row.reason === "launch") {
         if (
           row.status !== "lost" ||
           row.module !== null ||
