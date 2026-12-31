@@ -2,7 +2,6 @@
 import { randomBytes } from "node:crypto";
 import { readFile, readdir } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import { captureHarnessIdentity } from "../owlapi-reference/compare-java-js.mjs";
 import { currentComparisonRevision } from "../owlapi-reference/comparison-campaign.mjs";
 import {
   comparisonCases,
@@ -16,12 +15,17 @@ import {
 } from "../owlapi-reference/comparison-fixtures.mjs";
 import {
   comparisonIdentity,
+  currentHarnessIdentity,
   sha256,
 } from "../owlapi-reference/comparison-evidence.mjs";
 import { balancedTransport } from "../owlapi-reference/comparison-job.mjs";
 import { selectComparisonEnvelope } from "../owlapi-reference/comparison-envelopes.mjs";
 import { loadingInputs } from "./input-identity.mjs";
-import { planDigest, runSchemaIdentity } from "./records.mjs";
+import {
+  checkStandaloneSize,
+  planDigest,
+  runSchemaIdentity,
+} from "./records.mjs";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
 const json = async (name) =>
@@ -65,28 +69,34 @@ function count(name, value) {
 }
 
 /** Match exact axis values. A repeated value selects the same case only once. */
-function expand(values) {
+function* expand(values) {
   if (values.test !== "ontology.load" || !values.fixture)
     throw Error("Expected --test ontology.load and --fixture");
   const metric = values.metric ?? "both";
   if (!["process.peak-working-set", "ontology.load", "both"].includes(metric))
     throw Error("Unknown --metric");
-  const cases = [];
-  for (const fixture of new Set(values.fixture)) {
-    for (const profile of new Set(
-      values.profile ?? [normativeProfile, javaProfile],
-    )) {
-      for (const parsingMode of new Set(
-        values["parsing-mode"] ?? ["compatible"],
-      )) {
-        cases.push({ fixture, profile, parsingMode, metric });
+  const fixtures = new Set(values.fixture);
+  const profiles = new Set(values.profile ?? [normativeProfile, javaProfile]);
+  const modes = new Set(values["parsing-mode"] ?? ["compatible"]);
+  const selected =
+    fixtures.size * profiles.size * modes.size * metricSeries(metric);
+  if (values["expect-series"] !== undefined) {
+    const expected = count("expect-series", values["expect-series"]);
+    if (selected !== expected)
+      throw Error("Expected " + expected + " series, selected " + selected);
+  }
+  for (const fixture of fixtures) {
+    for (const profile of profiles) {
+      for (const parsingMode of modes) {
+        yield { fixture, profile, parsingMode, metric };
       }
     }
   }
-  const expected = count("expect-series", values["expect-series"] ?? 1);
-  if (cases.length !== expected)
-    throw Error("Expected " + expected + " series, selected " + cases.length);
-  return cases;
+}
+
+// One cold peak and two source-through-load timings (cold and reload).
+function metricSeries(metric) {
+  return metric === "both" ? 3 : metric === "ontology.load" ? 2 : 1;
 }
 
 /** Preserve historical selector admission while passing the actual mode to the JS loader. */
@@ -175,7 +185,7 @@ export async function performanceHarnessIdentity() {
     }
   }
   return comparisonIdentity({
-    comparison: await captureHarnessIdentity(),
+    comparison: await currentHarnessIdentity(),
     files,
   });
 }
@@ -226,10 +236,16 @@ export async function planMeasurement(values, saved) {
     throw Error("Too many --rounds, maximum " + rules.maxRounds);
   const requested = saved?.cases ?? expand(values);
   const catalogue = await catalogueForLoads();
-  const selected = requested.map((item, index) =>
-    select(item, catalogue, index + 1),
-  );
+  const selected = [];
+  let caseBytes = 0;
+  for (const item of requested) {
+    const selection = select(item, catalogue, selected.length + 1);
+    caseBytes += Buffer.byteLength(JSON.stringify(selection.row)) + 1;
+    if (caseBytes > rules.maxRunBytes) throw Error("Run exceeds size limit");
+    selected.push(selection);
+  }
   const cases = selected.map((item) => item.row);
+  checkStandaloneSize({ rules, rounds, packages: [{}] }, cases);
   const { envelope } = await selectComparisonEnvelope(
     { envelopeName: saved?.plan.envelope ?? values.envelope ?? "standard" },
     cases.map((item) => item.fixture),
@@ -253,6 +269,7 @@ export async function planMeasurement(values, saved) {
         harness: await performanceHarnessIdentity(),
       };
       const digest = planDigest(plan, cases);
+      checkStandaloneSize(plan, cases);
       if (saved) {
         if (
           planDigest({ ...plan, packages: [prior] }, cases) !== saved.run.plan
@@ -315,7 +332,11 @@ export async function planMeasurement(values, saved) {
           0,
         ),
       );
-      return { plan, cases, requests, digest, expectedSeconds };
+      const series = cases.reduce(
+        (total, row) => total + metricSeries(row.metric),
+        0,
+      );
+      return { plan, cases, requests, digest, expectedSeconds, series };
     },
   };
 }

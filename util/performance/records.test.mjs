@@ -21,6 +21,7 @@ import { verifyInputs } from "./verify-inputs.mjs";
 import * as planner from "./plan.mjs";
 import * as runner from "./runner.mjs";
 import {
+  checkStandaloneSize,
   createRun,
   readRun,
   planDigest,
@@ -834,6 +835,42 @@ it("never seals or truncates a damaged LF-terminated row or overwrites earlier e
   await expect(recoverRuns(directory)).rejects.toThrow();
   expect(readFileSync(writer.path)).toEqual(original);
   expect(readFileSync(final, "utf8")).toBe("earlier evidence");
+});
+
+it("admits a minimal successful schedule exactly through its interrupted seal", async () => {
+  const draft = structuredClone(header);
+  draft.plan.rules.maxRunBytes = 9999;
+  Object.assign(draft.run.environment, {
+    release: "1",
+    arch: "a",
+    cpu: "c",
+    runtime: "v",
+    heapMiB: 1,
+    jobMiB: 1,
+    affinity: "a",
+    power: "p",
+    qos: "q",
+    resolvedModule: "m",
+  });
+  const writer = await createRun(directory, draft);
+  await writer.append({ ...outcome, module: "m" });
+  for (let i = 1; i <= 5; i++)
+    await writer.append({ ...worker(i), start: 0, ms: 1, peak: [1, 1] });
+  const size = readFileSync(await writer.seal("interrupted")).length;
+  expect(size).toBeGreaterThan(1000);
+  draft.plan.rules.maxRunBytes = size;
+  checkStandaloneSize(draft.plan, draft.cases);
+  draft.run.run = newRunId();
+  draft.run.environment.cpu = "longer host description";
+  await expect(createRun(directory, draft)).rejects.toThrow(/size limit/);
+  expect(readdirSync(directory)).toHaveLength(1);
+  expect(() =>
+    checkStandaloneSize(draft.plan, [{ ...draft.cases[0], metric: "both" }]),
+  ).toThrow(/size limit/);
+  draft.plan.rules.maxRunBytes--;
+  expect(() => checkStandaloneSize(draft.plan, draft.cases)).toThrow(
+    /size limit/,
+  );
 });
 
 it("reserves an interrupted end when a worker will not fit, and enforces the absolute limit", async () => {

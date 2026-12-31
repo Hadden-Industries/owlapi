@@ -245,6 +245,78 @@ function checkReadings(row, { metric, expected, sourceTransport }) {
     invalid();
 }
 
+/** Lower bound for a successful standalone schedule. Before installation only
+ * rules and rounds are known. Check again with the entire frozen plan and
+ * finally the real host header before opening the file. The
+ * smallest valid fields exclude any allowance for retries or extra telemetry.
+ * The writer still checks every actual byte, including larger observations. */
+export function checkStandaloneSize(plan, cases, header) {
+  const sha = "0".repeat(64);
+  const run = header ?? {
+    t: "run",
+    run: "20000101T000000Z-00000000",
+    plan: sha,
+    campaign: null,
+    follows: null,
+    share: 1,
+    attempt: 1,
+    control: false,
+    package: 1,
+    environment: {
+      platform: "win32",
+      release: "x",
+      arch: "x",
+      cpu: "x",
+      runtime: "x",
+      heapMiB: 1,
+      jobMiB: 1,
+      affinity: "x",
+      power: "x",
+      qos: "x",
+      clock: "source-through-load",
+      sampler: "peak-working-set",
+      resolvedModule: "x",
+      compileCache: false,
+    },
+  };
+  const session = begin(plan, cases, run);
+  for (const { n } of cases) {
+    const outcome = {
+      t: "outcome",
+      case: n,
+      status: "loaded",
+      module: run.environment.resolvedModule,
+      outcome: sha,
+      settings: sha,
+      importCounts: sha,
+      axioms: 0,
+      imports: 0,
+    };
+    session.accept(outcome);
+  }
+  let n = 0;
+  for (let round = 1; round <= plan.rounds; round++) {
+    for (const row of cases) {
+      const worker = {
+        t: "worker",
+        n: ++n,
+        case: row.n,
+        round,
+        start: 0,
+        ms: 1,
+        outside: null,
+        status: "loaded",
+        peak: [1, 1],
+        ...(row.metric !== "process.peak-working-set" && {
+          load: [1, 1],
+          manager: [1, 1],
+        }),
+      };
+      session.accept(worker);
+    }
+  }
+}
+
 /** Track the per-case schedule in one pass for both append and replay. No row mutates a slot before validation. */
 function begin(plan, cases, run) {
   check(run, "run");
@@ -372,6 +444,14 @@ export async function createRun(directory, header) {
   const { plan, cases, run } = structuredClone(header);
   run.plan = planDigest(plan, cases);
   const session = begin(plan, cases, run);
+  if (
+    run.campaign === null &&
+    !run.control &&
+    plan.packages.length === 1 &&
+    plan.shares === 1 &&
+    run.environment.resolvedModule !== null
+  )
+    checkStandaloneSize(plan, cases, run);
   mkdirSync(directory, { recursive: true });
   const stem = join(directory, run.run);
   const path = stem + ".partial.jsonl";

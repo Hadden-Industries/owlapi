@@ -125,12 +125,13 @@ export async function performanceCommand([command, ...args], lockPath) {
     const scratch = await mkdtemp(join(tmpdir(), "owlapi-measure-"));
     try {
       const subject = await installSubject(selection.coordinate, scratch);
-      const { plan, cases, requests, digest, expectedSeconds } =
+      const { plan, cases, requests, digest, expectedSeconds, series } =
         await selection.freeze(
           subject.identity,
           values.cache ?? join(home, "cache"),
         );
-      if (values["dry-run"]) return { plan, cases, digest, expectedSeconds };
+      if (values["dry-run"])
+        return { plan, cases, series, digest, expectedSeconds };
       const { measureRun } = await import("./runner.mjs");
       return await measureRun({
         plan,

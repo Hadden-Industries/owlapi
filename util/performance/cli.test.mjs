@@ -1,5 +1,8 @@
 /** Exercise the operator interface without using the public registry or starting a worker. */
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { existsSync } from "node:fs";
+import { comparisonCatalogue } from "../owlapi-reference/comparison-fixtures.mjs";
 import { measureRun } from "./runner.mjs";
 import { planMeasurement } from "./plan.mjs";
 import { inputDigest } from "./input-identity.mjs";
@@ -14,7 +17,7 @@ import {
   rename,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { performanceCommand } from "./cli.mjs";
 import { createRun, readRun } from "./records.mjs";
 
@@ -119,6 +122,60 @@ test("wrong exact fixture and unexpected expansion fail before worker or install
   );
   assert.equal((await readdir(root)).join(","), "lock.sqlite");
 });
+test("the optional guard counts cold memory and both timing phases, independent of trials", async () => {
+  const values = {
+    archive: "unused.tgz",
+    test: "ontology.load",
+    fixture: ["goodrelations", "goodrelations"],
+    profile: ["normative-v1"],
+    rounds: "5",
+  };
+  for (const [metric, count] of [
+    ["ontology.load", 2],
+    ["both", 3],
+  ]) {
+    await assert.rejects(
+      planMeasurement({ ...values, metric, "expect-series": "1" }),
+      new RegExp("Expected 1 series, selected " + count),
+    );
+    await planMeasurement({
+      ...values,
+      metric,
+      "expect-series": String(count),
+    });
+  }
+  await planMeasurement(values);
+  await assert.rejects(
+    planMeasurement({ ...values, profile: undefined, "expect-series": "3" }),
+    /selected 6/,
+  );
+});
+
+test("an impossible successful schedule stops before installation even for a dry run", async () => {
+  const options = await isolate();
+  const fixtures = comparisonCatalogue.fixtures
+    .filter((row) => row.role === "root")
+    .slice(0, 110);
+  const args = [
+    "measure",
+    "--archive",
+    join(root, "missing.tgz"),
+    "--test",
+    "ontology.load",
+    "--rounds",
+    "30",
+    "--expect-series",
+    "660",
+    ...fixtures.flatMap(({ id }) => ["--fixture", id]),
+    ...options,
+  ];
+  for (const extra of [[], ["--dry-run"]])
+    await assert.rejects(
+      performanceCommand([...args, ...extra], join(root, "lock.sqlite")),
+      /Run exceeds size limit/,
+    );
+});
+
 test("list recovers a real interrupted measurement and the same plan repeats with its seed", async () => {
   const [, directory, , cache] = await isolate();
   const lock = join(root, "lock.sqlite");
@@ -284,7 +341,7 @@ test("list recovers a real interrupted measurement and the same plan repeats wit
   );
 });
 
-test("dry run authenticates an archive but needs no runnable module or worker", async () => {
+test("list and archive dry run work without Java, checkout modules or the legacy controller", async () => {
   const options = await isolate();
   const archive = join(root, "example.tgz");
   await mkdir(join(root, "package"));
@@ -300,17 +357,59 @@ test("dry run authenticates an archive but needs no runnable module or worker", 
     { cwd: root, gzip: true, file: archive },
     ["package/package.json", "package/index.js"],
   );
-  const result = await performanceCommand(
-    [
-      "measure",
-      "--archive",
-      archive,
-      "--dry-run",
-      ...selection.with(8, "cgmes-range-less").slice(5),
-      ...options,
-    ],
-    join(root, "lock.sqlite"),
+  // Use a fresh loader so Jest's module cache cannot mask a checkout import.
+  const probe = `
+    import { registerHooks } from "node:module";
+    const [base, lock, ...args] = process.argv.slice(1);
+    registerHooks({resolve(specifier, context, next) {
+      const result = next(specifier, context);
+      if (result.url.startsWith(base)) {
+        const path = result.url.slice(base.length);
+        if (path === "util/owlapi-reference/compare-java-js.mjs" ||
+            !["scripts/", "util/performance/", "util/owlapi-reference/",
+              "util/third-party-evidence/", "node_modules/"].some(prefix => path.startsWith(prefix)))
+          throw Error("Checkout dependency: " + path);
+      }
+      return result;
+    }});
+    const { performanceCommand } = await import(base + "util/performance/cli.mjs");
+    await import(base + "util/performance/runner.mjs");
+    const list = await performanceCommand(["list", "--directory", args[args.indexOf("--directory")+1]], lock);
+    console.log(JSON.stringify({list, result:await performanceCommand(args, lock)}));
+  `;
+  const env = { ...process.env };
+  for (const key of Object.keys(env)) {
+    if (key.toLowerCase() === "path")
+      env[key] = env[key]
+        .split(delimiter)
+        .filter(
+          (dir) =>
+            !["java", "java.exe"].some((name) => existsSync(join(dir, name))),
+        )
+        .join(delimiter);
+    if (key.toLowerCase() === "java_home") delete env[key];
+  }
+  const { list, result } = JSON.parse(
+    execFileSync(
+      process.execPath,
+      [
+        "--input-type=module",
+        "-e",
+        probe,
+        new URL("../../", import.meta.url).href,
+        join(root, "lock.sqlite"),
+        "measure",
+        "--archive",
+        archive,
+        "--dry-run",
+        ...selection.with(8, "cgmes-range-less").slice(5),
+        ...options,
+      ],
+      { env, encoding: "utf8", windowsHide: true },
+    ),
   );
+  assert.deepEqual(list, []);
+  assert.equal(result.series, 1);
   assert.equal(result.plan.packages[0].source, "archive");
   assert.equal(result.plan.packages[0].version, "0.1.0");
   assert.equal(result.plan.rounds, 5);
