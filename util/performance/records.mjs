@@ -1,4 +1,4 @@
-/** V1 local run persistence. The caller holds the exclusive host lock throughout writing and recovery. */
+/** Local run persistence. The caller holds the exclusive host lock throughout writing and recovery. */
 import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
 import {
@@ -32,11 +32,23 @@ const schemaUrl = new URL(schemaPath, import.meta.url);
 const schemaBytes = readFileSync(schemaUrl);
 const schema = JSON.parse(schemaBytes.toString("utf8"));
 
-const ajv = addFormats(new Ajv2020({ strict: true })).addSchema(schema, "run");
+const campaignPath = "../../docs/performance/readings/run-2.schema.json";
+const campaignUrl = new URL(campaignPath, import.meta.url);
+const campaignBytes = readFileSync(campaignUrl);
+const campaignSchema = JSON.parse(campaignBytes.toString("utf8"));
+const ajv = addFormats(new Ajv2020({ strict: true }))
+  .addSchema(schema, "run-1.schema.json")
+  .addSchema(campaignSchema, "run-2.schema.json");
 const validators = new Map(
   schema.oneOf.map(({ $ref }) => [
     $ref.split("/").at(-1),
-    ajv.getSchema("run" + $ref),
+    ajv.getSchema("run-1.schema.json" + $ref),
+  ]),
+);
+const campaignValidators = new Map(
+  campaignSchema.oneOf.map(({ $ref }) => [
+    $ref.split("/").at(-1),
+    ajv.getSchema($ref.startsWith("#") ? "run-2.schema.json" + $ref : $ref),
   ]),
 );
 const line = (row) => JSON.stringify(row) + "\n";
@@ -45,14 +57,27 @@ const digest = (text) => hash().update(text).digest("hex");
 
 /** A changed schema cannot describe the validator already compiled by this process. */
 export async function runSchemaIdentity() {
-  if (!schemaBytes.equals(await readFile(schemaUrl)))
+  if (
+    !schemaBytes.equals(await readFile(schemaUrl)) ||
+    !campaignBytes.equals(await readFile(campaignUrl))
+  )
     throw Error("Performance harness changed: run schema");
-  return [schemaPath, digest(schemaBytes)];
+  return [
+    schemaPath,
+    digest(
+      line([
+        schemaPath,
+        digest(schemaBytes),
+        campaignPath,
+        digest(campaignBytes),
+      ]),
+    ),
+  ];
 }
 
 /** Validate against only the requested variant so diagnostics identify the offending field. */
-function check(row, type) {
-  const validate = validators.get(type);
+function check(row, type, version = 1) {
+  const validate = (version === 2 ? campaignValidators : validators).get(type);
   if (row?.t !== type || !validate) throw Error("Expected " + type + " row");
   if (!validate(row))
     throw Error(
@@ -79,12 +104,30 @@ export function newRunId() {
 /** Hash the validated UTF-8 plan as written. Reject unknown versions and ambiguous case references. */
 export function planDigest(plan, cases) {
   if (checkPlanPrefix(plan, cases) !== plan.shares) throw Error("Empty share");
+  if (plan.schema === 2) {
+    const controls = new Map();
+    const ordinary = new Set();
+    for (const row of cases)
+      if (row.control)
+        controls.set(row.share, (controls.get(row.share) ?? 0) + 1);
+      else ordinary.add(row.share);
+    if (
+      ordinary.size !== plan.shares ||
+      controls.size !== plan.shares ||
+      [...controls.values()].some((count) => count !== 2)
+    )
+      throw Error(
+        "Expected ordinary cases and two dedicated controls per share",
+      );
+  }
   return digest([plan, ...cases].map(line).join(""));
 }
 
 /** Validate every available row. A torn opening may still be missing whole shares. */
 function checkPlanPrefix(plan, cases) {
-  check(plan, "plan");
+  check(plan, "plan", plan?.schema);
+  if (plan.methods && plan.methods.length !== plan.packages.length)
+    throw Error("Expected one timing method per package");
   for (const subject of plan.packages)
     if (subject.dependencies !== undefined) validatePins(subject.dependencies);
   if (
@@ -484,21 +527,84 @@ function launchBytes(type, known) {
   return Buffer.byteLength(line(row));
 }
 
+/** Project a shared assignment onto one package, including the dedicated control copy. */
+function participantCases(plan, cases, run) {
+  check(run, "run", plan.schema);
+  const share = cases.filter((row) => row.share === run.share);
+  if (plan.schema !== 2)
+    return share.filter((row) => !run.control || row.control);
+  const assignment = new Set(run.assignment);
+  const selected = share.filter((row) => assignment.has(row.n));
+  if (
+    selected.length !== assignment.size ||
+    (run.attempt === 1 && selected.length !== share.length) ||
+    selected.filter((row) => row.control).length !== 2 ||
+    (run.control && run.package !== 1) ||
+    run.package > plan.packages.length
+  )
+    throw Error("Invalid campaign assignment or package");
+  return selected.filter((row) =>
+    row.control ? run.package === 1 : !run.control,
+  );
+}
+
+function admissionBytes(number, module) {
+  return launchBytes("outcome", {
+    case: number,
+    module:
+      Buffer.byteLength(line(module)) > Buffer.byteLength(line(null))
+        ? module
+        : null,
+  });
+}
+
+function measuredBytes(number, round, n) {
+  const outside = widestReading(schema.$defs.outside.anyOf[1]);
+  return (
+    launchBytes("worker", { n, case: number, round }) +
+    launchBytes("activity", { n, outside })
+  );
+}
+
+/** Bound one scheduled file before opening it. Count the whole plan, but only
+ * this participant's outcomes and measurements. Return over-budget sizes so
+ * the caller can repartition. No loop depends on the configured round count. */
+export function campaignRunBytes(plan, cases, header) {
+  if (plan.schema !== 2) throw Error("Expected a scheduled campaign");
+  const run = { ...header, plan: planDigest(plan, cases) };
+  const selected = participantCases(plan, cases, run);
+  const rounds = plan.rounds + 2;
+  const recorded = selected.length * rounds;
+  if (!Number.isSafeInteger(recorded))
+    throw Error("Invalid campaign worker count");
+  const end = {
+    t: "end",
+    state: "interrupted",
+    planned: selected.length * plan.rounds,
+    recorded,
+    sha256: "0".repeat(64),
+  };
+  let bytes = Buffer.byteLength([plan, ...cases, run, end].map(line).join(""));
+  for (const { n } of selected)
+    bytes +=
+      admissionBytes(n, run.environment.resolvedModule) +
+      rounds * measuredBytes(n, rounds, Number.MAX_SAFE_INTEGER);
+  if (!Number.isSafeInteger(bytes)) throw Error("Invalid campaign size");
+  return bytes;
+}
+
 /** Track the per-case schedule in one pass for both append and replay. No row mutates a slot before validation. */
 function begin(plan, cases, run) {
-  check(run, "run");
   const slots = new Map(
-    cases
-      .filter((row) => row.share === run.share && (!run.control || row.control))
-      .map((row) => [
-        row.n,
-        {
-          metric: row.metric,
-          sourceTransport: row.sourceTransport,
-          round: 0,
-          lost: 0,
-        },
-      ]),
+    participantCases(plan, cases, run).map((row) => [
+      row.n,
+      {
+        metric: row.metric,
+        sourceTransport: row.sourceTransport,
+        round: 0,
+        lost: 0,
+      },
+    ]),
   );
   if (!slots.size || run.package > plan.packages.length)
     throw Error("Unplanned share or package");
@@ -513,27 +619,24 @@ function begin(plan, cases, run) {
       throw Error("Run exceeds size limit");
   }
   reserve(bytes, 0);
-  function beforeLaunch(number, round) {
+  function beforeLaunch(number, round, globalN) {
     const n = record.workers.length;
     if (!round) {
-      const module = run.environment.resolvedModule;
-      const size = launchBytes("outcome", {
-        case: number,
-        module:
-          Buffer.byteLength(line(module)) > Buffer.byteLength(line(null))
-            ? module
-            : null,
-      });
+      const size = admissionBytes(number, run.environment.resolvedModule);
       reserve(bytes + size, n);
       return;
     }
-    const worker = launchBytes("worker", { n: n + 1, case: number, round });
-    const outside = widestReading(schema.$defs.outside.anyOf[1]);
-    const activity = launchBytes("activity", { n: n + 1, outside });
-    reserve(bytes + worker + activity, n + 1);
+    const position = plan.schema === 2 ? globalN : n + 1;
+    if (
+      plan.schema === 2 &&
+      (!Number.isSafeInteger(position) ||
+        position <= (record.workers.at(-1)?.n ?? 0))
+    )
+      throw Error("Invalid global worker position");
+    reserve(bytes + measuredBytes(number, round, position), n + 1);
   }
   function accept(row) {
-    check(row, row.t);
+    check(row, row.t, plan.schema);
     if (
       row.exitAfterVerdict &&
       (row.exitAfterReply ||
@@ -663,7 +766,8 @@ function begin(plan, cases, run) {
           ? row.n !== record.workers.length + 1
           : row.n <= (record.workers.at(-1)?.n ?? 0)) ||
         row.round !== slot.round + 1 ||
-        row.round > plan.rounds + Math.min(slot.lost, 2)
+        row.round >
+          plan.rounds + (plan.schema === 2 ? 2 : Math.min(slot.lost, 2))
       )
         throw Error("Duplicate, out of order or unplanned worker");
       checkReadings(row, slot);
@@ -684,7 +788,7 @@ function begin(plan, cases, run) {
         if (
           !slot.status ||
           (slot.status === "loaded" &&
-            slot.round !== plan.rounds + Math.min(slot.lost, 2))
+            slot.round < plan.rounds + Math.min(slot.lost, 2))
         )
           throw Error("Incomplete schedule");
     }
@@ -797,13 +901,24 @@ function publish(path, final) {
 
 /** Reopen the owner's partial under the host lock. Authenticate the handoff against
  * the exact scheduled run, the physical file and the independently replayed rows. */
-export function commitPreparedRun(directory, { run, plan }, prepared) {
+export function verifyPreparedRun(
+  directory,
+  { run, plan, ...fields },
+  prepared,
+) {
   const stem = join(directory, run);
+  requireAbsent(stem + ".jsonl");
   const path = stem + ".partial.jsonl";
   const bytes = readRunBytes(path);
   const { session, end } = parseBytes(bytes, false);
   assert.equal(session.record.run.run, run, "Run name mismatch");
   assert.equal(session.record.run.plan, plan, "Run plan mismatch");
+  for (const [field, value] of Object.entries(fields))
+    assert.deepEqual(
+      session.record.run[field],
+      value,
+      "Run " + field + " mismatch",
+    );
   assert.equal(end.state, "complete", "Controller incomplete");
   const file = appendFileIdentity(lstatSync(path, { bigint: true }));
   assert.deepEqual(
@@ -811,7 +926,13 @@ export function commitPreparedRun(directory, { run, plan }, prepared) {
     { run, plan, file, bytes: bytes.length, sha256: digest(bytes), end },
     "Invalid controller handoff",
   );
-  return publish(path, stem + ".jsonl");
+}
+
+/** Reauthenticate immediately before the owner's rename, even after batch preflight. */
+export function commitPreparedRun(directory, expected, prepared) {
+  verifyPreparedRun(directory, expected, prepared);
+  const stem = join(directory, expected.run);
+  return publish(stem + ".partial.jsonl", stem + ".jsonl");
 }
 
 /** Reject aliases and oversized input before reading any run bytes. */
@@ -897,7 +1018,7 @@ export async function readRun(path) {
   }
 }
 
-/** With the host lock held, recover valid v1 prefixes. Rename alone commits even when a complete end was flushed.
+/** With the host lock held, recover valid prefixes. Rename alone commits even when a complete end was flushed.
  * Corrupt complete rows and name collisions are reported before any bytes in that file are changed.
  * An explicit reporter lets callers continue past untouched, unverified opening fragments.
  */

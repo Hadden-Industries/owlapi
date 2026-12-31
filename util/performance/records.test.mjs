@@ -1,4 +1,4 @@
-/** Exercise the v1 run format against isolated files, including real process exits. */
+/** Exercise the run formats against isolated files, including real process exits. */
 import { jest } from "@jest/globals";
 import { comparisonIdentity } from "../owlapi-reference/comparison-evidence.mjs";
 import { failureOutcome } from "./failure-outcome.mjs";
@@ -29,13 +29,16 @@ import { verifyInputs } from "./verify-inputs.mjs";
 import * as planner from "./plan.mjs";
 import * as runner from "./runner.mjs";
 import {
+  campaignRunBytes,
   checkStandaloneSize,
+  commitPreparedRun,
   createRun,
   readRun,
   planDigest,
   newRunId,
   recoverRuns,
   validateAppend,
+  verifyPreparedRun,
 } from "./records.mjs";
 
 let directory;
@@ -595,6 +598,7 @@ it.each([
   new URL("../../package.json", import.meta.url).href,
   "comparison-public-api.mjs",
   "run-1.schema.json",
+  "run-2.schema.json",
   "npm-semver.mjs",
   "release-artifacts.mjs",
   "assert-workflow-runtime.mjs",
@@ -620,7 +624,7 @@ it.each([
     mock.method(fs, "readFile", (path, ...args) =>
       changed && String(path).endsWith(target) ? Buffer.from("changed") : read(path, ...args));
     syncBuiltinESMExports();
-    if (target === "run-1.schema.json")
+    if (target.endsWith(".schema.json"))
       await assert.rejects(performanceHarnessIdentity(), /harness changed/i);
     await assert.rejects(runVerifiedController(request, subject, () => assert.fail("dispatched")), /harness changed/i);
     changed = false;
@@ -903,7 +907,7 @@ it("flushes the complete plan before work, then commits exactly five memory read
 });
 
 it.each([
-  ["schema", (draft) => (draft.plan.schema = 2)],
+  ["schema", (draft) => (draft.plan.schema = 3)],
   ["package", (draft) => (draft.plan.packages[0].host = "private")],
   ["rules", (draft) => (draft.plan.rules.releaseSet[0].unknown = true)],
   ["transport", (draft) => (draft.cases[0].sourceTransport = "auto")],
@@ -1023,7 +1027,7 @@ it("retains failed tools alongside their two replacements, counts refusals as re
 });
 
 it.each([
-  ["schema", (text) => text.replace('"schema":1', '"schema":2'), /schema/],
+  ["schema", (text) => text.replace('"schema":1', '"schema":3'), /schema/],
   [
     "environment",
     (text) => text.replace('"arch":', '"host":"private","arch":'),
@@ -1468,6 +1472,162 @@ it("keeps increasing gaps between campaign attempts in an interrupted prefix", a
   expect(saved.workers.map((row) => row.n)).toEqual([2, 4]);
 });
 
+function campaignHeader() {
+  return {
+    plan: {
+      ...plan,
+      schema: 2,
+      rounds: 2,
+      packages: [plan.packages[0], plan.packages[0]],
+      methods: ["physical", "indexed"],
+    },
+    cases: [1, 2, 3, 4].map((n) => ({
+      ...cases[0],
+      n,
+      fixture: n === 4 ? "uo-extended" : "goodrelations",
+      ...(n > 2 && { control: true }),
+    })),
+    run: { ...run, campaign: newRunId(), assignment: [1, 2, 3, 4] },
+  };
+}
+
+it("v2 campaign sizes full headers, global positions and two replacements before partitioning", async () => {
+  const { plan: schedule, cases: roster, run: participant } = campaignHeader();
+  schedule.rules = { ...schedule.rules, maxRunBytes: 1 };
+  const size = campaignRunBytes(schedule, roster, participant);
+  expect(size).toBeGreaterThan(schedule.rules.maxRunBytes);
+  const other = campaignRunBytes(schedule, roster, {
+    ...participant,
+    package: 2,
+  });
+  expect(other).toBeLessThan(size);
+  schedule.rules.maxRunBytes = size + 10;
+  const writer = await createRun(directory, {
+    plan: schedule,
+    cases: roster,
+    run: participant,
+  });
+  for (const { n } of roster) {
+    writer.beforeLaunch(n, 0);
+    await writer.append({ ...outcome, case: n });
+  }
+  let position = Number.MAX_SAFE_INTEGER - 16;
+  for (let round = 1; round <= 4; round++)
+    for (const { n } of roster) {
+      writer.beforeLaunch(n, round, ++position);
+      await appendReading(writer, {
+        ...worker(round),
+        case: n,
+        n: position,
+        ms: 1.0000000000000002e-6,
+        outside: [0.0000010000000000000002, 999, 100],
+      });
+    }
+  const prepared = writer.prepare();
+  expect(prepared.bytes).toBeLessThan(size);
+  const expected = { ...participant, plan: planDigest(schedule, roster) };
+  const changed = { ...expected, campaign: newRunId() };
+  expect(() => verifyPreparedRun(directory, changed, prepared)).toThrow(
+    /campaign/,
+  );
+  verifyPreparedRun(directory, expected, prepared);
+  expect(() => commitPreparedRun(directory, changed, prepared)).toThrow(
+    /campaign/,
+  );
+  expect(readdirSync(directory)).toEqual([participant.run + ".partial.jsonl"]);
+  const path = commitPreparedRun(directory, expected, prepared);
+  expect((await readRun(path)).workers.at(-1).n).toBe(Number.MAX_SAFE_INTEGER);
+});
+
+it.each([
+  [1, false, [1, 2, 3, 4]],
+  [1, true, [3, 4]],
+  [2, false, [1, 2]],
+])(
+  "v2 campaign package %i control %s records only its own cases",
+  async (position, control, selected) => {
+    const draft = campaignHeader();
+    Object.assign(draft.run, { package: position, control });
+    const writer = await createRun(directory, draft);
+    for (const number of selected) {
+      writer.beforeLaunch(number, 0);
+      await writer.append({ ...outcome, case: number });
+    }
+    let n = 0;
+    for (let round = 1; round <= 4; round++)
+      for (const number of selected) {
+        n += 3;
+        writer.beforeLaunch(number, round, n);
+        await appendReading(writer, { ...worker(round), case: number, n });
+      }
+    await expect(
+      appendReading(writer, { ...worker(5), case: selected[0], n: n + 3 }),
+    ).rejects.toThrow();
+    const saved = await readRun(await writer.seal());
+    expect(saved.plan).toEqual(draft.plan);
+    expect(saved.run.assignment).toEqual([1, 2, 3, 4]);
+    expect(saved.outcomes.map((row) => row.case)).toEqual(selected);
+    expect(saved.end).toMatchObject({
+      planned: 2 * selected.length,
+      recorded: 4 * selected.length,
+    });
+  },
+);
+
+it("v2 campaign recovers a retry prefix without accepting a missing local replacement", async () => {
+  const draft = campaignHeader();
+  delete draft.plan.methods;
+  Object.assign(draft.run, { package: 2, attempt: 2, assignment: [1, 3, 4] });
+  const writer = await createRun(directory, draft);
+  for (const number of [2, 3, 4])
+    await expect(writer.append({ ...outcome, case: number })).rejects.toThrow();
+  await writer.append(outcome);
+  await appendReading(writer, {
+    ...worker(1),
+    n: 5,
+    status: "lost",
+    reason: "launch",
+    peak: undefined,
+  });
+  expect(() => writer.beforeLaunch(1, 2, 5)).toThrow();
+  await appendReading(writer, { ...worker(2), n: 9 });
+  await expect(writer.seal()).rejects.toThrow(/Incomplete schedule/);
+  const [path] = await recoverRuns(directory);
+  const saved = await readRun(path);
+  expect(saved.end.state).toBe("interrupted");
+  expect(saved.workers.map((row) => row.n)).toEqual([5, 9]);
+});
+
+it("v2 campaign refuses unknown fields, versions and inconsistent selections before opening", async () => {
+  const draft = campaignHeader();
+  for (const change of [
+    { schema: 3 },
+    { extra: true },
+    { rounds: 3 },
+    { packages: plan.packages },
+    { methods: ["indexed"] },
+    { methods: ["indexed", "unknown"] },
+  ])
+    expect(() =>
+      planDigest({ ...draft.plan, ...change }, draft.cases),
+    ).toThrow();
+  expect(() => planDigest(draft.plan, draft.cases.slice(0, 3))).toThrow();
+  for (const change of [
+    { campaign: null },
+    { unexpected: true },
+    { package: 2, control: true },
+    { assignment: [1, 3, 4] },
+    { attempt: 2, assignment: [3, 4] },
+    { attempt: 2, assignment: [1, 3] },
+    { attempt: 2, assignment: [1, 3, 4, 5] },
+    { assignment: [1, 1, 3, 4] },
+  ])
+    await expect(
+      createRun(directory, { ...draft, run: { ...draft.run, ...change } }),
+    ).rejects.toThrow();
+  expect(readdirSync(directory)).toEqual([]);
+});
+
 it("cannot bypass global ordering by reusing the last worker object", async () => {
   const writer = await createRun(directory, header);
   await writer.append(outcome);
@@ -1754,7 +1914,7 @@ it("reports an incomplete opening without discarding the only bytes", async () =
 const rowLine = (row) => JSON.stringify(row) + "\n";
 it.each([
   ["wrong row", rowLine(outcome)],
-  ["future plan", rowLine({ ...plan, schema: 2 })],
+  ["future plan", rowLine({ ...plan, schema: 3 })],
   ["wrong case", rowLine(plan) + rowLine(outcome)],
   ["duplicate case", rowLine(plan) + rowLine(cases[0]).repeat(2)],
   ["invalid case", rowLine(plan) + rowLine({ ...cases[0], share: 2 })],
