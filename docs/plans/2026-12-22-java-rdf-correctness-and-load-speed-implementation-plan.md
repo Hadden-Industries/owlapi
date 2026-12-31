@@ -736,6 +736,13 @@ Use 0.1.0 for the historical gap.
 Retain the parent of each change for a focused paired comparison.
 Avoid repeating a whole corpus for every local experiment.
 
+**24 December.**
+The comparison of the 0.2.0 candidate with npm 0.1.0 is proposed once, as M-3 in the [measurement plan](2026-12-24-performance-measurement-lifecycle-implementation-plan.md#open-measurements-in-one-place).
+Use that result here when it exists.
+It covers a release set of 28 cases, so this slice still reconciles its 356 configurations and reports the gap by root and phase.
+Until then keep to the [campaign recipe](#campaign-recipe).
+Every acceptance rule in this slice still applies.
+
 Reconcile all 356 IDs per full build, across 89 roots, two profiles and both strict and compatible modes.
 Preserve earlier import closures and the extra preserve-mode controls outside this grid.
 A tip that passes only the previous 84 receives no credit for the other five.
@@ -812,6 +819,11 @@ Do not add a second implementation solely to beat the JVM on memory.
   Recheck a wall or sampled-heap ratio above 1.20 in either order in both orders.
   A confirmed excess holds promotion under that rule.
   A busy diagnostic cannot establish a quiet-host claim.
+
+**25 December.**
+The owner decided that the 1.20 limit and the 2.00× Java memory limit above advise.
+Report a confirmed excess instead of holding promotion, as described in the [measurement plan](2026-12-24-performance-measurement-lifecycle-implementation-plan.md#dec-176--judge-each-case-by-its-whole-interval-and-let-the-owner-decide).
+The rules for [keeping a candidate](#how-a-candidate-is-kept) are unchanged.
 
 ### Where the time goes
 

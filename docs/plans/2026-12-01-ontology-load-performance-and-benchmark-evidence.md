@@ -20,6 +20,22 @@ The parser and model maintainers own changes to product behavior and performance
 An engineer independent of a proposed optimization verifies equivalent work and the claimed gain, challenging it with the released Java oracle and separately specified expected outcomes.
 One person may integrate several slices.
 
+## Status on 24 December 2026
+
+The measurement tools are built.
+What remains is measuring with them.
+The draft [measurement plan](2026-12-24-performance-measurement-lifecycle-implementation-plan.md#open-measurements-in-one-place) lists that work and proposes to run it once.
+The decisions and acceptance rules below still apply, with the change of 25 December under [Owner decisions](#owner-decisions).
+
+| Slices                                | State               | Evidence or remaining work                                                                                                                                                                                                                                                                                                   |
+| ------------------------------------- | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SLICE-001`, `SLICE-002`, `SLICE-008` | Built               | Host checks in `084410e9`, paired JavaScript trials in `6562584e` and the source-through-load clock in `371f21e5`. Later fixes continue through `73d91c94`.                                                                                                                                                                  |
+| `SLICE-003`                           | Built, with one gap | The installed package can be profiled since `9fc20ab5`. Seven counters are reported as unavailable. M-10 proposes to close them without building them.                                                                                                                                                                       |
+| `SLICE-004` to `SLICE-006`            | Delivered           | `b68dc464`, `6f8bf734`, `8c1bb6ab`, `998ef9e3`, `120e0086` and `fd2ea61b`                                                                                                                                                                                                                                                    |
+| `SLICE-007`                           | Continued elsewhere | The plans of [7](2026-12-07-rdfxml-memory-for-speed-and-dependency-patches.md), [8](2026-12-08-fewer-runtime-dependencies.md) and [9 December](2026-12-09-first-party-xml-parsing.md)                                                                                                                                        |
+| `SLICE-009`                           | Partly delivered    | Paired JavaScript and Java trials and the memory verdict work since `6dc558a8`. The [corpus baseline](https://github.com/Hadden-Industries/owlapi/blob/01ed0fff5e9d190aa9031438a90ef3f23337edb8/docs/performance/ontology-load-qualification.md) was not paired, so it describes and does not decide. Remaining work is M-7. |
+| `SLICE-010`                           | Open                | M-1 to M-6 measure the 0.2.0 candidate, and the new plan drafts the release decision.                                                                                                                                                                                                                                        |
+
 ## Owner decisions
 
 - **Q1 · 1 December 2026.**
@@ -60,6 +76,11 @@ One person may integrate several slices.
   Increase the output-byte limit of ICEO’s untimed profiling closure witness until its packed comparison completes.
   Apply the chosen value to both the instrumented run and its control, using the same Functional Syntax writer and behavior policy.
   Record the effective limit and the matching closure digests with ICEO’s diagnostic report.
+- **Performance limits advise · 25 December 2026.**
+  A confirmed excess is reported, and the owner decides whether it holds a release.
+  This covers the 2.00× peak-memory limit in Q1 and the performance budgets that Q2 calls binding.
+  Their figures stay, and the resource and size budgets still bind.
+  The full scope is in the [measurement plan](2026-12-24-performance-measurement-lifecycle-implementation-plan.md#dec-176--judge-each-case-by-its-whole-interval-and-let-the-owner-decide).
 - **Eligibility rule for timing claims.**
   Equivalent models and an admitted native series support the report’s work comparison.
   A release timing claim also needs all of the following:

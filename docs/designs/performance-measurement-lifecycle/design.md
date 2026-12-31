@@ -1,6 +1,6 @@
 # OwlAPI performance measurement lifecycle
 
-**Proposed** · Created 14 December 2026 · Revised 15 December 2026
+**Proposed** · Created 14 December 2026 · Revised 25 December 2026 · [Implementation plan](../../plans/2026-12-24-performance-measurement-lifecycle-implementation-plan.md)
 
 **One invocation measures one OWLAPI target.**
 A run is complete on its own.
@@ -19,9 +19,41 @@ The proposed interface has not been implemented.
 Existing release decisions remain in force.
 No new measurements were taken for this review.
 
-[Recommended workflow](#recommended-release-workflow) · [Matched runs](#schedule-matched-measurements-without-choosing-a-baseline) · [Hosted jobs](#github-actions-for-the-release-screen) · [Verifier](#verifier-changes-for-hosted-qualification) · [Time estimates](#direct-comparison-budget) · [Comparability](#comparability-policy) · [Timing decision](#timing-decision-rule) · [CPU calibration](#how-to-calibrate-a-cpu-limit) · [Wine example](#what-a-reader-should-see) · [Test selection](#select-exactly-what-to-measure) · [Repeat](#repeat-one-series) · [Common results](#2-one-result-contract) · [HTML comparison](#find-compare-and-repeat-runs-in-the-html-report) · [Coverage](#4-what-to-measure) · [Files](#5-file-ownership) · [Retention](#automatic-evidence-retention) · [Implementation](#7-implementation-sequence) · [Audit](#8-repository-audit)
+[24 December update](#24-december-update) · [Recommended workflow](#recommended-release-workflow) · [Matched runs](#schedule-matched-measurements-without-choosing-a-baseline) · [Hosted jobs](#github-actions-for-the-release-screen) · [Verifier](#verifier-changes-for-hosted-qualification) · [Time estimates](#direct-comparison-budget) · [Comparability](#comparability-policy) · [Timing decision](#timing-decision-rule) · [CPU calibration](#how-to-calibrate-a-cpu-limit) · [Wine example](#what-a-reader-should-see) · [Test selection](#select-exactly-what-to-measure) · [Repeat](#repeat-one-series) · [Common results](#2-one-result-contract) · [HTML comparison](#find-compare-and-repeat-runs-in-the-html-report) · [Coverage](#4-what-to-measure) · [Files](#5-file-ownership) · [Retention](#automatic-evidence-retention) · [Implementation](#7-implementation-sequence) · [Audit](#8-repository-audit)
+
+## 24 December update
+
+The [implementation plan](../../plans/2026-12-24-performance-measurement-lifecycle-implementation-plan.md) keeps the purpose of this design and changes how some of it is built.
+Follow the plan where the two differ.
+The affected sections below carry a dated note, and their original text stays as a record of the earlier proposal.
+The owner answered the plan's open questions on 24 and 25 December.
+
+| Proposed here                                                       | Current direction                                                                                                                                                                                                                              | Reason                                                                                                                                    | Status                              |
+| ------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
+| A generation of four files, kept in step through a recovery journal | One sealed file per run on the measuring computer, kept outside the checkout                                                                                                                                                                   | A single file needs no multi-file recovery.                                                                                               | Settled in the plan                 |
+| Evidence files and generated views committed to the branch          | The owner adds [one file per campaign](../../plans/2026-12-24-performance-measurement-lifecycle-implementation-plan.md#dec-174--keep-one-file-per-campaign-in-this-repository) to `docs/performance/readings`. Nothing generated is committed. | A full sweep takes about six files, and no shared file has to be rewritten. A committed page with the same data would double the history. | Settled by the owner on 25 December |
+| A report page that carries part of its data                         | Fixed page files, separate data files and [one shared calculation](../../plans/2026-12-24-performance-measurement-lifecycle-implementation-plan.md#dec-180--keep-readings-calculations-and-pages-apart)                                        | The owner made this separation a condition for the site.                                                                                  | Settled by the owner on 25 December |
+| Four matched rounds for the release comparison                      | Ten rounds on a release set of 28 cases. Four rounds remain for the full sweep, which points to cases worth a closer look. Neither blocks a release.                                                                                           | No distribution-free 95% interval exists below six rounds. The release set takes an estimated 41 minutes for two packages.                | Settled by the owner on 24 December |
+| 24 hosted jobs, eight at once                                       | Up to 40 hosted jobs at once for the full sweep, after a pilot                                                                                                                                                                                 | The organization's GitHub plan allows 60. The sweep then takes about two hours, by estimate.                                              | Settled by the owner on 24 December |
+| Separate processes for cold and warm loads                          | One process loads the document twice and keeps both times.                                                                                                                                                                                     | The warm process already performs a cold load. This removes about six hours from the full-sweep estimate below.                           | Settled in the plan                 |
+| One command per package, submitted to a schedule slot               | One `schedule` command measures the packages as equals and writes a separate record for each.                                                                                                                                                  | The records stay independent without a submission protocol.                                                                               | Settled in the plan                 |
+| Separate `repeat` and `resume` commands                             | `measure --like RUN` repeats a plan. Running a schedule again continues it.                                                                                                                                                                    | Fewer commands cover the same needs.                                                                                                      | Settled in the plan                 |
+| One policy file that absorbs the parser and Java memory rules       | Those files keep their rules. A new policy file holds only the new ones.                                                                                                                                                                       | Each rule already has one owner, and moving it would only move its readers.                                                               | Settled in the plan                 |
+| An import of the legacy selection into the new records              | The archived edition stays as it is, and the site links to it.                                                                                                                                                                                 | Its runs were not scheduled together, so an import could offer context only.                                                              | Settled in the plan                 |
+| A nine-step implementation sequence                                 | Slices that each deliver a complete path, and one small change to the release rules                                                                                                                                                            | The first useful result arrives with the first slice.                                                                                     | Settled in the plan                 |
+
+"Settled in the plan" means an engineering choice that takes effect when the owner accepts the plan.
+The questions are in the plan under [Questions for the owner](../../plans/2026-12-24-performance-measurement-lifecycle-implementation-plan.md#questions-for-the-owner).
+
+**Unchanged.**
+One package per record, the four comparison verdicts, the meaning of equal work, the coverage goal and the privacy rules.
+The CPU calibration study remains optional and is not scheduled.
 
 ## Recommended release workflow
+
+**Updated on 24 December.**
+Read "four rounds" in this section as the full sweep.
+The [release set](../../plans/2026-12-24-performance-measurement-lifecycle-implementation-plan.md#dec-176--judge-each-case-by-its-whole-interval-and-let-the-owner-decide) uses ten.
 
 **Measure each case directly on both packages under a shared schedule. Compare the saved observations later.**
 For the 0.1.0 to 0.2.0 question, use the actual npm release and the exact candidate archive.
@@ -240,6 +272,9 @@ This presentation follows the [UK Government Analysis Function’s guidance on c
 The four verdicts and their presentation are proposed OwlAPI decisions.
 
 ### How to calibrate a CPU limit
+
+**Not scheduled as of 24 December.**
+The plan judges the whole interval, so a busy host gives an inconclusive result instead of a wrong one.
 
 This optional protocol estimates a reusable error bound for independent or historical comparisons that rely on tolerating different conditions.
 Apply it only where that claim is needed.
@@ -473,6 +508,11 @@ No command above names a comparator.
 A full measurement can include many fixtures, repeated workers and all applicable configurations of **that one target**.
 
 ### Schedule matched measurements without choosing a baseline
+
+**Updated on 24 December.**
+One [`schedule` command](../../plans/2026-12-24-performance-measurement-lifecycle-implementation-plan.md#dec-172--a-schedule-creates-pairs-and-a-reader-compares-them) replaces the two submissions below.
+One [process per round](../../plans/2026-12-24-performance-measurement-lifecycle-implementation-plan.md#dec-171--one-fresh-process-gives-the-first-and-the-second-load) supplies both the cold and the warm load.
+The rules for order, isolation and complete rounds still apply.
 
 Use this option when the packages can be acquired together, including reruns of published historical versions.
 Each command resolves exactly one target, produces a usable run on its own and keeps the ordinary schema.
@@ -770,6 +810,10 @@ A comparison can be saved as a small recipe containing run IDs, filters, policy 
 It does not duplicate raw data.
 
 ### Find, compare and repeat runs in the HTML report
+
+**Updated on 25 December.**
+The page holds no reading, result or limit of its own.
+It shows [separate data files](../../plans/2026-12-24-performance-measurement-lifecycle-implementation-plan.md#dec-175--browse-the-results-on-a-generated-site) and shares its [calculations](../../plans/2026-12-24-performance-measurement-lifecycle-implementation-plan.md#dec-180--keep-readings-calculations-and-pages-apart) with the commands.
 
 The HTML is a read-only client of the same versioned evidence and analysis rules used by ad-hoc consumers.
 Its current view remains compact.
@@ -1073,6 +1117,11 @@ Enforce safety and resource admission while measuring each target.
 
 ## 5. File ownership
 
+**Superseded. The owner settled this on 25 December.**
+The plan [keeps one file per campaign in this repository](../../plans/2026-12-24-performance-measurement-lifecycle-implementation-plan.md#dec-174--keep-one-file-per-campaign-in-this-repository) and [builds the pages](../../plans/2026-12-24-performance-measurement-lifecycle-implementation-plan.md#dec-175--browse-the-results-on-a-generated-site) from them.
+Its [last slice](../../plans/2026-12-24-performance-measurement-lifecycle-implementation-plan.md#slice-158--retire-what-the-new-route-replaces) lists what happens to each current file.
+The text below is the earlier proposal, which kept a growing index, one shared observations file and the finished pages on the branch.
+
 Keep `docs/performance` flat.
 Classify each file by **who writes it, what it contains and when it changes**.
 A reader starts at one page.
@@ -1146,6 +1195,11 @@ Review source redistribution restrictions before admitting literal content.
 Raw worker logs and profilers stay in private scratch unless a specific fact requires retention.
 
 ## 6. Automatic recording and recovery
+
+**Partly superseded on 24 December.**
+Steps 1 to 5 and 7 below still describe a run.
+For recording, retention and recovery, follow [one sealed file per run](../../plans/2026-12-24-performance-measurement-lifecycle-implementation-plan.md#dec-170--one-sealed-file-per-run-is-the-only-record), [what is kept](../../plans/2026-12-24-performance-measurement-lifecycle-implementation-plan.md#dec-173--keep-only-what-cannot-be-rebuilt) and the plan's [recovery table](../../plans/2026-12-24-performance-measurement-lifecycle-implementation-plan.md#approvals-rollout-and-recovery).
+There is no four-file generation to keep in step.
 
 ### Lifecycle of one invocation
 
@@ -1303,6 +1357,10 @@ If the measured release set cannot fit the approved budget, revisit evidence par
 Never solve a capacity problem by discarding observations or silently creating a directory per case.
 
 ## 7. Implementation sequence
+
+**Superseded on 24 December.**
+Use the plan's [delivery slices](../../plans/2026-12-24-performance-measurement-lifecycle-implementation-plan.md#delivery-slices).
+The regression cases listed after this table remain useful test ideas for them.
 
 Each milestone below is proposed.
 This review changes no implementation.
@@ -1745,6 +1803,11 @@ It cannot provide each omitted case with its own 95% assurance.
 
 ### Direct comparison budget
 
+**Updated on 24 December.**
+This budget and the [estimator](calibration-time-estimator.xlsx) price the full sweep with separate cold and warm processes.
+Sharing one process lowers the total to roughly 33 to 41 hours.
+The release set is priced in the [plan](../../plans/2026-12-24-performance-measurement-lifecycle-implementation-plan.md#slice-154--measure-the-020-candidate).
+
 Use **Matched runs** in the [estimator](calibration-time-estimator.xlsx) for a new comparison of two JS packages.
 This is an alternative to collecting two independent sweeps.
 Do not add the independent-sweep time or the 124-block calibration study.
@@ -1846,6 +1909,11 @@ A different claim about the Windows reference machine remains unassessed.
 Store both outcomes without changing the historical verdict.
 
 #### Proposed execution and retention
+
+**Updated on 24 December.**
+The [hosted pilot](../../plans/2026-12-24-performance-measurement-lifecycle-implementation-plan.md#slice-157--try-github-hosted-runners) now has a fixed size and pass rule.
+The [full sweep](../../plans/2026-12-24-performance-measurement-lifecycle-implementation-plan.md#dec-178--separate-the-release-set-from-the-full-sweep) then uses up to 40 jobs at once.
+Guest "steal" time is not used, because [Microsoft says it does not apply on Azure](https://learn.microsoft.com/en-us/troubleshoot/azure/virtual-machines/linux/collect-performance-metrics-from-a-linux-system).
 
 1. **Start with a manual pilot.**
    Use a reviewed workflow on a trusted revision.
@@ -2116,6 +2184,9 @@ Reuse an existing calibration only when the target and environment remain in sco
 This is how to reduce total work without silently dropping tests or changing the promised confidence.
 
 **Decision for review.**
+The owner decided on 24 and 25 December, and the answers are in the [implementation plan](../../plans/2026-12-24-performance-measurement-lifecycle-implementation-plan.md#questions-for-the-owner).
+The text below is the recommendation as it stood on 15 December.
+
 Adopt single-target recording, optional matched scheduling and separate read-only analysis.
 Give every supported case a direct comparison opportunity.
 Change the verifier so GitHub-hosted and controlled reference measurements can each qualify for their demonstrated scope.

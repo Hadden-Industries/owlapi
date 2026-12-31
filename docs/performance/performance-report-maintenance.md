@@ -3,6 +3,8 @@
 To compare builds, start with the **[performance results](performance-results.md)** or open the [interactive report](owlapi-performance-and-compatibility.html).
 
 This guide helps maintainers reproduce the report, recover earlier measurements and update the [selected inputs](comparison-report-selection.json).
+A [draft plan](../plans/2026-12-24-performance-measurement-lifecycle-implementation-plan.md) proposes a simpler route for recording, publishing and reusing measurements.
+Follow the procedures below until its slices replace them.
 
 ## Rebuild or export
 
@@ -110,6 +112,8 @@ The [ontology resource limits](../compatibility/ontology-resource-limits.json) d
 Record the Node version, lockfile and machine.
 Compare the same workload with its accepted baseline.
 The policy permits a 20% regression in median time and peak JS heap.
+On 25 December 2026 the owner decided that this limit [advises](../plans/2026-12-24-performance-measurement-lifecycle-implementation-plan.md#dec-176--judge-each-case-by-its-whole-interval-and-let-the-owner-decide).
+Report a confirmed excess to the owner, who decides.
 Only the designated bounded detection controls may use the 64 KiB heap-delta exception at 1, 4 and 16 MiB.
 The time limit still applies.
 See the [original parser baselines](https://github.com/Hadden-Industries/owlapi/blob/b203c00ea679e8eefe6f392d968cbc424f6a1b1a/docs/performance/baseline.md) and [separate Java working-set budgets](java-js-memory-budgets.json).

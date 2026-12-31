@@ -83,7 +83,7 @@ Verification after round 4:
 - the browser qualification needs a CI-built candidate artifact and was not run locally.
 
 Next:
-- confirm the committed first-party changes on the installed package with the parent plan’s balanced comparison;
+- confirm the committed first-party changes on the installed package with the parent plan’s balanced comparison, now M-4 in the [measurement plan](2026-12-24-performance-measurement-lifecycle-implementation-plan.md#open-measurements-in-one-place);
 - decide whether to open the optional upstream pull requests under DEC-014;
 - SLICE-013’s stopping rule is near: the identified first-party candidates that remain are each estimated below 1% of samples, and the largest costs are the third-party parse (about 30% of samples and 65 MiB of each load’s 208 MiB sampled allocation) and the separate XML preparation pass (about 9%).
 

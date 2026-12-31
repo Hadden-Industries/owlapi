@@ -149,6 +149,8 @@ Keep the parent check and the original accepted comparators.
 Do not ratchet a baseline by stacking acceptable parent deltas.
 [The cross-engine policy](../performance/java-comparison-budgets.json) independently caps median JS peak process working set at 2.00 times Java for each comparable workload and envelope, before rounding.
 The [2.00 times warm time aim](2026-12-01-ontology-load-performance-and-benchmark-evidence.md) remains aspirational.
+On 25 December the owner decided that both limits advise, as described in the [measurement plan](2026-12-24-performance-measurement-lifecycle-implementation-plan.md#dec-176--judge-each-case-by-its-whole-interval-and-let-the-owner-decide).
+The selection rule below is unchanged.
 Extra working-set headroom on UO Extended cannot be transferred to Wine.
 Keep [parser resource protections](../adr/0017-owlapi-0.2.0-parser-resource-limits.md) and caller limits unchanged.
 
@@ -178,6 +180,7 @@ A timer-sampled heap breach must be investigated even when other measures improv
 At `0c9d876e`, estimated allocation fell from 25.75 to 24.33 MB while the sampled peak increased from 16.26 to 22.64 MB.
 Do not revert that change merely to encourage earlier collection.
 A confirmed mandatory breach still blocks acceptance unless the policy owner approves a separately documented change.
+For the two performance limits, the decision of 25 December replaces this rule: report the breach, and the owner decides.
 
 ### DEC-129 · Separate experiments, acceptance and publication
 
@@ -303,6 +306,12 @@ Do not fall back to a known-bad release candidate.
 ### SLICE-126 · Remove redundant entity work on a real Wine load
 
 **REQ-125/126 · AC-125/126 · QA-125/126 · DEC-127–129 · depends on 123.**
+
+**24 December.**
+Commit `a85b7930` stopped sending unchanged tokens through entity expansion on 20 December.
+No comparison of Wine with 0.1.0 has been recorded since.
+That comparison is M-5 in the [measurement plan](2026-12-24-performance-measurement-lifecycle-implementation-plan.md#open-measurements-in-one-place).
+
 XML owner.
 Measure and change only the smallest proved identity path.
 Start with a single complete token class and extend only after its benefit survives the public loader.

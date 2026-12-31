@@ -42,6 +42,8 @@ Never rewrite a historical identity or treat the new selection as a completed qu
 | What is the delivery state? | Local verification covered 7,801 passing tests with one release-only skip at `5e821fe1`. The later storage checkpoint recorded 7,805 passes and one skip. Formal producer and hosted qualification remain separate.     |
 | What remains independent?   | The [preserve-mode publication hold](2026-12-13-preserve-role-publication.md#review-stopping-and-recovery) survives. A Java repair cannot settle preserve priorities, authorize a second solver or promote the package. |
 
+The Mac and Linux measurements above are M-9 in the [measurement plan](2026-12-24-performance-measurement-lifecycle-implementation-plan.md#open-measurements-in-one-place).
+
 ### Execution discipline to prevent review churn
 
 At the original planning checkpoint, across SLICE-135 (25 checkpoints), SLICE-136 (25 checkpoints; 200,383 cumulative diff lines reviewed, 17.5 times the 11,427-line final diff), and SLICE-137 (6 checkpoints; finding counts `18 -> 12 -> 7 -> 5 -> 4 -> 7`), the cumulative findings were genuine reproducible P1/P2 defects caused by five recurring structural gaps.
@@ -2339,6 +2341,8 @@ Keep the performance report and manual release facts unchanged.
 Source tests alone cannot establish publication readiness.
 Confirm zero development tooling (`fast-check`, JVM harness, local paths, or traces) enters the published package.
 Verify the quiet-host 320-load paired benchmark (1.20 times wall and peak-heap ceiling).
+It is M-2 in the [measurement plan](2026-12-24-performance-measurement-lifecycle-implementation-plan.md#open-measurements-in-one-place), with the same limits.
+On 25 December the owner decided that they [advise](2026-12-24-performance-measurement-lifecycle-implementation-plan.md#dec-176--judge-each-case-by-its-whole-interval-and-let-the-owner-decide).
 Keep the preserve-mode publication hold and the open Mac and Linux `normative-v1` default measurements explicitly separate.
 Run any separately authorized final Codex Security review only after all ordinary cumulative reviews are clean.
 
@@ -2514,6 +2518,11 @@ Resolve the missing cost comparison with the release maintainer before claiming 
 | Signed measurement | Verify exports against Git before and after, use both profiles and the eight [workload bindings](../performance/ontology-benchmark-fixtures.json) with [comparison fixtures](../../util/owlapi-reference/comparison-fixtures.json). Confirm complete models, formats and imports before costs. Preserve the OntoViBe local import. Retain the common base, prior runtime and immediate parent separately.                                                         |
 | Paired comparison  | Run trials on both subjects. For each admitted pair use 16 cases × two subjects × two starting orders × five rounds, 320 measured loads. Use fresh workers and the maintained sampler. Measure separately from reviews and builds. Recheck a wall or sampled peak-heap median above 1.20 times its paired baseline in either order. Repeat the affected cases in both orders. A confirmed excess blocks promotion. Disagreement or missing proof is inconclusive. |
 | Qualification      | Record busy-host refusals, raw rounds, working set, sampled heap and post-release retention separately. Require a quiet host for guard-dependent claims. Earlier busy runs are diagnostic only. Retain existing absolute release, browser, matched Java and installed package ceilings. A performance gain cannot compensate for a missing statement or changed identity.                                                                                         |
+
+**25 December.**
+The owner decided that the 1.20 limit and the matched Java memory limit advise.
+Report a confirmed excess instead of blocking promotion, as described in the [measurement plan](2026-12-24-performance-measurement-lifecycle-implementation-plan.md#dec-176--judge-each-case-by-its-whole-interval-and-let-the-owner-decide).
+Every other gate in this table still applies.
 
 ## Delivery, recovery and closure
 

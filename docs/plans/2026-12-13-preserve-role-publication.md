@@ -32,6 +32,7 @@ The performance report now reads archived observations from Git.
 Use the [current inputs](#measuring-the-signed-correction) to measure the candidate.
 Use the [pinned edition](#recovering-the-published-comparison) to check historical claims.
 SLICE-132 still needs fresh measurements on its own signed code.
+They are M-1 in the [measurement plan](2026-12-24-performance-measurement-lifecycle-implementation-plan.md#open-measurements-in-one-place).
 
 | Question                 | Current disposition                                                                                                                                                       |
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -1150,6 +1151,7 @@ They previously used `benchmark-corpus.json` and `java-comparison-budgets.json`.
 Use each historical subject's own bindings for historical checks.
 The [measurement lifecycle design](../designs/performance-measurement-lifecycle/design.md) remains a proposal.
 Its proposed commands, calibration, statistical tests and file layout do not replace the current gates.
+Its [draft implementation plan](2026-12-24-performance-measurement-lifecycle-implementation-plan.md) keeps these limits, which now advise, and proposes to run this comparison once, as M-1.
 
 **Prepare the comparison.**
 Use the actual signed runtime correction and its signed implementation parent, normally the reviewed 132a commit.
@@ -1212,6 +1214,8 @@ Use `remoteImports: false` and `missingImportHandling: "diagnostic"` elsewhere.
   Investigate either order crossing the threshold, including a driver exit of 2 requesting a recheck.
   Disagreement or missing observations are inconclusive.
   A confirmed breach blocks acceptance pending reassessment.
+  On 25 December the owner decided that this limit advises.
+  Report the breach, and the owner decides, as described in the [measurement plan](2026-12-24-performance-measurement-lifecycle-implementation-plan.md#dec-176--judge-each-case-by-its-whole-interval-and-let-the-owner-decide).
   The small-input detection exception does not apply to these ontology loads.
   Keep process working set, sampled heap and post-GC retention distinct.
   The optional speed thresholds for Wine do not determine acceptance of this correctness repair.

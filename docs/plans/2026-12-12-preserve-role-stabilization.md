@@ -178,6 +178,7 @@ Retain the active deadline, cancellation and cyclic import tests.
 Use the [benchmark policy](../performance/resource-budgets.json) for the affected real-document comparisons in both profiles.
 Measure one warm-up and five runs in alternating fresh workers against the implementation parent.
 A confirmed increase above 20% in median wall time or peak heap blocks acceptance and requires a design reassessment.
+On 25 December the owner decided that this limit advises, as described in the [measurement plan](2026-12-24-performance-measurement-lifecycle-implementation-plan.md#dec-176--judge-each-case-by-its-whole-interval-and-let-the-owner-decide).
 
 ## Review and completion decision
 

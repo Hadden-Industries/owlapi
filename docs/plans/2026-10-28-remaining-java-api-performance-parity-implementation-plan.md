@@ -706,6 +706,7 @@ The owner subsequently permitted one diagnostic execution of only Java N-Quads l
 That diagnostic resolved to a different JVM version and does not establish a replacement comparison authority.
 On 2026-10-29, after the latest measurements left six RDF groups above target, the owner chose to commit the verified improvements while leaving parity acceptance open.
 This is an optimization increment, not closure of AC-003 or acceptance of an irreducible-performance waiver.
+Since 24 December 2026 the next comparison of those six groups is M-8 in the [measurement plan](2026-12-24-performance-measurement-lifecycle-implementation-plan.md#open-measurements-in-one-place).
 AGY produced no actionable review in this implementation and was discontinued at the owner's request.
 JSON Quality repairs and upgrades remain held.
 
