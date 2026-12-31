@@ -1961,6 +1961,64 @@ it("retains a lost precheck without starting a schedule", async () => {
   expect((await readRun(await writer.seal())).outcomes).toEqual([row]);
 });
 
+it.each([
+  ["crashed", "process", "ontology.load"],
+  ["timeout", "deadline", "both"],
+])(
+  "requires cold clocks after the second peak on a %s exit before counts",
+  async (status, reason, metric) => {
+    const draft = structuredClone(header);
+    draft.cases[0].metric = metric;
+    const writer = await createRun(directory, draft);
+    await writer.append(outcome);
+    const exit = { ...worker(1), status, reason };
+    await expect(appendReading(writer, exit)).rejects.toThrow(/Readings/);
+    const timed = { ...exit, load: [90], manager: [60] };
+    await appendReading(writer, timed);
+    const path = await writer.seal("interrupted");
+    expect((await readRun(path)).workers).toEqual([timed]);
+    resealFixture(path, (lines) => {
+      const index = lines.findIndex((line) => JSON.parse(line).t === "worker");
+      const altered = JSON.parse(lines[index]);
+      delete altered.load;
+      delete altered.manager;
+      lines[index] = JSON.stringify(altered);
+    });
+    await expect(readRun(path)).rejects.toThrow(/Readings/);
+    renameSync(path, writer.path);
+    await expect(recoverRuns(directory)).rejects.toThrow(/Readings/);
+  },
+);
+
+it.each(["both", "process.peak-working-set"])(
+  "keeps exits before any clocks are available for %s",
+  async (metric) => {
+    const draft = structuredClone(header);
+    draft.cases[0].metric = metric;
+    const writer = await createRun(directory, draft);
+    await writer.append(outcome);
+    const crash = { status: "crashed", reason: "process" };
+    const first = { ...worker(1), ...crash, bindingObserved: false };
+    delete first.peak;
+    const rows = [
+      first,
+      {
+        ...worker(2),
+        status: "timeout",
+        reason: "deadline",
+        bindingObserved: true,
+        peak: [100],
+      },
+    ];
+    if (metric === "process.peak-working-set")
+      rows.push({ ...worker(3), ...crash });
+    for (const row of rows) await appendReading(writer, row);
+    expect((await readRun(await writer.seal("interrupted"))).workers).toEqual(
+      rows,
+    );
+  },
+);
+
 it("keeps acquisition loss apart from process exits and validates cold prefixes against the precheck", async () => {
   const { axioms, imports, settings, importCounts } = outcome;
   const cold = { axioms, imports, settings, importCounts };

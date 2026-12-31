@@ -246,6 +246,14 @@ function checkReadings(row, { metric, expected, sourceTransport }) {
   // The after checkpoint carries the original clocks before the OS query.
   // Counts cannot arrive until that query has succeeded.
   if (
+    timed &&
+    !phase &&
+    peak.length === 2 &&
+    !load.length &&
+    (reason === "process" || reason === "deadline")
+  )
+    invalid();
+  if (
     reason === "sampler" ||
     reason === "deadline" ||
     (reason === "process" && !row.outcome)
