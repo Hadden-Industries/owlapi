@@ -273,6 +273,62 @@ async function registryRoot(options, candidate, scratch, reopen) {
   };
 }
 
+async function installPackedArm(arm, directory, privateCache) {
+  const lock =
+    arm.lock ??
+    JSON.parse(
+      await readFile(join(arm.root, "lockless-consumer-package-lock.json")),
+    );
+  const pins = dependencyPins(lock.packages);
+  validatePins(pins);
+  const measurementCache = join(directory, "npm-cache");
+  await seedCache(
+    privateCache,
+    measurementCache,
+    pins.map((pin) => pin.integrity),
+  );
+  const file = arm.candidate.candidate.tarball.fileName;
+  assert.match(file, /^[A-Za-z0-9_.-]+\.tgz$/u);
+  const bytes = await readFile(join(arm.root, file));
+  assert.equal(sha256(bytes), arm.candidate.tarballSha256);
+  await writeFile(archive(directory), bytes, { flag: "wx" });
+  await installCandidate(arm.root, directory, {
+    consumerLock: lock,
+    offline: true,
+    measurement: true,
+    measurementCache,
+  });
+}
+
+// The original consumer supplies the lock and graph. Only its independently
+// installed and authenticated offline copy is available to the timed worker.
+export async function admitBatchPacked(options, selected, directory, capture) {
+  const { candidate } = selected.identity;
+  const privateCache = process.env.npm_config_cache;
+  const [arm] = await packedRoots(
+    {
+      ...options,
+      privateCache,
+      consumerLock: JSON.parse(
+        (await readConsumerControls(selected.consumerDirectory)).resolved,
+      ),
+    },
+    candidate,
+    capture,
+  );
+  await installPackedArm(arm, directory, privateCache);
+  const inspect = () =>
+    probe(directory, arm.root, candidate, undefined, capture);
+  const slot = await inspect();
+  return {
+    ...slot,
+    async verify() {
+      assert.ok(jsonEquals(slot, await inspect()), "Changed batch candidate");
+      return slot.identity.installed;
+    },
+  };
+}
+
 /** Supply normalized campaign options, the verified start, and the original
  * attempt candidate. Caller retains these and the returned slots for drain. */
 export async function admitBlockPacked(
@@ -325,34 +381,7 @@ export async function admitBlockPacked(
     if (!reopen) {
       await mkdir(directory);
       if (registry) await arm.install(directory);
-      else {
-        const lock =
-          arm.lock ??
-          JSON.parse(
-            await readFile(
-              join(arm.root, "lockless-consumer-package-lock.json"),
-            ),
-          );
-        const pins = dependencyPins(lock.packages);
-        validatePins(pins);
-        const measurementCache = join(directory, "npm-cache");
-        await seedCache(
-          options.privateCache,
-          measurementCache,
-          pins.map((pin) => pin.integrity),
-        );
-        const file = arm.candidate.candidate.tarball.fileName;
-        assert.match(file, /^[A-Za-z0-9_.-]+\.tgz$/u);
-        const bytes = await readFile(join(arm.root, file));
-        assert.equal(sha256(bytes), arm.candidate.tarballSha256);
-        await writeFile(archive(directory), bytes, { flag: "wx" });
-        await installCandidate(arm.root, directory, {
-          consumerLock: lock,
-          offline: true,
-          measurement: true,
-          measurementCache,
-        });
-      }
+      else await installPackedArm(arm, directory, options.privateCache);
     }
     assert.equal(await realpath(directory), directory);
     const slot = await probe(

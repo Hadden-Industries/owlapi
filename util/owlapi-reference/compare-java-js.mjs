@@ -2437,6 +2437,18 @@ async function installComparisonSubject(options, measurementCache) {
   }
 }
 
+// Internal migration adapter. The public comparison command stays on its
+// existing route until the common report reader is ready.
+export async function runComparisonBatch(request, environment, directory) {
+  ({ request, environment } = structuredClone({ request, environment }));
+  const { batchSuiteCommand } = await import("../performance/cli.mjs");
+  return batchSuiteCommand(request, environment, {
+    directory,
+    javascript: { source: "comparison" },
+    owners: { benchmarkEnvironment, captureInstalledIdentity },
+  });
+}
+
 function benchmarkEnvironment(environment, measure = false) {
   const options = {
     ...environment,

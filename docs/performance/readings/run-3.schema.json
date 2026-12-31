@@ -910,6 +910,9 @@
             "load-profile/1"
           ]
         },
+        "comparisonSubjectSha256": {
+          "$ref": "run-1.schema.json#/$defs/sha"
+        },
         "engine": {
           "enum": [
             "javascript",

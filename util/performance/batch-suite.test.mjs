@@ -65,9 +65,10 @@ const benchmarks =
   await import("../owlapi-reference/comparison-benchmarks.mjs");
 jest.unstable_mockModule("./batch-plan.mjs", () => ({
   planBatchTrial: plan,
-  admitBatchSources: async ({ sources }) => ({
+  comparisonTrialPlanner: () => plan,
+  admitBatchSources: async ({ sources, comparisonSubject }) => ({
     environment: {},
-    selected: { identity: subject },
+    selected: { identity: comparisonSubject ?? subject },
     definitions: benchmarks.benchmarkComparisonCases(
       { input: [id], profile },
       { runCount: 1, warmupCount: 0 },
@@ -174,4 +175,107 @@ test("forward the default host lock and refuse a campaign on a standalone route"
   expect(plan).not.toHaveBeenCalled();
   await run("frozen", {}, {}, { lockPath: undefined });
   expect(measure.mock.calls[0][0].lockPath).toBeUndefined();
+});
+
+test.each([
+  { campaignBinding: {} },
+  { registryVersion: "1.0.0" },
+  { packageDirectory: tmpdir() },
+  { campaignLock: "unused" },
+  { localSeeds: new Map([["fixture", "unexpected"]]) },
+  { consumerLock: { packages: {} }, campaignAttempt: "attempt" },
+  { performanceProtocol: { repetitions: 2 } },
+  { benchmarkMode: "refresh" },
+  { benchmarkMode: "missing" },
+  { benchmarkSubject: legacy },
+])(
+  "comparison refuses an unsupported option before installation %j",
+  async (extra) => {
+    await expect(
+      run(
+        "live",
+        { suite: "api-benchmarks" },
+        { benchmarkSubject: undefined, ...extra },
+        { javascript: { source: "comparison" } },
+      ),
+    ).rejects.toThrow();
+    expect(plan).not.toHaveBeenCalled();
+    expect(mkdir).not.toHaveBeenCalled();
+    expect(legacy).not.toHaveBeenCalled();
+  },
+);
+
+test("the comparison owner supplies the identity and rechecks it through drain", async () => {
+  const identity = {
+    candidate: { mode: "SOURCE", head: "a".repeat(40) },
+    harnessSha256: "1".repeat(64),
+  };
+  const observe = jest.fn(async () => ({ identity }));
+  const owners = {
+    benchmarkEnvironment: () => ({ benchmarkSubject: observe }),
+    captureInstalledIdentity: jest.fn(),
+  };
+  const command = () =>
+    run(
+      "frozen",
+      { suite: "api-benchmarks" },
+      { benchmarkSubject: undefined, localSeeds: new Map() },
+      { javascript: { source: "comparison" }, owners },
+    );
+  const result = await command();
+  expect(result.subject).toEqual(identity);
+  expect(observe).toHaveBeenNthCalledWith(1, true);
+  expect(observe.mock.calls.length).toBeGreaterThan(2);
+  observe.mockResolvedValueOnce({ identity }).mockResolvedValueOnce({
+    identity: { ...identity, harnessSha256: "2".repeat(64) },
+  });
+  await expect(command()).rejects.toThrow("Changed comparison subject");
+  expect(measure).toHaveBeenCalledTimes(1);
+});
+
+test("comparison preserves the campaign lock through independent observation", async () => {
+  const campaignLock = "locks/consumer.json";
+  const sourceCommit = "a".repeat(40);
+  const reportCampaign = { sourceCommit, harnessCommit: "b".repeat(40) };
+  const identity = {
+    candidate: { mode: "INSTALLED_CANDIDATE", sourceCommit },
+    harnessSha256: "1".repeat(64),
+    reportCampaign,
+  };
+  const expand = jest.fn(async (_, raw) => ({
+    ...raw,
+    campaignBinding: reportCampaign,
+  }));
+  jest.unstable_mockModule(
+    "../owlapi-reference/comparison-campaign.mjs",
+    () => ({
+      campaignEnvironment: expand,
+    }),
+  );
+  const benchmarkEnvironment = jest.fn(() => ({
+    benchmarkSubject: async () => ({ identity }),
+  }));
+  const view = await run(
+    "frozen",
+    { suite: "api-benchmarks" },
+    {
+      benchmarkSubject: undefined,
+      campaignDirectory: tmpdir(),
+      candidateDirectory: tmpdir(),
+      campaignLock,
+      campaignRevision: sourceCommit,
+    },
+    { javascript: { source: "comparison" }, owners: { benchmarkEnvironment } },
+  );
+  expect(expand.mock.calls[0][1].campaignLock).toBe(campaignLock);
+  expect(benchmarkEnvironment.mock.calls.length).toBeGreaterThan(2);
+  for (const [options, measuring] of benchmarkEnvironment.mock.calls) {
+    expect(options).toMatchObject({
+      campaignLock,
+      campaignBinding: reportCampaign,
+    });
+    expect(measuring).toBe(true);
+  }
+  expect(view.subject).toEqual(identity);
+  expect(JSON.stringify(view)).not.toContain(campaignLock);
 });

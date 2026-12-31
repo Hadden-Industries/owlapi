@@ -29,7 +29,11 @@ import {
 } from "./plan.mjs";
 import { admitBenchmarkReference } from "../owlapi-reference/comparison-oracle.mjs";
 import { requireBenchmarkWitness } from "./block-observation.mjs";
-import { checkBatchCounts, planDigest } from "./records.mjs";
+import {
+  checkBatchCounts,
+  planDigest,
+  verifyBatchSubject,
+} from "./records.mjs";
 import { verifiedRuntimeFiles } from "./runtime-index.mjs";
 import { installSubject } from "./subject.mjs";
 
@@ -40,13 +44,14 @@ const counts = {
   repetitions: "runCount",
 };
 
-function select(values) {
+function select(values, comparison = false) {
   const {
     source = values.archive ? "archive" : undefined,
     fixture,
     profile,
   } = values;
   const java = source === "java-release";
+  if (comparison && !java) assert.equal(source, "comparison");
   const allowed = new Set([
     "test",
     "source",
@@ -54,7 +59,9 @@ function select(values) {
     ...Object.keys(counts),
     ...(java
       ? ["java-home", "maven-directory"]
-      : ["profile", "package", source === "npm" ? "version" : "archive"]),
+      : comparison
+        ? ["profile"]
+        : ["profile", "package", source === "npm" ? "version" : "archive"]),
   ]);
   assert.ok(
     values.test === "api.batch" &&
@@ -70,7 +77,8 @@ function select(values) {
     );
   } else {
     assert.ok(
-      (source === "npm" && values.version) ||
+      comparison ||
+        (source === "npm" && values.version) ||
         (source === "archive" && values.archive),
       "Expected --source npm --version VERSION or --archive FILE",
     );
@@ -145,11 +153,20 @@ export async function batchJavaEnvironment({ requests: [{ values }] }) {
   return envelope(values, definition);
 }
 
-export function batchFixtures({ requests: [{ scratch, values }] }) {
-  return sharedFixtureInputs(scratch, select(values));
+export function batchFixtures({ plan, requests: [{ scratch, values }] }) {
+  return sharedFixtureInputs(
+    scratch,
+    select(values, !!plan?.comparisonSubjectSha256),
+  );
 }
 
-async function rows(method, identity, definition, fixtures) {
+async function rows(
+  method,
+  identity,
+  definition,
+  fixtures,
+  comparisonSubjectSha256,
+) {
   const fixtureSha256 = await benchmarkFixtureDigest(fixtures);
   const plan = {
     t: "plan",
@@ -159,6 +176,7 @@ async function rows(method, identity, definition, fixtures) {
     engine: definition.engine,
     protocol: "api-batch/1",
     packages: [identity],
+    ...(comparisonSubjectSha256 && { comparisonSubjectSha256 }),
     code: method.code,
     harness: method.harness,
     rounds: 1,
@@ -184,8 +202,46 @@ function installedBinding({ identity, controlDigest, runtimeEdges }) {
   return comparisonIdentity({ identity, controlDigest, runtimeEdges });
 }
 
-export async function planBatchTrial(values, scratch, invocation) {
-  const definition = select(values);
+export function planBatchTrial(values, scratch, invocation) {
+  return planTrial(values, scratch, invocation);
+}
+
+// The command obtains the original comparison observation. A portable
+// coordinate or a retained consumer alone cannot authorize a private slot.
+export function comparisonTrialPlanner(options, selected, capture) {
+  const { identity } = selected;
+  const digest = comparisonIdentity(identity);
+  async function install(directory) {
+    const { candidate, reportCampaign } = identity;
+    if (candidate.mode === "SOURCE") {
+      const { admitSignedSource, signedSourceCoordinate } =
+        await import("./subject.mjs");
+      const { checkSource } = await import("./block-subjects.mjs");
+      const subject = await admitSignedSource(
+        signedSourceCoordinate(candidate.head),
+        directory,
+      );
+      checkSource(
+        candidate,
+        subject.identity,
+        subject.evidence,
+        !!reportCampaign,
+      );
+      return subject;
+    }
+    assert.equal(candidate.mode, "INSTALLED_CANDIDATE");
+    const { admitBatchPacked } = await import("./block-packed.mjs");
+    return admitBatchPacked(options, selected, directory, capture);
+  }
+  return async (values, scratch, method) => {
+    const trial = await planTrial(values, scratch, method, digest, install);
+    verifyBatchSubject(trial.plan, identity);
+    return trial;
+  };
+}
+
+async function planTrial(values, scratch, invocation, digestPin, install) {
+  const definition = select(values, !!digestPin);
   const settings = await envelope(values, definition);
   const method = invocation ?? (await measurementMethod());
   if (invocation) await checkHarness(method);
@@ -193,15 +249,17 @@ export async function planBatchTrial(values, scratch, invocation) {
   const java = definition.engine === "java";
   const subject = java
     ? { identity: await javaIdentity(settings, scratch) }
-    : await installSubject(
-        {
-          source: values.source ?? "archive",
-          name: values.package,
-          archive: values.archive,
-          version: values.version,
-        },
-        scratch,
-      );
+    : install
+      ? await install(scratch)
+      : await installSubject(
+          {
+            source: values.source ?? "archive",
+            name: values.package,
+            archive: values.archive,
+            version: values.version,
+          },
+          scratch,
+        );
   const fixtures = prepareSharedFixtureDirectory(definition, scratch);
   const requests = [
     {
@@ -211,7 +269,7 @@ export async function planBatchTrial(values, scratch, invocation) {
     },
   ];
   const trial = {
-    ...(await rows(method, subject.identity, definition, fixtures)),
+    ...(await rows(method, subject.identity, definition, fixtures, digestPin)),
     requests,
   };
   await checkHarness(method);
@@ -248,7 +306,7 @@ export async function verifyBatchTrial(request) {
   assert.equal(requests.length, 1, "Expected one batch request");
   const [{ values, scratch }] = requests;
   assert.equal(request.scratch ?? scratch, scratch, "Batch scratch changed");
-  const definition = select(values);
+  const definition = select(values, !!plan.comparisonSubjectSha256);
   const settings = await envelope(values, definition);
   let identity;
   if (definition.engine === "java") {
@@ -268,7 +326,8 @@ export async function verifyBatchTrial(request) {
       ]),
       "Batch installation binding changed",
     );
-    assert.equal(identity.source, values.source ?? "archive");
+    if (!plan.comparisonSubjectSha256)
+      assert.equal(identity.source, values.source ?? "archive");
     assert.equal(identity.name, PACKAGE_NAME);
     if (values.package !== undefined)
       assert.equal(values.package, identity.name);
@@ -280,11 +339,12 @@ export async function verifyBatchTrial(request) {
       packageDirectory,
       join(consumerDirectory, "node_modules", "owlapi"),
     );
-    assert.equal(
-      sha256(await readFile(join(scratch, "package.tgz"))),
-      identity.archive,
-      "Batch archive changed",
-    );
+    if (identity.source !== "signed-source")
+      assert.equal(
+        sha256(await readFile(join(scratch, "package.tgz"))),
+        identity.archive,
+        "Batch archive changed",
+      );
     const files = await verifiedRuntimeFiles(consumerDirectory, controlDigest);
     assert.equal(
       comparisonIdentity(files),
@@ -297,6 +357,7 @@ export async function verifyBatchTrial(request) {
     identity,
     definition,
     batchFixtures(request),
+    plan.comparisonSubjectSha256,
   );
   assert.ok(jsonEquals(plan, expected.plan), "Batch plan changed");
   assert.ok(jsonEquals(cases, expected.cases), "Batch inputs changed");
@@ -305,7 +366,11 @@ export async function verifyBatchTrial(request) {
 
 // Rebuild all runtime-only inputs on each side of the Job boundary. A
 // serialized package directory or classpath never constitutes admission.
-export async function admitBatchSources({ sources, witnessDirectory }) {
+export async function admitBatchSources({
+  sources,
+  witnessDirectory,
+  comparisonSubject,
+}) {
   assert.ok(
     sources.length &&
       new Set(sources.map(({ scratch }) => scratch)).size === sources.length,
@@ -358,11 +423,14 @@ export async function admitBatchSources({ sources, witnessDirectory }) {
         : first.plan,
     );
   }
+  assert.equal(!!comparisonSubject, !!first.plan.comparisonSubjectSha256);
+  if (comparisonSubject)
+    for (const { plan } of sources) verifyBatchSubject(plan, comparisonSubject);
   const { packageDirectory, consumerDirectory } = first;
   const selected = {
     packageDirectory,
     consumerDirectory,
-    identity: first.plan.packages[0],
+    identity: comparisonSubject ?? first.plan.packages[0],
   };
   const fixtures = batchFixtures(java ?? first);
   const environment = {

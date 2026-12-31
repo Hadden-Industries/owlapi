@@ -48,7 +48,8 @@ jest.unstable_mockModule("../owlapi-reference/comparison-campaign.mjs", () => ({
     };
   },
 }));
-const { admitBlockPacked } = await import("./block-packed.mjs");
+const { admitBlockPacked, admitBatchPacked } =
+  await import("./block-packed.mjs");
 
 const npm = createRequire(process.env.npm_execpath);
 const coordinate = { name: PACKAGE_NAME, version: PACKAGE_VERSION };
@@ -105,6 +106,24 @@ async function fixtureCandidate(root, bytes, output = root, entries = {}) {
   );
   return { candidate, consumerLock };
 }
+
+it("revalidates a private batch copy of the original pinned consumer", async () => {
+  const { candidate, consumerLock } = await fixtureCandidate(root, bytes);
+  const consumerDirectory = join(root, "consumer");
+  const role = await admitBatchPacked(
+    { candidateDirectory: root, consumerLock },
+    { identity: { candidate }, consumerDirectory },
+    scratch,
+    captureInstalledIdentity,
+  );
+  expect(role.consumerDirectory).not.toBe(consumerDirectory);
+  expect(await role.verify()).toBe(candidate.contentSha256);
+  await writeFile(join(role.packageDirectory, "index.js"), "export default 2;");
+  await expect(role.verify()).rejects.toThrow(/Installed content differs/u);
+  expect(await installedContentDigest(consumerDirectory)).toBe(
+    candidate.contentSha256,
+  );
+}, 20000);
 
 it("replays the exact release lock and detects a changed control after drain", async () => {
   const privateCache = join(root, "fixture-cache");

@@ -308,7 +308,7 @@ function withRunDirectory(directory, lockPath, operation) {
 export async function batchSuiteCommand(
   request,
   environment,
-  { directory: requested, lockPath, javascript },
+  { directory: requested, lockPath, javascript, owners },
 ) {
   const directory = runDirectory({ directory: requested });
   const { measurementMethod } = await import("./plan.mjs");
@@ -323,6 +323,7 @@ export async function batchSuiteCommand(
         directory,
         lockPath,
         javascript,
+        owners,
         prompt: retryPrompt(),
       });
     }),

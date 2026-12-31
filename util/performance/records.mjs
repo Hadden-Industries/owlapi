@@ -435,6 +435,41 @@ export function* batchMemoryDispatch({ cases: [{ definition, memory }] }) {
   }
 }
 
+// The compact pin binds the complete comparison identity without copying
+// private checkout inventories into the portable run.
+export function verifyBatchSubject(plan, identity) {
+  const [subject] = plan.packages;
+  if (!plan.comparisonSubjectSha256) {
+    if (plan.engine === "javascript") assert.ok(jsonEquals(identity, subject));
+    return;
+  }
+  assert.equal(comparisonIdentity(identity), plan.comparisonSubjectSha256);
+  const { candidate, harnessSha256, reportCampaign } = identity;
+  assert.match(harnessSha256, /^[a-f0-9]{64}$/u);
+  if (reportCampaign) {
+    assert.match(reportCampaign.sourceCommit, /^[a-f0-9]{40}$/u);
+    assert.equal(reportCampaign.harnessCommit, plan.code);
+    assert.equal(reportCampaign.sourceCommit, candidate.sourceCommit);
+  } else assert.equal(candidate.sourceCommit, undefined);
+  if (plan.engine === "java") return;
+  if (subject.source === "signed-source") {
+    assert.equal(candidate.mode, "SOURCE");
+    assert.equal(candidate.head, subject.commit);
+    assert.equal(subject.commit, plan.code);
+    if (reportCampaign) {
+      assert.equal(candidate.sourceCommit, subject.commit);
+      assert.equal(candidate.sourceLockSha256, subject.packageLockSha256);
+    }
+  } else {
+    assert.equal(subject.source, "archive");
+    assert.equal(candidate.mode, "INSTALLED_CANDIDATE");
+    assert.equal(candidate.tarballSha256, subject.archive);
+    assert.equal(candidate.contentSha256, subject.installed);
+    assert.equal(candidate.candidate.package.version, subject.version);
+    assert.equal(candidate.candidate.package.name, subject.name);
+  }
+}
+
 // The caller supplies readRun results, the original benchmarkBinding and the
 // report returned by runBenchmarkApiSemanticsComparison(action: verify).
 // Verify provenance only. Observed-only witnesses and differing counts still
@@ -454,6 +489,7 @@ export function verifyBatchMemoryLinks(record, batch, witness, binding) {
   assert.equal(witness.schemaVersion, 2);
   assert.equal(comparisonIdentity(witness), memory.witnessSha256);
   assert.ok(jsonEquals(witness.subject, binding.subject));
+  verifyBatchSubject(plan, binding.subject);
   assert.equal(javaBasis.kind, "fresh-observation");
   assert.equal(jdk.version, memory.javaVersion);
   assert.equal(binding.fixtureSha256, definition.fixtureSha256);
@@ -477,7 +513,6 @@ export function verifyBatchMemoryLinks(record, batch, witness, binding) {
     assert.equal(oracle.version, subject.version);
     assert.equal(limits.javaHeapMiB, subject.maxHeapMiB);
   } else {
-    assert.ok(jsonEquals(binding.subject, subject));
     assert.equal(javascript.explicitGc, definition.gc);
     assert.equal(limits.nodeHeapMiB, host.heapMiB);
   }
@@ -533,6 +568,8 @@ function checkProgramPlan(plan, cases) {
   admitBenchmarkPolicy({ ...rules, revision, controls });
   const batch = batchProtocol(plan);
   const profile = plan.protocol === "load-profile/1";
+  if (!batch && plan.comparisonSubjectSha256)
+    throw Error("Unexpected comparison subject");
   if (!batch && !profile) {
     if (subject.head !== plan.code || plan.engine !== "javascript")
       throw Error("Invalid checkout binding");
@@ -541,8 +578,13 @@ function checkProgramPlan(plan, cases) {
       !(
         profile
           ? ["archive", "signed-source", "webvowl-installed"]
-          : ["npm", "archive"]
+          : plan.comparisonSubjectSha256
+            ? ["archive", "signed-source"]
+            : ["npm", "archive"]
       ).includes(subject.source) ||
+      (batch &&
+        subject.source === "signed-source" &&
+        subject.commit !== plan.code) ||
       (subject.source === "signed-source" &&
         new Set(subject.patches.map(([path]) => path)).size !==
           subject.patches.length) ||
@@ -578,6 +620,8 @@ function checkProgramPlan(plan, cases) {
     const js = plan.engine === "javascript";
     checkBatchCounts(definition);
     if (
+      (subject.source === "signed-source" &&
+        "v" + subject.node !== definition.node) ||
       definition.engine !== plan.engine ||
       !definition.workloadIds ||
       ["behaviorProfileId", "node", "gc"].some(

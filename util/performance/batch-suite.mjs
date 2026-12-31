@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { mkdir } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   loadJavaBaseline,
   readJavaBaselineBytes,
@@ -42,11 +43,144 @@ export async function runSealedBenchmarkComparison(
   environment,
   owner,
 ) {
+  if (owner.javascript?.source === "comparison") {
+    assert.deepEqual(owner.javascript, { source: "comparison" });
+    return runComparisonSuite(request, environment, owner);
+  }
   if (environment.campaignBinding !== undefined)
     throw Error("Standalone API observations cannot bind a campaign");
   return runBenchmarkComparison(request, environment, (selection) =>
     acquire(selection, owner),
   );
+}
+
+// Accept only the unexpanded comparison request, before campaignEnvironment.
+// The original comparison owners derive every identity and the consumer lock.
+async function runComparisonSuite(request, environment, owner) {
+  requireMeasurementHost();
+  assert.equal(request.action, "run");
+  for (const [key, value] of Object.entries(request))
+    if (value !== undefined)
+      assert.ok(
+        [
+          "action",
+          "suite",
+          "scenario",
+          "input",
+          "profile",
+          "measurements",
+        ].includes(key),
+        "Unsupported benchmark selection " + key,
+      );
+  assert.equal(request.suite ?? request.scenario, "api-benchmarks");
+  assert.ok(!request.scenario || request.scenario === "api-benchmarks");
+  const supplied = Object.fromEntries(
+    Object.entries(environment).filter(([, value]) => value !== undefined),
+  );
+  // The comparison parser always supplies this map, even without --seed.
+  if (supplied.localSeeds !== undefined) {
+    assert.ok(supplied.localSeeds instanceof Map && !supplied.localSeeds.size);
+    delete supplied.localSeeds;
+  }
+  for (const key of Object.keys(supplied))
+    assert.ok(
+      [
+        "outputDirectory",
+        "candidateDirectory",
+        "consumerLock",
+        "offline",
+        "campaignDirectory",
+        "campaignAttempt",
+        "campaignRevision",
+        "campaignPacked",
+        "campaignLock",
+        "benchmarkMode",
+        "javaBaselinePath",
+        "javaHome",
+        "mavenDirectory",
+        "benchmarkParameters",
+        "performanceProtocol",
+        "envelopeName",
+        "memoryBudgetMiB",
+        "javaHeapMiB",
+        "nodeHeapMiB",
+      ].includes(key),
+      "Unsupported benchmark option " + key,
+    );
+  const raw = structuredClone(supplied);
+  for (const key of Object.keys(raw.performanceProtocol ?? {}))
+    assert.ok(["warmups", "repetitions", "coldSamples"].includes(key));
+  for (const [key, count] of [
+    ["warmups", "warmupCount"],
+    ["repetitions", "runCount"],
+  ])
+    if (raw.performanceProtocol?.[key] !== undefined)
+      assert.equal(
+        raw.performanceProtocol[key],
+        raw.benchmarkParameters?.[count],
+      );
+  for (const key of Object.keys(raw.benchmarkParameters ?? {}))
+    assert.ok(
+      ["warmupCount", "runCount", "syntaxCount", "importClosureCount"].includes(
+        key,
+      ),
+    );
+  const campaign = !!(raw.campaignDirectory || raw.campaignAttempt);
+  const packed = !!(raw.candidateDirectory || raw.campaignPacked);
+  if (raw.candidateDirectory !== undefined)
+    assert.ok(
+      isAbsolute(raw.candidateDirectory),
+      "Expected absolute candidate",
+    );
+  if (raw.consumerLock !== undefined)
+    assert.ok(
+      raw.candidateDirectory && !campaign && raw.consumerLock?.packages,
+    );
+  if (raw.campaignLock !== undefined)
+    assert.ok(campaign && packed && raw.campaignLock);
+  const mode = raw.benchmarkMode ?? (campaign ? "live" : "frozen");
+  assert.ok(["live", "frozen"].includes(mode), "Unsupported benchmark basis");
+  if (mode === "live") assert.equal(raw.javaBaselinePath, undefined);
+  assert.equal(raw.envelopeName ?? "standard", "standard");
+  if (mode === "frozen")
+    assert.equal(raw.performanceProtocol?.coldSamples, undefined);
+  const repository = fileURLToPath(new URL("../../", import.meta.url));
+  const { campaignEnvironment } =
+    await import("../owlapi-reference/comparison-campaign.mjs");
+  const { assertSourceQualificationOutputDirectory } =
+    await import("../owlapi-reference/comparison-subject.mjs");
+  const { benchmarkEnvironment, captureInstalledIdentity } = owner.owners;
+  const { comparisonTrialPlanner } = await import("./batch-plan.mjs");
+  const options = await campaignEnvironment(
+    { ...request, suite: "api-benchmarks" },
+    raw,
+    repository,
+  );
+  assert.ok(isAbsolute(options.outputDirectory ?? ""));
+  assertSourceQualificationOutputDirectory(repository, options.outputDirectory);
+  return runBenchmarkComparison(request, options, async (selection) => {
+    await mkdir(selection.output);
+    const original = benchmarkEnvironment(options, true);
+    const selected = await original.benchmarkSubject(true);
+    const comparisonSubject = structuredClone(selected.identity);
+    const plan = comparisonTrialPlanner(
+      options,
+      selected,
+      captureInstalledIdentity,
+    );
+    async function verify() {
+      const current = await benchmarkEnvironment(
+        options,
+        true,
+      ).benchmarkSubject();
+      assert.equal(
+        comparisonIdentity(current.identity),
+        comparisonIdentity(comparisonSubject),
+        "Changed comparison subject",
+      );
+    }
+    return acquire(selection, owner, { comparisonSubject, plan, verify });
+  });
 }
 
 // Nothing in this object is a portable plan or a publication attachment.
@@ -79,11 +213,12 @@ async function acquire(
     limits,
   },
   { scratch, directory, lockPath, prompt, method, javascript },
+  comparison,
 ) {
   requireMeasurementHost();
   for (const path of [scratch, directory]) assert.ok(isAbsolute(path));
   if (lockPath !== undefined) assert.ok(isAbsolute(lockPath));
-  assert.ok(["archive", "npm"].includes(javascript.source));
+  if (!comparison) assert.ok(["archive", "npm"].includes(javascript.source));
   const allowed = [
     "source",
     "package",
@@ -117,14 +252,20 @@ async function acquire(
             "maven-directory": mavenDirectory,
           }
         : { ...javascript, profile: [role] };
-    const trial = await planBatchTrial({ ...source, ...options }, root, method);
+    const plan = comparison?.plan ?? planBatchTrial;
+    const trial = await plan({ ...source, ...options }, root, method);
     assert.equal(trial.cases[0].definition.behaviorProfileId ?? "java", role);
     trials.push(trial);
   }
   const sources = trials.map(privateTrial);
   const witnessDirectory = join(output, "semantic-witness");
-  const admission = { sources, witnessDirectory };
+  const admission = {
+    sources,
+    witnessDirectory,
+    ...(comparison && { comparisonSubject: comparison.comparisonSubject }),
+  };
   async function recheck() {
+    await comparison?.verify();
     for (const [i, trial] of trials.entries())
       await trial.subject.verify(sources[i]);
   }
@@ -159,7 +300,7 @@ async function acquire(
 
   let javaSuite, javaBasis, witness, baseline;
   if (live) {
-    await mkdir(output);
+    if (!comparison) await mkdir(output);
     const pin = await stage("witness");
     await recheck();
     witness = await validateBatchWitness(context, "verify");
@@ -282,6 +423,7 @@ async function acquire(
     assert.equal(batch.run.run, receipt.run);
     assert.equal(batch.end.sha256, receipt.sha256);
   }
+  if (comparison) await recheck();
   return {
     javaSuite,
     jsSuites,

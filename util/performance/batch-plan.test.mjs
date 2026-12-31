@@ -139,6 +139,7 @@ jest.unstable_mockModule(
   }),
 );
 const {
+  comparisonTrialPlanner,
   planBatchTrial,
   verifyBatchTrial,
   batchFixtures,
@@ -168,6 +169,7 @@ test("refuse mixed subjects, duplicate groups and invalid counts before acquisit
     { ...js, "import-closure-count": "10001" },
     { ...js, version: "0.1.0" },
     { ...js, source: "checkout" },
+    { ...selection, profile: js.profile, source: "comparison" },
     { ...js, rounds: "1" },
     { ...java, profile: js.profile },
     { ...java, "java-home": "relative" },
@@ -177,6 +179,73 @@ test("refuse mixed subjects, duplicate groups and invalid counts before acquisit
   expect(install).not.toHaveBeenCalled();
   expect(reference).not.toHaveBeenCalled();
 });
+
+const packed = jest.fn((options, original, directory) =>
+  install({ source: "archive" }, directory),
+);
+jest.unstable_mockModule("./block-packed.mjs", () => ({
+  admitBatchPacked: packed,
+}));
+function packedIdentity(method) {
+  const sourceCommit = "a".repeat(40);
+  return {
+    candidate: {
+      mode: "INSTALLED_CANDIDATE",
+      candidate: {
+        package: { name: "@hadden-industries/owlapi", version: "0.1.0" },
+      },
+      tarballSha256: sha256("archive"),
+      contentSha256: comparisonIdentity([
+        ["node_modules/owlapi/index.js", sha256("stub")],
+      ]),
+      sourceCommit,
+    },
+    harnessSha256: sha256("comparison harness"),
+    reportCampaign: { sourceCommit, harnessCommit: method.code },
+  };
+}
+
+test("packed campaign provenance binds a private role without copying a consumer into the plan", async () => {
+  const method = await measurementMethod();
+  const identity = packedIdentity(method);
+  const selected = { identity, consumerDirectory: join(scratch, "original") };
+  const options = { campaignLock: "retained-lock.json" };
+  const capture = jest.fn();
+  const planner = comparisonTrialPlanner(options, selected, capture);
+  const trial = await planner(
+    { ...selection, source: "comparison", profile: js.profile },
+    scratch,
+    method,
+  );
+  expect(packed).toHaveBeenCalledWith(options, selected, scratch, capture);
+  expect(trial.plan.comparisonSubjectSha256).toBe(comparisonIdentity(identity));
+  expect(JSON.stringify(trial.plan)).not.toContain("retained-lock");
+  await trial.subject.verify();
+  const { verifyBatchSubject } = await import("./records.mjs");
+  for (const change of [
+    { harnessSha256: sha256("other") },
+    {
+      reportCampaign: {
+        ...identity.reportCampaign,
+        sourceCommit: "b".repeat(40),
+      },
+    },
+  ])
+    expect(() =>
+      verifyBatchSubject(trial.plan, { ...identity, ...change }),
+    ).toThrow();
+  const changed = structuredClone(trial.plan);
+  changed.packages[0].archive = sha256("other");
+  expect(() => verifyBatchSubject(changed, identity)).toThrow();
+  changed.packages[0].source = "npm";
+  expect(() => planDigest(changed, trial.cases)).toThrow(
+    "Invalid API batch package",
+  );
+  await writeFile(join(trial.subject.packageDirectory, "index.js"), "replaced");
+  await expect(trial.subject.verify()).rejects.toThrow(
+    "Batch installation changed",
+  );
+}, 30_000);
 
 // Generated independently with the pre-migration generator at 1e5f3815.
 const definition = {
@@ -573,49 +642,74 @@ test.each(["archive", "npm"])(
         return result;
       },
     }));
-    const view = await batchSuiteCommand(
-      { action: "run", input: [second] },
-      {
-        benchmarkMode: "live",
-        benchmarkParameters: {
-          syntaxCount: 2,
-          importClosureCount: 2,
-          warmupCount: 0,
-          runCount: 1,
+    const identity = packedIdentity(await measurementMethod());
+    delete identity.reportCampaign;
+    delete identity.candidate.sourceCommit;
+    const owners = {
+      benchmarkEnvironment: () => ({
+        benchmarkSubject: async () => ({ identity }),
+      }),
+      captureInstalledIdentity: jest.fn(),
+    };
+    for (const comparison of [false, true]) {
+      witness = undefined;
+      stages.length = cold.length = 0;
+      const view = await batchSuiteCommand(
+        { action: "run", suite: "api-benchmarks", input: [second] },
+        {
+          benchmarkMode: "live",
+          benchmarkParameters: {
+            syntaxCount: 2,
+            importClosureCount: 2,
+            warmupCount: 0,
+            runCount: 1,
+          },
+          performanceProtocol: { coldSamples: 1 },
+          outputDirectory: comparison
+            ? join(scratch, "comparison")
+            : outputDirectory,
+          ...(comparison && { candidateDirectory: join(scratch, "candidate") }),
+          javaHome: scratch,
+          mavenDirectory: scratch,
         },
-        performanceProtocol: { coldSamples: 1 },
-        outputDirectory,
-        javaHome: scratch,
-        mavenDirectory: scratch,
-      },
-      {
-        directory,
-        lockPath,
-        javascript: { source: "archive", archive: "local.tgz" },
-      },
-    );
-    expect(stages).toEqual([
-      "witness",
-      "java",
-      "javascript",
-      "javascript",
-      "memory",
-    ]);
-    expect(cold).toEqual(["java", ...profiles]);
-    expect(view.receipts.timed).toHaveLength(3);
-    expect(view.receipts.cold).toHaveLength(3);
-    expect(view.cases).toMatchObject(
-      profiles.map((behaviorProfileId) => ({
-        behaviorProfileId,
-        status: "diagnostic-only",
-        java: { median: { wallMs: 0.1, retainedHeapDeltaBytes: 21 } },
-        js: { median: { wallMs: 0.2, sampledHeapDeltaBytes: -14 } },
-        memory: { status: "diagnostic-only" },
-      })),
-    );
-    for (const row of view.cases) {
-      expect(row).not.toHaveProperty("ratioVsJava");
-      expect(row.memory).not.toHaveProperty("peakRssRatio");
+        {
+          directory,
+          lockPath,
+          ...(comparison && { owners }),
+          javascript: comparison
+            ? { source: "comparison" }
+            : { source: "archive", archive: "local.tgz" },
+        },
+      );
+      expect(stages).toEqual([
+        "witness",
+        "java",
+        "javascript",
+        "javascript",
+        "memory",
+      ]);
+      expect(cold).toEqual(["java", ...profiles]);
+      expect(view.receipts.timed).toHaveLength(3);
+      expect(view.receipts.cold).toHaveLength(3);
+      if (comparison) {
+        expect(view.subject).toEqual(identity);
+        expect(witness.subject).toEqual(identity);
+        expect(packed).toHaveBeenCalledTimes(2);
+        expect(JSON.stringify(view)).not.toContain("batch-plan-");
+      }
+      expect(view.cases).toMatchObject(
+        profiles.map((behaviorProfileId) => ({
+          behaviorProfileId,
+          status: "diagnostic-only",
+          java: { median: { wallMs: 0.1, retainedHeapDeltaBytes: 21 } },
+          js: { median: { wallMs: 0.2, sampledHeapDeltaBytes: -14 } },
+          memory: { status: "diagnostic-only" },
+        })),
+      );
+      for (const row of view.cases) {
+        expect(row).not.toHaveProperty("ratioVsJava");
+        expect(row.memory).not.toHaveProperty("peakRssRatio");
+      }
     }
   },
   60000,

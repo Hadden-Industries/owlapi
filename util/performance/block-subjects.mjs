@@ -27,7 +27,7 @@ async function checkSiblings(directories) {
     );
 }
 
-function checkSource(candidate, identity, evidence) {
+export function checkSource(candidate, identity, evidence, campaign = true) {
   // The legacy digest covers a sorted list of paths and raw file hashes.
   // Never equate it with the signed tree digest, which also includes Git facts.
   const files = evidence.files
@@ -37,13 +37,15 @@ function checkSource(candidate, identity, evidence) {
     jsonEquals(candidate, {
       mode: "SOURCE",
       head: identity.commit,
-      sourceCommit: identity.commit,
       files,
       contentSha256: sourceInventoryDigest(files),
-      sourceLockSha256: identity.packageLockSha256,
-      // admitSignedSource refuses every nonempty runtime graph.
-      dependencyGraphSha256: comparisonIdentity({}),
-      runtimeContentSha256: comparisonIdentity([]),
+      ...(campaign && {
+        sourceCommit: identity.commit,
+        sourceLockSha256: identity.packageLockSha256,
+        // admitSignedSource refuses every nonempty runtime graph.
+        dependencyGraphSha256: comparisonIdentity({}),
+        runtimeContentSha256: comparisonIdentity([]),
+      }),
     }),
     "Campaign checkout differs from signed export",
   );
