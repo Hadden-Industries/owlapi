@@ -287,6 +287,7 @@ const records = performanceModules(
   "dependency-pins",
   "load-observation",
   "block-observation",
+  "block-receipts",
 );
 const measurementInternals = performanceModules(
   "batch-launch",
@@ -324,7 +325,7 @@ const measurementInternals = performanceModules(
   "worker-readings",
 );
 // Node-only readers compose admission checks and browser-safe estimators.
-const readers = performanceModules("preserve-reader");
+const readers = performanceModules("block-reader", "preserve-reader");
 const measurement = [
   ...performanceModules(
     "plan",

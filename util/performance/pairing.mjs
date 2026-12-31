@@ -396,6 +396,40 @@ export async function observeWorkerGroups(groups, select, observe, offset = 0) {
   }
 }
 
+/** Retain failed workers in place. A thrown publication error stops exactly
+ * at the retained prefix. Seal the native series before the first block. */
+export async function observeLoadWorkers(caseId, environment, sample, seal) {
+  const { engines, groups } = plannedLoadWorkers(caseId, environment);
+  const empty = () =>
+    Object.fromEntries(engines.map((engine) => [engine, { cold: [] }]));
+  const samples = empty();
+  const sourceSamples =
+    !environment.isolatedLoad && environment.sourceTiming ? empty() : undefined;
+  let balanced;
+  await observeWorkerGroups(
+    groups.values(),
+    (_, slot) => slot,
+    async (slot) => {
+      if (slot.variant) {
+        if (!balanced) {
+          await seal?.(samples, sourceSamples);
+          balanced = [];
+        }
+        balanced.push(await sample(slot));
+        return;
+      }
+      const series =
+        slot.clock === "source-through-load" ? sourceSamples : samples;
+      const arm = series[slot.engine];
+      const result = await sample(slot);
+      if (slot.mode === "cold") arm.cold.push(result);
+      else arm.warm = result;
+    },
+  );
+  if (!balanced) await seal?.(samples, sourceSamples);
+  return { samples, sourceSamples, balanced };
+}
+
 // Zero-based positions in the digest-pinned revision 1 release set, in
 // original series order (mode, profile, workload). No catalogue heuristics.
 export const correctionPositions = Object.freeze([

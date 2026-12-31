@@ -216,7 +216,7 @@ function replay({ files: records, roster, issue }, treatmentCount = 0) {
     plan,
     treatmentCount ? rows : cases,
     run.share,
-    run.assignment,
+    treatmentCount ? rows.map((row) => row.n) : run.assignment,
   );
   let next = schedule.next();
   while (!next.done) {

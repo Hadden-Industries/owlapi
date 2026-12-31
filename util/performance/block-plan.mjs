@@ -34,7 +34,7 @@ import {
 } from "../owlapi-reference/comparison-measurement.mjs";
 import { verifyCompiledOracle } from "../owlapi-reference/comparison-oracle.mjs";
 import { verifyBlockLaunch } from "./block-host.mjs";
-import { planJavaLoadSeries } from "./block-observation.mjs";
+import { blockAdmission, planJavaLoadSeries } from "./block-observation.mjs";
 import { admitBlockPacked } from "./block-packed.mjs";
 import { admitBlockSources } from "./block-subjects.mjs";
 import { matchesControls } from "./pairing.mjs";
@@ -528,22 +528,14 @@ export async function admitBlock(input, owners, priorPins) {
       prior?.[index],
     );
     observations.push(observation);
-    const {
-      semanticSha256: semantic,
-      admissionSha256,
-      pins,
-      jsRequest,
-    } = observation;
+    const { semanticSha256: semantic, jsRequest } = observation;
     assert.equal(jsRequest.sourceTransport ?? "auto", transport);
-    const admission = comparisonIdentity({
-      admissionSha256,
-      requestsSha256: pins.requestsSha256,
-      semantic,
-      launch: dispatch.launch,
+    const admission = blockAdmission(
+      observation,
+      dispatch.launch,
       packages,
-      caseId,
       manifestSha256,
-    });
+    );
     cases.push({
       t: "case",
       n: index + 1,

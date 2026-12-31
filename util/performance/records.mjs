@@ -1053,7 +1053,7 @@ export function blockDispatch(plan, cases) {
   return turns;
 }
 
-function blockContext(header, turn, previousFinishMs) {
+export function blockContext(header, turn, previousFinishMs) {
   const { plan, cases, run } = header;
   const { definition, executionId } = cases[turn.case - 1];
   if (turn.role !== run.role) throw Error("Invalid comparison participant");
@@ -1159,6 +1159,13 @@ export function blockHeaders(plan, cases, dispatch) {
   });
 }
 
+// Use the enclosing worker window, never a sum of nested load clocks.
+export function blockWindow(row) {
+  if (!row.observation) return row;
+  const { startedAtMs, finishedAtMs } = row.observation.sample.workerWindow;
+  return { n: row.n, start: startedAtMs, ms: finishedAtMs - startedAtMs };
+}
+
 /** Require sealed participants in roster order. This establishes completeness,
  * not eligibility. Retain failed reserves, model disagreements and refusals. */
 export function verifyBlockRuns(records, previous = []) {
@@ -1218,14 +1225,7 @@ export function verifyBlockRuns(records, previous = []) {
   const workers = records
     .flatMap((record) => record.workers)
     .sort((a, b) => a.n - b.n);
-  const issue = clockIssue(
-    workers.map((row) => {
-      if (!row.observation) return row;
-      const { startedAtMs, finishedAtMs } = row.observation.sample.workerWindow;
-      return { n: row.n, start: startedAtMs, ms: finishedAtMs - startedAtMs };
-    }),
-    roster,
-  );
+  const issue = clockIssue(workers.map(blockWindow), roster);
   if (issue) throw Error(issue);
   let index = 0;
   for (const turn of blockDispatch(plan, cases)) {

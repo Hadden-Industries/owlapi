@@ -1,0 +1,548 @@
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import {
+  blockLaunchReceipt,
+  readLegacyBlockView,
+  replayTimedCase,
+} from "../owlapi-reference/compare-java-js.mjs";
+import {
+  oracleLockPath,
+  oracleVersion,
+} from "../owlapi-reference/comparison-oracle.mjs";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { balancedLoadPlan } from "../owlapi-reference/comparison-blocks.mjs";
+import {
+  comparisonIdentity as digest,
+  sha256,
+} from "../owlapi-reference/comparison-evidence.mjs";
+import { readBlock } from "./block-reader.mjs";
+import { pairedRounds } from "./pairing.mjs";
+import { benchmarkPolicy } from "./plan.mjs";
+import {
+  blockDispatch,
+  blockHeaders,
+  blockWorker,
+  commitDrainedRuns,
+  createRun,
+  newRunId,
+} from "./records.mjs";
+
+let directory;
+beforeEach(() => {
+  directory = mkdtempSync(join(tmpdir(), "owlapi-block-reader-"));
+});
+afterEach(() => rmSync(directory, { recursive: true }));
+
+async function example({ mixed, balanced, failed, retained } = {}) {
+  const subject = {
+    source: "npm",
+    name: "@hadden-industries/owlapi",
+    version: "0.1.0",
+    archive: digest("archive"),
+    installed: digest("installed"),
+    dependencies: [],
+  };
+  const performanceProtocol = { coldSamples: 1, warmups: 1, repetitions: 1 };
+  const plan = {
+    t: "plan",
+    schema: 3,
+    mode: "scheduled",
+    protocol: "comparison-load/1",
+    engine: mixed ? "mixed" : "javascript",
+    packages: [subject],
+    performanceProtocol,
+    rounds: 2,
+    shares: 1,
+    seed: "123456ab",
+    envelope: "standard",
+    code: "a".repeat(40),
+    harness: digest("harness"),
+    ...(await benchmarkPolicy()),
+  };
+  if (mixed) {
+    plan.packages.push({
+      source: "java-release",
+      version: "5.5.1.2024-09-07T21:41:32Z",
+      lockSha256: digest("lock"),
+      orderedIdentity: digest("ordered"),
+      jars: 64,
+      jdkSha256: digest("jdk"),
+      maxHeapMiB: 2048,
+    });
+    plan.sourceTiming = {
+      ...performanceProtocol,
+      clock: "source-through-load",
+      jsTransport: "lazy-stream",
+      javaTransport: "file-stream",
+    };
+  }
+  if (balanced) {
+    plan.packages.push(structuredClone(subject));
+    plan.balanced = balancedLoadPlan({
+      kind: "js-js",
+      mode: "control",
+      metric: "wallNanos",
+      blocks: 2,
+      processes: 1,
+      repetitions: 1,
+      warmups: 0,
+      maxBlocks: 2,
+      delta: 0.1,
+    });
+  }
+  const definition = {
+    schemaVersion: 1,
+    scenario: "direct-load",
+    scenarioVersion: 1,
+    observationPoint: "public-direct-load",
+    importPolicy: "mapped",
+    imports: [],
+    behaviorProfileId: "normative-v1",
+    parsingMode: "compatible",
+    input: {
+      id: "example",
+      sha256: retained ? sha256("0123456789") : digest("ontology"),
+      byteLength: 10,
+      syntax: "turtle",
+      documentIRI: "urn:example",
+    },
+  };
+  const cases = [
+    {
+      t: "case",
+      n: 1,
+      caseId: digest(definition),
+      definition,
+      executionId: digest("execution"),
+      semantic: digest("model"),
+      admission: digest("admission"),
+    },
+  ];
+  if (mixed) {
+    cases[0].javaOwner = cases[0].caseId;
+    const peer = structuredClone(cases[0]);
+    peer.n = 2;
+    peer.definition.parsingMode = "strict";
+    peer.caseId = digest(peer.definition);
+    cases.push(peer);
+  }
+  const controls = [];
+  for (const spec of plan.controls) {
+    const n = cases.length + 1;
+    controls.push(n);
+    cases.push({ t: "case", ...spec, n, share: 1, control: true });
+  }
+  const turns = blockDispatch(plan, cases);
+  const start = {
+    roster: turns.map(({ slot: { caseId, sampleId } }) => ({
+      caseId,
+      sampleId,
+    })),
+  };
+  if (retained) await privateEvidence(retained, plan, cases, start);
+  const launch = digest(start);
+  const dispatch = {
+    campaign: newRunId(),
+    roster: [newRunId(), ...plan.packages.map(() => newRunId())],
+    launch,
+    attempt: 1,
+    predecessor: null,
+    follows: null,
+    environment: {
+      platform: "win32",
+      release: "11",
+      arch: "x64",
+      cpu: "CPU",
+      runtime: "v26.15.1",
+      heapMiB: 2048,
+      jobMiB: 4096,
+      affinity: "all",
+      power: "balanced",
+      qos: "normal",
+      clock: "source-through-load",
+      sampler: "peak-working-set",
+      resolvedModule: "dist/index.js",
+      compileCache: false,
+    },
+  };
+  const headers = blockHeaders(plan, cases, dispatch);
+  if (retained) retained.block = { plan, cases, dispatch };
+  const files = [];
+  for (const header of headers) files.push(await createRun(directory, header));
+  for (const file of files.slice(0, 2))
+    for (const number of controls)
+      await file.append({
+        t: "outcome",
+        case: number,
+        status: "loaded",
+        outcome: digest("model"),
+        module: "dist/index.js",
+        settings: digest("settings"),
+        importCounts: digest("counts"),
+        axioms: 6,
+        imports: 0,
+      });
+  const epoch = Date.now();
+  for (const { n, slot, role } of turns) {
+    const i = headers.findIndex(({ run }) => run.role === role);
+    const js = slot.engine === "js";
+    const startedAtMs = epoch + n * 1000;
+    const sample = {
+      caseId: slot.caseId,
+      executionId: cases[0].executionId,
+      sampleId: slot.sampleId,
+      kind: "sample",
+      status: "completed",
+      networkAttempts: 0,
+      axioms: 6,
+      workerWindow: { startedAtMs, finishedAtMs: startedAtMs + 50 },
+      checkpoints: (slot.mode === "cold" ? ["before", "after"] : []).map(
+        (phase) => ({
+          phase,
+          rssBytes: 90,
+          peakRssBytes: 100,
+          heapUsedBytes: 10,
+          heapTotalBytes: 20,
+          ...(js && { externalBytes: 4, arrayBufferBytes: 2 }),
+        }),
+      ),
+      wallNanos: [n],
+    };
+    if (slot.clock === "source-through-load")
+      Object.assign(sample, {
+        clock: slot.clock,
+        clockSource: js ? "process.hrtime.bigint" : "System.nanoTime",
+        sourceTransport: {
+          root: js ? "lazy-stream" : "file-stream",
+          imports: [],
+        },
+        sourceToLoadNanos: [100 + n],
+        sourceToLoadRefusalNanos: [],
+      });
+    if (failed && n === 2) {
+      delete sample.axioms;
+      Object.assign(sample, {
+        status: "failed",
+        phase: "public-load",
+        category: "Error",
+        wallNanos: [],
+        refusalNanos: [7],
+      });
+    }
+    if (retained) {
+      retained.samples.push(sample);
+      await writeFile(
+        join(directory, slot.caseId, slot.sampleId + "-observed.json"),
+        JSON.stringify(blockLaunchReceipt(sample)),
+      );
+    }
+    await files[i].append(blockWorker(headers[i], n, sample, 0, turns));
+  }
+  let n = turns.length;
+  for (const group of pairedRounds(plan, cases, 1, controls))
+    for (const i of group.positions) {
+      n++;
+      await files[i].append({
+        t: "worker",
+        n,
+        start: epoch + n * 1000,
+        ms: 120,
+        status: "loaded",
+        peak: [50000, 70000],
+        case: group.case,
+        round: group.round,
+        load: [90, 80],
+        manager: [40, 30],
+      });
+      await files[i].append({ t: "activity", n, outside: [2, 4, 100] });
+    }
+  return commitDrainedRuns(
+    directory,
+    headers.map(({ run }) => run),
+    files.map((file) => file.handoff()),
+    files.map(() => ({
+      t: "receipt",
+      drained: true,
+      launch,
+      telemetry: digest("host"),
+      reserve: failed ? "failed" : "passed",
+    })),
+  );
+}
+
+it("replays JS controls behind treatment slots and rejects a different dispatch", async () => {
+  const paths = await example();
+  const result = await readBlock(paths);
+  expect(result.control.status).toBe("indication-only");
+  expect(result.issues).toEqual([]);
+  expect(result.eligible).toBe(false);
+  await expect(readBlock(paths.slice(1))).rejects.toThrow();
+  await expect(readBlock(paths.toReversed())).rejects.toThrow();
+  await expect(readBlock(paths, paths)).rejects.toThrow();
+});
+
+it("retains a refusal and a failed reserve without awarding credit", async () => {
+  const result = await readBlock(await example({ failed: true }));
+  expect(result.cases[0].samples.js.warm.refusalNanos).toEqual([7]);
+  expect(result.receipt.reserve).toBe("failed");
+  expect(result.eligible).toBe(false);
+});
+
+it("shares the native series for both clocks without reattributing its samples", async () => {
+  const { cases } = await readBlock(await example({ mixed: true }));
+  const [first, peer] = cases;
+  expect(first.samples.java.warm.wallNanos).toEqual([4]);
+  expect(peer.samples.java).toBe(first.samples.java);
+  expect(peer.sourceSamples.java).toBe(first.sourceSamples.java);
+  expect(peer.sourceSamples.java.warm.sourceToLoadNanos).toEqual([108]);
+  expect(peer.sourceSamples.js.cold[0].sourceToLoadNanos).toEqual([111]);
+});
+
+it("reconstructs the exact balanced sequence independently of the manager series", async () => {
+  const { cases } = await readBlock(await example({ balanced: true }));
+  expect(cases[0].samples.js.warm.wallNanos).toEqual([2]);
+  expect(cases[0].balanced.map((sample) => sample.sampleId)).toEqual([
+    "block-0-a-0",
+    "block-0-b-0",
+    "block-1-b-0",
+    "block-1-a-0",
+  ]);
+});
+
+// Build private evidence independently of the scheduled records. Exercise
+// both parser configurations with a single native series on both clocks.
+async function privateEvidence(retained, plan, cases, start) {
+  const inputs = {
+    attemptId: "private-test",
+    measurements: ["performance"],
+    candidate: { version: "fixture" },
+    oracle: {
+      version: oracleVersion,
+      lockSha256: sha256(await readFile(oracleLockPath)),
+    },
+    protocols: {
+      worker: 4,
+      performance: plan.performanceProtocol,
+      ...(plan.engine === "mixed"
+        ? {
+            sourceThroughLoad: plan.sourceTiming,
+            javaLoadSeries: "per-native-input",
+          }
+        : { jsPerformanceOnly: true }),
+      measurement: { ...start, toolchain: {} },
+    },
+  };
+  const executionId = digest(inputs);
+  const entries = cases.filter((row) => !row.control);
+  const attempt = {
+    schemaVersion: 2,
+    ...inputs,
+    executionId,
+    required: entries.map((entry) => entry.caseId),
+  };
+  await writeFile(join(directory, "attempt.json"), JSON.stringify(attempt));
+  const environment = {
+    packageDirectory: directory,
+    sourceTiming: plan.sourceTiming,
+  };
+  Object.assign(retained, {
+    output: directory,
+    start,
+    attempt,
+    manifestSha256: digest("manifest"),
+    environment,
+    entries: [],
+    pins: [],
+    samples: [],
+  });
+  for (const row of entries) {
+    const { caseId, definition } = row;
+    const { input, scenario, parsingMode, behaviorProfileId } = definition;
+    const where = join(directory, caseId);
+    await mkdir(where);
+    const save = async (name, value) => {
+      const bytes = Buffer.from(JSON.stringify(value));
+      await writeFile(join(where, name), bytes);
+      return { name, byteLength: bytes.length, sha256: sha256(bytes) };
+    };
+    await save("case.json", { caseId, ...definition });
+    const document = { ...input, path: join(where, "local.ttl") };
+    await writeFile(document.path, "0123456789");
+    const common = {
+      caseId,
+      executionId,
+      scenario,
+      document,
+      imports: [],
+      compareStructure: true,
+      compareLoadedDocuments: true,
+    };
+    const jsRequest = {
+      ...common,
+      input: input.id,
+      behaviorProfileId,
+      parsingMode,
+      packageDirectory: directory,
+      consumerDirectory: null,
+      ...(plan.sourceTiming && { sourceTransport: "stream" }),
+    };
+    const nativeRequest = {
+      ...common,
+      schemaVersion: 1,
+      oracleVersion,
+      ...(plan.sourceTiming && { sourceTransport: "file-stream" }),
+    };
+    await save("js-request.json", jsRequest);
+    const artifact = await save("js-model.ofn", "model");
+    await save("native-request.json", {
+      ...nativeRequest,
+      functionalPath: join(where, artifact.name),
+      jsRdfXmlPath: null,
+      jsReloadPath: null,
+      jsFunctionalReloadPath: null,
+      sourceModels: [],
+    });
+    const identity = { caseId, executionId, schemaVersion: 1 };
+    const settings = { syntax: input.syntax, documentIRI: input.documentIRI };
+    const pins = {
+      requestsSha256: digest({ jsRequest, nativeRequest }),
+      js: await save("js-load.json", {
+        ...identity,
+        effectiveSettings: {
+          ...settings,
+          parsingMode,
+          behaviorProfileId,
+          defaultBehaviorProfileId: behaviorProfileId,
+        },
+        functional: { status: "completed", artifact },
+        networkRequests: [],
+        load: { status: "completed", closure: [{}], axioms: 6 },
+      }),
+      native: await save("native-result.json", {
+        ...identity,
+        oracleVersion,
+        effectiveSettings: {
+          ...settings,
+          strict: false,
+          loadAnnotationAxioms: true,
+          missingImports: "THROW_EXCEPTION",
+        },
+        networkAttempts: 0,
+        structure: { status: parsingMode === "strict" ? "mismatch" : "match" },
+        javaLoad: {
+          status: "completed",
+          ontology: { closure: [{}], counts: { axioms: 6 }, unparsedRdf: [] },
+        },
+      }),
+    };
+    const entry = { caseId, definition, input };
+    const model = await replayTimedCase(
+      entry,
+      where,
+      attempt,
+      pins,
+      environment,
+    );
+    retained.entries.push(entry);
+    retained.pins.push(pins);
+    Object.assign(row, {
+      semantic: model.semanticSha256,
+      admission: digest({
+        admissionSha256: digest(attempt),
+        requestsSha256: pins.requestsSha256,
+        semantic: model.semanticSha256,
+        launch: digest(start),
+        packages: plan.packages,
+        caseId,
+        manifestSha256: retained.manifestSha256,
+      }),
+      executionId,
+    });
+  }
+}
+
+it("uses the historical JS-only view without inventing Java readings", async () => {
+  const retained = {};
+  const paths = await example({ retained });
+  const result = await readLegacyBlockView(paths, retained);
+  expect(result.control.status).toBe("indication-only");
+  expect(result.cases[0].performance.summary.js.warmMedianNanos).toBe(2);
+  expect(result.cases[0].performance.summary).not.toHaveProperty("java");
+  expect(result.eligible).toBe(false);
+});
+
+it("replays native receipts without lending a matching model to its peer", async () => {
+  const retained = {};
+  const paths = await example({ mixed: true, retained });
+  const result = await readLegacyBlockView(paths, retained);
+  expect(result.eligible).toBe(false);
+  const [first, peer] = result.cases;
+  expect(first.performance.comparison).toMatchObject({
+    status: "qualified",
+    warmTimeRatio: 3 / 4,
+  });
+  expect(first.performance.sourceThroughLoad.comparison.warmTimeRatio).toBe(
+    107 / 108,
+  );
+  expect(first.performance).not.toHaveProperty("host");
+  expect(peer.javaOwner).toBe(first.caseId);
+  expect(peer.performance.summary.java.warmMedianNanos).toBe(4);
+  expect(peer.performance.comparison.status).toBe("diagnostic-only");
+  expect(peer.performance.sourceThroughLoad.comparison.status).toBe(
+    "diagnostic-only",
+  );
+  expect(peer.eligible).toBe(false);
+  const privateCopy = {
+    ...retained,
+    samples: undefined,
+    attachments: JSON.parse(JSON.stringify(result.attachments)),
+  };
+  expect(await readLegacyBlockView(paths, privateCopy)).toEqual(result);
+  await expect(
+    readLegacyBlockView(paths, {
+      ...privateCopy,
+      manifestSha256: digest("other"),
+    }),
+  ).rejects.toThrow("Changed admission");
+  await expect(
+    readLegacyBlockView(paths, { ...privateCopy, attachments: undefined }),
+  ).rejects.toThrow("private handoff");
+  const sample = retained.samples[3];
+  sample.wallNanos = [5];
+  await expect(readLegacyBlockView(paths, retained)).rejects.toThrow(
+    "Invalid private block receipt",
+  );
+  sample.wallNanos = [4];
+  await writeFile(
+    join(directory, sample.caseId, sample.sampleId + "-observed.json"),
+    "{}",
+  );
+  await expect(readLegacyBlockView(paths, retained)).rejects.toThrow(
+    "Invalid private block receipt",
+  );
+});
+
+it("keeps a failed mixed attempt ineligible even with a complete outer clock", async () => {
+  const retained = {};
+  const paths = await example({ mixed: true, failed: true, retained });
+  const result = await readLegacyBlockView(paths, retained);
+  expect(result.receipt.reserve).toBe("failed");
+  expect(result.cases[0].performance.comparison.status).toBe("diagnostic-only");
+  expect(result.cases[0].performance.sourceThroughLoad.comparison.status).toBe(
+    "qualified",
+  );
+  expect(result.cases.every((row) => !row.eligible)).toBe(true);
+  const attachments = JSON.parse(JSON.stringify(result.attachments));
+  const reopened = { ...retained, samples: undefined, attachments };
+  expect(await readLegacyBlockView(paths, reopened)).toEqual(result);
+  attachments[1].failure.category = "other";
+  await expect(readLegacyBlockView(paths, reopened)).rejects.toThrow(
+    "Invalid private block receipt",
+  );
+  await writeFile(
+    join(directory, result.cases[0].caseId, "js-model.ofn"),
+    "other",
+  );
+  await expect(readLegacyBlockView(paths, retained)).rejects.toThrow();
+});

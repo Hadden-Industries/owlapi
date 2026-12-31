@@ -36,6 +36,25 @@ function requireFact(valid) {
 const count = (n) => Number.isSafeInteger(n) && n >= 0;
 const digest = (id) => typeof id === "string" && /^[a-f0-9]{64}$/u.test(id);
 
+/** Bind semantic replay to its admitted requests, packages and Java helper. */
+export function blockAdmission(
+  { caseId, semanticSha256: semantic, admissionSha256, pins },
+  launch,
+  packages,
+  manifestSha256,
+) {
+  requireFact(digest(manifestSha256));
+  return comparisonIdentity({
+    admissionSha256,
+    requestsSha256: pins.requestsSha256,
+    semantic,
+    launch,
+    packages,
+    caseId,
+    manifestSha256,
+  });
+}
+
 function nanos(values) {
   requireFact(Array.isArray(values));
   return Array.from(values, (n) => {

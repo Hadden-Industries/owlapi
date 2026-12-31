@@ -1789,7 +1789,11 @@ export async function prepareTimedCase(
   return replayTimedCase(entry, directory, recorded, pins, environment);
 }
 
-export async function replayTimedCase(
+export async function replayTimedCase(...args) {
+  return (await replayTimedEvidence(...args)).observation;
+}
+
+async function replayTimedEvidence(
   entry,
   directory,
   attempt,
@@ -1911,7 +1915,7 @@ export async function replayTimedCase(
   );
   const refused =
     js.load.status === "failed" || native.javaLoad.status === "failed";
-  return frozenSnapshot({
+  const observation = frozenSnapshot({
     caseId,
     executionId,
     status: refused ? "refused" : verdict.status,
@@ -1928,6 +1932,255 @@ export async function replayTimedCase(
     }),
     admissionSha256: comparisonIdentity(recorded),
     ...requests,
+  });
+  return { observation, js, native };
+}
+
+function balancedLoadView({
+  options,
+  performance,
+  definition,
+  caseId,
+  executionId,
+  js,
+  native,
+  candidate,
+  verifiedSamples,
+}) {
+  const blockPlan = options.balanced.plan;
+  const blockSamples = performance.balanced?.samples;
+  if (!Array.isArray(blockSamples))
+    throw Error("No balanced samples were retained");
+  const slots = new Map(
+    balancedParticipants(blockPlan).map((slot) => [slot.sampleId, slot]),
+  );
+  for (const sample of blockSamples) {
+    const slot = slots.get(sample.sampleId);
+    const axioms =
+      slot?.engine === "java"
+        ? native.javaLoad?.ontology?.counts?.axioms
+        : js.load?.axioms;
+    if (
+      !slot ||
+      sample.caseId !== caseId ||
+      sample.executionId !== executionId ||
+      (sample.status === "completed" &&
+        (!Number.isSafeInteger(axioms) || sample.axioms !== axioms))
+    )
+      throw Error(
+        "Balanced worker differs from its pinned case and completed load",
+      );
+    const { engine } = slot;
+    if (blockPlan.metric === "sourceToLoadNanos") {
+      const trial = readSourceLoadTrial(sample, definition, engine, {
+        sampleId: slot.sampleId,
+        count: blockPlan.repetitions,
+      });
+      if (
+        trial &&
+        engine === "js" &&
+        (trial.transport.root !== options.balanced.transport ||
+          trial.transport.imports.some(
+            ({ transport }) => transport !== options.balanced.transport,
+          ))
+      )
+        throw Error("Balanced worker used a different timed source transport");
+    } else if (
+      engine === "js" &&
+      sample.kind !== "worker-error" &&
+      sample.sourceTransport !== options.balanced.transport
+    ) {
+      throw Error(
+        "Balanced worker used a different manager-load input transport",
+      );
+    }
+    verifiedSamples?.set(caseId + "/" + sample.sampleId, sample);
+  }
+  return {
+    caseId,
+    mode: blockPlan.mode,
+    analysis: analyzeBalancedLoads(blockPlan, blockSamples, {
+      sameInstalledSubject:
+        blockPlan.kind === "js-js" &&
+        (!options.balanced.baseline ||
+          (options.balanced.baseline.contentSha256 ===
+            candidate.contentSha256 &&
+            options.balanced.baseline.dependencyGraphSha256 ===
+              candidate.dependencyGraphSha256)),
+    }),
+  };
+}
+
+/** Private, read-only adapter for an already drained and reopened block.
+ * Local comparison labels have their historical scope. They never convey
+ * campaign qualification, permission to confirm a pilot or host assurance.
+ * Call before releasing the private handoff. No historical report is written. */
+export async function readLegacyBlockView(paths, retained, previousPaths = []) {
+  const { blockAdmission } =
+    await import("../performance/block-observation.mjs");
+  const { readBlock } = await import("../performance/block-reader.mjs");
+  const { checkLaunchReceipts } =
+    await import("../performance/block-owner.mjs");
+  const { blockHeaders } = await import("../performance/records.mjs");
+  const {
+    output,
+    start,
+    attempt,
+    block,
+    samples,
+    pins,
+    entries,
+    environment,
+    manifestSha256,
+    attachments,
+  } = retained;
+  const { protocols, candidate, measurements } = attempt;
+  const { plan, cases, dispatch } = block;
+  const [header] = blockHeaders(plan, cases, dispatch);
+  const launch = { ...protocols.measurement };
+  assert.ok(launch.toolchain, "Missing comparison toolchain");
+  delete launch.toolchain;
+  assert.deepEqual(launch, start, "Changed private measurement plan");
+  assert.ok(
+    Array.isArray(samples) !== Array.isArray(attachments),
+    "Expected one private handoff",
+  );
+  assert.equal(dispatch.launch, comparisonIdentity(start));
+  const launches = [];
+  for (const { caseId, sampleId } of start.roster) {
+    assert.match(caseId, /^[0-9a-f]{64}$/u);
+    assert.match(sampleId, /^[a-z0-9-]+$/u);
+    launches.push(
+      await readJson(join(output, caseId, sampleId + "-observed.json")),
+    );
+  }
+  const replay = await readBlock(paths, previousPaths, {
+    originals: samples,
+    attachments,
+    launches,
+  });
+  assert.deepEqual(replay.run, header.run, "Wrong comparison dispatch");
+  assert.deepEqual(replay.plan, header.plan);
+  assert.deepEqual(protocols.performance, plan.performanceProtocol);
+  assert.deepEqual(
+    protocols.sourceThroughLoad ?? null,
+    plan.sourceTiming ?? null,
+  );
+  assert.deepEqual(protocols.balanced?.plan ?? null, plan.balanced ?? null);
+  assert.equal(
+    protocols.jsPerformanceOnly === true,
+    plan.engine === "javascript",
+  );
+  assert.deepEqual(
+    attempt.required,
+    replay.cases.map((row) => row.caseId),
+  );
+  assert.equal(entries.length, replay.cases.length);
+  assert.equal(pins.length, entries.length);
+  await checkLaunchReceipts(
+    output,
+    { start, attempt },
+    replay.ordered,
+    blockLaunchReceipt,
+  );
+
+  const views = [];
+  for (const [i, row] of replay.cases.entries()) {
+    const {
+      caseId,
+      executionId,
+      definition,
+      javaOwner,
+      samples,
+      sourceSamples,
+      balanced,
+    } = row;
+    assert.equal(entries[i].caseId, caseId);
+    assert.ok(jsonEquals(entries[i].definition, definition));
+    const { observation, js, native } = await replayTimedEvidence(
+      entries[i],
+      join(output, caseId),
+      attempt,
+      pins[i],
+      environment,
+    );
+    assert.equal(observation.executionId, executionId);
+    assert.equal(
+      observation.semanticSha256,
+      row.semantic,
+      "Changed model evidence",
+    );
+    assert.equal(
+      blockAdmission(
+        observation,
+        dispatch.launch,
+        plan.packages,
+        manifestSha256,
+      ),
+      row.admission,
+      "Changed admission",
+    );
+    const identity = { caseId, executionId };
+    const manager = summarizeLoadPerformance(
+      definition,
+      js,
+      native,
+      samples,
+      plan.performanceProtocol,
+      identity,
+      javaOwner,
+      plan.engine === "javascript",
+    );
+    // The historical report captures the live process host. A replay must
+    // attribute neither that host nor a shared Java reading to this case.
+    const performance = {
+      summary: manager.summary,
+      comparison: manager.comparison,
+      protocol: plan.performanceProtocol,
+      boundary: manager.boundary,
+      ...(definition.scenario === "strict-first" && {
+        boundary: "strict-then-compatible-load",
+        nativeBoundary: manager.boundary,
+      }),
+      ...(sourceSamples && {
+        sourceThroughLoad: summarizeSourcePerformance(
+          definition,
+          js,
+          native,
+          sourceSamples,
+          plan.sourceTiming,
+          identity,
+          javaOwner,
+        ),
+      }),
+    };
+    views.push({
+      ...identity,
+      ...(javaOwner && { javaOwner }),
+      performance,
+      verdict: caseVerdict(definition, measurements, js, native, performance),
+      ...(balanced && {
+        balanced: balancedLoadView({
+          options: protocols,
+          performance: { balanced: { samples: balanced } },
+          definition,
+          ...identity,
+          js,
+          native,
+          candidate,
+        }),
+      }),
+      eligible: false,
+    });
+  }
+  return frozenSnapshot({
+    run: replay.run,
+    receipt: replay.receipt,
+    attachments: replay.attachments,
+    control: replay.control,
+    issues: replay.issues,
+    cases: views,
+    eligible: false,
   });
 }
 
@@ -2967,73 +3220,17 @@ async function verifyComparison(entries, measurements, options) {
           throw Error("Unexpected source-through-load series");
         }
         if (options.balanced) {
-          const blockPlan = options.balanced.plan;
-          const blockSamples = performance.balanced?.samples;
-          if (!Array.isArray(blockSamples))
-            throw Error("No balanced samples were retained");
-          const slots = new Map(
-            balancedParticipants(blockPlan).map((slot) => [
-              slot.sampleId,
-              slot,
-            ]),
-          );
-          for (const sample of blockSamples) {
-            const slot = slots.get(sample.sampleId);
-            const axioms =
-              slot?.engine === "java"
-                ? native.javaLoad?.ontology?.counts?.axioms
-                : js.load?.axioms;
-            if (
-              !slot ||
-              sample.caseId !== caseId ||
-              sample.executionId !== executionId ||
-              (sample.status === "completed" &&
-                (!Number.isSafeInteger(axioms) || sample.axioms !== axioms))
-            )
-              throw Error(
-                "Balanced worker differs from its pinned case and completed load",
-              );
-            const { engine } = slot;
-            if (blockPlan.metric === "sourceToLoadNanos") {
-              const trial = readSourceLoadTrial(sample, definition, engine, {
-                sampleId: slot.sampleId,
-                count: blockPlan.repetitions,
-              });
-              if (
-                trial &&
-                engine === "js" &&
-                (trial.transport.root !== options.balanced.transport ||
-                  trial.transport.imports.some(
-                    ({ transport }) => transport !== options.balanced.transport,
-                  ))
-              )
-                throw Error(
-                  "Balanced worker used a different timed source transport",
-                );
-            } else if (
-              engine === "js" &&
-              sample.kind !== "worker-error" &&
-              sample.sourceTransport !== options.balanced.transport
-            ) {
-              throw Error(
-                "Balanced worker used a different manager-load input transport",
-              );
-            }
-            verifiedSamples.set(caseId + "/" + sample.sampleId, sample);
-          }
-          balanced = {
+          balanced = balancedLoadView({
+            options,
+            performance,
+            definition,
             caseId,
-            mode: blockPlan.mode,
-            analysis: analyzeBalancedLoads(blockPlan, blockSamples, {
-              sameInstalledSubject:
-                blockPlan.kind === "js-js" &&
-                (!options.balanced.baseline ||
-                  (options.balanced.baseline.contentSha256 ===
-                    candidate.contentSha256 &&
-                    options.balanced.baseline.dependencyGraphSha256 ===
-                      candidate.dependencyGraphSha256)),
-            }),
-          };
+            executionId,
+            js,
+            native,
+            candidate,
+            verifiedSamples,
+          });
         } else if (performance.balanced !== undefined) {
           throw Error("Unexpected balanced worker series");
         }
