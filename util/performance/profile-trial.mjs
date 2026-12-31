@@ -2,36 +2,17 @@
  * launcher, private evidence directory and final publication. */
 import assert from "node:assert/strict";
 import { isDeepStrictEqual } from "node:util";
-import { canonicalJson } from "../../scripts/canonical-json.mjs";
 import { sha256 } from "../owlapi-reference/comparison-evidence.mjs";
 import { batchBinding } from "./batch-progress.mjs";
 import { profileObservation } from "./profile-observation.mjs";
-import { createRun, profileTrace, verifyProfileTrace } from "./records.mjs";
+import {
+  createRun,
+  profileTrace,
+  profileManifest,
+  verifyProfileFiles,
+} from "./records.mjs";
 
-// A compact report and its native attachments form ONE private trace. Bind
-// their exact bytes by role, without copying binary evidence into JSONL.
-function manifest(method, heap, files) {
-  const names = ["report"];
-  if (method === "jfr-method-trace") names.push("jfr");
-  if (method === "v8-stages") names.push("stages", "control");
-  if (heap) names.push("heap");
-  if (!isDeepStrictEqual(Object.keys(files).sort(), names.sort()))
-    throw Error("Unexpected private profile attachments");
-  const parts = names.map((role) => {
-    const bytes = files[role];
-    if (!Buffer.isBuffer(bytes) || !bytes.length)
-      throw Error("Missing private profile attachment");
-    return { role, bytes: bytes.length, sha256: sha256(bytes) };
-  });
-  return Buffer.from(canonicalJson({ format: "profile-trace/1", parts }));
-}
-
-// Also used by the owner after reopening retained originals. The worker must
-// come from the validated run. Never trust a sidecar to specify its own role.
-export function verifyProfileFiles(worker, files, heap = false) {
-  const method = worker.phases[0].trace.purpose;
-  verifyProfileTrace(worker, manifest(method, heap, files));
-}
+export { verifyProfileFiles };
 
 function consumption(binding) {
   return { status: "failed", reason: "consumption", binding, phases: [] };
@@ -46,7 +27,7 @@ function completed(definition, binding, files, admitted) {
     files,
   );
   const { trace, ...observation } = phase;
-  const bytes = manifest(definition.method, admitted.heap, files);
+  const bytes = profileManifest(definition.method, admitted.heap, files);
   // Replace the single-report receipt with the complete private trace receipt.
   assert.equal(trace.sha256, sha256(files.report));
   phase.trace = profileTrace(binding, observation, definition.method, bytes);

@@ -338,6 +338,7 @@ const measurementInternals = performanceModules(
 );
 // Node-only readers compose admission checks and browser-safe estimators.
 const readers = performanceModules(
+  "projection",
   "batch-reader",
   "block-reader",
   "preserve-reader",
@@ -385,6 +386,15 @@ const performancePolicy = () => {
         severity: "error",
         from: { path: literalSet(commands) },
         to: { path: literalSet(measurementInternals) },
+      },
+      {
+        name: "performance-projection-read-only",
+        severity: "error",
+        from: { path: literalSet(performanceModules("projection")) },
+        to: {
+          path: literalSet([...commands, ...measurement]),
+          reachable: true,
+        },
       },
       {
         name: "performance-records",

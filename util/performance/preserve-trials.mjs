@@ -10,6 +10,7 @@ import {
   challengedDigest,
   planDigest,
   preserveTrialCases,
+  preserveTrialReferences,
   readRun,
 } from "./records.mjs";
 import { verifyInputs } from "./verify-inputs.mjs";
@@ -163,9 +164,7 @@ export async function readPreserveTrialEvidence({
   }
   const rows = preserveTrialCases(cases);
   const resolved = await trialRequests(rows, draft, requests);
-  const records = [],
-    files = [];
-  const observations = [];
+  const files = [];
   for (const [i, id] of trialPlan.trialRuns.entries()) {
     const position = i + 1;
     const file = await readRun(join(directory, id + ".jsonl"));
@@ -176,23 +175,8 @@ export async function readPreserveTrialEvidence({
     assert.equal(run.run, id);
     assert.equal(end.state, "complete");
     assert.equal(end.recorded, 2);
-    const seal = { run: id, sha256: end.sha256 };
     for (const [index, worker] of workers.entries()) {
       checkPreserveObservation(worker, resolved[index], index === 1);
-      if (i)
-        assert.deepEqual(
-          worker.observation,
-          observations[index],
-          "Trial observations differ",
-        );
-      else observations.push(worker.observation);
-      records.push({
-        context,
-        position,
-        trial: index === 0 ? "preserve" : "mapped",
-        outcome: "loaded",
-        evidence: { ...seal, case: worker.case, n: worker.n },
-      });
     }
     assert.equal(
       pinDrift.expected,
@@ -203,19 +187,8 @@ export async function readPreserveTrialEvidence({
       await verifyInputs([resolved[0]]);
       assert.deepEqual(pinDrift, await capturePinDrift(rows[1], resolved[1]));
     }
-    records.push({
-      context,
-      position,
-      trial: "pin-drift",
-      outcome: "digest-refused",
-      evidence: {
-        ...seal,
-        case: pinDrift.case,
-        challenged: pinDrift.challenged,
-      },
-    });
   }
   if (live) await checkHarness(draft);
   assert.equal(comparisonIdentity({ draft, cases }), context);
-  return { records, files };
+  return { records: preserveTrialReferences(context, files), files };
 }

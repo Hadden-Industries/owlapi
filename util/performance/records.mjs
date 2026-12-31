@@ -1,6 +1,6 @@
 /** Local run persistence. The caller holds the exclusive host lock throughout writing and recovery. */
 import assert from "node:assert/strict";
-import { jsonEquals } from "../../scripts/canonical-json.mjs";
+import { canonicalJson, jsonEquals } from "../../scripts/canonical-json.mjs";
 import { createHash, randomBytes } from "node:crypto";
 import {
   closeSync,
@@ -72,7 +72,7 @@ const schemaPath = "../../docs/performance/readings/run-1.schema.json";
 const schemaUrl = new URL(schemaPath, import.meta.url);
 const schemaBytes = readFileSync(schemaUrl);
 const schema = JSON.parse(schemaBytes.toString("utf8"));
-const runLimit = schema.$defs.rules.properties.maxRunBytes.maximum;
+export const runLimit = schema.$defs.rules.properties.maxRunBytes.maximum;
 
 const campaignPath = "../../docs/performance/readings/run-2.schema.json";
 const campaignUrl = new URL(campaignPath, import.meta.url);
@@ -99,7 +99,7 @@ const validators = [schema, campaignSchema, typedSchema].map(
 );
 const line = (row) => JSON.stringify(row) + "\n";
 const hash = () => createHash("sha256");
-const digest = (text) => hash().update(text).digest("hex");
+export const digest = (text) => hash().update(text).digest("hex");
 
 /** A changed schema cannot describe the validator already compiled by this process. */
 export async function runSchemaIdentity() {
@@ -776,6 +776,31 @@ function traceBinding(binding, observation, reference) {
   return comparisonIdentity({ binding, observation, reference });
 }
 
+// A compact report and its native attachments form ONE private trace. Bind
+// their exact bytes by role, without copying binary evidence into JSONL.
+export function profileManifest(method, heap, files) {
+  const names = ["report"];
+  if (method === "jfr-method-trace") names.push("jfr");
+  if (method === "v8-stages") names.push("stages", "control");
+  if (heap) names.push("heap");
+  if (!jsonEquals(Object.keys(files).sort(), names.sort()))
+    throw Error("Unexpected private profile attachments");
+  const parts = names.map((role) => {
+    const bytes = files[role];
+    if (!Buffer.isBuffer(bytes) || !bytes.length)
+      throw Error("Missing private profile attachment");
+    return { role, bytes: bytes.length, sha256: digest(bytes) };
+  });
+  return Buffer.from(canonicalJson({ format: "profile-trace/1", parts }));
+}
+
+// Also used by the owner after reopening retained originals. The worker must
+// come from the validated run. Never trust a sidecar to specify its own role.
+export function verifyProfileFiles(worker, files, heap = false) {
+  const method = worker.phases[0].trace.purpose;
+  verifyProfileTrace(worker, profileManifest(method, heap, files));
+}
+
 export function profileTrace(binding, observation, purpose, bytes) {
   if (
     !Buffer.isBuffer(bytes) ||
@@ -1068,6 +1093,48 @@ export function preserveTrialCases(cases) {
   );
   if (!single || !mapped) throw Error("Missing preserve trial cases");
   return [single, mapped];
+}
+
+/** Bind the six original preserve references for admission and sealed replay. */
+export function preserveTrialReferences(context, files) {
+  const records = [];
+  assert.equal(files.length, 2);
+  for (const [i, { run, workers, end, pinDrift }] of files.entries()) {
+    assert.equal(run.package, i + 1);
+    assert.equal(end.state, "complete");
+    assert.equal(workers.length, 2);
+    assert.equal(pinDrift.reason, "digest");
+    const position = run.package;
+    const seal = { run: run.run, sha256: end.sha256 };
+    for (const [index, worker] of workers.entries()) {
+      assert.equal(worker.status, "completed");
+      if (i)
+        assert.deepEqual(
+          worker.observation,
+          files[0].workers[index].observation,
+          "Trial observations differ",
+        );
+      records.push({
+        context,
+        position,
+        trial: index === 0 ? "preserve" : "mapped",
+        outcome: "loaded",
+        evidence: { ...seal, case: worker.case, n: worker.n },
+      });
+    }
+    records.push({
+      context,
+      position,
+      trial: "pin-drift",
+      outcome: "digest-refused",
+      evidence: {
+        ...seal,
+        case: pinDrift.case,
+        challenged: pinDrift.challenged,
+      },
+    });
+  }
+  return records;
 }
 
 export function challengedDigest(sha256) {
@@ -1762,9 +1829,8 @@ export function blockWindow(row) {
   return { n: row.n, start: startedAtMs, ms: finishedAtMs - startedAtMs };
 }
 
-/** Require sealed participants in roster order. This establishes completeness,
- * not eligibility. Retain failed reserves, model disagreements and refusals. */
-export function verifyBlockRuns(records, previous = []) {
+/** Check the dispatch chain even for an interrupted predecessor. */
+export function verifyBlockRoster(records, previous = []) {
   const { plan, cases, run } = records[0];
   assert(blockProtocol(plan));
   const {
@@ -1808,6 +1874,16 @@ export function verifyBlockRuns(records, previous = []) {
   for (const [i, record] of records.entries()) {
     assert.equal(planDigest(record.plan, record.cases), run.plan);
     assert.deepEqual(record.run, headers[i].run);
+  }
+}
+
+/** Require sealed participants in roster order. This establishes completeness,
+ * not eligibility. Retain failed reserves, model disagreements and refusals. */
+export function verifyBlockRuns(records, previous = []) {
+  verifyBlockRoster(records, previous);
+  const { plan, cases, run } = records[0];
+  const { roster, launch } = run;
+  for (const record of records) {
     assert.equal(record.end.state, "complete");
     check(record.receipt, "receipt", 3);
     assert.equal(record.receipt.launch, launch);
@@ -3463,18 +3539,29 @@ function parseBytes(bytes, recover, opening = false, allowFragment = opening) {
 }
 
 /** Return a sealed run or reject an invalid file, identifying it for the caller. */
-export async function readRun(path) {
+export function readSealedRun(path) {
   try {
     if (
       !path.endsWith(".jsonl") ||
       path.toLowerCase().endsWith(".partial.jsonl")
     )
       throw Error("Uncommitted run");
-    const { session, end } = parseBytes(readRunBytes(path), false);
-    return { ...session.record, end };
+    const bytes = readRunBytes(path);
+    return { bytes, record: decodeSealedRun(bytes) };
   } catch (cause) {
     throw Error(basename(path) + ": " + cause.message, { cause });
   }
+}
+
+export function decodeSealedRun(bytes) {
+  if (!Buffer.isBuffer(bytes) || !bytes.length || bytes.length > runLimit)
+    throw Error("Invalid sealed run size");
+  const { session, end } = parseBytes(bytes, false);
+  return { ...session.record, end };
+}
+
+export async function readRun(path) {
+  return readSealedRun(path).record;
 }
 
 /** Validated rosters include the file's own ID. Older headers only claim themselves. */

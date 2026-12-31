@@ -1414,6 +1414,22 @@
       "retirement": "Keep only for named replay need. Remove on final reader migration."
     },
     {
+      "id": "sealed-projection",
+      "role": "shared",
+      "paths": [
+        "util/performance/projection.mjs"
+      ],
+      "callers": "Private projectRuns and replayProjection fixtures",
+      "subject": "Original sealed runs, independently pinned inventory, clearance and private evidence",
+      "operation": "Verify run identities, controls, dispatch order and required attachments. Pack whole runs under one byte-exact prefix.",
+      "metrics": "Original clocks, units and ordered observations without derived results",
+      "output": "Private JSONL parts up to 1 MB, checked against every original file digest",
+      "readers": "Private projection replay without eligibility or publication",
+      "replacement": "One validated projection for future publication",
+      "parity": "records.test.mjs and projection.test.mjs check round trips, historical controls, interruptions, missing shares, privacy and trace substitution.",
+      "retirement": "Keep one projection for retained formats. Remove a format only after its last reader retires."
+    },
+    {
       "id": "comparison-values",
       "role": "shared",
       "paths": [

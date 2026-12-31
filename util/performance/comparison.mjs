@@ -472,6 +472,7 @@ export function preserveControls(files, treatmentCount) {
   const state = replay({ files, roster, issue }, treatmentCount);
   return {
     workers: state.workers,
+    dispatchError: state.dispatchError,
     issues: state.issues,
     control: controlReport(state, state.plan.controls),
   };
