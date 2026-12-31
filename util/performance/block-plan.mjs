@@ -98,6 +98,10 @@ export async function selectBlock(request, environment, replayBalancedPilot) {
   if (environment.envelope.name !== "standard")
     assert.equal(environment.envelopeName, environment.envelope.name);
   const balanced = balancedSelection(request, environment);
+  if (environment.pilotAttempt || environment.balancedPilot)
+    assert.ok(environment.campaignAttempt, "Missing named balanced attempt");
+  if (environment.pilotAttempt)
+    assert.ok(environment.blockPilot, "Missing sealed pilot completion");
   const sourceTiming = sourceProtocol(request, environment, balanced?.[0]);
   if (!sourceTiming) assert.equal(request.sourceTransport, undefined);
   else environment.sourceTiming = sourceTiming;

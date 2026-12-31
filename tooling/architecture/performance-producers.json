@@ -1459,7 +1459,7 @@
       "output": "Plan and launch options",
       "readers": "Windows and Node controllers",
       "replacement": "Common schedule with explicit protocol",
-      "parity": "Preserve pilot binding, worker count and exact 320-load heap.",
+      "parity": "Preserve pilot binding, worker count and exact 320-load heap. comparison-block-route.test.mjs verifies sealed pilot and confirmation pins against native replay, original settings, ordered subjects and host. comparison-block-pilot.test.mjs checks closure and diagnostic eligibility.",
       "retirement": "Keep one owner while referenced. Remove duplicates after parity."
     },
     {

@@ -2,10 +2,12 @@ import {
   comparisonCampaignPaths,
   currentComparisonRevision,
 } from "./comparison-campaign.mjs";
+import { jsonEquals } from "../../scripts/canonical-json.mjs";
 import { comparisonCases } from "./comparison-cases.mjs";
 import {
   comparisonIdentity,
   currentHarnessIdentity,
+  sha256,
 } from "./comparison-evidence.mjs";
 import { planJavaLoadSeries } from "./comparison-performance.mjs";
 import {
@@ -20,7 +22,7 @@ import {
   balancedLoadPlan,
 } from "./comparison-blocks.mjs";
 import { execFile } from "node:child_process";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { lstat, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -213,6 +215,8 @@ async function assertJavaRdfLoadEnvelope(environment) {
 /** Resolve the same packed, single-case selection in the controller and guarded worker. */
 export function balancedSelection(request, environment) {
   const { balancedPilot, pilotAttempt, balancedBlocks } = environment;
+  if (environment.blockPilot !== undefined && !pilotAttempt)
+    throw Error("A sealed completion requires an explicit pilot attempt");
   if (
     environment.envelopeName === "javaRdfLoad" &&
     (environment.pilotClosure !== undefined ||
@@ -313,6 +317,8 @@ function assertPilotDecision(pilot, originalPlan) {
 
 /** Resolve the same retained proof in the controller, launcher and guarded worker. */
 export async function resolveBalancedSchedule(environment, entry, replayPilot) {
+  if (environment.blockPilot !== undefined && !environment.pilotAttempt)
+    throw Error("A sealed completion requires an explicit pilot attempt");
   const { caseId } = entry;
   const backgroundCpuLimit = requestedCpuLimit(environment);
   const kind = environment.balancedKind;
@@ -356,8 +362,6 @@ export async function resolveBalancedSchedule(environment, entry, replayPilot) {
   const readJson = async (path) => JSON.parse(await readFile(path, "utf8"));
   const attempt = await readJson(join(output, "attempt.json"));
   const { schemaVersion, executionId, required, ...pilotInputs } = attempt;
-  const proof = await readJson(join(output, "independent-verification.json"));
-  const retained = proof.balanced;
   const originalPlan = attempt.protocols?.balanced?.plan;
   assertMeasurementEnvelope(attempt.protocols, environment.envelope ?? null);
   const original = attempt.protocols?.measurement;
@@ -365,14 +369,7 @@ export async function resolveBalancedSchedule(environment, entry, replayPilot) {
     schemaVersion !== 2 ||
     comparisonIdentity(pilotInputs) !== executionId ||
     comparisonIdentity(required) !== comparisonIdentity([caseId]) ||
-    proof.executionId !== executionId ||
-    !proof.cases?.some(
-      (row) => row.caseId === caseId && row.status === "passed",
-    ) ||
-    retained?.caseId !== caseId ||
-    retained.mode !== "pilot" ||
     originalPlan?.mode !== "pilot" ||
-    !["diagnostic", "timing-review"].includes(proof.measurement?.status) ||
     original?.backgroundCpuLimit !== backgroundCpuLimit ||
     original?.backgroundCpuProtocol !== backgroundCpuProtocol ||
     attempt.candidate?.mode !== "INSTALLED_CANDIDATE" ||
@@ -391,12 +388,14 @@ export async function resolveBalancedSchedule(environment, entry, replayPilot) {
       "The verified pilot differs from the requested case, host assurance, background CPU policy, envelope or estimator",
     );
   const { launchId, toolchain, ...pilotSelection } = original;
+  if (environment.blockPilot !== undefined && !toolchain)
+    throw Error("Missing pilot toolchain");
   // Replay the pilot's own sampling design before deriving confirmation inputs.
   assertBalancedRoster(originalPlan);
-  const saved =
-    retained.analysis?.status === "pilot" ? retained.analysis.pilot : null;
-  assertPilotDecision(saved, originalPlan);
-  if (environment.envelope?.name === "javaRdfLoad") {
+  if (
+    environment.envelope?.name === "javaRdfLoad" ||
+    environment.blockPilot !== undefined
+  ) {
     if (
       original.attemptName !== environment.pilotAttempt ||
       !isDeepStrictEqual(
@@ -417,6 +416,85 @@ export async function resolveBalancedSchedule(environment, entry, replayPilot) {
   const pilotStart = await verifyMeasurementStart(output, pilotSelection);
   if (pilotStart.launchId !== launchId)
     throw Error("The verified pilot differs from its original launch");
+  if (environment.blockPilot !== undefined) {
+    if (
+      original.reservedHost !== (environment.reservedHost === true) ||
+      original.protectedJob !== true ||
+      !original.packed ||
+      !isDeepStrictEqual(
+        original.requestedProtocol,
+        measurementProtocol(environment),
+      ) ||
+      !isDeepStrictEqual(original.requestedMemory, {
+        jobMiB: environment.memoryBudgetMiB ?? null,
+        nodeHeapMiB: environment.nodeHeapMiB ?? null,
+        javaHeapMiB: environment.javaHeapMiB ?? null,
+      }) ||
+      !isDeepStrictEqual(original.envelope, environment.envelope) ||
+      original.balancedSha256 !==
+        (environment.envelope.name === "javaRdfLoad"
+          ? comparisonIdentity(attempt.protocols.balanced)
+          : undefined)
+    )
+      throw Error("Changed sealed pilot selection");
+    if (attempt.harnessSha256 !== (await currentHarnessIdentity()))
+      throw Error("Changed sealed pilot harness");
+    if (!replayPilot) throw Error("Missing sealed pilot reader");
+    const { directory, receipt } = environment.blockPilot;
+    const name = "block-completion.json";
+    if (
+      !isAbsolute(directory) ||
+      receipt?.name !== name ||
+      !Number.isSafeInteger(receipt.byteLength) ||
+      receipt.byteLength < 1 ||
+      receipt.byteLength > 16384 ||
+      !jsonEquals(environment.blockPilot, {
+        directory,
+        receipt: {
+          name,
+          byteLength: receipt.byteLength,
+          sha256: receipt.sha256,
+        },
+      })
+    )
+      throw Error("Invalid pilot completion pin");
+    const path = join(output, name);
+    const file = await lstat(path);
+    if (!file.isFile() || file.nlink !== 1 || file.size !== receipt.byteLength)
+      throw Error("Changed pilot completion file");
+    const bytes = await readFile(path);
+    if (bytes.length !== receipt.byteLength || sha256(bytes) !== receipt.sha256)
+      throw Error("Changed pilot completion pin");
+    const saved = JSON.parse(bytes.toString("utf8"));
+    if (
+      saved.schemaVersion !== 1 ||
+      saved.protocol !== "comparison-load/1" ||
+      saved.executionId !== executionId ||
+      saved.caseId !== caseId ||
+      saved.launch !== comparisonIdentity(pilotStart) ||
+      saved.attemptName !== environment.pilotAttempt ||
+      saved.mode !== "pilot"
+    )
+      throw Error("Wrong pilot completion");
+    return replayPilot({ attempt, saved, output, directory });
+  }
+  const proof = await readJson(join(output, "independent-verification.json"));
+  const retained = proof.balanced;
+  if (
+    proof.executionId !== executionId ||
+    !proof.cases?.some(
+      (row) => row.caseId === caseId && row.status === "passed",
+    ) ||
+    retained?.caseId !== caseId ||
+    retained.mode !== "pilot" ||
+    !["diagnostic", "timing-review"].includes(proof.measurement?.status)
+  )
+    throw Error(
+      "The verified pilot differs from the requested case, host assurance, background CPU policy, envelope or estimator",
+    );
+  const saved =
+    retained.analysis?.status === "pilot" ? retained.analysis.pilot : null;
+  assertPilotDecision(saved, originalPlan);
   const report = await readJson(join(output, "report.json"));
   const measurement = proof.measurement;
   if (
@@ -434,6 +512,21 @@ export async function resolveBalancedSchedule(environment, entry, replayPilot) {
     throw Error("The verified pilot differs from the requested harness");
   if (!replayPilot) throw Error("Balanced confirmation requires pilot replay");
   const pilot = await replayPilot({ attempt, proof, report, output });
+  return balancedConfirmation(attempt, measurement, pilot, true);
+}
+
+/** Shared projection after independent replay, including the original
+ * process and warm iteration ceiling even for older pilot designs. */
+export function balancedConfirmation(
+  attempt,
+  measurement,
+  pilot,
+  controlsPassed,
+) {
+  const [caseId] = attempt.required;
+  const { transport, plan: originalPlan } = attempt.protocols.balanced;
+  const { toolchain } = attempt.protocols.measurement;
+  const { kind, metric, maxBlocks, delta } = originalPlan;
   assertPilotDecision(pilot, originalPlan);
   if (pilot.status !== "planned")
     return {
@@ -450,6 +543,7 @@ export async function resolveBalancedSchedule(environment, entry, replayPilot) {
         processor: measurement.processor,
         jdk: attempt.oracle.jdk,
         timingEligible:
+          controlsPassed === true &&
           measurement.status === "timing-review" &&
           Boolean(attempt.protocols.reportCampaign.host?.cohort),
       },
@@ -495,7 +589,14 @@ async function assertBalancedJob(environment, entry) {
   const { balanced } = await resolveBalancedSchedule(
     environment,
     entry,
-    ({ proof }) => proof.balanced.analysis.pilot,
+    ({ proof, saved }) => {
+      if (!saved) return proof.balanced.analysis.pilot;
+      // The launcher checks the controller's exact selection. Both the
+      // controller and the admitted Job separately reopen the entire roster.
+      if (saved.selection !== comparisonIdentity(environment.balanced))
+        throw Error("Changed sealed confirmation selection");
+      return { balanced: environment.balanced };
+    },
   );
   if (!balanced || !isDeepStrictEqual(environment.balanced, balanced))
     throw Error("Invalid balanced measurement selection or pilot identities");

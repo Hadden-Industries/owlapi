@@ -169,15 +169,37 @@ jest.unstable_mockModule("./comparison-campaign.mjs", () => ({
     return {
       ...environment,
       outputDirectory: output,
-      campaignBinding: { sourceCommit: revision, harnessCommit: revision },
+      ...(environment.campaignPacked && {
+        candidateDirectory: join(root, "packed", revision),
+      }),
+      campaignBinding: {
+        sourceCommit: revision,
+        harnessCommit: revision,
+        host: { cohort: fault === "host" ? "other" : "fixture" },
+      },
     };
   },
-  campaignSubject: async () => ({
-    source: true,
-    dependencyGraphSha256: comparisonIdentity({}),
-    lockSha256: sha256("lock"),
-    runtimeContentSha256: comparisonIdentity([]),
-  }),
+  campaignSubject: async (options) =>
+    options.campaignPacked
+      ? {
+          identity: {
+            mode: "INSTALLED_CANDIDATE",
+            candidate: {
+              package: { name: PACKAGE_NAME, version: PACKAGE_VERSION },
+            },
+            tarballSha256: sha256("archive"),
+            contentSha256: await subject.installedContentDigest(root),
+            dependencyGraphSha256: sha256("graph"),
+          },
+          packageDirectory: root,
+          consumerDirectory: root,
+        }
+      : {
+          source: true,
+          dependencyGraphSha256: comparisonIdentity({}),
+          lockSha256: sha256("lock"),
+          runtimeContentSha256: comparisonIdentity([]),
+        },
 }));
 jest.unstable_mockModule("./comparison-subject.mjs", () => ({
   ...subject,
@@ -261,9 +283,14 @@ jest.unstable_mockModule("../performance/block-packed.mjs", () => ({
     expect(options.registryMetadata).toEqual(
       start.packed ? undefined : metadata,
     );
-    expect(options.campaignBinding).toBeUndefined();
+    if (!options.campaignPacked)
+      expect(options.campaignBinding).toBeUndefined();
     return siblings(
-      [join(directory, "arm-0"), join(directory, "arm-1")],
+      [
+        join(directory, "arm-0"),
+        join(directory, "arm-1"),
+        ...(options.balanced ? [join(directory, "arm-2")] : []),
+      ],
       prior,
       candidate,
     );
@@ -471,7 +498,14 @@ jest.unstable_mockModule("./comparison-performance.mjs", () => ({
     const request = await read(command.args.at(-2));
     const java = sampleId.startsWith("java-");
     if (!java)
-      expect(request.consumerDirectory).toBe(join(scratch[1], "consumer"));
+      expect(request.consumerDirectory).toBe(
+        join(
+          /block-\d+-a-/u.test(sampleId)
+            ? join(scratch[1], "..", "arm-2")
+            : scratch[1],
+          "consumer",
+        ),
+      );
     expect(request.performance.sampleId).toBe(sampleId);
     if (fault === "worker-error" && mode === "cold")
       throw Error("private diagnostic");
@@ -483,8 +517,19 @@ jest.unstable_mockModule("./comparison-performance.mjs", () => ({
       status: "completed",
       networkAttempts: 0,
       axioms: 6,
-      ...(!java && { sourceTransport: "string" }),
-      wallNanos: [12],
+      ...(!java && {
+        sourceTransport:
+          request.sourceTransport === "stream" ? "stream" : "string",
+      }),
+      wallNanos: Array.from(
+        { length: mode === "cold" ? 1 : request.performance.repetitions },
+        (_, i) => {
+          if (fault === "warmup-unsettled" && i < 10) return 120;
+          if (fault === "below-resolution" && sampleId.startsWith("block-0-b-"))
+            return 120;
+          return 12;
+        },
+      ),
       ...(!java &&
         request.scenario === "strict-first" && {
           loadSequences: [strictAttempts],
@@ -722,6 +767,125 @@ windows.each([
         expect(events.filter((event) => event === "metadata")).toHaveLength(
           packed ? 0 : 1,
         );
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  },
+  60000,
+);
+
+windows.each(["planned", "warmup-unsettled", "below-resolution"])(
+  "sealed balanced pilot replays private evidence and host for %s",
+  async (status) => {
+    root = await mkdtemp(join(await realpath(tmpdir()), "block-pilot-"));
+    events = [];
+    phase = "job";
+    fault = status;
+    const runs = join(root, "records");
+    const request = {
+      action: "run",
+      suite: "paired-corpus",
+      scenario: "direct-load",
+      input: "goodrelations",
+      profile: "normative-v1",
+      parsingMode: "compatible",
+      measurements: ["performance"],
+    };
+    const options = {
+      campaignDirectory: root,
+      campaignPacked: true,
+      offline: true,
+      envelopeName: status === "below-resolution" ? "standard" : "javaRdfLoad",
+      balancedKind: "js-js",
+      performanceProtocol: { coldSamples: 1, warmups: 0, repetitions: 1 },
+    };
+    try {
+      fixtureConsumer(root);
+      const pilot = await runBlockCampaign(
+        request,
+        { ...options, campaignAttempt: "pilot", balancedPilot: true },
+        runs,
+      );
+      expect(pilot.completion.directory).toBe(runs);
+      const confirmation = {
+        ...options,
+        campaignAttempt: "confirm",
+        pilotAttempt: "pilot",
+        blockPilot: pilot.completion,
+      };
+      const output = join(root, "runs", "pilot");
+      const saved = await read(join(output, pilot.completion.receipt.name));
+      const { plan, run } = await readRun(pilot.runs[0]);
+      expect(saved).toMatchObject({
+        mode: "pilot",
+        pin: pilot.pin,
+        roster: run.roster,
+        previous: [],
+        predecessor: null,
+        follows: null,
+        launch: run.launch,
+      });
+      expect(plan.packages.map(({ source }) => source)).toEqual([
+        "archive",
+        "java-release",
+        "archive",
+      ]);
+      if (status !== "planned") {
+        const before = events.length;
+        expect(
+          await runBlockCampaign(request, confirmation, runs),
+        ).toMatchObject({
+          status,
+          evidence: { executionId: saved.executionId, pilot: { status } },
+          completion: pilot.completion,
+        });
+        expect(events).toHaveLength(before);
+        expect(await readdir(join(root, "runs"))).toEqual(["pilot"]);
+        return;
+      }
+      const refuse = (change) =>
+        expect(runBlockCampaign(request, { ...confirmation, ...change }, runs))
+          .rejects;
+      await refuse({ blockPilot: undefined }).toThrow("Missing sealed pilot");
+      await refuse({
+        pilotAttempt: undefined,
+        follows: pilot.campaign,
+      }).toThrow("explicit pilot attempt");
+      await refuse({ reservedHost: true }).toThrow(
+        "Changed sealed pilot selection",
+      );
+      await refuse({
+        performanceProtocol: { ...options.performanceProtocol, repetitions: 2 },
+      }).toThrow("Changed sealed pilot selection");
+      await refuse({
+        blockPilot: {
+          directory: runs,
+          receipt: { ...pilot.completion.receipt, sha256: sha256("changed") },
+        },
+      }).toThrow("Changed pilot completion pin");
+      const receipt = join(output, saved.caseId, "block-0-a-0-observed.json");
+      const original = await readFile(receipt);
+      await writeFile(receipt, Buffer.concat([original, Buffer.from(" ")]));
+      await refuse({}).toThrow();
+      await writeFile(receipt, original);
+      expect(await readdir(join(root, "runs"))).toEqual(["pilot"]);
+      fault = "host";
+      await refuse({ campaignAttempt: "wrong-host" }).toThrow(
+        "requires the pilot host",
+      );
+      fault = "confirm";
+      const reply = await runBlockCampaign(request, confirmation, runs);
+      expect((await readRun(reply.runs[0])).plan.pilot).toBe(saved.executionId);
+      expect(
+        await read(
+          join(root, "runs", "confirm", reply.completion.receipt.name),
+        ),
+      ).toMatchObject({
+        mode: "confirmation",
+        pilotReceipt: pilot.completion.receipt,
+        pin: reply.pin,
+      });
+      expect(reply.completion.receipt.name).toBe("block-completion.json");
     } finally {
       await rm(root, { recursive: true, force: true });
     }

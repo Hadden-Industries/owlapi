@@ -10,7 +10,7 @@ import {
   realpath,
   rm,
 } from "node:fs/promises";
-import { dirname, isAbsolute, join, posix, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, posix, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { readControllerBlob } from "../../scripts/release-controller-blob.mjs";
@@ -115,6 +115,7 @@ import {
 } from "./comparison-release-evidence.mjs";
 import {
   assertJavaRdfLoadJob,
+  balancedConfirmation,
   comparisonNodeHeapFlag,
   balancedSelection,
   resolveBalancedSchedule,
@@ -2015,7 +2016,12 @@ function balancedLoadView({
  * Local comparison labels have their historical scope. They never convey
  * campaign qualification, permission to confirm a pilot or host assurance.
  * Call before releasing the private handoff. No historical report is written. */
-export async function readLegacyBlockView(paths, retained, previousPaths = []) {
+export async function readLegacyBlockView(
+  paths,
+  retained,
+  previousPaths = [],
+  verifiedWorkers,
+) {
   const { blockAdmission } =
     await import("../performance/block-observation.mjs");
   const { readBlock } = await import("../performance/block-reader.mjs");
@@ -2173,6 +2179,7 @@ export async function readLegacyBlockView(paths, retained, previousPaths = []) {
       eligible: false,
     });
   }
+  verifiedWorkers?.(replay.ordered);
   return frozenSnapshot({
     run: replay.run,
     receipt: replay.receipt,
@@ -4468,7 +4475,7 @@ async function balancedBaseline(options, candidate) {
   );
 }
 
-function checkPilotHost(options, toolchain, observations) {
+function checkPilotHost(options, toolchain, observations, recordedJdk) {
   const pilot = options.balanced?.pilot;
   if (!pilot) return;
   const host = options.campaignBinding?.host;
@@ -4482,7 +4489,8 @@ function checkPilotHost(options, toolchain, observations) {
     toolchain?.node !== pilot.toolchain?.node ||
     toolchain?.npm !== pilot.toolchain?.npm ||
     comparisonIdentity(
-      comparisonJavaTools(options, options.outputDirectory).jdk.identity,
+      recordedJdk ??
+        comparisonJavaTools(options, options.outputDirectory).jdk.identity,
     ) !== comparisonIdentity(pilot.jdk ?? null)
   )
     throw Error(
@@ -4511,7 +4519,227 @@ async function configureBalancedCampaign(request, environment) {
   return { ...environment, ...resolved };
 }
 
+/** A completion binds the private archive and dispatch. No samples, host
+ * readings, report, estimates or caller-supplied qualification are retained. */
+async function inspectBalancedBlock(output, paths, pin, previousPaths) {
+  const { reopenBlock } = await import("../performance/block-owner.mjs");
+  const { benchmarkPolicy, checkHarness, releasedJavaIdentity } =
+    await import("../performance/plan.mjs");
+  let verifiedSamples;
+  const { retained, host, view } = await reopenBlock(
+    paths,
+    output,
+    pin,
+    (...args) =>
+      readLegacyBlockView(...args, (ordered) => {
+        verifiedSamples = new Map(
+          ordered.map((sample) => [
+            sample.caseId + "/" + sample.sampleId,
+            sample,
+          ]),
+        );
+      }),
+    previousPaths,
+  );
+  const { attempt, block, start } = retained;
+  const { plan, dispatch } = block;
+  const { protocols, executionId } = attempt;
+  const { measurement: original } = protocols;
+  const { launchId, ...selection } = start;
+  assert.ok(start.packed && start.protectedJob && start.platform === "win32");
+  assert.equal(attempt.candidate.sourceCommit, start.requestedSubject);
+  assert.ok(protocols.reportCampaign.host);
+  const { jdk, harnessDigests, ...oracle } = attempt.oracle;
+  assert.ok(jdk && harnessDigests.length);
+  const [candidate, java, baseline] = plan.packages;
+  const checkSubject = (subject, original) => {
+    assert.equal(original.mode, "INSTALLED_CANDIDATE");
+    assert.equal(subject.source, "archive");
+    assert.equal(subject.name, original.candidate.package.name);
+    assert.equal(subject.version, original.candidate.package.version);
+    assert.equal(subject.installed, original.contentSha256);
+    assert.equal(subject.archive, original.tarballSha256);
+  };
+  checkSubject(candidate, attempt.candidate);
+  assert.deepEqual(
+    java,
+    releasedJavaIdentity(
+      { javaHeapMiB: start.requestedMemory.javaHeapMiB },
+      oracle,
+      jdk,
+    ),
+  );
+  if (plan.balanced.kind === "js-js")
+    checkSubject(baseline, protocols.balanced.baseline ?? attempt.candidate);
+  assert.equal(attempt.harnessSha256, await currentHarnessIdentity());
+  assert.equal(attempt.node, process.version);
+  await checkHarness(plan);
+  assert.deepEqual(await verifyMeasurementStart(output, selection), start);
+  assert.ok(launchId);
+  const policy = await benchmarkPolicy();
+  assert.deepEqual(plan.controls, policy.controls);
+  assert.deepEqual(plan.rules, policy.rules);
+  assert.equal(plan.revision, policy.revision);
+  assert.equal(plan.rounds, policy.rules.rounds);
+  assert.equal(view.cases.length, 1);
+  const [{ caseId, verdict, balanced }] = view.cases;
+  assert.equal(verdict.status, "passed");
+  assert.equal(balanced.caseId, caseId);
+  assert.ok(["pilot", "confirmation"].includes(balanced.mode));
+  assert.equal(balanced.mode, plan.balanced.mode);
+  assert.notEqual(balanced.analysis.status, "incomplete");
+  assert.equal(view.receipt.telemetry, host.sha256);
+  // readLegacyBlockView already matched every native receipt to the exact
+  // restored sample. Assess those same worker windows against the host seal.
+  const measurement = await verifyMeasuredWorkers(
+    output,
+    executionId,
+    original,
+    host,
+    verifiedSamples,
+    verdict.status === "passed",
+  );
+  assert.equal(measurement.completedWorkers, original.roster.length);
+  assert.ok(["timing-review", "diagnostic"].includes(measurement.status));
+  if (balanced.mode === "confirmation") {
+    assert.equal(plan.pilot, protocols.balanced.pilot.executionId);
+    checkPilotHost(
+      {
+        balanced: protocols.balanced,
+        campaignBinding: protocols.reportCampaign,
+      },
+      original.toolchain,
+      host.original.observations,
+      attempt.oracle.jdk,
+    );
+  }
+  const controlsPassed =
+    view.control.status === "pass" && view.issues.length === 0;
+  const decision =
+    balanced.mode === "pilot"
+      ? balancedConfirmation(
+          attempt,
+          measurement,
+          balanced.analysis.pilot,
+          controlsPassed,
+        )
+      : null;
+  const completion = frozenSnapshot({
+    schemaVersion: 1,
+    protocol: "comparison-load/1",
+    mode: balanced.mode,
+    caseId,
+    executionId,
+    attemptName: start.attemptName,
+    campaign: dispatch.campaign,
+    attempt: dispatch.attempt,
+    roster: dispatch.roster,
+    previous: previousPaths.map((path) => basename(path, ".jsonl")),
+    predecessor: dispatch.predecessor,
+    follows: dispatch.follows,
+    launch: dispatch.launch,
+    pin,
+    verification: comparisonIdentity({
+      measurement,
+      balanced,
+      verdict,
+      controls: view.control,
+      issues: view.issues,
+    }),
+    selection: decision?.balanced
+      ? comparisonIdentity(decision.balanced)
+      : null,
+  });
+  return { completion, retained, decision };
+}
+
+/** Called by the private owner after archive, with the original invocation.
+ * A confirmation must replay the pilot too, including a non-default clock
+ * and its own control policy. No implicit attempt or directory selection. */
+export async function completeBalancedBlock(
+  request,
+  environment,
+  paths,
+  pin,
+  previousPaths = [],
+) {
+  const input = frozenSnapshot({
+    request,
+    environment,
+    paths,
+    pin,
+    previousPaths,
+  });
+  const { selectBlock } = await import("../performance/block-plan.mjs");
+  const selected = await selectBlock(
+    input.request,
+    input.environment,
+    replayBalancedPilot,
+  );
+  const { output, name } = comparisonCampaignPaths(
+    selected.environment,
+    repository,
+  );
+  assert.ok(name && selected.expectedMeasurement.protectedJob);
+  const { completion, retained } = await inspectBalancedBlock(
+    output,
+    input.paths,
+    input.pin,
+    input.previousPaths,
+  );
+  const { launchId, ...original } = retained.start;
+  assert.ok(launchId);
+  assert.ok(
+    jsonEquals(
+      original,
+      JSON.parse(JSON.stringify(selected.expectedMeasurement)),
+    ),
+  );
+  assert.ok(
+    jsonEquals(
+      retained.attempt.protocols.balanced,
+      selected.environment.balanced,
+    ),
+  );
+  assert.equal(completion.attemptName, name);
+  assert.equal(completion.caseId, selected.entries[0].caseId);
+  const directory = dirname(input.paths[0]);
+  for (const path of [...input.paths, ...input.previousPaths])
+    assert.equal(dirname(path), directory);
+  const receipt = await publishComparisonJson(
+    output,
+    "block-completion.json",
+    completion.mode === "confirmation"
+      ? { ...completion, pilotReceipt: input.environment.blockPilot.receipt }
+      : completion,
+  );
+  return frozenSnapshot({ directory, receipt });
+}
+
+async function replayCompletedPilot(
+  entry,
+  { output, attempt, saved, directory },
+) {
+  const paths = (ids) =>
+    ids.map((id) => {
+      assert.match(id, /^\d{8}T\d{6}Z-[a-f0-9]{8}$/u);
+      return join(directory, id + ".jsonl");
+    });
+  const { completion, retained, decision } = await inspectBalancedBlock(
+    output,
+    paths(saved.roster),
+    saved.pin,
+    paths(saved.previous),
+  );
+  assert.ok(jsonEquals(saved, completion), "Changed pilot completion");
+  assert.equal(completion.mode, "pilot");
+  assert.deepEqual(retained.attempt, attempt);
+  assert.ok(jsonEquals(retained.entries[0].definition, entry.definition));
+  return decision;
+}
+
 async function replayBalancedPilot(entries, evidence) {
+  if (evidence.saved) return replayCompletedPilot(entries[0], evidence);
   const { caseId } = entries[0];
   const { attempt, proof, output, report } = evidence;
   const { executionId } = attempt;
@@ -4654,7 +4882,12 @@ async function runComparisonBlock(
     invocation.environment,
     replayBalancedPilot,
   );
-  assert.ok(!selection.pilotClosure, "Pilot closed without confirmation");
+  if (selection.pilotClosure)
+    return frozenSnapshot({
+      status: selection.pilotClosure.pilot.status,
+      evidence: selection.pilotClosure,
+      completion: invocation.environment.blockPilot,
+    });
   const { expectedMeasurement, campaign, mode } = selection;
   assert.equal(campaign, requireCampaign);
   if (campaign) assert.ok(mode === "SOURCE" || mode === "INSTALLED_CANDIDATE");
@@ -4834,8 +5067,18 @@ async function measureProtectedBlock(request, environment, output, owner) {
       readBlock,
       readLegacyBlockView,
     });
+    const mode = selection.environment.balanced?.plan.mode;
+    const completion = ["pilot", "confirmation"].includes(mode)
+      ? await completeBalancedBlock(
+          invocation.request,
+          invocation.environment,
+          paths,
+          pin,
+        )
+      : undefined;
     keepScratch = false;
     return {
+      ...(completion && { completion }),
       campaign: dispatch.campaign,
       pin,
       runs: paths,
