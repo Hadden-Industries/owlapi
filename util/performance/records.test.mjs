@@ -1345,6 +1345,103 @@ it.each([{ axioms: 1 }, { settings: digest("graph") }])(
   },
 );
 
+it("keeps a failed launch at precheck without a module or scheduled workers", async () => {
+  const writer = await createRun(directory, header);
+  const failure = { status: "lost", reason: "launch" };
+  const row = {
+    t: "outcome",
+    case: 1,
+    module: null,
+    ...failure,
+    outcome: digest('{"reason":"launch","status":"lost"}'),
+  };
+  for (const change of [
+    { status: "crashed" },
+    { module: outcome.module },
+    { phase: "root-acquisition" },
+    { qosIssue: "missing" },
+    { observations: [verifiedCold] },
+    { outcome: outcome.outcome },
+  ])
+    await expect(writer.append({ ...row, ...change })).rejects.toThrow();
+  await runner.runSchedule(
+    writer,
+    {},
+    { plan, cases, requests: [{}] },
+    run.environment,
+    async (slot, round) => {
+      expect(round).toBe(0);
+      return { failure };
+    },
+  );
+  const record = await readRun(await writer.seal());
+  expect(record.outcomes).toEqual([row]);
+  expect(record.workers).toEqual([]);
+});
+
+it("rejects worker evidence on a failed launch", async () => {
+  const writer = await createRun(directory, header);
+  await writer.append(outcome);
+  const row = { ...worker(1), status: "lost", reason: "launch" };
+  delete row.peak;
+  for (const change of [
+    { status: "crashed" },
+    { peak: [100] },
+    { observations: [verifiedCold] },
+    { qosIssue: "missing" },
+    { outcome: outcome.outcome },
+  ])
+    await expect(
+      appendReading(writer, { ...row, ...change }),
+    ).rejects.toThrow();
+  await appendReading(writer, row);
+});
+
+it.each([
+  [0, 5],
+  [1, 6],
+  [3, 7],
+])("retains %i failed launches in %i attempts", async (losses, recorded) => {
+  const writer = await createRun(directory, header);
+  const loss = { status: "lost", reason: "launch" };
+  const crash = { status: "crashed", reason: "process" };
+  const deadline = { status: "timeout", reason: "deadline" };
+  const refusal = {
+    status: "refused",
+    reason: "prepare",
+    outcome: digest("unsupported"),
+  };
+  const attempts = [
+    ...Array(losses).fill(loss),
+    refusal,
+    deadline,
+    crash,
+    crash,
+    crash,
+  ];
+  await runner.runSchedule(
+    writer,
+    { outside: async () => null },
+    { plan, cases, requests: [{}] },
+    run.environment,
+    async (slot, round) => {
+      if (!round)
+        return { sample: { ...outcome, status: "completed", qos: "normal" } };
+      const { start, ms } = worker(round);
+      return { failure: attempts[round - 1], start, ms, finish: start + ms };
+    },
+  );
+  const record = await readRun(await writer.seal());
+  expect(record.end).toMatchObject({ planned: 5, recorded });
+  expect(record.workers).toEqual(
+    attempts.slice(0, recorded).map((failure, i) => {
+      const row = worker(i + 1);
+      delete row.peak;
+      return { ...row, ...failure };
+    }),
+  );
+});
+
 it("retains a lost precheck without starting a schedule", async () => {
   const { precheckOutcome } = await import("./worker-readings.mjs");
   const row = precheckOutcome(

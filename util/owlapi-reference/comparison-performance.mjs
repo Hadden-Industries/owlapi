@@ -109,7 +109,8 @@ async function observeWorkingSet(pid) {
 /** A worker suspends outside the load clock until its parent has observed each checkpoint.
  * An optional stream validates progress messages and retains the accepted prefix on failure.
  * Only OS sampling failures carry ERR_WORKING_SET_OBSERVATION. Child errors retain their code.
- * Report the observed worker exit separately from sampler and abort codes. */
+ * Only a confirmed spawn can have a worker exit. A failed launch can also
+ * emit close with an OS error number, which is not a package exit code. */
 export async function measureComparisonWorker(
   worker,
   { caseId, executionId, sampleId, materializeAxioms = false },
@@ -117,12 +118,21 @@ export async function measureComparisonWorker(
   timeoutMs,
   stream,
 ) {
-  const child = spawn(worker.file, worker.args, {
-    ...worker.options,
-    windowsHide: true,
-    stdio: ["pipe", "pipe", "pipe"],
-    signal: AbortSignal.timeout(timeoutMs),
-  });
+  let child, exited;
+  try {
+    child = spawn(worker.file, worker.args, {
+      ...worker.options,
+      windowsHide: true,
+      stdio: ["pipe", "pipe", "pipe"],
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    exited = new Promise((resolve) => child.once("close", resolve));
+    await once(child, "spawn");
+  } catch (error) {
+    if (exited) await exited;
+    error.workerStarted = false;
+    throw error;
+  }
   let failure;
   let stderr = "";
   child.on("error", (error) => {
@@ -134,7 +144,6 @@ export async function measureComparisonWorker(
   child.stderr.setEncoding("utf8").on("data", (chunk) => {
     stderr = (stderr + chunk).slice(-65_536);
   });
-  const exited = new Promise((resolve) => child.once("close", resolve));
   const checkpoints = [];
   const phases = materializeAxioms
     ? ["before", "after", "materialized"]
@@ -203,6 +212,7 @@ export async function measureComparisonWorker(
     child.kill();
     const code = await exited;
     const error = failure?.code === "ABORT_ERR" ? failure : cause;
+    error.workerStarted = true;
     error.workerExitCode = code;
     error.checkpoints = checkpoints;
     if (stream) error.progress = stream.progress;
@@ -215,6 +225,7 @@ export async function measureComparisonWorker(
     const error = new Error(
       failure?.message ?? `Performance worker incomplete: ${stderr.trim()}`,
     );
+    error.workerStarted = true;
     error.workerExitCode = code;
     error.checkpoints = checkpoints;
     if (stream) error.progress = stream.progress;
@@ -228,7 +239,11 @@ export async function measureComparisonWorker(
     mode === "cold" &&
     checkpoints.length !== phases.length
   ) {
-    throw new Error("Performance worker did not finish its OS observations");
+    const error = new Error(
+      "Performance worker did not finish its OS observations",
+    );
+    error.workerStarted = true;
+    throw error;
   }
   return { ...result, checkpoints };
 }

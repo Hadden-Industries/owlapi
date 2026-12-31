@@ -29,6 +29,8 @@ function observedPeaks({ checkpoints }) {
 }
 
 function processFailure(error) {
+  if (error.workerStarted === false)
+    return { status: "lost", reason: "launch" };
   return error.code === "ABORT_ERR"
     ? { status: "timeout", reason: "deadline" }
     : { status: "crashed", reason: "process" };
@@ -129,6 +131,7 @@ export function precheckOutcome(number, sample, failure, qos) {
       sample.status !== "completed" && { exitAfterReply: failure.status }),
     ...evidence,
   };
+  if (failure?.reason === "launch") return { ...row, ...failure };
   if (sample?.status === "lost")
     return {
       ...row,

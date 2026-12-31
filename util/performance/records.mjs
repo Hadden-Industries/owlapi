@@ -22,6 +22,7 @@ import {
   requiresColdObservation,
 } from "./load-observation.mjs";
 import { startsManager } from "../owlapi-reference/comparison-clock.mjs";
+import { comparisonIdentity } from "../owlapi-reference/comparison-evidence.mjs";
 const schemaPath = "../../docs/performance/readings/run-1.schema.json";
 const schemaUrl = new URL(schemaPath, import.meta.url);
 const schemaBytes = readFileSync(schemaUrl);
@@ -128,6 +129,21 @@ function checkReadings(row, { metric, expected, sourceTransport }) {
   )
     invalid();
 
+  if (reason === "launch") {
+    // The controller observed the attempt window, but no worker ran.
+    if (
+      status !== "lost" ||
+      peak.length ||
+      load.length ||
+      observations ||
+      row.coldMismatch ||
+      row.qosIssue ||
+      row.outcome ||
+      phase
+    )
+      invalid();
+    return;
+  }
   if (status === "loaded" || reason === "qos") {
     if (
       peak.length !== 2 ||
@@ -446,7 +462,18 @@ function begin(plan, cases, run) {
         throw Error("Loaded module differs from resolution");
       if (row.exitAfterReply && row.status === "lost")
         throw Error("Process failure cannot be replaced");
-      if (row.reason || row.phase) {
+      if (row.reason === "launch") {
+        if (
+          row.status !== "lost" ||
+          row.module !== null ||
+          row.phase ||
+          row.qosIssue ||
+          row.observations ||
+          row.outcome !==
+            comparisonIdentity({ status: row.status, reason: row.reason })
+        )
+          throw Error("Invalid precheck launch evidence");
+      } else if (row.reason || row.phase) {
         if (
           row.reason !== "acquisition" ||
           !row.phase ||

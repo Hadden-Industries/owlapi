@@ -846,6 +846,28 @@ function measureChild(measure, source, timeout = 5000) {
   );
 }
 
+portableTest.each([
+  [process.execPath + ".absent", "ENOENT"],
+  ["invalid\0name", "ERR_INVALID_ARG_VALUE"],
+])(
+  "failed launch is a tool loss before any package work %#",
+  async (file, code) => {
+    const { measureComparisonWorker } =
+      await import("../owlapi-reference/comparison-performance.mjs");
+    await assert.rejects(
+      measureComparisonWorker({ file, args: [] }, {}, "cold", 5000),
+      (error) => {
+        assert.equal(error.code, code);
+        const failure = { status: "lost", reason: "launch" };
+        assert.deepEqual(precheckFailure(error), { failure });
+        assert.deepEqual(classifyWorkerFailure(error), failure);
+        assert.equal(error.workerStarted, false);
+        return true;
+      },
+    );
+  },
+);
+
 portableTest(
   "timeouts retain their abort code and crashes stay process failures",
   async () => {
@@ -859,10 +881,15 @@ portableTest(
       },
     );
     await assert.rejects(
-      measureChild(measureComparisonWorker, "process.exit(1)"),
+      measureChild(measureComparisonWorker, "process.exit(17)"),
       (error) => {
         assert.match(error.message, /Performance worker incomplete/u);
         assert.equal(error.code, undefined);
+        assert.equal(error.workerStarted, true);
+        assert.equal(error.workerExitCode, 17);
+        const failure = { status: "crashed", reason: "process" };
+        assert.deepEqual(precheckFailure(error), { failure });
+        assert.deepEqual(classifyWorkerFailure(error), failure);
         return true;
       },
     );

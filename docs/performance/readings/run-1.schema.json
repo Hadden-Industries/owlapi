@@ -698,8 +698,11 @@
               "description": "Additional process failure after the final QoS reply for an already unsuccessful precheck."
             },
             "reason": {
-              "const": "acquisition",
-              "description": "Input I/O failed before a model could be checked."
+              "enum": [
+                "acquisition",
+                "launch"
+              ],
+              "description": "Input I/O failed or the precheck process could not start. For launch loss the outcome hashes only the status and reason."
             },
             "phase": {
               "enum": [
@@ -834,7 +837,7 @@
             },
             "case": {
               "$ref": "#/$defs/positive",
-              "description": "Planned case actually run."
+              "description": "Planned case attempted."
             },
             "round": {
               "$ref": "#/$defs/positive",
@@ -842,11 +845,11 @@
             },
             "start": {
               "$ref": "#/$defs/count",
-              "description": "Observed worker start in Unix epoch milliseconds."
+              "description": "Start of the launch attempt in Unix epoch milliseconds."
             },
             "ms": {
               "type": "number",
-              "description": "Elapsed process duration in milliseconds, including setup.",
+              "description": "Elapsed attempt duration in milliseconds, including setup.",
               "exclusiveMinimum": 0
             },
             "status": {
@@ -869,6 +872,7 @@
             "reason": {
               "enum": [
                 "sampler",
+                "launch",
                 "acquisition",
                 "process",
                 "counts",
@@ -878,7 +882,7 @@
                 "qos",
                 "prepare"
               ],
-              "description": "Observed failure source for this excluded or unsuccessful round."
+              "description": "Observed failure source for this excluded or unsuccessful round. Launch means the process never started and supplied no readings."
             },
             "coldMismatch": {
               "enum": [
