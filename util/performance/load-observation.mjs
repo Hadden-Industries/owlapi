@@ -79,6 +79,12 @@ export function hasComparisonEvidence({
   );
 }
 
+/** The after checkpoint carries a completed clock pair for an unphased
+ * timed load, before the OS query and any subsequent verdict or exit. */
+export function coldCheckpointClockPairs(timed, phase) {
+  return Number(timed && !phase);
+}
+
 /** A second attempt, even one that never completes, presupposes a verified first load. */
 export function requiresColdObservation({ attempt, load }) {
   return attempt === 2 || load?.length === 2;

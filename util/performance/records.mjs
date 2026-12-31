@@ -17,6 +17,7 @@ import addFormats from "ajv-formats";
 import { appendFileIdentity, createAppender } from "./append-recovery.mjs";
 import { validatePins } from "./dependency-pins.mjs";
 import {
+  coldCheckpointClockPairs,
   completedLoadDifference,
   hasComparisonEvidence,
   hasExpectedBinding,
@@ -178,6 +179,8 @@ function checkReadings(row, { metric, expected, sourceTransport }) {
     ((row.exitAfterReply || row.exitAfterVerdict) &&
       (!row.outcome || peak.length === 1)) ||
     load.length !== manager.length ||
+    (peak.length === 2 &&
+      load.length < coldCheckpointClockPairs(timed, phase)) ||
     load.some((ns, i) => ns < manager[i]) ||
     peak[1] < peak[0] ||
     (!timed &&
@@ -241,16 +244,6 @@ function checkReadings(row, { metric, expected, sourceTransport }) {
       !row.coldMismatch &&
       ["counts", "settings"].includes(reason)
     )
-  )
-    invalid();
-  // The after checkpoint carries the original clocks before the OS query.
-  // Counts cannot arrive until that query has succeeded.
-  if (
-    timed &&
-    !phase &&
-    peak.length === 2 &&
-    !load.length &&
-    (reason === "process" || reason === "deadline")
   )
     invalid();
   if (

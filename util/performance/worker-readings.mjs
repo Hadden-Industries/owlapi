@@ -1,6 +1,7 @@
 /** Validate the measurement stream and derive run rows from its verified prefix. */
 import assert from "node:assert/strict";
 import {
+  coldCheckpointClockPairs,
   hasComparisonEvidence,
   hasExpectedBinding,
   loadDifference,
@@ -515,7 +516,8 @@ export function measurementProgress(
             current.status === undefined ||
             (current.status === "mismatch" && digest(current.outcome))) &&
           (current.attempt === 1 || current.attempt === undefined) &&
-          (current.load?.length ?? 0) === Number(timed && !current.phase),
+          (current.load?.length ?? 0) ===
+            coldCheckpointClockPairs(timed, current.phase),
       );
       progress.operation = current;
       return;

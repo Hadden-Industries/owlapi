@@ -1962,20 +1962,68 @@ it("retains a lost precheck without starting a schedule", async () => {
 });
 
 it.each([
-  ["crashed", "process", "ontology.load"],
-  ["timeout", "deadline", "both"],
+  ["crashed", "before counts", "ontology.load"],
+  ["timeout", "before counts", "both"],
+  ["crashed", "after verdict", "both"],
+  ["timeout", "after verdict", "ontology.load"],
+  ["crashed", "after reply", "ontology.load"],
+  ["timeout", "after reply", "both"],
 ])(
-  "requires cold clocks after the second peak on a %s exit before counts",
-  async (status, reason, metric) => {
+  "requires cold clocks after the second peak on a %s exit %s",
+  async (status, stage, metric) => {
+    const { workerFailure } = await import("./worker-readings.mjs");
     const draft = structuredClone(header);
     draft.cases[0].metric = metric;
     const writer = await createRun(directory, draft);
     await writer.append(outcome);
-    const exit = { ...worker(1), status, reason };
+    const verdict = {
+      status: "mismatch",
+      outcome: digest("network"),
+      load: [90],
+      manager: [60],
+    };
+    const progress =
+      stage === "before counts"
+        ? { operation: { load: [90], manager: [60] } }
+        : {
+            verdict,
+            ...(stage === "after reply" && {
+              reply: { ...verdict, qos: "normal" },
+            }),
+          };
+    const timed = {
+      ...worker(1),
+      ...workerFailure(
+        {
+          code: status === "timeout" ? "ABORT_ERR" : undefined,
+          checkpoints,
+          progress,
+        },
+        outcome,
+        metric,
+        "normal",
+      ),
+    };
+    expect(timed).toMatchObject({
+      peak: [100, 200],
+      load: [90],
+      manager: [60],
+      ...(stage === "before counts"
+        ? { status, reason: status === "timeout" ? "deadline" : "process" }
+        : {
+            status: "mismatch",
+            reason: "public-load",
+            [stage === "after reply" ? "exitAfterReply" : "exitAfterVerdict"]:
+              status,
+          }),
+    });
+    const exit = { ...timed };
+    delete exit.load;
+    delete exit.manager;
     await expect(appendReading(writer, exit)).rejects.toThrow(/Readings/);
-    const timed = { ...exit, load: [90], manager: [60] };
     await appendReading(writer, timed);
-    const path = await writer.seal("interrupted");
+    renameSync(await writer.seal("interrupted"), writer.path);
+    const [path] = await recoverRuns(directory);
     expect((await readRun(path)).workers).toEqual([timed]);
     resealFixture(path, (lines) => {
       const index = lines.findIndex((line) => JSON.parse(line).t === "worker");
@@ -2013,9 +2061,9 @@ it.each(["both", "process.peak-working-set"])(
     if (metric === "process.peak-working-set")
       rows.push({ ...worker(3), ...crash });
     for (const row of rows) await appendReading(writer, row);
-    expect((await readRun(await writer.seal("interrupted"))).workers).toEqual(
-      rows,
-    );
+    renameSync(await writer.seal("interrupted"), writer.path);
+    const [path] = await recoverRuns(directory);
+    expect((await readRun(path)).workers).toEqual(rows);
   },
 );
 
