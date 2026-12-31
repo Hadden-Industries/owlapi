@@ -16,6 +16,7 @@ import {
   installedContentFiles,
 } from "../owlapi-reference/comparison-subject.mjs";
 import { inspectPackageTarball } from "../third-party-evidence/archive-evidence.mjs";
+import { verifyResolution } from "./resolution.mjs";
 
 function exactVersion(version) {
   assert.ok(
@@ -136,11 +137,15 @@ export async function installSubject(
     for (const pair of archiveFiles(inspected, location)) expected.push(pair);
   }
 
-  const verify = async () =>
+  const verifyFiles = async () =>
     assertInstalledCampaignFiles(
       await installedContentFiles(consumerDirectory),
       expected,
     );
+  const installed = await verifyFiles();
+  // Only authenticated manifests can define the graph. Ancestor lookups can
+  // change independently of the files inside the consumer.
+  const recheck = await verifyResolution(consumerDirectory, lock.packages);
   return {
     consumerDirectory,
     packageDirectory,
@@ -149,9 +154,13 @@ export async function installSubject(
       name,
       version,
       archive: digest,
-      installed: await verify(),
+      installed,
     },
-    verify,
+    async verify() {
+      const digest = await verifyFiles();
+      await recheck();
+      return digest;
+    },
   };
 }
 

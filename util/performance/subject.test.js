@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   mkdir,
@@ -82,6 +83,38 @@ describe("performance subject", () => {
       expect(await readdir(directory)).not.toContain("consumer");
     },
   );
+
+  it("rejects an absent optional peer supplied above the consumer after installation", async () => {
+    const peer = "@fixture/omitted-owlapi-peer";
+    await pack({
+      peerDependencies: { [peer]: "*" },
+      peerDependenciesMeta: { [peer]: { optional: true } },
+    });
+    const subject = await installSubject(
+      { source: "archive", archive },
+      directory,
+    );
+    // Jest caches module lookups. Probe the actual Node resolver in a fresh process.
+    const lookup = () =>
+      execFileSync(
+        process.execPath,
+        [
+          "-e",
+          "try { process.stdout.write(require.resolve(process.argv[1])) } catch (e) { if (e.code !== 'MODULE_NOT_FOUND') throw e }",
+          peer,
+        ],
+        { cwd: subject.packageDirectory, encoding: "utf8", windowsHide: true },
+      );
+    expect(lookup()).toBe("");
+    await subject.verify();
+    const ancestor = join(root, "node_modules", peer);
+    await mkdir(ancestor, { recursive: true });
+    await writeFile(join(ancestor, "index.js"), "module.exports = 1;");
+    expect(lookup()).toBe(join(ancestor, "index.js"));
+    await expect(subject.verify()).rejects.toThrow(
+      /outside the pinned occurrence.*omitted-owlapi-peer/u,
+    );
+  }, 30000);
 
   it("authenticates a local historical version, ignores scripts and rechecks every installed byte", async () => {
     await pack();
