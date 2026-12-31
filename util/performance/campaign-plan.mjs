@@ -86,6 +86,13 @@ function projectedBytes(plan, cases, share, follows) {
   });
 }
 
+/** Check frozen identities before installation and again on the rebuilt plan. */
+export function checkSavedSize(plan, cases, follows) {
+  for (let share = 1; share <= plan.shares; share++)
+    if (projectedBytes(plan, cases, share, follows) > plan.rules.maxRunBytes)
+      throw Error("Saved run exceeds size limit");
+}
+
 function partition(base, ordinary, control, prior, follows) {
   const total = ordinary.length;
   if (!total) throw Error("Expected at least one ordinary case");
@@ -113,9 +120,7 @@ function partition(base, ordinary, control, prior, follows) {
       throw Error(
         "Saved plan no longer matches packages, harness, policy or inputs",
       );
-    for (let share = 1; share <= plan.shares; share++)
-      if (projectedBytes(plan, cases, share, follows) > plan.rules.maxRunBytes)
-        throw Error("Saved run exceeds size limit");
+    checkSavedSize(plan, cases, follows);
     return { plan, cases, ordered };
   }
   for (let shares = 1; shares <= total;) {

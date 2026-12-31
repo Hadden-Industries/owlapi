@@ -13,7 +13,13 @@ import {
 } from "node:fs/promises";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { createRun, newRunId, readRun, recoverRuns } from "./records.mjs";
+import {
+  createRun,
+  newRunId,
+  planDigest,
+  readRun,
+  recoverRuns,
+} from "./records.mjs";
 import { compareRuns, compareCampaign, completedCases } from "./comparison.mjs";
 import { pairedRounds } from "./pairing.mjs";
 import { ControllerDrainError } from "../../scripts/comparison-host-lock.mjs";
@@ -23,6 +29,7 @@ import { tmpdir } from "node:os";
 const rootFixtures = "../owlapi-reference/comparison-fixtures.mjs";
 const fixtures = await import(rootFixtures);
 const installs = [];
+const beforeInstall = jest.fn();
 let root, directory, dispatch, invoke;
 const requireMeasurementHost = jest.fn(),
   measureShare = jest.fn();
@@ -34,12 +41,14 @@ beforeEach(async () => {
   directory = join(root, "runs");
   installs.length = 0;
   jest.clearAllMocks();
+  beforeInstall.mockReset();
   jest.unstable_mockModule(rootFixtures, () => ({
     ...fixtures,
     resolveComparisonFixture: async () => "unused",
   }));
   jest.unstable_mockModule("./subject.mjs", () => ({
     installSubject: async (coordinate, path, pin) => {
+      beforeInstall();
       assert.equal((await readdir(path)).length, 0);
       installs.push({ coordinate, path, pin });
       return {
@@ -159,9 +168,10 @@ async function writers(
   share = 1,
   roster = [newRunId(), newRunId(), newRunId()],
   assignments,
+  slots = [0, 1, 2],
 ) {
   const result = [];
-  for (const slot of [0, 1, 2]) {
+  for (const slot of slots) {
     const run = {
       t: "run",
       run: roster[slot],
@@ -198,6 +208,33 @@ async function writers(
 }
 
 const identical = ["--npm", "0.1.0", "--npm", "0.1.0"];
+
+test.each(["plan", "continue"])(
+  "oversized --%s refuses before any installation",
+  async (mode) => {
+    const saved = await invoke("schedule", ...identical, ...focus, "--dry-run");
+    let operand = saved.campaign;
+    if (mode === "plan") {
+      saved.plan.packages = Array(5000).fill(saved.plan.packages[0]);
+      saved.digest = planDigest(saved.plan, saved.cases);
+      operand = join(root, "large.json");
+      await writeFile(operand, JSON.stringify(saved));
+    } else {
+      // An interrupted header fits, but its projected measurements do not.
+      saved.plan.rules.maxRunBytes = 10000;
+      for (const file of await writers(saved)) await file.seal("interrupted");
+    }
+    beforeInstall.mockClear().mockImplementation(() => {
+      throw Error("unexpected installation");
+    });
+    for (const flags of [["--dry-run"], []])
+      await assert.rejects(
+        invoke("schedule", "--" + mode, operand, ...flags),
+        /size limit/,
+      );
+    expect(beforeInstall).not.toHaveBeenCalled();
+  },
+);
 test("a repeat starts independently and dispatches without its predecessor", async () => {
   const follows = newRunId();
   const args = ["schedule", ...identical, ...focus, "--dry-run", "--follows"];
@@ -588,11 +625,74 @@ test("completed continuation reports no work without installations", async () =>
   );
   assert.equal(installs.length, 0);
 });
+test.each(["opening", "partial", "sealed"])(
+  "unrelated %s reserves even missing participants before recovery",
+  async (state) => {
+    const saved = await invoke("schedule", ...identical, ...focus, "--dry-run");
+    const paths = await sealedShare(saved);
+    const shared = basename(paths[1], ".jsonl");
+    const other = { ...saved, campaign: newRunId() };
+    const [control] = await writers(
+      other,
+      1,
+      1,
+      [newRunId(), shared, newRunId()],
+      undefined,
+      [0],
+    );
+    if (state === "sealed") {
+      const otherPath = await control.seal("interrupted");
+      await assert.rejects(
+        invoke("compare", paths[2], otherPath),
+        /campaign membership/i,
+      );
+      for (const campaign of [saved.campaign, other.campaign])
+        await assert.rejects(
+          invoke("compare", "--campaign", campaign),
+          /campaign membership/i,
+        );
+      const explicit = join(directory, "renamed.jsonl");
+      await rename(paths[1], explicit);
+      await assert.rejects(
+        invoke("compare", explicit, paths[2]),
+        /campaign membership/i,
+      );
+    } else if (state === "opening") {
+      await rename(
+        control.path,
+        control.path.replace(".partial.jsonl", ".opening"),
+      );
+    }
+    // Both rosters reserve the same ID even when neither has that file.
+    if (state !== "sealed") await rm(paths[1]);
+    const pending = await writers(saved, 2);
+    const before = await Promise.all(pending.map(({ path }) => readFile(path)));
+    await assert.rejects(
+      invoke("schedule", "--continue", saved.campaign),
+      /campaign membership/i,
+    );
+    assert.deepEqual(
+      await Promise.all(pending.map(({ path }) => readFile(path))),
+      before,
+    );
+  },
+);
+
 test("campaign discovery ignores unrelated damaged bodies and keeps global list strict", async () => {
   const saved = await invoke("schedule", ...identical, ...focus, "--dry-run");
   const paths = await sealedShare(saved);
   const other = { ...saved, campaign: newRunId() };
-  const [bad] = await sealedShare(other);
+  const [bad, peer] = await sealedShare(other);
+  // A conflict confined to unrelated campaigns cannot invalidate the selected pair.
+  const [unrelated] = await writers(
+    { ...saved, campaign: newRunId() },
+    1,
+    1,
+    [newRunId(), basename(peer, ".jsonl"), newRunId()],
+    undefined,
+    [0],
+  );
+  await unrelated.seal("interrupted");
   const interrupted = newRunId();
   const partial = await writers({ ...saved, campaign: interrupted });
   const damaged = [bad, partial[0].path];

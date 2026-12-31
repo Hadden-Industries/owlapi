@@ -10,6 +10,7 @@ import {
 import {
   newRunId,
   planDigest,
+  participantIds,
   campaignRuns,
   readRun,
   recoverRuns,
@@ -59,12 +60,11 @@ export async function savedComparison({ values, positionals }, directory) {
     (left.run.plan !== right.run.plan || left.end.sha256 !== right.end.sha256)
   )
     throw Error("Conflicting run evidence");
-  if (
-    campaign !== right.run.campaign &&
-    (left.run.roster?.includes(right.run.run) ||
-      right.run.roster?.includes(left.run.run))
-  )
-    throw Error("Conflicting campaign membership for dispatch participant");
+  if (campaign !== right.run.campaign) {
+    const claimed = new Set(participantIds(left.run));
+    if (participantIds(right.run).some((id) => claimed.has(id)))
+      throw Error("Conflicting campaign membership for dispatch participant");
+  }
   const companions = [];
   if (campaign && campaign === right.run.campaign) {
     const dirs = new Set(
@@ -202,7 +202,7 @@ export async function runSchedule(
   prompt,
 ) {
   const { measurementMethod, estimateLoads } = await import("./plan.mjs");
-  const { planCampaign } = await import("./campaign-plan.mjs");
+  const { planCampaign, checkSavedSize } = await import("./campaign-plan.mjs");
   const method = await measurementMethod();
   return withComparisonHostLock(async () => {
     const { campaign, prior, records, follows } = await resume(
@@ -230,6 +230,7 @@ export async function runSchedule(
         };
       return { ...identity, digest: prior.run.plan, shares: [] };
     }
+    if (prior) checkSavedSize(prior.plan, prior.cases, follows);
     const runner = values["dry-run"] ? undefined : await import("./runner.mjs");
     runner?.requireMeasurementHost();
     const root = await mkdtemp(join(tmpdir(), "owlapi-schedule-"));

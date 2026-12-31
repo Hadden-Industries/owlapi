@@ -996,6 +996,9 @@ function readRunBytes(path, target) {
           const { session } = parseBytes(header, true);
           if (session.record.run.run !== target.id)
             throw Error("Run name mismatch");
+          // A surviving header also reserves IDs of absent participants.
+          for (const id of participantIds(session.record.run))
+            target.unrelated.add(id);
           return undefined;
         }
         routing = false;
@@ -1104,6 +1107,11 @@ export async function readRun(path) {
   }
 }
 
+/** Validated rosters include the file's own ID. Older headers only claim themselves. */
+export function participantIds(run) {
+  return run.roster ?? [run.run];
+}
+
 /** Collect verified snapshots before any rename. Global recovery visits only
  * unfinished files. Targeted recovery must also reconcile sealed rosters. */
 function discover(directories, campaign, operands, recovery) {
@@ -1136,11 +1144,11 @@ function discover(directories, campaign, operands, recovery) {
       if (sealed ? !campaign : !recovery) continue;
       const path = join(directory, name);
       try {
-        const bytes = readRunBytes(path, campaign && { campaign, id });
-        if (!bytes) {
-          unrelated.add(id);
-          continue;
-        }
+        const bytes = readRunBytes(
+          path,
+          campaign && { campaign, id, unrelated },
+        );
+        if (!bytes) continue;
         const opening = kind === "opening";
         const parsed = parseBytes(
           bytes,
@@ -1169,7 +1177,7 @@ function discover(directories, campaign, operands, recovery) {
     }
   }
   for (const { run } of records.values())
-    if (unrelated.has(run.run) || run.roster?.some((id) => unrelated.has(id)))
+    if (participantIds(run).some((id) => unrelated.has(id)))
       throw Error("Conflicting campaign membership for dispatch participant");
   return { records: [...records.values()], pending };
 }
