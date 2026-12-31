@@ -55,6 +55,7 @@ import {
   correctionLoads,
   matchesControls,
   methodForRun,
+  observeWorkerGroups,
   pairedRounds,
   validControlsV2,
 } from "./pairing.mjs";
@@ -1125,19 +1126,16 @@ export async function runPairedSchedule(
     }
     await checkExports();
   }
-  const groups = pairedRounds(plan, cases, share, [...ready.keys()]);
-  let group = groups.next();
-  while (!group.done) {
-    const { case: number, positions, round } = group.value;
-    let lost = false;
-    for (const position of positions) {
+  await observeWorkerGroups(
+    pairedRounds(plan, cases, share, [...ready.keys()]),
+    ({ case: number, round }, position) => {
       const slot = ready.get(number).get(position);
-      if (!slot) continue;
-      if (await recordWorker(participants[position], host, slot, round, ++n))
-        lost = true;
-    }
-    group = groups.next(lost);
-  }
+      if (slot) return { participant: participants[position], slot, round };
+    },
+    ({ participant, slot, round }, number) =>
+      recordWorker(participant, host, slot, round, number),
+    n,
+  );
 }
 
 async function precheck({ writer, launch, environment }, row, input) {
@@ -1192,13 +1190,19 @@ export async function runSchedule(
     const slot = await precheck(participant, row, requests[i]);
     if (slot) ready.push(slot);
   }
-  let n = 0;
-  for (let round = 1; round <= plan.rounds + 2; round++) {
-    for (const slot of ready) {
-      if (round > plan.rounds + Math.min(slot.lost, 2)) continue;
-      if (await recordWorker(participant, host, slot, round, ++n)) slot.lost++;
-    }
+  function* rounds() {
+    for (let round = 1; round <= plan.rounds + 2; round++)
+      yield { round, positions: ready };
   }
+  await observeWorkerGroups(
+    rounds(),
+    ({ round }, slot) => {
+      if (round <= plan.rounds + Math.min(slot.lost, 2)) return { slot, round };
+    },
+    async ({ slot, round }, n) => {
+      if (await recordWorker(participant, host, slot, round, n)) slot.lost++;
+    },
+  );
 }
 
 /** Flush the verified worker before the host may block waiting for the next interval. */

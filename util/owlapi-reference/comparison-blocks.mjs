@@ -6,85 +6,15 @@ import {
   variance,
 } from "./comparison-statistics.mjs";
 
+import { assertBalancedRoster } from "../performance/pairing.mjs";
+export {
+  assertBalancedRoster,
+  balancedParticipants,
+  balancedPilotDesign,
+  balancedLoadPlan,
+} from "../performance/pairing.mjs";
+
 const positiveSample = (value) => Number.isSafeInteger(value) && value > 0;
-const blockOrder = ["AB", "BA", "BA", "AB"];
-export const balancedPilotDesign = Object.freeze({
-  blocks: 4,
-  processes: 2,
-  repetitions: 12,
-});
-
-function supportedPilot(processes, warmups, repetitions) {
-  return (
-    processes === balancedPilotDesign.processes &&
-    warmups === 0 &&
-    repetitions >= 6 &&
-    repetitions <= balancedPilotDesign.repetitions
-  );
-}
-
-function workerSlot(block, process, variant) {
-  return {
-    block,
-    process,
-    variant,
-    sampleId: `block-${block}-${variant.toLowerCase()}-${process}`,
-  };
-}
-
-/** Freeze the alternating pair order, each distinct process and the analysis before measuring. */
-export function balancedLoadPlan({
-  kind,
-  blocks,
-  processes,
-  warmups,
-  repetitions,
-  mode,
-  delta,
-  maxBlocks,
-  metric = "wallNanos",
-}) {
-  if (
-    !["js-js", "js-java"].includes(kind) ||
-    !["pilot", "confirmation", "control"].includes(mode) ||
-    ![blocks, processes, warmups, repetitions, maxBlocks].every(
-      Number.isSafeInteger,
-    ) ||
-    blocks < 2 ||
-    blocks > maxBlocks ||
-    processes < 1 ||
-    warmups < 0 ||
-    repetitions < 1 ||
-    (mode === "pilot" &&
-      (blocks !== balancedPilotDesign.blocks ||
-        !supportedPilot(processes, warmups, repetitions))) ||
-    !(Number.isFinite(delta) && delta > 0) ||
-    !["wallNanos", "sourceToLoadNanos"].includes(metric)
-  )
-    throw Error("Invalid balanced comparison plan");
-  const roster = Array.from({ length: blocks }, (_, block) =>
-    Array.from({ length: processes }, (_, process) =>
-      [...blockOrder[block % blockOrder.length]].map((variant) =>
-        workerSlot(block, process, variant),
-      ),
-    ).flat(),
-  );
-  return {
-    schemaVersion: 1,
-    kind,
-    mode,
-    metric,
-    blocks,
-    processes,
-    warmups,
-    repetitions,
-    maxBlocks,
-    delta,
-    alpha: 0.05,
-    estimator: "paired-log-ratio",
-    roster,
-  };
-}
 
 /** Normal-approximation planning rule with two reserved degrees for small samples. */
 export function plannedBlockCount(sigma, delta, maximum) {
@@ -99,47 +29,6 @@ const ratioBlock = ([a, b]) => ({
   logRatio: Math.log(b / a),
   differenceMs: (b - a) / 1e6,
 });
-
-/** Validate dimensions before allocating or executing any caller-supplied schedule. */
-export function assertBalancedRoster(plan) {
-  if (
-    !Array.isArray(plan.roster) ||
-    plan.blocks < 2 ||
-    plan.roster.length !== plan.blocks ||
-    !Number.isSafeInteger(plan.processes) ||
-    plan.processes < 1 ||
-    !Number.isSafeInteger(plan.repetitions) ||
-    plan.repetitions < 1 ||
-    (plan.mode === "pilot" &&
-      (plan.blocks !== balancedPilotDesign.blocks ||
-        !supportedPilot(plan.processes, plan.warmups, plan.repetitions))) ||
-    plan.roster.some(
-      (block) => !Array.isArray(block) || block.length / 2 !== plan.processes,
-    )
-  )
-    throw Error(
-      "Balanced plan dimensions differ from the frozen worker roster",
-    );
-  for (const [block, positions] of plan.roster.entries()) {
-    const order = blockOrder[block % blockOrder.length];
-    if (
-      !positions.every((slot, position) => {
-        const expected = workerSlot(
-          block,
-          Math.floor(position / 2),
-          order[position % 2],
-        );
-        return (
-          slot?.sampleId === expected.sampleId &&
-          slot.variant === expected.variant &&
-          slot.block === expected.block &&
-          slot.process === expected.process
-        );
-      })
-    )
-      throw Error("Balanced plan worker order differs from its A/B slots");
-  }
-}
 
 /** Analyze only the frozen block roster. A failed process never supplies a successful pair. */
 export function analyzeBalancedLoads(

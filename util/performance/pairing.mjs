@@ -171,6 +171,213 @@ export function* pairedRounds(plan, cases, share, selected) {
     yield* attempt(row, round, original);
 }
 
+const blockOrder = ["AB", "BA", "BA", "AB"];
+export const balancedPilotDesign = Object.freeze({
+  blocks: 4,
+  processes: 2,
+  repetitions: 12,
+});
+
+function supportedPilot(processes, warmups, repetitions) {
+  return (
+    processes === balancedPilotDesign.processes &&
+    warmups === 0 &&
+    repetitions >= 6 &&
+    repetitions <= balancedPilotDesign.repetitions
+  );
+}
+
+function workerSlot(block, process, variant) {
+  return {
+    block,
+    process,
+    variant,
+    sampleId: `block-${block}-${variant.toLowerCase()}-${process}`,
+  };
+}
+
+/** Freeze the alternating pair order, each distinct process and the analysis before measuring. */
+export function balancedLoadPlan({
+  kind,
+  blocks,
+  processes,
+  warmups,
+  repetitions,
+  mode,
+  delta,
+  maxBlocks,
+  metric = "wallNanos",
+}) {
+  if (
+    !["js-js", "js-java"].includes(kind) ||
+    !["pilot", "confirmation", "control"].includes(mode) ||
+    ![blocks, processes, warmups, repetitions, maxBlocks].every(
+      Number.isSafeInteger,
+    ) ||
+    blocks < 2 ||
+    blocks > maxBlocks ||
+    processes < 1 ||
+    warmups < 0 ||
+    repetitions < 1 ||
+    (mode === "pilot" &&
+      (blocks !== balancedPilotDesign.blocks ||
+        !supportedPilot(processes, warmups, repetitions))) ||
+    !(Number.isFinite(delta) && delta > 0) ||
+    !["wallNanos", "sourceToLoadNanos"].includes(metric)
+  )
+    throw Error("Invalid balanced comparison plan");
+  const roster = Array.from({ length: blocks }, (_, block) =>
+    Array.from({ length: processes }, (_, process) =>
+      [...blockOrder[block % blockOrder.length]].map((variant) =>
+        workerSlot(block, process, variant),
+      ),
+    ).flat(),
+  );
+  return {
+    schemaVersion: 1,
+    kind,
+    mode,
+    metric,
+    blocks,
+    processes,
+    warmups,
+    repetitions,
+    maxBlocks,
+    delta,
+    alpha: 0.05,
+    estimator: "paired-log-ratio",
+    roster,
+  };
+}
+
+/** Project the original block order without deriving it again at dispatch. */
+export function balancedParticipants(plan) {
+  assertBalancedRoster(plan);
+  return plan.roster.flat().map((slot) => ({
+    ...slot,
+    engine: slot.variant === "A" && plan.kind === "js-java" ? "java" : "js",
+  }));
+}
+
+/** Validate dimensions before allocating or executing any caller-supplied schedule. */
+export function assertBalancedRoster(plan) {
+  if (
+    !Array.isArray(plan.roster) ||
+    plan.blocks < 2 ||
+    plan.roster.length !== plan.blocks ||
+    !Number.isSafeInteger(plan.processes) ||
+    plan.processes < 1 ||
+    !Number.isSafeInteger(plan.repetitions) ||
+    plan.repetitions < 1 ||
+    (plan.mode === "pilot" &&
+      (plan.blocks !== balancedPilotDesign.blocks ||
+        !supportedPilot(plan.processes, plan.warmups, plan.repetitions))) ||
+    plan.roster.some(
+      (block) => !Array.isArray(block) || block.length / 2 !== plan.processes,
+    )
+  )
+    throw Error(
+      "Balanced plan dimensions differ from the frozen worker roster",
+    );
+  for (const [block, positions] of plan.roster.entries()) {
+    const order = blockOrder[block % blockOrder.length];
+    if (
+      !positions.every((slot, position) => {
+        const expected = workerSlot(
+          block,
+          Math.floor(position / 2),
+          order[position % 2],
+        );
+        return (
+          slot?.sampleId === expected.sampleId &&
+          slot.variant === expected.variant &&
+          slot.block === expected.block &&
+          slot.process === expected.process
+        );
+      })
+    )
+      throw Error("Balanced plan worker order differs from its A/B slots");
+  }
+}
+
+function clockGroups(caseId, engines, protocol, source, isolated) {
+  const groups = [];
+  function add(mode, index) {
+    const prefix = source ? "source-" : "";
+    const positions = engines.map((engine) => ({
+      caseId,
+      engine,
+      mode,
+      protocol,
+      clock: source ? "source-through-load" : "manager-load",
+      sampleId: `${prefix}${engine}-${mode}-${index}`,
+    }));
+    groups.push({ positions });
+  }
+  for (let index = 0; index < protocol.coldSamples; index++) add("cold", index);
+  if (!isolated) add("warm", 0);
+  return groups;
+}
+
+/** One worker per slot. Java sharing concerns the measured series alone.
+ * Isolated loads never inherit warm, source-clock or balanced workers. */
+export function plannedLoadWorkers(caseId, environment) {
+  const { isolatedLoad, performanceProtocol, sourceTiming, balanced } =
+    environment;
+  const owner = environment.javaLoadSeries?.get(caseId);
+  const engines =
+    isolatedLoad?.engines ??
+    (environment.jsPerformanceOnly || (owner && owner.caseId !== caseId)
+      ? ["js"]
+      : ["js", "java"]);
+  const groups = clockGroups(
+    caseId,
+    engines,
+    performanceProtocol,
+    false,
+    isolatedLoad,
+  );
+  if (!isolatedLoad && sourceTiming)
+    groups.push(...clockGroups(caseId, engines, sourceTiming, true, false));
+  if (!isolatedLoad && balanced) {
+    const { plan } = balanced;
+    const source = plan.metric === "sourceToLoadNanos";
+    const protocol = {
+      warmups: plan.warmups,
+      repetitions: plan.repetitions,
+      ...(source ? { clock: sourceTiming.clock } : {}),
+    };
+    groups.push({
+      positions: balancedParticipants(plan).map((slot) => ({
+        ...slot,
+        caseId,
+        mode: "warm",
+        clock: source ? "source-through-load" : "manager-load",
+        protocol,
+      })),
+    });
+  }
+  return { engines, groups };
+}
+
+/** Consume a schedule serially. Only admitted participants receive an
+ * observation number. Report losses after the entire group, so only the
+ * originating protocol decides whether to schedule a replacement. */
+export async function observeWorkerGroups(groups, select, observe, offset = 0) {
+  let n = offset;
+  let next = groups.next();
+  while (!next.done) {
+    const group = next.value;
+    let lost = false;
+    for (const position of group.positions) {
+      const slot = select(group, position);
+      if (slot === undefined) continue;
+      if ((await observe(slot, ++n)) === true) lost = true;
+    }
+    next = groups.next(lost);
+  }
+}
+
 // Zero-based positions in the digest-pinned revision 1 release set, in
 // original series order (mode, profile, workload). No catalogue heuristics.
 export const correctionPositions = Object.freeze([

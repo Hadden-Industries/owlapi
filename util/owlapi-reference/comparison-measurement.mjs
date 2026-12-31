@@ -1,21 +1,42 @@
 import { comparisonIdentity } from "./comparison-evidence.mjs";
+import {
+  observeWorkerGroups,
+  plannedLoadWorkers,
+} from "../performance/pairing.mjs";
+export { plannedLoadWorkers } from "../performance/pairing.mjs";
 
-/** Freeze the sequence of independently launched processes before any case starts. */
-export function plannedLoadWorkers(caseIds, coldSamples, enginesFor) {
-  return caseIds.flatMap((caseId) => {
-    const engines = enginesFor(caseId);
-    const slots = Array.from({ length: coldSamples }, (_, index) => ({
-      mode: "cold",
-      index,
-    }));
-    slots.push({ mode: "warm", index: 0 });
-    return slots.flatMap(({ mode, index }) =>
-      engines.map((engine) => ({
-        caseId,
-        sampleId: `${engine}-${mode}-${index}`,
-      })),
-    );
-  });
+/** Retain failed workers in place. A thrown publication error stops exactly
+ * at the retained prefix. Seal the native series before the first block. */
+export async function observeLoadWorkers(caseId, environment, sample, seal) {
+  const { engines, groups } = plannedLoadWorkers(caseId, environment);
+  const empty = () =>
+    Object.fromEntries(engines.map((engine) => [engine, { cold: [] }]));
+  const samples = empty();
+  const sourceSamples =
+    !environment.isolatedLoad && environment.sourceTiming ? empty() : undefined;
+  let balanced;
+  await observeWorkerGroups(
+    groups.values(),
+    (_, slot) => slot,
+    async (slot) => {
+      if (slot.variant) {
+        if (!balanced) {
+          await seal?.(samples, sourceSamples);
+          balanced = [];
+        }
+        balanced.push(await sample(slot));
+        return;
+      }
+      const series =
+        slot.clock === "source-through-load" ? sourceSamples : samples;
+      const arm = series[slot.engine];
+      const result = await sample(slot);
+      if (slot.mode === "cold") arm.cold.push(result);
+      else arm.warm = result;
+    },
+  );
+  if (!balanced) await seal?.(samples, sourceSamples);
+  return { samples, sourceSamples, balanced };
 }
 
 /** Seal native originals to the process launch and the already frozen measurement plan. */

@@ -28,6 +28,7 @@ import {
 import {
   assertJavaRdfLoadJob,
   earlyMeasurementPlan,
+  measurementRoster,
   resolveBalancedSchedule,
   runNodeHeapComparison,
   runWindowsComparisonJob,
@@ -73,7 +74,7 @@ import {
 import {
   assessCampaignMeasurement,
   backgroundCpuProtocol,
-  plannedLoadWorkers,
+  observeLoadWorkers,
   sealMeasurementHost,
 } from "./comparison-measurement.mjs";
 import {
@@ -204,6 +205,126 @@ test("ICEO verification accepts the exact completed witness or a diagnostic refu
   ).toThrow(/bounded Java input/u);
 });
 
+test("native workers finish both clocks before sealing and block sampling", async () => {
+  const performanceProtocol = { coldSamples: 2, warmups: 1, repetitions: 4 };
+  const environment = {
+    performanceProtocol,
+    sourceTiming: {
+      ...performanceProtocol,
+      coldSamples: 1,
+      clock: "source-through-load",
+      jsTransport: "lazy-stream",
+    },
+    balanced: {
+      plan: balancedLoadPlan({
+        kind: "js-java",
+        mode: "control",
+        blocks: 2,
+        maxBlocks: 2,
+        processes: 1,
+        warmups: 0,
+        repetitions: 3,
+        metric: "sourceToLoadNanos",
+        delta: 0.1,
+      }),
+    },
+  };
+  const events = [];
+  const result = await observeLoadWorkers(
+    "root",
+    environment,
+    async ({ engine, sampleId, protocol }) => {
+      events.push(sampleId);
+      return {
+        engine,
+        protocol,
+        status: sampleId === "java-cold-0" ? "failed" : "completed",
+      };
+    },
+    async (manager, source) => {
+      expect(manager.java.cold[0].status).toBe("failed");
+      expect(source.js.warm.protocol).toEqual(environment.sourceTiming);
+      events.push("seal");
+    },
+  );
+  expect(events).toEqual([
+    "js-cold-0",
+    "java-cold-0",
+    "js-cold-1",
+    "java-cold-1",
+    "js-warm-0",
+    "java-warm-0",
+    "source-js-cold-0",
+    "source-java-cold-0",
+    "source-js-warm-0",
+    "source-java-warm-0",
+    "seal",
+    "block-0-a-0",
+    "block-0-b-0",
+    "block-1-b-0",
+    "block-1-a-0",
+  ]);
+  expect(measurementRoster([{ caseId: "root" }], environment)).toEqual(
+    events
+      .filter((name) => name !== "seal")
+      .map((sampleId) => ({ caseId: "root", sampleId })),
+  );
+  expect(result.balanced.map(({ engine }) => engine)).toEqual([
+    "java",
+    "js",
+    "js",
+    "java",
+  ]);
+  expect(result.balanced[0].protocol).toEqual({
+    warmups: 0,
+    repetitions: 3,
+    clock: "source-through-load",
+  });
+  environment.balanced.plan.roster[0].reverse();
+  await expect(
+    observeLoadWorkers("root", environment, async () => events.push("invalid")),
+  ).rejects.toThrow("worker order");
+  expect(events).not.toContain("invalid");
+});
+
+test("shared Java, JS-only and isolated arms retain only actual workers", async () => {
+  const performanceProtocol = { coldSamples: 1 };
+  for (const selection of [
+    { javaLoadSeries: new Map([["alias", { caseId: "owner" }]]) },
+    { jsPerformanceOnly: true },
+    { isolatedLoad: { engines: ["js"], materializeAxioms: true } },
+  ]) {
+    const { samples } = await observeLoadWorkers(
+      "alias",
+      { performanceProtocol, ...selection },
+      async ({ sampleId }) => sampleId,
+    );
+    expect(samples).toEqual({
+      js: {
+        cold: ["js-cold-0"],
+        ...(selection.isolatedLoad ? {} : { warm: "js-warm-0" }),
+      },
+    });
+  }
+});
+
+test("an interrupted receipt stops dispatch before sealing", async () => {
+  const observed = [];
+  await expect(
+    observeLoadWorkers(
+      "root",
+      { performanceProtocol: { coldSamples: 2 } },
+      async ({ sampleId }) => {
+        observed.push(sampleId);
+        if (sampleId === "java-cold-0") throw Error("receipt interrupted");
+        return { status: "refused" };
+      },
+      async () => observed.push("seal"),
+    ),
+  ).rejects.toThrow("receipt interrupted");
+  expect(observed).toEqual(["js-cold-0", "java-cold-0"]);
+});
+
 test("native host, worker roster and collector gaps govern timing eligibility", () => {
   const executionId = "checked-attempt";
   const plan = {
@@ -211,7 +332,9 @@ test("native host, worker roster and collector gaps govern timing eligibility", 
     protectedJob: true,
     reservedHost: true,
     packed: true,
-    roster: plannedLoadWorkers(["root"], 1, () => ["js", "java"]),
+    roster: measurementRoster([{ caseId: "root" }], {
+      performanceProtocol: { coldSamples: 1 },
+    }),
   };
   expect(plan.roster.map(({ sampleId }) => sampleId)).toEqual([
     "js-cold-0",

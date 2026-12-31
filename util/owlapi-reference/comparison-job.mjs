@@ -100,28 +100,11 @@ function assertSourceProtocol(request, environment, entry) {
 
 /** Enumerate the manager, optional source and balanced worker slots. */
 export function measurementRoster(entries, environment) {
-  const legacy = plannedLoadWorkers(
-    entries.map(({ caseId }) => caseId),
-    environment.performanceProtocol.coldSamples,
-    (caseId) =>
-      environment.jsPerformanceOnly ||
-      (environment.javaLoadSeries?.has(caseId) &&
-        environment.javaLoadSeries.get(caseId).caseId !== caseId)
-        ? ["js"]
-        : ["js", "java"],
+  return entries.flatMap(({ caseId }) =>
+    plannedLoadWorkers(caseId, environment).groups.flatMap(({ positions }) =>
+      positions.map(({ sampleId }) => ({ caseId, sampleId })),
+    ),
   );
-  return entries.flatMap(({ caseId }) => [
-    ...legacy.filter((slot) => slot.caseId === caseId),
-    ...(environment.sourceTiming
-      ? legacy
-          .filter((slot) => slot.caseId === caseId)
-          .map((slot) => ({ ...slot, sampleId: "source-" + slot.sampleId }))
-      : []),
-    ...(environment.balanced?.plan.roster.flat() ?? []).map(({ sampleId }) => ({
-      caseId,
-      sampleId,
-    })),
-  ]);
 }
 
 /** Direct guarded Job calls can bypass the controller's CPU normalization. */

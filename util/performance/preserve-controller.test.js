@@ -131,6 +131,10 @@ test.each([
       ["loaded", "loaded", "loaded", refused ? "unsupported" : "loaded"],
     );
     assert.equal(output.length, i + (refused ? 32 : 42));
+    assert.deepEqual(
+      output.slice(i).map(({ n }) => n),
+      Array.from({ length: output.length - i }, (_, index) => i + index + 1),
+    );
     for (const n of [17, 18]) {
       for (let round = 1; round <= (n === 17 ? 11 : 10); round++) {
         const pair = events

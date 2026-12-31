@@ -20,7 +20,10 @@ import {
   publishCampaignRecord,
   retainedCampaignSubject,
 } from "./comparison-campaign.mjs";
-import { analyzeBalancedLoads } from "./comparison-blocks.mjs";
+import {
+  analyzeBalancedLoads,
+  balancedParticipants,
+} from "./comparison-blocks.mjs";
 import {
   measuresCampaign,
   usesJavaRdfLoad,
@@ -79,6 +82,7 @@ import {
   assessCampaignMeasurement,
   declaresPerformanceAffinity,
   normalizeBackgroundCpuLimit,
+  observeLoadWorkers,
   sealMeasurementHost,
 } from "./comparison-measurement.mjs";
 import {
@@ -177,6 +181,7 @@ const comparisonInputs = [
   "./comparison-job.mjs",
   "./run-comparison-job.ps1",
   "./comparison-measurement.mjs",
+  "../performance/pairing.mjs",
   "./comparison-blocks.mjs",
   "./comparison-envelopes.mjs",
   "./comparison-verdicts.mjs",
@@ -1070,7 +1075,25 @@ function publicLoadSampler({
 }) {
   const { caseId, executionId } = jsRequest;
   const isolated = environment.isolatedLoad;
-  return async (engine, mode, name, sampling, subject = jsRequest) => {
+  return async (slot) => {
+    const { engine, mode, sampleId: name, protocol: sampling } = slot;
+    let subject = jsRequest;
+    if (slot.variant) {
+      const baseline =
+        slot.variant === "A" ? environment.baselineSubject : undefined;
+      subject = {
+        ...jsRequest,
+        ...(baseline
+          ? {
+              packageDirectory: baseline.packageDirectory,
+              consumerDirectory: baseline.consumerDirectory,
+            }
+          : {}),
+        sourceTransport: environment.balanced.transport,
+      };
+    } else if (slot.clock === "source-through-load") {
+      subject = { ...jsRequest, sourceTransport: sampling.jsTransport };
+    }
     const startedAtMs = Date.now();
     const performance = {
       ...sampling,
@@ -1154,71 +1177,6 @@ function publicLoadSampler({
   };
 }
 
-async function samplePublicLoads(options) {
-  const { environment } = options;
-  const protocol = options.protocol ?? environment.performanceProtocol;
-  const prefix = options.prefix ?? "";
-  const isolated = environment.isolatedLoad;
-  const engines = options.engines ?? isolated?.engines ?? ["js", "java"];
-  const sample = publicLoadSampler(options);
-  const samples = Object.fromEntries(
-    engines.map((engine) => [engine, { cold: [] }]),
-  );
-  for (let index = 0; index < protocol.coldSamples; index++) {
-    for (const engine of engines)
-      samples[engine].cold.push(
-        await sample(
-          engine,
-          "cold",
-          `${prefix}${engine}-cold-${index}`,
-          protocol,
-        ),
-      );
-  }
-  if (!isolated)
-    for (const engine of engines)
-      samples[engine].warm = await sample(
-        engine,
-        "warm",
-        `${prefix}${engine}-warm-0`,
-        protocol,
-      );
-  return samples;
-}
-
-async function sampleBalancedLoads(options) {
-  const { environment, jsRequest } = options;
-  const { plan } = environment.balanced;
-  const sample = publicLoadSampler(options);
-  const results = [];
-  const source =
-    plan.metric === "sourceToLoadNanos" ? environment.sourceTiming : null;
-  const timing = {
-    warmups: plan.warmups,
-    repetitions: plan.repetitions,
-    ...(source ? { clock: source.clock } : {}),
-  };
-  for (const { variant, sampleId } of plan.roster.flat()) {
-    const baseline = variant === "A";
-    const engine = baseline && plan.kind === "js-java" ? "java" : "js";
-    const subject =
-      baseline && environment.baselineSubject
-        ? {
-            ...jsRequest,
-            packageDirectory: environment.baselineSubject.packageDirectory,
-            consumerDirectory: environment.baselineSubject.consumerDirectory,
-          }
-        : jsRequest;
-    results.push(
-      await sample(engine, "warm", sampleId, timing, {
-        ...subject,
-        sourceTransport: environment.balanced.transport,
-      }),
-    );
-  }
-  return results;
-}
-
 async function observeLoadPerformance(options) {
   const { definition, js, native, jsRequest, environment } = options;
   const { caseId, executionId } = jsRequest;
@@ -1227,20 +1185,9 @@ async function observeLoadPerformance(options) {
   const reuse = group && group.caseId !== caseId;
   if (reuse && !group.reference)
     throw new Error("The Java load series for this ontology is unavailable");
-  const engines =
-    reuse || environment.jsPerformanceOnly ? ["js"] : ["js", "java"];
-  const samples = await samplePublicLoads({ ...options, engines });
   const source = environment.sourceTiming;
-  const sourceSamples = source
-    ? await samplePublicLoads({
-        ...options,
-        engines,
-        protocol: source,
-        prefix: "source-",
-        jsRequest: { ...jsRequest, sourceTransport: source.jsTransport },
-      })
-    : undefined;
-  if (group && !reuse) {
+  async function sealJava(samples, sourceSamples) {
+    if (!group || reuse) return;
     const artifact = await publishComparisonJson(
       options.directory,
       "java-performance.json",
@@ -1265,9 +1212,12 @@ async function observeLoadPerformance(options) {
     group.samples = samples.java;
     group.sourceSamples = sourceSamples?.java;
   }
-  const balanced = environment.balanced
-    ? await sampleBalancedLoads(options)
-    : undefined;
+  const { samples, sourceSamples, balanced } = await observeLoadWorkers(
+    caseId,
+    environment,
+    publicLoadSampler(options),
+    sealJava,
+  );
   return {
     ...summarizeLoadPerformance(
       definition,
@@ -1412,13 +1362,17 @@ async function observeCase(
     ...(definition.javaRdfXml ? { javaRdfXml: definition.javaRdfXml } : {}),
   };
   if (environment.isolatedLoad) {
-    const samples = await samplePublicLoads({
-      directory,
+    const { samples } = await observeLoadWorkers(
+      caseId,
       environment,
-      java,
-      jsRequest,
-      nativeRequest,
-    });
+      publicLoadSampler({
+        directory,
+        environment,
+        java,
+        jsRequest,
+        nativeRequest,
+      }),
+    );
     const protocol = {
       ...environment.isolatedLoad,
       coldSamples: environment.performanceProtocol.coldSamples,
@@ -2644,12 +2598,15 @@ async function verifyComparison(entries, measurements, options) {
           if (!Array.isArray(blockSamples))
             throw Error("No balanced samples were retained");
           const slots = new Map(
-            blockPlan.roster.flat().map((slot) => [slot.sampleId, slot]),
+            balancedParticipants(blockPlan).map((slot) => [
+              slot.sampleId,
+              slot,
+            ]),
           );
           for (const sample of blockSamples) {
             const slot = slots.get(sample.sampleId);
             const axioms =
-              slot?.variant === "A" && blockPlan.kind === "js-java"
+              slot?.engine === "java"
                 ? native.javaLoad?.ontology?.counts?.axioms
                 : js.load?.axioms;
             if (
@@ -2662,10 +2619,7 @@ async function verifyComparison(entries, measurements, options) {
               throw Error(
                 "Balanced worker differs from its pinned case and completed load",
               );
-            const engine =
-              slot.variant === "A" && blockPlan.kind === "js-java"
-                ? "java"
-                : "js";
+            const { engine } = slot;
             if (blockPlan.metric === "sourceToLoadNanos") {
               const trial = readSourceLoadTrial(sample, definition, engine, {
                 sampleId: slot.sampleId,

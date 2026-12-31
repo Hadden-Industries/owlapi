@@ -757,7 +757,7 @@
       "subject": "Verified JS package or explicit source candidate and Released Java classpath or separate pinned source oracle",
       "operation": "Compute isolated and balanced summaries and block counts",
       "metrics": "Load ns, memory bytes, ratios",
-      "output": "Statistics and balanced design",
+      "output": "Statistics for the shared worker design",
       "readers": "Comparison reports",
       "replacement": "Single estimator per protocol",
       "parity": "Replay unbalanced blocks, source clock and median vectors.",
@@ -1023,6 +1023,27 @@
       "replacement": "Catalogue metadata and policy",
       "parity": "Rename pinned imported fixture and reject changed digest or closure.",
       "retirement": "Keep one owner while referenced. Remove duplicates after parity."
+    },
+    {
+      "id": "load-worker-order",
+      "role": "shared",
+      "paths": [
+        "util/performance/pairing.mjs",
+        "util/performance/runner.mjs",
+        "util/owlapi-reference/comparison-job.mjs",
+        "util/owlapi-reference/comparison-measurement.mjs",
+        "util/owlapi-reference/comparison-blocks.mjs",
+        "util/owlapi-reference/compare-java-js.mjs"
+      ],
+      "callers": "Standalone and paired schedules, comparison Job roster and public load sampler",
+      "subject": "Admitted JS and Java engines, including shared Java series and isolated arms",
+      "operation": "Project manager, source and balanced slots and dispatch workers serially with protocol-specific retries",
+      "metrics": "Worker order and labels only, no clock",
+      "output": "Ordered worker slots and retained results",
+      "readers": "Host seal, native comparison, balanced analysis and run writer",
+      "replacement": "plannedLoadWorkers, balancedParticipants and observeWorkerGroups",
+      "parity": "Check native cold and warm labels, source protocol, seal before blocks, interrupted prefix, precheck refusals, bounded losses and control numbering after 320 or 20 loads.",
+      "retirement": "Keep shared order. Remove comparison adapters once the current writer and final callers migrate."
     },
     {
       "id": "campaign-plan",
