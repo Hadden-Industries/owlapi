@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { cpus, release, totalmem } from "node:os";
 import { performance } from "node:perf_hooks";
 import process from "node:process";
+import { groupedMedian } from "./owlapi-reference/comparison-statistics.mjs";
 import { assertQuiescentMachine } from "./benchmarkEnvironment.mjs";
 
 const benchmarkPolicy = JSON.parse(
@@ -22,6 +23,68 @@ export const median = (values) => {
   const sorted = [...values].sort((left, right) => left - right);
   return sorted[Math.floor(sorted.length / 2)];
 };
+
+// A group is one batch. Its consumption count verifies the work, never a
+// denominator for converting the measured wall time into per-call timings.
+export async function sampleGroupedBatch({
+  id,
+  category,
+  behaviorProfileId,
+  operation,
+  warmupCount,
+  runCount,
+  observe,
+}) {
+  const record = (phase, index, count, measurement) =>
+    observe({
+      id,
+      behaviorProfileId,
+      phase,
+      index,
+      consumed: { unit: "verification-count", count },
+      measurement,
+    });
+
+  if (typeof globalThis.gc === "function") globalThis.gc();
+  const firstUseStarted = performance.now();
+  const verificationCount = await operation();
+  const firstUseWallMs = performance.now() - firstUseStarted;
+  if (observe)
+    await record("first-use", 0, verificationCount, { wallMs: firstUseWallMs });
+
+  for (let index = 0; index < warmupCount; index += 1) {
+    const count = await operation();
+    if (observe) await record("warmup", index, count, null);
+  }
+
+  const measurements = [];
+  for (let index = 0; index < runCount; index += 1) {
+    if (typeof globalThis.gc === "function") globalThis.gc();
+    const beforeHeap = process.memoryUsage().heapUsed;
+    const start = performance.now();
+    const count = await operation();
+    const wallMs = performance.now() - start;
+    const afterHeap = process.memoryUsage().heapUsed;
+    if (count !== verificationCount) {
+      throw new Error(
+        `Non-deterministic verification count for ${id} (${behaviorProfileId}): ${count} !== ${verificationCount}`,
+      );
+    }
+    const sampledHeapDeltaBytes = afterHeap - beforeHeap;
+    measurements.push({ wallMs, sampledHeapDeltaBytes });
+    if (observe)
+      await record("measured", index, count, { wallMs, sampledHeapDeltaBytes });
+  }
+
+  return {
+    id,
+    category,
+    verificationCount,
+    firstUseWallMs,
+    measurements,
+    median: groupedMedian("js", measurements, runCount),
+  };
+}
 
 /** Preserved sampling mode used by benchmark-owlapi-dl.mjs, benchmark-owlapi-functional.mjs, benchmark-owlapi-krss1.mjs, benchmark-owlapi-krss2.mjs, benchmark-owlapi-manchester.mjs, benchmark-owlapi-owlxml.mjs, benchmark-owlapi-rdf-to-owl.mjs. */
 export const sampleHeap = async (operation) => {

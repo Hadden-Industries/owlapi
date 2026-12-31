@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import process from "node:process";
 import { performance } from "node:perf_hooks";
 import { jest } from "@jest/globals";
 import { readComparisonReport } from "./owlapi-reference/comparison-report-evidence.mjs";
@@ -10,6 +11,7 @@ import {
   BENCHMARK_DEFINITIONS,
   readJavaBaselineBytes,
   findMissingJavaBaselineIds,
+  loadBenchmarkApi,
   loadJavaBaseline,
   prepareSharedFixtureDirectory,
   resolveJavaBaselineSuite,
@@ -17,7 +19,123 @@ import {
   writeJavaBaseline,
 } from "./benchmark-owlapi-java-parity.mjs";
 
+const checkout = { packageDirectory: path.resolve(import.meta.dirname, "..") };
+
 describe("Public API performance parity harness (JS vs Java OWLAPI 5.5.1)", () => {
+  test("requires an explicit grouped subject", async () => {
+    await expect(loadBenchmarkApi()).rejects.toThrow(
+      "Missing grouped benchmark package directory",
+    );
+    await expect(runJsProfileBenchmarks("normative-v1")).rejects.toThrow(
+      "Missing grouped benchmark public API",
+    );
+  });
+
+  test("observes whole manager batches and leaves memory checkpoints untimed", async () => {
+    const id = "manager.createOWLOntologyManager";
+    const behaviorProfileId = "normative-v1";
+    const publicApi = await loadBenchmarkApi(checkout);
+    const sharedFixtures = prepareSharedFixtureDirectory({
+      syntaxCount: 2,
+      importClosureCount: 2,
+    });
+    const options = { filterIds: [id], publicApi, sharedFixtures };
+    const events = [];
+    const observations = [];
+    const times = [1, 1.25, 3, 5, 6, 14];
+    const heaps = [100, 91, 100, 104];
+    const gc = Object.getOwnPropertyDescriptor(globalThis, "gc");
+    const now = jest.spyOn(performance, "now").mockImplementation(() => {
+      // Fixture setup uses its own clock. Start the script only at the
+      // sampler's first GC or the memory trial's before checkpoint.
+      if (!events.length) return 0;
+      events.push("time");
+      return times.shift();
+    });
+    const memory = jest.spyOn(process, "memoryUsage").mockImplementation(() => {
+      events.push("heap");
+      return { heapUsed: heaps.shift() };
+    });
+    try {
+      globalThis.gc = () => events.push("gc");
+      const suite = await runJsProfileBenchmarks(behaviorProfileId, {
+        ...options,
+        runCount: 2,
+        observe(observation) {
+          events.push(observation.phase);
+          observations.push(observation);
+        },
+      });
+      const measurements = [
+        { wallMs: 2, sampledHeapDeltaBytes: -9 },
+        { wallMs: 8, sampledHeapDeltaBytes: 4 },
+      ];
+      expect(suite.results).toEqual([
+        {
+          id,
+          category: "Manager & Configuration",
+          verificationCount: 100,
+          firstUseWallMs: 0.25,
+          measurements,
+          median: { wallMs: 5, sampledHeapDeltaBytes: -2 },
+        },
+      ]);
+      const batch = {
+        id,
+        behaviorProfileId,
+        consumed: { unit: "verification-count", count: 100 },
+      };
+      expect(observations).toEqual([
+        {
+          ...batch,
+          phase: "first-use",
+          index: 0,
+          measurement: { wallMs: 0.25 },
+        },
+        { ...batch, phase: "warmup", index: 0, measurement: null },
+        { ...batch, phase: "measured", index: 0, measurement: measurements[0] },
+        { ...batch, phase: "measured", index: 1, measurement: measurements[1] },
+      ]);
+      const measured = ["gc", "heap", "time", "time", "heap", "measured"];
+      expect(events).toEqual([
+        "gc",
+        "time",
+        "time",
+        "first-use",
+        "warmup",
+        ...measured,
+        ...measured,
+      ]);
+
+      events.length = 0;
+      await runJsProfileBenchmarks(behaviorProfileId, {
+        ...options,
+        memoryTrial: {
+          checkpoint: (step) => events.push(step),
+          emit: (sample) => events.push(sample),
+        },
+      });
+      expect(events).toEqual([
+        "before",
+        "after",
+        {
+          kind: "sample",
+          status: "completed",
+          input: id,
+          behaviorProfileId,
+          verificationCount: 100,
+          nodeVersion: process.version,
+        },
+      ]);
+    } finally {
+      if (gc) Object.defineProperty(globalThis, "gc", gc);
+      else delete globalThis.gc;
+      memory.mockRestore();
+      now.mockRestore();
+      sharedFixtures.cleanup();
+    }
+  });
+
   test("retains unrounded wall samples, first use and even-sample median", async () => {
     const sharedFixtures = prepareSharedFixtureDirectory({
       syntaxCount: 2,
@@ -30,6 +148,7 @@ describe("Public API performance parity harness (JS vs Java OWLAPI 5.5.1)", () =
     });
     try {
       const suite = await runJsProfileBenchmarks("normative-v1", {
+        publicApi: await loadBenchmarkApi(checkout),
         warmupCount: 0,
         runCount: 2,
         filterIds: ["model.dispatch"],
@@ -97,6 +216,7 @@ describe("Public API performance parity harness (JS vs Java OWLAPI 5.5.1)", () =
       const jsSuites = {};
       for (const profileId of BEHAVIOR_PROFILES) {
         jsSuites[profileId] = await runJsProfileBenchmarks(profileId, {
+          publicApi: await loadBenchmarkApi(checkout),
           warmupCount: 0,
           runCount: 1,
           filterIds: sampleIds,

@@ -38,24 +38,6 @@ public final class BenchmarkPublicApiSurface {
     return Math.round((nanos / 1_000_000.0) * 1000.0) / 1000.0;
   }
 
-  private static double median(List<Double> values) {
-    List<Double> sorted = new ArrayList<>(values);
-    Collections.sort(sorted);
-    int mid = sorted.size() / 2;
-    return sorted.size() % 2 == 0
-        ? Math.round(((sorted.get(mid - 1) + sorted.get(mid)) / 2.0) * 1000.0) / 1000.0
-        : sorted.get(mid);
-  }
-
-  private static long medianLong(List<Long> values) {
-    List<Long> sorted = new ArrayList<>(values);
-    Collections.sort(sorted);
-    int mid = sorted.size() / 2;
-    return sorted.size() % 2 == 0
-        ? Math.round((sorted.get(mid - 1) + sorted.get(mid)) / 2.0)
-        : sorted.get(mid);
-  }
-
   private static long usedHeap() {
     Runtime rt = Runtime.getRuntime();
     return rt.totalMemory() - rt.freeMemory();
@@ -1443,13 +1425,7 @@ public final class BenchmarkPublicApiSurface {
         }
         ComparisonMemoryCheckpoint.observe(JSON, specNode.required("caseId").asText(),
             specNode.required("executionId").asText(), specNode.required("sampleId").asText(), "before");
-      } else {
-        System.gc();
-      }
-      long coldStartNs = System.nanoTime();
-      long verificationCount = bench.operation.getAsLong();
-      double firstUseWallMs = roundMs(System.nanoTime() - coldStartNs);
-      if (memoryTrial) {
+        long verificationCount = bench.operation.getAsLong();
         String caseId = specNode.required("caseId").asText();
         String executionId = specNode.required("executionId").asText();
         String sampleId = specNode.required("sampleId").asText();
@@ -1462,13 +1438,15 @@ public final class BenchmarkPublicApiSurface {
         return;
       }
 
+      System.gc();
+      long coldStartNs = System.nanoTime();
+      long verificationCount = bench.operation.getAsLong();
+      double firstUseWallMs = roundMs(System.nanoTime() - coldStartNs);
       for (int w = 0; w < warmupCount; w++) {
         bench.operation.getAsLong();
       }
 
       List<Map<String, Object>> measurements = new ArrayList<>();
-      List<Double> wallSamples = new ArrayList<>();
-      List<Long> heapSamples = new ArrayList<>();
 
       for (int r = 0; r < runCount; r++) {
         System.gc();
@@ -1488,24 +1466,17 @@ public final class BenchmarkPublicApiSurface {
         }
         double wallMs = roundMs(elapsedNs);
         long heapDelta = afterHeap - beforeHeap;
-        wallSamples.add(wallMs);
-        heapSamples.add(heapDelta);
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("wallMs", wallMs);
         m.put("retainedHeapDeltaBytes", heapDelta);
         measurements.add(m);
       }
 
-      Map<String, Object> medianMap = new LinkedHashMap<>();
-      medianMap.put("wallMs", median(wallSamples));
-      medianMap.put("retainedHeapDeltaBytes", medianLong(heapSamples));
-
       Map<String, Object> row = new LinkedHashMap<>();
       row.put("id", bench.id);
       row.put("verificationCount", verificationCount);
       row.put("firstUseWallMs", firstUseWallMs);
       row.put("measurements", measurements);
-      row.put("median", medianMap);
       results.add(row);
     }
 

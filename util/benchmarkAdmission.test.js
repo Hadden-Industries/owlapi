@@ -1,3 +1,4 @@
+import { groupedMedian } from "./owlapi-reference/comparison-statistics.mjs";
 import {
   benchmarkComparisonCases,
   benchmarkMemoryVerdict,
@@ -52,6 +53,58 @@ test.each([[], ["unknown"], [id, id]])(
     expect(() => benchmarkComparisonCases({ input })).toThrow();
   },
 );
+
+test("group medians preserve native rounding, heap semantics and sample order", () => {
+  const java = [
+    { wallMs: 1.125, retainedHeapDeltaBytes: 2 },
+    { wallMs: 1, retainedHeapDeltaBytes: 7 },
+  ];
+  expect(groupedMedian("java", java, 2)).toEqual({
+    wallMs: 1.063,
+    retainedHeapDeltaBytes: 5,
+  });
+  const odd = [...java, { wallMs: 2, retainedHeapDeltaBytes: 4 }];
+  expect(groupedMedian("java", odd, 3)).toEqual({
+    wallMs: 1.125,
+    retainedHeapDeltaBytes: 4,
+  });
+  expect(java.map(({ wallMs }) => wallMs)).toEqual([1.125, 1]);
+  const js = [
+    { wallMs: 1.125, sampledHeapDeltaBytes: -7 },
+    { wallMs: 1, sampledHeapDeltaBytes: 2 },
+  ];
+  expect(groupedMedian("js", js, 2)).toEqual({
+    wallMs: 1.0625,
+    sampledHeapDeltaBytes: -2,
+  });
+});
+
+test("fresh group validation does not require samples from archived summaries", () => {
+  const js = row("sampledHeapDeltaBytes");
+  const java = row("retainedHeapDeltaBytes");
+  const summary = { id, verificationCount: 3, median: java.median };
+  const basis = { kind: "historical-baseline" };
+  expect(benchmarkVerdict(entry, summary, js, basis, witness).reason).toBe(
+    "Historical Java baseline",
+  );
+  expect(() =>
+    benchmarkVerdict(entry, { ...summary, median: {} }, js, basis, witness),
+  ).toThrow(/Invalid timing samples/u);
+  for (const changes of [
+    { firstUseWallMs: -1 },
+    { verificationCount: 1.5 },
+    { measurements: [{ wallMs: 1, retainedHeapDeltaBytes: -1 }] },
+    { measurements: [{ wallMs: NaN, retainedHeapDeltaBytes: 0 }] },
+    { measurements: [{ wallMs: -1, retainedHeapDeltaBytes: 0 }] },
+  ])
+    expect(() =>
+      benchmarkVerdict(entry, { ...java, ...changes }, js, fresh, witness),
+    ).toThrow(/Invalid timing samples/u);
+  expect(() => groupedMedian("js", [], 0)).toThrow(/wrong group size/u);
+  expect(() => groupedMedian("js", java.measurements, 1)).toThrow(
+    /bad group reading/u,
+  );
+});
 
 test("a live timing ratio requires a matching independent semantic witness", () => {
   const java = row("retainedHeapDeltaBytes");

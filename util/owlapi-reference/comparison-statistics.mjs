@@ -10,6 +10,43 @@ export const median = (values) => {
     : (sorted[center - 1] + sorted[center]) / 2;
 };
 
+/**
+ * Aggregate whole API workload readings. Java rounds each elapsed time to
+ * 0.001 ms in the JVM and rounds the midpoint again for an even sample.
+ * The JS clock retains its precision and its heap delta can be negative.
+ */
+export function groupedMedian(engine, measurements, runCount) {
+  if (engine !== "java" && engine !== "js")
+    throw Error("Unknown grouped benchmark engine");
+  const java = engine === "java";
+  const heap = java ? "retainedHeapDeltaBytes" : "sampledHeapDeltaBytes";
+  if (
+    !Number.isSafeInteger(runCount) ||
+    runCount < 1 ||
+    !Array.isArray(measurements) ||
+    measurements.length !== runCount
+  )
+    throw Error("Invalid timing samples: wrong group size");
+  const walls = [];
+  const deltas = [];
+  for (const sample of measurements) {
+    if (
+      !Number.isFinite(sample?.wallMs) ||
+      sample.wallMs < 0 ||
+      !Number.isSafeInteger(sample[heap]) ||
+      (java && sample[heap] < 0)
+    )
+      throw Error("Invalid timing samples: bad group reading");
+    walls.push(sample.wallMs);
+    deltas.push(sample[heap]);
+  }
+  const wall = median(walls);
+  return {
+    wallMs: java && runCount % 2 === 0 ? Math.round(wall * 1000) / 1000 : wall,
+    [heap]: Math.round(median(deltas)),
+  };
+}
+
 /** Arithmetic mean of a nonempty sample. */
 export const mean = (values) =>
   values.reduce((sum, value) => sum + value, 0) / values.length;

@@ -54,11 +54,22 @@ const input = "group";
 const timing = () => ({
   owlapiVersion: oracleVersion,
   javaVersion: jdk.identity.version,
-  results: [{ id: input }],
+  results: [
+    {
+      id: input,
+      verificationCount: 42,
+      firstUseWallMs: 9,
+      measurements: [4, 2, 1, 5, 3].map((wallMs) => ({
+        wallMs,
+        retainedHeapDeltaBytes: 10 - wallMs,
+      })),
+    },
+  ],
 });
 compiler.mockImplementation((file, args, options, done) =>
   done(null, file === jdk.javaPath ? JSON.stringify(timing()) : "", ""),
 );
+const resolveJavaBaselineSuite = jest.fn();
 jest.unstable_mockModule("../benchmark-owlapi-java-parity.mjs", () => ({
   BEHAVIOR_PROFILES: [profile],
   BENCHMARK_DEFINITIONS: [{ id: input }],
@@ -66,7 +77,7 @@ jest.unstable_mockModule("../benchmark-owlapi-java-parity.mjs", () => ({
   benchmarkFixtureSpec: () => ({}),
   loadJavaBaseline: jest.fn(),
   readJavaBaselineBytes: jest.fn(),
-  resolveJavaBaselineSuite: jest.fn(),
+  resolveJavaBaselineSuite,
   loadBenchmarkApi: () => ({}),
   prepareSharedFixtureDirectory: () => fixtures,
   runJsProfileBenchmarks: () => ({}),
@@ -188,9 +199,45 @@ const memoryTest = ["linux", "win32"].includes(process.platform)
   : test.skip;
 const runGroup = () =>
   runBenchmarkComparison({ action: "run", input, profile }, environment);
+test.each(["refresh", "missing"])(
+  "%s receives a Java summary from native readings before writing",
+  async (benchmarkMode) => {
+    const stop = Error("stop before updating baseline");
+    resolveJavaBaselineSuite.mockImplementationOnce(async (options) => {
+      const suite = await options.runJava({
+        warmupCount: options.warmupCount,
+        runCount: options.runCount,
+        filterIds: benchmarkMode === "refresh" ? null : [input],
+      });
+      expect(suite.results).toEqual([
+        {
+          ...timing().results[0],
+          category: "Other",
+          median: { wallMs: 3, retainedHeapDeltaBytes: 7 },
+        },
+      ]);
+      throw stop;
+    });
+    await expect(
+      runBenchmarkComparison(
+        { action: "run", profile },
+        { ...environment, benchmarkMode, javaBaselinePath: join(root, "base") },
+      ),
+    ).rejects.toBe(stop);
+    expect(sample).not.toHaveBeenCalled();
+  },
+);
 test.each([
   [{ javaVersion: "other" }, "Wrong live Java benchmark oracle"],
   [{ results: [] }, "Incomplete live Java benchmark run"],
+  [
+    { results: [{ ...timing().results[0], measurements: [] }] },
+    "Invalid timing samples",
+  ],
+  [
+    { results: [{ ...timing().results[0], median: {} }] },
+    "Unexpected Java worker summary",
+  ],
 ])(
   "refuses a mismatched timing observation %j before sampling",
   async (changes, reason) => {

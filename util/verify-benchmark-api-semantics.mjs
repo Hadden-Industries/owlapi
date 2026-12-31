@@ -1291,7 +1291,8 @@ export async function observeJsApiSemantics(
     fixtures ??
     prepareSharedFixtureDirectory({ syntaxCount, importClosureCount });
   try {
-    const api = publicApi ?? (await loadBenchmarkApi());
+    const api =
+      publicApi ?? (await loadBenchmarkApi({ packageDirectory: ROOT_DIR }));
     const {
       OWLManager,
       OWLDocumentFormats,
@@ -2630,7 +2631,8 @@ export async function verifyBenchmarkApiSemantics({
       ? undefined
       : javaToolchainSelection(javaSelection),
   );
-  const api = publicApi ?? (await loadBenchmarkApi());
+  const api =
+    publicApi ?? (await loadBenchmarkApi({ packageDirectory: ROOT_DIR }));
   const { OWLManager, StringDocumentSource } = api;
   const FORMATS = benchmarkFormats(api.OWLDocumentFormats);
   const fixtures =

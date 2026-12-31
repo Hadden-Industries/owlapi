@@ -325,19 +325,35 @@
     },
     {
       "id": "group-js",
-      "role": "producer",
+      "role": "delegate",
       "paths": [
         "util/benchmark-owlapi-java-parity.mjs"
       ],
       "callers": "runJsProfileBenchmarks and sampleBenchmarkMemory from comparison workers",
-      "subject": "Verified JS package or explicit source candidate",
-      "operation": "First use, warmups, batches and memory trials",
-      "metrics": "performance.now ms, heap bytes",
-      "output": "Grouped observations",
-      "readers": "comparison-benchmarks.mjs",
-      "replacement": "Common JS workload runner",
-      "parity": "Match first use, batch denominator, retained work and checkpoints.",
-      "retirement": "Remove independent route after caller and reader parity."
+      "subject": "Explicitly loaded JS package or source candidate",
+      "operation": "Set up groups and delegate batches. Memory trials execute one operation between checkpoints without timing.",
+      "metrics": "Batch verification counts and memory checkpoints",
+      "output": "Grouped suite or checkpoint sample",
+      "readers": "comparison-benchmarks.mjs and memory worker",
+      "replacement": "sampleGroupedBatch in benchmarkSampling.mjs",
+      "parity": "Check manager creation count and checkpoint order without clock reads.",
+      "retirement": "Keep setup and operations. Remove the delegate after its callers move."
+    },
+    {
+      "id": "group-js-sampling",
+      "role": "shared",
+      "paths": [
+        "util/benchmarkSampling.mjs"
+      ],
+      "callers": "runJsProfileBenchmarks",
+      "subject": "Caller-supplied grouped JS operation",
+      "operation": "Time first use, run untimed warmups and verify measured batch consumption",
+      "metrics": "performance.now ms per batch and signed heapUsed delta bytes",
+      "output": "Ordered observations on request and grouped midpoint medians",
+      "readers": "Grouped JS suite projection in comparison-benchmarks.mjs",
+      "replacement": "Shared sampler with grouped boundaries",
+      "parity": "Check GC order, distinct first use, signed heap deltas, even counts and count mismatch refusal.",
+      "retirement": "Keep shared sampling. Retire the suite projection when its final reader moves."
     },
     {
       "id": "group-java-launch",
@@ -412,10 +428,10 @@
       ],
       "callers": "Comparison and baseline JVM launches",
       "subject": "Released Java classpath or separate pinned source oracle",
-      "operation": "First use, warmups, measured groups and memory checkpoints",
-      "metrics": "System.nanoTime to ms, memory bytes",
-      "output": "Native group results",
-      "readers": "JS launchers",
+      "operation": "Time first use and whole measured groups. Warmups and memory checkpoint trials are untimed.",
+      "metrics": "System.nanoTime rounded to 0.001 ms per batch, nonnegative retained heap delta bytes",
+      "output": "Native group readings without summaries or a single memory trial",
+      "readers": "comparison-benchmarks.mjs and memory sampler",
       "replacement": "Java workload via locked launcher",
       "parity": "Match batch work, warmups and first-use boundaries.",
       "retirement": "Keep native workload. Remove duplicate lifecycle after migration."
@@ -662,6 +678,22 @@
       "replacement": "Shared process sampler",
       "parity": "Exercise launch failure and post-spawn death.",
       "retirement": "Keep one owner while referenced. Remove duplicates after parity."
+    },
+    {
+      "id": "group-statistics",
+      "role": "shared",
+      "paths": [
+        "util/owlapi-reference/comparison-statistics.mjs"
+      ],
+      "callers": "benchmarkSampling.mjs and comparison-benchmarks.mjs",
+      "subject": "Fresh native JS or Java batches",
+      "operation": "Validate group samples and compute midpoint medians with engine-specific rounding",
+      "metrics": "Batch ms and signed sampled JS or nonnegative retained Java heap delta bytes",
+      "output": "Grouped median wall time and heap delta",
+      "readers": "JS sampler, Java suite projection and fresh comparison verdict",
+      "replacement": "groupedMedian",
+      "parity": "Check odd and even groups, signed deltas, refusal of invalid readings and frozen summary replay.",
+      "retirement": "Keep the shared estimator while grouped workloads are measured."
     },
     {
       "id": "load-statistics",

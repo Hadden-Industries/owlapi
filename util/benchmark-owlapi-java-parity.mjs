@@ -3,10 +3,9 @@ import os from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { performance } from "node:perf_hooks";
 import { isDeepStrictEqual } from "node:util";
 import { randomUUID } from "node:crypto";
-import { median } from "./owlapi-reference/comparison-statistics.mjs";
+import { sampleGroupedBatch } from "./benchmarkSampling.mjs";
 import { loadPublicApi } from "./owlapi-reference/comparison-subject.mjs";
 import { readFrozenBenchmarkInput } from "./owlapi-reference/comparison-frozen-baselines.mjs";
 import { performanceWorkerReporter } from "./owlapi-reference/comparison-performance.mjs";
@@ -25,9 +24,11 @@ export const DEFAULT_JAVA_BASELINE_OUTPUT = path.resolve(
 );
 
 export async function loadBenchmarkApi({
-  packageDirectory = REPO_ROOT,
+  packageDirectory,
   consumerDirectory,
 } = {}) {
+  if (!packageDirectory)
+    throw new Error("Missing grouped benchmark package directory");
   const api = await loadPublicApi({
     packageDirectory,
     consumerDirectory,
@@ -686,12 +687,6 @@ export const BENCHMARK_DEFINITIONS = Object.freeze([
   },
 ]);
 
-const maybeGc = () => {
-  if (typeof globalThis.gc === "function") {
-    globalThis.gc();
-  }
-};
-
 export const buildAxiomBatch = (
   df,
   ns,
@@ -1104,17 +1099,18 @@ export const runJsProfileBenchmarks = async (
     runCount = 3,
     filterIds = null,
     sharedFixtures = null,
-    publicApi,
+    publicApi: api,
     memoryTrial,
+    observe,
   } = {},
 ) => {
+  if (!api) throw new Error("Missing grouped benchmark public API");
   const ownsFixtures = !sharedFixtures;
   const fixtures = sharedFixtures ?? prepareSharedFixtureDirectory();
   const filterSet =
     filterIds && filterIds.length > 0 ? new Set(filterIds) : null;
 
   try {
-    const api = publicApi ?? (await loadBenchmarkApi());
     const {
       OWLManager,
       OWLDocumentFormats,
@@ -2242,12 +2238,9 @@ export const runJsProfileBenchmarks = async (
       if (!op) {
         throw new Error(`Missing JS benchmark implementation for ${def.id}`);
       }
-      if (memoryTrial) await memoryTrial.checkpoint("before");
-      else maybeGc();
-      const firstUseStarted = performance.now();
-      const verificationCount = await op();
-      const firstUseWallMs = performance.now() - firstUseStarted;
       if (memoryTrial) {
+        await memoryTrial.checkpoint("before");
+        const verificationCount = await op();
         await memoryTrial.checkpoint("after");
         memoryTrial.emit({
           kind: "sample",
@@ -2260,46 +2253,17 @@ export const runJsProfileBenchmarks = async (
         return;
       }
 
-      for (let w = 0; w < warmupCount; w += 1) {
-        await op();
-      }
-
-      const measurements = [];
-      const wallSamples = [];
-      const heapSamples = [];
-
-      for (let r = 0; r < runCount; r += 1) {
-        maybeGc();
-        const beforeHeap = process.memoryUsage().heapUsed;
-        const start = performance.now();
-        const count = await op();
-        const wallMs = performance.now() - start;
-        const afterHeap = process.memoryUsage().heapUsed;
-        if (count !== verificationCount) {
-          throw new Error(
-            `Non-deterministic verification count for ${def.id} (${behaviorProfileId}): ${count} !== ${verificationCount}`,
-          );
-        }
-        const sampledHeapDeltaBytes = afterHeap - beforeHeap;
-        wallSamples.push(wallMs);
-        heapSamples.push(sampledHeapDeltaBytes);
-        measurements.push({
-          wallMs,
-          sampledHeapDeltaBytes,
-        });
-      }
-
-      results.push({
-        id: def.id,
-        category: def.category,
-        verificationCount,
-        firstUseWallMs,
-        measurements,
-        median: {
-          wallMs: median(wallSamples),
-          sampledHeapDeltaBytes: Math.round(median(heapSamples)),
-        },
-      });
+      results.push(
+        await sampleGroupedBatch({
+          id: def.id,
+          category: def.category,
+          behaviorProfileId,
+          operation: op,
+          warmupCount,
+          runCount,
+          observe,
+        }),
+      );
     }
 
     return {

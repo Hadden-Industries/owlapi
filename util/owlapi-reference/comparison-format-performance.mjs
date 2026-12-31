@@ -117,6 +117,7 @@ const evidenceFiles = [
   "../benchmarkEnvironment.mjs",
   "../benchmarkParserRegistries.mjs",
   "../benchmarkSampling.mjs",
+  "./comparison-statistics.mjs",
   "./comparison-load.mjs",
   "./comparison-evidence.mjs",
   "./comparison-fixtures.mjs",

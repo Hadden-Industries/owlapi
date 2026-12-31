@@ -5,6 +5,7 @@ import {
   medianEventLoopTimes,
   RUN_COUNT,
   WARMUP_COUNT,
+  sampleGroupedBatch,
   sampleHeap,
   sampleHeapWallLast,
   sampleEventLoop,
@@ -18,6 +19,44 @@ it("uses the accepted run policy and upper-middle median without sorting inputs"
   expect(median(values)).toBe(7);
   expect(values).toEqual([9, 2, 7, 1]);
   expect([WARMUP_COUNT, RUN_COUNT]).toEqual([1, 5]);
+});
+it("refuses a changed grouped count before emitting the invalid batch", async () => {
+  const operation = jest.fn().mockReturnValueOnce(100).mockReturnValue(99);
+  const observe = jest.fn();
+  await expect(
+    sampleGroupedBatch({
+      id: "batch",
+      category: "test",
+      behaviorProfileId: "normative-v1",
+      operation,
+      warmupCount: 0,
+      runCount: 2,
+      observe,
+    }),
+  ).rejects.toThrow(
+    "Non-deterministic verification count for batch (normative-v1): 99 !== 100",
+  );
+  expect(operation).toHaveBeenCalledTimes(2);
+  expect(observe).toHaveBeenCalledTimes(1);
+  expect(observe).toHaveBeenCalledWith(
+    expect.objectContaining({ phase: "first-use" }),
+  );
+});
+it("stops a failed group without emitting or retrying the failed operation", async () => {
+  const failure = new Error("interrupted");
+  const operation = jest
+    .fn()
+    .mockResolvedValueOnce(7)
+    .mockRejectedValue(failure);
+  const observe = jest.fn();
+  await expect(
+    sampleGroupedBatch({ operation, warmupCount: 0, runCount: 2, observe }),
+  ).rejects.toBe(failure);
+  expect(operation).toHaveBeenCalledTimes(2);
+  expect(observe).toHaveBeenCalledTimes(1);
+  expect(observe).toHaveBeenCalledWith(
+    expect.objectContaining({ phase: "first-use" }),
+  );
 });
 it("takes the median of each recorded interval independently", () => {
   expect(

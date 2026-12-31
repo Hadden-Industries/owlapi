@@ -29,7 +29,7 @@ import {
   measureComparisonWorker,
   summarizeBenchmarkMemory,
 } from "./comparison-performance.mjs";
-import { median } from "./comparison-statistics.mjs";
+import { groupedMedian } from "./comparison-statistics.mjs";
 import { verifyBenchmarkApiSemantics } from "../verify-benchmark-api-semantics.mjs";
 import { verifyBenchmarkIoSemantics } from "../verify-benchmark-io-semantics.mjs";
 import { readFrozenBenchmarkInput } from "./comparison-frozen-baselines.mjs";
@@ -412,6 +412,16 @@ function workloadComparisonReason(
   return null;
 }
 
+function freshGroupMedian(engine, row, runCount) {
+  if (
+    !Number.isSafeInteger(row.verificationCount) ||
+    !Number.isFinite(row.firstUseWallMs) ||
+    row.firstUseWallMs < 0
+  )
+    throw new Error(`Invalid timing samples for ${row.id}`);
+  return groupedMedian(engine, row.measurements, runCount);
+}
+
 export function benchmarkVerdict(
   { workload, definition },
   java,
@@ -433,30 +443,14 @@ export function benchmarkVerdict(
       !Number.isFinite(row.verificationCount) ||
       !Number.isFinite(row.median?.wallMs) ||
       row.median.wallMs < 0 ||
-      !Number.isFinite(row.median[heap]) ||
-      (fresh &&
-        (!Number.isFinite(row.firstUseWallMs) ||
-          row.firstUseWallMs < 0 ||
-          !Array.isArray(row.measurements) ||
-          row.measurements.length !== definition.runCount ||
-          row.measurements.some(
-            (sample) =>
-              !Number.isFinite(sample?.wallMs) ||
-              sample.wallMs < 0 ||
-              !Number.isFinite(sample[heap]),
-          )))
+      !Number.isFinite(row.median[heap])
     )
       throw new Error(`Invalid timing samples for ${definition.input}`);
     if (fresh) {
-      const wall = median(row.measurements.map(({ wallMs }) => wallMs));
-      const heapDelta = median(row.measurements.map((sample) => sample[heap]));
-      const roundedWall =
-        engine === "java" && definition.runCount % 2 === 0
-          ? Math.round(wall * 1000) / 1000
-          : wall;
+      const expected = freshGroupMedian(engine, row, definition.runCount);
       if (
-        row.median.wallMs !== roundedWall ||
-        row.median[heap] !== Math.round(heapDelta)
+        row.median.wallMs !== expected.wallMs ||
+        row.median[heap] !== expected[heap]
       )
         throw new Error(
           `Benchmark medians disagree with the raw samples for ${definition.input}`,
@@ -945,10 +939,15 @@ export async function runBenchmarkComparison(request, environment) {
           javaVersion: suite.javaVersion,
           javaVmName: suite.javaVmName,
           owlapiVersion: suite.owlapiVersion,
-          results: suite.results.map((row) => ({
-            ...row,
-            category: categories.get(row.id) ?? "Other",
-          })),
+          results: suite.results.map((row) => {
+            if (Object.hasOwn(row, "median"))
+              throw Error("Unexpected Java worker summary");
+            return {
+              ...row,
+              median: freshGroupMedian("java", row, args.runCount),
+              category: categories.get(row.id) ?? "Other",
+            };
+          }),
         };
       };
       const parameters = {
