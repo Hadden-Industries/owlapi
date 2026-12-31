@@ -280,7 +280,7 @@ const performanceModules = (...names) =>
 const statistics = "util/owlapi-reference/comparison-statistics.mjs";
 const pureProtocols = performanceModules("pairing", "parser-contract");
 const calculations = performanceModules("calculations", "comparison");
-const commands = performanceModules("cli", "campaign-cli");
+const commands = performanceModules("cli", "campaign-cli", "batch-suite");
 const records = performanceModules(
   "records",
   "append-recovery",
@@ -328,7 +328,11 @@ const measurementInternals = performanceModules(
   "worker-readings",
 );
 // Node-only readers compose admission checks and browser-safe estimators.
-const readers = performanceModules("block-reader", "preserve-reader");
+const readers = performanceModules(
+  "batch-reader",
+  "block-reader",
+  "preserve-reader",
+);
 const measurement = [
   ...performanceModules(
     "plan",

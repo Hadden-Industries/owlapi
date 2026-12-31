@@ -7,6 +7,7 @@ import {
   rm,
   writeFile,
 } from "node:fs/promises";
+import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -38,7 +39,7 @@ const native = {
   lockSha256: "a".repeat(64),
   jars: Array.from({ length: 64 }, (_, i) => ({ repositoryPath: String(i) })),
 };
-const jdk = { version: "test" };
+const jdk = { version: "21" };
 const reference = jest.fn(async () => ({ oracle: native, jdk }));
 jest.unstable_mockModule("../owlapi-reference/comparison-oracle.mjs", () => ({
   ...oracle,
@@ -76,21 +77,74 @@ const install = jest.fn(async ({ source }, scratch) => {
   };
 });
 jest.unstable_mockModule("./subject.mjs", () => ({ installSubject: install }));
-for (const path of ["../../index.js", "./runner.mjs"])
-  jest.unstable_mockModule(path, () => {
-    throw Error("Unexpected runtime import: " + path);
-  });
+jest.unstable_mockModule("../../index.js", () => {
+  throw Error("Unexpected checkout import");
+});
+const loadRunner = jest.fn(() => {
+  throw Error("Unexpected runner import");
+});
+jest.unstable_mockModule("./runner.mjs", loadRunner);
 for (const name of ["api", "io"])
   jest.unstable_mockModule(`../verify-benchmark-${name}-semantics.mjs`, () => {
     throw Error("Unexpected correctness harness");
   });
+const benchmarks =
+  await import("../owlapi-reference/comparison-benchmarks.mjs");
+const semantics = jest.fn();
+const cold = [];
+jest.unstable_mockModule(
+  "../owlapi-reference/comparison-benchmarks.mjs",
+  () => ({
+    ...benchmarks,
+    runBenchmarkApiSemanticsComparison: semantics,
+    async *prepareBenchmarkMemory({ definitions, protocol }) {
+      for (const turn of benchmarks.benchmarkMemoryTrials(
+        definitions,
+        protocol,
+      )) {
+        const js = turn.engine !== "java";
+        yield {
+          ...turn,
+          check: jest.fn(),
+          launch: async () => {
+            cold.push(turn.engine);
+            return {
+              kind: "sample",
+              status: "completed",
+              ...turn.identity,
+              input: turn.input,
+              verificationCount: 7,
+              ...(js
+                ? {
+                    behaviorProfileId: turn.engine,
+                    nodeVersion: process.version,
+                  }
+                : {
+                    javaVersion: jdk.version,
+                    owlapiVersion: oracle.oracleVersion,
+                  }),
+              checkpoints: ["before", "after"].map((phase) => ({
+                phase,
+                rssBytes: 100,
+                peakRssBytes: 200,
+                heapUsedBytes: 20,
+                heapTotalBytes: 50,
+                ...(js && { externalBytes: 10, arrayBufferBytes: 5 }),
+              })),
+            };
+          },
+        };
+      }
+    },
+  }),
+);
 const {
   planBatchTrial,
   verifyBatchTrial,
   batchFixtures,
   batchJavaEnvironment,
 } = await import("./batch-plan.mjs");
-const { performanceCommand } = await import("./cli.mjs");
+const { performanceCommand, batchSuiteCommand } = await import("./cli.mjs");
 const { planDigest } = await import("./records.mjs");
 const { benchmarkPolicy, measurementMethod } = await import("./plan.mjs");
 let scratch;
@@ -175,6 +229,7 @@ test.each([
       ...options,
     );
     const { plan, cases } = result;
+    expect(loadRunner).not.toHaveBeenCalled();
     const isJava = source === "java-release";
     const engine = isJava ? "java" : "javascript";
     expect(plan).toMatchObject({
@@ -213,12 +268,37 @@ test.each([
   30_000,
 );
 
+test("internal suite owns the exclusive lock through acquisition and cleanup", async () => {
+  const lockPath = join(scratch, "lock.sqlite");
+  const directory = join(scratch, "runs");
+  let owned;
+  jest.unstable_mockModule("./batch-suite.mjs", () => ({
+    async runSealedBenchmarkComparison(request, environment, owner) {
+      expect(owner).toMatchObject({ lockPath, directory });
+      owned = owner.scratch;
+      await access(owned);
+      const other = new DatabaseSync(lockPath, { timeout: 0 });
+      try {
+        expect(() => other.exec("BEGIN EXCLUSIVE")).toThrow(/locked/u);
+      } finally {
+        other.close();
+      }
+      return "sealed";
+    },
+  }));
+  expect(await batchSuiteCommand({}, {}, { directory, lockPath })).toBe(
+    "sealed",
+  );
+  await expect(access(owned)).rejects.toMatchObject({ code: "ENOENT" });
+}, 30000);
+
 test("CLI refuses live or mixed batch requests before admission", async () => {
   const archive = ["--source", "archive", "--archive", "local.tgz"];
   const profile = ["--profile", "normative-v1"];
   await expect(command(...group, ...archive, ...profile)).rejects.toThrow(
     /require --dry-run/u,
   );
+  expect(loadRunner).not.toHaveBeenCalled();
   for (const extra of [
     ["--like", "unused"],
     ["--rounds", "1"],
@@ -393,4 +473,150 @@ test.each(["archive", "npm"])(
     );
   },
   30_000,
+);
+
+// Replace only native boundaries. Cross the serialized grant, actual timed
+// and cold writers, whole-set preflight and receipt replay in one command.
+(process.platform === "win32" ? test : test.skip)(
+  "sealed suite drains protected stages and keeps both profiles diagnostic",
+  async () => {
+    jest.unstable_unmockModule("./runner.mjs");
+    jest.unstable_unmockModule("./batch-suite.mjs");
+    const job = await import("../owlapi-reference/comparison-job.mjs");
+    const { batchBinding } = await import("./batch-progress.mjs");
+    const stages = [];
+    const profiles = ["java-owlapi-5.5.1", "normative-v1"];
+    const lockPath = join(scratch, "suite.sqlite");
+    const directory = join(scratch, "runs");
+    const outputDirectory = join(scratch, "witness");
+    let witness;
+    semantics.mockImplementation(async ({ action }, environment) => {
+      if (action === "run") {
+        expect(witness).toBeUndefined();
+        const { identity } = await environment.benchmarkSubject();
+        witness = {
+          schemaVersion: 2,
+          subject: identity,
+          fixtureSha256: definition.fixtureSha256,
+          evidence: {
+            summary: { failed: 0 },
+            java: jdk,
+            classpathLockSha256: native.lockSha256,
+            syntaxCount: 2,
+            importClosureCount: 2,
+          },
+          cases: profiles.map((behaviorProfileId) => ({
+            groupId: second,
+            behaviorProfileId,
+            status: "passed",
+            admission: "independently-witnessed",
+            semanticMatch: true,
+          })),
+        };
+      }
+      return structuredClone(witness);
+    });
+    jest.unstable_mockModule("./measurement-host.mjs", () => ({
+      preserveLoadWorkerFlags: jest.fn(),
+      measurementHost: async ({ nodeHeapMiB, memoryBudgetMiB }) => ({
+        environment: {
+          platform: "win32",
+          release: "11",
+          arch: process.arch,
+          cpu: "CPU",
+          runtime: process.version,
+          heapMiB: nodeHeapMiB,
+          jobMiB: memoryBudgetMiB,
+          affinity: "all",
+          power: "balanced",
+          qos: "power-throttling-control/state=0/0",
+          compileCache: false,
+        },
+        outside: async () => [1, 2, 100],
+      }),
+    }));
+    jest.unstable_mockModule("./batch-launch.mjs", () => ({
+      prepareBatch: async (_, payload) => ({
+        check: jest.fn(),
+        launch: async () => ({
+          status: "completed",
+          binding: batchBinding(payload),
+          phases: [
+            {
+              id: second,
+              verificationCount: 7,
+              firstUseWallMs: 0,
+              warmupCount: 0,
+              measurements: [
+                payload.row.definition.engine === "java"
+                  ? { wallMs: 0.1, retainedHeapDeltaBytes: 21 }
+                  : { wallMs: 0.2, sampledHeapDeltaBytes: -14 },
+              ],
+            },
+          ],
+        }),
+      }),
+    }));
+    jest.unstable_mockModule("../owlapi-reference/comparison-job.mjs", () => ({
+      ...job,
+      async runWindowsComparisonJob(input, environment) {
+        const { grant, ...request } = JSON.parse(JSON.stringify(input));
+        stages.push(request.batchStage ?? request.plan.engine);
+        const { runInstalledSchedule } = await import("./runner.mjs");
+        let result;
+        await runInstalledSchedule(request, environment, grant, (value) => {
+          result = JSON.parse(JSON.stringify(value));
+        });
+        await expect(
+          runInstalledSchedule(request, environment, grant, jest.fn()),
+        ).rejects.toThrow("Expired controller grant");
+        return result;
+      },
+    }));
+    const view = await batchSuiteCommand(
+      { action: "run", input: [second] },
+      {
+        benchmarkMode: "live",
+        benchmarkParameters: {
+          syntaxCount: 2,
+          importClosureCount: 2,
+          warmupCount: 0,
+          runCount: 1,
+        },
+        performanceProtocol: { coldSamples: 1 },
+        outputDirectory,
+        javaHome: scratch,
+        mavenDirectory: scratch,
+      },
+      {
+        directory,
+        lockPath,
+        javascript: { source: "archive", archive: "local.tgz" },
+      },
+    );
+    expect(stages).toEqual([
+      "witness",
+      "java",
+      "javascript",
+      "javascript",
+      "memory",
+    ]);
+    expect(cold).toEqual(["java", ...profiles]);
+    expect(view.receipts.timed).toHaveLength(3);
+    expect(view.receipts.cold).toHaveLength(3);
+    expect(view.cases).toMatchObject(
+      profiles.map((behaviorProfileId) => ({
+        behaviorProfileId,
+        status: "diagnostic-only",
+        java: { median: { wallMs: 0.1, retainedHeapDeltaBytes: 21 } },
+        js: { median: { wallMs: 0.2, sampledHeapDeltaBytes: -14 } },
+        memory: { status: "diagnostic-only" },
+      })),
+    );
+    for (const row of view.cases) {
+      expect(row).not.toHaveProperty("ratioVsJava");
+      expect(row.memory).not.toHaveProperty("peakRssRatio");
+    }
+  },
+  60000,
 );

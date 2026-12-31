@@ -766,8 +766,66 @@ async function readBenchmarkMemory(output, definitions, protocol, receipts) {
   return raw;
 }
 
+function benchmarkRows(
+  entries,
+  { javaSuite, jsSuites, javaBasis, witness, protocol, memory },
+) {
+  return entries.map(({ caseId, definition, workload }, index) => {
+    const java = javaSuite.results.find((row) => row.id === definition.input);
+    const js = jsSuites
+      .get(definition.behaviorProfileId)
+      .results.find((row) => row.id === definition.input);
+    if (!java || !js)
+      throw new Error(`Missing worker observation for ${definition.input}`);
+    return {
+      caseId,
+      input: definition.input,
+      behaviorProfileId: definition.behaviorProfileId,
+      ...benchmarkVerdict(
+        { workload, definition },
+        java,
+        js,
+        javaBasis,
+        witness?.cases[index],
+      ),
+      memory: benchmarkMemoryVerdict(
+        entries[index],
+        java,
+        js,
+        javaBasis,
+        witness?.cases[index],
+        protocol,
+        memory.raw.get(definition.input),
+      ),
+      java,
+      js,
+    };
+  });
+}
+
+// Even a successful independent semantics check does not supply a schedule
+// or controls for these standalone observations.
+function standaloneRow({ memory, ...row }) {
+  const reason = "Standalone API observations";
+  if (row.status === "qualified") {
+    delete row.ratioVsJava;
+    delete row.witnessCaseId;
+    Object.assign(row, { status: "diagnostic-only", reason });
+  }
+  if (memory.status === "qualified")
+    memory = {
+      java: memory.java,
+      js: memory.js,
+      status: "diagnostic-only",
+      reason,
+    };
+  return { ...row, memory };
+}
+
 /** Run or verify the public API workloads in the case registry. */
-export async function runBenchmarkComparison(request, environment) {
+export async function runBenchmarkComparison(request, environment, acquire) {
+  if (acquire && request.action !== "run")
+    throw Error("Sealed acquisition requires a new run");
   const entries = benchmarkComparisonCases(
     request,
     environment.benchmarkParameters,
@@ -945,6 +1003,51 @@ export async function runBenchmarkComparison(request, environment) {
   }
   const { warmupCount, runCount, syntaxCount, importClosureCount } =
     definitions[0];
+  // Only the lock-owning performance command supplies this private adapter.
+  // Never run legacy installation, baseline mutation or report publication.
+  if (acquire) {
+    if (!["live", "frozen"].includes(mode))
+      throw Error("Sealed acquisition cannot replace a Java baseline");
+    if (mode === "live" && baselinePath !== undefined)
+      throw Error("A live suite cannot select a frozen Java baseline");
+    const result = await acquire({
+      entries,
+      mode,
+      coldSamples,
+      baselinePath,
+      output,
+      javaHome: environment.javaHome,
+      mavenDirectory: environment.mavenDirectory,
+      limits: {
+        javaHeapMiB: environment.javaHeapMiB,
+        nodeHeapMiB: environment.nodeHeapMiB,
+        memoryBudgetMiB: environment.memoryBudgetMiB,
+        envelopeName: environment.envelopeName,
+      },
+    });
+    const { binding, receipts, witness, protocol } = result;
+    return {
+      scenario: "api-benchmarks",
+      mode,
+      ...binding,
+      receipts,
+      ...(witness && { witnessSha256: comparisonIdentity(witness) }),
+      memoryProtocol: protocol,
+      cases: benchmarkRows(entries, {
+        ...result,
+        javaBasis: binding.javaBasis,
+        witness: witness && {
+          cases: entries.map(({ definition }) =>
+            witness.cases.find(
+              (row) =>
+                row.groupId === definition.input &&
+                row.behaviorProfileId === definition.behaviorProfileId,
+            ),
+          ),
+        },
+      }).map(standaloneRow),
+    };
+  }
   if (mode === "refresh" && request.input)
     throw new Error("A baseline refresh requires the complete workload roster");
   await mkdir(output);
@@ -1088,36 +1191,13 @@ export async function runBenchmarkComparison(request, environment) {
           protocol,
         })
       : { receipts: [], raw: new Map() };
-    const cases = entries.map(({ caseId, definition, workload }, index) => {
-      const java = javaSuite.results.find((row) => row.id === definition.input);
-      const js = jsSuites
-        .get(definition.behaviorProfileId)
-        .results.find((row) => row.id === definition.input);
-      if (!java || !js)
-        throw new Error(`Missing worker observation for ${definition.input}`);
-      return {
-        caseId,
-        input: definition.input,
-        behaviorProfileId: definition.behaviorProfileId,
-        ...benchmarkVerdict(
-          { workload, definition },
-          java,
-          js,
-          javaBasis,
-          witness?.cases[index],
-        ),
-        memory: benchmarkMemoryVerdict(
-          entries[index],
-          java,
-          js,
-          javaBasis,
-          witness?.cases[index],
-          protocol,
-          memory.raw.get(definition.input),
-        ),
-        java,
-        js,
-      };
+    const cases = benchmarkRows(entries, {
+      javaSuite,
+      jsSuites,
+      javaBasis,
+      witness,
+      protocol,
+      memory,
     });
     const report = {
       schemaVersion: 4,

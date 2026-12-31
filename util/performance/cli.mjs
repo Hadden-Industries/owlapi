@@ -220,10 +220,7 @@ export async function performanceCommand([command, ...args], lockPath) {
     );
   const { measurementMethod, planMeasurement } = await import("./plan.mjs");
   const method = command === "measure" ? await measurementMethod() : undefined;
-  return withComparisonHostLock(async () => {
-    await recoverRuns(directory, (path) =>
-      console.error("Unverified incomplete opening: " + path),
-    );
+  return withRunDirectory(directory, lockPath, async () => {
     if (command === "list") return listRuns(directory);
     if (values.source === "java-release" && values.test === "ontology.load") {
       const { "dry-run": dryRun, ...options } = values;
@@ -295,7 +292,41 @@ export async function performanceCommand([command, ...args], lockPath) {
         prompt: retryPrompt(),
       });
     });
+  });
+}
+
+function withRunDirectory(directory, lockPath, operation) {
+  return withComparisonHostLock(async () => {
+    await recoverRuns(directory, (path) =>
+      console.error("Unverified incomplete opening: " + path),
+    );
+    return operation();
   }, lockPath);
+}
+
+// Internal cutover adapter only. No public selector starts a batch.
+export async function batchSuiteCommand(
+  request,
+  environment,
+  { directory: requested, lockPath, javascript },
+) {
+  const directory = runDirectory({ directory: requested });
+  const { measurementMethod } = await import("./plan.mjs");
+  const method = await measurementMethod();
+  return withRunDirectory(directory, lockPath, () =>
+    withMeasurementScratch(async (scratch) => {
+      const { runSealedBenchmarkComparison } =
+        await import("./batch-suite.mjs");
+      return runSealedBenchmarkComparison(request, environment, {
+        method,
+        scratch,
+        directory,
+        lockPath,
+        javascript,
+        prompt: retryPrompt(),
+      });
+    }),
+  );
 }
 
 function retryPrompt() {

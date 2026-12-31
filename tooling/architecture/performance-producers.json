@@ -879,8 +879,8 @@
         "util/performance/cli.mjs"
       ],
       "callers": "performance measure",
-      "subject": "npm or archive JS consumer, or locked Java release for dry-run only",
-      "operation": "Plan or start standalone JS loads. Pass like intent to installSubject so --like can select changed archive bytes as a new subject. Plan Java loads without installing JS or enabling live trials.",
+      "subject": "npm or archive JS consumer, or locked Java release",
+      "operation": "Start standalone JS loads. Pass like intent to installSubject so --like can select changed archive bytes as a new subject. Java loads and API batches remain dry-run only.",
       "metrics": "hrtime.bigint ns and peak working set bytes",
       "output": "Local run or dry plan",
       "readers": "performance list and compare",
@@ -925,19 +925,20 @@
       "id": "batch-trial",
       "role": "shared",
       "paths": [
+        "util/performance/batch-suite.mjs",
         "util/performance/batch-launch.mjs",
         "util/performance/batch-memory.mjs",
         "util/performance/batch-progress.mjs",
         "util/performance/batch-worker.mjs"
       ],
-      "callers": "Guarded program trial in runner.mjs and internal runBatchMemory adapter (offline tests only)",
+      "callers": "Internal batchSuiteCommand and protected runner.mjs stages before cutover (offline tests only)",
       "subject": "Installed JavaScript consumer or admitted release JVM",
-      "operation": "Launch one ordered API suite and validate its native observation prefix",
+      "operation": "Admit a single Java suite and independent JS profile suites. Check fresh semantics and cold rotation or bind historical Java as context. Validate native prefixes and sealed handoffs.",
       "metrics": "First use and measured wall ms, JS sampled or Java retained heap delta bytes, separate rotating cold process checkpoints in bytes",
       "output": "Worker progress for the shared standalone writer",
       "readers": "Program trial controller and v3 run reader",
       "replacement": "Shared program lifecycle with native batch workers",
-      "parity": "batch-trial.test.mjs checks binding, ordering, interruption and native units. batch-memory.test.mjs and records.test.mjs check cold rotation, partial failures, witness and sealed batch links without comparison credit.",
+      "parity": "batch-suite.test.mjs checks refusal. batch-plan.test.mjs crosses the guarded command and replays all native receipts without comparison credit. batch-trial.test.mjs checks binding, ordering, interruption and native units. batch-memory.test.mjs and records.test.mjs check cold rotation, partial failures, witness and sealed batch links without comparison credit.",
       "retirement": "Keep the shared path when retiring independent timing producers."
     },
     {
@@ -1416,11 +1417,12 @@
       "paths": [
         "util/performance/comparison.mjs",
         "util/performance/preserve-reader.mjs",
+        "util/performance/batch-reader.mjs",
         "util/performance/calculations.mjs"
       ],
-      "callers": "savedComparison",
-      "subject": "Validated run sets including sealed preserve trials and all local confirmations",
-      "operation": "Calculate paired or independent comparisons and separate correction medians by case, order and metric",
+      "callers": "savedComparison and readBatchSuite",
+      "subject": "Validated run sets including sealed preserve trials and all local confirmations, or one complete standalone API batch",
+      "operation": "Calculate paired or independent comparisons and separate correction medians by case, order and metric. Reconstruct native grouped results from a pinned API receipt without comparative credit.",
       "metrics": "ns, ms, bytes, ratios and uncertainty",
       "output": "Computed values",
       "readers": "CLI comparison",

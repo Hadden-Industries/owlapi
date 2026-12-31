@@ -30,7 +30,9 @@ jest.unstable_mockModule("../owlapi-reference/comparison-fixtures.mjs", () => ({
 }));
 const { measureComparisonWorker } =
   await import("../owlapi-reference/comparison-performance.mjs");
-const { newRunId, readRun, recoverRuns } = await import("./records.mjs");
+const { newRunId, planDigest, readRun, recoverRuns } =
+  await import("./records.mjs");
+const { readBatchSuite } = await import("./batch-reader.mjs");
 const { planBatchTrial } = await import("./batch-plan.mjs");
 const { runInstalledProtocol, runVerifiedController } =
   await import("./runner.mjs");
@@ -42,6 +44,10 @@ let scratch;
 
 beforeAll(async () => {
   directory = await realpath(await mkdtemp(join(tmpdir(), "owlapi-group-")));
+});
+
+// Keep the native Java and progress tests independent of npm installation.
+async function installFixture() {
   const archive = join(directory, "fixture.tgz");
   scratch = join(directory, "trial");
   await mkdir(scratch);
@@ -71,7 +77,7 @@ beforeAll(async () => {
     },
     scratch,
   );
-}, 60_000);
+}
 
 afterAll(async () => {
   if (directory) await rm(directory, { recursive: true });
@@ -94,6 +100,7 @@ function observation(id, phase, measurement, behaviorProfileId) {
 // A dependency-free local package goes through actual installation and
 // authentication. Only the child is replaced. Never run a performance study.
 async function execute(outcome, outside) {
+  if (!selection) await installFixture();
   const { plan, cases, requests, subject } = selection;
   const { consumerDirectory, packageDirectory, runtimeEdges, controlDigest } =
     subject;
@@ -146,7 +153,7 @@ async function execute(outcome, outside) {
       const { behaviorProfileId } = payload.row.definition;
       for (const id of fixture) {
         stream.accept(
-          observation(id, "first-use", { wallMs: 0 }, behaviorProfileId),
+          observation(id, "first-use", { wallMs: 0.125 }, behaviorProfileId),
         );
         stream.accept(observation(id, "warmup", null, behaviorProfileId));
         if (outcome === "timeout") {
@@ -183,7 +190,46 @@ async function execute(outcome, outside) {
     runInstalledProtocol(request, host, prepare),
   );
   expect(launches).toBe(1);
-  return readRun(path);
+  const record = await readRun(path);
+  const receipt = {
+    run: request.run,
+    digest: planDigest(plan, cases),
+    sha256: record.end.sha256,
+  };
+  if (outcome === "completed") {
+    const suite = await readBatchSuite(path, receipt);
+    expect(suite).toEqual({
+      nodeVersion: process.version,
+      behaviorProfileId: "normative-v1",
+      results: fixture.map((id, i) => ({
+        id,
+        category: i
+          ? "DataFactory & Structural Model"
+          : "Manager & Configuration",
+        verificationCount: 100,
+        firstUseWallMs: 0.125,
+        measurements: [{ wallMs: 0, sampledHeapDeltaBytes: -17 }],
+        median: { wallMs: 0, sampledHeapDeltaBytes: -17 },
+      })),
+    });
+    for (const change of [
+      { run: newRunId() },
+      { sha256: "0".repeat(64) },
+      { digest: planDigest(plan, [changedCount(cases[0])]) },
+    ])
+      await expect(
+        readBatchSuite(path, { ...receipt, ...change }),
+      ).rejects.toThrow("Different batch");
+  } else {
+    await expect(readBatchSuite(path, receipt)).rejects.toThrow(
+      "Unsuccessful API batch",
+    );
+  }
+  return record;
+}
+
+function changedCount(row) {
+  return { ...row, definition: { ...row.definition, runCount: 2 } };
 }
 
 test("one process and observation window for two ordered API workloads", async () => {
@@ -264,6 +310,13 @@ test("recover completed warmups after host interruption", async () => {
   ).rejects.toThrow("Interrupted polling");
   const [path] = await recoverRuns(directory);
   const record = await readRun(path);
+  await expect(
+    readBatchSuite(path, {
+      run: record.run.run,
+      digest: planDigest(selection.plan, selection.cases),
+      sha256: record.end.sha256,
+    }),
+  ).rejects.toThrow("Interrupted API batch");
   expect(record.workers[0]).toMatchObject({
     status: "failed",
     reason: "timeout",
@@ -434,6 +487,26 @@ test("a separate source-file Java launch retains a complete standalone suite", a
   );
   expect(launches).toBe(1);
   const record = await readRun(path);
+  const receipt = {
+    run: request.run,
+    digest: planDigest(plan, cases),
+    sha256: record.end.sha256,
+    jdk: { version: "21" },
+  };
+  await expect(readBatchSuite(path, receipt)).resolves.toMatchObject({
+    javaVersion: "21",
+    owlapiVersion: subject.identity.version,
+    results: fixture.map((id) => ({
+      id,
+      verificationCount: 100,
+      firstUseWallMs: 0,
+      measurements: [{ wallMs: 0, retainedHeapDeltaBytes: 13 }],
+      median: { wallMs: 0, retainedHeapDeltaBytes: 13 },
+    })),
+  });
+  await expect(
+    readBatchSuite(path, { ...receipt, jdk: { version: "22" } }),
+  ).rejects.toThrow("Different JDK");
   expect(record.workers[0]).toMatchObject({
     status: "completed",
     phases: fixture.map((id) => ({

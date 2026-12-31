@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { readFile, realpath } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
+import { jsonEquals } from "../../scripts/canonical-json.mjs";
 import { PACKAGE_NAME } from "../../scripts/package-identity.mjs";
 import {
   BENCHMARK_DEFINITIONS,
@@ -11,6 +12,7 @@ import {
 import {
   benchmarkComparisonCases,
   benchmarkFixtureDigest,
+  runBenchmarkApiSemanticsComparison,
 } from "../owlapi-reference/comparison-benchmarks.mjs";
 import { selectComparisonEnvelope } from "../owlapi-reference/comparison-envelopes.mjs";
 import {
@@ -23,7 +25,10 @@ import {
   count,
   javaIdentity,
   measurementMethod,
+  releasedJavaIdentity,
 } from "./plan.mjs";
+import { admitBenchmarkReference } from "../owlapi-reference/comparison-oracle.mjs";
+import { requireBenchmarkWitness } from "./block-observation.mjs";
 import { checkBatchCounts, planDigest } from "./records.mjs";
 import { verifiedRuntimeFiles } from "./runtime-index.mjs";
 import { installSubject } from "./subject.mjs";
@@ -248,20 +253,19 @@ export async function verifyBatchTrial(request) {
   let identity;
   if (definition.engine === "java") {
     identity = await javaIdentity(settings, scratch);
-    assert.deepEqual(requests, [{ scratch, values }]);
+    assert.ok(jsonEquals(requests, [{ scratch, values }]));
   } else {
     [identity] = plan.packages;
     const { consumerDirectory, packageDirectory, controlDigest, runtimeEdges } =
       request;
-    assert.deepEqual(
-      requests,
-      [
+    assert.ok(
+      jsonEquals(requests, [
         {
           scratch,
           values,
           binding: installedBinding({ identity, controlDigest, runtimeEdges }),
         },
-      ],
+      ]),
       "Batch installation binding changed",
     );
     assert.equal(identity.source, values.source ?? "archive");
@@ -294,7 +298,119 @@ export async function verifyBatchTrial(request) {
     definition,
     batchFixtures(request),
   );
-  assert.deepEqual(plan, expected.plan, "Batch plan changed");
-  assert.deepEqual(cases, expected.cases, "Batch inputs changed");
+  assert.ok(jsonEquals(plan, expected.plan), "Batch plan changed");
+  assert.ok(jsonEquals(cases, expected.cases), "Batch inputs changed");
   return identity.installed ?? identity.orderedIdentity;
+}
+
+// Rebuild all runtime-only inputs on each side of the Job boundary. A
+// serialized package directory or classpath never constitutes admission.
+export async function admitBatchSources({ sources, witnessDirectory }) {
+  assert.ok(
+    sources.length &&
+      new Set(sources.map(({ scratch }) => scratch)).size === sources.length,
+    "Expected independent batch roots",
+  );
+  for (const source of sources) await verifyBatchTrial(source);
+  const java = sources[0].plan.engine === "java" ? sources[0] : null;
+  const js = sources.slice(java ? 1 : 0);
+  assert.ok(
+    js.length && js.every(({ plan }) => plan.engine === "javascript"),
+    "Expected JavaScript profiles after optional Java",
+  );
+  const [first] = js;
+  const {
+    workloadIds,
+    syntaxCount,
+    importClosureCount,
+    warmupCount,
+    runCount,
+    fixtureSha256,
+  } = first.cases[0].definition;
+  const profiles = js.map(({ cases }) => cases[0].definition.behaviorProfileId);
+  const selection = {
+    input: workloadIds,
+    ...(profiles.length === 1 && { profile: profiles[0] }),
+  };
+  const benchmarkParameters = {
+    syntaxCount,
+    importClosureCount,
+    warmupCount,
+    runCount,
+  };
+  const definitions = benchmarkComparisonCases(
+    selection,
+    benchmarkParameters,
+  ).map(({ caseId, definition }) => ({ caseId, ...definition }));
+  assert.deepEqual(profiles, [
+    ...new Set(definitions.map(({ behaviorProfileId }) => behaviorProfileId)),
+  ]);
+  for (const source of sources) {
+    const row = source.cases[0].definition;
+    assert.deepEqual(row.workloadIds, workloadIds);
+    assert.equal(row.fixtureSha256, fixtureSha256);
+    for (const [key, count] of Object.entries(benchmarkParameters))
+      assert.equal(row[key], count);
+    assert.deepEqual(
+      source.plan,
+      source === java
+        ? { ...first.plan, engine: "java", packages: source.plan.packages }
+        : first.plan,
+    );
+  }
+  const { packageDirectory, consumerDirectory } = first;
+  const selected = {
+    packageDirectory,
+    consumerDirectory,
+    identity: first.plan.packages[0],
+  };
+  const fixtures = batchFixtures(java ?? first);
+  const environment = {
+    ...(java
+      ? await batchJavaEnvironment(java)
+      : await selectComparisonEnvelope(
+          { envelopeName: "standard" },
+          workloadIds,
+        )),
+    outputDirectory: witnessDirectory,
+    benchmarkParameters,
+  };
+  const reference = java
+    ? await admitBenchmarkReference(environment, java.scratch)
+    : null;
+  if (java)
+    assert.deepEqual(
+      releasedJavaIdentity(environment, reference.oracle, reference.jdk),
+      java.plan.packages[0],
+    );
+  return {
+    selection,
+    definitions,
+    fixtures,
+    fixtureSha256,
+    selected,
+    environment,
+    reference,
+  };
+}
+
+export async function validateBatchWitness(context, action) {
+  const {
+    selection,
+    environment,
+    selected,
+    fixtures,
+    fixtureSha256,
+    reference,
+  } = context;
+  const report = await runBenchmarkApiSemanticsComparison(
+    { ...selection, action },
+    {
+      ...environment,
+      benchmarkSubject: async () => selected,
+      benchmarkFixtures: fixtures,
+    },
+  );
+  requireBenchmarkWitness(report, fixtureSha256, reference);
+  return report;
 }

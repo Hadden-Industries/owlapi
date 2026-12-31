@@ -293,6 +293,7 @@ export function requireMeasurementHost() {
 /** Run under one Job admission on Windows.
  * Errors after opening a run leave its partial for the next recovery pass. */
 export async function measureRun({
+  batchReceipt = false,
   lockPath,
   plan,
   cases,
@@ -329,7 +330,15 @@ export async function measureRun({
     controlDigest: subject.controlDigest,
     run: newRunId(),
   });
-  return dispatchJob(request, subject, lockPath, prompt);
+  if (batchReceipt) assert.equal(plan.protocol, "api-batch/1");
+  return dispatchJob(
+    request,
+    subject,
+    lockPath,
+    prompt,
+    undefined,
+    batchReceipt,
+  );
 }
 
 /** One Job per share under the caller's lock. Return paths in subject order:
@@ -490,7 +499,49 @@ async function checkRoots(slots) {
     throw Error("Expected independent installations");
 }
 
-async function dispatchJob(request, subject, lockPath, prompt, replay) {
+// The same launcher, lock grant, drain and append recovery cover the
+// independent correctness witness and the full rotating cold roster.
+export function dispatchBatchStage({ request, lockPath, prompt }) {
+  requireMeasurementHost();
+  assert.ok(["witness", "memory"].includes(request.batchStage));
+  return dispatchJob(structuredClone(request), null, lockPath, prompt);
+}
+
+async function installedBatchStage(request, host) {
+  const { admitBatchSources, validateBatchWitness } =
+    await import("./batch-plan.mjs");
+  const context = await admitBatchSources(request);
+  assert.ok(context.reference);
+  const recheck = async () => {
+    await admitBatchSources(request);
+  };
+  if (request.batchStage === "witness") {
+    const witness = await validateBatchWitness(context, "run");
+    await recheck();
+    const verified = await validateBatchWitness(context, "verify");
+    assert.equal(comparisonIdentity(verified), comparisonIdentity(witness));
+    return comparisonIdentity(verified);
+  }
+  assert.equal(request.batchStage, "memory");
+  const { runBatchMemory } = await import("./batch-memory.mjs");
+  return runBatchMemory(
+    {
+      ...context,
+      directory: request.directory,
+      participants: request.participants,
+    },
+    { host, recheck, appendObservedWorker, observeWindow },
+  );
+}
+
+async function dispatchJob(
+  request,
+  subject,
+  lockPath,
+  prompt,
+  replay,
+  batchReceipt = false,
+) {
   const { directory, scratch } = request;
   const envelope = await selectComparisonEnvelope(
     { envelopeName: request.plan.envelope },
@@ -501,27 +552,38 @@ async function dispatchJob(request, subject, lockPath, prompt, replay) {
       assert.deepEqual(preset.controller, envelope.envelope);
   }
   try {
-    return await runVerifiedController(
+    const dispatch = () =>
+      dispatchComparisonController(
+        (grant) =>
+          runWindowsComparisonJob(
+            { ...request, grant },
+            {
+              ...envelope,
+              measurementHostPath: join(scratch, "host-observations.jsonl"),
+            },
+            controller,
+          ),
+        lockPath,
+        { requireConsumption: Boolean(request.batchStage || batchReceipt) },
+      );
+    if (request.batchStage) return await dispatch();
+    let prepared;
+    const result = await runVerifiedController(
       request,
       subject,
-      () =>
-        dispatchComparisonController(
-          (grant) =>
-            runWindowsComparisonJob(
-              { ...request, grant },
-              {
-                ...envelope,
-                measurementHostPath: join(scratch, "host-observations.jsonl"),
-              },
-              controller,
-            ),
-          lockPath,
-        ),
+      async () => (prepared = await dispatch()),
       replay,
     );
+    return batchReceipt
+      ? { path: result, run: request.run, sha256: prepared.end.sha256 }
+      : result;
   } catch (error) {
     if (error instanceof ControllerDrainError) throw error;
-    const runs = (request.slots ?? [request]).map((slot) => slot.run);
+    if (request.batchStage === "witness") throw error;
+    const runs =
+      request.batchStage === "memory"
+        ? request.participants.map(({ header }) => header.run.run)
+        : (request.slots ?? [request]).map((slot) => slot.run);
     // Route just the failed append. The recovery owner authenticates the
     // complete frame, physical prefix and row before changing any bytes.
     const frame = appendFailureFrame(error) ?? error.cause?.stdout;
@@ -643,6 +705,12 @@ export async function runInstalledSchedule(
 ) {
   requireMeasurementHost();
   return withComparisonController(grant ?? {}, async () => {
+    if (request.batchStage) {
+      const host = await measurementHost(environment);
+      assert.ok(host.environment.qos);
+      await publish(await installedBatchStage(request, host));
+      return;
+    }
     if (
       !request.slots &&
       !preserve(request.plan) &&
