@@ -209,6 +209,22 @@ function checkReadings(row, { metric, expected, sourceTransport }) {
       invalid();
     return;
   }
+  if (reason === "manager-profile") {
+    // Manager creation precedes both clocks and the first checkpoint.
+    if (
+      status !== "mismatch" ||
+      !row.outcome ||
+      phase ||
+      attempt ||
+      refusalLoad ||
+      refusalManager ||
+      load.length > 1 ||
+      peak.length !== 2 * load.length ||
+      (observations?.length ?? 0) !== load.length
+    )
+      invalid();
+    return;
+  }
   if (reason === "acquisition") {
     if (
       status !==
@@ -462,6 +478,16 @@ function begin(plan, cases, run) {
         throw Error("Loaded module differs from resolution");
       if (row.exitAfterReply && row.status === "lost")
         throw Error("Process failure cannot be replaced");
+      if (
+        row.replayFailed &&
+        (!row.module ||
+          row.observations?.length !== 1 ||
+          !(
+            row.reason === "acquisition" ||
+            ["mismatch", "crashed", "timeout"].includes(row.status)
+          ))
+      )
+        throw Error("Invalid graph replay evidence");
       if (row.reason === "launch") {
         if (
           row.status !== "lost" ||
@@ -479,7 +505,7 @@ function begin(plan, cases, run) {
           !row.phase ||
           row.status !== (row.exitAfterReply ?? "lost") ||
           !row.module ||
-          row.observations
+          Boolean(row.observations) !== Boolean(row.replayFailed)
         )
           throw Error("Invalid input acquisition evidence");
       } else if (row.observations?.length === 2 && row.status !== "mismatch")

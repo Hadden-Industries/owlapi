@@ -126,6 +126,8 @@ export function precheckOutcome(number, sample, failure, qos) {
     case: number,
     module: sample?.module ?? null,
     outcome: sample?.outcome ?? comparisonIdentity(failure),
+    ...(sample?.replayFailed && { replayFailed: true }),
+    ...(sample?.observations && { observations: sample.observations }),
     ...(sample &&
       failure &&
       sample.status !== "completed" && { exitAfterReply: failure.status }),
@@ -152,11 +154,7 @@ export function precheckOutcome(number, sample, failure, qos) {
   const status = ["unsupported", "refused", "mismatch"].includes(sample?.status)
     ? sample.status
     : (failure?.status ?? "crashed");
-  return {
-    ...row,
-    status,
-    ...(sample?.observations && { observations: sample.observations }),
-  };
+  return { ...row, status };
 }
 
 function positive(value) {
@@ -401,7 +399,27 @@ export function measurementProgress(
         ) &&
           digest(message.outcome)),
     );
-    if (!untimed && !operation)
+    if (message.replayFailed !== undefined)
+      requireProgress(
+        untimed &&
+          message.replayFailed === true &&
+          message.module &&
+          ["lost", "mismatch", "failed"].includes(message.status) &&
+          message.observations?.length === 1,
+      );
+    if (message.reason === "manager-profile")
+      requireProgress(
+        message.status === "mismatch" &&
+          !message.phase &&
+          !reload &&
+          (untimed
+            ? Boolean(message.observations) === Boolean(message.replayFailed)
+            : !message.observations &&
+              (operation
+                ? cold && message.load?.length === 1
+                : points === 0 && !message.load)),
+      );
+    else if (!untimed && !operation)
       requireProgress(
         ["unsupported", "failed"].includes(message.status) &&
           !message.load &&

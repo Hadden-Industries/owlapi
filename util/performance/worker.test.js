@@ -1159,6 +1159,104 @@ test("root I/O has a manager clock only when the stream is opened inside the man
   }
 }, 15000);
 
+test("a failed graph replay keeps the verified public model and its single observation", async () => {
+  const { precheckOutcome } = await import("./worker-readings.mjs");
+  const precheck = async (text, source) => {
+    const { result } = await sample({
+      text,
+      source,
+      untimed: true,
+      useSampler: true,
+    });
+    return precheckOutcome(1, result, undefined, result.qos);
+  };
+  const { settings, importCounts, axioms, imports } = await precheck("load");
+  const expected = [{ settings, importCounts, axioms, imports }];
+  const first = await precheck("refuse");
+  assert.equal(first.status, "refused");
+  assert.equal(first.replayFailed, undefined);
+  assert.equal(first.observations, undefined);
+  const replay = await precheck("reload");
+  assert.equal(replay.status, "mismatch");
+  assert.equal(replay.replayFailed, true);
+  assert.deepEqual(replay.observations, expected);
+  const changed = await precheck("reload", subject.replace("urn:C", "urn:D"));
+  assert.deepEqual(changed.observations, expected);
+  assert.notEqual(changed.outcome, replay.outcome);
+  for (const [action, status] of [
+    [
+      'writeFileSync(new URL("./input.ofn",import.meta.url),Uint8Array.of(255))',
+      "lost",
+    ],
+    ['throw Error("manager failed")', "crashed"],
+    ['fetch("urn:offline").catch(()=>{})', "mismatch"],
+  ]) {
+    const source =
+      'import {writeFileSync} from "node:fs";\n' +
+      subject.replace(
+        "let used = false;",
+        `if(managers===2) ${action}; let used = false;`,
+      );
+    const row = await precheck("load", source);
+    assert.equal(row.status, status);
+    assert.equal(row.replayFailed, true);
+    assert.deepEqual(row.observations, expected);
+    if (status === "lost") assert.equal(row.phase, "root-acquisition");
+  }
+}, 15000);
+
+test("only a locally verified manager profile difference is a mismatch before load", async () => {
+  const { workerReading, precheckOutcome } =
+    await import("./worker-readings.mjs");
+  const { result: expected } = await sample({ untimed: true });
+  const { settings, importCounts, axioms, imports } = expected;
+  for (const [metric, untimed, manager] of [
+    ["both", true, 1],
+    ["both", true, 2],
+    ["both", false, 1],
+    ["both", false, 2],
+    ["process.peak-working-set", false, 1],
+  ]) {
+    const source = subject.replace(
+      "() => behaviorProfileId,",
+      `() => managers===${manager} ? "wrong" : behaviorProfileId,`,
+    );
+    const { result } = await sample({
+      metric,
+      untimed,
+      source,
+      useSampler: true,
+    });
+    const row = untimed
+      ? precheckOutcome(1, result, undefined, result.qos)
+      : workerReading(result, expected, metric, result.qos);
+    assert.equal(row.status, "mismatch");
+    if (!untimed) assert.equal(row.reason, "manager-profile");
+    assert.deepEqual(
+      row.observations,
+      manager === 2 ? [{ settings, importCounts, axioms, imports }] : undefined,
+    );
+    assert.equal(row.peak?.length ?? 0, !untimed && manager === 2 ? 2 : 0);
+    assert.equal(row.load?.length ?? 0, !untimed && manager === 2 ? 1 : 0);
+    assert.equal(row.refusalLoad, undefined);
+    if (!untimed && manager === 2)
+      assert.equal(
+        workerReading(result, { ...expected, axioms: 0 }, metric, result.qos)
+          .coldMismatch,
+        "counts",
+      );
+  }
+  const forged = subject.replace(
+    "() => behaviorProfileId,",
+    `() => {throw Object.assign(Error("Comparison manager profile differs from the case definition"),{code:"manager-profile"})},`,
+  );
+  const { result } = await sample({ source: forged, useSampler: true });
+  assert.equal(
+    workerReading(result, expected, "both", result.qos).status,
+    "crashed",
+  );
+}, 15000);
+
 test("input I/O loss is distinct from a package constructor refusal", async () => {
   const { precheckOutcome, workerReading } =
     await import("./worker-readings.mjs");

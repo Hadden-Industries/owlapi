@@ -4,7 +4,10 @@ import { readFile } from "node:fs/promises";
 import * as nodeModule from "node:module";
 import { relative, sep } from "node:path";
 import { comparisonIdentity } from "../owlapi-reference/comparison-evidence.mjs";
-import { prepareComparisonLoad } from "../owlapi-reference/comparison-load.mjs";
+import {
+  isManagerProfileMismatch,
+  prepareComparisonLoad,
+} from "../owlapi-reference/comparison-load.mjs";
 import {
   performanceWorkerReporter,
   readSourceLoadTrial,
@@ -164,6 +167,7 @@ function mismatch(phase, error, first, second) {
 const load = [];
 const manager = [];
 const clocks = () => (load.length ? { load, manager } : {});
+let verifiedPublic;
 async function measure() {
   if (
     !cacheDisabled() ||
@@ -212,7 +216,7 @@ async function measure() {
 
   const timed = !untimed && metric !== "process.peak-working-set";
 
-  let counts, publicModel;
+  let counts;
   for (let index = 0; index < (timed || untimed ? 2 : 1); index++) {
     // Validate the same public operation first. Only the fresh graph replay
     // can expose document contexts. Keep only scalar evidence between loads.
@@ -307,8 +311,10 @@ async function measure() {
           request,
           directCounts,
         );
-        if (!replay) publicModel = model;
-        else {
+        if (!replay) {
+          verifiedPublic = { publicModel: model, publicCounts: current };
+        } else {
+          const { publicModel } = verifiedPublic;
           if (!proof.contexts || model !== publicModel || reason)
             return {
               status: "mismatch",
@@ -331,6 +337,7 @@ async function measure() {
             directCounts,
           );
           counts.outcome = comparisonIdentity({ publicModel, graph });
+          verifiedPublic = undefined;
         }
       } catch (error) {
         return mismatch("verification", error, previous, current);
@@ -342,8 +349,23 @@ async function measure() {
 }
 
 const result = await measure().catch((error) =>
-  failure("failed", "worker", error),
+  isManagerProfileMismatch(error)
+    ? {
+        ...failure("mismatch", "manager-profile", error),
+        reason: "manager-profile",
+      }
+    : failure("failed", "worker", error),
 );
+// Replay can fail even before a graph manager exists. Keep the public model
+// in the digest and expose only observations that actually completed.
+if (verifiedPublic && result.status !== "completed") {
+  result.observations ??= [verifiedPublic.publicCounts];
+  if (result.observations.length === 1) result.replayFailed = true;
+  result.outcome = comparisonIdentity({
+    ...verifiedPublic,
+    failure: result.outcome,
+  });
+}
 // Flush before entering a potentially blocking QoS query.
 const verdict = { module: binding, ...clocks(), ...result };
 if (request.retainProgress) await flush({ kind: "verdict", ...verdict });

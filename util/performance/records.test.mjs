@@ -1669,6 +1669,86 @@ it.each(["completed", "refused", "lost"])(
   },
 );
 
+it("acquisition on replay permits just the verified public observation through recovery", async () => {
+  const writer = await createRun(directory, header);
+  const row = {
+    t: "outcome",
+    case: 1,
+    module: outcome.module,
+    status: "lost",
+    reason: "acquisition",
+    phase: "root-acquisition",
+    outcome: digest("io"),
+    replayFailed: true,
+    observations: [verifiedCold],
+  };
+  const stripped = { ...row };
+  delete stripped.observations;
+  await expect(writer.append(stripped)).rejects.toThrow();
+  await expect(
+    writer.append({ ...row, observations: [verifiedCold, verifiedCold] }),
+  ).rejects.toThrow();
+  await writer.append(row);
+  const path = await writer.seal();
+  renameSync(path, writer.path);
+  const [recovered] = await recoverRuns(directory);
+  expect((await readRun(recovered)).outcomes).toEqual([row]);
+  resealFixture(recovered, (lines) => {
+    const index = lines.findIndex((line) => JSON.parse(line).t === "outcome");
+    lines[index] = JSON.stringify(stripped);
+  });
+  await expect(readRun(recovered)).rejects.toThrow(/replay/);
+  renameSync(recovered, writer.path);
+  await expect(recoverRuns(directory)).rejects.toThrow(/replay/);
+});
+
+it.each(["both", "process.peak-working-set"])(
+  "manager profile mismatch records only the completed prefix for %s",
+  async (metric) => {
+    const draft = structuredClone(header);
+    draft.cases[0].metric = metric;
+    const writer = await createRun(directory, draft);
+    await writer.append(outcome);
+    const row = {
+      ...worker(1),
+      status: "mismatch",
+      reason: "manager-profile",
+      outcome: digest("manager"),
+    };
+    delete row.peak;
+    for (const extra of [
+      { peak: [5, 6] },
+      { observations: [verifiedCold] },
+      { outcome: undefined },
+      { refusalLoad: 1 },
+    ]) {
+      await expect(
+        appendReading(writer, { ...row, ...extra }),
+      ).rejects.toThrow();
+    }
+    await appendReading(writer, row);
+    const saved = [row];
+    if (metric === "both") {
+      const reload = {
+        ...row,
+        ...worker(2),
+        status: "mismatch",
+        load: [90],
+        manager: [60],
+        observations: [verifiedCold],
+      };
+      await expect(
+        appendReading(writer, { ...reload, observations: undefined }),
+      ).rejects.toThrow();
+      await appendReading(writer, reload);
+      saved.push(reload);
+    }
+    expect((await readRun(await writer.seal("interrupted"))).workers).toEqual(
+      saved,
+    );
+  },
+);
+
 it("a failed input precheck records the phase and blocks scheduling", async () => {
   const writer = await createRun(directory, header);
   const row = {

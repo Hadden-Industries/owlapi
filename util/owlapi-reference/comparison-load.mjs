@@ -10,6 +10,13 @@ import {
   publishComparisonJson,
 } from "./comparison-evidence.mjs";
 
+const managerProfileErrors = new WeakSet();
+
+/** Recognize only our own manager check, never a package error with matching text. */
+export function isManagerProfileMismatch(error) {
+  return managerProfileErrors.has(error);
+}
+
 /** Record strict and any compatible attempt, propagating terminal failures.
  * The manager returned with the loaded value owns the successful ontology. */
 export async function loadStrictFirst({
@@ -240,9 +247,11 @@ export function prepareComparisonLoad(api, request, directory) {
       }),
     });
     if (manager.getBehaviorProfileId() !== parameters.behaviorProfileId) {
-      throw new Error(
+      const error = new Error(
         "Comparison manager profile differs from the case definition",
       );
+      managerProfileErrors.add(error);
+      throw error;
     }
     return manager;
   };

@@ -711,6 +711,10 @@
               ],
               "description": "Identifies the failed input without recording a local path."
             },
+            "replayFailed": {
+              "const": true,
+              "description": "Graph replay stopped before a complete graph observation. The sole observation and the model bound into the failure digest belong to the verified public load."
+            },
             "module": {
               "anyOf": [
                 {
@@ -876,13 +880,14 @@
                 "acquisition",
                 "process",
                 "counts",
+                "manager-profile",
                 "public-load",
                 "deadline",
                 "settings",
                 "qos",
                 "prepare"
               ],
-              "description": "Observed failure source for this excluded or unsuccessful round. Launch means the process never started and supplied no readings."
+              "description": "Observed failure source for this excluded or unsuccessful round. Launch means the process never started. A manager profile mismatch precedes the affected load and its clocks."
             },
             "coldMismatch": {
               "enum": [
