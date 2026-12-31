@@ -4643,11 +4643,31 @@ export async function runBlockCampaign(
   );
 }
 
+/** Reopen only against the pin returned to the owner, never one discovered
+ * in the attempt directory. No installation or worker is needed. */
+export async function reopenProtectedBlock(
+  paths,
+  output,
+  pin,
+  previousPaths = [],
+) {
+  const { reopenBlock } = await import("../performance/block-owner.mjs");
+  const { view } = await reopenBlock(
+    paths,
+    output,
+    pin,
+    readLegacyBlockView,
+    previousPaths,
+  );
+  return view;
+}
+
 async function measureProtectedBlock(request, environment, output, owner) {
   const { invocation, selection, directory, method } = owner;
   const { admitBlock } = await import("../performance/block-plan.mjs");
-  const { protectedHandoff, checkLaunchReceipts } =
+  const { protectedHandoff, checkLaunchReceipts, archiveBlock } =
     await import("../performance/block-owner.mjs");
+  const { readBlock } = await import("../performance/block-reader.mjs");
   const { resolveLoads } = await import("../performance/plan.mjs");
   const { blockRoles, newRunId } = await import("../performance/records.mjs");
   const { measureBlock } = await import("../performance/runner.mjs");
@@ -4690,6 +4710,7 @@ async function measureProtectedBlock(request, environment, output, owner) {
       start,
       seed: randomBytes(4).toString("hex"),
     };
+    let evidence;
     const handoff = protectedHandoff(
       input,
       output,
@@ -4727,13 +4748,24 @@ async function measureProtectedBlock(request, environment, output, owner) {
         assert.ok(Array.isArray(pins), "Missing retained semantic pins");
         const owners = blockOwners();
         const admitted = await admitBlock(retained, owners, pins);
-        await checkLaunchReceipts(
+        const launches = await checkLaunchReceipts(
           output,
           retained,
           samples,
           blockLaunchReceipt,
         );
         await admitted.verify();
+        evidence = {
+          output,
+          start,
+          attempt: retained.attempt,
+          block: admitted.block,
+          samples,
+          pins,
+          manifestSha256,
+          entries: selection.entries,
+          launches,
+        };
         return { block: admitted.block, samples, previous: [] };
       },
     );
@@ -4743,15 +4775,22 @@ async function measureProtectedBlock(request, environment, output, owner) {
       output,
       ...handoff,
     });
+    keepScratch = true;
+    const pin = await archiveBlock(paths, evidence, {
+      readBlock,
+      readLegacyBlockView,
+    });
+    keepScratch = false;
     return {
       campaign: dispatch.campaign,
+      pin,
       runs: paths,
       status: "verification-required",
     };
   } catch (error) {
-    // dispatchComparisonController also drains failed launches. A failed
-    // drain alone leaves a possible live writer in this private directory.
-    keepScratch = error instanceof ControllerDrainError;
+    // Keep staging on an uncertain drain or a failed archive. The original
+    // sealed runs and private attempt files remain in their own directories.
+    keepScratch ||= error instanceof ControllerDrainError;
     throw error;
   } finally {
     if (!keepScratch) await rm(root, { recursive: true, force: true });

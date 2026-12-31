@@ -8,7 +8,12 @@ import {
   withComparisonHostLock,
 } from "../../scripts/comparison-host-lock.mjs";
 import { comparisonIdentity } from "../owlapi-reference/comparison-evidence.mjs";
-import { checkLaunchReceipts, protectedHandoff } from "./block-owner.mjs";
+import {
+  blockOriginals,
+  checkLaunchReceipts,
+  protectedHandoff,
+  reopenBlock,
+} from "./block-owner.mjs";
 
 let output;
 beforeEach(async () => {
@@ -135,4 +140,84 @@ test("a sealed launch requires each original worker digest and roster slot", asy
   await expect(check([{ ...sample, wallNanos: [8] }])).rejects.toThrow(
     "Changed native worker receipt",
   );
+});
+
+const caseId = "c".repeat(64);
+const sampleId = "js-warm-0";
+const observed = sampleId + "-observed.json";
+
+async function archiveFixture() {
+  const directory = join(output, caseId);
+  await mkdir(directory);
+  for (const name of [
+    "case.json",
+    "js-request.json",
+    "native-request.json",
+    "js-load.json",
+    "native-result.json",
+    observed,
+  ])
+    await writeFile(join(directory, name), JSON.stringify({ name }));
+  return () => blockOriginals(output, [{ caseId }], [{ caseId, sampleId }]);
+}
+
+test("original pins bind both requests, the case and every launch byte", async () => {
+  const collect = await archiveFixture();
+  const expected = await collect();
+  expect(expected).toEqual([
+    { caseId, sha256: expect.stringMatching(/^[a-f0-9]{64}$/u) },
+  ]);
+  for (const name of [
+    "case.json",
+    "js-request.json",
+    "native-request.json",
+    "js-load.json",
+    "native-result.json",
+    observed,
+  ]) {
+    const path = join(output, caseId, name);
+    const bytes = await readFile(path);
+    await writeFile(path, Buffer.concat([bytes, Buffer.from("\n")]));
+    expect(await collect()).not.toEqual(expected);
+    await writeFile(path, bytes);
+  }
+  expect(await collect()).toEqual(expected);
+});
+
+test("incomplete or extended launch sets cannot provide a private handoff", async () => {
+  const collect = await archiveFixture();
+  const extra = join(output, caseId, "js-warm-1-observed.json");
+  await writeFile(extra, "{}");
+  await expect(collect()).rejects.toThrow("Changed private block evidence");
+  await rm(extra);
+  await rm(join(output, caseId, observed));
+  await expect(collect()).rejects.toThrow("Changed private block evidence");
+  const slot = { caseId, sampleId };
+  await expect(blockOriginals(output, [slot], [slot, slot])).rejects.toThrow(
+    "Invalid private receipt roster",
+  );
+  await expect(
+    blockOriginals(output, [slot], [{ caseId, sampleId: "../other" }]),
+  ).rejects.toThrow();
+  await expect(
+    blockOriginals(output, [slot], [{ caseId: "e".repeat(64), sampleId }]),
+  ).rejects.toThrow("Invalid private receipt roster");
+});
+
+test("a sibling attachment alone never selects a private replay", async () => {
+  const name = "block-private.json";
+  const bytes = Buffer.from("{}");
+  await writeFile(join(output, name), bytes);
+  const replay = jest.fn();
+  const pin = { name, byteLength: bytes.length, sha256: "f".repeat(64) };
+  for (const change of [
+    {},
+    { name: "../block-private.json" },
+    { executable: true },
+    { byteLength: 3 },
+  ])
+    await expect(
+      reopenBlock([], output, { ...pin, ...change }, replay),
+    ).rejects.toThrow();
+  expect(replay).not.toHaveBeenCalled();
 });

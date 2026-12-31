@@ -171,7 +171,9 @@ jest.unstable_mockModule("./comparison-fixtures.mjs", () => ({
   ...fixtures,
   resolveComparisonFixture: async (pin) => join(root, pin.sha256),
   verifyPinnedFile: async (path, pin) =>
-    path === join(root, pin.sha256) || fixtures.verifyPinnedFile(path, pin),
+    path === join(root, pin.sha256)
+      ? fault !== "missing-input"
+      : fixtures.verifyPinnedFile(path, pin),
 }));
 jest.unstable_mockModule("../performance/block-subjects.mjs", () => ({
   async admitBlockSources(start, candidate, dirs, prior) {
@@ -347,6 +349,8 @@ jest.unstable_mockModule("./comparison-performance.mjs", () => ({
     const request = await read(command.args.at(-2));
     expect(request.consumerDirectory).toBe(join(scratch[1], "consumer"));
     expect(request.performance.sampleId).toBe(sampleId);
+    if (fault === "worker-error" && mode === "cold")
+      throw Error("private diagnostic");
     return {
       caseId,
       executionId,
@@ -361,10 +365,11 @@ jest.unstable_mockModule("./comparison-performance.mjs", () => ({
     };
   },
 }));
-const { runBlockCampaign } = await import("./compare-java-js.mjs");
+const { runBlockCampaign, reopenProtectedBlock } =
+  await import("./compare-java-js.mjs");
 const { readRun } = await import("../performance/records.mjs");
 const windows = process.platform === "win32" ? test : test.skip;
-windows.each(["ok", "changed", "interrupt", "affinity"])(
+windows.each(["ok", "worker-error", "changed", "interrupt", "affinity"])(
   "protected comparison joins native receipts and controller drain %s",
   async (problem) => {
     root = await mkdtemp(join(await realpath(tmpdir()), "block-route-"));
@@ -399,7 +404,7 @@ windows.each(["ok", "changed", "interrupt", "affinity"])(
         expect(events).toEqual([]);
         return;
       }
-      if (problem === "ok") {
+      if (problem === "ok" || problem === "worker-error") {
         const reply = await pending;
         expect(reply.status).toBe("verification-required");
         expect(reply.runs).toHaveLength(2);
@@ -407,8 +412,63 @@ windows.each(["ok", "changed", "interrupt", "affinity"])(
           const record = await readRun(path);
           expect(record.plan.protocol).toBe("comparison-load/1");
           expect(JSON.stringify(record)).not.toContain("owlapi-block-");
+          expect(JSON.stringify(record)).not.toContain("private diagnostic");
         }
         expect(events).toContain("drained");
+        for (const dir of scratch)
+          await expect(readdir(dir)).rejects.toMatchObject({ code: "ENOENT" });
+        const output = join(root, "runs", "fixture");
+        const reopen = () =>
+          reopenProtectedBlock(reply.runs, output, reply.pin);
+        const view = await reopen();
+        expect(view.eligible).toBe(false);
+        expect(view.attachments).toHaveLength(2);
+        const path = join(output, "block-private.json");
+        const bytes = await readFile(path);
+        expect(reply.pin).toEqual({
+          name: "block-private.json",
+          byteLength: bytes.length,
+          sha256: sha256(bytes),
+        });
+        const data = JSON.parse(bytes.toString("utf8"));
+        expect(data.attachments).toEqual(view.attachments);
+        expect(bytes.toString("utf8")).not.toMatch(
+          /owlapi-block-|workerWindow|wallNanos|checkpoints|peakRssBytes/u,
+        );
+        if (problem === "worker-error") {
+          expect(data.attachments[0].failure.message).toBe(
+            "private diagnostic",
+          );
+          expect(view.cases[0].eligible).toBe(false);
+        } else {
+          await expect(
+            reopenProtectedBlock([...reply.runs].reverse(), output, reply.pin),
+          ).rejects.toThrow();
+          await expect(
+            reopenProtectedBlock(reply.runs, output, reply.pin, reply.runs),
+          ).rejects.toThrow();
+          fault = "missing-input";
+          await expect(reopen()).rejects.toThrow(
+            "Comparison input disappeared",
+          );
+          fault = problem;
+          const caseDir = join(output, view.cases[0].caseId);
+          for (const original of [
+            join(caseDir, "js-model.ofn"),
+            join(caseDir, "js-cold-0-observed.json"),
+            join(output, "host-observations.jsonl"),
+            path,
+          ]) {
+            const before = await readFile(original);
+            await writeFile(
+              original,
+              Buffer.concat([before, Buffer.from(" ")]),
+            );
+            await expect(reopen()).rejects.toThrow();
+            await writeFile(original, before);
+          }
+          expect(await reopen()).toEqual(view);
+        }
       } else {
         await expect(pending).rejects.toThrow(
           problem === "changed"
