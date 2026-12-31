@@ -94,7 +94,8 @@ async function observeWorkingSet(pid) {
   throw new Error(`Working-set sampling is unavailable on ${process.platform}`);
 }
 
-/** A worker suspends outside the load clock until its parent has observed each checkpoint. */
+/** A worker suspends outside the load clock until its parent has observed each checkpoint.
+ * Only OS sampling failures carry ERR_WORKING_SET_OBSERVATION. Child errors retain their code. */
 export async function measureComparisonWorker(
   worker,
   { caseId, executionId, sampleId, materializeAxioms = false },
@@ -145,13 +146,26 @@ export async function measureComparisonWorker(
         ) {
           throw new Error("Unexpected load measurement checkpoint");
         }
-        const workingSet = await observeWorkingSet(child.pid);
-        if (
-          !Number.isSafeInteger(workingSet.rssBytes) ||
-          !Number.isSafeInteger(workingSet.peakRssBytes) ||
-          workingSet.peakRssBytes < workingSet.rssBytes
-        ) {
-          throw new Error("Invalid OS process working-set observation");
+        let workingSet;
+        try {
+          workingSet = await observeWorkingSet(child.pid);
+          if (
+            !Number.isSafeInteger(workingSet.rssBytes) ||
+            workingSet.rssBytes < 0 ||
+            !Number.isSafeInteger(workingSet.peakRssBytes) ||
+            workingSet.peakRssBytes < workingSet.rssBytes
+          ) {
+            throw new Error("Invalid OS process working-set observation");
+          }
+        } catch (cause) {
+          // A timeout or crash can remove the process during the OS query.
+          if (failure || child.exitCode !== null || child.signalCode !== null) {
+            break;
+          }
+          const error = new Error("Working-set observation failed", { cause });
+          error.code = "ERR_WORKING_SET_OBSERVATION";
+          error.checkpoints = checkpoints;
+          throw error;
         }
         checkpoints.push({
           ...workingSet,
@@ -184,6 +198,9 @@ export async function measureComparisonWorker(
       failure?.message ?? `Performance worker incomplete: ${stderr.trim()}`,
     );
     error.checkpoints = checkpoints;
+    if (failure?.code) {
+      error.code = failure.code;
+    }
     throw error;
   }
   if (
