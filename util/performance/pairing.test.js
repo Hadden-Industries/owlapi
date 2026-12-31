@@ -1,5 +1,13 @@
 import assert from "node:assert/strict";
-import { controlsV2, matchesControls, pairedRounds } from "./pairing.mjs";
+import { readFileSync } from "node:fs";
+import { comparisonIdentity } from "../owlapi-reference/comparison-evidence.mjs";
+import { correctionCases } from "./campaign-plan.mjs";
+import {
+  controlsV2,
+  correctionLoads,
+  matchesControls,
+  pairedRounds,
+} from "./pairing.mjs";
 
 const plan = { seed: "00000000", rounds: 2, packages: ["a", "b"] };
 const cases = [
@@ -109,4 +117,55 @@ test("control sets require distinct, complete definitions and exact options", ()
     assert.equal(matchesControls(invalid, controlsV2), false);
     assert.equal(matchesControls(controlsV2, invalid), false);
   }
+});
+
+test("the two-source preset retains the archived serial order", () => {
+  const read = (path) =>
+    JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
+  const policy = read("../../docs/performance/benchmark-policy.json");
+  const roster = correctionCases(policy);
+  // 01ed0fff, preserve-role-2026-12-13.json, excluding the published arm.
+  const oracle = [];
+  for (const [parsingMode, fixtures] of [
+    [
+      "preserve",
+      [
+        "ontovibe-imported",
+        "muto",
+        "universal-ontology/skos.rdf",
+        "goodrelations",
+      ],
+    ],
+    ["compatible", ["sosa", "ontovibe", "wine", "geonames"]],
+  ]) {
+    for (const profile of ["normative-v1", "java-owlapi-5.5.1"])
+      for (const fixture of fixtures)
+        oracle.push({ n: oracle.length + 1, fixture, profile, parsingMode });
+  }
+  assert.deepEqual(roster, oracle);
+  const loads = [...correctionLoads()];
+  assert.equal(loads.length, 320);
+  for (const [i, row] of loads.entries()) {
+    assert.deepEqual(row, {
+      case: 1 + (Math.floor(i / 10) % 16),
+      series: i < 160 ? "main" : "reverse",
+      round: 1 + Math.floor((i % 10) / 2),
+      package: Number((i < 160 ? "1221122112" : "2112211221")[i % 10]),
+    });
+  }
+  assert.deepEqual(
+    [...correctionLoads(7)],
+    loads.filter((row) => row.case === 7),
+  );
+  for (const invalid of [0, 17, "1", null, 1.2])
+    assert.throws(() => correctionLoads(invalid).next(), /case/);
+  for (const field of ["fixture", "profile", "parsingMode"]) {
+    const changed = structuredClone(policy);
+    changed.releaseSet[5][field] = "substitute";
+    assert.throws(() => correctionCases(changed), /policy/);
+    const digest = comparisonIdentity(changed);
+    assert.throws(() => correctionCases({ ...changed, digest }), /policy/);
+  }
+  policy.releaseSet.reverse();
+  assert.throws(() => correctionCases(policy), /policy/);
 });

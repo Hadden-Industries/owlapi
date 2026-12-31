@@ -2,6 +2,7 @@
 import { randomBytes } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import {
+  admitBenchmarkPolicy,
   benchmarkPolicy,
   checkHarness,
   count,
@@ -14,7 +15,22 @@ import {
   selectLoads,
 } from "./plan.mjs";
 import { campaignRunBytes, planDigest } from "./records.mjs";
-import { matchesControls, validControlsV2 } from "./pairing.mjs";
+import {
+  correctionPositions,
+  matchesControls,
+  validControlsV2,
+} from "./pairing.mjs";
+
+/** Resolve the measured roster before load selection. Any new revision
+ * requires explicit review of the positional mapping against the protocol. */
+export function correctionCases(policy) {
+  const { revision, rules } = admitBenchmarkPolicy(policy);
+  if (revision !== 1) throw Error("Unknown correction policy");
+  return correctionPositions.map((position, i) => ({
+    ...rules.releaseSet[position],
+    n: i + 1,
+  }));
+}
 
 const axes = ["test", "fixture", "profile", "parsing-mode", "metric"];
 

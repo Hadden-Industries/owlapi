@@ -1,9 +1,11 @@
 import {
   mean,
+  median,
   studentCritical,
   tProbabilityWithin,
   variance,
 } from "../owlapi-reference/comparison-statistics.mjs";
+import { correctionLoads } from "./pairing.mjs";
 
 // Invert the shared one-sided Student tail at 0.5%. A centered sample with
 // standard error one makes the target the critical value itself, avoiding
@@ -84,4 +86,101 @@ export function pairedEstimate(ratios) {
           : "no-clear-difference",
     control99: interval99.lower <= 1 && interval99.upper >= 1 ? "pass" : "fail",
   };
+}
+
+/** Replay one case in observed order. The reader establishes campaign,
+ * subject, attempt, model and input equivalence, control outcome and
+ * quiet activity before supplying internal proof states. No digest joins. */
+function correctionOrders(expected, n, metric, readings) {
+  const rows = Array.isArray(readings) ? readings : [];
+  function order(series) {
+    const samples = [[], []];
+    let eligible = rows.length === expected.length;
+    for (const [i, slot] of expected.entries()) {
+      if (slot.series !== series) continue;
+      const row = rows[i];
+      if (
+        row?.case !== slot.case ||
+        row.series !== series ||
+        row.round !== slot.round ||
+        row.package !== slot.package
+      ) {
+        // A missing or displaced slot invalidates the order. Preserve only
+        // intact case medians as context, never reconstruct a shifted pair.
+        if (slot.case === n)
+          return { series, baseline: null, candidate: null, excess: null };
+        eligible = false;
+        continue;
+      }
+      if (slot.case !== n) continue;
+      if (
+        row.proven !== true ||
+        row.quiet !== true ||
+        row.controlOutcome !== "pass"
+      )
+        eligible = false;
+      samples[slot.package - 1].push(row[metric]);
+    }
+    const [baseline, candidate] = samples.map((values) =>
+      values.every(
+        (value) =>
+          Number.isFinite(value) &&
+          value >= 0 &&
+          (metric !== "peakHeapBytes" || Number.isSafeInteger(value)),
+      )
+        ? median(values)
+        : null,
+    );
+    const excess =
+      eligible && baseline > 0 && candidate !== null
+        ? candidate > 1.2 * baseline
+        : null;
+    return { series, baseline, candidate, excess };
+  }
+  return [order("main"), order("reverse")];
+}
+
+/** Advisory only. A single eligible crossing requests both orders for
+ * this metric alone. A confirmation needs independently verified linkage
+ * to the original case and metric. Never pool orders or retry to agreement. */
+export function correctionEstimate(n, metric, readings, confirmation) {
+  if (metric !== "wallMs" && metric !== "peakHeapBytes")
+    throw Error("Unknown correction metric");
+  if (n === undefined) throw Error("Expected correction case");
+  const repeat = [...correctionLoads(n)];
+  const orders = correctionOrders([...correctionLoads()], n, metric, readings);
+  const crossing = orders.some(({ excess }) => excess === true);
+  const result = {
+    case: n,
+    metric,
+    orders,
+    confirmation: null,
+    request: null,
+    indication: "inconclusive",
+  };
+  if (!crossing) {
+    if (
+      confirmation === undefined &&
+      orders.every(({ excess }) => excess === false)
+    )
+      result.indication = "within-limit";
+  } else if (confirmation === undefined) {
+    result.request = { case: n, metric };
+  } else if (
+    confirmation?.linked === true &&
+    confirmation.case === n &&
+    confirmation.metric === metric
+  ) {
+    result.confirmation = correctionOrders(
+      repeat,
+      n,
+      metric,
+      confirmation.rows,
+    );
+    if (
+      [...orders, ...result.confirmation].every(({ excess }) => excess === true)
+    )
+      result.indication = "confirmed-excess";
+  }
+  return result;
 }

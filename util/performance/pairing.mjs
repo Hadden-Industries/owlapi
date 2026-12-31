@@ -170,3 +170,27 @@ export function* pairedRounds(plan, cases, share, selected) {
   for (const { row, round, original } of pending)
     yield* attempt(row, round, original);
 }
+
+// Zero-based positions in the digest-pinned revision 1 release set, in
+// original series order (mode, profile, workload). No catalogue heuristics.
+export const correctionPositions = Object.freeze([
+  0, 1, 2, 3, 12, 13, 14, 15, 4, 5, 6, 7, 16, 17, 18, 19,
+]);
+
+/** One-based case numbers index correctionCases. A confirmation repeats
+ * just one case. Controls, preflight, trials and warm-ups have no slots. */
+export function* correctionLoads(confirmationCase) {
+  const cases = correctionPositions.map((_, i) => i + 1);
+  if (confirmationCase !== undefined && !cases.includes(confirmationCase))
+    throw Error("Invalid correction case");
+  const selected = confirmationCase === undefined ? cases : [confirmationCase];
+  for (const series of ["main", "reverse"]) {
+    for (const n of selected) {
+      for (let round = 1; round <= 5; round++) {
+        const first = (round % 2 === 1) === (series === "main") ? 1 : 2;
+        for (const position of [first, 3 - first])
+          yield { case: n, series, round, package: position };
+      }
+    }
+  }
+}

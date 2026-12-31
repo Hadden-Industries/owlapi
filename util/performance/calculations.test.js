@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createContext, SourceTextModule } from "node:vm";
-import { pairedEstimate } from "./calculations.mjs";
+import { correctionEstimate, pairedEstimate } from "./calculations.mjs";
+import { correctionLoads } from "./pairing.mjs";
 
 // SciPy 1.18.1 gmean and exp(t.interval(..., loc=mean(logs), scale=sem(logs))).
 // The first sample distinguishes the 95% direction from the 99% control.
@@ -162,7 +163,7 @@ test("load and calculate in a reader without host services", async () => {
   const reader = load("./calculations.mjs");
   const kernel = "../owlapi-reference/comparison-statistics.mjs";
   await reader.link((path) => {
-    assert.equal(path, kernel);
+    assert.ok(path === kernel || path === "./pairing.mjs");
     return load(path);
   });
   const setup = new SourceTextModule(
@@ -178,4 +179,132 @@ test("load and calculate in a reader without host services", async () => {
       sample.direction,
     );
   }
+});
+
+const estimate = (rows, confirmation) =>
+  correctionEstimate(1, "wallMs", rows, confirmation);
+
+test("busy archived observations retain medians without qualifying", () => {
+  // 01ed0fff, preserve-role-2026-12-13.json, first main case, no published arm.
+  const values = [
+    13.016400000000004, 15.698700000000002, 12.3142, 12.960200000000015,
+    14.265999999999991, 25.142499999999984, 13.080599999999976,
+    11.715299999999985, 10.665300000000002, 23.15809999999999,
+  ];
+  const rows = [...correctionLoads()].slice(0, 10).map((slot, i) => ({
+    ...slot,
+    wallMs: values[i],
+    quiet: false,
+  }));
+  const result = estimate(rows);
+  assert.deepEqual(result.orders[0], {
+    series: "main",
+    baseline: 12.960200000000015,
+    candidate: 15.698700000000002,
+    excess: null,
+  });
+  assert.equal(result.indication, "inconclusive");
+  assert.equal(result.request, null);
+});
+
+test("strict unrounded crossing requests only that metric in both orders", () => {
+  const rows = [...correctionLoads()].map((slot) => ({
+    ...slot,
+    proven: true,
+    quiet: true,
+    controlOutcome: "pass",
+    wallMs: slot.package === 1 ? 10 : 12,
+    peakHeapBytes: 100,
+  }));
+  assert.equal(estimate(rows).indication, "within-limit");
+  const request = { case: 1, metric: "wallMs" };
+  const confirmation = {
+    ...request,
+    linked: true,
+    rows: structuredClone(rows.filter((row) => row.case === 1)),
+  };
+  for (const row of rows)
+    if (row.package === 2 && row.series === "reverse") row.wallMs += 1e-10;
+  assert.deepEqual(estimate(rows).request, request);
+  assert.equal(estimate(rows, confirmation).indication, "inconclusive");
+  assert.equal(
+    correctionEstimate(1, "peakHeapBytes", rows).indication,
+    "within-limit",
+  );
+  for (const row of rows) if (row.package === 2) row.wallMs = 13;
+  confirmation.rows = structuredClone(rows.filter((row) => row.case === 1));
+  assert.equal(estimate(rows, confirmation).indication, "confirmed-excess");
+  for (const change of [
+    { case: 2 },
+    { metric: "peakHeapBytes" },
+    { linked: false },
+  ])
+    assert.equal(
+      estimate(rows, { ...confirmation, ...change }).indication,
+      "inconclusive",
+    );
+  for (const change of [
+    { quiet: false },
+    { controlOutcome: "fail" },
+    { controlOutcome: undefined },
+    { proven: undefined },
+    { package: 2 },
+    { wallMs: NaN },
+  ]) {
+    const altered = [{ ...rows[0], ...change }, ...rows.slice(1)];
+    assert.equal(estimate(altered, confirmation).indication, "inconclusive");
+  }
+  assert.equal(estimate(rows.slice(1)).indication, "inconclusive");
+  for (const row of rows) if (row.package === 1) row.wallMs = 0;
+  assert.equal(estimate(rows).indication, "inconclusive");
+  assert.equal(estimate(rows).request, null);
+});
+
+test("confirmation cannot rescue disagreement, lost positions or stale controls", () => {
+  const rows = [...correctionLoads()].map((slot) => ({
+    ...slot,
+    proven: true,
+    quiet: true,
+    controlOutcome: "pass",
+    peakHeapBytes: slot.package === 1 ? 100 : 121,
+  }));
+  const metric = "peakHeapBytes";
+  const request = { case: 16, metric };
+  const repeat = {
+    ...request,
+    linked: true,
+    rows: structuredClone(rows.filter((row) => row.case === 16)),
+  };
+  const estimateHeap = (readings, confirmation) =>
+    correctionEstimate(16, metric, readings, confirmation);
+  assert.deepEqual(estimateHeap(rows).request, request);
+  assert.equal(estimateHeap(rows, repeat).indication, "confirmed-excess");
+  for (const change of [
+    { controlOutcome: "fail" },
+    { round: 0 },
+    { series: "main" },
+    { case: 1 },
+    { peakHeapBytes: 121.5 },
+  ]) {
+    const changed = structuredClone(repeat);
+    Object.assign(changed.rows[10], change);
+    assert.equal(estimateHeap(rows, changed).indication, "inconclusive");
+  }
+  for (const readings of [
+    rows.slice(0, -1),
+    [...rows, rows[0]],
+    rows.toReversed(),
+  ]) {
+    assert.equal(estimateHeap(readings, repeat).indication, "inconclusive");
+  }
+  const swapped = rows.slice();
+  [swapped[0], swapped[10]] = [swapped[10], swapped[0]];
+  assert.equal(estimateHeap(swapped, repeat).indication, "inconclusive");
+  for (const row of rows)
+    if (row.package === 2 && row.series === "reverse") row.peakHeapBytes = 120;
+  assert.deepEqual(estimateHeap(rows).request, request);
+  assert.equal(estimateHeap(rows, repeat).indication, "inconclusive");
+  for (const row of rows) if (row.package === 2) row.peakHeapBytes = 120;
+  assert.equal(estimateHeap(rows).indication, "within-limit");
+  assert.throws(() => correctionEstimate(16, "workingSet", rows), /metric/);
 });

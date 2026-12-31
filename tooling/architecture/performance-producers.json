@@ -985,12 +985,12 @@
       ],
       "callers": "schedule and comparison readers",
       "subject": "npm or archive JS consumer",
-      "operation": "Plan controls, participants and balanced rounds",
+      "operation": "Plan controls, participants and balanced rounds. Resolve the 16-case correction roster and its two starting orders.",
       "metrics": "Round counts, no clock",
       "output": "Validated plan and round order",
       "readers": "Runner and comparison",
       "replacement": "Versioned policy and common scheduler",
-      "parity": "Change test controls once, reject stale set and replay v2.",
+      "parity": "Change test controls once, reject stale set and replay v2. Match all 320 correction positions and 20 per confirmation against archived order.",
       "retirement": "Keep one owner while referenced. Remove duplicates after parity."
     },
     {
@@ -1303,12 +1303,12 @@
       ],
       "callers": "savedComparison",
       "subject": "Validated run sets",
-      "operation": "Calculate paired or independent comparisons",
-      "metrics": "ns, bytes, ratios and uncertainty",
+      "operation": "Calculate paired or independent comparisons and separate correction medians by case, order and metric",
+      "metrics": "ns, ms, bytes, ratios and uncertainty",
       "output": "Computed values",
       "readers": "CLI comparison",
       "replacement": "Single calculation per estimator",
-      "parity": "Compare frozen vectors, incompatible methods and missing rounds.",
+      "parity": "Compare frozen vectors, incompatible methods and missing rounds. Check unrounded correction thresholds, separate controls and linked confirmation without pooling.",
       "retirement": "Keep one owner while referenced. Remove duplicates after parity."
     },
     {
