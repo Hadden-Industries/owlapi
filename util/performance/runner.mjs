@@ -16,7 +16,7 @@ import {
 } from "../owlapi-reference/comparison-job.mjs";
 import { measureComparisonWorker } from "../owlapi-reference/comparison-performance.mjs";
 import { comparisonIdentity } from "../owlapi-reference/comparison-evidence.mjs";
-import { runtimeFiles, writeRuntimeIndex } from "./runtime-index.mjs";
+import { verifiedRuntimeFiles, writeRuntimeIndex } from "./runtime-index.mjs";
 import { measurementHost } from "./measurement-host.mjs";
 import {
   commitPreparedRun,
@@ -109,6 +109,7 @@ export async function measureRun({
     consumerDirectory,
     packageDirectory,
     runtimeEdges: subject.runtimeEdges,
+    controlDigest: subject.controlDigest,
     run: newRunId(),
   });
   const envelope = await selectComparisonEnvelope(
@@ -187,7 +188,10 @@ async function runAdmitted(request, envelope) {
 export async function runInstalledSchedule(request, host) {
   const { plan, cases, directory, consumerDirectory, run } = request;
   const checkInstalled = async () => {
-    const files = await runtimeFiles(consumerDirectory);
+    const files = await verifiedRuntimeFiles(
+      consumerDirectory,
+      request.controlDigest,
+    );
     assert.equal(
       comparisonIdentity(files),
       plan.packages[0].installed,
@@ -196,6 +200,7 @@ export async function runInstalledSchedule(request, host) {
     return files;
   };
   if (!host.environment.qos) throw Error("Missing controller QoS observation");
+  const files = await checkInstalled();
   const env = workerEnvironment();
   const environment = {
     ...host.environment,
@@ -203,7 +208,7 @@ export async function runInstalledSchedule(request, host) {
   };
   const runtimeIndex = await writeRuntimeIndex(
     join(request.scratch, run + ".runtime.json"),
-    await checkInstalled(),
+    files,
     request.runtimeEdges,
   );
   await checkHarness(plan);

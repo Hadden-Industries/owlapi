@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
-import { lstat, realpath, writeFile } from "node:fs/promises";
+import { lstat, readFile, realpath, writeFile } from "node:fs/promises";
 import { join, posix } from "node:path";
 import { sha256 } from "../owlapi-reference/comparison-evidence.mjs";
 import { installedContentFiles } from "../owlapi-reference/comparison-subject.mjs";
 
 /** The unscoped inventory rejects links below node_modules. Check the two
  * roots that the directory walk would otherwise follow implicitly, too. */
-export async function runtimeFiles(consumerDirectory) {
+async function checkRoots(consumerDirectory) {
   for (const root of [
     consumerDirectory,
     join(consumerDirectory, "node_modules"),
@@ -16,6 +16,34 @@ export async function runtimeFiles(consumerDirectory) {
       "Unexpected physical installation root",
     );
   }
+}
+
+/** Bind npm's private, host-specific controls to this installation. Parse
+ * the very bytes fingerprinted here when selecting dependency occurrences. */
+export async function readConsumerControls(consumerDirectory) {
+  await checkRoots(consumerDirectory);
+  const entries = [];
+  async function capture(name) {
+    const path = join(consumerDirectory, name);
+    const stat = await lstat(path, { bigint: true });
+    assert.ok(stat.isFile(), "Unexpected consumer control entry");
+    const bytes = await readFile(path);
+    entries.push([name, String(stat.dev), String(stat.ino), sha256(bytes)]);
+    return bytes;
+  }
+  await capture("package.json");
+  const resolved = await capture("package-lock.json");
+  const hidden = await capture("node_modules/.package-lock.json");
+  return { resolved, hidden, digest: sha256(JSON.stringify(entries)) };
+}
+
+/** Verify the private installation before returning its portable inventory. */
+export async function verifiedRuntimeFiles(consumerDirectory, controlDigest) {
+  assert.equal(
+    (await readConsumerControls(consumerDirectory)).digest,
+    controlDigest,
+    "Installed content changed in consumer controls",
+  );
   return installedContentFiles(consumerDirectory);
 }
 

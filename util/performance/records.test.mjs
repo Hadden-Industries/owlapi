@@ -20,6 +20,7 @@ import { createHash } from "node:crypto";
 import { retryFailedAppend } from "./append-recovery.mjs";
 import { performanceCommand } from "./cli.mjs";
 import { verifyResolution } from "./resolution.mjs";
+import { readConsumerControls } from "./runtime-index.mjs";
 import { verifyPinnedFile } from "../owlapi-reference/comparison-fixtures.mjs";
 import { verifyInputs } from "./verify-inputs.mjs";
 import * as planner from "./plan.mjs";
@@ -353,8 +354,31 @@ it("keeps all five workers interrupted when an optional peer appears before fina
   });
 });
 
-it.each(["subject", "dependency", "scratch", "node_modules link"])(
-  "checks installed bytes between precheck and worker after a change to %s",
+function writeConsumerControls(consumer) {
+  const paths = {
+    manifest: join(consumer, "package.json"),
+    lock: join(consumer, "package-lock.json"),
+    hidden: join(consumer, "node_modules/.package-lock.json"),
+  };
+  for (const path of Object.values(paths)) writeFileSync(path, "{}");
+  return paths;
+}
+
+it.each([
+  "subject",
+  "dependency",
+  "scratch",
+  "node_modules link",
+  "manifest",
+  "lock",
+  "hidden",
+  "replacement",
+  "deleted",
+  "control link",
+  "before admission",
+  "after last worker",
+])(
+  "checks installed bytes before, during and after the schedule (%s)",
   async (change) => {
     const consumerDirectory = join(directory, "consumer");
     const packageDirectory = join(consumerDirectory, "node_modules", "owlapi");
@@ -371,6 +395,7 @@ it.each(["subject", "dependency", "scratch", "node_modules link"])(
       scratch: join(directory, "scratch.js"),
     };
     for (const path of Object.values(paths)) writeFileSync(path, "1");
+    const controls = writeConsumerControls(consumerDirectory);
     const path = join(directory, "input");
     writeFileSync(path, "x");
     const document = { path, byteLength: 1, sha256: digest("x") };
@@ -386,9 +411,11 @@ it.each(["subject", "dependency", "scratch", "node_modules link"])(
       consumerDirectory,
       packageDirectory,
       runtimeEdges: [],
+      controlDigest: (await readConsumerControls(consumerDirectory)).digest,
       requests: [{ document, imports: [] }],
     };
     const host = { environment: run.environment, outside: () => null };
+    if (change === "before admission") writeFileSync(controls.manifest, "{ }");
     const launches = [];
     // Replace only the sampler. Restore the byte on a forbidden launch so
     // end-of-schedule verification alone cannot catch the substitution.
@@ -405,6 +432,20 @@ it.each(["subject", "dependency", "scratch", "node_modules link"])(
             renameSync(root, moved);
             symlinkSync(moved, root, "junction");
             expect(await verify()).toEqual(draft.plan.packages[0].installed);
+          } else if (change === "after last worker") {
+            if (sampleId === "5") writeFileSync(controls.hidden, "{ }");
+          } else if (change === "control link") {
+            rmSync(controls.lock);
+            symlinkSync(packageDirectory, controls.lock, "junction");
+          } else if (change === "deleted") {
+            if (untimed) rmSync(controls.lock);
+          } else if (change === "replacement") {
+            if (untimed) {
+              renameSync(controls.manifest, join(directory, "original"));
+              writeFileSync(controls.manifest, "{}");
+            }
+          } else if (controls[change]) {
+            writeFileSync(controls[change], untimed ? "{ }" : "{}");
           } else writeFileSync(paths[change], untimed ? "2" : "1");
           return {
             ...verifiedCold,
@@ -426,18 +467,31 @@ it.each(["subject", "dependency", "scratch", "node_modules link"])(
           expect(launches).toEqual(["0", "1", "2", "3", "4", "5"]);
           return;
         }
+        const failures = {
+          "node_modules link": /physical installation root/,
+          "control link": /Unexpected consumer control entry/,
+          deleted: /ENOENT.*package-lock\.json/,
+        };
         await expect(result).rejects.toThrow(
-          change === "node_modules link"
-            ? /physical installation root/
-            : /Installed content changed/,
+          failures[change] ?? /Installed content changed/,
         );
-        expect(launches).toEqual(["0"]);
         expect(readdirSync(directory)).not.toContain(run.run + ".jsonl");
+        if (change === "before admission") {
+          expect(launches).toEqual([]);
+          expect(readdirSync(directory)).not.toContain(
+            run.run + ".partial.jsonl",
+          );
+          return;
+        }
+        const recorded = change === "after last worker" ? 5 : 0;
+        expect(launches).toEqual(
+          ["0", "1", "2", "3", "4", "5"].slice(0, recorded + 1),
+        );
         const [file] = await recoverRuns(directory);
         expect(await readRun(file)).toMatchObject({
           outcomes: [outcome],
-          workers: [],
-          end: { state: "interrupted", recorded: 0 },
+          ...(recorded === 0 && { workers: [] }),
+          end: { state: "interrupted", recorded },
         });
       });
     } finally {
@@ -613,6 +667,7 @@ it.each([
     const consumer = join(directory, "consumer");
     const installed = join(consumer, "node_modules", "owlapi");
     mkdirSync(installed, { recursive: true });
+    writeConsumerControls(consumer);
     writeFileSync(join(consumer, "evaluations"), "");
     writeFileSync(
       join(installed, "require.cjs"),
@@ -664,6 +719,7 @@ it.each([
       import { createRequire } from "node:module";
       import { join } from "node:path";
       import { runInstalledSchedule, runVerifiedController } from "${new URL("./runner.mjs", import.meta.url)}";
+      import { readConsumerControls } from "${new URL("./runtime-index.mjs", import.meta.url)}";
       import { RuntimeResolutionError } from "${new URL("./runtime-resolution.mjs", import.meta.url)}";
       import { measurementMethod } from "${new URL("./plan.mjs", import.meta.url)}";
       import { installedContentDigest } from "${new URL("../owlapi-reference/comparison-subject.mjs", import.meta.url)}";
@@ -680,6 +736,7 @@ it.each([
       const request = {
         plan, cases, run: run.run, directory, scratch: directory,
         consumerDirectory: consumer, packageDirectory: installed, runtimeEdges: [],
+        controlDigest: (await readConsumerControls(consumer)).digest,
         requests: [{document, imports: [], sourceTransport: "lazy-stream", behaviorProfileId: "normative-v1", parsingMode: "preserve"}],
       };
       // Fire the deadline only after the child has installed its handler.

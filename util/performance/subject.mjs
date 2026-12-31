@@ -15,7 +15,10 @@ import {
 } from "../owlapi-reference/comparison-campaign.mjs";
 import { sha256 } from "../owlapi-reference/comparison-evidence.mjs";
 import { installCandidate } from "../owlapi-reference/comparison-subject.mjs";
-import { runtimeFiles } from "./runtime-index.mjs";
+import {
+  readConsumerControls,
+  verifiedRuntimeFiles,
+} from "./runtime-index.mjs";
 import { inspectPackageTarball } from "../third-party-evidence/archive-evidence.mjs";
 import { verifyResolution } from "./resolution.mjs";
 import {
@@ -111,9 +114,8 @@ export async function installSubject(
     physicalDirectory,
     { expectedVersion: version, consumerLock: graph?.lock },
   );
-  const resolved = JSON.parse(
-    await readFile(join(consumerDirectory, "package-lock.json"), "utf8"),
-  );
+  const controls = await readConsumerControls(consumerDirectory);
+  const resolved = JSON.parse(controls.resolved.toString("utf8"));
   const dependencies = dependencyPins(resolved.packages);
   if (replay)
     assert.deepEqual(
@@ -131,12 +133,7 @@ export async function installSubject(
 
   // npm's hidden lock describes the installed tree, excluding skipped optional
   // dependencies. Only use it to locate occurrences, never as the byte oracle.
-  const lock = JSON.parse(
-    await readFile(
-      join(consumerDirectory, "node_modules/.package-lock.json"),
-      "utf8",
-    ),
-  );
+  const lock = JSON.parse(controls.hidden.toString("utf8"));
   for (const [location, entry] of Object.entries(lock.packages)) {
     if (location === "node_modules/owlapi" || !location) continue;
     const pinned = graph.lock.packages[location];
@@ -154,9 +151,10 @@ export async function installSubject(
     for (const pair of graph.files.get(location)) expected.push(pair);
   }
 
+  const controlDigest = controls.digest;
   const verifyFiles = async () =>
     assertInstalledCampaignFiles(
-      await runtimeFiles(consumerDirectory),
+      await verifiedRuntimeFiles(consumerDirectory, controlDigest),
       expected,
     );
   const installed = await verifyFiles();
@@ -174,6 +172,7 @@ export async function installSubject(
   );
   return {
     runtimeEdges,
+    controlDigest,
     consumerDirectory,
     packageDirectory,
     identity: {

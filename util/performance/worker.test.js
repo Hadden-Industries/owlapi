@@ -14,7 +14,8 @@ import { jest, test as portableTest } from "@jest/globals";
 import { workerEnvironment } from "./worker-environment.mjs";
 import { consumerEntryArgs } from "./consumer-entry.mjs";
 import { RuntimeResolutionError } from "./runtime-resolution.mjs";
-import { runtimeFiles, writeRuntimeIndex } from "./runtime-index.mjs";
+import { installedContentFiles } from "../owlapi-reference/comparison-subject.mjs";
+import { writeRuntimeIndex } from "./runtime-index.mjs";
 import { verifyResolution } from "./resolution.mjs";
 import {
   precheckFailure,
@@ -188,7 +189,7 @@ async function sample({
       );
     const runtimeIndex = await writeRuntimeIndex(
       join(directory, "runtime.json"),
-      await runtimeFiles(consumerDirectory),
+      await installedContentFiles(consumerDirectory),
       installed?.runtimeEdges ?? [],
     );
     const ids = {
