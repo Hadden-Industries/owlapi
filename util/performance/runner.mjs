@@ -594,6 +594,7 @@ async function dispatchJob(
         {
           requireConsumption: Boolean(
             request.batchStage ||
+            isNativeTrial(request.plan) ||
             request.plan.protocol === "parser-program/1" ||
             batchReceipt ||
             request.plan.protocol === "load-profile/1",

@@ -1,12 +1,14 @@
 import { jest } from "@jest/globals";
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { withComparisonController } from "../../scripts/comparison-host-lock.mjs";
 import * as java from "../../scripts/java-toolchain.mjs";
 import * as pinned from "../owlapi-reference/comparison-fixtures.mjs";
 
 let directory;
 let badPin;
+let documentFault;
 const verified = [];
 jest.unstable_mockModule("../../scripts/java-toolchain.mjs", () => ({
   ...java,
@@ -18,11 +20,26 @@ jest.unstable_mockModule("../../scripts/java-toolchain.mjs", () => ({
 }));
 jest.unstable_mockModule("../owlapi-reference/comparison-fixtures.mjs", () => ({
   ...pinned,
-  resolveComparisonFixture: async (entry) => join(directory, entry.sha256),
-  verifyPinnedFile: async (path) => {
+  resolveComparisonFixture: async (entry, { cacheDirectory }, prepare) => {
+    expect(prepare).toBe(true);
+    expect(cacheDirectory).toBe(directory);
+    const path = join(directory, entry.sha256);
+    if (documentFault === "corrupt")
+      await writeFile(path, Buffer.alloc(entry.byteLength));
+    return path;
+  },
+  verifyPinnedFile: async (path, pin) => {
     verified.push(path);
+    if (documentFault && path === join(directory, pin.sha256))
+      return pinned.verifyPinnedFile(path, pin);
     return path !== badPin;
   },
+}));
+const job = await import("../owlapi-reference/comparison-job.mjs");
+const dispatch = jest.fn();
+jest.unstable_mockModule("../owlapi-reference/comparison-job.mjs", () => ({
+  ...job,
+  runWindowsComparisonJob: dispatch,
 }));
 const { performanceCommand } = await import("./cli.mjs");
 const { planNativeTrial } = await import("./native-trial.mjs");
@@ -33,9 +50,12 @@ const { runInstalledProtocol, runVerifiedController } =
 beforeEach(async () => {
   directory = await mkdtemp(join(tmpdir(), "owlapi-native-"));
   badPin = undefined;
+  documentFault = undefined;
   verified.length = 0;
+  dispatch.mockReset();
 });
 afterEach(async () => {
+  jest.restoreAllMocks();
   if (directory) await rm(directory, { recursive: true, force: true });
 });
 
@@ -44,30 +64,32 @@ function values() {
     source: "java-release",
     test: "ontology.load",
     fixture: ["goodrelations"],
-    rounds: "1",
+    rounds: "2",
     "java-home": directory,
     "maven-directory": directory,
   };
 }
 
-test("dry-run admits the ordered release without exposing private coordinates", async () => {
-  const args = ["measure", "--directory", directory];
+function command(...extra) {
+  const args = ["measure", "--directory", directory, "--cache", directory];
   for (const [key, value] of Object.entries(values()))
     args.push("--" + key, String(value));
-  const command = (...extra) =>
-    performanceCommand([...args, ...extra], join(directory, "lock.sqlite"));
-  await expect(command()).rejects.toThrow(/dry-run/u);
-  for (const option of [
-    "profile",
-    "parsing-mode",
-    "version",
-    "archive",
-    "like",
-  ])
+  return performanceCommand(
+    [...args, ...extra],
+    join(directory, "lock.sqlite"),
+  );
+}
+
+test("dry-run admits the ordered release without exposing private coordinates", async () => {
+  for (const option of ["profile", "parsing-mode", "version", "archive"])
     await expect(command("--dry-run", "--" + option, "other")).rejects.toThrow(
       /Java option/u,
     );
+  await expect(command("--dry-run", "--like", "other")).rejects.toThrow(
+    /--like requires/u,
+  );
   const result = await command("--dry-run");
+  expect(dispatch).not.toHaveBeenCalled();
   expect(result.plan).toMatchObject({
     engine: "java",
     mode: "standalone",
@@ -97,7 +119,19 @@ async function trial(rounds = "1") {
     directory,
     run: newRunId(),
   };
-  const host = {
+  const host = nativeHost();
+  return {
+    request,
+    host,
+    execute: (prepare) =>
+      runVerifiedController(request, subject, () =>
+        runInstalledProtocol(request, host, prepare),
+      ),
+  };
+}
+
+function nativeHost() {
+  return {
     environment: {
       platform: "win32",
       release: "11",
@@ -114,14 +148,6 @@ async function trial(rounds = "1") {
       sampler: "peak-working-set",
     },
     outside: () => null,
-  };
-  return {
-    request,
-    host,
-    execute: (prepare) =>
-      runVerifiedController(request, subject, () =>
-        runInstalledProtocol(request, host, prepare),
-      ),
   };
 }
 
@@ -176,8 +202,7 @@ test("failed native precheck excludes the case from every timed round", async ()
   expect(result.workers).toEqual([]);
 }, 60_000);
 
-test("one compilation, distinct attempts and retained progress after retry", async () => {
-  const { execute } = await trial("2");
+function retryFixture() {
   const identity = { ontologyIRI: "urn:fixture", versionIRI: null };
   const expected = {
     settings: { strict: false },
@@ -247,6 +272,12 @@ test("one compilation, distinct attempts and retained progress after retry", asy
       };
     },
   }));
+  return { attempts, compile };
+}
+
+test("one compilation, distinct attempts and retained progress after retry", async () => {
+  const { execute } = await trial("2");
+  const { attempts, compile } = retryFixture();
   const result = await readRun(await execute(compile));
   expect(compile).toHaveBeenCalledTimes(1);
   expect(new Set(attempts).size).toBe(3);
@@ -270,3 +301,100 @@ test("one compilation, distinct attempts and retained progress after retry", asy
     },
   ]);
 }, 60_000);
+
+const windows = process.platform === "win32" ? test : test.skip;
+
+function controlledJob(fault) {
+  // Model the JSON boundary without launching a Job, compiler or worker.
+  jest
+    .spyOn(globalThis, "structuredClone")
+    .mockImplementation((value) => JSON.parse(JSON.stringify(value)));
+  const { compile } = retryFixture();
+  dispatch.mockImplementation(async (payload) => {
+    const { grant, ...request } = JSON.parse(JSON.stringify(payload));
+    expect(request).not.toHaveProperty("consumerDirectory");
+    expect(request).not.toHaveProperty("packageDirectory");
+    if (fault === "unused") return {};
+    return withComparisonController(grant, async () => {
+      const prepared = await runInstalledProtocol(
+        request,
+        nativeHost(),
+        compile,
+      );
+      if (fault === "handoff") return { ...prepared, bytes: 0 };
+      return prepared;
+    });
+  });
+  return compile;
+}
+
+windows.each([
+  ["missing", /Missing frozen document/u],
+  ["corrupt", /wrong digest/u],
+])(
+  "native measure refuses a %s document before dispatch",
+  async (fault, error) => {
+    documentFault = fault;
+    await expect(command()).rejects.toThrow(error);
+    expect(dispatch).not.toHaveBeenCalled();
+  },
+  60_000,
+);
+
+windows(
+  "native measure refuses a missing jar before dispatch",
+  async () => {
+    await command("--dry-run");
+    badPin = verified.find((path) => path.endsWith(".jar"));
+    expect(badPin).toBeDefined();
+    await expect(command()).rejects.toThrow();
+    expect(dispatch).not.toHaveBeenCalled();
+  },
+  60_000,
+);
+
+windows(
+  "native measure returns only the sealed path with original units",
+  async () => {
+    const compile = controlledJob();
+    const path = await command();
+    expect(dispatch).toHaveBeenCalledTimes(1);
+    expect(compile).toHaveBeenCalledTimes(1);
+    const { run, workers, end } = await readRun(path);
+    expect(path).toBe(join(directory, run.run + ".jsonl"));
+    expect(end.state).toBe("complete");
+    expect(workers).toMatchObject([
+      { status: "lost", reason: "sampler" },
+      { status: "timeout", peak: [1024, 1025], load: [13], manager: [7] },
+      { status: "loaded", load: [13, 11], manager: [7, 5] },
+    ]);
+    expect(await readFile(path, "utf8")).not.toContain(
+      JSON.stringify(directory).slice(1, -1),
+    );
+  },
+  60_000,
+);
+
+windows(
+  "native measure requires a consumed grant",
+  async () => {
+    const compile = controlledJob("unused");
+    await expect(command()).rejects.toThrow(/Unused controller grant/u);
+    expect(compile).not.toHaveBeenCalled();
+  },
+  60_000,
+);
+
+windows(
+  "invalid native handoff recovers only as interrupted",
+  async () => {
+    controlledJob("handoff");
+    await expect(command()).rejects.toThrow(/Invalid controller handoff/u);
+    const runs = await performanceCommand(
+      ["list", "--directory", directory],
+      join(directory, "lock.sqlite"),
+    );
+    expect(runs).toMatchObject([{ state: "interrupted" }]);
+  },
+  60_000,
+);

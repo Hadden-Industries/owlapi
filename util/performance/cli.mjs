@@ -318,16 +318,25 @@ export async function performanceCommand(
       const { "dry-run": dryRun, ...options } = values;
       delete options.directory;
       delete options.cache;
-      if (!dryRun)
-        throw Error("Native trials require --dry-run until writer cutover");
+      const runner = dryRun ? undefined : await import("./runner.mjs");
+      runner?.requireMeasurementHost();
       const { planNativeTrial } = await import("./native-trial.mjs");
       return withMeasurementScratch(async (scratch) => {
-        const { plan, cases } = await planNativeTrial(
+        const trial = await planNativeTrial(
           options,
           scratch,
           values.cache ?? join(home, "cache"),
           method,
         );
+        if (runner)
+          return runner.measureRun({
+            ...trial,
+            lockPath,
+            directory,
+            scratch,
+            prompt: retryPrompt(),
+          });
+        const { plan, cases } = trial;
         return { plan, cases, digest: planDigest(plan, cases) };
       });
     }
