@@ -113,6 +113,7 @@ async function sample({
   missingQos = false,
   waitForEof = false,
   useSampler = false,
+  preload,
   timeout = 10000,
   missing,
   installation,
@@ -181,7 +182,15 @@ async function sample({
       const observed = measureComparisonWorker(
         {
           file: process.execPath,
-          args: consumerEntryArgs(worker, file),
+          args: [
+            ...(preload
+              ? [
+                  "--import",
+                  "data:text/javascript," + encodeURIComponent(preload),
+                ]
+              : []),
+            ...consumerEntryArgs(worker, file),
+          ],
           options: { cwd: consumerDirectory, env: workerEnvironment() },
         },
         ids,
@@ -944,6 +953,62 @@ test("measurement distinguishes import failure from configuration refusal", asyn
     assert.equal(row.reason, "prepare");
     assert.equal(row.bindingObserved, bound);
   }
+});
+
+test.each([
+  ["load", "completed"],
+  ["refuse", "refused"],
+  ["throw", "unsupported"],
+])("compile cache stays disabled through %s", async (text, status) => {
+  const { result, stderr } = await sample({
+    text,
+    untimed: text === "throw",
+    source: `
+      import { enableCompileCache, getCompileCacheDir, constants, createRequire } from "node:module";
+      import { resolve } from "node:path";
+      const directory = resolve("fixture-cache");
+      const common = createRequire(import.meta.url)("node:module");
+      function checkCache() {
+        console.error("cache", enableCompileCache(directory).status === constants.compileCacheStatus.DISABLED,
+          common.enableCompileCache({ directory }).status === constants.compileCacheStatus.DISABLED,
+          getCompileCacheDir() === undefined);
+      }
+      checkCache();
+      process.once("exit", checkCache);
+      ${text === "throw" ? 'throw Error("broken import");' : subject}`,
+  });
+  assert.deepEqual(stderr.match(/cache .+/gu), [
+    "cache true true true",
+    "cache true true true",
+  ]);
+  assert.equal(result.status, status);
+  if (text === "refuse") {
+    assert.equal(result.phase, "public-load");
+    assert.equal(result.attempt, 1);
+    assert.ok(
+      result.refusalLoad >= result.refusalManager && result.refusalManager > 0,
+    );
+  }
+  if (text === "throw") assert.equal(result.module, null);
+  if (text !== "load") assert.match(result.outcome, /^[a-f0-9]{64}$/u);
+});
+
+test("compile cache activation after a refusal invalidates exit certification", async () => {
+  await assert.rejects(
+    sample({
+      useSampler: true,
+      text: "refuse",
+      // Simulate a harness client retaining the native API before worker setup.
+      preload: `import { enableCompileCache } from "node:module";
+        import { resolve } from "node:path";
+        globalThis.activate = enableCompileCache.bind(null, resolve("fixture-cache"));`,
+      source: subject + 'process.once("exit", globalThis.activate);',
+      inspect(directory) {
+        assert.ok(existsSync(join(directory, "fixture-cache")));
+      },
+    }),
+    RuntimeResolutionError,
+  );
 });
 
 test("the public package sees only OS essentials at import", async () => {

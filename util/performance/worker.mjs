@@ -1,6 +1,6 @@
 /** One isolated outcome, cold memory sample, or cold/warm pair (DEC-171). */
 import { readFileSync, realpathSync } from "node:fs";
-import * as nodeModule from "node:module";
+import nodeModule, { syncBuiltinESMExports } from "node:module";
 import { relative, sep } from "node:path";
 import { setImmediate } from "node:timers/promises";
 import { comparisonIdentity } from "../owlapi-reference/comparison-evidence.mjs";
@@ -47,13 +47,23 @@ function installOfflineClients() {
   return attempts;
 }
 
+// Capture the native observer before any subject can resync built-in exports.
+const { getCompileCacheDir } = nodeModule;
 function cacheDisabled() {
   return (
     !Object.hasOwn(process.env, "NODE_OPTIONS") &&
     !Object.hasOwn(process.env, "NODE_COMPILE_CACHE") &&
-    typeof nodeModule.getCompileCacheDir === "function" &&
-    nodeModule.getCompileCacheDir() === undefined
+    typeof getCompileCacheDir === "function" &&
+    getCompileCacheDir() === undefined
   );
+}
+
+// Node checks NODE_DISABLE_COMPILE_CACHE at call time, after our environment
+// allowlist has removed it. Keep both public APIs disabled until worker exit.
+function disableCompileCache() {
+  const status = nodeModule.constants.compileCacheStatus.DISABLED;
+  nodeModule.enableCompileCache = () => ({ status });
+  syncBuiltinESMExports();
 }
 
 // Check the shared source clock even when the requested metric discards timings.
@@ -266,6 +276,7 @@ async function measure(resolveImport) {
 
   // Keep the cache guard above so filtering cannot conceal inherited settings.
   restrictWorkerEnvironment();
+  disableCompileCache();
   // An import failure can be caught by the package. Stop before its handler
   // or the worker's public-refusal and progress recovery paths can run.
   try {
@@ -536,5 +547,7 @@ export async function run(resolveImport) {
   });
   // Arm after package initialization and the final reply. A late attempt
   // cannot be added to the verdict already sent to the controller.
-  watchExit?.(() => networkRequests.length === reportedAttempts);
+  watchExit?.(
+    () => cacheDisabled() && networkRequests.length === reportedAttempts,
+  );
 }
