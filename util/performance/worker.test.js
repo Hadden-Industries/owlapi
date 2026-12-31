@@ -1320,6 +1320,72 @@ for (const [action, status] of [
   ["for (;;) {}", "timeout"],
 ]) {
   test(
+    "precheck " + status + " retains binding before public verification",
+    async () => {
+      const source = subject.replace(
+        status === "timeout" ? "used = true;" : "let used = false;",
+        action + ";",
+      );
+      await assert.rejects(
+        sample({ untimed: true, useSampler: true, source, timeout: 3500 }),
+        (error) => {
+          const { sample: pre, failure } = precheckFailure(error);
+          const row = precheckOutcome(1, pre, failure, "normal");
+          assert.equal(row.status, status);
+          assert.equal(row.module, "public.mjs");
+          assert.equal(row.observations, undefined);
+          assert.equal(row.replayFailed, undefined);
+          return true;
+        },
+      );
+    },
+    10000,
+  );
+
+  test(
+    "before the QoS reply " + status + " preserves completed work",
+    async () => {
+      const { result: expected } = await sample({ untimed: true });
+      const source =
+        subject +
+        `
+      const write=process.stdout.write.bind(process.stdout);
+      process.stdout.write=(line,...rest)=>JSON.parse(line).kind==="verdict"
+        ? write(line,()=>{${action}}) : write(line,...rest);
+    `;
+      for (const untimed of [true, false]) {
+        await assert.rejects(
+          sample({ untimed, useSampler: true, source, timeout: 3500 }),
+          (error) => {
+            assert.equal(error.progress.reply, undefined);
+            assert.equal(error.progress.verdict.status, "completed");
+            const { sample: pre, failure } = untimed
+              ? precheckFailure(error)
+              : {};
+            const row = untimed
+              ? precheckOutcome(1, pre, failure, expected.qos)
+              : classifyWorkerFailure(error, expected, "both", expected.qos);
+            assert.equal(row.status, status);
+            assert.equal(row.qosIssue, "missing");
+            assert.equal(row.observations.length, untimed ? 1 : 2);
+            if (untimed) assert.equal(row.outcome, expected.outcome);
+            else {
+              assert.deepEqual(row.load, error.progress.verdict.load);
+              assert.equal(row.peak.length, 2);
+              assert.equal(
+                row.reason,
+                status === "timeout" ? "deadline" : "process",
+              );
+            }
+            return true;
+          },
+        );
+      }
+    },
+    15000,
+  );
+
+  test(
     "reload verification " + status + " retains both completed clocks",
     async () => {
       const { workerFailure } = await import("./worker-readings.mjs");
@@ -1501,6 +1567,9 @@ test("abrupt graph replay preserves the verified public result without a reply",
 
 test("public progress must agree with the graph verdict", async () => {
   for (const [text, change] of [
+    ["load", 'if(row.kind==="binding") return rest[0]();'],
+    ["load", 'if(row.kind==="binding") write(line);'],
+    ["load", 'if(row.kind==="binding") row.publicModel="a".repeat(64);'],
     ["load", 'if(row.kind==="public") return rest[0]();'],
     ["load", 'if(row.kind==="public") write(line);'],
     ["load", 'if(row.kind==="public") row.publicCounts.imports=-1;'],
@@ -1713,8 +1782,12 @@ test("a worker that exits in the QoS query has already flushed the verdict", asy
       (error) => {
         const { sample: pre, failure } = precheckFailure(error);
         const row = precheckOutcome(1, pre, failure, expected.qos);
-        assert.equal(row.status, text === "load" ? "lost" : "mismatch");
+        assert.equal(row.status, text === "load" ? "crashed" : "mismatch");
         assert.equal(row.qosIssue, "missing");
+        assert.equal(
+          row.exitAfterVerdict,
+          text === "load" ? undefined : "crashed",
+        );
         assert.equal(row.replayFailed, text === "load" ? undefined : true);
         assert.equal(row.outcome, error.progress.verdict.outcome);
         assert.equal(row.exitAfterReply, undefined);
@@ -1725,16 +1798,20 @@ test("a worker that exits in the QoS query has already flushed the verdict", asy
       sample({ text, source, useSampler: true }),
       (error) => {
         const row = workerFailure(error, expected, "both", expected.qos);
-        assert.equal(row.status, text === "load" ? "lost" : "refused");
+        assert.equal(row.status, text === "load" ? "crashed" : "refused");
         assert.equal(row.load.length, text === "load" ? 2 : 1);
         assert.equal(row.qosIssue, "missing");
+        assert.equal(
+          row.exitAfterVerdict,
+          text === "load" ? undefined : "crashed",
+        );
         return true;
       },
     );
   }
 }, 15000);
 
-test.each(["public", "verdict", "cold"])(
+test.each(["binding", "public", "verdict", "cold"])(
   "binding violations invalidate the attempt at %s",
   async (kind) => {
     const untimed = kind !== "cold";
@@ -1752,7 +1829,7 @@ test.each(["public", "verdict", "cold"])(
       sample({ source, untimed, useSampler: true }),
       (error) => {
         assert.ok(error instanceof RuntimeResolutionError);
-        if (kind !== "public")
+        if (kind !== "public" && kind !== "binding")
           assert.ok(
             untimed ? error.progress.verifiedPublic : error.progress.operation,
           );

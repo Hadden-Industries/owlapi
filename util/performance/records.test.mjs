@@ -184,6 +184,15 @@ function appendReading(
 ) {
   return runner.appendObservedWorker(writer, host, row, row.start + row.ms);
 }
+const checkpoints = [100, 200].map((peakRssBytes, i) => ({
+  phase: i ? "after" : "before",
+  rssBytes: 90,
+  peakRssBytes,
+  heapUsedBytes: 10,
+  heapTotalBytes: 20,
+  externalBytes: 4,
+  arrayBufferBytes: 2,
+}));
 const verifiedCold = {
   axioms: outcome.axioms,
   imports: outcome.imports,
@@ -1420,15 +1429,6 @@ it("round-trips an excluded warm refusal with its cold clocks and rejects incons
     refusalManager: 40,
     outcome: digest("refusal"),
   };
-  const checkpoints = [100, 200].map((peakRssBytes, i) => ({
-    phase: i ? "after" : "before",
-    rssBytes: 90,
-    peakRssBytes,
-    heapUsedBytes: 10,
-    heapTotalBytes: 20,
-    externalBytes: 4,
-    arrayBufferBytes: 2,
-  }));
   const reading = workerReading(
     { ...evidence, cold: verifiedCold, checkpoints, qos: null },
     outcome,
@@ -1754,15 +1754,6 @@ it("eager acquisition precedes the manager and post-reply exits retain complete 
     manager: row.manager,
     qos: null,
   };
-  const checkpoints = [100, 200].map((peakRssBytes, i) => ({
-    phase: i ? "after" : "before",
-    rssBytes: 90,
-    peakRssBytes,
-    heapUsedBytes: 10,
-    heapTotalBytes: 20,
-    externalBytes: 4,
-    arrayBufferBytes: 2,
-  }));
   const drift = {
     ...worker(4),
     ...workerFailure(
@@ -1791,9 +1782,95 @@ it("eager acquisition precedes the manager and post-reply exits retain complete 
   ]);
 });
 
-it.each(["completed", "refused", "lost"])(
-  "retains a %s precheck followed by a missed exit deadline",
-  async (status) => {
+it("only a normal reply with missing QoS earns a replacement after a verdict", async () => {
+  const { workerFailure } = await import("./worker-readings.mjs");
+  const draft = structuredClone(header);
+  draft.cases[0].metric = "both";
+  const writer = await createRun(directory, draft);
+  const completed = {
+    status: "completed",
+    ...verifiedCold,
+    load: [90, 80],
+    manager: [70, 60],
+  };
+  const refused = {
+    status: "refused",
+    outcome: digest("refused"),
+    phase: "public-load",
+    attempt: 1,
+    refusalLoad: 50,
+    refusalManager: 20,
+  };
+  const acquisition = {
+    ...refused,
+    status: "lost",
+    phase: "import-acquisition",
+  };
+  await runner.runSchedule(
+    writer,
+    { outside: async () => null },
+    { ...draft, requests: [{}] },
+    run.environment,
+    async (slot, round) => {
+      if (!round)
+        return { sample: { ...outcome, status: "completed", qos: "normal" } };
+      const { start, ms } = worker(round);
+      const window = { start, ms, finish: start + ms };
+      if (round >= 5)
+        return {
+          ...window,
+          sample: {
+            ...completed,
+            checkpoints,
+            qos: round === 5 ? null : "normal",
+          },
+        };
+      const verdict = [completed, completed, refused, acquisition][round - 1];
+      const failure = workerFailure(
+        {
+          code: round % 2 ? undefined : "ABORT_ERR",
+          progress: {
+            verdict,
+            ...(verdict === completed && { cold: verifiedCold }),
+          },
+          checkpoints,
+        },
+        outcome,
+        "both",
+        "normal",
+      );
+      return { ...window, failure };
+    },
+  );
+  const path = await writer.seal();
+  const { workers } = await readRun(path);
+  expect(workers.map((row) => row.status)).toEqual([
+    "crashed",
+    "timeout",
+    "refused",
+    "timeout",
+    "lost",
+    "loaded",
+  ]);
+  expect(workers[0].observations).toEqual([verifiedCold, verifiedCold]);
+  expect(workers[2].exitAfterVerdict).toBe("crashed");
+  expect(workers[3].exitAfterVerdict).toBe("timeout");
+  expect(workers[4].reason).toBe("qos");
+  const lines = readFileSync(path, "utf8").trimEnd().split("\n");
+  lines.pop();
+  writeFileSync(path, lines.join("\n") + "\n");
+  renameSync(path, writer.path);
+  const [recovered] = await recoverRuns(directory);
+  expect((await readRun(recovered)).workers).toEqual(workers);
+});
+
+it.each(
+  ["completed", "refused", "lost"].flatMap((status) =>
+    [true, false].map((reply) => [status, reply]),
+  ),
+)(
+  "retains a %s precheck followed by a missed exit deadline (reply=%s)",
+  async (status, reply) => {
     const { precheckFailure, precheckOutcome } =
       await import("./worker-readings.mjs");
     const verdict = {
@@ -1803,16 +1880,27 @@ it.each(["completed", "refused", "lost"])(
     };
     const { sample, failure } = precheckFailure({
       code: "ABORT_ERR",
-      progress: { verdict, reply: { ...verdict, qos: "normal" } },
+      progress: {
+        verdict,
+        ...(reply && { reply: { ...verdict, qos: "normal" } }),
+      },
     });
     const row = precheckOutcome(1, sample, failure, "normal");
     expect(row.status).toBe(status === "refused" ? "refused" : "timeout");
     expect(row.outcome).toBe(outcome.outcome);
-    expect(row.qosIssue).toBeUndefined();
+    expect(row.qosIssue).toBe(reply ? undefined : "missing");
     if (status === "completed")
       expect(row.observations[0].axioms).toBe(outcome.axioms);
-    else expect(row.exitAfterReply).toBe("timeout");
+    else
+      expect(reply ? row.exitAfterReply : row.exitAfterVerdict).toBe("timeout");
     const writer = await createRun(directory, header);
+    if (row.exitAfterVerdict)
+      for (const change of [
+        { exitAfterReply: "timeout" },
+        { qosIssue: undefined },
+        { status: "lost" },
+      ])
+        await expect(writer.append({ ...row, ...change })).rejects.toThrow();
     await writer.append(row);
     await expect(appendReading(writer, worker(1))).rejects.toThrow(
       /unplanned worker/u,
@@ -1821,48 +1909,55 @@ it.each(["completed", "refused", "lost"])(
   },
 );
 
-it.each(["crashed", "timeout"])(
-  "retains %s status during graph replay through interrupted recovery",
-  async (status) => {
-    const { precheckFailure, precheckOutcome } =
-      await import("./worker-readings.mjs");
-    const { sample, failure } = precheckFailure({
-      code: status === "timeout" ? "ABORT_ERR" : undefined,
-      progress: {
+it.each(
+  ["crashed", "timeout"].flatMap((status) =>
+    ["binding", "public", "verdict"].map((stage) => [status, stage]),
+  ),
+)("retains %s after %s through interrupted recovery", async (status, stage) => {
+  const { precheckFailure, precheckOutcome } =
+    await import("./worker-readings.mjs");
+  const { sample, failure } = precheckFailure({
+    code: status === "timeout" ? "ABORT_ERR" : undefined,
+    progress: {
+      binding: outcome.module,
+      ...(stage === "verdict" && {
+        verdict: { ...outcome, status: "completed" },
+      }),
+      ...(stage !== "binding" && {
         verifiedPublic: {
           module: outcome.module,
           publicModel: digest("public"),
           publicCounts: verifiedCold,
         },
-      },
-    });
-    const row = precheckOutcome(1, sample, failure, "normal");
-    expect(row).toMatchObject({
-      status,
-      module: outcome.module,
-      replayFailed: true,
-      observations: [verifiedCold],
-      qosIssue: "missing",
-    });
-    const writer = await createRun(directory, header);
-    await writer.append(row);
-    await expect(appendReading(writer, worker(1))).rejects.toThrow(
-      /unplanned worker/u,
-    );
-    const path = await writer.seal();
-    expect((await readRun(path)).outcomes).toEqual([row]);
-    const lines = readFileSync(path, "utf8").trimEnd().split("\n");
-    lines.pop();
-    writeFileSync(path, lines.join("\n") + "\n");
-    renameSync(path, writer.path);
-    const [recovered] = await recoverRuns(directory);
-    expect(await readRun(recovered)).toMatchObject({
-      outcomes: [row],
-      workers: [],
-      end: { state: "interrupted" },
-    });
-  },
-);
+      }),
+    },
+  });
+  const row = precheckOutcome(1, sample, failure, "normal");
+  expect(row).toMatchObject({
+    status,
+    module: outcome.module,
+    ...(stage === "public" && { replayFailed: true }),
+    ...(stage !== "binding" && { observations: [verifiedCold] }),
+    qosIssue: "missing",
+  });
+  const writer = await createRun(directory, header);
+  await writer.append(row);
+  await expect(appendReading(writer, worker(1))).rejects.toThrow(
+    /unplanned worker/u,
+  );
+  const path = await writer.seal();
+  expect((await readRun(path)).outcomes).toEqual([row]);
+  const lines = readFileSync(path, "utf8").trimEnd().split("\n");
+  lines.pop();
+  writeFileSync(path, lines.join("\n") + "\n");
+  renameSync(path, writer.path);
+  const [recovered] = await recoverRuns(directory);
+  expect(await readRun(recovered)).toMatchObject({
+    outcomes: [row],
+    workers: [],
+    end: { state: "interrupted" },
+  });
+});
 
 it.each([
   ["crashed", 1],

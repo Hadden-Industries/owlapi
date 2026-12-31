@@ -690,6 +690,13 @@
               ],
               "description": "Precheck failure class determining whether measurement is possible."
             },
+            "exitAfterVerdict": {
+              "enum": [
+                "crashed",
+                "timeout"
+              ],
+              "description": "Additional process failure after an unsuccessful verdict and before the QoS reply. Preserves the verdict and prevents replacement."
+            },
             "exitAfterReply": {
               "enum": [
                 "crashed",
@@ -865,6 +872,13 @@
                 "mismatch"
               ],
               "description": "Failure class distinguishing tool loss from package results."
+            },
+            "exitAfterVerdict": {
+              "enum": [
+                "crashed",
+                "timeout"
+              ],
+              "description": "Additional process failure after an unsuccessful verdict and before the QoS reply. Preserves the verdict and prevents replacement."
             },
             "exitAfterReply": {
               "enum": [

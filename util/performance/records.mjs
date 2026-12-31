@@ -118,7 +118,8 @@ function checkReadings(row, { metric, expected, sourceTransport }) {
     throw Error("Readings do not match selected metric or failure");
   };
   if (
-    (row.exitAfterReply && (!row.outcome || peak.length === 1)) ||
+    ((row.exitAfterReply || row.exitAfterVerdict) &&
+      (!row.outcome || peak.length === 1)) ||
     load.length !== manager.length ||
     load.some((ns, i) => ns < manager[i]) ||
     peak[1] < peak[0] ||
@@ -230,7 +231,9 @@ function checkReadings(row, { metric, expected, sourceTransport }) {
   if (reason === "acquisition") {
     if (
       status !==
-        (row.coldMismatch ? "mismatch" : (row.exitAfterReply ?? "lost")) ||
+        (row.coldMismatch
+          ? "mismatch"
+          : (row.exitAfterReply ?? row.exitAfterVerdict ?? "lost")) ||
       !["root-acquisition", "import-acquisition"].includes(phase)
     )
       invalid();
@@ -457,6 +460,13 @@ function begin(plan, cases, run) {
   }
   function accept(row) {
     check(row, row.t);
+    if (
+      row.exitAfterVerdict &&
+      (row.exitAfterReply ||
+        row.qosIssue !== "missing" ||
+        row.status === "lost")
+    )
+      throw Error("Invalid process failure before QoS reply");
     const encoded = line(row);
     const nextSize = bytes + Buffer.byteLength(encoded);
     reserve(nextSize, record.workers.length + Number(row.t === "worker"));
@@ -508,7 +518,8 @@ function begin(plan, cases, run) {
         if (
           row.reason !== "acquisition" ||
           !row.phase ||
-          row.status !== (row.exitAfterReply ?? "lost") ||
+          row.status !==
+            (row.exitAfterReply ?? row.exitAfterVerdict ?? "lost") ||
           !row.module ||
           Boolean(row.observations) !== Boolean(row.replayFailed)
         )

@@ -48,7 +48,7 @@ function checkRuntime(error) {
 /** Preserve each completed stage independently of the final QoS reply. */
 export function precheckFailure(error) {
   checkRuntime(error);
-  const { verifiedPublic, verdict, reply } = error.progress ?? {};
+  const { binding, verifiedPublic, verdict, reply } = error.progress ?? {};
   if (!verdict && verifiedPublic) {
     const { module, publicModel, publicCounts } = verifiedPublic;
     const failure = processFailure(error);
@@ -63,9 +63,22 @@ export function precheckFailure(error) {
       },
     };
   }
-  if (!verdict) return { failure: processFailure(error) };
-  if (!reply) return { sample: { ...verdict, qos: null } };
-  return { sample: reply, failure: processFailure(error) };
+  const failure = processFailure(error);
+  if (!verdict) {
+    if (!binding) return { failure };
+    return {
+      sample: {
+        module: binding,
+        status: failure.status,
+        outcome: comparisonIdentity(failure),
+        qos: null,
+      },
+    };
+  }
+  return {
+    sample: reply ?? { ...verdict, qos: null },
+    failure: { ...failure, beforeReply: !reply },
+  };
 }
 
 /** Preserve the sampler's failure origin. Never classify stderr from a package. */
@@ -85,15 +98,15 @@ export function workerFailure(error, expected, metric, qos) {
       metric,
       qos,
     );
-    if (!reply) return reading;
+    if (!reply && !verdict) return reading;
     const failure = processFailure(error);
-    if (reply.status !== "completed")
+    if (sample.status !== "completed")
       return {
         ...reading,
-        exitAfterReply: failure.status,
+        [reply ? "exitAfterReply" : "exitAfterVerdict"]: failure.status,
         ...(reading.status === "lost" && { status: failure.status }),
       };
-    const observed = observation(reply);
+    const observed = observation(sample);
     const coldMismatch = cold && loadDifference(cold, expected);
     return {
       ...reading,
@@ -145,7 +158,10 @@ export function precheckOutcome(number, sample, failure, qos) {
     ...(sample?.observations && { observations: sample.observations }),
     ...(sample &&
       failure &&
-      sample.status !== "completed" && { exitAfterReply: failure.status }),
+      sample.status !== "completed" && {
+        [failure.beforeReply ? "exitAfterVerdict" : "exitAfterReply"]:
+          failure.status,
+      }),
     ...evidence,
   };
   if (failure?.reason === "launch") return { ...row, ...failure };
@@ -277,7 +293,7 @@ export function measurementProgress(
       (message.module === null &&
         (message.kind !== "verdict" ||
           !["unsupported", "failed"].includes(message.status) ||
-          progress.verifiedPublic ||
+          progress.binding ||
           progress.operation))
     )
       throw new RuntimeResolutionError("Worker module differs from resolution");
@@ -434,6 +450,21 @@ export function measurementProgress(
       return;
     }
     checkBinding(message);
+    if (message.kind === "binding") {
+      requireProgress(
+        untimed &&
+          points === 0 &&
+          !progress.binding &&
+          Object.keys(message).every((key) =>
+            ["caseId", "executionId", "sampleId", "kind", "module"].includes(
+              key,
+            ),
+          ),
+      );
+      progress.binding = message.module;
+      return;
+    }
+    if (untimed) requireProgress(message.module === (progress.binding ?? null));
     if (message.kind === "public") {
       requireProgress(
         untimed &&
