@@ -997,6 +997,16 @@
       },
       "acquisition": "publisher",
       "licenseLead": "EUPL 1.2",
+      "verification": {
+        "scenarios": {
+          "nativeClosureWriter": true,
+          "normativeWriteRefusal": {
+            "subject": "http://data.europa.eu/a4g/ontology#core",
+            "predicate": "http://purl.org/dc/terms/created",
+            "objectSha256": "8e9ed7f273d05f4cbf47fe5edd7f3ce5c646c44bbc4bc4e7c8421011cf211648"
+          }
+        }
+      },
       "role": "root"
     },
     {
@@ -1098,6 +1108,16 @@
       },
       "acquisition": "publisher",
       "licenseLead": "MIT",
+      "verification": {
+        "scenarios": {
+          "nativeClosureWriter": true,
+          "normativeWriteRefusal": {
+            "subject": "https://spec.industrialontologies.org/ontology/core/Core/",
+            "predicate": "http://purl.org/dc/terms/abstract",
+            "objectSha256": "21bf78fa7fab13b7095c84851eda9913be08b18a00d5135e1b14a8e6ce631d1f"
+          }
+        }
+      },
       "role": "root"
     },
     {
@@ -1119,6 +1139,31 @@
       },
       "acquisition": "publisher",
       "licenseLead": "MIT",
+      "verification": {
+        "scenarios": {
+          "recordedXmlLimit": {
+            "strict": {
+              "category": "UNSUPPORTED_CONSTRUCT",
+              "statement": {
+                "graph": "",
+                "subject": "https://spec.pistoiaalliance.org/idmp/ontology/IdentificationOfMedicinalProductsOntology/",
+                "predicate": "http://purl.org/dc/terms/abstract",
+                "objectSha256": "0ed2555127f346563de17f2d2b15ffed67bfd9b42f4484cb0f0083776b3c3386"
+              }
+            },
+            "compatible": {
+              "identity": {
+                "ontologyIRI": "https://spec.pistoiaalliance.org/idmp/ontology/IdentificationOfMedicinalProductsOntology/",
+                "versionIRI": "https://spec.pistoiaalliance.org/idmp/ontology/20260301/IdentificationOfMedicinalProductsOntology/"
+              },
+              "diagnostic": {
+                "code": "RDF_UNDECLARED_ANNOTATION_PROPERTY",
+                "iri": "http://purl.org/dc/terms/abstract"
+              }
+            }
+          }
+        }
+      },
       "role": "root",
       "mappedImports": [
         "idmp-mapped-commons-annotationvocabulary",
@@ -1891,6 +1936,11 @@
       },
       "acquisition": "publisher",
       "licenseLead": "Brick 1.5.0 repository licence to verify",
+      "verification": {
+        "scenarios": {
+          "recordedHeaderCollision": true
+        }
+      },
       "role": "root"
     },
     {
@@ -1912,6 +1962,12 @@
       },
       "acquisition": "publisher",
       "licenseLead": "CC BY 3.0 in the pinned file",
+      "verification": {
+        "scenarios": {
+          "mappedSingletonUnions": true
+        },
+        "mapProspectImports": true
+      },
       "role": "root",
       "mappedImports": [
         "ifcowl-express-20151211"
@@ -2523,6 +2579,11 @@
       },
       "acquisition": "publisher",
       "licenseLead": "Repository Apache 2.0 lead",
+      "verification": {
+        "scenarios": {
+          "nativeClosureWriter": true
+        }
+      },
       "role": "root"
     },
     {
@@ -2792,6 +2853,16 @@
       },
       "acquisition": "publisher",
       "licenseLead": "EUPL 1.2",
+      "verification": {
+        "scenarios": {
+          "nativeClosureWriter": true,
+          "normativeWriteRefusal": {
+            "subject": "http://data.europa.eu/esco/model",
+            "predicate": "http://purl.org/dc/terms/abstract",
+            "objectSha256": "4a70683366b975f5ff7a687c8f33e06acc7806446d21d82a95c169e87ead5bf2"
+          }
+        }
+      },
       "role": "root"
     },
     {
@@ -2958,6 +3029,22 @@
       },
       "acquisition": "publisher",
       "licenseLead": "W3C work terms for the exact representation",
+      "verification": {
+        "scenarios": {
+          "upstreamProfile": {
+            "inputsSha256": "03c7ad9bd6a1be8d6d7af01b06b6cb64022137ac9e47c22104067bc97c206350",
+            "closure": [
+              {
+                "ontologyIRI": "http://www.w3.org/2004/02/skos/core",
+                "versionIRI": null
+              }
+            ],
+            "axioms": 205,
+            "predicate": "http://purl.org/dc/terms/title",
+            "object": "SKOS Vocabulary"
+          }
+        }
+      },
       "role": "root",
       "historicalLoad": "compatible"
     },
@@ -2977,6 +3064,22 @@
       },
       "acquisition": "publisher",
       "licenseLead": "W3C and OGC terms recorded in the pinned OWL-Time representation",
+      "verification": {
+        "scenarios": {
+          "upstreamProfile": {
+            "inputsSha256": "5bf3e01fb2573c198deed05e18fa7b0ec905dca57d7617bdcdba4b3b5a7ce305",
+            "closure": [
+              {
+                "ontologyIRI": "http://www.w3.org/2006/time",
+                "versionIRI": "http://www.w3.org/2006/time#2026"
+              }
+            ],
+            "axioms": 1073,
+            "predicate": "http://www.w3.org/2004/02/skos/core#changeNote",
+            "object": "2024-02-29 - Fixed datatype on all cardinality restrictions"
+          }
+        }
+      },
       "role": "root"
     },
     {
@@ -2995,6 +3098,26 @@
       },
       "acquisition": "publisher",
       "licenseLead": "Source attribution and terms in the pinned Gregorian time representation",
+      "verification": {
+        "scenarios": {
+          "upstreamProfile": {
+            "inputsSha256": "d65849b34efdd4ee5e3f81ee497cd4b3a14f51c285c4ab9ef2e9d3a6873ac3f6",
+            "closure": [
+              {
+                "ontologyIRI": "http://www.w3.org/ns/time/gregorian",
+                "versionIRI": null
+              },
+              {
+                "ontologyIRI": "http://www.w3.org/2006/time",
+                "versionIRI": "http://www.w3.org/2006/time#2026"
+              }
+            ],
+            "axioms": 184,
+            "predicate": "http://purl.org/dc/terms/created",
+            "object": "2017-01-20"
+          }
+        }
+      },
       "role": "root",
       "imports": [
         "w3c-owl-time-rdfxml"
@@ -3528,6 +3651,16 @@
       },
       "acquisition": "publisher",
       "licenseLead": "CC BY 4.0",
+      "verification": {
+        "scenarios": {
+          "scopedRules": {
+            "sha256": "64b8167d3bdf789d902906053fcec29c0644d34e22378032fa0d2e03915d8920",
+            "rules": 4,
+            "annotated": 0,
+            "multiHead": 0
+          }
+        }
+      },
       "role": "root",
       "historicalLoad": "compatible",
       "versionIriOrSourceLead": "http://purl.obolibrary.org/obo/clo/releases/2026-06-19/clo.owl"
@@ -4320,6 +4453,16 @@
       },
       "acquisition": "publisher",
       "licenseLead": "CC0 1.0",
+      "verification": {
+        "scenarios": {
+          "scopedRules": {
+            "sha256": "b533c22ddc907b2ee050dd543f474b3c13d2f38c66c1b375b878f7897808f038",
+            "rules": 48,
+            "annotated": 28,
+            "multiHead": 4
+          }
+        }
+      },
       "role": "root",
       "historicalLoad": "compatible",
       "versionIriOrSourceLead": "http://purl.obolibrary.org/obo/fovt/releases/2026-03-19/fovt.owl"
@@ -6620,6 +6763,16 @@
       },
       "acquisition": "publisher",
       "licenseLead": "CC BY 4.0",
+      "verification": {
+        "scenarios": {
+          "scopedRules": {
+            "sha256": "1375af3c0aac025f38c0a8767d0896a4ed189f290041eb58443d22f990b8b157",
+            "rules": 25,
+            "annotated": 13,
+            "multiHead": 2
+          }
+        }
+      },
       "role": "root",
       "historicalLoad": "compatible",
       "versionIriOrSourceLead": "http://purl.obolibrary.org/obo/vbo/releases/2026-11-17/vbo.owl"
@@ -7354,6 +7507,11 @@
         "redirects": []
       },
       "acquisition": "publisher",
+      "verification": {
+        "scenarios": {
+          "mappedXmlLimitSourcesSha256": "9440b8efe562eed517863941f096c338339681d1e99893a6c7fdd39b45988e38"
+        }
+      },
       "role": "root",
       "licenseLead": "CC BY 3.0 in the pinned file",
       "licenseSource": "http://creativecommons.org/licenses/by/3.0/",
@@ -7399,6 +7557,11 @@
         "redirects": []
       },
       "acquisition": "publisher",
+      "verification": {
+        "scenarios": {
+          "mappedXmlLimitSourcesSha256": "814ec3dfec735b3e4925ef69a888fec84e8bd7a6f3595113f866021a4c616f05"
+        }
+      },
       "role": "root",
       "licenseLead": "CC BY 3.0 in the pinned file",
       "licenseSource": "http://creativecommons.org/licenses/by/3.0/",

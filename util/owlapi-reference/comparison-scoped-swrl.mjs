@@ -1,47 +1,23 @@
-// Public-model counts from the independent inspection of the three publisher inputs.
-const sourceRules = new Map([
-  [
-    "obo-clo",
-    {
-      sha256:
-        "64b8167d3bdf789d902906053fcec29c0644d34e22378032fa0d2e03915d8920",
-      rules: 4,
-      annotated: 0,
-      multiHead: 0,
-    },
-  ],
-  [
-    "obo-fovt",
-    {
-      sha256:
-        "b533c22ddc907b2ee050dd543f474b3c13d2f38c66c1b375b878f7897808f038",
-      rules: 48,
-      annotated: 28,
-      multiHead: 4,
-    },
-  ],
-  [
-    "obo-vbo",
-    {
-      sha256:
-        "1375af3c0aac025f38c0a8767d0896a4ed189f290041eb58443d22f990b8b157",
-      rules: 25,
-      annotated: 13,
-      multiHead: 2,
-    },
-  ],
-]);
+import { comparisonCatalogue } from "./comparison-fixtures.mjs";
+
+// Snapshot the independently inspected publisher counts before callers can
+// change the selected catalogue or supply an alternate one.
+const sourceRules = new Map();
+for (const { id, verification } of comparisonCatalogue.fixtures) {
+  const pin = verification?.scenarios?.scopedRules;
+  if (pin) sourceRules.set(id, Object.freeze({ ...pin }));
+}
 
 export function scopedRuleExpectation(input, scenario, profile, imports) {
-  const pin = sourceRules.get(input.id);
   if (
-    !pin ||
     scenario !== "direct-load" ||
     profile.behaviorProfileId !== "java-owlapi-5.5.1" ||
     profile.parsingMode !== "compatible" ||
     imports !== "recorded"
   )
     return undefined;
+  const pin = sourceRules.get(input.id);
+  if (!pin) return undefined;
   if (input.sha256 !== pin.sha256)
     throw new Error(
       "The scoped SWRL expectation requires its reviewed publisher digest: " +

@@ -60,59 +60,10 @@ export const selectsVowl = ({ suite, scenario }) =>
 export const selectsPublicBehavior = ({ suite, scenario }) =>
   suite === "public-api-behavior" || scenario === "public-api-behavior";
 
+// Historical XML replay has its own input contract.
 const originalIdmp = comparisonCatalogue.fixtures.find(
   ({ id }) => id === "pistoia-idmp",
 );
-const brickInputId = "brick-only";
-const nativeClosureControls = new Set([
-  "eu-epo-core",
-  "entsoe-cgmes-eq",
-  "iof-core",
-  "esco-model",
-]);
-// Each compatible pre-save model carries this ontology annotation without its
-// property declaration. The strict RDF reconstruction requires that role.
-const normativeRdfXmlWriteRefusals = new Map([
-  [
-    "eu-epo-core",
-    {
-      subject: "http://data.europa.eu/a4g/ontology#core",
-      predicate: "http://purl.org/dc/terms/created",
-      objectSha256:
-        "8e9ed7f273d05f4cbf47fe5edd7f3ce5c646c44bbc4bc4e7c8421011cf211648",
-    },
-  ],
-  [
-    "iof-core",
-    {
-      subject: "https://spec.industrialontologies.org/ontology/core/Core/",
-      predicate: "http://purl.org/dc/terms/abstract",
-      objectSha256:
-        "21bf78fa7fab13b7095c84851eda9913be08b18a00d5135e1b14a8e6ce631d1f",
-    },
-  ],
-  [
-    "esco-model",
-    {
-      subject: "http://data.europa.eu/esco/model",
-      predicate: "http://purl.org/dc/terms/abstract",
-      objectSha256:
-        "4a70683366b975f5ff7a687c8f33e06acc7806446d21d82a95c169e87ead5bf2",
-    },
-  ],
-]);
-// Observed revision 67 root and mapped import identities, including their
-// acquisition sources. Catalogue edits require fresh stock-refusal evidence.
-const oggArchiveXmlRefusalInputs = new Map([
-  [
-    "obo-ogg-archive-ce",
-    "9440b8efe562eed517863941f096c338339681d1e99893a6c7fdd39b45988e38",
-  ],
-  [
-    "obo-ogg-archive-dm",
-    "814ec3dfec735b3e4925ef69a888fec84e8bd7a6f3595113f866021a4c616f05",
-  ],
-]);
 const stockXmlEntityLimitRefusal = {
   dependentStageReason: "expected-xml-entity-limit",
   js: {
@@ -126,92 +77,19 @@ const stockXmlEntityLimitRefusal = {
     resource: "jdk.xml.totalEntitySizeLimit",
   },
 };
-const strictIdmpRefusal = {
-  dependentStageReason: "expected-undeclared-ontology-annotation",
-  authority:
-    "https://www.w3.org/TR/owl2-mapping-to-rdf/#Parsing_of_Annotations",
-  js: {
-    category: "UNSUPPORTED_CONSTRUCT",
-    statement: {
-      graph: "",
-      subject:
-        "https://spec.pistoiaalliance.org/idmp/ontology/IdentificationOfMedicinalProductsOntology/",
-      predicate: "http://purl.org/dc/terms/abstract",
-      objectSha256:
-        "0ed2555127f346563de17f2d2b15ffed67bfd9b42f4484cb0f0083776b3c3386",
-    },
-  },
-  java: stockXmlEntityLimitRefusal.java,
-};
-const compatibleIdmpNativeLimit = {
-  dependentStageReason: "expected-native-xml-entity-limit",
-  authority:
-    "docs/compatibility/behavior-profiles.md#configuration-and-resource-defaults",
-  js: {
-    identity: {
-      ontologyIRI:
-        "https://spec.pistoiaalliance.org/idmp/ontology/IdentificationOfMedicinalProductsOntology/",
-      versionIRI:
-        "https://spec.pistoiaalliance.org/idmp/ontology/20260301/IdentificationOfMedicinalProductsOntology/",
-    },
-    diagnostic: {
-      code: "RDF_UNDECLARED_ANNOTATION_PROPERTY",
-      iri: "http://purl.org/dc/terms/abstract",
-    },
-  },
-  java: stockXmlEntityLimitRefusal.java,
-};
-const owlTimeIdentity = {
-  ontologyIRI: "http://www.w3.org/2006/time",
-  versionIRI: "http://www.w3.org/2006/time#2026",
-};
-// These outcomes apply to the exact admitted source and import bytes.
-const upstreamProfileControls = new Map([
-  [
-    "w3c-owl-time-rdfxml",
-    {
-      inputsSha256:
-        "5bf3e01fb2573c198deed05e18fa7b0ec905dca57d7617bdcdba4b3b5a7ce305",
-      closure: [owlTimeIdentity],
-      axioms: 1073,
-      predicate: "http://www.w3.org/2004/02/skos/core#changeNote",
-      object: "2024-02-29 - Fixed datatype on all cardinality restrictions",
-    },
-  ],
-  [
-    "w3c-skos",
-    {
-      inputsSha256:
-        "03c7ad9bd6a1be8d6d7af01b06b6cb64022137ac9e47c22104067bc97c206350",
-      closure: [
-        {
-          ontologyIRI: "http://www.w3.org/2004/02/skos/core",
-          versionIRI: null,
-        },
-      ],
-      axioms: 205,
-      predicate: "http://purl.org/dc/terms/title",
-      object: "SKOS Vocabulary",
-    },
-  ],
-  [
-    "w3c-time-gregorian",
-    {
-      inputsSha256:
-        "d65849b34efdd4ee5e3f81ee497cd4b3a14f51c285c4ab9ef2e9d3a6873ac3f6",
-      closure: [
-        {
-          ontologyIRI: "http://www.w3.org/ns/time/gregorian",
-          versionIRI: null,
-        },
-        owlTimeIdentity,
-      ],
-      axioms: 184,
-      predicate: "http://purl.org/dc/terms/created",
-      object: "2017-01-20",
-    },
-  ],
-]);
+function normativeXmlLimit(control, parsingMode) {
+  const strict = parsingMode === "strict";
+  return {
+    dependentStageReason: strict
+      ? "expected-undeclared-ontology-annotation"
+      : "expected-native-xml-entity-limit",
+    authority: strict
+      ? "https://www.w3.org/TR/owl2-mapping-to-rdf/#Parsing_of_Annotations"
+      : "docs/compatibility/behavior-profiles.md#configuration-and-resource-defaults",
+    js: control[parsingMode],
+    java: stockXmlEntityLimitRefusal.java,
+  };
+}
 const profileSelections = [
   { behaviorProfileId: javaProfile, parsingMode: "compatible" },
   { behaviorProfileId: normativeProfile, parsingMode: "compatible" },
@@ -358,14 +236,12 @@ const pinnedScenarioInputs = (() => {
       input,
     ]),
   );
-  const scopedIds = [
-    originalIdmp.id,
-    brickInputId,
-    ...nativeClosureControls,
-    ...comparisonCatalogue.fixtures
-      .filter(({ verification }) => verification?.expectedClosure)
-      .map(({ id }) => id),
-  ];
+  // Alternate catalogues can supply documents, never their own exceptions.
+  // Snapshot reviewed obligations with the canonical graph before selection.
+  const scoped = comparisonCatalogue.fixtures.filter(
+    ({ verification }) =>
+      verification?.scenarios || verification?.expectedClosure,
+  );
   const identity = (id, policy) => {
     const input = canonicalInputs.get(id);
     return comparisonIdentity({
@@ -380,9 +256,20 @@ const pinnedScenarioInputs = (() => {
       ),
     });
   };
-  return {
-    recorded: new Map(scopedIds.map((id) => [id, identity(id, "recorded")])),
-  };
+  return new Map(
+    scoped.map(({ id, verification }) => {
+      const controls = structuredClone(verification.scenarios ?? {});
+      const recorded =
+        verification.expectedClosure ||
+        controls.nativeClosureWriter ||
+        controls.recordedXmlLimit ||
+        controls.recordedHeaderCollision;
+      return [
+        id,
+        { controls, recorded: recorded ? identity(id, "recorded") : undefined },
+      ];
+    }),
+  );
 })();
 
 function literalCases(request) {
@@ -658,14 +545,14 @@ export function comparisonCases(request, catalogue = comparisonCatalogue) {
     const derivation = rdfXmlDerivationSource(input, catalogue);
     const expansion =
       derivation?.kind === rdfXmlExpansionKind ? derivation : undefined;
+    const verification = input.verification;
     const policy =
       request.imports ??
       (pairedCorpus ||
       expansion ||
-      (request.suite === "prospects" && input.id === ifcowlInputId)
+      (request.suite === "prospects" && verification?.mapProspectImports)
         ? "mapped"
         : "recorded");
-    const verification = input.verification;
     const imports = importedDocuments(
       input,
       all,
@@ -677,14 +564,15 @@ export function comparisonCases(request, catalogue = comparisonCatalogue) {
       input: documentIdentity(input),
       imports: importIdentities(imports),
     };
-    const frozenInputs = pinnedScenarioInputs.recorded.get(input.id);
+    const { controls = {}, recorded: frozenInputs } =
+      pinnedScenarioInputs.get(input.id) ?? {};
     const matchesRecordedInputs =
       frozenInputs !== undefined &&
       frozenInputs === comparisonIdentity(admittedInputs);
     const exactRecordedInputs = policy === "recorded" && matchesRecordedInputs;
     const exactMappedIfcowlInputs =
       policy === "mapped" &&
-      input.id === ifcowlInputId &&
+      controls.mappedSingletonUnions === true &&
       ifcowlMappedInputsSha256 === comparisonIdentity(admittedInputs);
     const hasMappedHttpImports = imports.some(([, document]) =>
       /^https?:/u.test(document.documentIRI),
@@ -719,7 +607,7 @@ export function comparisonCases(request, catalogue = comparisonCatalogue) {
           scenario === "direct-load" &&
           policy === "recorded" &&
           !request.javaTurtle
-            ? upstreamProfileControls.get(input.id)
+            ? controls.upstreamProfile
             : undefined;
         if (
           upstreamControl &&
@@ -745,7 +633,7 @@ export function comparisonCases(request, catalogue = comparisonCatalogue) {
             ? normativeMappedIfcowl
               ? ifcowlMappedWriteRefusal
               : exactRecordedInputs
-                ? normativeRdfXmlWriteRefusals.get(input.id)
+                ? controls.normativeWriteRefusal
                 : undefined
             : undefined;
         const checksDeclaredClosure =
@@ -759,7 +647,7 @@ export function comparisonCases(request, catalogue = comparisonCatalogue) {
           scenario === "closure-roundtrip" &&
           (expectedJsRdfXmlWriteRefusal !== undefined ||
             checksDeclaredClosure ||
-            (((nativeClosureControls.has(input.id) && exactRecordedInputs) ||
+            (((controls.nativeClosureWriter && exactRecordedInputs) ||
               exactMappedIfcowlInputs) &&
               profile.behaviorProfileId === javaProfile &&
               profile.parsingMode === "compatible"));
@@ -772,7 +660,8 @@ export function comparisonCases(request, catalogue = comparisonCatalogue) {
             "Entity-free RDF/XML requires a direct load with mapped imports",
           );
         }
-        const oggArchivePin = oggArchiveXmlRefusalInputs.get(input.id);
+        // Revision 67 witnesses cover acquisition sources as well as bytes.
+        const sourcesPin = controls.mappedXmlLimitSourcesSha256;
         if (
           upstreamControl &&
           profile.behaviorProfileId === normativeProfile &&
@@ -802,8 +691,8 @@ export function comparisonCases(request, catalogue = comparisonCatalogue) {
           compatibleJava &&
           policy === "mapped" &&
           !request.javaTurtle &&
-          oggArchivePin !== undefined &&
-          oggArchivePin ===
+          sourcesPin !== undefined &&
+          sourcesPin ===
             comparisonIdentity({
               ...admittedInputs,
               sources: [
@@ -818,18 +707,18 @@ export function comparisonCases(request, catalogue = comparisonCatalogue) {
           exactRecordedInputs
         ) {
           if (
-            input.id === originalIdmp.id &&
+            controls.recordedXmlLimit &&
             request.javaXml !== "historical-idmp"
           ) {
             if (compatibleJava)
               expectedLoadRefusals = stockXmlEntityLimitRefusal;
             else if (profile.behaviorProfileId === normativeProfile)
-              expectedLoadRefusals =
-                profile.parsingMode === "strict"
-                  ? strictIdmpRefusal
-                  : compatibleIdmpNativeLimit;
+              expectedLoadRefusals = normativeXmlLimit(
+                controls.recordedXmlLimit,
+                profile.parsingMode,
+              );
           } else if (
-            input.id === brickInputId &&
+            controls.recordedHeaderCollision &&
             compatibleJava &&
             !request.javaTurtle
           ) {
