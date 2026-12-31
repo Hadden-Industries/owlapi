@@ -7,7 +7,6 @@ import { performance } from "node:perf_hooks";
 import { isDeepStrictEqual } from "node:util";
 import { randomUUID } from "node:crypto";
 import { median } from "./owlapi-reference/comparison-statistics.mjs";
-import { runJavaObservation } from "./owlapi-reference/run-java-observation.mjs";
 import { loadPublicApi } from "./owlapi-reference/comparison-subject.mjs";
 import { readFrozenBenchmarkInput } from "./owlapi-reference/comparison-frozen-baselines.mjs";
 import { performanceWorkerReporter } from "./owlapi-reference/comparison-performance.mjs";
@@ -20,10 +19,6 @@ const {
 
 const MODULE_DIR = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(MODULE_DIR, "..");
-const DEFAULT_JAVA_SOURCE_PATH = path.resolve(
-  MODULE_DIR,
-  "owlapi-reference/BenchmarkPublicApiSurface.java",
-);
 export const DEFAULT_JAVA_BASELINE_OUTPUT = path.resolve(
   REPO_ROOT,
   ".release/java-js-comparison/baselines/java-owlapi-5.5.1.json",
@@ -2345,69 +2340,6 @@ export async function sampleBenchmarkMemory(request) {
   });
 }
 
-export const runJavaBenchmarks = ({
-  warmupCount = 1,
-  runCount = 3,
-  filterIds = null,
-  sharedFixtures = null,
-  classpath,
-  sourcePath = DEFAULT_JAVA_SOURCE_PATH,
-  java,
-  javaHeapMiB,
-} = {}) => {
-  const ownsFixtures = !sharedFixtures;
-  const fixtures = sharedFixtures ?? prepareSharedFixtureDirectory();
-  const outputDirectory = fs.mkdtempSync(
-    path.join(os.tmpdir(), "owlapi-java-surface-bench-"),
-  );
-
-  try {
-    const specPath = path.join(outputDirectory, "spec.json");
-    fs.writeFileSync(
-      specPath,
-      JSON.stringify({
-        warmupCount,
-        runCount,
-        ...benchmarkFixtureSpec(fixtures),
-        filterIds: filterIds ?? [],
-      }),
-      "utf8",
-    );
-
-    const observation = runJavaObservation({
-      outputDirectory,
-      classpath,
-      sourcePath,
-      java,
-      javaHeapMiB,
-      arguments: [specPath],
-    });
-    if (observation.status !== 0) {
-      throw new Error(
-        `Java benchmark execution failed (status ${observation.status}):\n${observation.stderr}`,
-      );
-    }
-    const parsed = JSON.parse(observation.stdout.trim());
-    const categoryById = new Map(
-      BENCHMARK_DEFINITIONS.map((def) => [def.id, def.category]),
-    );
-    return {
-      javaVersion: parsed.javaVersion,
-      javaVmName: parsed.javaVmName,
-      owlapiVersion: parsed.owlapiVersion,
-      results: parsed.results.map((row) => ({
-        ...row,
-        category: categoryById.get(row.id) ?? "Other",
-      })),
-    };
-  } finally {
-    fs.rmSync(outputDirectory, { recursive: true, force: true });
-    if (ownsFixtures) {
-      fixtures.cleanup();
-    }
-  }
-};
-
 export function readJavaBaselineBytes(baselinePath) {
   if (baselinePath === undefined) return readFrozenBenchmarkInput("java");
   if (!fs.existsSync(baselinePath)) {
@@ -2551,16 +2483,21 @@ const resolveJavaBaseline = async ({
   syntaxCount = 100,
   importClosureCount = 8,
   sharedFixtures = null,
-  runJava = runJavaBenchmarks,
+  runJava,
   expectedRuntime,
 } = {}) => {
+  if (
+    (refreshJavaBaseline || updateMissingJavaBaseline) &&
+    typeof runJava !== "function"
+  )
+    throw Error("Baseline updates require an admitted Java runner");
   const targetIds =
     filterIds && filterIds.length > 0
       ? filterIds
       : BENCHMARK_DEFINITIONS.map((def) => def.id);
 
   if (refreshJavaBaseline) {
-    const freshJava = runJava({
+    const freshJava = await runJava({
       warmupCount,
       runCount,
       filterIds: null,
@@ -2618,7 +2555,7 @@ const resolveJavaBaseline = async ({
     );
   }
 
-  const incrementalJavaSuite = runJava({
+  const incrementalJavaSuite = await runJava({
     warmupCount: existingBaseline.parameters?.warmupCount ?? warmupCount,
     runCount: existingBaseline.parameters?.runCount ?? runCount,
     filterIds: missingIds,

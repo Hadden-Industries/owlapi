@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, jest, test } from "@jest/globals";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { sha256 } from "./comparison-evidence.mjs";
 
 const jdk = {
@@ -10,7 +11,7 @@ const jdk = {
   javacPath: "selected-javac",
   identity: { version: "selected" },
 };
-const compiler = jest.fn((file, args, options, done) => done(null, "", ""));
+const compiler = jest.fn();
 const sample = jest.fn(async () => {
   throw Error("interrupted sample");
 });
@@ -50,6 +51,14 @@ const lock = await readFile(oracleLockPath);
 const paths = JSON.parse(lock).orderedExecutionClasspath;
 const profile = "normative-v1";
 const input = "group";
+const timing = () => ({
+  owlapiVersion: oracleVersion,
+  javaVersion: jdk.identity.version,
+  results: [{ id: input }],
+});
+compiler.mockImplementation((file, args, options, done) =>
+  done(null, file === jdk.javaPath ? JSON.stringify(timing()) : "", ""),
+);
 jest.unstable_mockModule("../benchmark-owlapi-java-parity.mjs", () => ({
   BEHAVIOR_PROFILES: [profile],
   BENCHMARK_DEFINITIONS: [{ id: input }],
@@ -60,11 +69,6 @@ jest.unstable_mockModule("../benchmark-owlapi-java-parity.mjs", () => ({
   resolveJavaBaselineSuite: jest.fn(),
   loadBenchmarkApi: () => ({}),
   prepareSharedFixtureDirectory: () => fixtures,
-  runJavaBenchmarks: () => ({
-    owlapiVersion: oracleVersion,
-    javaVersion: jdk.identity.version,
-    results: [{ id: input }],
-  }),
   runJsProfileBenchmarks: () => ({}),
 }));
 jest.unstable_mockModule("../verify-benchmark-io-semantics.mjs", () => ({
@@ -79,6 +83,7 @@ jest.unstable_mockModule("../verify-benchmark-api-semantics.mjs", () => ({
   }),
 }));
 const { runBenchmarkComparison } = await import("./comparison-benchmarks.mjs");
+const { profileLoad } = await import("./profiling/profile-load-worker.mjs");
 beforeEach(async () => {
   jest.clearAllMocks();
   root = await mkdtemp(join(tmpdir(), "worker with spaces-"));
@@ -141,11 +146,61 @@ test("ontology workers keep XML policy and envelope on the direct JVM", async ()
   ]);
 });
 
+test("profile recording is limited to fixed files and flags on the selected JVM", async () => {
+  const classpath = await admitReleasedClasspath(environment);
+  const { performanceWorker } = await compileComparisonOracle(
+    environment,
+    root,
+    classpath,
+  );
+  const dir = fixtures.rootDir;
+  await expect(
+    performanceWorker({}, dir, "profile", "-javaagent:other"),
+  ).rejects.toThrow("recording");
+  compiler.mockImplementationOnce((file, args, options, done) =>
+    done({ code: 1 }, "", "stop before recording"),
+  );
+  await expect(
+    profileLoad(
+      { oracleVersion, document: { byteLength: 1 }, imports: [] },
+      dir,
+      performanceWorker,
+    ),
+  ).rejects.toThrow("stop before recording");
+  const [file, args] = compiler.mock.calls[0];
+  expect(file).toBe(jdk.javaPath);
+  expect(args.slice(0, -1)).toEqual([
+    "-Xlog:jfr+startup=off",
+    "-XX:FlightRecorderOptions=stackdepth=128",
+    "-XX:StartFlightRecording=settings=" +
+      join(dir, "load.jfc") +
+      ",filename=" +
+      join(dir, "profile.jfr") +
+      ",dumponexit=true",
+  ]);
+  expect(await argumentsFrom(args.at(-1))).toContain(
+    "RunOntologyComparisonCase",
+  );
+});
+
 const memoryTest = ["linux", "win32"].includes(process.platform)
   ? test
   : test.skip;
 const runGroup = () =>
   runBenchmarkComparison({ action: "run", input, profile }, environment);
+test.each([
+  [{ javaVersion: "other" }, "Wrong live Java benchmark oracle"],
+  [{ results: [] }, "Incomplete live Java benchmark run"],
+])(
+  "refuses a mismatched timing observation %j before sampling",
+  async (changes, reason) => {
+    compiler.mockImplementationOnce((file, args, options, done) =>
+      done(null, JSON.stringify({ ...timing(), ...changes }), ""),
+    );
+    await expect(runGroup()).rejects.toThrow(reason);
+    expect(sample).not.toHaveBeenCalled();
+  },
+);
 memoryTest(
   "an unverified released jar stops the group before compilation or sampling",
   async () => {
@@ -164,9 +219,40 @@ memoryTest(
       /API memory trial failed.*interrupted sample/u,
     );
     const dir = fixtures.rootDir;
-    expect(compiler.mock.calls[0][0]).toBe(jdk.javacPath);
+    const [file, args, options] = compiler.mock.calls[0];
+    expect(file).toBe(jdk.javaPath);
+    expect(options).toMatchObject({
+      encoding: "utf8",
+      maxBuffer: 8 * 1024 * 1024,
+      timeout: 120000,
+      env: { PATH: join(environment.javaHome, "bin") + delimiter + "clean" },
+    });
+    expect(args).toHaveLength(1);
+    const spec = join(dir, "spec.json");
+    expect(await argumentsFrom(args[0])).toEqual([
+      "-Xmx512m",
+      "-XX:ErrorFile=" + join(dir, "hs_err_pid%p.log"),
+      "-Duser.language=en",
+      "-Duser.country=GB",
+      "-Duser.timezone=UTC",
+      "-Dfile.encoding=UTF-8",
+      "-Dstdout.encoding=UTF-8",
+      "-Dstderr.encoding=UTF-8",
+      "-cp",
+      locked(),
+      fileURLToPath(
+        new URL("./BenchmarkPublicApiSurface.java", import.meta.url),
+      ),
+      spec,
+    ]);
+    expect(JSON.parse(await readFile(spec, "utf8"))).toEqual({
+      warmupCount: 2,
+      runCount: 5,
+      filterIds: [input],
+    });
+    expect(compiler.mock.calls[1][0]).toBe(jdk.javacPath);
     expect(
-      (await argumentsFrom(compiler.mock.calls[0][1].at(-1))).slice(0, 6),
+      (await argumentsFrom(compiler.mock.calls[1][1].at(-1))).slice(0, 6),
     ).toEqual([
       "-encoding",
       "UTF-8",

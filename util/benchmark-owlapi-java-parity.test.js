@@ -178,7 +178,7 @@ describe("Public API performance parity harness (JS vs Java OWLAPI 5.5.1)", () =
       expect(javaCallCount).toBe(0);
 
       const incrementalCalls = [];
-      const incrementalJavaStub = ({ filterIds }) => {
+      const incrementalJavaStub = async ({ filterIds }) => {
         incrementalCalls.push(filterIds);
         return {
           javaVersion: fullBaseline.javaVersion,
@@ -198,6 +198,20 @@ describe("Public API performance parity harness (JS vs Java OWLAPI 5.5.1)", () =
         };
       };
 
+      const refresh = {
+        javaBaselinePath: path.join(tempDir, "refresh.json"),
+        refreshJavaBaseline: true,
+      };
+      await expect(resolveJavaBaselineSuite(refresh)).rejects.toThrow(
+        "admitted Java",
+      );
+      const refreshed = await resolveJavaBaselineSuite({
+        ...refresh,
+        runJava: async () => fullBaseline,
+      });
+      expect(refreshed.results.map((row) => row.id)).toEqual(
+        fullBaseline.results.map((row) => row.id),
+      );
       const updatedBaseline = await resolveJavaBaselineSuite({
         javaBaselinePath: partialBaselinePath,
         filterIds: sampleIds,

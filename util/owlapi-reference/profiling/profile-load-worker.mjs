@@ -34,7 +34,6 @@ export async function profileLoad(
   folder,
   worker,
   baselineMs,
-  javaHome,
   count,
   witnessOutputBytes,
 ) {
@@ -65,21 +64,17 @@ export async function profileLoad(
     coldSamples: 3,
     ...(isJava ? {} : { loadOnly: true }),
   };
-  const w = await worker({ ...req, performance }, folder, sampleId);
+  const w = await worker(
+    { ...req, performance },
+    folder,
+    sampleId,
+    isJava ? "load-profile" : undefined,
+  );
   const output = join(folder, "profile.json"),
     jfr = join(folder, "profile.jfr");
   if (isJava) {
     const settings = join(folder, "load.jfc");
     await writeFile(settings, recorder);
-    w.args.unshift(
-      "-Xlog:jfr+startup=off",
-      "-XX:FlightRecorderOptions=stackdepth=128",
-      "-XX:StartFlightRecording=settings=" +
-        settings +
-        ",filename=" +
-        jfr +
-        ",dumponexit=true",
-    );
   } else {
     w.options.env = {
       ...process.env,
@@ -100,7 +95,7 @@ export async function profileLoad(
   let report;
   if (isJava) {
     const read = await executeComparisonProcess(
-      join(javaHome, "bin", process.platform === "win32" ? "java.exe" : "java"),
+      w.file,
       [
         "-Xmx256m",
         join(dir, "ReadLoadRecording.java"),
@@ -108,7 +103,7 @@ export async function profileLoad(
         String(warmups),
         String(repetitions),
       ],
-      { cwd: folder, timeout: 120000 },
+      { cwd: folder, timeout: 120000, env: w.options.env },
     );
     assert.equal(read.exitCode, 0, read.stderr);
     report = javaSummary(read.stdout);

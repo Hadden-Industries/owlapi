@@ -414,7 +414,6 @@ async function profilePacked() {
           folder,
           jsWorker,
           undefined,
-          undefined,
           repetitions,
           witnessOutputBytes,
         );
@@ -602,7 +601,6 @@ async function profileSource() {
           folder,
           worker,
           warm.warmNs / 1e6,
-          env.javaHome,
           repetitions,
         );
       }

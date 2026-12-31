@@ -345,15 +345,15 @@
       "paths": [
         "util/benchmark-owlapi-java-parity.mjs"
       ],
-      "callers": "runJavaBenchmarks via Java baseline resolution",
-      "subject": "Released Java classpath or separate pinned source oracle",
-      "operation": "Launch selected API groups from shared fixtures",
+      "callers": "comparison-benchmarks via resolveJavaBaselineSuite",
+      "subject": "Released Java classpath",
+      "operation": "Request refresh or missing groups from the admitted timing callback. Frozen reads never request Java.",
       "metrics": "nanoTime to group ms",
       "output": "Parsed JVM suite",
       "readers": "Baseline resolver",
-      "replacement": "Locked common Java launcher",
+      "replacement": "admitBenchmarkReference in comparison-oracle.mjs",
       "parity": "Compare selected IDs and reject wrong classpath.",
-      "retirement": "Remove independent route after caller and reader parity."
+      "retirement": "Independent source launcher removed. Retain the baseline reader while referenced."
     },
     {
       "id": "group-baseline-update",
@@ -396,7 +396,7 @@
       ],
       "callers": "compare-java-js api-benchmarks",
       "subject": "Verified JS package or explicit source candidate and Released Java classpath or separate pinned source oracle",
-      "operation": "Select and judge equivalent groups and memory trials across 70 definitions and both profiles. Delegate JVM memory worker preparation to compileBenchmarkMemoryWorker.",
+      "operation": "Select and judge equivalent groups and memory trials across 70 definitions and both profiles. Delegate timing and memory launches to admitBenchmarkReference.",
       "metrics": "First-use and batch ms, memory bytes",
       "output": "Comparison rows",
       "readers": "Controller and report API rows",
@@ -1236,7 +1236,7 @@
       ],
       "callers": "Comparison controller, comparison-benchmarks.mjs and profilers",
       "subject": "Locked Java release or separate pinned source",
-      "operation": "Admit classpath and select JVM. compileComparisonOracle and compileBenchmarkMemoryWorker share comparisonJavaTools compiledWorker preparation for direct JVM launches.",
+      "operation": "Admit classpath and select JVM. Ontology, grouped timing and grouped memory use prepareJavaWorker, including fixed optional ontology recording flags.",
       "metrics": "No clock",
       "output": "Verified classpath, Java tools and direct worker launch arguments",
       "readers": "Java launchers",
@@ -1255,7 +1255,7 @@
       "operation": "Execute observation via JVM argument file",
       "metrics": "Timeout ms, heap MiB",
       "output": "Child stdout and status",
-      "readers": "Baseline and semantic callers",
+      "readers": "Independent correctness callers",
       "replacement": "Use verified launcher for measurements",
       "parity": "Reject unverified measurement classpath. Preserve semantic invocation.",
       "retirement": "Remove measurement bypass on final migration. Keep required correctness launcher."

@@ -12,13 +12,8 @@ import {
   loadBenchmarkApi,
   prepareSharedFixtureDirectory,
   resolveJavaBaselineSuite,
-  runJavaBenchmarks,
   runJsProfileBenchmarks,
 } from "../benchmark-owlapi-java-parity.mjs";
-import {
-  javaToolchainSelection,
-  observeSelectedJavaJdk,
-} from "../../scripts/java-toolchain.mjs";
 import {
   comparisonIdentity,
   publishComparisonJson,
@@ -26,7 +21,7 @@ import {
 } from "./comparison-evidence.mjs";
 import {
   admitReleasedClasspath,
-  compileBenchmarkMemoryWorker,
+  admitBenchmarkReference,
   oracleVersion,
 } from "./comparison-oracle.mjs";
 import {
@@ -613,7 +608,7 @@ async function collectBenchmarkMemory(
   environment,
   selected,
   fixtures,
-  classpath,
+  reference,
   definitions,
   protocol,
 ) {
@@ -622,12 +617,8 @@ async function collectBenchmarkMemory(
   const raw = new Map();
   const receipts = [];
   const requestPath = join(fixtures.rootDir, "memory-request.json");
-  const { worker: javaWorker, timeout } = await compileBenchmarkMemoryWorker(
-    environment,
-    fixtures.rootDir,
-    classpath,
-    requestPath,
-  );
+  const { worker: javaWorker, timeout } =
+    await reference.compileMemoryWorker(requestPath);
   const jsWorker = {
     file: process.execPath,
     args: [
@@ -728,18 +719,6 @@ async function readBenchmarkMemory(output, definitions, protocol, receipts) {
   return raw;
 }
 
-async function admitBenchmarkReference(environment) {
-  const classpath = await admitReleasedClasspath(environment);
-  const selection =
-    environment.javaSelection === undefined
-      ? undefined
-      : javaToolchainSelection(environment.javaSelection);
-  return {
-    classpath,
-    jdk: observeSelectedJavaJdk(environment.javaHome, selection),
-  };
-}
-
 /** Run or verify the public API workloads in the case registry. */
 export async function runBenchmarkComparison(request, environment) {
   const entries = benchmarkComparisonCases(
@@ -801,7 +780,7 @@ export async function runBenchmarkComparison(request, environment) {
     const expectedBasis =
       mode === "live" ? "fresh-observation" : "historical-baseline";
     const reference = witness
-      ? await admitBenchmarkReference(environment)
+      ? await admitBenchmarkReference(environment, output)
       : null;
     const frozen = witness ? null : loadJavaBaseline(baselinePath);
     const requestedLimits = {
@@ -857,9 +836,9 @@ export async function runBenchmarkComparison(request, environment) {
         ? report.witnessSha256 !== comparisonIdentity(witness) ||
           witness.fixtureSha256 !== fixtureSha256 ||
           comparisonIdentity(report.javaBasis.oracle) !==
-            comparisonIdentity(reference.classpath.identity) ||
+            comparisonIdentity(reference.oracle) ||
           comparisonIdentity(report.javaBasis.jdk) !==
-            comparisonIdentity(reference.jdk.identity) ||
+            comparisonIdentity(reference.jdk) ||
           comparisonIdentity(witness.evidence.java) !==
             comparisonIdentity(report.javaBasis.jdk) ||
           witness.evidence.classpathLockSha256 !==
@@ -935,19 +914,21 @@ export async function runBenchmarkComparison(request, environment) {
     let javaBasis;
     let witness;
     const reference =
-      mode === "frozen" ? null : await admitBenchmarkReference(environment);
+      mode === "frozen"
+        ? null
+        : await admitBenchmarkReference(environment, sharedFixtures.rootDir);
     if (reference) {
-      const { classpath, jdk } = reference;
-      const runJava = (args) => {
-        const suite = runJavaBenchmarks({
-          ...args,
-          classpath: classpath.jars.join(delimiter),
-          java: jdk.javaPath,
-          javaHeapMiB: environment.javaHeapMiB,
+      const { oracle, jdk } = reference;
+      const runJava = async (args) => {
+        const suite = await reference.runTiming({
+          warmupCount: args.warmupCount,
+          runCount: args.runCount,
+          ...benchmarkFixtureSpec(sharedFixtures),
+          filterIds: args.filterIds ?? [],
         });
         if (
           suite.owlapiVersion !== oracleVersion ||
-          suite.javaVersion !== jdk.identity.version
+          suite.javaVersion !== jdk.version
         )
           throw new Error("Wrong live Java benchmark oracle");
         const wanted =
@@ -957,7 +938,18 @@ export async function runBenchmarkComparison(request, environment) {
           comparisonIdentity([...wanted].sort())
         )
           throw new Error("Incomplete live Java benchmark run");
-        return suite;
+        const categories = new Map(
+          BENCHMARK_DEFINITIONS.map(({ id, category }) => [id, category]),
+        );
+        return {
+          javaVersion: suite.javaVersion,
+          javaVmName: suite.javaVmName,
+          owlapiVersion: suite.owlapiVersion,
+          results: suite.results.map((row) => ({
+            ...row,
+            category: categories.get(row.id) ?? "Other",
+          })),
+        };
       };
       const parameters = {
         filterIds,
@@ -976,19 +968,17 @@ export async function runBenchmarkComparison(request, environment) {
         if (
           witness.evidence.summary.failed !== 0 ||
           witness.fixtureSha256 !== fixtureSha256 ||
-          witness.evidence.classpathLockSha256 !==
-            classpath.identity.lockSha256 ||
-          comparisonIdentity(witness.evidence.java) !==
-            comparisonIdentity(jdk.identity)
+          witness.evidence.classpathLockSha256 !== oracle.lockSha256 ||
+          comparisonIdentity(witness.evidence.java) !== comparisonIdentity(jdk)
         )
           throw new Error(
             "Live benchmarks require a successful matching independent Java witness",
           );
-        javaSuite = runJava(parameters);
+        javaSuite = await runJava(parameters);
         javaBasis = {
           kind: "fresh-observation",
-          oracle: classpath.identity,
-          jdk: jdk.identity,
+          oracle,
+          jdk,
         };
       } else {
         await resolveJavaBaselineSuite({
@@ -996,11 +986,11 @@ export async function runBenchmarkComparison(request, environment) {
           javaBaselinePath: environment.javaBaselinePath,
           runJava,
           expectedRuntime: {
-            javaVersion: jdk.identity.version,
+            javaVersion: jdk.version,
             owlapiVersion: oracleVersion,
             provenance: {
-              jdk: jdk.identity,
-              classpathLockSha256: classpath.identity.lockSha256,
+              jdk,
+              classpathLockSha256: oracle.lockSha256,
             },
           },
           refreshJavaBaseline: mode === "refresh",
@@ -1059,7 +1049,7 @@ export async function runBenchmarkComparison(request, environment) {
           environment,
           selected,
           sharedFixtures,
-          reference.classpath,
+          reference,
           definitions,
           protocol,
         )

@@ -213,6 +213,50 @@ async function javaArgumentFile(path, args) {
   return "@" + path;
 }
 
+const groupLocale = [
+  "-Duser.language=en",
+  "-Duser.country=GB",
+  "-Duser.timezone=UTC",
+  "-Dfile.encoding=UTF-8",
+];
+const groupDriver = sourceFile("BenchmarkPublicApiSurface.java");
+
+/** Keep the direct JVM and ordered classpath common to source and compiled workers. */
+async function prepareJavaWorker(
+  jdk,
+  argumentFile,
+  flags,
+  jars,
+  program,
+  options,
+  { recording, requestPath } = {},
+) {
+  const folder = dirname(argumentFile);
+  if (recording && folder.includes(","))
+    throw Error("Unsupported Java recording destination");
+  const fileArg = await javaArgumentFile(argumentFile, [
+    ...flags,
+    "-cp",
+    jars.join(delimiter),
+    ...program,
+  ]);
+  return {
+    file: jdk.javaPath,
+    args: [
+      ...(recording
+        ? [
+            "-Xlog:jfr+startup=off",
+            "-XX:FlightRecorderOptions=stackdepth=128",
+            `-XX:StartFlightRecording=settings=${join(folder, "load.jfc")},filename=${join(folder, "profile.jfr")},dumponexit=true`,
+          ]
+        : []),
+      fileArg,
+      ...(requestPath === undefined ? [] : [requestPath]),
+    ],
+    options,
+  };
+}
+
 /** Resolve the selected tools and sanitized child environment for both oracle paths. */
 export function comparisonJavaTools(environment, directory) {
   const heapMiB = environment.javaHeapMiB;
@@ -287,6 +331,7 @@ export function comparisonJavaTools(environment, directory) {
       requestPath,
       resultPath,
       ontologyOptions,
+      recording,
     }) {
       const paths = [
         `-Djava.io.tmpdir=${directory}`,
@@ -297,14 +342,7 @@ export function comparisonJavaTools(environment, directory) {
       // Only the ontology protocol applies the initial heap and collector envelope.
       const grouped = mainClass === "BenchmarkPublicApiSurface";
       const flags = grouped
-        ? [
-            ...heap,
-            "-Duser.language=en",
-            "-Duser.country=GB",
-            "-Duser.timezone=UTC",
-            "-Dfile.encoding=UTF-8",
-            ...paths,
-          ]
+        ? [...heap, ...groupLocale, ...paths]
         : [
             ...paths,
             ...heap,
@@ -312,20 +350,17 @@ export function comparisonJavaTools(environment, directory) {
             ...(environment.javaCollector === "G1" ? ["-XX:+UseG1GC"] : []),
             ...ontologyOptions,
           ];
-      const fileArg = await javaArgumentFile(argumentFile, [
-        ...flags,
-        "-cp",
-        [classes, ...classpath.jars].join(delimiter),
-        mainClass,
-        ...(grouped ? [] : [requestPath, resultPath]),
-      ]);
-      return {
-        file: jdk.javaPath,
-        args: grouped ? [fileArg, requestPath] : [fileArg],
+      const worker = await prepareJavaWorker(
+        jdk,
+        argumentFile,
+        flags,
+        [classes, ...classpath.jars],
+        grouped ? [mainClass] : [mainClass, requestPath, resultPath],
         // The group sampler owns its timeout via AbortSignal.
-        options: { cwd: directory, env, ...(grouped ? {} : { timeout }) },
-        ...(grouped ? {} : { resultPath }),
-      };
+        { cwd: directory, env, ...(grouped ? {} : { timeout }) },
+        grouped ? { requestPath } : { recording },
+      );
+      return grouped ? worker : { ...worker, resultPath };
     },
   };
 }
@@ -354,17 +389,58 @@ export async function expandRdfXmlEntities(
     );
 }
 
+/** Bind both group protocols to the same admitted release and selected JDK. */
+export async function admitBenchmarkReference(environment, directory) {
+  const classpath = await admitReleasedClasspath(environment);
+  const tools = comparisonJavaTools(environment, directory);
+  return {
+    oracle: classpath.identity,
+    jdk: tools.jdk.identity,
+    compileMemoryWorker: (requestPath) =>
+      compileBenchmarkMemoryWorker(tools, directory, classpath, requestPath),
+    // Keep source-file execution and its fixed output and timeout limits.
+    async runTiming(spec) {
+      const requestPath = join(directory, "spec.json");
+      await writeFile(requestPath, JSON.stringify(spec), { flag: "wx" });
+      const worker = await prepareJavaWorker(
+        tools.jdk,
+        join(directory, "java-arguments.txt"),
+        [
+          ...(tools.heapMiB === undefined ? [] : [`-Xmx${tools.heapMiB}m`]),
+          `-XX:ErrorFile=${join(directory, "hs_err_pid%p.log")}`,
+          ...groupLocale,
+          "-Dstdout.encoding=UTF-8",
+          "-Dstderr.encoding=UTF-8",
+        ],
+        classpath.jars,
+        [groupDriver, requestPath],
+        {
+          env: tools.env,
+          timeout: 120_000,
+          maxBuffer: 8 * 1024 * 1024,
+        },
+      );
+      const result = await executeComparisonProcess(
+        worker.file,
+        worker.args,
+        worker.options,
+      );
+      if (result.exitCode !== 0)
+        throw Error(
+          `Java benchmark execution failed (status ${result.exitCode}):\n${result.stderr}`,
+        );
+      return JSON.parse(result.stdout.trim());
+    },
+  };
+}
+
 /** Compile the grouped checkpoint driver outside the sampled JVM using the admitted JARs. */
-export async function compileBenchmarkMemoryWorker(
-  environment,
+async function compileBenchmarkMemoryWorker(
+  { executeProcess, compiledWorker, timeout },
   directory,
   classpath,
   requestPath,
 ) {
-  const { executeProcess, compiledWorker, timeout } = comparisonJavaTools(
-    environment,
-    directory,
-  );
   const classes = join(directory, "classes");
   await mkdir(classes);
   const args = await javaArgumentFile(join(directory, "javac.args"), [
@@ -374,7 +450,7 @@ export async function compileBenchmarkMemoryWorker(
     classpath.jars.join(delimiter),
     "-d",
     classes,
-    sourceFile("BenchmarkPublicApiSurface.java"),
+    groupDriver,
     sourceFile("ComparisonMemoryCheckpoint.java"),
   ]);
   const compiler = await executeProcess("javac", [args]);
@@ -439,7 +515,12 @@ export async function compileComparisonOracle(
       sha256(await readFile(item)),
     ),
   );
-  const invocation = async (request, caseDirectory, name) => {
+  const invocation = async (request, caseDirectory, name, recording) => {
+    if (
+      recording !== undefined &&
+      (name !== "profile" || recording !== "load-profile")
+    )
+      throw Error("Unsupported Java recording request");
     const requestPath = join(caseDirectory, `${name}-request.json`);
     const resultPath = join(caseDirectory, `${name}-result.pending`);
     const argumentFile = join(caseDirectory, `${name}-java.args`);
@@ -451,6 +532,7 @@ export async function compileComparisonOracle(
       classes: compiledOracleDirectory,
       classpath,
       mainClass: "RunOntologyComparisonCase",
+      recording,
       requestPath,
       resultPath,
       ontologyOptions: [
