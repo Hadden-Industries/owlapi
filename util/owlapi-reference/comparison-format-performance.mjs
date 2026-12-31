@@ -115,8 +115,10 @@ const programs = new Map([
 const sourceFile = (path) => new URL(path, import.meta.url);
 const evidenceFiles = [
   "../benchmarkEnvironment.mjs",
+  "../benchmarkParserControls.mjs",
   "../benchmarkParserDocuments.mjs",
   "../benchmarkParserRegistries.mjs",
+  "../benchmarkRdfWorkloads.mjs",
   "../benchmarkSampling.mjs",
   "./comparison-statistics.mjs",
   "./comparison-load.mjs",

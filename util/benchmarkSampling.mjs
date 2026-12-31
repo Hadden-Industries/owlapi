@@ -115,7 +115,7 @@ export const sampleHeap = async (operation, consume) => {
 
 // Preserve the final turn for delay and peak sampling. Capture the operation
 // boundary first so timer scheduling cannot be mistaken for parser work.
-const sampleWithFinalTurn = async (operation, wallAfterHeap) => {
+const sampleWithFinalTurn = async (operation, wallAfterHeap, consume) => {
   globalThis.gc?.();
   const startHeapBytes = process.memoryUsage().heapUsed;
   let peakHeapBytes = startHeapBytes;
@@ -129,8 +129,9 @@ const sampleWithFinalTurn = async (operation, wallAfterHeap) => {
   }, SAMPLE_INTERVAL_MS);
   const startedAt = performance.now();
   let operationMs;
+  let output;
   try {
-    await operation();
+    output = await operation();
     operationMs = performance.now() - startedAt;
     await new Promise((resolve) => setTimeout(resolve, 0));
   } finally {
@@ -141,6 +142,7 @@ const sampleWithFinalTurn = async (operation, wallAfterHeap) => {
   const endHeapBytes = process.memoryUsage().heapUsed;
   peakHeapBytes = Math.max(peakHeapBytes, endHeapBytes);
   wallMs ??= performance.now() - startedAt;
+  consume?.(output);
   return {
     maxEventLoopDelayMs,
     peakHeapBytes,
@@ -154,8 +156,8 @@ const sampleWithFinalTurn = async (operation, wallAfterHeap) => {
 
 export const sampleJsonLdEventLoop = (operation) =>
   sampleWithFinalTurn(operation, true);
-export const sampleEventLoop = (operation) =>
-  sampleWithFinalTurn(operation, false);
+export const sampleEventLoop = (operation, consume) =>
+  sampleWithFinalTurn(operation, false, consume);
 
 export const medianEventLoopTimes = (measurements) => ({
   wallMs: median(measurements.map(({ wallMs }) => wallMs)),
@@ -196,6 +198,7 @@ export const sampleHeapWallLast = async (operation, consume) => {
 const parserSamplers = new Map([
   ["heap-wall-last", sampleHeapWallLast],
   ["heap", sampleHeap],
+  ["event-loop", sampleEventLoop],
 ]);
 
 // Retain first use and warmups for the common record path, without adding
@@ -210,7 +213,7 @@ export async function runParserProgram(
   const sample = samplers.get(sampling);
   if (!sample) throw new Error("Unsupported parser sampling protocol");
   const observations = [];
-  const take = async ({ id, operation, unit }, phase, index) => {
+  const take = async ({ id, operation, unit, chunkSize }, phase, index) => {
     let count;
     const measurement = await sample(operation, (value) => {
       count = value;
@@ -218,6 +221,7 @@ export async function runParserProgram(
     if (!Number.isSafeInteger(count) || count <= 0)
       throw new Error("Missing parser consumption evidence");
     const observation = {
+      ...(chunkSize === undefined ? {} : { chunkSize }),
       id,
       phase,
       index,
@@ -267,12 +271,13 @@ function parserEnvironment() {
 // Transitional projection for the existing comparison-format reader.
 export function parserReport({ fixture, protocol, firstUse, observations }) {
   const rows = new Map();
-  for (const { id, phase, measurement } of observations) {
+  for (const { id, phase, measurement, chunkSize } of observations) {
     if (phase !== "measured") continue;
-    if (!rows.has(id)) rows.set(id, []);
-    rows.get(id).push(measurement);
+    if (!rows.has(id)) rows.set(id, { chunkSize, measurements: [] });
+    rows.get(id).measurements.push(measurement);
   }
-  const results = Array.from(rows, ([id, measurements]) => ({
+  const results = Array.from(rows, ([id, { measurements, chunkSize }]) => ({
+    ...(chunkSize === undefined ? {} : { chunkSize }),
     id,
     measurements,
     median: Object.fromEntries(

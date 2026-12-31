@@ -116,7 +116,7 @@
     },
     {
       "id": "parser-turtle",
-      "role": "producer",
+      "role": "delegate",
       "paths": [
         "util/benchmark-owlapi-turtle.mjs"
       ],
@@ -126,13 +126,13 @@
       "metrics": "sampleEventLoop performance.now wall ms, heap bytes, operation, final turn and delay ms",
       "output": "JSON stdout",
       "readers": "Format comparison and parser maintainer",
-      "replacement": "Parser workload under common runner, identify checkout internals separately.",
+      "replacement": "Keep setupTurtle as a checkout-only workload. Move the format caller to the common record path.",
       "parity": "Match predecessor case IDs, fixture digests, outcomes, warmups, sample boundaries and upper medians.",
-      "retirement": "Remove independent route after caller and reader parity."
+      "retirement": "Remove direct Node delegation after format caller and reader parity."
     },
     {
       "id": "parser-ntriples",
-      "role": "producer",
+      "role": "delegate",
       "paths": [
         "util/benchmark-owlapi-ntriples.mjs"
       ],
@@ -142,13 +142,13 @@
       "metrics": "sampleEventLoop performance.now wall ms, heap bytes, operation, final turn and delay ms",
       "output": "JSON stdout",
       "readers": "Format comparison and parser maintainer",
-      "replacement": "Parser workload under common runner, identify checkout internals separately.",
+      "replacement": "Keep setupNTriples as a checkout-only workload. Move the format caller to the common record path.",
       "parity": "Match predecessor case IDs, fixture digests, outcomes, warmups, sample boundaries and upper medians.",
-      "retirement": "Remove independent route after caller and reader parity."
+      "retirement": "Remove direct Node delegation after format caller and reader parity."
     },
     {
       "id": "parser-nquads",
-      "role": "producer",
+      "role": "delegate",
       "paths": [
         "util/benchmark-owlapi-nquads.mjs"
       ],
@@ -158,13 +158,13 @@
       "metrics": "sampleEventLoop performance.now wall ms, heap bytes, operation, final turn and delay ms",
       "output": "JSON stdout",
       "readers": "Format comparison and parser maintainer",
-      "replacement": "Parser workload under common runner, identify checkout internals separately.",
+      "replacement": "Keep setupNQuads as a checkout-only workload. Move the format caller to the common record path.",
       "parity": "Match predecessor case IDs, fixture digests, outcomes, warmups, sample boundaries and upper medians.",
-      "retirement": "Remove independent route after caller and reader parity."
+      "retirement": "Remove direct Node delegation after format caller and reader parity."
     },
     {
       "id": "parser-trig",
-      "role": "producer",
+      "role": "delegate",
       "paths": [
         "util/benchmark-owlapi-trig.mjs"
       ],
@@ -174,9 +174,9 @@
       "metrics": "sampleEventLoop performance.now wall ms, heap bytes, operation, final turn and delay ms",
       "output": "JSON stdout",
       "readers": "Format comparison and parser maintainer",
-      "replacement": "Parser workload under common runner, identify checkout internals separately.",
+      "replacement": "Keep setupTriG as a checkout-only workload. Move the format caller to the common record path.",
       "parity": "Match predecessor case IDs, fixture digests, outcomes, warmups, sample boundaries and upper medians.",
-      "retirement": "Remove independent route after caller and reader parity."
+      "retirement": "Remove direct Node delegation after format caller and reader parity."
     },
     {
       "id": "parser-jsonld",
@@ -233,11 +233,11 @@
         "util/benchmarkSampling.mjs",
         "docs/performance/parser-benchmark-policy.json"
       ],
-      "callers": "Text parsers and RDF/XML delegate to runParserProgram. Remaining parser programs import sample variants.",
+      "callers": "Text parsers, RDF/XML and N3-based parsers delegate to runParserProgram. Remaining parser programs import sample variants.",
       "subject": "Checkout operations",
       "operation": "Warm up, sample and summarize each protocol",
       "metrics": "performance.now ms, 5 ms interval or explicit heap observations in bytes",
-      "output": "Samples and upper medians, ordered RDF/XML observations and transitional stdout projection",
+      "output": "Samples and upper medians, ordered parser observations and transitional stdout projection",
       "readers": "Parser programs",
       "replacement": "Common sampler with distinct boundary modes",
       "parity": "Replay even counts, wall-last and final-turn boundaries.",
@@ -263,12 +263,14 @@
       "id": "parser-documents",
       "role": "shared",
       "paths": [
-        "util/benchmarkParserDocuments.mjs"
+        "util/benchmarkParserDocuments.mjs",
+        "util/benchmarkParserControls.mjs",
+        "util/benchmarkRdfWorkloads.mjs"
       ],
-      "callers": "Text parser workloads via setupParserDocuments",
+      "callers": "Text and RDF workloads via setupParserDocuments and setupRdfWorkloads",
       "subject": "Generated checkout documents and phase-specific registries",
       "operation": "Prepare fixture identities, load documents and verify mismatch refusals",
-      "metrics": "Documents or refusals per operation, no independent clock",
+      "metrics": "Documents, quads, axioms or refusals per operation, no independent clock",
       "output": "Workloads and input hashes",
       "readers": "runParserProgram",
       "replacement": "Shared checkout workload setup",
@@ -2397,7 +2399,8 @@
         "util/benchmarkSampling.test.js",
         "util/benchmarkEnvironment.test.js",
         "util/benchmarkParserRegistries.test.js",
-        "util/benchmarkParserDocuments.test.js"
+        "util/benchmarkParserDocuments.test.js",
+        "util/benchmarkRdfWorkloads.test.js"
       ],
       "callers": "Jest benchmark contract tests",
       "subject": "Controlled parser inputs",

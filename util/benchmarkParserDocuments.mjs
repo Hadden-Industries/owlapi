@@ -6,33 +6,14 @@ import { OWLOntologyManager } from "../model/owlOntologyManager.js";
 import { sha256 } from "./owlapi-reference/comparison-evidence.mjs";
 import { loadPreparedDocument } from "./owlapi-reference/comparison-load.mjs";
 
+import {
+  descriptorManager,
+  rejectMismatch,
+  expectMismatch,
+} from "./benchmarkParserControls.mjs";
+export { descriptorManager, rejectMismatch };
+
 const require = createRequire(import.meta.url);
-
-export function descriptorManager(
-  descriptors,
-  Manager = OWLOntologyManager,
-  Registry = OWLParserRegistry,
-) {
-  return new Manager({ registry: new Registry(descriptors) });
-}
-
-export function rejectMismatch(
-  manager,
-  source,
-  message = "The parser registry accepted the mismatched fixture",
-) {
-  return expectMismatch(() => loadPreparedDocument(manager, source), message);
-}
-
-async function expectMismatch(load, message) {
-  try {
-    await load();
-  } catch (error) {
-    if (error?.code === "UNPARSABLE_ONTOLOGY") return 1;
-    throw error;
-  }
-  throw new Error(message);
-}
 
 // Checkout-only workloads. Generate once in the program's native setup order.
 // A completed load consumes one document. Never add a timed model traversal.
