@@ -420,6 +420,49 @@ test.each([false, true])(
   },
 );
 
+test.each([
+  ["manager", "let used = false;", 1, "failed"],
+  [
+    "graph getter",
+    "getImportsClosure: root => new Set([root,...imports]),",
+    2,
+    "mismatch",
+  ],
+])(
+  "binds blocked calls before an exceptional %s verdict",
+  async (_, target, index, status) => {
+    const run = async (action, late = "") => {
+      const body = `if(managers===${index}){ ${action} throw Error("private-path"); }`;
+      const source =
+        subject.replace(
+          target,
+          index === 1
+            ? body + target
+            : `getImportsClosure(root){${body} return new Set([root,...imports]);},`,
+        ) + late;
+      return (await sample({ source, untimed: true, useSampler: true })).result;
+    };
+    const ordinary = await run("");
+    const attempt = 'fetch("data:,private-path").catch(()=>{});';
+    const action = index === 1 ? attempt : `setImmediate(()=>{${attempt}});`;
+    const blocked = await run(action);
+    assert.equal(blocked.status, status);
+    assert.notEqual(blocked.outcome, ordinary.outcome);
+    assert.doesNotMatch(JSON.stringify(blocked), /private-path/u);
+    if (index === 2) {
+      assert.equal(blocked.replayFailed, true);
+      assert.equal(blocked.observations.length, 1);
+      assert.deepEqual(blocked.observations, ordinary.observations);
+      assert.notEqual(blocked.replayDigest, ordinary.replayDigest);
+    } else {
+      await assert.rejects(
+        run(action, `process.once("beforeExit",()=>{${attempt}});`),
+        RuntimeResolutionError,
+      );
+    }
+  },
+);
+
 test("checks delayed fetch through the last exit listener", async () => {
   const run = (action) =>
     sample({
@@ -1146,6 +1189,29 @@ test("graph diagnostics change only the untimed outcome and keep private text ou
     result,
   );
 });
+
+test.each(["maxAxioms", "timeoutMs"])(
+  "observes inherited %s defaults on both loads",
+  async (key) => {
+    const run = async (value) =>
+      (
+        await sample({
+          source: subject.replace(
+            "getEntityExpansionLimit()",
+            `get ${key}(){return ${value};} getEntityExpansionLimit()`,
+          ),
+          useSampler: true,
+        })
+      ).result;
+    const stable = await run("1");
+    assert.equal(stable.status, "completed");
+    const drift = await run("managers");
+    assert.equal(drift.status, "mismatch");
+    assert.equal(drift.reason, "settings");
+    assert.equal(drift.observations[0].settings, stable.settings);
+    assert.notEqual(drift.observations[1].settings, stable.settings);
+  },
+);
 
 test("effective limits distinguish unlimited from finite and must stay fixed", async () => {
   const request = {

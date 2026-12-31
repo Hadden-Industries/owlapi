@@ -77,6 +77,35 @@ function checkTrial({ configuration, sourceClock }, sample) {
   );
 }
 
+// Mirror NUMERIC_LIMITS in model/owlOntologyLoaderConfiguration.js without
+// loading the checkout into the sampled process. Archives may expose only a
+// subset, including non-enumerable accessors on the prototype.
+const publicLimits = [
+  "maxAnnotationDepth",
+  "maxAxioms",
+  "maxBlankNodes",
+  "maxEntityDeclarations",
+  "maxEntityExpansionDepth",
+  "maxEntityReplacementLength",
+  "maxExpandedXmlBytes",
+  "maxExpressionDepth",
+  "maxImportCount",
+  "maxImportDepth",
+  "maxInputBytes",
+  "maxQuads",
+  "maxRdfListLength",
+  "maxRedirects",
+  "maxRemoteDocumentBytes",
+  "maxRetries",
+  "maxSniffBytes",
+  "maxSniffTriviaBytes",
+  "maxTokenCount",
+  "maxTokenLength",
+  "maxTurtleNestingDepth",
+  "maxXmlNestingDepth",
+  "timeoutMs",
+];
+
 // Read each getter once so the digest describes the values actually checked.
 // No clock or completed model is required to observe loader configuration.
 function observeSettings({ configuration, sourceClock }) {
@@ -91,6 +120,7 @@ function observeSettings({ configuration, sourceClock }) {
     requested.has(key) ? requested.get(key) : configuration[key];
   const limits = {};
   for (const key of new Set([
+    ...publicLimits.filter((name) => name in configuration),
     ...Object.keys(configuration),
     ...requested.keys(),
   ])) {
@@ -212,11 +242,14 @@ function networkAttempted() {
   reportedAttempts = networkRequests.length;
   return reportedAttempts > 0;
 }
-// An import failure has no module binding yet. Keep its unsupported status
-// while binding attempts observed up to this failure into the verdict.
-function withNetworkEvidence(typed, status) {
-  if (!networkAttempted()) return typed;
+// Preserve typed failure evidence and any completed observations.
+function withNetworkEvidence(typed, status = typed.status) {
+  // Count further attempts without rehashing a failure already reported
+  // at a checkpoint. The verdict must agree with that operation.
+  const alreadyReported = reportedAttempts > 0;
+  if (!networkAttempted() || alreadyReported) return typed;
   return {
+    ...typed,
     status,
     outcome: comparisonIdentity({ network: true, failure: typed.outcome }),
   };
@@ -274,10 +307,7 @@ async function measure(resolveImport) {
       networkRequests,
     );
   } catch (error) {
-    return withNetworkEvidence(
-      failure("unsupported", "prepare", error),
-      "unsupported",
-    );
+    return failure("unsupported", "prepare", error);
   }
 
   const timed = !untimed && metric !== "process.peak-working-set";
@@ -332,17 +362,13 @@ async function measure(resolveImport) {
       } catch {
         // A broken getter cannot erase the original refusal or its clocks.
       }
-      await setImmediate();
-      const evidence = {
+      return {
+        rejected,
         failedSettings: actual?.settings ?? null,
         settingsMismatch:
           !actual?.matches ||
           (counts !== undefined && counts.settings !== actual.settings),
-        network: networkAttempted(),
       };
-      if (request.retainProgress)
-        await flush({ kind: "rejection", module: binding, ...evidence });
-      return verifiedRejection(rejected, evidence);
     }
     if (timed) {
       load.push(sample.sourceToLoadNanos);
@@ -455,7 +481,7 @@ async function measure(resolveImport) {
 
 /** The consumer bootstrap supplies its native ESM resolver before measurement. */
 export async function run(resolveImport) {
-  const result = await measure(resolveImport).catch((error) =>
+  let result = await measure(resolveImport).catch((error) =>
     isManagerProfileMismatch(error)
       ? {
           ...failure("mismatch", "manager-profile", error),
@@ -463,6 +489,24 @@ export async function run(resolveImport) {
         }
       : failure("failed", "worker", error),
   );
+  // Successful verification already drained queued clients. Exceptional
+  // returns can bypass that check, even during manager creation or replay.
+  let rejection;
+  if (result.status !== "completed") {
+    await setImmediate();
+    if (result.rejected) {
+      const { rejected, failedSettings, settingsMismatch } = result;
+      const evidence = {
+        failedSettings,
+        settingsMismatch,
+        network: networkAttempted(),
+      };
+      rejection = { kind: "rejection", module: binding, ...evidence };
+      result = verifiedRejection(rejected, evidence);
+    } else {
+      result = withNetworkEvidence(result);
+    }
+  }
   // Replay can fail even before a graph manager exists. Keep the public model
   // in the digest and expose only observations that actually completed.
   let replayDigest = graph;
@@ -477,8 +521,14 @@ export async function run(resolveImport) {
   }
   // Flush before entering a potentially blocking QoS query.
   const verdict = { module: binding, ...clocks(), ...result };
-  if (request.retainProgress)
-    await flush({ kind: "verdict", ...verdict, replayDigest });
+  if (request.retainProgress) {
+    // Queue in protocol order without yielding between the checked rejection
+    // and its verdict. Both describe the same cutoff for network evidence.
+    await Promise.all([
+      rejection && flush(rejection),
+      flush({ kind: "verdict", ...verdict, replayDigest }),
+    ]);
+  }
   emit({
     kind: "sample",
     qos: await observeProcessQos().catch(() => null),
