@@ -41,20 +41,24 @@ const campaignPath = "../../docs/performance/readings/run-2.schema.json";
 const campaignUrl = new URL(campaignPath, import.meta.url);
 const campaignBytes = readFileSync(campaignUrl);
 const campaignSchema = JSON.parse(campaignBytes.toString("utf8"));
+const typedPath = "../../docs/performance/readings/run-3.schema.json";
+const typedUrl = new URL(typedPath, import.meta.url);
+const typedBytes = readFileSync(typedUrl);
+const typedSchema = JSON.parse(typedBytes.toString("utf8"));
 const ajv = addFormats(new Ajv2020({ strict: true }))
   .addSchema(schema, "run-1.schema.json")
-  .addSchema(campaignSchema, "run-2.schema.json");
-const validators = new Map(
-  schema.oneOf.map(({ $ref }) => [
-    $ref.split("/").at(-1),
-    ajv.getSchema("run-1.schema.json" + $ref),
-  ]),
-);
-const campaignValidators = new Map(
-  campaignSchema.oneOf.map(({ $ref }) => [
-    $ref.split("/").at(-1),
-    ajv.getSchema($ref.startsWith("#") ? "run-2.schema.json" + $ref : $ref),
-  ]),
+  .addSchema(campaignSchema, "run-2.schema.json")
+  .addSchema(typedSchema, "run-3.schema.json");
+const validators = [schema, campaignSchema, typedSchema].map(
+  ({ oneOf }, index) =>
+    new Map(
+      oneOf.map(({ $ref }) => [
+        $ref.split("/").at(-1),
+        ajv.getSchema(
+          $ref.startsWith("#") ? `run-${index + 1}.schema.json` + $ref : $ref,
+        ),
+      ]),
+    ),
 );
 const line = (row) => JSON.stringify(row) + "\n";
 const hash = () => createHash("sha256");
@@ -64,7 +68,8 @@ const digest = (text) => hash().update(text).digest("hex");
 export async function runSchemaIdentity() {
   if (
     !schemaBytes.equals(await readFile(schemaUrl)) ||
-    !campaignBytes.equals(await readFile(campaignUrl))
+    !campaignBytes.equals(await readFile(campaignUrl)) ||
+    !typedBytes.equals(await readFile(typedUrl))
   )
     throw Error("Performance harness changed: run schema");
   return [
@@ -75,6 +80,8 @@ export async function runSchemaIdentity() {
         digest(schemaBytes),
         campaignPath,
         digest(campaignBytes),
+        typedPath,
+        digest(typedBytes),
       ]),
     ),
   ];
@@ -82,7 +89,7 @@ export async function runSchemaIdentity() {
 
 /** Validate against only the requested variant so diagnostics identify the offending field. */
 function check(row, type, version = 1) {
-  const validate = (version === 2 ? campaignValidators : validators).get(type);
+  const validate = validators[version - 1]?.get(type);
   if (row?.t !== type || !validate) throw Error("Expected " + type + " row");
   if (!validate(row))
     throw Error(
@@ -104,6 +111,115 @@ export function newRunId() {
     "Z-" +
     randomBytes(4).toString("hex")
   );
+}
+
+// The harness binds this pin independently of the policy file and saved runs.
+// Authorize a revision by reviewing the entire canonical policy, including
+// release limits, input digests and options. A self-reported hash has no role.
+export function admitBenchmarkPolicy(policy) {
+  if (
+    policy?.revision !== 1 ||
+    comparisonIdentity(policy) !==
+      "1e1fea83e2da873bfd4fd437441cd91dfd6a972375f2cb5808df752ce1acbe16"
+  )
+    throw Error("Unrecognized benchmark policy revision or digest");
+  // Only the original rules belong in the closed v1 and v2 plan schemas.
+  const { revision, controls, ...rules } = policy;
+  return { revision, controls, rules };
+}
+
+// One dispatch owns the complete program. Its cases are ordered inside
+// that process so first-use costs never become warm steady-state samples.
+function checkParserPlan(plan, cases) {
+  const {
+    rules,
+    revision,
+    controls,
+    packages: [subject],
+  } = plan;
+  admitBenchmarkPolicy({ ...rules, revision, controls });
+  if (subject.head !== plan.code) throw Error("Invalid checkout binding");
+  if (!Array.isArray(cases) || cases.length > 1)
+    throw Error("Expected one parser program");
+  if (!cases.length) return 0; // Torn opening.
+  const [row] = cases;
+  check(row, "case", 3);
+  if (comparisonIdentity(row.definition) !== subject.workers[0].caseId)
+    throw Error("Invalid parser program identity");
+  return 1;
+}
+
+// A prefix contains every completed operation, including the discarded
+// warm-up. Only its last phase can be incomplete. A refusal after launch
+// retains the process interval but never reports operation timings.
+function checkParserWorker(row, plan, program, run) {
+  const [subject] = plan.packages;
+  const refused = row.status === "refused";
+  if (refused && ["unsupported", "admission", "launch"].includes(row.reason)) {
+    if (
+      row.start !== undefined ||
+      row.ms !== undefined ||
+      row.idleRetries !== undefined
+    )
+      throw Error("Invalid refusal interval");
+    return;
+  }
+  if (
+    row.start === undefined ||
+    row.ms === undefined ||
+    row.idleRetries === undefined ||
+    row.start + row.ms > Number.MAX_SAFE_INTEGER ||
+    (row.reason === "idle" && row.idleRetries !== 4)
+  )
+    throw Error("Invalid parser worker interval or retries");
+  if (refused) return;
+  const { binding, phases } = row;
+  if (
+    binding.run !== run.run ||
+    binding.subject !== run.subject ||
+    binding.program !== comparisonIdentity(program) ||
+    binding.node !== subject.node ||
+    binding.packageLockSha256 !== subject.packageLockSha256 ||
+    binding.gc !== subject.nodeArguments.includes("--expose-gc") ||
+    binding.nodeHeapMiB !== subject.memory.nodeHeapMiB
+  )
+    throw Error("Invalid parser worker binding");
+  const { resultIds, warmups, measuredRuns } = program.definition;
+  const ids = ["first-use", ...resultIds];
+  let elapsed = 0;
+  const failed = row.status === "failed";
+  if (!failed && phases.length !== ids.length)
+    throw Error("Missing parser phase");
+  for (const [index, phase] of phases.entries()) {
+    const expected = index ? warmups + measuredRuns : 1;
+    const failure = failed && index === phases.length - 1;
+    if (
+      phase.id !== ids[index] ||
+      phase.unit !== (index === 1 ? "quads" : "axioms") ||
+      (failure
+        ? phase.samples.length >= expected
+        : phase.samples.length !== expected)
+    )
+      throw Error("Unexpected parser phase, unit or sample count");
+    for (const sample of phase.samples) {
+      elapsed += sample.wallMs;
+      const { peakHeapBytes, peakHeapDeltaBytes, retainedHeapDeltaBytes } =
+        sample;
+      if (
+        // The declaration corpus has one quad and one axiom per class.
+        sample.consumed !== program.inputs[index ? 1 : 0].count ||
+        peakHeapBytes > subject.memory.budgetMiB * 1024 ** 2 ||
+        peakHeapDeltaBytes >= peakHeapBytes ||
+        retainedHeapDeltaBytes > peakHeapDeltaBytes ||
+        retainedHeapDeltaBytes <= peakHeapDeltaBytes - peakHeapBytes
+      )
+        throw Error("Invalid parser consumption or heap reading");
+    }
+  }
+  // Process endpoints use integral UTC milliseconds. Individual samples
+  // use the monotonic high-resolution clock and exclude process setup.
+  if (elapsed > row.ms + 1 || elapsed > subject.timeoutMs)
+    throw Error("Parser samples exceed worker interval");
 }
 
 /** Hash the validated UTF-8 plan as written. Reject unknown versions and ambiguous case references. */
@@ -131,6 +247,7 @@ export function planDigest(plan, cases) {
 /** Validate every available row. A torn opening may still be missing whole shares. */
 function checkPlanPrefix(plan, cases) {
   check(plan, "plan", plan?.schema);
+  if (plan.schema === 3) return checkParserPlan(plan, cases);
   if (plan.schema === 2) checkPairedRounds(plan.rounds);
   if (plan.methods && plan.methods.length !== plan.packages.length)
     throw Error("Expected one timing method per package");
@@ -536,6 +653,18 @@ function launchBytes(type, known) {
 /** Project a shared assignment onto one package, including the dedicated control copy. */
 function participantCases(plan, cases, run) {
   check(run, "run", plan.schema);
+  if (plan.schema === 3) {
+    const [subject] = plan.packages;
+    const host = run.environment;
+    if (
+      run.subject !== comparisonIdentity(subject) ||
+      host.runtime !== subject.node ||
+      host.heapMiB !== subject.memory.nodeHeapMiB ||
+      host.jobMiB !== subject.memory.budgetMiB
+    )
+      throw Error("Invalid controller subject binding");
+    return cases;
+  }
   const share = cases.filter((row) => row.share === run.share);
   if (plan.schema !== 2)
     return share.filter((row) => !run.control || row.control);
@@ -631,7 +760,18 @@ function begin(plan, cases, run) {
       throw Error("Run exceeds size limit");
   }
   reserve(bytes, 0);
+  const parserReplyLimit = 16_384;
+  const headerBytes = bytes;
+  const parser = plan.protocol === "parser-program/1";
   function beforeLaunch(number, round, globalN) {
+    if (parser) {
+      if (number !== 1 || round !== 1 || record.workers.length)
+        throw Error("Unplanned parser launch");
+      // Both rows are closed and bounded. Enforce the reservation on
+      // append and replay too, independently of numeric serialization.
+      reserve(bytes + parserReplyLimit, 1);
+      return;
+    }
     const n = record.workers.length;
     if (!round) {
       const size = admissionBytes(number, run.environment.resolvedModule);
@@ -659,10 +799,20 @@ function begin(plan, cases, run) {
     const encoded = line(row);
     const nextSize = bytes + Buffer.byteLength(encoded);
     reserve(nextSize, record.workers.length + Number(row.t === "worker"));
+    if (parser && nextSize - headerBytes > parserReplyLimit)
+      throw Error("Parser reply exceeds size limit");
     const slot = slots.get(row.case);
     if (row.t === "activity") {
       if (row.n !== awaitingActivity?.n)
         throw Error("Unexpected worker activity");
+      if (
+        parser &&
+        row.outside !== null &&
+        (awaitingActivity.start === undefined ||
+          row.outside[0] > row.outside[1] ||
+          !row.outside[2])
+      )
+        throw Error("Invalid parser activity");
       awaitingActivity.outside = row.outside;
       awaitingActivity = undefined;
     } else if (awaitingActivity) {
@@ -769,22 +919,28 @@ function begin(plan, cases, run) {
       slot.expected = { ...row };
       record.outcomes.push(row);
     } else if (row.t === "worker") {
-      if (
-        slot?.status !== "loaded" ||
-        record.outcomes.length !== slots.size ||
-        // A standalone file includes every attempt across cases and
-        // replacements. Campaign and control files can be subsequences.
-        (run.campaign === null && !run.control
-          ? row.n !== record.workers.length + 1
-          : row.n <= (record.workers.at(-1)?.n ?? 0)) ||
-        row.round !== slot.round + 1 ||
-        row.round >
-          plan.rounds + (plan.schema === 2 ? 2 : Math.min(slot.lost, 2))
-      )
-        throw Error("Duplicate, out of order or unplanned worker");
-      checkReadings(row, slot);
-      slot.round++;
-      if (row.status === "lost") slot.lost++;
+      if (parser) {
+        beforeLaunch(row.case, row.round);
+        checkParserWorker(row, plan, cases[0], run);
+        slot.status = row.status;
+      } else {
+        if (
+          slot?.status !== "loaded" ||
+          record.outcomes.length !== slots.size ||
+          // A standalone file includes every attempt across cases and
+          // replacements. Campaign and control files can be subsequences.
+          (run.campaign === null && !run.control
+            ? row.n !== record.workers.length + 1
+            : row.n <= (record.workers.at(-1)?.n ?? 0)) ||
+          row.round !== slot.round + 1 ||
+          row.round >
+            plan.rounds + (plan.schema === 2 ? 2 : Math.min(slot.lost, 2))
+        )
+          throw Error("Duplicate, out of order or unplanned worker");
+        checkReadings(row, slot);
+        slot.round++;
+        if (row.status === "lost") slot.lost++;
+      }
       // The decoded view combines the pair. Keep the hashed worker untouched
       // and expose null for the last worker if polling was interrupted.
       awaitingActivity = { ...row, outside: null };
@@ -839,7 +995,8 @@ export async function createRun(directory, header) {
   run.plan = planDigest(plan, cases);
   if (plan.schema === 2 && !run.roster) throw Error("Expected dispatch roster");
   const session = begin(plan, cases, run);
-  if (
+  if (plan.schema === 3) session.beforeLaunch(1, 1);
+  else if (
     run.campaign === null &&
     !run.control &&
     plan.packages.length === 1 &&

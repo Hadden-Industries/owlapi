@@ -180,6 +180,325 @@ const worker = (n) => ({
   outside: null,
 });
 const header = { plan, cases, run };
+
+/** Deterministic receipts only. The diagnostic checkout is never launched. */
+async function parserExample() {
+  const definition = {
+    schemaVersion: 1,
+    scenario: "format-performance",
+    scenarioVersion: 1,
+    observationPoint: "format-program-sampling-run",
+    engine: "javascript",
+    input: "rdfxml",
+    resultIds: [
+      "generated-rdfxml-large.syntax-to-rdf",
+      "generated-rdfxml-large.end-to-end",
+    ],
+    firstUse: true,
+    warmups: 1,
+    measuredRuns: 5,
+    supportSha256: digest("support"),
+    workerSha256: digest("worker"),
+  };
+  const subject = {
+    mode: "CHECKOUT_PARSER_STUDY",
+    comparison: "diagnostic-only",
+    releaseEligible: false,
+    head: plan.code,
+    contentSha256: digest("checkout"),
+    packageLockSha256: digest("lock"),
+    workers: [
+      {
+        path: "util/benchmark-owlapi-rdfxml.mjs",
+        caseId: comparisonIdentity(definition),
+      },
+    ],
+    memory: { budgetMiB: 4096, nodeHeapMiB: 2048 },
+    node: run.environment.runtime,
+    nodeArguments: ["--expose-gc"],
+    timeoutMs: 1200000,
+  };
+  const program = {
+    t: "case",
+    n: 1,
+    share: 1,
+    definition,
+    inputs: [
+      {
+        count: 100,
+        bytes: 5448,
+        sha256:
+          "d4695d0ccb86bc67be745ec332864556c83c2d1319c715c04c571726a5fb1ebd",
+      },
+      {
+        count: 50000,
+        bytes: 2789048,
+        sha256:
+          "eb47c87e00e9638cd33344e015c3a31c8a27ba3a92d1f978e37e8da323a58c28",
+      },
+    ],
+    generator: "owlapi-benchmark-corpus-v1",
+    sampler: "sampleHeapWallLast",
+    intervalMs: 5,
+    aggregation: "median",
+  };
+  const environment = {
+    ...run.environment,
+    heapMiB: 2048,
+    jobMiB: 4096,
+    qos: "power-throttling-control/state=0/0",
+  };
+  delete environment.clock;
+  delete environment.sampler;
+  delete environment.resolvedModule;
+  const header = {
+    plan: {
+      t: "plan",
+      schema: 3,
+      envelope: "standard",
+      mode: "standalone",
+      engine: "javascript",
+      protocol: "parser-program/1",
+      packages: [subject],
+      code: plan.code,
+      harness: plan.harness,
+      rounds: 1,
+      shares: 1,
+      ...(await planner.benchmarkPolicy()),
+    },
+    cases: [program],
+    run: { ...run, subject: comparisonIdentity(subject), environment },
+  };
+  const receipt = {
+    t: "worker",
+    n: 1,
+    case: 1,
+    round: 1,
+    status: "completed",
+    idleRetries: 1,
+    start: Date.UTC(2026, 11, 24, 18, 15, 1),
+    ms: 100,
+    binding: {
+      run: run.run,
+      subject: header.run.subject,
+      program: comparisonIdentity(program),
+      node: subject.node,
+      packageLockSha256: subject.packageLockSha256,
+      nodeHeapMiB: 2048,
+      gc: true,
+    },
+    phases: ["first-use", ...definition.resultIds].map((id, i) => ({
+      id,
+      unit: i === 1 ? "quads" : "axioms",
+      samples: Array.from({ length: i ? 6 : 1 }, (_, index) => ({
+        consumed: [100, 50000, 50000][i],
+        wallMs: 0.125 + index,
+        peakHeapBytes: 8000,
+        peakHeapDeltaBytes: 300,
+        retainedHeapDeltaBytes: -200,
+      })),
+    })),
+  };
+  return { header, receipt };
+}
+
+const parserPoll = { t: "activity", n: 1, outside: [1, 2, 100] };
+
+test("one parser dispatch survives owner verification and exact replay", async () => {
+  const { header, receipt } = await parserExample();
+  const file = await createRun(directory, header);
+  file.beforeLaunch(1, 1);
+  expect(() => file.beforeLaunch(1, 2)).toThrow(/launch/);
+  await file.append(receipt);
+  expect(() => file.prepare()).toThrow(/activity/);
+  await file.append(parserPoll);
+  await expect(file.append(receipt)).rejects.toThrow(/launch/);
+  const prepared = file.prepare();
+  const expected = {
+    ...header.run,
+    plan: planDigest(header.plan, header.cases),
+  };
+  expect(() =>
+    verifyPreparedRun(
+      directory,
+      { ...expected, subject: digest("another checkout") },
+      prepared,
+    ),
+  ).toThrow(/subject mismatch/);
+  const path = commitPreparedRun(directory, expected, prepared);
+  const replay = await readRun(path);
+  expect(replay.workers).toEqual([{ ...receipt, outside: parserPoll.outside }]);
+  expect(replay.end).toMatchObject({
+    planned: 1,
+    recorded: 1,
+    state: "complete",
+  });
+  expect(replay.outcomes).toEqual([]);
+  writeFileSync(
+    path,
+    readFileSync(path, "utf8").replace('"wallMs":0.125', '"wallMs":0.25'),
+  );
+  await expect(readRun(path)).rejects.toThrow(/digest/);
+});
+
+test("reject altered policy, checkout and workload pins before opening", async () => {
+  const { header } = await parserExample();
+  for (const change of [
+    (h) => (h.plan.controls[0].input = digest("other")),
+    (h) => (h.plan.rules.maxRunBytes = 1),
+    (h) => (h.plan.packages[0].releaseEligible = true),
+    (h) => (h.plan.packages[0].contentSha256 = digest("drift")),
+    (h) => (h.cases[0].definition.workerSha256 = digest("drift")),
+    (h) => h.cases[0].inputs.reverse(),
+    (h) => (h.cases[0].inputs[1].sha256 = digest("other corpus")),
+    (h) => (h.cases[0].sampler = "sampleHeap"),
+    (h) => (h.run.environment.cpu = "C:/private"),
+    (h) => (h.run.environment.jobMiB = null),
+    (h) => (h.run.environment.platform = "linux"),
+    (h) => (h.run.environment.qos = "nice=0"),
+    (h) => {
+      const [subject] = h.plan.packages;
+      subject.memory.budgetMiB = h.run.environment.jobMiB = 8192;
+      h.run.subject = comparisonIdentity(subject);
+    },
+    (h) => h.cases.push(h.cases[0]),
+  ]) {
+    const changed = structuredClone(header);
+    change(changed);
+    await expect(createRun(directory, changed)).rejects.toThrow();
+  }
+  expect(readdirSync(directory)).toEqual([]);
+});
+
+test("invalid observations leave the parser schedule untouched", async () => {
+  const { header, receipt } = await parserExample();
+  const file = await createRun(directory, header);
+  for (const change of [
+    (r) => (r.peak = [1, 2]),
+    (r) => (r.load = [1]),
+    (r) => (r.binding.gc = false),
+    (r) => (r.binding.run = "20261224T181501Z-123456ab"),
+    (r) => (r.binding.program = digest("other inputs")),
+    (r) => (r.binding.packageLockSha256 = digest("other lock")),
+    (r) => (r.idleRetries = 5),
+    (r) => r.phases.reverse(),
+    (r) => r.phases.shift(),
+    (r) => r.phases[1].samples.pop(),
+    (r) => (r.phases[1].unit = "axioms"),
+    (r) => (r.phases[1].samples[0].consumed = 0),
+    (r) => (r.phases[0].samples[0].consumed = 99),
+    (r) => (r.phases[2].samples[1].consumed = 1),
+    (r) => (r.phases[2].samples[1].retainedHeapDeltaBytes = 301),
+    (r) => (r.ms = 1),
+    (r) => (r.start = Number.MAX_SAFE_INTEGER),
+  ]) {
+    const changed = structuredClone(receipt);
+    change(changed);
+    await expect(file.append(changed)).rejects.toThrow();
+  }
+  await file.append(receipt);
+  const [path] = await recoverRuns(directory);
+  const recovered = await readRun(path);
+  expect(recovered.end.state).toBe("interrupted");
+  expect(recovered.workers).toEqual([{ ...receipt, outside: null }]);
+});
+
+test("preserve the prefix up to a failed parser sample", async () => {
+  const { header, receipt } = await parserExample();
+  const file = await createRun(directory, header);
+  const failed = { ...receipt, status: "failed", reason: "operation" };
+  await expect(file.append(failed)).rejects.toThrow(/sample count/);
+  failed.phases.pop();
+  failed.phases[1].samples.length = 2;
+  await file.append(failed);
+  await file.append(parserPoll);
+  const replay = await readRun(await file.seal());
+  expect(replay.workers[0].phases).toEqual(failed.phases);
+});
+
+test("parser timeout preserves first use before an empty syntax phase", async () => {
+  const { header, receipt } = await parserExample();
+  const file = await createRun(directory, header);
+  receipt.phases.length = 2;
+  receipt.phases[1].samples = [];
+  const failed = {
+    ...receipt,
+    status: "failed",
+    reason: "timeout",
+    ms: header.plan.packages[0].timeoutMs,
+  };
+  await file.append(failed);
+  const [path] = await recoverRuns(directory);
+  const replay = await readRun(path);
+  expect(replay.workers).toEqual([{ ...failed, outside: null }]);
+  expect(replay.end.state).toBe("interrupted");
+});
+
+test("predispatch refusal cannot invent activity or timing", async () => {
+  const { header } = await parserExample();
+  const file = await createRun(directory, header);
+  const refused = {
+    t: "worker",
+    n: 1,
+    case: 1,
+    round: 1,
+    status: "refused",
+    reason: "unsupported",
+  };
+  await expect(file.append({ ...refused, idleRetries: 1 })).rejects.toThrow();
+  for (const reason of ["idle", "binding", "timeout", "exit"])
+    await expect(file.append({ ...refused, reason })).rejects.toThrow(
+      /interval/,
+    );
+  await file.append(refused);
+  await expect(file.append(parserPoll)).rejects.toThrow(/activity/);
+  await file.append({ ...parserPoll, outside: null });
+  const replay = await readRun(await file.seal());
+  expect(replay.workers).toEqual([{ ...refused, outside: null }]);
+});
+
+test("parser idle refusal records exhausted retries and a launch interval", async () => {
+  const { header, receipt } = await parserExample();
+  const file = await createRun(directory, header);
+  const { t, n, round, start, ms } = receipt;
+  const refusal = {
+    t,
+    n,
+    round,
+    case: 1,
+    start,
+    ms,
+    status: "refused",
+    reason: "idle",
+    idleRetries: 4,
+  };
+  await expect(file.append({ ...refusal, idleRetries: 3 })).rejects.toThrow(
+    /retries/,
+  );
+  await expect(
+    file.append({ ...refusal, reason: "unsupported" }),
+  ).rejects.toThrow(/interval/);
+  await file.append(refusal);
+  await file.append(parserPoll);
+  expect((await readRun(await file.seal())).workers).toEqual([
+    { ...refusal, outside: parserPoll.outside },
+  ]);
+});
+
+test("parser replay checks consumption even after a consistent rewrite and reseal", async () => {
+  const { header, receipt } = await parserExample();
+  const file = await createRun(directory, header);
+  await file.append(receipt);
+  await file.append(parserPoll);
+  const path = await file.seal();
+  resealFixture(path, (lines) => {
+    const worker = JSON.parse(lines[3]);
+    for (const sample of worker.phases[1].samples) sample.consumed = 49999;
+    lines[3] = JSON.stringify(worker);
+  });
+  await expect(readRun(path)).rejects.toThrow(/consumption/);
+});
+
 const fixtureRows = [
   outcome,
   ...[1, 2, 3, 4, 5].flatMap((n) => {
@@ -567,13 +886,15 @@ it.each(["document", "import"])(
   },
 );
 
-it("binds the literal schema bytes when a fresh process loads its validator", async () => {
-  const program = `
+it.each([1, 2, 3])(
+  "binds the literal schema bytes for v%i when a fresh process loads its validator",
+  async (version) => {
+    const program = `
     import fs from "node:fs";
     import promises from "node:fs/promises";
     import { syncBuiltinESMExports } from "node:module";
     import { mock } from "node:test";
-    const schema = new URL("${new URL("../../docs/performance/readings/run-1.schema.json", import.meta.url)}");
+    const schema = new URL("${new URL(`../../docs/performance/readings/run-${version}.schema.json`, import.meta.url)}");
     const bytes = Buffer.concat([fs.readFileSync(schema), Buffer.from(" ")]);
     for (const [api, method] of [[fs, "readFileSync"], [promises, "readFile"]]) {
       const read = api[method];
@@ -584,14 +905,15 @@ it("binds the literal schema bytes when a fresh process loads its validator", as
     const { performanceHarnessIdentity } = await import("${new URL("./plan.mjs", import.meta.url)}");
     process.stdout.write(await performanceHarnessIdentity());
   `;
-  const changed = execFileSync(
-    process.execPath,
-    ["--input-type=module", "-e", program],
-    { windowsHide: true, encoding: "utf8" },
-  );
-  expect(changed).toMatch(/^[a-f0-9]{64}$/u);
-  expect(changed).not.toEqual(await planner.performanceHarnessIdentity());
-});
+    const changed = execFileSync(
+      process.execPath,
+      ["--input-type=module", "-e", program],
+      { windowsHide: true, encoding: "utf8" },
+    );
+    expect(changed).toMatch(/^[a-f0-9]{64}$/u);
+    expect(changed).not.toEqual(await planner.performanceHarnessIdentity());
+  },
+);
 
 it.each([
   "worker.mjs",

@@ -23,6 +23,7 @@ import { balancedTransport } from "../owlapi-reference/comparison-job.mjs";
 import { selectComparisonEnvelope } from "../owlapi-reference/comparison-envelopes.mjs";
 import { loadingInputs } from "./input-identity.mjs";
 import {
+  admitBenchmarkPolicy,
   checkStandaloneSize,
   planDigest,
   runSchemaIdentity,
@@ -206,20 +207,7 @@ export async function checkHarness({ code, harness }) {
     throw Error("Performance harness changed");
 }
 
-// The harness binds this pin independently of the policy file and saved runs.
-// Authorize a revision by reviewing the entire canonical policy, including
-// release limits, input digests and options. A self-reported hash has no role.
-export function admitBenchmarkPolicy(policy) {
-  if (
-    policy?.revision !== 1 ||
-    comparisonIdentity(policy) !==
-      "1e1fea83e2da873bfd4fd437441cd91dfd6a972375f2cb5808df752ce1acbe16"
-  )
-    throw Error("Unrecognized benchmark policy revision or digest");
-  // Only the original rules belong in the closed v1 and v2 plan schemas.
-  const { revision, controls, ...rules } = policy;
-  return { revision, controls, rules };
-}
+export { admitBenchmarkPolicy };
 
 export const benchmarkPolicy = async () =>
   admitBenchmarkPolicy(await json("benchmark-policy.json"));

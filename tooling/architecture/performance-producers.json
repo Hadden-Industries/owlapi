@@ -1127,16 +1127,17 @@
       "role": "shared",
       "paths": [
         "util/performance/records.mjs",
-        "util/performance/append-recovery.mjs"
+        "util/performance/append-recovery.mjs",
+        "docs/performance/readings/run-3.schema.json"
       ],
-      "callers": "Runner append and CLI recovery",
-      "subject": "Standalone v1 and scheduled v2",
+      "callers": "Runner append, CLI recovery and deterministic parser record checks",
+      "subject": "Standalone v1, scheduled v2 and diagnostic checkout parser v3",
       "operation": "Serialize, validate, seal and recover local attempts",
-      "metrics": "Raw ns, bytes and sequence numbers",
+      "metrics": "Raw ns, bytes and sequence numbers, parser wall ms, heap bytes and consumed counts",
       "output": "JSONL files",
       "readers": "Saved run readers",
       "replacement": "Single current versioned writer",
-      "parity": "Verify size, predecessor and interrupted prefix without rewriting sealed files.",
+      "parity": "Verify size, predecessor, typed phase order, input and subject bindings, refusals and interrupted prefixes without rewriting sealed files.",
       "retirement": "Keep as shared owner. Retire only superseded logic after reader migration."
     },
     {
