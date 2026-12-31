@@ -1,9 +1,11 @@
 /** Exercise the real child protocol with a disposable public package. */
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import dgram from "node:dgram";
 import { once } from "node:events";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import http from "node:http";
 import { getPriority, tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
@@ -316,6 +318,9 @@ test.each([
     ]),
   ),
   ["globalThis", "WebSocket", 'new WebSocket("urn:private-path")'],
+  ...("WebSocket" in http
+    ? [["http", "WebSocket", 'new send("urn:private-path")']]
+    : []),
 ])("records a caught %s.%s attempt", async (module, method, attempt) => {
   const capture =
     module === "globalThis"
@@ -332,10 +337,63 @@ test.each([
   assert.doesNotMatch(JSON.stringify(result), /private-path/u);
 });
 
+// Invalid ports, uninitialized UDP receivers and non-string DNS arguments
+// keep the probes local even if a guard is missing.
+test.each([
+  ["net", "new client.Socket().connect(-1)"],
+  ["http", "new client.Agent().createConnection(options)"],
+  ["https", "client.globalAgent.createConnection(options)"],
+  ["dgram", 'new client.Socket("invalid")'],
+  ...["connect", "connectSync", "send", "sendto"]
+    .filter((method) => method in dgram.Socket.prototype)
+    .map((method) => [
+      "dgram",
+      `Object.create(client.Socket.prototype).${method}(-1)`,
+    ]),
+  ["dns", "client.lookupService(42)"],
+  ["dns", "client.resolveTxt(42)"],
+  ["dns/promises", "client.reverse(42)"],
+  ["dns", "new client.Resolver().resolveMx(42)"],
+  ["dns/promises", "new client.Resolver().resolveAny(42)"],
+])("blocks %s endpoint %s on import", async (module, attempt) => {
+  const { result, stderr } = await sample({
+    source:
+      `import * as client from "node:${module}";
+      const options = new Proxy({port:-1}, { get(){ throw Error("read agent options"); } });
+      try { await ${attempt}; } catch(error) { console.error(error.message); }` +
+      subject,
+    untimed: true,
+  });
+  assert.match(stderr, /Comparison workers run offline/u);
+  assert.equal(result.status, "mismatch");
+});
+
+test("rejects a CommonJS resolver query after the import failure verdict", async () => {
+  await assert.rejects(
+    sample({
+      source: `import { createRequire } from "node:module";
+        const { Resolver } = createRequire(import.meta.url)("node:dns");
+        process.once("beforeExit", () => {
+          try { new Resolver().resolveTxt(42); } catch {}
+        });
+        await fetch("data:,private-path");`,
+      untimed: true,
+      useSampler: true,
+    }),
+    RuntimeResolutionError,
+  );
+});
+
 test("capturing network clients without calling them remains offline", async () => {
   const { result } = await sample({
     source:
-      'import { get } from "node:http"; import { request } from "node:https"; import { connect } from "node:http2"; const captured = [globalThis.fetch, globalThis.WebSocket, get, request, connect];' +
+      `import { get, Agent } from "node:http";
+       import { request } from "node:https";
+       import { connect } from "node:http2";
+       import { Socket } from "node:net";
+       import { Resolver, resolveTxt } from "node:dns/promises";
+       const captured = [globalThis.fetch, globalThis.WebSocket, get, request, connect,
+         new Agent().createConnection, new Socket().connect, new Resolver().reverse, resolveTxt];` +
       subject,
     useSampler: true,
   });
@@ -756,6 +814,26 @@ test("loads import-only public entries with their full ESM URL", async () => {
   });
   assert.equal(result.status, "completed");
   assert.equal(result.module, "public.mjs");
+});
+
+test.each([
+  ["client", 'import { connect } from "node:net"; connect(-1);'],
+  ["fetch", 'await fetch("data:,private-path");'],
+])("retains a blocked %s import failure in the precheck", async (_, source) => {
+  const run = async (initialization) => {
+    const { result } = await sample({
+      source: initialization,
+      untimed: true,
+      useSampler: true,
+    });
+    const row = precheckOutcome(1, result, undefined, result.qos);
+    assert.equal(row.status, "unsupported");
+    assert.equal(row.module, null);
+    assert.doesNotMatch(JSON.stringify(row), /private-path/u);
+    return row.outcome;
+  };
+  const ordinary = await run('throw Error("Comparison workers run offline");');
+  assert.notEqual(await run(source), ordinary);
 });
 
 test("resolution and import failures never credit an unloaded module", async () => {

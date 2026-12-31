@@ -212,6 +212,15 @@ function networkAttempted() {
   reportedAttempts = networkRequests.length;
   return reportedAttempts > 0;
 }
+// An import failure has no module binding yet. Keep its unsupported status
+// while binding attempts observed up to this failure into the verdict.
+function withNetworkEvidence(typed, status) {
+  if (!networkAttempted()) return typed;
+  return {
+    status,
+    outcome: comparisonIdentity({ network: true, failure: typed.outcome }),
+  };
+}
 async function measure(resolveImport) {
   if (
     !cacheDisabled() ||
@@ -265,7 +274,10 @@ async function measure(resolveImport) {
       networkRequests,
     );
   } catch (error) {
-    return failure("unsupported", "prepare", error);
+    return withNetworkEvidence(
+      failure("unsupported", "prepare", error),
+      "unsupported",
+    );
   }
 
   const timed = !untimed && metric !== "process.peak-working-set";
@@ -297,15 +309,7 @@ async function measure(resolveImport) {
         sample.error,
       );
       const rejected = {
-        ...(networkAttempted()
-          ? {
-              status: "mismatch",
-              outcome: comparisonIdentity({
-                network: true,
-                failure: typed.outcome,
-              }),
-            }
-          : typed),
+        ...withNetworkEvidence(typed, "mismatch"),
         attempt: timed ? index + 1 : 1,
         phase: sample.phase,
         ...(timed && {
