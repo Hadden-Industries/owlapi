@@ -24,6 +24,7 @@ import {
   count,
   measurementMethod,
 } from "./plan.mjs";
+import { checkBatchCounts, planDigest } from "./records.mjs";
 import { verifiedRuntimeFiles } from "./runtime-index.mjs";
 import { installSubject } from "./subject.mjs";
 
@@ -95,22 +96,10 @@ function select(values) {
   );
   const { syntaxCount, importClosureCount, warmupCount, runCount } =
     entries[0].definition;
-  // All suites prepare N-Quads, even when timing only one group. Every
-  // generated line exceeds 150 bytes. Refuse inputs already certain to
-  // exceed the default 32 MiB loader budget before allocating the corpus.
-  assert.ok(
-    syntaxCount * 150 <= 32 * 1024 * 1024 && importClosureCount <= 10_000,
-    "Batch fixtures exceed input limits",
-  );
-  if (java)
-    assert.ok(
-      Math.max(warmupCount, runCount) <= 0x7fff_ffff,
-      "Expected Java int counts",
-    );
   const workloadIds = BENCHMARK_DEFINITIONS.map(({ id }) => id).filter((id) =>
     fixture.includes(id),
   );
-  return {
+  const definition = {
     engine: java ? "java" : "javascript",
     workloadIds,
     syntaxCount,
@@ -126,6 +115,8 @@ function select(values) {
           gc: typeof globalThis.gc === "function",
         }),
   };
+  checkBatchCounts(definition);
+  return definition;
 }
 
 function envelope(values, definition) {
@@ -232,17 +223,19 @@ export async function planBatchTrial(values, scratch, invocation) {
     requests,
   };
   await checkHarness(method);
-  const digest = comparisonIdentity(trial);
+  const digest = planDigest(trial.plan, trial.cases);
+  const handoff = comparisonIdentity(requests);
   return {
     ...trial,
     subject: {
       ...subject,
       async verify(request = { ...trial, ...subject }) {
         const { plan, cases, requests } = request;
+        assert.equal(planDigest(plan, cases), digest, "Batch plan changed");
         assert.equal(
-          comparisonIdentity({ plan, cases, requests }),
-          digest,
-          "Batch plan changed",
+          comparisonIdentity(requests),
+          handoff,
+          "Batch handoff changed",
         );
         if (!java)
           assert.equal(
@@ -259,6 +252,7 @@ export async function planBatchTrial(values, scratch, invocation) {
 /** Re-admit without installing, executing a workload or replacing any input. */
 export async function verifyBatchTrial(request) {
   const { requests, plan, cases } = request;
+  planDigest(plan, cases);
   assert.equal(requests.length, 1, "Expected one batch request");
   const [{ values, scratch }] = requests;
   assert.equal(request.scratch ?? scratch, scratch, "Batch scratch changed");

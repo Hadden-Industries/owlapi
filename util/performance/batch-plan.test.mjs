@@ -169,6 +169,16 @@ test("ordered native Java suite has no JS subject or profile and verifies the or
     javaHeapMiB: 2048,
   });
   expect(await subject.verify()).toBe(subject.identity.orderedIdentity);
+  const reversed = JSON.parse(JSON.stringify(request));
+  reversed.cases[0].definition.workloadIds.reverse();
+  await expect(verifyBatchTrial(reversed)).rejects.toThrow(
+    "Batch inputs changed",
+  );
+  reference.mockResolvedValueOnce({
+    oracle: native,
+    jdk: { version: "changed" },
+  });
+  await expect(verifyBatchTrial(request)).rejects.toThrow("Batch plan changed");
   reference.mockResolvedValueOnce({
     oracle: { ...native, jars: native.jars.toReversed() },
     jdk,
@@ -229,6 +239,14 @@ test.each(["archive", "npm"])(
     );
     expect(await subject.verify(request)).toBe(subject.identity.installed);
     expect(await verifyBatchTrial(request)).toBe(subject.identity.installed);
+    const invalid = structuredClone(request);
+    invalid.cases[0].definition.workloadIds.push(first);
+    await expect(verifyBatchTrial(invalid)).rejects.toThrow(/duplicate/);
+    const substituted = structuredClone(request);
+    substituted.requests[0].scratch = join(scratch, "other");
+    await expect(subject.verify(substituted)).rejects.toThrow(
+      "Batch handoff changed",
+    );
     await expect(
       verifyBatchTrial({ ...request, runtimeEdges: [{}] }),
     ).rejects.toThrow("binding changed");

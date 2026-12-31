@@ -18,6 +18,7 @@ import { readFile } from "node:fs/promises";
 import { join, basename } from "node:path";
 import Ajv2020 from "ajv/dist/2020.js";
 import addFormats from "ajv-formats";
+import { npmSemver } from "../../scripts/npm-semver.mjs";
 import { appendFileIdentity, createAppender } from "./append-recovery.mjs";
 import { validatePins } from "./dependency-pins.mjs";
 import { checkPairedRounds } from "./pairing.mjs";
@@ -128,9 +129,24 @@ export function admitBenchmarkPolicy(policy) {
   return { revision, controls, rules };
 }
 
+// Every suite prepares N-Quads. Each generated line exceeds 150 bytes.
+// Enforce the loader budget before allocation and during replay.
+export function checkBatchCounts({
+  syntaxCount,
+  importClosureCount,
+  warmupCount,
+  runCount,
+  engine,
+}) {
+  if (syntaxCount * 150 > 32 * 1024 * 1024 || importClosureCount > 10_000)
+    throw Error("Batch fixtures exceed input limits");
+  if (engine === "java" && Math.max(warmupCount, runCount) > 0x7fff_ffff)
+    throw Error("Expected Java int counts");
+}
+
 // One dispatch owns the complete program. Its cases are ordered inside
 // that process so first-use costs never become warm steady-state samples.
-function checkParserPlan(plan, cases) {
+function checkProgramPlan(plan, cases) {
   const {
     rules,
     revision,
@@ -138,23 +154,127 @@ function checkParserPlan(plan, cases) {
     packages: [subject],
   } = plan;
   admitBenchmarkPolicy({ ...rules, revision, controls });
-  if (subject.head !== plan.code) throw Error("Invalid checkout binding");
+  const batch = plan.protocol === "api-batch/1";
+  if (!batch) {
+    if (subject.head !== plan.code || plan.engine !== "javascript")
+      throw Error("Invalid checkout binding");
+  } else if (plan.engine === "javascript") {
+    if (
+      !["npm", "archive"].includes(subject.source) ||
+      npmSemver.valid(subject.version) !== subject.version
+    )
+      throw Error("Invalid API batch package");
+    validatePins(subject.dependencies);
+  } else if (subject.source !== "java-release") {
+    throw Error("Expected released Java subject");
+  }
   if (!Array.isArray(cases) || cases.length > 1)
-    throw Error("Expected one parser program");
+    throw Error("Expected one standalone program");
   if (!cases.length) return 0; // Torn opening.
   const [row] = cases;
   check(row, "case", 3);
-  if (comparisonIdentity(row.definition) !== subject.workers[0].caseId)
+  const definition = row.definition;
+  if (batch) {
+    const js = plan.engine === "javascript";
+    checkBatchCounts(definition);
+    if (
+      definition.engine !== plan.engine ||
+      !definition.workloadIds ||
+      ["behaviorProfileId", "node", "gc"].some(
+        (key) => Object.hasOwn(definition, key) !== js,
+      ) ||
+      batchReplyLimit(definition) > rules.maxRunBytes
+    )
+      throw Error("Invalid API batch definition or size");
+  } else if (
+    !row.inputs ||
+    comparisonIdentity(definition) !== subject.workers[0].caseId
+  )
     throw Error("Invalid parser program identity");
   return 1;
 }
 
-// A prefix contains every completed operation, including the discarded
-// warm-up. Only its last phase can be incomplete. A refusal after launch
-// retains the process interval but never reports operation timings.
-function checkParserWorker(row, plan, program, run) {
+// Reserve both rows before launching. The fixed allowance includes the
+// binding and activity. Each bounded ASCII ID, first use and count fits in
+// 256 bytes, each pair of compact numeric observations in 96 bytes.
+function batchReplyLimit({ workloadIds, runCount }) {
+  return 2048 + workloadIds.length * (256 + runCount * 96);
+}
+
+// A failure before first use adds no group. Later failures can end in a
+// partial group, without adding warm-up timings or padding missing samples.
+function checkBatchWorker(row, definition, subject, host) {
+  const { binding, phases } = row;
+  const js = definition.engine === "javascript";
+  const { workloadIds, runCount, warmupCount, timeoutMs } = definition;
+  if (
+    js
+      ? binding.node !== host.runtime ||
+        binding.gc !== definition.gc ||
+        binding.installed !== subject.installed ||
+        binding.nodeHeapMiB !== host.heapMiB
+      : binding.orderedIdentity !== subject.orderedIdentity ||
+        binding.jdkSha256 !== subject.jdkSha256 ||
+        binding.maxHeapMiB !== subject.maxHeapMiB
+  )
+    throw Error("Invalid API batch binding");
+  const failed = row.status === "failed";
+  if (!failed && row.ms > timeoutMs)
+    throw Error("Completed API batch exceeds deadline");
+  function duration(ms) {
+    if (!js && Math.round(ms * 1000) / 1000 !== ms)
+      throw Error("Invalid native Java clock precision");
+    return ms;
+  }
+  if (
+    phases.length > workloadIds.length ||
+    (!failed && phases.length !== workloadIds.length)
+  )
+    throw Error("Invalid API batch group count");
+  let elapsed = 0;
+  let readings = 0;
+  for (const [index, phase] of phases.entries()) {
+    const { measurements, firstUseWallMs } = phase;
+    const partial = failed && index === phases.length - 1;
+    if (
+      phase.id !== workloadIds[index] ||
+      !measurements ||
+      phase.warmupCount > warmupCount ||
+      (phase.warmupCount < warmupCount && (!partial || measurements.length)) ||
+      measurements.length > runCount ||
+      (!partial && measurements.length !== runCount) ||
+      (partial &&
+        index === workloadIds.length - 1 &&
+        measurements.length === runCount &&
+        !["timeout", "exit"].includes(row.reason))
+    )
+      throw Error("Invalid API batch prefix");
+    elapsed += duration(firstUseWallMs);
+    readings++;
+    for (const sample of measurements) {
+      if (
+        Object.hasOwn(sample, "sampledHeapDeltaBytes") !== js ||
+        Math.abs(
+          sample.sampledHeapDeltaBytes ?? sample.retainedHeapDeltaBytes,
+        ) >
+          (js ? host.jobMiB : subject.maxHeapMiB) * 1024 ** 2
+      )
+        throw Error("Invalid API batch heap method");
+      elapsed += duration(sample.wallMs);
+      readings++;
+    }
+  }
+  // Native Java rounds each duration to the nearest microsecond.
+  const rounding = js ? 0 : readings * 0.0005;
+  if (elapsed > Math.min(row.ms + 1, timeoutMs) + rounding)
+    throw Error("API batch samples exceed worker interval");
+}
+
+// A refusal after launch retains the interval but never operation timings.
+function checkProgramWorker(row, plan, program, run) {
   const [subject] = plan.packages;
   const refused = row.status === "refused";
+  const batch = plan.protocol === "api-batch/1";
   if (refused && ["unsupported", "admission", "launch"].includes(row.reason)) {
     if (
       row.start !== undefined ||
@@ -169,15 +289,24 @@ function checkParserWorker(row, plan, program, run) {
     row.ms === undefined ||
     row.idleRetries === undefined ||
     row.start + row.ms > Number.MAX_SAFE_INTEGER ||
+    (batch && row.idleRetries !== 0) ||
     (row.reason === "idle" && row.idleRetries !== 4)
   )
-    throw Error("Invalid parser worker interval or retries");
+    throw Error("Invalid program worker interval or retries");
   if (refused) return;
   const { binding, phases } = row;
   if (
     binding.run !== run.run ||
     binding.subject !== run.subject ||
-    binding.program !== comparisonIdentity(program) ||
+    binding.program !== comparisonIdentity(program)
+  )
+    throw Error("Invalid program worker binding");
+  if (batch)
+    return checkBatchWorker(row, program.definition, subject, run.environment);
+  if (
+    !phases.length ||
+    phases.length > 3 ||
+    phases.some((phase) => !phase.samples) ||
     binding.node !== subject.node ||
     binding.packageLockSha256 !== subject.packageLockSha256 ||
     binding.gc !== subject.nodeArguments.includes("--expose-gc") ||
@@ -251,8 +380,10 @@ export function planDigest(plan, cases) {
 
 /** Validate every available row. A torn opening may still be missing whole shares. */
 function checkPlanPrefix(plan, cases) {
+  if (!Number.isInteger(plan?.schema) || !validators[plan.schema - 1])
+    throw Error("Unknown run schema");
   check(plan, "plan", plan?.schema);
-  if (plan.schema === 3) return checkParserPlan(plan, cases);
+  if (plan.schema === 3) return checkProgramPlan(plan, cases);
   if (plan.schema === 2) checkPairedRounds(plan.rounds);
   if (plan.methods && plan.methods.length !== plan.packages.length)
     throw Error("Expected one timing method per package");
@@ -663,9 +794,13 @@ function participantCases(plan, cases, run) {
     const host = run.environment;
     if (
       run.subject !== comparisonIdentity(subject) ||
-      host.runtime !== subject.node ||
-      host.heapMiB !== subject.memory.nodeHeapMiB ||
-      host.jobMiB !== subject.memory.budgetMiB
+      (plan.protocol === "parser-program/1"
+        ? host.runtime !== subject.node ||
+          host.heapMiB !== subject.memory.nodeHeapMiB ||
+          host.jobMiB !== subject.memory.budgetMiB
+        : plan.engine === "javascript"
+          ? host.runtime !== cases[0].definition.node
+          : host.heapMiB !== subject.maxHeapMiB)
     )
       throw Error("Invalid controller subject binding");
     return cases;
@@ -765,16 +900,19 @@ function begin(plan, cases, run) {
       throw Error("Run exceeds size limit");
   }
   reserve(bytes, 0);
-  const parserReplyLimit = 16_384;
+  const replyLimit =
+    plan.protocol === "api-batch/1"
+      ? batchReplyLimit(cases[0].definition)
+      : 16_384;
   const headerBytes = bytes;
-  const parser = plan.protocol === "parser-program/1";
+  const program = plan.schema === 3;
   function beforeLaunch(number, round, globalN) {
-    if (parser) {
+    if (program) {
       if (number !== 1 || round !== 1 || record.workers.length)
-        throw Error("Unplanned parser launch");
+        throw Error("Unplanned program launch");
       // Both rows are closed and bounded. Enforce the reservation on
       // append and replay too, independently of numeric serialization.
-      reserve(bytes + parserReplyLimit, 1);
+      reserve(bytes + replyLimit, 1);
       return;
     }
     const n = record.workers.length;
@@ -804,20 +942,20 @@ function begin(plan, cases, run) {
     const encoded = line(row);
     const nextSize = bytes + Buffer.byteLength(encoded);
     reserve(nextSize, record.workers.length + Number(row.t === "worker"));
-    if (parser && nextSize - headerBytes > parserReplyLimit)
-      throw Error("Parser reply exceeds size limit");
+    if (program && nextSize - headerBytes > replyLimit)
+      throw Error("Program reply exceeds size limit");
     const slot = slots.get(row.case);
     if (row.t === "activity") {
       if (row.n !== awaitingActivity?.n)
         throw Error("Unexpected worker activity");
       if (
-        parser &&
+        program &&
         row.outside !== null &&
         (awaitingActivity.start === undefined ||
           row.outside[0] > row.outside[1] ||
           !row.outside[2])
       )
-        throw Error("Invalid parser activity");
+        throw Error("Invalid program activity");
       awaitingActivity.outside = row.outside;
       awaitingActivity = undefined;
     } else if (awaitingActivity) {
@@ -924,9 +1062,9 @@ function begin(plan, cases, run) {
       slot.expected = { ...row };
       record.outcomes.push(row);
     } else if (row.t === "worker") {
-      if (parser) {
+      if (program) {
         beforeLaunch(row.case, row.round);
-        checkParserWorker(row, plan, cases[0], run);
+        checkProgramWorker(row, plan, cases[0], run);
         slot.status = row.status;
       } else {
         if (

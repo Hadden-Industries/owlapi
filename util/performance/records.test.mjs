@@ -182,6 +182,36 @@ const worker = (n) => ({
 const header = { plan, cases, run };
 
 /** Deterministic receipts only. The diagnostic checkout is never launched. */
+async function programHeader(protocol, subject, program) {
+  const environment = {
+    ...run.environment,
+    heapMiB: 2048,
+    jobMiB: 4096,
+    qos: "power-throttling-control/state=0/0",
+  };
+  delete environment.clock;
+  delete environment.sampler;
+  delete environment.resolvedModule;
+  return {
+    plan: {
+      t: "plan",
+      schema: 3,
+      envelope: "standard",
+      mode: "standalone",
+      engine: program.definition.engine,
+      protocol,
+      packages: [subject],
+      code: plan.code,
+      harness: plan.harness,
+      rounds: 1,
+      shares: 1,
+      ...(await planner.benchmarkPolicy()),
+    },
+    cases: [program],
+    run: { ...run, subject: comparisonIdentity(subject), environment },
+  };
+}
+
 async function parserExample() {
   const definition = {
     schemaVersion: 1,
@@ -242,33 +272,7 @@ async function parserExample() {
     intervalMs: 5,
     aggregation: "median",
   };
-  const environment = {
-    ...run.environment,
-    heapMiB: 2048,
-    jobMiB: 4096,
-    qos: "power-throttling-control/state=0/0",
-  };
-  delete environment.clock;
-  delete environment.sampler;
-  delete environment.resolvedModule;
-  const header = {
-    plan: {
-      t: "plan",
-      schema: 3,
-      envelope: "standard",
-      mode: "standalone",
-      engine: "javascript",
-      protocol: "parser-program/1",
-      packages: [subject],
-      code: plan.code,
-      harness: plan.harness,
-      rounds: 1,
-      shares: 1,
-      ...(await planner.benchmarkPolicy()),
-    },
-    cases: [program],
-    run: { ...run, subject: comparisonIdentity(subject), environment },
-  };
+  const header = await programHeader("parser-program/1", subject, program);
   const receipt = {
     t: "worker",
     n: 1,
@@ -302,7 +306,195 @@ async function parserExample() {
   return { header, receipt };
 }
 
-const parserPoll = { t: "activity", n: 1, outside: [1, 2, 100] };
+const programPoll = { t: "activity", n: 1, outside: [1, 2, 100] };
+
+async function batchExample(engine) {
+  const js = engine === "javascript";
+  const subject = js
+    ? { ...plan.packages[0], dependencies: [] }
+    : {
+        source: "java-release",
+        version: "5.5.1.2024-09-07T21:41:32Z",
+        lockSha256: digest("lock"),
+        orderedIdentity: digest("ordered classpath"),
+        jars: 64,
+        jdkSha256: digest("jdk"),
+        maxHeapMiB: 2048,
+      };
+  const runtime = js ? { node: run.environment.runtime, gc: true } : {};
+  const definition = {
+    engine,
+    workloadIds: ["manager.createOWLOntologyManager", "model.IRI.create"],
+    syntaxCount: 100,
+    importClosureCount: 8,
+    warmupCount: 2,
+    runCount: 2,
+    fixtureSha256: digest("generated fixtures"),
+    timeoutMs: 120000,
+    ...(js && { behaviorProfileId: "normative-v1", ...runtime }),
+  };
+  const program = { t: "case", n: 1, share: 1, definition };
+  const header = await programHeader("api-batch/1", subject, program);
+  const receipt = {
+    t: "worker",
+    n: 1,
+    case: 1,
+    round: 1,
+    status: "completed",
+    idleRetries: 0,
+    start: Date.UTC(2026, 11, 24, 18, 15, 1),
+    ms: 100,
+    binding: {
+      run: run.run,
+      subject: header.run.subject,
+      program: comparisonIdentity(program),
+      ...(js
+        ? { ...runtime, installed: subject.installed, nodeHeapMiB: 2048 }
+        : {
+            jdkSha256: subject.jdkSha256,
+            orderedIdentity: subject.orderedIdentity,
+            maxHeapMiB: 2048,
+          }),
+    },
+    phases: definition.workloadIds.map((id, i) => ({
+      id,
+      verificationCount: 40 + i,
+      firstUseWallMs: 8 + i,
+      warmupCount: 2,
+      measurements: [3, 2].map((wallMs) => ({
+        wallMs,
+        ...(js
+          ? { sampledHeapDeltaBytes: -512 }
+          : { retainedHeapDeltaBytes: 0 }),
+      })),
+    })),
+  };
+  return { header, receipt };
+}
+
+describe.each(["javascript", "java"])("%s native API batches", (engine) => {
+  const js = engine === "javascript";
+  test("bind the subject, ordered suite and diagnostic-only host", async () => {
+    const { header } = await batchExample(engine);
+    for (const change of [
+      (h) => (h.plan.protocol = "parser-program/1"),
+      (h) => (h.plan.engine = js ? "java" : "javascript"),
+      (h) => (h.plan.rules.rounds = 1),
+      (h) => (h.plan.packages[0].source = js ? "maven" : "npm"),
+      (h) => (h.cases[0].definition.workloadIds = ["x", "x"]),
+      (h) => (h.cases[0].definition.workloadIds = ["../private"]),
+      (h) => (h.cases[0].definition.importClosureCount = 10001),
+      (h) => (h.plan.packages[0].version = "C:/private"),
+      (h) => (h.cases[0].definition.timeoutMs = 0),
+      (h) => (h.cases[0].definition.runCount = 100000),
+      (h) =>
+        (h.cases[0].definition.behaviorProfileId = js ? "any" : "normative-v1"),
+      (h) => (h.run.control = true),
+      (h) => (h.run.campaign = run.run),
+      (h) => (h.run.environment.jobMiB = 8192),
+      (h) => (h.run.environment.heapMiB = 4096),
+      (h) => (h.run.subject = digest("other package")),
+      (h) => {
+        const [subject] = h.plan.packages;
+        if (js) delete subject.dependencies;
+        else subject.jars--;
+        h.run.subject = comparisonIdentity(subject);
+      },
+    ]) {
+      const changed = structuredClone(header);
+      change(changed);
+      await expect(createRun(directory, changed)).rejects.toThrow();
+    }
+    expect(readdirSync(directory)).toEqual([]);
+  });
+
+  test("preserve whole batches, first use and native heap semantics", async () => {
+    const { header, receipt } = await batchExample(engine);
+    const file = await createRun(directory, header);
+    for (const change of [
+      (r) => (r.binding.program = digest("other inputs")),
+      (r) => (r.binding.run = "20261224T181500Z-123456ac"),
+      (r) =>
+        (r.binding[js ? "node" : "jdkSha256"] = js
+          ? "v1.2.3"
+          : digest("other jdk")),
+      (r) =>
+        (r.binding[js ? "installed" : "orderedIdentity"] = digest("other")),
+      (r) => (r.idleRetries = 1),
+      (r) => (r.ms = 20),
+      (r) => (r.ms = 120001),
+      (r) =>
+        (r.phases[0].measurements[0][
+          js ? "sampledHeapDeltaBytes" : "retainedHeapDeltaBytes"
+        ] = 2 ** 34),
+      ...(!js ? [(r) => (r.phases[0].firstUseWallMs = 0.0001)] : []),
+      (r) => r.phases.reverse(),
+      (r) => r.phases.pop(),
+      (r) => (r.phases[0].verificationCount = -1),
+      (r) => (r.phases[0].firstUseWallMs = -1),
+      (r) => (r.phases[0].warmupCount = 1),
+      (r) => r.phases[0].measurements.pop(),
+      (r) => (r.phases[0].measurements[0].retainedHeapDeltaBytes = -1),
+      (r) => {
+        r.phases[0].measurements[0] = {
+          wallMs: 1,
+          [js ? "retainedHeapDeltaBytes" : "sampledHeapDeltaBytes"]: 12,
+        };
+      },
+    ]) {
+      const changed = structuredClone(receipt);
+      change(changed);
+      await expect(file.append(changed)).rejects.toThrow();
+    }
+    await file.append(receipt);
+    expect(() => file.prepare()).toThrow(/activity/);
+    await file.append(programPoll);
+    const replay = await readRun(await file.seal());
+    expect(replay.workers).toEqual([
+      { ...receipt, outside: programPoll.outside },
+    ]);
+    expect(replay.end).toMatchObject({ planned: 1, recorded: 1 });
+  });
+
+  test("only the final group of a failure may be incomplete", async () => {
+    const { header, receipt } = await batchExample(engine);
+    const file = await createRun(directory, header);
+    const failed = { ...receipt, status: "failed", reason: "operation" };
+    await expect(file.append(failed)).rejects.toThrow(/prefix/);
+    failed.phases[0].measurements.pop();
+    await expect(file.append(failed)).rejects.toThrow(/prefix/);
+    failed.phases.length = 1;
+    failed.phases[0].warmupCount = 1;
+    await expect(file.append(failed)).rejects.toThrow(/prefix/);
+    failed.phases[0].measurements.length = 0;
+    await file.append(failed);
+    const [path] = await recoverRuns(directory);
+    const replay = await readRun(path);
+    expect(replay.workers).toEqual([{ ...failed, outside: null }]);
+    expect(replay.end.state).toBe("interrupted");
+  });
+
+  test("refuse before launch without inventing timings", async () => {
+    const { header } = await batchExample(engine);
+    if (js) {
+      header.plan.packages[0].source = "archive";
+      header.run.subject = comparisonIdentity(header.plan.packages[0]);
+    }
+    const file = await createRun(directory, header);
+    const refusal = {
+      t: "worker",
+      n: 1,
+      case: 1,
+      round: 1,
+      status: "refused",
+      reason: "admission",
+    };
+    await file.append(refusal);
+    await file.append({ ...programPoll, outside: null });
+    const replay = await readRun(await file.seal());
+    expect(replay.workers).toEqual([{ ...refusal, outside: null }]);
+  });
+});
 
 test("one parser dispatch survives owner verification and exact replay", async () => {
   const { header, receipt } = await parserExample();
@@ -311,7 +503,7 @@ test("one parser dispatch survives owner verification and exact replay", async (
   expect(() => file.beforeLaunch(1, 2)).toThrow(/launch/);
   await file.append(receipt);
   expect(() => file.prepare()).toThrow(/activity/);
-  await file.append(parserPoll);
+  await file.append(programPoll);
   await expect(file.append(receipt)).rejects.toThrow(/launch/);
   const prepared = file.prepare();
   const expected = {
@@ -327,7 +519,9 @@ test("one parser dispatch survives owner verification and exact replay", async (
   ).toThrow(/subject mismatch/);
   const path = commitPreparedRun(directory, expected, prepared);
   const replay = await readRun(path);
-  expect(replay.workers).toEqual([{ ...receipt, outside: parserPoll.outside }]);
+  expect(replay.workers).toEqual([
+    { ...receipt, outside: programPoll.outside },
+  ]);
   expect(replay.end).toMatchObject({
     planned: 1,
     recorded: 1,
@@ -411,7 +605,7 @@ test("preserve the prefix up to a failed parser sample", async () => {
   failed.phases.pop();
   failed.phases[1].samples.length = 2;
   await file.append(failed);
-  await file.append(parserPoll);
+  await file.append(programPoll);
   const replay = await readRun(await file.seal());
   expect(replay.workers[0].phases).toEqual(failed.phases);
 });
@@ -451,8 +645,8 @@ test("predispatch refusal cannot invent activity or timing", async () => {
       /interval/,
     );
   await file.append(refused);
-  await expect(file.append(parserPoll)).rejects.toThrow(/activity/);
-  await file.append({ ...parserPoll, outside: null });
+  await expect(file.append(programPoll)).rejects.toThrow(/activity/);
+  await file.append({ ...programPoll, outside: null });
   const replay = await readRun(await file.seal());
   expect(replay.workers).toEqual([{ ...refused, outside: null }]);
 });
@@ -479,9 +673,9 @@ test("parser idle refusal records exhausted retries and a launch interval", asyn
     file.append({ ...refusal, reason: "unsupported" }),
   ).rejects.toThrow(/interval/);
   await file.append(refusal);
-  await file.append(parserPoll);
+  await file.append(programPoll);
   expect((await readRun(await file.seal())).workers).toEqual([
-    { ...refusal, outside: parserPoll.outside },
+    { ...refusal, outside: programPoll.outside },
   ]);
 });
 
@@ -489,7 +683,7 @@ test("parser replay checks consumption even after a consistent rewrite and resea
   const { header, receipt } = await parserExample();
   const file = await createRun(directory, header);
   await file.append(receipt);
-  await file.append(parserPoll);
+  await file.append(programPoll);
   const path = await file.seal();
   resealFixture(path, (lines) => {
     const worker = JSON.parse(lines[3]);
@@ -1349,7 +1543,12 @@ it("retains failed tools alongside their two replacements, counts refusals as re
 });
 
 it.each([
-  ["schema", (text) => text.replace('"schema":1', '"schema":3'), /schema/],
+  ["schema", (text) => text.replace('"schema":1', '"schema":4'), /schema/],
+  [
+    "standalone program schema",
+    (text) => text.replace('"schema":1', '"schema":3'),
+    /mode/,
+  ],
   [
     "environment",
     (text) => text.replace('"arch":', '"host":"private","arch":'),
