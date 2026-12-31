@@ -63,11 +63,35 @@ function statement(category, details, blank) {
     return ["annotation", resource(subject, blank), text(predicate)];
   if (category === "RDF_OWL_FULL_OBJECT_PROPERTY_LITERAL")
     return ["literal", resource(subject, blank), text(predicate), text(object)];
-  return [subject, predicate, object].every(
-    (value) => typeof value === "string",
+  const syntax = category === "OWL_SYNTAX_ERROR";
+  if ([subject, predicate, object].every((value) => typeof value === "string"))
+    // The strict object-property refusal exposes a resource subject but
+    // a literal object, even when its spelling resembles a blank label.
+    return [
+      "lexical",
+      text(graph),
+      syntax ? resource(subject, blank) : subject,
+      predicate,
+      object,
+    ];
+  if (!syntax) return null;
+  if (
+    (details.reason === "RDF_AMBIGUOUS_PROPERTY_ROLE" ||
+      details.reason === "RDF_INCOMPATIBLE_PROPERTY_ROLES") &&
+    Array.isArray(details.properties)
   )
-    ? ["lexical", text(graph), subject, predicate, object]
-    : null;
+    // Preserve endpoint order for directional relations such as subPropertyOf.
+    return [
+      "properties",
+      details.properties.map((value) => resource(value, blank)),
+    ];
+  if (
+    typeof predicate === "string" &&
+    subject === undefined &&
+    object === undefined
+  )
+    return ["predicate", predicate];
+  return null;
 }
 
 /** Only these structured facts enter the private digest. Generic error IRIs

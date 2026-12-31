@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { OWLManager, StringDocumentSource } from "../../index.js";
 import {
   DocumentLoadError,
+  OWLSyntaxError,
   UnsupportedConstructError,
   ParserMismatchError,
   ResourceLimitError,
@@ -63,6 +64,93 @@ test("lexical statements distinguish refusals when no quad is available", () => 
   assert.doesNotMatch(JSON.stringify(original), /private/u);
   for (const field of Object.keys(triple))
     assert.notDeepEqual(wrapped({ ...triple, [field]: "urn:other" }), original);
+});
+
+async function turtleSyntaxError(statements, parsingMode = "strict") {
+  const manager = OWLManager.createOWLOntologyManager();
+  const source = new StringDocumentSource(
+    `@prefix owl: <http://www.w3.org/2002/07/owl#> .
+     <urn:test> a owl:Ontology . ${statements}`,
+    { format: "turtle", documentIRI: "urn:test" },
+  );
+  let error;
+  await assert.rejects(
+    manager.loadOntologyGraphFromOntologyDocument(source, { parsingMode }),
+    (cause) => {
+      assert.ok(cause instanceof OWLSyntaxError);
+      error = cause;
+      return true;
+    },
+  );
+  return error;
+}
+
+const nestedRefusal = (...errors) =>
+  refusal(
+    new UnparsableOntologyException(
+      errors.map((cause) => new DocumentLoadError(undefined, { cause })),
+    ),
+  );
+
+test("strict lexical failures normalize only blank subjects across loads", async () => {
+  const load = (subject, literal) =>
+    turtleSyntaxError(
+      `<urn:p> a owl:ObjectProperty . ${subject} <urn:p> "${literal}" .`,
+    );
+  const first = await load("_:a", "x");
+  const fresh = await load("_:a", "x");
+  assert.equal(first.quad, undefined);
+  assert.equal(first.predicate, "urn:p");
+  assert.equal(first.object, "x");
+  assert.notEqual(first.subject, fresh.subject);
+  assert.deepEqual(refusal(first), refusal(fresh));
+  assert.notDeepEqual(refusal(first), refusal(await load("_:a", "y")));
+  assert.notDeepEqual(
+    refusal(await load("<urn:a>", "x")),
+    refusal(await load("<urn:b>", "x")),
+  );
+  assert.notDeepEqual(nestedRefusal(first, first), nestedRefusal(first, fresh));
+});
+
+test("malformed ontology header objects retain the public predicate", async () => {
+  const version = await turtleSyntaxError('<urn:test> owl:versionIRI "x" .');
+  const imports = await turtleSyntaxError('<urn:test> owl:imports "x" .');
+  assert.equal(version.predicate, "http://www.w3.org/2002/07/owl#versionIRI");
+  assert.equal(imports.predicate, "http://www.w3.org/2002/07/owl#imports");
+  assert.notDeepEqual(nestedRefusal(version), nestedRefusal(imports));
+});
+
+test.each([
+  ["RDF_AMBIGUOUS_PROPERTY_ROLE", ["urn:p"], ["urn:q"]],
+  ["RDF_INCOMPATIBLE_PROPERTY_ROLES", ["urn:p", "urn:q"], ["urn:q", "urn:p"]],
+])("%s retains the ordered properties", async (reason, left, right) => {
+  const observe = async (properties) => {
+    const [subject, object] = properties;
+    const error = await turtleSyntaxError(
+      object
+        ? `<urn:p> a owl:ObjectProperty . <urn:q> a owl:DatatypeProperty .
+           <${subject}> <http://www.w3.org/2000/01/rdf-schema#subPropertyOf> <${object}> .`
+        : `<${subject}> a owl:FunctionalProperty .`,
+      "preserve",
+    );
+    assert.equal(error.reason, reason);
+    assert.deepEqual(error.properties, properties);
+    return nestedRefusal(error);
+  };
+  assert.notDeepEqual(await observe(left), await observe(right));
+});
+
+test("unrelated parser metadata stays private", () => {
+  const observe = (path) =>
+    nestedRefusal(
+      new ParserMismatchError(path, {
+        predicate: path,
+        properties: [path],
+        reason: "RDF_AMBIGUOUS_PROPERTY_ROLE",
+      }),
+      new OWLSyntaxError(path, { iri: path, properties: [path] }),
+    );
+  assert.deepEqual(observe("file:///private/a"), observe("file:///private/b"));
 });
 
 test("partial quad descriptors preserve usable statement evidence", () => {
