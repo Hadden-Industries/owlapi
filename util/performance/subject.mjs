@@ -41,10 +41,12 @@ import {
 } from "../owlapi-reference/comparison-subject.mjs";
 import {
   readConsumerControls,
+  webVowlRuntimeFiles,
   verifiedRuntimeFiles,
 } from "./runtime-index.mjs";
 import { inspectPackageTarball } from "../third-party-evidence/archive-evidence.mjs";
-import { verifyResolution } from "./resolution.mjs";
+import { applicationSources } from "./profile-application.mjs";
+import { verifyResolution, verifyWebVowlResolution } from "./resolution.mjs";
 import {
   checkPinnedGraph,
   dependencyPins,
@@ -639,6 +641,169 @@ async function signedInstallation(coordinate, directory, prior, reopen) {
       return admission.verify();
     },
   };
+}
+
+/** The approved omit-dev install keeps one tracked file: dependency as
+ * metadata only. It must not be a worker edge, link or registry archive. */
+export function webVowlProductionPackages(manifest, lock, hidden, vendor) {
+  const metadata = "tooling/vendor/deepmerge";
+  const omitted = "node_modules/deepmerge";
+  assert.equal(manifest.devDependencies.deepmerge, "file:" + metadata);
+  assert.equal(manifest.overrides.deepmerge, "$deepmerge");
+  assert.deepEqual(lock.packages[omitted], { resolved: metadata, link: true });
+  assert.equal(vendor.name, "@hadden-industries/webvowl-deepmerge");
+  assert.equal(vendor.private, true);
+  assert.deepEqual(lock.packages[metadata], {
+    name: vendor.name,
+    version: vendor.version,
+    dev: true,
+    license: vendor.license,
+  });
+  const expected = Object.fromEntries(
+    Object.entries(lock.packages).filter(
+      ([location, entry]) => location && location !== omitted && !entry.dev,
+    ),
+  );
+  assert.deepEqual(
+    hidden,
+    {
+      name: lock.name,
+      version: lock.version,
+      lockfileVersion: 3,
+      requires: true,
+      packages: { ...expected, [metadata]: lock.packages[metadata] },
+    },
+    "Unexpected production installation lock",
+  );
+  assert.deepEqual(expected["node_modules/vowl"], {
+    resolved: "packages/vowl",
+    link: true,
+  });
+  assert.equal(expected["node_modules/owlapi"]?.name, PACKAGE_NAME);
+  return expected;
+}
+
+/** Authenticate the chosen pinned application, never a caller's inventory.
+ * Replay only local cache objects against the independent Git lock. */
+export async function admitWebVowlInstallation(
+  web,
+  cache = process.env.npm_config_cache,
+) {
+  const sources = await applicationSources(web);
+  assert.ok(cache && isAbsolute(cache), "Missing local WebVOWL npm cache");
+  const npm = createRequire(process.env.npm_execpath);
+  const controls = await readConsumerControls(web);
+  const { lock, capture } = sources;
+  const lockSha256 = sha256(controls.resolved);
+  assert.equal(lockSha256, sources.files.get("package-lock.json"));
+  const manifest = JSON.parse(await capture("package.json"));
+  const workspace = "packages/vowl";
+  const member = JSON.parse(await capture(workspace + "/package.json"));
+  const link = "node_modules/vowl";
+  const subject = "node_modules/owlapi";
+  assert.equal(manifest.name, "webvowl");
+  assert.equal(member.name, "vowl");
+  assert.deepEqual(manifest.workspaces, [workspace]);
+  for (const [location, pkg] of [
+    ["", manifest],
+    [workspace, member],
+  ]) {
+    assert.ok(pkg.private && pkg.type === "module");
+    for (const field of [
+      "version",
+      "dependencies",
+      "devDependencies",
+      "optionalDependencies",
+      "peerDependencies",
+      "workspaces",
+    ])
+      assert.deepEqual(lock.packages[location][field], pkg[field]);
+  }
+  assert.equal(lock.name, manifest.name);
+  assert.equal(lock.version, manifest.version);
+  assert.equal(lock.lockfileVersion, 3);
+  assert.equal(lock.requires, true);
+  const vendor = JSON.parse(
+    await capture("tooling/vendor/deepmerge/package.json"),
+  );
+  const present = webVowlProductionPackages(
+    manifest,
+    lock,
+    JSON.parse(controls.hidden),
+    vendor,
+  );
+  const registry = { ...present };
+  delete registry[link];
+  delete registry[workspace];
+  validatePins(dependencyPins(registry));
+  indexRegistryOccurrences(registry);
+  const locations = Object.keys(registry).sort();
+  for (const location of locations) {
+    const entry = registry[location];
+    const name = entry.name ?? location.split("node_modules/").at(-1);
+    exactVersion(entry.version);
+    assert.ok(!entry.link && !entry.inBundle && !entry.patched && !entry.dev);
+    assert.equal(
+      entry.resolved,
+      NPM_REGISTRY +
+        name +
+        "/-/" +
+        name.split("/").at(-1) +
+        "-" +
+        entry.version +
+        ".tgz",
+    );
+  }
+  const scratch = await mkdtemp(join(tmpdir(), "owlapi-web-"));
+  const archive = join(scratch, "package.tgz");
+  const expected = [];
+  try {
+    for (const location of locations) {
+      const entry = registry[location];
+      const name = entry.name ?? location.split("node_modules/").at(-1);
+      const bytes = await npm("cacache").get.byDigest(
+        join(cache, "_cacache"),
+        entry.integrity,
+      );
+      verifySha512Sri(bytes, entry.integrity);
+      if (location === subject)
+        await checkRegistryDigest(entry.version, sha256(bytes));
+      await writeFile(archive, bytes);
+      const inspected = await inspectPackageTarball(archive, {
+        name,
+        version: entry.version,
+      });
+      for (const pair of archiveFiles(npm, inspected, location))
+        expected.push(pair);
+    }
+  } finally {
+    await rm(scratch, { recursive: true, force: true });
+  }
+  const inventory = () => webVowlRuntimeFiles(web, locations, controls.digest);
+  const files = await inventory();
+  const installed = assertInstalledCampaignFiles(files, expected);
+  const { runtimeEdges, recheck } = await verifyWebVowlResolution(web, present);
+  const original = [...sources.files];
+  for (const value of [files, runtimeEdges]) {
+    for (const item of value) Object.freeze(item);
+    Object.freeze(value);
+  }
+  return Object.freeze({
+    consumerDirectory: web,
+    lockSha256,
+    installed,
+    files,
+    runtimeEdges,
+    sources,
+    async verify() {
+      const current = await applicationSources(web);
+      assert.equal(current.contract, sources.contract);
+      assert.deepEqual([...current.files], original);
+      const digest = assertInstalledCampaignFiles(await inventory(), expected);
+      await recheck();
+      return digest;
+    },
+  });
 }
 
 /** Reopen a measured candidate without replacing its original consumer lock.

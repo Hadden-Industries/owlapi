@@ -1106,20 +1106,21 @@
       "id": "consumer-resolution",
       "role": "shared",
       "paths": [
+        "util/performance/profile-application.mjs",
         "util/performance/resolution.mjs",
         "util/performance/runtime-index.mjs",
         "util/performance/runtime-resolution.mjs",
         "util/performance/consumer-entry.mjs",
         "util/owlapi-reference/comparison-resolution.mjs"
       ],
-      "callers": "JS admission and runtime hooks",
-      "subject": "npm, archive or isolated signed-source JS consumer",
+      "callers": "JS admission and runtime hooks, including private WebVOWL admission via admitWebVowlInstallation and bindApplication",
+      "subject": "npm, archive or isolated signed-source JS consumer, including the locked WebVOWL application workspace",
       "operation": "Check installed files, import edges and package bindings",
       "metrics": "No clock",
       "output": "Verified index and resolution signals",
       "readers": "Runner and worker",
       "replacement": "Common resolution controls",
-      "parity": "Reject changed dependencies and escaped binding.",
+      "parity": "Reject changed dependencies and escaped binding. webvowl-installation.test.mjs checks workspace links, omitted development metadata and placement. profile-application.test.mjs distinguishes installed and signed-source identities from untimed compatibility.",
       "retirement": "Keep one owner while referenced. Remove duplicates after parity."
     },
     {

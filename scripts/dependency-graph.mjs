@@ -312,6 +312,7 @@ const measurementInternals = performanceModules(
   "native-load",
   "network-clients",
   "process-qos",
+  "profile-application",
   "resolution",
   "resolution-probe",
   "runtime-index",

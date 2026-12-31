@@ -51,6 +51,121 @@ export async function verifyResolution(consumerDirectory, packages) {
       );
     }
   }
+  return probeResolution(consumerDirectory, edges);
+}
+
+/** Compare npm's committed graph to the authenticated physical manifests.
+ * Only the application and its production closure grant worker imports. */
+export async function verifyWebVowlResolution(web, packages) {
+  const npm = createRequire(process.env.npm_execpath);
+  const Arborist = npm("@npmcli/arborist");
+  const virtual = await new Arborist({ path: web }).loadVirtual();
+  const actual = await new Arborist({ path: web }).loadActual({
+    forceActual: true,
+    ignoreMissing: true,
+  });
+  const workspace = "packages/vowl";
+  const link = "node_modules/vowl";
+  const nodes = new Map();
+  for (const from of ["", ...Object.keys(packages).sort()]) {
+    const node = actual.inventory.get(from);
+    const locked = virtual.inventory.get(from);
+    assert.ok(node && locked, "Missing application occurrence " + from);
+    if (from === link) {
+      for (const item of [node, locked])
+        assert.ok(item.isLink && item.target.location === workspace);
+      continue;
+    }
+    const name = !from
+      ? "webvowl"
+      : from === workspace
+        ? "vowl"
+        : (packages[from].name ?? from.split("node_modules/").at(-1));
+    assert.ok(!node.isLink && node.package.name === name);
+    if (from) assert.equal(node.version, packages[from].version);
+    assert.deepEqual(
+      [...node.edgesOut.keys()].sort(),
+      [...locked.edgesOut.keys()].sort(),
+    );
+    const own = [];
+    for (const dependency of [...node.edgesOut.keys()].sort()) {
+      const edge = node.edgesOut.get(dependency);
+      const pin = locked.edgesOut.get(dependency);
+      assert.equal(edge.type, pin.type);
+      assert.equal(edge.rawSpec, pin.rawSpec);
+      if (edge.type === "dev") {
+        assert.ok(!from || from === workspace);
+        // Omitted dev edges never confer permission, even for a shared target.
+        if (edge.to) assert.equal(edge.to.location, pin.to?.location);
+        continue;
+      }
+      const target = pin.to?.location;
+      const present = target && Object.hasOwn(packages, target);
+      assert.equal(
+        edge.to?.location,
+        present ? target : undefined,
+        "Application dependency placement changed " +
+          dependency +
+          " from " +
+          from,
+      );
+      if (edge.to) {
+        assert.ok(
+          edge.valid && pin.valid,
+          "Invalid dependency " + dependency + " from " + from,
+        );
+        if (edge.to.isLink) {
+          assert.ok(!from && dependency === "vowl" && target === link);
+        } else {
+          const spec = npm("npm-package-arg").resolve(dependency, edge.spec);
+          const expected =
+            spec.type === "alias" ? spec.subSpec.name : dependency;
+          // The workspace uses "*" and the root override supplies its npm alias.
+          if (from === workspace && dependency === "owlapi") {
+            assert.equal(target, "node_modules/owlapi");
+            assert.equal(edge.to.package.name, PACKAGE_NAME);
+          } else assert.equal(edge.to.package.name, expected);
+        }
+      } else
+        assert.ok(
+          edge.optional && pin.optional,
+          "Missing dependency " + dependency,
+        );
+      own.push({
+        from,
+        name: dependency,
+        to: target === link ? workspace : (edge.to?.location ?? null),
+      });
+    }
+    nodes.set(from, own);
+  }
+  const reached = new Set([""]);
+  const edges = [];
+  for (const from of reached) {
+    for (const edge of nodes.get(from)) {
+      edges.push(edge);
+      if (edge.to) reached.add(edge.to);
+    }
+  }
+  assert.deepEqual(
+    reached,
+    new Set(nodes.keys()),
+    "Unreachable application dependency",
+  );
+  assert.ok(reached.has(workspace), "Missing root workspace edge");
+  for (const from of ["", workspace])
+    assert.ok(
+      edges.some(
+        (edge) =>
+          edge.from === from &&
+          edge.name === "owlapi" &&
+          edge.to === "node_modules/owlapi",
+      ),
+    );
+  return probeResolution(web, edges);
+}
+
+async function probeResolution(consumerDirectory, edges) {
   const probe = fileURLToPath(
     new URL("./resolution-probe.mjs", import.meta.url),
   );

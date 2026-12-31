@@ -1,5 +1,12 @@
 import assert from "node:assert/strict";
-import { lstat, readFile, realpath, writeFile } from "node:fs/promises";
+import {
+  lstat,
+  readFile,
+  readdir,
+  readlink,
+  realpath,
+  writeFile,
+} from "node:fs/promises";
 import { join, posix } from "node:path";
 import { sha256 } from "../owlapi-reference/comparison-evidence.mjs";
 import { installedContentFiles } from "../owlapi-reference/comparison-subject.mjs";
@@ -47,6 +54,82 @@ export async function verifiedRuntimeFiles(consumerDirectory, controlDigest) {
   return installedContentFiles(consumerDirectory, undefined, {
     rejectBinEntries: true,
   });
+}
+
+/** The one application link must point directly to the pinned workspace.
+ * An intermediate alias that happens to resolve there is not equivalent. */
+export async function webVowlRuntimeFiles(web, locations, controlDigest) {
+  assert.equal((await readConsumerControls(web)).digest, controlDigest);
+  const target = join(web, "packages/vowl");
+  const link = join(web, "node_modules/vowl");
+  for (const dir of [join(web, "packages"), target]) {
+    assert.ok(
+      (await lstat(dir)).isDirectory() && (await realpath(dir)) === dir,
+    );
+    await lstat(join(dir, "node_modules")).then(
+      () => assert.fail("Unpinned workspace node_modules"),
+      (error) => assert.equal(error.code, "ENOENT"),
+    );
+  }
+  assert.ok((await lstat(link)).isSymbolicLink(), "Expected workspace link");
+  const raw = await readlink(link);
+  assert.ok(
+    raw === target || raw === join("..", "packages", "vowl"),
+    "Unexpected workspace link text",
+  );
+  assert.equal(
+    await realpath(link),
+    target,
+    "Unexpected workspace link target",
+  );
+
+  // A scoped inventory deliberately skips each package's node_modules.
+  // Account for those directories separately before walking authenticated roots.
+  const allowed = new Set(locations);
+  const visited = new Set();
+  async function visit(path, scope = false) {
+    for (const item of await readdir(join(web, path), {
+      withFileTypes: true,
+    })) {
+      const file = path + "/" + item.name;
+      if (
+        file === "node_modules/vowl" ||
+        file === "node_modules/.package-lock.json"
+      )
+        continue;
+      assert.ok(item.isDirectory(), "Unexpected application entry " + file);
+      if (!scope && item.name.startsWith("@")) {
+        assert.ok(
+          locations.some((location) => location.startsWith(file + "/")),
+          "Unrecorded dependency scope",
+        );
+        await visit(file, true);
+      } else {
+        assert.ok(
+          allowed.has(file),
+          "Unrecorded application dependency " + file,
+        );
+        visited.add(file);
+        const nested = join(web, file, "node_modules");
+        const stat = await lstat(nested).catch((error) => {
+          if (error.code !== "ENOENT") throw error;
+        });
+        if (stat) {
+          assert.ok(stat.isDirectory(), "Unexpected nested installation link");
+          assert.ok(
+            locations.some((location) =>
+              location.startsWith(file + "/node_modules/"),
+            ),
+            "Unrecorded nested installation",
+          );
+          await visit(file + "/node_modules");
+        }
+      }
+    }
+  }
+  await visit("node_modules");
+  assert.deepEqual(visited, allowed);
+  return installedContentFiles(web, locations, { rejectBinEntries: true });
 }
 
 /** Write once to private invocation scratch after checking the inventory
