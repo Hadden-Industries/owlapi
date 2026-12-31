@@ -33,7 +33,28 @@ function share({
       profile: "normative-v1",
       parsingMode: i === 1 ? "preserve" : "compatible",
       metric: "both",
-      ...(i && { control: true }),
+      ...(i && {
+        control: true,
+        sourceTransport: "lazy-stream",
+        ...(i === 1
+          ? {
+              input:
+                "454f088ea25f0a6bd89f0a462cee2d91e623efe533a4c703adc1e286f31e792b",
+              loaderOptions: {
+                remoteImports: false,
+                missingImportHandling: "diagnostic",
+              },
+            }
+          : {
+              input:
+                "11653d5d4ef530ad53d8732186364f32681ca779f52e4614d5ca903cc0dee92a",
+              loaderOptions: {
+                missingImportHandling: "throw",
+                remoteJsonLdContexts: false,
+                remoteImports: true,
+              },
+            }),
+      }),
     }),
   );
   const assignment = cases.map((r) => r.n);
@@ -415,22 +436,38 @@ test.each(["standalone", "ordinary", "qualification"])(
     });
   },
 );
-test.each(["missing", "repeated", "weakened", "alias", "mode", "profile"])(
-  "a %s control cannot qualify a v2 schedule",
-  (change) => {
-    const files = share();
-    const [, first, second] = files[0].cases;
-    if (change === "missing") files[0].run.assignment.pop();
-    if (change === "repeated") Object.assign(second, first, { n: 3 });
-    if (change === "weakened") second.metric = "process.peak-working-set";
-    if (change === "alias") second.fixture = "uo-extended";
-    if (change === "mode") second.parsingMode = "preserve";
-    if (change === "profile") first.profile = "different";
-    const [report] = compareCampaign(files);
-    expect(report.control.status).toBe("unavailable");
-    expect(report.results[0].estimate).toBeNull();
-  },
-);
+test.each([
+  "missing",
+  "repeated",
+  "weakened",
+  "alias",
+  "mode",
+  "profile",
+  "input",
+  "transport",
+  "extra option",
+  "missing option",
+  "changed option",
+])("a %s control cannot qualify a v2 schedule", (change) => {
+  const files = share();
+  const [, first, second] = files[0].cases;
+  if (change === "missing") files[0].run.assignment.pop();
+  if (change === "repeated") Object.assign(second, first, { n: 3 });
+  if (change === "weakened") second.metric = "process.peak-working-set";
+  if (change === "alias") second.fixture = "uo-extended";
+  if (change === "mode") second.parsingMode = "preserve";
+  if (change === "profile") first.profile = "different";
+  if (change === "input") second.input = first.input;
+  if (change === "transport") first.sourceTransport = "string";
+  if (change === "extra option")
+    first.loaderOptions.remoteJsonLdContexts = false;
+  if (change === "missing option")
+    delete second.loaderOptions.remoteJsonLdContexts;
+  if (change === "changed option") second.loaderOptions.remoteImports = false;
+  const [report] = compareCampaign(files);
+  expect(report.control.status).toBe("unavailable");
+  expect(report.results[0].estimate).toBeNull();
+});
 test("short study labels methods and keeps controls descriptive", () => {
   const [control, a, b] = share({ rounds: 4 });
   a.plan.methods = ["indexed", "physical"];

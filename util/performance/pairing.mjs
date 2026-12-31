@@ -4,22 +4,49 @@ export const controlsV2 = Object.freeze([
     fixture: "goodrelations",
     profile: "normative-v1",
     parsingMode: "preserve",
+    input: "454f088ea25f0a6bd89f0a462cee2d91e623efe533a4c703adc1e286f31e792b",
+    sourceTransport: "lazy-stream",
+    loaderOptions: Object.freeze({
+      remoteImports: false,
+      missingImportHandling: "diagnostic",
+    }),
     metric: "both",
   }),
   Object.freeze({
     fixture: "universal-ontology/extended",
     profile: "normative-v1",
     parsingMode: "compatible",
+    input: "11653d5d4ef530ad53d8732186364f32681ca779f52e4614d5ca903cc0dee92a",
+    sourceTransport: "lazy-stream",
+    loaderOptions: Object.freeze({
+      remoteImports: true,
+      remoteJsonLdContexts: false,
+      missingImportHandling: "throw",
+    }),
     metric: "both",
   }),
 ]);
 
+// Compare JSON fields across realms without depending on serialization order.
+function matchesFields(row, fields) {
+  return Object.entries(fields).every(
+    ([key, value]) => Object.hasOwn(row, key) && row[key] === value,
+  );
+}
+
 export function validControlsV2(controls) {
   return (
     controls.length === controlsV2.length &&
-    controlsV2.every((spec) =>
-      controls.some((row) =>
-        Object.entries(spec).every(([key, value]) => row[key] === value),
+    controlsV2.every(({ loaderOptions, ...spec }) =>
+      controls.some(
+        (row) =>
+          matchesFields(row, spec) &&
+          typeof row.loaderOptions === "object" &&
+          row.loaderOptions !== null &&
+          !Array.isArray(row.loaderOptions) &&
+          Object.keys(row.loaderOptions).length ===
+            Object.keys(loaderOptions).length &&
+          matchesFields(row.loaderOptions, loaderOptions),
       ),
     )
   );

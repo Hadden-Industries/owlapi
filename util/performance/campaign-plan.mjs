@@ -14,7 +14,7 @@ import {
   selectLoads,
 } from "./plan.mjs";
 import { campaignRunBytes, planDigest } from "./records.mjs";
-import { controlsV2 } from "./pairing.mjs";
+import { controlsV2, validControlsV2 } from "./pairing.mjs";
 
 const axes = ["test", "fixture", "profile", "parsing-mode", "metric"];
 
@@ -174,6 +174,8 @@ export async function planCampaign(values, coordinates, prior, invocation) {
     throw Error("Method qualification requires two identical packages");
   const { selected, catalogue } = await selectLoads(requested, rules);
   const { selected: control } = await selectLoads(controlsV2, rules, catalogue);
+  if (!validControlsV2(control.map(({ row }) => row)))
+    throw Error("Invalid v2 campaign controls");
   const envelope = await loadEnvelope(
     prior?.plan.envelope ?? values.envelope,
     [...selected, ...control].map((item) => item.row),

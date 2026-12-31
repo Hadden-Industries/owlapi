@@ -10,11 +10,22 @@ import { tmpdir } from "node:os";
 import { createHash } from "node:crypto";
 import { installedContentDigest } from "../owlapi-reference/comparison-subject.mjs";
 import { readConsumerControls } from "./runtime-index.mjs";
-import { measurementMethod } from "./plan.mjs";
+import { jest } from "@jest/globals";
+import { measurementMethod, selectLoads } from "./plan.mjs";
+import { loadingInputs } from "./input-identity.mjs";
+import { controlsV2 } from "./pairing.mjs";
 import { newRunId, readRun } from "./records.mjs";
 import { compareCampaign } from "./comparison.mjs";
-import { runInstalledProtocol, runVerifiedController } from "./runner.mjs";
+
 let directory;
+// Keep pin conflict detection, substituting only the cache file read.
+const { verifyInputs } = await import("./verify-inputs.mjs");
+jest.unstable_mockModule("./verify-inputs.mjs", () => ({
+  verifyInputs: (requests) =>
+    verifyInputs(requests, (path, pin) => path === join(directory, pin.sha256)),
+}));
+const { runInstalledProtocol, runVerifiedController } =
+  await import("./runner.mjs");
 beforeEach(() => {
   directory = mkdtempSync(join(tmpdir(), "owlapi-run-"));
 });
@@ -55,21 +66,6 @@ const plan = {
   code: "a".repeat(40),
   harness: digest("harness"),
 };
-const cases = [
-  {
-    t: "case",
-    n: 1,
-    ...series,
-    metric: "process.peak-working-set",
-    input: digest("source"),
-    sourceTransport: "lazy-stream",
-    loaderOptions: {
-      remoteImports: false,
-      missingImportHandling: "diagnostic",
-    },
-    share: 1,
-  },
-];
 const environment = {
   platform: "win32",
   release: "11",
@@ -121,7 +117,7 @@ function writeConsumerControls(consumer) {
   };
   for (const path of Object.values(paths)) writeFileSync(path, "{}");
 }
-/** Keep the real installation, binding, writer and publication paths. Only the sampler is synthetic. */
+/** Keep the real installation, binding, writer and publication paths. Use catalogue pins without downloads or live sampling. */
 async function fixture(refusal = false) {
   const slots = [],
     subjects = [];
@@ -148,8 +144,14 @@ async function fixture(refusal = false) {
     ...plan.packages[0],
     installed: await subjects[0].verify(),
   };
-  const path = join(directory, "input");
-  writeFileSync(path, "x");
+  const ordinary = { ...series, metric: "process.peak-working-set" };
+  const { selected } = await selectLoads(
+    [ordinary, ordinary, ...controlsV2],
+    plan.rules,
+  );
+  for (const { request: input } of selected)
+    for (const pin of [input.document, ...input.imports])
+      pin.path = join(directory, pin.sha256);
   const request = {
     directory,
     scratch: directory,
@@ -166,19 +168,11 @@ async function fixture(refusal = false) {
     share: 1,
     attempt: 1,
     assignment: [1, 2, 3, 4],
-    cases: [1, 2, 3, 4].map((n) => ({
-      ...cases[0],
-      n,
-      ...(n > 2 && { control: true, metric: "both" }),
-      ...(n === 4 && {
-        fixture: "universal-ontology/extended",
-        parsingMode: "compatible",
-      }),
+    cases: selected.map(({ row }) => ({
+      ...row,
+      ...(row.n > 2 && { control: true }),
     })),
-    requests: Array(4).fill({
-      document: { path, byteLength: 1, sha256: digest("x") },
-      imports: [],
-    }),
+    requests: selected.map(({ request }) => request),
   };
   const launches = [];
   const dispatch = () =>
@@ -229,6 +223,10 @@ async function fixture(refusal = false) {
 test("a paired share seals alternating workers and retries the whole group after one instrument loss", async () => {
   const { request, subjects, launches, dispatch } = await fixture();
   request.follows = newRunId();
+  // A JSON handoff may change option key order without changing the load.
+  request.requests[3].loaderOptions = Object.fromEntries(
+    Object.entries(request.requests[3].loaderOptions).reverse(),
+  );
   const paths = await runVerifiedController(request, subjects, dispatch);
   const records = await Promise.all(paths.map(readRun));
   const [report] = compareCampaign(records);
@@ -352,5 +350,39 @@ test.each(["size", "alias", "methods", "control"])(
         (name) => name.endsWith(".jsonl") || name.endsWith(".opening"),
       ),
     ).toEqual([]);
+  },
+);
+
+test.each([
+  "substitution",
+  "document id",
+  "member pin",
+  "import alias",
+  "options",
+])(
+  "rejects a control %s before controller dispatch and inside the protocol",
+  async (change) => {
+    const { request, subjects, dispatch, launches } = await fixture();
+    const input = request.requests[3];
+    if (change === "substitution") {
+      Object.assign(input, request.requests[2], { parsingMode: "compatible" });
+      Object.assign(request.cases[3], loadingInputs(input));
+    }
+    if (change === "document id") input.document.id = "goodrelations";
+    if (change === "member pin") input.imports[0].sha256 = digest("wrong");
+    if (change === "import alias") input.imports[0].ontologyIRI = "urn:wrong";
+    if (change === "options") input.loaderOptions.remoteImports = false;
+    const rejected =
+      change === "substitution"
+        ? /Invalid v2 campaign controls/
+        : /Request differs from frozen case/;
+    const send = jest.fn();
+    await expect(
+      runVerifiedController(request, subjects, send),
+    ).rejects.toThrow(rejected);
+    expect(send).not.toHaveBeenCalled();
+    await expect(dispatch()).rejects.toThrow(rejected);
+    expect(launches).toEqual([]);
+    expect(readdirSync(directory).sort()).toEqual(["slot0", "slot1", "slot2"]);
   },
 );

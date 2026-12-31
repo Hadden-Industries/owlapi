@@ -80,7 +80,13 @@ function checkRequests(cases, requests) {
   ] of cases.entries())
     assert.deepEqual(
       loadingInputs(requests[i]),
-      { input, profile, parsingMode, sourceTransport, loaderOptions },
+      {
+        input,
+        profile,
+        parsingMode,
+        sourceTransport,
+        loaderOptions: { ...loaderOptions },
+      },
       "Request differs from frozen case",
     );
 }
@@ -161,7 +167,6 @@ export async function measureShare({
     requests.length !== cases.length
   )
     throw Error("Invalid campaign roster");
-  checkRequests(cases, requests);
   const slots = subjects.map(
     (
       {
@@ -204,19 +209,26 @@ export async function measureShare({
   return dispatchJob(request, subjects, lockPath, prompt);
 }
 
+// Enforce the control contract on both sides of the controller handoff.
+function checkCampaignInputs({ cases, requests, share, assignment }) {
+  checkRequests(cases, requests);
+  const selected = new Set(assignment);
+  const controls = cases.filter(
+    (row) => row.control && row.share === share && selected.has(row.n),
+  );
+  if (!validControlsV2(controls)) throw Error("Invalid v2 campaign controls");
+}
+
 // Resolve the actual installation roots so aliases cannot supply both arms.
-async function checkParticipants({ plan, slots, cases, share, assignment }) {
+async function checkParticipants(request) {
+  const { plan, slots } = request;
+  checkCampaignInputs(request);
   if (
     plan.schema !== 2 ||
     slots.length !== plan.packages.length + 1 ||
     new Set(slots.map((slot) => slot.run)).size !== slots.length
   )
     throw Error("Invalid campaign slots");
-  const selected = new Set(assignment);
-  const controls = cases.filter(
-    (row) => row.control && row.share === share && selected.has(row.n),
-  );
-  if (!validControlsV2(controls)) throw Error("Invalid v2 campaign controls");
   if (plan.methods) {
     assert.deepEqual(
       plan.methods,
@@ -330,6 +342,7 @@ function participantHeader(
 export async function runVerifiedController(request, subject, dispatch) {
   const { plan, cases, directory, run, requests, slots } = request;
   const digest = planDigest(plan, cases);
+  if (slots) checkCampaignInputs(request);
   const owners = slots
     ? slots.map((_, position) => ({
         ...participantHeader(request, position),
