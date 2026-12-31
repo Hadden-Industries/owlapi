@@ -1,0 +1,123 @@
+import { jest } from "@jest/globals";
+import { readFileSync } from "node:fs";
+import { inputDigest } from "./input-identity.mjs";
+
+// Exercise the real policy, catalogue, input pins and run sizing without fetching documents.
+const fixtures = "../owlapi-reference/comparison-fixtures.mjs";
+const original = await import(fixtures);
+const resolve = jest.fn(async (fixture) => "/cache/" + fixture.sha256);
+jest.unstable_mockModule(fixtures, () => ({
+  ...original,
+  resolveComparisonFixture: resolve,
+}));
+const { planCampaign } = await import("./campaign-plan.mjs");
+const policy = JSON.parse(
+  readFileSync(
+    new URL("../../docs/performance/benchmark-policy.json", import.meta.url),
+  ),
+);
+const coordinates = Array.from({ length: 2 }, () => ({
+  source: "npm",
+  version: "0.1.0",
+}));
+const packages = coordinates.map((coordinate) => ({
+  ...coordinate,
+  name: "@hadden-industries/owlapi",
+  archive: "a".repeat(64),
+  installed: "b".repeat(64),
+}));
+const focused = {
+  test: "ontology.load",
+  fixture: ["goodrelations", "goodrelations"],
+  profile: ["normative-v1"],
+  "parsing-mode": ["preserve"],
+  metric: "ontology.load",
+  rounds: "2",
+  "expect-series": "2",
+};
+const freeze = async (values, prior) =>
+  (await planCampaign(values, coordinates, prior)).freeze(packages, "/cache");
+
+test("release rows follow policy and each share has two separate pinned controls", async () => {
+  resolve.mockClear();
+  const { plan, cases, requests, series } = await freeze({});
+  expect(plan).toMatchObject({
+    schema: 2,
+    packages,
+    rounds: 10,
+    rules: policy,
+  });
+  expect(plan.methods).toBeUndefined();
+  expect(series).toBe(84);
+  expect(
+    cases
+      .filter((row) => !row.control)
+      .map(({ fixture, profile, parsingMode }) => ({
+        fixture,
+        profile,
+        parsingMode,
+      })),
+  ).toEqual(policy.releaseSet);
+  expect(cases.map((row) => row.input)).toEqual(requests.map(inputDigest));
+  expect(resolve.mock.calls).toHaveLength(
+    new Set(
+      requests.flatMap((r) => [r.document, ...r.imports].map((d) => d.sha256)),
+    ).size,
+  );
+  for (let share = 1; share <= plan.shares; share++) {
+    const group = cases.filter((row) => row.share === share);
+    expect(group.length).toBeGreaterThan(2);
+    expect(group.filter((row) => row.control)).toMatchObject(
+      ["goodrelations", "universal-ontology/extended"].map((fixture, i) => ({
+        fixture,
+        profile: "normative-v1",
+        parsingMode: i ? "compatible" : "preserve",
+        metric: "both",
+      })),
+    );
+  }
+});
+
+test("rebuilds the same multi-share plan on continuation and refuses drift", async () => {
+  const saved = await freeze({ "release-set": true, rounds: "30" });
+  expect(saved.plan.shares).toBeGreaterThan(1);
+  const prior = { ...saved, run: { plan: saved.digest } };
+  const replay = await freeze({}, prior);
+  expect(replay.digest).toBe(saved.digest);
+  expect(replay.cases).toEqual(saved.cases);
+  await expect(freeze({ rounds: "2" }, prior)).rejects.toThrow(/rounds/);
+  const task = await planCampaign({}, coordinates, prior);
+  await expect(
+    task.freeze([packages[0], { ...packages[1], installed: "d".repeat(64) }]),
+  ).rejects.toThrow(/saved/i);
+});
+
+test("method study is explicit, focused and restricted to identical packages", async () => {
+  const values = { ...focused, "qualify-method": true };
+  const saved = await freeze(values);
+  expect(saved.plan.methods).toEqual(["indexed", "physical"]);
+  expect(saved.series).toBe(2);
+  expect(saved.cases).toHaveLength(3);
+  expect(saved.cases[0]).not.toHaveProperty("control");
+  const task = await planCampaign(values, coordinates);
+  await expect(
+    task.freeze([packages[0], { ...packages[1], installed: "d".repeat(64) }]),
+  ).rejects.toThrow(/identical/);
+});
+
+test("rejects ambiguous selections, invalid rounds and impossible shared headers before acquisition", async () => {
+  resolve.mockClear();
+  for (const rounds of ["1", "3", "32"])
+    await expect(planCampaign({ rounds }, coordinates)).rejects.toThrow(
+      /rounds/,
+    );
+  await expect(
+    planCampaign({ ...focused, "release-set": true }, coordinates),
+  ).rejects.toThrow(/release-set/);
+  await expect(planCampaign({}, coordinates.slice(1))).rejects.toThrow(/two/);
+  const task = await planCampaign(focused, Array(5000).fill(coordinates[0]));
+  await expect(task.freeze(Array(5000).fill(packages[0]))).rejects.toThrow(
+    /size limit/,
+  );
+  expect(resolve).not.toHaveBeenCalled();
+});

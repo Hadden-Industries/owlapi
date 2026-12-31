@@ -1,4 +1,4 @@
-/** Plan one package before any worker starts. Only the private requests contain local paths. */
+/** Select shared load inputs and plan standalone measurements before any worker starts. Only the private requests contain local paths. */
 import { randomBytes } from "node:crypto";
 import { readFile, readdir } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
@@ -62,14 +62,15 @@ async function catalogueForLoads() {
   };
 }
 
-function count(name, value) {
+/** Parse a positive CLI count without rounding. */
+export function count(name, value) {
   if (!/^[1-9]\d*$/u.test(value) || !Number.isSafeInteger(Number(value)))
     throw Error("Expected positive integer --" + name);
   return Number(value);
 }
 
 /** Match exact axis values. A repeated value selects the same case only once. */
-function* expand(values) {
+export function* expand(values) {
   if (values.test !== "ontology.load" || !values.fixture)
     throw Error("Expected --test ontology.load and --fixture");
   const metric = values.metric ?? "both";
@@ -95,7 +96,7 @@ function* expand(values) {
 }
 
 // One cold peak and two source-through-load timings (cold and reload).
-function metricSeries(metric) {
+export function metricSeries(metric) {
   return metric === "both" ? 3 : metric === "ontology.load" ? 2 : 1;
 }
 
@@ -223,6 +224,89 @@ export async function checkHarness({ code, harness }) {
     throw Error("Performance harness changed");
 }
 
+/** Read the checked-in policy for this invocation. */
+export const benchmarkPolicy = () => json("benchmark-policy.json");
+
+/** Select and pin public rows without acquiring any fixture bytes. */
+export async function selectLoads(requested, rules, existingCatalogue) {
+  const catalogue = existingCatalogue ?? (await catalogueForLoads());
+  const selected = [];
+  let caseBytes = 0;
+  for (const item of requested) {
+    const selection = select(item, catalogue, selected.length + 1);
+    caseBytes += Buffer.byteLength(JSON.stringify(selection.row)) + 1;
+    if (caseBytes > rules.maxRunBytes) throw Error("Run exceeds size limit");
+    selected.push(selection);
+  }
+  return { catalogue, selected };
+}
+
+/** Apply the shared load envelope and reject Java-only measurements. */
+export async function loadEnvelope(envelopeName, cases) {
+  const { envelope } = await selectComparisonEnvelope(
+    { envelopeName: envelopeName ?? "standard" },
+    cases.map((item) => item.fixture),
+  );
+  if (envelope.name === "javaRdfLoad")
+    throw Error("javaRdfLoad requires a guarded paired campaign");
+  return envelope;
+}
+
+/** Resolve one path per pinned document, preserving case order. */
+export async function resolveLoads(selected, catalogue, cacheDirectory) {
+  const paths = new Map();
+  async function pathFor(fixture) {
+    if (!paths.has(fixture.sha256))
+      paths.set(
+        fixture.sha256,
+        await resolveComparisonFixture(
+          fixture,
+          { cacheDirectory, catalogue },
+          true,
+        ),
+      );
+    return paths.get(fixture.sha256);
+  }
+  const requests = [];
+  for (const { request, entry } of selected) {
+    const document = {
+      ...request.document,
+      path: await pathFor(entry.input),
+    };
+    const imports = [];
+    for (const [index, [, member]] of entry.imports.entries())
+      imports.push({
+        ...request.imports[index],
+        path: await pathFor(member),
+      });
+    requests.push({ ...request, document, imports });
+  }
+  return requests;
+}
+
+/** Estimate startup and load time, including admission and dedicated control copies. */
+export function estimateLoads(cases, rounds, participants = 1) {
+  // SLICE-154 estimates 34 minutes for 28 cases x 10 rounds x two packages,
+  // including 1.5 s startup per worker. Amortize the remaining time per load.
+  const perLoad = ((34 * 60) / (28 * 10 * 2) - 1.5) / 2;
+  const expectedSeconds = Math.ceil(
+    cases.reduce(
+      (seconds, { metric, control }) =>
+        seconds +
+        (control ? 2 : participants) *
+          (1.5 * (1 + rounds) +
+            perLoad *
+              (2 + rounds * (metric === "process.peak-working-set" ? 1 : 2))),
+      0,
+    ),
+  );
+  const series = cases.reduce(
+    (total, row) => total + (row.control ? 0 : metricSeries(row.metric)),
+    0,
+  );
+  return { expectedSeconds, series };
+}
+
 /** Select without installing. Freeze takes the verified package identity and absolute fixture cache,
  * validates the public rows, then resolves each unique document once. Refuse drift on replay. */
 export async function planMeasurement(values, saved, invocation) {
@@ -264,29 +348,19 @@ export async function planMeasurement(values, saved, invocation) {
       : source !== "npm" || !coordinate.version || values.archive
   )
     throw Error("Expected --source npm --version VERSION or --archive FILE");
-  const rules = await json("benchmark-policy.json");
+  const rules = await benchmarkPolicy();
   const rounds =
     saved?.plan.rounds ?? count("rounds", values.rounds ?? rules.rounds);
   if (rounds > rules.maxRounds)
     throw Error("Too many --rounds, maximum " + rules.maxRounds);
   const requested = saved?.cases ?? expand(values);
-  const catalogue = await catalogueForLoads();
-  const selected = [];
-  let caseBytes = 0;
-  for (const item of requested) {
-    const selection = select(item, catalogue, selected.length + 1);
-    caseBytes += Buffer.byteLength(JSON.stringify(selection.row)) + 1;
-    if (caseBytes > rules.maxRunBytes) throw Error("Run exceeds size limit");
-    selected.push(selection);
-  }
+  const { catalogue, selected } = await selectLoads(requested, rules);
   const cases = selected.map((item) => item.row);
   checkStandaloneSize({ rules, rounds, packages: [{}] }, cases);
-  const { envelope } = await selectComparisonEnvelope(
-    { envelopeName: saved?.plan.envelope ?? values.envelope ?? "standard" },
-    cases.map((item) => item.fixture),
+  const envelope = await loadEnvelope(
+    saved?.plan.envelope ?? values.envelope,
+    cases,
   );
-  if (envelope.name === "javaRdfLoad")
-    throw Error("javaRdfLoad requires a guarded paired campaign");
   const seed = saved?.plan.seed ?? randomBytes(4).toString("hex");
   return {
     coordinate,
@@ -333,50 +407,8 @@ export async function planMeasurement(values, saved, invocation) {
         )
           throw Error("Package differs from saved plan");
       }
-      const paths = new Map();
-      async function pathFor(fixture) {
-        if (!paths.has(fixture.sha256))
-          paths.set(
-            fixture.sha256,
-            await resolveComparisonFixture(
-              fixture,
-              { cacheDirectory, catalogue },
-              true,
-            ),
-          );
-        return paths.get(fixture.sha256);
-      }
-      const requests = [];
-      for (const { request, entry } of selected) {
-        const document = {
-          ...request.document,
-          path: await pathFor(entry.input),
-        };
-        const imports = [];
-        for (const [index, [, member]] of entry.imports.entries())
-          imports.push({
-            ...request.imports[index],
-            path: await pathFor(member),
-          });
-        requests.push({ ...request, document, imports });
-      }
-      // SLICE-154 estimates 34 minutes for 28 cases x 10 rounds x two packages,
-      // including 1.5 s startup per worker. Amortize the remaining time per load.
-      const perLoad = ((34 * 60) / (28 * 10 * 2) - 1.5) / 2;
-      const expectedSeconds = Math.ceil(
-        cases.reduce(
-          (seconds, { metric }) =>
-            seconds +
-            1.5 * (1 + rounds) +
-            perLoad *
-              (2 + rounds * (metric === "process.peak-working-set" ? 1 : 2)),
-          0,
-        ),
-      );
-      const series = cases.reduce(
-        (total, row) => total + metricSeries(row.metric),
-        0,
-      );
+      const requests = await resolveLoads(selected, catalogue, cacheDirectory);
+      const { expectedSeconds, series } = estimateLoads(cases, rounds);
       await checkHarness(method);
       return { plan, cases, requests, digest, expectedSeconds, series };
     },
