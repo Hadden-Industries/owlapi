@@ -1,7 +1,5 @@
 /** One isolated outcome, cold memory sample, or cold/warm pair (DEC-171). */
 import { readFileSync, realpathSync } from "node:fs";
-import http from "node:http";
-import https from "node:https";
 import * as nodeModule from "node:module";
 import { relative, sep } from "node:path";
 import { setImmediate } from "node:timers/promises";
@@ -24,6 +22,7 @@ import {
   verifiedRejection,
 } from "./load-observation.mjs";
 import { modelOutcome } from "./model-outcome.mjs";
+import { blockNetworkClients } from "./network-clients.mjs";
 import { observeProcessQos } from "./process-qos.mjs";
 import { restrictWorkerEnvironment } from "./worker-environment.mjs";
 import {
@@ -37,23 +36,14 @@ const { emit, checkpoint, flush } = performanceWorkerReporter(request);
 const { consumerDirectory, packageDirectory, metric, untimed } = request;
 let binding = null;
 
-// Cover ordinary Node HTTP clients in this fresh measurement process. This
-// is an offline observation guard, not a sandbox for hostile package code.
+// Count attempts even when the package catches the error. Leave the child
+// process API available for the worker's QoS observation.
 function installOfflineClients() {
   const attempts = installOfflineFetch(() => "fetch");
-  function block() {
-    attempts.push("http");
+  blockNetworkClients(() => {
+    attempts.push("network");
     throw new Error("Comparison workers run offline");
-  }
-  for (const client of [http, https]) {
-    client.request = block;
-    client.get = block;
-  }
-  http.ClientRequest = new Proxy(http.ClientRequest, {
-    apply: block,
-    construct: block,
   });
-  nodeModule.syncBuiltinESMExports();
   return attempts;
 }
 
@@ -244,7 +234,7 @@ async function measure(resolveImport) {
   let prepared;
   try {
     let resolved;
-    // Subject modules can call or capture fetch as soon as evaluation starts.
+    // Subject modules can call or capture clients as soon as evaluation starts.
     networkRequests = installOfflineClients();
     const api = await loadPublicApi({
       consumerDirectory,

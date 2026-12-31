@@ -301,10 +301,41 @@ test.each([
   },
 );
 
-test("capturing fetch without calling it remains offline", async () => {
+// Invalid arguments cannot reach a transport or resolver even without the guard.
+test.each([
+  ["http2", "connect", 'send("urn:private-path")'],
+  ["net", "connect", "send(-1)"],
+  ["net", "createConnection", "send(-1)"],
+  ["tls", "connect", "send(-1)"],
+  ["dgram", "createSocket", 'send("invalid")'],
+  ...["dns", "dns/promises"].flatMap((module) =>
+    ["lookup", "resolve", "resolve4", "resolve6"].map((method) => [
+      module,
+      method,
+      "await send(42)",
+    ]),
+  ),
+  ["globalThis", "WebSocket", 'new WebSocket("urn:private-path")'],
+])("records a caught %s.%s attempt", async (module, method, attempt) => {
+  const capture =
+    module === "globalThis"
+      ? ""
+      : `import { ${method} as send } from "node:${module}";`;
+  const { result, stderr } = await sample({
+    source:
+      capture +
+      `try { ${attempt}; } catch(error) { console.error(error.message); }` +
+      subject,
+  });
+  assert.equal(result.status, "mismatch");
+  assert.match(stderr, /Comparison workers run offline/u);
+  assert.doesNotMatch(JSON.stringify(result), /private-path/u);
+});
+
+test("capturing network clients without calling them remains offline", async () => {
   const { result } = await sample({
     source:
-      'import { get } from "node:http"; import { request } from "node:https"; const captured = globalThis.fetch;' +
+      'import { get } from "node:http"; import { request } from "node:https"; import { connect } from "node:http2"; const captured = [globalThis.fetch, globalThis.WebSocket, get, request, connect];' +
       subject,
     useSampler: true,
   });
