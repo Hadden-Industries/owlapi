@@ -34,22 +34,60 @@ function matchesFields(row, fields) {
   );
 }
 
-export function validControlsV2(controls) {
+const isRecord = (value) =>
+  value !== null && typeof value === "object" && !Array.isArray(value);
+
+// Recorded cases also carry scheduling metadata. Only these seven fields
+// describe the control, including every loader option and no extra options.
+const controlFields = [
+  "fixture",
+  "profile",
+  "parsingMode",
+  "input",
+  "sourceTransport",
+  "metric",
+];
+
+function matchesControl(row, { loaderOptions, ...spec }) {
   return (
-    controls.length === controlsV2.length &&
-    controlsV2.every(({ loaderOptions, ...spec }) =>
-      controls.some(
-        (row) =>
-          matchesFields(row, spec) &&
-          typeof row.loaderOptions === "object" &&
-          row.loaderOptions !== null &&
-          !Array.isArray(row.loaderOptions) &&
-          Object.keys(row.loaderOptions).length ===
-            Object.keys(loaderOptions).length &&
-          matchesFields(row.loaderOptions, loaderOptions),
-      ),
-    )
+    isRecord(row) &&
+    matchesFields(row, spec) &&
+    isRecord(row.loaderOptions) &&
+    Object.keys(row.loaderOptions).length ===
+      Object.keys(loaderOptions).length &&
+    matchesFields(row.loaderOptions, loaderOptions)
   );
+}
+
+/** Match a complete set against independently admitted definitions, in any order. */
+export function matchesControls(rows, definitions) {
+  if (
+    !Array.isArray(rows) ||
+    !Array.isArray(definitions) ||
+    definitions.length !== 2 ||
+    rows.length !== definitions.length
+  )
+    return false;
+  const seen = new Set();
+  for (const spec of definitions) {
+    if (
+      !isRecord(spec) ||
+      Object.keys(spec).length !== controlFields.length + 1 ||
+      !controlFields.every(
+        (key) => typeof spec[key] === "string" && spec[key],
+      ) ||
+      !isRecord(spec.loaderOptions) ||
+      seen.has(spec.fixture) ||
+      !rows.some((row) => matchesControl(row, spec))
+    )
+      return false;
+    seen.add(spec.fixture);
+  }
+  return true;
+}
+
+export function validControlsV2(controls) {
+  return matchesControls(controls, controlsV2);
 }
 
 /** Standalone and ordinary runs use indexed resolution. The control copies package one. */

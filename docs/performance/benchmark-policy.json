@@ -1,5 +1,33 @@
 {
   "schemaVersion": 1,
+  "revision": 1,
+  "controls": [
+    {
+      "fixture": "goodrelations",
+      "profile": "normative-v1",
+      "parsingMode": "preserve",
+      "input": "454f088ea25f0a6bd89f0a462cee2d91e623efe533a4c703adc1e286f31e792b",
+      "sourceTransport": "lazy-stream",
+      "loaderOptions": {
+        "remoteImports": false,
+        "missingImportHandling": "diagnostic"
+      },
+      "metric": "both"
+    },
+    {
+      "fixture": "universal-ontology/extended",
+      "profile": "normative-v1",
+      "parsingMode": "compatible",
+      "input": "11653d5d4ef530ad53d8732186364f32681ca779f52e4614d5ca903cc0dee92a",
+      "sourceTransport": "lazy-stream",
+      "loaderOptions": {
+        "remoteImports": true,
+        "remoteJsonLdContexts": false,
+        "missingImportHandling": "throw"
+      },
+      "metric": "both"
+    }
+  ],
   "releaseSet": [
     {
       "fixture": "ontovibe-imported",

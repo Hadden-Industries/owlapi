@@ -1,5 +1,7 @@
 import { jest } from "@jest/globals";
 import { readFileSync } from "node:fs";
+import { comparisonIdentity } from "../owlapi-reference/comparison-evidence.mjs";
+import { matchesControls, validControlsV2 } from "./pairing.mjs";
 import { inputDigest } from "./input-identity.mjs";
 
 // Exercise the real policy, catalogue, input pins and run sizing without fetching documents.
@@ -16,12 +18,16 @@ jest.unstable_mockModule("./records.mjs", () => ({
   ...records,
   campaignRunBytes: size,
 }));
+const planner = await import("./plan.mjs");
+const benchmarkPolicy = jest.fn(planner.benchmarkPolicy);
+jest.unstable_mockModule("./plan.mjs", () => ({ ...planner, benchmarkPolicy }));
 const { planCampaign } = await import("./campaign-plan.mjs");
-const policy = JSON.parse(
+const source = JSON.parse(
   readFileSync(
     new URL("../../docs/performance/benchmark-policy.json", import.meta.url),
   ),
 );
+const { controls, rules: policy } = planner.admitBenchmarkPolicy(source);
 const coordinates = Array.from({ length: 2 }, () => ({
   source: "npm",
   version: "0.1.0",
@@ -73,15 +79,64 @@ test("release rows follow policy and each share has two separate pinned controls
   for (let share = 1; share <= plan.shares; share++) {
     const group = cases.filter((row) => row.share === share);
     expect(group.length).toBeGreaterThan(2);
-    expect(group.filter((row) => row.control)).toMatchObject(
-      ["goodrelations", "universal-ontology/extended"].map((fixture, i) => ({
-        fixture,
-        profile: "normative-v1",
-        parsingMode: i ? "compatible" : "preserve",
-        metric: "both",
-      })),
-    );
+    expect(group.filter((row) => row.control)).toMatchObject(controls);
   }
+  expect(plan.rules).toEqual(policy);
+});
+
+test("only the independently pinned complete policy is admitted", () => {
+  for (const change of [
+    { revision: 2 },
+    { controls: controls.slice(1) },
+    { controls: [controls[0], controls[0]] },
+    { releaseLimit: 99 },
+    { controls: [{ ...controls[0], metric: "ontology.load" }, controls[1]] },
+  ]) {
+    const changed = { ...source, ...change };
+    const digest = comparisonIdentity(changed);
+    for (const candidate of [changed, { ...changed, digest }])
+      expect(() => planner.admitBenchmarkPolicy(candidate)).toThrow(/policy/);
+  }
+});
+
+test("a test revision selects its own order while v2 retains its set", async () => {
+  const reversed = [...controls].reverse();
+  benchmarkPolicy.mockResolvedValueOnce({
+    revision: 2,
+    rules: policy,
+    controls: reversed,
+  });
+  const { cases } = await freeze(focused);
+  const rows = cases.filter((row) => row.control);
+  expect(rows).toMatchObject(reversed);
+  expect(matchesControls(rows, reversed)).toBe(true);
+  expect(validControlsV2(rows)).toBe(true);
+});
+
+test("a different pinned control needs a new writer version", async () => {
+  resolve.mockClear();
+  const replacement = { ...controls[0], parsingMode: "compatible" };
+  const stale = [{ ...replacement, input: "a".repeat(64) }, controls[1]];
+  benchmarkPolicy.mockResolvedValueOnce({
+    revision: 2,
+    rules: policy,
+    controls: stale,
+  });
+  await expect(planCampaign(focused, coordinates)).rejects.toThrow(/Resolved/);
+  const { selected } = await planner.selectLoads(stale, policy);
+  const rows = selected.map(({ row }) => row);
+  const revised = [replacement, controls[1]];
+  expect(matchesControls(rows, revised)).toBe(true);
+  expect(matchesControls(rows, controls)).toBe(false);
+  expect(validControlsV2(rows)).toBe(false);
+  expect(validControlsV2(controls)).toBe(true);
+  benchmarkPolicy.mockResolvedValueOnce({
+    revision: 2,
+    rules: policy,
+    controls: revised,
+  });
+  await expect(planCampaign(focused, coordinates)).rejects.toThrow(/v2/);
+  expect(resolve).not.toHaveBeenCalled();
 });
 
 test("rebuilds the same multi-share plan on continuation and refuses drift", async () => {

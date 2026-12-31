@@ -14,7 +14,7 @@ import {
   selectLoads,
 } from "./plan.mjs";
 import { campaignRunBytes, planDigest } from "./records.mjs";
-import { controlsV2, validControlsV2 } from "./pairing.mjs";
+import { matchesControls, validControlsV2 } from "./pairing.mjs";
 
 const axes = ["test", "fixture", "profile", "parsing-mode", "metric"];
 
@@ -168,7 +168,7 @@ export async function planCampaign(values, coordinates, prior, invocation) {
       throw Error("Expected npm version or archive path");
   const method = invocation ?? (await measurementMethod());
   if (invocation) await checkHarness(method);
-  const rules = await benchmarkPolicy();
+  const { rules, controls } = await benchmarkPolicy();
   const requested = selection(values, rules, prior);
   const rounds =
     prior?.plan.rounds ?? count("rounds", values.rounds ?? rules.rounds);
@@ -178,9 +178,12 @@ export async function planCampaign(values, coordinates, prior, invocation) {
   if (qualify && coordinates.length !== 2)
     throw Error("Method qualification requires two identical packages");
   const { selected, catalogue } = await selectLoads(requested, rules);
-  const { selected: control } = await selectLoads(controlsV2, rules, catalogue);
-  if (!validControlsV2(control.map(({ row }) => row)))
-    throw Error("Invalid v2 campaign controls");
+  const { selected: control } = await selectLoads(controls, rules, catalogue);
+  const resolved = control.map(({ row }) => row);
+  if (!matchesControls(resolved, controls))
+    throw Error("Resolved controls differ from benchmark policy");
+  // Until the writer changes version, every new plan must also replay as v2.
+  if (!validControlsV2(resolved)) throw Error("Invalid v2 campaign controls");
   const envelope = await loadEnvelope(
     prior?.plan.envelope ?? values.envelope,
     [...selected, ...control].map((item) => item.row),

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { pairedRounds } from "./pairing.mjs";
+import { controlsV2, matchesControls, pairedRounds } from "./pairing.mjs";
 
 const plan = { seed: "00000000", rounds: 2, packages: ["a", "b"] };
 const cases = [
@@ -91,4 +91,22 @@ test("a new attempt restarts unfinished cases with their original rotations", ()
     () => pairedRounds({ ...many, rounds: 3 }, cases, 1, [2]).next(),
     /even/,
   );
+});
+
+test("control sets require distinct, complete definitions and exact options", () => {
+  const [a, b] = controlsV2;
+  const { input, ...partial } = a;
+  assert.ok(input);
+  for (const invalid of [
+    [],
+    [a, a],
+    [a, b, a],
+    [null, b],
+    [partial, b],
+    [{ ...a, loaderOptions: {} }, b],
+    [{ ...a, loaderOptions: { ...a.loaderOptions, extra: false } }, b],
+  ]) {
+    assert.equal(matchesControls(invalid, controlsV2), false);
+    assert.equal(matchesControls(controlsV2, invalid), false);
+  }
 });

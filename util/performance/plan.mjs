@@ -206,8 +206,23 @@ export async function checkHarness({ code, harness }) {
     throw Error("Performance harness changed");
 }
 
-/** Read the checked-in policy for this invocation. */
-export const benchmarkPolicy = () => json("benchmark-policy.json");
+// The harness binds this pin independently of the policy file and saved runs.
+// Authorize a revision by reviewing the entire canonical policy, including
+// release limits, input digests and options. A self-reported hash has no role.
+export function admitBenchmarkPolicy(policy) {
+  if (
+    policy?.revision !== 1 ||
+    comparisonIdentity(policy) !==
+      "1e1fea83e2da873bfd4fd437441cd91dfd6a972375f2cb5808df752ce1acbe16"
+  )
+    throw Error("Unrecognized benchmark policy revision or digest");
+  // Only the original rules belong in the closed v1 and v2 plan schemas.
+  const { revision, controls, ...rules } = policy;
+  return { revision, controls, rules };
+}
+
+export const benchmarkPolicy = async () =>
+  admitBenchmarkPolicy(await json("benchmark-policy.json"));
 
 /** Select and pin public rows without acquiring any fixture bytes. */
 export async function selectLoads(requested, rules, existingCatalogue) {
@@ -335,7 +350,7 @@ export async function planMeasurement(values, saved, invocation) {
       : source !== "npm" || !coordinate.version || values.archive
   )
     throw Error("Expected --source npm --version VERSION or --archive FILE");
-  const rules = await benchmarkPolicy();
+  const { rules } = await benchmarkPolicy();
   const rounds =
     saved?.plan.rounds ?? count("rounds", values.rounds ?? rules.rounds);
   if (rounds > rules.maxRounds)
