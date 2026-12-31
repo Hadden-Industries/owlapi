@@ -40,7 +40,7 @@ const propertyValue = (object, name) =>
       )?.value
     : undefined;
 
-function parseAccesses(source, text, linter) {
+function parseAccesses(source, text, linter, observer) {
   if (text === null) throw new Error(`Missing graph source: ${source}`);
   const moduleURL = new URL(
     source.split("/").map(encodeURIComponent).join("/"),
@@ -456,6 +456,7 @@ function parseAccesses(source, text, linter) {
   }
 
   function visit(node) {
+    observer?.node?.(source, node, imported);
     if (node.type === "CallExpression") operation(node);
     for (const key of code.visitorKeys[node.type] ?? []) {
       const children = node[key];
@@ -491,7 +492,7 @@ function targetPath(value) {
   return undefined;
 }
 
-function workflowAccesses(source, text) {
+function workflowAccesses(source, text, observer) {
   const lineCounter = new LineCounter();
   const document = parseDocument(text, { lineCounter });
   const accesses = [];
@@ -520,6 +521,7 @@ function workflowAccesses(source, text) {
         continue;
       const run = step.get("run", true);
       if (typeof run?.value !== "string") continue;
+      observer?.command?.(source, run.value);
       const line = lineCounter.linePos(run.range[0]).line;
       // The observed subset is literal, one-line commands in checkout-root steps.
       run.value.split("\n").forEach((command, index) => {
@@ -563,13 +565,20 @@ function workflowAccesses(source, text) {
 /**
  * Observe statically traceable file operations in authored source. An argument
  * handed to a worker has the caller's path identity. Discovery executes no source.
+ * Optional observers can inspect the same syntax tree and root workflow commands
+ * during traversal without keeping the parsed checkout in memory.
  */
-export function observeFileDependencies(sources, readSource, knownFiles) {
+export function observeFileDependencies(
+  sources,
+  readSource,
+  knownFiles,
+  observer,
+) {
   const linter = new Linter();
   const parsed = new Map(
     sources.map((source) => [
       source,
-      parseAccesses(source, readSource(source), linter),
+      parseAccesses(source, readSource(source), linter, observer),
     ]),
   );
   const workflows = [...knownFiles].filter((file) =>
@@ -577,7 +586,7 @@ export function observeFileDependencies(sources, readSource, knownFiles) {
   );
   for (const file of workflows) {
     const text = readSource(file);
-    if (text !== null) parsed.set(file, workflowAccesses(file, text));
+    if (text !== null) parsed.set(file, workflowAccesses(file, text, observer));
   }
   const relationships = [];
   const diagnostics = [...parsed.values()].flatMap(

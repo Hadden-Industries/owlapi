@@ -411,6 +411,163 @@ describe("native dependency graph contract", () => {
     120000,
   );
 
+  test("reconciles the maintained producer inventory with the checkout", async () => {
+    const { inventory, errors } = await checkPerformance();
+    expect(errors).toEqual([]);
+    expect(inventory.roles.producer).toBeGreaterThan(0);
+    expect(inventory.paths).toBeGreaterThan(0);
+  }, 120000);
+
+  test(
+    "distinguishes timed work, launch chains and mixed roles from semantic checks",
+    async () =>
+      fixture(async ({ root, write }) => {
+        const table = "tooling/architecture/performance-producers.json";
+        const driver = "scripts/tool.js";
+        const timed =
+          "const start = performance.now(); await api.loadOntologyFromOntologyDocument(input); console.log(performance.now() - start);";
+        const row = {
+          id: "trial",
+          role: "producer",
+          paths: [driver],
+          callers: "node scripts/tool.js",
+          subject: "test package",
+          operation: "load",
+          metrics: "elapsed ms",
+          output: "stdout",
+          readers: "maintainer",
+          replacement: "runner",
+          parity: "same input",
+          retirement: "after parity",
+        };
+        const gate = {
+          ...row,
+          id: "semantic",
+          role: "gate",
+          metrics: "No clock",
+        };
+        const publish = (rows) =>
+          write(
+            table,
+            JSON.stringify({
+              schemaVersion: 1,
+              baseline: "a".repeat(40),
+              rows,
+            }),
+          );
+        write("util/performance/cli.mjs", "export const entry = true;");
+        write(
+          "cases/new.json",
+          '{"id":"renamed","operation":"loadOntologyFromOntologyDocument"}',
+        );
+        write(
+          "check.mjs",
+          "const start = performance.now(); await api.loadOntologyFromOntologyDocument(input); if (performance.now() - start > 10) throw Error();",
+        );
+        write(
+          "other/cache.mjs",
+          "export function age(start){ return Date.now() - start; } export function read(input){return parse(input);}",
+        );
+        write(driver, timed);
+        publish([row, gate]);
+        expect((await checkPerformance(root)).inventory.roles).toMatchObject({
+          producer: 1,
+          gate: 1,
+        });
+        publish([gate]);
+        await expect(checkPerformance(root)).rejects.toThrow(
+          /timed work.*scripts\/tool.js/u,
+        );
+        publish([row, row]);
+        await expect(checkPerformance(root)).rejects.toThrow(
+          /Duplicate.*trial/u,
+        );
+        publish([{ ...row, paths: ["Scripts/tool.js"] }]);
+        await expect(checkPerformance(root)).rejects.toThrow(
+          /Scripts\/tool.js/u,
+        );
+        publish([{ ...row, role: "unreviewed" }]);
+        await expect(checkPerformance(root)).rejects.toThrow(/role.*trial/u);
+        publish([{ ...row, retirement: " " }]);
+        await expect(checkPerformance(root)).rejects.toThrow(
+          /retirement.*trial/u,
+        );
+        const delegate = {
+          ...row,
+          id: "npm-entry",
+          role: "delegate",
+          callers: "npm run trial",
+          paths: ["package.json", driver, "guide.md"],
+        };
+        publish([row, gate, delegate]);
+        write("guide.md", "npm run trial");
+        write(
+          "package.json",
+          JSON.stringify({ scripts: { trial: "node index.js" } }),
+        );
+        await expect(checkPerformance(root)).rejects.toThrow(
+          /Unresolved npm delegate: npm run trial/u,
+        );
+        write(
+          "package.json",
+          JSON.stringify({ scripts: { trial: "node scripts/tool.js" } }),
+        );
+        write("guide.md", "npm run other");
+        await expect(checkPerformance(root)).rejects.toThrow(
+          /Undocumented delegate: npm run trial/u,
+        );
+        publish([row, gate]);
+        write("other/plain.mjs", timed);
+        write(
+          "other/alias.mjs",
+          'import { sampleHeap as measure } from "./sampler.mjs"; await measure(operation);',
+        );
+        write(
+          "other/Plain.java",
+          "long start = System.nanoTime(); manager.loadOntologyFromOntologyDocument(input); System.out.println(System.nanoTime() - start);",
+        );
+        write(
+          "other/plain.ps1",
+          "$elapsed = Measure-Command { $api.loadOntologyFromOntologyDocument($input) }",
+        );
+        write("other/helper.mjs", 'await import("../scripts/tool.js");');
+        write(
+          "other/start.cjs",
+          'require("node:child_process").spawn(process.execPath, ["other/helper.mjs"]);',
+        );
+        write(
+          "package.json",
+          JSON.stringify({
+            scripts: {
+              renamed: "node other/start.cjs",
+              native: "java -cp classes Plain",
+            },
+          }),
+        );
+        write(
+          ".github/workflows/other.yml",
+          "jobs:\n  other:\n    steps:\n      - run: npm run renamed\n",
+        );
+        const rejected = checkPerformance(root);
+        for (const file of [
+          "Plain.java",
+          "plain.mjs",
+          "plain.ps1",
+          "alias.mjs",
+        ])
+          await expect(rejected).rejects.toThrow(
+            `Unclassified timed work: other/${file}`,
+          );
+        await expect(rejected).rejects.toThrow(
+          "npm run native -> other/Plain.java",
+        );
+        await expect(rejected).rejects.toThrow(
+          /other.yml.*npm run renamed.*start.cjs.*helper.mjs.*tool.js/u,
+        );
+      }),
+    30000,
+  );
+
   test("keeps performance calculations browser-only through every helper", async () =>
     fixture(async ({ root, write }) => {
       const statistics = "util/owlapi-reference/comparison-statistics.mjs";

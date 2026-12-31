@@ -16,6 +16,10 @@ import { assertPackageIdentity } from "./package-identity.mjs";
 import { findNpmCliCandidates } from "./assert-workflow-runtime.mjs";
 import { observeFileDependencies } from "./dependency-file-access.mjs";
 import {
+  checkProducerInventory,
+  producerTable,
+} from "./performance-inventory.mjs";
+import {
   includeFileDependencies,
   observationRenderer,
 } from "./dependency-observation.mjs";
@@ -387,7 +391,29 @@ const performancePolicy = () => {
 
 /** Check DEC-180 independently of the shipped runtime and tooling primitives. */
 export const checkPerformance = async (root = REPOSITORY_ROOT) => {
-  const inputs = authoredInventory(root).filter((file) => {
+  const files = worktreeFiles(root);
+  const authored = authoredInventory(root, files);
+  const regularFile = (file) =>
+    lstatSync(path.join(root, file), { throwIfNoEntry: false })?.isFile();
+  const inventory =
+    root === REPOSITORY_ROOT || files.includes(producerTable)
+      ? checkProducerInventory(
+          new Set(
+            files.filter(
+              (file) =>
+                !EXCLUDED_DOMAINS.some((prefix) => file.startsWith(prefix)),
+            ),
+          ),
+          authored,
+          (file) => {
+            if (!regularFile(file))
+              throw new Error(`Expected regular file: ${file}`);
+            return readFileSync(path.join(root, file), "utf8");
+          },
+          regularFile,
+        )
+      : undefined;
+  const inputs = authored.filter((file) => {
     if (performanceRoots.has(file)) return true;
     if (
       file.startsWith("util/performance/") &&
@@ -401,6 +427,7 @@ export const checkPerformance = async (root = REPOSITORY_ROOT) => {
   const policy = performancePolicy();
   const graph = await extractGraph(root, inputs, policy);
   return {
+    inventory,
     graph,
     policy,
     errors: graph.summary.violations.filter(
@@ -900,7 +927,10 @@ if (
           errors: result.errors,
           lexical: result.lexical,
           toolingErrors: tooling?.errors ?? [],
-          ...(performance && { performanceErrors: performance.errors }),
+          ...(performance && {
+            performanceErrors: performance.errors,
+            producerInventory: performance.inventory,
+          }),
           warnings: result.graph.summary.violations.filter(
             ({ rule }) => rule.severity === "warn",
           ),

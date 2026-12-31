@@ -721,8 +721,8 @@
       "role": "delegate",
       "paths": [
         "package.json",
-        "docs/development/npm-scripts.md",
-        "util/performance/README.md"
+        "util/performance/README.md",
+        "util/performance/cli.mjs"
       ],
       "callers": "npm run performance",
       "subject": "Forwarded arguments",
@@ -740,7 +740,8 @@
       "paths": [
         "package.json",
         "docs/development/npm-scripts.md",
-        "util/owlapi-reference/README.md"
+        "util/owlapi-reference/README.md",
+        "util/owlapi-reference/compare-java-js.mjs"
       ],
       "callers": "npm run compare:java-js",
       "subject": "Forwarded arguments",
@@ -758,7 +759,8 @@
       "paths": [
         "package.json",
         "docs/development/npm-scripts.md",
-        "docs/performance/performance-report-maintenance.md"
+        "docs/performance/performance-report-maintenance.md",
+        "util/owlapi-reference/comparison-report.mjs"
       ],
       "callers": "npm run report:java-js",
       "subject": "Forwarded arguments",
@@ -775,7 +777,8 @@
       "role": "delegate",
       "paths": [
         "package.json",
-        "docs/development/npm-scripts.md"
+        ".github/workflows/release.yml",
+        "scripts/release-corpus-producer.mjs"
       ],
       "callers": "npm run corpus:shadow",
       "subject": "Forwarded arguments",
@@ -1014,12 +1017,28 @@
       "retirement": "Keep as shared owner. Retire only superseded logic after reader migration."
     },
     {
+      "id": "worker-isolation",
+      "role": "shared",
+      "paths": [
+        "util/performance/worker-environment.mjs",
+        "util/performance/network-clients.mjs",
+        "util/deny-network.mjs"
+      ],
+      "callers": "Runner, worker and verification network preload",
+      "subject": "Disposable JS process",
+      "operation": "Restrict inherited variables and deny network clients",
+      "metrics": "No clock",
+      "output": "Worker environment and denied calls",
+      "readers": "Runner and offline verification",
+      "replacement": "Shared worker isolation",
+      "parity": "Preserve the environment allowlist and explicit denial of network operations.",
+      "retirement": "Keep while isolated workers or verification require these controls."
+    },
+    {
       "id": "isolated-worker",
       "role": "producer",
       "paths": [
-        "util/performance/worker.mjs",
-        "util/performance/worker-environment.mjs",
-        "util/performance/network-clients.mjs"
+        "util/performance/worker.mjs"
       ],
       "callers": "Runner generated consumer entry",
       "subject": "npm or archive JS consumer",
@@ -1565,6 +1584,22 @@
       "replacement": "Retain this obligation outside performance results.",
       "parity": "Missing case or duplicate cannot earn coverage.",
       "retirement": "Keep separate while required. Recheck isolation on contract change."
+    },
+    {
+      "id": "scoped-swrl-controls",
+      "role": "gate",
+      "paths": [
+        "util/owlapi-reference/verify-scoped-swrl-controls.mjs"
+      ],
+      "callers": "Direct Node scoped SWRL control verification",
+      "subject": "Existing installed JS candidate and released Java classpath",
+      "operation": "Verify candidate and oracle identity, structural mismatch, network isolation and reparse outcomes",
+      "metrics": "Semantic assertions and axiom counts, no elapsed readings",
+      "output": "controls.json",
+      "readers": "Comparison maintainer",
+      "replacement": "Keep correctness controls and reuse identity admission.",
+      "parity": "Verify unchanged subject identity, altered-case mismatch and zero network attempts.",
+      "retirement": "Keep while scoped SWRL controls require this witness."
     },
     {
       "id": "semantic-cases",
