@@ -156,7 +156,15 @@ export async function runVerifiedController(
     "Installed content changed before measurement",
   );
   await checkHarness(method);
-  const prepared = await dispatch();
+  let prepared;
+  try {
+    prepared = await dispatch();
+  } catch (error) {
+    // A killed controller or truncated Job diagnostic may never report its filename.
+    const opening = join(directory, run + ".opening");
+    if (existsSync(opening)) error.opening = opening;
+    throw error;
+  }
   assert.equal(
     await subject.verify(),
     expected,

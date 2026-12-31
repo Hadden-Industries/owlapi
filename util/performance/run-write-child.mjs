@@ -31,6 +31,10 @@ mock.method(fs, "writeFileSync", (path, data, options) => {
         ? row.t + row.n
         : row.t;
   const torn = barrier === "torn-" + step;
+  if (step === "opening" && barrier === "ENOSPC-opening") {
+    write(path, data.slice(0, 10), options);
+    throw Object.assign(Error(barrier), { code: "ENOSPC", syscall: "write" });
+  }
   if (
     (step === "worker3" &&
       ["ENOSPC-zero", "ENOSPC-partial"].includes(barrier)) ||

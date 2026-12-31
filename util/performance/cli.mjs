@@ -117,7 +117,9 @@ export async function performanceCommand([command, ...args], lockPath) {
   const method = command === "measure" ? await measurementMethod() : undefined;
   const directory = values.directory ?? join(home, "runs");
   return withComparisonHostLock(async () => {
-    await recoverRuns(directory);
+    await recoverRuns(directory, (path) =>
+      console.error("Unverified incomplete opening: " + path),
+    );
     if (command === "list") return listRuns(directory);
     const saved = values.like
       ? await localRun(directory, values.like)
@@ -184,6 +186,7 @@ if (import.meta.main) {
     if (error.retryFailure)
       console.error("Write retry failed:", error.retryFailure.message);
     if (error.partial) console.error("Interrupted run:", error.partial);
+    if (error.opening) console.error("Unverified opening:", error.opening);
     process.exitCode = 1;
   }
 }

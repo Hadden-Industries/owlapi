@@ -77,6 +77,12 @@ export function newRunId() {
 
 /** Hash the validated UTF-8 plan as written. Reject unknown versions and ambiguous case references. */
 export function planDigest(plan, cases) {
+  if (checkPlanPrefix(plan, cases) !== plan.shares) throw Error("Empty share");
+  return digest([plan, ...cases].map(line).join(""));
+}
+
+/** Validate every available row. A torn opening may still be missing whole shares. */
+function checkPlanPrefix(plan, cases) {
   check(plan, "plan");
   for (const subject of plan.packages)
     if (subject.dependencies !== undefined) validatePins(subject.dependencies);
@@ -95,8 +101,7 @@ export function planDigest(plan, cases) {
     numbers.add(row.n);
     shares.add(row.share);
   }
-  if (shares.size !== plan.shares) throw Error("Empty share");
-  return digest([plan, ...cases].map(line).join(""));
+  return shares.size;
 }
 
 /** Validate observed prefixes on append and replay. A failed operation is never a completed clock. */
@@ -680,11 +685,18 @@ export async function createRun(directory, header) {
   requireAbsent(path);
   requireAbsent(stem + ".jsonl");
   const prefix = [plan, ...cases, run].map(line).join("");
-  writeFileSync(stem + ".opening", prefix, {
-    flag: "wx",
-    flush: true,
-  });
-  renameSync(stem + ".opening", path);
+  const opening = stem + ".opening";
+  try {
+    writeFileSync(opening, prefix, {
+      flag: "wx",
+      flush: true,
+    });
+    renameSync(opening, path);
+  } catch (error) {
+    // A write or flush error may only identify the descriptor, not its path.
+    error.message = opening + ": " + error.message;
+    throw error;
+  }
   return writer(path, session, prefix);
 }
 
@@ -766,8 +778,9 @@ export function validateAppend(bytes, run) {
   if (session.record.run.run !== run) throw Error("Run name mismatch");
 }
 
-/** Validate compact lines before hashing so parsing cannot conceal modified bytes or duplicate keys. */
-function parseBytes(bytes, recover) {
+/** Validate compact lines before hashing so parsing cannot conceal modified bytes or duplicate keys.
+ * Only an opening can have an unfinished header (null) and it can never contain worker data. */
+function parseBytes(bytes, recover, opening = false) {
   const length = bytes.lastIndexOf(10) + 1;
   if (!recover && length !== bytes.length) throw Error("Incomplete line");
   const rows = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true })
@@ -782,6 +795,20 @@ function parseBytes(bytes, recover) {
     });
   const [plan] = rows;
   const index = rows.findIndex((row) => row.t === "run");
+  if (opening && index === -1) {
+    if (rows.length) {
+      checkPlanPrefix(plan, rows.slice(1));
+      if (bytes.length > plan.rules.maxRunBytes)
+        throw Error("Run exceeds size limit");
+    }
+    // A kill may split the final UTF-8 character, but invalid encodings are corruption.
+    new TextDecoder("utf-8", { fatal: true }).decode(bytes.subarray(length), {
+      stream: true,
+    });
+    return null;
+  }
+  if (opening && (index !== rows.length - 1 || length !== bytes.length))
+    throw Error("Unexpected data after opening header");
   if (index < 2) throw Error("Incomplete header");
   const cases = rows.slice(1, index);
   const run = rows[index];
@@ -821,8 +848,9 @@ export async function readRun(path) {
 
 /** With the host lock held, recover valid v1 prefixes. Rename alone commits even when a complete end was flushed.
  * Corrupt complete rows and name collisions are reported before any bytes in that file are changed.
+ * An explicit reporter lets callers continue past untouched, unverified opening fragments.
  */
-export async function recoverRuns(directory) {
+export async function recoverRuns(directory, onIncompleteOpening) {
   const recovered = [];
   if (!lstatSync(directory, { throwIfNoEntry: false })) return recovered;
   for (const entry of readdirSync(directory, { withFileTypes: true })) {
@@ -830,14 +858,21 @@ export async function recoverRuns(directory) {
       entry.name,
     );
     if (!match) continue;
+    const path = join(directory, entry.name);
     try {
       if (!entry.isFile()) throw Error("Expected regular file");
-      const path = join(directory, entry.name);
       const stem = join(directory, match[1]);
       const partial = stem + ".partial.jsonl";
       requireAbsent(stem + ".jsonl");
       if (path !== partial) requireAbsent(partial);
-      const { session, prefix } = parseBytes(readRunBytes(path), true);
+      else requireAbsent(stem + ".opening");
+      const parsed = parseBytes(readRunBytes(path), true, path !== partial);
+      if (!parsed) {
+        if (!onIncompleteOpening) throw Error("Incomplete header");
+        onIncompleteOpening(path);
+        continue;
+      }
+      const { session, prefix } = parsed;
       if (session.record.run.run !== match[1]) throw Error("Run name mismatch");
       if (path !== partial) renameSync(path, partial);
       // Only remove the uncommitted end or a torn last line. A second kill here leaves the same recoverable prefix.
@@ -846,7 +881,7 @@ export async function recoverRuns(directory) {
         await writer(partial, session, prefix).seal("interrupted"),
       );
     } catch (cause) {
-      throw Error(entry.name + ": " + cause.message, { cause });
+      throw Error(path + ": " + cause.message, { cause });
     }
   }
   return recovered;

@@ -9,12 +9,13 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { execFileSync, fork } from "node:child_process";
+import { execFileSync, fork, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
 import { retryFailedAppend } from "./append-recovery.mjs";
+import { performanceCommand } from "./cli.mjs";
 import { verifyResolution } from "./resolution.mjs";
 import { verifyPinnedFile } from "../owlapi-reference/comparison-fixtures.mjs";
 import { verifyInputs } from "./verify-inputs.mjs";
@@ -892,6 +893,41 @@ it.each([
   await expect(readRun(path)).rejects.toThrow(diagnostic);
 });
 
+it("identifies the unverified opening after an initial write failure across a controller exit", async () => {
+  const draft = structuredClone(header);
+  Object.assign(draft.plan, await planner.measurementMethod());
+  const path = join(directory, run.run + ".opening");
+  const request = { ...draft, directory, run: run.run, requests: [] };
+  const dispatch = async () => {
+    const child = fork(
+      new URL("./run-write-child.mjs", import.meta.url),
+      [directory, "ENOSPC-opening"],
+      { execArgv: [], windowsHide: true, silent: true },
+    );
+    let stderr = "";
+    child.stderr.setEncoding("utf8").on("data", (chunk) => (stderr += chunk));
+    child.send({ header: draft, rows: fixtureRows });
+    expect(await once(child, "close")).toEqual([1, null]);
+    expect(stderr).toContain("ENOSPC-opening");
+    expect(stderr).toContain(path);
+    // The Windows Job diagnostic may have been truncated before reaching the owner.
+    throw Error("Comparison memory job failed");
+  };
+  await expect(
+    runner.runVerifiedController(
+      request,
+      { verify: () => plan.packages[0].installed },
+      dispatch,
+    ),
+  ).rejects.toMatchObject({
+    message: "Comparison memory job failed",
+    opening: path,
+  });
+  expect(readFileSync(path, "utf8")).toEqual(
+    JSON.stringify(draft.plan).slice(0, 10),
+  );
+}, 15000);
+
 it.each(["zero", "partial", "flush", "activity"])(
   "retains worker three exactly once after ENOSPC-%s",
   async (fault) => {
@@ -1262,6 +1298,113 @@ it("reports an incomplete opening without discarding the only bytes", async () =
   expect(bytes.length).toBeGreaterThan(0);
   await expect(recoverRuns(directory)).rejects.toThrow(/Incomplete header/);
   expect(readFileSync(path)).toEqual(bytes);
+}, 15000);
+
+const rowLine = (row) => JSON.stringify(row) + "\n";
+it.each([
+  ["wrong row", rowLine(outcome)],
+  ["future plan", rowLine({ ...plan, schema: 2 })],
+  ["wrong case", rowLine(plan) + rowLine(outcome)],
+  ["duplicate case", rowLine(plan) + rowLine(cases[0]).repeat(2)],
+  ["invalid case", rowLine(plan) + rowLine({ ...cases[0], share: 2 })],
+  ["invalid encoding", Buffer.from([255])],
+  ["noncompact line", " " + rowLine(plan)],
+  ["malformed line", "{\n"],
+  [
+    "extra fragment after header",
+    rowLine(plan) +
+      rowLine(cases[0]) +
+      rowLine({ ...run, plan: planDigest(plan, cases) }) +
+      "{",
+  ],
+  ["empty partial", "", ".partial.jsonl"],
+  ["empty committed file", "", ".jsonl"],
+])(
+  "list rejects %s without modifying evidence",
+  async (_, data, suffix = ".opening") => {
+    const path = join(directory, run.run + suffix);
+    writeFileSync(path, data);
+    await expect(
+      performanceCommand(
+        ["list", "--directory", directory],
+        join(directory, "lock.sqlite"),
+      ),
+    ).rejects.toThrow(run.run + suffix);
+    expect(readFileSync(path)).toEqual(Buffer.from(data));
+  },
+);
+
+it.each(["hard link", "partial", "committed"])(
+  "list refuses an incomplete opening with a %s collision",
+  async (kind) => {
+    const stem = join(directory, run.run);
+    const path = stem + ".opening";
+    const partial =
+      kind === "partial" && (await createRun(directory, header)).path;
+    const before = partial && readFileSync(partial);
+    writeFileSync(path, "{");
+    if (kind === "hard link") linkSync(path, stem + ".alias");
+    if (kind === "committed") writeFileSync(stem + ".jsonl", "");
+    await expect(
+      performanceCommand(
+        ["list", "--directory", directory],
+        join(directory, "lock.sqlite"),
+      ),
+    ).rejects.toThrow(kind === "hard link" ? /one link/ : /already exists/);
+    expect(readFileSync(path, "utf8")).toBe("{");
+    if (partial) expect(readFileSync(partial)).toEqual(before);
+  },
+);
+
+it("lists neighbouring runs across repeated commands without sealing unstarted openings", async () => {
+  const first = await createRun(directory, header);
+  const bytes = readFileSync(first.path);
+  renameSync(first.path, join(directory, run.run + ".opening"));
+  const fragments = [
+    Buffer.alloc(0),
+    bytes.subarray(0, 10),
+    bytes.subarray(0, bytes.indexOf(10) + 1),
+    bytes.subarray(0, -8),
+  ].map((data, i) => {
+    const path = join(directory, "20261224T181500Z-0000000" + i + ".opening");
+    writeFileSync(path, data);
+    return { path, data };
+  });
+  const list = () => {
+    const result = spawnSync(
+      process.execPath,
+      [
+        "--input-type=module",
+        "-e",
+        `
+      import assert from "node:assert/strict";
+      import { performanceCommand } from "${new URL("./cli.mjs", import.meta.url)}";
+      const [directory, lock] = process.argv.slice(1);
+      console.log(JSON.stringify(await performanceCommand(["list", "--directory", directory], lock)));
+      // Reach measure selection without allowing installation or launch.
+      await assert.rejects(performanceCommand(["measure", "--directory", directory, "--like", "../other"], lock), /Expected --like RUN/);
+    `,
+        directory,
+        join(directory, "lock.sqlite"),
+      ],
+      { encoding: "utf8", windowsHide: true },
+    );
+    for (const { path, data } of fragments) {
+      expect(
+        result.stderr.split("Unverified incomplete opening: " + path),
+      ).toHaveLength(3);
+      expect(readFileSync(path)).toEqual(data);
+    }
+    expect(result.status).toBe(0);
+    return JSON.parse(result.stdout).map(({ run, state }) => [run, state]);
+  };
+  expect(list()).toEqual([[run.run, "interrupted"]]);
+  const next = "20261224T181501Z-123456ab";
+  await createRun(directory, { ...header, run: { ...run, run: next } });
+  expect(list()).toEqual([
+    [run.run, "interrupted"],
+    [next, "interrupted"],
+  ]);
 }, 15000);
 
 it.each(["loaded", "refused"])(
