@@ -261,7 +261,12 @@ export async function loadEnvelope(envelopeName, cases) {
 }
 
 /** Resolve one path per pinned document, preserving case order. */
-export async function resolveLoads(selected, catalogue, cacheDirectory) {
+export async function resolveLoads(
+  selected,
+  catalogue,
+  cacheDirectory,
+  prepare = true,
+) {
   const paths = new Map();
   async function pathFor(fixture) {
     if (!paths.has(fixture.sha256))
@@ -270,7 +275,7 @@ export async function resolveLoads(selected, catalogue, cacheDirectory) {
         await resolveComparisonFixture(
           fixture,
           { cacheDirectory, catalogue },
-          true,
+          prepare,
         ),
       );
     return paths.get(fixture.sha256);

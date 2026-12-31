@@ -882,7 +882,7 @@ function portableFacts(value) {
   );
 }
 
-function blockRoles(plan) {
+export function blockRoles(plan) {
   return [
     "control",
     "candidate",

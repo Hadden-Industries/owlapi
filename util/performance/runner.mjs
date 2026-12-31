@@ -22,10 +22,12 @@ import { inputDigest, loadingInputs } from "./input-identity.mjs";
 import {
   selectComparisonEnvelope,
   selectPreserveLoadEnvelope,
+  usesJavaRdfLoad,
 } from "../owlapi-reference/comparison-envelopes.mjs";
 import {
   comparisonNodeHeapFlag,
   runWindowsComparisonJob,
+  snapshotCampaign,
 } from "../owlapi-reference/comparison-job.mjs";
 import { measureComparisonWorker } from "../owlapi-reference/comparison-performance.mjs";
 import {
@@ -947,7 +949,9 @@ export async function measureBlock({
   reopen,
 }) {
   requireMeasurementHost();
-  const origin = structuredClone({ request, environment, output });
+  const origin = usesJavaRdfLoad(request, environment)
+    ? { ...snapshotCampaign(request, environment), output }
+    : structuredClone({ request, environment, output });
   assert.equal(origin.environment.measurement.protectedJob, true);
   assert.equal(origin.environment.measurement.platform, "win32");
   assert.ok(
@@ -1019,7 +1023,11 @@ export async function runBlockController(environment, grant, publish, admit) {
     for (const slot of request.installations.slice(0, 2)) {
       const run = request.dispatch.roster[launchers.length];
       const participant = await installedParticipant(
-        { ...request, slots: request.installations },
+        {
+          ...request,
+          slots: request.installations,
+          scratch: dirname(slot.consumerDirectory),
+        },
         { ...slot, run },
         { run, package: 1, control: !launchers.length },
         host,

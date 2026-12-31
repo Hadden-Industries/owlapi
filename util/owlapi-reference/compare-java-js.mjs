@@ -1,5 +1,15 @@
-import { createHash, randomUUID } from "node:crypto";
-import { lstat, mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
+import assert from "node:assert/strict";
+import { jsonEquals } from "../../scripts/canonical-json.mjs";
+import { homedir, tmpdir } from "node:os";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import {
+  lstat,
+  mkdir,
+  mkdtemp,
+  readFile,
+  realpath,
+  rm,
+} from "node:fs/promises";
 import { dirname, isAbsolute, join, posix, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
@@ -8,6 +18,7 @@ import { PACKAGE_VERSION } from "../../scripts/package-identity.mjs";
 import { admitInstalledCandidate } from "../performance/subject.mjs";
 import { readConsumerControls } from "../performance/runtime-index.mjs";
 import {
+  ControllerDrainError,
   withComparisonHostLock,
   withComparisonHostProducerLock,
 } from "../../scripts/comparison-host-lock.mjs";
@@ -1093,12 +1104,27 @@ function summarizeSourcePerformance(
   };
 }
 
+/** A launch receipt binds the private worker window to its original sample.
+ * The scheduled writer alone retains readings. */
+export function blockLaunchReceipt(sample) {
+  const { caseId, executionId, sampleId, workerWindow, status } = sample;
+  return {
+    caseId,
+    executionId,
+    sampleId,
+    workerWindow,
+    status,
+    sampleSha256: comparisonIdentity(sample),
+  };
+}
+
 function publicLoadSampler({
   directory,
   environment,
   java,
   jsRequest,
   nativeRequest,
+  block = false,
 }) {
   const { caseId, executionId } = jsRequest;
   const isolated = environment.isolatedLoad;
@@ -1191,13 +1217,11 @@ function publicLoadSampler({
     if (environment.measurement) {
       result.workerWindow = { startedAtMs, finishedAtMs: Date.now() };
       await publishComparisonJson(directory, name + "-observed.json", {
+        ...blockLaunchReceipt(result),
         caseId,
         executionId,
         sampleId: name,
-        workerWindow: result.workerWindow,
-        status: result.status,
-        sampleSha256: comparisonIdentity(result),
-        sample: result,
+        ...(!block && { sample: result }),
       });
     }
     return result;
@@ -2070,7 +2094,12 @@ async function observeComparisonSubject(options) {
       options,
       repository,
       (root, consumer) =>
-        captureInstalledIdentity(root, consumer, options.admissions),
+        captureInstalledIdentity(
+          root,
+          consumer,
+          options.admissions,
+          options.privateCache,
+        ),
       false,
     );
     if (observed.source) {
@@ -3332,7 +3361,7 @@ async function executeComparison(request, environment = {}) {
   return result;
 }
 
-async function executeSelectedComparison(request, environment = {}) {
+async function executeSelectedComparison(request, environment = {}, block) {
   const suite = request.suite ?? request.scenario;
   if (
     request.jsPerformanceOnly &&
@@ -3408,8 +3437,10 @@ async function executeSelectedComparison(request, environment = {}) {
         "Registry evidence requires an absolute output directory",
       );
     assertRegistryQualificationOutputDirectory(environment.outputDirectory);
-    return executeComparisonCases(request, environment, entries);
+    return executeComparisonCases(request, environment, entries, block);
   }
+  if (block)
+    return executeComparisonCases(request, environment, block.entries, block);
   if (
     request.suite === "format-performance" ||
     request.scenario === "format-performance"
@@ -3620,7 +3651,197 @@ async function executeSelectedComparison(request, environment = {}) {
   );
 }
 
-async function executeComparisonCases(request, environment, available) {
+/** Shared admission callbacks for the controller and post-drain replay. */
+function blockOwners() {
+  return {
+    captureInstalledIdentity,
+    checkPilotHost,
+    nativeHostObservations,
+    prepareTimedCase,
+    replayBalancedPilot,
+    replayTimedCase,
+  };
+}
+
+/** Internal Job entry. Neither request nor environment can opt into this
+ * path. Resolve the original selection before applying campaign defaults. */
+export async function runProtectedBlock(input, publish) {
+  const {
+    request,
+    environment,
+    start,
+    grant,
+    method,
+    seed,
+    controls,
+    scratch,
+    dispatch,
+    directory,
+  } = frozenSnapshot(input);
+  if (
+    !grant?.gate ||
+    !grant.nonce ||
+    start?.protectedJob !== true ||
+    start.platform !== "win32" ||
+    typeof publish !== "function" ||
+    dispatch?.launch !== comparisonIdentity(start)
+  )
+    throw Error("Expected a protected comparison block launch");
+  const { output } = comparisonCampaignPaths(environment, repository);
+  const measurementHostPath = join(output, "host-observations.jsonl");
+  const { runBlockController } = await import("../performance/runner.mjs");
+  let handoff;
+  return runBlockController(
+    {
+      measurementHostPath,
+      nodeHeapMiB: start.requestedMemory.nodeHeapMiB,
+      memoryBudgetMiB: start.requestedMemory.jobMiB,
+    },
+    grant,
+    (result) => publish({ ...handoff, result }),
+    async () => {
+      const { selectBlock } = await import("../performance/block-plan.mjs");
+      const selection = await selectBlock(
+        request,
+        environment,
+        replayBalancedPilot,
+      );
+      if (selection.pilotClosure || !selection.expectedMeasurement.protectedJob)
+        throw Error("No admitted comparison block");
+      const { expectedMeasurement, entries, campaign } = selection;
+      assert.ok(campaign && selection.mode !== "PUBLIC_REGISTRY");
+      const recorded = await verifyMeasurementStart(
+        output,
+        expectedMeasurement,
+      );
+      if (comparisonIdentity(recorded) !== comparisonIdentity(start))
+        throw Error("Changed comparison block launch");
+      const selected = {
+        ...selection.environment,
+        expectedMeasurement,
+        measurementHostPath,
+        measurement: start,
+        ...(campaign && { campaignRevision: start.requestedSubject }),
+      };
+      if (usesJavaRdfLoad(selection.request, selected))
+        await assertJavaRdfLoadJob(selection.request, selected);
+      const { checkBlockAdmission } =
+        await import("../performance/block-host.mjs");
+      checkBlockAdmission(await nativeHostObservations(output), start.envelope);
+      selected.localSeeds = new Map(selected.localSeeds);
+      const options = await campaignEnvironment(
+        selection.request,
+        selected,
+        repository,
+      );
+      return executeSelectedComparison(selection.request, options, {
+        entries,
+        invocation: { request, environment, start },
+        binding: { method, seed, controls, scratch, dispatch, directory },
+        retain(originals) {
+          handoff = originals;
+        },
+      });
+    },
+  );
+}
+
+async function prepareBlockWorkload(block, attempt, options, java, confirm) {
+  const { admitBlock } = await import("../performance/block-plan.mjs");
+  const { candidate, executionId } = attempt;
+  const { start } = block.invocation;
+  const { scratch } = block.binding;
+  const { manifestSha256 } = java.helperBuild;
+  let admitted;
+  if (candidate.mode === "SOURCE") {
+    const { admitBlockSources } =
+      await import("../performance/block-subjects.mjs");
+    admitted = await admitBlockSources(start, candidate, scratch);
+  } else {
+    const { admitBlockPacked } =
+      await import("../performance/block-packed.mjs");
+    const settings = { ...options };
+    delete settings.admissions;
+    delete settings.javaLoadSeries;
+    admitted = await admitBlockPacked(
+      start,
+      candidate,
+      settings,
+      scratch,
+      captureInstalledIdentity,
+    );
+  }
+  const { installations } = admitted;
+  const acquisition = {
+    manifestSha256,
+    campaignBinding: options.campaignBinding,
+    ...(options.campaignPacked && {
+      candidateDirectory: options.candidateDirectory,
+    }),
+  };
+  const binding = frozenSnapshot({
+    ...block.binding,
+    acquisition,
+    installations,
+  });
+  for (const entry of block.entries)
+    await initializeCase(options.outputDirectory, entry);
+  const workload = await admitBlock(
+    { ...block.invocation, attempt, ...binding },
+    { ...blockOwners(), java },
+  );
+  const { environment, observations, pins } = workload;
+  const samples = [];
+  block.retain({ executionId, manifestSha256, binding, pins, samples });
+  const samplers = observations.map(({ caseId, jsRequest, nativeRequest }) =>
+    publicLoadSampler({
+      directory: join(options.outputDirectory, caseId),
+      environment: {
+        ...environment,
+        timeoutMs: options.timeoutMs,
+        measurement: attempt.protocols.measurement,
+        baselineSubject: binding.installations[2],
+      },
+      java,
+      jsRequest,
+      nativeRequest,
+      block: true,
+    }),
+  );
+  return {
+    block: frozenSnapshot(workload.block),
+    environment,
+    async sample(entry, slot, turn) {
+      const index = entry.n - 1;
+      if (
+        observations[index]?.caseId !== entry.caseId ||
+        entry.executionId !== executionId ||
+        slot.caseId !== entry.caseId ||
+        (turn.role === "baseline" && !binding.installations[2])
+      )
+        throw Error("Changed comparison worker selection");
+      const sample = await samplers[index](slot);
+      samples.push(frozenSnapshot(sample));
+      return sample;
+    },
+    async verify() {
+      await workload.verify();
+      await confirm();
+    },
+  };
+}
+
+async function initializeCase(output, entry) {
+  const directory = join(output, entry.caseId);
+  await mkdir(directory);
+  await publishComparisonJson(directory, "case.json", {
+    caseId: entry.caseId,
+    ...entry.definition,
+  });
+  return directory;
+}
+
+async function executeComparisonCases(request, environment, available, block) {
   const planned = request.plannedCases ? new Set(request.plannedCases) : null;
   const entries = planned
     ? available.filter(({ caseId }) => planned.has(caseId))
@@ -3849,7 +4070,10 @@ async function executeComparisonCases(request, environment, available) {
     isolatedLoad?.engines.includes("js")
   )
     options.admissions = new Map();
-  await installComparisonSubject(options);
+  // The protected adapter reopens campaign provenance. Only its private
+  // sibling admissions can install subjects for measurement.
+  if (!block) await installComparisonSubject(options);
+  else options.privateCache ??= null;
   const candidate = await observeComparisonSubject(options);
   if (!candidate)
     throw new Error("An installed candidate identity is required");
@@ -3870,7 +4094,9 @@ async function executeComparisonCases(request, environment, available) {
       packed,
       toolchain: campaignToolchain(
         repository,
-        options.campaignRevision,
+        block
+          ? environment.measurement.requestedSubject
+          : options.campaignRevision,
         packed,
       ),
     };
@@ -3931,19 +4157,17 @@ async function executeComparisonCases(request, environment, available) {
     },
   };
   const executionId = comparisonIdentity(inputs);
-  await publishComparisonJson(options.outputDirectory, "attempt.json", {
+  const attempt = {
     schemaVersion: 2,
     executionId,
     ...inputs,
     required: entries.map(({ caseId }) => caseId),
-  });
+  };
+  await publishComparisonJson(options.outputDirectory, "attempt.json", attempt);
+  if (block)
+    return prepareBlockWorkload(block, attempt, options, java, confirm);
   for (const entry of entries) {
-    const directory = join(options.outputDirectory, entry.caseId);
-    await mkdir(directory);
-    await publishComparisonJson(directory, "case.json", {
-      caseId: entry.caseId,
-      ...entry.definition,
-    });
+    const directory = await initializeCase(options.outputDirectory, entry);
     let result;
     try {
       result = await observeCase(
@@ -3965,27 +4189,30 @@ async function executeComparisonCases(request, environment, available) {
     const row = { input: entry.input.id, ...result, receipt };
     cases.push(options.publicReceipts ? publicCorpusRow(row) : row);
   }
-  const confirmed = await observeComparisonSubject(options);
-  if (comparisonIdentity(confirmed) !== comparisonIdentity(candidate)) {
-    throw new Error("Selected source changed during comparison");
+  async function confirm() {
+    const confirmed = await observeComparisonSubject(options);
+    if (comparisonIdentity(confirmed) !== comparisonIdentity(candidate)) {
+      throw new Error("Selected source changed during comparison");
+    }
+    if (options.balanced) await balancedBaseline(options, confirmed);
+    if ((await captureHarnessIdentity()) !== harnessSha256) {
+      throw new Error("Comparison harness changed during execution");
+    }
+    const confirmedClasspath = await admitReleasedClasspath(options);
+    const { jdk: confirmedJdk } = comparisonJavaTools(
+      options,
+      options.outputDirectory,
+    );
+    if (
+      comparisonIdentity(confirmedClasspath.identity) !==
+        comparisonIdentity(classpath.identity) ||
+      comparisonIdentity(confirmedJdk.identity) !==
+        comparisonIdentity(java.identity.jdk)
+    ) {
+      throw new Error("Java oracle bytes changed during comparison");
+    }
   }
-  if (options.balanced) await balancedBaseline(options, confirmed);
-  if ((await captureHarnessIdentity()) !== harnessSha256) {
-    throw new Error("Comparison harness changed during execution");
-  }
-  const confirmedClasspath = await admitReleasedClasspath(options);
-  const { jdk: confirmedJdk } = comparisonJavaTools(
-    options,
-    options.outputDirectory,
-  );
-  if (
-    comparisonIdentity(confirmedClasspath.identity) !==
-      comparisonIdentity(classpath.identity) ||
-    comparisonIdentity(confirmedJdk.identity) !==
-      comparisonIdentity(java.identity.jdk)
-  ) {
-    throw new Error("Java oracle bytes changed during comparison");
-  }
+  await confirm();
   const report = { schemaVersion: 2, action: "run", executionId, cases };
   if (!options.measurement)
     await publishComparisonJson(options.outputDirectory, "report.json", report);
@@ -4018,7 +4245,12 @@ async function balancedBaseline(options, candidate) {
     options.campaignDirectory,
     baseline,
     (root, consumer) =>
-      captureInstalledIdentity(root, consumer, options.admissions),
+      captureInstalledIdentity(
+        root,
+        consumer,
+        options.admissions,
+        options.privateCache,
+      ),
   );
 }
 
@@ -4163,8 +4395,174 @@ async function replayBalancedPilot(entries, evidence) {
   return analysis.pilot;
 }
 
+/** Internal migration entry. Leave existing callers and historical verify
+ * on their current route until the common reader is ready. */
+export async function runBlockCampaign(
+  request,
+  environment,
+  directory = join(homedir(), ".owlapi", "runs"),
+) {
+  if (usesJavaRdfLoad(request, environment))
+    ({ request, environment } = snapshotCampaign(request, environment));
+  else ({ request, environment } = structuredClone({ request, environment }));
+  assert.ok(measuresCampaign(request, environment));
+  assert.ok(isAbsolute(directory));
+  for (const key of [
+    "campaignCandidate",
+    "campaignRuntime",
+    "packageDirectory",
+    "admissions",
+  ])
+    assert.equal(environment[key], undefined, "Unexpected " + key);
+  environment.localSeeds = [...(environment.localSeeds ?? [])];
+  const invocation = JSON.parse(JSON.stringify({ request, environment }));
+  assert.equal(
+    usesJavaRdfLoad(invocation.request, invocation.environment),
+    usesJavaRdfLoad(request, environment),
+  );
+  const { measurementMethod } = await import("../performance/plan.mjs");
+  const method = await measurementMethod();
+  const { selectBlock } = await import("../performance/block-plan.mjs");
+  const selection = await selectBlock(
+    invocation.request,
+    invocation.environment,
+    replayBalancedPilot,
+  );
+  assert.ok(!selection.pilotClosure, "Pilot closed without confirmation");
+  const { expectedMeasurement, campaign, mode } = selection;
+  assert.ok(campaign && expectedMeasurement.protectedJob);
+  assert.ok(mode === "SOURCE" || mode === "INSTALLED_CANDIDATE");
+  if (invocation.environment.privateCache !== undefined) {
+    const cache = invocation.environment.privateCache;
+    assert.ok(
+      isAbsolute(cache) && (await realpath(cache)) === cache,
+      "Expected an explicit physical private cache",
+    );
+  }
+  return runMeasuredCampaign(
+    selection.request,
+    { ...selection.environment, expectedMeasurement },
+    { invocation, selection, directory, method },
+  );
+}
+
+async function measureProtectedBlock(request, environment, output, owner) {
+  const { invocation, selection, directory, method } = owner;
+  const { admitBlock } = await import("../performance/block-plan.mjs");
+  const { protectedHandoff, checkLaunchReceipts } =
+    await import("../performance/block-owner.mjs");
+  const { resolveLoads } = await import("../performance/plan.mjs");
+  const { blockRoles, newRunId } = await import("../performance/records.mjs");
+  const { measureBlock } = await import("../performance/runner.mjs");
+  const { workspace } = comparisonCampaignPaths(environment, repository);
+  const controls = await resolveLoads(
+    selection.selected,
+    selection.catalogue,
+    environment.cacheDirectory ?? join(workspace, "cache"),
+    false,
+  );
+  const start = environment.measurement;
+  const roles = blockRoles({
+    engine: request.jsPerformanceOnly ? "javascript" : "mixed",
+    balanced: environment.balanced?.plan,
+  });
+  const dispatch = {
+    campaign: newRunId(),
+    attempt: 1,
+    follows: null,
+    predecessor: null,
+    launch: comparisonIdentity(start),
+    roster: roles.map(() => newRunId()),
+  };
+  await mkdir(directory, { recursive: true });
+  const root = await mkdtemp(join(await realpath(tmpdir()), "owlapi-block-"));
+  let keepScratch = false;
+  try {
+    let scratch = root;
+    if (selection.mode === "SOURCE") {
+      scratch = [join(root, "arm-0"), join(root, "arm-1")];
+      for (const path of scratch) await mkdir(path);
+    }
+    const input = {
+      ...invocation,
+      method,
+      controls,
+      scratch,
+      dispatch,
+      directory,
+      start,
+      seed: randomBytes(4).toString("hex"),
+    };
+    const handoff = protectedHandoff(
+      input,
+      output,
+      (block) =>
+        runWindowsComparisonJob(
+          request,
+          environment,
+          fileURLToPath(import.meta.url),
+          block,
+        ),
+      nativeHostObservations,
+      async (retained, { pins, samples, manifestSha256 }) => {
+        const original = await campaignEnvironment(
+          { ...request, action: "verify" },
+          environment,
+          repository,
+        );
+        const acquisition = {
+          manifestSha256,
+          campaignBinding: original.campaignBinding,
+          ...(environment.campaignPacked && {
+            candidateDirectory: original.candidateDirectory,
+          }),
+        };
+        assert.ok(jsonEquals(retained.acquisition, acquisition));
+        const verification = {
+          ...original,
+          packageDirectory: repository,
+          admissions: new Map(),
+          privateCache: original.privateCache ?? null,
+        };
+        const candidate = await observeComparisonSubject(verification);
+        assert.ok(jsonEquals(candidate, retained.attempt.candidate));
+        if (original.balanced) await balancedBaseline(verification, candidate);
+        assert.ok(Array.isArray(pins), "Missing retained semantic pins");
+        const owners = blockOwners();
+        const admitted = await admitBlock(retained, owners, pins);
+        await checkLaunchReceipts(
+          output,
+          retained,
+          samples,
+          blockLaunchReceipt,
+        );
+        await admitted.verify();
+        return { block: admitted.block, samples, previous: [] };
+      },
+    );
+    const paths = await measureBlock({
+      request,
+      environment,
+      output,
+      ...handoff,
+    });
+    return {
+      campaign: dispatch.campaign,
+      runs: paths,
+      status: "verification-required",
+    };
+  } catch (error) {
+    // dispatchComparisonController also drains failed launches. A failed
+    // drain alone leaves a possible live writer in this private directory.
+    keepScratch = error instanceof ControllerDrainError;
+    throw error;
+  } finally {
+    if (!keepScratch) await rm(root, { recursive: true, force: true });
+  }
+}
+
 /** Keep the host window reserved through launcher settlement and evidence capture. */
-async function runMeasuredCampaign(request, environment) {
+async function runMeasuredCampaign(request, environment, owner) {
   const { output } = comparisonCampaignPaths(environment, repository);
   if (!output || !isAbsolute(output))
     throw Error(
@@ -4190,6 +4588,7 @@ async function runMeasuredCampaign(request, environment) {
         ? environment.memoryBudgetMiB
         : undefined,
     };
+    if (owner) return measureProtectedBlock(request, options, output, owner);
     try {
       if (early.protectedJob) {
         report = await runWindowsComparisonJob(
@@ -4569,6 +4968,60 @@ function parseComparisonArguments([action, ...args]) {
   ];
 }
 
+/** Private comparison process entry. */
+export async function runComparisonWorker(mode, path) {
+  const { request, environment, block } = await readJson(path);
+  if (mode === "--node-heap-comparison") {
+    if (
+      process.platform === "win32" ||
+      request.action !== "run" ||
+      request.suite !== "api-benchmarks" ||
+      !process.execArgv.includes(nodeHeapArguments(environment)[0])
+    )
+      throw Error("The API comparison requires its requested Node heap");
+  } else if (
+    process.platform !== "win32" ||
+    process.env.OWLAPI_COMPARISON_JOB_MIB !==
+      String(environment.memoryBudgetMiB) ||
+    process.env.OWLAPI_COMPARISON_NODE_HEAP_MIB !==
+      String(environment.nodeHeapMiB) ||
+    (request.action !== "run" && mode !== "--protected-java-rdf-load")
+  ) {
+    throw new Error(
+      "A Windows memory job is required for the comparison worker",
+    );
+  }
+  const guarded = mode === "--protected-java-rdf-load";
+  if (guarded !== usesJavaRdfLoad(request, environment))
+    throw Error(
+      "The native javaRdfLoad switch must match the selected campaign",
+    );
+  if (guarded) {
+    if (
+      environment.measurementHostPath !==
+      process.env.OWLAPI_COMPARISON_HOST_PATH
+    )
+      throw Error(
+        "The javaRdfLoad Job requires the selected host observation path",
+      );
+    await assertJavaRdfLoadJob(request, environment);
+  }
+  environment.localSeeds = new Map(environment.localSeeds);
+  const publish = (result) =>
+    publishComparisonJson(dirname(path), "result.json", result);
+  if (block !== undefined) {
+    assert.ok(mode !== "--node-heap-comparison");
+    const { verifyBlockLaunch } = await import("../performance/block-host.mjs");
+    const { output } = comparisonCampaignPaths(environment, repository);
+    await verifyBlockLaunch({ request, environment, output });
+    assert.deepEqual(block.request, request);
+    assert.deepEqual(block.start, environment.measurement);
+    assert.equal(block.dispatch.launch, comparisonIdentity(block.start));
+    assert.equal(usesJavaRdfLoad(block.request, block.environment), guarded);
+    await runProtectedBlock(block, publish);
+  } else await publish(await executeComparison(request, environment));
+}
+
 if (
   process.argv[1] &&
   pathToFileURL(resolve(process.argv[1])).href === import.meta.url
@@ -4581,50 +5034,7 @@ if (
         "--node-heap-comparison",
       ].includes(process.argv[2])
     ) {
-      const { request, environment } = await readJson(process.argv[3]);
-      if (process.argv[2] === "--node-heap-comparison") {
-        if (
-          process.platform === "win32" ||
-          request.action !== "run" ||
-          request.suite !== "api-benchmarks" ||
-          !process.execArgv.includes(nodeHeapArguments(environment)[0])
-        )
-          throw Error("The API comparison requires its requested Node heap");
-      } else if (
-        process.platform !== "win32" ||
-        process.env.OWLAPI_COMPARISON_JOB_MIB !==
-          String(environment.memoryBudgetMiB) ||
-        process.env.OWLAPI_COMPARISON_NODE_HEAP_MIB !==
-          String(environment.nodeHeapMiB) ||
-        (request.action !== "run" &&
-          process.argv[2] !== "--protected-java-rdf-load")
-      ) {
-        throw new Error(
-          "A Windows memory job is required for the comparison worker",
-        );
-      }
-      const guarded = process.argv[2] === "--protected-java-rdf-load";
-      if (guarded !== usesJavaRdfLoad(request, environment))
-        throw Error(
-          "The native javaRdfLoad switch must match the selected campaign",
-        );
-      if (guarded) {
-        if (
-          environment.measurementHostPath !==
-          process.env.OWLAPI_COMPARISON_HOST_PATH
-        )
-          throw Error(
-            "The javaRdfLoad Job requires the selected host observation path",
-          );
-        await assertJavaRdfLoadJob(request, environment);
-      }
-      environment.localSeeds = new Map(environment.localSeeds);
-      const result = await executeComparison(request, environment);
-      await publishComparisonJson(
-        dirname(process.argv[3]),
-        "result.json",
-        result,
-      );
+      await runComparisonWorker(process.argv[2], process.argv[3]);
     } else {
       const result = await runComparison(
         ...parseComparisonArguments(process.argv.slice(2)),

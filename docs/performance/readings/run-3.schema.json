@@ -1710,7 +1710,8 @@
           "uniqueItems": true
         },
         "dependencies": {
-          "const": []
+          "type": "array",
+          "maxItems": 0
         },
         "installed": {
           "$ref": "run-1.schema.json#/$defs/sha"

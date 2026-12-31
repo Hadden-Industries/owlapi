@@ -44,22 +44,26 @@ function same(actual, expected) {
 // Match the launcher's GlobalMemoryStatusEx total and integer division.
 // The admission event follows Job creation. Its counters are not the
 // earlier budget-plus-reserve check performed by the native launcher.
-export function checkBlockTelemetry(events, envelope, physicalBytes) {
+export function checkBlockAdmission(
+  events,
+  envelope,
+  physicalBytes = totalmem(),
+) {
   const [start, admission] = events;
-  const final = events.at(-1);
   assert.equal(start.kind, "start");
   assert.equal(start.intervalMs, 1000);
   assert.equal(admission.kind, "admission");
   assert.equal(admission.status, "admitted");
   assert.equal(admission.reason, null);
   assert.equal(admission.budgetMiB, envelope.windowsJobMiB);
-  assert.ok(admitsPerformanceProcessor(admission.processor));
-  assert.equal(final.kind, "final");
-  assert.equal(final.status, "exited");
-  assert.equal(final.exitCode, 0);
-  assert.equal(final.reason, null);
-  assert.ok(admitsFixedReserve(envelope, events));
-  if (envelope.name !== "javaRdfLoad") {
+  assert.ok(
+    admitsPerformanceProcessor(admission.processor),
+    "Missing performance affinity",
+  );
+  if (envelope.name === "javaRdfLoad") {
+    assert.equal(envelope.windowsReserveMiB, 1024);
+    assert.equal(admission.reserveBytes, 1024 ** 3);
+  } else {
     assert.ok(Number.isSafeInteger(physicalBytes) && physicalBytes > 0);
     assert.equal(
       admission.reserveBytes,
@@ -69,6 +73,21 @@ export function checkBlockTelemetry(events, envelope, physicalBytes) {
       ),
     );
   }
+  assert.ok(
+    coversMemoryReserve(admission, admission.reserveBytes),
+    "Insufficient comparison reserve",
+  );
+  return admission;
+}
+
+export function checkBlockTelemetry(events, envelope, physicalBytes) {
+  const admission = checkBlockAdmission(events, envelope, physicalBytes);
+  const final = events.at(-1);
+  assert.equal(final.kind, "final");
+  assert.equal(final.status, "exited");
+  assert.equal(final.exitCode, 0);
+  assert.equal(final.reason, null);
+  assert.ok(admitsFixedReserve(envelope, events));
   let previous = 0;
   for (const [index, event] of events.entries()) {
     assert.equal(event.schemaVersion, 1);

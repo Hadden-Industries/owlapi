@@ -6399,6 +6399,11 @@ it("binds signed comparison sources to the runtime without archive fallback", as
   const { schedule, rows, dispatch } = await comparisonExample();
   const subject = signedBlockSubject(schedule.packages[0]);
   schedule.packages[0] = subject;
+  for (const dependencies of [["unexpected"], {}, null]) {
+    subject.dependencies = dependencies;
+    expect(() => planDigest(schedule, rows)).toThrow();
+  }
+  subject.dependencies = structuredClone([]);
   expect(blockHeaders(schedule, rows, dispatch)).toHaveLength(2);
   schedule.envelope = "constrainedHost";
   Object.assign(dispatch.environment, { heapMiB: 384, jobMiB: 1024 });

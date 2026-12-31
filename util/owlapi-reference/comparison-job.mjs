@@ -571,7 +571,12 @@ export function comparisonJobMemory(environment) {
   return { budgetMiB, nodeHeapMiB };
 }
 
-export async function runWindowsComparisonJob(request, environment, worker) {
+export async function runWindowsComparisonJob(
+  request,
+  environment,
+  worker,
+  block,
+) {
   const javaRdfLoad = usesJavaRdfLoad(request, environment);
   if (javaRdfLoad) {
     // Capture data before the first await. Never invoke caller serialization hooks.
@@ -630,6 +635,7 @@ export async function runWindowsComparisonJob(request, environment, worker) {
         { windowsHide: true, encoding: "utf8", maxBuffer: 32 * 1024 * 1024 },
       ),
     javaRdfLoad ? assertJavaRdfLoadJob : undefined,
+    block,
   );
 }
 
@@ -667,13 +673,20 @@ export function comparisonNodeHeapFlag(heap) {
   return "--max-old-space-size=" + heap;
 }
 
-async function comparisonChild(request, environment, launch, validateWire) {
+async function comparisonChild(
+  request,
+  environment,
+  launch,
+  validateWire,
+  block,
+) {
   const directory = await mkdtemp(join(tmpdir(), "owlapi-comparison-job-"));
   try {
     const path = join(directory, "request.json");
     const payload =
       JSON.stringify({
         request,
+        block,
         environment: {
           ...environment,
           localSeeds: [...(environment.localSeeds ?? [])],
