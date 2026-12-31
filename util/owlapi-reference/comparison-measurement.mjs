@@ -297,6 +297,15 @@ function checkMeasurementEnvelope(protocol, selected, identity) {
     throw Error("javaRdfLoad requires a matching protected measurement plan");
 }
 
+export function coversMemoryReserve(event, reserve) {
+  return (
+    counter(event.availableRamBytes) &&
+    event.availableRamBytes >= reserve &&
+    counter(event.commitHeadroomBytes) &&
+    event.commitHeadroomBytes >= reserve
+  );
+}
+
 /** Only javaRdfLoad requires a fixed reserve attested by the native launcher. */
 export function admitsFixedReserve(envelope, observations) {
   if (envelope?.name !== "javaRdfLoad") return true;
@@ -321,11 +330,19 @@ export function admitsFixedReserve(envelope, observations) {
         ((index === 1 ||
           index === observations.length - 1 ||
           event?.kind === "periodic") &&
-          counter(event.availableRamBytes) &&
-          event.availableRamBytes >= admission.reserveBytes &&
-          counter(event.commitHeadroomBytes) &&
-          event.commitHeadroomBytes >= admission.reserveBytes),
+          coversMemoryReserve(event, admission.reserveBytes)),
     )
+  );
+}
+
+export function admitsPerformanceProcessor(processor) {
+  return (
+    processor?.classification === "performance-only" &&
+    declaresPerformanceAffinity(processor) &&
+    counter(processor.availableLogicalProcessors) &&
+    processor.availableLogicalProcessors > 0 &&
+    counter(processor.totalLogicalProcessors) &&
+    processor.availableLogicalProcessors <= processor.totalLogicalProcessors
   );
 }
 
@@ -344,17 +361,7 @@ function checkWindowsHost(plan, windows, host, activity, fixedReserve) {
   const processor = admission.processor;
   if (processor?.classification === "includes-efficiency")
     return "efficiency-core-affinity";
-  if (
-    admission.status !== "admitted" ||
-    processor?.classification !== "performance-only" ||
-    !declaresPerformanceAffinity(processor) ||
-    !counter(processor.availableLogicalProcessors) ||
-    processor.availableLogicalProcessors === 0 ||
-    !counter(processor.totalLogicalProcessors) ||
-    processor.availableLogicalProcessors > processor.totalLogicalProcessors ||
-    !Array.isArray(processor.coreClasses) ||
-    !processor.coreClasses.length
-  )
+  if (admission.status !== "admitted" || !admitsPerformanceProcessor(processor))
     return "processor-class-unverified";
   const strict = !activity || activity.limit === "strict";
   if (

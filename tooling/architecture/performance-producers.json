@@ -757,7 +757,7 @@
       ],
       "callers": "Comparison controllers",
       "subject": "Host and worker roster",
-      "operation": "Seal admission and assess background CPU and reserves",
+      "operation": "Seal admission, bind preserve-load/1 to the standard controller and a separate 512 MiB child, and assess background CPU and reserves",
       "metrics": "Date.now ms, CPU fractions, bytes",
       "output": "Host envelope",
       "readers": "Comparison and report update",
@@ -1215,12 +1215,12 @@
       ],
       "callers": "Runner",
       "subject": "Local measurement host",
-      "operation": "Observe QoS and memory admission",
+      "operation": "Observe QoS and memory admission and derive preserve-load/1 worker flags from the live Windows Job",
       "metrics": "Host sampling ms and bytes",
       "output": "Host facts",
       "readers": "Runner",
       "replacement": "Common host controls",
-      "parity": "Preserve reserve checks and dedicated-first Linux rule.",
+      "parity": "Reject replayed host facts and mismatched CPU, reserve and heap settings. Preserve the dedicated-first Linux rule.",
       "retirement": "Keep one owner while referenced. Remove duplicates after parity."
     },
     {

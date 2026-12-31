@@ -1,4 +1,5 @@
 import { readFile } from "node:fs/promises";
+import { isDeepStrictEqual } from "node:util";
 import { sha256 } from "./comparison-evidence.mjs";
 
 const file = new URL(
@@ -82,7 +83,61 @@ export async function readComparisonBudgets() {
 
 /** Freeze a named envelope and its exact policy bytes before setting child limits. */
 export async function selectComparisonEnvelope(environment, inputs) {
-  const { budget, sha256 } = await readComparisonBudgets();
+  return selectEnvelope(environment, inputs, await readComparisonBudgets());
+}
+
+/** Select limits for an independently verified subject. Historical source pins
+ * are provenance, never permission to substitute the live measurement runtime. */
+export async function selectPreserveLoadEnvelope(request) {
+  const { protocol, source } = request;
+  if (
+    protocol !== "preserve-load/1" ||
+    !["npm", "archive", "signed-source"].includes(source) ||
+    !isDeepStrictEqual(request, { protocol, source }) ||
+    process.platform !== "win32" ||
+    process.arch !== "x64"
+  )
+    throw Error("Expected guarded preserve-load/1 subject on Windows x64");
+  const pin = await readFile(
+    new URL("../../.node-version", import.meta.url),
+    "utf8",
+  );
+  const node = "v" + pin.trim();
+  if (node !== "v26.15.1" || process.version !== node)
+    throw Error("Expected pinned Node for preserve-load/1");
+
+  const policy = await readComparisonBudgets();
+  const setting = policy.budget.protocols?.[protocol];
+  if (
+    !isDeepStrictEqual(setting, {
+      controller: "standard",
+      worker: { nodeHeapMiB: 512, exposeGc: true },
+    })
+  )
+    throw Error("Unsupported preserve-load/1 budget");
+  const { envelope } = selectEnvelope(
+    { envelopeName: setting.controller },
+    [],
+    policy,
+  );
+  if (
+    envelope.windowsJobMiB !== 4096 ||
+    envelope.nodeHeapMiB !== 2048 ||
+    Object.hasOwn(envelope, "windowsReserveMiB")
+  )
+    throw Error("Expected standard Windows Job for preserve-load/1");
+  return Object.freeze({
+    protocol,
+    source,
+    node,
+    platform: process.platform,
+    arch: process.arch,
+    controller: Object.freeze(envelope),
+    worker: Object.freeze(setting.worker),
+  });
+}
+
+function selectEnvelope(environment, inputs, { budget, sha256 }) {
   const automatic = new Set(
     inputs.map(
       (id) =>

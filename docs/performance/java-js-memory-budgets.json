@@ -34,6 +34,15 @@
       "processorClass": "performance"
     }
   },
+  "protocols": {
+    "preserve-load/1": {
+      "controller": "standard",
+      "worker": {
+        "nodeHeapMiB": 512,
+        "exposeGc": true
+      }
+    }
+  },
   "fixtureEnvelopes": {
     "default": "standard",
     "extraLarge": {}

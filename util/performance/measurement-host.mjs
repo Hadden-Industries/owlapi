@@ -1,11 +1,50 @@
 import { open, readFile } from "node:fs/promises";
 import { cpus, arch, release } from "node:os";
+import { isDeepStrictEqual } from "node:util";
 import { setTimeout as delay } from "node:timers/promises";
+import { comparisonNodeHeapFlag } from "../owlapi-reference/comparison-job.mjs";
+import { selectPreserveLoadEnvelope } from "../owlapi-reference/comparison-envelopes.mjs";
 import {
+  admitsPerformanceProcessor,
   backgroundActivity,
   backgroundCpuProtocol,
+  coversMemoryReserve,
 } from "../owlapi-reference/comparison-measurement.mjs";
 import { observeProcessQos } from "./process-qos.mjs";
+
+// Only a live controller can query its own observations. Never serialize a grant
+// or reconstruct one from an archived environment.
+const admissions = new WeakMap();
+
+/** Derive argv immediately before each fresh process. The guarded launcher
+ * checks budget plus reserve before admission and reserve on every poll. */
+export async function preserveLoadWorkerFlags(request, frozen, host) {
+  const selected = await selectPreserveLoadEnvelope(request);
+  const { controller, worker } = selected;
+  const admission = await admissions.get(host)?.();
+  const reserve = admission?.reserveBytes;
+  if (
+    !isDeepStrictEqual(frozen, selected) ||
+    process.env.OWLAPI_COMPARISON_JOB_MIB !==
+      String(controller.windowsJobMiB) ||
+    process.env.OWLAPI_COMPARISON_NODE_HEAP_MIB !==
+      String(controller.nodeHeapMiB) ||
+    process.env.NODE_OPTIONS !==
+      comparisonNodeHeapFlag(controller.nodeHeapMiB) ||
+    admission?.budgetMiB !== controller.windowsJobMiB ||
+    !admitsPerformanceProcessor(admission.processor) ||
+    // Use the native physical-memory calculation within its standard bounds.
+    // The protected javaRdfLoad switch has a different Job and 1 GiB reserve.
+    !Number.isSafeInteger(reserve) ||
+    reserve < 2 * 1024 ** 3 ||
+    reserve > 6 * 1024 ** 3
+  )
+    throw Error("No matching preserve-load/1 Windows Job admission");
+  return Object.freeze([
+    "--expose-gc",
+    comparisonNodeHeapFlag(worker.nodeHeapMiB),
+  ]);
+}
 
 /** Observe the effective platform settings and retain only the native
  * accounting intervals needed by the next worker. Linux has no Windows Job. */
@@ -86,7 +125,7 @@ export async function measurementHost({
     Number(process.env.OWLAPI_COMPARISON_NODE_HEAP_MIB) !== nodeHeapMiB
   )
     throw Error("No matching Windows Job admission");
-  return {
+  const host = {
     environment: {
       ...environment,
       jobMiB: admission.budgetMiB,
@@ -139,4 +178,22 @@ export async function measurementHost({
       }
     },
   };
+  admissions.set(host, async () => {
+    await poll();
+    if (
+      start.schemaVersion !== 1 ||
+      events
+        .slice(1)
+        .some(
+          (event) =>
+            event.schemaVersion !== 1 ||
+            (event !== admission && event.kind !== "periodic") ||
+            !coversMemoryReserve(event, admission.reserveBytes),
+        ) ||
+      Number(process.env.OWLAPI_COMPARISON_NODE_HEAP_MIB) !== nodeHeapMiB
+    )
+      return null;
+    return admission;
+  });
+  return host;
 }
