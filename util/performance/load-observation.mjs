@@ -1,3 +1,25 @@
+import { comparisonIdentity } from "../owlapi-reference/comparison-evidence.mjs";
+
+/** Bind post-checkpoint evidence to the exact failed operation, including
+ * its typed diagnostics. Never promote a partial load to an observation. */
+export function verifiedRejection(
+  operation,
+  { failedSettings, settingsMismatch, network },
+) {
+  return {
+    ...operation,
+    failedSettings,
+    outcome: comparisonIdentity({
+      failure: operation.outcome,
+      failedSettings,
+      settingsMismatch,
+      network,
+    }),
+    ...((network || settingsMismatch) && { status: "mismatch" }),
+    ...(settingsMismatch && { reason: "settings" }),
+  };
+}
+
 /** Only local checks assign verification codes. Package errors remain opaque. */
 export class VerificationError extends Error {
   #code;
@@ -40,7 +62,16 @@ export function needsBindingObservation({ reason, peak, load }) {
 
 /** A completed comparison needs evidence for every clock. An interruption
  * during verification can still leave just the verified cold observation. */
-export function hasComparisonEvidence({ status, reason, load, observations }) {
+export function hasComparisonEvidence({
+  status,
+  reason,
+  load,
+  observations,
+  phase,
+  failedSettings,
+}) {
+  if (phase && reason === "settings")
+    return status === "mismatch" && failedSettings !== undefined;
   return (
     status !== "mismatch" ||
     !["counts", "settings"].includes(reason) ||

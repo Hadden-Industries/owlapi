@@ -610,6 +610,17 @@
       ],
       "additionalProperties": false
     },
+    "failedSettings": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/sha"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Effective settings digest for an unsuccessful load, independent of completed observations. Null indicates unreadable settings. An interrupted checkpoint can lack verification entirely."
+    },
     "outcome": {
       "oneOf": [
         {
@@ -707,16 +718,22 @@
             "reason": {
               "enum": [
                 "acquisition",
+                "settings",
                 "launch"
               ],
-              "description": "Input I/O failed or the precheck process could not start. For launch loss the outcome hashes only the status and reason."
+              "description": "The input was unavailable, settings failed verification or the precheck process could not start. For launch loss the outcome hashes only the status and reason."
+            },
+            "failedSettings": {
+              "$ref": "#/$defs/failedSettings"
             },
             "phase": {
               "enum": [
+                "public-load",
+                "source-construction",
                 "root-acquisition",
                 "import-acquisition"
               ],
-              "description": "Identifies the failed input without recording a local path."
+              "description": "Stage at which the unsuccessful precheck load ended."
             },
             "replayFailed": {
               "const": true,
@@ -983,6 +1000,9 @@
                 "import-acquisition"
               ],
               "description": "Stage at which the unsuccessful load ended."
+            },
+            "failedSettings": {
+              "$ref": "#/$defs/failedSettings"
             },
             "refusalLoad": {
               "$ref": "#/$defs/positive",

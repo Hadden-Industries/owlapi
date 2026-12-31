@@ -18,7 +18,11 @@ import {
 import { loadPublicApi } from "../owlapi-reference/comparison-subject.mjs";
 import { failureOutcome as failure } from "./failure-outcome.mjs";
 import { importEvidence } from "./import-evidence.mjs";
-import { loadDifference, VerificationError } from "./load-observation.mjs";
+import {
+  loadDifference,
+  VerificationError,
+  verifiedRejection,
+} from "./load-observation.mjs";
 import { modelOutcome } from "./model-outcome.mjs";
 import { observeProcessQos } from "./process-qos.mjs";
 import { restrictWorkerEnvironment } from "./worker-environment.mjs";
@@ -64,8 +68,8 @@ function cacheDisabled() {
 
 // Check the shared source clock even when the requested metric discards timings.
 function checkTrial({ configuration, sourceClock }, sample) {
-  const { sampleId, imports, loaderOptions = {}, sourceTransport } = request;
-  const { transport } = readSourceLoadTrial(
+  const { sampleId, imports, loaderOptions = {} } = request;
+  readSourceLoadTrial(
     {
       sampleId,
       status: "completed",
@@ -81,33 +85,35 @@ function checkTrial({ configuration, sourceClock }, sample) {
     "js",
     { sampleId, count: 1 },
   );
-  if (
-    transport.root !== sourceTransport ||
-    transport.imports.some((item) => item.transport !== sourceTransport) ||
-    configuration.getBehaviorProfileId() !== request.behaviorProfileId ||
-    configuration.parsingMode !== request.parsingMode ||
-    Object.entries(loaderOptions).some(
-      ([key, value]) => configuration[key] !== value,
-    )
-  )
-    throw new VerificationError(
-      "loader-settings",
-      "Unexpected loader settings",
-    );
 }
 
-function settingsDigest({ configuration, sourceClock }) {
+// Read each getter once so the digest describes the values actually checked.
+// No clock or completed model is required to observe loader configuration.
+function observeSettings({ configuration, sourceClock }) {
+  const { loaderOptions = {}, sourceTransport } = request;
+  const profile = configuration.getBehaviorProfileId();
+  const parsingMode = configuration.parsingMode;
+  const transport = sourceClock.transport;
+  const requested = new Map(
+    Object.keys(loaderOptions).map((key) => [key, configuration[key]]),
+  );
+  const setting = (key) =>
+    requested.has(key) ? requested.get(key) : configuration[key];
   const limits = {};
-  for (const key of Object.keys(configuration)) {
+  for (const key of new Set([
+    ...Object.keys(configuration),
+    ...requested.keys(),
+  ])) {
     if (!/^max[A-Z]|^timeoutMs$/u.test(key)) continue;
-    const value = configuration[key];
+    const value = setting(key);
+    if (value === undefined && requested.has(key)) continue;
     if (value === Infinity) limits[key] = "unlimited";
     else if (Number.isSafeInteger(value) && value >= 0) limits[key] = value;
     else throw new VerificationError("loader-limit", "Invalid loader limit");
   }
   // Java reads this private limit through a getter. Mirror the XML policy's
   // signed-int parsing and effective unlimited value without importing local OWLAPI.
-  if (configuration.getBehaviorProfileId() === "java-owlapi-5.5.1") {
+  if (profile === "java-owlapi-5.5.1") {
     const raw = configuration.getEntityExpansionLimit();
     const value = Number(raw);
     if (!/^[+-]?\d+$/u.test(raw) || value < -2147483648 || value > 2147483647)
@@ -128,15 +134,28 @@ function settingsDigest({ configuration, sourceClock }) {
     "rdfDatasetGraphPolicy",
     "missingImportHandling",
   ]) {
-    options[key] = configuration[key] ?? null;
+    options[key] = setting(key) ?? null;
   }
-  return comparisonIdentity({
-    profile: configuration.getBehaviorProfileId(),
-    parsingMode: configuration.parsingMode,
-    limits,
-    options,
-    transport: sourceClock.transport,
-  });
+  for (const [key, value] of requested)
+    if (!Object.hasOwn(limits, key) && !Object.hasOwn(options, key))
+      options[key] = value ?? null;
+  return {
+    settings: comparisonIdentity({
+      profile,
+      parsingMode,
+      limits,
+      options,
+      transport,
+    }),
+    matches:
+      transport.root === sourceTransport &&
+      transport.imports.every((item) => item.transport === sourceTransport) &&
+      profile === request.behaviorProfileId &&
+      parsingMode === request.parsingMode &&
+      Object.entries(loaderOptions).every(
+        ([key, value]) => requested.get(key) === value,
+      ),
+  };
 }
 
 function axiomCount(ontology, directCounts) {
@@ -278,18 +297,25 @@ async function measure(resolveImport) {
     });
 
     if (sample.failed) {
+      const typed = failure(
+        sample.phase.endsWith("-acquisition")
+          ? "lost"
+          : replay
+            ? "mismatch"
+            : "refused",
+        sample.phase,
+        sample.error,
+      );
       const rejected = {
         ...(networkAttempted()
-          ? failure("mismatch", "network")
-          : failure(
-              sample.phase.endsWith("-acquisition")
-                ? "lost"
-                : replay
-                  ? "mismatch"
-                  : "refused",
-              sample.phase,
-              sample.error,
-            )),
+          ? {
+              status: "mismatch",
+              outcome: comparisonIdentity({
+                network: true,
+                failure: typed.outcome,
+              }),
+            }
+          : typed),
         attempt: timed ? index + 1 : 1,
         phase: sample.phase,
         ...(timed && {
@@ -297,9 +323,25 @@ async function measure(resolveImport) {
           refusalManager: sample.wallNanos,
         }),
       };
-      if (!untimed && index === 0)
-        await checkpoint("after", { module: binding, ...rejected });
-      return rejected;
+      const cold = !untimed && index === 0;
+      if (cold) await checkpoint("after", { module: binding, ...rejected });
+      let actual;
+      try {
+        actual = observeSettings(prepared);
+      } catch {
+        // A broken getter cannot erase the original refusal or its clocks.
+      }
+      await setImmediate();
+      const evidence = {
+        failedSettings: actual?.settings ?? null,
+        settingsMismatch:
+          !actual?.matches ||
+          (counts !== undefined && counts.settings !== actual.settings),
+        network: networkAttempted(),
+      };
+      if (cold && request.retainProgress)
+        await flush({ kind: "rejection", module: binding, ...evidence });
+      return verifiedRejection(rejected, evidence);
     }
     if (timed) {
       load.push(sample.sourceToLoadNanos);
@@ -317,18 +359,24 @@ async function measure(resolveImport) {
     if (network) return network;
     const root = sample.ontology;
     const directCounts = untimed ? new Map() : undefined;
-    let current, closure, proof;
+    let current, closure, proof, actual;
     try {
       closure = sample.manager.getImportsClosure(root);
       proof = importEvidence(request, sample, closure);
+      actual = observeSettings(prepared);
       current = {
         ...closureCounts(root, closure, proof.acquisition, directCounts),
-        settings: settingsDigest(prepared),
+        settings: actual.settings,
       };
     } catch (error) {
       return mismatch("verification", error, counts);
     }
     try {
+      if (!actual.matches)
+        throw new VerificationError(
+          "loader-settings",
+          "Unexpected loader settings",
+        );
       checkTrial(prepared, sample);
     } catch (error) {
       return {

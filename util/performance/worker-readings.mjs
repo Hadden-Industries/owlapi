@@ -6,6 +6,7 @@ import {
   loadDifference,
   needsBindingObservation,
   requiresColdObservation,
+  verifiedRejection,
 } from "./load-observation.mjs";
 import {
   resolutionMonitor,
@@ -174,6 +175,12 @@ export function precheckOutcome(number, sample, failure, qos) {
     case: number,
     module: sample?.module ?? null,
     outcome: sample?.outcome ?? comparisonIdentity(failure),
+    ...(sample?.failedSettings !== undefined && {
+      failedSettings: sample.failedSettings,
+      phase: sample.phase,
+    }),
+    ...(sample?.phase &&
+      sample.reason === "settings" && { reason: "settings" }),
     ...(sample?.replayFailed && { replayFailed: true }),
     ...(sample?.observations && { observations: sample.observations }),
     ...(sample &&
@@ -252,9 +259,18 @@ function classifyReading(sample, expected, metric, qos) {
     ...qosEvidence(sample, qos),
     ...(timed && clocks(sample)),
     ...(sample.outcome && { outcome: sample.outcome }),
+    ...(sample.failedSettings !== undefined && {
+      failedSettings: sample.failedSettings,
+    }),
     ...(sample.phase && { phase: sample.phase, attempt: sample.attempt }),
     ...(sample.status !== "completed" && coldEvidence(sample.cold, expected)),
   };
+  if (
+    sample.failedSettings !== undefined &&
+    (sample.failedSettings === null ||
+      (expected?.settings && expected.settings !== sample.failedSettings))
+  )
+    return { ...evidence, status: "mismatch", reason: "settings" };
   if (sample.status === "lost")
     return {
       ...evidence,
@@ -466,7 +482,8 @@ export function measurementProgress(
       checkBinding(current);
       checkClocks(current);
       requireProgress(
-        current.module &&
+        current.failedSettings === undefined &&
+          current.module &&
           (current.phase ||
             current.status === undefined ||
             (current.status === "mismatch" && digest(current.outcome))) &&
@@ -491,6 +508,22 @@ export function measurementProgress(
       return;
     }
     requireProgress(message.module === (progress.binding ?? null));
+    // The after checkpoint is acknowledged before settings getters run.
+    // Retain the checked rejection even if the worker exits before its verdict.
+    if (message.kind === "rejection") {
+      requireProgress(
+        !untimed &&
+          points === 2 &&
+          operation?.phase &&
+          operation.failedSettings === undefined &&
+          typeof message.network === "boolean" &&
+          typeof message.settingsMismatch === "boolean" &&
+          (digest(message.failedSettings) ||
+            (message.failedSettings === null && message.settingsMismatch)),
+      );
+      progress.operation = verifiedRejection(operation, message);
+      return;
+    }
     if (message.kind === "public") {
       requireProgress(
         untimed &&
@@ -542,6 +575,14 @@ export function measurementProgress(
     }
     requireProgress(message.kind === "verdict");
     checkClocks(message);
+    requireProgress(
+      message.phase
+        ? digest(message.failedSettings) ||
+            (message.failedSettings === null &&
+              message.reason === "settings" &&
+              message.status === "mismatch")
+        : message.failedSettings === undefined,
+    );
     requireProgress(
       message.status === "completed" ||
         (["unsupported", "failed", "mismatch", "refused", "lost"].includes(

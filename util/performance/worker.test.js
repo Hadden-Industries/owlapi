@@ -1447,6 +1447,119 @@ test("invalid OS counters are identified as lost observations", async () => {
   }
 });
 
+test("failed settings distinguish ignored options from honest refusals and default drift", async () => {
+  const request = { loaderOptions: { missingImportHandling: "diagnostic" } };
+  const run = async (options = {}) =>
+    (await sample({ request, text: "refuse", useSampler: true, ...options }))
+      .result;
+  const expected = await run({ text: "load", untimed: true });
+  const ignored = subject.replace(
+    "Object.assign(this, options);",
+    'Object.assign(this, options); this.missingImportHandling="throw";',
+  );
+  for (const options of [
+    { untimed: true },
+    {},
+    { metric: "process.peak-working-set" },
+  ]) {
+    const result = await run({ ...options, source: ignored });
+    assert.equal(result.status, "mismatch");
+    assert.equal(result.reason, "settings");
+    assert.equal(result.phase, "public-load");
+    assert.equal(result.observations, undefined);
+    assert.match(result.failedSettings, /^[a-f0-9]{64}$/u);
+    assert.notEqual(result.failedSettings, expected.settings);
+    assert.equal(
+      Boolean(result.refusalLoad),
+      !options.untimed && !options.metric,
+    );
+  }
+  const honest = await run();
+  assert.equal(honest.status, "refused");
+  assert.equal(honest.failedSettings, expected.settings);
+  const changed = await run({
+    source: subject.replace(
+      "Object.assign(this, options);",
+      "Object.assign(this, options);this.maxInputBytes=42;",
+    ),
+  });
+  assert.notEqual(changed.outcome, honest.outcome);
+  const { workerReading } = await import("./worker-readings.mjs");
+  const row = workerReading(changed, expected, "both", changed.qos);
+  assert.equal(row.status, "mismatch");
+  assert.equal(row.reason, "settings");
+  assert.equal(row.failedSettings, changed.failedSettings);
+  const warm = await run({
+    text: "reload",
+    source: subject.replace(
+      "({text}) {",
+      "({text},config) { if(managers===2) config.maxInputBytes=42;",
+    ),
+  });
+  assert.equal(warm.status, "mismatch");
+  assert.equal(warm.load.length, 1);
+  assert.notEqual(warm.cold.settings, warm.failedSettings);
+  const broken = await run({
+    source: subject.replace(
+      "return this.behaviorProfileId;",
+      'if(managers) throw Error("private-path");return this.behaviorProfileId;',
+    ),
+  });
+  assert.equal(broken.status, "mismatch");
+  assert.equal(broken.failedSettings, null);
+  assert.ok(broken.refusalManager > 0);
+  const missing = await run({ source: ignored, missing: "root" });
+  assert.equal(missing.phase, "root-acquisition");
+  assert.equal(missing.status, "mismatch");
+}, 15000);
+
+test("failed settings retain typed statements, blocked network evidence and the checked checkpoint", async () => {
+  const run = async (source) =>
+    (await sample({ source, text: "refuse", useSampler: true })).result;
+  const typed = (value) =>
+    subject.replace(
+      'throw Error("private-path")',
+      `throw Object.assign(Error("private-path"),{quad:{graph:{termType:"DefaultGraph",value:""},subject:{termType:"NamedNode",value:"urn:s"},predicate:{termType:"NamedNode",value:"urn:p"},object:{termType:"NamedNode",value:"${value}"}}})`,
+    );
+  const first = await run(typed("urn:a"));
+  const second = await run(typed("urn:b"));
+  assert.equal(first.status, "refused");
+  assert.equal(first.failedSettings, second.failedSettings);
+  assert.notEqual(first.outcome, second.outcome);
+  const network = await run(
+    typed("urn:a").replace(
+      "return this.behaviorProfileId;",
+      'if(managers) fetch("data:,blocked").catch(()=>{});return this.behaviorProfileId;',
+    ),
+  );
+  assert.equal(network.status, "mismatch");
+  assert.notEqual(network.outcome, first.outcome);
+  assert.equal(network.failedSettings, first.failedSettings);
+  await assert.rejects(
+    run(
+      typed("urn:a") +
+        `
+    const write=process.stdout.write.bind(process.stdout);
+    process.stdout.write=(line,...rest)=>JSON.parse(line).kind==="verdict"
+      ? process.exit(17) : write(line,...rest);
+  `,
+    ),
+    (error) => {
+      const row = classifyWorkerFailure(
+        error,
+        { settings: second.failedSettings },
+        "both",
+        "normal",
+      );
+      assert.equal(row.exitAfterOperation, "crashed");
+      assert.equal(row.failedSettings, first.failedSettings);
+      assert.equal(row.outcome, first.outcome);
+      assert.equal(row.status, "refused");
+      return true;
+    },
+  );
+}, 15000);
+
 test("failed reload retains the completed cold clocks and separate refusal", async () => {
   const { result: expected } = await sample({ untimed: true });
   const { result } = await sample({ text: "reload", useSampler: true });

@@ -119,6 +119,16 @@ function checkReadings(row, { metric, expected, sourceTransport }) {
     throw Error("Readings do not match selected metric or failure");
   };
   if (
+    row.failedSettings !== undefined &&
+    (!phase ||
+      peak.length !== 2 ||
+      ((row.failedSettings !== expected.settings ||
+        (attempt === 2 &&
+          row.failedSettings !== observations?.[0]?.settings)) &&
+        (status !== "mismatch" || reason !== "settings")))
+  )
+    invalid();
+  if (
     needsBindingObservation(row) !== (row.bindingObserved !== undefined) ||
     (row.bindingObserved === false && peak.length)
   )
@@ -133,7 +143,9 @@ function checkReadings(row, { metric, expected, sourceTransport }) {
       !row.outcome ||
       row.qosIssue !== "missing" ||
       !peak.length ||
-      (reason !== "acquisition" && reason !== "public-load") ||
+      (reason !== "acquisition" &&
+        reason !== "public-load" &&
+        !(phase && reason === "settings")) ||
       (phase
         ? attempt !== 1
         : status !== "mismatch" ||
@@ -209,6 +221,7 @@ function checkReadings(row, { metric, expected, sourceTransport }) {
     (row.coldMismatch ?? null) !== loadDifference(observations[0], expected) &&
     !(
       status === "mismatch" &&
+      !phase &&
       !row.coldMismatch &&
       ["counts", "settings"].includes(reason)
     )
@@ -410,7 +423,8 @@ function widestReading(field) {
     return field.enum.reduce((a, b) =>
       line(a).length >= line(b).length ? a : b,
     );
-  if (field.$ref === "#/$defs/sha") return "0".repeat(64);
+  if (field.$ref === "#/$defs/sha" || field.$ref === "#/$defs/failedSettings")
+    return "0".repeat(64);
   if (field.$ref)
     return widestReading(schema.$defs[field.$ref.split("/").at(-1)]);
   if (field.type === "integer") return field.maximum;
@@ -536,6 +550,14 @@ function begin(plan, cases, run) {
           ))
       )
         throw Error("Invalid graph replay evidence");
+      if (
+        row.failedSettings !== undefined &&
+        (!row.phase ||
+          !row.module ||
+          Boolean(row.observations) !== Boolean(row.replayFailed) ||
+          (row.failedSettings === null && row.reason !== "settings"))
+      )
+        throw Error("Invalid failed settings evidence");
       if (row.reason === "launch") {
         if (
           row.status !== "lost" ||
@@ -547,10 +569,22 @@ function begin(plan, cases, run) {
             comparisonIdentity({ status: row.status, reason: row.reason })
         )
           throw Error("Invalid precheck launch evidence");
+      } else if (row.reason === "settings" || (row.phase && !row.reason)) {
+        if (
+          row.failedSettings === undefined ||
+          !(
+            row.status === "mismatch" ||
+            (!row.reason &&
+              row.status === "refused" &&
+              !row.replayFailed &&
+              ["public-load", "source-construction"].includes(row.phase))
+          )
+        )
+          throw Error("Invalid unsuccessful precheck");
       } else if (row.reason || row.phase) {
         if (
           row.reason !== "acquisition" ||
-          !row.phase ||
+          !["root-acquisition", "import-acquisition"].includes(row.phase) ||
           row.status !==
             (row.exitAfterReply ?? row.exitAfterVerdict ?? "lost") ||
           !row.module ||

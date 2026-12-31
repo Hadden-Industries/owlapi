@@ -1480,6 +1480,34 @@ it.each(["public-load", "acquisition"])(
   },
 );
 
+it("keeps failed settings independently of counts and rejects drift labelled a refusal", async () => {
+  const writer = await createRun(directory, header);
+  await writer.append(outcome);
+  const failure = {
+    ...worker(1),
+    status: "mismatch",
+    reason: "settings",
+    phase: "public-load",
+    attempt: 1,
+    outcome: digest("typed"),
+    failedSettings: digest("other"),
+  };
+  await expect(
+    appendReading(writer, {
+      ...failure,
+      status: "refused",
+      reason: "public-load",
+    }),
+  ).rejects.toThrow();
+  await appendReading(writer, failure);
+  const malformed = { ...failure, n: 2, round: 2, failedSettings: null };
+  await appendReading(writer, malformed);
+  expect((await readRun(await writer.seal("interrupted"))).workers).toEqual([
+    failure,
+    malformed,
+  ]);
+});
+
 it("round-trips an excluded warm refusal with its cold clocks and rejects inconsistent evidence", async () => {
   const { workerReading } = await import("./worker-readings.mjs");
   const draft = structuredClone(header);
@@ -2317,6 +2345,26 @@ it.each(["both", "process.peak-working-set"])(
     expect((await readRun(await writer.seal("interrupted"))).workers).toEqual(
       saved,
     );
+  },
+);
+
+it.each(["refused", "mismatch"])(
+  "failed settings preserve a %s precheck without a model",
+  async (status) => {
+    const { precheckOutcome } = await import("./worker-readings.mjs");
+    const writer = await createRun(directory, header);
+    const row = precheckOutcome(1, {
+      module: outcome.module,
+      status,
+      outcome: digest("typed"),
+      phase: "public-load",
+      failedSettings: outcome.settings,
+      ...(status === "mismatch" && { reason: "settings" }),
+    });
+    expect(row.failedSettings).toBe(outcome.settings);
+    expect(row.phase).toBe("public-load");
+    await writer.append(row);
+    expect((await readRun(await writer.seal())).outcomes).toEqual([row]);
   },
 );
 
