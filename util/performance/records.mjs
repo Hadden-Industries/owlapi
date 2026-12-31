@@ -19,6 +19,7 @@ import { validatePins } from "./dependency-pins.mjs";
 import {
   completedLoadDifference,
   hasComparisonEvidence,
+  hasExpectedBinding,
   loadDifference,
   requiresColdObservation,
 } from "./load-observation.mjs";
@@ -478,10 +479,8 @@ function begin(plan, cases, run) {
     } else if (row.t === "outcome") {
       if (!slot || slot.status || record.workers.length)
         throw Error("Duplicate, late or unplanned outcome");
-      if (row.module !== null && row.module !== run.environment.resolvedModule)
+      if (!hasExpectedBinding(row, run.environment.resolvedModule))
         throw Error("Loaded module differs from resolution");
-      if (row.observations && row.module === null)
-        throw Error("Precheck observations require a loaded module");
       if (row.exitAfterReply && row.status === "lost")
         throw Error("Process failure cannot be replaced");
       if (

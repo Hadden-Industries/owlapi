@@ -3,7 +3,7 @@ import { registerHooks } from "node:module";
 import { basename, dirname, isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-/** Only the controller constructs this error, after the child's pipes close. */
+/** The controller rejects an inconsistent binding or a failed resolution signal. */
 export class RuntimeResolutionError extends Error {}
 
 function signalPaths(path) {

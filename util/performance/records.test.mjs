@@ -480,9 +480,106 @@ it.each([
   },
 );
 
-it.each([null, "dist/index.js"])(
-  "credits the resolved module %s only for observed imports",
-  async (resolvedModule) => {
+it.each([false, true])(
+  "binds conditional exports in the worker environment and refuses changed progress (changed=%s)",
+  async (changed) => {
+    const consumer = join(directory, "consumer");
+    mkdirSync(join(consumer, "node_modules"), { recursive: true });
+    writeFileSync(
+      join(consumer, "package.json"),
+      JSON.stringify({
+        name: "owlapi",
+        exports: {
+          "./*": { development: "./dev.mjs", default: "./default.mjs" },
+        },
+      }),
+    );
+    for (const name of ["dev", "default"]) {
+      writeFileSync(
+        join(consumer, name + ".mjs"),
+        `
+        import { appendFileSync } from "node:fs";
+        appendFileSync("evaluations", "${name} ");
+        if (${changed}) {
+          const write = process.stdout.write.bind(process.stdout);
+          process.stdout.write = (line, ...rest) => {
+            const row = JSON.parse(line);
+            if (row.kind === "verdict") row.module = "wrong.mjs";
+            return write(JSON.stringify(row) + "\\n", ...rest);
+          };
+        }
+      `,
+      );
+    }
+    const path = join(directory, "input.ofn");
+    writeFileSync(path, "load");
+    const program = `
+      import assert from "node:assert/strict";
+      import { readFileSync } from "node:fs";
+      import { createRequire } from "node:module";
+      import { join } from "node:path";
+      import { runInstalledSchedule, runVerifiedController } from "${new URL("./runner.mjs", import.meta.url)}";
+      import { RuntimeResolutionError } from "${new URL("./runtime-resolution.mjs", import.meta.url)}";
+      import { measurementMethod } from "${new URL("./plan.mjs", import.meta.url)}";
+      import { installedContentDigest } from "${new URL("../owlapi-reference/comparison-subject.mjs", import.meta.url)}";
+      const { directory, consumer, header: { plan, cases, run }, document, changed } = JSON.parse(readFileSync(0, "utf8"));
+      assert.equal(createRequire(join(consumer, "package.json")).resolve("owlapi/apibinding"), join(consumer, "dev.mjs"));
+      Object.assign(plan, await measurementMethod());
+      const verify = () => installedContentDigest(consumer);
+      plan.packages[0].installed = await verify();
+      const request = {
+        plan, cases, run: run.run, directory, scratch: directory,
+        consumerDirectory: consumer, packageDirectory: consumer, runtimeEdges: [],
+        requests: [{document, imports: [], sourceTransport: "lazy-stream", behaviorProfileId: "normative-v1", parsingMode: "preserve"}],
+      };
+      const result = runVerifiedController(request, { verify }, () => runInstalledSchedule(request, { environment: run.environment }));
+      if (changed) await assert.rejects(result, RuntimeResolutionError);
+      else await result;
+    `;
+    execFileSync(process.execPath, ["--input-type=module", "-e", program], {
+      input: JSON.stringify({
+        directory,
+        consumer,
+        header,
+        changed,
+        document: {
+          path,
+          byteLength: 4,
+          sha256: digest("load"),
+          syntax: "functional",
+          documentIRI: "urn:test",
+        },
+      }),
+      env: { ...process.env, NODE_OPTIONS: "--conditions=development" },
+      windowsHide: true,
+    });
+    expect(readFileSync(join(consumer, "evaluations"), "utf8")).toBe(
+      "default ",
+    );
+    const final = join(directory, run.run + ".jsonl");
+    if (changed) {
+      expect(readdirSync(directory)).not.toContain(run.run + ".jsonl");
+      expect(
+        readFileSync(join(directory, run.run + ".partial.jsonl"), "utf8"),
+      ).not.toContain('"t":"outcome"');
+    } else {
+      expect(await readRun(final)).toMatchObject({
+        run: { environment: { resolvedModule: "default.mjs" } },
+        outcomes: [{ module: "default.mjs", status: "unsupported" }],
+      });
+    }
+  },
+  15000,
+);
+
+it.each([
+  [null, "unsupported"],
+  ["dist/index.js", "unsupported"],
+  ["dist/index.js", "crashed"],
+  ["dist/index.js", "timeout"],
+])(
+  "credits the resolved module %s only for observed imports before %s",
+  async (resolvedModule, status) => {
     const draft = structuredClone(header);
     draft.run.environment.resolvedModule = resolvedModule;
     const writer = await createRun(directory, draft);
@@ -491,7 +588,7 @@ it.each([null, "dist/index.js"])(
     const failed = {
       t: "outcome",
       case: 1,
-      status: "unsupported",
+      status,
       module: null,
       outcome: digest("missing"),
     };
@@ -1771,8 +1868,10 @@ it.each([
   ["crashed", 1],
   ["timeout", 1],
   ["mismatch", 2],
+  ["mismatch", 0],
+  ["refused", 0],
 ])(
-  "requires a module for %s precheck observations on append, sealed read and recovery",
+  "requires a module for %s precheck with %i observations on append, sealed read and recovery",
   async (status, count) => {
     const writer = await createRun(directory, header);
     const row = {
@@ -1781,7 +1880,7 @@ it.each([
       module: outcome.module,
       status,
       outcome: outcome.outcome,
-      observations: Array(count).fill(verifiedCold),
+      ...(count && { observations: Array(count).fill(verifiedCold) }),
     };
     const invalid = { ...row, module: null };
     await expect(writer.append(invalid)).rejects.toThrow();

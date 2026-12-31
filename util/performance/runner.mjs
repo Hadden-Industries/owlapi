@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { readFile, realpath, writeFile } from "node:fs/promises";
-import { createRequire } from "node:module";
+import { execFileSync } from "node:child_process";
 import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isStrictDescendantPath } from "../../scripts/release-file-utils.mjs";
@@ -38,19 +38,19 @@ import {
 const controller = fileURLToPath(import.meta.url);
 const worker = fileURLToPath(new URL("./worker.mjs", import.meta.url));
 
-/** Resolve without importing package code in the controller. Check each worker against this binding. */
-async function binding({ consumerDirectory, packageDirectory }) {
-  const require = createRequire(join(consumerDirectory, "package.json"));
-  let path;
-  try {
-    path = require.resolve("owlapi/apibinding");
-  } catch (error) {
-    if (
-      ["MODULE_NOT_FOUND", "ERR_PACKAGE_PATH_NOT_EXPORTED"].includes(error.code)
-    )
-      return null;
-    throw error;
-  }
+/** Node selects conditional exports at startup. Probe once with the same
+ * environment as every launch, outside all worker observation windows. */
+async function binding({ consumerDirectory, packageDirectory }, env) {
+  const probe = fileURLToPath(new URL("./binding-probe.mjs", import.meta.url));
+  const path = JSON.parse(
+    execFileSync(process.execPath, [probe], {
+      env,
+      cwd: consumerDirectory,
+      windowsHide: true,
+      encoding: "utf8",
+    }),
+  );
+  if (path === null) return null;
   const file = await realpath(path);
   const root = await realpath(packageDirectory);
   if (!isStrictDescendantPath(root, file))
@@ -169,6 +169,11 @@ export async function runVerifiedController(
 /** Run all untimed outcomes first. Each attempt is flushed before starting the next,
  * with at most two end-of-schedule replacements per case for instrumentation losses. */
 async function runAdmitted(request, envelope) {
+  return runInstalledSchedule(request, await measurementHost(envelope));
+}
+
+/** Drive the installed schedule using the observations of the admitted host. */
+export async function runInstalledSchedule(request, host) {
   const { plan, cases, directory, consumerDirectory, run } = request;
   const checkInstalled = async () =>
     assert.equal(
@@ -176,11 +181,11 @@ async function runAdmitted(request, envelope) {
       plan.packages[0].installed,
       "Installed content changed",
     );
-  const host = await measurementHost(envelope);
   if (!host.environment.qos) throw Error("Missing controller QoS observation");
+  const env = workerEnvironment();
   const environment = {
     ...host.environment,
-    resolvedModule: await binding(request),
+    resolvedModule: await binding(request, env),
   };
   await checkInstalled();
   await checkHarness(plan);
@@ -199,7 +204,6 @@ async function runAdmitted(request, envelope) {
       environment,
     },
   });
-  const env = workerEnvironment();
   await runSchedule(writer, host, request, environment, (slot, round) =>
     observe(request, slot, round, env, environment),
   );
@@ -312,12 +316,6 @@ async function observe(
   }
   const ms = performance.now() - before;
   const finish = Date.now();
-  if (
-    sample &&
-    ((sample.status === "completed" && sample.module === null) ||
-      (sample.module !== null && sample.module !== environment.resolvedModule))
-  )
-    throw Error("Worker module changed");
   return { sample, failure, start, finish, ms };
 }
 

@@ -10,6 +10,7 @@ import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { jest, test as portableTest } from "@jest/globals";
 import { workerEnvironment } from "./worker-environment.mjs";
+import { RuntimeResolutionError } from "./runtime-resolution.mjs";
 import { verifyResolution } from "./resolution.mjs";
 import {
   precheckFailure,
@@ -1502,7 +1503,6 @@ test("public progress must agree with the graph verdict", async () => {
   for (const [text, change] of [
     ["load", 'if(row.kind==="public") return rest[0]();'],
     ["load", 'if(row.kind==="public") write(line);'],
-    ["load", 'if(row.kind==="public") row.module=null;'],
     ["load", 'if(row.kind==="public") row.publicCounts.imports=-1;'],
     ["load", 'if(row.kind==="public") row.publicCounts.axioms++;'],
     ["load", 'if(row.kind==="public") row.publicModel="a".repeat(64);'],
@@ -1734,9 +1734,41 @@ test("a worker that exits in the QoS query has already flushed the verdict", asy
   }
 }, 15000);
 
-test("progress rejects out-of-order, changed module and contradictory cold reports", async () => {
+test.each(["public", "verdict", "cold"])(
+  "binding violations invalidate the attempt at %s",
+  async (kind) => {
+    const untimed = kind !== "cold";
+    const source =
+      subject +
+      `
+    const write = process.stdout.write.bind(process.stdout);
+    process.stdout.write = (line, ...rest) => {
+      const row = JSON.parse(line);
+      if (row.kind === "${kind}") row.module = ${kind === "public" ? "null" : '"other.mjs"'};
+      return write(JSON.stringify(row) + "\\n", ...rest);
+    };
+  `;
+    await assert.rejects(
+      sample({ source, untimed, useSampler: true }),
+      (error) => {
+        assert.ok(error instanceof RuntimeResolutionError);
+        if (kind !== "public")
+          assert.ok(
+            untimed ? error.progress.verifiedPublic : error.progress.operation,
+          );
+        assert.throws(
+          () =>
+            untimed ? precheckFailure(error) : classifyWorkerFailure(error),
+          (cause) => cause === error,
+        );
+        return true;
+      },
+    );
+  },
+);
+
+test("progress rejects out-of-order and contradictory cold reports", async () => {
   for (const replacement of [
-    'if(row.kind==="cold") row.module="other.mjs";',
     'if(row.kind==="cold") row.kind="sample";',
     'if(row.kind==="verdict") row.load[0]++;',
     'if(row.kind==="verdict") row.axioms++;',

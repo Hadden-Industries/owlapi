@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import {
   hasComparisonEvidence,
+  hasExpectedBinding,
   loadDifference,
   requiresColdObservation,
 } from "./load-observation.mjs";
@@ -270,13 +271,16 @@ export function measurementProgress(
     if (!condition) throw Error("Inconsistent performance worker progress");
   }
   function checkBinding(message) {
-    requireProgress(
-      message &&
-        ((message.module === null &&
-          ["unsupported", "failed"].includes(message.status)) ||
-          (typeof resolvedModule === "string" &&
-            message.module === resolvedModule)),
-    );
+    requireProgress(message);
+    if (
+      !hasExpectedBinding(message, resolvedModule) ||
+      (message.module === null &&
+        (message.kind !== "verdict" ||
+          !["unsupported", "failed"].includes(message.status) ||
+          progress.verifiedPublic ||
+          progress.operation))
+    )
+      throw new RuntimeResolutionError("Worker module differs from resolution");
   }
   function checkClocks(message) {
     const { load = [], manager = [] } = message;
@@ -363,8 +367,8 @@ export function measurementProgress(
       );
       return;
     }
-    const { module, publicModel, publicCounts } = verifiedPublic;
-    requireProgress(message.module === module && digest(replayDigest));
+    const { publicModel, publicCounts } = verifiedPublic;
+    requireProgress(digest(replayDigest));
     if (status === "completed") {
       requireProgress(
         !observations &&
@@ -515,7 +519,6 @@ export function measurementProgress(
           !message.phase,
       );
     if (operation) {
-      requireProgress(operation.module === message.module);
       if (operation.status)
         assert.deepEqual(message, {
           caseId: message.caseId,

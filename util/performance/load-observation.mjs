@@ -13,6 +13,21 @@ export class VerificationError extends Error {
   }
 }
 
+/** A binding can be absent only before the public API has loaded. Worker
+ * verdicts use failed, while stored process failures distinguish the exit. */
+export function hasExpectedBinding(
+  { module, status, reason, observations },
+  resolvedModule,
+) {
+  if (module !== null)
+    return typeof resolvedModule === "string" && module === resolvedModule;
+  return (
+    !observations &&
+    (["unsupported", "failed", "crashed", "timeout"].includes(status) ||
+      (status === "lost" && reason === "launch"))
+  );
+}
+
 /** A completed comparison needs evidence for every clock. An interruption
  * during verification can still leave just the verified cold observation. */
 export function hasComparisonEvidence({ status, reason, load, observations }) {
