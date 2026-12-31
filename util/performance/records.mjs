@@ -1,4 +1,5 @@
 /** V1 local run persistence. The caller holds the exclusive host lock throughout writing and recovery. */
+import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
 import {
   writeFileSync,
@@ -12,7 +13,7 @@ import {
 import { join, basename } from "node:path";
 import Ajv2020 from "ajv/dist/2020.js";
 import addFormats from "ajv-formats";
-import { createAppender } from "./append-recovery.mjs";
+import { appendFileIdentity, createAppender } from "./append-recovery.mjs";
 const schema = JSON.parse(
   readFileSync(
     new URL(
@@ -318,6 +319,14 @@ function writer(path, session, prefix) {
     closed = true;
     append(line(row));
   }
+  function prepare(state) {
+    if (closed) throw Error("Closed run");
+    requireAbsent(final);
+    const end = session.end(state);
+    flush(end);
+    const { run, plan } = session.record.run;
+    return { run, plan, ...append.receipt(), end };
+  }
   return {
     path,
     async append(row) {
@@ -327,23 +336,49 @@ function writer(path, session, prefix) {
       flush(snapshot);
       closed = false;
     },
+    // A controller may flush the end but only the owner may publish the run.
+    prepare() {
+      return prepare("complete");
+    },
     async seal(state = "complete") {
-      if (closed) throw Error("Closed run");
-      requireAbsent(final);
-      flush(session.end(state));
-      renameSync(path, final);
-      return final;
+      prepare(state);
+      return publish(path, final);
     },
   };
 }
 
-/** Validate compact lines before hashing so parsing cannot conceal modified bytes or duplicate keys. */
-function parse(path, recover = false) {
+function publish(path, final) {
+  requireAbsent(final);
+  renameSync(path, final);
+  return final;
+}
+
+/** Reopen the owner's partial under the host lock. Authenticate the handoff against
+ * the exact scheduled run, the physical file and the independently replayed rows. */
+export function commitPreparedRun(directory, { run, plan }, prepared) {
+  const stem = join(directory, run);
+  const path = stem + ".partial.jsonl";
+  const bytes = readRunBytes(path);
+  const { session, end } = parseBytes(bytes, false);
+  assert.equal(session.record.run.run, run, "Run name mismatch");
+  assert.equal(session.record.run.plan, plan, "Run plan mismatch");
+  assert.equal(end.state, "complete", "Controller incomplete");
+  const file = appendFileIdentity(lstatSync(path, { bigint: true }));
+  assert.deepEqual(
+    prepared,
+    { run, plan, file, bytes: bytes.length, sha256: digest(bytes), end },
+    "Invalid controller handoff",
+  );
+  return publish(path, stem + ".jsonl");
+}
+
+/** Reject aliases and oversized input before reading any run bytes. */
+function readRunBytes(path) {
   const info = lstatSync(path);
   requirePrivateFile(info);
   if (info.size > schema.$defs.rules.properties.maxRunBytes.maximum)
     throw Error("Invalid run file or size");
-  return parseBytes(readFileSync(path), recover);
+  return readFileSync(path);
 }
 
 /** Reuse the complete schedule, schema and digest checks before repairing any tail. */
@@ -352,6 +387,7 @@ export function validateAppend(bytes, run) {
   if (session.record.run.run !== run) throw Error("Run name mismatch");
 }
 
+/** Validate compact lines before hashing so parsing cannot conceal modified bytes or duplicate keys. */
 function parseBytes(bytes, recover) {
   const length = bytes.lastIndexOf(10) + 1;
   if (!recover && length !== bytes.length) throw Error("Incomplete line");
@@ -397,7 +433,7 @@ export async function readRun(path) {
       path.toLowerCase().endsWith(".partial.jsonl")
     )
       throw Error("Uncommitted run");
-    const { session, end } = parse(path);
+    const { session, end } = parseBytes(readRunBytes(path), false);
     return { ...session.record, end };
   } catch (cause) {
     throw Error(basename(path) + ": " + cause.message, { cause });
@@ -422,7 +458,7 @@ export async function recoverRuns(directory) {
       const partial = stem + ".partial.jsonl";
       requireAbsent(stem + ".jsonl");
       if (path !== partial) requireAbsent(partial);
-      const { session, prefix } = parse(path, true);
+      const { session, prefix } = parseBytes(readRunBytes(path), true);
       if (session.record.run.run !== match[1]) throw Error("Run name mismatch");
       if (path !== partial) renameSync(path, partial);
       // Only remove the uncommitted end or a torn last line. A second kill here leaves the same recoverable prefix.

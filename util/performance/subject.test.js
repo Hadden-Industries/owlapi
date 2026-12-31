@@ -5,6 +5,7 @@ import {
   mkdtemp,
   readFile,
   readdir,
+  realpath,
   rm,
   writeFile,
 } from "node:fs/promises";
@@ -110,7 +111,7 @@ describe("performance subject", () => {
     const ancestor = join(root, "node_modules", peer);
     await mkdir(ancestor, { recursive: true });
     await writeFile(join(ancestor, "index.js"), "module.exports = 1;");
-    expect(lookup()).toBe(join(ancestor, "index.js"));
+    expect(lookup()).toBe(await realpath(join(ancestor, "index.js")));
     await expect(subject.verify()).rejects.toThrow(
       /outside the pinned occurrence.*omitted-owlapi-peer/u,
     );

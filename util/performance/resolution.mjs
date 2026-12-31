@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
-import { createRequire, isBuiltin } from "node:module";
-import { join } from "node:path";
+import { execFileSync } from "node:child_process";
+import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
+import { workerEnvironment } from "./worker-environment.mjs";
 import { PACKAGE_NAME } from "../../scripts/package-identity.mjs";
 import { assertCampaignResolutions } from "../owlapi-reference/comparison-campaign.mjs";
 
@@ -50,26 +52,20 @@ export async function verifyResolution(consumerDirectory, packages) {
       );
     }
   }
-  const omitted = edges.filter(
-    ({ name, to }) => to === null && !isBuiltin(name),
+  const probe = fileURLToPath(
+    new URL("./resolution-probe.mjs", import.meta.url),
   );
+  const input = JSON.stringify(edges);
   const recheck = async () => {
     await assertCampaignResolutions(consumerDirectory, edges);
-    // CommonJS can also pick up a sibling name.js without a package directory.
-    for (const { from, name } of omitted) {
-      const lookup = createRequire(
-        join(consumerDirectory, from, "package.json"),
-      );
-      try {
-        lookup.resolve(name);
-      } catch (error) {
-        if (error.code === "MODULE_NOT_FOUND") continue;
-        throw error;
-      }
-      assert.fail(
-        "Runtime dependency resolves outside the pinned occurrence: " + name,
-      );
-    }
+    // Node caches successful paths. Probe all edges together in a fresh worker environment.
+    execFileSync(process.execPath, [probe], {
+      input,
+      cwd: consumerDirectory,
+      env: workerEnvironment(),
+      stdio: "pipe",
+      windowsHide: true,
+    });
   };
   await recheck();
   return recheck;

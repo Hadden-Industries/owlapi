@@ -138,7 +138,7 @@ function select({ fixture, profile, parsingMode, metric }, catalogue, n) {
 }
 
 /** Hash the loaded comparison method and the actual performance sources. HEAD alone does not establish cleanliness. */
-async function harness() {
+export async function performanceHarnessIdentity() {
   const files = [];
   for (const file of (await readdir(import.meta.dirname)).sort()) {
     if (
@@ -228,7 +228,7 @@ export async function planMeasurement(values, saved) {
         envelope: envelope.name,
         rules,
         code: currentComparisonRevision(repository),
-        harness: await harness(),
+        harness: await performanceHarnessIdentity(),
       };
       const digest = planDigest(plan, cases);
       if (saved) {

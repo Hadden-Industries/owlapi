@@ -16,7 +16,7 @@ const failed = Symbol("failed append");
 const hash = () => createHash("sha256");
 
 /** BigInt avoids rounding Windows file IDs. A second link would expose an unsealed row. */
-function identity(info) {
+export function appendFileIdentity(info) {
   if (!info.isFile() || info.nlink !== 1n)
     throw Error("Expected regular run file with one link");
   return [String(info.dev), String(info.ino), String(info.birthtimeNs)];
@@ -25,10 +25,10 @@ function identity(info) {
 /** Seed once with the exact flushed header or recovered prefix. Only validated lines enter here. */
 export function createAppender(path, prefix) {
   const run = basename(path, ".partial.jsonl");
-  const file = identity(lstatSync(path, { bigint: true }));
+  const file = appendFileIdentity(lstatSync(path, { bigint: true }));
   const digest = hash().update(prefix);
   let length = Buffer.byteLength(prefix);
-  return (line) => {
+  function append(line) {
     try {
       // Do not recreate a removed run or write through a replacement.
       checkFile(lstatSync(path, { bigint: true }), file, length);
@@ -57,7 +57,14 @@ export function createAppender(path, prefix) {
     }
     digest.update(line);
     length += Buffer.byteLength(line);
-  };
+  }
+  // The final handoff also covers the literal end row, beyond the run's logical digest.
+  append.receipt = () => ({
+    file: [...file],
+    bytes: length,
+    sha256: digest.copy().digest("hex"),
+  });
+  return append;
 }
 
 /** Only an actual append failure may emit a frame on the guarded controller's stdout. */
@@ -105,7 +112,7 @@ function decode(frame, run, limit) {
 
 function checkFile(info, file, length, extra = 0) {
   if (
-    identity(info).some((value, i) => value !== file[i]) ||
+    appendFileIdentity(info).some((value, i) => value !== file[i]) ||
     info.size < length ||
     info.size > length + extra
   )

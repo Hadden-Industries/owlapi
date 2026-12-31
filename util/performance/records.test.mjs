@@ -1,18 +1,23 @@
 /** Exercise the v1 run format against isolated files, including real process exits. */
 import {
   linkSync,
+  mkdirSync,
+  renameSync,
   mkdtempSync,
   readFileSync,
   readdirSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { fork } from "node:child_process";
+import { execFileSync, fork } from "node:child_process";
 import { once } from "node:events";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
 import { retryFailedAppend } from "./append-recovery.mjs";
+import { verifyResolution } from "./resolution.mjs";
+import * as planner from "./plan.mjs";
+import * as runner from "./runner.mjs";
 import {
   createRun,
   readRun,
@@ -127,6 +132,194 @@ const worker = (n) => ({
   outside: null,
 });
 const header = { plan, cases, run };
+
+async function preparedRun(draft) {
+  const writer = await createRun(directory, draft);
+  await writer.append(outcome);
+  for (let n = 1; n <= 5; n++) await writer.append(worker(n));
+  return writer.prepare();
+}
+
+// Exercise the parent with a real second process and no measurement or Job admission.
+function controllerResult(draft, fail) {
+  const program = `
+    import { readFileSync } from "node:fs";
+    import { createRun } from "${new URL("./records.mjs", import.meta.url)}";
+    const { directory, draft, rows, fail } = JSON.parse(readFileSync(0, "utf8"));
+    const writer = await createRun(directory, draft);
+    for (const row of rows) await writer.append(row);
+    process.stdout.write(JSON.stringify(writer.prepare()));
+    if (fail) process.exitCode = 1;
+  `;
+  return JSON.parse(
+    execFileSync(process.execPath, ["--input-type=module", "-e", program], {
+      input: JSON.stringify({
+        directory,
+        draft,
+        rows: [outcome, ...[1, 2, 3, 4, 5].map(worker)],
+        fail,
+      }),
+      windowsHide: true,
+    }),
+  );
+}
+
+it.each([
+  "success",
+  "successful JSON handoff",
+  "failed controller",
+  "missing result",
+  "changed digest",
+  "changed count",
+  "different plan",
+  "replaced file",
+  "changed bytes",
+  "reordered end",
+])(
+  "only the owner can publish a verified complete partial after %s",
+  async (scenario) => {
+    const draft = structuredClone(header);
+    draft.plan.harness = await planner.performanceHarnessIdentity();
+    const request = { ...draft, directory, run: run.run };
+    const partial = run.run + ".partial.jsonl";
+    const path = join(directory, partial);
+    let checks = 0;
+    const subject = {
+      async verify() {
+        expect(readdirSync(directory)).toEqual(checks++ ? [partial] : []);
+        return plan.packages[0].installed;
+      },
+    };
+    const result = runner.runVerifiedController(request, subject, async () => {
+      if (
+        scenario === "successful JSON handoff" ||
+        scenario === "failed controller"
+      )
+        return controllerResult(draft, scenario === "failed controller");
+      if (scenario === "different plan")
+        draft.plan = { ...draft.plan, seed: "aaaaaaaa" };
+      const prepared = await preparedRun(draft);
+      if (scenario === "missing result") return undefined;
+      if (scenario === "changed digest") prepared.end.sha256 = digest("wrong");
+      if (scenario === "changed count") prepared.end.recorded--;
+      if (scenario === "replaced file") {
+        const bytes = readFileSync(path);
+        renameSync(path, path + ".saved");
+        writeFileSync(path, bytes);
+      }
+      if (scenario === "changed bytes")
+        writeFileSync(
+          path,
+          readFileSync(path, "utf8").replace('"ms":120', '"ms":121'),
+        );
+      if (scenario === "reordered end")
+        writeFileSync(
+          path,
+          readFileSync(path, "utf8").replace(
+            '"planned":5,"recorded":5',
+            '"recorded":5,"planned":5',
+          ),
+        );
+      return prepared;
+    });
+    if (scenario.startsWith("success")) {
+      expect((await readRun(await result)).end.state).toBe("complete");
+      expect(checks).toBe(2);
+    } else {
+      await expect(result).rejects.toThrow();
+      expect(readdirSync(directory)).toContain(partial);
+      expect(readdirSync(directory)).not.toContain(run.run + ".jsonl");
+      if (scenario !== "changed bytes") {
+        const [file] = await recoverRuns(directory);
+        expect((await readRun(file)).end.state).toBe("interrupted");
+      }
+    }
+  },
+);
+
+it("keeps all five workers interrupted when an optional peer appears before final verification", async () => {
+  const consumer = join(directory, "consumer");
+  const location = "node_modules/owlapi";
+  const peer = "@fixture/late-peer";
+  const entry = {
+    name: plan.packages[0].name,
+    version: "0.1.0",
+    peerDependencies: { [peer]: "*" },
+    peerDependenciesMeta: { [peer]: { optional: true } },
+  };
+  mkdirSync(join(consumer, location), { recursive: true });
+  writeFileSync(join(consumer, "package.json"), '{"private":true}');
+  writeFileSync(
+    join(consumer, location, "package.json"),
+    JSON.stringify(entry),
+  );
+  const check = await verifyResolution(consumer, { [location]: entry });
+  const subject = {
+    async verify() {
+      await check();
+      return plan.packages[0].installed;
+    },
+  };
+  const draft = structuredClone(header);
+  draft.plan.harness = await planner.performanceHarnessIdentity();
+  await expect(
+    runner.runVerifiedController(
+      { ...draft, directory, run: run.run },
+      subject,
+      async () => {
+        const prepared = await preparedRun(draft);
+        const ancestor = join(directory, "node_modules", peer);
+        mkdirSync(ancestor, { recursive: true });
+        writeFileSync(join(ancestor, "index.js"), "");
+        return prepared;
+      },
+    ),
+  ).rejects.toThrow(/outside the pinned occurrence.*late-peer/u);
+  expect(readdirSync(directory)).not.toContain(run.run + ".jsonl");
+  const [file] = await recoverRuns(directory);
+  expect(await readRun(file)).toMatchObject({
+    end: { state: "interrupted", recorded: 5 },
+  });
+});
+
+it("detects changed worker bytes before dispatch and again before publication", () => {
+  const program = `
+    import assert from "node:assert/strict";
+    import fs from "node:fs/promises";
+    import { readFileSync } from "node:fs";
+    import { syncBuiltinESMExports } from "node:module";
+    import { mock } from "node:test";
+    import { performanceHarnessIdentity } from "${new URL("./plan.mjs", import.meta.url)}";
+    import { runVerifiedController } from "${new URL("./runner.mjs", import.meta.url)}";
+    import { createRun } from "${new URL("./records.mjs", import.meta.url)}";
+    const { directory, header, rows } = JSON.parse(readFileSync(0, "utf8"));
+    header.plan.harness = await performanceHarnessIdentity();
+    const request = { ...header, directory, run: header.run.run };
+    const subject = { verify: () => header.plan.packages[0].installed };
+    let changed = true;
+    const read = fs.readFile;
+    mock.method(fs, "readFile", (path, ...args) =>
+      changed && String(path).endsWith("worker.mjs") ? Buffer.from("changed") : read(path, ...args));
+    syncBuiltinESMExports();
+    await assert.rejects(runVerifiedController(request, subject, () => assert.fail("dispatched")), /harness changed/i);
+    changed = false;
+    await assert.rejects(runVerifiedController(request, subject, async () => {
+      const writer = await createRun(directory, header);
+      for (const row of rows) await writer.append(row);
+      changed = true;
+      return writer.prepare();
+    }), /harness changed/i);
+  `;
+  execFileSync(process.execPath, ["--input-type=module", "-e", program], {
+    input: JSON.stringify({
+      directory,
+      header,
+      rows: [outcome, ...[1, 2, 3, 4, 5].map(worker)],
+    }),
+    windowsHide: true,
+  });
+  expect(readdirSync(directory)).toEqual([run.run + ".partial.jsonl"]);
+});
 
 it.each([null, "dist/index.js"])(
   "credits the resolved module %s only for observed imports",

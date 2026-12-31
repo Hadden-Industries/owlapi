@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -81,12 +81,52 @@ describe("performance dependency resolution", () => {
           ],
           { cwd: directory, encoding: "utf8", windowsHide: true },
         ),
-      ).toBe(join(ancestor, "index.js"));
+      ).toBe(await realpath(join(ancestor, "index.js")));
       await expect(recheck()).rejects.toThrow(
         /outside the pinned occurrence.*omitted-owlapi-addon/u,
       );
     },
   );
+
+  it("accepts a pinned subpath-only export and a root resolving inside its occurrence", async () => {
+    await manifest(join(consumer, alias), {
+      ...packages[alias],
+      exports: { "./feature": "./feature.js" },
+    });
+    await writeFile(join(consumer, alias, "feature.js"), "");
+    const name = "@fixture/ordinary";
+    await writeFile(join(consumer, "node_modules", name, "index.js"), "");
+    const recheck = await verifyResolution(consumer, packages);
+    await recheck();
+    // A previous positive resolution must not mask a newly preferred sibling file.
+    await writeFile(join(consumer, "node_modules", name + ".js"), "");
+    await expect(recheck()).rejects.toThrow(
+      /outside the pinned occurrence.*ordinary/u,
+    );
+  });
+
+  it("rejects a root require that skips the authenticated directory for an ancestor", async () => {
+    const name = "@fixture/ordinary";
+    const directory = join(consumer, alias);
+    await manifest(directory, packages[alias]);
+    const recheck = await verifyResolution(consumer, packages);
+    const ancestor = join(root, "node_modules", name);
+    await manifest(ancestor, { name, version: "1.0.0" });
+    await writeFile(join(ancestor, "index.js"), "");
+    expect(
+      execFileSync(
+        process.execPath,
+        ["-e", "process.stdout.write(require.resolve(process.argv[1]))", name],
+        { cwd: directory, encoding: "utf8", windowsHide: true },
+      ),
+    ).toBe(await realpath(join(ancestor, "index.js")));
+    await expect(recheck()).rejects.toThrow(
+      /outside the pinned occurrence.*ordinary/u,
+    );
+    await expect(verifyResolution(consumer, packages)).rejects.toThrow(
+      /outside the pinned occurrence.*ordinary/u,
+    );
+  });
 
   it("rejects an omitted dependency supplied as a bare CommonJS file", async () => {
     packages[alias].optionalDependencies = { [missing]: "*" };

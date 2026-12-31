@@ -17,7 +17,14 @@ import {
 import { measureComparisonWorker } from "../owlapi-reference/comparison-performance.mjs";
 import { installedContentDigest } from "../owlapi-reference/comparison-subject.mjs";
 import { measurementHost } from "./measurement-host.mjs";
-import { createRun, newRunId, planDigest, validateAppend } from "./records.mjs";
+import {
+  commitPreparedRun,
+  createRun,
+  newRunId,
+  planDigest,
+  validateAppend,
+} from "./records.mjs";
+import { performanceHarnessIdentity } from "./plan.mjs";
 import { reportAppendFailure, retryFailedAppend } from "./append-recovery.mjs";
 import { workerEnvironment } from "./worker-environment.mjs";
 import {
@@ -117,16 +124,10 @@ export async function measureRun({
     { envelopeName: request.plan.envelope },
     [],
   );
-  const expected = request.plan.packages[0].installed;
-  assert.equal(
-    await subject.verify(),
-    expected,
-    "Installed content changed before measurement",
-  );
   try {
-    const result =
+    return await runVerifiedController(request, subject, () =>
       process.platform === "win32"
-        ? await runWindowsComparisonJob(
+        ? runWindowsComparisonJob(
             request,
             {
               ...envelope,
@@ -134,13 +135,8 @@ export async function measureRun({
             },
             controller,
           )
-        : await runAdmitted(request, envelope);
-    assert.equal(
-      await subject.verify(),
-      expected,
-      "Installed content changed after measurement",
+        : runAdmitted(request, envelope),
     );
-    return result;
   } catch (error) {
     const partial = join(directory, request.run + ".partial.jsonl");
     await retryFailedAppend(error, {
@@ -153,6 +149,39 @@ export async function measureRun({
     if (existsSync(partial)) error.partial = partial;
     throw error;
   }
+}
+
+/** The owner verifies the installed graph on both sides of the controller handoff. */
+export async function runVerifiedController(
+  { plan, cases, directory, run },
+  subject,
+  dispatch,
+) {
+  const owner = { run, plan: planDigest(plan, cases) };
+  const expected = plan.packages[0].installed;
+  const harness = plan.harness;
+  assert.equal(
+    await subject.verify(),
+    expected,
+    "Installed content changed before measurement",
+  );
+  await checkHarness(harness);
+  const prepared = await dispatch();
+  assert.equal(
+    await subject.verify(),
+    expected,
+    "Installed content changed after measurement",
+  );
+  await checkHarness(harness);
+  return commitPreparedRun(directory, owner, prepared);
+}
+
+async function checkHarness(expected) {
+  assert.equal(
+    await performanceHarnessIdentity(),
+    expected,
+    "Performance harness changed",
+  );
 }
 
 /** Run all untimed outcomes first. Each attempt is flushed before starting the next,
@@ -231,7 +260,7 @@ async function runAdmitted(request, envelope) {
     }
   }
   await checkInstalled();
-  return writer.seal();
+  return writer.prepare();
 }
 
 /** One launch and one observation window. Exclude input verification and writing
@@ -252,6 +281,7 @@ async function observe(request, { row, input }, round, env, environment) {
   const path = join(scratch, `worker-${row.n}-${round}.json`);
   await writeFile(path, JSON.stringify(payload), { flag: "wx" });
   await prime(input);
+  await checkHarness(request.plan.harness);
   const command = {
     file: process.execPath,
     args: [comparisonNodeHeapFlag(environment.heapMiB), worker, path],
