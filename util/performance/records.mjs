@@ -15,6 +15,7 @@ import { join, basename } from "node:path";
 import Ajv2020 from "ajv/dist/2020.js";
 import addFormats from "ajv-formats";
 import { appendFileIdentity, createAppender } from "./append-recovery.mjs";
+import { validatePins } from "./dependency-pins.mjs";
 import {
   loadDifference,
   requiresColdObservation,
@@ -72,6 +73,8 @@ export function newRunId() {
 /** Hash the validated UTF-8 plan as written. Reject unknown versions and ambiguous case references. */
 export function planDigest(plan, cases) {
   check(plan, "plan");
+  for (const subject of plan.packages)
+    if (subject.dependencies !== undefined) validatePins(subject.dependencies);
   if (
     !Array.isArray(cases) ||
     plan.rounds > plan.rules.maxRounds ||

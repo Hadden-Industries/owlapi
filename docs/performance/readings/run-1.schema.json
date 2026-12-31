@@ -87,6 +87,42 @@
         "installed": {
           "$ref": "#/$defs/sha",
           "description": "SHA-256 of the installed tree used for execution."
+        },
+        "dependencies": {
+          "description": "Sorted npm occurrences including skipped optional packages. Historical runs without these pins cannot replay an exact install.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "slots": {
+                "description": "Installation names from consumer to occurrence, with scoped names kept whole.",
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "$ref": "#/$defs/text"
+                }
+              },
+              "name": {
+                "description": "Actual registry name only when the installation name is an alias.",
+                "$ref": "#/$defs/text"
+              },
+              "version": {
+                "description": "Exact registry version selected for this occurrence.",
+                "$ref": "#/$defs/text"
+              },
+              "integrity": {
+                "description": "SHA-512 SRI of the original registry archive.",
+                "type": "string",
+                "pattern": "^sha512-[A-Za-z0-9+/]{85}[AQgw]==$"
+              }
+            },
+            "required": [
+              "slots",
+              "version",
+              "integrity"
+            ],
+            "additionalProperties": false
+          }
         }
       },
       "required": [

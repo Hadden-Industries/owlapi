@@ -86,6 +86,40 @@ const cases = [
     share: 1,
   },
 ];
+test("the plan binds canonical registry occurrences, including nested aliases", () => {
+  const slot = {
+    slots: ["@fixture/alias"],
+    name: "fixture-real",
+    version: "1.0.0",
+    integrity: "sha512-" + Buffer.alloc(64).toString("base64"),
+  };
+  const nested = { ...slot, slots: ["@fixture/alias", "fixture-real"] };
+  delete nested.name;
+  const bind = (dependencies) =>
+    planDigest(
+      {
+        ...plan,
+        packages: [{ ...plan.packages[0], dependencies }],
+      },
+      cases,
+    );
+  expect(bind([slot, nested])).not.toEqual(bind([]));
+  for (const invalid of [
+    [slot, slot],
+    [nested, slot],
+    [nested],
+    [{ ...slot, slots: ["owlapi"] }],
+    [{ ...slot, slots: ["../elsewhere"] }],
+    [{ ...slot, slots: ["@scope/../elsewhere"] }],
+    [{ ...slot, slots: ["node_modules"] }],
+    [{ ...slot, name: "file:evil" }],
+    [{ ...slot, version: "latest" }],
+    [{ ...slot, integrity: slot.integrity + " extra" }],
+    [{ ...slot, resolved: "file:evil" }],
+  ])
+    expect(() => bind(invalid)).toThrow();
+});
+
 const run = {
   t: "run",
   run: "20261224T181500Z-123456ab",

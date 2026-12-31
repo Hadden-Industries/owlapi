@@ -278,9 +278,8 @@ export const installCandidate = async (
       "--ignore-scripts",
       "--no-audit",
       "--no-fund",
-      // Only the root archive may come from disk when a measurement
-      // resolves its dependency graph without a retained consumer lock.
-      ...(expectedVersion !== undefined && !bound
+      // Only the root archive may come from disk, including on measurement replay.
+      ...(expectedVersion !== undefined
         ? [
             "--allow-file=root",
             "--allow-directory=none",

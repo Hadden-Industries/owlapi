@@ -124,7 +124,11 @@ export async function performanceCommand([command, ...args], lockPath) {
     const selection = await planMeasurement(values, saved);
     const scratch = await mkdtemp(join(tmpdir(), "owlapi-measure-"));
     try {
-      const subject = await installSubject(selection.coordinate, scratch);
+      const subject = await installSubject(
+        selection.coordinate,
+        scratch,
+        selection.prior,
+      );
       const { plan, cases, requests, digest, expectedSeconds, series } =
         await selection.freeze(
           subject.identity,

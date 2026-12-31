@@ -306,6 +306,7 @@ test("list recovers a real interrupted measurement and the same plan repeats wit
   assert.equal(saved.run.plan, digest);
   const repeat = await planMeasurement({ like: id }, saved);
   assert.equal(repeat.coordinate.version, identity.version);
+  assert.deepEqual(repeat.prior, identity);
   assert.equal((await repeat.freeze(identity, cache)).digest, digest);
   await assert.rejects(
     repeat.freeze({ ...identity, installed: "f".repeat(64) }, cache),
@@ -319,6 +320,7 @@ test("list recovers a real interrupted measurement and the same plan repeats wit
     /--like cannot change/,
   );
   const other = await planMeasurement({ like: id, version: "0.2.0" }, saved);
+  assert.equal(other.prior, undefined);
   const changed = await other.freeze(
     { ...identity, version: "0.2.0", archive: "c".repeat(64) },
     cache,

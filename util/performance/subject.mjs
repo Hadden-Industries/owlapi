@@ -9,7 +9,10 @@ import {
   PACKAGE_NAME,
 } from "../../scripts/package-identity.mjs";
 import { readGzipTarFile } from "../../scripts/release-artifacts.mjs";
-import { assertInstalledCampaignFiles } from "../owlapi-reference/comparison-campaign.mjs";
+import {
+  assertInstalledCampaignFiles,
+  pinnedConsumerLock,
+} from "../owlapi-reference/comparison-campaign.mjs";
 import { sha256 } from "../owlapi-reference/comparison-evidence.mjs";
 import {
   installCandidate,
@@ -17,6 +20,11 @@ import {
 } from "../owlapi-reference/comparison-subject.mjs";
 import { inspectPackageTarball } from "../third-party-evidence/archive-evidence.mjs";
 import { verifyResolution } from "./resolution.mjs";
+import {
+  checkPinnedGraph,
+  dependencyPins,
+  validatePins,
+} from "./dependency-pins.mjs";
 
 function exactVersion(version) {
   assert.ok(
@@ -29,6 +37,7 @@ function exactVersion(version) {
 export async function installSubject(
   { source, name = PACKAGE_NAME, version, archive },
   directory,
+  prior,
 ) {
   assert.ok(
     name === PACKAGE_NAME &&
@@ -47,7 +56,7 @@ export async function installSubject(
   const npm = createRequire(process.env.npm_execpath);
   const bytes =
     source === "npm"
-      ? await registryBytes(npm, directory, name, version)
+      ? (await registryBytes(npm, directory, name, version)).bytes
       : await readFile(archive);
   version ??= JSON.parse(readGzipTarFile(bytes, "package.json")).version;
   exactVersion(version);
@@ -55,33 +64,14 @@ export async function installSubject(
   const path = join(directory, fileName);
   await writeFile(path, bytes, { flag: "wx" });
   const inventory = await inspectPackageTarball(path, { name, version });
-  const expected = archiveFiles(inventory, "node_modules/owlapi");
-  // npm may resolve a shrinkwrap or bundled graph before normal registry selection.
-  assert.ok(
-    !expected.some(
-      ([file]) =>
-        file === "node_modules/owlapi/npm-shrinkwrap.json" ||
-        file.startsWith("node_modules/owlapi/node_modules/"),
-    ),
-    "Unsupported embedded dependency graph",
-  );
-  for (const field of [
-    "dependencies",
-    "optionalDependencies",
-    "peerDependencies",
-  ]) {
-    for (const [dependency, spec] of Object.entries(
-      inventory.packageMetadata[field] ?? {},
-    )) {
-      assert.ok(
-        typeof spec === "string" &&
-          npm("npm-package-arg").resolve(dependency, spec).registry,
-        "Expected a registry dependency",
-      );
-    }
-  }
-
+  const expected = archiveFiles(npm, inventory, "node_modules/owlapi");
   const digest = sha256(bytes);
+  const replay = prior && (source === "npm" || prior.archive === digest);
+  if (replay) {
+    assert.equal(digest, prior.archive, "Package differs from saved plan");
+    assert.equal(version, prior.version, "Unexpected saved version");
+    assert.equal(name, prior.name, "Unexpected saved name");
+  }
   if (source === "npm") {
     const support = JSON.parse(
       await readFile(
@@ -104,11 +94,41 @@ export async function installSubject(
     }),
     { flag: "wx" },
   );
+  // Authenticate the full graph before replay. A fresh install obtains its
+  // graph from npm first, then passes through the same authentication.
+  const authenticate = (pins) =>
+    authenticateGraph(
+      npm,
+      directory,
+      inventory.packageMetadata,
+      npm("ssri")
+        .fromData(bytes, { algorithms: ["sha512"] })
+        .toString(),
+      pins,
+    );
+  let graph = replay ? await authenticate(prior.dependencies) : undefined;
   const { consumerDirectory, packageDirectory } = await installCandidate(
     directory,
     directory,
-    { expectedVersion: version },
+    { expectedVersion: version, consumerLock: graph?.lock },
   );
+  const resolved = JSON.parse(
+    await readFile(join(consumerDirectory, "package-lock.json"), "utf8"),
+  );
+  const dependencies = dependencyPins(resolved.packages);
+  if (replay)
+    assert.deepEqual(
+      dependencies,
+      prior.dependencies,
+      "Dependency graph changed",
+    );
+  else graph = await authenticate(dependencies);
+  for (const location of graph.files.keys())
+    assert.equal(
+      resolved.packages[location].resolved,
+      graph.lock.packages[location].resolved,
+      "Unexpected dependency URL",
+    );
 
   // npm's hidden lock describes the installed tree, excluding skipped optional
   // dependencies. Only use it to locate occurrences, never as the byte oracle.
@@ -120,21 +140,19 @@ export async function installSubject(
   );
   for (const [location, entry] of Object.entries(lock.packages)) {
     if (location === "node_modules/owlapi" || !location) continue;
-    const dependency = entry.name ?? location.split("node_modules/").at(-1);
-    const data = await registryBytes(
-      npm,
-      directory,
-      dependency,
-      entry.version,
-      entry,
+    const pinned = graph.lock.packages[location];
+    assert.ok(pinned, "Unrecorded installed dependency");
+    for (const field of ["version", "integrity", "resolved"])
+      assert.equal(
+        entry[field],
+        pinned[field],
+        "Installed dependency differs from lock",
+      );
+    assert.equal(
+      entry.name ?? location.split("node_modules/").at(-1),
+      pinned.name,
     );
-    const file = join(directory, "dependency.tgz");
-    await writeFile(file, data);
-    const inspected = await inspectPackageTarball(file, {
-      name: dependency,
-      version: entry.version,
-    });
-    for (const pair of archiveFiles(inspected, location)) expected.push(pair);
+    for (const pair of graph.files.get(location)) expected.push(pair);
   }
 
   const verifyFiles = async () =>
@@ -143,6 +161,12 @@ export async function installSubject(
       expected,
     );
   const installed = await verifyFiles();
+  if (replay)
+    assert.equal(
+      installed,
+      prior.installed,
+      "Installed content changed for the saved package",
+    );
   // Only authenticated manifests can define the graph. Ancestor lookups can
   // change independently of the files inside the consumer.
   const { runtimeEdges, recheck } = await verifyResolution(
@@ -159,6 +183,7 @@ export async function installSubject(
       version,
       archive: digest,
       installed,
+      dependencies,
     },
     async verify() {
       const digest = await verifyFiles();
@@ -169,17 +194,89 @@ export async function installSubject(
 }
 
 /** Map archive paths to the actual alias or nested dependency location. */
-function archiveFiles({ archiveRoot, entries }, location) {
-  return entries
+function archiveFiles(
+  npm,
+  { archiveRoot, entries, packageMetadata },
+  location,
+) {
+  for (const field of [
+    "dependencies",
+    "optionalDependencies",
+    "peerDependencies",
+  ]) {
+    for (const [dependency, spec] of Object.entries(
+      packageMetadata[field] ?? {},
+    )) {
+      assert.ok(
+        typeof spec === "string" &&
+          npm("npm-package-arg").resolve(dependency, spec).registry,
+        "Expected a registry dependency",
+      );
+    }
+  }
+  const files = entries
     .filter((entry) => entry.type === "FILE")
     .map(({ path, sha256 }) => [
       location + "/" + path.slice(archiveRoot.length + 1),
       sha256,
     ]);
+  // Embedded graphs could replace the authenticated registry selection.
+  assert.ok(
+    !files.some(
+      ([file]) =>
+        file === location + "/npm-shrinkwrap.json" ||
+        file.startsWith(location + "/node_modules/"),
+    ),
+    "Unsupported embedded dependency graph",
+  );
+  return files;
+}
+
+/** Rebuild npm's transient lock solely from byte-verified package manifests. */
+async function authenticateGraph(npm, directory, manifest, integrity, pins) {
+  const entries = {};
+  const files = new Map();
+  for (const [location, pin] of validatePins(pins)) {
+    const name = pin.name ?? pin.slots.at(-1);
+    const { version, integrity } = pin;
+    const { bytes, tarball } = await registryBytes(
+      npm,
+      directory,
+      name,
+      version,
+      integrity,
+    );
+    const file = join(directory, "dependency.tgz");
+    await writeFile(file, bytes);
+    const inspected = await inspectPackageTarball(file, { name, version });
+    files.set(location, archiveFiles(npm, inspected, location));
+    const entry = { name, version, integrity, resolved: tarball };
+    for (const field of [
+      "dependencies",
+      "optionalDependencies",
+      "peerDependencies",
+      "peerDependenciesMeta",
+      "os",
+      "cpu",
+      "libc",
+      "engines",
+      "license",
+    ]) {
+      if (Object.hasOwn(inspected.packageMetadata, field))
+        entry[field] = inspected.packageMetadata[field];
+    }
+    entries[location] = entry;
+  }
+  const lock = pinnedConsumerLock({ manifest, entries }, integrity);
+  if (manifest.peerDependenciesMeta)
+    lock.packages["node_modules/owlapi"].peerDependenciesMeta =
+      manifest.peerDependenciesMeta;
+  checkPinnedGraph(npm, directory, lock);
+  return { lock, files };
 }
 
 /** Authenticate against the public registry even when the install used a local cache. */
-async function registryBytes(npm, directory, name, version, entry) {
+async function registryBytes(npm, directory, name, version, expectedIntegrity) {
   exactVersion(version);
   const spec = npm("npm-package-arg").resolve(name, version);
   assert.ok(
@@ -188,7 +285,11 @@ async function registryBytes(npm, directory, name, version, entry) {
   );
   const options = {
     registry: NPM_REGISTRY,
-    cache: join(directory, "cache"),
+    cache:
+      process.env.npm_config_offline === "true" && process.env.npm_config_cache
+        ? join(process.env.npm_config_cache, "_cacache")
+        : join(directory, "cache"),
+    offline: process.env.npm_config_offline === "true",
     ignoreScripts: true,
   };
   const pacote = npm("pacote");
@@ -196,11 +297,19 @@ async function registryBytes(npm, directory, name, version, entry) {
   assert.equal(manifest.name, name);
   assert.equal(manifest.version, version);
   const { tarball, integrity } = manifest.dist;
-  if (entry) {
-    assert.equal(entry.resolved, tarball, "Unexpected dependency URL");
-    assert.equal(entry.integrity, integrity, "Unexpected dependency integrity");
+  if (expectedIntegrity !== undefined) {
+    assert.equal(
+      expectedIntegrity,
+      integrity,
+      "Unexpected dependency integrity",
+    );
+    const url = new URL(tarball);
     assert.ok(
-      tarball.startsWith(NPM_REGISTRY),
+      tarball.startsWith(NPM_REGISTRY) &&
+        !url.search &&
+        !url.hash &&
+        url.pathname.startsWith("/" + name + "/-/") &&
+        url.href === tarball,
       "Expected a public registry dependency",
     );
   } else assertRegistryTarballUrl(tarball);
@@ -210,5 +319,5 @@ async function registryBytes(npm, directory, name, version, entry) {
     npm("ssri").checkData(bytes, integrity),
     "Registry archive integrity mismatch",
   );
-  return bytes;
+  return { bytes, tarball };
 }

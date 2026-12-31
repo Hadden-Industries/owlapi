@@ -255,6 +255,11 @@ export async function planMeasurement(values, saved) {
   const seed = saved?.plan.seed ?? randomBytes(4).toString("hex");
   return {
     coordinate,
+    prior:
+      prior?.source === source &&
+      (source === "archive" || prior.version === coordinate.version)
+        ? prior
+        : undefined,
     async freeze(identity, cacheDirectory) {
       const plan = {
         t: "plan",
