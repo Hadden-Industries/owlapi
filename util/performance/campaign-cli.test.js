@@ -300,7 +300,9 @@ test("continuing a selected share checks run IDs reserved by other shares", asyn
   );
 });
 async function sealedShare(saved, offset = 0) {
-  const files = await writers(saved);
+  // Keep disjoint dispatches on identical synthetic clocks.
+  const roster = [0, 1, 2].map(() => "20251009T085320Z" + newRunId().slice(16));
+  const files = await writers(saved, 1, 1, roster);
   for (const { n, control } of saved.cases) {
     for (const slot of control ? [1, 0] : [1, 2])
       await files[slot].append({

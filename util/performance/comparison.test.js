@@ -9,6 +9,11 @@ import {
   describeIndependent,
 } from "./comparison.mjs";
 
+const id = (number, attempt, slot, utc = "20251009T085320Z") =>
+  utc +
+  "-" +
+  (number * 65536 + attempt * 4096 + slot).toString(16).padStart(8, "0");
+
 // A miniature controller transcript with independently chosen observations.
 function share({
   number = 1,
@@ -24,7 +29,7 @@ function share({
     schema: 2,
     seed: "00000000",
     rounds,
-    packages: Array(count).fill("a"),
+    packages: Array.from({ length: count }, () => ({ installed: "a" })),
   };
   const cases = ["wine", "goodrelations", "universal-ontology/extended"].map(
     (fixture, i) => ({
@@ -66,7 +71,7 @@ function share({
     });
   const assignment = cases.map((r) => r.n);
   const roster = Array.from({ length: count + 1 }, (_, p) =>
-    [number, attempt, p].join("-"),
+    id(number, attempt, p),
   );
   const files = Array.from({ length: count + 1 }, (_, p) => ({
     plan,
@@ -83,6 +88,7 @@ function share({
       assignment,
       environment: {
         clock: "source-through-load",
+        resolvedModule: "dist/index.js",
         sampler: "peak-working-set",
       },
     },
@@ -141,6 +147,78 @@ test("a control checks six series and a swap reverses the estimate, not the work
   expect(reverse.estimate.geometricMean).toBeCloseTo(1 / 1.3);
   expect(reverse.workers).toEqual(cold.workers);
   expect([control, a, b]).toEqual(snapshot);
+});
+test.each([
+  ["19700101T000000Z", 0],
+  ["20000229T235959Z", 951868799000],
+  ["20251009T085320Z", 1760000000000],
+])("worker start at the roster second %s is valid", (utc, start) => {
+  const files = share();
+  for (const [slot, file] of files.entries()) {
+    file.run.run = file.run.roster[slot] = id(1, 1, slot, utc);
+    for (const worker of file.workers) worker.start += start - 1760000000000;
+  }
+  expect(compareCampaign(files)[0].control.status).toBe("pass");
+  expect(completedCases(files)).toEqual(new Set([1]));
+});
+test.each([
+  "20251009T085321Z",
+  "19000229T000000Z",
+  "20250431T000000Z",
+  "20250001T000000Z",
+  "20250100T000000Z",
+  "20250101T240000Z",
+  "20250101T006000Z",
+  "20250101T000060Z",
+])(
+  "a later or impossible roster ID %s blocks credit, even for an absent slot",
+  (utc) => {
+    const files = share();
+    files[0].run.run = files[0].run.roster[0] = id(1, 1, 0, utc);
+    expect(compareCampaign(files)[0].results[0].estimate).toBeNull();
+    expect(() => completedCases(files)).toThrow(/roster/);
+    expect(() => completedCases(files.slice(1))).toThrow(/roster/);
+  },
+);
+test.each([0, 2])(
+  "a conflicting identical installation at slot %i cannot qualify",
+  (slot) => {
+    const files = share();
+    if (slot === 2) files[0].plan.methods = ["indexed", "physical"];
+    const file = files[slot];
+    file.run.environment.resolvedModule = "dist/other.js";
+    for (const outcome of file.outcomes) outcome.module = "dist/other.js";
+    expect(compareCampaign(files)[0].results[0].estimate).toBeNull();
+    expect(() => completedCases(files)).toThrow(/resolvedModule/);
+    if (slot === 2) {
+      delete file.plan.methods;
+      file.plan.packages[1] = { installed: "b" };
+      expect(compareCampaign(files)[0].results[0].eligibility).toBe(
+        "comparable",
+      );
+    }
+  },
+);
+test("timed work requires prechecks from each present participant", () => {
+  const files = share();
+  const control = files[0];
+  control.end.state = "interrupted";
+  control.workers = [];
+  for (const row of control.outcomes) row.status = "lost";
+  files
+    .flatMap((f) => f.workers)
+    .sort((a, b) => a.n - b.n)
+    .forEach((w, i) => {
+      w.n = i + 1;
+    });
+  expect(completedCases(files)).toEqual(new Set([1]));
+  control.outcomes.pop();
+  expect(() => completedCases(files)).toThrow(/precheck/);
+  control.outcomes = [];
+  expect(() => completedCases(files)).toThrow(/precheck/);
+  expect(completedCases(files.slice(1))).toEqual(new Set());
+  files[1].outcomes.pop();
+  expect(() => completedCases(files.slice(1))).toThrow(/precheck/);
 });
 test("fractional elapsed time carries across the whole dispatch, including idle gaps", () => {
   const files = share();
@@ -360,8 +438,8 @@ test("the complete 20-package, 28-case, ten-round report fits with its audit", (
 
 test("a compact interrupted roster cannot expand into 41,958,000 results", () => {
   const [, a, b] = share({ ordinaryCount: 28 });
-  a.plan.packages = Array(1000).fill("a");
-  const roster = Array.from({ length: 1001 }, (_, i) => "1-1-" + i);
+  a.plan.packages = Array(1000).fill({ installed: "a" });
+  const roster = Array.from({ length: 1001 }, (_, i) => id(1, 1, i));
   for (const file of [a, b]) {
     file.run.roster = roster;
     file.workers = [];
@@ -464,8 +542,8 @@ test("missing files and a wholly absent share retain distinct package positions"
     [2, 3],
   ]);
   expect(reports.map((r) => r.left)).toEqual([
-    "1-1-1",
-    "1-1-1",
+    id(1, 1, 1),
+    id(1, 1, 1),
     null,
     null,
     null,
@@ -486,7 +564,7 @@ test("missing files and a wholly absent share retain distinct package positions"
     "[1] - → [2] -",
     "[1] - → [3] -",
     "[2] - → [3] -",
-    "[1] 1-1-1 → [3] -",
+    "[1] " + id(1, 1, 1) + " → [3] -",
   ])
     expect(table).toContain(label);
 });
@@ -569,6 +647,27 @@ test.each([
   expect(report.control.status).toBe("unavailable");
   expect(report.results[0].estimate).toBeNull();
 });
+test.each([2, 3])(
+  "invalid controls retain raw observations without detailed estimates for %i packages",
+  (count) => {
+    const files = share({ count });
+    files[0].cases[2].input = files[0].cases[1].input;
+    const [report] = compareCampaign(files);
+    for (const control of [
+      report.evidence?.controlResults ?? report.control.results,
+      compareRuns(files[1], files[2], [files[0], ...files.slice(3)]).control
+        .results,
+    ]) {
+      expect(control).toHaveLength(6);
+      for (const result of control) {
+        expect(result.estimate).toBeNull();
+        expect(result.eligibility).not.toBe("comparable");
+        expect(result.reasons).toContain("invalid control definition");
+        expect(result.workers ?? report.evidence.workers).not.toHaveLength(0);
+      }
+    }
+  },
+);
 test.each(["unbound", "mixed", "order", "identity"])(
   "a method contrast needs a verified dispatch (%s)",
   (defect) => {
@@ -613,6 +712,9 @@ test("a single biased peak suppresses only that share", () => {
     });
   const [first, second] = compareCampaign([...bad, ...share({ number: 2 })]);
   expect(first.control.status).toBe("fail");
+  expect(
+    first.control.results.some((r) => r.estimate?.control99 === "fail"),
+  ).toBe(true);
   expect(first.results[0].eligibility).toBe("context-only");
   expect(first.results[0].estimate).toBeNull();
   expect(second.results[0].eligibility).toBe("comparable");

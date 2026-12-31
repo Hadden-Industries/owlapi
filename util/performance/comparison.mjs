@@ -119,7 +119,41 @@ export function validateCampaign(
   return [...groups.values()];
 }
 
-function clockIssue(workers) {
+// IDs have a checked fixed-width UTC shape. Replay cannot use host Date
+// services, and a calendar rollover must not normalize an invalid ID.
+function rosterStart(id) {
+  const year = Number(id.slice(0, 4)),
+    month = Number(id.slice(4, 6)),
+    day = Number(id.slice(6, 8));
+  const hour = Number(id.slice(9, 11)),
+    minute = Number(id.slice(11, 13)),
+    second = Number(id.slice(13, 15));
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const lengths = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  if (
+    month < 1 ||
+    month > 12 ||
+    day < 1 ||
+    day > lengths[month - 1] ||
+    hour > 23 ||
+    minute > 59 ||
+    second > 59
+  )
+    return NaN;
+  const through = (y) =>
+    365 * y + Math.floor(y / 4) - Math.floor(y / 100) + Math.floor(y / 400);
+  let days = through(year - 1) - through(1969) + day - 1;
+  for (let i = 0; i < month - 1; i++) days += lengths[i];
+  return (((days * 24 + hour) * 60 + minute) * 60 + second) * 1000;
+}
+
+function clockIssue(workers, roster) {
+  // Even absent participants had IDs before the first timed worker.
+  for (const id of roster) {
+    const start = rosterStart(id);
+    if (!Number.isFinite(start)) return "invalid dispatch roster timestamp";
+    if (workers[0]?.start < start) return "worker predates dispatch roster";
+  }
   // Carry the earliest finish relative to each integer start bin. Subtract
   // epochs before converting to ns so fractional overlaps survive replay.
   const nsPerMs = 1e6;
@@ -141,6 +175,23 @@ function clockIssue(workers) {
   }
 }
 
+function participantIssue(records, rows, timed) {
+  const bindings = new Map();
+  for (const { run, plan, outcomes } of records) {
+    const { installed } = plan.packages[run.package - 1];
+    const { resolvedModule } = run.environment;
+    if (bindings.has(installed) && bindings.get(installed) !== resolvedModule)
+      return "different resolvedModule for identical installation";
+    bindings.set(installed, resolvedModule);
+    if (!timed) continue;
+    const observed = new Set(outcomes.map((row) => row.case));
+    for (const row of rows) {
+      if (row.control ? run.package > 1 : run.control) continue;
+      if (!observed.has(row.n)) return "timed worker before all prechecks";
+    }
+  }
+}
+
 // Reconstruct global worker numbers from prechecks. Only a group that
 // loses instrumentation may enqueue a retry. Preserve its readings for audit.
 function replay({ files: records, roster, issue }) {
@@ -157,7 +208,10 @@ function replay({ files: records, roster, issue }) {
   const workers = records
     .flatMap((r) => r.workers.map((w) => ({ ...w, position: position(r) })))
     .sort((a, b) => a.n - b.n);
-  const dispatchError = issue ?? clockIssue(workers);
+  const dispatchError =
+    issue ??
+    clockIssue(workers, run.roster) ??
+    participantIssue(records, rows, workers.length > 0);
   if (dispatchError) issues.push(dispatchError);
   const byCase = new Map();
   for (const worker of workers) {
@@ -323,6 +377,8 @@ function decide(a, b, row, other, metric, state, control) {
       ? [...new Set([...reasons, state.dispatchError])]
       : reasons,
   });
+  if (state?.invalidControl)
+    return refuse("unavailable", "invalid control definition");
   const failures = [x, y, ...leftRows, ...rightRows].filter(packageFailure);
   if (failures.length) {
     const incompatible = failures.some(
@@ -431,13 +487,22 @@ function decide(a, b, row, other, metric, state, control) {
 
 function controlReport(state) {
   const controls = state.rows.filter((row) => row.control);
+  const valid = validControlsV2(controls);
+  const controlState = valid ? state : { ...state, invalidControl: true };
   const results = controls.flatMap((row) =>
     metrics(row).map((metric) =>
-      decide(state.roster.get(1), state.roster.get(0), row, row, metric, state),
+      decide(
+        state.roster.get(1),
+        state.roster.get(0),
+        row,
+        row,
+        metric,
+        controlState,
+      ),
     ),
   );
   let status = "unavailable";
-  if (validControlsV2(controls) && results.every((r) => r.estimate)) {
+  if (valid && results.every((r) => r.estimate)) {
     status =
       state.plan.rounds < 6
         ? "indication-only"
