@@ -4,7 +4,10 @@ import { homedir, tmpdir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import { parseArgs } from "node:util";
 import { createInterface } from "node:readline";
-import { withComparisonHostLock } from "../../scripts/comparison-host-lock.mjs";
+import {
+  ControllerDrainError,
+  withComparisonHostLock,
+} from "../../scripts/comparison-host-lock.mjs";
 import { readRun, recoverRuns } from "./records.mjs";
 import { measurementMethod, planMeasurement } from "./plan.mjs";
 import { installSubject } from "./subject.mjs";
@@ -118,7 +121,10 @@ export async function performanceCommand([command, ...args], lockPath) {
       ? await localRun(directory, values.like)
       : undefined;
     const selection = await planMeasurement(values, saved, method);
+    const runner = values["dry-run"] ? undefined : await import("./runner.mjs");
+    runner?.requireMeasurementHost();
     const scratch = await mkdtemp(join(tmpdir(), "owlapi-measure-"));
+    let drained = true;
     try {
       const subject = await installSubject(
         selection.coordinate,
@@ -132,8 +138,8 @@ export async function performanceCommand([command, ...args], lockPath) {
         );
       if (values["dry-run"])
         return { plan, cases, series, digest, expectedSeconds };
-      const { measureRun } = await import("./runner.mjs");
-      return await measureRun({
+      return await runner.measureRun({
+        lockPath,
         plan,
         cases,
         requests,
@@ -145,8 +151,11 @@ export async function performanceCommand([command, ...args], lockPath) {
             ? promptRetry
             : undefined,
       });
+    } catch (error) {
+      if (error instanceof ControllerDrainError) drained = false;
+      throw error;
     } finally {
-      await rm(scratch, { recursive: true, force: true });
+      if (drained) await rm(scratch, { recursive: true, force: true });
     }
   }, lockPath);
 }

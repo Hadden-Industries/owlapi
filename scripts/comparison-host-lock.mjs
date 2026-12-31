@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+import { lstatSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
@@ -7,7 +9,7 @@ import { setTimeout as delay } from "node:timers/promises";
 // and commands with a different temporary directory still see the same lock.
 const hostLock = join(homedir(), ".owlapi", "comparison-host.sqlite");
 
-async function acquireHostLock(path, exclusive) {
+async function acquireDatabase(path, exclusive) {
   const { DatabaseSync } = await import("node:sqlite");
   await mkdir(dirname(path), { recursive: true });
   const database = new DatabaseSync(path, { timeout: 0 });
@@ -21,7 +23,7 @@ async function acquireHostLock(path, exclusive) {
           // transaction and holds it until close, even in an empty database.
           database.exec("BEGIN; SELECT name FROM sqlite_schema");
         }
-        return () => database.close();
+        return database;
       } catch (error) {
         if (error.errcode !== 5 && error.errcode !== 6) throw error;
         if (database.isTransaction) database.exec("ROLLBACK");
@@ -32,6 +34,98 @@ async function acquireHostLock(path, exclusive) {
     database.close();
     throw error;
   }
+}
+
+// While the CLI owns the host transaction, only the protected controller can
+// outlive it. Keep the second database stable across exits and checkouts.
+function controllerPath(path) {
+  return path + ".controller.sqlite";
+}
+
+async function updateGrant(path, operation) {
+  const database = await acquireDatabase(path, true);
+  try {
+    database.exec(
+      "CREATE TABLE IF NOT EXISTS controller(nonce TEXT PRIMARY KEY)",
+    );
+    const result = await operation(database);
+    database.exec("COMMIT");
+    return result;
+  } finally {
+    database.close();
+  }
+}
+
+async function revoke(path) {
+  await updateGrant(path, (database) =>
+    database.exec("DELETE FROM controller"),
+  );
+}
+
+async function acquireHostLock(path, exclusive) {
+  const database = await acquireDatabase(path, exclusive);
+  try {
+    // Both shared producers and exclusive commands must drain a surviving
+    // writer or revoke its delayed launch before touching any shared state.
+    const gate = controllerPath(path);
+    if (lstatSync(gate, { throwIfNoEntry: false })) await revoke(gate);
+    return () => database.close();
+  } catch (error) {
+    database.close();
+    throw error;
+  }
+}
+
+/** Leave scratch untouched when the launcher cannot establish controller exit. */
+export class ControllerDrainError extends Error {}
+
+async function drainController(gate) {
+  try {
+    await revoke(gate);
+  } catch (cause) {
+    throw new ControllerDrainError("Could not drain comparison controller", {
+      cause,
+    });
+  }
+}
+
+/** Called under the exclusive host lock. Commit the private grant before
+ * launching, then drain even a failed dispatch before retry or publication. */
+export async function dispatchComparisonController(dispatch, path = hostLock) {
+  const gate = controllerPath(path);
+  const nonce = randomUUID();
+  await updateGrant(gate, (database) => {
+    database.exec("DELETE FROM controller");
+    database.prepare("INSERT INTO controller VALUES (?)").run(nonce);
+  });
+  try {
+    return await dispatch({ gate, nonce });
+  } finally {
+    await drainController(gate);
+  }
+}
+
+/** The controller takes only the second lock. Consume its grant while holding
+ * the transaction through the last write, including the private result. */
+export async function withComparisonController({ gate, nonce }, operation) {
+  if (typeof nonce !== "string" || !lstatSync(gate).isFile())
+    throw Error("Invalid controller grant");
+  let failure;
+  const result = await updateGrant(gate, async (database) => {
+    if (
+      database.prepare("DELETE FROM controller WHERE nonce = ?").run(nonce)
+        .changes !== 1
+    )
+      throw Error("Expired controller grant");
+    try {
+      return await operation();
+    } catch (error) {
+      // Commit consumption even if the operation failed.
+      failure = { error };
+    }
+  });
+  if (failure) throw failure.error;
+  return result;
 }
 
 async function withHostLock(operation, path, exclusive) {

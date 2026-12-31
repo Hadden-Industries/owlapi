@@ -230,6 +230,37 @@ test("the optional guard counts cold memory and both timing phases, independent 
   );
 });
 
+test("Linux refuses real measurement after selection and before installation", async () => {
+  await isolate();
+  const program = `
+    import assert from "node:assert/strict";
+    import { join } from "node:path";
+    import { performanceCommand } from "${new URL("./cli.mjs", import.meta.url)}";
+    import { planMeasurement } from "${new URL("./plan.mjs", import.meta.url)}";
+    import { measureRun } from "${new URL("./runner.mjs", import.meta.url)}";
+    const root = process.argv[1];
+    const lock = join(root, "lock.sqlite");
+    const args = ["measure", "--archive", join(root, "missing.tgz"), "--test", "ontology.load",
+      "--fixture", "cgmes-range-less", "--directory", root];
+    Object.defineProperty(process, "platform", { value: "linux" });
+    const command = (...extra) => performanceCommand([...args, ...extra], lock);
+    await assert.rejects(command("--expect-series", "999"), /Expected 999 series/);
+    await assert.rejects(command("--dry-run"), { code: "ENOENT" });
+    assert.deepEqual(await performanceCommand(["list", "--directory", root], lock), []);
+    await assert.rejects(command(), /Linux measurement requires external supervision/);
+    const selection = await planMeasurement({ archive: "unused.tgz", test: "ontology.load",
+      fixture: ["cgmes-range-less"], profile: ["normative-v1"], metric: "process.peak-working-set" });
+    const identity = ${JSON.stringify(packageIdentity)};
+    const frozen = await selection.freeze(identity, root);
+    const run = requests => measureRun({ ...frozen, requests, subject: { identity } });
+    await assert.rejects(run([{ ...frozen.requests[0], parsingMode: "strict" }]), /Request differs/);
+    await assert.rejects(run(frozen.requests), /Linux measurement requires external supervision/);
+  `;
+  execFileSync(process.execPath, ["--input-type=module", "-e", program, root], {
+    windowsHide: true,
+  });
+});
+
 test("the method is bound before the lock and remains bound until freeze", async () => {
   await isolate();
   const program = `

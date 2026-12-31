@@ -7,6 +7,11 @@ import { execFileSync } from "node:child_process";
 import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isStrictDescendantPath } from "../../scripts/release-file-utils.mjs";
+import {
+  ControllerDrainError,
+  dispatchComparisonController,
+  withComparisonController,
+} from "../../scripts/comparison-host-lock.mjs";
 import { verifyInputs } from "./verify-inputs.mjs";
 import { loadingInputs } from "./input-identity.mjs";
 import { selectComparisonEnvelope } from "../owlapi-reference/comparison-envelopes.mjs";
@@ -73,9 +78,19 @@ function checkRequests(cases, requests) {
     );
 }
 
-/** Run under one Job admission on Windows. The direct path is Linux-only.
+/** Check after selection and before installation, and again for direct callers. */
+export function requireMeasurementHost() {
+  if (process.platform === "linux")
+    throw Error(
+      "Linux measurement requires external supervision and confirmed worker exit",
+    );
+  if (process.platform !== "win32") throw Error("Unsupported measurement host");
+}
+
+/** Run under one Job admission on Windows.
  * Errors after opening a run leave its partial for the next recovery pass. */
 export async function measureRun({
+  lockPath,
   plan,
   cases,
   requests,
@@ -84,8 +99,6 @@ export async function measureRun({
   scratch,
   prompt,
 }) {
-  if (!["linux", "win32"].includes(process.platform))
-    throw Error("Unsupported measurement host");
   planDigest(plan, cases);
   if (
     plan.packages.length !== 1 ||
@@ -99,6 +112,7 @@ export async function measureRun({
     "Unexpected installed package",
   );
   checkRequests(cases, requests);
+  requireMeasurementHost();
   const { consumerDirectory, packageDirectory } = subject;
   const request = structuredClone({
     plan,
@@ -118,18 +132,21 @@ export async function measureRun({
   );
   try {
     return await runVerifiedController(request, subject, () =>
-      process.platform === "win32"
-        ? runWindowsComparisonJob(
-            request,
+      dispatchComparisonController(
+        (grant) =>
+          runWindowsComparisonJob(
+            { ...request, grant },
             {
               ...envelope,
               measurementHostPath: join(scratch, "host-observations.jsonl"),
             },
             controller,
-          )
-        : runAdmitted(request, envelope),
+          ),
+        lockPath,
+      ),
     );
   } catch (error) {
+    if (error instanceof ControllerDrainError) throw error;
     const partial = join(directory, request.run + ".partial.jsonl");
     await retryFailedAppend(error, {
       directory,
@@ -162,6 +179,7 @@ export async function runVerifiedController(
   try {
     prepared = await dispatch();
   } catch (error) {
+    if (error instanceof ControllerDrainError) throw error;
     // A killed controller or truncated Job diagnostic may never report its filename.
     const opening = join(directory, run + ".opening");
     if (existsSync(opening)) error.opening = opening;
@@ -175,12 +193,6 @@ export async function runVerifiedController(
   await verifyInputs(requests);
   await checkHarness(method);
   return commitPreparedRun(directory, owner, prepared);
-}
-
-/** Run all untimed outcomes first. Each attempt is flushed before starting the next,
- * with at most two end-of-schedule replacements per case for instrumentation losses. */
-async function runAdmitted(request, envelope) {
-  return runInstalledSchedule(request, await measurementHost(envelope));
 }
 
 /** Check the installation before opening the run, before each dispatch and
@@ -364,17 +376,25 @@ if (
   process.platform === "win32"
 ) {
   const path = process.argv[3];
-  const { request, environment } = JSON.parse(await readFile(path, "utf8"));
-  checkRequests(request.cases, request.requests);
+  const {
+    request: { grant, ...request },
+    environment,
+  } = JSON.parse(await readFile(path, "utf8"));
   try {
-    const result = await runAdmitted(request, environment);
-    await writeFile(
-      join(dirname(path), "result.json"),
-      JSON.stringify(result),
-      {
-        flag: "wx",
-      },
-    );
+    await withComparisonController(grant, async () => {
+      checkRequests(request.cases, request.requests);
+      const result = await runInstalledSchedule(
+        request,
+        await measurementHost(environment),
+      );
+      await writeFile(
+        join(dirname(path), "result.json"),
+        JSON.stringify(result),
+        {
+          flag: "wx",
+        },
+      );
+    });
   } catch (error) {
     reportAppendFailure(error);
   }

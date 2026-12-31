@@ -1,9 +1,14 @@
 # Measure ontology loading locally
 
-Use a quiet, controlled Windows or Linux host with the development versions of Node and npm specified in [package.json](../../package.json).
+Use a quiet, controlled Windows host with the development versions of Node and npm specified in [package.json](../../package.json).
 Run from the checkout through npm so the installer can locate npm via `npm_execpath`.
 Use only trusted packages.
-Live qualification and release approval remain open, including qualification of recovery after Linux controller death.
+Live qualification and release approval remain open.
+
+Linux supports `list` and `measure --dry-run`.
+Real measurements stop after selection, before installation, because controller death can leave a worker running without a deadline.
+Qualify external supervision and confirmed worker exit on dedicated Linux hosts first.
+Shared Linux hosts will also need managed cgroups and the common admission checks.
 
 ## Plan and run
 
@@ -25,6 +30,9 @@ Per case, `--metric ontology.load` gives cold and warm timings, `process.peak-wo
 Use `--expect-series` to reject an unexpected total.
 
 Both commands recover interrupted runs under the host lock.
+On Windows the protected writer holds a separate SQLite lock through its final result.
+After a CLI exit, the next command or participating producer waits for the writer and revokes any delayed launch before proceeding.
+Leave both lock databases in place.
 `list` validates local records and shows their state and counts oldest first.
 Keep local copies because publication is unverified.
 Use absolute paths for `--directory` (default `~/.owlapi/runs`) and the measure-only fixture `--cache` (default `~/.owlapi/cache`).

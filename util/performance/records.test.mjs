@@ -1,5 +1,6 @@
 /** Exercise the v1 run format against isolated files, including real process exits. */
 import { jest } from "@jest/globals";
+import * as locks from "../../scripts/comparison-host-lock.mjs";
 import { installedContentDigest } from "../owlapi-reference/comparison-subject.mjs";
 import {
   linkSync,
@@ -1135,6 +1136,147 @@ it.each(["zero", "partial", "flush", "activity"])(
     expect(saved.end.state).toBe("interrupted");
   },
   15000,
+);
+
+/** Keep each child and all of its handles within the lifetime of the private directory. */
+async function participants(operation) {
+  const children = [];
+  function start(role) {
+    const child = fork(
+      new URL("./controller-lock-child.js", import.meta.url),
+      [role, directory],
+      {
+        execArgv: [],
+        windowsHide: true,
+      },
+    );
+    const closed = once(child, "close");
+    const stop = async () => {
+      if (child.exitCode === null && child.signalCode === null) child.kill();
+      await closed;
+    };
+    children.push(stop);
+    const receive = async (input) => {
+      const message = once(child, "message");
+      if (input !== undefined) child.send(input);
+      return Promise.race([
+        message.then(([value]) => value),
+        closed.then(([code]) => {
+          throw Error(role + " exited before IPC: " + code);
+        }),
+      ]);
+    };
+    return { receive, stop };
+  }
+  try {
+    await operation(start);
+  } finally {
+    await Promise.all(children.map((stop) => stop()));
+  }
+}
+
+test.each(["list", "producer"])(
+  "controller lifetime blocks %s at the SQLite gate",
+  async (role) => {
+    const { DatabaseSync } = await import("node:sqlite");
+    const gate = new DatabaseSync(
+      join(directory, "host.sqlite.controller.sqlite"),
+    );
+    try {
+      gate.exec("BEGIN EXCLUSIVE");
+      await participants(async (start) => {
+        expect(await start(role).receive()).toBe("busy");
+      });
+    } finally {
+      gate.close();
+    }
+  },
+  15000,
+);
+
+test.each(["list", "producer"])(
+  "controller lifetime rejects delayed grants after %s",
+  async (role) => {
+    await participants(async (start) => {
+      const owner = start("dispatch");
+      const grant = await owner.receive();
+      expect(grant).toHaveProperty("nonce");
+      await owner.stop();
+      expect(await start(role).receive()).toEqual(
+        role === "list" ? [] : "entered",
+      );
+      const entered = jest.fn();
+      await expect(
+        locks.withComparisonController(grant, entered),
+      ).rejects.toThrow(/expired/i);
+      const successor = start("dispatch");
+      const fresh = await successor.receive();
+      await expect(
+        locks.withComparisonController(grant, entered),
+      ).rejects.toThrow(/expired/i);
+      expect(entered).not.toHaveBeenCalled();
+      await locks.withComparisonController(fresh, entered);
+      await expect(
+        locks.withComparisonController(fresh, entered),
+      ).rejects.toThrow(/expired/i);
+      expect(entered).toHaveBeenCalledTimes(1);
+      expect(await successor.receive("fail")).toBe("launcher failed");
+    });
+  },
+  15000,
+);
+
+test.each(["list", "producer", "dispatch"])(
+  "controller lifetime protects the flushed prefix from %s",
+  async (role) => {
+    await participants(async (start) => {
+      const owner = start("dispatch");
+      const grant = await owner.receive();
+      expect(grant).toHaveProperty("nonce");
+      const writer = start("writer");
+      expect(await writer.receive({ grant, header, rows: fixtureRows })).toBe(
+        2,
+      );
+      const partial = join(directory, run.run + ".partial.jsonl");
+      const before = readFileSync(partial);
+      if (role !== "dispatch") await owner.stop();
+      const entrant = role === "dispatch" ? owner : start(role);
+      expect(
+        await entrant.receive(role === "dispatch" ? "fail" : undefined),
+      ).toBe("busy");
+      expect(readFileSync(partial)).toEqual(before);
+      expect(await writer.receive("continue")).toBe(3);
+      const prefix = readFileSync(partial, "utf8");
+      const result = entrant.receive();
+      await writer.stop();
+      const message = await result;
+      if (role === "list")
+        expect(message).toMatchObject([{ state: "interrupted", recorded: 3 }]);
+      else
+        expect(message).toBe(
+          role === "producer" ? "entered" : "launcher failed",
+        );
+      const list = () =>
+        performanceCommand(
+          ["list", "--directory", directory],
+          join(directory, "host.sqlite"),
+        );
+      const [row] = await list();
+      const file = join(directory, run.run + ".jsonl");
+      expect(readFileSync(file, "utf8").startsWith(prefix)).toBe(true);
+      const record = await readRun(file);
+      expect(record.workers).toEqual([1, 2, 3].map(worker));
+      expect(record.end).toMatchObject({
+        state: "interrupted",
+        recorded: 3,
+        planned: 5,
+      });
+      expect(await list()).toMatchObject([
+        { sha256: row.sha256, recorded: 3, state: "interrupted" },
+      ]);
+    });
+  },
+  20000,
 );
 
 /** Trigger a hard kill only once the real writer has flushed the requested file or fragment. */
