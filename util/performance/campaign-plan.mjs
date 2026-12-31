@@ -59,10 +59,15 @@ function selection(values, rules, prior) {
 // The controller repeats admission with real module paths and host telemetry.
 // Package one includes every launch type in the share, including both controls.
 function projectedBytes(plan, cases, share, follows) {
+  const roster = Array.from(
+    { length: plan.packages.length + 1 },
+    (_, slot) => "20000101T000000Z-" + slot.toString(16).padStart(8, "0"),
+  );
   return campaignRunBytes(plan, cases, {
     t: "run",
-    run: "20000101T000000Z-00000000",
-    campaign: "20000101T000000Z-00000001",
+    run: roster[1],
+    roster,
+    campaign: "20000102T000000Z-00000000",
     follows,
     share,
     attempt: 1,

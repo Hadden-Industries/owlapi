@@ -4,6 +4,12 @@ function uint32(value) {
   return ((value % modulus) + modulus) % modulus;
 }
 
+/** Bound replay independently of the policy supplied by a saved schedule. */
+export function checkPairedRounds(rounds) {
+  if (!Number.isSafeInteger(rounds) || rounds < 2 || rounds % 2 || rounds > 30)
+    throw Error("Paired schedules require even rounds from 2 to 30");
+}
+
 /** Replay the selected cases of one share in worker order. Package numbers
  * start at one, with zero reserved for the separate control installation.
  * The caller owns eligibility and supplies the same selection on replay.
@@ -13,8 +19,7 @@ function uint32(value) {
 export function* pairedRounds(plan, cases, share, selected) {
   const { rounds, seed, packages } = plan;
   const count = packages.length;
-  if (!Number.isSafeInteger(rounds) || rounds < 2 || rounds % 2)
-    throw Error("Paired schedules require a positive even round count");
+  checkPairedRounds(rounds);
   if (count < 2) throw Error("Paired schedules require at least two packages");
 
   const initial = uint32(Math.imul(parseInt(seed, 16), 0x85ebca6b) + share);

@@ -4,7 +4,8 @@ import { jest } from "@jest/globals";
 import { mkdtemp, readdir, rm, writeFile, readFile } from "node:fs/promises";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { createRun, newRunId } from "./records.mjs";
+import { createRun, newRunId, readRun } from "./records.mjs";
+import { compareRuns, compareCampaign, completedCases } from "./comparison.mjs";
 import { pairedRounds } from "./pairing.mjs";
 import { ControllerDrainError } from "../../scripts/comparison-host-lock.mjs";
 import { join, dirname, basename } from "node:path";
@@ -129,10 +130,12 @@ test("replay binds ordered package pins and gives the control its own installati
 
 async function writers({ plan, cases, campaign, follows = null }, attempt = 1) {
   const result = [];
+  const roster = [newRunId(), newRunId(), newRunId()];
   for (const slot of [0, 1, 2]) {
     const run = {
       t: "run",
-      run: newRunId(),
+      run: roster[slot],
+      roster,
       campaign,
       follows,
       share: 1,
@@ -217,8 +220,7 @@ test("the documented release plan can dispatch a single share without extra coor
     saved.cases.filter((row) => row.share === 1).map((row) => row.n),
   );
 });
-test("saved pair and campaign find the control, preserve each sealed file and leave interrupted evidence alone", async () => {
-  const saved = await invoke("schedule", ...identical, ...focus, "--dry-run");
+async function sealedShare(saved, offset = 0) {
   const files = await writers(saved);
   for (const { n, control } of saved.cases) {
     for (const slot of control ? [1, 0] : [1, 2])
@@ -243,7 +245,7 @@ test("saved pair and campaign find the control, preserve each sealed file and le
         n,
         case: group.case,
         round: group.round,
-        start: 1760000000000 + n * 1000,
+        start: 1760000000000 + n * 1000 + (n === 2 ? offset : 0),
         ms: 120,
         status: "loaded",
         peak: [50000, 70000],
@@ -253,7 +255,51 @@ test("saved pair and campaign find the control, preserve each sealed file and le
       await files[slot].append({ t: "activity", n, outside: null });
     }
   }
-  const paths = await Promise.all(files.map((file) => file.seal()));
+  return Promise.all(files.map((file) => file.seal()));
+}
+test("disjoint sealed dispatches cannot share participants or controls even with identical clocks", async () => {
+  const saved = await invoke("schedule", ...identical, ...focus, "--dry-run");
+  const [control, a, b] = await Promise.all(
+    (await sealedShare(saved)).map(readRun),
+  );
+  const [other, , peer] = await Promise.all(
+    (await sealedShare(saved)).map(readRun),
+  );
+  assert.deepEqual(b.workers, peer.workers);
+  for (const [copy, left, right] of [
+    [control, a, peer],
+    [other, a, b],
+  ]) {
+    const mixed = [copy, left, right];
+    const pair = compareRuns(left, right, [copy]);
+    assert.deepEqual(compareCampaign(mixed), [pair]);
+    assert.equal(pair.results[0].estimate, null);
+    assert.ok(pair.results[0].reasons.includes("conflicting dispatch roster"));
+    assert.throws(() => completedCases(mixed), /conflicting dispatch roster/);
+  }
+  await assert.rejects(
+    invoke("schedule", "--continue", saved.campaign),
+    /conflicting dispatch roster/,
+  );
+  assert.equal(measureShare.mock.calls.length, 0);
+});
+
+test.each([-1001, -881])(
+  "sealed workers with a reversed or overlapping start (%i) cannot pair",
+  async (offset) => {
+    const saved = await invoke("schedule", ...identical, ...focus, "--dry-run");
+    const records = await Promise.all(
+      (await sealedShare(saved, offset)).map(readRun),
+    );
+    const [pair] = compareCampaign(records);
+    assert.equal(pair.results[0].estimate, null);
+    assert.throws(() => completedCases(records), /worker clocks/);
+  },
+);
+
+test("saved pair and campaign find the control, preserve each sealed file and leave interrupted evidence alone", async () => {
+  const saved = await invoke("schedule", ...identical, ...focus, "--dry-run");
+  const paths = await sealedShare(saved);
   const partial = await writers({ ...saved, campaign: newRunId() });
   const snapshot = async () =>
     Promise.all(

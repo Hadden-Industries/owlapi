@@ -16,6 +16,7 @@ import Ajv2020 from "ajv/dist/2020.js";
 import addFormats from "ajv-formats";
 import { appendFileIdentity, createAppender } from "./append-recovery.mjs";
 import { validatePins } from "./dependency-pins.mjs";
+import { checkPairedRounds } from "./pairing.mjs";
 import {
   coldCheckpointClockPairs,
   hasComparisonEvidence,
@@ -126,6 +127,7 @@ export function planDigest(plan, cases) {
 /** Validate every available row. A torn opening may still be missing whole shares. */
 function checkPlanPrefix(plan, cases) {
   check(plan, "plan", plan?.schema);
+  if (plan.schema === 2) checkPairedRounds(plan.rounds);
   if (plan.methods && plan.methods.length !== plan.packages.length)
     throw Error("Expected one timing method per package");
   for (const subject of plan.packages)
@@ -533,6 +535,12 @@ function participantCases(plan, cases, run) {
   const share = cases.filter((row) => row.share === run.share);
   if (plan.schema !== 2)
     return share.filter((row) => !run.control || row.control);
+  if (
+    run.roster &&
+    (run.roster.length !== plan.packages.length + 1 ||
+      run.roster[run.control ? 0 : run.package] !== run.run)
+  )
+    throw Error("Invalid dispatch roster");
   const assignment = new Set(run.assignment);
   const selected = share.filter((row) => assignment.has(row.n));
   if (
@@ -825,6 +833,7 @@ function requirePrivateFile(info) {
 export async function createRun(directory, header) {
   const { plan, cases, run } = structuredClone(header);
   run.plan = planDigest(plan, cases);
+  if (plan.schema === 2 && !run.roster) throw Error("Expected dispatch roster");
   const session = begin(plan, cases, run);
   if (
     run.campaign === null &&

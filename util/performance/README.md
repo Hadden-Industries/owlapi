@@ -92,6 +92,13 @@ On a distributed campaign specify `--share N` to avoid starting shares assigned 
 Both replay and continuation reuse saved npm pins.
 If any slot uses an archive, repeat all package options in the original order with local paths to the same archives.
 
+Each dispatch records the same ordered list of fresh run IDs in every header, starting with the control copy.
+Replay checks each participant against this list and checks worker order and elapsed time to millisecond precision.
+Scheduled replay accepts at most 30 planned rounds even if the saved policy allows more.
+Files from before the roster was recorded remain readable and recoverable as historical context.
+Missing or conflicting dispatch proof or reversed or overlapping worker clocks prevent paired estimates and continuation.
+Keep the original files together and use a fresh campaign for any new measurements.
+
 ## Compare sealed runs
 
 ```sh

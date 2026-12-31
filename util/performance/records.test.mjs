@@ -1487,9 +1487,65 @@ function campaignHeader() {
       fixture: n === 4 ? "uo-extended" : "goodrelations",
       ...(n > 2 && { control: true }),
     })),
-    run: { ...run, campaign: newRunId(), assignment: [1, 2, 3, 4] },
+    run: {
+      ...run,
+      roster: [newRunId(), run.run, newRunId()],
+      campaign: newRunId(),
+      assignment: [1, 2, 3, 4],
+    },
   };
 }
+
+it("saved policy cannot increase the scheduled replay ceiling", () => {
+  const { plan: schedule, cases: rows } = campaignHeader();
+  schedule.rules = { ...schedule.rules, maxRounds: Number.MAX_SAFE_INTEGER };
+  schedule.rounds = 30;
+  expect(() => planDigest(schedule, rows)).not.toThrow();
+  for (const rounds of [32, Number.MAX_SAFE_INTEGER - 1])
+    expect(() => planDigest({ ...schedule, rounds }, rows)).toThrow();
+});
+it("rejects a sealed interrupted campaign with excessive rounds before replay", async () => {
+  const { plan: schedule, cases: rows, run: participant } = campaignHeader();
+  const rounds = 1_000_000_000;
+  const prefix = [
+    { ...schedule, rounds, rules: { ...schedule.rules, maxRounds: rounds } },
+    ...rows,
+  ]
+    .map((row) => JSON.stringify(row) + "\n")
+    .join("");
+  const body = JSON.stringify({ ...participant, plan: digest(prefix) }) + "\n";
+  const end = {
+    t: "end",
+    state: "interrupted",
+    planned: rounds * rows.length,
+    recorded: 0,
+  };
+  const path = join(directory, participant.run + ".jsonl");
+  writeFileSync(
+    path,
+    prefix +
+      body +
+      JSON.stringify({
+        ...end,
+        sha256: digest(body + JSON.stringify(end) + "\n"),
+      }) +
+      "\n",
+  );
+  await expect(readRun(path)).rejects.toThrow(/even rounds/);
+});
+
+it("recovers a legacy partial without inventing dispatch proof", async () => {
+  const draft = campaignHeader();
+  const { path } = await createRun(directory, draft);
+  const lines = readFileSync(path, "utf8").trimEnd().split("\n");
+  const old = JSON.parse(lines.pop());
+  delete old.roster;
+  writeFileSync(path, [...lines, JSON.stringify(old), ""].join("\n"));
+  const [recovered] = await recoverRuns(directory);
+  const saved = await readRun(recovered);
+  expect(saved.run).toEqual(old);
+  expect(saved.end.state).toBe("interrupted");
+});
 
 it("v2 campaign sizes full headers, global positions and two replacements before partitioning", async () => {
   const { plan: schedule, cases: roster, run: participant } = campaignHeader();
@@ -1498,6 +1554,7 @@ it("v2 campaign sizes full headers, global positions and two replacements before
   expect(size).toBeGreaterThan(schedule.rules.maxRunBytes);
   const other = campaignRunBytes(schedule, roster, {
     ...participant,
+    run: participant.roster[2],
     package: 2,
   });
   expect(other).toBeLessThan(size);
@@ -1527,6 +1584,16 @@ it("v2 campaign sizes full headers, global positions and two replacements before
   expect(prepared.bytes).toBeLessThan(size);
   const expected = { ...participant, plan: planDigest(schedule, roster) };
   const changed = { ...expected, campaign: newRunId() };
+  expect(() =>
+    verifyPreparedRun(
+      directory,
+      {
+        ...expected,
+        roster: [newRunId(), participant.run, participant.roster[2]],
+      },
+      prepared,
+    ),
+  ).toThrow(/roster/);
   expect(() => verifyPreparedRun(directory, changed, prepared)).toThrow(
     /campaign/,
   );
@@ -1548,6 +1615,7 @@ it.each([
   async (position, control, selected) => {
     const draft = campaignHeader();
     Object.assign(draft.run, { package: position, control });
+    draft.run.run = draft.run.roster[control ? 0 : position];
     const writer = await createRun(directory, draft);
     for (const number of selected) {
       writer.beforeLaunch(number, 0);
@@ -1578,6 +1646,7 @@ it("v2 campaign recovers a retry prefix without accepting a missing local replac
   const draft = campaignHeader();
   delete draft.plan.methods;
   Object.assign(draft.run, { package: 2, attempt: 2, assignment: [1, 3, 4] });
+  draft.run.run = draft.run.roster[2];
   const writer = await createRun(directory, draft);
   for (const number of [2, 3, 4])
     await expect(writer.append({ ...outcome, case: number })).rejects.toThrow();
@@ -1614,6 +1683,10 @@ it("v2 campaign refuses unknown fields, versions and inconsistent selections bef
   expect(() => planDigest(draft.plan, draft.cases.slice(0, 3))).toThrow();
   for (const change of [
     { campaign: null },
+    { roster: undefined },
+    { roster: [...draft.run.roster, newRunId()] },
+    { roster: [newRunId(), draft.run.run, draft.run.run] },
+    { roster: [draft.run.run, newRunId(), newRunId()] },
     { unexpected: true },
     { package: 2, control: true },
     { assignment: [1, 3, 4] },

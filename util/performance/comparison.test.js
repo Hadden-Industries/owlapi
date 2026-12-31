@@ -35,11 +35,15 @@ function share({
     }),
   );
   const assignment = cases.map((r) => r.n);
+  const roster = Array.from({ length: count + 1 }, (_, p) =>
+    [number, attempt, p].join("-"),
+  );
   const files = Array.from({ length: count + 1 }, (_, p) => ({
     plan,
     cases,
     run: {
-      run: [number, attempt, p].join("-"),
+      run: roster[p],
+      roster,
       campaign: "same",
       plan: "digest",
       share: number,
@@ -75,6 +79,8 @@ function share({
       files[p].workers.push({
         case: c,
         n: ++n,
+        start: n * 1000,
+        ms: 1000.25,
         round,
         status: fail ? "lost" : "loaded",
         ...(fail
@@ -104,6 +110,12 @@ test("a control checks six series and a swap reverses the estimate, not the work
   expect(reverse.estimate.geometricMean).toBeCloseTo(1 / 1.3);
   expect(reverse.workers).toEqual(cold.workers);
   expect([control, a, b]).toEqual(snapshot);
+});
+test("legacy schedules lack dispatch proof even with identical worker positions", () => {
+  const files = share();
+  for (const { run } of files) delete run.roster;
+  expect(compareCampaign(files)[0].results[0].estimate).toBeNull();
+  expect(() => completedCases(files)).toThrow(/missing dispatch roster/);
 });
 test("the browser reader needs no host services", async () => {
   const context = createContext();

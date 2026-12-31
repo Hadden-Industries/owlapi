@@ -108,6 +108,15 @@
         "campaign": {
           "$ref": "run-1.schema.json#/$defs/id"
         },
+        "roster": {
+          "type": "array",
+          "minItems": 3,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "run-1.schema.json#/$defs/id"
+          },
+          "description": "Run IDs in dispatch order, control first and then one per package. Required for new writes. Earlier files without dispatch proof are descriptive only."
+        },
         "follows": {
           "$ref": "run-1.schema.json#/$defs/run/properties/follows"
         },

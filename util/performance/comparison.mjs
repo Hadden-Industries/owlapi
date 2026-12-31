@@ -39,6 +39,28 @@ export function checkFollows({ campaign, follows }, records) {
   )
     throw Error("Invalid or conflicting campaign follows");
 }
+function dispatchIssue(records, workers) {
+  const [{ plan, run }] = records;
+  if (records.some((r) => !r.run.roster)) return "missing dispatch roster";
+  if (
+    run.roster.length !== plan.packages.length + 1 ||
+    new Set(run.roster).size !== run.roster.length ||
+    records.some(
+      (r) =>
+        !same(r.run.roster, run.roster) ||
+        run.roster[position(r)] !== r.run.run,
+    )
+  )
+    return "conflicting dispatch roster";
+  // Start is a whole wall-clock millisecond. Elapsed time is monotonic
+  // and fractional, so adjacent starts can differ by floor(elapsed).
+  for (let i = 1; i < workers.length; i++) {
+    const previous = workers[i - 1];
+    if (workers[i].start - previous.start < Math.floor(previous.ms))
+      return "reversed or overlapping worker clocks";
+  }
+}
+
 // Reconstruct global worker numbers from prechecks. Only a group that
 // loses instrumentation may enqueue a retry. Preserve its readings for audit.
 function replay(records) {
@@ -64,7 +86,10 @@ function replay(records) {
   const workers = records
     .flatMap((r) => r.workers.map((w) => ({ ...w, position: position(r) })))
     .sort((a, b) => a.n - b.n);
+  const dispatchError = dispatchIssue(records, workers);
+  if (dispatchError) issues.push(dispatchError);
   const result = {
+    dispatchError,
     plan,
     run,
     rows,
@@ -213,7 +238,9 @@ function decide(a, b, row, other, metric, state, control) {
   const refuse = (eligibility, ...reasons) => ({
     ...result,
     eligibility,
-    reasons,
+    reasons: state?.dispatchError
+      ? [...new Set([...reasons, state.dispatchError])]
+      : reasons,
   });
   const failures = [x, y, ...leftRows, ...rightRows].filter(packageFailure);
   if (failures.length) {
@@ -449,6 +476,8 @@ function attempts(records) {
 export function completedCases(records) {
   const completed = new Set();
   for (const state of attempts(records)) {
+    if (state.dispatchError)
+      throw Error("Cannot continue: " + state.dispatchError);
     if (state.run.share !== records[0].run.share)
       throw Error("Expected one campaign share");
     for (const row of state.rows)

@@ -222,7 +222,10 @@ test("a paired share seals alternating workers and retries the whole group after
   request.follows = newRunId();
   const paths = await runVerifiedController(request, subjects, dispatch);
   const records = await Promise.all(paths.map(readRun));
-  for (const { run } of records) expect(run.follows).toBe(request.follows);
+  for (const { run } of records) {
+    expect(run.follows).toBe(request.follows);
+    expect(run.roster).toEqual(request.slots.map((slot) => slot.run));
+  }
   expect(records.map(({ run }) => [run.control, run.package])).toEqual([
     [true, 1],
     [false, 1],

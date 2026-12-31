@@ -310,6 +310,7 @@ function participantHeader(
 ) {
   return {
     run: slots[position].run,
+    roster: slots.map((slot) => slot.run),
     campaign,
     share,
     attempt,
