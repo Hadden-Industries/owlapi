@@ -1182,6 +1182,42 @@ it("stops before host polling if the finished worker cannot be flushed", async (
   expect(polled).toBe(false);
 });
 
+it.each(["settings", "counts"])(
+  "requires both completed %s observations on append, recovery and resealed replay",
+  async (reason) => {
+    const draft = structuredClone(header);
+    draft.cases[0].metric = "both";
+    const writer = await createRun(directory, draft);
+    await writer.append(outcome);
+    const row = {
+      ...worker(1),
+      status: "mismatch",
+      reason,
+      load: [90, 80],
+      manager: [60, 50],
+      outcome: digest("difference"),
+      observations: [verifiedCold],
+    };
+    await expect(appendReading(writer, row)).rejects.toThrow(/Readings/);
+    const change =
+      reason === "counts" ? { axioms: 0 } : { settings: digest("changed") };
+    await appendReading(writer, {
+      ...row,
+      observations: [verifiedCold, { ...verifiedCold, ...change }],
+    });
+    const path = await writer.seal("interrupted");
+    resealFixture(path, (lines) => {
+      const index = lines.findIndex((line) => JSON.parse(line).t === "worker");
+      const altered = JSON.parse(lines[index]);
+      altered.observations.pop();
+      lines[index] = JSON.stringify(altered);
+    });
+    await expect(readRun(path)).rejects.toThrow(/Readings/);
+    renameSync(path, writer.path);
+    await expect(recoverRuns(directory)).rejects.toThrow(/Readings/);
+  },
+);
+
 it.each(["public-load", "acquisition"])(
   "rejects a warm %s failure without verified cold evidence on append, recovery and resealed replay",
   async (reason) => {
@@ -1281,30 +1317,33 @@ it("round-trips an excluded warm refusal with its cold clocks and rejects incons
   await expect(readRun(path)).rejects.toThrow(/Readings do not match/u);
 });
 
-it("keeps the public and graph observations together on a failed precheck", async () => {
-  const { precheckOutcome } = await import("./worker-readings.mjs");
-  const observations = [verifiedCold, { ...verifiedCold, axioms: 1 }];
-  const row = precheckOutcome(
-    1,
-    {
-      status: "mismatch",
-      module: outcome.module,
-      outcome: digest("disagreement"),
-      observations,
-      qos: "normal",
-    },
-    undefined,
-    "normal",
-  );
-  const writer = await createRun(directory, header);
-  await expect(writer.append({ ...row, status: "refused" })).rejects.toThrow(
-    /graph comparison/,
-  );
-  await writer.append(row);
-  expect((await readRun(await writer.seal())).outcomes[0].observations).toEqual(
-    observations,
-  );
-});
+it.each([{ axioms: 1 }, { settings: digest("graph") }])(
+  "keeps the public and graph observations together on a failed precheck %j",
+  async (change) => {
+    const { precheckOutcome } = await import("./worker-readings.mjs");
+    const observations = [verifiedCold, { ...verifiedCold, ...change }];
+    const row = precheckOutcome(
+      1,
+      {
+        status: "mismatch",
+        module: outcome.module,
+        outcome: digest("disagreement"),
+        observations,
+        qos: "normal",
+      },
+      undefined,
+      "normal",
+    );
+    const writer = await createRun(directory, header);
+    await expect(writer.append({ ...row, status: "refused" })).rejects.toThrow(
+      /graph comparison/,
+    );
+    await writer.append(row);
+    expect(
+      (await readRun(await writer.seal())).outcomes[0].observations,
+    ).toEqual(observations);
+  },
+);
 
 it("retains a lost precheck without starting a schedule", async () => {
   const { precheckOutcome } = await import("./worker-readings.mjs");

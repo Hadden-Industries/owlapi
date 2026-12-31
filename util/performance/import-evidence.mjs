@@ -1,3 +1,4 @@
+import { VerificationError } from "./load-observation.mjs";
 import {
   comparisonIdentity,
   matchesOntologyClosure,
@@ -28,7 +29,10 @@ function checkGraph(
     new Set(members).size !== closure.size ||
     members.some((member) => !closure.has(member))
   )
-    throw Error("Graph closure differs from manager closure");
+    throw new VerificationError(
+      "graph-closure",
+      "Graph closure differs from manager closure",
+    );
   for (const { ontology, context } of documents) {
     const iri = context.documentIRI.value;
     if (
@@ -36,13 +40,19 @@ function checkGraph(
       contexts.has(ontology) ||
       (ontology === root ? iri !== rootIRI : !remaining.delete(iri))
     )
-      throw Error("Unexpected graph document");
+      throw new VerificationError(
+        "graph-document",
+        "Unexpected graph document",
+      );
     if (ontology !== root && !matchesMember(ontology, required.get(iri)))
-      throw Error("Graph member differs from fixture");
+      throw new VerificationError(
+        "graph-member",
+        "Graph member differs from fixture",
+      );
     contexts.set(ontology, context);
   }
   if (contexts.size !== closure.size || remaining.size)
-    throw Error("Incomplete graph");
+    throw new VerificationError("incomplete-graph", "Incomplete graph");
   return contexts;
 }
 
@@ -69,7 +79,10 @@ export function importEvidence(
     (requiredImportClosure &&
       !matchesOntologyClosure(members.map(identity), requiredImportClosure))
   )
-    throw Error("Unexpected ontology closure");
+    throw new VerificationError(
+      "ontology-closure",
+      "Unexpected ontology closure",
+    );
   const catalogue = new Map(imports.map((entry) => [entry.ontologyIRI, entry]));
   const required = new Map();
   const declarations = new Set();
@@ -89,7 +102,10 @@ export function importEvidence(
           return id.ontologyIRI === iri.value || id.versionIRI === iri.value;
         })
       )
-        throw Error("Unmapped import declaration");
+        throw new VerificationError(
+          "unmapped-import",
+          "Unmapped import declaration",
+        );
     }
   }
   if (
@@ -97,7 +113,7 @@ export function importEvidence(
     (imports.length && !Array.isArray(request.requiredDocuments)) ||
     request.requiredDocuments?.some((iri) => !required.has(iri))
   )
-    throw Error("Missing required import");
+    throw new VerificationError("missing-import", "Missing required import");
   const mapped = new Set();
   for (const { ontologyIRI, documentIRI } of evidence.mappings) {
     if (
@@ -105,7 +121,10 @@ export function importEvidence(
       !documentIRI ||
       catalogue.get(ontologyIRI)?.documentIRI !== documentIRI
     )
-      throw Error("Unexpected import mapping");
+      throw new VerificationError(
+        "import-mapping",
+        "Unexpected import mapping",
+      );
     mapped.add(documentIRI);
   }
   const reads = new Set(evidence.reads);
@@ -114,14 +133,20 @@ export function importEvidence(
     !reads.delete(document.documentIRI) ||
     reads.size !== required.size
   )
-    throw Error("Unexpected document acquisition");
+    throw new VerificationError(
+      "acquisition",
+      "Unexpected document acquisition",
+    );
   for (const [iri, entry] of required) {
     if (
       !mapped.has(iri) ||
       !reads.has(iri) ||
       !members.some((member) => member !== root && matchesMember(member, entry))
     )
-      throw Error("Missing mapped document or identity");
+      throw new VerificationError(
+        "mapped-document",
+        "Missing mapped document or identity",
+      );
   }
   const contexts = graph
     ? checkGraph(graph, root, closure, document.documentIRI, required)

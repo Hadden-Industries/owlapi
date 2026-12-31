@@ -1,3 +1,28 @@
+/** Only local checks assign verification codes. Package errors remain opaque. */
+export class VerificationError extends Error {
+  #code;
+  constructor(code, message) {
+    super(message);
+    this.#code = code;
+  }
+
+  static codeOf(error) {
+    return error && typeof error === "object" && #code in error
+      ? error.#code
+      : null;
+  }
+}
+
+/** A completed comparison needs evidence for every clock. An interruption
+ * during verification can still leave just the verified cold observation. */
+export function hasComparisonEvidence({ status, reason, load, observations }) {
+  return (
+    status !== "mismatch" ||
+    !["counts", "settings"].includes(reason) ||
+    (Array.isArray(observations) && observations.length === (load?.length ?? 1))
+  );
+}
+
 /** A second attempt, even one that never completes, presupposes a verified first load. */
 export function requiresColdObservation({ attempt, load }) {
   return attempt === 2 || load?.length === 2;

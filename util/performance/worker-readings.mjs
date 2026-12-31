@@ -1,6 +1,7 @@
 /** Validate the measurement stream and derive run rows from its verified prefix. */
 import assert from "node:assert/strict";
 import {
+  hasComparisonEvidence,
   loadDifference,
   requiresColdObservation,
 } from "./load-observation.mjs";
@@ -419,6 +420,7 @@ export function measurementProgress(
             message.manager?.[0] === operation.manager[0],
         );
     }
+    if (!untimed) requireProgress(hasComparisonEvidence(message));
     if (requiresColdObservation(message)) requireProgress(cold);
     if (message.attempt === 2) requireProgress(!reload);
     if (reload || message.load?.length === 2)

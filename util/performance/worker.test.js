@@ -636,6 +636,93 @@ test("effective limits distinguish unlimited from finite and must stay fixed", a
   );
 }, 20000);
 
+test("a rejected graph trial retains public then graph settings", async () => {
+  const request = { loaderOptions: { remoteImports: false } };
+  const observe = async (condition) =>
+    (
+      await sample({
+        source: subject.replace(
+          "({text}) {",
+          "({text},config) { if(" + condition + ") config.remoteImports=true;",
+        ),
+        request,
+        untimed: true,
+        useSampler: true,
+      })
+    ).result;
+  const expected = await observe("false");
+  const primary = await observe("true");
+  const graph = await observe("managers===2");
+  assert.equal(primary.status, "mismatch");
+  assert.equal(primary.observations.length, 1);
+  assert.equal(graph.status, "mismatch");
+  assert.notEqual(expected.settings, primary.observations[0].settings);
+  assert.deepEqual(graph.observations, [
+    { ...primary.observations[0], settings: expected.settings },
+    primary.observations[0],
+  ]);
+  assert.notEqual(graph.outcome, primary.outcome);
+});
+
+test("verification distinguishes harness failures and binds available observations privately", async () => {
+  const observe = async (source, request = {}) => {
+    const { result } = await sample({
+      source,
+      request,
+      untimed: true,
+      useSampler: true,
+    });
+    assert.equal(result.status, "mismatch");
+    assert.doesNotMatch(JSON.stringify(result), /private-path/u);
+    return result;
+  };
+  const missing = await observe(subject, {
+    requiredDocuments: ["urn:missing"],
+  });
+  const incomplete = await observe(subject, { sourceTransport: "lazy-stream" });
+  const preserve = await observe(
+    subject.replace("sourceStructure:", "missing:"),
+  );
+  const count = await observe(
+    subject.replace("? managers : 1", "? managers : 2"),
+  );
+  assert.equal(
+    new Set([missing, incomplete, preserve, count].map((row) => row.outcome))
+      .size,
+    4,
+  );
+  assert.equal(preserve.observations.length, 2);
+  const malformed = await observe(subject.replace("version:1", "version:2"));
+  assert.deepEqual(malformed.observations, preserve.observations);
+  assert.notEqual(malformed.outcome, preserve.outcome);
+  const graph = await observe(
+    subject.replace(
+      "return {ontology, importsClosure,documents};",
+      "return {ontology, importsClosure,documents:[]};",
+    ),
+  );
+  assert.deepEqual(graph.observations, [preserve.observations[0]]);
+  assert.deepEqual(
+    count.observations.map((row) => row.axioms),
+    [2],
+  );
+  const other = await observe(
+    subject.replace("? managers : 1", "? managers : 3"),
+  );
+  assert.notEqual(count.outcome, other.outcome);
+  const errorSource = (message) =>
+    subject.replace(
+      "return ontology;",
+      'ontology.getAxioms=()=>{throw Error("' +
+        message +
+        '")};return ontology;',
+    );
+  const first = await observe(errorSource("private-path"));
+  const second = await observe(errorSource("Missing required import"));
+  assert.equal(first.outcome, second.outcome);
+  assert.equal(first.observations.length, 1);
+}, 20000);
+
 test("the public operation runs first and agrees with a separate graph including imports", async () => {
   const ordered = subject.replace(
     "return ontology;",
@@ -1142,6 +1229,7 @@ test("progress rejects out-of-order, changed module and contradictory cold repor
     'if(row.kind==="reload") row.load[0]++;',
     'if(row.kind==="reload") return rest[0]();',
     'if(row.kind==="verdict") row.manager[1]++;',
+    'if(row.kind==="verdict") Object.assign(row,{status:"mismatch",reason:"counts",observations:[{axioms:row.axioms,imports:row.imports,settings:row.settings,importCounts:row.importCounts}],outcome:"a".repeat(64)});',
     'if(row.kind==="verdict") Object.assign(row,{status:"refused", phase:"public-load", attempt:3, refusalManager:1, refusalLoad:2, outcome:"a".repeat(64)});',
     'if(row.kind==="sample") delete row.qos;',
   ]) {

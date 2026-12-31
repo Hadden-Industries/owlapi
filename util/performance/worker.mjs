@@ -12,7 +12,7 @@ import {
 import { loadPublicApi } from "../owlapi-reference/comparison-subject.mjs";
 import { failureOutcome as failure } from "./failure-outcome.mjs";
 import { importEvidence } from "./import-evidence.mjs";
-import { loadDifference } from "./load-observation.mjs";
+import { loadDifference, VerificationError } from "./load-observation.mjs";
 import { modelOutcome } from "./model-outcome.mjs";
 import { observeProcessQos } from "./process-qos.mjs";
 import { restrictWorkerEnvironment } from "./worker-environment.mjs";
@@ -63,7 +63,10 @@ function checkTrial({ configuration, sourceClock }, sample) {
       ([key, value]) => configuration[key] !== value,
     )
   )
-    throw Error("Unexpected loader settings");
+    throw new VerificationError(
+      "loader-settings",
+      "Unexpected loader settings",
+    );
 }
 
 function settingsDigest({ configuration, sourceClock }) {
@@ -73,7 +76,7 @@ function settingsDigest({ configuration, sourceClock }) {
     const value = configuration[key];
     if (value === Infinity) limits[key] = "unlimited";
     else if (Number.isSafeInteger(value) && value >= 0) limits[key] = value;
-    else throw Error("Invalid loader limit");
+    else throw new VerificationError("loader-limit", "Invalid loader limit");
   }
   // Java reads this private limit through a getter. Mirror the XML policy's
   // signed-int parsing and effective unlimited value without importing local OWLAPI.
@@ -81,7 +84,10 @@ function settingsDigest({ configuration, sourceClock }) {
     const raw = configuration.getEntityExpansionLimit();
     const value = Number(raw);
     if (!/^[+-]?\d+$/u.test(raw) || value < -2147483648 || value > 2147483647)
-      throw Error("Invalid entity expansion limit");
+      throw new VerificationError(
+        "entity-limit",
+        "Invalid entity expansion limit",
+      );
     limits.entityExpansionLimit = value > 0 ? value : "unlimited";
   }
   // Bind observed package defaults too. Do not copy arbitrary configuration values.
@@ -109,7 +115,7 @@ function settingsDigest({ configuration, sourceClock }) {
 function axiomCount(ontology, directCounts) {
   const count = ontology.getAxiomCount();
   if (!Number.isSafeInteger(count) || count < 0)
-    throw Error("Invalid axiom count");
+    throw new VerificationError("axiom-count", "Invalid axiom count");
   directCounts?.set(ontology, count);
   return count;
 }
@@ -129,11 +135,28 @@ function closureCounts(root, closure, acquisition, directCounts) {
     );
   }
   if (!closure.has(root) || members.length !== closure.size - 1)
-    throw Error("Invalid closure");
+    throw new VerificationError("invalid-closure", "Invalid closure");
   return {
     axioms: axiomCount(root, directCounts),
     imports: members.length,
     importCounts: comparisonIdentity({ members: members.sort(), acquisition }),
+  };
+}
+
+// Retain only complete observations in load order. Never derive a local
+// classification from a package's message or other untrusted text.
+function mismatch(phase, error, first, second) {
+  const observations = [first, second].filter(Boolean);
+  const code = VerificationError.codeOf(error);
+  const projected = failure("mismatch", phase, error);
+  return {
+    status: "mismatch",
+    outcome: comparisonIdentity({
+      failure: projected.outcome,
+      code,
+      observations,
+    }),
+    ...(observations.length && { observations }),
   };
 }
 
@@ -254,27 +277,21 @@ async function measure() {
         settings: settingsDigest(prepared),
       };
     } catch (error) {
-      return failure("mismatch", "verification", error);
+      return mismatch("verification", error, counts);
     }
     try {
       checkTrial(prepared, sample);
     } catch (error) {
       return {
-        ...failure("mismatch", "trial", error),
+        ...mismatch("trial", error, counts, current),
         reason: "settings",
-        observations: replay
-          ? [counts]
-          : counts
-            ? [counts, current]
-            : [current],
       };
     }
     const reason = counts && loadDifference(current, counts);
     if (reason && !replay)
       return {
-        ...failure("mismatch", reason),
+        ...mismatch(reason, undefined, counts, current),
         reason,
-        observations: [counts, current],
       };
     const previous = counts;
     counts = current;
@@ -316,7 +333,7 @@ async function measure() {
           counts.outcome = comparisonIdentity({ publicModel, graph });
         }
       } catch (error) {
-        return failure("mismatch", "verification", error);
+        return mismatch("verification", error, previous, current);
       }
     }
   }

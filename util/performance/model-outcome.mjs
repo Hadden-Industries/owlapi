@@ -1,4 +1,5 @@
 /** Model evidence from public tuples only, independent of the installed writer. */
+import { VerificationError } from "./load-observation.mjs";
 import { diagnosticIdentity } from "./failure-outcome.mjs";
 import { createHash } from "node:crypto";
 
@@ -99,7 +100,10 @@ function collectSource(source, request, document, individuals) {
       request.behaviorProfileId === "normative-v1" &&
       request.parsingMode === "preserve"
     )
-      throw Error("Missing preserve structure");
+      throw new VerificationError(
+        "missing-preserve",
+        "Missing preserve structure",
+      );
     return hashes;
   }
   const { version, policy, roles, arityWitnesses, statements, expressions } =
@@ -118,7 +122,10 @@ function collectSource(source, request, document, individuals) {
         !Array.isArray(arityWitnesses))) ||
     ![roles, statements, expressions].every(Array.isArray)
   )
-    throw Error("Invalid preserve structure");
+    throw new VerificationError(
+      "invalid-preserve",
+      "Invalid preserve structure",
+    );
   const collect = (tuple) =>
     individuals.collect(tuple, document + "source", hashes);
   collect(["structure", version, policy]);
@@ -193,7 +200,10 @@ function collectDocument(
     individuals.collect(value.toStructuralTuple(), document + "axiom", axioms);
   }
   if (count !== (reported ?? ontology.getAxiomCount()))
-    throw Error("Incorrect direct axiom count");
+    throw new VerificationError(
+      "contradictory-count",
+      "Incorrect direct axiom count",
+    );
   for (const value of ontology.getAnnotations())
     individuals.collect(
       value.toStructuralTuple(),
