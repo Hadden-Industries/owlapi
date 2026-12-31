@@ -108,7 +108,8 @@ async function observeWorkingSet(pid) {
 
 /** A worker suspends outside the load clock until its parent has observed each checkpoint.
  * An optional stream validates progress messages and retains the accepted prefix on failure.
- * Only OS sampling failures carry ERR_WORKING_SET_OBSERVATION. Child errors retain their code. */
+ * Only OS sampling failures carry ERR_WORKING_SET_OBSERVATION. Child errors retain their code.
+ * Report the observed worker exit separately from sampler and abort codes. */
 export async function measureComparisonWorker(
   worker,
   { caseId, executionId, sampleId, materializeAxioms = false },
@@ -200,8 +201,9 @@ export async function measureComparisonWorker(
     }
   } catch (cause) {
     child.kill();
-    await exited;
+    const code = await exited;
     const error = failure?.code === "ABORT_ERR" ? failure : cause;
+    error.workerExitCode = code;
     error.checkpoints = checkpoints;
     if (stream) error.progress = stream.progress;
     throw error;
@@ -213,6 +215,7 @@ export async function measureComparisonWorker(
     const error = new Error(
       failure?.message ?? `Performance worker incomplete: ${stderr.trim()}`,
     );
+    error.workerExitCode = code;
     error.checkpoints = checkpoints;
     if (stream) error.progress = stream.progress;
     if (failure?.code) {

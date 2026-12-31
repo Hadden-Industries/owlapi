@@ -2,13 +2,19 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { getPriority, tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { jest, test as portableTest } from "@jest/globals";
 import { workerEnvironment } from "./worker-environment.mjs";
+import { verifyResolution } from "./resolution.mjs";
+import {
+  precheckFailure,
+  workerFailure as classifyWorkerFailure,
+} from "./worker-readings.mjs";
 
 const test = ["linux", "win32"].includes(process.platform)
   ? portableTest
@@ -102,6 +108,7 @@ async function sample({
   useSampler = false,
   timeout = 10000,
   missing,
+  installation,
 } = {}) {
   const directory = await mkdtemp(join(tmpdir(), "owlapi-worker-"));
   try {
@@ -119,11 +126,14 @@ async function sample({
           byteLength: Buffer.byteLength(text),
         })),
       };
-    await writeFile(join(directory, "public.mjs"), source);
-    await writeFile(
-      join(directory, "package.json"),
-      JSON.stringify({ name: "owlapi", exports }),
-    );
+    const installed = await installation?.(directory);
+    const packageDirectory = installed?.packageDirectory ?? directory;
+    await writeFile(join(packageDirectory, "public.mjs"), source);
+    if (!installed)
+      await writeFile(
+        join(directory, "package.json"),
+        JSON.stringify({ name: "owlapi", exports }),
+      );
     const ids = {
       caseId: "case",
       executionId: "execution",
@@ -144,7 +154,9 @@ async function sample({
         parsingMode: "preserve",
         sourceTransport: "eager-string",
         consumerDirectory: directory,
-        packageDirectory: directory,
+        packageDirectory,
+        runtimeEdges: [],
+        ...installed,
         ...request,
         retainProgress: useSampler,
         metric,
@@ -156,7 +168,7 @@ async function sample({
       const { measurementProgress } = await import("./worker-readings.mjs");
       const { measureComparisonWorker } =
         await import("../owlapi-reference/comparison-performance.mjs");
-      const result = await measureComparisonWorker(
+      const observed = measureComparisonWorker(
         {
           file: process.execPath,
           args: [worker, file],
@@ -174,7 +186,12 @@ async function sample({
           "public.mjs",
         ),
       );
-      return { result };
+      try {
+        return { result: await observed };
+      } finally {
+        if (installation)
+          assert.equal(existsSync(join(directory, "executed")), false);
+      }
     }
     const child = spawn(process.execPath, [worker, file], {
       cwd: directory,
@@ -211,6 +228,106 @@ async function sample({
     await rm(directory, { recursive: true, force: true });
   }
 }
+
+// Node can skip a nearer package for a missing subpath, even when both
+// occurrences are in the same authenticated consumer.
+test.each(["require", "import"])(
+  "binds lazy %s subpaths to the installed alias",
+  async (loader) => {
+    const name = "@fixture/alias";
+    const subjectPath = "node_modules/owlapi";
+    const local = subjectPath + "/node_modules/" + name;
+    const hoisted = "node_modules/" + name;
+    for (const mode of ["outside", "hoisted", "subpath-only", "local"]) {
+      const expectViolation = mode === "outside" || mode === "hoisted";
+      // Unlike CommonJS, ESM stops at the nearer missing file. Exercise a
+      // direct path escape there and bare subpaths for both positive cases.
+      const prefix =
+        loader === "import" && expectViolation
+          ? mode === "outside"
+            ? "../../../node_modules/"
+            : "../../node_modules/"
+          : "";
+      const source = `import {createRequire} from "node:module";
+    const require = createRequire(import.meta.url);
+    ${subject.replace(
+      "used = true;",
+      `used = true;
+      try { await ${loader}("${prefix}${name}/feature.js"); } catch {}
+    `,
+    )}`;
+      const observed = sample({
+        source,
+        untimed: true,
+        useSampler: expectViolation,
+        async installation(root) {
+          const consumerDirectory = join(root, "consumer");
+          const packageDirectory = join(consumerDirectory, subjectPath);
+          const library = { name: "@fixture/library", version: "1.0.0" };
+          const packages = {
+            [subjectPath]: {
+              name: "@hadden-industries/owlapi",
+              version: "0.1.0",
+              dependencies: { [name]: "npm:@fixture/library@^1" },
+              exports: { "./*": "./public.mjs" },
+            },
+            [local]: {
+              ...library,
+              ...(mode === "subpath-only" && {
+                exports: { "./feature.js": "./feature.js" },
+              }),
+            },
+            ...(mode === "hoisted" && { [hoisted]: library }),
+          };
+          for (const [location, manifest] of Object.entries(packages)) {
+            const path = join(consumerDirectory, location);
+            await mkdir(path, { recursive: true });
+            await writeFile(
+              join(path, "package.json"),
+              JSON.stringify(manifest),
+            );
+            await writeFile(join(path, "index.js"), "");
+          }
+          await writeFile(
+            join(consumerDirectory, "package.json"),
+            '{"private":true}',
+          );
+          const target = expectViolation
+            ? join(mode === "outside" ? root : consumerDirectory, hoisted)
+            : join(consumerDirectory, local);
+          await mkdir(target, { recursive: true });
+          await writeFile(
+            join(target, "feature.js"),
+            expectViolation
+              ? 'require("node:fs").writeFileSync("executed", "outside")'
+              : 'require("./index.js"); console.error("bound")',
+          );
+          const { runtimeEdges } = await verifyResolution(
+            consumerDirectory,
+            packages,
+          );
+          return { consumerDirectory, packageDirectory, runtimeEdges };
+        },
+      });
+      if (expectViolation)
+        await assert.rejects(observed, (error) => {
+          assert.equal(error.workerExitCode, 78);
+          for (const classify of [precheckFailure, classifyWorkerFailure])
+            assert.throws(
+              () => classify(error),
+              /outside the pinned runtime graph/u,
+            );
+          return true;
+        });
+      else {
+        const result = await observed;
+        assert.equal(result.result.status, "completed");
+        assert.match(result.stderr, /bound/u);
+      }
+    }
+  },
+  30000,
+);
 
 test("resolution and import failures never credit an unloaded module", async () => {
   for (const options of [

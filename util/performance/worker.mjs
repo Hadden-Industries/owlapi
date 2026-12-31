@@ -16,6 +16,10 @@ import { loadDifference } from "./load-observation.mjs";
 import { modelOutcome } from "./model-outcome.mjs";
 import { observeProcessQos } from "./process-qos.mjs";
 import { restrictWorkerEnvironment } from "./worker-environment.mjs";
+import {
+  guardRuntimeResolution,
+  resolutionFailureExit,
+} from "./runtime-resolution.mjs";
 
 const request = JSON.parse(await readFile(process.argv[2], "utf8"));
 const { emit, checkpoint, flush } = performanceWorkerReporter(request);
@@ -149,6 +153,14 @@ async function measure() {
 
   // Keep the cache guard above so filtering cannot conceal inherited settings.
   restrictWorkerEnvironment();
+  // An import failure can be caught by the package. Stop before its handler
+  // or the worker's public-refusal and progress recovery paths can run.
+  const stop = () => process.exit(resolutionFailureExit);
+  try {
+    guardRuntimeResolution(request, stop);
+  } catch {
+    stop();
+  }
   let prepared;
   try {
     let resolved;

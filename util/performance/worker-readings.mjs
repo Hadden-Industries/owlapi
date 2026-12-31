@@ -1,6 +1,7 @@
 /** Validate the measurement stream and derive run rows from its verified prefix. */
 import assert from "node:assert/strict";
 import { loadDifference } from "./load-observation.mjs";
+import { resolutionFailureExit } from "./runtime-resolution.mjs";
 import { startsManager } from "../owlapi-reference/comparison-clock.mjs";
 import { comparisonIdentity } from "../owlapi-reference/comparison-evidence.mjs";
 import { hasMemoryCheckpoints } from "../owlapi-reference/comparison-performance.mjs";
@@ -29,8 +30,17 @@ function processFailure(error) {
     : { status: "crashed", reason: "process" };
 }
 
+// A provenance failure invalidates the run even after a valid progress prefix.
+function checkRuntime(error) {
+  if (error.workerExitCode === resolutionFailureExit)
+    throw Error("Worker resolved outside the pinned runtime graph", {
+      cause: error,
+    });
+}
+
 /** Before the reply only the QoS instrument is missing. After it, exit matters. */
 export function precheckFailure(error) {
+  checkRuntime(error);
   const { verdict, reply } = error.progress ?? {};
   if (!verdict) return { failure: processFailure(error) };
   if (!reply) return { sample: { ...verdict, qos: null } };
@@ -39,6 +49,7 @@ export function precheckFailure(error) {
 
 /** Preserve the sampler's failure origin. Never classify stderr from a package. */
 export function workerFailure(error, expected, metric, qos) {
+  checkRuntime(error);
   const { operation, cold, reload, verdict, reply } = error.progress ?? {};
   const sample = reply ?? verdict ?? reload ?? operation;
   if (sample?.status) {

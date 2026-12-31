@@ -7,7 +7,7 @@ import { PACKAGE_NAME } from "../../scripts/package-identity.mjs";
 import { assertCampaignResolutions } from "../owlapi-reference/comparison-campaign.mjs";
 
 /**
- * Verify npm's runtime graph and return a physical lookup check to repeat
+ * Return the verified runtime edges and a physical lookup check to repeat
  * after the caller has reauthenticated the same installed bytes.
  */
 export async function verifyResolution(consumerDirectory, packages) {
@@ -68,5 +68,5 @@ export async function verifyResolution(consumerDirectory, packages) {
     });
   };
   await recheck();
-  return recheck;
+  return { runtimeEdges: edges, recheck };
 }

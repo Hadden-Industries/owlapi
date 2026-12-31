@@ -145,8 +145,12 @@ export async function installSubject(
   const installed = await verifyFiles();
   // Only authenticated manifests can define the graph. Ancestor lookups can
   // change independently of the files inside the consumer.
-  const recheck = await verifyResolution(consumerDirectory, lock.packages);
+  const { runtimeEdges, recheck } = await verifyResolution(
+    consumerDirectory,
+    lock.packages,
+  );
   return {
+    runtimeEdges,
     consumerDirectory,
     packageDirectory,
     identity: {

@@ -255,10 +255,10 @@ it("keeps all five workers interrupted when an optional peer appears before fina
     join(consumer, location, "package.json"),
     JSON.stringify(entry),
   );
-  const check = await verifyResolution(consumer, { [location]: entry });
+  const { recheck } = await verifyResolution(consumer, { [location]: entry });
   const subject = {
     async verify() {
-      await check();
+      await recheck();
       return plan.packages[0].installed;
     },
   };

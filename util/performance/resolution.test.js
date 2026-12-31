@@ -67,7 +67,7 @@ describe("performance dependency resolution", () => {
       }
       const directory = join(consumer, alias);
       await manifest(directory, library);
-      const recheck = await verifyResolution(consumer, packages);
+      const { recheck } = await verifyResolution(consumer, packages);
       const ancestor = join(root, "node_modules", missing);
       await manifest(ancestor, { name: missing, version: "1.0.0" });
       await writeFile(join(ancestor, "index.js"), "module.exports = 1;");
@@ -96,7 +96,7 @@ describe("performance dependency resolution", () => {
     await writeFile(join(consumer, alias, "feature.js"), "");
     const name = "@fixture/ordinary";
     await writeFile(join(consumer, "node_modules", name, "index.js"), "");
-    const recheck = await verifyResolution(consumer, packages);
+    const { recheck } = await verifyResolution(consumer, packages);
     await recheck();
     // A previous positive resolution must not mask a newly preferred sibling file.
     await writeFile(join(consumer, "node_modules", name + ".js"), "");
@@ -109,7 +109,7 @@ describe("performance dependency resolution", () => {
     const name = "@fixture/ordinary";
     const directory = join(consumer, alias);
     await manifest(directory, packages[alias]);
-    const recheck = await verifyResolution(consumer, packages);
+    const { recheck } = await verifyResolution(consumer, packages);
     const ancestor = join(root, "node_modules", name);
     await manifest(ancestor, { name, version: "1.0.0" });
     await writeFile(join(ancestor, "index.js"), "");

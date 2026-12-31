@@ -106,6 +106,7 @@ export async function measureRun({
     scratch,
     consumerDirectory,
     packageDirectory,
+    runtimeEdges: subject.runtimeEdges,
     run: newRunId(),
   });
   const envelope = await selectComparisonEnvelope(
@@ -296,6 +297,7 @@ async function observe(
     caseId: String(row.n),
     executionId: run,
     sampleId: String(round),
+    runtimeEdges: request.runtimeEdges,
     consumerDirectory,
     packageDirectory,
     metric: row.metric,
