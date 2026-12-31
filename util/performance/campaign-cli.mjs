@@ -180,7 +180,7 @@ async function install(coordinates, prior, scratch) {
       "slot-" + String(index).padStart(String(coordinates.length).length, "0"),
     );
     await mkdir(path);
-    const subject = await installSubject(coordinate, path, pin);
+    const subject = await installSubject(coordinate, path, pin, "frozen");
     if (pin && !isDeepStrictEqual(subject.identity, pin))
       throw Error("Installed copy differs from saved identity");
     return subject;

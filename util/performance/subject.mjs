@@ -4,6 +4,7 @@ import { createRequire } from "node:module";
 import { join } from "node:path";
 import { npmSemver } from "../../scripts/npm-semver.mjs";
 import {
+  assertPackageIdentity,
   assertRegistryTarballUrl,
   NPM_REGISTRY,
   PACKAGE_NAME,
@@ -35,12 +36,18 @@ function exactVersion(version) {
   );
 }
 
-/** Install in caller-owned empty scratch. Only identity is public run data. */
+/**
+ * Install in caller-owned empty scratch. A saved identity binds the subject
+ * unless standalone --like selects different archive bytes. Only identity is
+ * public run data.
+ */
 export async function installSubject(
   { source, name = PACKAGE_NAME, version, archive },
   directory,
   prior,
+  intent = "frozen",
 ) {
+  assert.ok(intent === "frozen" || intent === "like", "Invalid subject intent");
   assert.ok(
     name === PACKAGE_NAME &&
       ((source === "npm" && archive === undefined) ||
@@ -50,6 +57,12 @@ export async function installSubject(
     "Invalid subject coordinate",
   );
   if (source === "npm" || version !== undefined) exactVersion(version);
+  if (prior) {
+    assert.equal(source, prior.source, "Unexpected saved source");
+    assert.equal(name, prior.name, "Unexpected saved name");
+    if (source === "npm")
+      assert.equal(version, prior.version, "Unexpected saved version");
+  }
   assert.equal(
     (await readdir(directory)).length,
     0,
@@ -60,19 +73,21 @@ export async function installSubject(
     source === "npm"
       ? (await registryBytes(npm, directory, name, version)).bytes
       : await readFile(archive);
-  version ??= JSON.parse(readGzipTarFile(bytes, "package.json")).version;
-  exactVersion(version);
-  const fileName = "package.tgz";
-  const path = join(directory, fileName);
-  await writeFile(path, bytes, { flag: "wx" });
-  const inventory = await inspectPackageTarball(path, { name, version });
-  const expected = archiveFiles(npm, inventory, "node_modules/owlapi");
   const digest = sha256(bytes);
-  const replay = prior && (source === "npm" || prior.archive === digest);
-  if (replay) {
+  const replay =
+    prior &&
+    (intent === "frozen" || source === "npm" || prior.archive === digest);
+  if (replay)
     assert.equal(digest, prior.archive, "Package differs from saved plan");
-    assert.equal(version, prior.version, "Unexpected saved version");
-    assert.equal(name, prior.name, "Unexpected saved name");
+  if (replay || version === undefined) {
+    const manifest = JSON.parse(readGzipTarFile(bytes, "package.json"));
+    version ??= manifest.version;
+    exactVersion(version);
+    if (replay) {
+      if (source === "archive")
+        assert.equal(version, prior.version, "Unexpected saved version");
+      assertPackageIdentity(manifest, version);
+    }
   }
   if (source === "npm") {
     const support = JSON.parse(
@@ -88,6 +103,11 @@ export async function installSubject(
         "Stable npm archive digest mismatch",
       );
   }
+  const fileName = "package.tgz";
+  const path = join(directory, fileName);
+  await writeFile(path, bytes, { flag: "wx" });
+  const inventory = await inspectPackageTarball(path, { name, version });
+  const expected = archiveFiles(npm, inventory, "node_modules/owlapi");
   await writeFile(
     join(directory, "candidate-manifest.json"),
     JSON.stringify({

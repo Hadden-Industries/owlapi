@@ -48,8 +48,8 @@ describe("performance subject", () => {
     },
   );
 
-  async function pack(fields = {}) {
-    await mkdir(join(root, "package"));
+  async function pack(fields = {}, entry = "export default 1;") {
+    await mkdir(join(root, "package"), { recursive: true });
     await writeFile(
       join(root, "package/package.json"),
       JSON.stringify({
@@ -59,13 +59,64 @@ describe("performance subject", () => {
         ...fields,
       }),
     );
-    await writeFile(join(root, "package/index.js"), "export default 1;");
+    await writeFile(join(root, "package/index.js"), entry);
     const tar = createRequire(process.env.npm_execpath)("tar");
     await tar.c({ cwd: root, gzip: true, file: archive }, [
       "package/package.json",
       "package/index.js",
     ]);
   }
+
+  it("rejects a same-version replacement before staging a frozen subject but permits it for --like", async () => {
+    await pack();
+    const coordinate = { source: "archive", archive };
+    const { identity } = await installSubject(coordinate, directory);
+    await pack({}, "export default 2;");
+    const digest = createHash("sha256")
+      .update(await readFile(archive))
+      .digest("hex");
+    expect(digest).not.toBe(identity.archive);
+    const scratch = await mkdtemp(join(root, "replacement-"));
+    await expect(
+      installSubject(coordinate, scratch, identity, "frozen"),
+    ).rejects.toThrow(/Package differs from saved plan/u);
+    expect(await readdir(scratch)).toEqual([]);
+    const replacement = await installSubject(
+      coordinate,
+      scratch,
+      identity,
+      "like",
+    );
+    expect(replacement.identity).toMatchObject({
+      name,
+      version,
+      archive: digest,
+    });
+    await replacement.verify();
+  }, 30000);
+
+  it("checks the frozen source, name and version before staging matching bytes", async () => {
+    await pack();
+    const coordinate = { source: "archive", archive };
+    const identity = {
+      source: "archive",
+      name,
+      version,
+      archive: createHash("sha256")
+        .update(await readFile(archive))
+        .digest("hex"),
+    };
+    for (const [field, value] of [
+      ["source", "npm"],
+      ["name", "other"],
+      ["version", "0.2.0"],
+    ]) {
+      await expect(
+        installSubject(coordinate, directory, { ...identity, [field]: value }),
+      ).rejects.toThrow("Unexpected saved " + field);
+      expect(await readdir(directory)).toEqual([]);
+    }
+  });
 
   it("replays the archived alias graph after a compatible transitive upgrade", async () => {
     const npm = createRequire(process.env.npm_execpath);
@@ -145,7 +196,12 @@ describe("performance subject", () => {
         "force=true",
       ].join("\n"),
     );
-    async function install(prior, target = archive, override = false) {
+    async function install(
+      prior,
+      target = archive,
+      override = false,
+      intent = "frozen",
+    ) {
       const work = await mkdtemp(join(root, "install-"));
       const result = JSON.parse(
         execFileSync(
@@ -156,9 +212,9 @@ describe("performance subject", () => {
             `
         import { installSubject } from "./util/performance/subject.mjs";
         import { readFileSync, existsSync } from "node:fs";
-        const [coordinate, work, prior] = JSON.parse(readFileSync(0));
+        const [coordinate, work, prior, intent] = JSON.parse(readFileSync(0));
         try {
-          const subject = await installSubject(coordinate, work, prior);
+          const subject = await installSubject(coordinate, work, prior, intent);
           await subject.verify();
           console.log(JSON.stringify(subject.identity));
         } catch (error) {
@@ -173,6 +229,7 @@ describe("performance subject", () => {
               { source: "archive", archive: target },
               work,
               prior,
+              intent,
             ]),
             env: {
               ...Object.fromEntries(
@@ -273,13 +330,14 @@ describe("performance subject", () => {
       ],
     });
     await publish(leaf, "2.1.0");
-    expect(await install(first)).toEqual(first);
+    expect(await install(first, archive, false, "like")).toEqual(first);
     expect(await install(first, archive, true)).toEqual(first);
     const prior = archive;
     archive = join(root, "other.tgz");
-    await rm(join(root, "package"), { recursive: true });
     await pack({ ...fields, version: "0.2.0" });
-    expect((await install(first)).dependencies[1].version).toBe("2.1.0");
+    expect(
+      (await install(first, archive, false, "like")).dependencies[1].version,
+    ).toBe("2.1.0");
     const [parent, child] = first.dependencies;
     for (const dependencies of [
       undefined,

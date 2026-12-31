@@ -188,6 +188,7 @@ export async function performanceCommand([command, ...args], lockPath) {
         selection.coordinate,
         scratch,
         selection.prior,
+        "like",
       );
       const { plan, cases, requests, digest, expectedSeconds, series } =
         await selection.freeze(

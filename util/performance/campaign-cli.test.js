@@ -47,10 +47,10 @@ beforeEach(async () => {
     resolveComparisonFixture: async () => "unused",
   }));
   jest.unstable_mockModule("./subject.mjs", () => ({
-    installSubject: async (coordinate, path, pin) => {
+    installSubject: async (coordinate, path, pin, intent) => {
       beforeInstall();
       assert.equal((await readdir(path)).length, 0);
-      installs.push({ coordinate, path, pin });
+      installs.push({ coordinate, path, pin, intent });
       return {
         identity: pin ?? {
           source: coordinate.source,
@@ -142,6 +142,7 @@ test("replay binds ordered package pins and gives the control its own installati
   assert.equal(new Set(installs.map((i) => i.path.length)).size, 1);
   assert.equal(new Set(installs.map((i) => i.path)).size, 3);
   assert.deepEqual(installs[2].pin, saved.plan.packages[0]);
+  assert.equal(installs[2].intent, "frozen");
   const path = join(root, "plan.json");
   await writeFile(path, JSON.stringify(saved));
   const replay = ["schedule", "--plan", path, "--share", "1"];
@@ -156,6 +157,10 @@ test("replay binds ordered package pins and gives the control its own installati
   assert.deepEqual(
     installs.slice(3).map((i) => i.pin),
     [...saved.plan.packages, saved.plan.packages[0]],
+  );
+  assert.deepEqual(
+    installs.slice(3).map((i) => i.intent),
+    ["frozen", "frozen", "frozen"],
   );
   const [{ assignment, scratch }] = measureShare.mock.calls[0];
   assert.deepEqual(assignment, [1, 2, 3]);
