@@ -608,7 +608,8 @@ jest.unstable_mockModule("./comparison-performance.mjs", () => ({
       kind: "sample",
       status: "completed",
       networkAttempts: 0,
-      axioms: 6,
+      axioms:
+        fault === "wrong-count" && sampleId === "source-java-warm-0" ? 7 : 6,
       ...(!java && {
         sourceTransport:
           request.sourceTransport === "stream" ||
@@ -1400,7 +1401,14 @@ windows.each([
   60000,
 );
 
-windows.each(["named", "unnamed", "different-model", "above", "incomplete"])(
+windows.each([
+  "named",
+  "unnamed",
+  "different-model",
+  "above",
+  "incomplete",
+  "wrong-count",
+])(
   "only matched explicit source loads get local peak credit: %s",
   async (kind) => {
     root = await mkdtemp(join(await realpath(tmpdir()), "block-peak-"));
@@ -1439,6 +1447,46 @@ windows.each(["named", "unnamed", "different-model", "above", "incomplete"])(
       expect(row.performance.sourceThroughLoad.comparison.coldComplete).toBe(
         kind !== "different-model" && kind !== "incomplete",
       );
+      const incomplete = kind === "incomplete" || kind === "wrong-count";
+      const diagnostic = kind === "different-model";
+      expect(row.performance.comparison.status).toBe(
+        diagnostic ? "diagnostic-only" : "qualified",
+      );
+      expect(row.verdict.status).toBe(
+        incomplete ? "incomplete" : diagnostic ? "diagnostic-only" : "passed",
+      );
+      expect(
+        view.measurement.reasons.includes("comparable-work-unverified"),
+      ).toBe(incomplete || diagnostic);
+      const original = process.exitCode;
+      const stdout = jest.spyOn(process.stdout, "write").mockReturnValue(true);
+      try {
+        process.exitCode = 0;
+        await printPerformanceCommand(
+          [
+            "verify",
+            "--test",
+            "comparison-load",
+            "--output",
+            output,
+            ...reply.runs.flatMap((file) => ["--run", file]),
+            "--pin",
+            JSON.stringify(reply.pin),
+          ],
+          performanceCommand,
+        );
+        expect(process.exitCode).toBe(incomplete ? 1 : 0);
+        expect(JSON.parse(stdout.mock.calls[0][0]).cases[0].verdict).toEqual(
+          row.verdict,
+        );
+      } finally {
+        stdout.mockRestore();
+        process.exitCode = original;
+      }
+      if (kind === "wrong-count") {
+        expect(row.budget.status).toBe("within-budget");
+        return;
+      }
       if (kind !== "named" && kind !== "above") {
         expect(row.budget).toEqual({ status: "unassessed" });
         return;

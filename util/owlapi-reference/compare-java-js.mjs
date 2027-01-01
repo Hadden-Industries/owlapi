@@ -802,6 +802,12 @@ export function caseVerdict(definition, measurements, js, native, performance) {
       structure === "match" ||
       structure === "reconciled" ||
       structure === "not-applicable");
+  // The host and verify CLI consume this verdict. A complete diagnostic
+  // series can still lack equivalent work, independent of timing or budget.
+  const performanceStatus =
+    performance?.sourceThroughLoad?.comparison.verified === false
+      ? "incomplete"
+      : (performance?.comparison.status ?? "incomplete");
   return {
     measures: Object.fromEntries(
       measurements.map((measurement) => [
@@ -809,18 +815,17 @@ export function caseVerdict(definition, measurements, js, native, performance) {
         {
           structure,
           behavior,
-          performance: performance?.comparison.status ?? "incomplete",
+          performance: performanceStatus,
         }[measurement],
       ]),
     ),
     status:
-      accepted &&
-      (!performance || performance.comparison.status === "qualified")
+      accepted && (!performance || performanceStatus === "qualified")
         ? "passed"
-        : (performance?.comparison.status === "js-only" &&
+        : (performanceStatus === "js-only" &&
               accepted &&
               performance.comparison.completedSamples) ||
-            (performance?.comparison.status === "diagnostic-only" &&
+            (performanceStatus === "diagnostic-only" &&
               offline &&
               matchedProfiles &&
               matchedDocument &&
@@ -938,6 +943,8 @@ function summarizeSourcePerformance(
 ) {
   const results = {};
   const sameOperation = comparableLoadWork(definition, js, native);
+  const { expectedCounts, expectedRefusals } = loadExpectations(js, native);
+  let verified = true;
   let matches = true;
   let coldComplete = true;
   for (const [engine, { cold, warm }] of Object.entries(samples)) {
@@ -946,10 +953,7 @@ function summarizeSourcePerformance(
       definition,
       engine,
     );
-    const expected =
-      engine === "js"
-        ? js.load?.axioms
-        : native.javaLoad?.ontology?.counts?.axioms;
+    const expected = expectedCounts[engine];
     const actualCaseId = engine === "js" ? identity.caseId : javaCaseId;
     if (
       [...cold, warm].some(
@@ -967,11 +971,19 @@ function summarizeSourcePerformance(
       outcome.transport.root !== protocol.jsTransport
     )
       throw Error("Source timing worker used a different root transport");
-    matches &&=
+    const loaded =
       outcome.complete &&
       outcome.outcome === "load" &&
       Number.isSafeInteger(expected) &&
       [...cold, warm].every(({ axioms }) => axioms === expected);
+    matches &&= loaded;
+    const refusal = expectedRefusals[engine];
+    verified &&=
+      loaded ||
+      (outcome.complete &&
+        outcome.outcome === "refusal" &&
+        typeof refusal === "string" &&
+        [...cold, warm].every(({ category }) => category === refusal));
     coldComplete &&=
       Number.isSafeInteger(expected) &&
       cold.every(
@@ -995,6 +1007,7 @@ function summarizeSourcePerformance(
           : "diagnostic-only",
       equivalentLoad: sameOperation,
       completedSamples: matches,
+      verified,
       coldComplete: sameOperation && coldComplete && Boolean(results.java),
       ...(matches && sameOperation && results.java
         ? { warmTimeRatio: results.js.warmNs / results.java.warmNs }
@@ -2000,6 +2013,17 @@ async function replayBlockView(
       javaOwner,
       plan.engine === "javascript",
     );
+    assert.equal(
+      Boolean(sourceSamples),
+      Boolean(plan.sourceTiming),
+      "Source series differs from the requested clocks",
+    );
+    if (sourceSamples)
+      assert.deepEqual(
+        Object.keys(sourceSamples).sort(),
+        Object.keys(samples).sort(),
+        "Source series differs from the requested engines",
+      );
     // The historical report captures the live process host. A replay must
     // attribute neither that host nor a shared Java reading to this case.
     const performance = {
