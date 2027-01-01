@@ -12,7 +12,7 @@ It also takes over the [performance measurements still open](#open-measurements-
 
 **Next milestone · [SLICE-151A](#slice-151a--consolidate-measurement-before-publication).**
 The owner requires one measurement lifecycle before publication or any new producer.
-The latest amendment limits the live measurement tools to the current contract and makes recovery at the recorded revision a separate obligation.
+The evidence decision limits the live measurement tools to the current contract and makes recovery at the recorded revision a separate obligation.
 It preserves the accepted performance thresholds, non-performance release gates and historical observations.
 
 | Reader's question                                     | Start here                                                         |
@@ -27,6 +27,21 @@ It preserves the accepted performance thresholds, non-performance release gates 
 | Which published practice supports these choices?      | [Research and reuse](#research-and-reuse)                          |
 
 ## Current direction
+
+**Preservation decision of 1 January 2027.**
+The owner limited the remaining consolidation work to the supported workloads, AC-151A and QA-164 through QA-168.
+The [inspected implementation](https://github.com/Hadden-Industries/owlapi/commit/e2b31296836d05250b05a5dab09a752e7ef44f5c) includes the fourth set of repairs and the three integration test corrections.
+The [previous plan amendment](https://github.com/Hadden-Industries/owlapi/commit/8a2895c9b656f8a96f35ea59c12f3b038b31cb83) governs current-only measurement records.
+The fifth full review of that implementation remains adverse.
+Keep its findings, evidence and repair counts separate from the ownership work.
+A later edit needs verification and review on its own signed revision, with the same settled SLICE-151 base.
+
+Before SLICE-152, finish the [ownership check](#ownership-check) within SLICE-151A.
+Keep the code that already carries each obligation.
+Move a caller only when the change removes a competing decision or resolves a demonstrated conflict.
+A failing acceptance check or an independent results authority blocks progression.
+Leave cosmetic changes, hypothetical language features and adapters with active consumers to their existing decision points.
+The release gates, authority boundaries and prior waivers retain their original scope.
 
 **Controlling evidence decision of 1 January 2027.**
 The owner superseded the requirement to ship readers for unpublished historical measurement formats.
@@ -1027,10 +1042,46 @@ The user still invokes the [performance command](../../util/performance/cli.mjs)
 Deliver A through E in order.
 Commit each checked capability promptly.
 Carry a representative positive, refusal and interruption through the real caller at every handoff.
-A through D already have signed changes.
-The remaining cutover in E must also retire the superseded formats.
+The signed implementation covers A through E, including retirement of the superseded private formats.
+Acceptance still requires the affected checks and a settled review.
 Keep one active production path per workload.
 Use deterministic current inputs for the affected checks without writing parallel live results.
+
+#### Ownership check
+
+Trace a supported request from its caller through the decision and effect to the recorded fact and its reader.
+Use the [existing migration table](../../tooling/architecture/performance-producers.json) to name the owner, surviving caller, reason for retaining or changing the path, discriminating test and retirement condition.
+Compare both the failure and the nearest legitimate case before and after each change.
+Preserve separate checks of untrusted inputs wherever evidence is accepted.
+Reuse the decision without sharing live processes, measurements or mutable state.
+
+- **Records.**
+  Keep one current API in [records.mjs](../../util/performance/records.mjs) for validation, canonical bytes, identity, append, sealing, publication and interrupted recovery.
+  Check native loads, grouped work, parsers, profiles, preserve trials, isolated loads and comparison blocks against their observation and reader helpers.
+  Keep protocol checks that protect different boundaries or units.
+- **Execution.**
+  Follow the public load, grouped API and parser routes through [runner.mjs](../../util/performance/runner.mjs) and [compare-java-js.mjs](../../util/owlapi-reference/compare-java-js.mjs).
+  Preserve verified admission, Jobs, deadlines, failure evidence, semantic comparisons and each declared clock.
+  Keep distinct workloads on their existing scheduling paths where they already use the same owner.
+- **Projection.**
+  Preserve privacy, independent clearance, attachment checks, campaign membership, reconstruction and byte budgets in [projection.mjs](../../util/performance/projection.mjs).
+  Use the Java receipt owner to authenticate the same original in private replay and projection.
+  Test a replaced receipt and a valid launch, including a refusal that retains a pin without settings credit.
+- **Governance.**
+  Use the same resolved npm target for inventory and command checks.
+  Reuse reachability within a single completed dispatch graph while checking each route, receiver and call count separately.
+  Preserve the distinct Java, script, fixture, reader and workflow checks.
+  Require a supported caller or a concrete failure of an accepted rule before extending the scanner.
+- **Retirement.**
+  Trace direct commands, delegates and tests to their final consumers.
+  Preserve unique setup, diagnostics, controls, independent oracles, failure examples and release obligations.
+  Remove duplicate execution as soon as the last caller uses the shared owner.
+  Reconcile surviving aliases at their existing cutover or in SLICE-158 and keep the frozen report until live delivery is verified.
+
+Run the affected command, replay, projection and architecture checks for the decisions changed.
+Keep unaffected evidence bound to its original inputs.
+Stop when these owners and the existing acceptance checks are accounted for.
+Module size does not determine acceptance.
 
 #### A. Find every producer and consumer
 
