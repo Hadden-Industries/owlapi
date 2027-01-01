@@ -4,6 +4,7 @@ import { canonicalJson } from "../../scripts/canonical-json.mjs";
 import { comparisonIdentity } from "../owlapi-reference/comparison-evidence.mjs";
 import { resolveComparisonMemory } from "../owlapi-reference/comparison-envelopes.mjs";
 import { boundMemoryProtocol } from "./block-observation.mjs";
+import { privateIsolatedReceipt } from "./block-receipts.mjs";
 import { benchmarkPolicy } from "./plan.mjs";
 import { replayProjection } from "./projection.mjs";
 import {
@@ -971,6 +972,64 @@ function isolatedOriginal(header, i) {
   };
 }
 
+function isolatedAttachment({ sample, verifiedProfiles }) {
+  return json({ receipt: privateIsolatedReceipt(sample), verifiedProfiles });
+}
+
+test("isolated projection accepts only private deltas beside sealed timings", async () => {
+  const header = await isolatedExample("js");
+  header.plan.isolatedLoad.allocationProfile = false;
+  tagComparison(header, "isolated");
+  const { plan, run } = header;
+  const { sample } = isolatedOriginal(header, 0);
+  const completed = isolatedWorker(header, 1, sample);
+  const failure = { category: "ABORT_ERR", message: "private diagnostic" };
+  const failed = isolatedWorker(header, 2, {
+    caseId: sample.caseId,
+    executionId: sample.executionId,
+    sampleId: "js-cold-1",
+    kind: "worker-error",
+    status: "failed",
+    workerWindow: { startedAtMs: 102, finishedAtMs: 103 },
+    ...failure,
+  });
+  const bytes = seal(header, [completed, failed], 2);
+  const witness = {
+    identity: { ontologyIRI: "urn:private", versionIRI: null },
+    imports: [],
+  };
+  const first = { receipt: { witness }, verifiedProfiles: [] };
+  const second = {
+    receipt: { absentCheckpoints: true, failure },
+    verifiedProfiles: [],
+  };
+  const replay = (a, b) =>
+    single(plan, bytes, [
+      [run.run, "sample-1", json(a)],
+      [run.run, "sample-2", json(b)],
+    ]);
+  const view = replay(first, second);
+  expect(view.records[0].workers).toEqual([completed, failed]);
+  expect(view.originals[0].equals(bytes)).toBe(true);
+  expect(bytes.includes(failure.message)).toBe(false);
+  expect(view.eligible).toBe(false);
+  for (const bad of [
+    { sample, verifiedProfiles: [] },
+    { ...first, sample },
+    { ...first, receipt: { witness, wallNanos: [17] } },
+    { ...first, receipt: { witness: { ...witness, imports: ["changed"] } } },
+  ])
+    expect(() => replay(bad, second)).toThrow(/attachments/);
+  for (const bad of [
+    {},
+    { failure: { ...failure, category: "wrong" } },
+    { failure: { ...failure, wallNanos: [1] } },
+  ])
+    expect(() => replay(first, { ...second, receipt: bad })).toThrow(
+      /attachments/,
+    );
+});
+
 test.each(["js", "java"])(
   "isolated %s verifies only sealed interrupted workers without report credit",
   async (engine) => {
@@ -983,7 +1042,9 @@ test.each(["js", "java"])(
     const rows = originals.map((original, i) => {
       const n = i + 1;
       const { sample, verifiedProfiles } = original;
-      const files = [[run.run, "sample-" + n, json(original)]];
+      // Distinguish the two receipts even when neither has profiles.
+      sample.witness.identity.ontologyIRI += i;
+      const files = [[run.run, "sample-" + n, isolatedAttachment(original)]];
       attachments.push(files);
       if (engine === "java") {
         retainLoad(files, pins, run, n, sample);
@@ -1053,7 +1114,11 @@ test("isolated JS samples retain private witnesses", async () => {
   const rows = [0, 1].map((i) => {
     const original = isolatedOriginal(header, i);
     const { sample, verifiedProfiles } = original;
-    extras.push([header.run.run, "sample-" + (i + 1), json(original)]);
+    extras.push([
+      header.run.run,
+      "sample-" + (i + 1),
+      isolatedAttachment(original),
+    ]);
     verifiedProfiles.forEach(({ name }, j) =>
       extras.push([
         header.run.run,
@@ -1212,7 +1277,7 @@ test("isolated Java binds each original request, launch pin and sample", async (
     const n = i + 1;
     const original = isolatedOriginal(header, i);
     const { sample } = original;
-    extras.push([run.run, "sample-" + n, json(original)]);
+    extras.push([run.run, "sample-" + n, isolatedAttachment(original)]);
     retainLoad(extras, pins, run, n, sample);
     return isolatedWorker(header, n, sample, [], effective);
   });

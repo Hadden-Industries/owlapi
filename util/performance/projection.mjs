@@ -294,16 +294,13 @@ function checkAttachments(records, byRun) {
       case "isolated-load/1": {
         const originals = workers.map(({ n }) => {
           const original = privateJson(take(files, "sample-" + n));
-          shape(original, ["sample", "verifiedProfiles"]);
+          shape(original, ["receipt", "verifiedProfiles"]);
           for (const [i, pin] of original.verifiedProfiles.entries()) {
             const bytes = take(files, "profile-" + n + "-" + i);
             if (pin.sha256 !== digest(bytes) || pin.byteLength !== bytes.length)
               throw Error("Invalid isolated profile");
           }
-          if (settings?.has(n)) {
-            shape(original, ["sample", "verifiedProfiles"]);
-            original.jvm = settings.get(n);
-          }
+          if (settings?.has(n)) original.jvm = settings.get(n);
           return original;
         });
         verifyIsolatedProjection(record, { plan, cases, run }, originals);
