@@ -35,6 +35,7 @@ import {
   createRun,
   newRunId,
   planDigest,
+  readRun,
 } from "./records.mjs";
 
 let directory;
@@ -264,10 +265,8 @@ async function example({
         JSON.stringify(blockLaunchReceipt(sample)),
       );
     }
-    const jvm =
-      !js && sample.status === "completed"
-        ? await javaReceipt(sample, n, retained)
-        : undefined;
+    // Both successful loads and the timed refusal in this roster exit normally.
+    const jvm = js ? undefined : await javaReceipt(sample, n, retained);
     await files[i].append(blockWorker(headers[i], n, sample, 0, turns, jvm));
   }
   let n = turns.length;
@@ -746,6 +745,90 @@ async function privateEvidence(retained, plan, cases, start) {
     });
   }
 }
+
+it("checks the selected predecessor before public and private retry replay", async () => {
+  const retained = {};
+  const roster = [newRunId(), newRunId(), newRunId()];
+  const previous = roster.map((id) => join(directory, id + ".jsonl"));
+  const paths = await example({ mixed: true, retained });
+  const snapshots = await Promise.all(
+    paths.map((path) => readFile(path, "utf8")),
+  );
+  const { dispatch } = retained.block;
+
+  // Reseal both generations so a stale digest cannot explain a rejection.
+  async function seal(path, i, header, change) {
+    const rows = snapshots[i].trimEnd().split("\n").map(JSON.parse);
+    const start = rows.findIndex(({ t }) => t === "run");
+    Object.assign(rows[start], header);
+    for (const row of rows)
+      if (row.observation) row.observation.attempt = header.attempt;
+    const end = rows.pop();
+    delete end.sha256;
+    change?.(rows, end, i);
+    const line = (row) => JSON.stringify(row) + "\n";
+    end.sha256 = sha256(rows.slice(start).map(line).join("") + line(end));
+    await writeFile(path, rows.map(line).join("") + line(end));
+    return end.sha256;
+  }
+
+  async function bind(change) {
+    const prior = { attempt: 2, predecessor: roster.map(digest), roster };
+    dispatch.attempt = 3;
+    dispatch.predecessor = await Promise.all(
+      previous.map((path, i) =>
+        seal(path, i, { ...prior, run: roster[i] }, change),
+      ),
+    );
+    await Promise.all(paths.map((path, i) => seal(path, i, dispatch)));
+    await Promise.all([...paths, ...previous].map(readRun));
+  }
+
+  async function replay() {
+    expect((await readBlock(paths, previous)).run.attempt).toBe(3);
+    const view = await readLegacyBlockView(paths, retained, previous);
+    expect(view.eligible).toBe(false);
+  }
+
+  await bind();
+  await replay();
+  await bind((rows, end, i) => {
+    if (i) end.state = "interrupted";
+  });
+  await replay();
+  await bind((rows, end, i) => {
+    if (i !== 1) end.state = "interrupted";
+  });
+  await expect(readBlock(paths, previous)).rejects.toThrow(
+    "Invalid block commit order",
+  );
+  await expect(readLegacyBlockView(paths, retained, previous)).rejects.toThrow(
+    "Invalid block commit order",
+  );
+
+  await bind((rows, end, i) => {
+    end.state = "interrupted";
+    if (i === 1) rows.at(-1).telemetry = digest("another receipt");
+  });
+  await expect(readBlock(paths, previous)).rejects.toThrow();
+
+  await bind((rows, end, i) => {
+    if (i === 1) rows.find(({ t }) => t === "run").environment.cpu = "other";
+  });
+  await expect(readBlock(paths, previous)).rejects.toThrow();
+
+  // A local first worker can still leave a gap in the global order.
+  for (const first of [1, 2]) {
+    await bind((rows, end) => {
+      end.state = "interrupted";
+      const index = rows.findIndex(({ t }) => t === "worker");
+      end.recorded = Number(rows[index].n === first);
+      rows.splice(index + end.recorded);
+    });
+    if (first === 1) await replay();
+    else await expect(readBlock(paths, previous)).rejects.toThrow();
+  }
+});
 
 it("replays the JS-only block without inventing Java readings", async () => {
   const retained = {};

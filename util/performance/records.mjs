@@ -1978,8 +1978,7 @@ export function blockWindow(row) {
   return { n: row.n, start: startedAtMs, ms: finishedAtMs - startedAtMs };
 }
 
-/** Check the dispatch chain even for an interrupted predecessor. */
-function verifyBlockRoster(records, previous = []) {
+function verifyBlockHeaders(records) {
   const { plan, cases, run } = records[0];
   assert(blockProtocol(plan));
   const {
@@ -2001,47 +2000,54 @@ function verifyBlockRoster(records, previous = []) {
     predecessor,
   });
   assert.equal(records.length, headers.length);
-  if (attempt > 1) {
-    assert.equal(previous.length, headers.length);
-    assert.deepEqual(
-      previous.map((r) => r.end.sha256),
-      predecessor,
-    );
-    for (const [i, prior] of previous.entries()) {
-      assert.equal(prior.run.campaign, campaign);
-      assert.equal(prior.run.follows, follows);
-      assert.equal(prior.run.attempt, attempt - 1);
-      assert.equal(prior.run.role, headers[i].run.role);
-      assert.equal(prior.run.plan, run.plan);
-      assert.deepEqual(
-        prior.run.roster,
-        previous.map((r) => r.run.run),
-      );
-      assert(!roster.includes(prior.run.run));
-    }
-  } else assert.equal(previous.length, 0);
   for (const [i, record] of records.entries()) {
     assert.equal(planDigest(record.plan, record.cases), run.plan);
     assert.deepEqual(record.run, headers[i].run);
   }
 }
 
+// Only the selected immediate predecessor is required for a private retry.
+function verifyBlockRoster(records, previous) {
+  verifyBlockHeaders(records);
+  const { run } = records[0];
+  const { attempt, campaign, follows, roster, predecessor } = run;
+  if (attempt === 1) return assert.equal(previous.length, 0);
+  assert.equal(previous.length, records.length);
+  assert.deepEqual(
+    previous.map((r) => r.end.sha256),
+    predecessor,
+  );
+  verifyBlockHeaders(previous);
+  const prior = previous[0].run;
+  assert.equal(prior.campaign, campaign);
+  assert.equal(prior.follows, follows);
+  assert.equal(prior.attempt, attempt - 1);
+  assert.equal(prior.plan, run.plan);
+  assert(!prior.roster.some((id) => roster.includes(id)));
+  verifyBlockState(previous);
+}
+
 /** Require sealed participants in roster order. This establishes completeness,
  * not eligibility. Retain failed reserves, model disagreements and refusals. */
 export function verifyBlockRuns(records, previous = []) {
   verifyBlockRoster(records, previous);
-  for (const record of records) assert.equal(record.end.state, "complete");
-  verifyBlockWork(records, records.length);
+  verifyBlockState(records, "complete");
 }
 
 /** Recovery preserves prepared receipts and replaces uncommitted ends.
  * Every participant is prepared before the first roster-ordered rename. */
 export function verifyBlockPredecessor(records, previous = []) {
   verifyBlockRoster(records, previous);
-  const committed = records.findIndex(({ end }) => end.state === "interrupted");
-  assert(committed >= 0);
+  verifyBlockState(records, "interrupted");
+}
+
+function verifyBlockState(records, required) {
+  const committed = records.findIndex(({ end }) => end.state !== "complete");
+  if (required)
+    assert.equal(committed < 0 ? "complete" : "interrupted", required);
+  if (committed < 0) return verifyBlockWork(records, records.length);
   for (const record of records.slice(committed))
-    assert.equal(record.end.state, "interrupted");
+    assert.equal(record.end.state, "interrupted", "Invalid block commit order");
   const prepared = records.filter((record) => record.receipt).length;
   if (committed) assert.equal(prepared, records.length);
   verifyBlockWork(records, prepared);
