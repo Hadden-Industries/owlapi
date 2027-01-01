@@ -5,7 +5,11 @@ import { copyFile, lstat, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { comparisonIdentity } from "../owlapi-reference/comparison-evidence.mjs";
 import { readPinnedJavaSettings } from "../owlapi-reference/comparison-java-handoff.mjs";
-import { batchMemoryDispatch, programWorkerIdentity } from "./records.mjs";
+import {
+  batchMemoryDispatch,
+  programWorkerIdentity,
+  workerJvmLimits,
+} from "./records.mjs";
 
 function stem(directory, run, n) {
   assert.match(run, /^\d{8}T\d{6}Z-[a-f0-9]{8}$/);
@@ -29,6 +33,23 @@ export function batchHandoff(prepared, pins) {
     : prepared;
 }
 
+function launchFile(directory, run) {
+  assert.match(run, /^\d{8}T\d{6}Z-[a-f0-9]{8}$/);
+  return join(directory, run + ".java-launch");
+}
+
+// Standalone runs have no comparison header to retain the admitted VM.
+// Keep it alongside the worker pins, never in the portable observation.
+export async function retainBatchLaunch(directory, run, reference, javaSha256) {
+  const { jdk, javaVmName } = reference;
+  assert.match(javaSha256, /^[a-f0-9]{64}$/);
+  await writeFile(
+    launchFile(directory, run),
+    JSON.stringify({ jdk, javaVmName, javaSha256 }),
+    { flag: "wx" },
+  );
+}
+
 export async function reopenBatchJava(
   directory,
   record,
@@ -36,7 +57,8 @@ export async function reopenBatchJava(
   javaSha256,
 ) {
   const { plan, cases, run, workers } = record;
-  if (!plan.comparisonMemory || plan.engine !== "java") {
+  const limits = workerJvmLimits(plan);
+  if (!limits || plan.engine !== "java") {
     assert.equal(javaSha256, undefined);
     return;
   }
@@ -76,11 +98,20 @@ export async function reopenBatchJava(
       ...turns[i].identity,
       jdk,
       javaVmName,
-      javaHeapMiB: plan.comparisonMemory.limits.javaHeapMiB ?? undefined,
+      javaHeapMiB: limits.javaHeapMiB ?? undefined,
     };
     const settings = await readPinnedJavaSettings(path, expected, pin);
     assert.deepEqual(worker.jvm, settings);
     pins.push(pin);
   }
   assert.equal(comparisonIdentity(pins), javaSha256, "Changed JVM launch pins");
+  if (plan.jvmProof) {
+    const file = launchFile(directory, run.run);
+    const stat = await lstat(file);
+    assert.ok(stat.isFile() && stat.nlink === 1 && stat.size <= 4096);
+    const bytes = await readFile(file);
+    const launch = JSON.parse(bytes.toString("utf8"));
+    assert.deepEqual(launch, { jdk, javaVmName, javaSha256 });
+    assert.ok(bytes.equals(Buffer.from(JSON.stringify(launch))));
+  }
 }

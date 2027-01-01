@@ -429,7 +429,7 @@ function testHost(outside) {
   };
 }
 
-test.each([undefined, 512])(
+test.each([undefined, 512, 2048])(
   "grouped source-file launch checks actual Serial capacity with Xmx %s",
   async (javaHeapMiB) => {
     const { prepareBatch } = await import("./batch-launch.mjs");
@@ -455,7 +455,7 @@ test.each([undefined, 512])(
       },
       scratch,
       undefined,
-      { options, memory },
+      javaHeapMiB === 2048 ? undefined : { options, memory },
     );
     const payload = {
       executionId: newRunId(),
@@ -463,9 +463,12 @@ test.each([undefined, 512])(
       row: cases[0],
       subject: plan.packages[0],
     };
+    const max = javaHeapMiB ?? 512;
+    const runtime = max - 22;
+    const flags = javaHeapMiB ? ["-Xmx" + javaHeapMiB + "m"] : [];
     for (const [sampleId, capacity] of [
-      ["1", 512],
-      ["2", 490],
+      ["1", max],
+      ["2", runtime],
     ]) {
       const trial = await prepareBatch(
         { scratch, plan, requests },
@@ -478,7 +481,7 @@ test.each([undefined, 512])(
               .map((line) => JSON.parse(line));
             expect(
               args.filter((arg) => /^-Xm[sx]|^-XX:\+Use.*GC/u.test(arg)),
-            ).toEqual(javaHeapMiB ? ["-Xmx512m"] : []);
+            ).toEqual(flags);
             const spec = JSON.parse(await readFile(batch.requestPath, "utf8"));
             expect(spec.javaObservation).toBe(true);
             expect(spec.timingProgress.sampleId).toBe(sampleId);
@@ -505,14 +508,14 @@ test.each([undefined, 512])(
                 ...jdk,
                 vmVersion: jdk.runtime,
                 javaVmName,
-                maxHeapBytes: 512 * 1024 ** 2,
-                runtimeMaxBytes: 490 * 1024 ** 2,
+                maxHeapBytes: max * 1024 ** 2,
+                runtimeMaxBytes: runtime * 1024 ** 2,
                 initialHeapBytes: 64 * 1024 ** 2,
                 collector: "Serial",
                 regionBytes: 0,
                 disableExplicitGC: false,
                 explicitGCInvokesConcurrent: false,
-                options: javaHeapMiB ? ["-Xmx512m"] : [],
+                options: flags,
               }),
               { flag: "wx" },
             );
@@ -522,7 +525,7 @@ test.each([undefined, 512])(
       );
       await trial.launch();
       const retain = jest.fn();
-      if (capacity === 512) {
+      if (capacity === max) {
         await expect(trial.takeJava(retain)).rejects.toThrow();
         expect(retain).not.toHaveBeenCalled();
       } else {
@@ -591,6 +594,27 @@ test("a separate source-file Java launch retains a complete standalone suite", a
         },
       });
       expect(spec).not.toHaveProperty("sampleId");
+      expect(spec.javaObservation).toBe(true);
+      await writeFile(
+        batch.requestPath + ".42.jvm.json",
+        JSON.stringify({
+          ...spec.timingProgress,
+          pid: 42,
+          ...jdk,
+          vmVersion: jdk.runtime,
+          javaVmName,
+          maxHeapBytes: 2048 * 1024 ** 2,
+          runtimeMaxBytes: 2048 * 1024 ** 2,
+          initialHeapBytes: 64 * 1024 ** 2,
+          collector: "G1",
+          regionBytes: 1024 ** 2,
+          disableExplicitGC: false,
+          explicitGCInvokesConcurrent: false,
+          options: ["-Xmx2048m"],
+        }),
+        { flag: "wx" },
+      );
+      batch.onWorkerClose(42);
       stream.accept({
         kind: "ready",
         javaVersion: "21",
@@ -620,7 +644,9 @@ test("a separate source-file Java launch retains a complete standalone suite", a
     run: request.run,
     digest: planDigest(plan, cases),
     sha256: record.end.sha256,
-    jdk,
+    ...JSON.parse(
+      await readFile(join(directory, request.run + ".java-launch"), "utf8"),
+    ),
   };
   const settings = { ...cases[0].definition };
   delete settings.workloadIds;

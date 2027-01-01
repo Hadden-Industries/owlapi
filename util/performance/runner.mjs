@@ -732,21 +732,20 @@ export async function runVerifiedController(
     await verifyPreserveAdmission(request, replay, true);
   else if (!trial) await verifyInputs(requests);
   await checkHarness(method);
-  if (
-    plan.protocol === "api-batch/1" &&
-    plan.comparisonMemory &&
-    plan.engine === "java"
-  ) {
+  if (plan.protocol === "api-batch/1" && plan.engine === "java") {
     const { javaSha256, ...handoff } = prepared;
     const record = verifyPreparedRun(directory, owners[0], handoff);
     const { batchJavaEnvironment } = await import("./batch-plan.mjs");
     const { admitBenchmarkReference } =
       await import("../owlapi-reference/comparison-oracle.mjs");
-    const { reopenBatchJava } = await import("./batch-java.mjs");
+    const { reopenBatchJava, retainBatchLaunch } =
+      await import("./batch-java.mjs");
     const reference = await admitBenchmarkReference(
       await batchJavaEnvironment(request),
       request.scratch,
     );
+    if (plan.jvmProof && record.workers[0].status === "completed")
+      await retainBatchLaunch(directory, record.run.run, reference, javaSha256);
     await reopenBatchJava(directory, record, reference, javaSha256);
     prepared = handoff;
   }
@@ -1547,12 +1546,7 @@ async function runProgramTrial(request, host, prepareSampler, header) {
     }
     const pins = [];
     let handoff;
-    if (
-      batch &&
-      plan.comparisonMemory &&
-      plan.engine === "java" &&
-      reading.status === "completed"
-    ) {
+    if (batch && plan.engine === "java" && reading.status === "completed") {
       const { batchHandoff, retainBatchJava } =
         await import("./batch-java.mjs");
       reading.jvm = await takeJava(async (path, pin) => {

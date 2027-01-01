@@ -957,6 +957,10 @@
             "load-profile/1"
           ]
         },
+        "jvmProof": {
+          "description": "Standalone grouped siblings require direct launch proof on completed Java workers. Absent on historical standalone plans.",
+          "const": 1
+        },
         "comparisonSubjectSha256": {
           "$ref": "run-1.schema.json#/$defs/sha"
         },

@@ -38,6 +38,7 @@ import {
   programWorkerIdentity,
   readSealedRun,
   runLimit,
+  workerJvmLimits,
 } from "./records.mjs";
 
 function shape(value, fields) {
@@ -184,7 +185,7 @@ function checkJava(record, files, prefix = "") {
   )
     throw Error("Invalid JVM reference");
   const { javaHeapMiB, javaInitialHeapMiB, javaCollector } =
-    plan.comparisonMemory.limits;
+    workerJvmLimits(plan);
   const ordered = [];
   const settings = new Map();
   for (const [i, worker] of rows.entries()) {

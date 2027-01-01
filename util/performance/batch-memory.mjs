@@ -147,7 +147,7 @@ export async function runBatchMemory(
   // Only this generator advances the global order. Per-file cursors verify
   // projections of that order and never start processes of their own.
   for await (const trial of prepareBenchmarkMemory({
-    javaObservation: !!first.plan.comparisonMemory,
+    javaObservation: true,
     environment,
     selected,
     fixtures,
@@ -185,7 +185,7 @@ export async function runBatchMemory(
         nodeHeapMiB: run.environment.heapMiB,
       });
       row.sample = sample;
-      if (plan.engine === "java" && plan.comparisonMemory) {
+      if (plan.engine === "java") {
         await trial.check();
         row.jvm = await trial.takeJava(async (path, pin) => {
           pins.push(

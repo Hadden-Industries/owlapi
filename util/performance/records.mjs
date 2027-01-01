@@ -408,8 +408,15 @@ function checkNativeRow(row, selected, run, expected) {
 const isBatchMemory = (plan) => plan.protocol === "api-memory/1";
 // Six closed settings, including at most three safe integers, fit in 256
 // compact UTF-8 bytes with the field name. Keep old reservations unchanged.
+// Grouped standalone launches set Xmx alone. Startup heap and collector
+// are selected by the JVM, even though the envelope has a familiar name.
+export function workerJvmLimits(plan) {
+  if (plan.comparisonMemory) return plan.comparisonMemory.limits;
+  if (plan.jvmProof === 1) return recordedComparisonLimits(plan.envelope);
+}
+
 function jvmBytes(plan, engine = plan.engine) {
-  return plan.comparisonMemory && engine === "java" ? 256 : 0;
+  return engine === "java" && workerJvmLimits(plan) ? 256 : 0;
 }
 
 function memoryWorkerBytes(plan) {
@@ -426,11 +433,11 @@ function checkWorkerJvm(row, plan, engine) {
       sample.status === "completed" &&
       sample.networkAttempts === 0
     : row.status === "completed";
-  const required = !!plan.comparisonMemory && engine === "java" && completed;
+  const limits = workerJvmLimits(plan);
+  const required = !!limits && engine === "java" && completed;
   if (Object.hasOwn(row, "jvm") !== required)
     throw Error("Missing or unexpected worker JVM settings");
   if (!required) return;
-  const limits = plan.comparisonMemory.limits;
   const { maxHeapBytes } = validateJavaSettings(
     { ...row.jvm },
     {
@@ -617,6 +624,11 @@ function checkProgramPlan(plan, cases) {
     subject.maxHeapMiB !== recordEnvelope(plan).java
   )
     throw Error("Invalid program Java heap");
+  if (
+    plan.jvmProof &&
+    (!batch || plan.comparisonMemory || plan.comparisonSubjectSha256)
+  )
+    throw Error("Unexpected standalone JVM proof");
   if (!batch && plan.comparisonSubjectSha256)
     throw Error("Unexpected comparison subject");
   if (!batch && !profile) {
@@ -3281,6 +3293,8 @@ function requirePrivateFile(info) {
 export async function createRun(directory, header) {
   const { plan, cases, run } = structuredClone(header);
   if (plan.schema !== 3) throw Error("Historical run schemas are read-only");
+  if (batchProtocol(plan) && !plan.comparisonMemory && plan.jvmProof !== 1)
+    throw Error("Historical grouped plans are read-only");
   if (blockProtocol(plan)) checkBlockAttempt(plan, run);
   run.plan = planDigest(plan, cases);
   if (isScheduled(plan) && !run.roster) throw Error("Expected dispatch roster");

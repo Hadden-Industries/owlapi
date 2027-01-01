@@ -179,7 +179,9 @@ async function replay(path, directory, selection) {
       run,
       digest,
       sha256: seal,
-      ...(selection.comparisonMemory && { javaSha256 }),
+      // The sealed plan of each link determines whether replay requires
+      // or forbids a pin. Missing-only updates can span both generations.
+      ...(javaSha256 !== undefined && { javaSha256 }),
     });
     assert.match(run, /^\d{8}T\d{6}Z-[a-f0-9]{8}$/);
     const suite = await readBatchSuite(

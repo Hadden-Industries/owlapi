@@ -262,7 +262,7 @@ async function rows(
     envelope: comparisonMemory
       ? (comparisonMemory.envelopeName ?? "comparisonJob")
       : "standard",
-    ...(comparisonMemory && { comparisonMemory }),
+    ...(comparisonMemory ? { comparisonMemory } : { jvmProof: 1 }),
     mode: "standalone",
     engine: definition.engine,
     protocol: "api-batch/1",

@@ -43,9 +43,8 @@ export async function prepareBatch(request, payload, heapMiB, prepareSampler) {
     assert.equal(comparisonIdentity(reference.oracle), subject.orderedIdentity);
     assert.equal(comparisonIdentity(reference.jdk), subject.jdkSha256);
     assert.equal(environment.javaHeapMiB ?? null, subject.maxHeapMiB);
-    const observe = !!request.plan.comparisonMemory;
     const spec = {
-      ...(observe && { javaObservation: true }),
+      javaObservation: true,
       warmupCount,
       runCount,
       filterIds: workloadIds,
@@ -57,17 +56,15 @@ export async function prepareBatch(request, payload, heapMiB, prepareSampler) {
       const digest = sha256(await readFile(batch.argumentFile));
       const expected = comparisonIdentity(spec);
       const { argumentFile, requestPath } = batch;
-      const stream = batchProgress(payload, reference.jdk.version, observe);
-      const observer =
-        observe &&
-        javaWorkerObservation(requestPath, {
-          ...spec.timingProgress,
-          jdk: reference.jdk,
-          javaVmName: reference.javaVmName,
-          javaHeapMiB: environment.javaHeapMiB,
-        });
+      const stream = batchProgress(payload, reference.jdk.version, true);
+      const observer = javaWorkerObservation(requestPath, {
+        ...spec.timingProgress,
+        jdk: reference.jdk,
+        javaVmName: reference.javaVmName,
+        javaHeapMiB: environment.javaHeapMiB,
+      });
       const result = prepared(
-        observe ? { ...batch, onWorkerClose: observer.onWorkerClose } : batch,
+        { ...batch, onWorkerClose: observer.onWorkerClose },
         stream,
         async () => {
           assert.equal(sha256(await readFile(argumentFile)), digest);
@@ -77,14 +74,12 @@ export async function prepareBatch(request, payload, heapMiB, prepareSampler) {
           );
         },
       );
-      if (observe) {
-        result.takeJava = async (retain) => {
-          return observer.take(async (pin, receipt) => {
-            stream.checkHeap(receipt.runtimeMaxBytes);
-            await retain(requestPath, pin);
-          });
-        };
-      }
+      result.takeJava = async (retain) => {
+        return observer.take(async (pin, receipt) => {
+          stream.checkHeap(receipt.runtimeMaxBytes);
+          await retain(requestPath, pin);
+        });
+      };
       return result;
     });
   }

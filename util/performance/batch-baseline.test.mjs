@@ -278,7 +278,16 @@ test("refresh requires Java admission before planning or selecting any rows", as
 test("refresh selects every group and never merges the seed", async () => {
   const results = roster.map((id) => ({ id, verificationCount: 3 }));
   replay.mockResolvedValueOnce({ results }).mockResolvedValueOnce({ results });
+  const javaSha256 = "b".repeat(64);
+  measure.mockResolvedValueOnce({
+    ...(await measure.getMockImplementation()()),
+    javaSha256,
+  });
   expect((await run("refresh")).javaSuite.results).toEqual(results);
+  expect(replay.mock.lastCall[1]).toMatchObject({
+    javaSha256,
+    javaVmName: admission.javaVmName,
+  });
   expect(plan.mock.calls[0][0].fixture).toEqual(roster);
   const { digest } = JSON.parse(await readFile(index, "utf8"));
   expect(

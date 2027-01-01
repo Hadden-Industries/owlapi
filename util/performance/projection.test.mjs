@@ -537,13 +537,15 @@ test.each([
   ["javascript", false],
   ["java", false],
   ["java", true],
+  ["java", "standalone"],
 ])(
   "cold %s requires the verified batch and witness (tagged %s)",
   async (engine, tagged) => {
     const js = engine === "javascript";
     const { header, receipt } = await batchExample(engine);
     if (tagged) {
-      tagJava(header, "grouped");
+      if (tagged === "standalone") header.plan.jvmProof = 1;
+      else tagJava(header, "grouped");
       receipt.jvm = effective;
     }
     const [program] = header.cases;
@@ -972,6 +974,28 @@ function nativeJava({ caseId, executionId, sampleId }, pid, change = {}) {
   });
   return { bytes, pin: { ...identity, sha256: digest(bytes) } };
 }
+
+test("standalone JVM proof is required only for new successful grouped launches", async () => {
+  const { header, receipt } = await batchExample("java");
+  const { plan } = header;
+  const replay = (row) => single(plan, seal(header, [row, programPoll], 1));
+  expect(replay(receipt).eligible).toBe(false);
+  expect(() => replay({ ...receipt, jvm: effective })).toThrow();
+  const { createRun } = await import("./records.mjs");
+  await expect(createRun(undefined, header)).rejects.toThrow(
+    "Historical grouped plans",
+  );
+  plan.jvmProof = 1;
+  expect(() => replay(receipt)).toThrow();
+  const failed = {
+    ...receipt,
+    status: "failed",
+    reason: "exit",
+    phases: receipt.phases.slice(0, 1),
+  };
+  expect(replay(failed).eligible).toBe(false);
+  expect(() => replay({ ...failed, jvm: effective })).toThrow();
+});
 
 test("grouped Java checks independently pinned intent before projection", async () => {
   const { header, receipt } = await batchExample("java");

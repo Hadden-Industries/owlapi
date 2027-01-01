@@ -433,6 +433,18 @@ const observedJvm = {
   explicitGCInvokesConcurrent: false,
 };
 
+async function standaloneBatchExample(engine) {
+  const { header, receipt } = await batchExample(engine);
+  header.plan.jvmProof = 1;
+  if (engine === "java") {
+    const [subject] = header.plan.packages;
+    subject.jdkSha256 = receipt.binding.jdkSha256 = comparisonIdentity(jdk);
+    receipt.binding.subject = header.run.subject = comparisonIdentity(subject);
+    receipt.jvm = { ...observedJvm };
+  }
+  return { header, receipt };
+}
+
 function javaCheckpoints() {
   return checkpoints.map((point) => {
     const copy = { ...point };
@@ -472,6 +484,9 @@ it.each(["javascript", "java"])(
   async (engine) => {
     const { header, receipt } = await batchExample(engine);
     replayWorker(header, receipt);
+    await expect(createRun(directory, header)).rejects.toThrow(
+      /Historical grouped plans/,
+    );
     expect(() =>
       replayWorker(header, { ...receipt, jvm: observedJvm }),
     ).toThrow(/worker JVM/);
@@ -962,7 +977,7 @@ test("full cold roster reserves three rotations per input and retains interrupte
   );
   const roles = ["java", ...profiles];
   for (const [i, role] of roles.entries()) {
-    const { header } = await batchExample(i ? "javascript" : "java");
+    const { header } = await standaloneBatchExample(i ? "javascript" : "java");
     const [row] = header.cases;
     header.run.run = "20261224T181501Z-123456a" + i;
     header.plan.protocol = "api-memory/1";
@@ -1035,7 +1050,7 @@ test("full cold roster reserves three rotations per input and retains interrupte
 describe.each(["javascript", "java"])("%s native API batches", (engine) => {
   const js = engine === "javascript";
   test("bind the subject, ordered suite and diagnostic-only host", async () => {
-    const { header } = await batchExample(engine);
+    const { header } = await standaloneBatchExample(engine);
     for (const change of [
       (h) => (h.plan.envelope = "comparisonJob"),
       (h) => (h.plan.protocol = "parser-program/1"),
@@ -1070,7 +1085,7 @@ describe.each(["javascript", "java"])("%s native API batches", (engine) => {
   });
 
   test("retain cold API workers in their original rotating slots", async () => {
-    const { header, receipt } = await batchExample(engine);
+    const { header, receipt } = await standaloneBatchExample(engine);
     const [program] = header.cases;
     const { definition } = program;
     const profiles = ["java-owlapi-5.5.1", "normative-v1"];
@@ -1158,6 +1173,11 @@ describe.each(["javascript", "java"])("%s native API batches", (engine) => {
       batchSha256: batch.end.sha256,
       witnessSha256: comparisonIdentity(witness),
     };
+    const old = structuredClone(header);
+    delete old.plan.jvmProof;
+    await expect(createRun(directory, old)).rejects.toThrow(
+      /Historical grouped plans/,
+    );
     const file = await createRun(directory, header);
     const slots = [...batchMemoryDispatch(header)];
     expect(slots.map(({ slot }) => slot)).toEqual(
@@ -1195,6 +1215,13 @@ describe.each(["javascript", "java"])("%s native API batches", (engine) => {
           })),
         },
       };
+      if (!js) {
+        await expect(file.append(row)).rejects.toThrow(/worker JVM/);
+        row.jvm = {
+          ...observedJvm,
+          initialHeapBytes: (128 + turn.n * 2) * 1024 ** 2,
+        };
+      }
       for (const change of [
         (r) => r.slot++,
         (r) => r.n++,
@@ -1239,8 +1266,13 @@ describe.each(["javascript", "java"])("%s native API batches", (engine) => {
   });
 
   test("preserve whole batches, first use and native heap semantics", async () => {
-    const { header, receipt } = await batchExample(engine);
+    const { header, receipt } = await standaloneBatchExample(engine);
     const file = await createRun(directory, header);
+    if (!js) {
+      const missing = structuredClone(receipt);
+      delete missing.jvm;
+      await expect(file.append(missing)).rejects.toThrow(/worker JVM/);
+    }
     for (const change of [
       (r) => (r.binding.program = digest("other inputs")),
       (r) => (r.binding.run = "20261224T181500Z-123456ac"),
@@ -1287,9 +1319,10 @@ describe.each(["javascript", "java"])("%s native API batches", (engine) => {
   });
 
   test("only the final group of a failure may be incomplete", async () => {
-    const { header, receipt } = await batchExample(engine);
+    const { header, receipt } = await standaloneBatchExample(engine);
     const file = await createRun(directory, header);
     const failed = { ...receipt, status: "failed", reason: "operation" };
+    delete failed.jvm;
     await expect(file.append(failed)).rejects.toThrow(/prefix/);
     failed.phases[0].measurements.pop();
     await expect(file.append(failed)).rejects.toThrow(/prefix/);
@@ -1305,7 +1338,7 @@ describe.each(["javascript", "java"])("%s native API batches", (engine) => {
   });
 
   test("refuse before launch without inventing timings", async () => {
-    const { header } = await batchExample(engine);
+    const { header } = await standaloneBatchExample(engine);
     if (js) {
       header.plan.packages[0].source = "archive";
       header.run.subject = comparisonIdentity(header.plan.packages[0]);
@@ -4408,41 +4441,74 @@ test.each(["parser", "javascript", "java"])(
   "standalone %s projection retains raw activity and requires independent clearance",
   async (engine) => {
     const { header, receipt } =
-      engine === "parser" ? await parserExample() : await batchExample(engine);
+      engine === "parser"
+        ? await parserExample()
+        : await standaloneBatchExample(engine);
     const file = await createRun(directory, header);
     await file.append(receipt);
     await file.append(programPoll);
     const path = await file.seal();
     const paths = [path];
-    const proof = clearanceFixture(paths, header.plan);
+    const attachments = [];
+    if (engine === "java") {
+      const identity = {
+        caseId: comparisonIdentity(header.cases[0]),
+        executionId: header.run.run,
+        sampleId: "1",
+      };
+      const stem = join(directory, "grouped");
+      const pid = 12345;
+      await completeJvm(stem, identity, () => {}, pid, 2048);
+      const bytes = readFileSync(stem + "." + pid + ".jvm.json");
+      const pin = { ...identity, pid, sha256: digest(bytes) };
+      const launch = { jdk, javaVmName, javaSha256: comparisonIdentity([pin]) };
+      attachments.push(
+        ["jvm-launch", Buffer.from(JSON.stringify(launch))],
+        ["jvm-pin-1", Buffer.from(JSON.stringify(pin))],
+        ["jvm-1", bytes],
+      );
+      expect(() =>
+        projectRuns(paths, clearanceFixture(paths, header.plan)),
+      ).toThrow(/attachments/);
+    }
+    function cleared(changes = {}) {
+      const traces = attachments.map(([purpose, bytes]) => ({
+        run: header.run.run,
+        producer: digest("tool"),
+        purpose,
+        sha256: digest(bytes),
+        privacy: "cleared",
+      }));
+      return {
+        ...clearanceFixture(paths, header.plan, { traces, ...changes }),
+        traces: attachments.map(([, bytes]) => bytes),
+      };
+    }
+    const proof = cleared();
     const parts = checkRoundTrip(paths, proof);
     expect(parts[0].bytes.toString()).toContain('"t":"activity"');
     expect(projectRuns([path, path], proof)).toEqual(parts);
     for (const change of [
       { pin: digest("wrong") },
       { tip: "c".repeat(40) },
-      clearanceFixture(paths, header.plan, { ancestor: "d".repeat(40) }),
-      clearanceFixture(paths, header.plan, { harness: digest("wrong") }),
-      clearanceFixture(paths, header.plan, { privacy: "pending" }),
+      cleared({ ancestor: "d".repeat(40) }),
+      cleared({ harness: digest("wrong") }),
+      cleared({ privacy: "pending" }),
     ])
       expect(() => projectRuns(paths, { ...proof, ...change })).toThrow();
     const trace = Buffer.from("independent attachment");
-    const required = clearanceFixture(paths, header.plan, {
-      traces: [
-        {
-          run: header.run.run,
-          producer: digest("tool"),
-          purpose: "profile",
-          sha256: digest(trace),
-          privacy: "cleared",
-        },
-      ],
-    });
-    expect(() => projectRuns(paths, required)).toThrow(/traces/);
+    attachments.push(["profile", trace]);
+    const required = cleared();
     expect(() =>
-      projectRuns(paths, { ...required, traces: [Buffer.from("other")] }),
+      projectRuns(paths, { ...required, traces: proof.traces }),
+    ).toThrow(/traces/);
+    expect(() =>
+      projectRuns(paths, {
+        ...required,
+        traces: [...proof.traces, Buffer.from("other")],
+      }),
     ).toThrow(/trace proof/);
-    checkRoundTrip(paths, { ...required, traces: [trace] });
+    checkRoundTrip(paths, required);
     const partial = join(directory, "copy.partial.jsonl");
     writeFileSync(partial, parts[0].bytes);
     expect(() => projectRuns([partial], proof)).toThrow(/Uncommitted/);

@@ -45,6 +45,7 @@ jest.unstable_mockModule(
     runBenchmarkApiSemanticsComparison: verify,
     async *prepareBenchmarkMemory(options) {
       expect(options.witness).toBe(witness);
+      expect(options.javaObservation).toBe(true);
       for (const turn of benchmarks.benchmarkMemoryTrials(
         options.definitions,
         options.protocol,
@@ -52,6 +53,7 @@ jest.unstable_mockModule(
         yield {
           ...turn,
           check: jest.fn(),
+          takeJava: async () => ({ collector: "Serial" }),
           async launch() {
             launches.push(turn.engine);
             if (launches.length === 2 && interrupt) throw interrupt;
@@ -93,7 +95,7 @@ function example() {
     return {
       batchPath: role + ".jsonl",
       header: {
-        plan: { engine, packages: [selected.identity] },
+        plan: { engine, jvmProof: 1, packages: [selected.identity] },
         cases: [
           { definition, memory: { profiles, protocol, batchSha256: role } },
         ],
@@ -154,6 +156,7 @@ test("one Java launch per round across two profile records", async () => {
       round: 1,
       ms: 4.5,
       sample: { checkpoints: [{ rssBytes: 12345 }] },
+      jvm: { collector: "Serial" },
     },
     { t: "activity", n: 1 },
     { slot: 2, round: 2, start: 150 },

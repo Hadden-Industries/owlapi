@@ -3,6 +3,7 @@ import {
   access,
   mkdir,
   mkdtemp,
+  readFile,
   realpath,
   rm,
   writeFile,
@@ -504,6 +505,7 @@ test("grouped JVM defaults remain distinct from explicit heaps on timing and col
       javaCollector: null,
     },
   };
+  delete plan.jvmProof;
   const trial = {
     ...plan,
     envelope: "comparisonJob",
@@ -607,6 +609,7 @@ test("ordered native Java suite has no JS subject or profile and verifies the or
   );
   expect(install).not.toHaveBeenCalled();
   expect(plan).toEqual({
+    jvmProof: 1,
     t: "plan",
     schema: 3,
     protocol: "api-batch/1",
@@ -828,13 +831,9 @@ test.each(["archive", "npm"])(
     }));
     jest.unstable_mockModule("./batch-launch.mjs", () => ({
       prepareBatch: async ({ plan }, payload) => ({
-        ...(plan.engine === "java" &&
-          plan.comparisonMemory && {
-            takeJava: javaTrial(
-              payload,
-              plan.comparisonMemory.limits.javaHeapMiB ?? undefined,
-            ),
-          }),
+        ...(plan.engine === "java" && {
+          takeJava: javaTrial(payload, payload.subject.maxHeapMiB ?? undefined),
+        }),
         check: jest.fn(),
         launch: async () => ({
           status: "completed",
@@ -1105,16 +1104,26 @@ test.each(["archive", "npm"])(
         const [javaLink, ...jsLinks] = links;
         for (const link of jsLinks)
           expect(link).not.toHaveProperty("javaSha256");
-        if (!comparison) {
-          expect(javaLink).not.toHaveProperty("javaSha256");
-          continue;
-        }
+        expect(javaLink.javaSha256).toMatch(/^[a-f0-9]{64}$/u);
         const { reopenBatchJava } = await import("./batch-java.mjs");
         const { readRun } = await import("./records.mjs");
         const record = await readRun(join(directory, javaLink.run + ".jsonl"));
-        expect(record.plan.comparisonMemory.mode).toBe(
-          name === "named" ? "named" : "diagnostic",
-        );
+        if (comparison)
+          expect(record.plan.comparisonMemory.mode).toBe(
+            name === "named" ? "named" : "diagnostic",
+          );
+        else {
+          expect(record.plan.jvmProof).toBe(1);
+          expect(record.plan).not.toHaveProperty("comparisonMemory");
+          expect(
+            JSON.parse(
+              await readFile(
+                join(directory, javaLink.run + ".java-launch"),
+                "utf8",
+              ),
+            ),
+          ).toEqual({ jdk, javaVmName, javaSha256: javaLink.javaSha256 });
+        }
         expect(record.workers[0].jvm.maxHeapBytes).toBe(
           (name === "original" ? 512 : 2048) * 1024 ** 2,
         );

@@ -24,7 +24,7 @@ import {
   withBaselineLock,
   readFrozenBaseline,
 } from "./batch-baseline.mjs";
-import { reopenBatchJava } from "./batch-java.mjs";
+import { reopenBatchJava, retainBatchLaunch } from "./batch-java.mjs";
 import { readBatchSuite } from "./batch-reader.mjs";
 import {
   commitPreparedRun,
@@ -471,6 +471,13 @@ async function acquire(
     ] of participants.entries()) {
       const { javaSha256, ...handoff } = prepared[i];
       const record = verifyPreparedRun(directory, header.run, handoff);
+      if (record.plan.jvmProof && record.plan.engine === "java")
+        await retainBatchLaunch(
+          directory,
+          record.run.run,
+          reference,
+          javaSha256,
+        );
       await reopenBatchJava(directory, record, reference, javaSha256);
       const batch = await readRun(batchPath);
       verifyBatchMemoryLinks(record, batch, witness, binding);
