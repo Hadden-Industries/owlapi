@@ -10,7 +10,6 @@ import {
   withComparisonHostLock,
 } from "../../scripts/comparison-host-lock.mjs";
 import { parserContract } from "./parser-contract.mjs";
-import { isScheduled } from "./pairing.mjs";
 import {
   defaultRunDirectory,
   preflightRuns,
@@ -214,7 +213,7 @@ async function listRuns(directory) {
       recorded: end.recorded,
       cases: cases.length,
       package: plan.packages[run.package - 1],
-      ...(isScheduled(plan) && {
+      ...(plan.mode === "scheduled" && {
         campaign: run.campaign,
         share: run.share,
         attempt: run.attempt,

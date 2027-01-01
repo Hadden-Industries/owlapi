@@ -3731,6 +3731,61 @@ async function preserveHeader(confirmation = false) {
   };
 }
 
+it("list distinguishes interrupted schedules from trial and standalone records", async () => {
+  const preserve = await preserveHeader(true);
+  const trial = await preserveHeader();
+  trial.plan.mode = "trial";
+  delete trial.plan.treatment.admission;
+  trial.run = {
+    ...run,
+    run: trial.plan.trialRuns[0],
+    environment: { ...run.environment, resolvedModule: "index.js" },
+  };
+  const { schedule, rows, dispatch } = await comparisonExample(true);
+  const block = blockHeaders(schedule, rows, {
+    ...dispatch,
+    attempt: 2,
+    predecessor: ["control", "js", "java"].map(digest),
+  });
+  const standalone = { ...header, run: { ...run, run: newRunId() } };
+  const scheduled = [preserve, ...block];
+  // Leave each valid opening for list to recover and seal under the lock.
+  for (const entry of [...scheduled, trial, standalone])
+    await createRun(directory, entry);
+
+  const listed = await performanceCommand(
+    ["list", "--directory", directory],
+    join(directory, "lock.sqlite"),
+  );
+  expect(listed).toHaveLength(scheduled.length + 2);
+  const byRun = (id) => listed.find((row) => row.run === id);
+  for (const { plan, run } of scheduled) {
+    expect(byRun(run.run)).toMatchObject({
+      state: "interrupted",
+      campaign: run.campaign,
+      follows: run.follows,
+      share: run.share,
+      attempt: run.attempt,
+      control: run.control,
+      packagePosition: run.package,
+      package: plan.packages[run.package - 1],
+    });
+  }
+  for (const { run } of [trial, standalone]) {
+    const row = byRun(run.run);
+    expect(row.state).toBe("interrupted");
+    for (const key of [
+      "campaign",
+      "follows",
+      "share",
+      "attempt",
+      "control",
+      "packagePosition",
+    ])
+      expect(row).not.toHaveProperty(key);
+  }
+});
+
 function preserveReading(header, round) {
   const { input, profile, parsingMode, loaderOptions, sourceTransport } =
     header.cases[0];
