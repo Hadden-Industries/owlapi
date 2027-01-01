@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { gzipSync } from "node:zlib";
+import { blockObservation } from "../performance/block-observation.mjs";
 import {
   assertPublishedComparisonRow,
   caseVerdict,
@@ -73,6 +74,7 @@ import {
 import {
   isolatedLoadReport,
   loadPerformanceReport,
+  measureComparisonWorker,
   planJavaLoadSeries,
 } from "./comparison-performance.mjs";
 import {
@@ -1886,6 +1888,102 @@ async function withScratch(run) {
     await rm(directory, { recursive: true, force: true });
   }
 }
+
+test.each([
+  [
+    "direct-load",
+    "owlxml",
+    '<Ontology xmlns="http://www.w3.org/2002/07/owl#"/>',
+    "string",
+    "completed",
+  ],
+  [
+    "strict-first",
+    "turtle",
+    "<urn:s> <urn:p> <urn:o> .",
+    "stream",
+    "completed",
+  ],
+  ["direct-load", "owlxml", "<Ontology", "string", "failed"],
+])(
+  "%s manager worker reports automatic %s transport (case %#)",
+  async (scenario, syntax, text, transport, status) => {
+    await withScratch(async (directory) => {
+      const path = join(directory, "input");
+      await writeFile(path, text);
+      const definition = {
+        scenario,
+        input: {
+          syntax,
+          sha256: sha256(text),
+          byteLength: Buffer.byteLength(text),
+          documentIRI: "urn:control:document",
+        },
+        imports: [],
+        behaviorProfileId: "normative-v1",
+        parsingMode: "compatible",
+      };
+      const caseId = comparisonIdentity(definition);
+      const executionId = "1".repeat(64);
+      const protocol = {
+        mode: "warm",
+        sampleId: "manager",
+        warmups: 0,
+        repetitions: 1,
+      };
+      const request = join(directory, "request.json");
+      await writeFile(
+        request,
+        JSON.stringify({
+          ...definition,
+          caseId,
+          executionId,
+          document: { ...definition.input, path },
+          packageDirectory: fileURLToPath(new URL("../../", import.meta.url)),
+          performance: protocol,
+        }),
+      );
+      const startedAtMs = Date.now();
+      const sample = await measureComparisonWorker(
+        {
+          file: process.execPath,
+          args: [
+            fileURLToPath(new URL("./run-comparison-js.mjs", import.meta.url)),
+            request,
+            join(directory, "result.json"),
+          ],
+        },
+        { caseId, executionId, sampleId: protocol.sampleId },
+        protocol.mode,
+        10000,
+      );
+      expect(sample).toMatchObject({
+        status,
+        networkAttempts: 0,
+        sourceTransport: transport,
+      });
+      const row = blockObservation(
+        { ...sample, workerWindow: { startedAtMs, finishedAtMs: Date.now() } },
+        {
+          definition,
+          executionId,
+          attempt: 1,
+          position: 0,
+          previousFinishMs: startedAtMs,
+          transport: "auto",
+          slot: {
+            ...protocol,
+            caseId,
+            engine: "js",
+            clock: "manager-load",
+            protocol,
+          },
+        },
+      );
+      expect(row.sample.sourceTransport).toBe(transport);
+    });
+  },
+);
 
 test.each([
   ["source observation", undefined],

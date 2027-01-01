@@ -378,8 +378,7 @@ async function sampleLoad(
         ...recordedLimits,
         wallNanos,
         refusalNanos,
-        ...(!sourceClock && request.sourceTransport ? { sourceTransport } : {}),
-        ...clockObservation,
+        ...(clockObservation || { sourceTransport }),
         networkAttempts: networkRequests.length,
       });
       return;
@@ -406,10 +405,7 @@ async function sampleLoad(
       networkAttempts: networkRequests.length,
       ...recordedLimits,
       ...(witness ? { witness } : {}),
-      ...(!sourceClock && (witness || request.sourceTransport)
-        ? { sourceTransport }
-        : {}),
-      ...clockObservation,
+      ...(clockObservation || { sourceTransport }),
       ...(allocationProfile ? { allocationProfile } : {}),
       ...(loadSequences ? { loadSequences } : {}),
     });
