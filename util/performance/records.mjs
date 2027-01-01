@@ -3609,24 +3609,26 @@ function readRunBytes(path, target) {
         start = lf + 1;
         if (row.t !== "run") continue;
         if (target.headerOnly) return chunk.subarray(0, start);
-        if (
-          row.campaign !== target.campaign &&
-          !(target.followers && row.follows === target.campaign)
-        ) {
+        if (row.campaign !== target.campaign) {
           // Validate the entire header including the plan's own byte ceiling.
           const header = chunk.subarray(0, start);
           const { session } = parseBytes(header, true);
           if (target.id && session.record.run.run !== target.id)
             throw Error("Run name mismatch");
           const { plan, run } = session.record;
+          // Ordinary campaigns can cite the same predecessor via --follows.
+          // Only a validated preserve confirmation joins the family.
           if (
-            target.followers?.onTrial &&
-            plan.mode === "trial" &&
+            target.followers &&
             followsPreserveCampaign(plan, target.campaign)
           ) {
+            if (plan.mode === "scheduled") {
+              routing = false;
+              break;
+            }
             // A trial has no campaign of its own. Its validated header can
             // veto another attempt but cannot supply a reading or a seal.
-            target.followers.onTrial({ plan, run });
+            target.followers.onTrial?.({ plan, run });
           }
           // A surviving header also reserves IDs of absent participants.
           for (const id of participantIds(session.record.run))

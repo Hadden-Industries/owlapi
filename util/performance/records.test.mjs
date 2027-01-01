@@ -68,6 +68,7 @@ import {
   blockWorker,
   commitDrainedRuns,
   verifyBlockRuns,
+  campaignFamily,
   campaignRunBytes,
   checkStandaloneSize,
   commitPreparedRun,
@@ -7394,6 +7395,54 @@ it("binds a one-order crossing to its sealed original and only its own prepared 
     jest.unstable_unmockModule("./verify-inputs.mjs");
   }
 }, 30000);
+
+it("keeps ordinary followers outside a preserve family but reserves their roster", async () => {
+  const confirmation = await preserveHeader(true);
+  const campaign = confirmation.run.follows;
+  const family = () => campaignFamily(directory, campaign);
+  const participant = await createRun(directory, confirmation);
+  const sealed = await participant.seal("interrupted");
+  const original = readFileSync(sealed, "utf8");
+  writeFileSync(
+    sealed,
+    original.replace('"follows":"' + campaign, '"follows":"' + newRunId()),
+  );
+  expect(family).toThrow(/Invalid preserve dispatch/);
+  writeFileSync(sealed, original);
+
+  const ordinary = campaignHeader();
+  ordinary.run.follows = campaign;
+  ordinary.run.control = true;
+  ordinary.run.run = ordinary.run.roster[0];
+  ordinary.run.roster[1] = newRunId();
+  const writer = await createRun(directory, ordinary);
+  const expected = [confirmation.run.run];
+  expect(family().map(({ run }) => run.run)).toEqual(expected);
+  for (const number of [3, 4])
+    await writer.append({ ...outcome, case: number });
+  for (let n = 1; n <= 4; n++)
+    await appendReading(writer, {
+      ...worker(Math.ceil(n / 2)),
+      case: n % 2 ? 3 : 4,
+      n,
+      ...controlClocks(3),
+    });
+  const path = await writer.seal();
+  expect((await readRun(path)).end.state).toBe("complete");
+  expect(family().map(({ run }) => run.run)).toEqual(expected);
+
+  // Unrelated bodies are never required. Even an absent peer owns its ID.
+  writeFileSync(path, "invalid body\n", { flag: "a" });
+  expect(family().map(({ run }) => run.run)).toEqual(expected);
+  writeFileSync(
+    path,
+    readFileSync(path, "utf8").replace(
+      ordinary.run.roster[1],
+      confirmation.run.roster[0],
+    ),
+  );
+  expect(family).toThrow(/Conflicting campaign membership/);
+});
 
 it("reserves only the attempted preserve target before a participant exists", async () => {
   const start = Date.now() + 10000;
