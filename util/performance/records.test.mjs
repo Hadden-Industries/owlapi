@@ -44,7 +44,7 @@ import { once } from "node:events";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
-import { retryFailedAppend } from "./append-recovery.mjs";
+import { createAppender, retryFailedAppend } from "./append-recovery.mjs";
 import { performanceCommand } from "./cli.mjs";
 import { profileObservation } from "./profile-observation.mjs";
 import { verifyResolution } from "./resolution.mjs";
@@ -6773,6 +6773,57 @@ async function sealedTrials({ plan: draft, cases }, start) {
   }
   return { read, seals, requests };
 }
+
+it("retries only the exact preserve trial pin challenge without repeating workers", async () => {
+  const draft = await preserveHeader();
+  await sealedTrials(draft, Date.now());
+  const [id] = draft.plan.trialRuns;
+  const lines = readFileSync(join(directory, id + ".jsonl"), "utf8")
+    .trimEnd()
+    .split("\n");
+  const control = JSON.parse(lines.at(-2));
+  expect(control.t).toBe("pinDrift");
+  const prefix = lines.slice(0, -2).join("\n") + "\n";
+  const scratch = join(directory, "retry");
+  await createRun(scratch, header);
+
+  async function retry(run, bytes, row, written = false) {
+    const path = join(scratch, run + ".partial.jsonl");
+    const line = rowLine(row);
+    writeFileSync(path, bytes + (written ? line : ""));
+    const { file, sha256 } = createAppender(path, bytes).receipt();
+    const stdout = rowLine([
+      "append/1",
+      run,
+      ...file,
+      Buffer.byteLength(bytes),
+      sha256,
+      row,
+    ]);
+    const error = { cause: { stdout } };
+    await retryFailedAppend(error, {
+      directory: scratch,
+      run,
+      maxRunBytes: plan.rules.maxRunBytes,
+      validate: validateAppend,
+    });
+    expect(readFileSync(path, "utf8")).toBe(
+      error.retryFailure ? bytes : bytes + line,
+    );
+    return error.retryFailure;
+  }
+
+  for (const written of [false, true])
+    expect(await retry(id, prefix, control, written)).toBeUndefined();
+  const invalid = { ...control, challenged: control.expected };
+  expect((await retry(id, prefix, invalid)).message).toMatch(
+    /Invalid preserve trial control/,
+  );
+  const load = readFileSync(join(scratch, run.run + ".partial.jsonl"), "utf8");
+  expect((await retry(run.run, load, control)).message).toMatch(
+    /Unexpected load row/,
+  );
+});
 
 it("replays both sealed preserve trials offline but requires private bytes and harness for live admission", async () => {
   const header = await preserveHeader();

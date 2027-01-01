@@ -123,7 +123,7 @@ function decode(frame, run, limit, local) {
     tag !== "append/1" ||
     id !== run ||
     (!(local && row?.t === "receipt") &&
-      !["outcome", "worker", "activity", "end"].includes(row?.t)) ||
+      !["outcome", "worker", "activity", "pinDrift", "end"].includes(row?.t)) ||
     !Number.isSafeInteger(length) ||
     length <= 0 ||
     length + line.length > limit
