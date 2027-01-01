@@ -1,5 +1,9 @@
 import { posix } from "node:path";
 import { observeFileDependencies } from "./dependency-file-access.mjs";
+import {
+  harnessPaths,
+  measuredOwner,
+} from "../util/owlapi-reference/comparison-evidence.mjs";
 
 export const producerTable = "tooling/architecture/performance-producers.json";
 const fields = [
@@ -13,6 +17,75 @@ const fields = [
   "replacement",
   "parity",
   "retirement",
+];
+export const measurementDecisions = [
+  "admitBlock",
+  "admitBlockPacked",
+  "admitBlockSources",
+  "admitCheckoutParserStudy",
+  "admitInstalledCandidate",
+  "admitPinnedSourceClasspath",
+  "admitReleasedClasspath",
+  "admitSignedSource",
+  "archiveBlock",
+  "benchmarkMemoryTrials",
+  "blockDispatch",
+  "blockObservation",
+  "checkBlockTelemetry",
+  "checkMemoryTrial",
+  "commitPreparedRun",
+  "comparisonJavaTools",
+  "compileBenchmarkMemoryWorker",
+  "compileComparisonOracle",
+  "compileOraclesDirectly",
+  "correctionEstimate",
+  "createRun",
+  "groupedMedian",
+  "hasMemoryCheckpoints",
+  "installCandidate",
+  "installConsumer",
+  "installSubject",
+  "isolatedDispatch",
+  "loadPreparedDocument",
+  "loadPublicApi",
+  "loadTimed",
+  "mean",
+  "measureApplication",
+  "measureComparisonWorker",
+  "measureIsolated",
+  "median",
+  "observeWindow",
+  "pairedEstimate",
+  "parserMedian",
+  "performanceWorkerReporter",
+  "planJavaLoadSeries",
+  "plannedLoadWorkers",
+  "prepareBenchmarkMemory",
+  "prepareComparisonLoad",
+  "prepareJavaWorker",
+  "preserveProgress",
+  "profileObservation",
+  "readBlockObservation",
+  "readSourceLoadTrial",
+  "reopenSignedSource",
+  "replayMeasurementConsumer",
+  "runBatchMemory",
+  "runIsolatedProtocol",
+  "runParserProgram",
+  "runProfileTrial",
+  "runProtectedProfile",
+  "runSealedBenchmarkComparison",
+  "sampleGroupedBatch",
+  "sampleHeap",
+  "sampleObservedHeap",
+  "sampleWithFinalTurn",
+  "sealClosureAfterMeasurement",
+  "signInterval",
+  "studentCritical",
+  "tProbabilityWithin",
+  "validateAppend",
+  "variance",
+  "verifyRegistryInstallation",
 ];
 const roles = ["producer", "shared", "delegate", "historical", "gate"];
 
@@ -29,6 +102,8 @@ function indexRows(files, read, regularFile) {
     !table.rows.length
   )
     throw new Error(`Invalid inventory: ${producerTable}`);
+  // Ownership is per implementation, never blanket approval of a file.
+  const owners = new Map();
   const byPath = new Map();
   const ids = new Set();
   const counts = Object.fromEntries(roles.map((role) => [role, 0]));
@@ -57,6 +132,21 @@ function indexRows(files, read, regularFile) {
       if (!byPath.has(file)) byPath.set(file, new Set());
       byPath.get(file).add(row.role);
     }
+    if (row.owns !== undefined) {
+      if (!row.owns || typeof row.owns !== "object" || Array.isArray(row.owns))
+        throw new Error("Invalid ownership for " + row.id);
+      for (const [decision, file] of Object.entries(row.owns)) {
+        if (
+          !["shared", "producer"].includes(row.role) ||
+          !row.paths.includes(file) ||
+          !/\.[cm]?js$/u.test(file) ||
+          !measurementDecisions.includes(decision) ||
+          owners.has(decision)
+        )
+          throw new Error("Invalid or duplicate owner: " + decision);
+        owners.set(decision, file);
+      }
+    }
     if (row.role === "delegate" && row.paths.includes("package.json")) {
       const name = /^npm run ([\w:-]+)$/u.exec(row.callers)?.[1];
       const target = /^node ([\w./-]+)$/u.exec(scripts[name])?.[1];
@@ -68,7 +158,7 @@ function indexRows(files, read, regularFile) {
         throw new Error(`Undocumented delegate: ${row.callers}`);
     }
   }
-  return { byPath, counts, scripts, delegates };
+  return { byPath, counts, scripts, delegates, owners, rows: table.rows };
 }
 
 // Look for a measured operation, not a bare timer, timeout or ontology import.
@@ -95,25 +185,1019 @@ function enclosingFunction(node) {
   return node;
 }
 
-/** Reconcile direct measurements and statically traceable callers. A classified
- * mixed module is a boundary: importing its definitions alone is not timing. */
-export function checkProducerInventory(files, authored, read, regularFile) {
-  const { byPath, counts, scripts, delegates } = indexRows(
+const literal = (node) =>
+  node?.type === "TemplateLiteral" && !node.expressions.length
+    ? node.quasis[0].value.cooked
+    : node?.value;
+
+const property = (node) =>
+  node?.name ?? node?.property?.name ?? literal(node?.property);
+
+function identities(files, read) {
+  const catalogue = "util/owlapi-reference/comparison-fixtures.json";
+  if (!files.has(catalogue)) return new Set();
+  const { fixtures = [], benchmarkFixtures = [] } = JSON.parse(read(catalogue));
+  return new Set(
+    [...fixtures, ...benchmarkFixtures]
+      .flatMap((row) => [
+        row.id,
+        row.benchmarkId,
+        ...(row.aliases ?? []),
+        row.documentIRI,
+        row.declaredOntologyIRI,
+        row.declaredVersionIRI,
+      ])
+      .filter(Boolean),
+  );
+}
+
+// A quoted ID in a declaration is data. Matching it as a condition changes
+// executable behavior when an otherwise equivalent ontology is renamed.
+function fixtureBranch(node, ids, replay) {
+  const value = literal(node);
+  if (!ids.has(value)) return false;
+  const parent = node.parent;
+  if (parent.type === "SwitchCase") return parent.test === node;
+  if (parent.type === "ArrayExpression")
+    return property(parent.parent) === "includes";
+  if (parent.type === "BinaryExpression") {
+    // A literal catalogue pin for replay is a lookup, not an execution
+    // branch. Keep this limited to the exact historical XML declaration.
+    const predicate = parent.parent;
+    const call = predicate?.parent;
+    if (
+      replay &&
+      value === "pistoia-idmp" &&
+      parent.operator === "===" &&
+      parent.left.name === "id" &&
+      predicate.type === "ArrowFunctionExpression" &&
+      predicate.body === parent &&
+      call?.type === "CallExpression" &&
+      property(call.callee) === "find" &&
+      property(call.callee.object) === "fixtures" &&
+      call.callee.object.object?.name === "comparisonCatalogue" &&
+      call.parent.id?.name === "originalIdmp" &&
+      call.parent.parent.parent.type === "Program"
+    )
+      return false;
+    return ["==", "===", "!=", "!=="].includes(parent.operator);
+  }
+  return (
+    parent.type === "CallExpression" &&
+    ["includes", "has", "startsWith", "endsWith"].includes(
+      property(parent.callee),
+    ) &&
+    parent.arguments[0] === node
+  );
+}
+
+function implementation(node) {
+  if (!/Function/u.test(node.type)) return undefined;
+  return node.id?.name ?? node.parent.id?.name ?? node.parent.key?.name;
+}
+
+// Keep the evidence at the sink. Only report a competing implementation
+// when a live measurement root can actually reach the module.
+// Parser delegates only load checkout code on the non-CLI side of
+// the direct guard. The two static bindings belong to document setup.
+function parserInput(node, role, target) {
+  if (role === "parser-registry" && node?.type === "ImportDeclaration")
+    return (
+      /^internal\/parsing\/\w+\/descriptor\.js$/u.test(target) &&
+      node.specifiers.length === 1 &&
+      node.specifiers[0].imported?.name.endsWith("ParserDescriptor")
+    );
+  if (role === "parser-documents" && node?.type === "ImportDeclaration") {
+    const [binding] = node.specifiers;
+    return (
+      node.specifiers.length === 1 &&
+      binding.type === "ImportSpecifier" &&
+      ((target === "index.js" && binding.imported.name === "OWLManager") ||
+        (target === "internal/parsing/parserRegistry.js" &&
+          binding.imported.name === "OWLParserRegistry") ||
+        (target === "model/owlOntologyManager.js" &&
+          binding.imported.name === "OWLOntologyManager") ||
+        (target === "io/index.js" &&
+          binding.imported.name === "StringDocumentSource"))
+    );
+  }
+  if (role !== "delegate" || node?.type !== "ImportExpression") return false;
+  const awaited = node.parent;
+  const choice = awaited.parent;
+  const program = choice?.parent?.parent?.parent;
+  if (program?.type !== "Program") return false;
+  const direct = program.body.find(
+    (statement) => statement.declarations?.[0]?.id.name === "direct",
+  )?.declarations[0].init;
+  const argv = (access) =>
+    access?.object?.object?.name === "process" &&
+    property(access.object) === "argv" &&
+    literal(access.property) === 1;
+  const comparison = direct?.right;
+  const url = comparison?.left?.object;
+  const guard = program.body.find(
+    (statement) =>
+      statement.type === "IfStatement" &&
+      statement.test.name === "direct" &&
+      statement.range[0] < node.range[0],
+  );
+  return (
+    direct?.operator === "&&" &&
+    argv(direct.left) &&
+    comparison?.operator === "===" &&
+    property(comparison.left) === "href" &&
+    property(url?.callee) === "pathToFileURL" &&
+    argv(url.arguments[0]) &&
+    comparison.right.object?.type === "MetaProperty" &&
+    property(comparison.right) === "url" &&
+    guard?.consequent.body?.some(
+      (statement) =>
+        statement.expression?.argument?.callee?.name ===
+        "delegateParserProgram",
+    ) &&
+    awaited.type === "AwaitExpression" &&
+    choice?.type === "ConditionalExpression" &&
+    choice.test.name === "direct" &&
+    choice.alternate === awaited &&
+    choice.consequent.type === "ObjectExpression" &&
+    choice.consequent.properties.length === 0 &&
+    choice.parent.type === "VariableDeclarator" &&
+    choice.parent.id.type === "ObjectPattern"
+  );
+}
+
+function within(node, name) {
+  for (let current = node.parent; current; current = current.parent)
+    if (implementation(current) === name) return true;
+  return false;
+}
+
+// These writes are exclusive, single-document worker handoffs. The result
+// still has to pass profileObservation or the compiled oracle protocol.
+function workerDocument(node, owns) {
+  const [path, data, options] = node.arguments;
+  if (
+    property(node.callee) !== "writeFile" ||
+    node.parent.type !== "AwaitExpression" ||
+    options?.properties?.length !== 1 ||
+    property(options.properties[0].key) !== "flag" ||
+    literal(options.properties[0].value) !== "wx" ||
+    data?.operator !== "+" ||
+    property(data.left?.callee?.object) !== "JSON" ||
+    property(data.left?.callee) !== "stringify"
+  )
+    return false;
+  const value = data.left.arguments[0]?.name;
+  if (value === "request")
+    return (
+      owns("compileComparisonOracle") &&
+      within(node, "compileComparisonOracle") &&
+      path.name === "requestPath"
+    );
+  if (value !== "result") return false;
+  return (
+    (owns("measureApplication") &&
+      within(node, "measureApplication") &&
+      path.name === "output") ||
+    (owns("sealClosureAfterMeasurement") &&
+      within(node, "sealClosureAfterMeasurement") &&
+      path.object?.name === "settings" &&
+      property(path) === "output")
+  );
+}
+
+function decisionChecks(files, read, owners, rows) {
+  const parserInputs = new Map();
+  for (const row of rows)
+    if (
+      row.id === "parser-documents" ||
+      row.id === "parser-registry" ||
+      (row.role === "delegate" && row.id.startsWith("parser-"))
+    )
+      for (const file of row.paths)
+        parserInputs.set(file, row.role === "delegate" ? row.role : row.id);
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  const inRole = (source, id) => byId.get(id)?.paths.includes(source);
+  const replay = rows.find((row) => row.id === "historical-xml");
+  const contract = rows.find((row) => row.id === "closure-correctness");
+  function correctness(node, source) {
+    return (
+      contract?.role === "gate" &&
+      contract.paths.includes(source) &&
+      within(node, "executeOntologyReferenceOracle")
+    );
+  }
+  const ids = identities(files, read);
+  const manifest = JSON.parse(read("package.json"));
+  const packages = new Set([manifest.name, "owlapi"].filter(Boolean));
+  const checkout = new Set(
+    Object.values(manifest.exports ?? {})
+      .filter((target) => typeof target === "string")
+      .map((target) => posix.normalize(target)),
+  );
+  checkout.add("index.js");
+  const shipped = (file) =>
+    file.endsWith(".js") &&
+    (manifest.files ?? []).some((item) =>
+      item.endsWith("/") ? file.startsWith(item) : file === item,
+    );
+  const violations = new Map();
+  const witnessed = new Set();
+  function report(source, reason, node) {
+    if (!violations.has(source)) violations.set(source, new Set());
+    const location = node ? ":" + node.loc.start.line : "";
+    violations.get(source).add(reason + location);
+  }
+  // Only the named static bindings used to check I/O and parser behavior
+  // are checkout inputs. A second dynamic load still has to be admitted.
+  function semanticImport(source, node, path) {
+    if (
+      inRole(source, "semantic-cases") &&
+      node?.type === "ImportExpression" &&
+      path === "index.js"
+    )
+      return (
+        within(node, "runCanonicalVowlProfileContract") &&
+        node.parent.parent.operator === "??" &&
+        node.parent.parent.left?.name === "publicApi"
+      );
+    if (node?.type !== "ImportDeclaration") return false;
+    const names = node.specifiers
+      .map((binding) => binding.imported?.name)
+      .join(",");
+    if (inRole(source, "api-semantics"))
+      return (
+        {
+          "model/kinds.js": "OWLObjectKind",
+          "model/dispatch.js": "dispatchOwlObject",
+        }[path] === names
+      );
+    if (inRole(source, "io-semantics"))
+      return (
+        {
+          "apibinding/index.js": "OWLManager",
+          "formats/index.js": "OWLDocumentFormats",
+          "io/index.js": "StringDocumentSource,StringDocumentTarget",
+          "model/index.js": "OWLObjectKind",
+        }[path] === names
+      );
+    return (
+      inRole(source, "rdfxml-corpus") &&
+      {
+        "io/index.js": "StringDocumentSource",
+        "model/index.js": "OWLOntologyLoaderConfiguration",
+        "internal/parsing/rdfxml/rdfXmlSyntaxAdapter.js": "RdfXmlSyntaxAdapter",
+        "internal/mapping/rdfToOwlTranslator.js": "RdfToOwlTranslator",
+      }[path] === names
+    );
+  }
+  function semanticClasspath(source, node) {
+    const args = node.parent.elements;
+    const [cp, target, out, file] = args.slice(args.indexOf(node) + 1);
+    if (
+      inRole(source, "java-observation") &&
+      within(node, "runJavaObservation")
+    )
+      return (
+        cp?.name === "classpath" &&
+        target?.name === "sourcePath" &&
+        out?.argument?.name === "programArguments"
+      );
+    if (inRole(source, "semantic-cases"))
+      return (
+        cp?.name === "compiledOracleDirectory" &&
+        literal(target) === "RunWithClasspath" &&
+        property(out) === "classpathFile" &&
+        literal(args[5]) === "RunWriterConfigurationContract"
+      );
+    const harness = inRole(source, "io-semantics")
+      ? "VerifyBenchmarkIoSemantics"
+      : inRole(source, "api-semantics")
+        ? "VerifyBenchmarkApiSemantics"
+        : undefined;
+    if (!harness) return false;
+    return (
+      (literal(target) === harness &&
+        cp?.expressions?.map((e) => e.name).join(",") ===
+          "compiledClassDirectory,delimiter,classpath") ||
+      (cp?.name === "classpath" &&
+        literal(target) === "-d" &&
+        ["stagingClasses", "scratch"].includes(out?.name) &&
+        ["HARNESS_PATH", "harnessPath"].includes(file?.arguments?.[1]?.name))
+    );
+  }
+  function archivedPin(source, node) {
+    if (!inRole(source, "report-replay") || node.parent?.operator !== "===")
+      return false;
+    const key = property(node.parent.left);
+    return (
+      (within(node, "loadComparisons") &&
+        key === "fixture" &&
+        literal(node) === "ontovibe") ||
+      (within(node, "packedComparisons") &&
+        key === "input" &&
+        literal(node) === "universal-ontology/extended") ||
+      (within(node, "reviewedReportSourceTexts") &&
+        key === "id" &&
+        literal(node) === "obo-cido")
+    );
+  }
+  const subjectEdges = new Map();
+  function checkSubject(source, specifier, directory, node) {
+    if (typeof specifier === "string") {
+      if (specifier.startsWith(".") && !specifier.includes("/node_modules/")) {
+        const path = posix.join(directory, specifier);
+        if (!(checkout.has(path) || shipped(path))) return;
+        // Internal imports are part of the checkout subject. Its tools and
+        // tests are never subjects merely because they have a JS extension.
+        if (
+          shipped(source) &&
+          !source.endsWith(".test.js") &&
+          !parserInputs.has(source) &&
+          ([
+            "ImportDeclaration",
+            "ExportAllDeclaration",
+            "ExportNamedDeclaration",
+          ].includes(node?.type) ||
+            (node?.type === "ImportExpression" &&
+              !checkout.has(path) &&
+              node.source.type === "Literal" &&
+              node.source.value.startsWith("./") &&
+              path.startsWith(posix.dirname(source) + "/")))
+        )
+          return;
+        if (
+          semanticImport(source, node, path) ||
+          parserInput(node, parserInputs.get(source), path)
+        ) {
+          if (!subjectEdges.has(source)) subjectEdges.set(source, new Set());
+          subjectEdges.get(source).add(path);
+        } else report(source, "Direct checkout load", node);
+      } else if (
+        [...packages].some(
+          (entry) => specifier === entry || specifier.startsWith(entry + "/"),
+        ) ||
+        /(?:^|\/)node_modules\/(?:@hadden-industries\/)?owlapi(?:\/|$)/u.test(
+          specifier,
+        )
+      )
+        report(source, "Direct package load", node);
+    }
+  }
+  function observe(source, node, name, specifier) {
+    const owns = (decision) => owners.get(decision) === source;
+    const decision = implementation(node);
+
+    if (decision && measurementDecisions.includes(decision)) {
+      if (
+        owns(decision) &&
+        (node.type === "FunctionDeclaration" ||
+          node.parent.type === "VariableDeclarator")
+      ) {
+        if (witnessed.has(decision))
+          report(source, "Duplicate implementation of " + decision, node);
+        witnessed.add(decision);
+      } else if (
+        node.type === "FunctionDeclaration" ||
+        node.parent.type === "VariableDeclarator"
+      )
+        report(
+          source,
+          /median|mean|variance|Estimate|Interval|Critical|Probability/iu.test(
+            decision,
+          )
+            ? "Independent performance calculation"
+            : "Competing implementation of " + decision,
+          node,
+        );
+    }
+    checkSubject(source, specifier, posix.dirname(source), node);
+    if (
+      fixtureBranch(
+        node,
+        ids,
+        replay?.role === "historical" && replay.paths.includes(source),
+      ) &&
+      !archivedPin(source, node) &&
+      !(
+        inRole(source, "architecture") &&
+        (within(node, "fixtureBranch") || within(node, "archivedPin"))
+      )
+    )
+      report(source, "Ontology identity branch", node);
+    if (
+      node.parent?.type === "ArrayExpression" &&
+      ["-cp", "-classpath", "--class-path"].includes(literal(node)) &&
+      !semanticClasspath(source, node) &&
+      !(
+        inRole(source, "architecture") &&
+        within(node, "observe") &&
+        node.parent.parent.property?.name === "includes"
+      ) &&
+      !["prepareJavaWorker", "compileBenchmarkMemoryWorker"].some(
+        (key) => owns(key) && implementation(enclosingFunction(node)) === key,
+      ) &&
+      !(
+        node.parent.elements[0] === node &&
+        literal(node.parent.elements[2]) === "RunWithClasspath" &&
+        property(node.parent.elements[3]) === "classpathFile" &&
+        ((owns("compileOraclesDirectly") &&
+          within(node, "compileOraclesDirectly") &&
+          literal(node.parent.elements[5]) === "com.sun.tools.javac.Main") ||
+          (correctness(node, source) &&
+            node.parent.elements[5]?.name === "entryPoint"))
+      )
+    )
+      report(source, "Independent Java classpath", node);
+    if (
+      !(owns("mean") && implementation(enclosingFunction(node)) === "mean") &&
+      node.operator === "/" &&
+      property(node.left?.callee) === "reduce" &&
+      property(node.right) === "length"
+    )
+      report(source, "Independent performance calculation", node);
+    if (node.type !== "CallExpression") return;
+    // Legacy envelopes can still carry proofs and diagnostics.
+    if (
+      name === "publishComparisonJson" &&
+      /^(?:[\w-]*performance|benchmarks)\.json$/u.test(
+        literal(node.arguments[1]),
+      )
+    )
+      report(source, "Independent measurement writer", node);
+    if (/^(?:appendFile|writeFile|createWriteStream)(?:Sync)?$/u.test(name)) {
+      const [path, data] = node.arguments;
+      if (
+        workerDocument(node, owns) ||
+        (correctness(node, source) &&
+          path?.name === "manifestPath" &&
+          name === "writeFile" &&
+          data?.type === "TemplateLiteral" &&
+          data.expressions[0]?.arguments?.[0]?.properties?.some(
+            (field) => field.value?.name === "deterministicMappings",
+          ))
+      )
+        return;
+      if (
+        /\.jsonl(?:\.partial)?$/u.test(literal(path)) ||
+        (data?.operator === "+" &&
+          literal(data.right) === "\n" &&
+          property(data.left?.callee) === "stringify" &&
+          data.left.arguments.length === 1) ||
+        (data?.quasis?.some(({ value }) => value.cooked?.endsWith("\n")) &&
+          data.expressions.some(
+            (value) =>
+              property(value.callee) === "stringify" &&
+              value.arguments.length === 1,
+          ))
+      )
+        report(source, "Independent measurement writer", node);
+    }
+  }
+  function command(source, text, node) {
+    if (
+      /\.[cm]?js$/u.test(source) &&
+      /\bnpm(?:\.cmd|-cli\.js)?\s+(?:ci|install|i)\b/iu.test(text) &&
+      !["installCandidate", "installConsumer"].some(
+        (key) => owners.get(key) === source && node && within(node, key),
+      )
+    )
+      report(source, "Independent subject installation");
+    if (
+      /\bjava(?:\.exe)?\s+[^;\r\n]*?(?:-cp|-classpath|--class-path)(?:\s|=)/iu.test(
+        text,
+      )
+    )
+      report(source, "Independent Java classpath");
+  }
+  return {
+    violations,
+    observe,
+    command,
+    witnessed,
+    checkSubject,
+    subjectEdges,
+  };
+}
+
+// Trace forward through classified files too. Mixed roles must not shield
+// a helper behind a registered entry. Keep one shortest witness per file.
+function reachable(roots, edges) {
+  const paths = new Map([...roots].map((file) => [file, file]));
+  for (const [source, chain] of paths)
+    for (const target of edges.get(source) ?? [])
+      if (!paths.has(target)) paths.set(target, chain + " -> " + target);
+  return paths;
+}
+
+// Collect only extra harness edges. Do not turn reading a policy or naming
+// Java source into a measurement caller in the decision/ownership checks.
+function measuredCoverage(files, read, regularFile, roots, owners, rows) {
+  const extra = new Map();
+  const administrativeReads = new Set();
+  const byId = new Map(rows.map((row) => [row.id, row.paths]));
+  const role = (id, source) => byId.get(id)?.includes(source);
+  // These are artifact names and correctness-only replay inputs. Imports,
+  // worker launches and observed file reads remain separate live edges.
+  function declarationOnly(source, node) {
+    const declaration = node.parent?.parent;
+    return (
+      (node.parent?.type === "ArrayExpression" &&
+        ((role("release-packlist", source) &&
+          declaration.parent?.id?.name === "REQUIRED_PACKED_PATHS" &&
+          declaration.callee?.property?.name === "freeze") ||
+          (role("replay-behavior-research", source) &&
+            declaration.id?.name === "additionalProbeFiles"))) ||
+      (role("reference-replay", source) &&
+        [node.parent, declaration].some(
+          (item) => item?.id?.name === "linuxBehaviorBaseline",
+        )) ||
+      (role("architecture", source) &&
+        (literal(node) === producerTable ||
+          ((within(node, "readPolicy") ||
+            within(node, "inputIdentity") ||
+            within(node, "identityFiles")) &&
+            ([
+              ".dependency-cruiser.json",
+              "../.dependency-cruiser.json",
+            ].includes(literal(node)) ||
+              node.arguments?.[0]?.value === "../.dependency-cruiser.json"))))
+    );
+  }
+  function link(from, to) {
+    if (!files.has(to)) return;
+    if (!extra.has(from)) extra.set(from, new Set());
+    extra.get(from).add(to);
+  }
+  function dependency(source, specifier) {
+    if (typeof specifier !== "string" || !specifier.startsWith(".")) return;
+    const target = posix.join(posix.dirname(source), specifier);
+    if (files.has(target)) return;
+    // CommonJS extension and directory resolution for local helpers.
+    for (const suffix of [".js", ".json", "/index.js", "/index.json"])
+      if (files.has(target + suffix)) {
+        return target + suffix;
+      }
+    // Preserve the witness even if a relative module has disappeared.
+    if (!extra.has(source)) extra.set(source, new Set());
+    extra.get(source).add(target);
+  }
+  function observe(source, node, evaluate) {
+    // Never use the declaration itself to discover its own dependencies.
+    if (
+      source === measuredOwner &&
+      node.parent?.type === "ArrayExpression" &&
+      node.parent.parent?.id?.name === "measuredInputs"
+    )
+      return;
+    if (
+      node.type === "CallExpression" &&
+      ((role("reference-replay", source) &&
+        within(node, "referenceCaptureBaseline") &&
+        property(node.callee) === "readFile" &&
+        node.arguments[0]?.name === "linuxBehaviorBaseline") ||
+        (role("architecture", source) &&
+          (within(node, "readPolicy") || within(node, "inputIdentity")) &&
+          property(node.callee) === "readFileSync" &&
+          node.arguments[0]?.arguments?.[0]?.value ===
+            "../.dependency-cruiser.json"))
+    )
+      administrativeReads.add(source + ":" + node.loc.start.line);
+    if (
+      declarationOnly(source, node) ||
+      (role("architecture", source) &&
+        (within(node, "declarationOnly") || within(node, "observe")) &&
+        literal(node)?.toString().endsWith(".dependency-cruiser.json"))
+    )
+      return;
+    // The dependency observer resolves ordinary fs reads. Also cover
+    // URL-based workers, compiler source arrays and policy paths passed to
+    // project-specific helpers, even when the ultimate read is opaque.
+    if (
+      node.type === "NewExpression" ||
+      (node.type === "CallExpression" &&
+        ["resolve", "join", "fileURLToPath"].includes(property(node.callee)))
+    ) {
+      const value = evaluate(node);
+      const path =
+        value instanceof URL && value.protocol === "file:"
+          ? decodeURIComponent(value.pathname)
+          : value;
+      if (typeof path === "string" && path.startsWith("/checkout/"))
+        link(source, path.slice("/checkout/".length));
+    }
+    const value = literal(node);
+    if (
+      typeof value !== "string" ||
+      !/^[\w./-]+\.(?:java|ps1|py|sh|json|ya?ml)$/iu.test(value)
+    )
+      return;
+    link(source, posix.join(posix.dirname(source), value));
+    link(source, value);
+  }
+
+  function verify(targets, relationships, classes, subjectEdges) {
+    const starts = new Set([...roots, ...owners.values(), measuredOwner]);
+    if (targets.has("npm run performance")) starts.add("npm run performance");
+    // Roots are roles, never exclusions by filename. The report presentation
+    // and npm aliases calling downstream gates are not standalone workloads.
+    // A mixed-role module still enters through any live role or inbound edge.
+
+    for (const row of rows) {
+      if (
+        row.role === "producer" ||
+        (row.role === "shared" &&
+          !["report-build", "report-update", "report-rows"].includes(row.id)) ||
+        (row.role === "delegate" && !row.paths.includes("package.json"))
+      )
+        for (const file of row.paths) {
+          if (!file.endsWith(".md")) starts.add(file);
+        }
+    }
+    for (const file of files) {
+      // Implicit project controls consumed by the toolchains.
+      if (
+        /^(?:package(?:-lock)?\.json|\.npmrc|\.(?:node|java)-version)$/u.test(
+          file,
+        )
+      )
+        starts.add(file);
+      if (file.endsWith(".java")) {
+        const code = read(file).replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/gu, " ");
+        for (const [name] of code.matchAll(/[A-Za-z_$][\w$]*/gu)) {
+          const local = posix.join(posix.dirname(file), name + ".java");
+          if (files.has(local)) link(file, local);
+          else if (classes.has(name)) link(file, classes.get(name));
+        }
+      }
+    }
+    for (const { from, to, kind, evidence } of relationships) {
+      // Only shippedInventory is used by verifyPackedCommit. The policy
+      // is consumed by graph extraction, never by npm pack.
+      if (
+        kind === "reads-file" &&
+        administrativeReads.has(from + ":" + evidence[0].line)
+      )
+        continue;
+      if (kind === "reads-file" || kind === "compiles-file") link(from, to);
+    }
+
+    // Parser implementations supplied by the shipped checkout are bound by
+    // admitCheckoutParserStudy. Never cut a path to a registered workload.
+    const subject = (from, file) =>
+      subjectEdges.get(from)?.has(file) && !starts.has(file);
+    const edges = new Map();
+    for (const graph of [targets, extra])
+      for (const [from, inputs] of graph)
+        for (const to of inputs) {
+          if (
+            subject(from, to) ||
+            (graph === targets && !files.has(to) && !to.startsWith("npm run "))
+          )
+            continue;
+          if (!edges.has(from)) edges.set(from, new Set());
+          edges.get(from).add(to);
+        }
+    const paths = reachable(starts, edges);
+    const required = [...paths.keys()]
+      .filter((file) => !file.startsWith("npm run "))
+      .sort();
+    if (!files.has(measuredOwner) || !regularFile(measuredOwner))
+      throw new Error("Missing measured file: " + measuredOwner);
+    const recorded = new Set(harnessPaths(read(measuredOwner)));
+    const errors = [];
+    for (const file of required)
+      if (!recorded.has(file))
+        errors.push("Missing measured input: " + paths.get(file));
+    for (const file of recorded)
+      if (!regularFile(file)) errors.push("Missing measured file: " + file);
+    if (errors.length)
+      throw Object.assign(new Error(errors.join("\n")), {
+        requiredInputs: required,
+      });
+    return required;
+  }
+  return { observe, dependency, verify };
+}
+
+// Check the selected npm entry, not every path in its inventory row. Both
+// the compatibility CLI and the composition root appear in that same row.
+function commandBoundary(scripts, rows, delegates, complete) {
+  const script = "npm run performance";
+  if (!complete && !delegates.has(script) && !scripts.performance) return;
+  const root = /^node ([\w./-]+)$/u.exec(scripts.performance)?.[1];
+  const controller = /^node ([\w./-]+)$/u.exec(scripts["compare:java-js"])?.[1];
+  const cli = rows
+    .find((row) => row.callers === script)
+    ?.paths.find((path) => path.endsWith("/performance/cli.mjs"));
+  const release = rows
+    .find((row) => row.id === "corpus-readmission" && row.role === "gate")
+    ?.paths.find((path) => path.endsWith("/release-corpus-artifacts.mjs"));
+  if (
+    !root ||
+    !delegates.has(script) ||
+    !cli ||
+    root === cli ||
+    !controller ||
+    !delegates.has("npm run compare:java-js") ||
+    !release
+  )
+    throw Error(
+      "Unresolved public performance dispatch: " + scripts.performance,
+    );
+
+  const routes = new Set();
+  const problems = [];
+  let imports = 0;
+  const main = (node) =>
+    node?.object?.type === "MetaProperty" &&
+    node.object.meta.name === "import" &&
+    property(node) === "main";
+  function observe(source, node, imported, definition) {
+    if (source !== root) return;
+    if (node.type === "ImportDeclaration") {
+      if (
+        node.source.value !== "node:util" &&
+        posix.join(posix.dirname(source), node.source.value) !== cli
+      )
+        problems.push(
+          "Unexpected performance dispatcher import: " + node.source.value,
+        );
+    }
+    if (node.type === "ImportExpression") {
+      if (
+        ++imports !== 1 ||
+        node.source.type !== "Literal" ||
+        posix.join(posix.dirname(source), node.source.value) !== controller
+      )
+        problems.push(
+          "Unexpected performance dispatcher import at " + node.loc.start.line,
+        );
+    }
+    if (node.type !== "CallExpression") return;
+    const binding = imported(node.callee);
+    const [first, second] = node.arguments;
+    const parent = node.parent;
+    if (
+      [
+        "fetch",
+        "require",
+        "getBuiltinModule",
+        "exec",
+        "spawn",
+        "write",
+        "writeFile",
+      ].includes(property(node.callee))
+    )
+      problems.push(
+        "Unexpected performance dispatcher operation at " + node.loc.start.line,
+      );
+    if (binding?.module === cli && binding.name === "printPerformanceCommand") {
+      const guard = parent.parent?.parent;
+      if (
+        parent.type === "AwaitExpression" &&
+        guard?.type === "IfStatement" &&
+        guard.parent.type === "Program" &&
+        guard.consequent === parent.parent &&
+        main(guard.test) &&
+        property(first?.callee) === "slice" &&
+        first.callee.object?.object?.name === "process" &&
+        property(first.callee.object) === "argv" &&
+        literal(first.arguments[0]) === 2 &&
+        definition(second)?.node?.id?.name === "performanceCommand"
+      )
+        routes.add("main");
+      return;
+    }
+    const dispatch = enclosingFunction(node);
+    if (
+      dispatch.id?.name !== "performanceCommand" ||
+      dispatch.parent?.type !== "ExportNamedDeclaration"
+    )
+      return;
+    if (
+      parent.id?.name === "load" &&
+      property(node.callee) === "find" &&
+      node.callee.object?.name === "tokens"
+    ) {
+      const match = first?.body;
+      const options = match?.right;
+      const selected = options?.callee?.object?.elements?.map(literal);
+      if (
+        match?.operator === "&&" &&
+        match.left.operator === "===" &&
+        match.left.left.name === "name" &&
+        literal(match.left.right) === "test" &&
+        property(options?.callee) === "includes" &&
+        options.arguments[0]?.name === "value" &&
+        selected?.length === 2 &&
+        selected[0] === "comparison-load" &&
+        selected[1] === "isolated-load"
+      )
+        routes.add("selector");
+    }
+    if (
+      binding?.module === cli &&
+      binding.name === "performanceCommand" &&
+      parent.type === "ReturnStatement" &&
+      parent.parent === dispatch.body &&
+      first?.elements?.[0]?.name === "command" &&
+      first.elements[1]?.type === "SpreadElement" &&
+      first.elements[1].argument.name === "args" &&
+      second?.name === "lockPath" &&
+      main(node.arguments[3])
+    )
+      routes.add("ordinary");
+    // Match the called binding to the awaited literal import in this branch.
+    const entry = definition(node.callee);
+    const load = entry?.node.init?.argument;
+    if (
+      entry?.node.init?.type !== "AwaitExpression" ||
+      load?.type !== "ImportExpression" ||
+      entry.parent?.kind !== "const"
+    )
+      return;
+    const field = entry.node.id.properties?.find(
+      (item) => item.value === entry.name,
+    );
+    const block = entry.parent.parent;
+    const guard = block.parent;
+    if (
+      guard?.type !== "IfStatement" ||
+      guard.consequent !== block ||
+      guard.test.name !== "load" ||
+      guard.parent !== dispatch.body ||
+      first?.name !== "command" ||
+      second?.name !== "args"
+    )
+      return;
+    const [, choice, fallback] = block.body;
+    if (
+      choice?.type !== "IfStatement" ||
+      choice.test.operator !== "===" ||
+      choice.test.left.object?.name !== "load" ||
+      property(choice.test.left) !== "value" ||
+      literal(choice.test.right) !== "comparison-load"
+    )
+      return;
+    if (
+      property(field?.key) === "comparisonLoadCommand" &&
+      choice.consequent.type === "ReturnStatement" &&
+      choice.consequent.argument === node
+    )
+      routes.add("comparisonLoadCommand");
+    if (
+      property(field?.key) === "isolatedLoadCommand" &&
+      fallback?.type === "ReturnStatement" &&
+      parent.type === "AwaitExpression" &&
+      parent.parent.type === "SpreadElement" &&
+      parent.parent.parent === fallback.argument
+    )
+      routes.add("isolatedLoadCommand");
+  }
+
+  // This single lazy edge verifies release receipts. Keep the full graph
+  // for cycle and caller discovery. Any other import remains measured.
+  function releaseOnly(source, target, node, imported) {
+    if (source !== controller || target !== release) return false;
+    const declaration = node?.parent?.parent;
+    const block = declaration?.parent?.parent;
+    const verify = block?.parent;
+    const suite = verify?.parent?.parent;
+    const call = block?.body?.[1]?.argument;
+    const selected = (test, key, value) =>
+      test?.operator === "===" &&
+      test.left.object?.name === "request" &&
+      property(test.left) === key &&
+      literal(test.right) === value;
+    const action = verify?.test?.left?.left;
+    const absolute = verify?.test?.left?.right;
+    const receipts = verify?.test?.right;
+    const artifact = (value) =>
+      value?.object?.name === "environment" &&
+      property(value) === "corpusArtifacts";
+    if (
+      node?.type !== "ImportExpression" ||
+      node.source.type !== "Literal" ||
+      node.parent.type !== "AwaitExpression" ||
+      declaration?.parent?.kind !== "const" ||
+      declaration.id?.properties?.length !== 1 ||
+      declaration.id.properties[0].key?.name !== "readHostedCorpus" ||
+      declaration.id.properties[0].value?.name !== "readHostedCorpus" ||
+      block.body?.length !== 2 ||
+      block.body[0] !== declaration.parent ||
+      block.body[1].type !== "ReturnStatement" ||
+      call?.callee?.name !== "readHostedCorpus" ||
+      call.arguments.length !== 1 ||
+      call.arguments[0].argument?.callee?.name !== "readJson" ||
+      suite?.type !== "IfStatement" ||
+      suite.consequent !== verify.parent ||
+      !selected(suite.test, "suite", "release-semantics") ||
+      verify.type !== "IfStatement" ||
+      verify.consequent !== block ||
+      verify.test.operator !== "&&" ||
+      verify.test.left.operator !== "&&" ||
+      !selected(action, "action", "verify") ||
+      absolute?.callee?.name !== "isAbsolute" ||
+      imported(absolute.callee)?.module !== "path" ||
+      imported(absolute.callee)?.name !== "isAbsolute" ||
+      absolute.arguments[0]?.operator !== "??" ||
+      !artifact(absolute.arguments[0].left) ||
+      literal(absolute.arguments[0].right) !== "" ||
+      receipts?.operator !== "!" ||
+      receipts.argument.object?.name !== "environment" ||
+      property(receipts.argument) !== "corpusReceipts" ||
+      call.arguments[0].type !== "AwaitExpression" ||
+      !artifact(call.arguments[0].argument.arguments?.[0]) ||
+      implementation(enclosingFunction(node)) !== "executeSelectedComparison"
+    ) {
+      problems.push("Unprotected hosted corpus import: " + source);
+      return false;
+    }
+    routes.add("readHostedCorpus");
+    return true;
+  }
+  function verify(targets, errors) {
+    errors.push(...problems);
+    for (const route of [
+      "main",
+      "selector",
+      "ordinary",
+      "comparisonLoadCommand",
+      "isolatedLoadCommand",
+      "readHostedCorpus",
+    ])
+      if (!routes.has(route))
+        errors.push("Missing performance route: " + route);
+    const children = targets.get(root) ?? new Set();
+    if (
+      !targets.get(script)?.has(root) ||
+      !children.has(controller) ||
+      !children.has(cli) ||
+      children.size !== 2
+    )
+      errors.push("Unexpected public performance route: " + root);
+    const below = reachable(children, targets);
+    if (below.has(root))
+      errors.push("Reverse performance route: " + below.get(root));
+    const ordinary = reachable([cli], targets);
+    for (const target of [controller, release])
+      if (ordinary.has(target))
+        errors.push("Ordinary CLI loads " + ordinary.get(target));
+    // Caller discovery retains this edge. Only this verified use drops
+    // out of the measured closure after checking the complete graph.
+    if (!problems.length && routes.has("readHostedCorpus"))
+      targets.get(controller)?.delete(release);
+  }
+  return { observe, releaseOnly, verify };
+}
+
+export function checkProducerInventory(
+  files,
+  authored,
+  read,
+  regularFile,
+  roots = new Set(),
+  complete = false,
+) {
+  const { byPath, counts, scripts, delegates, owners, rows } = indexRows(
     files,
     read,
     regularFile,
   );
+  if (complete)
+    for (const name of measurementDecisions)
+      if (!owners.has(name)) throw Error("Missing measurement owner: " + name);
   const classes = new Map();
   for (const file of files)
     if (file.endsWith(".java"))
       classes.set(posix.basename(file, ".java"), file);
+  const coverage =
+    complete || files.has(measuredOwner)
+      ? measuredCoverage(files, read, regularFile, roots, owners, rows)
+      : undefined;
+  const boundary = commandBoundary(scripts, rows, delegates, complete);
+  const checks = decisionChecks(files, read, owners, rows);
+  const targets = new Map();
   const callers = new Map();
   const timed = new Set();
-  const edge = (source, target) => {
+  const edge = (source, target, node, imported) => {
+    boundary?.releaseOnly(source, target, node, imported);
     if (!callers.has(target)) callers.set(target, new Set());
     callers.get(target).add(source);
+    if (!targets.has(source)) targets.set(source, new Set());
+    targets.get(source).add(target);
   };
-  const command = (source, text) => {
+  const programs = new Set();
+  const command = (source, text, directory = ".", node) => {
+    if (typeof directory !== "string") return;
+    text = text.replaceAll("\\", "/").replaceAll("/checkout/", " ");
+    checks.command(source, text, node);
+    // A Jest path argument names a test, not a standalone program.
+    for (const [, file] of text.matchAll(
+      /\bnode(?:\.exe)?\s+(?:--[\w=-]+\s+)*["']?([\w./-]+\.[cm]?js)\b/gu,
+    ))
+      programs.add(posix.join(directory, file));
     for (const [, name] of text.matchAll(
       /\bjava\s+(?:(?:-cp|-classpath|--class-path)\s+\S+\s+)?(?:[\w$]+\.)*([\w$]+)/gu,
     ))
@@ -122,34 +1206,74 @@ export function checkProducerInventory(files, authored, read, regularFile) {
       /\bnpm run(?:-script)?\s+(?:--silent\s+)?([\w:-]+)/gu,
     ))
       edge(source, `npm run ${script}`);
-    for (const [, file] of text.matchAll(
-      /(?:^|[\s"'])([\w./-]+\.(?:[cm]?js|java|ps1))(?=[\s"']|$)/gu,
-    ))
-      edge(source, posix.normalize(file));
+    for (const match of text.matchAll(
+      /(?:^|[\s"'])([\w./-]+\.(?:[cm]?js|java|ps1|py|sh))(?=[\s"';&|]|$)/gu,
+    )) {
+      const file = match[1];
+      if (
+        /\.test\.[cm]?js$/u.test(file) &&
+        /--runTestsByPath\b[^;&|]*$/u.test(text.slice(0, match.index))
+      )
+        continue;
+      edge(source, posix.join(directory, file));
+    }
+    if (/\bnode(?:\.exe)?\s+.*(?:-e\b|--eval\b)/u.test(text))
+      for (const [, target] of text.matchAll(
+        /\b(?:import|require)\s*\(\s*["']([^"']+)["']\s*\)/gu,
+      )) {
+        if (target.startsWith(".")) edge(source, posix.join(directory, target));
+        checks.checkSubject(source, target, directory);
+      }
     if (timedWork(text)) timed.add(source);
   };
   for (const [name, text] of Object.entries(scripts))
     command(`npm run ${name}`, text);
   for (const file of files)
-    if (/\.(?:java|ps1)$/iu.test(file)) command(file, read(file));
-  const sources = authored.filter((file) => !/\.test\.[cm]?js$/u.test(file));
+    if (/\.(?:java|ps1|py|sh)$/iu.test(file)) command(file, read(file));
+  const clocks = new Set();
+  const clockOwner = (source, scope) => {
+    const name = implementation(scope);
+    return (
+      [
+        "observeWindow",
+        "sampleHeap",
+        "sampleGroupedBatch",
+        "sampleWithFinalTurn",
+        "sampleObservedHeap",
+        "loadTimed",
+        "measureApplication",
+      ].includes(name) && owners.get(name) === source
+    );
+  };
+  const operations = new Set();
+  const calls = new Map();
+  const timedCalls = new Map();
+  const scopeCalls = new WeakMap();
   const work = new WeakSet();
   const durations = new WeakSet();
   const { relationships, diagnostics } = observeFileDependencies(
-    sources,
+    authored,
     read,
     files,
     {
       command,
-      node(source, node, imported) {
-        let specifier = node.source?.value;
+      node(source, node, imported, evaluate, definition) {
+        boundary?.observe(source, node, imported, definition);
+        coverage?.observe(source, node, evaluate);
+        let specifier = node.source ? evaluate(node.source) : undefined;
+        if (node.type === "ImportExpression" && !specifier) {
+          const binding = imported(node.source?.callee);
+          specifier =
+            binding?.module === "url" && binding.name === "pathToFileURL"
+              ? evaluate(node.source.arguments[0])
+              : evaluate(node.source?.object);
+        }
+        let name;
         if (node.type === "CallExpression") {
-          const name =
-            imported(node.callee)?.name ??
-            node.callee.name ??
-            node.callee.property?.name;
+          const binding = imported(node.callee);
+          name = binding?.name ?? property(node.callee);
           const operation =
-            /^(?:loadOntology\w*|parseOntology\w*|benchmark\w*|operation|workload)$/iu.test(
+            /^(?:loadOntology\w*|parseOntology\w*|benchmark\w*|operation|workload|loadTimed|loadPreparedDocument|runCanonicalVowlOperation)$/iu.test(
               name,
             ) || node.callee.name === "parse";
           const parent = node.parent;
@@ -158,31 +1282,83 @@ export function checkProducerInventory(files, authored, read, regularFile) {
             parent.operator === "-" &&
             parent.left === node &&
             !["<", ">", "<=", ">="].includes(parent.parent.operator);
-          if (operation || elapsed) {
-            const scope = enclosingFunction(node);
-            (operation ? work : durations).add(scope);
-            if (work.has(scope) && durations.has(scope)) timed.add(source);
+          const key = (file, name) => file + "#" + (name ?? "");
+          const scope = enclosingFunction(node);
+          const caller = key(source, implementation(scope));
+          if (operation) operations.add(caller);
+          if (operation || elapsed || files.has(binding?.module)) {
+            if (operation) work.add(scope);
+            if (elapsed) durations.add(scope);
+            if (files.has(binding?.module)) {
+              if (!scopeCalls.has(scope)) scopeCalls.set(scope, new Set());
+              const called = key(binding.module, binding.name);
+              scopeCalls.get(scope).add(called);
+              if (!calls.has(caller)) calls.set(caller, new Set());
+              calls.get(caller).add(called);
+            }
+            if (durations.has(scope)) {
+              if (work.has(scope)) {
+                timed.add(source);
+                if (!clockOwner(source, scope)) clocks.add(source);
+              }
+              if (!clockOwner(source, scope))
+                for (const helper of scopeCalls.get(scope) ?? []) {
+                  if (!timedCalls.has(source))
+                    timedCalls.set(source, new Set());
+                  timedCalls.get(source).add(helper);
+                }
+            }
           }
-          if (name === "require") specifier = node.arguments[0]?.value;
+          if (name === "require") specifier = evaluate(node.arguments[0]);
           if (
             /^sample(?:Heap|ObservedHeap|EventLoop|JsonLdEventLoop|BenchmarkMemory)/u.test(
               name,
             )
           )
             timed.add(source);
-          if (/^(?:spawn|execFile|fork)(?:Sync)?$/u.test(name)) {
+          if (
+            /^(?:spawn|exec|execFile|fork|executeComparisonProcess)(?:Sync)?$/u.test(
+              name,
+            )
+          ) {
             const [program, args] = node.arguments;
+            const argv =
+              evaluate(args) ?? args?.elements?.map((arg) => evaluate(arg));
+            const parts = [
+              evaluate(program),
+              ...(Array.isArray(argv) ? argv : []),
+            ];
             command(
               source,
-              [
-                program?.value,
-                ...(args?.elements ?? []).map((arg) => arg?.value),
-              ].join(" "),
+              parts.filter((part) => typeof part === "string").join(" "),
+              ".",
+              node,
             );
           }
         }
+        if (specifier instanceof URL)
+          specifier = decodeURIComponent(specifier.pathname);
+        if (typeof specifier === "string" && specifier.startsWith("/checkout/"))
+          specifier =
+            "./" + posix.relative(posix.dirname(source), specifier.slice(10));
+        if (typeof specifier === "string")
+          specifier = specifier.split(/[?#]/u)[0];
+        const resolved = coverage?.dependency(source, specifier);
+        checks.observe(
+          source,
+          node,
+          name,
+          resolved
+            ? "./" + posix.relative(posix.dirname(source), resolved)
+            : specifier,
+        );
         if (typeof specifier === "string" && specifier.startsWith("."))
-          edge(source, posix.join(posix.dirname(source), specifier));
+          edge(
+            source,
+            resolved ?? posix.join(posix.dirname(source), specifier),
+            node,
+            imported,
+          );
       },
     },
   );
@@ -191,11 +1367,70 @@ export function checkProducerInventory(files, authored, read, regularFile) {
     .map(({ file, reason }) => `${reason}: ${file}`);
   for (const { from, to, kind } of relationships)
     if (kind === "launches-worker") edge(from, to);
+  boundary?.verify(targets, errors);
+  // A release-only dispatcher is a caller of correctness work, not a
+  // measurement root. Keep its outgoing edges for caller and cycle checks.
+  const releaseGate = rows.find(
+    (row) => row.id === "corpus-shadow" && row.role === "gate",
+  );
+  const releaseCommand = rows.find(
+    (row) =>
+      row.id === "npm-corpus-shadow" &&
+      row.role === "delegate" &&
+      row.paths.some(
+        (file) => releaseGate?.paths.includes(file) && file.endsWith(".mjs"),
+      ),
+  );
+  const starts = new Set(
+    [...roots, ...delegates].filter((item) => item !== releaseCommand?.callers),
+  );
+  // Commands that launch measured work are in scope even when a caller is
+  // already registered for another purpose. Do not follow unrelated jobs.
+  const invoking = new Set();
+  for (const [file, types] of byPath)
+    if (
+      types.has("producer") ||
+      (((!releaseCommand?.paths.includes(file) && types.has("delegate")) ||
+        types.has("shared")) &&
+        /\.(?:[cm]?js|java|ps1|py|sh)$/iu.test(file))
+    )
+      starts.add(file);
+  // Join a clock with calls in the same function, following imported calls
+  // through helper layers. Mere imports or timers in sibling functions do not
+  // establish that an operation was measured.
+  for (const [source, helpers] of timedCalls)
+    for (const target of reachable(helpers, calls).keys())
+      if (operations.has(target)) {
+        timed.add(source);
+        clocks.add(source);
+        break;
+      }
+  // A file invoked by a maintained command is live even when named *.test.js.
+  const entries = reachable(programs, targets);
+  for (const file of timed)
+    if (!/\.test\.[cm]?js$/u.test(file) || entries.has(file)) starts.add(file);
+  const scope = reachable(starts, targets);
+  for (const [file, chain] of scope)
+    for (const violation of checks.violations.get(file) ?? [])
+      errors.push(violation + " via " + chain);
+  for (const [decision, file] of owners)
+    if (!checks.witnessed.has(decision))
+      errors.push("Missing implementation of " + decision + " in " + file);
+  // An unregistered command reaching a registered delegate is still a caller.
   const paths = new Map();
   for (const [file, types] of byPath)
-    if (types.has("producer")) paths.set(file, file);
+    if (
+      types.has("producer") ||
+      (types.has("delegate") && /\.[cm]?js$/u.test(file))
+    )
+      paths.set(file, file);
   for (const file of [...timed].sort()) {
+    if (/\.test\.[cm]?js$/u.test(file) && !scope.has(file)) continue;
     const types = byPath.get(file);
+    if (clocks.has(file))
+      errors.push(
+        "Independent measurement clock: " + (scope.get(file) ?? file),
+      );
     if (!types?.has("producer") && !types?.has("shared")) {
       errors.push(`Unclassified timed work: ${file}`);
       paths.set(file, file);
@@ -205,13 +1440,44 @@ export function checkProducerInventory(files, authored, read, regularFile) {
   for (const [target, chain] of paths) {
     for (const source of callers.get(target) ?? []) {
       if (paths.has(source)) continue;
+      if (
+        /\.test\.[cm]?js$/u.test(source) &&
+        !scope.has(source) &&
+        !entries.has(source)
+      )
+        continue;
+      invoking.add(source);
       const trace = `${source} -> ${chain}`;
       if (!delegates.has(source) && !byPath.has(source))
         errors.push(`Unclassified performance caller: ${trace}`);
-      else if (!delegates.has(source)) continue;
+      else if (!delegates.has(source) && !byPath.get(source)?.has("delegate"))
+        continue;
       paths.set(source, trace);
     }
   }
-  if (errors.length) throw new Error(errors.join("\n"));
-  return { roles: counts, paths: byPath.size };
+  for (const file of invoking)
+    if (!scope.has(file))
+      for (const violation of checks.violations.get(file) ?? [])
+        errors.push(violation + " via " + file);
+  let requiredInputs;
+  try {
+    requiredInputs = coverage?.verify(
+      targets,
+      relationships,
+      classes,
+      checks.subjectEdges,
+    );
+  } catch (error) {
+    if (!error.requiredInputs) throw error;
+    errors.push(error.message);
+    requiredInputs = error.requiredInputs;
+  }
+  if (errors.length)
+    throw Object.assign(new Error(errors.join("\n")), { requiredInputs });
+  return {
+    roles: counts,
+    paths: byPath.size,
+    owners: Object.fromEntries(owners),
+    requiredInputs,
+  };
 }

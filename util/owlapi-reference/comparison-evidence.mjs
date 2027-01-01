@@ -156,7 +156,9 @@ const measuredInputs = [
   "util/owlapi-reference/comparison-profile.mjs",
   "util/owlapi-reference/comparison-public-api.mjs",
   "util/owlapi-reference/comparison-query.mjs",
+  "util/owlapi-reference/comparison-rdfxml-corpus.mjs",
   "util/owlapi-reference/comparison-rdfxml-expansion.mjs",
+  "util/owlapi-reference/comparison-reference-captures.mjs",
   "util/owlapi-reference/comparison-release-evidence.mjs",
   "util/owlapi-reference/comparison-report-edition.mjs",
   "util/owlapi-reference/comparison-report-evidence.mjs",
@@ -190,6 +192,8 @@ const measuredInputs = [
   "util/owlapi-reference/profiling/webvowl-operations.mjs",
   "util/owlapi-reference/profiling/webvowl-profile.mjs",
   "util/owlapi-reference/reference-publication-catalogue.json",
+  "util/owlapi-reference/replay-behavior-research.mjs",
+  "util/owlapi-reference/replay-selected-parity.mjs",
   "util/owlapi-reference/run-comparison-job.ps1",
   "util/owlapi-reference/run-comparison-js.mjs",
   "util/owlapi-reference/run-import-closure-contract.mjs",
@@ -274,6 +278,7 @@ const measuredInputs = [
   "util/third-party-evidence/lock-graph.mjs",
   "util/verify-benchmark-api-semantics.mjs",
   "util/verify-benchmark-io-semantics.mjs",
+  "util/verify-owlapi-rdfxml-corpus.mjs",
 ];
 
 export const measuredOwner = "util/owlapi-reference/comparison-evidence.mjs";

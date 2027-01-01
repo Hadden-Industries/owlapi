@@ -12,6 +12,12 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { createHash } from "node:crypto";
 import { cruise, format } from "dependency-cruiser";
+import {
+  checkProducerInventory,
+  measurementDecisions,
+  producerTable,
+} from "./performance-inventory.mjs";
+import { measuredOwner } from "../util/owlapi-reference/comparison-evidence.mjs";
 import { observeFileDependencies } from "./dependency-file-access.mjs";
 import { includeFileDependencies } from "./dependency-observation.mjs";
 import {
@@ -411,11 +417,292 @@ describe("native dependency graph contract", () => {
     120000,
   );
 
+  test("binds transitive measured helpers without admitting unrelated or historical callers", () => {
+    const driver = "tools/live.mjs";
+    const helper = "tools/helper.mjs";
+    const row = {
+      id: "live",
+      role: "producer",
+      paths: [driver],
+      callers: "node tools/live.mjs",
+      subject: "package",
+      operation: "run",
+      metrics: "elapsed ms",
+      output: "stdout",
+      readers: "maintainer",
+      replacement: "runner",
+      parity: "same input",
+      retirement: "after parity",
+    };
+    const rows = [
+      row,
+      { ...row, id: "old", role: "historical", paths: ["tools/old.mjs"] },
+      { ...row, id: "also-old", role: "historical", paths: [driver] },
+      { ...row, id: "check", role: "gate", paths: ["tools/check.mjs"] },
+    ];
+    const tree = new Map([
+      [
+        producerTable,
+        JSON.stringify({ schemaVersion: 1, baseline: "a".repeat(40), rows }),
+      ],
+      ["package.json", "{}"],
+      [driver, 'export * from "./helper.mjs";'],
+      [helper, 'const worker = "./worker.mjs"; await import(worker);'],
+      [
+        "tools/worker.mjs",
+        [
+          'import { spawn } from "node:child_process";',
+          'import { readFile } from "node:fs/promises";',
+          'spawn(process.execPath, ["jobs/task.mjs"]);',
+          'await readFile(new URL("../data/policy.json", import.meta.url));',
+          'const sources = ["Driver.java"];',
+          'const job = new URL("./job.ps1", import.meta.url);',
+        ].join("\n"),
+      ],
+      [
+        "jobs/task.mjs",
+        'const budget = new URL("../data/budget.json", import.meta.url);',
+      ],
+      ["data/policy.json", "{}"],
+      ["data/budget.json", "{}"],
+      ["tools/job.ps1", "Write-Output 1"],
+      ["tools/Driver.java", "class Driver { Checkpoint value; }"],
+      ["tools/Checkpoint.java", "class Checkpoint {}"],
+      ["tools/old.mjs", 'import "./archived.mjs";'],
+      ["tools/archived.mjs", "export const version = 1;"],
+      ["tools/check.mjs", 'import "./unrelated.mjs";'],
+      ["tools/unrelated.mjs", "export const ok = true;"],
+    ]);
+    const inputs = [
+      measuredOwner,
+      "package.json",
+      driver,
+      helper,
+      "tools/worker.mjs",
+      "jobs/task.mjs",
+      "data/policy.json",
+      "data/budget.json",
+      "tools/Driver.java",
+      "tools/Checkpoint.java",
+      "tools/job.ps1",
+    ].sort();
+    const check = (paths) => {
+      tree.set(
+        measuredOwner,
+        "const measuredInputs = " + JSON.stringify(paths) + ";",
+      );
+      const files = new Set(tree.keys());
+      return checkProducerInventory(
+        files,
+        [...files].filter((file) => file.endsWith(".mjs")),
+        (file) => tree.get(file),
+        (file) => files.has(file),
+        new Set(),
+        false,
+      ).requiredInputs;
+    };
+    expect(check(inputs)).toEqual(inputs);
+    expect(() => check([...inputs, driver].sort())).toThrow(/roster/u);
+    expect(() => check([...inputs, "absent.mjs"].sort())).toThrow(
+      "Missing measured file: absent.mjs",
+    );
+    expect(() =>
+      check(inputs.filter((file) => file !== measuredOwner)),
+    ).toThrow(/roster/u);
+    for (const omitted of inputs.filter((file) => file !== measuredOwner))
+      expect(() => check(inputs.filter((file) => file !== omitted))).toThrow(
+        omitted,
+      );
+    tree.set("tools/unrelated.mjs", 'import "./archived.mjs";');
+    expect(check(inputs)).toEqual(inputs);
+    const original = tree.get(helper);
+    tree.set(helper, original + ' import "./deleted.mjs";');
+    expect(() => check(inputs)).toThrow(
+      "tools/helper.mjs -> tools/deleted.mjs",
+    );
+    tree.set(helper, original + ' import "./old.mjs";');
+    expect(() => check(inputs)).toThrow(
+      "tools/live.mjs -> tools/helper.mjs -> tools/old.mjs -> tools/archived.mjs",
+    );
+    expect(
+      check([...inputs, "tools/old.mjs", "tools/archived.mjs"].sort()),
+    ).toContain("tools/archived.mjs");
+  });
+
+  test("binds npm dispatch, lazy loads and the release-only corpus reader", () => {
+    const root = "util/performance.mjs";
+    const cli = "util/performance/cli.mjs";
+    const controller = "util/owlapi-reference/compare-java-js.mjs";
+    const release = "scripts/release-corpus-artifacts.mjs";
+    const helper = "tools/bridge.mjs";
+    const scripts = {
+      performance: "node " + root,
+      "compare:java-js": "node " + controller,
+    };
+    const table = JSON.parse(
+      readFileSync(new URL("../" + producerTable, import.meta.url), "utf8"),
+    );
+    table.rows = table.rows.filter(({ id }) =>
+      ["npm-performance", "npm-compare-java-js", "corpus-readmission"].includes(
+        id,
+      ),
+    );
+    const tree = new Map(
+      table.rows.flatMap((row) =>
+        row.paths.map((file) => [
+          file,
+          file.endsWith(".md") ? row.callers : "",
+        ]),
+      ),
+    );
+    const dispatcher = readFileSync(
+      new URL("../" + root, import.meta.url),
+      "utf8",
+    );
+    const verify = [
+      'import { isAbsolute } from "node:path";',
+      "async function executeSelectedComparison(request, environment) {",
+      '  if (request.suite === "release-semantics") {',
+      '    if (request.action === "verify" && isAbsolute(environment.corpusArtifacts ?? "") && !environment.corpusReceipts) {',
+      '      const { readHostedCorpus } = await import("../../scripts/release-corpus-artifacts.mjs");',
+      "      return readHostedCorpus(await readJson(environment.corpusArtifacts));",
+      "    }",
+      "  }",
+      "}",
+    ].join("\n");
+    const inputs = [
+      root,
+      cli,
+      controller,
+      measuredOwner,
+      "package.json",
+    ].sort();
+    tree.set(producerTable, JSON.stringify(table));
+    tree.set(root, dispatcher);
+    tree.set(controller, verify);
+    tree.set(release, 'import "../tools/release.mjs";');
+    tree.set("tools/release.mjs", "export const value = true;");
+    tree.set(
+      measuredOwner,
+      "const measuredInputs = " + JSON.stringify(inputs) + ";",
+    );
+    const check = () => {
+      tree.set("package.json", JSON.stringify({ scripts }));
+      const files = new Set(tree.keys());
+      return checkProducerInventory(
+        files,
+        [...files].filter((file) => file.endsWith(".mjs")),
+        (file) => tree.get(file),
+        (file) => files.has(file),
+      ).requiredInputs;
+    };
+    expect(check()).toEqual(inputs);
+    scripts.performance = "node " + cli;
+    expect(check).toThrow("Unresolved public performance dispatch");
+    scripts.performance = "node " + root;
+    for (const [before, after, reason] of [
+      [
+        "slice(2), performanceCommand",
+        "slice(2), run",
+        "Missing performance route: main",
+      ],
+      ['"isolated-load"', '"other"', "Missing performance route: selector"],
+      ["return run(", "return fake(", "Missing performance route: ordinary"],
+      [
+        "comparisonLoadCommand(command",
+        "isolatedLoadCommand(command",
+        "Missing performance route: comparisonLoadCommand",
+      ],
+      [
+        "isolatedLoadCommand(command",
+        "fake(command",
+        "Missing performance route: isolatedLoadCommand",
+      ],
+      [
+        'import("./owlapi-reference/compare-java-js.mjs")',
+        "import(path)",
+        "Unexpected performance dispatcher import",
+      ],
+    ]) {
+      tree.set(root, dispatcher.replace(before, after));
+      expect(check).toThrow(reason);
+    }
+    tree.set(
+      root,
+      dispatcher + '\nawait import("./owlapi-reference/compare-java-js.mjs");',
+    );
+    expect(check).toThrow("Unexpected performance dispatcher import");
+    tree.set(root, dispatcher + "\nawait fetch(url);");
+    expect(check).toThrow("Unexpected performance dispatcher operation");
+    tree.set(root, dispatcher + '\nimport "../tools/bridge.mjs";');
+    tree.set(
+      helper,
+      'import { writeFile } from "node:fs/promises"; await writeFile("new.jsonl", data);',
+    );
+    expect(check).toThrow("Independent measurement writer");
+    tree.set(helper, 'import "owlapi";');
+    expect(check).toThrow("Direct package load");
+    tree.set(helper, "export const other = true;");
+    expect(check).toThrow("Unexpected performance dispatcher import");
+    tree.set(root, dispatcher);
+    tree.set(cli, 'import "../../tools/bridge.mjs";');
+    tree.set(helper, 'import "../util/performance.mjs";');
+    expect(check).toThrow("Reverse performance route");
+    tree.set(helper, 'import "../util/owlapi-reference/compare-java-js.mjs";');
+    expect(check).toThrow("Ordinary CLI loads");
+    tree.set(helper, 'import "../scripts/release-corpus-artifacts.mjs";');
+    expect(check).toThrow("Ordinary CLI loads");
+    tree.set(cli, "");
+    tree.set("tools/release.mjs", 'import "../util/performance.mjs";');
+    expect(check).toThrow("Reverse performance route");
+    tree.set("tools/release.mjs", "");
+    for (const mutation of [
+      verify.replace("node:path", "./fake.mjs"),
+      verify.replace(
+        "isAbsolute(environment.corpusArtifacts",
+        "isAbsolute(environment.other",
+      ),
+      verify.replace(
+        "readJson(environment.corpusArtifacts",
+        "readJson(environment.untrusted",
+      ),
+      verify.replace("release-semantics", "paired-corpus"),
+      verify.replace('"verify"', '"measure"'),
+      verify.replace("return readHostedCorpus", "return other"),
+      verify.replace(
+        "!environment.corpusReceipts",
+        "environment.corpusReceipts",
+      ),
+      verify + '\nimport "../../scripts/release-corpus-artifacts.mjs";',
+    ]) {
+      tree.set(controller, mutation);
+      expect(check).toThrow("Unprotected hosted corpus import");
+    }
+    tree.set(controller, verify + '\nimport "../../tools/bridge.mjs";');
+    expect(check).toThrow(
+      "Missing measured input: npm run performance -> " +
+        root +
+        " -> " +
+        controller +
+        " -> " +
+        helper +
+        " -> " +
+        release,
+    );
+  });
+
   test("reconciles the maintained producer inventory with the checkout", async () => {
     const { inventory, errors } = await checkPerformance();
     expect(errors).toEqual([]);
     expect(inventory.roles.producer).toBeGreaterThan(0);
     expect(inventory.paths).toBeGreaterThan(0);
+    expect(Object.keys(inventory.owners).sort()).toEqual(measurementDecisions);
+    expect(inventory.requiredInputs).toEqual(
+      expect.arrayContaining([
+        measuredOwner,
+        ...Object.values(inventory.owners),
+      ]),
+    );
   }, 120000);
 
   test(
@@ -429,6 +716,7 @@ describe("native dependency graph contract", () => {
         const row = {
           id: "trial",
           role: "producer",
+          owns: { sampleHeap: driver },
           paths: [driver],
           callers: "node scripts/tool.js",
           subject: "test package",
@@ -444,6 +732,7 @@ describe("native dependency graph contract", () => {
           ...row,
           id: "semantic",
           role: "gate",
+          owns: undefined,
           metrics: "No clock",
         };
         const publish = (rows) =>
@@ -468,7 +757,7 @@ describe("native dependency graph contract", () => {
           "other/cache.mjs",
           "export function age(start){ return Date.now() - start; } export function read(input){return parse(input);}",
         );
-        write(driver, timed);
+        write(driver, "export async function sampleHeap(){ " + timed + " }");
         publish([row, gate]);
         expect((await checkPerformance(root)).inventory.roles).toMatchObject({
           producer: 1,
@@ -496,6 +785,7 @@ describe("native dependency graph contract", () => {
           ...row,
           id: "npm-entry",
           role: "delegate",
+          owns: undefined,
           callers: "npm run trial",
           paths: ["package.json", driver, "guide.md"],
         };
@@ -518,6 +808,7 @@ describe("native dependency graph contract", () => {
         );
         publish([row, gate]);
         write("other/plain.mjs", timed);
+        write("other/program.test.js", timed);
         write(
           "other/alias.mjs",
           'import { sampleHeap as measure } from "./sampler.mjs"; await measure(operation);',
@@ -540,6 +831,7 @@ describe("native dependency graph contract", () => {
           JSON.stringify({
             scripts: {
               renamed: "node other/start.cjs",
+              disguised: "node other/program.test.js",
               native: "java -cp classes Plain",
             },
           }),
@@ -551,6 +843,7 @@ describe("native dependency graph contract", () => {
         const rejected = checkPerformance(root);
         for (const file of [
           "Plain.java",
+          "program.test.js",
           "plain.mjs",
           "plain.ps1",
           "alias.mjs",
@@ -563,6 +856,277 @@ describe("native dependency graph contract", () => {
         );
         await expect(rejected).rejects.toThrow(
           /other.yml.*npm run renamed.*start.cjs.*helper.mjs.*tool.js/u,
+        );
+      }),
+    30000,
+  );
+
+  test(
+    "traces independent decisions through a registered delegate and its helpers",
+    async () =>
+      fixture(async ({ root, write }) => {
+        const driver = "scripts/tool.js";
+        const helper = "other/evidence.mjs";
+        const row = {
+          id: "legacy",
+          role: "delegate",
+          paths: [driver],
+          callers: "node scripts/tool.js",
+          subject: "admitted package",
+          operation: "invoke shared runner",
+          metrics: "elapsed ms",
+          output: "stdout",
+          readers: "maintainer",
+          replacement: "runner",
+          parity: "same input",
+          retirement: "after parity",
+        };
+        const publish = (rows) =>
+          write(
+            "tooling/architecture/performance-producers.json",
+            JSON.stringify({
+              schemaVersion: 1,
+              baseline: "a".repeat(40),
+              rows,
+            }),
+          );
+        publish([row]);
+        write("util/performance/cli.mjs", "export const entry = true;");
+        write(
+          "util/owlapi-reference/comparison-fixtures.json",
+          JSON.stringify({ fixtures: [{ id: "additional-pin" }] }),
+        );
+        write(driver, 'import "../other/bridge.mjs";');
+        write("other/bridge.mjs", 'export * from "./evidence.mjs";');
+        write(
+          helper,
+          'export const syntax = row.syntax === "turtle"; export function age(start){ return Date.now() - start; }',
+        );
+        write(
+          "correctness.js",
+          'import "./index.js"; if (row.id === "additional-pin") await manager.loadOntologyFromOntologyDocument(source);',
+        );
+        expect((await checkPerformance(root)).errors).toEqual([]);
+        for (const [mutation, reason] of [
+          ['import "../index.js";', "Direct checkout load"],
+          ['import "../internal/valid.js";', "Direct checkout load"],
+          [
+            'import { pathToFileURL } from "node:url"; import { resolve } from "node:path"; await import(pathToFileURL(resolve("index.js")));',
+            "Direct checkout load",
+          ],
+          [
+            'import { appendFile as save } from "node:fs/promises"; await save("extra.jsonl", data);',
+            "Independent measurement writer",
+          ],
+          [
+            'import { spawn as launch } from "node:child_process"; launch("java",["--class-path", jars, "Case"]);',
+            "Independent Java classpath",
+          ],
+          [
+            'await import(new URL("../index.js", import.meta.url));',
+            "Direct checkout load",
+          ],
+          [
+            'const fallback = "graph-" + "fixture"; await import(fallback);',
+            "Direct package load",
+          ],
+          [
+            'publishComparisonJson(out, "benchmarks.json", report);',
+            "Independent measurement writer",
+          ],
+          [
+            "function prepareBenchmarkMemory() {}",
+            "Competing implementation of prepareBenchmarkMemory",
+          ],
+          [
+            "function runBatchMemory() {}",
+            "Competing implementation of runBatchMemory",
+          ],
+          [
+            "function checkMemoryTrial() {}",
+            "Competing implementation of checkMemoryTrial",
+          ],
+          [
+            "function runIsolatedProtocol() {}",
+            "Competing implementation of runIsolatedProtocol",
+          ],
+          [
+            "function profileObservation() {}",
+            "Competing implementation of profileObservation",
+          ],
+          [
+            "function benchmarkMemoryTrials() {}",
+            "Competing implementation of benchmarkMemoryTrials",
+          ],
+          [
+            "function admitBlockPacked() {}",
+            "Competing implementation of admitBlockPacked",
+          ],
+          [
+            "function admitBlockSources() {}",
+            "Competing implementation of admitBlockSources",
+          ],
+          [
+            "function readSourceLoadTrial() {}",
+            "Competing implementation of readSourceLoadTrial",
+          ],
+          [
+            "function blockObservation() {}",
+            "Competing implementation of blockObservation",
+          ],
+          ['await import("graph-fixture/model");', "Direct package load"],
+          ['require("owlapi");', "Direct package load"],
+          [
+            'spawn("java", ["-cp", jars, "Case"]);',
+            "Independent Java classpath",
+          ],
+          [
+            'if (row.id === "additional-pin") load(row);',
+            "Ontology identity branch",
+          ],
+          [
+            'switch (row.id) {case "additional-pin": break;}',
+            "Ontology identity branch",
+          ],
+          [
+            'appendFileSync(file, JSON.stringify(row) + "\\n");',
+            "Independent measurement writer",
+          ],
+          [
+            "const center = values.reduce(add, 0) / values.length;",
+            "Independent performance calculation",
+          ],
+          [
+            "const median = values => values.sort()[0];",
+            "Independent performance calculation",
+          ],
+        ]) {
+          write(helper, mutation);
+          await expect(checkPerformance(root)).rejects.toThrow(
+            reason +
+              ":1 via scripts/tool.js -> other/bridge.mjs -> other/evidence.mjs",
+          );
+        }
+        write(
+          helper,
+          'import { readFile } from "node:fs/promises"; const data=await readFile("cases/new.json");',
+        );
+        write(
+          "util/owlapi-reference/comparison-fixtures.json",
+          JSON.stringify({
+            fixtures: [
+              { id: "additional-pin" },
+              { id: "fresh-pin", aliases: ["fresh-alias"], syntax: "turtle" },
+            ],
+          }),
+        );
+        expect((await checkPerformance(root)).errors).toEqual([]);
+        write(helper, 'if (["fresh-alias"].includes(row.id)) load(row);');
+        await expect(checkPerformance(root)).rejects.toThrow(
+          "Ontology identity branch",
+        );
+        write(helper, "export const work = true;");
+        write(
+          "other/command.cjs",
+          'const file = "scripts/" + "tool.js"; require("node:child_process").execSync("node " + file);',
+        );
+        write(
+          ".github/workflows/entry.yml",
+          "jobs:\n  run:\n    steps:\n      - working-directory: other\n        run: node command.cjs\n",
+        );
+        await expect(checkPerformance(root)).rejects.toThrow(
+          "entry.yml -> other/command.cjs -> scripts/tool.js",
+        );
+        write("other/command.cjs", "");
+        write(
+          driver,
+          'const command = "java " + "-cp " + "classes Main"; require("node:child_process").execSync(command);',
+        );
+        await expect(checkPerformance(root)).rejects.toThrow(
+          "Independent Java classpath via scripts/tool.js",
+        );
+        write(driver, 'execSync("npm install owlapi");');
+        await expect(checkPerformance(root)).rejects.toThrow(
+          "Independent subject installation via scripts/tool.js",
+        );
+        write(
+          helper,
+          "export function read(){ return api.loadOntologyFromOntologyDocument(input); }",
+        );
+        write(
+          "other/bridge.mjs",
+          'import { read } from "./evidence.mjs"; export const go = () => read();',
+        );
+        write(
+          driver,
+          'import { go } from "../other/bridge.mjs"; const t = performance.now(); await go(); print(performance.now() - t);',
+        );
+        await expect(checkPerformance(root)).rejects.toThrow(
+          "Independent measurement clock: scripts/tool.js",
+        );
+        publish([{ ...row, id: "parser-example" }]);
+        const workload = [
+          'import { pathToFileURL } from "node:url";',
+          "const direct = process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url;",
+          'if (direct) { const { delegateParserProgram } = await import("../util/performance/cli.mjs"); await delegateParserProgram("example"); }',
+          'const { OWLManager } = direct ? {} : await import("../index.js");',
+        ].join("\n");
+        write(driver, workload);
+        expect((await checkPerformance(root)).errors).toEqual([]);
+        write(driver, workload + '\nawait import("../index.js");');
+        await expect(checkPerformance(root)).rejects.toThrow(
+          "Direct checkout load",
+        );
+        write(driver, workload.replace("process.argv[1] &&", "false &&"));
+        await expect(checkPerformance(root)).rejects.toThrow(
+          "Direct checkout load",
+        );
+        write(driver, workload.replace("direct ? {}", "!direct ? {}"));
+        await expect(checkPerformance(root)).rejects.toThrow(
+          "Direct checkout load",
+        );
+        publish([
+          { ...row, role: "producer", owns: { measureApplication: driver } },
+        ]);
+        const attachment = [
+          'import { writeFile } from "node:fs/promises";',
+          "async function measureApplication(input, output) {",
+          "  const result = await runCanonicalVowlOperation(input);",
+          '  await writeFile(output, JSON.stringify(result) + "\\n", { flag: "wx" });',
+          "}",
+        ].join("\n");
+        write(driver, attachment);
+        expect((await checkPerformance(root)).errors).toEqual([]);
+        write(
+          driver,
+          attachment.replace("writeFile(output,", 'writeFile("extra.jsonl",'),
+        );
+        await expect(checkPerformance(root)).rejects.toThrow(
+          "Independent measurement writer",
+        );
+        write(
+          driver,
+          attachment +
+            '\nawait writeFile(output, JSON.stringify(result) + "\\n", { flag: "wx" });',
+        );
+        await expect(checkPerformance(root)).rejects.toThrow(
+          "Independent measurement writer",
+        );
+        const owner = { ...row, role: "shared", owns: { sampleHeap: driver } };
+        publish([owner]);
+        await expect(checkPerformance(root)).rejects.toThrow(
+          "Missing implementation of sampleHeap in scripts/tool.js",
+        );
+        write(
+          driver,
+          "function sampleHeap() {} function nested() { function sampleHeap() {} }",
+        );
+        await expect(checkPerformance(root)).rejects.toThrow(
+          "Duplicate implementation of sampleHeap",
+        );
+        publish([owner, { ...owner, id: "duplicate" }]);
+        await expect(checkPerformance(root)).rejects.toThrow(
+          "duplicate owner: sampleHeap",
         );
       }),
     30000,

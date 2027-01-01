@@ -241,7 +241,14 @@
       "readers": "Parser worker and record validator",
       "replacement": "Common sampler with distinct boundary modes",
       "parity": "Replay even counts, wall-last and final-turn boundaries.",
-      "retirement": "Keep one owner while referenced. Remove duplicates after parity."
+      "retirement": "Keep one owner while referenced. Remove duplicates after parity.",
+      "owns": {
+        "sampleHeap": "util/benchmarkSampling.mjs",
+        "sampleGroupedBatch": "util/benchmarkSampling.mjs",
+        "sampleWithFinalTurn": "util/benchmarkSampling.mjs",
+        "sampleObservedHeap": "util/benchmarkSampling.mjs",
+        "runParserProgram": "util/benchmarkSampling.mjs"
+      }
     },
     {
       "id": "preserve-sampling",
@@ -468,7 +475,10 @@
       "readers": "Controller and report API rows",
       "replacement": "Common group schedule and calculations",
       "parity": "Check roster, consumption, exclusions and verdict against retained groups. Verify locked jars, rotating profile order, sampler timeout ownership and refusal on request drift, invalid checkpoints or interruption.",
-      "retirement": "Independent suite writer removed. Keep historical schema 4 verification while referenced."
+      "retirement": "Independent suite writer removed. Keep historical schema 4 verification while referenced.",
+      "owns": {
+        "prepareBenchmarkMemory": "util/owlapi-reference/comparison-benchmarks.mjs"
+      }
     },
     {
       "id": "group-java",
@@ -744,7 +754,11 @@
       "readers": "Controller and runner",
       "replacement": "Shared process sampler",
       "parity": "Exercise launch failure and post-spawn death.",
-      "retirement": "Keep one owner while referenced. Remove duplicates after parity."
+      "retirement": "Keep one owner while referenced. Remove duplicates after parity.",
+      "owns": {
+        "measureComparisonWorker": "util/owlapi-reference/comparison-performance.mjs",
+        "performanceWorkerReporter": "util/owlapi-reference/comparison-performance.mjs"
+      }
     },
     {
       "id": "parser-statistics",
@@ -760,7 +774,17 @@
       "readers": "Parser report and format comparison",
       "replacement": "summarizeParserProgram",
       "parity": "Replay the archived JSON-LD baseline and ordered scale, split clocks and failure exit.",
-      "retirement": "Keep one estimator per protocol while referenced."
+      "retirement": "Keep one estimator per protocol while referenced.",
+      "owns": {
+        "median": "util/owlapi-reference/comparison-statistics.mjs",
+        "mean": "util/owlapi-reference/comparison-statistics.mjs",
+        "variance": "util/owlapi-reference/comparison-statistics.mjs",
+        "groupedMedian": "util/owlapi-reference/comparison-statistics.mjs",
+        "parserMedian": "util/owlapi-reference/comparison-statistics.mjs",
+        "signInterval": "util/owlapi-reference/comparison-statistics.mjs",
+        "studentCritical": "util/owlapi-reference/comparison-statistics.mjs",
+        "tProbabilityWithin": "util/owlapi-reference/comparison-statistics.mjs"
+      }
     },
     {
       "id": "group-statistics",
@@ -976,7 +1000,11 @@
       "readers": "Program trial controller, v3 run reader, comparison verification and readApiReportWorkloads via api-batch-links/1",
       "replacement": "Shared program lifecycle with native batch workers",
       "parity": "batch-suite.test.mjs checks refusal. batch-baseline.test.mjs checks locked updates, immutable seeds and replay by digest. batch-plan.test.mjs crosses the guarded command and replays all native receipts without comparison credit. batch-trial.test.mjs checks binding, ordering, interruption and native units. batch-memory.test.mjs and records.test.mjs check cold rotation, partial failures, witness and sealed batch links without comparison credit.",
-      "retirement": "Keep the shared path when retiring independent timing producers."
+      "retirement": "Keep the shared path when retiring independent timing producers.",
+      "owns": {
+        "runBatchMemory": "util/performance/batch-memory.mjs",
+        "runSealedBenchmarkComparison": "util/performance/batch-suite.mjs"
+      }
     },
     {
       "id": "native-load",
@@ -1099,7 +1127,10 @@
       "readers": "Runner and comparison",
       "replacement": "Versioned policy and common scheduler",
       "parity": "Change test controls once, reject stale set and replay v2. Match all 320 correction positions and 20 per confirmation against archived order. Validate the trial plan before resolution and require both sealed trials plus private requests for admission.",
-      "retirement": "Keep one owner while referenced. Remove duplicates after parity."
+      "retirement": "Keep one owner while referenced. Remove duplicates after parity.",
+      "owns": {
+        "plannedLoadWorkers": "util/performance/pairing.mjs"
+      }
     },
     {
       "id": "js-install",
@@ -1121,7 +1152,20 @@
       "readers": "Load and comparison controllers",
       "replacement": "Single JS admission path",
       "parity": "Refuse saved source or name drift, replay version or digest drift and silent fallback. Only standalone --like may substitute different archive bytes. block-subjects.test.mjs checks sibling paths and unpacked mode. block-packed.test.mjs checks private offline cache replay, retained pilot siblings, original registry locks and post-drain verification. signed-source.test.js checks signature, tree, bytes, dependencies, patch integrity and read-only re-admission against the original checkout and both consumer locks.",
-      "retirement": "Keep one owner while referenced. Remove duplicates after parity."
+      "retirement": "Keep one owner while referenced. Remove duplicates after parity.",
+      "owns": {
+        "installSubject": "util/performance/subject.mjs",
+        "admitSignedSource": "util/performance/subject.mjs",
+        "reopenSignedSource": "util/performance/subject.mjs",
+        "admitInstalledCandidate": "util/performance/subject.mjs",
+        "admitCheckoutParserStudy": "util/performance/subject.mjs",
+        "admitBlockPacked": "util/performance/block-packed.mjs",
+        "admitBlockSources": "util/performance/block-subjects.mjs",
+        "verifyRegistryInstallation": "scripts/public-registry-consumer.mjs",
+        "replayMeasurementConsumer": "scripts/public-registry-consumer.mjs",
+        "installConsumer": "scripts/public-registry-consumer.mjs",
+        "installCandidate": "util/owlapi-reference/comparison-subject.mjs"
+      }
     },
     {
       "id": "js-public-api",
@@ -1137,7 +1181,10 @@
       "readers": "Comparison workers and semantics",
       "replacement": "Common verified public entry",
       "parity": "Reject absent export and wrong entry. worker.test.js checks the observed root against the guarded import, including relocation and redirection.",
-      "retirement": "Keep one owner while referenced. Remove duplicates after parity."
+      "retirement": "Keep one owner while referenced. Remove duplicates after parity.",
+      "owns": {
+        "loadPublicApi": "util/owlapi-reference/comparison-public-api.mjs"
+      }
     },
     {
       "id": "consumer-resolution",
@@ -1229,7 +1276,14 @@
       "readers": "Worker readers",
       "replacement": "Common JS loader with explicit protocol",
       "parity": "Preserve strict-first failure and source-through-load start. Catalogue tests remove root and mapped files before the in-memory warm-up.",
-      "retirement": "Keep one owner while referenced. Remove duplicates after parity."
+      "retirement": "Keep one owner while referenced. Remove duplicates after parity.",
+      "owns": {
+        "loadTimed": "util/owlapi-reference/comparison-load.mjs",
+        "loadPreparedDocument": "util/owlapi-reference/comparison-load.mjs",
+        "prepareComparisonLoad": "util/owlapi-reference/comparison-load.mjs",
+        "readSourceLoadTrial": "util/owlapi-reference/comparison-clock.mjs",
+        "hasMemoryCheckpoints": "util/owlapi-reference/comparison-clock.mjs"
+      }
     },
     {
       "id": "isolated-runner",
@@ -1246,7 +1300,11 @@
       "readers": "Records writer",
       "replacement": "Common execution lifecycle",
       "parity": "Preserve order, interrupted prefix, controller drain and memory refusal. preserve-capture.test.js, share-runner.test.mjs and preserve-controller.test.js check sealed trials, paired orders, controls and replacement limits. Confirmations recheck the sealed predecessor, target and local attempts at dispatch.",
-      "retirement": "Keep as shared owner. Retire only superseded logic after reader migration."
+      "retirement": "Keep as shared owner. Retire only superseded logic after reader migration.",
+      "owns": {
+        "observeWindow": "util/performance/runner.mjs",
+        "preserveProgress": "util/performance/runner.mjs"
+      }
     },
     {
       "id": "worker-isolation",
@@ -1409,7 +1467,19 @@
       "readers": "Block observation replay and existing comparison clock readers",
       "replacement": "One shared validation path for the current writer and replay",
       "parity": "block-reader.test.mjs and block-receipts.test.mjs check sealed replay, private diagnostics, controls and shared Java ownership without campaign credit. comparison-block-route.test.mjs and block-owner.test.mjs exercise the protected Job wire, private siblings and post-drain replay. block-plan.test.mjs, block-observation.test.mjs, block-host.test.mjs and records.test.mjs check original selection, Java sharing, transport, nested timing, refusal, interruption, grant consumption and physical handoff for block runs. isolated-observation.test.mjs and records.test.mjs check separate standalone cold files, private witness and allocation pins, materialization, global order and interruption. isolated-owner.test.mjs and isolated-handoff.test.mjs check cold selection, protected dispatch, worker requests, input bytes, host drain and sealed records offline with substituted engine and Job processes.",
-      "retirement": "Keep shared checks while referenced by current records or historical replay."
+      "retirement": "Keep shared checks while referenced by current records or historical replay.",
+      "owns": {
+        "planJavaLoadSeries": "util/performance/block-observation.mjs",
+        "blockObservation": "util/performance/block-observation.mjs",
+        "readBlockObservation": "util/performance/block-observation.mjs",
+        "checkBlockTelemetry": "util/performance/block-host.mjs",
+        "admitBlock": "util/performance/block-plan.mjs",
+        "checkMemoryTrial": "util/performance/block-observation.mjs",
+        "runIsolatedProtocol": "util/performance/isolated-trial.mjs",
+        "measureIsolated": "util/performance/isolated-trial.mjs",
+        "archiveBlock": "util/performance/block-owner.mjs",
+        "benchmarkMemoryTrials": "util/performance/block-observation.mjs"
+      }
     },
     {
       "id": "record-write",
@@ -1428,7 +1498,14 @@
       "readers": "Saved run readers",
       "replacement": "Single current versioned writer",
       "parity": "Verify size, predecessor, typed phase order, input and subject bindings, sealed preserve trials and pin refusal, 320 ordered loads, refusals and interrupted prefixes without rewriting sealed files.",
-      "retirement": "Keep as shared owner. Retire only superseded logic after reader migration."
+      "retirement": "Keep as shared owner. Retire only superseded logic after reader migration.",
+      "owns": {
+        "createRun": "util/performance/records.mjs",
+        "commitPreparedRun": "util/performance/records.mjs",
+        "validateAppend": "util/performance/records.mjs",
+        "blockDispatch": "util/performance/records.mjs",
+        "isolatedDispatch": "util/performance/records.mjs"
+      }
     },
     {
       "id": "record-replay",
@@ -1482,7 +1559,11 @@
       "readers": "CLI comparison",
       "replacement": "Single calculation per estimator",
       "parity": "Compare frozen vectors, incompatible methods and missing rounds. Check unrounded correction thresholds, separate controls and linked confirmation without pooling.",
-      "retirement": "Keep one owner while referenced. Remove duplicates after parity."
+      "retirement": "Keep one owner while referenced. Remove duplicates after parity.",
+      "owns": {
+        "pairedEstimate": "util/performance/calculations.mjs",
+        "correctionEstimate": "util/performance/calculations.mjs"
+      }
     },
     {
       "id": "linux-qualification",
@@ -1540,6 +1621,7 @@
       "role": "shared",
       "paths": [
         "util/owlapi-reference/comparison-oracle.mjs",
+        "util/owlapi-reference/run-import-closure-contract.mjs",
         "util/owlapi-reference/validate-released-oracle.mjs",
         "scripts/java-toolchain.mjs"
       ],
@@ -1551,11 +1633,20 @@
       "readers": "Java launchers",
       "replacement": "admitReleasedClasspath and one Java launcher",
       "parity": "Reject jar drift, source substitution, argument file replacement and undeclared JVM options. Preserve ontology XML policy and each worker's JVM settings.",
-      "retirement": "Keep one owner while referenced. Remove duplicates after parity."
+      "retirement": "Keep one owner while referenced. Remove duplicates after parity.",
+      "owns": {
+        "admitReleasedClasspath": "util/owlapi-reference/comparison-oracle.mjs",
+        "admitPinnedSourceClasspath": "util/owlapi-reference/comparison-oracle.mjs",
+        "comparisonJavaTools": "util/owlapi-reference/comparison-oracle.mjs",
+        "prepareJavaWorker": "util/owlapi-reference/comparison-oracle.mjs",
+        "compileBenchmarkMemoryWorker": "util/owlapi-reference/comparison-oracle.mjs",
+        "compileComparisonOracle": "util/owlapi-reference/comparison-oracle.mjs",
+        "compileOraclesDirectly": "util/owlapi-reference/run-import-closure-contract.mjs"
+      }
     },
     {
       "id": "java-observation",
-      "role": "shared",
+      "role": "gate",
       "paths": [
         "util/owlapi-reference/run-java-observation.mjs"
       ],
@@ -1636,7 +1727,12 @@
       "readers": "Shared run validator and performance profile --read",
       "replacement": "Common standalone lifecycle and native profile observations",
       "parity": "profile-controller.test.mjs, profile-owner.test.mjs, profile-trial.test.mjs, profile-observation.test.mjs and records.test.mjs check units, provenance, refusal, interruption and sealed trace replay.",
-      "retirement": "Keep the shared path while specialist evidence is required."
+      "retirement": "Keep the shared path while specialist evidence is required.",
+      "owns": {
+        "profileObservation": "util/performance/profile-observation.mjs",
+        "runProfileTrial": "util/performance/profile-trial.mjs",
+        "runProtectedProfile": "util/performance/profile-owner.mjs"
+      }
     },
     {
       "id": "profile-controller",
@@ -1685,7 +1781,10 @@
       "readers": "profileLoad",
       "replacement": "Typed stage attachment",
       "parity": "Match totals, phase calls, GC overlap and model.",
-      "retirement": "Remove independent route after caller and reader parity."
+      "retirement": "Remove independent route after caller and reader parity.",
+      "owns": {
+        "sealClosureAfterMeasurement": "util/owlapi-reference/profiling/js-stages.mjs"
+      }
     },
     {
       "id": "profile-webvowl",
@@ -1702,7 +1801,10 @@
       "readers": "profile-owner.mjs",
       "replacement": "Application workload attachment",
       "parity": "Keep preview and total clocks distinct. Preserve timeout.",
-      "retirement": "Retain the guarded application workload only."
+      "retirement": "Retain the guarded application workload only.",
+      "owns": {
+        "measureApplication": "util/owlapi-reference/profiling/webvowl-operations.mjs"
+      }
     },
     {
       "id": "profile-v8",
@@ -1835,7 +1937,9 @@
         "util/owlapi-reference/comparison-report.mjs",
         "util/owlapi-reference/comparison-report-edition.mjs",
         "util/owlapi-reference/comparison-report-evidence.mjs",
-        "util/owlapi-reference/comparison-report-git.mjs"
+        "util/owlapi-reference/comparison-report-git.mjs",
+        "util/owlapi-reference/comparison-report-versions.mjs",
+        "util/owlapi-reference/comparison-report-source-text.mjs"
       ],
       "callers": "report:java-js export and edition readers",
       "subject": "Verified legacy editions",
@@ -1844,7 +1948,7 @@
       "output": "Portable report",
       "readers": "Historical report readers",
       "replacement": "Read-only versioned replay.",
-      "parity": "Verify digest and read offline without running workers.",
+      "parity": "Verify digest and read offline without running workers. Recheck the sealed OntoViBe closure, universal ontology confirmation and CIDO redistribution pin.",
       "retirement": "Keep only for named replay need. Remove on final reader migration."
     },
     {
@@ -1955,7 +2059,9 @@
         "util/owlapi-reference/comparison-writer-fixtures.mjs",
         "util/owlapi-reference/comparison-writer.mjs",
         "util/owlapi-reference/comparison-xml-provider.mjs",
-        "util/owlapi-reference/comparison-transport.mjs"
+        "util/owlapi-reference/comparison-transport.mjs",
+        "util/owlapi-reference/run-writer-configuration-contract.mjs",
+        "util/owlapi-reference/run-profile-contract.mjs"
       ],
       "callers": "Comparison case dispatch",
       "subject": "Selected JS and Java",
@@ -1964,7 +2070,7 @@
       "output": "Behavior observations",
       "readers": "Comparison verdicts",
       "replacement": "Retain this obligation outside performance results.",
-      "parity": "Retain mismatch and refusal checks without timing.",
+      "parity": "Retain mismatch and refusal checks without timing. Check Java writer execution and the canonical profile's standalone checkout fallback separately from the admitted package.",
       "retirement": "Keep separate while required. Recheck isolation on contract change."
     },
     {
@@ -1974,13 +2080,13 @@
         "util/owlapi-reference/comparison-functional-witness.mjs"
       ],
       "callers": "Load and profile hooks",
-      "subject": "Pinned ICEO inputs",
-      "operation": "Bound and verify functional rendering",
-      "metrics": "MiB allowance",
+      "subject": "Pinned ICEO and CGMES documents",
+      "operation": "Bound functional rendering and verify domain and annotation observations separately from timed work",
+      "metrics": "MiB allowance and semantic flags",
       "output": "Witness observations",
       "readers": "Load verification",
       "replacement": "Retain this obligation outside performance results.",
-      "parity": "Reject changed input or excessive output outside timing.",
+      "parity": "Reject changed inputs, mismatched controls or excessive output outside timing.",
       "retirement": "Keep separate while required. Recheck isolation on contract change."
     },
     {
@@ -2511,7 +2617,7 @@
       "output": "Policy violations",
       "readers": "CI",
       "replacement": "Retain this obligation outside performance results.",
-      "parity": "Reject unclassified timed work and unclassified callers of producers. Ordinary correctness tests remain valid.",
+      "parity": "Reject unclassified timed work, unregistered callers, transitive admission and writer bypasses and lost measured inputs. Verify ordinary correctness cases, administrative checks and data additions independently.",
       "retirement": "Retain the architecture gate and its mutation tests after producer retirement."
     },
     {
@@ -2673,6 +2779,70 @@
       "replacement": "Retain this obligation outside performance results.",
       "parity": "Reject changed source provenance and keep release identity separate.",
       "retirement": "Keep separate while required. Recheck isolation on contract change."
+    },
+    {
+      "id": "historical-xml",
+      "role": "historical",
+      "paths": [
+        "util/owlapi-reference/comparison-cases.mjs"
+      ],
+      "callers": "historical-idmp XML compatibility selection",
+      "subject": "Original reviewed IDMP bytes",
+      "operation": "Look up the original catalogue row and require its exact ID and SHA-256",
+      "metrics": "No clock",
+      "output": "Validated historical XML configuration or refusal",
+      "readers": "Historical Java XML replay",
+      "replacement": "Use the declared catalogue controls for current scenarios",
+      "parity": "Reject a changed digest or different fixture and reject identity branches in generic loading.",
+      "retirement": "Remove with the last historical XML replay caller."
+    },
+    {
+      "id": "closure-correctness",
+      "role": "gate",
+      "paths": [
+        "util/owlapi-reference/run-import-closure-contract.mjs"
+      ],
+      "callers": "runImportClosureContract and executeOntologyReferenceOracle",
+      "subject": "Pinned reference and deterministic catalogue mappings",
+      "operation": "Run the import closure or parsing correctness oracle",
+      "metrics": "No measured result",
+      "output": "Catalogue manifest and Java semantic response",
+      "readers": "Import closure and parsing contract checks",
+      "replacement": "Keep correctness execution separate from measured workers",
+      "parity": "Check the mapped manifest and RunWithClasspath handoff. Reject a direct classpath in measurement callers.",
+      "retirement": "Keep while semantic contracts consume these results."
+    },
+    {
+      "id": "ci-applicability",
+      "role": "gate",
+      "paths": [
+        "scripts/ci-check-applicability.mjs"
+      ],
+      "callers": "CI applicability observation",
+      "subject": "Git snapshot and policy",
+      "operation": "Project changed paths and check applicability",
+      "metrics": "Administrative elapsed milliseconds",
+      "output": "Applicability observation",
+      "readers": "CI maintainers",
+      "replacement": "Retain control diagnostics separately.",
+      "parity": "Verify no workload or accepted timing verdict is emitted.",
+      "retirement": "Reassess if the command starts workload execution."
+    },
+    {
+      "id": "release-packlist",
+      "role": "gate",
+      "paths": [
+        "scripts/release-artifacts.mjs"
+      ],
+      "callers": "Release archive inspection and package admission",
+      "subject": "Candidate tar members",
+      "operation": "Inspect bounded tar entries and compare package names to the required packlist",
+      "metrics": "Member counts and bytes only",
+      "output": "Archive metadata or refusal",
+      "readers": "Release controls, JS subject admission and packed comparison verification",
+      "replacement": "Retain archive inspection. Packed names describe the subject and do not read local files.",
+      "parity": "Bind the actual archive reader to the harness and keep release packlist checks independent of measured values.",
+      "retirement": "Recheck the separation on changes to package admission."
     }
   ]
 }

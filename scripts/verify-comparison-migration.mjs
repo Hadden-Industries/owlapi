@@ -84,9 +84,46 @@ async function verifyRegistry() {
   return totals;
 }
 
-async function verifyJest(path, witnesses) {
+// These are a subset of larger portable suites. Preserve the exact-key
+// accounting and return shape for the existing frozen migration obligations.
+function verifyPerformanceWitnesses(report) {
+  function requirePassed(file, names) {
+    const suites = report.testResults.filter((row) =>
+      row.name.replaceAll("\\", "/").endsWith("/" + file),
+    );
+    assert.equal(suites.length, 1, file);
+    for (const title of names) {
+      const matches = suites[0].assertionResults.filter(
+        (row) => row.fullName === title,
+      );
+      assert.equal(matches.length, 1, title);
+      assert.equal(matches[0].status, "passed", title);
+    }
+  }
+  requirePassed(
+    "scripts/dependency-graph.test.js",
+    [
+      "binds npm dispatch, lazy loads and the release-only corpus reader",
+      "binds transitive measured helpers without admitting unrelated or historical callers",
+      "reconciles the maintained producer inventory with the checkout",
+      "distinguishes timed work, launch chains and mixed roles from semantic checks",
+      "traces independent decisions through a registered delegate and its helpers",
+    ].map((title) => "native dependency graph contract " + title),
+  );
+  requirePassed("util/performance/block-cli.test.mjs", [
+    "routes the package command and keeps ordinary CLI use independent of comparison code",
+    "does not substitute checkout code for an admitted subject",
+    "accepts reordered selectors and rejects ambiguous routing",
+  ]);
+  requirePassed("util/performance/cli.test.mjs", [
+    "list and archive dry run work without Java, checkout modules or the legacy controller",
+  ]);
+}
+
+async function verifyJest(path, witnesses, portable = false) {
   const report = await json(path);
   assert.equal(report.success, true, "Jest failed");
+  if (portable) verifyPerformanceWitnesses(report);
   let assertions = 0;
   for (const [file, names] of witnesses) {
     const files = report.testResults.filter((r) =>
@@ -123,6 +160,7 @@ const result = values["source-jest"]
       jest: await verifyJest(
         values["source-jest"],
         witnesses.filter(([file]) => !javaFiles.has(file)),
+        true,
       ),
     }
   : { registry: await verifyRegistry() };
@@ -132,6 +170,6 @@ if (values["java-jest"]) {
     witnesses.filter(([file]) => javaFiles.has(file)),
   );
 } else if (values.jest) {
-  result.jest = await verifyJest(values.jest, witnesses);
+  result.jest = await verifyJest(values.jest, witnesses, true);
 }
 process.stdout.write(JSON.stringify(result, null, 2) + "\n");

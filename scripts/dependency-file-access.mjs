@@ -456,7 +456,7 @@ function parseAccesses(source, text, linter, observer) {
   }
 
   function visit(node) {
-    observer?.node?.(source, node, imported);
+    observer?.node?.(source, node, imported, evaluate, definition);
     if (node.type === "CallExpression") operation(node);
     for (const key of code.visitorKeys[node.type] ?? []) {
       const children = node[key];
@@ -514,14 +514,13 @@ function workflowAccesses(source, text, observer) {
       document.getIn(["defaults", "run", "working-directory"]);
     const commands = [];
     for (const step of steps.items) {
-      if (
-        !isMap(step) ||
-        (step.get("working-directory") ?? defaultDirectory ?? ".") !== "."
-      )
-        continue;
+      if (!isMap(step)) continue;
+      const directory =
+        step.get("working-directory") ?? defaultDirectory ?? ".";
       const run = step.get("run", true);
       if (typeof run?.value !== "string") continue;
-      observer?.command?.(source, run.value);
+      observer?.command?.(source, run.value, directory);
+      if (directory !== ".") continue;
       const line = lineCounter.linePos(run.range[0]).line;
       // The observed subset is literal, one-line commands in checkout-root steps.
       run.value.split("\n").forEach((command, index) => {
@@ -565,7 +564,7 @@ function workflowAccesses(source, text, observer) {
 /**
  * Observe statically traceable file operations in authored source. An argument
  * handed to a worker has the caller's path identity. Discovery executes no source.
- * Optional observers can inspect the same syntax tree and root workflow commands
+ * Optional observers can inspect the same syntax tree and workflow commands with their working directories
  * during traversal without keeping the parsed checkout in memory.
  */
 export function observeFileDependencies(

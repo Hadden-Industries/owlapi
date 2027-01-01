@@ -472,6 +472,8 @@ export const checkPerformance = async (root = REPOSITORY_ROOT) => {
             return readFileSync(path.join(root, file), "utf8");
           },
           regularFile,
+          performanceRoots,
+          root === REPOSITORY_ROOT,
         )
       : undefined;
   const inputs = authored.filter((file) => {
