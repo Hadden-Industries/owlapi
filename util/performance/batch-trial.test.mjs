@@ -15,13 +15,18 @@ import { jest } from "@jest/globals";
 import * as java from "../../scripts/java-toolchain.mjs";
 import * as pinned from "../owlapi-reference/comparison-fixtures.mjs";
 import { batchProgress } from "./batch-progress.mjs";
+import { resolveComparisonMemory } from "../owlapi-reference/comparison-envelopes.mjs";
+
+const jdk = { version: "21", vendor: "Vendor", runtime: "21+1" };
+const javaVmName = "OpenJDK 64-Bit Server VM";
 
 jest.unstable_mockModule("../../scripts/java-toolchain.mjs", () => ({
   ...java,
   javaProcessEnvironment: () => ({ PATH: "clean" }),
   observeSelectedJavaJdk: () => ({
     javaPath: "selected-java",
-    identity: { version: "21" },
+    identity: jdk,
+    javaVmName,
   }),
 }));
 jest.unstable_mockModule("../owlapi-reference/comparison-fixtures.mjs", () => ({
@@ -359,6 +364,23 @@ test("direct JVM progress requires admitted versions, ordered groups and native 
     { maxHeapMiB: 512 },
   ])
     expect(() => stream.accept({ ...ready, ...change })).toThrow();
+  for (const requested of [null, 2047]) {
+    const observed = batchProgress(
+      {
+        ...payload,
+        subject: { ...payload.subject, maxHeapMiB: requested },
+        row: { definition: { ...payload.row.definition, workloadIds: [] } },
+      },
+      "21",
+      true,
+    );
+    observed.accept(ready);
+    expect(() => observed.checkHeap(2048 * 1024 ** 2)).toThrow();
+    const reply = observed.accept({ kind: "sample", status: "completed" });
+    expect(reply.binding.maxHeapMiB).toBe(requested);
+    observed.checkHeap(2048 * 1024 ** 2 + 1);
+    expect(() => observed.checkHeap(2047 * 1024 ** 2)).toThrow();
+  }
   stream.accept(ready);
   expect(() =>
     stream.accept(observation(fixture[1], "first-use", { wallMs: 0 })),
@@ -406,6 +428,113 @@ function testHost(outside) {
     outside,
   };
 }
+
+test.each([undefined, 512])(
+  "grouped source-file launch checks actual Serial capacity with Xmx %s",
+  async (javaHeapMiB) => {
+    const { prepareBatch } = await import("./batch-launch.mjs");
+    const scratch = join(directory, "group-" + javaHeapMiB);
+    await mkdir(scratch);
+    const options = javaHeapMiB ? { javaHeapMiB } : {};
+    const memory = await resolveComparisonMemory(
+      { suite: "api-benchmarks" },
+      options,
+      fixture,
+    );
+    const { plan, cases, requests } = await planBatchTrial(
+      {
+        test: "api.batch",
+        fixture,
+        source: "java-release",
+        "java-home": scratch,
+        "maven-directory": scratch,
+        "syntax-count": "2",
+        "import-closure-count": "2",
+        warmups: "0",
+        repetitions: "1",
+      },
+      scratch,
+      undefined,
+      { options, memory },
+    );
+    const payload = {
+      executionId: newRunId(),
+      caseId: comparisonIdentity(cases[0]),
+      row: cases[0],
+      subject: plan.packages[0],
+    };
+    for (const [sampleId, capacity] of [
+      ["1", 512],
+      ["2", 490],
+    ]) {
+      const trial = await prepareBatch(
+        { scratch, plan, requests },
+        { ...payload, sampleId },
+        1536,
+        ({ batch }) =>
+          async (_, mode, timeout, stream) => {
+            const args = (await readFile(batch.argumentFile, "utf8"))
+              .split("\n")
+              .map((line) => JSON.parse(line));
+            expect(
+              args.filter((arg) => /^-Xm[sx]|^-XX:\+Use.*GC/u.test(arg)),
+            ).toEqual(javaHeapMiB ? ["-Xmx512m"] : []);
+            const spec = JSON.parse(await readFile(batch.requestPath, "utf8"));
+            expect(spec.javaObservation).toBe(true);
+            expect(spec.timingProgress.sampleId).toBe(sampleId);
+            stream.accept({
+              kind: "ready",
+              javaVersion: jdk.version,
+              owlapiVersion: payload.subject.version,
+              maxHeapMiB: capacity,
+            });
+            for (const id of fixture) {
+              stream.accept(observation(id, "first-use", { wallMs: 0 }));
+              stream.accept(
+                observation(id, "measured", {
+                  wallMs: 0,
+                  retainedHeapDeltaBytes: 13,
+                }),
+              );
+            }
+            await writeFile(
+              batch.requestPath + ".42.jvm.json",
+              JSON.stringify({
+                ...spec.timingProgress,
+                pid: 42,
+                ...jdk,
+                vmVersion: jdk.runtime,
+                javaVmName,
+                maxHeapBytes: 512 * 1024 ** 2,
+                runtimeMaxBytes: 490 * 1024 ** 2,
+                initialHeapBytes: 64 * 1024 ** 2,
+                collector: "Serial",
+                regionBytes: 0,
+                disableExplicitGC: false,
+                explicitGCInvokesConcurrent: false,
+                options: javaHeapMiB ? ["-Xmx512m"] : [],
+              }),
+              { flag: "wx" },
+            );
+            batch.onWorkerClose(42);
+            return stream.accept({ kind: "sample", status: "completed" });
+          },
+      );
+      await trial.launch();
+      const retain = jest.fn();
+      if (capacity === 512) {
+        await expect(trial.takeJava(retain)).rejects.toThrow();
+        expect(retain).not.toHaveBeenCalled();
+      } else {
+        await expect(trial.takeJava(retain)).resolves.toMatchObject({
+          collector: "Serial",
+        });
+        expect(retain.mock.calls[0][1].sampleId).toBe("2");
+      }
+    }
+  },
+  30000,
+);
 
 test("a separate source-file Java launch retains a complete standalone suite", async () => {
   const scratch = join(directory, "java trial");
@@ -491,7 +620,7 @@ test("a separate source-file Java launch retains a complete standalone suite", a
     run: request.run,
     digest: planDigest(plan, cases),
     sha256: record.end.sha256,
-    jdk: { version: "21" },
+    jdk,
   };
   const settings = { ...cases[0].definition };
   delete settings.workloadIds;

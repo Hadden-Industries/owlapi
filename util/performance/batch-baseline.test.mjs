@@ -5,6 +5,7 @@ import { join } from "node:path";
 import fixtures from "../generate-owlapi-benchmark-fixtures.cjs";
 import { BENCHMARK_DEFINITIONS } from "../benchmark-owlapi-java-parity.mjs";
 import { oracleVersion } from "../owlapi-reference/comparison-oracle.mjs";
+import { resolveComparisonMemory } from "../owlapi-reference/comparison-envelopes.mjs";
 
 const roster = BENCHMARK_DEFINITIONS.map(({ id }) => id);
 const [first, second] = roster;
@@ -65,6 +66,7 @@ const {
 
 let root, path, index;
 const retained = { id: first, verificationCount: 17 };
+// json-identity-contract: bytes; owner: Java batch baseline; reason: The original seed file must remain byte-identical after replay or update.
 const seed = JSON.stringify({
   owlapiRelease: "5.5.1",
   parameters,
@@ -87,15 +89,17 @@ beforeEach(async () => {
 });
 afterEach(() => rm(root, { force: true, recursive: true }));
 
-function run(mode = "missing", fail = false, implicit = false) {
+function run(mode = "missing", fail = false, implicit = false, intent) {
   return withBaselineLock(path, implicit, async (update) => {
     const view = await prepareBaseline(update, {
       mode,
+      intent,
       options: { fixture: mode === "refresh" ? roster : [first, second] },
       environment: {
         javaHome: root,
         mavenDirectory: root,
         benchmarkParameters: parameters,
+        ...intent?.options,
       },
       fixtureSha256: "fixture",
       scratch: await mkdtemp(join(root, "session-")),
@@ -125,6 +129,52 @@ test("implicit missing reuses pinned Git rows without materializing or rewriting
       digest: view.baseline,
     }),
   ).toEqual(frozen.javaSuite);
+});
+
+test("grouped baseline replay requires original intent even for numerically identical limits", async () => {
+  const options = {
+    memoryBudgetMiB: 4096,
+    nodeHeapMiB: 2048,
+    javaHeapMiB: 2048,
+  };
+  const memory = await resolveComparisonMemory(
+    { suite: "api-benchmarks" },
+    options,
+    roster,
+  );
+  const javaSha256 = "a".repeat(64);
+  const stub = plan.getMockImplementation();
+  plan.mockImplementationOnce(async (...args) => {
+    const trial = await stub(...args);
+    trial.plan.comparisonMemory = args[3].memory;
+    return trial;
+  });
+  measure.mockResolvedValueOnce({
+    ...(await measure.getMockImplementation()()),
+    javaSha256,
+  });
+  const view = await run("missing", false, false, { options, memory });
+  const read = (memoryOptions) =>
+    readSelectedBaseline({
+      path,
+      directory: root,
+      digest: view.baseline,
+      parameters,
+      fixtureSha256: "fixture",
+      reference: admission,
+      memoryOptions,
+    });
+  expect(await read(options)).toEqual(view.javaSuite);
+  expect(replay.mock.lastCall[1]).toMatchObject({
+    javaSha256,
+    javaVmName: admission.javaVmName,
+  });
+  await expect(read(undefined)).rejects.toThrow("Different baseline limits");
+  await expect(read({ envelopeName: "standard" })).rejects.toThrow(
+    "original request",
+  );
+  await expect(read({})).rejects.toThrow("original request");
+  expect(await readFrozenBaseline({ path, directory: root })).toEqual(view);
 });
 
 test("missing measures only absent rows and reopens every seal", async () => {

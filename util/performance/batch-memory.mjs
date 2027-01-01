@@ -10,6 +10,11 @@ import {
   prepareBenchmarkMemory,
   runBenchmarkApiSemanticsComparison,
 } from "../owlapi-reference/comparison-benchmarks.mjs";
+import {
+  batchHandoff,
+  reopenBatchJava,
+  retainBatchJava,
+} from "./batch-java.mjs";
 import { batchBinding } from "./batch-progress.mjs";
 import {
   batchMemoryDispatch,
@@ -92,6 +97,7 @@ export async function runBatchMemory(
     roles.set(role, entry);
     ids.add(run.run);
     entry.turns = batchMemoryDispatch(entry.header);
+    entry.pins = [];
   }
   assert.deepEqual(new Set(roles.keys()), new Set(["java", ...profiles]));
 
@@ -125,11 +131,12 @@ export async function runBatchMemory(
     );
     assert.ok(protocol.supported, "Unsupported API memory host");
     const used = new Set(ids);
-    for (const { header, batchPath } of entries) {
+    for (const { header, batchPath, javaSha256 } of entries) {
       const batch = await readRun(batchPath);
       assert.ok(!used.has(batch.run.run), "Reused timed run identity");
       used.add(batch.run.run);
       verifyBatchMemoryLinks(header, batch, witness, binding);
+      await reopenBatchJava(directory, batch, reference, javaSha256);
     }
     return witness;
   }
@@ -140,6 +147,7 @@ export async function runBatchMemory(
   // Only this generator advances the global order. Per-file cursors verify
   // projections of that order and never start processes of their own.
   for await (const trial of prepareBenchmarkMemory({
+    javaObservation: !!first.plan.comparisonMemory,
     environment,
     selected,
     fixtures,
@@ -148,7 +156,7 @@ export async function runBatchMemory(
     witness,
     protocol,
   })) {
-    const { writer, turns, header } = roles.get(trial.engine);
+    const { writer, turns, header, pins } = roles.get(trial.engine);
     const { identity, ...turn } = turns.next().value;
     assert.deepEqual(identity, trial.identity);
     assert.equal(turn.input, trial.input);
@@ -177,6 +185,14 @@ export async function runBatchMemory(
         nodeHeapMiB: run.environment.heapMiB,
       });
       row.sample = sample;
+      if (plan.engine === "java" && plan.comparisonMemory) {
+        await trial.check();
+        row.jvm = await trial.takeJava(async (path, pin) => {
+          pins.push(
+            await retainBatchJava(directory, run.run, turn.n, path, pin),
+          );
+        });
+      }
     }
     await appendObservedWorker(writer, host, row, finish);
     if (failure) throw failure;
@@ -186,5 +202,7 @@ export async function runBatchMemory(
   for (const { turns } of entries)
     assert.ok(turns.next().done, "Incomplete API memory rotation");
   await verifySources();
-  return entries.map(({ writer }) => writer.prepare());
+  return entries.map(({ writer, pins }) =>
+    batchHandoff(writer.prepare(), pins),
+  );
 }

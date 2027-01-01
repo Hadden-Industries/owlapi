@@ -8,6 +8,7 @@ import {
   comparisonIdentity,
   sha256,
 } from "../owlapi-reference/comparison-evidence.mjs";
+import { javaWorkerObservation } from "../owlapi-reference/comparison-java-handoff.mjs";
 import { comparisonNodeHeapFlag } from "../owlapi-reference/comparison-job.mjs";
 import { admitBenchmarkReference } from "../owlapi-reference/comparison-oracle.mjs";
 import { batchFixtures, batchJavaEnvironment } from "./batch-plan.mjs";
@@ -41,8 +42,10 @@ export async function prepareBatch(request, payload, heapMiB, prepareSampler) {
     const reference = await admitBenchmarkReference(environment, directory);
     assert.equal(comparisonIdentity(reference.oracle), subject.orderedIdentity);
     assert.equal(comparisonIdentity(reference.jdk), subject.jdkSha256);
-    assert.equal(environment.javaHeapMiB, subject.maxHeapMiB);
+    assert.equal(environment.javaHeapMiB ?? null, subject.maxHeapMiB);
+    const observe = !!request.plan.comparisonMemory;
     const spec = {
+      ...(observe && { javaObservation: true }),
       warmupCount,
       runCount,
       filterIds: workloadIds,
@@ -54,9 +57,18 @@ export async function prepareBatch(request, payload, heapMiB, prepareSampler) {
       const digest = sha256(await readFile(batch.argumentFile));
       const expected = comparisonIdentity(spec);
       const { argumentFile, requestPath } = batch;
-      return prepared(
-        batch,
-        batchProgress(payload, reference.jdk.version),
+      const stream = batchProgress(payload, reference.jdk.version, observe);
+      const observer =
+        observe &&
+        javaWorkerObservation(requestPath, {
+          ...spec.timingProgress,
+          jdk: reference.jdk,
+          javaVmName: reference.javaVmName,
+          javaHeapMiB: environment.javaHeapMiB,
+        });
+      const result = prepared(
+        observe ? { ...batch, onWorkerClose: observer.onWorkerClose } : batch,
+        stream,
         async () => {
           assert.equal(sha256(await readFile(argumentFile)), digest);
           assert.equal(
@@ -65,6 +77,15 @@ export async function prepareBatch(request, payload, heapMiB, prepareSampler) {
           );
         },
       );
+      if (observe) {
+        result.takeJava = async (retain) => {
+          return observer.take(async (pin, receipt) => {
+            stream.checkHeap(receipt.runtimeMaxBytes);
+            await retain(requestPath, pin);
+          });
+        };
+      }
+      return result;
     });
   }
   assert.equal(engine, "javascript");

@@ -28,6 +28,7 @@ import {
   measureComparisonWorker,
   summarizeBenchmarkMemory,
 } from "./comparison-performance.mjs";
+import { javaWorkerObservation } from "./comparison-java-handoff.mjs";
 import { groupedMedian } from "./comparison-statistics.mjs";
 import { readFrozenBenchmarkInput } from "./comparison-frozen-baselines.mjs";
 
@@ -590,6 +591,7 @@ const localPath = (name) => fileURLToPath(new URL(name, import.meta.url));
  * dispatch windows, subject rechecks and persistence. A stopped attempt
  * cannot advance or reuse its request file while the worker is running. */
 export async function* prepareBenchmarkMemory({
+  javaObservation = false,
   environment,
   selected,
   fixtures,
@@ -650,9 +652,19 @@ export async function* prepareBenchmarkMemory({
   for (const trial of trials) {
     const { input, engine, identity } = trial;
     const java = engine === "java";
+    const observer =
+      java &&
+      javaObservation &&
+      javaWorkerObservation(requestPath, {
+        ...identity,
+        jdk: reference.jdk,
+        javaVmName: reference.javaVmName,
+        javaHeapMiB: environment.javaHeapMiB,
+      });
     const bytes = Buffer.from(
       JSON.stringify({
         ...fixtureSpec,
+        ...(observer && { javaObservation: true }),
         ...identity,
         input,
         filterIds: [input],
@@ -674,12 +686,22 @@ export async function* prepareBenchmarkMemory({
         ...trial,
         identity: Object.freeze(identity),
         check,
+        ...(observer && {
+          takeJava(retain) {
+            if (!completed) throw Error("Incomplete Java observation");
+            return observer.take((pin) => retain(requestPath, pin));
+          },
+        }),
         async launch() {
           if (!ready) throw Error("API memory trial already consumed");
           ready = false;
           await check();
           const sample = await measureComparisonWorker(
-            java ? javaWorker : jsWorker,
+            observer
+              ? { ...javaWorker, onWorkerClose: observer.onWorkerClose }
+              : java
+                ? javaWorker
+                : jsWorker,
             identity,
             "cold",
             timeout,

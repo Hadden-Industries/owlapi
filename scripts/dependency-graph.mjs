@@ -294,6 +294,7 @@ const records = performanceModules(
   "block-observation",
   "isolated-observation",
   "block-receipts",
+  "batch-java",
 );
 const measurementInternals = performanceModules(
   "batch-launch",

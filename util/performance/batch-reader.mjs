@@ -2,15 +2,16 @@
  * No comparison basis, pair, semantic witness or cold memory receipt can
  * be inferred from this standalone observation or its first-use clock. */
 import assert from "node:assert/strict";
-import { basename } from "node:path";
+import { basename, dirname } from "node:path";
 import { BENCHMARK_DEFINITIONS } from "../benchmark-owlapi-java-parity.mjs";
 import { comparisonIdentity } from "../owlapi-reference/comparison-evidence.mjs";
 import { groupedMedian } from "../owlapi-reference/comparison-statistics.mjs";
+import { reopenBatchJava } from "./batch-java.mjs";
 import { readRun } from "./records.mjs";
 
 export async function readBatchSuite(
   path,
-  { run, digest, sha256, jdk },
+  { run, digest, sha256, jdk, javaVmName, javaSha256 },
   expectedJava,
 ) {
   const record = await readRun(path);
@@ -43,6 +44,11 @@ export async function readBatchSuite(
   const [subject] = plan.packages;
   if (expectedJava) {
     assert.ok(java, "Expected a released Java batch");
+    assert.deepEqual(
+      plan.comparisonMemory,
+      expectedJava.comparisonMemory,
+      "Different Java baseline limits",
+    );
     assert.deepEqual(subject, expectedJava.subject, "Different Java release");
     const settings = { ...cases[0].definition };
     delete settings.workloadIds;
@@ -53,6 +59,7 @@ export async function readBatchSuite(
     assert.ok(jdk?.version, "Missing admitted JDK");
     assert.equal(comparisonIdentity(jdk), subject.jdkSha256, "Different JDK");
   }
+  await reopenBatchJava(dirname(path), record, { jdk, javaVmName }, javaSha256);
   const results = worker.phases.map(
     ({ id, verificationCount, firstUseWallMs, measurements }, index) => ({
       id,

@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readFile, realpath } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
-import { jsonEquals } from "../../scripts/canonical-json.mjs";
+import { canonicalJson, jsonEquals } from "../../scripts/canonical-json.mjs";
 import { PACKAGE_NAME } from "../../scripts/package-identity.mjs";
 import {
   BENCHMARK_DEFINITIONS,
@@ -14,7 +14,11 @@ import {
   benchmarkFixtureDigest,
   runBenchmarkApiSemanticsComparison,
 } from "../owlapi-reference/comparison-benchmarks.mjs";
-import { selectComparisonEnvelope } from "../owlapi-reference/comparison-envelopes.mjs";
+import {
+  replayComparisonMemory,
+  resolveComparisonMemory,
+  selectComparisonEnvelope,
+} from "../owlapi-reference/comparison-envelopes.mjs";
 import {
   comparisonIdentity,
   sha256,
@@ -134,25 +138,101 @@ function select(values, comparison = false) {
   return definition;
 }
 
-function envelope(values, definition) {
-  return selectComparisonEnvelope(
-    {
-      envelopeName: "standard",
-      ...(definition.engine === "java"
-        ? {
-            javaHome: values["java-home"],
-            mavenDirectory: values["maven-directory"],
-          }
-        : {}),
-    },
+const grouped = { suite: "api-benchmarks" };
+export const batchMemoryKeys = Object.freeze([
+  "envelopeName",
+  "memoryBudgetMiB",
+  "javaHeapMiB",
+  "nodeHeapMiB",
+]);
+
+// Store only original memory options in the private request. Never construct
+// the request by reading the resolved fields from the supplied header.
+async function envelope(values, definition, memory, memoryOptions) {
+  const tools =
+    definition.engine === "java"
+      ? {
+          javaHome: values["java-home"],
+          mavenDirectory: values["maven-directory"],
+        }
+      : {};
+  if (memory === undefined) {
+    assert.equal(memoryOptions, undefined);
+    return selectComparisonEnvelope(
+      { ...tools, envelopeName: "standard" },
+      definition.workloadIds,
+    );
+  }
+  assert.ok(
+    memoryOptions &&
+      typeof memoryOptions === "object" &&
+      !Array.isArray(memoryOptions),
+  );
+  for (const [key, value] of Object.entries(memoryOptions)) {
+    assert.ok(batchMemoryKeys.includes(key));
+    assert.notEqual(value, undefined);
+  }
+  const { limits, envelopeName } = await replayComparisonMemory(
+    JSON.parse(canonicalJson(memory)),
+    grouped,
+    memoryOptions,
     definition.workloadIds,
   );
+  return {
+    ...tools,
+    ...(envelopeName && { envelopeName }),
+    memoryBudgetMiB: limits.windowsJobMiB,
+    nodeHeapMiB: limits.nodeHeapMiB,
+    ...(limits.javaHeapMiB !== null && { javaHeapMiB: limits.javaHeapMiB }),
+  };
 }
 
-export async function batchJavaEnvironment({ requests: [{ values }] }) {
-  const definition = select(values);
-  assert.equal(definition.engine, "java");
-  return envelope(values, definition);
+async function batchEnvironment({
+  plan,
+  requests: [{ values, memoryOptions }],
+}) {
+  const definition = select(values, !!plan.comparisonSubjectSha256);
+  if (plan.comparisonSubjectSha256) assert.ok(plan.comparisonMemory);
+  return envelope(values, definition, plan.comparisonMemory, memoryOptions);
+}
+
+export async function batchJavaEnvironment(request) {
+  assert.equal(request.plan.engine, "java");
+  return batchEnvironment(request);
+}
+
+// A stage uses the Java source's controller and the same intent as each
+// timing request. Bind every cold header to its original timed plan.
+export async function batchJobSettings(request) {
+  const { plan, batchStage, sources, participants } = request;
+  const first = batchStage ? sources[0] : request;
+  assert.equal(plan.protocol, "api-batch/1");
+  if (batchStage) {
+    assert.deepEqual(plan, first.plan);
+    assert.equal(plan.engine, "java");
+    assert.equal(
+      participants.length,
+      batchStage === "memory" ? sources.length : 0,
+    );
+    for (const [i, source] of sources.entries()) {
+      assert.deepEqual(source.plan.comparisonMemory, plan.comparisonMemory);
+      if (batchStage === "memory")
+        assert.ok(
+          jsonEquals(participants[i].header.plan, {
+            ...source.plan,
+            protocol: "api-memory/1",
+          }),
+        );
+    }
+  }
+  const settings = await batchEnvironment(first);
+  if (!plan.comparisonMemory) {
+    delete settings.javaHome;
+    delete settings.mavenDirectory;
+    return settings;
+  }
+  const { memoryBudgetMiB, nodeHeapMiB, javaHeapMiB, envelopeName } = settings;
+  return { memoryBudgetMiB, nodeHeapMiB, javaHeapMiB, envelopeName };
 }
 
 export function batchFixtures({ plan, requests: [{ scratch, values }] }) {
@@ -168,12 +248,16 @@ async function rows(
   definition,
   fixtures,
   comparisonSubjectSha256,
+  comparisonMemory,
 ) {
   const fixtureSha256 = await benchmarkFixtureDigest(fixtures);
   const plan = {
     t: "plan",
     schema: 3,
-    envelope: "standard",
+    envelope: comparisonMemory
+      ? (comparisonMemory.envelopeName ?? "comparisonJob")
+      : "standard",
+    ...(comparisonMemory && { comparisonMemory }),
     mode: "standalone",
     engine: definition.engine,
     protocol: "api-batch/1",
@@ -204,13 +288,24 @@ function installedBinding({ identity, controlDigest, runtimeEdges }) {
   return comparisonIdentity({ identity, controlDigest, runtimeEdges });
 }
 
-export function planBatchTrial(values, scratch, invocation) {
-  return planTrial(values, scratch, invocation);
+export function planBatchTrial(values, scratch, invocation, intent) {
+  if (intent) assert.equal(values.source, "java-release");
+  return planTrial(values, scratch, invocation, undefined, undefined, intent);
+}
+
+export async function comparisonIntent(options, inputs) {
+  const raw = {};
+  for (const key of batchMemoryKeys)
+    if (options[key] !== undefined) raw[key] = options[key];
+  return {
+    options: raw,
+    memory: await resolveComparisonMemory(grouped, raw, inputs),
+  };
 }
 
 // The command obtains the original comparison observation. A portable
 // coordinate or a retained consumer alone cannot authorize a private slot.
-export function comparisonTrialPlanner(options, selected, capture) {
+export function comparisonTrialPlanner(options, selected, capture, intent) {
   const { identity } = selected;
   const digest = comparisonIdentity(identity);
   async function install(directory) {
@@ -236,15 +331,36 @@ export function comparisonTrialPlanner(options, selected, capture) {
     return admitBatchPacked(options, selected, directory, capture);
   }
   return async (values, scratch, method) => {
-    const trial = await planTrial(values, scratch, method, digest, install);
+    const original =
+      intent ?? (await comparisonIntent(options, values.fixture));
+    const trial = await planTrial(
+      values,
+      scratch,
+      method,
+      digest,
+      install,
+      original,
+    );
     verifyBatchSubject(trial.plan, identity);
     return trial;
   };
 }
 
-async function planTrial(values, scratch, invocation, digestPin, install) {
+async function planTrial(
+  values,
+  scratch,
+  invocation,
+  digestPin,
+  install,
+  intent,
+) {
   const definition = select(values, !!digestPin);
-  const settings = await envelope(values, definition);
+  const settings = await envelope(
+    values,
+    definition,
+    intent?.memory,
+    intent?.options,
+  );
   const method = invocation ?? (await measurementMethod());
   if (invocation) await checkHarness(method);
   scratch = await realpath(scratch);
@@ -267,11 +383,19 @@ async function planTrial(values, scratch, invocation, digestPin, install) {
     {
       scratch,
       values: structuredClone(values),
+      ...(intent && { memoryOptions: structuredClone(intent.options) }),
       ...(java ? {} : { binding: installedBinding(subject) }),
     },
   ];
   const trial = {
-    ...(await rows(method, subject.identity, definition, fixtures, digestPin)),
+    ...(await rows(
+      method,
+      subject.identity,
+      definition,
+      fixtures,
+      digestPin,
+      intent?.memory,
+    )),
     requests,
   };
   await checkHarness(method);
@@ -309,11 +433,14 @@ export async function verifyBatchTrial(request) {
   const [{ values, scratch }] = requests;
   assert.equal(request.scratch ?? scratch, scratch, "Batch scratch changed");
   const definition = select(values, !!plan.comparisonSubjectSha256);
-  const settings = await envelope(values, definition);
+  const settings = await batchEnvironment(request);
+  const original = plan.comparisonMemory
+    ? { memoryOptions: requests[0].memoryOptions }
+    : {};
   let identity;
   if (definition.engine === "java") {
     identity = await javaIdentity(settings, scratch);
-    assert.ok(jsonEquals(requests, [{ scratch, values }]));
+    assert.ok(jsonEquals(requests, [{ scratch, values, ...original }]));
   } else {
     [identity] = plan.packages;
     const { consumerDirectory, packageDirectory, controlDigest, runtimeEdges } =
@@ -323,6 +450,7 @@ export async function verifyBatchTrial(request) {
         {
           scratch,
           values,
+          ...original,
           binding: installedBinding({ identity, controlDigest, runtimeEdges }),
         },
       ]),
@@ -360,6 +488,7 @@ export async function verifyBatchTrial(request) {
     definition,
     batchFixtures(request),
     plan.comparisonSubjectSha256,
+    plan.comparisonMemory,
   );
   assert.ok(jsonEquals(plan, expected.plan), "Batch plan changed");
   assert.ok(jsonEquals(cases, expected.cases), "Batch inputs changed");
@@ -436,12 +565,7 @@ export async function admitBatchSources({
   };
   const fixtures = batchFixtures(java ?? first);
   const environment = {
-    ...(java
-      ? await batchJavaEnvironment(java)
-      : await selectComparisonEnvelope(
-          { envelopeName: "standard" },
-          workloadIds,
-        )),
+    ...(await batchEnvironment(java ?? first)),
     outputDirectory: witnessDirectory,
     benchmarkParameters,
   };

@@ -273,12 +273,12 @@ function checkRequests(cases, requests, plan) {
     assert.equal(requests.length, 1);
     // Full reconstruction, including the private coordinate, is asynchronous
     // and runs on both sides of the handoff before opening any records.
-    assert.deepEqual(
-      Object.keys(requests[0]).sort(),
-      plan.engine === "javascript"
-        ? ["binding", "scratch", "values"]
-        : ["scratch", "values"],
-    );
+    assert.deepEqual(Object.keys(requests[0]).sort(), [
+      ...(plan.engine === "javascript" ? ["binding"] : []),
+      ...(plan.comparisonMemory ? ["memoryOptions"] : []),
+      "scratch",
+      "values",
+    ]);
     return;
   }
   if (plan.protocol === "parser-program/1") {
@@ -555,6 +555,22 @@ async function installedBatchStage(request, host) {
   );
 }
 
+async function controllerSettings(request) {
+  const { plan } = request;
+  if (request.batchStage || plan.protocol === "api-batch/1") {
+    const { batchJobSettings } = await import("./batch-plan.mjs");
+    return batchJobSettings(request);
+  }
+  if (
+    plan.protocol === "parser-program/1" &&
+    plan.envelope === "comparisonJob"
+  ) {
+    const { parserJobSettings } = await import("./parser-plan.mjs");
+    return parserJobSettings(plan);
+  }
+  return selectComparisonEnvelope({ envelopeName: plan.envelope }, []);
+}
+
 async function dispatchJob(
   request,
   subject,
@@ -564,14 +580,7 @@ async function dispatchJob(
   batchReceipt = false,
 ) {
   const { directory, scratch } = request;
-  const comparisonJob = request.plan.envelope === "comparisonJob";
-  const parser = comparisonJob ? await import("./parser-plan.mjs") : undefined;
-  const envelope = comparisonJob
-    ? undefined
-    : await selectComparisonEnvelope(
-        { envelopeName: request.plan.envelope },
-        [],
-      );
+  const envelope = await controllerSettings(request);
   if (preserve(request.plan)) {
     for (const preset of request.presets)
       assert.deepEqual(preset.controller, envelope.envelope);
@@ -583,9 +592,7 @@ async function dispatchJob(
           runWindowsComparisonJob(
             { ...request, grant },
             {
-              ...(comparisonJob
-                ? parser.parserJobSettings(request.plan)
-                : envelope),
+              ...envelope,
               measurementHostPath: join(scratch, "host-observations.jsonl"),
             },
             controller,
@@ -610,7 +617,12 @@ async function dispatchJob(
       replay,
     );
     return batchReceipt
-      ? { path: result, run: request.run, sha256: prepared.end.sha256 }
+      ? {
+          path: result,
+          run: request.run,
+          sha256: prepared.end.sha256,
+          ...(prepared.javaSha256 && { javaSha256: prepared.javaSha256 }),
+        }
       : result;
   } catch (error) {
     if (error instanceof ControllerDrainError) throw error;
@@ -719,6 +731,24 @@ export async function runVerifiedController(
     await verifyPreserveAdmission(request, replay, true);
   else if (!trial) await verifyInputs(requests);
   await checkHarness(method);
+  if (
+    plan.protocol === "api-batch/1" &&
+    plan.comparisonMemory &&
+    plan.engine === "java"
+  ) {
+    const { javaSha256, ...handoff } = prepared;
+    const record = verifyPreparedRun(directory, owners[0], handoff);
+    const { batchJavaEnvironment } = await import("./batch-plan.mjs");
+    const { admitBenchmarkReference } =
+      await import("../owlapi-reference/comparison-oracle.mjs");
+    const { reopenBatchJava } = await import("./batch-java.mjs");
+    const reference = await admitBenchmarkReference(
+      await batchJavaEnvironment(request),
+      request.scratch,
+    );
+    await reopenBatchJava(directory, record, reference, javaSha256);
+    prepared = handoff;
+  }
   if (plan.protocol === "load-profile/1") {
     const record = verifyPreparedRun(directory, owners[0], prepared);
     const { reopenProfile } = await import("./profile-owner.mjs");
@@ -745,6 +775,27 @@ export async function runInstalledSchedule(
 ) {
   requireMeasurementHost();
   return withComparisonController(grant ?? {}, async () => {
+    if (request.batchStage || request.plan.protocol === "api-batch/1") {
+      const expected = await controllerSettings(request);
+      for (const key of [
+        "memoryBudgetMiB",
+        "nodeHeapMiB",
+        "javaHeapMiB",
+        "envelopeName",
+        "javaInitialHeapMiB",
+        "javaCollector",
+      ])
+        assert.equal(
+          environment[key],
+          expected[key],
+          "Changed batch Job " + key,
+        );
+      for (const key of ["envelope", "comparisonBudget"])
+        assert.ok(
+          jsonEquals(environment[key] ?? null, expected[key] ?? null),
+          "Changed batch Job " + key,
+        );
+    }
     if (request.batchStage) {
       const host = await measurementHost(environment);
       assert.ok(host.environment.qos);
@@ -1446,7 +1497,7 @@ async function runProgramTrial(request, host, prepareSampler, header) {
       subject,
     };
     const batch = plan.protocol === "api-batch/1";
-    const { launch, stream, check } = batch
+    const { launch, stream, check, takeJava } = batch
       ? await (
           await import("./batch-launch.mjs")
         ).prepareBatch(request, payload, heapMiB, prepareSampler)
@@ -1485,6 +1536,21 @@ async function runProgramTrial(request, host, prepareSampler, header) {
       await delay(2_000);
       continue;
     }
+    const pins = [];
+    let handoff;
+    if (
+      batch &&
+      plan.comparisonMemory &&
+      plan.engine === "java" &&
+      reading.status === "completed"
+    ) {
+      const { batchHandoff, retainBatchJava } =
+        await import("./batch-java.mjs");
+      reading.jvm = await takeJava(async (path, pin) => {
+        pins.push(await retainBatchJava(directory, run.run, 1, path, pin));
+      });
+      handoff = batchHandoff;
+    }
     const timing =
       reading.reason === "launch" ? {} : { start, ms, idleRetries };
     await appendObservedWorker(
@@ -1493,7 +1559,8 @@ async function runProgramTrial(request, host, prepareSampler, header) {
       { t: "worker", n: 1, case: 1, round: 1, ...timing, ...reading },
       finish,
     );
-    return writer.prepare();
+    const prepared = writer.prepare();
+    return handoff ? handoff(prepared, pins) : prepared;
   }
 }
 

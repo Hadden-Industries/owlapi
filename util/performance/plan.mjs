@@ -224,7 +224,7 @@ export function releasedJavaIdentity(settings, oracle, jdk) {
     orderedIdentity: comparisonIdentity(oracle),
     jars: oracle.jars.length,
     jdkSha256: comparisonIdentity(jdk),
-    maxHeapMiB: settings.javaHeapMiB,
+    maxHeapMiB: settings.javaHeapMiB ?? null,
   };
 }
 

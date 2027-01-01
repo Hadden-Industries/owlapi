@@ -5,6 +5,7 @@ import * as fs from "node:fs/promises";
 import * as parity from "../benchmark-owlapi-java-parity.mjs";
 import { comparisonIdentity } from "../owlapi-reference/comparison-evidence.mjs";
 import * as records from "./records.mjs";
+import * as batchPlan from "./batch-plan.mjs";
 
 const id = "model.IRI.create";
 const profile = "normative-v1";
@@ -41,6 +42,7 @@ const measure = jest.fn(async () => ({
 }));
 const replay = jest.fn(async () => ({ results: [js] }));
 const open = jest.fn(async () => ({
+  plan: { engine: "javascript" },
   run: { run: "fixed" },
   end: { sha256: "sealed" },
 }));
@@ -69,6 +71,7 @@ jest.unstable_mockModule("./records.mjs", () => ({
 const benchmarks =
   await import("../owlapi-reference/comparison-benchmarks.mjs");
 jest.unstable_mockModule("./batch-plan.mjs", () => ({
+  ...batchPlan,
   batchTimeoutMs: 120_000,
   planBatchTrial: plan,
   comparisonTrialPlanner: () => plan,
@@ -187,6 +190,11 @@ test("forward the default host lock and refuse a campaign on a standalone route"
 
 test.each([
   { campaignBinding: {} },
+  { javaInitialHeapMiB: 512 },
+  { javaCollector: "G1" },
+  { envelopeName: "standard", javaHeapMiB: 512 },
+  { envelopeName: "javaRdfLoad" },
+  { javaHeapMiB: 3072 },
   { registryVersion: "1.0.0" },
   { packageDirectory: tmpdir() },
   { campaignLock: "unused" },

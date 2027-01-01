@@ -15,12 +15,13 @@ export function batchBinding({ executionId, subject, row, nodeHeapMiB }) {
   };
 }
 
-export function batchProgress(payload, javaVersion) {
+export function batchProgress(payload, javaVersion, observeHeap = false) {
   const { workloadIds, runCount, warmupCount, behaviorProfileId, engine } =
     payload.row.definition;
   const java = engine === "java";
   const expected = batchBinding(payload);
   const phases = [];
+  let readyHeapMiB;
   let binding;
   let index = 0;
   let done = false;
@@ -30,6 +31,10 @@ export function batchProgress(payload, javaVersion) {
   }
   return {
     failed,
+    checkHeap(bytes) {
+      assert.ok(observeHeap && java && done);
+      assert.equal(readyHeapMiB, Math.floor(bytes / 1024 ** 2));
+    },
     accept(message) {
       assert.ok(!done, "Unexpected batch progress after reply");
       if (!binding) {
@@ -44,7 +49,13 @@ export function batchProgress(payload, javaVersion) {
           assert.ok(javaVersion);
           assert.equal(message.javaVersion, javaVersion);
           assert.equal(message.owlapiVersion, payload.subject.version);
-          assert.equal(message.maxHeapMiB, expected.maxHeapMiB);
+          if (observeHeap) {
+            assert.ok(
+              Number.isSafeInteger(message.maxHeapMiB) &&
+                message.maxHeapMiB > 0,
+            );
+            readyHeapMiB = message.maxHeapMiB;
+          } else assert.equal(message.maxHeapMiB, expected.maxHeapMiB);
         } else assert.deepEqual(message.binding, expected);
         binding = expected;
         return;

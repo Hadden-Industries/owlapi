@@ -66,7 +66,7 @@ jest.unstable_mockModule("./records.mjs", () => ({
   ...records,
   planDigest: jest.fn(),
   verifyBatchMemoryLinks: links,
-  readRun: async (path) => ({ run: { run: path } }),
+  readRun: async (path) => ({ plan: {}, run: { run: path } }),
   async createRun(directory, { run }) {
     const rows = [];
     const writer = {
@@ -143,7 +143,7 @@ test("one Java launch per round across two profile records", async () => {
   for (const { header, batchPath } of request.participants)
     expect(links).toHaveBeenCalledWith(
       header,
-      { run: { run: batchPath } },
+      { plan: {}, run: { run: batchPath } },
       witness,
       binding,
     );

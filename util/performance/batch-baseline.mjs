@@ -19,7 +19,10 @@ import {
   loadJavaBaseline,
   readJavaBaselineBytes,
 } from "../benchmark-owlapi-java-parity.mjs";
-import { selectComparisonEnvelope } from "../owlapi-reference/comparison-envelopes.mjs";
+import {
+  replayComparisonMemory,
+  selectComparisonEnvelope,
+} from "../owlapi-reference/comparison-envelopes.mjs";
 import { sha256 } from "../owlapi-reference/comparison-evidence.mjs";
 import {
   admitBenchmarkReference,
@@ -76,12 +79,19 @@ async function replace(path, bytes) {
 const roster = BENCHMARK_DEFINITIONS.map(({ id }) => id);
 const schema = "java-batch-links/1";
 
-function describe(reference, environment, parameters, fixtureSha256) {
+function describe(
+  reference,
+  environment,
+  parameters,
+  fixtureSha256,
+  comparisonMemory,
+) {
   const { oracle, jdk, javaVmName } = reference;
   assert.equal(oracle.version, oracleVersion);
   assert.ok(typeof javaVmName === "string" && javaVmName.trim());
   return {
     subject: releasedJavaIdentity(environment, oracle, jdk),
+    ...(comparisonMemory && { comparisonMemory }),
     fixtureSha256,
     runtime: {
       provenance: { jdk, classpathLockSha256: oracle.lockSha256 },
@@ -135,6 +145,9 @@ async function openSelection(path, digest, allowSeed = false) {
   const { runtime, subject, fixtureSha256, seed, links } = selection;
   assert.deepEqual(selection, {
     schema,
+    ...(selection.comparisonMemory && {
+      comparisonMemory: selection.comparisonMemory,
+    }),
     runtime,
     subject,
     fixtureSha256,
@@ -161,13 +174,22 @@ async function replay(path, directory, selection) {
   const seen = new Set(results.map(({ id }) => id));
   assert.equal(seen.size, results.length, "Duplicate Java baseline row");
   for (const link of links) {
-    const { run, digest, sha256: seal } = link;
-    assert.deepEqual(link, { run, digest, sha256: seal });
+    const { run, digest, sha256: seal, javaSha256 } = link;
+    assert.deepEqual(link, {
+      run,
+      digest,
+      sha256: seal,
+      ...(selection.comparisonMemory && { javaSha256 }),
+    });
     assert.match(run, /^\d{8}T\d{6}Z-[a-f0-9]{8}$/);
     const suite = await readBatchSuite(
       join(directory, run + ".jsonl"),
-      { ...link, jdk: runtime.provenance.jdk },
-      { subject, settings: settingsFor(selection) },
+      { ...link, jdk: runtime.provenance.jdk, javaVmName: runtime.javaVmName },
+      {
+        subject,
+        settings: settingsFor(selection),
+        comparisonMemory: selection.comparisonMemory,
+      },
     );
     for (const row of suite.results) {
       assert.ok(!seen.has(row.id), "Overlapping Java baseline links");
@@ -211,6 +233,7 @@ export async function readSelectedBaseline({
   fixtureSha256,
   parameters,
   reference,
+  memoryOptions,
 }) {
   assert.ok(isAbsolute(path));
   const selection = await openSelection(path, digest, true);
@@ -223,11 +246,30 @@ export async function readSelectedBaseline({
     }
     return readSeed(path, digest).javaSuite;
   }
-  const environment = await selectComparisonEnvelope(
-    { envelopeName: "standard" },
-    roster,
+  const memory =
+    memoryOptions === undefined
+      ? undefined
+      : await replayComparisonMemory(
+          selection.comparisonMemory,
+          { suite: "api-benchmarks" },
+          memoryOptions,
+          roster,
+        );
+  const environment = memory
+    ? { javaHeapMiB: memory.limits.javaHeapMiB ?? undefined }
+    : await selectComparisonEnvelope({ envelopeName: "standard" }, roster);
+  const admitted = describe(
+    reference,
+    environment,
+    parameters,
+    fixtureSha256,
+    memory,
   );
-  const admitted = describe(reference, environment, parameters, fixtureSha256);
+  assert.deepEqual(
+    selection.comparisonMemory,
+    memory,
+    "Different baseline limits",
+  );
   assert.deepEqual(
     selection,
     { ...selection, ...admitted },
@@ -238,7 +280,16 @@ export async function readSelectedBaseline({
 
 export async function prepareBaseline(
   update,
-  { mode, options, environment, fixtureSha256, scratch, method, shared },
+  {
+    mode,
+    options,
+    environment,
+    fixtureSha256,
+    scratch,
+    method,
+    shared,
+    intent,
+  },
 ) {
   const { path, implicit } = update;
   const { javaHome, mavenDirectory } = environment;
@@ -248,6 +299,17 @@ export async function prepareBaseline(
   const target = roster.filter((id) => options.fixture.includes(id));
   assert.equal(target.length, options.fixture.length);
   if (refresh) assert.deepEqual(target, roster);
+  if (intent) {
+    const { limits } = await replayComparisonMemory(
+      intent.memory,
+      { suite: "api-benchmarks" },
+      intent.options,
+      target,
+    );
+    assert.equal(environment.memoryBudgetMiB, limits.windowsJobMiB);
+    assert.equal(environment.nodeHeapMiB, limits.nodeHeapMiB);
+    assert.equal(environment.javaHeapMiB ?? null, limits.javaHeapMiB);
+  }
   const root = join(scratch, "baseline-admission");
   await mkdir(root);
   async function admit() {
@@ -256,6 +318,7 @@ export async function prepareBaseline(
       environment,
       environment.benchmarkParameters,
       fixtureSha256,
+      intent?.memory,
     );
   }
   const admitted = await admit();
@@ -265,6 +328,11 @@ export async function prepareBaseline(
   let selection;
   if (prior) {
     selection = await openSelection(path, prior);
+    assert.deepEqual(
+      selection.comparisonMemory,
+      intent?.memory,
+      "Different baseline limits",
+    );
     assert.deepEqual(
       selection,
       { ...selection, ...admitted },
@@ -298,7 +366,9 @@ export async function prepareBaseline(
       },
       directory,
       method,
+      intent,
     );
+    assert.deepEqual(trial.plan.comparisonMemory, intent?.memory);
     assert.deepEqual(trial.plan.packages, [admitted.subject]);
     assert.deepEqual(trial.cases[0].definition, {
       ...settingsFor(selection),
@@ -306,14 +376,23 @@ export async function prepareBaseline(
     });
     const digest = planDigest(trial.plan, trial.cases);
     await trial.subject.verify();
-    const { run, sha256: seal } = await measureRun({
+    const {
+      run,
+      sha256: seal,
+      javaSha256,
+    } = await measureRun({
       ...shared,
       ...trial,
       scratch: trial.requests[0].scratch,
       batchReceipt: true,
     });
     await trial.subject.verify();
-    selection.links.push({ run, digest, sha256: seal });
+    selection.links.push({
+      run,
+      digest,
+      sha256: seal,
+      ...(javaSha256 && { javaSha256 }),
+    });
     javaSuite = await reopen();
     assert.deepEqual(findMissingJavaBaselineIds(javaSuite, target), []);
   }

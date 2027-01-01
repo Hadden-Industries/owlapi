@@ -14,6 +14,8 @@ import {
 import { comparisonIdentity } from "../owlapi-reference/comparison-evidence.mjs";
 import {
   admitBatchSources,
+  batchMemoryKeys,
+  comparisonIntent,
   planBatchTrial,
   validateBatchWitness,
 } from "./batch-plan.mjs";
@@ -22,6 +24,7 @@ import {
   withBaselineLock,
   readFrozenBaseline,
 } from "./batch-baseline.mjs";
+import { reopenBatchJava } from "./batch-java.mjs";
 import { readBatchSuite } from "./batch-reader.mjs";
 import {
   commitPreparedRun,
@@ -48,6 +51,7 @@ export async function runSealedBenchmarkComparison(
   }
   if (environment.campaignBinding !== undefined)
     throw Error("Standalone API observations cannot bind a campaign");
+  assert.equal(environment.envelopeName ?? "standard", "standard");
   validateProtocol(environment, environment.benchmarkMode ?? "frozen");
   return runWithSelection(request, environment, (update) =>
     runBenchmarkComparison(request, environment, (selection) =>
@@ -114,10 +118,7 @@ async function runComparisonSuite(request, environment, owner) {
         "mavenDirectory",
         "benchmarkParameters",
         "performanceProtocol",
-        "envelopeName",
-        "memoryBudgetMiB",
-        "javaHeapMiB",
-        "nodeHeapMiB",
+        ...batchMemoryKeys,
       ].includes(key),
       "Unsupported benchmark option " + key,
     );
@@ -125,7 +126,9 @@ async function runComparisonSuite(request, environment, owner) {
   const campaign = !!(raw.campaignDirectory || raw.campaignAttempt);
   const mode = raw.benchmarkMode ?? (campaign ? "live" : "frozen");
   validateProtocol(raw, mode);
-  return runExpandedComparison(request, raw, owner, campaign);
+  // Freeze intent before campaign expansion, installation or any default.
+  const intent = await comparisonIntent(raw, request.input ?? []);
+  return runExpandedComparison(request, raw, owner, campaign, intent);
 }
 
 function validateProtocol(raw, mode) {
@@ -152,10 +155,9 @@ function validateProtocol(raw, mode) {
   );
   if (mode === "live") assert.equal(raw.javaBaselinePath, undefined);
   else assert.equal(raw.performanceProtocol?.coldSamples, undefined);
-  assert.equal(raw.envelopeName ?? "standard", "standard");
 }
 
-async function runExpandedComparison(request, raw, owner, campaign) {
+async function runExpandedComparison(request, raw, owner, campaign, intent) {
   const packed = !!(raw.candidateDirectory || raw.campaignPacked);
   if (raw.candidateDirectory !== undefined)
     assert.ok(
@@ -192,6 +194,7 @@ async function runExpandedComparison(request, raw, owner, campaign) {
         options,
         selected,
         captureInstalledIdentity,
+        intent,
       );
       async function verify() {
         const current = await benchmarkEnvironment(
@@ -207,7 +210,7 @@ async function runExpandedComparison(request, raw, owner, campaign) {
       return acquire(
         selection,
         owner,
-        { comparisonSubject, plan, verify },
+        { comparisonSubject, plan, verify, intent },
         update,
       );
     }),
@@ -346,6 +349,7 @@ async function acquire(
         mode,
         options,
         environment: { ...environment, javaHome, mavenDirectory },
+        intent: comparison?.intent,
         fixtureSha256,
         scratch,
         method,
@@ -383,16 +387,23 @@ async function acquire(
       path,
       run,
       sha256: seal,
+      javaSha256,
     } = await measureRun({
       ...shared,
       ...trial,
       scratch: sources[i].scratch,
       batchReceipt: true,
     });
-    const receipt = { run, digest, sha256: seal };
+    const receipt = {
+      run,
+      digest,
+      sha256: seal,
+      ...(javaSha256 && { javaSha256 }),
+    };
     const suite = await readBatchSuite(path, {
       ...receipt,
       jdk: reference?.jdk,
+      javaVmName: reference?.javaVmName,
     });
     if (roles[i] === "java") javaSuite = suite;
     else jsSuites.set(roles[i], suite);
@@ -425,7 +436,11 @@ async function acquire(
       };
       const header = { plan, cases, run };
       verifyBatchMemoryLinks(header, batch, witness, binding);
-      participants.push({ header, batchPath: path });
+      participants.push({
+        header,
+        batchPath: path,
+        ...(receipt.javaSha256 && { javaSha256: receipt.javaSha256 }),
+      });
     }
     const prepared = await stage("memory", participants);
     await recheck();
@@ -435,14 +450,16 @@ async function acquire(
     );
     // Verify every handoff against the original role, seal and witness
     // before renaming any of the cold observations.
-    for (const [i, { header, batchPath }] of participants.entries()) {
-      const record = verifyPreparedRun(directory, header.run, prepared[i]);
-      verifyBatchMemoryLinks(
-        record,
-        await readRun(batchPath),
-        witness,
-        binding,
-      );
+    for (const [
+      i,
+      { header, batchPath, javaSha256: timedPin },
+    ] of participants.entries()) {
+      const { javaSha256, ...handoff } = prepared[i];
+      const record = verifyPreparedRun(directory, header.run, handoff);
+      await reopenBatchJava(directory, record, reference, javaSha256);
+      const batch = await readRun(batchPath);
+      verifyBatchMemoryLinks(record, batch, witness, binding);
+      await reopenBatchJava(directory, batch, reference, timedPin);
       for (const worker of record.workers)
         assert.equal(
           worker.status,
@@ -451,12 +468,15 @@ async function acquire(
         );
     }
     for (const [i, { header }] of participants.entries()) {
-      const path = commitPreparedRun(directory, header.run, prepared[i]);
+      const { javaSha256, ...handoff } = prepared[i];
+      const path = commitPreparedRun(directory, header.run, handoff);
       const record = await readRun(path);
-      assert.equal(record.end.sha256, prepared[i].end.sha256);
+      assert.equal(record.end.sha256, handoff.end.sha256);
+      await reopenBatchJava(directory, record, reference, javaSha256);
       cold.push({
         run: header.run.run,
         digest: header.run.plan,
+        ...(javaSha256 && { javaSha256 }),
         sha256: record.end.sha256,
       });
       for (const { input, role, sample } of record.workers) {
@@ -473,9 +493,11 @@ async function acquire(
     const batch = await readRun(path);
     assert.equal(batch.run.run, receipt.run);
     assert.equal(batch.end.sha256, receipt.sha256);
+    await reopenBatchJava(directory, batch, reference, receipt.javaSha256);
   }
   if (comparison) await recheck();
   return {
+    ...(comparison && live && { javaVmName: reference.javaVmName }),
     javaSuite,
     jsSuites,
     binding,

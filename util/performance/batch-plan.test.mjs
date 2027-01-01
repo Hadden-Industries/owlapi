@@ -18,6 +18,7 @@ import { readConsumerControls } from "./runtime-index.mjs";
 import * as oracle from "../owlapi-reference/comparison-oracle.mjs";
 
 const first = "manager.createOWLOntologyManager";
+let scratch;
 const second = "model.IRI.create";
 const selection = {
   test: "api.batch",
@@ -39,8 +40,47 @@ const native = {
   lockSha256: "a".repeat(64),
   jars: Array.from({ length: 64 }, (_, i) => ({ repositoryPath: String(i) })),
 };
-const jdk = { version: "21" };
-const reference = jest.fn(async () => ({ oracle: native, jdk }));
+const jdk = { version: "21", runtime: "21+1", vendor: "Vendor" };
+const javaVmName = "OpenJDK 64-Bit Server VM";
+const reference = jest.fn(async () => ({ oracle: native, jdk, javaVmName }));
+
+// Replace only the process and its native receipt. Replay uses the retained
+// originals and the production direct-launch pin on both sides of the Job.
+function javaTrial({ executionId, caseId, sampleId }, javaHeapMiB) {
+  return async (retain) => {
+    const { javaWorkerObservation } =
+      await import("../owlapi-reference/comparison-java-handoff.mjs");
+    const identity = { executionId, caseId, sampleId };
+    const path = join(scratch, comparisonIdentity(identity));
+    const pid = 123;
+    const observer = javaWorkerObservation(path, {
+      ...identity,
+      jdk,
+      javaVmName,
+      javaHeapMiB,
+    });
+    const receipt = {
+      ...identity,
+      pid,
+      ...jdk,
+      vmVersion: jdk.runtime,
+      javaVmName,
+      maxHeapBytes: (javaHeapMiB ?? 512) * 1024 ** 2,
+      runtimeMaxBytes: (javaHeapMiB ?? 512) * 1024 ** 2,
+      initialHeapBytes: 64 * 1024 ** 2,
+      collector: "G1",
+      regionBytes: 1024 ** 2,
+      disableExplicitGC: false,
+      explicitGCInvokesConcurrent: false,
+      options: javaHeapMiB ? ["-Xmx" + javaHeapMiB + "m"] : [],
+    };
+    await writeFile(path + "." + pid + ".jvm.json", JSON.stringify(receipt), {
+      flag: "wx",
+    });
+    observer.onWorkerClose(pid);
+    return observer.take((pin) => retain(path, pin));
+  };
+}
 jest.unstable_mockModule("../owlapi-reference/comparison-oracle.mjs", () => ({
   ...oracle,
   admitBenchmarkReference: reference,
@@ -97,7 +137,12 @@ jest.unstable_mockModule(
   () => ({
     ...benchmarks,
     runBenchmarkApiSemanticsComparison: semantics,
-    async *prepareBenchmarkMemory({ definitions, protocol }) {
+    async *prepareBenchmarkMemory({
+      definitions,
+      protocol,
+      javaObservation,
+      environment,
+    }) {
       for (const turn of benchmarks.benchmarkMemoryTrials(
         definitions,
         protocol,
@@ -105,6 +150,10 @@ jest.unstable_mockModule(
         const js = turn.engine !== "java";
         yield {
           ...turn,
+          ...(!js &&
+            javaObservation && {
+              takeJava: javaTrial(turn.identity, environment.javaHeapMiB),
+            }),
           check: jest.fn(),
           launch: async () => {
             cold.push(turn.engine);
@@ -144,11 +193,11 @@ const {
   verifyBatchTrial,
   batchFixtures,
   batchJavaEnvironment,
+  batchJobSettings,
 } = await import("./batch-plan.mjs");
 const { performanceCommand, batchSuiteCommand } = await import("./cli.mjs");
 const { planDigest } = await import("./records.mjs");
 const { benchmarkPolicy, measurementMethod } = await import("./plan.mjs");
-let scratch;
 beforeEach(async () => {
   jest.clearAllMocks();
   scratch = await realpath(await mkdtemp(join(tmpdir(), "batch-plan-")));
@@ -393,6 +442,35 @@ test("CLI refuses live or mixed batch requests before admission", async () => {
   expect(install).not.toHaveBeenCalled();
   expect(reference).not.toHaveBeenCalled();
 }, 30_000);
+
+test("the controller refuses changed original options and substituted cold headers", async () => {
+  const method = await measurementMethod();
+  const planner = comparisonTrialPlanner(
+    {},
+    { identity: packedIdentity(method) },
+    jest.fn(),
+  );
+  const { plan, cases, requests } = await planner(java, scratch, method);
+  const source = { plan, cases, requests };
+  const request = {
+    plan,
+    sources: [source],
+    batchStage: "memory",
+    participants: [{ header: { plan: { ...plan, protocol: "api-memory/1" } } }],
+  };
+  expect(await batchJobSettings(request)).toEqual({
+    memoryBudgetMiB: 3072,
+    nodeHeapMiB: 1536,
+    javaHeapMiB: undefined,
+    envelopeName: undefined,
+  });
+  requests[0].memoryOptions.memoryBudgetMiB = 3072;
+  await expect(batchJobSettings(request)).rejects.toThrow("original request");
+  await expect(verifyBatchTrial(source)).rejects.toThrow("original request");
+  delete requests[0].memoryOptions.memoryBudgetMiB;
+  request.participants[0].header.plan.envelope = "standard";
+  await expect(batchJobSettings(request)).rejects.toThrow();
+});
 
 test("grouped JVM defaults remain distinct from explicit heaps on timing and cold replay", async () => {
   const { plan, cases } = await planBatchTrial(java, scratch);
@@ -668,6 +746,7 @@ test.each(["archive", "npm"])(
     const job = await import("../owlapi-reference/comparison-job.mjs");
     const { batchBinding } = await import("./batch-progress.mjs");
     const stages = [];
+    let changeJob = false;
     const profiles = ["java-owlapi-5.5.1", "normative-v1"];
     const lockPath = join(scratch, "suite.sqlite");
     const directory = join(scratch, "runs");
@@ -719,7 +798,14 @@ test.each(["archive", "npm"])(
       }),
     }));
     jest.unstable_mockModule("./batch-launch.mjs", () => ({
-      prepareBatch: async (_, payload) => ({
+      prepareBatch: async ({ plan }, payload) => ({
+        ...(plan.engine === "java" &&
+          plan.comparisonMemory && {
+            takeJava: javaTrial(
+              payload,
+              plan.comparisonMemory.limits.javaHeapMiB ?? undefined,
+            ),
+          }),
         check: jest.fn(),
         launch: async () => ({
           status: "completed",
@@ -746,6 +832,7 @@ test.each(["archive", "npm"])(
         const { grant, ...request } = JSON.parse(JSON.stringify(input));
         stages.push(request.batchStage ?? request.plan.engine);
         const { runInstalledSchedule } = await import("./runner.mjs");
+        if (changeJob) environment.nodeHeapMiB++;
         let result;
         await runInstalledSchedule(request, environment, grant, (value) => {
           result = JSON.parse(JSON.stringify(value));
@@ -765,10 +852,22 @@ test.each(["archive", "npm"])(
       }),
       captureInstalledIdentity: jest.fn(),
     };
-    for (const comparison of [false, true]) {
+    for (const [name, options] of [
+      ["standalone", null],
+      ["original", {}],
+      [
+        "numeric",
+        { memoryBudgetMiB: 4096, nodeHeapMiB: 2048, javaHeapMiB: 2048 },
+      ],
+      ["named", { envelopeName: "standard" }],
+      ["changed", {}],
+    ]) {
+      const comparison = !!options;
+      packed.mockClear();
       witness = undefined;
       stages.length = cold.length = 0;
-      const view = await batchSuiteCommand(
+      changeJob = name === "changed";
+      const pending = batchSuiteCommand(
         { action: "run", suite: "api-benchmarks", input: [second] },
         {
           benchmarkMode: "live",
@@ -779,10 +878,9 @@ test.each(["archive", "npm"])(
             runCount: 1,
           },
           performanceProtocol: { coldSamples: 1 },
-          outputDirectory: comparison
-            ? join(scratch, "comparison")
-            : outputDirectory,
+          outputDirectory: comparison ? join(scratch, name) : outputDirectory,
           ...(comparison && { candidateDirectory: join(scratch, "candidate") }),
+          ...options,
           javaHome: scratch,
           mavenDirectory: scratch,
         },
@@ -795,6 +893,13 @@ test.each(["archive", "npm"])(
             : { source: "archive", archive: "local.tgz" },
         },
       );
+      if (changeJob) {
+        await expect(pending).rejects.toThrow("Changed batch Job nodeHeapMiB");
+        expect(stages).toEqual(["witness"]);
+        expect(witness).toBeUndefined();
+        continue;
+      }
+      const view = await pending;
       expect(stages).toEqual([
         "witness",
         "java",
@@ -805,6 +910,44 @@ test.each(["archive", "npm"])(
       expect(cold).toEqual(["java", ...profiles]);
       expect(view.receipts.timed).toHaveLength(3);
       expect(view.receipts.cold).toHaveLength(3);
+      for (const links of [view.receipts.timed, view.receipts.cold]) {
+        const [javaLink, ...jsLinks] = links;
+        for (const link of jsLinks)
+          expect(link).not.toHaveProperty("javaSha256");
+        if (!comparison) {
+          expect(javaLink).not.toHaveProperty("javaSha256");
+          continue;
+        }
+        const { reopenBatchJava } = await import("./batch-java.mjs");
+        const { readRun } = await import("./records.mjs");
+        const record = await readRun(join(directory, javaLink.run + ".jsonl"));
+        expect(record.plan.comparisonMemory.mode).toBe(
+          name === "named" ? "named" : "diagnostic",
+        );
+        expect(record.workers[0].jvm.maxHeapBytes).toBe(
+          (name === "original" ? 512 : 2048) * 1024 ** 2,
+        );
+        expect(record.workers[0].jvm).not.toHaveProperty("pid");
+        const admitted = { jdk, javaVmName };
+        const reopen = (digest) =>
+          reopenBatchJava(directory, record, admitted, digest);
+        await expect(reopen(undefined)).rejects.toThrow();
+        await expect(
+          reopenBatchJava(
+            directory,
+            record,
+            { jdk, javaVmName: "Another VM" },
+            javaLink.javaSha256,
+          ),
+        ).rejects.toThrow("Invalid comparison JVM observation");
+        await expect(reopen(sha256("changed"))).rejects.toThrow(
+          "Changed JVM launch pins",
+        );
+        await expect(reopen(javaLink.javaSha256)).resolves.toBeUndefined();
+        const original = join(directory, javaLink.run + ".java-1.123.jvm.json");
+        await writeFile(original, "{}");
+        await expect(reopen(javaLink.javaSha256)).rejects.toThrow();
+      }
       if (comparison) {
         expect(view.subject).toEqual(identity);
         expect(witness.subject).toEqual(identity);
