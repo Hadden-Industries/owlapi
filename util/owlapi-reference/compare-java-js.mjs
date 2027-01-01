@@ -10,10 +10,9 @@ import {
   realpath,
   rm,
 } from "node:fs/promises";
-import { basename, dirname, isAbsolute, join, posix, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
-import { readControllerBlob } from "../../scripts/release-controller-blob.mjs";
 import { PACKAGE_VERSION } from "../../scripts/package-identity.mjs";
 import { admitInstalledCandidate } from "../performance/subject.mjs";
 import { readConsumerControls } from "../performance/runtime-index.mjs";
@@ -47,7 +46,7 @@ import {
   ontologyTimePosition,
   peakWorkingSetVerdict,
 } from "./comparison-verdicts.mjs";
-import { gitContentFingerprints } from "./comparison-report-git.mjs";
+import { captureHarnessIdentity } from "./comparison-report-git.mjs";
 import {
   fetchRegistryMetadata,
   installRegistryConsumer,
@@ -180,147 +179,7 @@ export { comparisonCases };
 import { matchesScopedRules } from "./comparison-scoped-swrl.mjs";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
-const comparisonInputs = [
-  "./compare-java-js.mjs",
-  "./comparison-campaign.mjs",
-  "./comparison-resolution.mjs",
-  "../third-party-evidence/archive-evidence.mjs",
-  "../third-party-evidence/digests.mjs",
-  "../../scripts/release-controller-blob.mjs",
-  "./comparison-report-git.mjs",
-  "./comparison-frozen-baselines.mjs",
-  "./comparison-cases.mjs",
-  "./comparison-scoped-swrl.mjs",
-  "./comparison-ifcowl.mjs",
-  "./comparison-rdfxml-expansion.mjs",
-  "./ExpandRdfXmlEntities.java",
-  "./run-comparison-js.mjs",
-  "./comparison-load.mjs",
-  "./comparison-statistics.mjs",
-  "./comparison-functional-witness.mjs",
-  "../../scripts/release-file-utils.mjs",
-  "../../scripts/release-identity.mjs",
-  "./comparison-evidence.mjs",
-  "./comparison-fixtures.mjs",
-  "./comparison-fixtures.json",
-  "./comparison-fixture-recovery.json",
-  "./comparison-job.mjs",
-  "./run-comparison-job.ps1",
-  "./comparison-measurement.mjs",
-  "../performance/pairing.mjs",
-  "../performance/block-observation.mjs",
-  "./comparison-blocks.mjs",
-  "./comparison-envelopes.mjs",
-  "./comparison-verdicts.mjs",
-  "../../docs/performance/java-js-memory-budgets.json",
-  "../../scripts/comparison-host-lock.mjs",
-  "./comparison-oracle.mjs",
-  "./java-helper-build-cache.mjs",
-  "./historical-reference-distribution.mjs",
-  "./reference-publication-catalogue.json",
-  "./OntologyReferenceContract.java",
-  "./ComparisonMemoryCheckpoint.java",
-  "./OntologyStructuralComparison.java",
-  "./RunOntologyComparisonCase.java",
-  "./RunWithClasspath.java",
-  "./comparison-performance.mjs",
-  "./comparison-java-observation.mjs",
-  "./comparison-java-handoff.mjs",
-  "./comparison-clock.mjs",
-  "./comparison-benchmarks.mjs",
-  "../benchmark-owlapi-java-parity.mjs",
-  "../benchmarkSampling.mjs",
-  "../benchmarkEnvironment.mjs",
-  "../../docs/performance/parser-benchmark-policy.json",
-  "../generate-owlapi-benchmark-fixtures.cjs",
-  "./BenchmarkPublicApiSurface.java",
-  "./run-java-observation.mjs",
-  "../verify-benchmark-api-semantics.mjs",
-  "./VerifyBenchmarkApiSemantics.java",
-  "./comparison-release-evidence.mjs",
-  "./comparison-subject.mjs",
-  "../performance/subject.mjs",
-  "../performance/runtime-index.mjs",
-  "../performance/dependency-pins.mjs",
-  "../performance/resolution.mjs",
-  "../performance/resolution-probe.mjs",
-  "../performance/worker-environment.mjs",
-  "../../scripts/release-consumer-resolution.mjs",
-  "../../scripts/npm-semver.mjs",
-  "../../scripts/release-artifacts.mjs",
-  "./comparison-public-api.mjs",
-  "./run-import-closure-contract.mjs",
-  "./comparison-writer.mjs",
-  "./comparison-writer-fixtures.mjs",
-  "./run-writer-configuration-contract.mjs",
-  "./run-ontology-parsing-contract.mjs",
-  "./RunOntologyParsingContract.java",
-  "./RunWriterConfigurationContract.java",
-  "./comparison-profile.mjs",
-  "./run-profile-contract.mjs",
-  "./RunOWL2DLProfile.java",
-  "./comparison-configuration.mjs",
-  "./comparison-mutation.mjs",
-  "./comparison-load-publication.mjs",
-  "./comparison-storage.mjs",
-  "./OntologyStorageComparison.java",
-  "./comparison-literal-construction.mjs",
-  "./OntologyLiteralComparison.java",
-  "./comparison-query.mjs",
-  "./OntologyQueryComparison.java",
-  "./comparison-parser-behavior.mjs",
-  "./OntologyParserBehaviorComparison.java",
-  "./comparison-profile-identity.mjs",
-  "./comparison-locality.mjs",
-  "./OntologyLocalityComparison.java",
-  "./comparison-xml-provider.mjs",
-  "./OntologyXmlProviderComparison.java",
-  "./comparison-jsonld.mjs",
-  "./OntologyJsonLdComparison.java",
-  "./comparison-transport.mjs",
-  "./OntologyTransportComparison.java",
-  "./ObserveNetworkContracts.java",
-  "./ObserveCompressionContracts.java",
-  "./ObserveJsonLdTransport.java",
-  "../../docs/compatibility/profiles/java-owlapi-5.5.1/central-observations.json",
-  "./pinned-version.json",
-  "./validate-released-oracle.mjs",
-  "../../docs/compatibility/profiles/java-owlapi-5.5.1/java-dependencies.lock.json",
-  "../../scripts/canonical-json.mjs",
-  "../../scripts/java-toolchain.mjs",
-  "../../scripts/public-registry-consumer.mjs",
-  "../../scripts/public-registry-read.mjs",
-  "../../scripts/package-identity.mjs",
-  "../../.java-version",
-  "../../package-lock.json",
-  "../../test/consumers/browser/import-map/reference-import-map.json",
-];
-
-export { measuredMethodPaths };
-export async function captureHarnessIdentity(commit) {
-  if (commit) {
-    const roster = measuredMethodPaths(
-      readControllerBlob(
-        commit,
-        "util/owlapi-reference/compare-java-js.mjs",
-        repository,
-      ).toString("utf8"),
-    );
-    const paths = roster.map((path) =>
-      posix.normalize("util/owlapi-reference/" + path),
-    );
-    const blobs = new Map(
-      (await gitContentFingerprints(repository, commit, paths)).map((f) => [
-        f.path,
-        f.sha256,
-      ]),
-    );
-    return comparisonIdentity(
-      roster.map((path, i) => [path, blobs.get(paths[i])]),
-    );
-  }
-  return currentHarnessIdentity(comparisonInputs);
-}
+export { captureHarnessIdentity, measuredMethodPaths };
 const jsWorker = fileURLToPath(
   new URL("./run-comparison-js.mjs", import.meta.url),
 );

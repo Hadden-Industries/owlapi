@@ -2403,10 +2403,51 @@ it.each([1, 2, 3])(
   },
 );
 
+it("refuses a deleted worker or a changed roster after loading the method", () => {
+  const program = `
+    import assert from "node:assert/strict";
+    import fs from "node:fs/promises";
+    import { syncBuiltinESMExports } from "node:module";
+    import { mock } from "node:test";
+    import { performanceHarnessIdentity } from "${new URL("./plan.mjs", import.meta.url)}";
+    const read = fs.readFile;
+    let removed = false;
+    mock.method(fs, "readFile", async (path, ...args) => {
+      if (removed && String(path).endsWith("/parser-worker.mjs"))
+        throw Object.assign(Error("Deleted worker"), {code: "ENOENT"});
+      const bytes = await read(path, ...args);
+      if (!removed && String(path).endsWith("/comparison-evidence.mjs"))
+        return Buffer.from(bytes.toString().replace('"util/performance/parser-worker.mjs",', ""));
+      return bytes;
+    });
+    syncBuiltinESMExports();
+    await assert.rejects(performanceHarnessIdentity(), /harness changed: measured input roster/i);
+    removed = true;
+    await assert.rejects(performanceHarnessIdentity(), {code: "ENOENT"});
+  `;
+  execFileSync(process.execPath, ["--input-type=module", "-e", program], {
+    windowsHide: true,
+  });
+});
+
 it.each([
   "worker.mjs",
   new URL("../../package.json", import.meta.url).href,
   "comparison-public-api.mjs",
+  "parser-worker.mjs",
+  "block-observation.mjs",
+  "batch-suite.mjs",
+  "comparison-java-handoff.mjs",
+  "compare-selected-parity.mjs",
+  "provenance.schema.json",
+  "profile-witness.mjs",
+  "owl-contract-sources.json",
+  "benchmark-owlapi-rdfxml.mjs",
+  "RunWithClasspath.java",
+  "run-comparison-job.ps1",
+  ".node-version",
+  "benchmark-policy.json",
+  "run-3.schema.json",
   "run-1.schema.json",
   "run-2.schema.json",
   "npm-semver.mjs",
@@ -2434,7 +2475,7 @@ it.each([
     mock.method(fs, "readFile", (path, ...args) =>
       changed && String(path).endsWith(target) ? Buffer.from("changed") : read(path, ...args));
     syncBuiltinESMExports();
-    if (target.endsWith(".schema.json"))
+    if (target.startsWith("run-") && target.endsWith(".schema.json"))
       await assert.rejects(performanceHarnessIdentity(), /harness changed/i);
     await assert.rejects(runVerifiedController(request, subject, () => assert.fail("dispatched")), /harness changed/i);
     changed = false;

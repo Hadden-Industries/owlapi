@@ -12,10 +12,10 @@ export const comparisonIdentity = (value) => sha256(canonicalJson(value));
 /** Read the literal method roster from its own Git revision without executing historical JS. */
 export function measuredMethodPaths(source) {
   const match =
-    /^const comparisonInputs\s*=\s*(\[(?:\s*"(?:\.{1,2}\/)[a-zA-Z0-9._/-]+"\s*,?)*\s*\]);/mu.exec(
+    /^const\s+comparisonInputs\s*=\s*(\[(?:\s*"(?:\.{1,2}\/)[a-zA-Z0-9._/-]+"\s*,?)*\s*\]);/mu.exec(
       source,
     );
-  if (!match)
+  if (!match || source.match(/\bconst\s+comparisonInputs\b/gu)?.length !== 1)
     throw Error(
       "A recoverable comparison method needs its declared input roster",
     );
@@ -28,20 +28,287 @@ export function measuredMethodPaths(source) {
   return paths;
 }
 
-/** Re-read the controller at each admission, including after a host lock wait. */
-export async function currentHarnessIdentity(loadedPaths) {
-  const controller = "./compare-java-js.mjs";
-  const read = (path) => readFile(new URL(path, import.meta.url));
-  const source = await read(controller);
-  const paths = measuredMethodPaths(source.toString("utf8"));
+// Repository-relative measured inputs. The declaration is also the replay
+// format. Read its Git bytes as data, preserving path spelling and order.
+// Checkout parser implementations are bound separately as the subject.
+const measuredInputs = [
+  ".java-version",
+  ".node-version",
+  ".npmrc",
+  "docs/compatibility/java-api-parity-decisions.json",
+  "docs/compatibility/ontology-resource-limits.json",
+  "docs/compatibility/profiles/java-owlapi-5.5.1/central-observations.json",
+  "docs/compatibility/profiles/java-owlapi-5.5.1/evidence-manifest.json",
+  "docs/compatibility/profiles/java-owlapi-5.5.1/fixture-manifest.json",
+  "docs/compatibility/profiles/java-owlapi-5.5.1/java-dependencies.lock.json",
+  "docs/compatibility/profiles/java-owlapi-5.5.1/provenance.json",
+  "docs/compatibility/profiles/java-owlapi-5.5.1/provenance.schema.json",
+  "docs/performance/benchmark-policy.json",
+  "docs/performance/java-js-memory-budgets.json",
+  "docs/performance/ontology-benchmark-fixtures.json",
+  "docs/performance/parser-benchmark-policy.json",
+  "docs/performance/readings/run-1.schema.json",
+  "docs/performance/readings/run-2.schema.json",
+  "docs/performance/readings/run-3.schema.json",
+  "docs/release/owl-contract-sources.json",
+  "docs/release/support-designation.json",
+  "package-lock.json",
+  "package.json",
+  "scripts/assert-workflow-runtime.mjs",
+  "scripts/canonical-json.mjs",
+  "scripts/comparison-host-lock.mjs",
+  "scripts/dependency-file-access.mjs",
+  "scripts/dependency-graph.mjs",
+  "scripts/dependency-observation.mjs",
+  "scripts/java-toolchain.mjs",
+  "scripts/npm-production-graph.mjs",
+  "scripts/npm-semver.mjs",
+  "scripts/package-identity.mjs",
+  "scripts/performance-inventory.mjs",
+  "scripts/public-registry-consumer.mjs",
+  "scripts/public-registry-read.mjs",
+  "scripts/release-artifacts.mjs",
+  "scripts/release-consumer-resolution.mjs",
+  "scripts/release-controller-blob.mjs",
+  "scripts/release-file-utils.mjs",
+  "scripts/release-identity.mjs",
+  "scripts/release-source-patches.mjs",
+  "test/consumers/browser/import-map/reference-import-map.json",
+  "util/benchmark-owlapi-dl.mjs",
+  "util/benchmark-owlapi-functional.mjs",
+  "util/benchmark-owlapi-java-parity.mjs",
+  "util/benchmark-owlapi-jsonld.mjs",
+  "util/benchmark-owlapi-krss1.mjs",
+  "util/benchmark-owlapi-krss2.mjs",
+  "util/benchmark-owlapi-manchester.mjs",
+  "util/benchmark-owlapi-nquads.mjs",
+  "util/benchmark-owlapi-ntriples.mjs",
+  "util/benchmark-owlapi-owl-to-rdf.mjs",
+  "util/benchmark-owlapi-owlxml.mjs",
+  "util/benchmark-owlapi-rdf-to-owl.mjs",
+  "util/benchmark-owlapi-rdfxml.mjs",
+  "util/benchmark-owlapi-trig.mjs",
+  "util/benchmark-owlapi-turtle.mjs",
+  "util/benchmarkEnvironment.mjs",
+  "util/benchmarkParserControls.mjs",
+  "util/benchmarkParserDocuments.mjs",
+  "util/benchmarkParserRegistries.mjs",
+  "util/benchmarkRdfWorkloads.mjs",
+  "util/benchmarkSampling.mjs",
+  "util/deny-network.mjs",
+  "util/generate-owlapi-benchmark-fixtures.cjs",
+  "util/owlapi-reference/BenchmarkPublicApiSurface.java",
+  "util/owlapi-reference/ComparisonMemoryCheckpoint.java",
+  "util/owlapi-reference/ExpandRdfXmlEntities.java",
+  "util/owlapi-reference/ObserveCompressionContracts.java",
+  "util/owlapi-reference/ObserveJsonLdTransport.java",
+  "util/owlapi-reference/ObserveNetworkContracts.java",
+  "util/owlapi-reference/OntologyJsonLdComparison.java",
+  "util/owlapi-reference/OntologyLiteralComparison.java",
+  "util/owlapi-reference/OntologyLocalityComparison.java",
+  "util/owlapi-reference/OntologyParserBehaviorComparison.java",
+  "util/owlapi-reference/OntologyQueryComparison.java",
+  "util/owlapi-reference/OntologyReferenceContract.java",
+  "util/owlapi-reference/OntologyStorageComparison.java",
+  "util/owlapi-reference/OntologyStructuralComparison.java",
+  "util/owlapi-reference/OntologyTransportComparison.java",
+  "util/owlapi-reference/OntologyXmlProviderComparison.java",
+  "util/owlapi-reference/RunImportClosureContract.java",
+  "util/owlapi-reference/RunOWL2DLProfile.java",
+  "util/owlapi-reference/RunOntologyComparisonCase.java",
+  "util/owlapi-reference/RunOntologyParsingContract.java",
+  "util/owlapi-reference/RunWithClasspath.java",
+  "util/owlapi-reference/RunWriterConfigurationContract.java",
+  "util/owlapi-reference/VerifyBenchmarkApiSemantics.java",
+  "util/owlapi-reference/VerifyBenchmarkIoSemantics.java",
+  "util/owlapi-reference/compare-behavior-observations.mjs",
+  "util/owlapi-reference/compare-java-js.mjs",
+  "util/owlapi-reference/compare-selected-parity.mjs",
+  "util/owlapi-reference/comparison-benchmarks.mjs",
+  "util/owlapi-reference/comparison-blocks.mjs",
+  "util/owlapi-reference/comparison-campaign.mjs",
+  "util/owlapi-reference/comparison-cases.mjs",
+  "util/owlapi-reference/comparison-clock.mjs",
+  "util/owlapi-reference/comparison-configuration.mjs",
+  "util/owlapi-reference/comparison-envelopes.mjs",
+  "util/owlapi-reference/comparison-evidence.mjs",
+  "util/owlapi-reference/comparison-fixture-recovery.json",
+  "util/owlapi-reference/comparison-fixtures.json",
+  "util/owlapi-reference/comparison-fixtures.mjs",
+  "util/owlapi-reference/comparison-format-performance.mjs",
+  "util/owlapi-reference/comparison-frozen-baselines.mjs",
+  "util/owlapi-reference/comparison-functional-witness.mjs",
+  "util/owlapi-reference/comparison-ifcowl.mjs",
+  "util/owlapi-reference/comparison-java-handoff.mjs",
+  "util/owlapi-reference/comparison-java-observation.mjs",
+  "util/owlapi-reference/comparison-job.mjs",
+  "util/owlapi-reference/comparison-jsonld.mjs",
+  "util/owlapi-reference/comparison-literal-construction.mjs",
+  "util/owlapi-reference/comparison-load-publication.mjs",
+  "util/owlapi-reference/comparison-load.mjs",
+  "util/owlapi-reference/comparison-locality.mjs",
+  "util/owlapi-reference/comparison-measurement.mjs",
+  "util/owlapi-reference/comparison-mutation.mjs",
+  "util/owlapi-reference/comparison-oracle.mjs",
+  "util/owlapi-reference/comparison-parser-behavior.mjs",
+  "util/owlapi-reference/comparison-performance.mjs",
+  "util/owlapi-reference/comparison-profile-identity.mjs",
+  "util/owlapi-reference/comparison-profile.mjs",
+  "util/owlapi-reference/comparison-public-api.mjs",
+  "util/owlapi-reference/comparison-query.mjs",
+  "util/owlapi-reference/comparison-rdfxml-expansion.mjs",
+  "util/owlapi-reference/comparison-release-evidence.mjs",
+  "util/owlapi-reference/comparison-report-edition.mjs",
+  "util/owlapi-reference/comparison-report-evidence.mjs",
+  "util/owlapi-reference/comparison-report-git.mjs",
+  "util/owlapi-reference/comparison-report-source-text.mjs",
+  "util/owlapi-reference/comparison-report-versions.mjs",
+  "util/owlapi-reference/comparison-resolution.mjs",
+  "util/owlapi-reference/comparison-scoped-swrl.mjs",
+  "util/owlapi-reference/comparison-statistics.mjs",
+  "util/owlapi-reference/comparison-storage.mjs",
+  "util/owlapi-reference/comparison-subject.mjs",
+  "util/owlapi-reference/comparison-transport.mjs",
+  "util/owlapi-reference/comparison-verdicts.mjs",
+  "util/owlapi-reference/comparison-writer-fixtures.mjs",
+  "util/owlapi-reference/comparison-writer.mjs",
+  "util/owlapi-reference/comparison-xml-provider.mjs",
+  "util/owlapi-reference/fixtures/manchester/phase3-structural.omn",
+  "util/owlapi-reference/fixtures/storage/rdfxml-refinements.ofn",
+  "util/owlapi-reference/historical-reference-distribution.mjs",
+  "util/owlapi-reference/java-helper-build-cache.mjs",
+  "util/owlapi-reference/pinned-version.json",
+  "util/owlapi-reference/profile-authority-amendments.mjs",
+  "util/owlapi-reference/profiling/ReadLoadRecording.java",
+  "util/owlapi-reference/profiling/js-stages.mjs",
+  "util/owlapi-reference/profiling/ontology-loads.mjs",
+  "util/owlapi-reference/profiling/profile-load-worker.mjs",
+  "util/owlapi-reference/profiling/profile-witness.mjs",
+  "util/owlapi-reference/profiling/results.mjs",
+  "util/owlapi-reference/profiling/v8-samples.mjs",
+  "util/owlapi-reference/profiling/webvowl-open.mjs",
+  "util/owlapi-reference/profiling/webvowl-operations.mjs",
+  "util/owlapi-reference/profiling/webvowl-profile.mjs",
+  "util/owlapi-reference/reference-publication-catalogue.json",
+  "util/owlapi-reference/run-comparison-job.ps1",
+  "util/owlapi-reference/run-comparison-js.mjs",
+  "util/owlapi-reference/run-import-closure-contract.mjs",
+  "util/owlapi-reference/run-java-observation.mjs",
+  "util/owlapi-reference/run-ontology-parsing-contract.mjs",
+  "util/owlapi-reference/run-profile-contract.mjs",
+  "util/owlapi-reference/run-writer-configuration-contract.mjs",
+  "util/owlapi-reference/validate-released-oracle.mjs",
+  "util/performance/append-recovery.mjs",
+  "util/performance/batch-baseline.mjs",
+  "util/performance/batch-java.mjs",
+  "util/performance/batch-launch.mjs",
+  "util/performance/batch-memory.mjs",
+  "util/performance/batch-plan.mjs",
+  "util/performance/batch-progress.mjs",
+  "util/performance/batch-reader.mjs",
+  "util/performance/batch-suite.mjs",
+  "util/performance/batch-worker.mjs",
+  "util/performance/binding-probe.mjs",
+  "util/performance/block-host.mjs",
+  "util/performance/block-observation.mjs",
+  "util/performance/block-owner.mjs",
+  "util/performance/block-packed.mjs",
+  "util/performance/block-plan.mjs",
+  "util/performance/block-reader.mjs",
+  "util/performance/block-receipts.mjs",
+  "util/performance/block-subjects.mjs",
+  "util/performance/calculations.mjs",
+  "util/performance/campaign-cli.mjs",
+  "util/performance/campaign-plan.mjs",
+  "util/performance/cli.mjs",
+  "util/performance/comparison.mjs",
+  "util/performance/consumer-entry.mjs",
+  "util/performance/dependency-pins.mjs",
+  "util/performance/failure-outcome.mjs",
+  "util/performance/import-evidence.mjs",
+  "util/performance/in-memory-load.mjs",
+  "util/performance/input-identity.mjs",
+  "util/performance/isolated-observation.mjs",
+  "util/performance/isolated-trial.mjs",
+  "util/performance/load-observation.mjs",
+  "util/performance/measurement-host.mjs",
+  "util/performance/model-outcome.mjs",
+  "util/performance/native-load.mjs",
+  "util/performance/native-trial.mjs",
+  "util/performance/network-clients.mjs",
+  "util/performance/pairing.mjs",
+  "util/performance/parser-contract.mjs",
+  "util/performance/parser-plan.mjs",
+  "util/performance/parser-worker.mjs",
+  "util/performance/plan.mjs",
+  "util/performance/preserve-confirmation.mjs",
+  "util/performance/preserve-reader.mjs",
+  "util/performance/preserve-trials.mjs",
+  "util/performance/preserve-worker.mjs",
+  "util/performance/process-qos.mjs",
+  "util/performance/profile-application.mjs",
+  "util/performance/profile-observation.mjs",
+  "util/performance/profile-owner.mjs",
+  "util/performance/profile-trial.mjs",
+  "util/performance/projection.mjs",
+  "util/performance/records.mjs",
+  "util/performance/resolution-probe.mjs",
+  "util/performance/resolution.mjs",
+  "util/performance/runner.mjs",
+  "util/performance/runtime-index.mjs",
+  "util/performance/runtime-resolution.mjs",
+  "util/performance/structural-outcome.mjs",
+  "util/performance/subject.mjs",
+  "util/performance/verify-inputs.mjs",
+  "util/performance/worker-environment.mjs",
+  "util/performance/worker-guards.mjs",
+  "util/performance/worker-readings.mjs",
+  "util/performance/worker.mjs",
+  "util/third-party-evidence/archive-evidence.mjs",
+  "util/third-party-evidence/digests.mjs",
+  "util/third-party-evidence/format.mjs",
+  "util/third-party-evidence/lock-graph.mjs",
+  "util/verify-benchmark-api-semantics.mjs",
+  "util/verify-benchmark-io-semantics.mjs",
+];
+
+export const measuredOwner = "util/owlapi-reference/comparison-evidence.mjs";
+
+export function harnessPaths(source) {
+  const declarations = source.match(/\bconst\s+measuredInputs\b/gu);
+  const match =
+    /^const\s+measuredInputs\s*=\s*(\[(?:\s*"[a-zA-Z0-9._/-]+"\s*,?)*\s*\]);/mu.exec(
+      source,
+    );
+  if (!match || declarations?.length !== 1)
+    throw Error("Missing or ambiguous measured input roster");
+  const paths = JSON.parse(match[1].replace(/,\s*\]$/u, "]"));
   if (
-    loadedPaths &&
-    comparisonIdentity(loadedPaths) !== comparisonIdentity(paths)
+    !paths.includes(measuredOwner) ||
+    paths.some(
+      (path, i) =>
+        (i > 0 && paths[i - 1] >= path) ||
+        path.split("/").some((part) => !part || part === "." || part === ".."),
+    )
   )
-    throw Error("The comparison harness roster changed after loading");
+    throw Error("Invalid measured input roster");
+  return paths;
+}
+
+/** Re-read the loaded declaration and all inputs again after a host lock wait. */
+export async function currentHarnessIdentity() {
+  const root = new URL("../../", import.meta.url);
+  const read = (path) => readFile(new URL(path, root));
+  const source = await read(measuredOwner);
+  const paths = harnessPaths(source.toString("utf8"));
+  if (comparisonIdentity(measuredInputs) !== comparisonIdentity(paths))
+    throw Error("Performance harness changed: measured input roster");
   const files = [];
   for (const path of paths)
-    files.push([path, sha256(path === controller ? source : await read(path))]);
+    files.push([
+      path,
+      sha256(path === measuredOwner ? source : await read(path)),
+    ]);
   return comparisonIdentity(files);
 }
 

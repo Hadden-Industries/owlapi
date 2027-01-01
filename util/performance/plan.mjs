@@ -1,6 +1,6 @@
 /** Select shared load inputs and plan standalone measurements before any worker starts. Only the private requests contain local paths. */
 import { randomBytes } from "node:crypto";
-import { readFile, readdir } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { currentComparisonRevision } from "../owlapi-reference/comparison-campaign.mjs";
 import {
@@ -17,7 +17,6 @@ import {
 import {
   comparisonIdentity,
   currentHarnessIdentity,
-  sha256,
 } from "../owlapi-reference/comparison-evidence.mjs";
 import { balancedTransport } from "../owlapi-reference/comparison-job.mjs";
 import { selectComparisonEnvelope } from "../owlapi-reference/comparison-envelopes.mjs";
@@ -152,44 +151,11 @@ function select({ fixture, profile, parsingMode, metric }, catalogue, n) {
   return { row, request, entry };
 }
 
-/** Hash the loaded comparison method and the actual performance sources. HEAD alone does not establish cleanliness. */
+/** Check the already compiled validators before hashing the same schema files
+ * with the rest of the measured method. */
 export async function performanceHarnessIdentity() {
-  // Subject installation and package identity also use these implementations
-  // outside the comparison roster. Keep the legacy comparison identity intact.
-  // comparison-fixtures reads the checkout manifest at worker startup.
-  const manifest = "../../package.json";
-  const benchmarks = "../../docs/performance/ontology-benchmark-fixtures.json";
-  const files = [
-    await runSchemaIdentity(),
-    [manifest, sha256(await readFile(new URL(manifest, import.meta.url)))],
-    [benchmarks, sha256(await readFile(new URL(benchmarks, import.meta.url)))],
-  ];
-  for (const file of [
-    "../../scripts/assert-workflow-runtime.mjs",
-    "../../scripts/npm-semver.mjs",
-    "../../scripts/release-artifacts.mjs",
-    "../../scripts/release-consumer-resolution.mjs",
-    "../../scripts/release-identity.mjs",
-    "../../scripts/release-source-patches.mjs",
-    "../third-party-evidence/format.mjs",
-    "../third-party-evidence/lock-graph.mjs",
-    ...(await readdir(import.meta.dirname)).sort(),
-  ]) {
-    if (
-      file.endsWith(".mjs") &&
-      !file.endsWith(".test.mjs") &&
-      file !== "run-write-child.mjs"
-    ) {
-      files.push([
-        file,
-        sha256(await readFile(new URL(file, import.meta.url))),
-      ]);
-    }
-  }
-  return comparisonIdentity({
-    comparison: await currentHarnessIdentity(),
-    files,
-  });
+  await runSchemaIdentity();
+  return currentHarnessIdentity();
 }
 
 /** Bind this invocation before any host-lock wait or acquisition. */

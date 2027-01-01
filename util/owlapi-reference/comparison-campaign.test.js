@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
+import { readControllerBlob } from "../../scripts/release-controller-blob.mjs";
 import {
   PACKAGE_NAME,
   PACKAGE_VERSION,
@@ -18,12 +19,21 @@ import {
   installedContentFiles,
   loadPublicApi,
 } from "./comparison-subject.mjs";
-import { sha256 } from "./comparison-evidence.mjs";
-import { retainedDependencyGraphIdentity } from "./comparison-release-evidence.mjs";
+import {
+  currentHarnessIdentity,
+  harnessPaths,
+  measuredMethodPaths,
+  measuredOwner,
+  sha256,
+} from "./comparison-evidence.mjs";
 import {
   captureHarnessIdentity,
-  captureInstalledIdentity,
-} from "./compare-java-js.mjs";
+  gitContentFingerprints,
+  recordedRoster,
+  reportGit,
+} from "./comparison-report-git.mjs";
+import { retainedDependencyGraphIdentity } from "./comparison-release-evidence.mjs";
+import { captureInstalledIdentity } from "./compare-java-js.mjs";
 import {
   mkdir,
   mkdtemp,
@@ -194,6 +204,114 @@ describe("checkout-local benchmark campaigns", () => {
       await rm(root, { recursive: true, force: true });
     }
   });
+  it("uses only the recorded declaration and preserves historical order", () => {
+    const legacy = 'const comparisonInputs = ["./z", "./compare-java-js.mjs"];';
+    const old = recordedRoster("", () => legacy + '\nthrow Error("retired");');
+    expect(old.names).toEqual(["./z", "./compare-java-js.mjs"]);
+    expect(old.paths).toEqual([
+      "util/owlapi-reference/z",
+      "util/owlapi-reference/compare-java-js.mjs",
+    ]);
+    const absent = () => {
+      throw Error("Missing controller");
+    };
+    expect(() => recordedRoster("", absent)).toThrow(/Missing controller/u);
+    expect(() => recordedRoster("", () => "")).toThrow(/roster/u);
+    expect(() => recordedRoster("", () => legacy + "\n" + legacy)).toThrow(
+      /roster/u,
+    );
+    for (const alias of ["././compare-java-js.mjs", "../../../outside"])
+      expect(() =>
+        recordedRoster("", () => legacy.replace("./z", alias)),
+      ).toThrow(/roster/u);
+    const declaration = (files) =>
+      "const measuredInputs = " + JSON.stringify(files) + ";";
+    const paths = ["a.mjs", measuredOwner];
+    expect(recordedRoster(declaration(paths), absent)).toEqual({
+      names: paths,
+      paths,
+    });
+    for (const bad of [
+      "const measuredInputs = load();",
+      "export const measuredInputs = [];",
+      "const old = measuredInputs;",
+      declaration(["a.mjs"]),
+      declaration(["../outside", measuredOwner]),
+      declaration([measuredOwner, measuredOwner]),
+      declaration(paths) + "\n" + declaration(paths),
+      declaration(paths) + " " + declaration(paths),
+    ])
+      expect(() => recordedRoster(bad, () => legacy)).toThrow(/roster/u);
+  });
+
+  it("binds live producers and refuses an empty revision", async () => {
+    const paths = harnessPaths(
+      await readFile(join(repository, measuredOwner), "utf8"),
+    );
+    const { rows } = JSON.parse(
+      await readFile(
+        join(repository, "tooling/architecture/performance-producers.json"),
+        "utf8",
+      ),
+    );
+    for (const { role, paths: inputs } of rows)
+      if (role === "producer")
+        for (const file of inputs) expect(paths).toContain(file);
+    await expect(captureHarnessIdentity("")).rejects.toThrow();
+  });
+
+  it("matches the named revision exactly when the bound checkout bytes match", async () => {
+    const revision = reportGit(repository, ["rev-parse", "HEAD"]).trim();
+    const paths = harnessPaths(
+      await readFile(join(repository, measuredOwner), "utf8"),
+    );
+    const tracked = new Set(
+      reportGit(repository, ["ls-tree", "-rz", "--name-only", revision]).split(
+        "\0",
+      ),
+    );
+    const committed = await gitContentFingerprints(
+      repository,
+      revision,
+      paths.filter((path) => tracked.has(path)),
+    );
+    const files = [];
+    for (const path of paths)
+      files.push({
+        path,
+        sha256: sha256(await readFile(join(repository, path))),
+      });
+    const live = await currentHarnessIdentity();
+    expect(await captureHarnessIdentity()).toBe(live);
+    expect((await captureHarnessIdentity(revision)) === live).toBe(
+      committed.length === files.length &&
+        committed.every(
+          ({ path, sha256 }, i) =>
+            path === files[i].path && sha256 === files[i].sha256,
+        ),
+    );
+  });
+
+  it("replays the signed controller roster before cutover", async () => {
+    const revision = "a252aba81cf17f799ac42de4f7c22c93020a09cf";
+    const source = readControllerBlob(
+      revision,
+      "util/owlapi-reference/compare-java-js.mjs",
+      repository,
+    );
+    expect(measuredMethodPaths(source.toString("utf8"))).toHaveLength(113);
+    await expect(
+      gitContentFingerprints(repository, revision, [
+        measuredOwner,
+        "util/performance/deleted-worker.mjs",
+      ]),
+    ).rejects.toThrow(/Required path missing/u);
+    // Independent SHA-256 over Git blobs with the original relative labels.
+    expect(await captureHarnessIdentity(revision)).toBe(
+      "f9809d0da9fd756492099b06236fa608b779e63d4be0b2e23d75a7df761dfdd4",
+    );
+  });
+
   it("verifies the original method roster after later harness inputs are added", async () => {
     expect(
       await captureHarnessIdentity("1718abca47cd09962ff19fb7faed4897a45e6712"),

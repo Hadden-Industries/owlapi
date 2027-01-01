@@ -2,7 +2,17 @@ import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
-import { sha256 } from "./comparison-evidence.mjs";
+import { posix } from "node:path";
+import { fileURLToPath } from "node:url";
+import { readControllerBlob } from "../../scripts/release-controller-blob.mjs";
+import {
+  comparisonIdentity,
+  currentHarnessIdentity,
+  harnessPaths,
+  measuredMethodPaths,
+  measuredOwner,
+  sha256,
+} from "./comparison-evidence.mjs";
 
 export const reportDirectoryPath = "docs/performance";
 export const reportFile = "owlapi-performance-and-compatibility.html";
@@ -21,6 +31,58 @@ export function reportGit(repository, args) {
     "git",
     ["--no-replace-objects", "--no-lazy-fetch", ...args],
     { ...options, cwd: repository },
+  );
+}
+
+/** A missing or malformed historical declaration must never use live inputs. */
+export function recordedRoster(evidence, readLegacy) {
+  if (/\bmeasuredInputs\b/u.test(evidence)) {
+    const paths = harnessPaths(evidence);
+    return { names: paths, paths };
+  }
+  // Old digests used relative labels in declaration order. Normalize only
+  // for the Git lookup, never for the labels in the original hash.
+  const names = measuredMethodPaths(readLegacy());
+  const paths = names.map((name) =>
+    posix.normalize("util/owlapi-reference/" + name),
+  );
+  assert.ok(
+    new Set(paths).size === paths.length &&
+      paths.every((path) => path !== ".." && !path.startsWith("../")),
+    "Invalid historical input roster",
+  );
+  return { names, paths };
+}
+
+const localRepository = fileURLToPath(new URL("../../", import.meta.url));
+
+export async function captureHarnessIdentity(
+  commit,
+  repository = localRepository,
+) {
+  if (commit === undefined) return currentHarnessIdentity();
+  assert.match(commit, /^[a-f0-9]{40}$/u);
+  const read = (path) =>
+    readControllerBlob(commit, path, repository).toString("utf8");
+  const exists = reportGit(repository, [
+    "ls-tree",
+    "--name-only",
+    commit,
+    "--",
+    measuredOwner,
+  ]);
+  const { names, paths } = recordedRoster(
+    exists ? read(measuredOwner) : "",
+    () => read("util/owlapi-reference/compare-java-js.mjs"),
+  );
+  const blobs = new Map(
+    (await gitContentFingerprints(repository, commit, paths)).map((file) => [
+      file.path,
+      file.sha256,
+    ]),
+  );
+  return comparisonIdentity(
+    names.map((name, i) => [name, blobs.get(paths[i])]),
   );
 }
 

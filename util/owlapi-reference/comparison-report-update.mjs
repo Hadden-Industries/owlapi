@@ -23,7 +23,6 @@ import {
   sep,
 } from "node:path";
 import { physicalComparisonPath } from "./comparison-subject.mjs";
-import { captureHarnessIdentity } from "./compare-java-js.mjs";
 import {
   acquireComparisonLock,
   comparisonIdentity,
@@ -58,6 +57,7 @@ import {
 } from "./comparison-report-evidence.mjs";
 import { checkReportPredecessor } from "./comparison-report-edition.mjs";
 import {
+  captureHarnessIdentity,
   isAncestor,
   reportGit,
   reportDirectoryPath,
@@ -190,7 +190,7 @@ async function verifyMethodRevision(repository, method, digest, target) {
     "The measured method is outside the selected lineage",
   );
   assert.equal(
-    await captureHarnessIdentity(method),
+    await captureHarnessIdentity(method, repository),
     digest,
     "The measured harness differs from its proposed Git revision",
   );
