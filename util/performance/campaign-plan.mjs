@@ -1,6 +1,7 @@
 /** Freeze one roster and input order for all participants before dispatch. */
 import { randomBytes } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
+import { recordedLoadLimits } from "../owlapi-reference/comparison-envelopes.mjs";
 import { comparisonIdentity } from "../owlapi-reference/comparison-evidence.mjs";
 import {
   admitBenchmarkPolicy,
@@ -106,8 +107,7 @@ function projectedBytes(plan, cases, share, follows) {
       arch: "x64",
       cpu: "CPU",
       runtime: plan.treatment?.node ?? "v26.15.1",
-      heapMiB: plan.treatment ? 2048 : 4096,
-      jobMiB: plan.treatment ? 4096 : 8192,
+      ...recordedLoadLimits(plan.envelope),
       affinity: "all",
       power: "balanced",
       qos: "normal",

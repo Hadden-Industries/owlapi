@@ -19,7 +19,10 @@ import {
   currentHarnessIdentity,
 } from "../owlapi-reference/comparison-evidence.mjs";
 import { balancedTransport } from "../owlapi-reference/comparison-job.mjs";
-import { selectComparisonEnvelope } from "../owlapi-reference/comparison-envelopes.mjs";
+import {
+  recordedLoadLimits,
+  selectComparisonEnvelope,
+} from "../owlapi-reference/comparison-envelopes.mjs";
 import { admitBenchmarkReference } from "../owlapi-reference/comparison-oracle.mjs";
 import { isCurrentLoad } from "./pairing.mjs";
 import { loadingInputs } from "./input-identity.mjs";
@@ -242,8 +245,7 @@ export async function loadEnvelope(envelopeName, cases) {
     { envelopeName: envelopeName ?? "standard" },
     cases.map((item) => item.fixture),
   );
-  if (envelope.name === "javaRdfLoad")
-    throw Error("javaRdfLoad requires a guarded paired campaign");
+  recordedLoadLimits(envelope.name, envelope);
   return envelope;
 }
 
@@ -360,9 +362,12 @@ export async function planMeasurement(values, saved, invocation) {
   const requested = saved?.cases ?? expand(values);
   const { catalogue, selected } = await selectLoads(requested, rules);
   const cases = selected.map((item) => item.row);
-  checkStandaloneSize({ ...base, rounds, packages: [{}] }, cases);
   const envelope = await loadEnvelope(
     saved?.plan.envelope ?? values.envelope,
+    cases,
+  );
+  checkStandaloneSize(
+    { ...base, rounds, packages: [{}], envelope: envelope.name },
     cases,
   );
   const seed = saved?.plan.seed ?? randomBytes(4).toString("hex");

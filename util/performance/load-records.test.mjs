@@ -2,7 +2,8 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { benchmarkPolicy } from "./plan.mjs";
+import { recordedLoadLimits } from "../owlapi-reference/comparison-envelopes.mjs";
+import { benchmarkPolicy, loadEnvelope } from "./plan.mjs";
 import { isLoadPlan, isScheduled, validCampaignControls } from "./pairing.mjs";
 import {
   campaignRunBytes,
@@ -70,8 +71,8 @@ async function example(scheduled) {
       arch: "x64",
       cpu: "CPU",
       runtime: "v26.15.1",
-      heapMiB: 4096,
-      jobMiB: 8192,
+      heapMiB: 2048,
+      jobMiB: 4096,
       affinity: "all",
       power: "balanced",
       qos: "normal",
@@ -142,6 +143,49 @@ test.each([true, false])(
   },
 );
 
+test.each(["standard", "constrainedHost"])(
+  "the selected %s budget matches the run-3 epoch",
+  async (name) => {
+    const selected = await loadEnvelope(name, []);
+    expect(recordedLoadLimits(name, selected)).toEqual({
+      heapMiB: selected.nodeHeapMiB,
+      jobMiB: selected.windowsJobMiB,
+    });
+    expect(() =>
+      recordedLoadLimits(name, { ...selected, budgetSha256: "0".repeat(64) }),
+    ).toThrow(/policy/);
+  },
+);
+
+test.each([true, false])(
+  "load limits follow the named policy, scheduled=%s",
+  async (scheduled) => {
+    const header = await example(scheduled);
+    const { plan, cases, run } = header;
+    for (const envelope of ["comparisonJob", "javaRdfLoad", "unknown"])
+      expect(() => planDigest({ ...plan, envelope }, cases)).toThrow();
+    for (const change of [
+      { heapMiB: 4096 },
+      { jobMiB: 8192 },
+      { platform: "linux", heapMiB: 4096, jobMiB: null },
+    ]) {
+      const bad = structuredClone(header);
+      Object.assign(bad.run.environment, change);
+      await expect(createRun(directory, bad)).rejects.toThrow(
+        /load envelope limits/,
+      );
+    }
+    plan.envelope = "constrainedHost";
+    await expect(createRun(directory, header)).rejects.toThrow(
+      /load envelope limits/,
+    );
+    Object.assign(run.environment, { heapMiB: 384, jobMiB: 1024 });
+    const writer = await createRun(directory, header);
+    const saved = await readRun(await writer.seal("interrupted"));
+    expect(saved.run.environment).toEqual(run.environment);
+  },
+);
+
 test("each share needs both exact controls under the admitted revision", async () => {
   const { plan, cases } = await example(true);
   expect(() =>
@@ -189,6 +233,7 @@ test.each([1, 2])(
     for (const key of ["mode", "protocol", "engine", "revision", "controls"])
       delete plan[key];
     plan.schema = schema;
+    Object.assign(run.environment, { heapMiB: 4096, jobMiB: 8192 });
     if (schema === 2) delete run.roster;
     expect(isLoadPlan(plan)).toBe(true);
     await expect(createRun(directory, header)).rejects.toThrow(/read-only/);

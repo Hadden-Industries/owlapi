@@ -57,8 +57,8 @@ function participant(slot) {
       arch: "x64",
       cpu: "CPU",
       runtime: "v26.15.1",
-      heapMiB: 4096,
-      jobMiB: 8192,
+      heapMiB: 2048,
+      jobMiB: 4096,
       affinity: "all",
       power: "balanced",
       qos: "normal",
@@ -205,6 +205,12 @@ async function witness(directory) {
 
   const scratch = () => mkdtemp(join(directory, "example-"));
   for (const [change, reason] of [
+    [
+      (_header, _rows, run) => {
+        Object.assign(run.environment, { heapMiB: 4096, jobMiB: 8192 });
+      },
+      /load envelope limits/,
+    ],
     [
       (header, rows) => {
         header.controls[0].input = sha;

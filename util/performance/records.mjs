@@ -70,6 +70,7 @@ import {
 import {
   assertComparisonMemory,
   recordedComparisonLimits,
+  recordedLoadLimits,
 } from "../owlapi-reference/comparison-envelopes.mjs";
 import { validateJavaSettings } from "../owlapi-reference/comparison-java-observation.mjs";
 import { comparisonJobMemory } from "../owlapi-reference/comparison-measurement.mjs";
@@ -2085,6 +2086,7 @@ function checkPlanPrefix(plan, cases) {
   const currentLoad = family === "load";
   if (plan.schema === 3) {
     if (!currentLoad) return checkProgramPlan(plan, cases);
+    recordedLoadLimits(plan.envelope);
     const { rules, revision, controls } = plan;
     admitBenchmarkPolicy({ ...rules, revision, controls });
     for (const { version } of plan.packages)
@@ -2412,8 +2414,7 @@ export function checkStandaloneSize(plan, cases, header) {
       arch: "x",
       cpu: "x",
       runtime: "x",
-      heapMiB: 1,
-      jobMiB: 1,
+      ...recordedLoadLimits(plan.envelope),
       affinity: "x",
       power: "x",
       qos: "x",
@@ -2562,6 +2563,13 @@ function participantCases(plan, cases, run) {
   const currentLoad = isCurrentLoad(plan);
   if (currentLoad) {
     check(run, "run", 3, "load");
+    const { heapMiB, jobMiB } = recordedLoadLimits(plan.envelope);
+    const host = run.environment;
+    if (
+      host.heapMiB !== heapMiB ||
+      host.jobMiB !== (host.platform === "win32" ? jobMiB : null)
+    )
+      throw Error("Invalid load envelope limits");
     if (isScheduled(plan) !== (run.campaign !== null))
       throw Error("Run does not match load mode");
   } else check(run, "run", plan.schema, preserve ? "preserve" : "");

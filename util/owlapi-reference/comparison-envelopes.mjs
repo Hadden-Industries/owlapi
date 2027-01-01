@@ -375,6 +375,23 @@ export function recordedComparisonLimits(name) {
   return { windowsJobMiB, nodeHeapMiB, javaHeapMiB: javaMaxHeapMiB };
 }
 
+/** JS ontology-load/1 records carry only a name. Bind it to the run-3
+ * epoch on replay and verify the actual policy at selection time. */
+export function recordedLoadLimits(name, selected) {
+  if (name === "javaRdfLoad")
+    throw Error("javaRdfLoad requires a guarded paired campaign");
+  const { nodeHeapMiB, windowsJobMiB } = recordedComparisonLimits(name);
+  if (
+    selected &&
+    (selected.name !== name ||
+      selected.budgetSha256 !== replayPolicy.sha256 ||
+      selected.nodeHeapMiB !== nodeHeapMiB ||
+      selected.windowsJobMiB !== windowsJobMiB)
+  )
+    throw Error("Unexpected load envelope policy");
+  return { heapMiB: nodeHeapMiB, jobMiB: windowsJobMiB };
+}
+
 /** Structural replay uses the original policy, independent of the current file.
  * The enclosing plan must independently bind the original selection and guard.
  * An internally consistent record proves neither intent nor runtime behavior. */
