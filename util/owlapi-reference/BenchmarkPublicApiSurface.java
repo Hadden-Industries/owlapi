@@ -248,8 +248,6 @@ public final class BenchmarkPublicApiSurface {
 
   private record BenchmarkDef(String id, LongSupplier operation) {}
 
-  // The legacy timing request has no progress channel. Keep the memory
-  // trial's existing top-level sampleId and checkpoint protocol independent.
   private record TimingProgress(String executionId, String caseId, String sampleId) {
     void send(String kind, Map<String, Object> values) throws Exception {
       Map<String, Object> message = new LinkedHashMap<>(values);
@@ -281,6 +279,21 @@ public final class BenchmarkPublicApiSurface {
     Path specPath = Path.of(args[0]);
     var specNode = JSON.readTree(Files.readString(specPath));
     boolean memoryTrial = specNode.has("sampleId");
+    if (memoryTrial == specNode.has("timingProgress")) {
+      throw new IllegalArgumentException("Expected either a memory trial or timing progress");
+    }
+    TimingProgress progress = null;
+    if (!memoryTrial) {
+      var channel = specNode.required("timingProgress");
+      progress = new TimingProgress(channel.required("executionId").textValue(),
+          channel.required("caseId").textValue(), channel.required("sampleId").textValue());
+      if (progress.executionId() == null || progress.executionId().isBlank()
+          || progress.caseId() == null || progress.caseId().isBlank()
+          || progress.sampleId() == null || progress.sampleId().isBlank()
+          || !specNode.required("javaObservation").booleanValue()) {
+        throw new IllegalArgumentException("Invalid timing progress or JVM observation");
+      }
+    }
     int warmupCount = specNode.path("warmupCount").asInt();
     int runCount = specNode.path("runCount").asInt();
     Path fixturesDir = Path.of(specNode.get("fixturesDirectory").asText());
@@ -1439,17 +1452,12 @@ public final class BenchmarkPublicApiSurface {
               }));
     }
 
-    TimingProgress progress = null;
-    if (!memoryTrial && specNode.has("timingProgress")) {
-      var channel = specNode.required("timingProgress");
-      progress = new TimingProgress(channel.required("executionId").asText(),
-          channel.required("caseId").asText(), channel.required("sampleId").asText());
+    if (!memoryTrial) {
       progress.send("ready", Map.of(
           "javaVersion", System.getProperty("java.version"),
           "owlapiVersion", VersionInfo.getVersionInfo().getVersion(),
           "maxHeapMiB", Runtime.getRuntime().maxMemory() / (1024 * 1024)));
     }
-    List<Map<String, Object>> results = new ArrayList<>();
     for (BenchmarkDef bench : benchmarks) {
       if (!filterIds.isEmpty() && !filterIds.contains(bench.id)) {
         continue;
@@ -1476,66 +1484,49 @@ public final class BenchmarkPublicApiSurface {
         return;
       }
 
+      timeGroup(bench, progress, warmupCount, runCount);
+    }
+
+    if (memoryTrial) throw new IllegalArgumentException("Unknown memory workload");
+    var channel = specNode.required("timingProgress");
+    ComparisonMemoryCheckpoint.writeJvm(JSON, specPath, specNode, channel, channel);
+    progress.send("sample", Map.of("status", "completed"));
+  }
+
+  private static void timeGroup(BenchmarkDef bench, TimingProgress progress, int warmupCount,
+      int runCount) throws Exception {
+    System.gc();
+    long coldStartNs = System.nanoTime();
+    long verificationCount = bench.operation.getAsLong();
+    double firstUseWallMs = roundMs(System.nanoTime() - coldStartNs);
+    progress.observe(bench.id, "first-use", 0, verificationCount, Map.of("wallMs", firstUseWallMs));
+    for (int w = 0; w < warmupCount; w++) {
+      long count = bench.operation.getAsLong();
+      progress.observe(bench.id, "warmup", w, count, null);
+    }
+
+    for (int r = 0; r < runCount; r++) {
       System.gc();
-      long coldStartNs = System.nanoTime();
-      long verificationCount = bench.operation.getAsLong();
-      double firstUseWallMs = roundMs(System.nanoTime() - coldStartNs);
-      if (progress != null) {
-        progress.observe(bench.id, "first-use", 0, verificationCount, Map.of("wallMs", firstUseWallMs));
+      long beforeHeap = usedHeap();
+      long startNs = System.nanoTime();
+      long count = bench.operation.getAsLong();
+      long elapsedNs = System.nanoTime() - startNs;
+      long afterHeap = Math.max(beforeHeap, usedHeap());
+      if (count != verificationCount) {
+        throw new IllegalStateException(
+            "Non-deterministic verification count for "
+                + bench.id
+                + ": "
+                + count
+                + " != "
+                + verificationCount);
       }
-      for (int w = 0; w < warmupCount; w++) {
-        long count = bench.operation.getAsLong();
-        if (progress != null) progress.observe(bench.id, "warmup", w, count, null);
-      }
-
-      List<Map<String, Object>> measurements = new ArrayList<>();
-
-      for (int r = 0; r < runCount; r++) {
-        System.gc();
-        long beforeHeap = usedHeap();
-        long startNs = System.nanoTime();
-        long count = bench.operation.getAsLong();
-        long elapsedNs = System.nanoTime() - startNs;
-        long afterHeap = Math.max(beforeHeap, usedHeap());
-        if (count != verificationCount) {
-          throw new IllegalStateException(
-              "Non-deterministic verification count for "
-                  + bench.id
-                  + ": "
-                  + count
-                  + " != "
-                  + verificationCount);
-        }
-        double wallMs = roundMs(elapsedNs);
-        long heapDelta = afterHeap - beforeHeap;
-        Map<String, Object> m = new LinkedHashMap<>();
-        m.put("wallMs", wallMs);
-        m.put("retainedHeapDeltaBytes", heapDelta);
-        measurements.add(m);
-        if (progress != null) progress.observe(bench.id, "measured", r, count, m);
-      }
-
-      Map<String, Object> row = new LinkedHashMap<>();
-      row.put("id", bench.id);
-      row.put("verificationCount", verificationCount);
-      row.put("firstUseWallMs", firstUseWallMs);
-      row.put("measurements", measurements);
-      results.add(row);
+      double wallMs = roundMs(elapsedNs);
+      long heapDelta = afterHeap - beforeHeap;
+      Map<String, Object> m = new LinkedHashMap<>();
+      m.put("wallMs", wallMs);
+      m.put("retainedHeapDeltaBytes", heapDelta);
+      progress.observe(bench.id, "measured", r, count, m);
     }
-
-    if (progress != null) {
-      if (specNode.has("javaObservation")) {
-        var channel = specNode.required("timingProgress");
-        ComparisonMemoryCheckpoint.writeJvm(JSON, specPath, specNode, channel, channel);
-      }
-      progress.send("sample", Map.of("status", "completed"));
-      return;
-    }
-    Map<String, Object> output = new LinkedHashMap<>();
-    output.put("javaVersion", System.getProperty("java.version"));
-    output.put("javaVmName", System.getProperty("java.vm.name"));
-    output.put("owlapiVersion", VersionInfo.getVersionInfo().getVersion());
-    output.put("results", results);
-    System.out.println(JSON.writeValueAsString(output));
   }
 }

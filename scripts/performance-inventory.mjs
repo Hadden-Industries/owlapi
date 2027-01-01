@@ -312,7 +312,7 @@ function javaClockOwner(file, method, events, rows) {
   )
     id = "legacy-java";
   if (
-    method === "main" &&
+    method === "timeGroup" &&
     posix.basename(file) === "BenchmarkPublicApiSurface.java" &&
     operation ===
       "nanoTime operation.getAsLong nanoTime operation.getAsLong nanoTime operation.getAsLong nanoTime"

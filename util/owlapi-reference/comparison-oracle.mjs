@@ -404,6 +404,20 @@ export async function admitBenchmarkReference(environment, directory) {
       compileBenchmarkMemoryWorker(tools, directory, classpath),
     // Keep source-file execution and its fixed output and timeout limits.
     async runTiming(spec, prepare) {
+      if (typeof prepare !== "function")
+        throw Error("Java timing requires guarded sampler preparation");
+      if (
+        spec.javaObservation !== true ||
+        Object.hasOwn(spec, "sampleId") ||
+        !["executionId", "caseId", "sampleId"].every(
+          (key) =>
+            typeof spec.timingProgress?.[key] === "string" &&
+            spec.timingProgress[key].trim(),
+        )
+      )
+        throw Error(
+          "Java timing requires a progress channel and JVM observation",
+        );
       const requestPath = join(directory, "spec.json");
       await writeFile(requestPath, JSON.stringify(spec), { flag: "wx" });
       const worker = await prepareJavaWorker(
@@ -426,27 +440,15 @@ export async function admitBenchmarkReference(environment, directory) {
       );
       // Streaming trials use the same direct source-file JVM. The guarded
       // sampler owns the deadline and observes child close on every path.
-      if (prepare) {
-        const { timeout, maxBuffer, env } = worker.options;
-        return prepare({
-          ...worker,
-          options: { env, killSignal: "SIGKILL" },
-          requestPath,
-          argumentFile: worker.args[0].slice(1),
-          timeout,
-          maxBuffer,
-        });
-      }
-      const result = await executeComparisonProcess(
-        worker.file,
-        worker.args,
-        worker.options,
-      );
-      if (result.exitCode !== 0)
-        throw Error(
-          `Java benchmark execution failed (status ${result.exitCode}):\n${result.stderr}`,
-        );
-      return JSON.parse(result.stdout.trim());
+      const { timeout, maxBuffer, env } = worker.options;
+      return prepare({
+        ...worker,
+        options: { env, killSignal: "SIGKILL" },
+        requestPath,
+        argumentFile: worker.args[0].slice(1),
+        timeout,
+        maxBuffer,
+      });
     },
   };
 }

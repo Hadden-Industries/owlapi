@@ -1204,6 +1204,14 @@ describe("native dependency graph contract", () => {
       expect(check).toThrow("Independent measurement clock: " + file);
       tree.set(file, source);
     }
+    const [group] = table.rows.find((row) => row.id === "group-java").paths;
+    const nativeGroup = tree.get(group);
+    tree.set(
+      group,
+      nativeGroup.replace("void timeGroup(", "void directTiming("),
+    );
+    expect(check).toThrow("Independent measurement clock: " + group);
+    tree.set(group, nativeGroup);
     const producer = table.rows.find((row) => row.id === "legacy-java");
     const [file] = producer.paths;
     const source = tree.get(file);

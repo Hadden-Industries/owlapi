@@ -409,7 +409,7 @@
       "output": "Ordered native phases and private Java pins for comparison runs",
       "readers": "Sealed program writer and batch-reader.mjs",
       "replacement": "admitBenchmarkReference in comparison-oracle.mjs",
-      "parity": "Compare selected IDs and reject wrong classpath.",
+      "parity": "Compare selected IDs and reject wrong classpath, missing sampler preparation, absent progress or mixed memory requests before worker launch.",
       "retirement": "Independent source launcher removed. Retain the baseline reader while referenced."
     },
     {
@@ -470,15 +470,15 @@
       "paths": [
         "util/owlapi-reference/BenchmarkPublicApiSurface.java"
       ],
-      "callers": "Comparison and baseline JVM launches",
-      "subject": "Released Java classpath or separate pinned source oracle",
+      "callers": "batch-launch.mjs via the guarded sampler for timing and prepareBenchmarkMemory for cold trials",
+      "subject": "Released Java classpath",
       "operation": "Time first use and whole measured groups. Warmups and memory checkpoint trials are untimed.",
       "metrics": "System.nanoTime rounded to 0.001 ms per batch, nonnegative retained heap delta bytes",
-      "output": "Native group readings without summaries or a single memory trial",
-      "readers": "comparison-benchmarks.mjs and memory sampler",
+      "output": "Ordered timing progress and JVM receipt or a single untimed memory trial",
+      "readers": "batch-progress.mjs and memory sampler",
       "replacement": "Java workload via locked launcher",
       "parity": "Match batch work, warmups and first-use boundaries.",
-      "retirement": "Keep native workload. Remove duplicate lifecycle after migration."
+      "retirement": "Keep timeGroup and untimed checkpoints. Direct timing execution and aggregate output retired."
     },
     {
       "id": "group-semantic-controller",

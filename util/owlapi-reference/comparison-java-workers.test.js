@@ -282,6 +282,29 @@ function observation(phase, index, measurement) {
   };
 }
 
+test("Java timing refuses direct execution before preparing any worker", async () => {
+  const reference = await admitBenchmarkReference(environment, root);
+  const spec = { timingProgress: ids, javaObservation: true };
+  await expect(reference.runTiming(spec)).rejects.toThrow(
+    "guarded sampler preparation",
+  );
+  for (const invalid of [
+    {},
+    { ...spec, timingProgress: { ...ids, caseId: "" } },
+    { ...spec, javaObservation: false },
+    { ...spec, sampleId: "java-cold-0" },
+  ])
+    await expect(reference.runTiming(invalid, sample)).rejects.toThrow(
+      "progress channel and JVM observation",
+    );
+  for (const file of ["spec.json", "java-arguments.txt"])
+    await expect(readFile(join(root, file))).rejects.toMatchObject({
+      code: "ENOENT",
+    });
+  expect(compiler).not.toHaveBeenCalled();
+  expect(sample).not.toHaveBeenCalled();
+});
+
 async function prepareTiming() {
   const reference = await admitBenchmarkReference(
     environment,
