@@ -1,5 +1,6 @@
 import {
   analyzeBalancedLoads,
+  localBalancedAnalysis,
   balancedLoadPlan,
 } from "./comparison-blocks.mjs";
 
@@ -125,6 +126,14 @@ test("verified equal installations preserve intervals and cannot earn speedup", 
     Array(plan.repetitions).fill(variant === "A" ? 100_000 : 80_000),
   );
   const ordinary = analyzeBalancedLoads(plan, data);
+  for (const measurement of [undefined, { status: "diagnostic" }])
+    expect(localBalancedAnalysis(ordinary, measurement)).toEqual({
+      ...ordinary,
+      status: "diagnostic",
+    });
+  expect(localBalancedAnalysis(ordinary, { status: "timing-review" })).toEqual(
+    ordinary,
+  );
   expect(ordinary).toMatchObject({
     status: "speedup",
     sign: { lower: 0.8, upper: 0.8, confidence: 0.96875, below: 6, equal: 0 },

@@ -101,6 +101,14 @@ export function analyzeBalancedLoads(
   };
 }
 
+// The interval remains descriptive without verified work, controls and host.
+export function localBalancedAnalysis(analysis, measurement) {
+  return analysis.status === "speedup" &&
+    measurement?.status !== "timing-review"
+    ? { ...analysis, status: "diagnostic" }
+    : analysis;
+}
+
 function settleWarmups(trials, repetitions) {
   const tail = trials.map((values) => Math.log(median(values.slice(-2))));
   const noise = Math.sqrt(

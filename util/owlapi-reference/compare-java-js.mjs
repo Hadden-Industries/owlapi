@@ -40,6 +40,7 @@ import {
 } from "./comparison-campaign.mjs";
 import {
   analyzeBalancedLoads,
+  localBalancedAnalysis,
   balancedParticipants,
 } from "./comparison-blocks.mjs";
 import {
@@ -1809,7 +1810,27 @@ export function readLegacyBlockView(
     previousPaths,
     undefined,
     verifiedWorkers,
-  );
+  ).then(localBlockView);
+}
+
+// Apply presentation policy only at the two local read boundaries. Completion
+// hashes the original statistical analysis even for a diagnostic attempt.
+function localBlockView(view) {
+  // Every nested input is already frozen. Reuse large private attachments.
+  const cases = view.cases.map((row) => {
+    const { balanced } = row;
+    if (!balanced) return row;
+    const analysis = localBalancedAnalysis(balanced.analysis, view.measurement);
+    if (analysis === balanced.analysis) return row;
+    return Object.freeze({
+      ...row,
+      balanced: Object.freeze({
+        ...balanced,
+        analysis: Object.freeze(analysis),
+      }),
+    });
+  });
+  return Object.freeze({ ...view, cases: Object.freeze(cases) });
 }
 
 async function replayBlockView(
@@ -2035,9 +2056,16 @@ async function replayBlockView(
   }
   // The protected owner matched this seal to the native stream and the
   // launch receipts to replay.ordered. Direct handoffs have no host proof.
-  // Balanced completion verifies its own pilot/confirmation disposition.
   let measurement;
-  if (host && !plan.balanced) {
+  if (host) {
+    if (plan.balanced?.mode === "confirmation") {
+      const { pilot } = protocols.balanced;
+      assert.equal(typeof pilot?.timingEligible, "boolean");
+      assert.equal(
+        protocols.measurement.pilotTimingEligible,
+        pilot.timingEligible,
+      );
+    }
     assert.equal(host.sha256, replay.receipt.telemetry);
     measurement = assessCampaignMeasurement({
       executionId: attempt.executionId,
@@ -4931,7 +4959,7 @@ export async function reopenProtectedBlock(
     replayBlockView,
     previousPaths,
   );
-  return view;
+  return localBlockView(view);
 }
 
 async function measureProtectedBlock(request, environment, output, owner) {

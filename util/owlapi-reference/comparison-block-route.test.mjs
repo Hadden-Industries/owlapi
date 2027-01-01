@@ -533,7 +533,10 @@ jest.unstable_mockModule("./comparison-performance.mjs", () => ({
         importCounts: sha256("counts"),
         ...(untimed
           ? { outcome: sha256("model") }
-          : { load: [900, 600], manager: [800, 450] }),
+          : fault === "cpu-control" &&
+              consumerDirectory === join(scratch[0], "consumer")
+            ? { load: [1800, 1200], manager: [1600, 900] }
+            : { load: [900, 600], manager: [800, 450] }),
       };
     }
     events.push(sampleId);
@@ -977,6 +980,20 @@ windows.each([
   60000,
 );
 
+function activityClock() {
+  // Roster IDs use new Date(), while worker windows use Date.now().
+  jest.useFakeTimers({
+    now: 1500,
+    doNotFake: [
+      "nextTick",
+      "performance",
+      "hrtime",
+      "setImmediate",
+      "queueMicrotask",
+    ],
+  });
+}
+
 windows.each([
   ["cpu-quiet", 0, null],
   ["cpu-limit", 25, null],
@@ -989,17 +1006,7 @@ windows.each([
     events = [];
     phase = "job";
     fault = kind;
-    // Roster IDs use new Date(), while worker windows use Date.now().
-    jest.useFakeTimers({
-      now: 1500,
-      doNotFake: [
-        "nextTick",
-        "performance",
-        "hrtime",
-        "setImmediate",
-        "queueMicrotask",
-      ],
-    });
+    activityClock();
     try {
       fixtureConsumer(root);
       const reply = await runBlockCampaign(
@@ -1281,6 +1288,98 @@ windows.each(["planned", "warmup-unsettled", "below-resolution"])(
       });
       expect(reply.completion.receipt.name).toBe("block-completion.json");
     } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  },
+  60000,
+);
+
+windows.each([
+  ["control", "cpu-quiet", null],
+  ["control", "cpu-busy", "background-cpu-limit-exceeded"],
+  ["control", "cpu-missing", "host-accounting-incomplete"],
+  ["control", "cpu-control", "comparable-work-unverified"],
+  ["confirmation", "cpu-quiet", null],
+  ["confirmation", "cpu-busy", "pilot-timing-unverified"],
+])(
+  "balanced %s verifies sealed activity and controls after %s",
+  async (mode, kind, reason) => {
+    root = await mkdtemp(join(await realpath(tmpdir()), "block-balanced-"));
+    events = [];
+    phase = "job";
+    fault = kind;
+    activityClock();
+    try {
+      fixtureConsumer(root);
+      const schedule = (attempt, ...args) =>
+        load(
+          "schedule",
+          ...selection(join(root, "records"), "javaRdfLoad", "direct-load"),
+          "--campaign",
+          root,
+          "--suite",
+          "paired-corpus",
+          "--packed",
+          "--offline",
+          "--balanced",
+          "js-js",
+          "--reserved-host",
+          "--background-cpu-limit",
+          "25",
+          "--attempt",
+          attempt,
+          ...args,
+        );
+      const verify = ({ output, runs, pin }) =>
+        load(
+          "verify",
+          "--output",
+          output,
+          ...runs.flatMap((file) => ["--run", file]),
+          "--pin",
+          JSON.stringify(pin),
+        );
+      let reply;
+      if (mode === "confirmation") {
+        const pilot = await schedule("pilot", "--balanced-pilot");
+        const view = await verify(pilot);
+        expect(view.cases[0].balanced.mode).toBe("pilot");
+        expect(view.measurement).toMatchObject({
+          status: reason ? "diagnostic" : "timing-review",
+          reasons: reason ? ["background-cpu-limit-exceeded"] : [],
+        });
+        // A quiet confirmation cannot repair an unverified pilot.
+        phase = "job";
+        fault = "cpu-quiet";
+        jest.setSystemTime(1500);
+        reply = await schedule(
+          "confirm",
+          "--pilot-attempt",
+          "pilot",
+          "--block-pilot",
+          JSON.stringify(pilot.completion),
+        );
+      } else {
+        reply = await schedule("control", "--balanced-blocks", "2");
+      }
+      const view = await verify(reply);
+      expect(view.eligible).toBe(false);
+      expect(view.control.status).toBe(
+        kind === "cpu-control" ? "fail" : "pass",
+      );
+      expect(view.cases[0].balanced.mode).toBe(mode);
+      expect(view.measurement).toMatchObject({
+        status: reason ? "diagnostic" : "timing-review",
+        reasons: reason ? [reason] : [],
+        hostEvidenceSha256: view.receipt.telemetry,
+        missing: [],
+      });
+      expect(view.measurement.completedWorkers).toBe(view.attachments.length);
+      expect(JSON.stringify(view.measurement)).not.toMatch(
+        /processor|workerWindow|observations|producers/u,
+      );
+    } finally {
+      jest.useRealTimers();
       await rm(root, { recursive: true, force: true });
     }
   },
