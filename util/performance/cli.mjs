@@ -12,6 +12,7 @@ import {
 import { parserContract } from "./parser-contract.mjs";
 import {
   defaultRunDirectory,
+  preflightRecovery,
   preflightRuns,
   planDigest,
   readRun,
@@ -330,6 +331,8 @@ async function withProfiles(
     },
     {
       preflight: async () => {
+        await prepareProfileDirectory(directory, { create: false });
+        preflightRecovery(directory);
         const references =
           options.references &&
           (await verifiedReferences(
@@ -344,7 +347,7 @@ async function withProfiles(
           references,
         );
         // Recovery can write. Reject indirect stores before touching a partial.
-        await prepareProfileDirectory(directory);
+        await prepareProfileDirectory(directory, { create: true });
         return requests;
       },
     },

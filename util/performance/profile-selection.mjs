@@ -20,11 +20,11 @@ import {
 } from "./profile-application.mjs";
 import { benchmarkPolicy, resolveLoads, selectLoads } from "./plan.mjs";
 
-export async function prepareProfileDirectory(directory) {
+export async function prepareProfileDirectory(directory, { create }) {
   const { physicalAncestor, createRunDirectory } =
     await import("./block-owner.mjs");
   await physicalAncestor(directory);
-  await createRunDirectory(directory, 0o700);
+  if (create) await createRunDirectory(directory, 0o700);
 }
 
 const root = resolve(import.meta.dirname, "../..");

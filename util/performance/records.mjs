@@ -4255,6 +4255,22 @@ export function campaignFamily(directory, campaign, onTrial) {
   return discover([directory], campaign, [], undefined, { onTrial }).records;
 }
 
+function recoveryPlan(directory, onIncompleteOpening, campaign) {
+  const unfinished = new Set();
+  const { records, pending } = discover([directory], campaign, [], {
+    onIncompleteOpening,
+    unfinished,
+  });
+  if (!campaign) preflightRuns(directory, true, unfinished);
+  return { records, pending };
+}
+
+// Check under the lock before acquiring inputs. Discard the snapshot:
+// recovery must check again and report untouched opening fragments itself.
+export function preflightRecovery(directory) {
+  recoveryPlan(directory, () => {});
+}
+
 /** With the host lock held, recover valid prefixes. Rename alone commits even when a complete end was flushed.
  * An explicit reporter lets callers continue past untouched, unverified opening fragments.
  */
@@ -4264,12 +4280,11 @@ export async function recoverRuns(
   campaign,
   validate,
 ) {
-  const unfinished = new Set();
-  const { records, pending } = discover([directory], campaign, [], {
+  const { records, pending } = recoveryPlan(
+    directory,
     onIncompleteOpening,
-    unfinished,
-  });
-  if (!campaign) preflightRuns(directory, true, unfinished);
+    campaign,
+  );
   validate?.(records);
   const recovered = [];
   for (const { path, partial, session, prefix } of pending) {

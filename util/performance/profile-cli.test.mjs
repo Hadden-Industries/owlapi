@@ -8,9 +8,11 @@ import {
   mkdirSync,
   mkdtempSync,
   readdirSync,
+  readFileSync,
   realpathSync,
   rmSync,
   symlinkSync,
+  writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
@@ -67,6 +69,13 @@ jest.unstable_mockModule("./records.mjs", () => ({
   defaultRunDirectory: () => records.defaultRunDirectory(home),
   readRun,
   recoverRuns,
+}));
+
+const selection = await import("./profile-selection.mjs");
+const profileRequests = jest.fn(selection.profileRequests);
+jest.unstable_mockModule("./profile-selection.mjs", () => ({
+  ...selection,
+  profileRequests,
 }));
 
 const { performanceCommand } = await import("../performance.mjs");
@@ -131,8 +140,10 @@ test("invalid selections and indirect stores refuse before recovery or launch", 
     code: "ENOENT",
   });
   expect(existsSync(absent)).toBe(false);
+  profileRequests.mockClear();
   for (const store of [link, join(link, "missing", "current")])
     await expect(select(store, home)).rejects.toThrow(/Indirect/u);
+  expect(profileRequests).not.toHaveBeenCalled();
   expect(readdirSync(target)).toEqual([]);
   expect(recoverRuns).not.toHaveBeenCalled();
   expect(measurePreparedProfile).not.toHaveBeenCalled();
@@ -218,4 +229,51 @@ test("packed selection runs each profile under one lock with fresh scratch and o
   expect(scratch.size).toBe(2);
   expect(acquisitions - before).toBe(1);
   expect(locked).toBe(false);
+});
+
+test("profile admits the store before preparation and still reports torn openings at recovery", async () => {
+  const store = join(home, "mixed");
+  mkdirSync(store);
+  const opening = join(store, "20261231T110000Z-123456aa.opening");
+  writeFileSync(opening, '{"t":');
+  const prepare = () =>
+    performanceCommand([
+      "profile",
+      "--directory",
+      store,
+      "--part",
+      "application",
+      "--prepare",
+    ]);
+  profileRequests.mockImplementationOnce(() => {
+    expect(locked).toBe(true);
+    return [];
+  });
+  const before = profileRequests.mock.calls.length;
+  const recovered = recoverRuns.mock.calls.length;
+  for (const suffix of [".jsonl", ".partial.jsonl", ".opening"]) {
+    const file = join(store, "20261231T110000Z-123456ab" + suffix);
+    const bytes = '{"schema":2}\n';
+    writeFileSync(file, bytes);
+    await expect(prepare()).rejects.toThrow(
+      /Unsupported run version 2.*recorded reader/u,
+    );
+    expect(profileRequests).toHaveBeenCalledTimes(before);
+    expect(recoverRuns).toHaveBeenCalledTimes(recovered);
+    expect(readFileSync(file, "utf8")).toBe(bytes);
+    rmSync(file);
+  }
+  recoverRuns.mockImplementationOnce(records.recoverRuns);
+  const report = jest.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    await expect(prepare()).resolves.toEqual([]);
+    expect(report.mock.calls).toEqual([
+      ["Unverified incomplete opening: " + opening],
+    ]);
+    expect(readFileSync(opening, "utf8")).toBe('{"t":');
+    expect(profileRequests).toHaveBeenCalledTimes(before + 1);
+    expect(locked).toBe(false);
+  } finally {
+    report.mockRestore();
+  }
 });
