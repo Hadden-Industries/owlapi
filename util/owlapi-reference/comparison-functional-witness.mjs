@@ -2,33 +2,75 @@ import { realpath } from "node:fs/promises";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { isStrictDescendantPath } from "../../scripts/release-file-utils.mjs";
+import {
+  requiresAnnotationWitness,
+  reviewedFixtureControl,
+} from "./comparison-fixtures.mjs";
 
-/** Select the allowance for the two pinned, import-free ICEO corpus loads. */
-export function iceoCorpusWitnessLimit(
+export function corpusWitnessLimit(
   caseId,
   document,
   { behaviorProfileId, scenario, parsingMode, imports },
 ) {
+  const policy = reviewedFixtureControl(document)?.functionalWitness;
   if (
-    ((parsingMode === "compatible" &&
-      caseId ===
-        "06ce3d9156e894b423935ebfaee2302bf32adb4c33e9e1cde06bd6a6cdea213b") ||
-      (parsingMode === "strict" &&
-        caseId ===
-          "2f06c85120f0ee524bc4f02e3b7d9fbc48e8de7bd4af928cfd138dcf705df2f8")) &&
-    document?.id === "obo-iceo" &&
-    document.sha256 ===
-      "b647e59b45ce38ddd30c06213058d9a58164b20a73dbf297e7b327a93c8c7f51" &&
-    document.documentIRI === "http://purl.obolibrary.org/obo/iceo.owl" &&
-    document.syntax === "rdfxml" &&
-    behaviorProfileId === "normative-v1" &&
-    scenario === "direct-load" &&
-    imports?.length === 0
+    policy &&
+    behaviorProfileId === policy.behaviorProfileId &&
+    scenario === policy.scenario &&
+    Array.isArray(imports) &&
+    imports.length === policy.importCount &&
+    policy.cases.some(
+      (row) => row.caseId === caseId && row.parsingMode === parsingMode,
+    )
   )
-    return 128 * 1024 ** 2;
+    return policy.maxOutputBytes;
 }
 
-/** Bind a matched ICEO observation to the exact model consumed by the Java oracle. */
+/** The worker independently verifies the controller's request. */
+export function requestedWitnessLimit(request) {
+  const limit = request.functionalWitnessLimit;
+  if (limit === undefined) return;
+  if (
+    request.input !== request.document?.id ||
+    limit !== corpusWitnessLimit(request.caseId, request.document, request)
+  )
+    throw Error(
+      "The requested output limit is outside the reviewed corpus case",
+    );
+  return limit;
+}
+
+export function observeAnnotationWitness(ontology, { input, document }) {
+  const policy = reviewedFixtureControl(document)?.annotationWitness;
+  if (input !== document?.id && policy)
+    throw Error("The requested witness does not match the document");
+  if (!policy && requiresAnnotationWitness(input))
+    throw Error("The comparison control document changed");
+  if (!policy) return {};
+  const { property, domain, value, annotation } = policy;
+  const iriValue = (iri) => iri?.value ?? null;
+  const witnesses = { domain: false, publisherValue: false };
+  for (const axiom of ontology.getAxioms()) {
+    if (
+      axiom.kind === "OWLAnnotationPropertyDomainAxiom" &&
+      iriValue(axiom.property.iri) === property &&
+      iriValue(axiom.domain) === domain
+    ) {
+      witnesses.domain = true;
+    }
+    if (
+      axiom.kind === "OWLAnnotationAssertionAxiom" &&
+      iriValue(axiom.property.iri) === annotation &&
+      iriValue(axiom.subject) === property &&
+      iriValue(axiom.value) === value
+    ) {
+      witnesses.publisherValue = true;
+    }
+  }
+  return witnesses;
+}
+
+/** Bind a matched observation to the exact model consumed by the Java oracle. */
 export function assertFunctionalWitnessObservation(
   witness,
   limit,
@@ -47,9 +89,7 @@ export function assertFunctionalWitnessObservation(
       (witness.artifact?.name !== "js-model.ofn" ||
         witness.artifact.byteLength > limit))
   )
-    throw Error(
-      "The ICEO Functional witness must record the bounded Java input",
-    );
+    throw Error("The Functional witness must record the bounded Java input");
 }
 
 /** Use the selected subject's storer and owner preferences for an untimed witness. */

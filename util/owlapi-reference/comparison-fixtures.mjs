@@ -13,7 +13,7 @@ import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { createGunzip } from "node:zlib";
-import { sha256 } from "./comparison-evidence.mjs";
+import { comparisonIdentity, sha256 } from "./comparison-evidence.mjs";
 import {
   rdfXmlCharacterReferenceKind,
   rdfXmlDerivationSource,
@@ -178,11 +178,6 @@ export function generatedFixture(id, documentIRI, syntax, text) {
   };
 }
 
-const manchesterControlUrl = new URL(
-  "./fixtures/manchester/phase3-structural.omn",
-  import.meta.url,
-);
-
 const example = "https://owlapi.example.test/comparison/";
 const turtleHeader = "@prefix owl: <http://www.w3.org/2002/07/owl#> .\n";
 const oboPublisher = "https://purl.obolibrary.org";
@@ -274,12 +269,24 @@ export const comparisonWitnesses = Object.freeze([
 </rdf:RDF>
 `,
   ),
-  generatedFixture(
-    "cgmes-range-less",
-    "https://owlapi.example.test/comparison/cgmes.rdf",
-    "rdfxml",
-    cgmesWitness,
-  ),
+  {
+    ...generatedFixture(
+      "cgmes-range-less",
+      "https://owlapi.example.test/comparison/cgmes.rdf",
+      "rdfxml",
+      cgmesWitness,
+    ),
+    verification: {
+      scenarios: {
+        annotationWitness: {
+          property: "urn:owlapi:cgmes:property",
+          domain: "urn:owlapi:cgmes:Class",
+          value: "urn:owlapi:cgmes:Resistance",
+          annotation: "urn:owlapi:cgmes:dataType",
+        },
+      },
+    },
+  },
   relativeRoot,
   ...relativeModules,
   ...propertyRoleWitnesses(),
@@ -364,6 +371,89 @@ export const comparisonWitnesses = Object.freeze([
     ),
   ].map((fixture) => ({ ...fixture, suite: "java-permissive" })),
 ]);
+
+export const documentIdentity = ({
+  id,
+  sha256,
+  byteLength,
+  syntax,
+  documentIRI,
+}) => ({
+  id,
+  sha256: sha256 ?? null,
+  byteLength: byteLength ?? null,
+  syntax: syntax ?? null,
+  documentIRI,
+});
+
+// Only the checked-in catalogue can grant a witness allowance or a local
+// repository read. Bind each policy to the same identity sent to both engines.
+const reviewedControls = (() => {
+  const rows = [];
+  for (const fixture of [
+    ...comparisonCatalogue.fixtures,
+    ...comparisonWitnesses,
+  ]) {
+    const { annotationWitness, functionalWitness } =
+      fixture.verification?.scenarios ?? {};
+    const repository = fixture.acquisition === "repository";
+    if (!annotationWitness && !functionalWitness && !repository) continue;
+    rows.push({
+      document: documentIdentity(fixture),
+      ...(annotationWitness ? { annotationWitness } : {}),
+      ...(functionalWitness ? { functionalWitness } : {}),
+      ...(repository
+        ? {
+            repository: {
+              source: fixture.source,
+              path: fixture.syntaxCoverage.source,
+            },
+          }
+        : {}),
+    });
+  }
+  if (
+    comparisonIdentity(rows) !==
+    "df23cef241a3705791061b9bbac625f7f8ddf144a41ecc382f1f59ca0834681d"
+  )
+    throw Error("The reviewed comparison controls changed");
+  return new Map(structuredClone(rows).map((row) => [row.document.id, row]));
+})();
+
+export function requiresAnnotationWitness(input) {
+  return Boolean(reviewedControls.get(input)?.annotationWitness);
+}
+
+export function reviewedFixtureControl(document) {
+  const row = reviewedControls.get(document?.id);
+  if (!row) return;
+  if (
+    !Object.entries(row.document).every(
+      ([key, value]) => document?.[key] === value,
+    )
+  )
+    return;
+  return structuredClone(row);
+}
+
+function repositoryControl(fixture) {
+  const control = reviewedControls.get(fixture.id)?.repository;
+  if (
+    !control &&
+    fixture.acquisition !== "repository" &&
+    fixture.source.kind !== "repository-control"
+  )
+    return;
+  if (
+    !control ||
+    !reviewedFixtureControl(fixture) ||
+    fixture.acquisition !== "repository" ||
+    fixture.syntaxCoverage?.source !== control.path ||
+    comparisonIdentity(fixture.source) !== comparisonIdentity(control.source)
+  )
+    throw Error("Unrecognized repository fixture pin");
+  return new URL(control.path, import.meta.url);
+}
 
 /** Admit the legacy benchmark metadata without copying local evidence paths.
  * These roots are opt-in and never expand an ordinary comparison suite. */
@@ -646,6 +736,7 @@ export async function resolveComparisonFixture(
     );
   }
   assertFixturePin(fixture);
+  const repository = repositoryControl(fixture);
   const derivation = rdfXmlDerivationSource(
     fixture,
     environment.catalogue ?? comparisonCatalogue,
@@ -668,11 +759,9 @@ export async function resolveComparisonFixture(
       Readable.from([fixture.source.text]),
     );
   }
-  if (fixture.source.kind === "repository-manchester-control") {
-    if (fixture.id !== "syntax-manchester")
-      throw new Error("Unrecognized repository Manchester fixture pin");
+  if (repository) {
     return publishPinnedBytes(path, fixture, () =>
-      createReadStream(manchesterControlUrl),
+      createReadStream(repository),
     );
   }
   if (!prepare) {

@@ -71,6 +71,22 @@ test("offline Manchester and JSON-LD materialization uses the exact control byte
       );
       expect(await verifyPinnedFile(path, fixture)).toBe(true);
     }
+    // A cached copy must not bypass admission for a substituted local source.
+    const root = cases[0].input;
+    for (const change of [
+      { id: "other" },
+      { source: { kind: "generated", text: "" } },
+      { syntaxCoverage: undefined },
+      { syntaxCoverage: { ...root.syntaxCoverage, source: "../package.json" } },
+      { sha256: "0".repeat(64) },
+    ])
+      await expect(
+        resolveComparisonFixture(
+          { ...root, ...change },
+          { cacheDirectory: directory, offline: true },
+          true,
+        ),
+      ).rejects.toThrow(/repository fixture pin/u);
     expect(comparisonSyntaxes.manchester.format).toBe("MANCHESTER");
     expect(comparisonSyntaxes.jsonld.format).toBe("JSON_LD");
   } finally {

@@ -3,7 +3,8 @@ import { basename, dirname, join } from "node:path";
 import { comparisonSyntaxes } from "./comparison-fixtures.mjs";
 import {
   createFunctionalWitnessWriter,
-  iceoCorpusWitnessLimit,
+  observeAnnotationWitness,
+  requestedWitnessLimit,
 } from "./comparison-functional-witness.mjs";
 import {
   comparisonStageFailure as failure,
@@ -38,37 +39,6 @@ const ontologyIdentity = (ontology) => ({
   ontologyIRI: iriValue(ontology.getOntologyID().ontologyIRI),
   versionIRI: iriValue(ontology.getOntologyID().versionIRI),
 });
-
-function cgmesWitnesses(ontology, input) {
-  if (input !== "entsoe-cgmes-eq" && input !== "cgmes-range-less") return {};
-  const cim = "http://iec.ch/TC57/CIM100#";
-  const real = input === "entsoe-cgmes-eq";
-  const property = real ? cim + "ACLineSegment.r" : "urn:owlapi:cgmes:property";
-  const domain = real ? cim + "ACLineSegment" : "urn:owlapi:cgmes:Class";
-  const value = real ? cim + "Resistance" : "urn:owlapi:cgmes:Resistance";
-  const annotation = real
-    ? "http://iec.ch/TC57/1999/rdf-schema-extensions-19990926#dataType"
-    : "urn:owlapi:cgmes:dataType";
-  const witnesses = { domain: false, publisherValue: false };
-  for (const axiom of ontology.getAxioms()) {
-    if (
-      axiom.kind === "OWLAnnotationPropertyDomainAxiom" &&
-      iriValue(axiom.property.iri) === property &&
-      iriValue(axiom.domain) === domain
-    ) {
-      witnesses.domain = true;
-    }
-    if (
-      axiom.kind === "OWLAnnotationAssertionAxiom" &&
-      iriValue(axiom.property.iri) === annotation &&
-      iriValue(axiom.subject) === property &&
-      iriValue(axiom.value) === value
-    ) {
-      witnesses.publisherValue = true;
-    }
-  }
-  return witnesses;
-}
 
 async function storeModel(
   api,
@@ -722,7 +692,7 @@ async function observe(request, directory) {
     })),
     witnesses: request.observeScopedRules
       ? { scopedRules: observeScopedRules(ontology, request.document.sha256) }
-      : cgmesWitnesses(ontology, request.input),
+      : observeAnnotationWitness(ontology, request),
   };
   await publishComparisonJson(directory, "js-source-load.json", result);
   if (request.compareStructure && request.scenario === "closure-roundtrip") {
@@ -746,24 +716,18 @@ async function observe(request, directory) {
         directory,
       );
     }
-    const limit = request.functionalWitnessLimit;
+    const limit = requestedWitnessLimit(request);
     let writer = manager;
     if (limit !== undefined) {
-      if (
-        request.input !== request.document.id ||
-        limit !==
-          iceoCorpusWitnessLimit(request.caseId, request.document, request)
-      )
-        throw Error(
-          "The requested output limit is outside the ICEO corpus case",
-        );
       writer = await createFunctionalWitnessWriter(
         request.packageDirectory,
         manager,
         limit,
       );
       if (writer.maxOutputBytes !== limit)
-        throw Error("The ICEO witness writer did not use the corpus allowance");
+        throw Error(
+          "The Functional witness writer did not use the corpus allowance",
+        );
     }
     result.functional = await storeModel(
       api,

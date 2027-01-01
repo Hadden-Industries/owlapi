@@ -747,7 +747,7 @@
       ],
       "acquisition": "repository",
       "source": {
-        "kind": "repository-manchester-control"
+        "kind": "repository-control"
       },
       "syntaxCoverage": {
         "kind": "project-authored-control",
@@ -2581,7 +2581,13 @@
       "licenseLead": "Repository Apache 2.0 lead",
       "verification": {
         "scenarios": {
-          "nativeClosureWriter": true
+          "nativeClosureWriter": true,
+          "annotationWitness": {
+            "property": "http://iec.ch/TC57/CIM100#ACLineSegment.r",
+            "domain": "http://iec.ch/TC57/CIM100#ACLineSegment",
+            "value": "http://iec.ch/TC57/CIM100#Resistance",
+            "annotation": "http://iec.ch/TC57/1999/rdf-schema-extensions-19990926#dataType"
+          }
         }
       },
       "role": "root"
@@ -4779,7 +4785,27 @@
       "licenseLead": "CC BY 4.0",
       "role": "root",
       "historicalLoad": "strict",
-      "versionIriOrSourceLead": "https://raw.githubusercontent.com/ontoice/ICEO/master/src/iceo_merged.owl"
+      "versionIriOrSourceLead": "https://raw.githubusercontent.com/ontoice/ICEO/master/src/iceo_merged.owl",
+      "verification": {
+        "scenarios": {
+          "functionalWitness": {
+            "behaviorProfileId": "normative-v1",
+            "scenario": "direct-load",
+            "importCount": 0,
+            "maxOutputBytes": 134217728,
+            "cases": [
+              {
+                "parsingMode": "compatible",
+                "caseId": "06ce3d9156e894b423935ebfaee2302bf32adb4c33e9e1cde06bd6a6cdea213b"
+              },
+              {
+                "parsingMode": "strict",
+                "caseId": "2f06c85120f0ee524bc4f02e3b7d9fbc48e8de7bd4af928cfd138dcf705df2f8"
+              }
+            ]
+          }
+        }
+      }
     },
     {
       "id": "obo-ico",

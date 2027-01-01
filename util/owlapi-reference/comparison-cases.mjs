@@ -4,6 +4,7 @@ import {
   comparisonFixtureIndex,
   comparisonWitnesses,
   declaredIdentity,
+  documentIdentity,
   generatedFixture,
 } from "./comparison-fixtures.mjs";
 import {
@@ -11,7 +12,7 @@ import {
   matchesOntologyClosure,
   sha256,
 } from "./comparison-evidence.mjs";
-import { iceoCorpusWitnessLimit } from "./comparison-functional-witness.mjs";
+import { corpusWitnessLimit } from "./comparison-functional-witness.mjs";
 import { scopedRuleExpectation } from "./comparison-scoped-swrl.mjs";
 import { oracleVersion, pinnedSourceOracle } from "./comparison-oracle.mjs";
 import { configurationComparisonCases } from "./comparison-configuration.mjs";
@@ -209,19 +210,7 @@ function importedDocuments(
   );
 }
 
-export const documentIdentity = ({
-  id,
-  sha256,
-  byteLength,
-  syntax,
-  documentIRI,
-}) => ({
-  id,
-  sha256: sha256 ?? null,
-  byteLength: byteLength ?? null,
-  syntax: syntax ?? null,
-  documentIRI,
-});
+export { documentIdentity };
 
 const importIdentities = (imports) =>
   imports.map(([ontologyIRI, document]) => ({
@@ -826,7 +815,7 @@ export function comparisonCases(request, catalogue = comparisonCatalogue) {
         };
         const caseId = comparisonIdentity(definition);
         const functionalWitnessLimit = pairedCorpus
-          ? iceoCorpusWitnessLimit(caseId, input, definition)
+          ? corpusWitnessLimit(caseId, input, definition)
           : undefined;
         return {
           caseId,

@@ -19,7 +19,9 @@ import {
 } from "./comparison-campaign.mjs";
 import {
   assertFunctionalWitnessObservation,
-  iceoCorpusWitnessLimit,
+  corpusWitnessLimit,
+  observeAnnotationWitness,
+  requestedWitnessLimit,
 } from "./comparison-functional-witness.mjs";
 
 import {
@@ -130,16 +132,59 @@ test("the pinned ICEO corpus grants the larger witness only to its Normative v1 
       bytes: 128 * 1024 ** 2,
     },
   ]);
+  for (const { caseId, definition, input, functionalWitnessLimit } of covered) {
+    const request = {
+      ...definition,
+      caseId,
+      input: input.id,
+      document: definition.input,
+      functionalWitnessLimit,
+    };
+    expect(request.document).toMatchObject({
+      id: "obo-iceo",
+      sha256:
+        "b647e59b45ce38ddd30c06213058d9a58164b20a73dbf297e7b327a93c8c7f51",
+      documentIRI: "http://purl.obolibrary.org/obo/iceo.owl",
+      syntax: "rdfxml",
+      byteLength: 37320151,
+    });
+    expect(requestedWitnessLimit(request)).toBe(134217728);
+    for (const change of [
+      { caseId: covered.find((row) => row.caseId !== caseId).caseId },
+      { behaviorProfileId: "java-owlapi-5.5.1" },
+      { scenario: "closure-roundtrip" },
+      { imports: [input] },
+      { imports: undefined },
+      { document: { ...input, sha256: "0".repeat(64) } },
+      { document: { ...input, documentIRI: "urn:other" } },
+      { document: { ...input, syntax: "turtle" } },
+      { document: { ...input, byteLength: 1 } },
+      { document: { ...input, id: "other" }, input: "other" },
+    ]) {
+      const altered = { ...request, ...change };
+      expect(
+        corpusWitnessLimit(altered.caseId, altered.document, altered),
+      ).toBeUndefined();
+      expect(() => requestedWitnessLimit(altered)).toThrow(/reviewed corpus/u);
+    }
+    for (const change of [
+      { input: "other" },
+      { functionalWitnessLimit: 134217729 },
+    ])
+      expect(() => requestedWitnessLimit({ ...request, ...change })).toThrow(
+        /reviewed corpus/u,
+      );
+  }
   const [{ caseId, definition, input }] = covered;
   expect(
-    iceoCorpusWitnessLimit(
+    corpusWitnessLimit(
       caseId,
       { ...input, sha256: "0".repeat(64) },
       definition,
     ),
   ).toBeUndefined();
   expect(
-    iceoCorpusWitnessLimit(caseId, input, { ...definition, imports: [input] }),
+    corpusWitnessLimit(caseId, input, { ...definition, imports: [input] }),
   ).toBeUndefined();
   const [outsideCorpus] = comparisonCases({
     input: ["obo-iceo"],
@@ -172,6 +217,70 @@ test("the pinned ICEO corpus grants the larger witness only to its Normative v1 
     variants.every((entry) => entry.functionalWitnessLimit === undefined),
   ).toBe(true);
 });
+
+test.each([
+  [
+    "entsoe-cgmes-eq",
+    "http://iec.ch/TC57/CIM100#ACLineSegment.r",
+    "http://iec.ch/TC57/CIM100#ACLineSegment",
+    "http://iec.ch/TC57/CIM100#Resistance",
+    "http://iec.ch/TC57/1999/rdf-schema-extensions-19990926#dataType",
+  ],
+  [
+    "cgmes-range-less",
+    "urn:owlapi:cgmes:property",
+    "urn:owlapi:cgmes:Class",
+    "urn:owlapi:cgmes:Resistance",
+    "urn:owlapi:cgmes:dataType",
+  ],
+])(
+  "the %s annotation witness follows the pinned document",
+  (input, p, d, v, a) => {
+    const [{ definition }] = comparisonCases({ input });
+    const request = { input, document: definition.input };
+    const domain = {
+      kind: "OWLAnnotationPropertyDomainAxiom",
+      property: { iri: { value: p } },
+      domain: { value: d },
+    };
+    const assertion = {
+      kind: "OWLAnnotationAssertionAxiom",
+      property: { iri: { value: a } },
+      subject: { value: p },
+      value: { value: v },
+    };
+    const observe = (axioms, selected = request) =>
+      observeAnnotationWitness({ getAxioms: () => axioms }, selected);
+    expect(observe([domain, assertion])).toEqual({
+      domain: true,
+      publisherValue: true,
+    });
+    expect(observe([domain, { ...assertion, value: { value: d } }])).toEqual({
+      domain: true,
+      publisherValue: false,
+    });
+    expect(observe([assertion])).toEqual({
+      domain: false,
+      publisherValue: true,
+    });
+    expect(() => observe([], { ...request, input: "other" })).toThrow(
+      /document/u,
+    );
+    for (const patch of [
+      { sha256: "0".repeat(64) },
+      { documentIRI: undefined },
+    ])
+      expect(() =>
+        observe([], { input, document: { ...definition.input, ...patch } }),
+      ).toThrow(/document changed/u);
+    expect(
+      observe([domain, assertion], {
+        input: "other",
+        document: { ...definition.input, id: "other" },
+      }),
+    ).toEqual({});
+  },
+);
 
 test("ICEO verification accepts the exact completed witness or a diagnostic refusal", () => {
   const limit = 128 * 1024 ** 2;
