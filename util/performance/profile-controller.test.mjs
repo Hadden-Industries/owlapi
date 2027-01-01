@@ -448,6 +448,7 @@ windows(
         executionId: ids.executionId,
         sourceTransport: "string",
         behaviorProfileId: "normative-v1",
+        loaderOptions: { remoteImports: false, missingImportHandling: "throw" },
         performance: { sampleId, warmups: 2, repetitions: 1, loadOnly: true },
       });
       expect(Boolean(settings.witnessOnly)).toBe(control);

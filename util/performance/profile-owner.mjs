@@ -34,6 +34,7 @@ import {
 } from "../owlapi-reference/profiling/profile-load-worker.mjs";
 import { assertWitnessBudget } from "../owlapi-reference/profiling/profile-witness.mjs";
 import { batchBinding } from "./batch-progress.mjs";
+import { loadingInputs, pairedLoaderOptions } from "./input-identity.mjs";
 import { dependencyPins } from "./dependency-pins.mjs";
 import {
   compileNativeLoads,
@@ -286,6 +287,15 @@ async function select(options, scratch, method, installation) {
   if (witnessOutputBytes !== undefined) assert.equal(fixture, load.fixture);
   const [input] = await resolveLoads(selected, catalogue, cache, false);
   await verifyInputs([input]);
+  if (options.method === "v8-stages") {
+    assert.deepEqual({ ...load, ...loadingInputs(input) }, load);
+    if (options.baseline)
+      assert.equal(
+        entry.caseId,
+        options.baseline.caseId,
+        "Changed profile case",
+      );
+  }
   const envelope = await loadEnvelope("standard", [load]);
   // The host guard is standard. The JFR diagnostic historically set only
   // -Xmx2048m, leaving initial heap and collector to the verified JDK.
@@ -384,6 +394,12 @@ export async function planProfile(values, scratch, method) {
       ),
       "Profile baseline differs from verified reference",
     );
+    if (options.method === "v8-stages")
+      assert.deepEqual(
+        input.loaderOptions,
+        pairedLoaderOptions(reference.definition),
+        "Profile loader differs from verified reference",
+      );
   } else assert.equal(reference, undefined, "Unexpected profile reference");
   const requests = [{ options, input }];
   const frozen = comparisonIdentity({ plan, cases, requests });

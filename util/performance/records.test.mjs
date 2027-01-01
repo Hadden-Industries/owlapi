@@ -8034,7 +8034,18 @@ async function profileExample(method, fixture = series.fixture) {
           metric: "ontology.load",
           sourceTransport: "file-stream",
         }
-      : { ...cases[0], fixture, metric: "ontology.load" },
+      : {
+          ...cases[0],
+          fixture,
+          metric: "ontology.load",
+          ...(!web && {
+            parsingMode: "compatible",
+            loaderOptions: {
+              remoteImports: false,
+              missingImportHandling: "throw",
+            },
+          }),
+        },
     warmupCount: web ? 0 : 2,
     runCount,
     timeoutMs: 120000,

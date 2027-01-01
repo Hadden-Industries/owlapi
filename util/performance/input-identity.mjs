@@ -1,6 +1,7 @@
 import {
   balancedTransport,
   documentIdentity,
+  javaProfile,
   measurementCases,
 } from "../owlapi-reference/comparison-cases.mjs";
 import { comparisonIdentity } from "../owlapi-reference/comparison-evidence.mjs";
@@ -52,6 +53,17 @@ function fixtureDocument(fixture) {
   };
 }
 
+// The paired worker applies only jsLoaderOptions to the profile defaults.
+// Make the two required import fields explicit in the portable load identity.
+// Remote IRIs still go through comparison-load's exact offline mapper.
+export function pairedLoaderOptions(definition) {
+  return {
+    remoteImports: definition.behaviorProfileId === javaProfile,
+    missingImportHandling: "throw",
+    ...definition.jsLoaderOptions,
+  };
+}
+
 /** Preserve historical selector admission while passing the actual mode to the JS loader. */
 function select(
   { fixture, profile, parsingMode, metric },
@@ -95,11 +107,13 @@ function select(
     behaviorProfileId: profile,
     parsingMode,
     sourceTransport: balancedTransport(entry, "auto"),
-    loaderOptions: {
-      ...entry.definition.jsLoaderOptions,
-      remoteImports: mapped,
-      missingImportHandling: mapped ? "throw" : "diagnostic",
-    },
+    loaderOptions: pairedCorpus
+      ? pairedLoaderOptions(entry.definition)
+      : {
+          ...entry.definition.jsLoaderOptions,
+          remoteImports: mapped,
+          missingImportHandling: mapped ? "throw" : "diagnostic",
+        },
   };
   const row = {
     t: "case",

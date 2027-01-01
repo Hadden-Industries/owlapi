@@ -366,6 +366,11 @@ test("retain the packed control and report without leaking document names", asyn
   delete definition.compareView;
   Object.assign(definition, {
     method: "v8-stages",
+    load: {
+      ...definition.load,
+      parsingMode: "compatible",
+      loaderOptions: { remoteImports: false, missingImportHandling: "throw" },
+    },
     timeoutMs: 132000,
     witnessOutputBytes: 1048576,
     warmupCount: 2,

@@ -165,6 +165,14 @@ test("profile admission binds current measured case, observed axioms and engine 
     };
     const select = (patch, subject = identity) =>
       profileBaseline({ ...row, ...patch }, fixture, engine, commit, subject);
+    expect(() =>
+      select({
+        definition: {
+          ...row.definition,
+          jsLoaderOptions: { missingImportHandling: "diagnostic" },
+        },
+      }),
+    ).toThrow();
     expect(select({})).toEqual({
       caseId: row.caseId,
       executionId: "c".repeat(64),

@@ -1,6 +1,10 @@
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { measurementCases } from "../owlapi-reference/comparison-cases.mjs";
+import { prepareComparisonLoad } from "../owlapi-reference/comparison-load.mjs";
+import { loadPublicApi } from "../owlapi-reference/comparison-public-api.mjs";
 import { profileTimeout } from "../owlapi-reference/profiling/profile-load-worker.mjs";
 import { verifyProfileHost } from "./measurement-host.mjs";
 import { jest } from "@jest/globals";
@@ -51,14 +55,21 @@ jest.unstable_mockModule("./verify-inputs.mjs", () => ({
 }));
 const { planProfile, reopenProfile } = await import("./profile-owner.mjs");
 
-test("packed V8 requests retain paired XML limits through profile plan replay only where selected", async () => {
-  const values = { consumer: tmpdir(), only: "obo-iceo,foaf", samples: "1" };
+test("packed V8 plans retain paired import settings and XML limits independently of standalone loads", async () => {
+  const api = await loadPublicApi({
+    packageDirectory: fileURLToPath(new URL("../../", import.meta.url)),
+  });
+  const values = {
+    consumer: tmpdir(),
+    only: "obo-iceo,foaf,ontovibe",
+    samples: "1",
+  };
   const requests = await profileRequests(
     values,
     undefined,
     profileOptions(values),
   );
-  expect(requests).toHaveLength(4);
+  expect(requests).toHaveLength(6);
   for (const options of requests) {
     const {
       plan,
@@ -81,11 +92,51 @@ test("packed V8 requests retain paired XML limits through profile plan replay on
       ],
       plan.rules,
     );
+    const mapped = options.fixture === "ontovibe";
+    expect(input.imports.length > 0).toBe(mapped);
+    expect(ordinary.request.loaderOptions).toMatchObject({
+      remoteImports: mapped,
+      missingImportHandling: mapped ? "throw" : "diagnostic",
+    });
+    expect(ordinary.request.loaderOptions.maxInputBytes).toBeUndefined();
+    const [{ definition }] = measurementCases({
+      suite: "paired-corpus",
+      scenario: "direct-load",
+      input: options.fixture,
+      profile: options.profile,
+      imports: "mapped",
+      parsingMode: "compatible",
+    });
+    // Prepare the actual worker configuration without acquiring any bytes.
+    // The reference applies only its explicit overrides to package defaults.
+    const reference = new api.OWLOntologyLoaderConfiguration({
+      behaviorProfileId: definition.behaviorProfileId,
+      parsingMode: definition.parsingMode,
+      ...definition.jsLoaderOptions,
+    });
+    const fetch = globalThis.fetch;
+    let configuration;
+    try {
+      const prepared = prepareComparisonLoad(api, input, tmpdir());
+      expect(prepared.networkRequests).toEqual([]);
+      configuration = prepared.configuration;
+    } finally {
+      globalThis.fetch = fetch;
+    }
+    for (const key of [
+      "remoteImports",
+      "missingImportHandling",
+      "remoteJsonLdContexts",
+      "maxInputBytes",
+      "maxExpandedXmlBytes",
+    ])
+      expect(configuration[key]).toBe(reference[key]);
     const expected = {
-      remoteImports: false,
-      missingImportHandling: "diagnostic",
+      remoteImports: reference.remoteImports,
+      missingImportHandling: "throw",
+      ...(mapped &&
+        options.profile === "normative-v1" && { remoteJsonLdContexts: false }),
     };
-    expect(ordinary.request.loaderOptions).toEqual(expected);
     if (options.fixture === "obo-iceo" && options.profile === "normative-v1") {
       expect(input.document.byteLength).toBe(37320151);
       expected.maxInputBytes = expected.maxExpandedXmlBytes = 64 * 1024 ** 2;
@@ -94,6 +145,14 @@ test("packed V8 requests retain paired XML limits through profile plan replay on
     const replay = JSON.parse(JSON.stringify(cases));
     expect(replay[0].definition.load.loaderOptions).toEqual(expected);
     expect(planDigest(plan, replay)).toBe(planDigest(plan, cases));
+    for (const patch of [
+      { missingImportHandling: "diagnostic" },
+      { remoteImports: !expected.remoteImports },
+    ]) {
+      const changed = structuredClone(replay);
+      Object.assign(changed[0].definition.load.loaderOptions, patch);
+      expect(() => planDigest(plan, changed)).toThrow();
+    }
     if (expected.maxInputBytes) {
       replay[0].definition.load.loaderOptions.maxInputBytes = 0;
       expect(() => planDigest(plan, replay)).toThrow();

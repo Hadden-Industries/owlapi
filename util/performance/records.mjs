@@ -913,6 +913,15 @@ function checkProfileDefinition(definition, plan) {
     Object.hasOwn(load, "control") ||
     load.metric !== "ontology.load" ||
     (load.sourceTransport === "file-stream") === js ||
+    (method === "v8-stages" &&
+      (load.parsingMode !== "compatible" ||
+        load.loaderOptions.missingImportHandling !== "throw" ||
+        // Only mapped HTTP imports carry the normative paired overrides.
+        (load.profile === "java-owlapi-5.5.1"
+          ? !load.loaderOptions.remoteImports ||
+            load.loaderOptions.remoteJsonLdContexts !== undefined
+          : load.loaderOptions.remoteImports !==
+            (load.loaderOptions.remoteJsonLdContexts === false)))) ||
     (js &&
       (!["normative-v1", "java-owlapi-5.5.1"].includes(load.profile) ||
         !["preserve", "compatible", "strict"].includes(load.parsingMode) ||
