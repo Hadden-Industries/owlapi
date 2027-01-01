@@ -235,7 +235,7 @@ async function prepareJavaWorker(
   jars,
   program,
   options,
-  { recording, requestPath } = {},
+  { recording } = {},
 ) {
   const folder = dirname(argumentFile);
   if (recording && folder.includes(","))
@@ -257,7 +257,6 @@ async function prepareJavaWorker(
           ]
         : []),
       fileArg,
-      ...(requestPath === undefined ? [] : [requestPath]),
     ],
     options,
   };
@@ -337,7 +336,7 @@ export function comparisonJavaTools(environment, directory) {
         `-XX:ErrorFile=${join(dirname(argumentFile), "hs_err_pid%p.log")}`,
       ];
       const heap = heapMiB === undefined ? [] : [`-Xmx${heapMiB}m`];
-      // Group trials reuse a descriptor and replace the request for each sample.
+      // Group trials share the argument file and append a private request per dispatch.
       // Only the ontology protocol applies the initial heap and collector envelope.
       const grouped = mainClass === "BenchmarkPublicApiSurface";
       const flags = grouped
@@ -357,7 +356,7 @@ export function comparisonJavaTools(environment, directory) {
         grouped ? [mainClass] : [mainClass, requestPath, resultPath],
         // The group sampler owns its timeout via AbortSignal.
         { cwd: directory, env, ...(grouped ? {} : { timeout }) },
-        grouped ? { requestPath } : { recording },
+        grouped ? {} : { recording },
       );
       return grouped ? worker : { ...worker, resultPath };
     },
@@ -396,8 +395,8 @@ export async function admitBenchmarkReference(environment, directory) {
     oracle: classpath.identity,
     jdk: tools.jdk.identity,
     javaVmName: tools.jdk.javaVmName,
-    compileMemoryWorker: (requestPath) =>
-      compileBenchmarkMemoryWorker(tools, directory, classpath, requestPath),
+    compileMemoryWorker: () =>
+      compileBenchmarkMemoryWorker(tools, directory, classpath),
     // Keep source-file execution and its fixed output and timeout limits.
     async runTiming(spec, prepare) {
       const requestPath = join(directory, "spec.json");
@@ -452,7 +451,6 @@ async function compileBenchmarkMemoryWorker(
   { executeProcess, compiledWorker, timeout },
   directory,
   classpath,
-  requestPath,
 ) {
   const classes = join(directory, "classes");
   await mkdir(classes);
@@ -474,9 +472,11 @@ async function compileBenchmarkMemoryWorker(
     classes,
     classpath,
     mainClass: "BenchmarkPublicApiSurface",
-    requestPath,
   });
-  return { worker, timeout };
+  return {
+    timeout,
+    workerForRequest: (path) => ({ ...worker, args: [...worker.args, path] }),
+  };
 }
 
 function oracleCache(environment) {

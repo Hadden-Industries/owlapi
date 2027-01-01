@@ -28,7 +28,7 @@ export async function readPinnedJavaSettings(requestPath, expected, pin) {
   return observedJavaSettings(receipt, expected);
 }
 
-/** Allocate one per direct launch, even when reusing the cold request path. */
+/** Allocate one per direct launch, even when the OS reuses a PID. */
 export function javaWorkerObservation(requestPath, expected) {
   const original = structuredClone(expected);
   let pid;

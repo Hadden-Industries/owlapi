@@ -140,7 +140,6 @@ export function validateJavaObservation(receipt, expected) {
 
 export async function readJavaObservation(requestPath, expected) {
   requireObservation(positive(expected.pid));
-  // The grouped cold launcher reuses its request file across distinct workers.
   const path = `${requestPath}.${expected.pid}.jvm.json`;
   const source = await lstat(path, { bigint: true });
   requireObservation(

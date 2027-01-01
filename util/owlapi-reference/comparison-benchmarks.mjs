@@ -640,18 +640,18 @@ export async function* prepareBenchmarkMemory({
   const { packageDirectory, consumerDirectory } = selected;
   const { nodeHeapMiB } = environment;
   const javaVersion = reference.jdk.version;
-  const javaPath = join(fixtures.rootDir, "memory-request.json");
-  const { worker: javaWorker, timeout } =
-    await reference.compileMemoryWorker(javaPath);
+  const { workerForRequest, timeout } = await reference.compileMemoryWorker();
+  let javaOrdinal = 0;
   const fixtureSpec = structuredClone(benchmarkFixtureSpec(fixtures));
   let runtime;
   for (const trial of trials) {
     const { input, engine, identity } = trial;
     const java = engine === "java";
-    // Each JS exit certificate belongs to exactly one case and sample.
+    // Sample IDs repeat across inputs and the OS can reuse a closed JVM's PID.
     const requestPath = java
-      ? javaPath
+      ? join(fixtures.rootDir, `memory-${javaOrdinal++}.json`)
       : join(fixtures.rootDir, comparisonIdentity(identity) + ".json");
+    const javaWorker = java && workerForRequest(requestPath);
     const observer =
       java &&
       javaObservation &&
@@ -674,7 +674,7 @@ export async function* prepareBenchmarkMemory({
           : { behaviorProfileId: engine, packageDirectory, consumerDirectory }),
       }) + "\n",
     );
-    await writeFile(requestPath, bytes, java ? undefined : { flag: "wx" });
+    await writeFile(requestPath, bytes, { flag: "wx" });
     if (!java)
       runtime ??= await prepareComparisonRuntime(
         selected.installation,

@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { comparisonIdentity, sha256 } from "./comparison-evidence.mjs";
+import { readPinnedJavaSettings } from "./comparison-java-handoff.mjs";
 import * as clock from "./comparison-clock.mjs";
 
 const jdk = {
@@ -122,6 +123,7 @@ jest.unstable_mockModule("../performance/batch-witness.mjs", () => ({
 }));
 const {
   benchmarkBinding,
+  benchmarkFixtureDigest,
   memoryProtocol,
   prepareBenchmarkMemory,
   runBenchmarkApiSemanticsComparison,
@@ -508,7 +510,7 @@ memoryTest(
       cwd: dir,
       env: { PATH: join(environment.javaHome, "bin") + delimiter + "clean" },
     });
-    expect(worker.args.slice(1)).toEqual([join(dir, "memory-request.json")]);
+    expect(worker.args.slice(1)).toEqual([join(dir, "memory-0.json")]);
     expect(await argumentsFrom(worker.args[0])).toEqual([
       "-Xmx512m",
       "-Duser.language=en",
@@ -558,6 +560,141 @@ const coldReading = (worker, identity) => ({
     ? { behaviorProfileId: profile, nodeVersion: process.version }
     : { owlapiVersion: oracleVersion, javaVersion: jdk.identity.version }),
 });
+
+memoryTest(
+  "grouped JVMs with the same PID and sample ID keep independent receipts",
+  async () => {
+    const reference = await admitBenchmarkReference(
+      environment,
+      fixtures.rootDir,
+    );
+    reference.jdk = { ...jdk.identity, vendor: "Vendor", runtime: "21+1" };
+    reference.javaVmName = "VM";
+    const selected = installedSelection();
+    const definitions = [input, "other"].map((input) => ({
+      input,
+      behaviorProfileId: profile,
+    }));
+    const fixtureSha256 = await benchmarkFixtureDigest(fixtures);
+    const binding = benchmarkBinding(
+      environment,
+      selected,
+      fixtureSha256,
+      {
+        kind: "fresh-observation",
+        oracle: reference.oracle,
+        jdk: reference.jdk,
+      },
+      definitions,
+    );
+    const protocol = memoryProtocol(
+      1,
+      binding,
+      "12345678-1234-1234-1234-123456789abc",
+    );
+    const witness = {
+      subject: selected.identity,
+      fixtureSha256,
+      evidence: {
+        summary: { failed: 0 },
+        classpathLockSha256: sha256(lock),
+        java: reference.jdk,
+      },
+      cases: definitions.map(({ input }) => ({
+        groupId: input,
+        behaviorProfileId: profile,
+      })),
+    };
+    const pins = [];
+    const pid = 41;
+    const settings = {
+      maxHeapBytes: 512 * 1024 ** 2,
+      initialHeapBytes: 64 * 1024 ** 2,
+      collector: "G1",
+      regionBytes: 1024 ** 2,
+      disableExplicitGC: false,
+      explicitGCInvokesConcurrent: false,
+    };
+    for await (const trial of prepareBenchmarkMemory({
+      javaObservation: true,
+      environment,
+      selected,
+      fixtures,
+      reference,
+      definitions,
+      witness,
+      protocol,
+    })) {
+      sample.mockImplementationOnce(async (worker, identity, mode, timeout) => {
+        expect([mode, timeout]).toEqual(["cold", 4321]);
+        const reading = {
+          ...coldReading(worker, identity),
+          input: trial.input,
+        };
+        if (trial.engine === "java") {
+          const path = worker.args.at(-1);
+          expect(JSON.parse(await readFile(path, "utf8"))).toMatchObject({
+            ...identity,
+            input: trial.input,
+            javaObservation: true,
+          });
+          await writeFile(
+            `${path}.${pid}.jvm.json`,
+            JSON.stringify({
+              ...identity,
+              pid,
+              ...reference.jdk,
+              vmVersion: reference.jdk.runtime,
+              javaVmName: reference.javaVmName,
+              ...settings,
+              runtimeMaxBytes: settings.maxHeapBytes,
+              options: ["-Xmx512m"],
+            }),
+            { flag: "wx" },
+          );
+          worker.onWorkerClose(pid);
+        } else {
+          for (const point of reading.checkpoints)
+            Object.assign(point, { externalBytes: 1, arrayBufferBytes: 1 });
+        }
+        return reading;
+      });
+      await trial.launch();
+      if (trial.engine === "java")
+        await trial.takeJava((path, pin) =>
+          pins.push({ path, pin, identity: trial.identity }),
+        );
+    }
+    expect(compiler).toHaveBeenCalledTimes(1);
+    expect(sample.mock.calls.map(([, identity]) => identity.sampleId)).toEqual([
+      "java-cold-0",
+      profile + "-cold-0",
+      "java-cold-0",
+      profile + "-cold-0",
+    ]);
+    expect(sample.mock.calls[0][0].args[0]).toBe(
+      sample.mock.calls[2][0].args[0],
+    );
+    expect(pins).toHaveLength(2);
+    expect(pins[0].path).not.toBe(pins[1].path);
+    const replay = ({ identity, pin }, path) =>
+      readPinnedJavaSettings(
+        path,
+        {
+          ...identity,
+          jdk: reference.jdk,
+          javaVmName: reference.javaVmName,
+          javaHeapMiB: environment.javaHeapMiB,
+        },
+        pin,
+      );
+    for (const entry of pins)
+      await expect(replay(entry, entry.path)).resolves.toEqual(settings);
+    await expect(replay(pins[0], pins[1].path)).rejects.toThrow(
+      "Invalid comparison JVM observation",
+    );
+  },
+);
 
 memoryTest(
   "API memory request drift stops before the next worker or receipt",
