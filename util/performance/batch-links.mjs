@@ -136,6 +136,13 @@ function selection(definitions) {
   return { request, profiles, parameters, entries };
 }
 
+/** Admit before observing the subject and independently at each replay. */
+export function preflightLinkedRuns() {
+  const directory = defaultRunDirectory(homedir());
+  preflightRuns(directory);
+  return directory;
+}
+
 export async function verifyLinkedComparison(
   header,
   {
@@ -150,8 +157,7 @@ export async function verifyLinkedComparison(
     memoryOptions,
   },
 ) {
-  const directory = defaultRunDirectory(homedir());
-  preflightRuns(directory);
+  const directory = preflightLinkedRuns();
   assert.equal(mode, header.mode);
   assert.deepEqual(subject, header.subject);
   assert.equal(fixtureSha256, header.fixtureSha256);
@@ -248,8 +254,7 @@ export async function verifyLinkedComparison(
 }
 
 export async function reopenLinkedComparison(header, witness, javaSuite) {
-  const directory = defaultRunDirectory(homedir());
-  preflightRuns(directory);
+  const directory = preflightLinkedRuns();
   const {
     schema,
     viewSha256,

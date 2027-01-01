@@ -1195,9 +1195,23 @@ test.each(["archive", "npm"])(
         expect(stages).toEqual(["javascript", "javascript"]);
         expect(view.receipts.cold).toEqual([]);
         expect(view.javaBasis.kind).toBe("historical-baseline");
-        expect(
-          await runComparison({ ...request, action: "verify" }, environment),
-        ).toEqual({ ...view, action: "verify" });
+        const verify = () =>
+          runComparison({ ...request, action: "verify" }, environment);
+        const foreign = join(directory, "20261231T235959Z-deadbeef.jsonl");
+        const original = '{"schema":2}\n';
+        observed.mockClear();
+        await writeFile(foreign, original, { flag: "wx" });
+        try {
+          await expect(verify()).rejects.toThrow(
+            /Unsupported run version 2.*recorded reader/u,
+          );
+          expect(observed).not.toHaveBeenCalled();
+          expect(await readFile(foreign, "utf8")).toBe(original);
+        } finally {
+          await rm(foreign);
+        }
+        expect(await verify()).toEqual({ ...view, action: "verify" });
+        expect(observed).toHaveBeenCalled();
         expect(reference).not.toHaveBeenCalled();
         continue;
       }
