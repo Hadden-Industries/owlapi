@@ -5829,6 +5829,9 @@ export async function readProfileReferences(input) {
         engine,
         caseId,
         executionId,
+        // The observed root is not an override for the mapped documents.
+        ...(key === "js" &&
+          plan.transport !== "auto" && { sourceTransport: plan.transport }),
         warmMs: warmMedianNanos / 1e6,
         axioms: warm.axioms,
         commit,

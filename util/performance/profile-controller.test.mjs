@@ -434,9 +434,9 @@ async function sourceReference(engine, axioms) {
   };
 }
 
-windows(
-  "instrumented and witness V8 commands bind distinct fresh requests to the same admitted trial",
-  async () => {
+windows.each([undefined, "string"])(
+  "instrumented and witness V8 commands bind distinct fresh requests to the same admitted trial (override %s)",
+  async (sourceTransport) => {
     const launches = [];
     sampler.mockImplementation((command, ids, mode, timeout) => {
       const { args, options } = command;
@@ -461,11 +461,11 @@ windows(
       expect(request).toMatchObject({
         caseId: ids.caseId,
         executionId: ids.executionId,
-        sourceTransport: "string",
         behaviorProfileId: "normative-v1",
         loaderOptions: { remoteImports: false, missingImportHandling: "throw" },
         performance: { sampleId, warmups: 2, repetitions: 1, loadOnly: true },
       });
+      expect(request.sourceTransport).toBe(sourceTransport);
       expect(Boolean(settings.witnessOnly)).toBe(control);
       const stages = {
         moduleIdentity: {
@@ -511,6 +511,10 @@ windows(
       };
     });
     const evidence = await sourceReference("normative-v1", 1);
+    if (sourceTransport) {
+      evidence.reference.sourceTransport = sourceTransport;
+      evidence.baseline.sourceTransport = sourceTransport;
+    }
     const options = {
       method: "v8-stages",
       source: "signed-source",
@@ -523,6 +527,12 @@ windows(
       cache: join(root, "cache"),
     };
     const measure = (patch) => measureProfile({ ...options, ...patch });
+    const changed = { ...options.baseline };
+    if (sourceTransport) delete changed.sourceTransport;
+    else changed.sourceTransport = "string";
+    await expect(measure({ baseline: changed })).rejects.toThrow(
+      "Profile baseline differs",
+    );
     await expect(
       measure({ baseline: { ...options.baseline, axioms: 2 } }),
     ).rejects.toThrow("Profile baseline differs");

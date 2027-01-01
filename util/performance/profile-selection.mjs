@@ -4,6 +4,7 @@ import { execFileSync } from "node:child_process";
 import { realpath } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import {
+  balancedTransport,
   measurementCases,
   javaProfile,
   normativeProfile,
@@ -304,7 +305,13 @@ export function profileBaseline(reference, fixture, engine, commit, identity) {
       "Profile reference subject changed",
     );
   }
-  return { caseId, executionId, warmMs, axioms, commit };
+  const baseline = { caseId, executionId, warmMs, axioms, commit };
+  if (Object.hasOwn(reference, "sourceTransport")) {
+    assert.ok(!java);
+    assert.equal(reference.sourceTransport, balancedTransport(expected));
+    baseline.sourceTransport = reference.sourceTransport;
+  }
+  return baseline;
 }
 
 export async function verifiedReferences(

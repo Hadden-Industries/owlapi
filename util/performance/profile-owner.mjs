@@ -161,6 +161,9 @@ function checkOptions(options) {
         "caseId",
         "commit",
         "executionId",
+        ...(!java && ["stream", "string"].includes(baseline.sourceTransport)
+          ? ["sourceTransport"]
+          : []),
         "warmMs",
       ]);
       assert.ok(Number.isSafeInteger(baseline.axioms) && baseline.axioms >= 0);
@@ -352,6 +355,22 @@ async function select(options, scratch, method, installation) {
   const cases = [{ t: "case", n: 1, share: 1, definition }];
   planDigest(plan, cases);
   return { plan, cases, input, environment, envelope, app };
+}
+
+// The portable load records the expected root. Only a verified manager
+// override applies to the whole closure. Otherwise choose per document.
+export function v8ProfileInput(input, baseline) {
+  return {
+    document: input.document,
+    imports: input.imports,
+    requiredImportClosure: input.requiredImportClosure,
+    behaviorProfileId: input.behaviorProfileId,
+    parsingMode: input.parsingMode,
+    loaderOptions: input.loaderOptions,
+    ...(baseline?.sourceTransport && {
+      sourceTransport: baseline.sourceTransport,
+    }),
+  };
 }
 
 export async function planProfile(values, scratch, method) {
@@ -672,18 +691,11 @@ export async function runProtectedProfile(
             caseId,
             executionId,
             input: definition.load.fixture,
-            document: input.document,
-            imports: input.imports,
-            requiredImportClosure: input.requiredImportClosure,
+            ...v8ProfileInput(input, options.baseline),
             compareStructure: true,
             compareLoadedDocuments: true,
             packageDirectory,
             consumerDirectory,
-            behaviorProfileId: input.behaviorProfileId,
-            parsingMode: input.parsingMode,
-            loaderOptions: input.loaderOptions,
-            sourceTransport:
-              input.sourceTransport === "lazy-stream" ? "stream" : "string",
           };
       const observer =
         java &&
@@ -742,7 +754,11 @@ export async function runProtectedProfile(
             flag: "wx",
           });
         });
-      } else assert.equal(report.control.sourceTransport, req.sourceTransport);
+      } else
+        assert.equal(
+          report.control.sourceTransport,
+          input.sourceTransport === "lazy-stream" ? "stream" : "string",
+        );
       reportBytes = Buffer.from(JSON.stringify(report));
       await writeFile(join(folder, "report.json"), reportBytes, {
         flag: "wx",

@@ -414,6 +414,7 @@ test("rehashed profiles must match the admitted revision, source and repetition 
     [signed, { baseline: { ...baseline, caseId: "a".repeat(64) } }],
     [signed, { baseline: { ...baseline, executionId: "b".repeat(64) } }],
     [signed, { baseline: { ...baseline, warmMs: 49 } }],
+    [signed, { baseline: { ...baseline, sourceTransport: "stream" } }],
     [signed, { baseline: { ...baseline, commit: "b".repeat(40) } }],
     [signed, { baseline, repetitionPolicy: "historical-baseline" }],
     [signed, { baseline, repetitionPolicy: "bounded-packed-default" }],

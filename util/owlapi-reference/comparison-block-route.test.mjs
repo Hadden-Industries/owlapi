@@ -625,7 +625,11 @@ jest.unstable_mockModule("./comparison-performance.mjs", () => ({
         clock: "source-through-load",
         clockSource: java ? "System.nanoTime" : "process.hrtime.bigint",
         sourceTransport: {
-          root: java ? "file-stream" : "eager-string",
+          root: java
+            ? "file-stream"
+            : request.sourceTransport === "lazy-stream"
+              ? "lazy-stream"
+              : "eager-string",
           imports: [],
         },
         sourceToLoadNanos: [20],
@@ -828,9 +832,9 @@ windows(
     }
   },
 );
-windows(
-  "a verified eager-string RDF/XML manager cannot size a lazy-stream profile",
-  async () => {
+windows.each(["eager-string", "lazy-stream"])(
+  "profile replay checks the root and retains the verified %s override",
+  async (sourceTransport) => {
     root = await mkdtemp(join(await realpath(tmpdir()), "block-transport-"));
     events = [];
     phase = "job";
@@ -844,7 +848,7 @@ windows(
           input: "goodrelations",
           profile: "normative-v1",
           parsingMode: "compatible",
-          sourceTransport: "eager-string",
+          sourceTransport,
           measurements: ["performance"],
         },
         {
@@ -859,9 +863,16 @@ windows(
       );
       const view = await reopenProtectedBlock(runs, output, pin);
       expect(view.cases[0].verdict.status).toBe("passed");
-      await expect(
-        readProfileReferences({ runs, output, pin }),
-      ).rejects.toThrow("Profile manager transport differs");
+      const references = readProfileReferences({ runs, output, pin });
+      if (sourceTransport === "eager-string")
+        await expect(references).rejects.toThrow(
+          "Profile manager transport differs",
+        );
+      else {
+        const [js, java] = await references;
+        expect(js.sourceTransport).toBe("stream");
+        expect(java).not.toHaveProperty("sourceTransport");
+      }
     } finally {
       await rm(root, { recursive: true, force: true });
     }
@@ -931,6 +942,7 @@ windows(
             input: { id: "goodrelations" },
           },
         });
+        expect(row).not.toHaveProperty("sourceTransport");
         expect(Object.isFrozen(row.definition.input)).toBe(true);
       }
       for (const change of [

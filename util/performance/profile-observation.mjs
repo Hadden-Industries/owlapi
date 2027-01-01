@@ -121,7 +121,11 @@ function loadObservation(definition, report, files, plan) {
   );
   if (Object.hasOwn(report, "baseline")) {
     const { baseline } = report;
-    fields(baseline, ["caseId", "executionId", "warmMs", "axioms", "commit"]);
+    fields(
+      baseline,
+      ["caseId", "executionId", "warmMs", "axioms", "commit"],
+      method === "v8-stages" ? ["sourceTransport"] : [],
+    );
     requireEvidence(
       digest(baseline.caseId) &&
         digest(baseline.executionId) &&
@@ -284,7 +288,9 @@ function loadObservation(definition, report, files, plan) {
       control.witness.axioms === report.axioms &&
       control.closureMaxOutputBytes === report.closureMaxOutputBytes &&
       comparisonIdentity(control.closureSha256) === closureSetSha256 &&
-      ["stream", "string"].includes(control.sourceTransport),
+      ["stream", "string"].includes(control.sourceTransport) &&
+      (report.baseline?.sourceTransport === undefined ||
+        report.baseline.sourceTransport === control.sourceTransport),
   );
   return {
     samples: iterations.map((row) => stageSample(row, control.sourceTransport)),

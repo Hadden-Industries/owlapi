@@ -57,7 +57,8 @@ jest.unstable_mockModule("./plan.mjs", () => ({
 jest.unstable_mockModule("./verify-inputs.mjs", () => ({
   verifyInputs: jest.fn(),
 }));
-const { planProfile, reopenProfile } = await import("./profile-owner.mjs");
+const { planProfile, reopenProfile, v8ProfileInput } =
+  await import("./profile-owner.mjs");
 
 test("packed V8 plans retain paired import settings and XML limits independently of standalone loads", async () => {
   const api = await loadPublicApi({
@@ -65,7 +66,7 @@ test("packed V8 plans retain paired import settings and XML limits independently
   });
   const values = {
     consumer: tmpdir(),
-    only: "obo-iceo,foaf,ontovibe",
+    only: "obo-iceo,foaf,ontovibe,personasonto",
     samples: "1",
   };
   const requests = await profileRequests(
@@ -73,7 +74,7 @@ test("packed V8 plans retain paired import settings and XML limits independently
     undefined,
     profileOptions(values),
   );
-  expect(requests).toHaveLength(6);
+  expect(requests).toHaveLength(8);
   for (const options of requests) {
     const {
       plan,
@@ -96,7 +97,7 @@ test("packed V8 plans retain paired import settings and XML limits independently
       ],
       plan.rules,
     );
-    const mapped = options.fixture === "ontovibe";
+    const mapped = ["ontovibe", "personasonto"].includes(options.fixture);
     expect(input.imports.length > 0).toBe(mapped);
     expect(ordinary.request.loaderOptions).toMatchObject({
       remoteImports: mapped,
@@ -121,7 +122,23 @@ test("packed V8 plans retain paired import settings and XML limits independently
     const fetch = globalThis.fetch;
     let configuration;
     try {
-      const prepared = prepareComparisonLoad(api, input, tmpdir());
+      const worker = v8ProfileInput(input);
+      const prepared = prepareComparisonLoad(api, worker, tmpdir());
+      if (options.fixture === "personasonto") {
+        expect(worker.document.syntax).toBe("owlxml");
+        expect(worker.imports).toMatchObject([
+          { id: "protege-dc", syntax: "rdfxml" },
+        ]);
+        expect(cases[0].definition.load.sourceTransport).toBe("eager-string");
+        expect(prepared.usesByteStream(worker.document)).toBe(false);
+        expect(prepared.usesByteStream(worker.imports[0])).toBe(true);
+        const forced = prepareComparisonLoad(
+          api,
+          v8ProfileInput(input, { sourceTransport: "string" }),
+          tmpdir(),
+        );
+        expect(forced.usesByteStream(worker.imports[0])).toBe(false);
+      }
       expect(prepared.networkRequests).toEqual([]);
       configuration = prepared.configuration;
     } finally {
