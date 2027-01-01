@@ -1465,6 +1465,9 @@ public final class BenchmarkPublicApiSurface {
         String executionId = specNode.required("executionId").asText();
         String sampleId = specNode.required("sampleId").asText();
         ComparisonMemoryCheckpoint.observe(JSON, caseId, executionId, sampleId, "after");
+        if (specNode.has("javaObservation")) {
+          ComparisonMemoryCheckpoint.writeJvm(JSON, specPath, specNode, specNode, specNode);
+        }
         System.out.println(JSON.writeValueAsString(Map.of(
             "caseId", caseId, "executionId", executionId, "sampleId", sampleId,
             "kind", "sample", "status", "completed", "input", bench.id,
@@ -1521,6 +1524,10 @@ public final class BenchmarkPublicApiSurface {
     }
 
     if (progress != null) {
+      if (specNode.has("javaObservation")) {
+        var channel = specNode.required("timingProgress");
+        ComparisonMemoryCheckpoint.writeJvm(JSON, specPath, specNode, channel, channel);
+      }
       progress.send("sample", Map.of("status", "completed"));
       return;
     }

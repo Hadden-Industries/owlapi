@@ -89,7 +89,13 @@ public final class RunOntologyComparisonCase {
         }
         Path resultPath = Path.of(args[1]);
         Map<String, Object> result = observe(request, resultPath);
-        if (request.path("performance").isObject()) return;
+        if (request.path("performance").isObject()) {
+            if (request.has("javaObservation")) {
+                ComparisonMemoryCheckpoint.writeJvm(JSON, Path.of(args[0]), request,
+                    request, request.required("performance"));
+            }
+            return;
+        }
         result.put("schemaVersion", 1);
         result.put("caseId", caseId);
         result.put("executionId", executionId);
