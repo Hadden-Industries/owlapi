@@ -215,6 +215,8 @@ const comparisonInputs = [
   "./RunOntologyComparisonCase.java",
   "./RunWithClasspath.java",
   "./comparison-performance.mjs",
+  "./comparison-java-observation.mjs",
+  "./comparison-java-handoff.mjs",
   "./comparison-clock.mjs",
   "./comparison-benchmarks.mjs",
   "../benchmark-owlapi-java-parity.mjs",

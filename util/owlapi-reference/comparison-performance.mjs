@@ -282,6 +282,8 @@ export async function measureComparisonWorker(
     error.workerStarted = true;
     throw error;
   }
+  // Keep the PID private. The caller reads any receipt after its window ends.
+  if (result.status === "completed") worker.onWorkerClose?.(child.pid);
   return { ...result, checkpoints };
 }
 

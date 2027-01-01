@@ -714,6 +714,23 @@
       "retirement": "Keep one owner while referenced. Remove duplicates after parity."
     },
     {
+      "id": "java-worker-observation",
+      "role": "shared",
+      "paths": [
+        "util/owlapi-reference/comparison-java-observation.mjs",
+        "util/owlapi-reference/comparison-java-handoff.mjs"
+      ],
+      "callers": "Direct JVM completion and private replay",
+      "subject": "Verified Java worker",
+      "operation": "Bind a private JVM receipt to the completed process and requested options",
+      "metrics": "Effective heap and region bytes, collector and GC flags",
+      "output": "Private receipt pin and portable JVM settings",
+      "readers": "Load and grouped API evidence readers",
+      "replacement": "javaWorkerObservation and readPinnedJavaSettings",
+      "parity": "Reject missing completion, changed receipts and mismatched JVM options.",
+      "retirement": "Keep one owner while native receipts are required."
+    },
+    {
       "id": "worker-sampler",
       "role": "shared",
       "paths": [

@@ -1,0 +1,195 @@
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { sha256 } from "./comparison-evidence.mjs";
+import {
+  javaWorkerObservation,
+  readPinnedJavaSettings,
+} from "./comparison-java-handoff.mjs";
+import { measureComparisonWorker } from "./comparison-performance.mjs";
+
+const identity = {
+  caseId: "a".repeat(64),
+  executionId: "b".repeat(64),
+  sampleId: "trial-1",
+};
+const jdk = { vendor: "Vendor", version: "21", runtime: "21+1" };
+const javaVmName = "OpenJDK 64-Bit Server VM";
+const expected = { ...identity, jdk, javaVmName };
+const settings = {
+  maxHeapBytes: 512 * 1024 ** 2,
+  initialHeapBytes: 64 * 1024 ** 2,
+  collector: "G1",
+  regionBytes: 1024 ** 2,
+  disableExplicitGC: false,
+  explicitGCInvokesConcurrent: false,
+};
+function bytes(pid, changes = {}) {
+  return JSON.stringify({
+    ...identity,
+    pid,
+    ...jdk,
+    vmVersion: jdk.runtime,
+    javaVmName,
+    ...settings,
+    options: [],
+    ...changes,
+  });
+}
+
+let directory, path;
+beforeEach(async () => {
+  directory = await mkdtemp(join(tmpdir(), "jvm-handoff-"));
+  path = join(directory, "request.json");
+});
+afterEach(() => rm(directory, { recursive: true, force: true }));
+
+function launch(
+  onWorkerClose,
+  status = "completed",
+  code = 0,
+  mode = "warm",
+  stream,
+) {
+  const sample = JSON.stringify({ ...identity, kind: "sample", status });
+  const script = `
+    require("node:fs").writeFileSync(process.argv[1], String(process.pid));
+    console.log(JSON.stringify(${sample}));
+    process.exitCode = ${code};
+  `;
+  return measureComparisonWorker(
+    { file: process.execPath, args: ["-e", script, path], onWorkerClose },
+    identity,
+    mode,
+    10000,
+    stream,
+  );
+}
+
+test("only successful direct completion hands off a PID, without reading inside the worker window", async () => {
+  const observer = javaWorkerObservation(path, expected);
+  let pid;
+  const sample = await launch((value) => {
+    pid = value;
+    observer.onWorkerClose(value);
+  });
+  expect(sample).toStrictEqual({
+    ...identity,
+    kind: "sample",
+    status: "completed",
+    checkpoints: [],
+  });
+  expect(pid).toBeGreaterThan(0);
+  expect(String(pid)).toBe(await readFile(path, "utf8"));
+  const file = `${path}.${pid}.jvm.json`;
+  await writeFile(file, bytes(pid));
+  const pins = [];
+  expect(await observer.take((pin) => pins.push(pin))).toStrictEqual(settings);
+  expect(pins).toStrictEqual([
+    { ...identity, pid, sha256: sha256(bytes(pid)) },
+  ]);
+  await expect(observer.take()).rejects.toThrow(/consumed/);
+  const replay = () => readPinnedJavaSettings(path, expected, pins[0]);
+  expect(await replay()).toStrictEqual(settings);
+  await writeFile(file, bytes(pid, { maxHeapBytes: 1024 ** 3 }));
+  await expect(replay()).rejects.toThrow(/Changed private/);
+}, 15000);
+
+test("no PID for refusals, nonzero exits or incomplete checkpoints", async () => {
+  const seen = [];
+  const save = (pid) => seen.push(pid);
+  await launch(save, "refused");
+  await expect(launch(save, "completed", 1)).rejects.toThrow(/incomplete/);
+  await expect(launch(save, "completed", 0, "cold")).rejects.toThrow(
+    /OS observations/,
+  );
+  await expect(
+    launch(save, "completed", 0, "warm", {
+      accept: (message) => message,
+      guard: {
+        check({ requireCompletion }) {
+          expect(requireCompletion).toBe(true);
+          throw Error("Guard refused completion");
+        },
+      },
+    }),
+  ).rejects.toThrow(/Guard refused/);
+  expect(seen).toEqual([]);
+}, 45000);
+
+test("a reused cold request needs each worker's own file and identity", async () => {
+  const first = javaWorkerObservation(path, expected);
+  const second = javaWorkerObservation(path, {
+    ...expected,
+    sampleId: "trial-2",
+  });
+  await writeFile(path + ".41.jvm.json", bytes(41));
+  await writeFile(path + ".42.jvm.json", bytes(42));
+  first.onWorkerClose(41);
+  second.onWorkerClose(42);
+  expect(await first.take()).toStrictEqual(settings);
+  await expect(second.take()).rejects.toThrow(/Invalid comparison JVM/);
+});
+
+test("grouped launches retain independent proof across a reused request", async () => {
+  const pins = [];
+  for (const pid of [41, 42]) {
+    const request = {
+      ...expected,
+      executionId: "20270101T002233Z-ab123456",
+      sampleId: `java-cold-${pid - 41}`,
+    };
+    const observer = javaWorkerObservation(path, request);
+    observer.onWorkerClose(pid);
+    const { executionId, sampleId } = request;
+    await writeFile(
+      path + "." + pid + ".jvm.json",
+      bytes(pid, { executionId, sampleId }),
+    );
+    await observer.take(async (pin, receipt) => {
+      await Promise.resolve();
+      const original = bytes(pid, { executionId, sampleId });
+      expect(receipt).toEqual(JSON.parse(original));
+      expect(pin.sha256).toBe(sha256(original));
+      pins.push({ request, pin });
+    });
+  }
+  for (const { request, pin } of pins) {
+    expect(await readPinnedJavaSettings(path, request, pin)).toEqual(settings);
+    await expect(
+      readPinnedJavaSettings(path, request, { ...pin, sampleId: "other" }),
+    ).rejects.toThrow(/Changed private/);
+    await expect(
+      readPinnedJavaSettings(path, { ...request, javaHeapMiB: 512 }, pin),
+    ).rejects.toThrow(/Invalid comparison JVM/);
+  }
+});
+
+test("failed private retention withholds settings and consumes completion", async () => {
+  const observer = javaWorkerObservation(path, expected);
+  observer.onWorkerClose(41);
+  await writeFile(path + ".41.jvm.json", bytes(41));
+  await expect(
+    observer.take(async () => {
+      throw Error("Retention failed");
+    }),
+  ).rejects.toThrow(/Retention failed/);
+  await expect(observer.take()).rejects.toThrow(/consumed/);
+});
+
+test("missing, invalid or duplicated completion cannot supply settings", async () => {
+  const create = () => javaWorkerObservation(path, expected);
+  await expect(create().take()).rejects.toThrow(/Missing/);
+  expect(() => create().onWorkerClose(0)).toThrow(/Invalid/);
+  const repeated = create();
+  repeated.onWorkerClose(41);
+  expect(() => repeated.onWorkerClose(41)).toThrow(/repeated/);
+  await expect(repeated.take()).rejects.toThrow(/consumed/);
+  const missing = create();
+  missing.onWorkerClose(42);
+  await expect(missing.take()).rejects.toMatchObject({ code: "ENOENT" });
+  await writeFile(path + ".42.jvm.json", bytes(41));
+  const swapped = create();
+  swapped.onWorkerClose(42);
+  await expect(swapped.take()).rejects.toThrow(/Invalid comparison JVM/);
+});
