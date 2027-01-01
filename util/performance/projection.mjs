@@ -8,6 +8,7 @@ import {
   observedJavaSettings,
   validateJavaObservation,
 } from "../owlapi-reference/comparison-java-observation.mjs";
+import { projectedTrialWindows } from "./preserve-observation.mjs";
 import { verifyProfileObservation } from "./profile-observation.mjs";
 import { restoreBlockSample } from "./block-receipts.mjs";
 import { isDeepStrictEqual } from "node:util";
@@ -34,8 +35,6 @@ import {
   verifyIsolatedProjection,
   decodeSealedRun,
   digest,
-  planDigest,
-  preserveTrialReferences,
   programWorkerIdentity,
   nativeDispatch,
   readSealedRun,
@@ -462,18 +461,12 @@ function checkFamily(records, proof, trials) {
   if (!trials || proof.trialPin !== trials.pin || proof.tip !== trials.tip)
     throw Error("Missing trial clearance");
   const pair = replay(trials.parts, trials, true).records;
-  const draft = structuredClone(plan);
-  delete draft.treatment.admission;
-  const expected = planDigest({ ...draft, mode: "trial" }, cases);
-  const context = comparisonIdentity({ draft, cases });
-  if (
-    pair.some(
-      ({ run, end }) => run.plan !== expected || end.state !== "complete",
-    ) ||
-    comparisonIdentity(preserveTrialReferences(context, pair)) !==
-      plan.treatment.admission
-  )
-    throw Error("Invalid trial admission");
+  const windows = projectedTrialWindows(
+    plan,
+    cases,
+    pair,
+    records[0].run.environment,
+  );
   const turns = [...correctionLoads(plan.confirmation?.case)];
   const { workers, dispatchError } = preserveControls(records, turns.length);
   if (
@@ -491,7 +484,7 @@ function checkFamily(records, proof, trials) {
   if (
     workers.some((worker, i) => worker.n !== i + 1) ||
     clockIssue(workers, records[0].run.roster) ||
-    clockIssue([...pair.flatMap((r) => r.workers), ...workers], plan.trialRuns)
+    clockIssue([...windows, ...workers], plan.trialRuns)
   )
     throw Error("Invalid preserve order or clocks");
 }

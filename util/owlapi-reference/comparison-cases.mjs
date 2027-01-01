@@ -224,6 +224,14 @@ function rootFirstClosure(input) {
 
 export { documentIdentity };
 
+/** Bind both variants to one transport for the selected syntax and clock. */
+export function balancedTransport(entry, choice) {
+  const stream = ["rdfxml", "turtle"].includes(entry.definition.input.syntax);
+  if (choice === undefined) return stream ? "stream" : "string";
+  if (choice !== "auto") return choice;
+  return stream ? "lazy-stream" : "eager-string";
+}
+
 const importIdentities = (imports) =>
   imports.map(([ontologyIRI, document]) => ({
     ontologyIRI,

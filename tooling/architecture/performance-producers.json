@@ -1538,9 +1538,10 @@
       "paths": [
         "util/performance/records.mjs",
         "util/performance/pairing.mjs",
+        "util/performance/preserve-observation.mjs",
         "docs/performance/readings/run-3.schema.json"
       ],
-      "callers": "preflightRuns, readRun, readSealedRun, decodeSealedRun and campaignRuns",
+      "callers": "preflightRuns, readRun, readSealedRun, decodeSealedRun, campaignRuns, trial admission and projection",
       "subject": "Current v3 private run headers, sealed bytes and recovery prefixes",
       "operation": "Require current headers, verify the frozen policy and validate membership, order, digests and complete observations before comparison",
       "metrics": "Recorded units, scopes and raw samples by protocol",

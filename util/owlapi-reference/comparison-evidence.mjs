@@ -248,6 +248,7 @@ const measuredInputs = [
   "util/performance/parser-worker.mjs",
   "util/performance/plan.mjs",
   "util/performance/preserve-confirmation.mjs",
+  "util/performance/preserve-observation.mjs",
   "util/performance/preserve-reader.mjs",
   "util/performance/preserve-trials.mjs",
   "util/performance/preserve-worker.mjs",

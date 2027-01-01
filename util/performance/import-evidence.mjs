@@ -1,4 +1,4 @@
-import { VerificationError } from "./load-observation.mjs";
+import { acquisitionDigest, VerificationError } from "./load-observation.mjs";
 import {
   comparisonIdentity,
   matchesOntologyClosure,
@@ -157,14 +157,4 @@ export function importEvidence(
     contexts,
     acquisition: acquisitionDigest(identity(root), edges, evidence),
   };
-}
-
-/** The live traversal and catalogue-based trial check bind the same facts. */
-export function acquisitionDigest(root, edges, { mappings, reads }) {
-  return comparisonIdentity({
-    root,
-    declarations: edges.toSorted(),
-    mappings: mappings.map(comparisonIdentity).sort(),
-    reads: reads.toSorted(),
-  });
 }

@@ -237,3 +237,13 @@ function completedLoadDifference([cold, reload], expected) {
     (expected && loadDifference(cold, expected))
   );
 }
+
+/** The live traversal and catalogue-based trial check bind the same facts. */
+export function acquisitionDigest(root, edges, { mappings, reads }) {
+  return comparisonIdentity({
+    root,
+    declarations: edges.toSorted(),
+    mappings: mappings.map(comparisonIdentity).sort(),
+    reads: reads.toSorted(),
+  });
+}

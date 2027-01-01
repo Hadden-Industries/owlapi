@@ -3589,12 +3589,13 @@ it.each([
 );
 
 // Independently reseal a changed body to isolate semantic validation from byte integrity.
-function resealFixture(path, change) {
+function resealFixture(path, change, runIndex = 2) {
   const lines = readFileSync(path, "utf8").trimEnd().split("\n");
   const end = JSON.parse(lines.pop());
   delete end.sha256;
   change(lines);
-  const body = [...lines.slice(2), JSON.stringify(end)].join("\n") + "\n";
+  const body =
+    [...lines.slice(runIndex), JSON.stringify(end)].join("\n") + "\n";
   writeFileSync(
     path,
     [...lines, JSON.stringify({ ...end, sha256: digest(body) })].join("\n") +
@@ -4999,6 +5000,99 @@ test.each([true, false])(
       ).toThrow(/share/i);
   },
 );
+
+test("rechecks the admitted trials after resealing and rebinding the entire treatment", async () => {
+  const { readPreserveOriginal } = await import("./preserve-reader.mjs");
+  const campaign = await sealedDispatch(Date.now() + 10000);
+  const original = await readPreserveOriginal({ directory, campaign });
+  const { plan, cases } = original;
+  const draft = structuredClone(plan);
+  delete draft.treatment.admission;
+  const path = (id) => join(directory, id + ".jsonl");
+  const pair = plan.trialRuns.map(path);
+  const treatment = original.participants.map(({ run }) => path(run.run));
+  const read = (host) =>
+    readValidatedPreserveTrials({ draft, cases, directory, host });
+  const references = await read();
+  const snapshots = pair.map((file) => readFileSync(file));
+  const index = cases.length + 1;
+  for (const [change, refusal] of [
+    [(run) => (run.environment.cpu = "other"), /Changed preserve trial host/],
+    [
+      (_, worker) =>
+        Object.assign(worker.ready, { busyFraction: 0.11, refused: true }),
+      /Busy trial host/,
+    ],
+    [
+      (_, worker, pin, activity) => (activity.outside = null),
+      /Missing trial activity/,
+    ],
+    [
+      (_, worker, pin) => {
+        pin.expected = "0".repeat(64);
+        pin.challenged = "1" + pin.expected.slice(1);
+      },
+      /Wrong challenged document/,
+    ],
+    [
+      (_, worker) => (worker.observation.members[0].ontologyIRI = "urn:wrong"),
+      /Wrong trial root/,
+    ],
+    [(_, worker) => (worker.ready.busyFraction = 0.04)],
+  ]) {
+    // Change both arms identically so agreement alone cannot reject them.
+    for (const [i, file] of pair.entries()) {
+      writeFileSync(file, snapshots[i]);
+      resealFixture(
+        file,
+        (lines) => {
+          const rows = lines.map((line) => JSON.parse(line));
+          change(rows[index], rows[index + 1], rows.at(-1), rows[index + 2]);
+          for (const n of [index, index + 1, index + 2, rows.length - 1])
+            lines[n] = JSON.stringify(rows[n]);
+        },
+        index,
+      );
+      const { end, pinDrift } = await readRun(file);
+      for (const { evidence } of references.slice(3 * i, 3 * i + 3))
+        evidence.sha256 = end.sha256;
+      references[3 * i + 2].evidence.challenged = pinDrift.challenged;
+    }
+    plan.treatment.admission = comparisonIdentity(references);
+    for (const file of treatment)
+      resealFixture(
+        file,
+        (lines) => {
+          lines[0] = JSON.stringify(plan);
+          const run = JSON.parse(lines[index]);
+          run.plan = planDigest(plan, cases);
+          lines[index] = JSON.stringify(run);
+        },
+        index,
+      );
+    const proof = clearanceFixture(pair, plan);
+    const trials = { ...proof, parts: checkRoundTrip(pair, proof) };
+    expect(replayProjection(trials.parts, proof).eligible).toBe(false);
+    const approval = clearanceFixture(treatment, plan, {
+      trialPin: trials.pin,
+    });
+    const project = () => checkRoundTrip(treatment, { ...approval, trials });
+    const replay = await readPreserveOriginal({ directory, campaign });
+    if (refusal) {
+      await expect(
+        read(original.participants[0].run.environment),
+      ).rejects.toThrow(refusal);
+      expect(replay.issues).toContain(
+        "unverified preserve admission or input pins",
+      );
+      expect(project).toThrow(refusal);
+    } else {
+      expect(await read()).toEqual(references);
+      expect(replay.issues).toEqual([]);
+      project();
+    }
+  }
+}, 30000);
 
 test("treatment requires both original trials under their own prefix and pin", async () => {
   const campaign = await sealedDispatch(Date.now() + 10000);

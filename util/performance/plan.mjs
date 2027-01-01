@@ -4,8 +4,6 @@ import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { currentComparisonRevision } from "../owlapi-reference/comparison-campaign.mjs";
 import {
-  measurementCases,
-  documentIdentity,
   javaProfile,
   normativeProfile,
 } from "../owlapi-reference/comparison-cases.mjs";
@@ -18,14 +16,13 @@ import {
   comparisonIdentity,
   currentHarnessIdentity,
 } from "../owlapi-reference/comparison-evidence.mjs";
-import { balancedTransport } from "../owlapi-reference/comparison-job.mjs";
 import {
   recordedLoadLimits,
   selectComparisonEnvelope,
 } from "../owlapi-reference/comparison-envelopes.mjs";
 import { admitBenchmarkReference } from "../owlapi-reference/comparison-oracle.mjs";
 import { isCurrentLoad } from "./pairing.mjs";
-import { loadingInputs } from "./input-identity.mjs";
+import { selectCatalogueLoads } from "./input-identity.mjs";
 import {
   admitBenchmarkPolicy,
   checkStandaloneSize,
@@ -87,76 +84,6 @@ export function* expand(values) {
 // One cold peak and two source-through-load timings (cold and reload).
 export function metricSeries(metric) {
   return metric === "both" ? 3 : metric === "ontology.load" ? 2 : 1;
-}
-
-// Resolve declarations before an import alias replaces the catalogue lookup IRI.
-function fixtureDocument(fixture) {
-  return {
-    ...documentIdentity(fixture),
-    declaredOntologyIRI:
-      fixture.declaredOntologyIRI ?? fixture.ontologyIRI ?? null,
-    declaredVersionIRI: fixture.declaredVersionIRI ?? null,
-  };
-}
-
-/** Preserve historical selector admission while passing the actual mode to the JS loader. */
-function select(
-  { fixture, profile, parsingMode, metric },
-  catalogue,
-  n,
-  pairedCorpus,
-) {
-  if (!["preserve", "compatible", "strict"].includes(parsingMode))
-    throw Error("Unknown parsing mode " + parsingMode);
-  const [entry] = measurementCases(
-    {
-      ...(pairedCorpus && { suite: "paired-corpus" }),
-      input: fixture,
-      profile,
-      scenario: "direct-load",
-      imports: "mapped",
-      ...(parsingMode === "preserve" ? {} : { parsingMode }),
-    },
-    catalogue,
-  );
-  const document = fixtureDocument(entry.input);
-  const imports = entry.imports.map(([ontologyIRI, member]) => ({
-    ontologyIRI,
-    ...fixtureDocument(member),
-  }));
-  const mapped = imports.length > 0;
-  const request = {
-    document,
-    imports,
-    // measurementCases recursively visits only the mapped fixture dependencies.
-    // Multiple aliases (and cycles back to the root) add no document.
-    requiredDocuments: [
-      ...new Set(imports.map(({ documentIRI }) => documentIRI)),
-    ]
-      .filter((iri) => iri !== document.documentIRI)
-      .sort(),
-    requiredImportClosure:
-      entry.definition.requiredImportClosure ??
-      entry.input.verification?.expectedClosure ??
-      null,
-    behaviorProfileId: profile,
-    parsingMode,
-    sourceTransport: balancedTransport(entry, "auto"),
-    loaderOptions: {
-      ...entry.definition.jsLoaderOptions,
-      remoteImports: mapped,
-      missingImportHandling: mapped ? "throw" : "diagnostic",
-    },
-  };
-  const row = {
-    t: "case",
-    n,
-    fixture: entry.input.id,
-    metric,
-    ...loadingInputs(request),
-    share: 1,
-  };
-  return { row, request, entry };
 }
 
 /** Check the already compiled validators before hashing the same schema files
@@ -232,26 +159,12 @@ export async function selectLoads(
   existingCatalogue,
   { pairedCorpus = false } = {},
 ) {
-  const catalogue = existingCatalogue ?? catalogueForLoads();
-  const spellings = new Map();
-  const selected = [];
-  let caseBytes = 0;
-  for (const item of requested) {
-    const selection = select(
-      item,
-      catalogue,
-      selected.length + 1,
-      pairedCorpus,
-    );
-    const { fixture } = selection.row;
-    if (spellings.has(fixture) && spellings.get(fixture) !== item.fixture)
-      throw Error("Duplicate benchmark fixture selection " + fixture);
-    spellings.set(fixture, item.fixture);
-    caseBytes += Buffer.byteLength(JSON.stringify(selection.row)) + 1;
-    if (caseBytes > rules.maxRunBytes) throw Error("Run exceeds size limit");
-    selected.push(selection);
-  }
-  return { catalogue, selected };
+  return selectCatalogueLoads(
+    requested,
+    rules,
+    existingCatalogue ?? catalogueForLoads(),
+    pairedCorpus,
+  );
 }
 
 /** Apply the shared load envelope and reject Java-only measurements. */

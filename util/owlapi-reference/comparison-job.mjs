@@ -5,7 +5,12 @@ import {
   currentComparisonRevision,
 } from "./comparison-campaign.mjs";
 import { jsonEquals } from "../../scripts/canonical-json.mjs";
-import { comparisonCases, measurementCases } from "./comparison-cases.mjs";
+import {
+  balancedTransport,
+  comparisonCases,
+  measurementCases,
+} from "./comparison-cases.mjs";
+export { balancedTransport };
 import {
   comparisonIdentity,
   currentHarnessIdentity,
@@ -58,14 +63,6 @@ export function measurementProtocol(environment) {
   )
     throw Error("Invalid comparison measurement sampling counts");
   return protocol;
-}
-
-/** Bind both variants to one transport for the selected syntax and clock. */
-export function balancedTransport(entry, choice) {
-  const stream = ["rdfxml", "turtle"].includes(entry.definition.input.syntax);
-  if (choice === undefined) return stream ? "stream" : "string";
-  if (choice !== "auto") return choice;
-  return stream ? "lazy-stream" : "eager-string";
 }
 
 /** Balanced runs resolve auto once for their single input. Ordinary campaigns resolve it per case. */
