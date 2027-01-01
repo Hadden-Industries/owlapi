@@ -3813,9 +3813,7 @@ function readRunBytes(path, target) {
             // veto another attempt but cannot supply a reading or a seal.
             target.followers.onTrial?.({ plan, run });
           }
-          // A surviving header also reserves IDs of absent participants.
-          for (const id of participantIds(session.record.run))
-            target.unrelated.add(id);
+          reserveParticipants(target.unrelated, run);
           return undefined;
         }
         routing = false;
@@ -3971,6 +3969,11 @@ export async function readRun(path) {
 /** Validated rosters include the file's own ID. Standalone headers claim only themselves. */
 export function participantIds(run) {
   return run.roster ?? [run.run];
+}
+
+// A surviving header also reserves IDs of absent participants.
+function reserveParticipants(ids, run) {
+  for (const id of participantIds(run)) ids.add(id);
 }
 
 const recoveryGuide =
@@ -4164,7 +4167,8 @@ function discover(
   recovery,
   followers = false,
 ) {
-  const unrelated = new Set(),
+  const unfinished = recovery?.unfinished ?? new Set(),
+    unrelated = new Set(),
     records = new Map(),
     pending = [];
   function add(record) {
@@ -4172,7 +4176,7 @@ function discover(
     const existing = records.get(run.run);
     if (
       existing &&
-      (recovery?.unfinished.has(run.run) ||
+      (unfinished.has(run.run) ||
         !end ||
         existing.run.plan !== run.plan ||
         existing.end?.sha256 !== end.sha256)
@@ -4185,12 +4189,20 @@ function discover(
     if (!lstatSync(directory, { throwIfNoEntry: false })) continue;
     for (const [name, id, kind] of localFiles(directory)) {
       const sealed = kind === "jsonl";
-      if (sealed ? !campaign : !recovery && !followers) continue;
+      if (sealed && !campaign) continue;
       const path = join(directory, name);
       try {
         if (!id && !sealed) {
           inspectHeader(path, id);
           throw Error("Unrecognized unfinished run name");
+        }
+        // A flushed end never releases an unfinished name. Read-only
+        // selection needs its claims, never its body or a recovery write.
+        if (!sealed) unfinished.add(id);
+        if (!sealed && !recovery && !followers) {
+          const { run } = inspectHeader(path, id);
+          if (run.campaign !== campaign) reserveParticipants(unrelated, run);
+          continue;
         }
         const bytes = readRunBytes(
           path,
@@ -4210,9 +4222,6 @@ function discover(
         if (!sealed) {
           requireAbsent(stem + ".jsonl");
           requireAbsent(opening ? partial : stem + ".opening");
-          // A flushed end is still uncommitted. Reserve even a torn opening
-          // by name until all sealed headers have been reconciled.
-          recovery.unfinished.add(id);
         }
         if (!parsed) {
           if (!recovery.onIncompleteOpening) throw Error("Incomplete header");
@@ -4229,9 +4238,14 @@ function discover(
       }
     }
   }
-  for (const { run } of records.values())
+  for (const { run } of records.values()) {
     if (participantIds(run).some((id) => unrelated.has(id)))
       throw Error("Conflicting campaign membership for dispatch participant");
+    // Missing peers still give an unavailable comparison. A second name
+    // for the unfinished peer must never turn it into a committed one.
+    if (!recovery && unfinished.has(run.run))
+      throw Error("Conflicting run evidence: " + run.run);
+  }
   return { records: [...records.values()], pending };
 }
 

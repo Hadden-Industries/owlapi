@@ -385,6 +385,11 @@ test("companion directories include unsupported renamed and partial files", asyn
     await invoke("compare", operand, paths[2]),
     await invoke("compare", ...paths.slice(1)),
   );
+  await rename(paths[1], paths[1].replace(/\.jsonl$/u, ".partial.jsonl"));
+  await assert.rejects(
+    invoke("compare", operand, paths[2]),
+    /conflicting run evidence/i,
+  );
 });
 test("an already complete share still checks its saved harness", async () => {
   const saved = await invoke("schedule", ...identical, ...focus, "--dry-run");
@@ -546,6 +551,32 @@ async function snapshotRuns() {
     ]),
   );
 }
+test.each(["0.jsonl", "z.jsonl"])(
+  "saved comparison refuses a flushed partial control beside %s",
+  async (name) => {
+    const saved = await invoke("schedule", ...identical, ...focus, "--dry-run");
+    const [control, left, right] = await sealedShare(saved);
+    const copy = join(directory, name);
+    await copyFile(control, copy);
+    const campaign = () => invoke("compare", "--campaign", saved.campaign);
+    const [pair] = await campaign();
+    assert.equal(pair.control.status, "indication-only");
+    assert.equal(pair.results[0].estimate.geometricMean, 1);
+
+    const partial = control.replace(/\.jsonl$/u, ".partial.jsonl");
+    await rename(control, partial);
+    assert.deepEqual(await readFile(copy), await readFile(partial));
+    const before = await snapshotRuns();
+    await assert.rejects(campaign(), /conflicting run evidence/i);
+    await assert.rejects(
+      invoke("compare", left, right),
+      /conflicting run evidence/i,
+    );
+    assert.deepEqual(await snapshotRuns(), before);
+    await rm(copy);
+    assert.equal((await campaign())[0].control.status, "unavailable");
+  },
+);
 test.each([
   ["global", "before.jsonl"],
   ["targeted", "0.jsonl"],
@@ -877,7 +908,13 @@ test.each(["opening", "partial", "sealed"])(
       );
     }
     // Both rosters reserve the same ID even when neither has that file.
-    if (state !== "sealed") await rm(paths[1]);
+    if (state !== "sealed") {
+      await rm(paths[1]);
+      await assert.rejects(
+        invoke("compare", "--campaign", saved.campaign),
+        /campaign membership/i,
+      );
+    }
     const pending = await writers(saved, 2);
     const before = await Promise.all(pending.map(({ path }) => readFile(path)));
     await assert.rejects(
