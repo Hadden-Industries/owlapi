@@ -47,6 +47,21 @@ import { verifyInputs } from "./verify-inputs.mjs";
 const repository = fileURLToPath(new URL("../../", import.meta.url));
 const json = async (path) => JSON.parse(await readFile(path, "utf8"));
 
+export async function selectBlockControls() {
+  const policy = await benchmarkPolicy();
+  const { selected, catalogue } = await selectLoads(
+    policy.controls,
+    policy.rules,
+  );
+  assert.ok(
+    matchesControls(
+      selected.map(({ row }) => row),
+      policy.controls,
+    ),
+  );
+  return { policy, selected, catalogue };
+}
+
 /** Use the original (pre-campaignEnvironment) request and options. Never
  * accept a precomputed roster, resolved pilot, envelope or transport. */
 export async function selectBlock(request, environment, replayBalancedPilot) {
@@ -112,17 +127,7 @@ export async function selectBlock(request, environment, replayBalancedPilot) {
     environment.balanced = resolved.balanced;
   }
   const expectedMeasurement = earlyMeasurementPlan(request, environment);
-  const policy = await benchmarkPolicy();
-  const { selected, catalogue } = await selectLoads(
-    policy.controls,
-    policy.rules,
-  );
-  assert.ok(
-    matchesControls(
-      selected.map(({ row }) => row),
-      policy.controls,
-    ),
-  );
+  const { policy, selected, catalogue } = await selectBlockControls();
   return {
     request,
     environment,

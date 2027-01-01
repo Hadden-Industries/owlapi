@@ -4791,6 +4791,19 @@ async function executeComparisonCases(request, environment, available, block) {
         });
       }
     }
+    if (selectsPublicLoad({ ...request, measurements })) {
+      const { selectBlockControls } =
+        await import("../performance/block-plan.mjs");
+      const { resolveLoads } = await import("../performance/plan.mjs");
+      const { selected, catalogue } = await selectBlockControls();
+      await resolveLoads(
+        selected,
+        catalogue,
+        options.cacheDirectory,
+        true,
+        options,
+      );
+    }
     const classpath = await admitReleasedClasspath(options, true);
     if (
       options.campaignDirectory &&
@@ -5514,6 +5527,7 @@ async function measureProtectedBlock(request, environment, output, owner) {
     selection.catalogue,
     environment.cacheDirectory ?? join(workspace, "cache"),
     false,
+    environment,
   );
   const start = environment.measurement;
   const roles = blockRoles({
@@ -5705,8 +5719,11 @@ async function runMeasuredCampaign(request, environment, owner) {
 }
 
 function measuresPublicLoad(request) {
+  return request.action === "run" && selectsPublicLoad(request);
+}
+
+function selectsPublicLoad(request) {
   return (
-    request.action === "run" &&
     !request.loadOnly &&
     request.measurements?.includes("performance") &&
     ![

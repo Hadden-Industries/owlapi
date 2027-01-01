@@ -254,17 +254,20 @@ export async function resolveLoads(
   catalogue,
   cacheDirectory,
   prepare = true,
+  environment = {},
 ) {
+  const acquisition = {
+    ...environment,
+    cacheDirectory,
+    catalogue,
+    localSeeds: new Map(environment.localSeeds),
+  };
   const paths = new Map();
   async function pathFor(fixture) {
     if (!paths.has(fixture.sha256))
       paths.set(
         fixture.sha256,
-        await resolveComparisonFixture(
-          fixture,
-          { cacheDirectory, catalogue },
-          prepare,
-        ),
+        await resolveComparisonFixture(fixture, acquisition, prepare),
       );
     return paths.get(fixture.sha256);
   }
