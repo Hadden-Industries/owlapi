@@ -756,6 +756,25 @@ export const inputIdentity = (
   },
 });
 
+export const assertCapturedNativeInputs = (root, files, modules) => {
+  // Unresolved nodes name raw specifiers that can coincide with real root files.
+  for (const { source, couldNotResolve } of modules) {
+    if (
+      couldNotResolve !== true &&
+      JS.test(source) &&
+      !path.isAbsolute(source) &&
+      !source.startsWith("../") &&
+      !source.includes("node_modules/") &&
+      existsSync(path.join(root, source)) &&
+      !files[source]
+    ) {
+      throw new Error(
+        `Native graph consumed an input outside the captured domain: ${source}`,
+      );
+    }
+  }
+};
+
 export const writeBundle = async (
   target,
   root = REPOSITORY_ROOT,
@@ -815,20 +834,10 @@ export const writeBundle = async (
   const reportPolicy = runtimeReportPolicy(inventory, roots);
   const runtime = await extractGraph(root, inventory.runtime, reportPolicy);
   const authored = await extractGraph(root, inputs);
-  for (const { source } of [...authored.modules, ...runtime.modules]) {
-    if (
-      JS.test(source) &&
-      !path.isAbsolute(source) &&
-      !source.startsWith("../") &&
-      !source.includes("node_modules/") &&
-      existsSync(path.join(root, source)) &&
-      !before.files[source]
-    ) {
-      throw new Error(
-        `Native graph consumed an input outside the captured domain: ${source}`,
-      );
-    }
-  }
+  assertCapturedNativeInputs(root, before.files, [
+    ...authored.modules,
+    ...runtime.modules,
+  ]);
   const graph = includeFileDependencies(authored, fileAccess);
   const render = observationRenderer(graph);
   const role = (file) =>

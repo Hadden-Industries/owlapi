@@ -21,6 +21,8 @@ import { measuredOwner } from "../util/owlapi-reference/comparison-evidence.mjs"
 import { observeFileDependencies } from "./dependency-file-access.mjs";
 import { includeFileDependencies } from "./dependency-observation.mjs";
 import {
+  REPOSITORY_ROOT,
+  assertCapturedNativeInputs,
   authoredInventory,
   shippedInventory,
   extractGraph,
@@ -79,6 +81,24 @@ const fixture = async (run) => {
 };
 
 describe("native dependency graph contract", () => {
+  test("ignores an unresolved specifier colliding with a captured root file", () => {
+    const files = { "index.js": "digest" };
+    assertCapturedNativeInputs(REPOSITORY_ROOT, files, [
+      { source: "index.js" },
+      { source: "./index.js", couldNotResolve: true },
+    ]);
+  });
+
+  test("rejects uncaptured native inputs even when not followable", () => {
+    expect(() =>
+      assertCapturedNativeInputs(REPOSITORY_ROOT, {}, [
+        { source: "./index.js", couldNotResolve: false, followable: false },
+      ]),
+    ).toThrow(
+      "Native graph consumed an input outside the captured domain: ./index.js",
+    );
+  });
+
   test("records the reviewed map as an input and atomic refresh output of the named browser command", () => {
     const command = "scripts/prepare-browser-consumers.mjs";
     const map = "test/consumers/browser/import-map/reference-import-map.json";
