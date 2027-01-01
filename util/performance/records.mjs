@@ -60,6 +60,10 @@ import {
   planJavaLoadSeries,
 } from "./block-observation.mjs";
 import {
+  isolatedWitness,
+  restoreIsolatedDiagnostics,
+} from "./block-receipts.mjs";
+import {
   isolatedObservation,
   readIsolatedObservation,
 } from "./isolated-observation.mjs";
@@ -1573,6 +1577,7 @@ function checkIsolatedProjection(row, context) {
  * launch, and authenticates original samples and attachment bytes in order.
  * Only these verified native samples may feed isolatedLoadReport. */
 export function verifyIsolatedRun(record, header, originals) {
+  assert.equal(record.end.state, "complete", "Incomplete isolated evidence");
   const { plan, cases, run } = header;
   assert(isolatedProtocol(plan));
   assert.deepEqual(record.plan, plan);
@@ -1586,14 +1591,24 @@ export function verifyIsolatedRun(record, header, originals) {
   const samples = turns.map((turn, index) => {
     const row = record.workers[index];
     session.accept(row);
-    const { sample, verifiedProfiles, jvm } = originals[index];
+    const { sample, receipt, verifiedProfiles, jvm } = originals[index];
     assert.deepEqual(row.jvm, jvm);
     const context = isolatedContext(header, turn, previous, verifiedProfiles);
-    assert.deepEqual(row.observation, isolatedObservation(sample, context));
+    assert.equal(
+      Object.hasOwn(originals[index], "sample"),
+      receipt === undefined,
+    );
     const native = readIsolatedObservation(
       row.observation,
       context,
-      sample.witness,
+      receipt === undefined
+        ? sample.witness
+        : isolatedWitness(row.observation, receipt),
+    );
+    if (receipt !== undefined) restoreIsolatedDiagnostics(native, receipt);
+    assert.deepEqual(
+      row.observation,
+      isolatedObservation(receipt === undefined ? sample : native, context),
     );
     previous = native.workerWindow.finishedAtMs;
     return native;

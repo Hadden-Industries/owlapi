@@ -95,6 +95,40 @@ function failure(error, projected) {
   return result;
 }
 
+// Isolated slots are direct loads. The pinned native launch receipt already
+// binds the whole sample, including the witness and private diagnostics.
+export function privateIsolatedReceipt(sample) {
+  const receipt = {};
+  if (sample.witness !== undefined) {
+    const { identity, imports } = sample.witness;
+    receipt.witness = { identity, imports };
+  }
+  if (sample.kind === "worker-error" && !Object.hasOwn(sample, "checkpoints"))
+    receipt.absentCheckpoints = true;
+  if (sample.status === "failed") receipt.failure = failure(sample, {});
+  return receipt;
+}
+
+export function isolatedWitness(row, receipt) {
+  if (receipt.witness === undefined) return undefined;
+  const { identity, imports } = receipt.witness;
+  const { axioms, ontologyAnnotations } = row.isolated.witness;
+  return { identity, imports, axioms, ontologyAnnotations };
+}
+
+// Only the result of readIsolatedObservation can supply measured fields.
+export function restoreIsolatedDiagnostics(sample, receipt) {
+  if (receipt.absentCheckpoints === true) {
+    requireReceipt(
+      sample.kind === "worker-error" && !sample.checkpoints.length,
+    );
+    delete sample.checkpoints;
+  }
+  if (sample.status === "failed") restoreFailure(sample, receipt.failure);
+  requireReceipt(jsonEquals(privateIsolatedReceipt(sample), receipt));
+  return sample;
+}
+
 function extract(sample, row, dispatchSha256) {
   requireReceipt(digest(dispatchSha256));
   const receipt = {

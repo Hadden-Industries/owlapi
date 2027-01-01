@@ -161,6 +161,18 @@ jest.unstable_mockModule("./comparison-performance.mjs", () => ({
       })),
       ...(js && { sourceTransport: "string" }),
     };
+    if (fault === "refusal" && sampleId === "java-cold-1") {
+      delete sample.axioms;
+      delete sample.networkAttempts;
+      return {
+        ...sample,
+        status: "failed",
+        phase: "public-load",
+        wallNanos: [],
+        category: "MaterializationError",
+        message: "private refusal",
+      };
+    }
     if (fault === "worker" && sampleId === "java-cold-1")
       throw Error("worker unavailable");
     if (!js) {
@@ -388,6 +400,40 @@ windows("isolated protected owner", () => {
       await expect(verify([...paths].reverse())).rejects.toThrow();
     }
     const privatePath = join(output, "isolated-private.json");
+    const saved = await json(privatePath);
+    expect(saved.version).toBe(2);
+    expect(saved).not.toHaveProperty("samples");
+    const { samples } = await json(join(root, "result.json"));
+    expect(saved.receipts).toEqual(
+      samples.map(({ witness: { identity, imports } }) => ({
+        witness: { identity, imports },
+      })),
+    );
+    const verifyChanged = async (value) => {
+      const bytes = JSON.stringify(value);
+      await writeFile(privatePath, bytes);
+      return isolated(
+        "verify",
+        "--output",
+        output,
+        "--pin",
+        sha256(bytes),
+        ...paths.flatMap((file) => ["--run", file]),
+      );
+    };
+    const conflict = structuredClone(saved);
+    conflict.receipts[0].wallNanos = [999];
+    await expect(verifyChanged(conflict)).rejects.toThrow(
+      /Invalid private block receipt/,
+    );
+    for (const obsolete of [
+      { ...saved, version: 1 },
+      { ...saved, samples },
+    ])
+      await expect(verifyChanged(obsolete)).rejects.toThrow(
+        /Unsupported isolated private evidence.*recorded revision/,
+      );
+    await save(privatePath, saved);
     if (engine !== "js") {
       const { input } = await json(privatePath);
       const [{ pin }] = input.javaEvidence.pins;
@@ -518,23 +564,51 @@ windows("isolated protected owner", () => {
     expect(calls).toEqual([]);
     expect(await readdir(join(root, "runs"))).toEqual([]);
   });
-  test("keeps a failed worker in its original slot without awarding credit", async () => {
-    fault = "worker";
-    const { paths, cases, measurement } = await run("java");
-    expect(cases[0].status).toBe("incomplete");
-    expect(measurement.completedWorkers).toBe(1);
-    expect((await readRun(paths[0])).workers).toHaveLength(2);
-  });
+  test.each(["worker", "refusal"])(
+    "replays %s diagnostics without awarding credit",
+    async (kind) => {
+      fault = kind;
+      const { paths, cases, measurement, pin } = await run("java");
+      const output = join(root, "out");
+      const path = join(output, "isolated-private.json");
+      const saved = await json(path);
+      expect(saved.receipts[1].failure.message).toBe(
+        kind === "worker" ? "worker unavailable" : "private refusal",
+      );
+      expect(JSON.stringify(saved.receipts)).not.toMatch(
+        /wallNanos|workerWindow|checkpoints/u,
+      );
+      const verify = (digest) =>
+        isolated(
+          "verify",
+          "--output",
+          output,
+          "--pin",
+          digest,
+          "--run",
+          paths[0],
+        );
+      expect((await verify(pin)).cases).toEqual(cases);
+      saved.receipts[1].failure.message = "changed";
+      await save(path, saved);
+      await expect(verify(sha256(await readFile(path)))).rejects.toThrow(
+        /Changed native worker receipt/,
+      );
+      expect(cases[0].status).toBe("incomplete");
+      expect(measurement.completedWorkers).toBe(1);
+      expect((await readRun(paths[0])).workers).toHaveLength(2);
+    },
+  );
   test.each([
     ["interrupt", /Job interrupted/],
     ["resolution", /Rejected runtime edge/],
-    ["slot", /Measurement worker roster/],
+    ["slot", /java-cold-1[\s\S]*js-cold-0/],
     ["request", /Changed isolated worker request/],
     ["request-bytes", /Changed JVM request/],
     ["input", /wrong type or length/],
     ["receipt", /observed.json/],
     ["jvm", /Changed private JVM observation/],
-    ["profile", /strictly deep-equal|deepStrictEqual|deep-equal/],
+    ["profile", /Invalid isolated load observation/],
     ["host", /strictly equal|strictEqual/],
   ])("withholds publication on %s", async (kind, reason) => {
     fault = kind;

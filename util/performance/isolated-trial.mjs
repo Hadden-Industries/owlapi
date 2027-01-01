@@ -22,6 +22,10 @@ import {
   participants,
   physical,
 } from "./block-owner.mjs";
+import {
+  privateIsolatedReceipt,
+  restoreIsolatedDiagnostics,
+} from "./block-receipts.mjs";
 import { checkHarness } from "./plan.mjs";
 import { measurementHost } from "./measurement-host.mjs";
 import {
@@ -153,7 +157,7 @@ function schedule(input) {
   return { headers, turns, sampling, directory, output, cases, start };
 }
 
-async function profiles(output, slot, sample, isolatedLoad) {
+async function profiles(output, slot, sample, isolatedLoad, sealed = false) {
   if (!isolatedLoad.allocationProfile || sample.status !== "completed")
     return [];
   const pins = [];
@@ -173,7 +177,7 @@ async function profiles(output, slot, sample, isolatedLoad) {
     assert.equal(byteLength, info.size);
     pins.push({ name, byteLength, sha256: hash.digest("hex") });
   }
-  assert.deepEqual(pins[0], sample.allocationProfile);
+  if (!sealed) assert.deepEqual(pins[0], sample.allocationProfile);
   return pins;
 }
 
@@ -300,28 +304,43 @@ export async function runIsolatedController(
   });
 }
 
+function collectVerified(samples, record, header, originals) {
+  const verified = verifyIsolatedRun(record, header, originals);
+  for (const [i, { n }] of record.workers.entries())
+    samples[n - 1] = verified[i];
+}
+
 /** Only after grant drain and owner-side reconstruction. Recheck all
  * attachment bytes and worker windows before publishing even one run. */
-export async function publishIsolated(input, samples, prepared) {
+export async function publishIsolated(input, samples, prepared, onVerified) {
   const { headers, directory, originals } = await isolatedOriginals(
     input,
     samples,
   );
   prepared = copyJson(prepared);
   assert.equal(prepared.length, headers.length);
+  const verified = [];
   for (const [i, header] of headers.entries()) {
     const record = verifyPreparedRun(directory, header.run, prepared[i]);
-    verifyIsolatedRun(record, header, originals[i]);
+    collectVerified(verified, record, header, originals[i]);
   }
+  const receipts = samples.map(privateIsolatedReceipt);
+  for (const [i, sample] of samples.entries()) {
+    restoreIsolatedDiagnostics(verified[i], receipts[i]);
+    assert.ok(jsonEquals(verified[i], sample), "Lossy isolated receipt");
+  }
+  await onVerified?.(verified, receipts);
   return headers.map(({ run }, i) =>
     commitPreparedRun(directory, run, prepared[i]),
   );
 }
 
-async function isolatedOriginals(input, samples) {
+async function isolatedOriginals(input, samples, receipts) {
   const { headers, turns, output, sampling, directory } = schedule(input);
   samples = copyJson(samples);
   assert.equal(samples.length, turns.length);
+  if (receipts !== undefined)
+    assert.ok(Array.isArray(receipts) && receipts.length === turns.length);
   const settings = await reopenLoadJvms(
     output,
     turns,
@@ -341,9 +360,10 @@ async function isolatedOriginals(input, samples) {
       slot,
       sample,
       sampling.isolatedLoad,
+      receipts !== undefined,
     );
     originals.get(slot.engine).push({
-      sample,
+      ...(receipts === undefined ? { sample } : { receipt: receipts[i] }),
       verifiedProfiles,
       jvm: settings[i],
     });
@@ -361,6 +381,7 @@ export async function measureIsolated({
   settle,
   reopen,
   blockLaunchReceipt,
+  report,
   retain,
 }) {
   requireMeasurementHost();
@@ -381,8 +402,15 @@ export async function measureIsolated({
         samples,
         blockLaunchReceipt,
       );
-      if (retain) await retain({ input, attempt, samples }, prepared);
-      return publishIsolated(input, samples, prepared);
+      return publishIsolated(
+        input,
+        samples,
+        prepared,
+        async (verified, receipts) => {
+          report(verified);
+          if (retain) await retain({ input, attempt, receipts }, prepared);
+        },
+      );
     },
   });
 }
@@ -416,8 +444,10 @@ export async function retainIsolated(output, prepared, retained) {
     file: sha256,
   }));
   const bytes = JSON.stringify({
-    version: 1,
-    ...retained,
+    version: 2,
+    input: retained.input,
+    attempt: retained.attempt,
+    receipts: retained.receipts,
     evidence: await evidence(output, runs, retained.input),
   });
   const { sha256: pin } = await publishComparisonFile(
@@ -438,25 +468,48 @@ export async function reopenIsolated(output, paths, pin, receipt) {
   const bytes = await readFile(path);
   assert.equal(sha256(bytes), pin, "Changed isolated private evidence");
   const saved = JSON.parse(bytes.toString("utf8"));
-  const { input, attempt, samples } = saved;
-  assert.equal(saved.version, 1);
+  const { input, attempt, version, receipts } = saved;
+  if (
+    version !== 2 ||
+    !Array.isArray(receipts) ||
+    !jsonEquals(Object.keys(saved).sort(), [
+      "attempt",
+      "evidence",
+      "input",
+      "receipts",
+      "version",
+    ])
+  )
+    throw Error(
+      "Unsupported isolated private evidence. Reopen with the reader at the recorded revision.",
+    );
   assert.deepEqual(attempt.measurement, input.start);
   assert.deepEqual(
     await evidence(output, await participants(paths), input),
     saved.evidence,
   );
+  const records = [];
+  const sealed = [];
+  for (const path of paths) {
+    const record = await readRun(path);
+    records.push(record);
+    for (const { n, observation } of record.workers)
+      sealed[n - 1] = observation.sample;
+  }
+  const { headers, originals } = await isolatedOriginals(
+    { ...input, output },
+    sealed,
+    receipts,
+  );
+  assert.equal(paths.length, headers.length);
+  const samples = [];
+  for (const [i, header] of headers.entries())
+    collectVerified(samples, records[i], header, originals[i]);
   await checkLaunchReceipts(
     output,
     { start: input.start, attempt },
     samples,
     receipt,
   );
-  const { headers, originals } = await isolatedOriginals(
-    { ...input, output },
-    samples,
-  );
-  assert.equal(paths.length, headers.length);
-  for (const [i, header] of headers.entries())
-    verifyIsolatedRun(await readRun(paths[i]), header, originals[i]);
   return { start: input.start, executionId: attempt.executionId, samples };
 }

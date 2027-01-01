@@ -3964,14 +3964,7 @@ async function drainIsolated(binding, reply) {
       pins: reply.javaPins,
     };
   } else assert.equal(reply.javaPins?.length ?? 0, 0);
-  const measurement = assessCampaignMeasurement({
-    executionId,
-    plan: start,
-    seal: host,
-    samples,
-    pairedWork: false,
-  });
-  return { input, attempt, samples, measurement };
+  return { input, attempt, samples, host };
 }
 
 /** Isolated measurements are independent even when both engines run. */
@@ -4085,6 +4078,7 @@ export async function measureProtectedIsolated(
       let cases;
       let measurement;
       let privatePin;
+      let host;
       const paths = await measureIsolated({
         recovery: {
           directory,
@@ -4122,9 +4116,18 @@ export async function measureProtectedIsolated(
               installation.identity.installed,
             );
           const retained = await drainIsolated(binding, reply);
-          cases = isolatedOutcomes(start, reply.executionId, reply.samples);
-          measurement = retained.measurement;
+          host = retained.host;
           return retained;
+        },
+        report(samples) {
+          measurement = assessCampaignMeasurement({
+            executionId: reply.executionId,
+            plan: start,
+            seal: host,
+            samples,
+            pairedWork: false,
+          });
+          cases = isolatedOutcomes(start, reply.executionId, samples);
         },
       });
       assert.equal(paths.length, binding.runs.length);
