@@ -15,10 +15,12 @@ import { dirname, isAbsolute, join } from "node:path";
 import fixtures from "../generate-owlapi-benchmark-fixtures.cjs";
 import {
   BENCHMARK_DEFINITIONS,
+  DEFAULT_JAVA_BASELINE_OUTPUT,
   findMissingJavaBaselineIds,
   loadJavaBaseline,
   readJavaBaselineBytes,
 } from "../benchmark-owlapi-java-parity.mjs";
+import { checkBaselineRows } from "../owlapi-reference/comparison-benchmarks.mjs";
 import {
   replayComparisonMemory,
   selectComparisonEnvelope,
@@ -214,15 +216,23 @@ function pointer(bytes) {
   return parsed.digest;
 }
 
-// Implicit frozen always refers to the authenticated Git input. Explicit
-// frozen follows a successful update, without needing a JDK to read it.
-export async function readFrozenBaseline({ path, directory, digest }) {
-  if (path === undefined) return readSeed(undefined, digest);
+// Only an implicit update may fall back to Git when the local seed is absent.
+async function useGitSeed(path, implicit) {
+  return implicit && (await optional(path)) === null;
+}
+
+// Implicit frozen always refers to Git. Missing-only preflight follows
+// the same local pointer and seed priority as the locked update.
+export async function readFrozenBaseline({ path, directory, digest, mode }) {
+  const implicit = path === undefined;
+  if (implicit && mode !== "missing") return readSeed(undefined, digest);
+  path ??= DEFAULT_JAVA_BASELINE_OUTPUT;
   assert.ok(isAbsolute(path));
   let baseline = digest;
   if (baseline === undefined) {
     const bytes = await optional(path + ".runs.json");
-    if (bytes === null) return readSeed(path);
+    if (bytes === null)
+      return readSeed((await useGitSeed(path, implicit)) ? undefined : path);
     baseline = pointer(bytes);
   }
   const selection = await openSelection(path, baseline, digest !== undefined);
@@ -345,7 +355,7 @@ export async function prepareBaseline(
   } else {
     let seed = null;
     if (!refresh) {
-      const git = implicit && (await optional(path)) === null;
+      const git = await useGitSeed(path, implicit);
       seed = {
         git,
         digest: sha256(readJavaBaselineBytes(git ? undefined : path)),
@@ -355,7 +365,14 @@ export async function prepareBaseline(
   }
   const reopen = () => replay(path, shared.directory, selection);
   let javaSuite = await reopen();
-  const missing = findMissingJavaBaselineIds(javaSuite, target);
+  const missing = refresh
+    ? target
+    : checkBaselineRows(
+        { input: target },
+        admitted.runtime.parameters,
+        javaSuite,
+        mode,
+      );
   if (missing.length) {
     if (selection.seed) checkSeed(javaSuite, admitted.runtime);
     const directory = join(scratch, "baseline-trial");

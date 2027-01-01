@@ -497,7 +497,8 @@ test("frozen batch admission precedes recovery and acquisition", async () => {
   }));
   try {
     await jest.isolateModulesAsync(async () => {
-      const { performanceCommand } = await import("./cli.mjs");
+      const { performanceCommand, batchSuiteCommand } =
+        await import("./cli.mjs");
       const select = (path, ...filters) =>
         performanceCommand(
           [
@@ -563,10 +564,35 @@ test("frozen batch admission precedes recovery and acquisition", async () => {
         await refuse(/Invalid timing samples/u, seed, ...focus);
       }
 
+      const fill = (input) =>
+        batchSuiteCommand(
+          { action: "run", suite: "api-benchmarks", input },
+          { benchmarkMode: "missing", javaBaselinePath: seed },
+          {
+            directory,
+            lockPath: lock,
+            javascript: { source: "comparison" },
+            publish: (view) => view,
+          },
+        );
+      save({ ...row, median: null });
+      const before = [seed, partial].map((path) => readFileSync(path));
+      await expect(fill([first.id, row.id])).rejects.toThrow(
+        /Invalid timing samples for model\.IRI\.create/u,
+      );
+      expect(acquire).not.toHaveBeenCalled();
+      expect([seed, partial].map((path) => readFileSync(path))).toEqual(before);
+      expect(readdirSync(directory)).not.toContain(pending + ".jsonl");
+
+      // An absent selected group can be filled alongside a valid summary.
+      save(row);
+      await expect(fill([first.id, row.id])).resolves.toBe("admitted");
+      expect(acquire).toHaveBeenCalledTimes(1);
+
       // Historical summaries need no raw samples or complete roster.
       save(first, row);
       await expect(select(seed, ...focus)).resolves.toBe("admitted");
-      expect(acquire).toHaveBeenCalledTimes(1);
+      expect(acquire).toHaveBeenCalledTimes(2);
       const recovered = await readRun(join(directory, pending + ".jsonl"));
       expect(recovered.end.state).toBe("interrupted");
     });

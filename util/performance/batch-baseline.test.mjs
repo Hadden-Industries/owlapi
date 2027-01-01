@@ -40,9 +40,12 @@ const plan = jest.fn(async ({ fixture }, scratch) => ({
   cases: [{ definition: { ...settings, workloadIds: fixture } }],
   subject: { verify: jest.fn() },
 }));
-const replay = jest.fn(async () => ({
-  results: [{ id: second, verificationCount: 19 }],
-}));
+const addedRow = {
+  id: second,
+  verificationCount: 19,
+  median: { wallMs: 1, retainedHeapDeltaBytes: 512 },
+};
+const replay = jest.fn(async () => ({ results: [addedRow] }));
 jest.unstable_mockModule("../owlapi-reference/comparison-oracle.mjs", () => ({
   oracleVersion,
   admitBenchmarkReference: admit,
@@ -70,7 +73,11 @@ const {
 } = await import("./batch-baseline.mjs");
 
 let root, path, index;
-const retained = { id: first, verificationCount: 17 };
+const retained = {
+  id: first,
+  verificationCount: 17,
+  median: { wallMs: 0, retainedHeapDeltaBytes: -512 },
+};
 // json-identity-contract: bytes; owner: Java batch baseline; reason: The original seed file must remain byte-identical after replay or update.
 const seed = JSON.stringify({
   owlapiRelease: "5.5.1",
@@ -203,13 +210,20 @@ test("grouped baseline replay requires original intent even for numerically iden
   expect(await readFrozenBaseline({ path, directory: root })).toEqual(view);
 });
 
+test("missing rechecks retained summaries before filling an absent sibling", async () => {
+  const damaged = JSON.parse(seed);
+  damaged.results[0].median = null;
+  await writeFile(path, JSON.stringify(damaged));
+  await expect(run()).rejects.toThrow("Invalid timing samples for " + first);
+  expect(plan).not.toHaveBeenCalled();
+  expect(measure).not.toHaveBeenCalled();
+  await expect(readFile(index)).rejects.toMatchObject({ code: "ENOENT" });
+});
+
 test("missing measures only absent rows and reopens every seal", async () => {
   const view = await run();
   expect(plan.mock.calls[0][0].fixture).toEqual([second]);
-  expect(view.javaSuite.results).toEqual([
-    retained,
-    { id: second, verificationCount: 19 },
-  ]);
+  expect(view.javaSuite.results).toEqual([retained, addedRow]);
   expect(await readFile(path, "utf8")).toBe(seed);
   const bytes = await readFile(index, "utf8");
   expect(bytes).not.toContain("verificationCount");

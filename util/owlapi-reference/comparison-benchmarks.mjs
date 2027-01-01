@@ -8,6 +8,7 @@ import {
   BEHAVIOR_PROFILES,
   BENCHMARK_DEFINITIONS,
   DEFAULT_JAVA_BASELINE_OUTPUT,
+  findMissingJavaBaselineIds,
   benchmarkFixtureSpec,
   loadBenchmarkApi,
   prepareSharedFixtureDirectory,
@@ -744,11 +745,24 @@ function benchmarkObservation(suite, input) {
   return row;
 }
 
-// Frozen baselines can contain only the selected summaries, without raw trials.
-export function checkFrozenBenchmarkRows(request, parameters, javaSuite) {
-  for (const { definition } of benchmarkComparisonCases(request, parameters)) {
-    const java = benchmarkObservation(javaSuite, definition.input);
-    checkBenchmarkSummary(java, definition, "java");
+// Historical summaries need no raw trials. Only a genuinely absent group
+// can be acquired by a missing-only update, never a damaged observation.
+export function checkBaselineRows(request, parameters, javaSuite, mode) {
+  const targets = new Set(
+    benchmarkComparisonCases(request, parameters).map(
+      ({ definition }) => definition.input,
+    ),
+  );
+  if (mode === "missing") {
+    for (const row of javaSuite.results) {
+      if (targets.has(row.id))
+        checkBenchmarkSummary(row, { input: row.id }, "java");
+    }
+    return findMissingJavaBaselineIds(javaSuite, [...targets]);
+  }
+  for (const input of targets) {
+    const java = benchmarkObservation(javaSuite, input);
+    checkBenchmarkSummary(java, { input }, "java");
   }
 }
 
