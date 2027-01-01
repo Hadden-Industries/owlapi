@@ -475,6 +475,9 @@ export const checkPerformance = async (root = REPOSITORY_ROOT) => {
           regularFile,
           performanceRoots,
           root === REPOSITORY_ROOT,
+          files.filter((file) =>
+            /^util\/owlapi-reference\/fixtures\/.*\.md$/iu.test(file),
+          ),
         )
       : undefined;
   const inputs = authored.filter((file) => {

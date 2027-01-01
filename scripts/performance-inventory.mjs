@@ -1,3 +1,4 @@
+import { parsers } from "prettier/plugins/markdown";
 import { posix } from "node:path";
 import { observeFileDependencies } from "./dependency-file-access.mjs";
 import {
@@ -153,12 +154,47 @@ function indexRows(files, read, regularFile) {
       if (!name || !row.paths.includes(target) || delegates.has(row.callers))
         throw new Error(`Unresolved npm delegate: ${row.callers}`);
       delegates.add(row.callers);
-      const docs = row.paths.filter((file) => file.endsWith(".md"));
-      if (docs.some((file) => !read(file).includes(row.callers)))
-        throw new Error(`Undocumented delegate: ${row.callers}`);
     }
   }
   return { byPath, counts, scripts, delegates, owners, rows: table.rows };
+}
+
+// Dated implementation plans and the superseded design contain proposed
+// and retired commands, not operator instructions. Other guides can live
+// anywhere, including a package README or a fixture directory.
+function guideCommands(file, read, command) {
+  if (
+    /^docs\/plans\/\d{4}-\d\d-\d\d-[^/]+\.md$/u.test(file) ||
+    file === "docs/designs/performance-measurement-lifecycle/design.md"
+  )
+    return;
+  const text = read(file);
+  if (!/\b(?:npm|node|java|pwsh|powershell|python3?|bash|sh)\b/iu.test(text))
+    return;
+  function visit(node) {
+    if (
+      node.type === "code" &&
+      node.lang &&
+      !/^(?:bash|sh|shell|zsh|console|cmd|bat|powershell|pwsh|ps1|text)$/iu.test(
+        node.lang,
+      )
+    )
+      return;
+    if (["code", "inlineCode", "text"].includes(node.type)) {
+      for (const line of node.value
+        .replace(/[\\\x60]\r?\n/gu, " ")
+        .split(/\r?\n/u))
+        for (const part of line.split(/&&|\|\||;/u))
+          if (
+            /^\s*(?:[$>]\s+)?(?:npm|node(?!\s+--test\b)|java|pwsh|powershell|python3?|bash|sh)\b/iu.test(
+              part,
+            )
+          )
+            command(file, part);
+    }
+    for (const child of node.children ?? []) visit(child);
+  }
+  visit(parsers.markdown.parse(text, {}));
 }
 
 // Look for a measured operation, not a bare timer, timeout or ontology import.
@@ -1353,6 +1389,7 @@ export function checkProducerInventory(
   regularFile,
   roots = new Set(),
   complete = false,
+  extraGuides = [],
 ) {
   // The Git inventory also contains tracked paths removed in the worktree.
   for (const file of authored)
@@ -1360,8 +1397,11 @@ export function checkProducerInventory(
       throw Error("Retired report adapter: " + file);
   checkRunSchemas(files, read, regularFile);
   const compatibility = new Map();
+  // Fixture guides document commands without becoming measured inputs
+  // when a correctness replay also references the guide.
+  const inventoryFiles = new Set([...files, ...extraGuides]);
   const { byPath, counts, scripts, delegates, owners, rows } = indexRows(
-    files,
+    inventoryFiles,
     read,
     regularFile,
   );
@@ -1430,6 +1470,14 @@ export function checkProducerInventory(
     command(`npm run ${name}`, text);
   for (const file of files)
     if (/\.(?:java|ps1|py|sh)$/iu.test(file)) command(file, read(file));
+  for (const file of inventoryFiles)
+    if (/\.md$/iu.test(file) && regularFile(file))
+      guideCommands(file, read, command);
+  for (const row of rows)
+    if (row.role === "delegate" && row.paths.includes("package.json"))
+      for (const file of row.paths)
+        if (/\.md$/iu.test(file) && !targets.get(file)?.has(row.callers))
+          throw Error("Undocumented delegate: " + row.callers + " in " + file);
   const clocks = new Set();
   const clockOwner = (source, scope) => {
     const name = implementation(scope);
@@ -1701,6 +1749,24 @@ export function checkProducerInventory(
   // Map iteration visits new callers once, including cycles and npm aliases.
   for (const [target, chain] of paths) {
     for (const source of callers.get(target) ?? []) {
+      if (/\.md$/iu.test(source)) {
+        const classified = rows.some(
+          (row) =>
+            row.role === "delegate" &&
+            row.paths.includes(source) &&
+            (row.paths.includes("package.json")
+              ? row.callers === target
+              : row.paths.includes(target)),
+        );
+        if (!classified)
+          errors.push(
+            "Unclassified documented performance caller: " +
+              source +
+              " -> " +
+              chain,
+          );
+        continue;
+      }
       if (paths.has(source)) continue;
       if (
         /\.test\.[cm]?js$/u.test(source) &&

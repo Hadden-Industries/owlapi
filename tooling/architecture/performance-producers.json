@@ -845,6 +845,9 @@
       "paths": [
         "package.json",
         "util/performance.mjs",
+        "docs/development/npm-scripts.md",
+        "docs/performance/performance-report-maintenance.md",
+        "util/owlapi-reference/README.md",
         "util/performance/README.md",
         "util/performance/cli.mjs"
       ],
@@ -884,6 +887,7 @@
         "package.json",
         "docs/development/npm-scripts.md",
         "docs/performance/performance-report-maintenance.md",
+        "util/owlapi-reference/README.md",
         "util/owlapi-reference/comparison-report.mjs"
       ],
       "callers": "npm run report:java-js",

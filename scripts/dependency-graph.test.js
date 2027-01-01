@@ -549,6 +549,75 @@ describe("native dependency graph contract", () => {
     ).toContain("tools/archived.mjs");
   });
 
+  test("reconciles documented measurement invocations per guide and command", () => {
+    const guide = "other/operators.md";
+    const known = "util/owlapi-reference/fixtures/profiles/README.md";
+    const benchmark = "util/benchmark-owlapi-functional.mjs";
+    const example = "node --expose-gc " + benchmark;
+    const table = JSON.parse(
+      readFileSync(new URL("../" + producerTable, import.meta.url), "utf8"),
+    );
+    const parser = table.rows.find((row) => row.id === "parser-functional");
+    table.rows = [
+      parser,
+      {
+        ...parser,
+        id: "npm-trial",
+        paths: ["package.json", known, benchmark],
+        callers: "npm run trial",
+      },
+    ];
+    const tree = new Map([
+      [producerTable, JSON.stringify(table)],
+      [
+        "package.json",
+        JSON.stringify({ scripts: { trial: "node " + benchmark } }),
+      ],
+      [benchmark, ""],
+      [known, "npm run trial"],
+      [
+        guide,
+        [
+          "See [" + benchmark + "](" + benchmark + ").",
+          "The node program uses " + benchmark + " for syntax checks.",
+          "~~~js",
+          "const example = 'npm run trial';",
+          "~~~",
+          "`node --test tools/other.test.mjs`",
+        ].join("\n"),
+      ],
+      ["docs/plans/2026-10-01-history.md", example],
+      ["data/new.json", JSON.stringify({ name: "alternate", example })],
+    ]);
+    const check = () =>
+      checkProducerInventory(
+        new Set([...tree.keys()].filter((file) => file !== known)),
+        [benchmark],
+        (file) => tree.get(file),
+        (file) => tree.has(file),
+        new Set(),
+        false,
+        [known],
+      );
+    expect(check).not.toThrow();
+    tree.set(guide, "Use `npm run trial -- list`.");
+    expect(check).toThrow(
+      "Unclassified documented performance caller: " +
+        guide +
+        " -> npm run trial",
+    );
+    tree.delete(guide);
+    tree.set(known, "npm run trial\n\n~~~sh\n" + example + "\n~~~");
+    expect(check).toThrow(
+      "Unclassified documented performance caller: " +
+        known +
+        " -> " +
+        benchmark,
+    );
+    tree.set(known, "npm run trial-extra");
+    expect(check).toThrow("Undocumented delegate: npm run trial in " + known);
+  });
+
   test("binds npm dispatch, lazy loads and the release-only corpus reader", () => {
     const root = "util/performance.mjs";
     const cli = "util/performance/cli.mjs";
@@ -571,7 +640,12 @@ describe("native dependency graph contract", () => {
       table.rows.flatMap((row) =>
         row.paths.map((file) => [
           file,
-          file.endsWith(".md") ? row.callers : "",
+          file.endsWith(".md")
+            ? table.rows
+                .filter((r) => r.paths.includes(file))
+                .map((r) => r.callers)
+                .join("\n")
+            : "",
         ]),
       ),
     );
@@ -845,6 +919,9 @@ describe("native dependency graph contract", () => {
     expect(errors).toEqual([]);
     expect(inventory.roles.producer).toBeGreaterThan(0);
     expect(inventory.paths).toBeGreaterThan(0);
+    expect(inventory.requiredInputs).not.toContain(
+      "util/owlapi-reference/fixtures/profiles/README.md",
+    );
     expect(Object.keys(inventory.owners).sort()).toEqual(measurementDecisions);
     expect(inventory.requiredInputs).toEqual(
       expect.arrayContaining([
