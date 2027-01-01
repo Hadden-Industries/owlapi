@@ -5,10 +5,10 @@
  * ordered inventory, privacy, required attachments, and harness at an ancestor.
  * Never derive that pin or the tip from projected files or their metadata.
  */
+import { pinnedJavaSettings } from "../owlapi-reference/comparison-java-handoff.mjs";
 import {
+  decodeJavaObservation,
   javaLoadReceipt,
-  observedJavaSettings,
-  validateJavaObservation,
 } from "../owlapi-reference/comparison-java-observation.mjs";
 import { projectedTrialWindows } from "./preserve-observation.mjs";
 import { verifyProfileObservation } from "./profile-observation.mjs";
@@ -233,31 +233,20 @@ function checkJava(record, files, prefix = "") {
       pin = privateJson(saved);
       ordered.push(pin);
     }
-    const { pid } = pin;
-    if (
-      !isDeepStrictEqual(pin, {
-        caseId,
-        executionId,
-        sampleId,
-        pid,
-        sha256: digest(bytes),
-      })
-    )
-      throw Error("Wrong JVM original");
     const expected = {
       caseId,
       executionId,
       sampleId,
-      pid,
+      pid: pin.pid,
       jdk,
       javaVmName,
       javaHeapMiB: javaHeapMiB ?? undefined,
       javaInitialHeapMiB: javaInitialHeapMiB ?? undefined,
       javaCollector: javaCollector ?? undefined,
     };
-    const receipt = validateJavaObservation(privateJson(bytes), expected);
+    const receipt = decodeJavaObservation(bytes, expected);
+    const effective = pinnedJavaSettings(receipt, expected, pin);
     if (!worker.jvm) continue;
-    const effective = observedJavaSettings(receipt, expected);
     if (!isDeepStrictEqual(worker.jvm, effective))
       throw Error("Changed JVM settings");
     settings.set(n, effective);

@@ -1683,6 +1683,33 @@ test.each([
   },
 );
 
+test("a pin-only block authenticates exact JVM bytes without settings credit", async () => {
+  const { empty: prior, retry, replay } = await blockFixture(true, "all");
+  const { sealAttempt, extras, pins } = retry(prior);
+  const all = [...prior, ...sealAttempt()];
+  function settings() {
+    return replay(all, extras)
+      .records.at(-1)
+      .workers.map((w) => w.jvm);
+  }
+  expect(settings()).toEqual([undefined, undefined]);
+
+  // Replay refreshes the outer clearance. Keep both launch pins unchanged.
+  const receipt = extras.find(([, role]) => /^jvm-[0-9]+$/u.test(role));
+  const { pid, ...fields } = JSON.parse(receipt[2]);
+  receipt[2] = json({ pid, ...fields });
+  expect(digest(receipt[2])).not.toBe(pins[0].pin.sha256);
+  expect(settings).toThrow(/attachments/);
+
+  // The same compact receipt is valid with its own independently computed pin.
+  pins[0].pin.sha256 = digest(receipt[2]);
+  const saved = extras.find(([, role]) => role.startsWith("jvm-pin-"));
+  saved[2] = Buffer.from(canonicalJson(pins[0]) + "\n");
+  const launch = extras.find(([, role]) => role === "jvm-launch");
+  launch[2] = json({ ...privateVm, pins });
+  expect(settings()).toEqual([undefined, undefined]);
+});
+
 test("standalone native load checks sparse private launches", async () => {
   const { header } = await batchExample("java");
   header.plan.protocol = "ontology-load/1";
