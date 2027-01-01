@@ -16,7 +16,7 @@ import {
   truncateSync,
 } from "node:fs";
 import { readFile } from "node:fs/promises";
-import { join, basename } from "node:path";
+import { join, basename, dirname } from "node:path";
 import Ajv2020 from "ajv/dist/2020.js";
 import addFormats from "ajv-formats";
 import { npmSemver } from "../../scripts/npm-semver.mjs";
@@ -3896,6 +3896,12 @@ export function preflightRuns(directory, recovering = false) {
       throw Error(path + ": " + cause.message, { cause });
     }
   }
+}
+
+/** Private selections admit only the named participants. A sibling header
+ * can veto the whole selection before any participant body is consumed. */
+export function preflightRoster(paths) {
+  for (const directory of new Set(paths.map(dirname))) preflightRuns(directory);
 }
 
 /** Reserve existing identities under the host lock, including unfinished

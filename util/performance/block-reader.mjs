@@ -12,6 +12,7 @@ import {
   blockContext,
   blockWindow,
   blockDispatch,
+  preflightRoster,
   readRun,
   verifyBlockRuns,
 } from "./records.mjs";
@@ -22,6 +23,7 @@ import {
 export async function readBlock(paths, previousPaths = [], evidence) {
   assert.ok(paths.length >= 2 && paths.length <= 4);
   assert.ok(!previousPaths.length || previousPaths.length === paths.length);
+  preflightRoster([...paths, ...previousPaths]);
   const records = await Promise.all(paths.map(readRun));
   const previous = await Promise.all(previousPaths.map(readRun));
   verifyBlockRuns(records, previous);

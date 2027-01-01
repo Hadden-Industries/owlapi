@@ -714,6 +714,18 @@ windows(
       const input = { runs, output, pin };
       const view = await reopenProtectedBlock(runs, output, pin);
       expect(view.cases).toHaveLength(4);
+      const mixed = join(dirname(runs[0]), "older.jsonl");
+      const witness = '{"t":"plan","schema":2}\n';
+      await writeFile(mixed, witness);
+      for (const operation of [
+        () => reopenProtectedBlock(runs, output, pin),
+        () => readProfileReferences(input),
+      ])
+        await expect(operation()).rejects.toThrow(
+          /Unsupported run version 2.*recorded reader/,
+        );
+      expect(await readFile(mixed, "utf8")).toBe(witness);
+      await rm(mixed);
       const candidates = await readProfileReferences(input);
       expect(candidates.map((row) => row.engine)).toEqual([
         "java-owlapi-5.5.1",
@@ -1392,6 +1404,7 @@ windows.each(["planned", "warmup-unsettled", "below-resolution"])(
     phase = "job";
     fault = status;
     const runs = join(root, "records");
+    const next = join(root, "new-records");
     const request = {
       action: "run",
       suite: "paired-corpus",
@@ -1414,7 +1427,11 @@ windows.each(["planned", "warmup-unsettled", "below-resolution"])(
       const schedule = (attempt, ...args) =>
         load(
           "schedule",
-          ...selection(runs, options.envelopeName, "direct-load"),
+          ...selection(
+            attempt === "pilot" ? runs : next,
+            options.envelopeName,
+            "direct-load",
+          ),
           "--campaign",
           root,
           "--suite",
@@ -1474,6 +1491,17 @@ windows.each(["planned", "warmup-unsettled", "below-resolution"])(
         expect(await readdir(join(root, "runs"))).toEqual(["pilot"]);
         return;
       }
+      const interrupted = join(runs, "20261231T000000Z-00000001.partial.jsonl");
+      const witness = '{"t":"plan","schema":2}\n';
+      await writeFile(interrupted, witness);
+      const before = events.length;
+      await expect(
+        runBlockCampaign(request, confirmation, next),
+      ).rejects.toThrow(/Unsupported run version 2.*recorded reader/);
+      expect(events).toHaveLength(before);
+      expect(await readFile(interrupted, "utf8")).toBe(witness);
+      expect(await readdir(root)).not.toContain("new-records");
+      await rm(interrupted);
       const refuse = (change) =>
         expect(runBlockCampaign(request, { ...confirmation, ...change }, runs))
           .rejects;
@@ -1512,6 +1540,7 @@ windows.each(["planned", "warmup-unsettled", "below-resolution"])(
         "--block-pilot",
         JSON.stringify(pilot.completion),
       );
+      expect(reply.completion.directory).toBe(next);
       expect((await readRun(reply.runs[0])).plan.pilot).toBe(saved.executionId);
       expect(
         await read(

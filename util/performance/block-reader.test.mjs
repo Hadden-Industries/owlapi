@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import {
   completeJvm,
   javaVmName,
@@ -14,15 +14,16 @@ import {
   oracleLockPath,
   oracleVersion,
 } from "../owlapi-reference/comparison-oracle.mjs";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { measurementCases } from "../owlapi-reference/comparison-cases.mjs";
 import { balancedLoadPlan } from "../owlapi-reference/comparison-blocks.mjs";
 import {
   comparisonIdentity as digest,
   sha256,
 } from "../owlapi-reference/comparison-evidence.mjs";
+import { archiveBlock, participants } from "./block-owner.mjs";
 import { readBlock } from "./block-reader.mjs";
 import { pairedRounds } from "./pairing.mjs";
 import { benchmarkPolicy } from "./plan.mjs";
@@ -38,7 +39,7 @@ import {
 
 let directory;
 beforeEach(() => {
-  directory = mkdtempSync(join(tmpdir(), "owlapi-block-reader-"));
+  directory = mkdtempSync(join(realpathSync(tmpdir()), "owlapi-block-reader-"));
 });
 afterEach(() => rmSync(directory, { recursive: true }));
 
@@ -473,6 +474,54 @@ it("replays JS controls behind treatment slots and rejects a different dispatch"
   await expect(readBlock(paths.slice(1))).rejects.toThrow();
   await expect(readBlock(paths.toReversed())).rejects.toThrow();
   await expect(readBlock(paths, paths)).rejects.toThrow();
+});
+
+it("checks all private roster parents before reading any selected body", async () => {
+  const paths = await example();
+  const other = join(directory, "previous");
+  await mkdir(other);
+  const previous = paths.map((path) => join(other, basename(path)));
+  for (const [i, path] of paths.entries()) await copyFile(path, previous[i]);
+  const split = [paths[0], ...previous.slice(1)];
+  const seals = await participants(paths);
+  expect(await participants(split)).toEqual(seals);
+  expect(await readBlock(split)).toEqual(await readBlock(paths));
+
+  // An unrelated body is neither replayed nor added to the roster.
+  const unrelated = join(other, "unrelated.jsonl");
+  const original = await readFile(paths[0]);
+  const damaged = Buffer.concat([original, Buffer.from("torn")]);
+  await writeFile(unrelated, damaged);
+  expect(await participants(split)).toEqual(seals);
+  await writeFile(paths[0], damaged);
+  for (const [suffix, bytes, reason] of [
+    [
+      ".jsonl",
+      '{"t":"plan","schema":2}\n',
+      /Unsupported run version 2.*recorded reader/,
+    ],
+    [
+      ".partial.jsonl",
+      '{"t":"plan","schema":1}\n',
+      /Unsupported run version 1.*recorded reader/,
+    ],
+    [".opening", '{"t":', /Incomplete header/],
+  ]) {
+    const sibling = join(other, newRunId() + suffix);
+    await writeFile(sibling, bytes);
+    await expect(participants(split)).rejects.toThrow(reason);
+    await expect(readBlock(paths, previous)).rejects.toThrow(reason);
+    await expect(
+      archiveBlock(paths, { samples: [] }, { readBlock }, previous),
+    ).rejects.toThrow(reason);
+    expect(await readFile(sibling, "utf8")).toBe(bytes);
+    await unlink(sibling);
+  }
+  await expect(participants(split)).rejects.toThrow();
+  await writeFile(paths[0], original);
+  expect(await participants(split)).toEqual(seals);
+  await unlink(previous[1]);
+  await expect(participants(split)).rejects.toMatchObject({ code: "ENOENT" });
 });
 
 it("retains a refusal and a failed reserve without awarding credit", async () => {

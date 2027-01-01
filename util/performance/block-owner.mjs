@@ -14,7 +14,7 @@ import {
 } from "../owlapi-reference/comparison-evidence.mjs";
 import { sealMeasurementHost } from "../owlapi-reference/comparison-measurement.mjs";
 import { checkBlockSeal } from "./block-host.mjs";
-import { blockDispatch, readRun } from "./records.mjs";
+import { blockDispatch, preflightRoster, readRun } from "./records.mjs";
 
 async function readAttempt(output) {
   try {
@@ -136,9 +136,10 @@ export async function fingerprint(path) {
 }
 
 export async function participants(paths) {
+  for (const path of paths) await physical(path);
+  preflightRoster(paths);
   const seals = [];
   for (const path of paths) {
-    await physical(path);
     const { run, end } = await readRun(path);
     assert.equal(basename(path), run.run + ".jsonl");
     seals.push({
@@ -222,8 +223,9 @@ function semanticPins({ js, native, requestsSha256 }) {
 async function collect(paths, previousPaths, output, physicalBytes) {
   assert.ok(paths.length >= 2 && paths.length <= 4);
   assert.ok(!previousPaths.length || previousPaths.length === paths.length);
-  const runs = await participants(paths);
-  const previous = await participants(previousPaths);
+  const seals = await participants([...paths, ...previousPaths]);
+  const runs = seals.slice(0, paths.length);
+  const previous = seals.slice(paths.length);
   const { plan, cases, run, receipt } = await readRun(paths[0]);
   assert.equal(plan.protocol, "comparison-load/1");
   const {
