@@ -2,6 +2,7 @@
 import { createHash } from "node:crypto";
 import { canonicalJson } from "../../scripts/canonical-json.mjs";
 import { comparisonIdentity } from "../owlapi-reference/comparison-evidence.mjs";
+import { resolveComparisonMemory } from "../owlapi-reference/comparison-envelopes.mjs";
 import { boundMemoryProtocol } from "./block-observation.mjs";
 import { benchmarkPolicy } from "./plan.mjs";
 import { replayProjection } from "./projection.mjs";
@@ -509,39 +510,90 @@ test("profile manifest binds every private original without copying its contents
     totalSamples: 4,
     gcPauseMs: 1,
   };
-  const extras = ["jfr", "report"].map((role) => [
-    run.run,
-    role,
-    Buffer.from("C:/private/" + role),
-    producer,
-  ]);
-  const parts = extras.map(([, role, bytes]) => ({
-    role,
-    bytes: bytes.length,
-    sha256: digest(bytes),
-  }));
-  const manifest = Buffer.from(
-    canonicalJson({ format: "profile-trace/1", parts }),
-  );
-  const reference = {
-    purpose: method,
-    scope: "private-worker-trace",
-    bytes: manifest.length,
-    sha256: digest(manifest),
+  const report = {
+    baseline: {
+      caseId: digest("case"),
+      executionId: digest("execution"),
+      commit: tip,
+      warmMs: 65,
+      axioms: 10,
+    },
+    comparisonMemory: await resolveComparisonMemory(
+      {},
+      { memoryBudgetMiB: 4096, nodeHeapMiB: 2048, javaHeapMiB: 2048 },
+      ["goodrelations"],
+    ),
+    jvm: effective,
+    warmups: 2,
+    repetitions: 2,
+    timeoutMs: 120000,
+    repetitionPolicy: "explicit",
+    axioms: 10,
+    totalSamples: 4,
+    families: { idle: 4 },
+    self: { "C:/private/frame": 4 },
+    inclusive: {},
+    windowsMs: [12, 13],
+    gcPauseMs: 1,
   };
-  const bindingSha256 = comparisonIdentity({
-    binding: receipt.binding,
-    observation,
-    reference,
-  });
-  receipt.phases = [{ ...observation, trace: { ...reference, bindingSha256 } }];
-  const bytes = seal(header, [receipt, programPoll], 1);
+  function bind(reportBytes) {
+    const extras = [
+      [run.run, "jfr", Buffer.from("C:/private/jfr"), producer],
+      [run.run, "report", reportBytes, producer],
+    ];
+    const parts = extras.map(([, role, bytes]) => ({
+      role,
+      bytes: bytes.length,
+      sha256: digest(bytes),
+    }));
+    const manifest = Buffer.from(
+      canonicalJson({ format: "profile-trace/1", parts }),
+    );
+    const reference = {
+      purpose: method,
+      scope: "private-worker-trace",
+      bytes: manifest.length,
+      sha256: digest(manifest),
+    };
+    const bindingSha256 = comparisonIdentity({
+      binding: receipt.binding,
+      observation,
+      reference,
+    });
+    receipt.phases = [
+      { ...observation, trace: { ...reference, bindingSha256 } },
+    ];
+    const bytes = seal(header, [receipt, programPoll], 1);
+    return { bytes, extras };
+  }
+  const { bytes, extras } = bind(json(report));
   const replay = single(header.plan, bytes, extras);
   expect(JSON.stringify(replay)).not.toContain("C:/private");
   expect(replay.originals[0].includes("C:/private")).toBe(false);
   expect(() => single(header.plan, bytes, extras.slice(1))).toThrow(
     /attachments/,
   );
+  expect(replay.eligible).toBe(false);
+  const partial = {
+    ...receipt,
+    status: "failed",
+    reason: "timeout",
+    phases: [{ id: observation.id, samples: observation.samples.slice(0, 1) }],
+  };
+  const prefix = seal(header, [partial], 1, "interrupted");
+  expect(single(header.plan, prefix).eligible).toBe(false);
+  expect(() => single(header.plan, prefix, extras)).toThrow(/attachments/);
+  // Rebuild every digest, including the trace binding and clearance receipt.
+  for (const original of [
+    Buffer.from("C:/private/report"),
+    json({ ...report, jvm: undefined }),
+    json({ ...report, windowsMs: [13, 12] }),
+  ]) {
+    const changed = bind(original);
+    expect(() => single(header.plan, changed.bytes, changed.extras)).toThrow(
+      /^Invalid private projection attachments$/,
+    );
+  }
   extras[0][2] = Buffer.from("wrong");
   expect(() => single(header.plan, bytes, extras)).toThrow(/attachments/);
 });

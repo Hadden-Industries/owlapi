@@ -9,6 +9,7 @@ import {
 import { appendObservedWorker } from "./runner.mjs";
 import { batchBinding } from "./batch-progress.mjs";
 import { benchmarkPolicy } from "./plan.mjs";
+import { verifyProfileObservation } from "./profile-observation.mjs";
 import { runProfileTrial, verifyProfileFiles } from "./profile-trial.mjs";
 import {
   commitPreparedRun,
@@ -242,7 +243,10 @@ async function example(java = true, source = "webvowl-installed") {
     const owner = { run: run.run, plan: planDigest(plan, cases) };
     const path = commitPreparedRun(directory, owner, prepared);
     expect(readFileSync(path, "utf8")).not.toMatch(/private (JFR|heap|path)/u);
-    return (await readRun(path)).workers[0];
+    const record = await readRun(path);
+    if (record.workers[0].status === "completed")
+      verifyProfileObservation(record, sample.files);
+    return record.workers[0];
   }
   return { invoke, replay, ports, sample, events, row };
 }

@@ -1,6 +1,4 @@
 /** Project a validated local run only after checking every private original. */
-import { isDeepStrictEqual } from "node:util";
-
 export async function profileView(directory, record) {
   const { plan, cases, run, end, workers } = record;
   if (
@@ -12,30 +10,13 @@ export async function profileView(directory, record) {
     throw Error("No completed diagnostic for " + run.run);
   const { reopenProfile } = await import("./profile-owner.mjs");
   const files = await reopenProfile(directory, record);
-  const { profileObservation } = await import("./profile-observation.mjs");
+  const { verifyProfileObservation } =
+    await import("./profile-observation.mjs");
+  verifyProfileObservation(record, files);
   const { cpuSummary } =
     await import("../owlapi-reference/profiling/results.mjs");
   const [{ definition }] = cases;
   const [subject] = plan.packages;
-  const [{ binding, phases }] = workers;
-  const { trace, ...sealed } = phases[0];
-  const { trace: reportTrace, ...observed } = profileObservation(
-    definition,
-    binding,
-    files.report,
-    {
-      operation: definition.operation,
-      compareView: definition.compareView,
-      inputBytes: sealed.inputBytes,
-      owlapi: subject.source === "signed-source" ? "SOURCE" : subject.version,
-    },
-    files,
-  );
-  if (
-    trace.purpose !== reportTrace.purpose ||
-    !isDeepStrictEqual(observed, sealed)
-  )
-    throw Error("Profile attachment disagrees with sealed observation");
   const report = JSON.parse(files.report);
   return {
     run: run.run,

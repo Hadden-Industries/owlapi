@@ -294,6 +294,7 @@ const records = performanceModules(
   "load-observation",
   "block-observation",
   "isolated-observation",
+  "profile-observation",
   "block-receipts",
   "batch-java",
 );
@@ -323,7 +324,6 @@ const measurementInternals = performanceModules(
   "profile-application",
   "profile-trial",
   "profile-owner",
-  "profile-observation",
   "resolution",
   "resolution-probe",
   "runtime-index",

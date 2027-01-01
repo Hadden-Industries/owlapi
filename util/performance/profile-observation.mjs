@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { comparisonIdentity } from "../owlapi-reference/comparison-evidence.mjs";
 import { profileTrace } from "./records.mjs";
 import { validateJavaSettings } from "../owlapi-reference/comparison-java-observation.mjs";
@@ -368,4 +369,30 @@ export function profileObservation(
     // Syntax errors can include private document names and stack fragments.
     throw Error("Invalid private profile evidence");
   }
+}
+
+// The manifest proves byte identity. Independently reconstruct the sealed
+// observation from those original files without returning private content.
+export function verifyProfileObservation({ plan, cases, workers }, files) {
+  const [{ definition }] = cases;
+  const [subject] = plan.packages;
+  const [{ binding, phases }] = workers;
+  const { trace, ...sealed } = phases[0];
+  const { trace: reportTrace, ...observed } = profileObservation(
+    definition,
+    binding,
+    files.report,
+    {
+      operation: definition.operation,
+      compareView: definition.compareView,
+      inputBytes: sealed.inputBytes,
+      owlapi: subject.source === "signed-source" ? "SOURCE" : subject.version,
+    },
+    files,
+  );
+  if (
+    trace.purpose !== reportTrace.purpose ||
+    !isDeepStrictEqual(observed, sealed)
+  )
+    throw Error("Profile attachment disagrees with sealed observation");
 }

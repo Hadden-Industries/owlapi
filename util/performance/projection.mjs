@@ -8,6 +8,7 @@ import {
   observedJavaSettings,
   validateJavaObservation,
 } from "../owlapi-reference/comparison-java-observation.mjs";
+import { verifyProfileObservation } from "./profile-observation.mjs";
 import { restoreBlockSample } from "./block-receipts.mjs";
 import { isDeepStrictEqual } from "node:util";
 import { comparisonIdentity } from "../owlapi-reference/comparison-evidence.mjs";
@@ -274,6 +275,7 @@ function checkAttachments(records, byRun) {
             originals[role] = bytes;
           }
           verifyProfileFiles(worker, originals, files.has("heap"));
+          verifyProfileObservation(record, originals);
           files.clear();
         }
         break;
