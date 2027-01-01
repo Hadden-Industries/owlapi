@@ -9,6 +9,7 @@ import {
   createRun,
   profileTrace,
   profileManifest,
+  profileWindowExpired,
   verifyProfileFiles,
 } from "./records.mjs";
 
@@ -124,7 +125,7 @@ export async function runProfileTrial(
         sample.files,
       );
       verifyProfileFiles(reading, reopened, admitted.heap);
-      if (ms > definition.timeoutMs)
+      if (profileWindowExpired(definition, ms))
         reading = { status: "failed", binding, reason: "timeout", phases: [] };
     }
   }

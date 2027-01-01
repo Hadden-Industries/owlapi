@@ -910,6 +910,12 @@ export function verifyProfileTrace({ binding, phases }, bytes) {
   );
 }
 
+// V8 and JFR each launch two independently timed processes. Their combined
+// host activity interval includes the control or recording reader and I/O.
+export function profileWindowExpired({ method, timeoutMs }, ms) {
+  return method.startsWith("webvowl-") && ms > timeoutMs;
+}
+
 function checkProfileWorker(row, definition, subject, run) {
   const { binding, phases } = row;
   checkNativeBinding(binding, definition, subject, run.environment);
@@ -918,7 +924,7 @@ function checkProfileWorker(row, definition, subject, run) {
   if (
     Object.hasOwn(row, "proofs") ||
     phases.length > 1 ||
-    (complete && (!phases.length || row.ms > timeoutMs))
+    (complete && (!phases.length || profileWindowExpired(definition, row.ms)))
   )
     throw Error("Invalid profile dispatch");
   if (!phases.length) return;

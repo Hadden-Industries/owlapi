@@ -93,6 +93,26 @@ test("profile and witness-only control use separate warm slots", async () => {
   expect(readRecording).not.toHaveBeenCalled();
 });
 
+test.each([132000, 132001])(
+  "witness taking %i ms gets its own deadline after a 70 s profile",
+  async (elapsed) => {
+    const durations = [70000, elapsed];
+    const timeout = Object.assign(Error("deadline"), {
+      code: "ABORT_ERR",
+      workerStarted: true,
+    });
+    measure.mockImplementation(async (_command, _identity, _mode, limit) => {
+      if (durations.shift() > limit) throw timeout;
+      return completed;
+    });
+    if (elapsed === 132000)
+      await expect(js()).resolves.toHaveProperty("control");
+    else await expect(js()).rejects.toBe(timeout);
+    expect(durations).toEqual([]);
+    expect(read).toHaveBeenCalledTimes(elapsed === 132000 ? 2 : 1);
+  },
+);
+
 test("JFR windows and pauses remain independent of worker nanoseconds", async () => {
   readRecording.mockResolvedValue({
     exitCode: 0,

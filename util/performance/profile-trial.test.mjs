@@ -35,7 +35,7 @@ const historical = JSON.parse(
   ),
 ).cases.H1;
 
-async function example(java = true, source = "webvowl-installed") {
+async function example(java = true, source = "webvowl-installed", ms = 10000) {
   const engine = java ? "java" : "javascript";
   const subject = java
     ? {
@@ -196,7 +196,6 @@ async function example(java = true, source = "webvowl-installed") {
   };
   const sample = { status: "completed", binding, files };
   const start = Date.UTC(2026, 11, 24, 18, 15, 1);
-  const ms = 10000;
   const events = [];
   const ports = {
     appendObservedWorker,
@@ -273,6 +272,34 @@ test.each([true, false])(
   },
 );
 
+test("JFR worker and recording reader have separate deadlines", async () => {
+  const { replay } = await example(true, undefined, 70000 + 70000);
+  expect(await replay()).toMatchObject({ status: "completed", ms: 140000 });
+});
+
+test("a native timeout gives no report or samples", async () => {
+  const { replay, ports, events } = await example(true, undefined, 120001);
+  ports.launch = () => {
+    throw Object.assign(Error("deadline"), {
+      workerStarted: true,
+      code: "ABORT_ERR",
+    });
+  };
+  const worker = await replay();
+  expect(worker).toMatchObject({ status: "refused", reason: "timeout" });
+  expect(worker).not.toHaveProperty("phases");
+  expect(events).not.toContain("retain");
+});
+
+test("a single application worker still has one deadline", async () => {
+  const { replay } = await example(false, undefined, 120001);
+  expect(await replay()).toMatchObject({
+    status: "failed",
+    reason: "timeout",
+    phases: [],
+  });
+});
+
 test("reject missing JFR without claiming an observation", async () => {
   const { replay, sample } = await example();
   delete sample.files.jfr;
@@ -315,13 +342,19 @@ test("retention mismatch prevents handoff and leaves a recoverable prefix", asyn
 });
 
 test("retain the packed control and report without leaking document names", async () => {
-  const { replay, sample, ports, row } = await example(false, "archive");
+  // Instrumented worker and witness each fit their 132 s deadline.
+  const { replay, sample, ports, row } = await example(
+    false,
+    "archive",
+    70000 + 70000,
+  );
   const definition = row.definition;
   delete definition.applicationSha256;
   delete definition.operation;
   delete definition.compareView;
   Object.assign(definition, {
     method: "v8-stages",
+    timeoutMs: 132000,
     witnessOutputBytes: 1048576,
     warmupCount: 2,
     runCount: 1,
@@ -337,7 +370,7 @@ test("retain the packed control and report without leaking document names", asyn
     excludedInspector: 0,
     warmups: 2,
     repetitions: 1,
-    timeoutMs: 120000,
+    timeoutMs: 132000,
     repetitionPolicy: "explicit",
     axioms: 10,
     moduleIdentity: {
@@ -389,6 +422,7 @@ test("retain the packed control and report without leaking document names", asyn
     ),
   };
   const worker = await replay();
+  expect(worker).toMatchObject({ status: "completed", ms: 140000 });
   verifyProfileFiles(worker, sample.files);
   for (const role of ["stages", "control"]) {
     const changed = { ...sample.files };
