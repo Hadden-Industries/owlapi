@@ -27,6 +27,7 @@ import { archiveBlock, participants } from "./block-owner.mjs";
 import { readBlock } from "./block-reader.mjs";
 import { pairedRounds } from "./pairing.mjs";
 import { benchmarkPolicy } from "./plan.mjs";
+import { projectRuns } from "./projection.mjs";
 import {
   blockDispatch,
   blockHeaders,
@@ -473,6 +474,29 @@ it("replays JS controls behind treatment slots and rejects a different dispatch"
   await expect(readBlock(paths.slice(1))).rejects.toThrow();
   await expect(readBlock(paths.toReversed())).rejects.toThrow();
   await expect(readBlock(paths, paths)).rejects.toThrow();
+});
+
+it("reserves the whole dispatch even against a disjoint sibling roster", async () => {
+  const paths = await example();
+  const { plan, cases, run } = await readRun(paths[0]);
+  const roster = run.roster.map(() => newRunId());
+  const sibling = async (campaign) => {
+    const file = await createRun(directory, {
+      plan,
+      cases,
+      run: { ...run, campaign, run: roster[0], roster },
+    });
+    await writeFile(file.path, "torn", { flag: "a" });
+    return file.path;
+  };
+  const unrelated = await sibling(newRunId());
+  expect((await readBlock(paths)).run).toEqual(run);
+  await unlink(unrelated);
+  await sibling(run.campaign);
+  const conflict = /Conflicting campaign membership/;
+  await expect(readBlock(paths)).rejects.toThrow(conflict);
+  await expect(participants(paths)).rejects.toThrow(conflict);
+  expect(() => projectRuns(paths)).toThrow(conflict);
 });
 
 it("checks all private roster parents before reading any selected body", async () => {

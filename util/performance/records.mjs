@@ -4003,6 +4003,13 @@ export function preflightRuns(directory, recovering = false) {
   }
 }
 
+// A roster reserves both its participants and its dispatch. The latter
+// cannot collide with a run ID, even when a sibling names no shared IDs.
+function* rosterClaims(run) {
+  yield* participantIds(run);
+  if (run.roster) yield [run.campaign, run.share, run.attempt].join("/");
+}
+
 /** Private selections admit only the named participants. A sibling header
  * can veto the whole selection before any participant body is consumed. */
 export function preflightRoster(paths) {
@@ -4013,12 +4020,12 @@ export function preflightRoster(paths) {
     requireSealedPath(path);
     const { run } = inspectHeader(path);
     named.set(run.run, path);
-    for (const id of participantIds(run)) claims.set(id, run);
+    for (const key of rosterClaims(run)) claims.set(key, run);
   }
   for (const directory of new Set(paths.map(dirname))) {
     for (const { path, run, kind } of localRunHeaders(directory)) {
-      for (const id of participantIds(run)) {
-        const owner = claims.get(id);
+      for (const key of rosterClaims(run)) {
+        const owner = claims.get(key);
         if (
           owner &&
           (owner.campaign !== run.campaign ||
