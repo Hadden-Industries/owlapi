@@ -42,7 +42,7 @@ import {
 import { execFileSync, fork, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { createHash } from "node:crypto";
 import {
   appendFailureFrame,
@@ -4849,7 +4849,9 @@ function projectionFile(header, member) {
     planned: assigned.length * plan.rounds,
     recorded: 0,
   };
-  const path = join(directory, newRunId() + ".jsonl");
+  // Independent counterexamples can reuse an ID without shadowing each other.
+  const parent = mkdtempSync(join(directory, "projection-"));
+  const path = join(parent, member.run + ".jsonl");
   writeFileSync(
     path,
     prefix + body + rowLine({ ...end, sha256: digest(body + rowLine(end)) }),
@@ -4888,6 +4890,34 @@ function projectionRoster(draft, padding = "") {
     }),
   );
 }
+
+test("file projection checks every parent before decoding selected bodies", () => {
+  const paths = projectionRoster(campaignHeader());
+  const proof = clearanceFixture(paths);
+  const parts = checkRoundTrip(paths, proof);
+  const [first, second] = paths;
+  const bytes = readFileSync(first);
+  const copy = join(dirname(second), "renamed.jsonl");
+  writeFileSync(copy, bytes);
+  expect(projectRuns([copy, ...paths.slice(1)], proof)).toEqual(parts);
+  expect(projectRuns(paths, proof)).toEqual(parts);
+  writeFileSync(first, Buffer.concat([bytes, Buffer.from("torn")]));
+  for (const [suffix, text, reason] of [
+    [".jsonl", '{"schema":2}\n', /Unsupported run version 2.*recorded reader/],
+    [".partial.jsonl", '{"schema":1}\n', /Unsupported run version 1/],
+    [".opening", '{"t":', /Incomplete header/],
+  ]) {
+    const sibling = join(dirname(second), newRunId() + suffix);
+    writeFileSync(sibling, text);
+    expect(() => projectRuns(paths, proof)).toThrow(reason);
+    expect(replayProjection(parts, proof).eligible).toBe(false);
+    expect(readFileSync(sibling, "utf8")).toBe(text);
+    rmSync(sibling);
+  }
+  expect(() => projectRuns(paths, proof)).toThrow(/Incomplete line/);
+  rmSync(first);
+  expect(() => projectRuns(paths, proof)).toThrow(/ENOENT/);
+});
 
 test("scheduled reading and projection require a roster and original controls", async () => {
   const draft = campaignHeader();

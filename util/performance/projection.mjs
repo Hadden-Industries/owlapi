@@ -1,4 +1,5 @@
-/** Private, in-memory projection. No discovery, recovery or publication.
+/** Private projection of named inputs. Sibling headers may veto a file
+ * selection. No discovery of additional inputs, recovery or publication.
  * The caller supplies an independently trusted SHA-256 of a reviewed JSON
  * receipt and the branch tip it checked. The receipt attests the exhaustive
  * ordered inventory, privacy, required attachments, and harness at an ancestor.
@@ -36,6 +37,7 @@ import {
   verifyIsolatedProjection,
   decodeSealedRun,
   digest,
+  preflightRoster,
   programWorkerIdentity,
   nativeDispatch,
   readSealedRun,
@@ -575,6 +577,7 @@ export function replayProjection(parts, evidence) {
 }
 
 export function projectRuns(paths, evidence) {
+  preflightRoster(paths);
   const seen = new Map();
   let prefix;
   for (const path of paths) {
