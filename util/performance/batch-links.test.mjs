@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { campaignEnvironment } from "../owlapi-reference/comparison-campaign.mjs";
@@ -64,6 +65,33 @@ test("neither legacy entry point can start an unguarded acquisition", async () =
     }),
     /performance command/,
   );
+});
+
+test("old or mixed API evidence refuses before installation", async () => {
+  const links = await import("./batch-links.mjs");
+  const outputDirectory = await mkdtemp(join(tmpdir(), "api-links-"));
+  const file = join(outputDirectory, "benchmarks.json");
+  const original = "unreadable private evidence";
+  const verify = () =>
+    runBenchmarkComparison(
+      { ...request, action: "verify" },
+      {
+        outputDirectory,
+        benchmarkSubject: () => assert.fail("installed before link admission"),
+      },
+      undefined,
+      undefined,
+      links,
+    );
+  try {
+    await writeFile(file, original);
+    await assert.rejects(verify(), /Missing api-batch-links.*recorded reader/u);
+    await writeFile(join(outputDirectory, "api-batch-links.json"), "{}");
+    await assert.rejects(verify(), /Conflicting API evidence/u);
+    assert.equal(await readFile(file, "utf8"), original);
+  } finally {
+    await rm(outputDirectory, { recursive: true, force: true });
+  }
 });
 
 test("incomplete or unsafe links cannot select another local file", async () => {

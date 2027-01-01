@@ -368,8 +368,11 @@ The `format-performance` suite runs the 14 JavaScript format and mapping program
 Use `--input` to select a program such as `rdfxml`.
 The suite retains the original samples and reports each program's result independently.
 New runs use `CHECKOUT_PARSER_STUDY` for JavaScript diagnostics only and cannot qualify an installed package or release.
-Verify them at the recorded checkout revision with the same working files, Node version, GC flag, worker selection and memory settings.
-Earlier `SOURCE` reports retain their original content-based verification rule.
+Use `npm run performance -- list --directory ABSOLUTE_DIRECTORY` to validate current sealed runs.
+The format suite's earlier `verify` action is retired.
+Recover original private format reports, unlinked grouped reports and source or packed profile JSON read-only with the recorded reader revision and its original dependencies.
+Keep the original working files, Node version, GC flag, worker selection and memory settings.
+See [historical recovery](../../docs/performance/performance-report-maintenance.md#recover-earlier-private-runs).
 
 The `public-api-behavior` suite includes loader and writer configuration defaults, no-op identity and chained copies.
 It compares the supported settings with released Java and checks the default JavaScript writer's copy policy separately.
@@ -432,10 +435,10 @@ The worker prepares the benchmark fixtures and pauses immediately before and aft
 Select the number of trials with `--cold-samples` (default 3).
 The memory summary reports the median process peak through that invocation, including runtime startup and fixture preparation.
 It also reports the working set at both checkpoints and the increase over the pre-invocation peak.
-The `memory/` receipts preserve the individual observations.
-Memory ratios require matching work and an independent semantic witness for the selected profile.
+The `api-batch-links.json` receipt links sealed timing and cold observations.
+Verification requires these links even when using the frozen Java baseline.
+Standalone observations remain diagnostic even with an independent semantic witness.
 Warm timing samples keep their engine-specific heap deltas as diagnostics.
-Each workload/profile row records a ratio only when its observations pass the equal-work checks.
 The subject and method columns identify the recorded Java baseline and its relationship to each JS observation.
 
 Use `--suite paired-corpus --measure structure,behavior,performance` for the catalogue's selected benchmark roots.

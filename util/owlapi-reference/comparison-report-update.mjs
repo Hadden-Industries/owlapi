@@ -342,10 +342,8 @@ export async function readComparisonUpdate(directory, options = {}) {
       "Native-only selection applies to ontology observations",
     );
     const { readLinkedHeader } = await import("../performance/batch-links.mjs");
-    const linked = await readLinkedHeader(directory);
-    const report =
-        linked ?? (await readReportFile(directory, "benchmarks.json")),
-      { candidate, harnessSha256, reportCampaign } = report.subject;
+    const report = await readLinkedHeader(directory);
+    const { candidate, harnessSha256, reportCampaign } = report.subject;
     const context = await verifiedContext(
       repository,
       candidate,

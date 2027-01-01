@@ -408,21 +408,11 @@ export async function readApiReportWorkloads(directory, subject) {
     readReportFile(directory, "independent-verification.json"),
     readReportFile(directory, "semantic-witness/api-semantics.json"),
   ]);
-  let report, raw;
-  if (header) {
-    ({ report, raw } = await reopenLinkedComparison(header, semantic));
-    assert.deepEqual(verified, {
-      action: "verify",
-      viewSha256: comparisonIdentity({ ...report, action: "verify" }),
-    });
-  } else {
-    report = await readReportFile(directory, "benchmarks.json");
-    const { action: verifiedAction, ...verifiedFacts } = verified;
-    const { action: reportAction, ...reportedFacts } = report;
-    assert.equal(verifiedAction, "verify");
-    assert.equal(reportAction, "run");
-    assert.deepEqual(verifiedFacts, reportedFacts, "API verification differs");
-  }
+  const { report, raw } = await reopenLinkedComparison(header, semantic);
+  assert.deepEqual(verified, {
+    action: "verify",
+    viewSha256: comparisonIdentity({ ...report, action: "verify" }),
+  });
   assert.equal(report.mode, "live");
   assert.equal(report.javaBasis.kind, "fresh-observation");
   assert.deepEqual(report.subject.candidate, semantic.subject.candidate);
@@ -445,33 +435,24 @@ export async function readApiReportWorkloads(directory, subject) {
       c.caseId,
       "API witness definition changed",
     );
-  const pins = new Map(
-      (header ? [] : report.memoryReceipts).map((p) => [p.name, p]),
-    ),
-    workloads = [];
+  const workloads = [];
   assert.equal(typeof report.memoryProtocol.supported, "boolean");
   if (!report.memoryProtocol.supported)
     assert.equal(
-      pins.size,
+      raw.size,
       0,
       "Unexpected memory sample for unsupported sampler",
     );
   for (const [group, cases] of Map.groupBy(report.cases, (c) => c.input)) {
-    const name = group + ".json",
-      pin = pins.get(name);
     if (report.memoryProtocol.supported)
-      assert.ok(header ? raw.has(group) : pin, "Missing API memory receipt");
-    const memory = raw?.has(group)
+      assert.ok(raw.has(group), "Missing API memory receipt");
+    const memory = raw.has(group)
       ? {
           input: group,
           executionId: report.memoryProtocol.executionId,
           samples: raw.get(group),
         }
-      : pin
-        ? await readPinnedReportJson(join(directory, "memory"), pin, name)
-        : null;
-    if (memory)
-      assert.equal(memory.executionId, report.memoryProtocol.executionId);
+      : null;
     workloads.push(
       projectApiWorkload(cases, definitions, witnesses, memory, subject),
     );
@@ -483,10 +464,8 @@ export async function readApiReportWorkloads(directory, subject) {
     semanticSink: semantic.evidence.sinkSha256,
     memoryProtocol: report.memoryProtocol,
     limits: report.limits,
-    ...(header && {
-      comparisonMemory: report.comparisonMemory,
-      budget: report.budget,
-    }),
+    comparisonMemory: report.comparisonMemory,
+    budget: report.budget,
     javaBasis: report.javaBasis.kind,
     jdk: comparisonIdentity(report.javaBasis.jdk),
     javascript: report.javascript,

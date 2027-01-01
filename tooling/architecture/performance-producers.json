@@ -339,30 +339,14 @@
         "util/owlapi-reference/comparison-format-performance.mjs"
       ],
       "callers": "compare-java-js.mjs format performance",
-      "subject": "CHECKOUT_PARSER_STUDY via admitCheckoutParserStudy, diagnostic only. Historical SOURCE replay is read-only.",
+      "subject": "CHECKOUT_PARSER_STUDY via admitCheckoutParserStudy, diagnostic only.",
       "operation": "Validate program selection and delegate each checkout run to performance measure",
       "metrics": "Per-program wall ms and heap bytes",
       "output": "Standalone v3 JSONL and validated diagnostics",
       "readers": "Comparison controller",
       "replacement": "Shared performance command and parser worker",
-      "parity": "comparison-format-performance.test.js checks public dispatch, refused overrides and legacy replay.",
+      "parity": "comparison-format-performance.test.js checks public dispatch, refused overrides and retired verification refusal.",
       "retirement": "Retire the format alias when comparison maintainers use performance measure directly."
-    },
-    {
-      "id": "format-replay",
-      "role": "historical",
-      "paths": [
-        "util/owlapi-reference/comparison-format-performance.mjs"
-      ],
-      "callers": "compare-java-js.mjs format-performance verify",
-      "subject": "SOURCE v1 and CHECKOUT_PARSER_STUDY v2 at their recorded revisions",
-      "operation": "Check the historical attempt, report and native receipts against the matching source and roster",
-      "metrics": "Per-program wall ms and heap bytes",
-      "output": "Read-only comparison verdict",
-      "readers": "Comparison controller",
-      "replacement": "Keep replay separate from new writes",
-      "parity": "comparison-format-performance.test.js checks public dispatch, refused overrides and legacy replay.",
-      "retirement": "Keep while original format receipts require verification."
     },
     {
       "id": "group-definitions",
@@ -471,11 +455,11 @@
       "subject": "Verified JS package or signed source and released Java classpath or frozen baseline",
       "operation": "Select and judge equivalent groups across 70 definitions and both profiles. Use admitBenchmarkReference for Java and prepareBenchmarkMemory for cold workers in benchmarkMemoryTrials order.",
       "metrics": "First-use and batch ms, memory bytes",
-      "output": "Diagnostic views over sealed standalone records and read-only legacy schema 4 replay",
+      "output": "Diagnostic views over sealed standalone records with mandatory API links for comparison verification",
       "readers": "Controller and report API rows",
       "replacement": "Common group schedule and calculations",
       "parity": "Check roster, consumption, exclusions and verdict against retained groups. Verify locked jars, rotating profile order, sampler timeout ownership and refusal on request drift, invalid checkpoints or interruption.",
-      "retirement": "Independent suite writer removed. Keep historical schema 4 verification while referenced.",
+      "retirement": "Independent suite writer and unlinked verification retired. Keep frozen Java input for current comparisons.",
       "owns": {
         "prepareBenchmarkMemory": "util/owlapi-reference/comparison-benchmarks.mjs"
       }
@@ -1861,18 +1845,17 @@
       "id": "profile-archive",
       "role": "historical",
       "paths": [
-        "util/owlapi-reference/profiling/results.mjs",
         "docs/performance/ontology-load-and-webvowl-worker-profiles.json",
         "docs/performance/ontology-load-optimization-studies.md"
       ],
-      "callers": "Study links and archivedProfile for earlier source and packed JSON",
+      "callers": "Published optimization study links",
       "subject": "Captured profile data",
       "operation": "Read prior observations",
       "metrics": "Stored samples and ms",
       "output": "Study evidence",
       "readers": "Optimization study readers",
-      "replacement": "Read-only versioned replay.",
-      "parity": "installed-hooks.test.js verifies archived packed CPU and stage observations without writing a summary.",
+      "replacement": "Retain study evidence. Recover private profile inputs at their recorded reader revision.",
+      "parity": "Check study links against the retained public evidence. installed-hooks.test.js checks current CPU attribution separately.",
       "retirement": "Remove tracked profile after links point to original Git revision. Fold index into guide."
     },
     {

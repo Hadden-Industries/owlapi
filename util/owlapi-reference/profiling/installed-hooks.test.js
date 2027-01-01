@@ -16,7 +16,7 @@ import { loadPreparedDocument } from "../comparison-load.mjs";
 import { measureComparisonWorker } from "../comparison-performance.mjs";
 import { loadPublicApi } from "../comparison-public-api.mjs";
 import { closureWitness } from "./profile-witness.mjs";
-import { comparisonIdentity, sha256 } from "../comparison-evidence.mjs";
+import { sha256 } from "../comparison-evidence.mjs";
 import { executeComparisonProcess } from "../comparison-oracle.mjs";
 
 const root = fileURLToPath(new URL("../../..", import.meta.url));
@@ -207,22 +207,8 @@ test("the preload hooks the separately installed public manager and its executed
       closureSha256: profile.closureSha256,
       closureMaxOutputBytes: witnessOutputBytes,
     });
-    const raw = join(directory, "raw-profile.json");
-    const files = { "test-input": sha256(text) };
-    const report = JSON.stringify({
-      mode: "PACKED",
-      status: "COMPLETE",
-      qualification: "DIAGNOSTIC_ONLY",
-      profiler: { files, sha256: comparisonIdentity(files) },
-      rows: { "test-turtle": { engines: { javascript: profile } } },
-    });
-    await writeFile(raw, report);
-    const { archivedProfile } = await import("./results.mjs");
-    const parsed = await archivedProfile(raw, true);
-    expect(parsed.profileInputSha256).toBe(sha256(report));
-    expect(
-      parsed.rows["test-turtle"].engines.javascript.iterations[0],
-    ).toMatchObject({
+    const { cpuSummary } = await import("./results.mjs");
+    expect(cpuSummary(profile).iterations[0]).toMatchObject({
       stages: profile.iterations[0].stages,
       cpuMicros: profile.iterations[0].cpuMicros,
       gcOverlapMs: profile.iterations[0].gcOverlapMs,

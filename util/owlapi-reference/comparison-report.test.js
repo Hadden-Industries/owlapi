@@ -15,6 +15,7 @@ import {
   defaultReportDirectory,
   measuredBudgetPath,
   nativeSourceReportBasis,
+  projectApiWorkload,
   projectBalancedReportObservation,
   projectPeakReportObservation,
   readComparisonReport,
@@ -1814,69 +1815,41 @@ describe("portable Java and JavaScript report", () => {
     }
   });
 
-  it("retains verified API timings and behavior on a platform with no working-set sampler", async () => {
+  it("refuses a private grouped report without sealed API links", async () => {
     const directory = await mkdtemp(
-        join(await realpath(tmpdir()), "owlapi-api-report-"),
-      ),
-      group = "provider",
-      profile = "normative-v1";
-    const timing = { input: group, behaviorProfileId: profile, runCount: 1 },
-      witness = {
-        groupId: group,
-        behaviorProfileId: profile,
-        operation: "observe",
-      };
-    const id = comparisonIdentity(timing),
-      witnessId = comparisonIdentity(witness),
-      subject = { candidate: { id: "test" }, harnessSha256: "method" };
-    const fixtureSha256 = sha256("fixture"),
-      oracle = {
-        kind: "fresh-observation",
-        jdk: { version: "25" },
-        oracle: { lockSha256: "baseline" },
-      };
-    const semantic = {
-      subject,
-      fixtureSha256,
-      definitions: [{ caseId: witnessId, ...witness }],
-      cases: [
-        {
-          caseId: witnessId,
-          groupId: group,
-          behaviorProfileId: profile,
-          semanticMatch: true,
-        },
-      ],
-      evidence: {
-        harnessSha256: "generator",
-        sinkSha256: "sink",
-        inputSha256: {},
-      },
-    };
+      join(await realpath(tmpdir()), "owlapi-api-report-"),
+    );
+    try {
+      const file = join(directory, "benchmarks.json");
+      const original = "unreadable private evidence";
+      await writeFile(file, original);
+      await expect(
+        readApiReportWorkloads(directory, "subject"),
+      ).rejects.toThrow(/Missing api-batch-links.*recorded reader revision/u);
+      expect(await readFile(file, "utf8")).toBe(original);
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
+  it("retains API timings and behavior without working-set samples", () => {
+    const input = "provider";
+    const behaviorProfileId = "normative-v1";
+    const timing = { input, behaviorProfileId, runCount: 1 };
+    const caseId = comparisonIdentity(timing);
+    const witness = { groupId: input, behaviorProfileId, operation: "observe" };
     const sample = {
-      id: group,
+      id: input,
       firstUseWallMs: 2,
       measurements: [{ wallMs: 1 }],
     };
-    const report = {
-      action: "run",
-      subject,
-      fixtureSha256,
-      witnessSha256: comparisonIdentity(semantic),
-      mode: "live",
-      javaBasis: oracle,
-      javascript: { node: "26" },
-      fixtureGeneratorSha256: "generator",
-      limits: {},
-      definitions: [{ caseId: id, ...timing }],
-      memoryProtocol: { supported: false, platform: "darwin", coldSamples: 3 },
-      memoryReceipts: [],
-      cases: [
+    const shard = projectApiWorkload(
+      [
         {
-          caseId: id,
-          input: group,
-          behaviorProfileId: profile,
-          status: "qualified",
+          caseId,
+          input,
+          behaviorProfileId,
+          status: "diagnostic-only",
           java: sample,
           js: sample,
           memory: {
@@ -1885,31 +1858,27 @@ describe("portable Java and JavaScript report", () => {
           },
         },
       ],
-    };
-    try {
-      await mkdir(join(directory, "semantic-witness"));
-      await writeFile(
-        join(directory, "semantic-witness", "api-semantics.json"),
-        JSON.stringify(semantic),
-      );
-      for (const [file, action] of [
-        ["benchmarks.json", "run"],
-        ["independent-verification.json", "verify"],
-      ])
-        await writeFile(
-          join(directory, file),
-          JSON.stringify({ ...report, action }),
-        );
-      const [shard] = (await readApiReportWorkloads(directory, "subject"))
-        .workloads;
-      expect(shard.javaTime.firstUseWallMs).toBe(2);
-      expect(shard.cases[0].jsTime.measurements).toHaveLength(1);
-      expect(shard.cases[0].witness.semanticMatch).toBe(true);
-      expect(shard.memory).toBeUndefined();
-    } finally {
-      await rm(directory, { recursive: true, force: true });
-    }
+      new Map([[caseId, { caseId, ...timing }]]),
+      new Map([
+        [
+          input + "\0" + behaviorProfileId,
+          {
+            ...witness,
+            caseId: comparisonIdentity(witness),
+            semanticMatch: true,
+          },
+        ],
+      ]),
+      null,
+      "subject",
+    );
+    expect(shard.javaTime.firstUseWallMs).toBe(2);
+    expect(shard.cases[0].jsTime.measurements).toHaveLength(1);
+    expect(shard.cases[0].witness.semanticMatch).toBe(true);
+    expect(shard.cases[0].memoryStatus).toBe("unavailable");
+    expect(shard.memory).toBeUndefined();
   });
+
   it("classifies memory and timing by their own verdicts while retaining the semantic result", async () => {
     const snapshot = await readComparisonReport(),
       group = snapshot.api.find((g) =>

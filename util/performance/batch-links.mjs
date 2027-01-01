@@ -95,7 +95,10 @@ async function present(path) {
 }
 
 export async function readLinkedHeader(output) {
-  if (!(await present(join(output, name)))) return null;
+  assert.ok(
+    await present(join(output, name)),
+    "Missing api-batch-links.json. For unsupported private reports use the recorded reader revision and original dependencies for read-only historical recovery.",
+  );
   assert.ok(
     !(await present(join(output, "benchmarks.json"))),
     "Conflicting API evidence",

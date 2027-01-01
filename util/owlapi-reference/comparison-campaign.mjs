@@ -328,17 +328,17 @@ export async function campaignEnvironment(
     };
   } else if (request.action === "verify") {
     assert.ok(output, "A campaign verification needs the original attempt");
-    const name =
-      request.suite === "paired-corpus"
-        ? "attempt.json"
-        : request.suite === "api-benchmarks"
-          ? "benchmarks.json"
-          : "api-semantics.json";
-    const linked =
+    const raw =
       request.suite === "api-benchmarks"
-        ? await readLinkedHeader?.(output)
-        : null;
-    const raw = linked ?? (await readJson(join(output, name)));
+        ? await readLinkedHeader(output)
+        : await readJson(
+            join(
+              output,
+              request.suite === "paired-corpus"
+                ? "attempt.json"
+                : "api-semantics.json",
+            ),
+          );
     options.campaignBinding =
       raw.protocols?.reportCampaign ?? raw.subject?.reportCampaign;
     assert.ok(

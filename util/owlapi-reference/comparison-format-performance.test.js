@@ -3,12 +3,12 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { comparisonIdentity, sha256 } from "./comparison-evidence.mjs";
+import { sha256 } from "./comparison-evidence.mjs";
 import { currentComparisonRevision } from "./comparison-campaign.mjs";
 import * as oracle from "./comparison-oracle.mjs";
 import * as subject from "./comparison-subject.mjs";
 
-// Keep real case selection, worker bytes, admission, receipts and replay. No
+// Keep real case selection, worker bytes, admission, and refusal. No
 // worker runs and no checkout file changes during these drift simulations.
 const execute = jest.fn();
 const capture = jest.fn();
@@ -52,29 +52,6 @@ const files = await Promise.all(
 );
 const snapshot = { files, head, contentSha256: sha256(JSON.stringify(files)) };
 const request = { suite: "format-performance", input: ["functional"] };
-const nodeArguments = process.execArgv.filter((flag) => flag === "--expose-gc");
-const receipt = {
-  schemaVersion: 1,
-  environment: {
-    node: process.version,
-    nodeArguments,
-    packageLockSha256: files[1].sha256,
-  },
-  protocol: {
-    warmups: 1,
-    measuredRuns: 5,
-    garbageCollectionRequestedBeforeEachRun:
-      nodeArguments.includes("--expose-gc"),
-  },
-  results: [
-    "generated-functional-large",
-    "generated-functional-depth",
-    "generated-mismatch-large",
-  ].map((id) => ({
-    id,
-    measurements: Array(5).fill({ wallMs: 1, peakHeapBytes: 2 }),
-  })),
-};
 let root, outputDirectory;
 const perform = (action, options = {}, selection = request) =>
   runFormatPerformance(
@@ -250,79 +227,16 @@ test("rejects an invalid later selection before dispatching the first program", 
   expect(measure).not.toHaveBeenCalled();
 });
 
-// Synthetic reader fixtures only. No production writer, Job or historical
-// artifact is involved. SOURCE and checkout have different replay semantics.
-test.each([1, 2])(
-  "replays the matching legacy v%i identity only",
-  async (schemaVersion) => {
-    const { cases: definitions } = await perform("list");
-    const { caseId, input } = definitions[0];
-    const source =
-      schemaVersion === 1
-        ? {
-            mode: "SOURCE",
-            head: "b".repeat(40),
-            contentSha256: comparisonIdentity(files.slice(0, 3)),
-          }
-        : {
-            mode: "CHECKOUT_PARSER_STUDY",
-            comparison: "diagnostic-only",
-            releaseEligible: false,
-            head,
-            contentSha256: snapshot.contentSha256,
-            packageLockSha256: files[1].sha256,
-            workers: [{ path: worker, caseId }],
-            memory: null,
-            node: process.version,
-            nodeArguments,
-            timeoutMs: 1200000,
-          };
-    const attempt = { schemaVersion, source, definitions };
-    const stdout = JSON.stringify(
-      schemaVersion === 1 ? { ...receipt, environment: undefined } : receipt,
-    );
-    const cases = [
-      {
-        caseId,
-        input,
-        exitCode: 0,
-        idleRetries: 0,
-        stdoutSha256: sha256(stdout),
-        status: "diagnostic-only",
-        reason:
-          "No paired Java workload or equivalence witness exists for this JS sampling program",
-      },
-    ];
-    outputDirectory = root;
-    await writeFile(join(root, "attempt.json"), JSON.stringify(attempt));
-    await writeFile(join(root, caseId + ".stdout"), stdout);
-    await writeFile(
-      join(root, "format-performance.json"),
-      JSON.stringify({ ...attempt, action: "run", cases }),
-    );
-    const verify = () => perform("verify", { memoryGuard: false });
-    await expect(verify()).resolves.toMatchObject({ source, cases });
-    capture.mockResolvedValue({ ...snapshot, head: "c".repeat(40) });
-    if (schemaVersion === 2)
-      await expect(verify()).rejects.toThrow(/different subject/u);
-    else await expect(verify()).resolves.toMatchObject({ source, cases });
-    capture.mockResolvedValue(snapshot);
-    const bytes = JSON.stringify({
-      ...receipt,
-      environment: { ...receipt.environment, nodeArguments: ["--other"] },
-      protocol: { ...receipt.protocol, measuredRuns: 4 },
-    });
-    await writeFile(join(root, caseId + ".stdout"), bytes);
-    await writeFile(
-      join(root, "format-performance.json"),
-      JSON.stringify({
-        ...attempt,
-        action: "run",
-        cases: [{ ...cases[0], stdoutSha256: sha256(bytes) }],
-      }),
-    );
-    await expect(verify()).rejects.toThrow(/disagrees/u);
-    expect(measure).not.toHaveBeenCalled();
-    expect(execute).not.toHaveBeenCalled();
-  },
-);
+test("retired format verification refuses before source admission or launch", async () => {
+  outputDirectory = root;
+  const path = join(root, "format-performance.json");
+  const original = "unreadable private evidence";
+  await writeFile(path, original);
+  await expect(perform("verify")).rejects.toThrow(
+    /Unsupported format-performance.*recorded reader revision/u,
+  );
+  expect(await readFile(path, "utf8")).toBe(original);
+  expect(capture).not.toHaveBeenCalled();
+  expect(measure).not.toHaveBeenCalled();
+  expect(execute).not.toHaveBeenCalled();
+});

@@ -9,8 +9,6 @@ import {
   BENCHMARK_DEFINITIONS,
   DEFAULT_JAVA_BASELINE_OUTPUT,
   benchmarkFixtureSpec,
-  loadJavaBaseline,
-  readJavaBaselineBytes,
   loadBenchmarkApi,
   prepareSharedFixtureDirectory,
 } from "../benchmark-owlapi-java-parity.mjs";
@@ -21,7 +19,6 @@ import {
 } from "./comparison-evidence.mjs";
 import {
   admitReleasedClasspath,
-  admitBenchmarkReference,
   oracleVersion,
   resolveMavenDirectory,
 } from "./comparison-oracle.mjs";
@@ -37,7 +34,6 @@ import {
   benchmarkMemoryTrials,
   boundMemoryProtocol,
   checkMemoryTrial,
-  memoryRoster,
   memoryTrialIdentity,
   requireBenchmarkWitness,
 } from "../performance/block-observation.mjs";
@@ -592,7 +588,6 @@ export function benchmarkMemoryVerdict(
       };
 }
 
-const memoryFile = (input) => input + ".json";
 /** Prepare one cold launch at a time. The controller owns host admission,
  * dispatch windows, subject rechecks and persistence. A stopped attempt
  * cannot advance or reuse its request file while the worker is running. */
@@ -741,36 +736,6 @@ export async function* prepareBenchmarkMemory({
   }
 }
 
-async function readBenchmarkMemory(output, definitions, protocol, receipts) {
-  const roster = memoryRoster(definitions);
-  if (
-    !Array.isArray(receipts) ||
-    receipts.length !== (protocol?.supported ? roster.size : 0)
-  )
-    throw new Error("API memory receipts do not cover the requested workloads");
-  const raw = new Map();
-  if (!protocol?.supported) return raw;
-  for (const [input, engines] of roster) {
-    const receipt = receipts[raw.size];
-    const name = memoryFile(input);
-    if (receipt?.name !== name)
-      throw new Error(`Missing API memory receipt for ${input}`);
-    const bytes = await readFile(join(output, "memory", name));
-    if (receipt.byteLength !== bytes.length || receipt.sha256 !== sha256(bytes))
-      throw new Error(`Changed API memory receipt for ${input}`);
-    const row = JSON.parse(bytes);
-    if (
-      row.input !== input ||
-      row.executionId !== protocol.executionId ||
-      comparisonIdentity(Object.keys(row.samples).sort()) !==
-        comparisonIdentity([...engines].sort())
-    )
-      throw new Error(`API memory engines or attempt changed for ${input}`);
-    raw.set(input, row.samples);
-  }
-  return raw;
-}
-
 function benchmarkRows(
   entries,
   { javaSuite, jsSuites, javaBasis, witness, protocol, memory },
@@ -866,159 +831,27 @@ export async function runBenchmarkComparison(
       : undefined);
   if (baselinePath !== undefined && !isAbsolute(baselinePath))
     throw new Error("An absolute Java baseline path is required");
-  const semanticEnvironment = {
-    ...environment,
-    outputDirectory: join(output, "semantic-witness"),
-    benchmarkSubject: () => environment.benchmarkSubject(),
-  };
-  const semanticRequest = {
-    ...request,
-    suite: "api-semantics",
-    scenario: "api-semantics",
-  };
   if (request.action === "verify") {
+    if (!links)
+      throw Error("API verification requires sealed comparison links");
+    const header = await links.readLinkedHeader(output);
     const { identity: subject } = await environment.benchmarkSubject();
     const fixtureSha256 = await withBenchmarkFixtures(
       definitions[0],
       null,
       benchmarkFixtureDigest,
     );
-    const header = await links?.readLinkedHeader(output);
-    if (header)
-      return links.verifyLinkedComparison(header, {
-        output,
-        entries,
-        environment,
-        subject,
-        fixtureSha256,
-        mode,
-        coldSamples,
-        baselinePath,
-        memoryOptions,
-      });
-    // Schema 4 is historical evidence. Never convert it to sealed receipts.
-    const report = JSON.parse(
-      await readFile(join(output, "benchmarks.json"), "utf8"),
-    );
-    const witness =
-      mode === "live"
-        ? await runBenchmarkApiSemanticsComparison(
-            semanticRequest,
-            semanticEnvironment,
-          )
-        : null;
-    const expectedBasis =
-      mode === "live" ? "fresh-observation" : "historical-baseline";
-    const reference = witness
-      ? await admitBenchmarkReference(environment, output)
-      : null;
-    const frozen = witness ? null : loadJavaBaseline(baselinePath);
-    const requestedLimits = {
-      nodeHeapMiB: environment.nodeHeapMiB,
-      javaHeapMiB: environment.javaHeapMiB,
-      windowsJobMiB:
-        process.platform === "win32" ? environment.memoryBudgetMiB : undefined,
-    };
-    if (
-      witness &&
-      (report.javascript?.node !== process.version ||
-        Object.entries(requestedLimits).some(
-          ([key, value]) =>
-            value !== undefined && value !== report.limits?.[key],
-        ))
-    )
-      throw new Error(
-        "API memory evidence has a different runtime or memory budget",
-      );
-    const protocol = witness
-      ? memoryProtocol(
-          coldSamples,
-          {
-            ...report,
-            subject,
-            definitions,
-            fixtureSha256,
-          },
-          report.memoryProtocol?.attemptId,
-        )
-      : null;
-    if (
-      comparisonIdentity(report.memoryProtocol) !== comparisonIdentity(protocol)
-    )
-      throw new Error(
-        "API memory evidence does not match the selected protocol",
-      );
-    const memory = await readBenchmarkMemory(
+    return links.verifyLinkedComparison(header, {
       output,
-      definitions,
-      protocol,
-      report.memoryReceipts,
-    );
-    if (
-      report.schemaVersion !== 4 ||
-      report.mode !== mode ||
-      comparisonIdentity(report.subject) !== comparisonIdentity(subject) ||
-      report.fixtureSha256 !== fixtureSha256 ||
-      report.javaBasis?.kind !== expectedBasis ||
-      report.fixtureGeneratorSha256 !==
-        sha256(await readFile(fixtureGenerator)) ||
-      (witness
-        ? report.witnessSha256 !== comparisonIdentity(witness) ||
-          witness.fixtureSha256 !== fixtureSha256 ||
-          comparisonIdentity(report.javaBasis.oracle) !==
-            comparisonIdentity(reference.oracle) ||
-          comparisonIdentity(report.javaBasis.jdk) !==
-            comparisonIdentity(reference.jdk) ||
-          comparisonIdentity(witness.evidence.java) !==
-            comparisonIdentity(report.javaBasis.jdk) ||
-          witness.evidence.classpathLockSha256 !==
-            report.javaBasis.oracle.lockSha256
-        : report.javaBasis.digest !==
-          sha256(readJavaBaselineBytes(baselinePath))) ||
-      comparisonIdentity(report.definitions) !==
-        comparisonIdentity(definitions) ||
-      report.cases.length !== definitions.length ||
-      report.cases.some(
-        (row, index) =>
-          row.caseId !== definitions[index].caseId ||
-          row.input !== definitions[index].input ||
-          row.behaviorProfileId !== definitions[index].behaviorProfileId ||
-          (frozen &&
-            comparisonIdentity(row.java) !==
-              comparisonIdentity(
-                frozen.results.find((r) => r.id === row.input),
-              )) ||
-          comparisonIdentity(row) !==
-            comparisonIdentity({
-              caseId: row.caseId,
-              input: row.input,
-              behaviorProfileId: row.behaviorProfileId,
-              java: row.java,
-              js: row.js,
-              ...benchmarkVerdict(
-                entries[index],
-                row.java,
-                row.js,
-                report.javaBasis,
-                witness?.cases[index],
-              ),
-              memory: benchmarkMemoryVerdict(
-                entries[index],
-                row.java,
-                row.js,
-                report.javaBasis,
-                witness?.cases[index],
-                protocol,
-                memory.get(row.input),
-              ),
-            }),
-      )
-    ) {
-      throw new Error(
-        "Benchmark evidence does not cover the requested workloads and profiles",
-      );
-    }
-    return { ...report, action: "verify" };
+      entries,
+      environment,
+      subject,
+      fixtureSha256,
+      mode,
+      coldSamples,
+      baselinePath,
+      memoryOptions,
+    });
   }
   if (
     request.action !== "run" ||
