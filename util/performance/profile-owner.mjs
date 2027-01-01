@@ -595,22 +595,40 @@ async function prepareApplication(options, app, folder, binding, definition) {
   );
   const monitor = resolutionMonitor(request);
   return async () => {
-    const child = await executeComparisonProcess(
-      process.execPath,
-      [
-        comparisonNodeHeapFlag(binding.nodeHeapMiB),
-        join(profiler, "webvowl-profile.mjs"),
-        request,
-        output,
-      ],
-      {
-        cwd: options.web,
-        env: workerEnvironment(),
-        timeout: definition.timeoutMs,
-      },
-    );
-    monitor.check({ requireCompletion: true });
-    assert.equal(child.exitCode, 0, "Application profile failed");
+    let child;
+    try {
+      child = await executeComparisonProcess(
+        process.execPath,
+        [
+          comparisonNodeHeapFlag(binding.nodeHeapMiB),
+          join(profiler, "webvowl-profile.mjs"),
+          request,
+          output,
+        ],
+        {
+          cwd: options.web,
+          env: workerEnvironment(),
+          timeout: definition.timeoutMs,
+        },
+      );
+    } catch (error) {
+      // execFile reports a spawn error directly or via the process wrapper.
+      // Only a known failed launch or terminal signal can close this attempt.
+      const cause = error?.cause ?? error;
+      const spawn =
+        cause?.syscall === "spawn" || cause?.syscall?.startsWith("spawn ");
+      const signaled = cause?.code === null && typeof cause.signal === "string";
+      if (!spawn && !signaled) throw error;
+      monitor.check();
+      error.workerStarted = !spawn;
+      if (!spawn && cause.killed) error.code = "ABORT_ERR";
+      throw error;
+    }
+    monitor.check({ requireCompletion: child.exitCode === 0 });
+    if (child.exitCode !== 0)
+      throw Object.assign(Error("Application profile failed"), {
+        workerStarted: true,
+      });
   };
 }
 

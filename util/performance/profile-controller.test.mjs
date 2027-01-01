@@ -44,6 +44,29 @@ jest.unstable_mockModule("node:child_process", () => ({
     expect(file).toBe(process.execPath);
     expect(args[0][1]).toMatch(/webvowl-profile\.mjs$/u);
     expect(args[1].cwd).toBe(graph.consumerDirectory);
+    const [, options, reply] = args;
+    expect(options.timeout).toBe(180000);
+    if (fault === "launch")
+      return child.execFile(join(root, "absent.exe"), [], options, reply);
+    if (fault === "timeout")
+      return child.execFile(
+        file,
+        ["-e", "setTimeout(() => {}, 2000)"],
+        { ...options, timeout: 100 },
+        reply,
+      );
+    if (fault === "signal")
+      return reply(
+        Object.assign(Error("signal"), {
+          signal: "SIGTERM",
+          code: null,
+          killed: false,
+        }),
+        "",
+        "",
+      );
+    if (fault === "controller") throw Error("Controller lost");
+    if (fault === "uncertified") return reply(null, "", "");
     return child.execFile(file, ...args);
   },
 }));
@@ -363,33 +386,64 @@ windows(
     await expect(read()).rejects.toThrow("Application receipt mismatch");
   },
 );
-windows.each(["substitution", "binding", "interrupt", "chooser", "guard"])(
-  "withhold publication on %s",
-  async (mode) => {
-    fault = mode;
-    if (mode === "guard")
-      graph.sources.files.delete("src/app/js/ui/ontologySuggestions.js");
-    await expect(
-      execute(mode === "chooser" ? "missing" : "fixture"),
-    ).rejects.toThrow(
-      mode === "interrupt"
-        ? /Controller interrupted/u
-        : ["substitution", "binding"].includes(mode)
-          ? /Application receipt mismatch/u
-          : mode === "guard"
-            ? /outside the pinned runtime graph/u
-            : /resolution signal/u,
-    );
-    expect(readdirSync(root)).toContain(run + ".partial.jsonl");
-    expect(readdirSync(root)).not.toContain(run + ".jsonl");
-    if (mode === "interrupt") {
-      const [path] = await recoverRuns(root);
-      const record = await readRun(path);
-      expect(record.end.state).toBe("interrupted");
-      await reopenProfile(root, record);
-    }
-  },
-);
+windows.each([
+  ["launch", "launch"],
+  ["timeout", "timeout"],
+  ["signal", "exit"],
+  ["chooser", "exit"],
+])("seal the application %s refusal without a report", async (mode, reason) => {
+  fault = mode;
+  await expect(
+    execute(mode === "chooser" ? "missing" : "fixture"),
+  ).rejects.toThrow("No completed diagnostic");
+  const path = join(root, run + ".jsonl");
+  const { workers } = await readRun(path);
+  expect(workers).toHaveLength(1);
+  const [worker] = workers;
+  expect(worker).toMatchObject({ status: "refused", reason });
+  expect(worker).not.toHaveProperty("phases");
+  expect(worker).not.toHaveProperty("binding");
+  if (reason === "launch") {
+    expect(worker).not.toHaveProperty("start");
+    expect(worker).not.toHaveProperty("ms");
+    expect(worker.outside).toBeNull();
+  } else {
+    expect(worker.start).toBeGreaterThan(0);
+    expect(worker.ms).toBeGreaterThanOrEqual(0);
+  }
+  expect(readFileSync(path, "utf8")).not.toContain("application.json");
+  expect(readdirSync(root)).not.toContain(run + ".partial.jsonl");
+});
+windows.each([
+  "substitution",
+  "binding",
+  "interrupt",
+  "uncertified",
+  "guard",
+  "controller",
+])("withhold publication on %s", async (mode) => {
+  fault = mode;
+  if (mode === "guard")
+    graph.sources.files.delete("src/app/js/ui/ontologySuggestions.js");
+  await expect(execute()).rejects.toThrow(
+    {
+      interrupt: /Controller interrupted/u,
+      substitution: /Application receipt mismatch/u,
+      binding: /Application receipt mismatch/u,
+      guard: /outside the pinned runtime graph/u,
+      uncertified: /resolution signal/u,
+      controller: /Controller lost/u,
+    }[mode],
+  );
+  expect(readdirSync(root)).toContain(run + ".partial.jsonl");
+  expect(readdirSync(root)).not.toContain(run + ".jsonl");
+  if (mode === "interrupt") {
+    const [path] = await recoverRuns(root);
+    const record = await readRun(path);
+    expect(record.end.state).toBe("interrupted");
+    await reopenProfile(root, record);
+  }
+});
 
 async function sourceReference(engine, axioms) {
   const { measurementCases, javaProfile } =
