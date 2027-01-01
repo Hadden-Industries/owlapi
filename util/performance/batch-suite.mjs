@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { DEFAULT_JAVA_BASELINE_OUTPUT } from "../benchmark-owlapi-java-parity.mjs";
 import {
   benchmarkBinding,
+  benchmarkMemoryTrials,
   memoryProtocol,
   runBenchmarkComparison,
 } from "../owlapi-reference/comparison-benchmarks.mjs";
@@ -29,6 +30,7 @@ import {
 } from "./batch-baseline.mjs";
 import { reopenBatchJava, retainBatchLaunch } from "./batch-java.mjs";
 import { readBatchSuite } from "./batch-reader.mjs";
+import { workerClock } from "./pairing.mjs";
 import {
   checkBatchMemorySize,
   commitPreparedRun,
@@ -269,6 +271,40 @@ function memoryPlan(plan) {
   return { ...plan, protocol: "api-memory/1" };
 }
 
+// Each receipt checks only its own subsequence. Check the global clock in
+// dispatch order before publishing any role or reducing workers to samples.
+function coldRotation(definitions, protocol, workers) {
+  const advance = workerClock();
+  const ordered = [];
+  for (const { engine, input } of benchmarkMemoryTrials(
+    definitions,
+    protocol,
+  )) {
+    const worker = workers.get(engine).next().value;
+    assert.equal(worker.status, "completed", "Incomplete cold API observation");
+    assert.equal(worker.role, engine);
+    assert.equal(worker.input, input);
+    const issue = advance(worker);
+    if (issue) throw Error(issue);
+    ordered.push(worker);
+  }
+  return ordered;
+}
+
+/** Reduce only the verified rotation of reopened, sealed receipts. */
+export function coldMemorySamples(definitions, protocol, workers) {
+  const raw = new Map();
+  for (const { input, role, sample } of coldRotation(
+    definitions,
+    protocol,
+    workers,
+  )) {
+    if (!raw.has(input)) raw.set(input, Object.create(null));
+    (raw.get(input)[role] ??= []).push(sample);
+  }
+  return raw;
+}
+
 async function acquire(
   {
     entries,
@@ -459,7 +495,7 @@ async function acquire(
     timed.push({ path, receipt });
   }
   await recheck();
-  const raw = new Map();
+  const workers = new Map();
   const cold = [];
   if (live) {
     const participants = [];
@@ -512,13 +548,9 @@ async function acquire(
       const batch = await readRun(batchPath);
       verifyBatchMemoryLinks(record, batch, witness, binding);
       await reopenBatchJava(directory, batch, reference, timedPin);
-      for (const worker of record.workers)
-        assert.equal(
-          worker.status,
-          "completed",
-          "Incomplete cold API observation",
-        );
+      workers.set(roles[i], record.workers.values());
     }
+    coldRotation(definitions, protocol, workers);
     for (const [i, { header }] of participants.entries()) {
       const { javaSha256, ...handoff } = prepared[i];
       const path = commitPreparedRun(directory, header.run, handoff);
@@ -531,10 +563,7 @@ async function acquire(
         ...(javaSha256 && { javaSha256 }),
         sha256: record.end.sha256,
       });
-      for (const { input, role, sample } of record.workers) {
-        if (!raw.has(input)) raw.set(input, Object.create(null));
-        (raw.get(input)[role] ??= []).push(sample);
-      }
+      workers.set(roles[i], record.workers.values());
     }
   } else if (!update)
     assert.deepEqual(
@@ -555,7 +584,9 @@ async function acquire(
     binding,
     witness,
     protocol,
-    memory: { raw },
+    memory: {
+      raw: live ? coldMemorySamples(definitions, protocol, workers) : new Map(),
+    },
     receipts: { timed: timed.map(({ receipt }) => receipt), cold },
   };
 }

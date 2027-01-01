@@ -7,7 +7,6 @@ import { join } from "node:path";
 import {
   benchmarkBinding,
   benchmarkComparisonCases,
-  benchmarkMemoryTrials,
   memoryProtocol,
   runBenchmarkApiSemanticsComparison,
   sealedBenchmarkView,
@@ -23,9 +22,8 @@ import { replayComparisonMemory } from "../owlapi-reference/comparison-envelopes
 import { originalMemoryOptions } from "./batch-plan.mjs";
 import { admitBenchmarkReference } from "../owlapi-reference/comparison-oracle.mjs";
 import { readBatchSuite } from "./batch-reader.mjs";
-import { assertGroupedRequest } from "./batch-suite.mjs";
+import { assertGroupedRequest, coldMemorySamples } from "./batch-suite.mjs";
 import { runId } from "./campaign-cli.mjs";
-import { workerClock } from "./pairing.mjs";
 import {
   defaultRunDirectory,
   preflightRuns,
@@ -372,22 +370,9 @@ export async function reopenLinkedComparison(header, witness, javaSuite) {
     assert.deepEqual(memory.cases[0].memory.profiles, profiles);
     workers.set(role, memory.workers.values());
   }
-  // Each receipt validates its own subsequence. Check the shared launch
-  // clock in dispatch order before reducing workers to diagnostic samples.
-  const raw = new Map();
-  if (live) {
-    const advance = workerClock();
-    const trials = benchmarkMemoryTrials(definitions, protocol);
-    for (const { engine, input } of trials) {
-      const worker = workers.get(engine).next().value;
-      assert.equal(worker.status, "completed");
-      assert.equal(worker.role, engine);
-      const issue = advance(worker);
-      if (issue) throw Error(issue);
-      if (!raw.has(input)) raw.set(input, Object.create(null));
-      (raw.get(input)[engine] ??= []).push(worker.sample);
-    }
-  }
+  const raw = live
+    ? coldMemorySamples(definitions, protocol, workers)
+    : new Map();
   const view = sealedBenchmarkView(entries, mode, {
     javaSuite,
     jsSuites,

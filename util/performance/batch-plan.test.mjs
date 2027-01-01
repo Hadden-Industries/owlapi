@@ -827,6 +827,7 @@ test.each(["archive", "npm"])(
     const { batchBinding } = await import("./batch-progress.mjs");
     const stages = [];
     let changeJob = false;
+    let windows, coldRuns;
     const profiles = ["java-owlapi-5.5.1", "normative-v1"];
     const lockPath = join(scratch, "suite.sqlite");
     const directory = join(scratch, ".owlapi", "runs", "current");
@@ -927,9 +928,27 @@ test.each(["archive", "npm"])(
         const { runInstalledSchedule } = await import("./runner.mjs");
         if (changeJob) environment.nodeHeapMiB++;
         let result;
-        await runInstalledSchedule(request, environment, grant, (value) => {
-          result = JSON.parse(JSON.stringify(value));
-        });
+        // Each mocked launch advances one 3 ms interval. Change only the
+        // cross-role wall clock, leaving the real writers and seals intact.
+        const controlled = request.batchStage === "memory" && windows;
+        const epoch = Date.now();
+        const wall = controlled && jest.spyOn(Date, "now");
+        const elapsed = controlled && jest.spyOn(performance, "now");
+        try {
+          if (controlled) {
+            wall.mockImplementation(() => epoch + (windows[cold.length] ?? 9));
+            elapsed.mockImplementation(() => cold.length * 3);
+            coldRuns = request.participants.map(({ header }) => header.run.run);
+          }
+          await runInstalledSchedule(request, environment, grant, (value) => {
+            result = JSON.parse(JSON.stringify(value));
+          });
+        } finally {
+          if (controlled) {
+            elapsed.mockRestore();
+            wall.mockRestore();
+          }
+        }
         await expect(
           runInstalledSchedule(request, environment, grant, jest.fn()),
         ).rejects.toThrow("Expired controller grant");
@@ -1146,6 +1165,41 @@ test.each(["archive", "npm"])(
           mavenDirectory: scratch,
         }),
       };
+      if (name === "standalone") {
+        for (const [label, starts] of [
+          ["overlap", [0, 2, 6]],
+          ["reversed", [3, 0, 6]],
+        ]) {
+          windows = starts;
+          coldRuns = undefined;
+          const store = join(scratch, label + "-runs");
+          await expect(
+            batchSuiteCommand(
+              request,
+              { ...environment, outputDirectory: join(scratch, label) },
+              {
+                directory: store,
+                lockPath,
+                javascript: { source: "archive", archive: "local.tgz" },
+              },
+            ),
+          ).rejects.toThrow("reversed or overlapping worker clocks");
+          expect(cold).toEqual(["java", ...profiles]);
+          expect(coldRuns).toHaveLength(3);
+          for (const run of coldRuns) {
+            await access(join(store, run + ".partial.jsonl"));
+            await expect(
+              access(join(store, run + ".jsonl")),
+            ).rejects.toMatchObject({ code: "ENOENT" });
+          }
+          reference.mockClear();
+          semantics.mockClear();
+          packed.mockClear();
+          witness = undefined;
+          stages.length = cold.length = 0;
+        }
+      }
+      windows = name === "standalone" ? [0, 3, 6] : undefined;
       const pending = comparison
         ? runComparison(request, environment)
         : batchSuiteCommand(request, environment, {
