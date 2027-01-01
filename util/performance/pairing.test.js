@@ -3,11 +3,61 @@ import { readFileSync } from "node:fs";
 import { comparisonIdentity } from "../owlapi-reference/comparison-evidence.mjs";
 import { correctionCases } from "./campaign-plan.mjs";
 import {
+  balancedLoadPlan,
   controlsV2,
   correctionLoads,
   matchesControls,
   pairedRounds,
+  plannedLoadWorkers,
 } from "./pairing.mjs";
+
+test("balanced workers require the source clock only for source timings", () => {
+  const performanceProtocol = { coldSamples: 1, warmups: 1, repetitions: 3 };
+  const sourceTiming = { ...performanceProtocol, clock: "source-through-load" };
+  function schedule(metric, timing) {
+    const balancedPlan = balancedLoadPlan({
+      kind: "js-java",
+      mode: "control",
+      blocks: 2,
+      maxBlocks: 2,
+      processes: 1,
+      warmups: 2,
+      repetitions: 5,
+      delta: 0.05,
+      metric,
+    });
+    return plannedLoadWorkers("case", {
+      performanceProtocol,
+      sourceTiming: timing,
+      balanced: { plan: balancedPlan },
+    }).groups.at(-1).positions;
+  }
+
+  for (const timing of [undefined, { ...sourceTiming, clock: "manager-load" }])
+    assert.throws(
+      () => schedule("sourceToLoadNanos", timing),
+      /balanced.*source-through-load/iu,
+    );
+
+  for (const [metric, timing, clock] of [
+    ["wallNanos", undefined, "manager-load"],
+    ["sourceToLoadNanos", sourceTiming, "source-through-load"],
+  ]) {
+    const slots = schedule(metric, timing);
+    assert.deepEqual(
+      slots.map((slot) => slot.engine),
+      ["java", "js", "js", "java"],
+    );
+    for (const slot of slots) {
+      assert.equal(slot.clock, clock);
+      assert.deepEqual(slot.protocol, {
+        warmups: 2,
+        repetitions: 5,
+        ...(timing ? { clock } : {}),
+      });
+    }
+  }
+});
 
 const plan = { seed: "00000000", rounds: 2, packages: ["a", "b"] };
 const cases = [

@@ -419,6 +419,10 @@ export function plannedLoadWorkers(caseId, environment) {
   if (!isolatedLoad && balanced) {
     const { plan } = balanced;
     const source = plan.metric === "sourceToLoadNanos";
+    if (source && sourceTiming?.clock !== "source-through-load")
+      throw Error(
+        "Balanced source metric requires a source-through-load clock",
+      );
     const protocol = {
       warmups: plan.warmups,
       repetitions: plan.repetitions,
