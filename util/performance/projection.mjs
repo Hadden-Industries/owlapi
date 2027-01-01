@@ -4,6 +4,10 @@
  * ordered inventory, privacy, required attachments, and harness at an ancestor.
  * Never derive that pin or the tip from projected files or their metadata.
  */
+import {
+  observedJavaSettings,
+  validateJavaObservation,
+} from "../owlapi-reference/comparison-java-observation.mjs";
 import { restoreBlockSample } from "./block-receipts.mjs";
 import { isDeepStrictEqual } from "node:util";
 import { comparisonIdentity } from "../owlapi-reference/comparison-evidence.mjs";
@@ -31,6 +35,7 @@ import {
   digest,
   planDigest,
   preserveTrialReferences,
+  programWorkerIdentity,
   readSealedRun,
   runLimit,
 } from "./records.mjs";
@@ -153,10 +158,111 @@ function take(files, purpose) {
   return file.bytes;
 }
 
+// The independently cleared launch reference supplies the admitted VM and
+// controller pins. Never reconstruct that reference from the worker files.
+// decodeSealedRun already verified which rows require settings, their dispatch
+// identities (including sparse block positions) and the portable heap bounds.
+function checkJava(record, files, prefix = "") {
+  const { plan, cases, run, workers } = record;
+  if (!workers.some((worker) => worker.jvm)) return;
+  // The controller pins every completed Java load, even if a network
+  // attempt disqualifies its settings. Keep the full launch order.
+  const rows = workers.filter(
+    ({ jvm, observation }) =>
+      jvm ||
+      (observation?.engine === "java" &&
+        observation.sample.status === "completed"),
+  );
+  const load = !!rows[0].observation;
+  const launch = privateJson(take(files, prefix + "jvm-launch"));
+  shape(launch, ["jdk", "javaVmName", load ? "pins" : "javaSha256"]);
+  const { jdk, javaVmName, pins } = launch;
+  const subject = plan.packages[run.package - 1];
+  if (
+    comparisonIdentity(jdk) !== subject.jdkSha256 ||
+    (load && (!Array.isArray(pins) || pins.length !== rows.length))
+  )
+    throw Error("Invalid JVM reference");
+  const { javaHeapMiB, javaInitialHeapMiB, javaCollector } =
+    plan.comparisonMemory.limits;
+  const ordered = [];
+  const settings = new Map();
+  for (const [i, worker] of rows.entries()) {
+    const { n, observation, sample } = worker;
+    const { caseId, executionId, sampleId } =
+      observation?.sample ??
+      sample ??
+      programWorkerIdentity(cases[0], run.run, worker.idleRetries);
+    const bytes = take(files, prefix + "jvm-" + n);
+    const saved = take(files, prefix + "jvm-pin-" + n);
+    if (bytes.length > 4096 || saved.length > 1024)
+      throw Error("Oversized JVM evidence");
+    let pin;
+    if (load) {
+      // publishComparisonJson writes a canonical pin plus LF. The request
+      // itself is the original Java input, hashed verbatim including LF.
+      const retained = pins[i];
+      shape(retained, ["pin", "requestSha256"]);
+      const input = take(files, prefix + "jvm-request-" + n);
+      if (
+        saved.at(-1) !== 10 ||
+        digest(saved.subarray(0, -1)) !== comparisonIdentity(retained) ||
+        digest(input) !== retained.requestSha256
+      )
+        throw Error("Changed JVM launch");
+      if (input.at(-1) !== 10) throw Error("Invalid JVM request bytes");
+      const request = privateJson(input.subarray(0, -1));
+      if (
+        request.javaObservation !== true ||
+        request.caseId !== caseId ||
+        request.executionId !== executionId ||
+        request.performance.sampleId !== sampleId
+      )
+        throw Error("Wrong JVM request");
+      pin = retained.pin;
+    } else {
+      pin = privateJson(saved);
+      ordered.push(pin);
+    }
+    const { pid } = pin;
+    if (
+      !isDeepStrictEqual(pin, {
+        caseId,
+        executionId,
+        sampleId,
+        pid,
+        sha256: digest(bytes),
+      })
+    )
+      throw Error("Wrong JVM original");
+    const expected = {
+      caseId,
+      executionId,
+      sampleId,
+      pid,
+      jdk,
+      javaVmName,
+      javaHeapMiB: javaHeapMiB ?? undefined,
+      javaInitialHeapMiB: javaInitialHeapMiB ?? undefined,
+      javaCollector: javaCollector ?? undefined,
+    };
+    const receipt = validateJavaObservation(privateJson(bytes), expected);
+    if (!worker.jvm) continue;
+    const effective = observedJavaSettings(receipt, expected);
+    if (!isDeepStrictEqual(worker.jvm, effective))
+      throw Error("Changed JVM settings");
+    settings.set(n, effective);
+  }
+  if (!load && comparisonIdentity(ordered) !== launch.javaSha256)
+    throw Error("Wrong JVM launch order");
+  return settings;
+}
+
 function checkAttachments(records, byRun) {
   for (const record of records) {
     const { plan, run, workers, cases } = record;
     const files = byRun.get(run.run);
+    const settings = checkJava(record, files);
     switch (plan.protocol) {
       case "load-profile/1": {
         const [worker] = workers;
@@ -172,14 +278,17 @@ function checkAttachments(records, byRun) {
         }
         break;
       }
-      case "api-memory/1":
+      case "api-memory/1": {
+        const batch = decodeSealedRun(take(files, "batch"));
         verifyBatchMemoryLinks(
           record,
-          decodeSealedRun(take(files, "batch")),
+          batch,
           privateJson(take(files, "witness")),
           privateJson(take(files, "binding")),
         );
+        checkJava(batch, files, "batch-");
         break;
+      }
       case "isolated-load/1": {
         const originals = workers.map(({ n }) => {
           const original = privateJson(take(files, "sample-" + n));
@@ -188,6 +297,10 @@ function checkAttachments(records, byRun) {
             const bytes = take(files, "profile-" + n + "-" + i);
             if (pin.sha256 !== digest(bytes) || pin.byteLength !== bytes.length)
               throw Error("Invalid isolated profile");
+          }
+          if (settings?.has(n)) {
+            shape(original, ["sample", "verifiedProfiles"]);
+            original.jvm = settings.get(n);
           }
           return original;
         });

@@ -7,6 +7,7 @@ import { benchmarkPolicy } from "./plan.mjs";
 import { replayProjection } from "./projection.mjs";
 import {
   blockHeaders,
+  blockDispatch,
   isolatedWorker,
   blockWorker,
   batchMemoryDispatch,
@@ -366,6 +367,19 @@ async function parserExample() {
   return { header, receipt };
 }
 
+const privateVm = {
+  jdk: { vendor: "Example", version: "21", runtime: "21+11" },
+  javaVmName: "Private VM",
+};
+const effective = {
+  maxHeapBytes: 2048 * 1024 ** 2,
+  initialHeapBytes: 128 * 1024 ** 2,
+  collector: "G1",
+  regionBytes: 1024 ** 2,
+  disableExplicitGC: false,
+  explicitGCInvokesConcurrent: false,
+};
+
 const programPoll = { t: "activity", n: 1, outside: [1, 2, 100] };
 
 async function batchExample(engine) {
@@ -519,11 +533,19 @@ test("profile manifest binds every private original without copying its contents
   expect(() => single(header.plan, bytes, extras)).toThrow(/attachments/);
 });
 
-test.each(["javascript", "java"])(
-  "cold %s requires the verified batch and witness",
-  async (engine) => {
+test.each([
+  ["javascript", false],
+  ["java", false],
+  ["java", true],
+])(
+  "cold %s requires the verified batch and witness (tagged %s)",
+  async (engine, tagged) => {
     const js = engine === "javascript";
     const { header, receipt } = await batchExample(engine);
+    if (tagged) {
+      tagJava(header, "grouped");
+      receipt.jvm = effective;
+    }
     const [program] = header.cases;
     const { definition } = program;
     const profiles = ["java-owlapi-5.5.1", "normative-v1"];
@@ -550,7 +572,7 @@ test.each(["javascript", "java"])(
         return { caseId: comparisonIdentity(d), ...d };
       }),
     );
-    const jdk = { version: "17.0.13" };
+    const jdk = tagged ? privateVm.jdk : { version: "17.0.13" };
     const oracle = {
       lockSha256: digest("lock"),
       version: "5.5.1.2024-09-07T21:41:32Z",
@@ -563,6 +585,16 @@ test.each(["javascript", "java"])(
       receipt.binding.subject = header.run.subject =
         comparisonIdentity(subject);
     }
+    const timed =
+      tagged &&
+      nativeJava(
+        {
+          caseId: comparisonIdentity(program),
+          executionId: header.run.run,
+          sampleId: "1",
+        },
+        1000,
+      );
     const batch = seal(header, [receipt, programPoll], 1);
     const binding = {
       subject: js ? subject : plan.packages[0],
@@ -614,6 +646,20 @@ test.each(["javascript", "java"])(
       [header.run.run, "binding", json(binding)],
       [header.run.run, "witness", json(witness)],
     ];
+    if (tagged) {
+      const javaSha256 = comparisonIdentity([timed.pin]);
+      extras.push(
+        [
+          header.run.run,
+          "batch-jvm-launch",
+          json({ ...privateVm, javaSha256 }),
+        ],
+        [header.run.run, "batch-jvm-pin-1", json(timed.pin)],
+        [header.run.run, "batch-jvm-1", timed.bytes],
+      );
+    }
+    const empty = [...extras];
+    const pins = [];
     const slots = [...batchMemoryDispatch(header)];
     const rows = [];
     for (const { identity, ...turn } of slots) {
@@ -648,7 +694,28 @@ test.each(["javascript", "java"])(
           })),
         },
       };
+      if (tagged) {
+        row.jvm = effective;
+        const { pin, bytes } = nativeJava(identity, 1000 + turn.n);
+        pins.push(pin);
+        extras.push(
+          [header.run.run, "jvm-pin-" + turn.n, json(pin)],
+          [header.run.run, "jvm-" + turn.n, bytes],
+        );
+      }
       rows.push(row, { ...programPoll, n: turn.n });
+    }
+    if (tagged) {
+      const javaSha256 = comparisonIdentity(pins);
+      extras.push([
+        header.run.run,
+        "jvm-launch",
+        json({ ...privateVm, javaSha256 }),
+      ]);
+      const missing = extras.filter(([, purpose]) => purpose !== "batch-jvm-1");
+      expect(() => single(header.plan, seal(header, rows, 4), missing)).toThrow(
+        /attachments/,
+      );
     }
     const full = single(header.plan, seal(header, rows, 4), extras);
     expect(full.records[0].workers.map((w) => w.slot)).toEqual(
@@ -658,27 +725,30 @@ test.each(["javascript", "java"])(
       201,
     );
     const bytes = seal(header, [], 4, "interrupted");
-    const replay = single(header.plan, bytes, extras);
+    const replay = single(header.plan, bytes, empty);
     expect(replay.records[0].end).toMatchObject({
       state: "interrupted",
       recorded: 0,
     });
     expect(replay.eligible).toBe(false);
-    expect(() => single(header.plan, bytes, extras.slice(1))).toThrow(
+    expect(() => single(header.plan, bytes, empty.slice(1))).toThrow(
       /attachments/,
     );
     witness.cases[0].status = "observed";
-    extras[2][2] = json(witness);
-    expect(() => single(header.plan, bytes, extras)).toThrow(/attachments/);
+    empty[2][2] = json(witness);
+    expect(() => single(header.plan, bytes, empty)).toThrow(/attachments/);
   },
 );
 
-const checkpoints = [100, 200].map((peakRssBytes, i) => ({
+const javaCheckpoints = [100, 200].map((peakRssBytes, i) => ({
   phase: i ? "after" : "before",
   rssBytes: 90,
   peakRssBytes,
   heapUsedBytes: 10,
   heapTotalBytes: 20,
+}));
+const checkpoints = javaCheckpoints.map((point) => ({
+  ...point,
   externalBytes: 4,
   arrayBufferBytes: 2,
 }));
@@ -804,17 +874,11 @@ function isolatedOriginal(header, i) {
         sha256: digest(sampleId + suffix),
       }))
     : [];
+  const points = java ? javaCheckpoints : checkpoints;
   const memory = [
-    ...checkpoints,
-    { ...checkpoints[1], phase: "materialized", peakRssBytes: 300 },
-  ].map((point) => {
-    const copy = { ...point };
-    if (java) {
-      delete copy.externalBytes;
-      delete copy.arrayBufferBytes;
-    }
-    return copy;
-  });
+    ...points,
+    { ...points[1], phase: "materialized", peakRssBytes: 300 },
+  ];
   return {
     verifiedProfiles,
     sample: {
@@ -872,6 +936,136 @@ test.each(["js", "java"])(
   },
 );
 
+function tagJava(header, protocol) {
+  const { plan, run } = header;
+  plan.envelope = "comparisonJob";
+  plan.comparisonMemory = {
+    protocol,
+    mode: "diagnostic",
+    envelopeName: null,
+    requestedMemory: { jobMiB: 4096, nodeHeapMiB: 2048, javaHeapMiB: 2048 },
+    envelope: null,
+    limits: {
+      windowsJobMiB: 4096,
+      nodeHeapMiB: 2048,
+      javaHeapMiB: 2048,
+      javaInitialHeapMiB: null,
+      javaCollector: null,
+    },
+  };
+  const subject = plan.packages.at(-1);
+  subject.jdkSha256 = comparisonIdentity(privateVm.jdk);
+  if (run) run.subject = comparisonIdentity(subject);
+}
+
+function nativeJava({ caseId, executionId, sampleId }, pid, change = {}) {
+  const identity = { caseId, executionId, sampleId, pid };
+  const bytes = json({
+    ...identity,
+    ...privateVm.jdk,
+    vmVersion: privateVm.jdk.runtime,
+    javaVmName: privateVm.javaVmName,
+    ...effective,
+    runtimeMaxBytes: effective.maxHeapBytes,
+    options: ["-Xmx2048m"],
+    ...change,
+  });
+  return { bytes, pin: { ...identity, sha256: digest(bytes) } };
+}
+
+test("grouped Java checks independently pinned intent before projection", async () => {
+  const { header, receipt } = await batchExample("java");
+  tagJava(header, "grouped");
+  const { plan, cases, run } = header;
+  receipt.binding.subject = run.subject;
+  receipt.binding.jdkSha256 = plan.packages[0].jdkSha256;
+  receipt.jvm = effective;
+  const full = seal(header, [receipt, programPoll], 1);
+  const identity = {
+    caseId: comparisonIdentity(cases[0]),
+    executionId: run.run,
+    sampleId: "1",
+  };
+  const evidence = (change = {}, override) => {
+    const { bytes, pin } = nativeJava(identity, 912345, change);
+    const javaSha256 = override ?? comparisonIdentity([pin]);
+    return [
+      [run.run, "jvm-launch", json({ ...privateVm, javaSha256 })],
+      [run.run, "jvm-pin-1", json(pin)],
+      [run.run, "jvm-1", bytes],
+    ];
+  };
+  const view = single(plan, full, evidence());
+  expect(view.eligible).toBe(false);
+  expect(view.originals[0].equals(full)).toBe(true);
+  expect(full.includes("Private VM")).toBe(false);
+  expect(JSON.stringify(view.records)).not.toContain("912345");
+  for (const extras of [
+    [],
+    evidence({}, sha),
+    evidence({ options: [] }),
+    evidence({ initialHeapBytes: 256 * 1024 ** 2 }),
+    evidence({ pid: 912346 }),
+    evidence({ result: 1 }),
+  ])
+    expect(() => single(plan, full, extras)).toThrow(/attachments/);
+  const traces = evidence();
+  identity.sampleId = "2";
+  expect(() => single(plan, full, evidence())).toThrow(/attachments/);
+  const cleared = proof(plan, [full], traces);
+  cleared.traces[2] = nativeJava(identity, 456).bytes;
+  expect(() => replayProjection([part(full)], cleared)).toThrow(/trace proof/);
+});
+
+function retainLoad(extras, pins, run, n, sample) {
+  const { caseId, executionId, sampleId } = sample;
+  const input = Buffer.from(
+    line({
+      caseId,
+      executionId,
+      performance: { sampleId },
+      javaObservation: true,
+    }),
+  );
+  const { pin, bytes } = nativeJava(sample, 1233 + n);
+  const retained = { pin, requestSha256: digest(input) };
+  pins.push(retained);
+  extras.push(
+    [run.run, "jvm-request-" + n, input],
+    [run.run, "jvm-pin-" + n, Buffer.from(canonicalJson(retained) + "\n")],
+    [run.run, "jvm-" + n, bytes],
+  );
+}
+
+test("isolated Java binds each original request, launch pin and sample", async () => {
+  const header = await isolatedExample("java");
+  tagJava(header, "isolated");
+  const { plan, run } = header;
+  const pins = [];
+  const extras = [];
+  const rows = [0, 1].map((i) => {
+    const n = i + 1;
+    const original = isolatedOriginal(header, i);
+    const { sample } = original;
+    extras.push([run.run, "sample-" + n, json(original)]);
+    retainLoad(extras, pins, run, n, sample);
+    return isolatedWorker(header, n, sample, [], effective);
+  });
+  extras.push([run.run, "jvm-launch", json({ ...privateVm, pins })]);
+  const full = seal(header, rows, 2);
+  const view = single(plan, full, extras);
+  expect(view.records[0].workers).toEqual(rows);
+  expect(view.eligible).toBe(false);
+  expect(full.includes("Private VM")).toBe(false);
+  for (const i of [1, 2, 3]) {
+    const swapped = extras.map((entry) => [...entry]);
+    swapped[i][2] = extras[i + 4][2];
+    expect(() => single(plan, full, swapped)).toThrow(/attachments/);
+  }
+  extras.at(-1)[2] = json({ ...privateVm, pins: pins.reverse() });
+  expect(() => single(plan, full, extras)).toThrow(/attachments/);
+});
+
 const outcome = {
   t: "outcome",
   case: 1,
@@ -894,116 +1088,155 @@ const worker = (n) => ({
   peak: [50000, 70000],
   outside: null,
 });
-test("drained block retains the interrupted predecessor and failed reserve without credit", async () => {
-  const { schedule, rows, dispatch } = await comparisonExample();
-  const prior = blockHeaders(schedule, rows, dispatch).map((header, i) =>
-    seal(header, [], i ? 6 : 4, "interrupted"),
-  );
-  const predecessor = prior.map(
-    (bytes) => JSON.parse(bytes.toString().trimEnd().split("\n").at(-1)).sha256,
-  );
-  const headers = blockHeaders(schedule, rows, {
-    ...dispatch,
-    attempt: 2,
-    roster: [newRunId(), newRunId()],
-    launch: digest("retry"),
-    predecessor,
-  });
-  const bodies = headers.map(() =>
-    [2, 3].map((n) => ({ ...outcome, case: n })),
-  );
-  const extras = [];
-  let n = 0;
-  const start = Date.UTC(2026, 11, 24, 18, 15, 1);
-  for (const sampleId of ["js-cold-0", "js-warm-0"]) {
-    n++;
-    const sample = {
-      caseId: rows[0].caseId,
-      executionId: rows[0].executionId,
-      sampleId,
-      kind: "sample",
-      status: "completed",
-      networkAttempts: 0,
-      workerWindow: {
-        startedAtMs: start + n * 100,
-        finishedAtMs: start + n * 100 + 50,
-      },
-      checkpoints: n === 1 ? checkpoints : [],
-      wallNanos: [12],
-      axioms: 6,
-    };
-    const reading = blockWorker(headers[1], n, sample);
-    bodies[1].push(reading);
-    const sampleSha256 = comparisonIdentity(sample);
-    const scopeSha256 = comparisonIdentity({
-      dispatchSha256: comparisonIdentity(headers[0].run),
-      row: reading.observation,
+test.each([
+  [false, false],
+  [true, false],
+  [true, true],
+])(
+  "drained block retains the interrupted predecessor and failed reserve without credit (mixed %s, adverse %s)",
+  async (mixed, adverse) => {
+    const { schedule, rows, dispatch } = await comparisonExample(mixed);
+    if (mixed) tagJava({ plan: schedule }, "ontology");
+    const turns = blockDispatch(schedule, rows);
+    const planned = [4, 6, 2];
+    const prior = blockHeaders(schedule, rows, dispatch).map((header, i) =>
+      seal(header, [], planned[i], "interrupted"),
+    );
+    const predecessor = prior.map(
+      (bytes) =>
+        JSON.parse(bytes.toString().trimEnd().split("\n").at(-1)).sha256,
+    );
+    const headers = blockHeaders(schedule, rows, {
+      ...dispatch,
+      attempt: 2,
+      roster: dispatch.roster.map(() => newRunId()),
+      launch: digest("retry"),
+      predecessor,
     });
-    extras.push([
-      headers[1].run.run,
-      "block-" + n,
-      json({ attachment: { scopeSha256, sampleSha256 }, sampleSha256 }),
-    ]);
-  }
-  for (const group of pairedRounds(schedule, rows, 1, [2, 3])) {
-    for (const i of group.positions) {
-      const row = worker(++n);
-      delete row.outside;
-      bodies[i].push(
-        {
-          ...row,
-          start: start + n * 1000,
-          case: group.case,
-          round: group.round,
-          load: [90, 80],
-          manager: [40, 30],
+    const bodies = headers.map((_, i) =>
+      i === 2 ? [] : [2, 3].map((n) => ({ ...outcome, case: n })),
+    );
+    const extras = [];
+    const pins = [];
+    let n = 0;
+    const start = Date.UTC(2026, 11, 24, 18, 15, 1);
+    for (const { slot, role } of turns) {
+      n++;
+      const java = role === "java";
+      const attempted = java && adverse && slot.mode === "cold";
+      const i = java ? 2 : 1;
+      const { sampleId } = slot;
+      const sample = {
+        caseId: rows[0].caseId,
+        executionId: rows[0].executionId,
+        sampleId,
+        kind: "sample",
+        status: "completed",
+        networkAttempts: attempted ? 1 : 0,
+        workerWindow: {
+          startedAtMs: start + n * 100,
+          finishedAtMs: start + n * 100 + 50,
         },
-        { t: "activity", n, outside: [2, 4, 100] },
+        checkpoints:
+          slot.mode === "cold" ? (java ? javaCheckpoints : checkpoints) : [],
+        wallNanos: [12],
+        axioms: 6,
+      };
+      const reading = blockWorker(
+        headers[i],
+        n,
+        sample,
+        0,
+        turns,
+        java && !attempted ? effective : undefined,
+      );
+      if (java) retainLoad(extras, pins, headers[i].run, n, sample);
+      bodies[i].push(reading);
+      const sampleSha256 = comparisonIdentity(sample);
+      const scopeSha256 = comparisonIdentity({
+        dispatchSha256: comparisonIdentity(headers[0].run),
+        row: reading.observation,
+      });
+      extras.push([
+        headers[i].run.run,
+        "block-" + n,
+        json({ attachment: { scopeSha256, sampleSha256 }, sampleSha256 }),
+      ]);
+    }
+    if (mixed)
+      extras.push([
+        headers[2].run.run,
+        "jvm-launch",
+        json({ ...privateVm, pins }),
+      ]);
+    for (const group of pairedRounds(schedule, rows, 1, [2, 3])) {
+      for (const i of group.positions) {
+        const row = worker(++n);
+        delete row.outside;
+        bodies[i].push(
+          {
+            ...row,
+            start: start + n * 1000,
+            case: group.case,
+            round: group.round,
+            load: [90, 80],
+            manager: [40, 30],
+          },
+          { t: "activity", n, outside: [2, 4, 100] },
+        );
+      }
+    }
+    const current = headers.map((header, i) =>
+      seal(
+        header,
+        [
+          ...bodies[i],
+          {
+            t: "receipt",
+            launch: header.run.launch,
+            drained: true,
+            telemetry: sha,
+            reserve: "failed",
+          },
+        ],
+        planned[i],
+      ),
+    );
+    const prefix = Buffer.byteLength([schedule, ...rows].map(line).join(""));
+    function replay(originals, evidence) {
+      const bytes = Buffer.concat(
+        originals.map((b, i) => b.subarray(i ? prefix : 0)),
+      );
+      return replayProjection(
+        [part(bytes)],
+        proof(schedule, originals, evidence),
       );
     }
-  }
-  const current = headers.map((header, i) =>
-    seal(
-      header,
-      [
-        ...bodies[i],
-        {
-          t: "receipt",
-          launch: header.run.launch,
-          drained: true,
-          telemetry: sha,
-          reserve: "failed",
-        },
-      ],
-      i ? 6 : 4,
-    ),
-  );
-  const prefix = Buffer.byteLength([schedule, ...rows].map(line).join(""));
-  function replay(originals, evidence) {
-    const bytes = Buffer.concat(
-      originals.map((b, i) => b.subarray(i ? prefix : 0)),
+    const all = [...prior, ...current];
+    const result = replay(all, extras);
+    expect(result.records.map((r) => r.end.state)).toEqual([
+      ...prior.map(() => "interrupted"),
+      ...current.map(() => "complete"),
+    ]);
+    expect(result.records.at(-1).receipt.reserve).toBe("failed");
+    if (mixed) {
+      expect(result.records.at(-1).workers.map((w) => w.jvm)).toEqual([
+        adverse ? undefined : effective,
+        effective,
+      ]);
+      const altered = extras.map((entry) => [...entry]);
+      altered.find(([, purpose]) => purpose.startsWith("jvm-request-"))[2] =
+        json({});
+      expect(() => replay(all, altered)).toThrow(/attachments/);
+    }
+    expect(result.eligible).toBe(false);
+    expect(() => replay(current, extras)).toThrow(/attachments/);
+    expect(() => replay([...prior, ...current.toReversed()], extras)).toThrow(
+      /attachments/,
     );
-    return replayProjection(
-      [part(bytes)],
-      proof(schedule, originals, evidence),
-    );
-  }
-  const all = [...prior, ...current];
-  const result = replay(all, extras);
-  expect(result.records.map((r) => r.end.state)).toEqual([
-    "interrupted",
-    "interrupted",
-    "complete",
-    "complete",
-  ]);
-  expect(result.records[3].receipt.reserve).toBe("failed");
-  expect(result.eligible).toBe(false);
-  expect(() => replay(current, extras)).toThrow(/attachments/);
-  expect(() => replay([...prior, ...current.toReversed()], extras)).toThrow(
-    /attachments/,
-  );
-  expect(() => replay(all, extras.slice(1))).toThrow(/attachments/);
-});
+    expect(() => replay(all, extras.slice(1))).toThrow(/attachments/);
+  },
+);
 
 test("a standalone native load has its own admission and no pair", async () => {
   const { header } = await batchExample("java");

@@ -450,6 +450,15 @@ function checkWorkerJvm(row, plan, engine) {
 const batchProtocol = (plan) =>
   plan.protocol === "api-batch/1" || isBatchMemory(plan);
 
+// Each idle retry launches a new program worker under the same run.
+export function programWorkerIdentity(program, executionId, idleRetries) {
+  return {
+    caseId: comparisonIdentity(program),
+    executionId,
+    sampleId: String(idleRetries + 1),
+  };
+}
+
 // Each role retains its original position, including the single Java worker
 // shared by both profile views. Never launch once per view.
 export function* batchMemoryDispatch({ cases: [{ definition, memory }] }) {

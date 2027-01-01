@@ -58,6 +58,7 @@ import {
   nativeWorker,
   preserveDispatch,
   preserveTrialCases,
+  programWorkerIdentity,
   validateAppend,
 } from "./records.mjs";
 import {
@@ -1497,9 +1498,7 @@ async function runProgramTrial(request, host, prepareSampler, header) {
   for (let idleRetries = 0; ; idleRetries++) {
     writer.beforeLaunch(1, 1);
     const payload = {
-      caseId: comparisonIdentity(cases[0]),
-      executionId: header.run,
-      sampleId: String(idleRetries + 1),
+      ...programWorkerIdentity(cases[0], header.run, idleRetries),
       row: cases[0],
       qos: environment.qos,
       ...(plan.engine === "javascript" &&

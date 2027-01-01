@@ -5,7 +5,7 @@ import { copyFile, lstat, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { comparisonIdentity } from "../owlapi-reference/comparison-evidence.mjs";
 import { readPinnedJavaSettings } from "../owlapi-reference/comparison-java-handoff.mjs";
-import { batchMemoryDispatch } from "./records.mjs";
+import { batchMemoryDispatch, programWorkerIdentity } from "./records.mjs";
 
 function stem(directory, run, n) {
   assert.match(run, /^\d{8}T\d{6}Z-[a-f0-9]{8}$/);
@@ -52,11 +52,11 @@ export async function reopenBatchJava(
   const turns = timed
     ? [
         {
-          identity: {
-            caseId: comparisonIdentity(cases[0]),
-            executionId: run.run,
-            sampleId: String(workers[0].idleRetries + 1),
-          },
+          identity: programWorkerIdentity(
+            cases[0],
+            run.run,
+            workers[0].idleRetries,
+          ),
         },
       ]
     : [...batchMemoryDispatch(record)];
