@@ -22,6 +22,7 @@ import {
   validateCampaign,
 } from "./comparison.mjs";
 import {
+  profileProtocol,
   correctionLoads,
   isScheduled,
   validCampaignControls,
@@ -272,7 +273,7 @@ function checkAttachments(records, byRun) {
     const files = byRun.get(run.run);
     const settings = checkJava(record, files);
     switch (plan.protocol) {
-      case "load-profile/1": {
+      case profileProtocol: {
         const [worker] = workers;
         if (worker?.phases?.[0]?.trace) {
           const originals = Object.create(null);

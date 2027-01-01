@@ -34,6 +34,7 @@ import {
   pairedRounds,
   plannedLoadWorkers,
   checkPairedRounds,
+  profileProtocol,
   correctionLoads,
   correctionPositions,
   isCurrentLoad,
@@ -689,7 +690,7 @@ function checkProgramPlan(plan, cases) {
   } = plan;
   admitBenchmarkPolicy({ ...rules, revision, controls });
   const batch = batchProtocol(plan);
-  const profile = plan.protocol === "load-profile/1";
+  const profile = plan.protocol === profileProtocol;
   if (
     plan.engine === "java" &&
     subject.maxHeapMiB !== recordEnvelope(plan).java
@@ -883,6 +884,13 @@ function profileReplyLimit({ runCount }) {
   return 4096 + 512 * runCount;
 }
 
+// Commit the verified reference and caller's choice before launch. The
+// private baseline remains in the report. An explicit count can equal the
+// default, so the resulting runCount alone cannot identify the selection.
+export function profileSelectionDigest({ baseline = null, samples = null }) {
+  return comparisonIdentity({ baseline, samples });
+}
+
 function checkProfileDefinition(definition, plan) {
   const { engine, method, load, clock, warmupCount, runCount } = definition;
   const js = engine === "javascript";
@@ -896,6 +904,7 @@ function checkProfileDefinition(definition, plan) {
       : (subject.source === "webvowl-installed") !== web) ||
     (definition.witnessOutputBytes !== undefined &&
       (method !== "v8-stages" || subject.source !== "archive")) ||
+    Object.hasOwn(definition, "selectionSha256") === web ||
     (method === "jfr-method-trace") === js ||
     clock !== (js ? "performance.now" : "jfr-duration") ||
     ["node", "gc"].some((key) => Object.hasOwn(definition, key) !== js) ||
@@ -1131,7 +1140,7 @@ function checkProgramWorker(row, plan, program, run, turn) {
     row.ms === undefined ||
     row.idleRetries === undefined ||
     row.start + row.ms > Number.MAX_SAFE_INTEGER ||
-    ((batch || plan.protocol === "load-profile/1") && row.idleRetries !== 0) ||
+    ((batch || plan.protocol === profileProtocol) && row.idleRetries !== 0) ||
     (row.reason === "idle" && row.idleRetries !== 4)
   )
     throw Error("Invalid program worker interval or retries");
@@ -1144,11 +1153,11 @@ function checkProgramWorker(row, plan, program, run, turn) {
   )
     throw Error("Invalid program worker binding");
   if (
-    plan.protocol !== "load-profile/1" &&
+    plan.protocol !== profileProtocol &&
     phases?.some((phase) => phase.id === "load-profile" && phase.samples)
   )
     throw Error("Profile observations outside a diagnostic run");
-  if (plan.protocol === "load-profile/1")
+  if (plan.protocol === profileProtocol)
     return checkProfileWorker(row, program.definition, subject, run);
   if (batch) {
     if (Object.hasOwn(row, "proofs"))
@@ -2928,7 +2937,7 @@ function begin(plan, cases, run) {
       ? batchReplyLimit(cases[0].definition, plan)
       : plan.protocol === "parser-program/1"
         ? parserReplyLimit(cases[0].definition)
-        : plan.protocol === "load-profile/1"
+        : plan.protocol === profileProtocol
           ? profileReplyLimit(cases[0].definition)
           : 0;
   const headerBytes = bytes;
@@ -3946,6 +3955,12 @@ export function requireCurrentPlan(plan, source = "Run") {
       ),
       { code: "UNSUPPORTED_RUN_VERSION", version: plan.schema },
     );
+  if (
+    typeof plan.protocol === "string" &&
+    plan.protocol.startsWith("load-profile/") &&
+    plan.protocol !== profileProtocol
+  )
+    throw Error(source + ": Unsupported profile protocol. " + recoveryGuide);
 }
 
 /** No implicit import. Only inspect the former root on default selection. */

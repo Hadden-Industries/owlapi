@@ -991,7 +991,7 @@
             "parser-program/1",
             "api-batch/1",
             "api-memory/1",
-            "load-profile/1"
+            "load-profile/2"
           ]
         },
         "jvmProof": {
@@ -4643,6 +4643,9 @@
           ]
         },
         "producerSha256": {
+          "$ref": "#/$defs/sha"
+        },
+        "selectionSha256": {
           "$ref": "#/$defs/sha"
         },
         "load": {

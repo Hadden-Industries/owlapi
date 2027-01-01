@@ -300,7 +300,12 @@ test("reopen retains ordered pairs and one checked view", () => {
 });
 
 function stageFixture() {
-  const definition = { ...load, method: "v8-stages", runCount: 1 };
+  const definition = {
+    ...load,
+    method: "v8-stages",
+    runCount: 1,
+    selectionSha256: comparisonIdentity({ baseline: null, samples: 1 }),
+  };
   const sample = {
     totalMs: 5,
     gcOverlapMs: 1,
@@ -364,7 +369,13 @@ test("rehashed profiles must match the admitted revision, source and repetition 
   const baseline = { ...jfr.baseline, axioms: report.axioms };
   function rebind(subject, change) {
     const isJava = subject === native;
-    const row = isJava ? java : definition;
+    const row = {
+      ...(isJava ? java : definition),
+      selectionSha256: comparisonIdentity({
+        baseline: isJava ? jfr.baseline : subject === packed ? null : baseline,
+        samples: isJava ? null : 1,
+      }),
+    };
     const current = isJava ? jfr : report;
     const { trace, ...sealed } = profileObservation(
       row,
@@ -391,6 +402,9 @@ test("rehashed profiles must match the admitted revision, source and repetition 
   rebind(signed, { baseline })();
   for (const [subject, change] of [
     [signed, {}],
+    [signed, { baseline: { ...baseline, caseId: "a".repeat(64) } }],
+    [signed, { baseline: { ...baseline, executionId: "b".repeat(64) } }],
+    [signed, { baseline: { ...baseline, warmMs: 49 } }],
     [signed, { baseline: { ...baseline, commit: "b".repeat(40) } }],
     [signed, { baseline, repetitionPolicy: "historical-baseline" }],
     [signed, { baseline, repetitionPolicy: "bounded-packed-default" }],
@@ -398,10 +412,32 @@ test("rehashed profiles must match the admitted revision, source and repetition 
     [packed, { baseline }],
     [packed, { repetitionPolicy: "bounded-packed-default" }],
     [packed, { repetitionPolicy: "historical-baseline" }],
+    // 48 and 49 ms both derive 17 windows. An explicit 17 also fits.
+    [native, { baseline: { ...jfr.baseline, warmMs: 49 } }],
+    [native, { repetitionPolicy: "explicit" }],
     [native, { baseline: { ...jfr.baseline, warmMs: 65 } }],
     [native, { repetitionPolicy: "bounded-packed-default" }],
   ])
     expect(rebind(subject, change)).toThrow("Invalid private profile evidence");
+});
+
+test("packed default and explicit four loads have distinct identities", () => {
+  const { definition, report, iteration } = stageFixture();
+  const admitted = { plan: { packages: [{ source: "archive" }] } };
+  definition.runCount = report.repetitions = report.control.repetitions = 4;
+  report.iterations = Array(4).fill(iteration);
+  const observe = () =>
+    profileObservation(definition, binding, encode(report), admitted);
+  for (const samples of [null, 4]) {
+    definition.selectionSha256 = comparisonIdentity({
+      baseline: null,
+      samples,
+    });
+    report.repetitionPolicy = samples ? "explicit" : "bounded-packed-default";
+    expect(observe().samples).toHaveLength(4);
+    report.repetitionPolicy = samples ? "bounded-packed-default" : "explicit";
+    expect(observe).toThrow("Invalid private profile evidence");
+  }
 });
 
 test("V8 keeps stage and control evidence private and preserves CPU units", () => {

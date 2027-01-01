@@ -5060,6 +5060,11 @@ test("file projection checks every parent before decoding selected bodies", () =
   writeFileSync(first, Buffer.concat([bytes, Buffer.from("torn")]));
   for (const [suffix, text, reason] of [
     [".jsonl", '{"schema":2}\n', /Unsupported run version 2.*recorded reader/],
+    [
+      ".jsonl",
+      '{"schema":3,"protocol":"load-profile/1"}\n',
+      /Unsupported profile protocol.*recorded reader/u,
+    ],
     [".partial.jsonl", '{"schema":1}\n', /Unsupported run version 1/],
     [".opening", '{"t":', /Incomplete header/],
   ]) {
@@ -5416,9 +5421,13 @@ test.each(["parser", "javascript", "java"])(
 );
 
 if (process.platform === "win32")
-  test.each(["runs", "previous"])(
-    "profile refuses unsupported %s in another directory before local recovery",
-    async (role) => {
+  test.each([
+    ["runs", 2],
+    ["previous", 2],
+    ["runs", 3],
+  ])(
+    "profile refuses unsupported %s (schema %i) before local recovery",
+    async (role, schema) => {
       const { performanceCommand: dispatch } =
         await import("../performance.mjs");
       const pending = await createRun(directory, header);
@@ -5429,7 +5438,10 @@ if (process.platform === "win32")
       const stub = Buffer.from('{"link":{"physicalBytes":1}}');
       writeFileSync(join(output, name), stub);
       const pin = { name, byteLength: stub.length, sha256: digest(stub) };
-      const witness = '{"t":"plan","schema":2}\n';
+      const witness =
+        schema === 2
+          ? '{"t":"plan","schema":2}\n'
+          : '{"t":"plan","schema":3,"protocol":"load-profile/1"}\n';
       const reference = { output, pin };
       for (const key of role === "runs" ? ["runs"] : ["runs", "previous"]) {
         const folder = join(output, key);
@@ -5456,7 +5468,11 @@ if (process.platform === "win32")
           ],
           join(directory, "lock.sqlite"),
         ),
-      ).rejects.toThrow(/Unsupported run version 2.*recorded reader/);
+      ).rejects.toThrow(
+        schema === 2
+          ? /Unsupported run version 2.*recorded reader/
+          : /Unsupported profile protocol.*recorded reader/u,
+      );
       expect(readFileSync(pending.path)).toEqual(bytes);
       expect(readFileSync(unsupported, "utf8")).toBe(witness);
     },
@@ -8024,6 +8040,7 @@ async function profileExample(method, fixture = series.fixture) {
     method,
     clock: java ? "jfr-duration" : "performance.now",
     producerSha256: digest("instrumentation"),
+    ...(!web && { selectionSha256: digest("selection") }),
     load: java
       ? {
           t: "case",
@@ -8058,7 +8075,7 @@ async function profileExample(method, fixture = series.fixture) {
       compareView: false,
     }),
   };
-  header.plan.protocol = "load-profile/1";
+  header.plan.protocol = "load-profile/2";
   header.cases[0].definition = definition;
   receipt.binding.program = comparisonIdentity(header.cases[0]);
   const [sample, summary] = {
@@ -8166,6 +8183,15 @@ test.each(["v8-stages", "jfr-method-trace", "webvowl-open", "webvowl-reopen"])(
   },
 );
 
+test("a superseded profile requires its recorded reader", async () => {
+  const { header } = await profileExample("v8-stages");
+  header.plan.protocol = "load-profile/1";
+  delete header.cases[0].definition.selectionSha256;
+  expect(() => planDigest(header.plan, header.cases)).toThrow(
+    /Unsupported profile protocol.*recorded reader/u,
+  );
+});
+
 test("profile dispatch refuses incompatible clocks, engines and private metadata", async () => {
   const { header } = await profileExample("v8-stages");
   for (const change of [
@@ -8174,6 +8200,8 @@ test("profile dispatch refuses incompatible clocks, engines and private metadata
     (d) => (d.load.fixture = "../local"),
     (d) => (d.releaseEligible = true),
     (d) => (d.runCount = 97),
+    (d) => delete d.selectionSha256,
+    (d) => (d.selectionSha256 = "private"),
     (d) => (d.witnessOutputBytes = 1048577),
   ]) {
     const changed = structuredClone(header);

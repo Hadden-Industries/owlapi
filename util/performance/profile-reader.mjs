@@ -1,8 +1,10 @@
+import { profileProtocol } from "./pairing.mjs";
+
 /** Project a validated local run only after checking every private original. */
 export async function profileView(directory, record) {
   const { plan, cases, run, end, workers } = record;
   if (
-    plan.protocol !== "load-profile/1" ||
+    plan.protocol !== profileProtocol ||
     end.state !== "complete" ||
     workers.length !== 1 ||
     workers[0].status !== "completed"

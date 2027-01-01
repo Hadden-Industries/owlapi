@@ -551,6 +551,43 @@ windows(
     ]);
     expect(view.observation).toEqual(worker.phases[0]);
     expect(view.attribution.baseline.warmMs).toBe(42);
+    expect(view.definition.selectionSha256).toBe(
+      comparisonIdentity({ baseline: evidence.baseline, samples: 1 }),
+    );
+
+    // A replacement report can have a valid manifest, trace and run seal.
+    // The independently selected execution must still agree on --read.
+    const { profileManifest, profileTrace } = await import("./records.mjs");
+    const files = await reopenProfile(root, record);
+    const report = JSON.parse(files.report);
+    report.baseline.executionId = sha256("other execution");
+    files.report = Buffer.from(JSON.stringify(report));
+    writeFileSync(join(root, run + ".profile", "report.json"), files.report);
+    const rows = readFileSync(path, "utf8")
+      .trimEnd()
+      .split("\n")
+      .map((line) => JSON.parse(line));
+    const end = rows.pop();
+    const row = rows.find(({ t }) => t === "worker");
+    const [{ trace, ...observation }] = row.phases;
+    row.phases[0].trace = profileTrace(
+      row.binding,
+      observation,
+      trace.purpose,
+      profileManifest(trace.purpose, false, files),
+    );
+    const lines = rows.map((item) => JSON.stringify(item) + "\n");
+    const runIndex = rows.findIndex(({ t }) => t === "run");
+    expect(runIndex).toBeGreaterThan(0);
+    const body = lines.slice(runIndex).join("");
+    delete end.sha256;
+    // json-identity-contract: bytes; owner: profile replay test; reason: Recompute the run seal over the exact JSONL body and unsigned end line.
+    end.sha256 = sha256(body + JSON.stringify(end) + "\n");
+    writeFileSync(path, lines.join("") + JSON.stringify(end) + "\n");
+    await reopenProfile(root, await readRun(path));
+    await expect(
+      performanceCommand(["profile", "--directory", root, "--read", run]),
+    ).rejects.toThrow("Invalid private profile evidence");
     expect(launches).toHaveLength(2);
   },
 );

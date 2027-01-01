@@ -7,7 +7,7 @@ import {
   profileRepetitionPolicy,
   validOpenWork,
 } from "../owlapi-reference/profiling/results.mjs";
-import { profileTrace } from "./records.mjs";
+import { profileSelectionDigest, profileTrace } from "./records.mjs";
 import { validateJavaSettings } from "../owlapi-reference/comparison-java-observation.mjs";
 import { assertComparisonMemory } from "../owlapi-reference/comparison-envelopes.mjs";
 
@@ -151,6 +151,11 @@ function loadObservation(definition, report, files, plan) {
         (packed
           ? !Object.hasOwn(report, "baseline")
           : report.baseline && report.baseline.commit === plan.code) &&
+        definition.selectionSha256 ===
+          profileSelectionDigest({
+            baseline: report.baseline,
+            samples: explicit,
+          }) &&
         report.repetitionPolicy === profileRepetitionPolicy(warmMs, explicit) &&
         runCount === profileRepetitions(warmMs, explicit),
     );

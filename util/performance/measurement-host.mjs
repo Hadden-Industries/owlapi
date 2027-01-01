@@ -1,3 +1,4 @@
+import { profileProtocol } from "./pairing.mjs";
 import { open, readFile } from "node:fs/promises";
 import { cpus, arch, release } from "node:os";
 import { isDeepStrictEqual } from "node:util";
@@ -185,7 +186,7 @@ export async function measurementHost({
 export async function verifyProfileHost(host, envelope) {
   if (envelope.name !== "standard")
     throw Error("Expected standard profile Job");
-  await checkStandardJob(host, envelope, "load-profile/1");
+  await checkStandardJob(host, envelope, profileProtocol);
 }
 
 async function checkStandardJob(host, controller, protocol) {

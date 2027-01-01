@@ -102,7 +102,7 @@ async function example(java = true, source = "webvowl-installed", ms = 10000) {
     envelope: "standard",
     mode: "standalone",
     engine,
-    protocol: "load-profile/1",
+    protocol: "load-profile/2",
     packages: [subject],
     code: "a".repeat(40),
     harness: sha256("harness"),
@@ -115,6 +115,13 @@ async function example(java = true, source = "webvowl-installed", ms = 10000) {
     operation: "open-owl-model",
     compareView: true,
   };
+  const baseline = {
+    caseId: "c".repeat(64),
+    executionId: "e".repeat(64),
+    commit: "a".repeat(40),
+    warmMs: 48,
+    axioms: 3704,
+  };
   const row = {
     t: "case",
     n: 1,
@@ -123,6 +130,9 @@ async function example(java = true, source = "webvowl-installed", ms = 10000) {
       engine,
       method: java ? "jfr-method-trace" : "webvowl-open",
       producerSha256: sha256("instrumentation"),
+      ...(java && {
+        selectionSha256: comparisonIdentity({ baseline, samples: null }),
+      }),
       clock: java ? "jfr-duration" : "performance.now",
       warmupCount: java ? 2 : 0,
       runCount: java ? 17 : 4,
@@ -162,13 +172,7 @@ async function example(java = true, source = "webvowl-installed", ms = 10000) {
     ? {
         ...historical.profile.java,
         // Synthetic launch evidence. H1 supplies only the independent numeric oracle.
-        baseline: {
-          caseId: "c".repeat(64),
-          executionId: "e".repeat(64),
-          commit: "a".repeat(40),
-          warmMs: 48,
-          axioms: 3704,
-        },
+        baseline,
         comparisonMemory: await resolveComparisonMemory(
           {},
           { memoryBudgetMiB: 4096, nodeHeapMiB: 2048, javaHeapMiB: 2048 },
@@ -312,6 +316,18 @@ test("reject a foreign baseline before retaining a JFR report", async () => {
   expect(events).not.toContain("retain");
 });
 
+test("a derived count cannot be relabelled explicit at admission", async () => {
+  const { replay, sample, events } = await example();
+  const report = JSON.parse(sample.files.report);
+  report.repetitionPolicy = "explicit";
+  sample.files.report = Buffer.from(JSON.stringify(report));
+  expect(await replay()).toMatchObject({
+    status: "failed",
+    reason: "consumption",
+  });
+  expect(events).not.toContain("retain");
+});
+
 test("reject missing JFR without claiming an observation", async () => {
   const { replay, sample } = await example();
   delete sample.files.jfr;
@@ -366,6 +382,7 @@ test("retain the packed control and report without leaking document names", asyn
   delete definition.compareView;
   Object.assign(definition, {
     method: "v8-stages",
+    selectionSha256: comparisonIdentity({ baseline: null, samples: 1 }),
     load: {
       ...definition.load,
       parsingMode: "compatible",

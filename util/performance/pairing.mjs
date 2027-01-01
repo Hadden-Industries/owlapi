@@ -1,3 +1,7 @@
+// Only this diagnostic contract binds the independently selected baseline
+// and sample override into the program identity.
+export const profileProtocol = "load-profile/2";
+
 // Compare JSON fields across realms without depending on serialization order.
 function matchesFields(row, fields) {
   return Object.entries(fields).every(

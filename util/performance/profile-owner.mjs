@@ -1,4 +1,5 @@
 /** One diagnostic per Job. Private coordinates never enter the run file. */
+import { profileProtocol } from "./pairing.mjs";
 import assert from "node:assert/strict";
 import { canonicalJson } from "../../scripts/canonical-json.mjs";
 import { lstat, mkdir, readFile, realpath, writeFile } from "node:fs/promises";
@@ -53,7 +54,7 @@ import {
 import { profileBaseline } from "./profile-selection.mjs";
 import { verifyProfileHost } from "./measurement-host.mjs";
 import { runProfileTrial, verifyProfileFiles } from "./profile-trial.mjs";
-import { planDigest } from "./records.mjs";
+import { planDigest, profileSelectionDigest } from "./records.mjs";
 import { readConsumerControls } from "./runtime-index.mjs";
 import { bindApplication } from "./profile-application.mjs";
 import { resolutionMonitor } from "./runtime-resolution.mjs";
@@ -334,6 +335,7 @@ async function select(options, scratch, method, installation) {
     method: options.method,
     load,
     producerSha256: (await sourceIdentity()).sha256,
+    ...(!web && { selectionSha256: profileSelectionDigest(options) }),
     clock: java ? "jfr-duration" : "performance.now",
     warmupCount: web ? 0 : 2,
     runCount,
@@ -349,7 +351,7 @@ async function select(options, scratch, method, installation) {
     envelope: "standard",
     mode: "standalone",
     engine,
-    protocol: "load-profile/1",
+    protocol: profileProtocol,
     packages: [identity],
     harness: method.harness,
     code: method.code,

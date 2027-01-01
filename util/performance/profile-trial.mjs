@@ -1,5 +1,6 @@
 /** One admitted standalone diagnostic. Only the controller owns the clock,
  * launcher, private evidence directory and final publication. */
+import { profileProtocol } from "./pairing.mjs";
 import assert from "node:assert/strict";
 import { isDeepStrictEqual } from "node:util";
 import { sha256 } from "../owlapi-reference/comparison-evidence.mjs";
@@ -60,7 +61,7 @@ export async function runProfileTrial(
   host,
   { observeWindow, appendObservedWorker, launch, verify, retain, admitted },
 ) {
-  assert.equal(plan.protocol, "load-profile/1");
+  assert.equal(plan.protocol, profileProtocol);
   assert.equal(plan.mode, "standalone");
   assert.equal(plan.schema, 3);
   assert.equal(cases.length, 1);

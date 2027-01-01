@@ -484,12 +484,20 @@ test("profile manifest binds every private original without copying its contents
   const { header, receipt } = await batchExample("java");
   const method = "jfr-method-trace";
   const producer = digest("instrumentation");
-  header.plan.protocol = "load-profile/1";
+  const baseline = {
+    caseId: digest("case"),
+    executionId: digest("execution"),
+    commit: header.plan.code,
+    warmMs: 65,
+    axioms: 10,
+  };
+  header.plan.protocol = "load-profile/2";
   header.cases[0].definition = {
     engine: "java",
     method,
     clock: "jfr-duration",
     producerSha256: producer,
+    selectionSha256: comparisonIdentity({ baseline, samples: 2 }),
     load: {
       t: "case",
       n: 1,
@@ -513,13 +521,7 @@ test("profile manifest binds every private original without copying its contents
     gcPauseMs: 1,
   };
   const report = {
-    baseline: {
-      caseId: digest("case"),
-      executionId: digest("execution"),
-      commit: header.plan.code,
-      warmMs: 65,
-      axioms: 10,
-    },
+    baseline,
     comparisonMemory: await resolveComparisonMemory(
       {},
       { memoryBudgetMiB: 4096, nodeHeapMiB: 2048, javaHeapMiB: 2048 },
@@ -591,6 +593,9 @@ test("profile manifest binds every private original without copying its contents
     json({ ...report, jvm: undefined }),
     json({ ...report, baseline: { ...report.baseline, commit: tip } }),
     json({ ...report, baseline: undefined }),
+    json({ ...report, baseline: { ...baseline, caseId: digest("other") } }),
+    json({ ...report, baseline: { ...baseline, executionId: digest("x") } }),
+    json({ ...report, baseline: { ...baseline, warmMs: 66 } }),
     json({ ...report, repetitionPolicy: "bounded-packed-default" }),
     json({ ...report, repetitionPolicy: "historical-baseline" }),
     json({ ...report, windowsMs: [13, 12] }),

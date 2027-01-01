@@ -65,6 +65,7 @@ import {
   runLimit,
 } from "./records.mjs";
 import {
+  profileProtocol,
   correctionLoads,
   isCurrentLoad,
   matchesControls,
@@ -235,7 +236,7 @@ function isNativeTrial(plan) {
 }
 
 function isProgramTrial({ protocol }) {
-  return ["parser-program/1", "api-batch/1", "load-profile/1"].includes(
+  return ["parser-program/1", "api-batch/1", profileProtocol].includes(
     protocol,
   );
 }
@@ -253,7 +254,7 @@ function checkDispatchMode(plan, slots) {
 
 // Check the full selection before admission and again across the Windows Job handoff.
 function checkRequests(cases, requests, plan) {
-  if (plan.protocol === "load-profile/1") {
+  if (plan.protocol === profileProtocol) {
     assert.equal(cases.length, 1);
     assert.equal(requests.length, 1);
     assert.deepEqual(Object.keys(requests[0]).sort(), ["input", "options"]);
@@ -619,7 +620,7 @@ async function dispatchJob(
             isNativeTrial(request.plan) ||
             request.plan.protocol === "parser-program/1" ||
             batchReceipt ||
-            request.plan.protocol === "load-profile/1",
+            request.plan.protocol === profileProtocol,
           ),
         },
       );
@@ -844,7 +845,7 @@ export async function runVerifiedController(
     await reopenBatchJava(directory, record, reference, javaSha256);
     prepared = handoff;
   }
-  if (plan.protocol === "load-profile/1") {
+  if (plan.protocol === profileProtocol) {
     const record = verifyPreparedRun(directory, owners[0], prepared);
     const { reopenProfile } = await import("./profile-owner.mjs");
     await reopenProfile(directory, record, requests[0].options);
@@ -973,7 +974,7 @@ export async function runInstalledProtocol(
     }
     if (isProgramTrial(plan)) {
       checkRequests(cases, request.requests, plan);
-      if (plan.protocol === "load-profile/1") {
+      if (plan.protocol === profileProtocol) {
         assert.equal(
           prepareSampler,
           prepareWorker,
