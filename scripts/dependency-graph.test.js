@@ -604,11 +604,16 @@ describe("native dependency graph contract", () => {
     for (const invocation of [
       "npm --silent run trial",
       "npm.cmd --silent run trial",
+      "npm --fetch-retries 2 run trial",
+      'npm.cmd --tag run run-script --logs-dir "two words" trial',
+      "npm run --fetch-retries 2 --if-present false trial",
+      'npm --prefix="two words" run -w demo trial',
       "npm -s run-script --if-present trial",
       'npm --prefix "." run --loglevel silent "trial"',
       "npm run --silent --workspace=demo trial -- list",
       "npm --loglevel=warn run -w demo trial",
     ]) {
+      tree.set(guide, "");
       tree.set(known, invocation);
       expect(check).not.toThrow();
       tree.set(guide, invocation);
@@ -617,7 +622,15 @@ describe("native dependency graph contract", () => {
           guide +
           " -> npm run trial",
       );
-      tree.set(guide, "npm --silent run other -- trial");
+    }
+    for (const invocation of [
+      "npm --silent run other -- trial",
+      "npm --tag run trial",
+      "npm --unknown value run trial",
+      "npm run --tag trial other",
+      "npm run other -- npm run trial",
+    ]) {
+      tree.set(guide, invocation);
       expect(check).not.toThrow();
     }
     tree.set(known, "npm run trial");
@@ -738,10 +751,21 @@ describe("native dependency graph contract", () => {
     expect(check).toThrow(refusal + root);
     tree.set(workflow, trial(npm));
     expect(check).toThrow(refusal + "npm run performance");
-    tree.set(workflow, trial("npm --silent run check:node -- performance"));
-    expect(check()).toEqual(inputs);
+    for (const invocation of [
+      "npm --silent run check:node -- performance",
+      "npm run check:node -- npm run performance",
+      "npm --tag run performance",
+      "npm run --tag performance check:node",
+      "npm --unknown value run performance",
+    ]) {
+      tree.set(workflow, trial(invocation));
+      expect(check()).toEqual(inputs);
+    }
     for (const invocation of [
       "npm --silent run performance -- measure",
+      "npm --fetch-retries 2 run performance -- measure",
+      "npm.cmd -s run --fetch-retries 2 performance -- measure",
+      "npm --tag run run-script --logs-max 5 performance",
       "npm --prefix . run-script --silent performance -- measure",
       "npm run --loglevel=silent performance -- measure",
     ]) {

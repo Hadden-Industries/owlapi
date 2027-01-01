@@ -1,5 +1,7 @@
 import { parsers } from "prettier/plugins/markdown";
+import { createRequire } from "node:module";
 import { posix } from "node:path";
+import { findNpmCliCandidates } from "./assert-workflow-runtime.mjs";
 import { observeFileDependencies } from "./dependency-file-access.mjs";
 import {
   harnessPaths,
@@ -206,37 +208,54 @@ function indexRows(files, read, regularFile) {
   return { byPath, counts, scripts, delegates, owners, rows: table.rows };
 }
 
-// Resolve literal npm script names with options before or after run. Consume
-// separate option values before looking for the next positional argument,
-// and stop at the script so forwarded arguments cannot select another one.
+// Use the selected npm's own option grammar without loading npm configuration,
+// validating paths or running commands. nopt expands argv in place and caches
+// aliases on its shorthands object, so give each parse private copies.
+function npmPositionals() {
+  const cli = process.env.npm_execpath ?? findNpmCliCandidates()[0];
+  if (!cli) throw Error("Run through npm to select the npm CLI.");
+  const native = createRequire(cli);
+  const { definitions, shorthands } = native("@npmcli/config/lib/definitions");
+  const { lib, typeDefs } = native("nopt");
+  const types = Object.fromEntries(
+    Object.entries(definitions).map(([key, definition]) => [
+      key,
+      definition.type,
+    ]),
+  );
+  return (argv) => {
+    const remain = [];
+    lib.parse(argv, Object.create(null), remain, {
+      typeDefs,
+      types,
+      shorthands: Object.assign(Object.create(null), shorthands),
+    });
+    return remain;
+  };
+}
+
+let parseNpm;
 function* npmScripts(text) {
-  for (const match of text.matchAll(/\bnpm(?:\.cmd)?(?=[ \t])/gu)) {
-    const token = /[ \t]+(?:"([^"]*)"|'([^']*)'|([^\s;&|]+))/uy;
-    token.lastIndex = match.index + match[0].length;
-    let run = false;
-    let options = true;
-    let skipValue = false;
+  const npm = /\bnpm(?:\.cmd)?(?=[ \t])/gu;
+  for (let match = npm.exec(text); match; match = npm.exec(text)) {
+    const token = /[ \t]+((?:"[^"\r\n]*"|'[^'\r\n]*'|[^\s;&|"'])+)/uy;
+    token.lastIndex = npm.lastIndex;
+    const argv = [];
     for (let part = token.exec(text); part; part = token.exec(text)) {
-      const word = part[1] ?? part[2] ?? part[3];
-      if (skipValue) {
-        skipValue = false;
-        continue;
-      }
-      if (options && word.startsWith("-")) {
-        if (word === "--") options = false;
-        skipValue =
-          /^(?:-w|--(?:workspace|prefix|loglevel|cache|userconfig|registry|script-shell))$/u.test(
-            word,
-          );
-        continue;
-      }
-      if (run) {
-        if (/^[\w:-]+$/u.test(word)) yield word;
-        break;
-      }
-      if (word !== "run" && word !== "run-script") break;
-      run = true;
+      argv.push(part[1].replace(/"([^"]*)"|'([^']*)'/gu, "$1$2"));
+      // A forwarded literal "npm run ..." belongs to this command.
+      npm.lastIndex = token.lastIndex;
     }
+    const [verb, script] =
+      argv[0]?.startsWith("-") || argv[1]?.startsWith("-")
+        ? (parseNpm ??= npmPositionals())(argv)
+        : argv;
+    if (
+      (verb === "run" || verb === "run-script") &&
+      script &&
+      /^[\w:-]+$/u.test(script)
+    )
+      yield script;
   }
 }
 
