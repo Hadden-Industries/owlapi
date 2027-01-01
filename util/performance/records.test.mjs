@@ -7821,8 +7821,14 @@ it("binds a one-order crossing to its sealed original and only its own prepared 
   }));
   try {
     await jest.isolateModulesAsync(async () => {
-      const { authorizeConfirmation } =
+      const { authorizeConfirmation, preflightConfirmation } =
         await import("./preserve-confirmation.mjs");
+      const preflight = (metric) =>
+        preflightConfirmation(directory, { follows, case: 1, metric }, replay);
+      await expect(preflight("peakHeapBytes")).rejects.toThrow(
+        /No eligible crossing/,
+      );
+      await expect(preflight("wallMs")).resolves.toBeUndefined();
       const select = (metric) =>
         authorizeConfirmation(frozen, directory, {
           replay,

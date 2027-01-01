@@ -980,6 +980,31 @@ test("campaign discovery ignores unrelated damaged bodies and keeps global list 
   );
   await assert.rejects(invoke("list"), /encoded data/i);
 });
+test("reject an ordinary predecessor before installation for preserve confirmation", async () => {
+  const saved = await invoke("schedule", ...identical, ...focus, "--dry-run");
+  await sealedShare(saved);
+  const before = await snapshotRuns();
+  installs.length = 0;
+  await assert.rejects(
+    invoke(
+      "schedule",
+      ...identical,
+      "--test",
+      "preserve-load",
+      "--follows",
+      saved.campaign,
+      "--case",
+      "9",
+      "--metric",
+      "wallMs",
+      "--dry-run",
+    ),
+    /Expected one frozen preserve campaign/,
+  );
+  assert.equal(installs.length, 0);
+  assert.deepEqual(await snapshotRuns(), before);
+});
+
 test("independent follow-ups never recover predecessor or unrelated files", async () => {
   const saved = await invoke("schedule", ...identical, ...focus, "--dry-run");
   await writers(saved);

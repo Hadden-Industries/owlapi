@@ -20,6 +20,7 @@ import {
 import {
   authorizeConfirmation,
   confirmationAssignment,
+  preflightConfirmation,
   preserveTarget,
 } from "./preserve-confirmation.mjs";
 import { readValidatedPreserveTrials } from "./preserve-trials.mjs";
@@ -305,7 +306,13 @@ export async function bindPreserveTrials(
 }
 
 /** Plan before installation. Freeze after verification, returning requests indexed by case n minus one. */
-export async function planCampaign(values, coordinates, prior, invocation) {
+export async function planCampaign(
+  values,
+  coordinates,
+  prior,
+  invocation,
+  { directory, replay } = {},
+) {
   const preserve = values.test === "preserve-load";
   const target = preserve && preserveTarget(values);
   if (preserve) coordinates = await preserveRoster(values, coordinates, prior);
@@ -318,6 +325,7 @@ export async function planCampaign(values, coordinates, prior, invocation) {
         : source !== "archive" || !archive || version)
     )
       throw Error("Expected npm version or archive path");
+  if (target) await preflightConfirmation(directory, target, replay);
   const method = invocation ?? (await measurementMethod());
   if (invocation) await checkHarness(method);
   const policy = await benchmarkPolicy();

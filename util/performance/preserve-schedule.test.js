@@ -9,9 +9,10 @@ import { correctionLoads } from "./pairing.mjs";
 
 const inputs = "../owlapi-reference/comparison-fixtures.mjs";
 const fixtures = await import(inputs);
+const resolveFixture = jest.fn(async (fixture) => "/private/" + fixture.sha256);
 jest.unstable_mockModule(inputs, () => ({
   ...fixtures,
-  resolveComparisonFixture: async (fixture) => "/private/" + fixture.sha256,
+  resolveComparisonFixture: resolveFixture,
 }));
 const budgets = "../owlapi-reference/comparison-envelopes.mjs";
 const envelopes = await import(budgets);
@@ -88,9 +89,11 @@ jest.unstable_mockModule("./preserve-trials.mjs", () => ({
 }));
 const authority = await import("./preserve-confirmation.mjs");
 const authorize = jest.fn(authority.authorizeConfirmation);
+const preflight = jest.fn(authority.preflightConfirmation);
 jest.unstable_mockModule("./preserve-confirmation.mjs", () => ({
   ...authority,
   authorizeConfirmation: authorize,
+  preflightConfirmation: preflight,
 }));
 const { planDigest } = await import("./records.mjs");
 const { planCampaign, bindPreserveTrials, checkSavedSize } =
@@ -342,6 +345,7 @@ test.each([false, true])(
             runs: ["b", "c", "d"].map((digit) => digit.repeat(64)),
           },
         };
+        preflight.mockResolvedValueOnce(undefined);
         authorize
           .mockResolvedValueOnce(crossing)
           .mockResolvedValueOnce(crossing);
@@ -416,14 +420,21 @@ test("missing trial seals stop dispatch without recapture", async () => {
   });
 });
 
-test("a missing predecessor refuses a repeat before any capture", async () => {
-  await withPreset(async (invoke) => {
-    await expect(invoke(...repeat)).rejects.toThrow();
-    expect(authorize).toHaveBeenCalledTimes(1);
-    expect(capturePreserveTrials).not.toHaveBeenCalled();
-    expect(measureShare).not.toHaveBeenCalled();
-  });
-});
+test.each([false, true])(
+  "reject a missing predecessor before installation, dry run %s",
+  async (dry) => {
+    await withPreset(async (invoke) => {
+      await expect(
+        invoke(...repeat, ...(dry ? ["--dry-run"] : [])),
+      ).rejects.toThrow(/No saved preserve campaign/u);
+      expect(slots).toEqual([]);
+      expect(resolveFixture).not.toHaveBeenCalled();
+      expect(authorize).not.toHaveBeenCalled();
+      expect(capturePreserveTrials).not.toHaveBeenCalled();
+      expect(measureShare).not.toHaveBeenCalled();
+    });
+  },
+);
 
 test("an undrained trial keeps scratch and stops the campaign", async () => {
   await withPreset(async (invoke) => {

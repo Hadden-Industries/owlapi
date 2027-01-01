@@ -33,10 +33,8 @@ export function preserveTarget(values) {
   return { follows, case: Number(number), metric };
 }
 
-// Match every plan field except the fresh seed, trials and their admission.
-// Do not use a historical projection to authorize current installed subjects.
-async function predecessor(directory, frozen, target, replay) {
-  const { draft, cases, requests } = frozen;
+// Only authenticated original evidence can establish a crossing.
+async function eligibleOriginal(directory, target, replay) {
   const { follows, case: n, metric } = target;
   assert.ok(
     typeof follows === "string" && id.test(follows),
@@ -44,12 +42,11 @@ async function predecessor(directory, frozen, target, replay) {
   );
   assert.equal(typeof replay, "function", "Missing original campaign reader");
   const report = await replay({ directory, campaign: follows });
-  const { plan, participants, issues, control } = report;
+  const { plan, cases, participants, issues, control } = report;
   assert.deepEqual(issues, []);
   assert.equal(control.status, "pass");
   assert.equal(participants.length, 3);
   assert.ok(!("confirmation" in plan));
-  assert.deepEqual(report.cases, cases);
   const digest = planDigest(plan, cases);
   const roster = participants.map(({ run }) => run.run);
   for (const [i, { run, end }] of participants.entries()) {
@@ -84,6 +81,53 @@ async function predecessor(directory, frozen, target, replay) {
     "No eligible crossing",
   );
   const confirmation = { case: n, metric, predecessor: link };
+  return {
+    confirmation,
+    plan,
+    cases,
+    hosts: participants.map(({ run }) => run.environment),
+    reserved: [follows, ...roster, ...plan.trialRuns],
+  };
+}
+
+function checkAttempt({ plan, run, kind }, target, reserved, fresh) {
+  if (run.campaign === target.follows || reserved.includes(run.run))
+    assert.equal(kind, "jsonl", "Unsealed predecessor evidence");
+  if (fresh) {
+    const seen = [
+      run.campaign,
+      ...participantIds(run),
+      ...(plan.trialRuns ?? []),
+    ];
+    assert.ok(
+      !fresh.some((name) => seen.includes(name)),
+      "Reused confirmation identity",
+    );
+  }
+  const prior = plan.confirmation;
+  if (
+    followsPreserveCampaign(plan, target.follows) &&
+    prior.case === target.case &&
+    prior.metric === target.metric
+  )
+    throw Error("Confirmation already attempted for this case and metric");
+}
+
+/** Under the host lock, veto an invalid selection before any installation.
+ * No positive decision survives this check. Freeze replays the original
+ * with the installed subjects and verifies its private trial inputs. */
+export async function preflightConfirmation(directory, target, replay) {
+  const { reserved } = await eligibleOriginal(directory, target, replay);
+  for (const header of localRunHeaders(directory))
+    checkAttempt(header, target, reserved);
+}
+
+// Match every plan field except the fresh seed, trials and their admission.
+async function predecessor(directory, frozen, target, replay) {
+  const { draft, cases, requests } = frozen;
+  const originalEvidence = await eligibleOriginal(directory, target, replay);
+  const { plan, confirmation } = originalEvidence;
+  assert.deepEqual(originalEvidence.cases, cases);
   const original = { ...plan, treatment: { ...plan.treatment } };
   delete original.treatment.admission;
   assert.deepEqual(
@@ -107,11 +151,7 @@ async function predecessor(directory, frozen, target, replay) {
     directory,
   });
   assert.equal(comparisonIdentity(trials), plan.treatment.admission);
-  return {
-    confirmation,
-    hosts: participants.map(({ run }) => run.environment),
-    reserved: [follows, ...roster, ...plan.trialRuns],
-  };
+  return originalEvidence;
 }
 
 /** Before each boundary only completed earlier trials of this exact draft
@@ -169,24 +209,7 @@ export async function authorizeConfirmation(
       assert.deepEqual(plan.confirmation, confirmation);
       continue;
     }
-    if (run.campaign === target.follows || reserved.includes(run.run))
-      assert.equal(kind, "jsonl", "Unsealed predecessor evidence");
-    const seen = [
-      run.campaign,
-      ...participantIds(run),
-      ...(plan.trialRuns ?? []),
-    ];
-    assert.ok(
-      !fresh.some((name) => seen.includes(name)),
-      "Reused confirmation identity",
-    );
-    const prior = plan.confirmation;
-    if (
-      followsPreserveCampaign(plan, target.follows) &&
-      prior.case === target.case &&
-      prior.metric === target.metric
-    )
-      throw Error("Confirmation already attempted for this case and metric");
+    checkAttempt({ plan, run, kind }, target, reserved, fresh);
   }
   assert.equal(
     expected.size + pending.size,

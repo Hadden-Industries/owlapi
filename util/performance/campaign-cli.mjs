@@ -269,6 +269,7 @@ export async function runSchedule(
       roster(prior, coordinates),
       prior,
       method,
+      { directory, replay: replayOriginal },
     );
     const pending =
       prior && remaining(prior.plan, prior.cases, records, values.share);
