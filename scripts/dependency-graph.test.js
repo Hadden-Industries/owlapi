@@ -2109,6 +2109,13 @@ describe("native dependency graph contract", () => {
         const clock =
           "const t = performance.now(); await go(); print(performance.now() - t);";
         for (const body of [
+          'console.time("load"); await ' +
+            loadBody +
+            '; console.timeEnd("load");',
+          'import { go } from "../other/bridge.mjs"; const timer = console; timer.time(); await go(); timer.timeEnd();',
+          'const label = "load"; console.time(label); console.time("log"); console.timeEnd("log"); await ' +
+            loadBody +
+            "; console.timeEnd(label);",
           'performance.mark("start"); await ' +
             loadBody +
             '; print(performance.measure("load", "start").duration);',
@@ -2188,6 +2195,37 @@ describe("native dependency graph contract", () => {
           "await " +
             loadBody +
             '; if (performance.measure("load").duration > 10) throw Error();',
+          'performance.mark("load"); await ' +
+            loadBody +
+            '; console.timeEnd("load");',
+          'console.time("load"); await ' +
+            loadBody +
+            '; console.timeEnd("log");',
+          "await " +
+            loadBody +
+            "; const t = Date.now(); log(); print(Date.now() - t);",
+          "await " +
+            loadBody +
+            "; const t = process.hrtime(); log(); print(process.hrtime(t));",
+          "function log(console){ console.time(); " +
+            loadBody +
+            "; console.timeEnd(); }",
+          'console.time("load"); await ' +
+            loadBody +
+            '; logger.timeEnd("load");',
+          'console.time("log"); log(); console.timeEnd("log"); await ' +
+            loadBody +
+            '; console.timeEnd("log");',
+          "await " + loadBody + "; console.time(); log(); console.timeEnd();",
+          "await " +
+            loadBody +
+            "; const start = performance.now(); log(); print(performance.now() - start);",
+          "await " +
+            loadBody +
+            "; const tick = process.hrtime.bigint, start = tick(), saved = start; log(); const end = tick(); print(end - saved);",
+          'import { hrtime as tick } from "node:process"; await ' +
+            loadBody +
+            "; const start = tick(), saved = start; log(); print(tick(saved));",
           "await " + loadBody + "; print(process.hrtime());",
           "await " + loadBody + "; print(process.hrtime(undefined));",
           "const elapsed = process.hrtime(start); await " +

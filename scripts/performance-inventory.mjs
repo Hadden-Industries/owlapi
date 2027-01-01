@@ -2448,7 +2448,7 @@ export function checkProducerInventory(
   // User Timing records a duration even if the caller reads it later via
   // an observer. Resolve the receiver as well as the method: a domain
   // object's measure() and a locally shadowed performance are unrelated.
-  function userTimingMethod(value, imported, definition) {
+  function namedClockMethod(value, imported, definition) {
     const seen = new Set();
     function resolve(node) {
       node = clockSource(node, definition);
@@ -2474,7 +2474,8 @@ export function checkProducerInventory(
         if (binding?.module === "perf_hooks") return binding.name;
         const entry = definition(node);
         if (!entry) {
-          if (node.name === "performance") return node.name;
+          if (node.name === "performance" || node.name === "console")
+            return node.name;
           if (["globalThis", "global", "window", "self"].includes(node.name))
             return "*";
           return;
@@ -2488,7 +2489,13 @@ export function checkProducerInventory(
           ? literal(field.key)
           : (field.key.name ?? literal(field.key));
       }
-      if (key === "performance" && resolve(owner) === "*") return key;
+      if (
+        (key === "performance" || key === "console") &&
+        resolve(owner) === "*"
+      )
+        return key;
+      if ((key === "time" || key === "timeEnd") && resolve(owner) === "console")
+        return key;
       if (
         (key === "measure" || key === "mark") &&
         resolve(owner) === "performance"
@@ -2498,21 +2505,37 @@ export function checkProducerInventory(
     return resolve(value);
   }
   const marks = new WeakMap();
-  function userTiming(node, imported, definition) {
+  const timers = new WeakMap();
+  function namedInterval(node, imported, definition) {
     if (node.type !== "CallExpression") return;
     const call =
       property(node.callee) === "call" &&
       node.callee.type === "MemberExpression";
-    const method = userTimingMethod(
+    const method = namedClockMethod(
       call ? node.callee.object : node.callee,
       imported,
       definition,
     );
-    if (method !== "mark" && method !== "measure") return;
+    if (!["mark", "measure", "time", "timeEnd"].includes(method)) return;
     const scope = enclosingFunction(node);
     const [name, options, end] = call
       ? node.arguments.slice(1)
       : node.arguments;
+    // Console timers are consumed by timeEnd. A duplicate time keeps the
+    // first start, unlike a User Timing mark with the same label.
+    if (method === "time" || method === "timeEnd") {
+      const label = name ? literal(clockSource(name, definition)) : "default";
+      if (typeof label !== "string") return;
+      if (!timers.has(scope)) timers.set(scope, new Map());
+      const active = timers.get(scope);
+      if (method === "time") {
+        if (!active.has(label)) active.set(label, node.range[0]);
+      } else {
+        const start = active.get(label);
+        if (active.delete(label)) return { start };
+      }
+      return;
+    }
     if (method === "mark") {
       if (!marks.has(scope)) marks.set(scope, new Map());
       const label = literal(clockSource(name, definition));
@@ -2533,33 +2556,50 @@ export function checkProducerInventory(
       ? { start: mark(option("start")), end: mark(option("end")) }
       : { start: mark(spec), end: mark(end) };
   }
-  function clockReading(node, imported, definition) {
-    if (node.type === "CallExpression") {
-      if (elapsedTuple(node, imported, definition)) return node;
-      return;
-    }
-    if (node.type !== "BinaryExpression" || node.operator !== "-") return;
-    const value = clockSource(node.left, definition);
-    if (value?.type !== "CallExpression") return;
-    const callee = clockSource(value.callee, definition);
-    if (
-      /^(?:now|hrtime|bigint)$/u.test(
-        imported(callee)?.name ?? property(callee),
+  function elapsedInterval(node, imported, definition) {
+    const tuple = node.type === "CallExpression";
+    // A bare hrtime() is only a timestamp. Supplying a previous tuple
+    // computes the interval directly, without subtraction.
+    if (tuple) {
+      if (node.arguments.length !== 1) return;
+      const [start] = node.arguments;
+      if (
+        start.type === "Identifier" &&
+        start.name === "undefined" &&
+        !definition(start)
       )
-    )
-      return value;
+        return;
+      if (!hrtimeCall(node, imported, definition)) return;
+    } else if (node.type !== "BinaryExpression" || node.operator !== "-")
+      return;
+    const scope = enclosingFunction(node);
+    const reading = (value) => {
+      const call = clockSource(value, definition);
+      if (call?.type !== "CallExpression") return;
+      if (tuple)
+        return hrtimeCall(call, imported, definition) ? call : undefined;
+      const callee = clockSource(call.callee, definition);
+      if (
+        /^(?:now|hrtime|bigint)$/u.test(
+          imported(callee)?.name ?? property(callee),
+        )
+      )
+        return call;
+    };
+    const end = tuple ? node : reading(node.left);
+    if (!end) return;
+    const start = reading(tuple ? node.arguments[0] : node.right);
+    // Only a local reading bounds the work. Caller-supplied timestamps
+    // cannot establish a position within this function.
+    return {
+      start:
+        start && enclosingFunction(start) === scope
+          ? start.range[0]
+          : undefined,
+      end: enclosingFunction(end) === scope ? end.range[0] : Infinity,
+    };
   }
-  // Node's tuple API computes the elapsed time itself when given a prior
-  // reading. A bare hrtime() is only a timestamp.
-  function elapsedTuple(node, imported, definition) {
-    if (node.arguments.length !== 1) return false;
-    const [start] = node.arguments;
-    if (
-      start.type === "Identifier" &&
-      start.name === "undefined" &&
-      !definition(start)
-    )
-      return false;
+  function hrtimeCall(node, imported, definition) {
     const callee = clockSource(node.callee, definition);
     const binding = imported(callee);
     if (binding)
@@ -2630,9 +2670,10 @@ export function checkProducerInventory(
         }
         boundary?.observe(source, node, imported, definition);
         coverage?.observe(source, node, evaluate);
-        const interval = userTiming(node, imported, definition);
-        const end = interval ? node : clockReading(node, imported, definition);
-        if (end) {
+        const interval =
+          namedInterval(node, imported, definition) ??
+          elapsedInterval(node, imported, definition);
+        if (interval) {
           const use =
             node.parent.type === "MemberExpression" &&
             node.parent.object === node
@@ -2641,13 +2682,11 @@ export function checkProducerInventory(
           if (!["<", ">", "<=", ">="].includes(use.operator)) {
             const scope = enclosingFunction(node);
             const key = scopeKey(source, scope);
-            const position =
-              enclosingFunction(end) === scope ? end.range[0] : Infinity;
             timedScopes.push({
               key,
               source,
-              start: interval?.start ?? -1,
-              end: interval?.end ?? position,
+              start: interval.start ?? -1,
+              end: interval.end ?? node.range[0],
               owned: clockOwner(source, scope),
             });
           }
