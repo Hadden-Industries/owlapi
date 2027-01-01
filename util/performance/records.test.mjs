@@ -6987,6 +6987,54 @@ it("binds a one-order crossing to its sealed original and only its own prepared 
   }
 }, 30000);
 
+it("reserves only the attempted preserve target before a participant exists", async () => {
+  const start = Date.now() + 10000;
+  const campaign = await sealedDispatch(start);
+  const { readPreserveComparison } = await import("./preserve-reader.mjs");
+  const compare = () => readPreserveComparison({ directory, campaign });
+  const first = await compare();
+  await sealedTrials(await preserveHeader(true), start + 450000);
+  expect((await compare()).results).toEqual(first.results);
+
+  const header = await preserveHeader(true);
+  header.plan.confirmation.predecessor = first.predecessor;
+  await sealedTrials(header, start + 500000);
+  const [one, two] = header.plan.trialRuns;
+  const second = join(directory, two + ".jsonl");
+  renameSync(second, second + ".held");
+  for (const ids of [[one], [one, two]]) {
+    const report = await compare();
+    expect(report.results[0]).toMatchObject({
+      request: null,
+      indication: "inconclusive",
+    });
+    expect(report.results.slice(1)).toEqual(first.results.slice(1));
+    expect(report.confirmations).toHaveLength(1);
+    expect(report.confirmations[0]).toMatchObject({
+      predecessor: null,
+      participants: [],
+      trialHeaders: ids.map((run) => ({ run })),
+    });
+    expect(comparisonTable(report)).toContain(
+      "interrupted preserve confirmation",
+    );
+    if (ids.length === 1) renameSync(second + ".held", second);
+  }
+  const { run: trial, plan, cases } = await readRun(second);
+  renameSync(second, second + ".held");
+  delete trial.plan;
+  await createRun(directory, { run: trial, plan, cases });
+  expect((await compare()).results[0].request).toBeNull();
+  // Same target and trial IDs but a different frozen plan is a second attempt.
+  renameSync(join(directory, two + ".partial.jsonl"), second + ".pending");
+  await createRun(directory, {
+    run: trial,
+    plan: { ...plan, seed: "aaaaaaaa" },
+    cases,
+  });
+  await expect(compare()).rejects.toThrow(/Duplicate preserve confirmation/);
+}, 30000);
+
 it("discovers all sealed preserve confirmations without supplied proof, private files or execution", async () => {
   const start = Date.now() + 10000;
   const campaign = await sealedDispatch(start);
@@ -7004,6 +7052,7 @@ it("discovers all sealed preserve confirmations without supplied proof, private 
   expect(first.results[0].request).toEqual({ case: 1, metric: "wallMs" });
   const repeat = await sealedDispatch(start + 500000, first.predecessor);
   const report = await compare();
+  expect(report.confirmations).toHaveLength(1);
   expect(report.confirmations[0].issues).toEqual([]);
   expect(report.confirmations[0].predecessor.campaign).toBe(repeat);
   expect(report.confirmations[0].workers).toHaveLength(60);

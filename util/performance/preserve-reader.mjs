@@ -17,7 +17,7 @@ import {
   readPreserveTrialEvidence,
   serial,
 } from "./preserve-trials.mjs";
-import { campaignFamily, campaignRuns } from "./records.mjs";
+import { campaignFamily, campaignRuns, planDigest } from "./records.mjs";
 
 const metrics = ["wallMs", "peakHeapBytes"];
 const slot = ({ run }) => (run.control ? 0 : run.package);
@@ -27,12 +27,17 @@ const identifiers = ({ plan, run }) => [
   ...plan.trialRuns,
 ];
 
+function trialDraft(plan) {
+  const draft = { ...plan, treatment: { ...plan.treatment } };
+  delete draft.treatment.admission;
+  return draft;
+}
+
 // Rebuild every treatment from the admitted catalogue. A common stale input
 // on both arms would otherwise pass equality checks. readRun has already
 // verified policy revision, schema, per-file order, plan digest and seal.
 async function admission(directory, { plan, cases, run }) {
-  const draft = { ...plan, treatment: { ...plan.treatment } };
-  delete draft.treatment.admission;
+  const draft = trialDraft(plan);
   const { records, files } = await readPreserveTrialEvidence({
     draft,
     cases,
@@ -202,8 +207,7 @@ async function replay(directory, campaign, files) {
 }
 
 function comparablePlan(plan) {
-  const copy = { ...plan, treatment: { ...plan.treatment } };
-  delete copy.treatment.admission;
+  const copy = trialDraft(plan);
   delete copy.confirmation;
   delete copy.trialRuns;
   delete copy.seed;
@@ -263,7 +267,19 @@ export async function readPreserveComparison({ directory, campaign }) {
   )
     throw Error("Expected explicit preserve campaign ID");
   const groups = new Map([[campaign, []]]);
-  for (const record of campaignFamily(directory, campaign)) {
+  const attempts = new Map();
+  function noteTrial({ plan, run }) {
+    if (!attempts.has(run.plan))
+      attempts.set(run.plan, { plan, trialHeaders: [] });
+    const { trialHeaders } = attempts.get(run.plan);
+    if (trialHeaders.some((header) => header.run === run.run))
+      throw Error("Conflicting preserve trial evidence");
+    trialHeaders.push(run);
+    trialHeaders.sort((a, b) => a.package - b.package);
+    if (attempts.size > 2 * correctionPositions.length)
+      throw Error("Excess preserve confirmations");
+  }
+  for (const record of campaignFamily(directory, campaign, noteTrial)) {
     const id = record.run.campaign;
     if (!groups.has(id)) groups.set(id, []);
     groups.get(id).push(record);
@@ -276,9 +292,7 @@ export async function readPreserveComparison({ directory, campaign }) {
   const repeats = [];
   const seen = new Set(identifiers(original));
   const schedules = [];
-  for (const [id, files] of groups) {
-    const repeat = await replay(directory, id, files);
-    const target = repeat.plan.confirmation;
+  function claim(target, names) {
     if (!target) throw Error("Expected a preserve confirmation");
     const result = results.find(
       (row) => row.case === target.case && row.metric === target.metric,
@@ -286,11 +300,19 @@ export async function readPreserveComparison({ directory, campaign }) {
     const key = target.case + "/" + target.metric;
     if (seen.has(key)) throw Error("Duplicate preserve confirmation");
     seen.add(key);
-    repeats.push(repeat.evidence);
-    for (const name of identifiers(repeat)) {
+    for (const name of names) {
       if (seen.has(name)) throw Error("Conflicting preserve dispatch identity");
       seen.add(name);
     }
+    return result;
+  }
+  for (const [id, files] of groups) {
+    const repeat = await replay(directory, id, files);
+    const target = repeat.plan.confirmation;
+    const result = claim(target, identifiers(repeat));
+    const trial = { ...trialDraft(repeat.plan), mode: "trial" };
+    attempts.delete(planDigest(trial, repeat.cases));
+    repeats.push(repeat.evidence);
     let confirmation;
     try {
       confirmation = link(original, repeat, result.request);
@@ -310,6 +332,18 @@ export async function readPreserveComparison({ directory, campaign }) {
         confirmation,
       ),
     );
+  }
+  for (const { plan, trialHeaders } of attempts.values()) {
+    const result = claim(plan.confirmation, plan.trialRuns);
+    result.request = null;
+    result.indication = "inconclusive";
+    repeats.push({
+      plan,
+      trialHeaders,
+      predecessor: null,
+      participants: [],
+      issues: ["interrupted preserve confirmation before dispatch"],
+    });
   }
   schedules.sort((a, b) => a[0].start - b[0].start);
   if (!serial(schedules.flat()))

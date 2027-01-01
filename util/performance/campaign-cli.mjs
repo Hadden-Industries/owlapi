@@ -383,7 +383,9 @@ export function comparisonTable(result) {
     return [
       "Preserve comparison " + result.predecessor.campaign,
       ...[result, ...result.confirmations].flatMap((record) => [
-        record.predecessor.campaign + " control " + record.control.status,
+        record.predecessor
+          ? record.predecessor.campaign + " control " + record.control.status
+          : "Trial " + record.trialHeaders[0].run,
         ...record.issues,
       ]),
       "Case  Metric  Main baseline/candidate  Reverse baseline/candidate  Indication",

@@ -125,7 +125,11 @@ test.each(["opening", "partial.jsonl", "jsonl"])(
   async (kind) => {
     const { check, confirmation } = setup();
     headers.mockReturnValue([
-      { kind, plan: { confirmation }, run: { run: name(9) } },
+      {
+        kind,
+        plan: { protocol: "preserve-load/1", mode: "trial", confirmation },
+        run: { run: name(9) },
+      },
     ]);
     await expect(check()).rejects.toThrow(/already attempted/u);
   },

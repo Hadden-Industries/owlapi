@@ -5,6 +5,7 @@ import { comparisonIdentity } from "../owlapi-reference/comparison-evidence.mjs"
 import { correctionPositions } from "./pairing.mjs";
 import { readValidatedPreserveTrials } from "./preserve-trials.mjs";
 import {
+  followsPreserveCampaign,
   localRunHeaders,
   participantIds,
   planDigest,
@@ -181,7 +182,7 @@ export async function authorizeConfirmation(
     );
     const prior = plan.confirmation;
     if (
-      prior?.predecessor.campaign === target.follows &&
+      followsPreserveCampaign(plan, target.follows) &&
       prior.case === target.case &&
       prior.metric === target.metric
     )

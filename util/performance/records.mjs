@@ -3559,6 +3559,16 @@ function readRunBytes(path, target) {
           const { session } = parseBytes(header, true);
           if (target.id && session.record.run.run !== target.id)
             throw Error("Run name mismatch");
+          const { plan, run } = session.record;
+          if (
+            target.followers?.onTrial &&
+            plan.mode === "trial" &&
+            followsPreserveCampaign(plan, target.campaign)
+          ) {
+            // A trial has no campaign of its own. Its validated header can
+            // veto another attempt but cannot supply a reading or a seal.
+            target.followers.onTrial({ plan, run });
+          }
           // A surviving header also reserves IDs of absent participants.
           for (const id of participantIds(session.record.run))
             target.unrelated.add(id);
@@ -3889,10 +3899,17 @@ export function campaignRuns(directories, campaign, operands = []) {
   return discover(directories, campaign, operands).records;
 }
 
+export function followsPreserveCampaign(plan, campaign) {
+  return (
+    preserveProtocol(plan) &&
+    plan.confirmation?.predecessor.campaign === campaign
+  );
+}
+
 /** Read the complete local confirmation set in one directory pass. Never
  * repair, rename or silently skip an unfinished dispatch during replay. */
-export function campaignFamily(directory, campaign) {
-  return discover([directory], campaign, [], undefined, true).records;
+export function campaignFamily(directory, campaign, onTrial) {
+  return discover([directory], campaign, [], undefined, { onTrial }).records;
 }
 
 /** With the host lock held, recover valid prefixes. Rename alone commits even when a complete end was flushed.

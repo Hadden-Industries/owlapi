@@ -13,6 +13,7 @@ const trialReader = await import("./preserve-trials.mjs");
 jest.unstable_mockModule("./records.mjs", () => ({
   campaignRuns: (_, campaign) => clone(runs.get(campaign)),
   campaignFamily: () => clone([...runs.values()].flat()),
+  planDigest: (plan, cases) => comparisonIdentity([plan, cases]),
 }));
 jest.unstable_mockModule("./preserve-trials.mjs", () => ({
   ...trialReader,
