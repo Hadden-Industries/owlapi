@@ -126,7 +126,17 @@ function indexRows(files, read, regularFile) {
         !Array.isArray(row.dispatchCalls) ||
         !row.dispatchCalls.length ||
         row.dispatchCalls.some(
-          (name) => typeof name !== "string" || !/^[a-zA-Z]\w*$/u.test(name),
+          (route) =>
+            !route ||
+            typeof route.entry !== "string" ||
+            !row.paths?.includes(route.entry.split("#")[0]) ||
+            !/^[^#]+#(?:<program>|[a-zA-Z]\w*)$/u.test(route.entry) ||
+            typeof route.target !== "string" ||
+            !/^(?:(?:\.\.?\/)[\w./-]+\.mjs#|[a-zA-Z]\w*\.)?[a-zA-Z]\w*$/u.test(
+              route.target,
+            ) ||
+            (route.sites !== undefined &&
+              (!Number.isSafeInteger(route.sites) || route.sites < 1)),
         )
       )
         throw Error("Invalid dispatch witnesses for " + row.id);
@@ -726,6 +736,206 @@ function workerDocument(node, owns) {
   );
 }
 
+// Dispatch and timing share lexical resolution. Dispatch also needs callback
+// entry points and must exclude dead branches. Keep these edges local to the
+// listed routes, without broadening the timing graph to arbitrary callbacks.
+function dispatchChecks(rows, complete, scopeKey, callTarget) {
+  const routes = rows.flatMap((row) =>
+    (row.dispatchCalls ?? []).map(({ entry, target, sites = 1 }) => {
+      const [source] = entry.split("#");
+      const key = target.includes("#")
+        ? posix.join(posix.dirname(source), target)
+        : source + "#" + target;
+      return { entry, source, key, sites, id: row.id };
+    }),
+  );
+  const sources = new Set(routes.map((route) => route.source));
+  const modules = new Set([
+    ...sources,
+    ...routes.map((route) => route.key.split("#")[0]),
+  ]);
+  const exports = new Set();
+  const edges = new Map();
+  const nested = new Map();
+  function link(from, to) {
+    if (!to) return;
+    if (!edges.has(from)) edges.set(from, []);
+    edges.get(from).push(to);
+  }
+  function live(node, evaluate) {
+    for (
+      let child = node, parent = node.parent;
+      parent && !/Function/u.test(child.type);
+      child = parent, parent = parent.parent
+    ) {
+      if (parent.type === "BlockStatement" || parent.type === "Program") {
+        for (const statement of parent.body) {
+          if (statement === child) break;
+          if (
+            [
+              "ThrowStatement",
+              "ReturnStatement",
+              "BreakStatement",
+              "ContinueStatement",
+            ].includes(statement.type)
+          )
+            return false;
+        }
+      }
+      if (
+        [
+          "IfStatement",
+          "ConditionalExpression",
+          "WhileStatement",
+          "ForStatement",
+        ].includes(parent.type) &&
+        child !== parent.test
+      ) {
+        const test = evaluate(parent.test);
+        if (
+          test !== undefined &&
+          Boolean(test) === (child === parent.alternate)
+        )
+          return false;
+      }
+      if (parent.type === "LogicalExpression" && child === parent.right) {
+        const left = evaluate(parent.left);
+        if (
+          left !== undefined &&
+          ((parent.operator === "&&" && !left) ||
+            (parent.operator === "||" && left) ||
+            (parent.operator === "??" && left !== null))
+        )
+          return false;
+      }
+    }
+    return true;
+  }
+  function loader(source, callee, definition, evaluate) {
+    const member = callee.type === "MemberExpression";
+    const entry = definition(member ? callee.object : callee);
+    if (entry?.parent?.kind !== "const") return;
+    const { id, init } = entry.node;
+    const load =
+      init?.type === "ConditionalExpression" &&
+      init.consequent.name === "undefined" &&
+      !definition(init.consequent) &&
+      !evaluate(init.test)
+        ? init.alternate
+        : init;
+    if (
+      load?.type !== "AwaitExpression" ||
+      load.argument.type !== "ImportExpression"
+    )
+      return;
+    const specifier = literal(load.argument.source);
+    if (typeof specifier !== "string" || !specifier.startsWith(".")) return;
+    const name =
+      member && id.type === "Identifier"
+        ? callee.computed
+          ? literal(callee.property)
+          : callee.property.name
+        : id.properties?.find((p) => p.value === entry.name && !p.computed)?.key
+            .name;
+    if (name) return posix.join(posix.dirname(source), specifier) + "#" + name;
+  }
+  function observe(
+    source,
+    node,
+    imported,
+    evaluate,
+    definition,
+    called,
+    caller,
+  ) {
+    if (!modules.has(source)) return;
+    if (node.type === "FunctionDeclaration") {
+      const key = scopeKey(source, node);
+      if (node.parent.type === "ExportNamedDeclaration") exports.add(key);
+      if (node.parent.parent?.type === "FunctionDeclaration") {
+        nested.set(
+          scopeKey(source, node.parent.parent) + "." + node.id.name,
+          key,
+        );
+      }
+    }
+    if (!sources.has(source)) return;
+    // The profiler installs a method whose invocation is owned by the loader.
+    if (
+      node.type === "AssignmentExpression" &&
+      property(node.left) === "loadOntologyFromOntologyDocument" &&
+      node.right.type === "FunctionExpression" &&
+      live(node, evaluate)
+    )
+      link(
+        scopeKey(source, enclosingFunction(node)),
+        scopeKey(source, node.right),
+      );
+    if (node.type !== "CallExpression" || !live(node, evaluate)) return;
+    const binding = imported(node.callee);
+    const target =
+      called ??
+      (binding?.module
+        ? binding.module + "#" + binding.name
+        : loader(source, node.callee, definition, evaluate));
+    link(caller, target);
+    // Only callback positions in the production dispatch contracts are
+    // entry edges. Passing an unused helper as data does not invoke it.
+    let slot;
+    if (
+      target === "scripts/comparison-host-lock.mjs#withComparisonHostLock" ||
+      target === source + "#withMeasurementScratch"
+    )
+      slot = 0;
+    if (target === "scripts/comparison-host-lock.mjs#withComparisonController")
+      slot = 1;
+    if (target === source + "#withRunDirectory") slot = 2;
+    const param = definition(node.callee);
+    if (
+      param?.type === "Parameter" &&
+      param.node.id?.name === "withProfiles" &&
+      param.index === 2
+    )
+      slot = 1;
+    if (slot !== undefined)
+      link(
+        caller,
+        callTarget(source, node.arguments[slot], imported, definition),
+      );
+  }
+  function verify(errors) {
+    for (const { entry, key, sites, id, source } of routes) {
+      const target = nested.get(key) ?? key;
+      let count = 0;
+      if (
+        (entry.endsWith("#<program>") || exports.has(entry)) &&
+        (!complete || key.startsWith(source + "#") || exports.has(key))
+      )
+        for (const caller of reachable([entry], edges).keys()) {
+          // A call inside another producer is not a site in this route.
+          if (!caller.startsWith(source + "#")) continue;
+          for (const called of edges.get(caller) ?? [])
+            if (called === target) count++;
+        }
+      if (count !== sites)
+        errors.push(
+          "Missing dispatch call for " +
+            id +
+            ": " +
+            key.split("#")[1] +
+            " from " +
+            entry +
+            " (expected " +
+            sites +
+            ", found " +
+            count +
+            ")",
+        );
+    }
+  }
+  return { observe, verify };
+}
+
 function decisionChecks(files, read, owners, rows, scopeKey) {
   const flow = fixtureFlow(scopeKey);
   const parserInputs = new Map();
@@ -764,14 +974,6 @@ function decisionChecks(files, read, owners, rows, scopeKey) {
     );
   const violations = new Map();
   const witnessed = new Set();
-  // These are call sites, not additional owners. Runtime parity tests in
-  // each row distinguish real dispatch from planning and refusal branches.
-  const dispatch = new Map();
-  for (const row of rows)
-    for (const name of row.dispatchCalls ?? []) {
-      if (!dispatch.has(name)) dispatch.set(name, new Set());
-      dispatch.get(name).add(row);
-    }
   function report(source, reason, node, line = node?.loc.start.line) {
     if (!violations.has(source)) violations.set(source, new Set());
     const location = line ? ":" + line : "";
@@ -916,10 +1118,6 @@ function decisionChecks(files, read, owners, rows, scopeKey) {
   function observe(source, node, name, specifier, evaluate, definition) {
     const owns = (decision) => owners.get(decision) === source;
     const decision = implementation(node);
-    if (name && dispatch.has(name))
-      for (const row of dispatch.get(name))
-        if (row.paths.includes(source)) dispatch.get(name).delete(row);
-
     if (decision && measurementDecisions.includes(decision)) {
       if (
         owns(decision) &&
@@ -1052,7 +1250,6 @@ function decisionChecks(files, read, owners, rows, scopeKey) {
     observe,
     command,
     witnessed,
-    dispatch,
     checkSubject,
     subjectEdges,
   };
@@ -1881,6 +2078,7 @@ export function checkProducerInventory(
       callee = entry.node.init;
     }
   }
+  const dispatch = dispatchChecks(rows, complete, scopeKey, callTarget);
   const scopeCalls = new WeakMap();
   const work = new WeakSet();
   const durations = new WeakSet();
@@ -1891,6 +2089,11 @@ export function checkProducerInventory(
     {
       command,
       node(source, node, imported, evaluate, definition) {
+        if (
+          node.type === "FunctionDeclaration" ||
+          node.type === "AssignmentExpression"
+        )
+          dispatch.observe(source, node, imported, evaluate, definition);
         if (!compatibility.has(source)) {
           const value =
             node.type === "TemplateLiteral" ||
@@ -1939,6 +2142,15 @@ export function checkProducerInventory(
           const scope = enclosingFunction(node);
           const caller = scopeKey(source, scope);
           checks.call(source, node, caller, called, name, definition);
+          dispatch.observe(
+            source,
+            node,
+            imported,
+            evaluate,
+            definition,
+            called,
+            caller,
+          );
           if (operation) operations.add(caller);
           if (operation || elapsed || called) {
             if (operation) work.add(scope);
@@ -2024,9 +2236,7 @@ export function checkProducerInventory(
     if (kind === "launches-worker") edge(from, to);
   boundary?.verify(targets, errors);
   checks.verifyFlow();
-  for (const [name, missing] of checks.dispatch)
-    for (const row of missing)
-      errors.push("Missing dispatch call for " + row.id + ": " + name);
+  dispatch.verify(errors);
   // A release-only dispatcher is a caller of correctness work, not a
   // measurement root. Keep its outgoing edges for caller and cycle checks.
   const releaseGate = rows.find(

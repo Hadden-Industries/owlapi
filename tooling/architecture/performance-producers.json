@@ -594,8 +594,18 @@
       "parity": "block-cli.test.mjs, comparison-block-route.test.mjs and isolated-handoff.test.mjs check routing, worker refusal, diagnostic limits, native JVM receipts and interrupted attempts.",
       "retirement": "Retire the run alias after its last caller moves. Keep protected dispatch and sealed replay. Recover raw measured reports at their recorded revision.",
       "dispatchCalls": [
-        "runComparisonBlock",
-        "measureProtectedIsolated"
+        {
+          "entry": "util/owlapi-reference/compare-java-js.mjs#runBlockCampaign",
+          "target": "runComparisonBlock"
+        },
+        {
+          "entry": "util/owlapi-reference/compare-java-js.mjs#runStandaloneBlock",
+          "target": "runComparisonBlock"
+        },
+        {
+          "entry": "util/owlapi-reference/compare-java-js.mjs#isolatedLoadCommand",
+          "target": "measureProtectedIsolated"
+        }
       ]
     },
     {
@@ -631,7 +641,10 @@
       "parity": "Compare transport, phases, model, missing trial and peak handling.",
       "retirement": "Remove independent route after caller and reader parity.",
       "dispatchCalls": [
-        "sampleLoad"
+        {
+          "entry": "util/owlapi-reference/run-comparison-js.mjs#run",
+          "target": "sampleLoad"
+        }
       ]
     },
     {
@@ -944,11 +957,27 @@
       "parity": "batch-cli.test.mjs, parser-trial.test.mjs and native-trial.test.mjs cover selection, dispatch and refusal. Allow same-version archive replacement under --like while enforcing saved identity for unchanged bytes and npm replay.",
       "retirement": "Keep as shared owner. Retire only superseded logic after reader migration.",
       "dispatchCalls": [
-        "planNativeTrial",
-        "planBatchTrial",
-        "planParserTrial",
-        "measureRun",
-        "batchSuiteCommand"
+        {
+          "entry": "util/performance/cli.mjs#performanceCommand",
+          "target": "./native-trial.mjs#planNativeTrial"
+        },
+        {
+          "entry": "util/performance/cli.mjs#performanceCommand",
+          "target": "./batch-plan.mjs#planBatchTrial"
+        },
+        {
+          "entry": "util/performance/cli.mjs#performanceCommand",
+          "target": "./parser-plan.mjs#planParserTrial"
+        },
+        {
+          "entry": "util/performance/cli.mjs#performanceCommand",
+          "target": "./runner.mjs#measureRun",
+          "sites": 4
+        },
+        {
+          "entry": "util/performance/cli.mjs#performanceCommand",
+          "target": "batchSuiteCommand"
+        }
       ]
     },
     {
@@ -967,8 +996,14 @@
       "parity": "Check predecessor chain, control copies and saved archive bytes before staging. preserve-schedule.test.js checks ordered siblings, single dispatch and confirmation, mixed provenance refusal and missing seals.",
       "retirement": "Keep as shared owner. Retire only superseded logic after reader migration.",
       "dispatchCalls": [
-        "capturePreserveTrials",
-        "measureShare"
+        {
+          "entry": "util/performance/campaign-cli.mjs#runSchedule",
+          "target": "./runner.mjs#capturePreserveTrials"
+        },
+        {
+          "entry": "util/performance/campaign-cli.mjs#runSchedule",
+          "target": "./runner.mjs#measureShare"
+        }
       ]
     },
     {
@@ -1143,7 +1178,10 @@
         "plannedLoadWorkers": "util/performance/pairing.mjs"
       },
       "dispatchCalls": [
-        "readValidatedPreserveTrials"
+        {
+          "entry": "util/performance/campaign-plan.mjs#bindPreserveTrials",
+          "target": "./preserve-trials.mjs#readValidatedPreserveTrials"
+        }
       ]
     },
     {
@@ -1320,8 +1358,15 @@
         "preserveProgress": "util/performance/runner.mjs"
       },
       "dispatchCalls": [
-        "runInstalledProtocol",
-        "runSchedule"
+        {
+          "entry": "util/performance/runner.mjs#runInstalledSchedule",
+          "target": "runInstalledProtocol"
+        },
+        {
+          "entry": "util/performance/runner.mjs#runInstalledProtocol",
+          "target": "runSchedule",
+          "sites": 2
+        }
       ]
     },
     {
@@ -1360,7 +1405,10 @@
       "parity": "parser-trial.test.mjs checks native progress, proofs, interruption and refusal. records.test.mjs checks the full roster and replay.",
       "retirement": "Keep the shared worker while used by checkout programs.",
       "dispatchCalls": [
-        "runParserProgram"
+        {
+          "entry": "util/performance/parser-worker.mjs#<program>",
+          "target": "../benchmarkSampling.mjs#runParserProgram"
+        }
       ]
     },
     {
@@ -1379,7 +1427,10 @@
       "parity": "preserve-worker.test.mjs and preserve-controller.test.js check timing boundaries, dispatch, refusal and retained progress.",
       "retirement": "Keep the protocol while required by the 320-load comparison.",
       "dispatchCalls": [
-        "prepareInMemoryOperation"
+        {
+          "entry": "util/performance/preserve-worker.mjs#reportPreserveLoad",
+          "target": "./in-memory-load.mjs#prepareInMemoryOperation"
+        }
       ]
     },
     {
@@ -1398,7 +1449,10 @@
       "parity": "Retain same phase clocks and reject network or model mismatch.",
       "retirement": "Keep as shared owner. Retire only superseded logic after reader migration.",
       "dispatchCalls": [
-        "measure"
+        {
+          "entry": "util/performance/worker.mjs#run",
+          "target": "measure"
+        }
       ]
     },
     {
@@ -1762,7 +1816,10 @@
         "runProtectedProfile": "util/performance/profile-owner.mjs"
       },
       "dispatchCalls": [
-        "measurePreparedProfile"
+        {
+          "entry": "util/performance/cli.mjs#measureProfile",
+          "target": "./runner.mjs#measurePreparedProfile"
+        }
       ]
     },
     {
@@ -1797,7 +1854,10 @@
       "parity": "Match warmups, window counts and missing recording refusal.",
       "retirement": "Retain the shared worker while native profiles are supported.",
       "dispatchCalls": [
-        "measureComparisonWorker"
+        {
+          "entry": "util/owlapi-reference/profiling/profile-load-worker.mjs#profileLoad",
+          "target": "../comparison-performance.mjs#measureComparisonWorker"
+        }
       ]
     },
     {
@@ -1820,7 +1880,11 @@
         "sealClosureAfterMeasurement": "util/owlapi-reference/profiling/js-stages.mjs"
       },
       "dispatchCalls": [
-        "sealClosureAfterMeasurement"
+        {
+          "entry": "util/owlapi-reference/profiling/js-stages.mjs#installProfile",
+          "target": "installProfile.sealClosureAfterMeasurement",
+          "sites": 2
+        }
       ]
     },
     {
@@ -1843,7 +1907,10 @@
         "measureApplication": "util/owlapi-reference/profiling/webvowl-operations.mjs"
       },
       "dispatchCalls": [
-        "measureApplication"
+        {
+          "entry": "util/owlapi-reference/profiling/webvowl-profile.mjs#<program>",
+          "target": "./webvowl-operations.mjs#measureApplication"
+        }
       ]
     },
     {

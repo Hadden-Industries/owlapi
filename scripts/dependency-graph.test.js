@@ -1067,13 +1067,42 @@ describe("native dependency graph contract", () => {
     }
     const schedule = roles.get("campaign-schedule");
     const [file] = schedule.paths;
+    const original = tree.get(file);
+    const renamed = original.replace("runner.measureShare(", "runner.preview(");
+    for (const mutation of [
+      renamed,
+      original.replace("runner.measureShare(", "other.measureShare("),
+      original.replace('import("./runner.mjs")', 'import("./wrong.mjs")'),
+      original.replace(
+        "const paths = await runner.measureShare(",
+        "const runner = other; const paths = await runner.measureShare(",
+      ),
+      renamed.replace(
+        "runner?.requireMeasurementHost();",
+        "function unused() { return runner.measureShare(); }",
+      ),
+      renamed.replace(
+        "runner?.requireMeasurementHost();",
+        "if(false) runner.measureShare();",
+      ),
+      renamed.replace(
+        "runner?.requireMeasurementHost();",
+        "return; runner.measureShare();",
+      ),
+      original.replace("return withComparisonHostLock(", "return unrelated("),
+    ]) {
+      tree.set(file, mutation);
+      expect(() => check(schedule)).toThrow(
+        "Missing dispatch call for campaign-schedule: measureShare",
+      );
+    }
     tree.set(
       file,
-      tree.get(file).replace("runner.measureShare(", "runner.preview("),
+      original
+        .replaceAll("runner", "selected")
+        .replace("./selected.mjs", "./runner.mjs"),
     );
-    expect(() => check(schedule)).toThrow(
-      "Missing dispatch call for campaign-schedule: measureShare",
-    );
+    expect(() => check(schedule)).not.toThrow();
     expect(() => check({ ...schedule, role: "historical" })).toThrow(
       "Invalid dispatch witnesses",
     );
