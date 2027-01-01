@@ -3416,7 +3416,8 @@
             "importPolicy": {
               "enum": [
                 "recorded",
-                "mapped"
+                "mapped",
+                "none"
               ]
             },
             "compareMappedModels": {
@@ -3653,6 +3654,22 @@
             "parsingMode",
             "importPolicy"
           ],
+          "if": {
+            "properties": {
+              "importPolicy": {
+                "const": "none"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "imports": {
+                "type": "array",
+                "maxItems": 0
+              },
+              "jsLoaderOptions": false
+            }
+          },
           "additionalProperties": false
         },
         "executionId": {

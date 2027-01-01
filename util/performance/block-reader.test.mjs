@@ -11,6 +11,7 @@ import {
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { measurementCases } from "../owlapi-reference/comparison-cases.mjs";
 import { balancedLoadPlan } from "../owlapi-reference/comparison-blocks.mjs";
 import {
   comparisonIdentity as digest,
@@ -35,7 +36,14 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(directory, { recursive: true }));
 
-async function example({ mixed, balanced, failed, retained, preview } = {}) {
+async function example({
+  mixed,
+  balanced,
+  failed,
+  retained,
+  preview,
+  selected,
+} = {}) {
   const subject = {
     source: "npm",
     name: "@hadden-industries/owlapi",
@@ -92,7 +100,7 @@ async function example({ mixed, balanced, failed, retained, preview } = {}) {
       delta: 0.1,
     });
   }
-  const definition = {
+  const definition = selected ?? {
     schemaVersion: 1,
     scenario: "direct-load",
     scenarioVersion: 1,
@@ -413,6 +421,29 @@ it("distinguishes unnamed blocks from named budgets and isolated Java defaults",
   expect(() =>
     planDigest({ ...isolated, envelope: "standard" }, rows),
   ).toThrow();
+});
+
+it("replays suppressed relative imports and rejects mapped documents under none", async () => {
+  const input = ["relative-imports"];
+  const [selected] = measurementCases({ input, imports: "none" });
+  const [mapped] = measurementCases({ input, imports: "mapped" });
+  expect(selected.definition.importPolicy).toBe("none");
+  expect(selected.definition.imports).toEqual([]);
+  expect(selected.definition.jsLoaderOptions).toBeUndefined();
+  expect(mapped.definition.imports).toHaveLength(2);
+  const result = await readBlock(
+    await example({ mixed: true, selected: selected.definition }),
+  );
+  expect(result.cases[0].caseId).toBe(selected.caseId);
+  expect(result.cases[0].definition).toEqual(selected.definition);
+  expect(result.control.status).toBe("indication-only");
+  expect(result.eligible).toBe(false);
+  await expect(
+    example({
+      mixed: true,
+      selected: { ...selected.definition, imports: mapped.definition.imports },
+    }),
+  ).rejects.toThrow(/imports must NOT have more than 0 items/);
 });
 
 it("replays JS controls behind treatment slots and rejects a different dispatch", async () => {
