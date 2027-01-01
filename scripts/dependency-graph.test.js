@@ -1310,6 +1310,47 @@ describe("native dependency graph contract", () => {
     const producer = table.rows.find((row) => row.id === "legacy-java");
     const [file] = producer.paths;
     const source = tree.get(file);
+    const parameters =
+      "(org.semanticweb.owlapi.model.OWLOntologyManager manager, " +
+      "org.semanticweb.owlapi.io.OWLOntologyDocumentSource input) throws Exception";
+    const invoke = "ComparisonMemoryCheckpoint.read(manager, input);";
+    const timedTrial = (call) =>
+      "static void trial" +
+      parameters +
+      " { long t = System.nanoTime(); " +
+      call +
+      " System.out.println(System.nanoTime() - t); }";
+    const relay =
+      "static void relay" +
+      parameters +
+      " { if (input != null) " +
+      invoke +
+      " }";
+    const load = "manager.loadOntologyFromOntologyDocument(input);";
+    const cycle =
+      "if (input == null) RunOntologyComparisonCase.relay(manager, input);";
+    for (const [body, call, measured] of [
+      [load, invoke, true],
+      [cycle + load, "relay(manager, input);", true],
+      [cycle, "relay(manager, input);", false],
+      [load, "System.in.read();", false],
+    ]) {
+      tree.set(
+        memory,
+        original.replace(
+          /\}\s*$/u,
+          "static void read" + parameters + " { " + body + " } }",
+        ),
+      );
+      tree.set(
+        file,
+        source.replace(/\}\s*$/u, relay + timedTrial(call) + " }"),
+      );
+      if (measured)
+        expect(check).toThrow("Independent measurement clock: " + file);
+      else expect(check).not.toThrow();
+    }
+    tree.set(memory, original);
     tree.set(file, source.replace("void sampleLoad(", "void renamed("));
     expect(check).toThrow("Independent measurement clock: " + file);
     tree.set(

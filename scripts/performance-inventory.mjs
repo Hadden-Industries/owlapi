@@ -349,7 +349,37 @@ function javaClockOwner(file, method, events, rows) {
   );
 }
 
-function independentJavaClock(file, text, rows) {
+function javaSource(files, classes, file, name) {
+  const local = posix.join(posix.dirname(file), name + ".java");
+  return files.has(local) ? local : classes.get(name);
+}
+
+const javaClock = (event) =>
+  event === "nanoTime" || event === "currentTimeMillis";
+
+function javaClockGraph(files, classes) {
+  const callers = new Map();
+  const work = new Set();
+  const windows = new Map();
+
+  function collect(file, text) {
+    windows.set(file, javaMethods(file, text, resolve, callers, work));
+    function resolve(name) {
+      return javaSource(files, classes, file, name);
+    }
+  }
+
+  // Propagate work once across project methods, including forward references
+  // and recursive groups. A helper's own clocks stay in its own window.
+  function* independent(rows) {
+    const operations = reachable(work, callers);
+    for (const [file, methods] of windows)
+      if (independentJavaClock(file, methods, operations, rows)) yield file;
+  }
+  return { collect, independent };
+}
+
+function javaMethods(file, text, resolve, callers, work) {
   const code = text.replace(
     /\/\*[\s\S]*?\*\/|\/\/[^\n]*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/gu,
     " ",
@@ -358,20 +388,15 @@ function independentJavaClock(file, text, rows) {
   // in a sibling diagnostic must not turn a semantic load into a sample.
   const scopes = [{ events: [] }];
   const methods = [];
-  // Resolve local calls by name, conservatively grouping overloads. A
-  // foreign receiver such as System.in.read is not the local read helper.
-  const callers = new Map();
-  const work = new Set();
-  const owner = posix.basename(file, ".java");
-  const clock = (event) =>
-    event === "nanoTime" || event === "currentTimeMillis";
+  // Group overloads by source and method. A foreign receiver such as
+  // System.in.read must not resolve to the current class's read helper.
   for (const [token, method, call] of code.matchAll(
     /\b(?:static\s+)?[\w<>[\].,]+\s+(\w+)\s*\([^(){};]*\)\s*(?:throws\s+[\w.,\s]+)?\{|[{}]|((?:\.\s*)?\b\w+(?:\s*\.\s*\w+)*)\s*\(/gu,
   )) {
     if (call) {
       const parts = call.replace(/\s/gu, "").split(".");
       const name = parts.pop();
-      const event =
+      let event =
         name === "getAsLong" && parts.at(-1) === "operation"
           ? "operation.getAsLong"
           : name;
@@ -381,12 +406,13 @@ function independentJavaClock(file, text, rows) {
         )
       )
         work.add(event);
-      else if (
-        !clock(event) &&
-        parts.length &&
-        !["this", owner].includes(parts.at(-1))
-      )
-        continue;
+      else if (!javaClock(event)) {
+        const receiver = parts.at(-1);
+        const target =
+          !parts.length || receiver === "this" ? file : resolve(receiver);
+        if (!target) continue;
+        event = target + "#" + name;
+      }
       scopes.at(-1).events.push(event);
     } else if (token.endsWith("{")) scopes.push({ method, events: [] });
     else if (scopes.length > 1) {
@@ -398,25 +424,26 @@ function independentJavaClock(file, text, rows) {
         methods.push(scope);
         for (const event of scope.events) {
           if (!callers.has(event)) callers.set(event, new Set());
-          callers.get(event).add(scope.method);
+          callers.get(event).add(file + "#" + scope.method);
         }
       } else for (const event of scope.events) scopes.at(-1).events.push(event);
     }
   }
-  // Propagate work back to local callers before testing any window. This
-  // handles forward references and cycles without inlining helper clocks.
-  const operations = reachable(work, callers);
+  return [...methods, ...scopes];
+}
+
+function independentJavaClock(file, methods, operations, rows) {
   let admitted = false;
-  for (const { method, events } of [...methods, ...scopes]) {
+  for (const { method, events } of methods) {
     const relevant = events.filter(
-      (event) => clock(event) || operations.has(event),
+      (event) => javaClock(event) || operations.has(event),
     );
-    const start = relevant.findIndex(clock);
+    const start = relevant.findIndex(javaClock);
     if (
       start < 0 ||
       !relevant
-        .slice(start + 1, relevant.findLastIndex(clock))
-        .some((event) => !clock(event))
+        .slice(start + 1, relevant.findLastIndex(javaClock))
+        .some((event) => !javaClock(event))
     )
       continue;
     if (admitted || !javaClockOwner(file, method, relevant, rows)) return true;
@@ -425,8 +452,7 @@ function independentJavaClock(file, text, rows) {
   return false;
 }
 
-function independentNativeClock(file, text, rows) {
-  if (/\.java$/iu.test(file)) return independentJavaClock(file, text, rows);
+function independentScriptClock(file, text) {
   const code = text.replace(/#[^\n]*/gu, " ");
   const work =
     /\b(?:load[-_]?ontology\w*|parse[-_]?ontology\w*|benchmark\w*|operation|workload)\b/iu;
@@ -1611,9 +1637,8 @@ function measuredCoverage(files, read, regularFile, roots, owners, rows) {
       if (file.endsWith(".java")) {
         const code = read(file).replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/gu, " ");
         for (const [name] of code.matchAll(/[A-Za-z_$][\w$]*/gu)) {
-          const local = posix.join(posix.dirname(file), name + ".java");
-          if (files.has(local)) link(file, local);
-          else if (classes.has(name)) link(file, classes.get(name));
+          const target = javaSource(files, classes, file, name);
+          if (target) link(file, target);
         }
       }
     }
@@ -2225,15 +2250,16 @@ export function checkProducerInventory(
   };
   for (const [name, text] of Object.entries(scripts))
     command(`npm run ${name}`, text);
+  const java = javaClockGraph(files, classes);
   for (const file of files)
     if (/\.(?:java|ps1|py|sh)$/iu.test(file)) {
       const text = read(file);
       command(file, text);
-      if (independentNativeClock(file, text, rows)) {
-        timed.add(file);
-        clocks.add(file);
-      }
+      if (/\.java$/iu.test(file)) java.collect(file, text);
+      else if (independentScriptClock(file, text)) clocks.add(file);
     }
+  for (const file of java.independent(rows)) clocks.add(file);
+  for (const file of clocks) timed.add(file);
   for (const file of inventoryFiles)
     if (/\.md$/iu.test(file) && regularFile(file))
       guideCommands(file, read, command);
