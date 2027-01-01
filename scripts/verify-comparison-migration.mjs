@@ -107,19 +107,25 @@ function verifyPerformanceWitnesses(report) {
       "binds npm dispatch, lazy loads and the release-only corpus reader",
       "binds transitive measured helpers without admitting unrelated or historical callers",
       "rejects retired run dependencies and dispatch across renamed helpers",
+      "catalogue aliases can coincide with real parser and transport selections",
       "reconciles the maintained producer inventory with the checkout",
       "binds live dispatch dispositions to producer calls and keeps active gates distinct",
+      "requires a native clock owner even inside registered shared and producer paths",
       "distinguishes timed work, launch chains and mixed roles from semantic checks",
       "traces independent decisions through a registered delegate and its helpers",
     ].map((title) => "native dependency graph contract " + title),
   );
   requirePassed("util/performance/block-cli.test.mjs", [
     "routes the package command and keeps ordinary CLI use independent of comparison code",
+    "reports adverse comparison verdicts without discarding the local view",
     "does not substitute checkout code for an admitted subject",
     "accepts reordered selectors and rejects ambiguous routing",
   ]);
   requirePassed("util/performance/cli.test.mjs", [
     "list and archive dry run work without Java, checkout modules or the legacy controller",
+  ]);
+  requirePassed("util/performance/profile-cli.test.mjs", [
+    "profile forwards repeated reference selections in order and opens the controller only inside replay",
   ]);
 }
 
