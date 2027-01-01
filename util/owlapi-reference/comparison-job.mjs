@@ -11,6 +11,7 @@ import {
 } from "./comparison-evidence.mjs";
 import { planJavaLoadSeries } from "./comparison-performance.mjs";
 import {
+  comparisonJobJavaHeap,
   comparisonJobMemory,
   assertMeasurementEnvelope,
   backgroundCpuProtocol,
@@ -667,16 +668,11 @@ export async function runWindowsComparisonJob(
   const { budgetMiB, nodeHeapMiB } = comparisonJobMemory(environment);
   if (!process.env.SystemRoot)
     throw new Error("Windows system PowerShell is unavailable");
-  const javaHeapMiB =
-    environment.javaHeapMiB ??
-    (request.loadOnly ? Math.floor(budgetMiB / 2) : undefined);
-  if (
-    request.loadOnly &&
-    (!Number.isSafeInteger(javaHeapMiB) ||
-      javaHeapMiB < 64 ||
-      javaHeapMiB >= budgetMiB)
-  )
-    throw new Error("Java heap must fit within the isolated load memory job");
+  const javaHeapMiB = comparisonJobJavaHeap(
+    request.loadOnly,
+    budgetMiB,
+    environment.javaHeapMiB,
+  );
   const powershell = join(
     process.env.SystemRoot,
     "System32",

@@ -27,6 +27,28 @@ export function comparisonJobMemory(environment) {
   return { budgetMiB, nodeHeapMiB };
 }
 
+/** Shared by the Windows controller and replay. Ordinary Java stays ergonomic. */
+export function comparisonJobJavaHeap(loadOnly, budgetMiB, requested) {
+  const heapMiB =
+    requested ?? (loadOnly ? Math.floor(budgetMiB / 2) : undefined);
+  if (loadOnly && !validJavaHeap(heapMiB, budgetMiB))
+    throw new Error("Java heap must fit within the isolated load memory job");
+  return heapMiB;
+}
+
+function validJavaHeap(heapMiB, budgetMiB) {
+  return (
+    Number.isSafeInteger(heapMiB) &&
+    heapMiB >= 64 &&
+    (!budgetMiB || heapMiB < budgetMiB)
+  );
+}
+
+export function assertComparisonJavaHeap(heapMiB, budgetMiB) {
+  if (heapMiB !== undefined && !validJavaHeap(heapMiB, budgetMiB))
+    throw new Error("Java heap must fit within the selected comparison job");
+}
+
 /** Seal native originals to the process launch and the already frozen measurement plan. */
 export function sealMeasurementHost(executionId, plan, observations, launch) {
   const original = {

@@ -1,6 +1,11 @@
 import { readFile } from "node:fs/promises";
 import { isDeepStrictEqual } from "node:util";
 import { sha256 } from "./comparison-evidence.mjs";
+import {
+  assertComparisonJavaHeap,
+  comparisonJobJavaHeap,
+  comparisonJobMemory,
+} from "./comparison-measurement.mjs";
 
 const file = new URL(
   "../../docs/performance/java-js-memory-budgets.json",
@@ -139,10 +144,10 @@ export async function selectPreserveLoadEnvelope(request) {
 
 function selectEnvelope(environment, inputs, { budget, sha256 }) {
   const automatic = new Set(
-    inputs.map(
-      (id) =>
-        budget.fixtureEnvelopes.extraLarge[id] ??
-        budget.fixtureEnvelopes.default,
+    inputs.map((id) =>
+      Object.hasOwn(budget.fixtureEnvelopes.extraLarge, id)
+        ? budget.fixtureEnvelopes.extraLarge[id]
+        : budget.fixtureEnvelopes.default,
     ),
   );
   if (!environment.envelopeName && automatic.size > 1)
@@ -187,4 +192,199 @@ function selectEnvelope(environment, inputs, { budget, sha256 }) {
     envelope: { name, budgetSha256: sha256, ...envelope },
     comparisonBudget: budget.javaPeakWorkingSetComparison,
   };
+}
+
+/** Resolve raw comparison options before defaults or child settings are added.
+ * The controller still owns platform, balanced schedule and protected Job checks.
+ * These are requested launch flags, never observations or a budget verdict. */
+export async function resolveComparisonMemory(request, environment, inputs) {
+  const protectedLoad = usesJavaRdfLoad(request, environment);
+  const { envelopeName, balancedKind } = environment;
+  if (
+    (environment.memoryGuard !== undefined &&
+      environment.memoryGuard !== true) ||
+    environment.envelope !== undefined ||
+    environment.comparisonBudget !== undefined ||
+    environment.javaCollector !== undefined ||
+    environment.javaInitialHeapMiB !== undefined ||
+    (envelopeName !== undefined && typeof envelopeName !== "string") ||
+    (balancedKind !== undefined &&
+      !["js-js", "js-java"].includes(balancedKind)) ||
+    (request.loadOnly !== undefined && typeof request.loadOnly !== "boolean")
+  )
+    throw Error("Expected original guarded comparison options");
+  const grouped =
+    request.suite === "api-benchmarks" || request.scenario === "api-benchmarks";
+  if (
+    (grouped && request.loadOnly) ||
+    (balancedKind && (grouped || request.loadOnly))
+  )
+    throw Error("Incompatible comparison memory protocols");
+  const protocol = grouped
+    ? "grouped"
+    : request.loadOnly
+      ? "isolated"
+      : "ontology";
+  const mode =
+    envelopeName !== undefined
+      ? "named"
+      : balancedKind
+        ? "balanced"
+        : "diagnostic";
+  const options = {
+    memoryBudgetMiB: environment.memoryBudgetMiB,
+    nodeHeapMiB: environment.nodeHeapMiB,
+    javaHeapMiB: environment.javaHeapMiB,
+  };
+  if (Object.values(options).includes(null))
+    throw Error("Omit unspecified comparison memory options");
+  return comparisonMemory(
+    protocol,
+    mode,
+    { ...options, envelopeName },
+    [...inputs],
+    mode === "diagnostic" ? undefined : await readComparisonBudgets(),
+    protectedLoad,
+  );
+}
+
+function comparisonMemory(
+  protocol,
+  mode,
+  options,
+  inputs,
+  policy,
+  protectedLoad,
+) {
+  const selected =
+    mode === "diagnostic" ? options : selectEnvelope(options, inputs, policy);
+  const envelope = selected.envelope ?? null;
+  if (
+    (envelope &&
+      !["standard", "constrainedHost", "javaRdfLoad"].includes(
+        envelope.name,
+      )) ||
+    (envelope?.name === "javaRdfLoad") !== protectedLoad ||
+    (protectedLoad && protocol !== "ontology")
+  )
+    throw Error("Unsupported comparison memory envelope");
+  const { budgetMiB, nodeHeapMiB } = comparisonJobMemory(selected);
+  const javaHeapMiB = comparisonJobJavaHeap(
+    protocol === "isolated",
+    budgetMiB,
+    selected.javaHeapMiB,
+  );
+  assertComparisonJavaHeap(javaHeapMiB, budgetMiB);
+  const grouped = protocol === "grouped";
+  return Object.freeze({
+    mode,
+    protocol,
+    envelopeName: options.envelopeName ?? null,
+    requestedMemory: Object.freeze({
+      jobMiB: options.memoryBudgetMiB ?? null,
+      nodeHeapMiB: options.nodeHeapMiB ?? null,
+      javaHeapMiB: options.javaHeapMiB ?? null,
+    }),
+    envelope: envelope && Object.freeze(envelope),
+    limits: Object.freeze({
+      windowsJobMiB: budgetMiB,
+      nodeHeapMiB,
+      javaHeapMiB: javaHeapMiB ?? null,
+      javaInitialHeapMiB: grouped
+        ? null
+        : (selected.javaInitialHeapMiB ?? null),
+      javaCollector: grouped ? null : (selected.javaCollector ?? null),
+    }),
+  });
+}
+
+// Immutable projection of the run-3 policy epoch. Never re-read the launch
+// policy while replaying an archived or interrupted run. No fixture overrides
+// existed in this epoch, including when a balanced prefix has no cases yet.
+const replayPolicy = {
+  sha256: "8ade9fc0753a22465f824b9f865cb327505fb65d45006dcc1bf23f6c67065c21",
+  budget: {
+    fixtureEnvelopes: { default: "standard", extraLarge: {} },
+    envelopes: {
+      standard: replayEnvelope(4096, 2048, 512, 2048),
+      constrainedHost: {
+        ...replayEnvelope(1024, 384, 384, 384),
+        role: "Optional control; never pooled with standard rows",
+      },
+      javaRdfLoad: {
+        ...replayEnvelope(2048, 1408, 256, 1024),
+        windowsReserveMiB: 1024,
+      },
+    },
+  },
+};
+
+function replayEnvelope(
+  windowsJobMiB,
+  nodeHeapMiB,
+  javaInitialHeapMiB,
+  javaMaxHeapMiB,
+) {
+  return {
+    windowsJobMiB,
+    nodeHeapMiB,
+    javaInitialHeapMiB,
+    javaMaxHeapMiB,
+    javaCollector: "G1",
+    processorClass: "performance",
+  };
+}
+
+/** Untagged historical plans have only the name and fixed launch limits. */
+export function recordedComparisonLimits(name) {
+  const { envelopes } = replayPolicy.budget;
+  if (!Object.hasOwn(envelopes, name))
+    throw Error("Unknown comparison envelope");
+  const { windowsJobMiB, nodeHeapMiB, javaMaxHeapMiB } = envelopes[name];
+  return { windowsJobMiB, nodeHeapMiB, javaHeapMiB: javaMaxHeapMiB };
+}
+
+/** Structural replay uses the original policy, independent of the current file.
+ * The enclosing plan must independently bind the original selection and guard.
+ * An internally consistent record proves neither intent nor runtime behavior. */
+export function assertComparisonMemory(record) {
+  const { mode, protocol, requestedMemory, envelopeName } = record;
+  if (
+    !["diagnostic", "balanced", "named"].includes(mode) ||
+    !["ontology", "grouped", "isolated"].includes(protocol) ||
+    (mode === "balanced" && protocol !== "ontology") ||
+    (mode === "named"
+      ? typeof envelopeName !== "string"
+      : envelopeName !== null)
+  )
+    throw Error("Invalid comparison memory selection");
+  const expected = comparisonMemory(
+    protocol,
+    mode,
+    {
+      envelopeName: envelopeName ?? undefined,
+      memoryBudgetMiB: requestedMemory.jobMiB ?? undefined,
+      nodeHeapMiB: requestedMemory.nodeHeapMiB ?? undefined,
+      javaHeapMiB: requestedMemory.javaHeapMiB ?? undefined,
+    },
+    [],
+    replayPolicy,
+    envelopeName === "javaRdfLoad",
+  );
+  if (!isDeepStrictEqual(record, expected))
+    throw Error("Inconsistent comparison memory settings");
+  return expected;
+}
+
+/** Recheck launch intent against independent options, including omitted flags. */
+export async function replayComparisonMemory(
+  record,
+  request,
+  environment,
+  inputs,
+) {
+  const expected = await resolveComparisonMemory(request, environment, inputs);
+  if (!isDeepStrictEqual(record, expected))
+    throw Error("Comparison memory differs from the original request");
+  return expected;
 }

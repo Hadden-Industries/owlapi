@@ -143,7 +143,8 @@
         "envelope": {
           "enum": [
             "standard",
-            "constrainedHost"
+            "constrainedHost",
+            "comparisonJob"
           ]
         },
         "packages": {
@@ -193,6 +194,15 @@
             "allocationProfile"
           ],
           "additionalProperties": false
+        },
+        "comparisonMemory": {
+          "$ref": "#/$defs/comparisonMemory",
+          "type": "object",
+          "properties": {
+            "protocol": {
+              "const": "isolated"
+            }
+          }
         }
       },
       "required": [
@@ -212,7 +222,22 @@
         "performanceProtocol",
         "isolatedLoad"
       ],
-      "additionalProperties": false
+      "additionalProperties": false,
+      "if": {
+        "properties": {
+          "envelope": {
+            "const": "comparisonJob"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "comparisonMemory": true
+        },
+        "required": [
+          "comparisonMemory"
+        ]
+      }
     },
     "isolatedCase": {
       "type": "object",
@@ -914,7 +939,8 @@
         "envelope": {
           "enum": [
             "standard",
-            "comparisonJob"
+            "comparisonJob",
+            "constrainedHost"
           ]
         },
         "mode": {
@@ -964,7 +990,7 @@
                 ]
               },
               {
-                "$ref": "#/$defs/javaRelease"
+                "$ref": "#/$defs/blockJavaRelease"
               },
               {
                 "$ref": "#/$defs/signedSource"
@@ -1035,6 +1061,15 @@
           },
           "minItems": 2,
           "maxItems": 2
+        },
+        "comparisonMemory": {
+          "$ref": "#/$defs/comparisonMemory",
+          "type": "object",
+          "properties": {
+            "protocol": {
+              "const": "grouped"
+            }
+          }
         }
       },
       "required": [
@@ -1056,15 +1091,43 @@
       "additionalProperties": false,
       "if": {
         "properties": {
-          "envelope": {
-            "const": "comparisonJob"
-          }
-        }
+          "comparisonMemory": true
+        },
+        "required": [
+          "comparisonMemory"
+        ]
       },
       "then": {
         "properties": {
           "protocol": {
-            "const": "parser-program/1"
+            "enum": [
+              "api-batch/1",
+              "api-memory/1"
+            ]
+          }
+        }
+      },
+      "else": {
+        "if": {
+          "properties": {
+            "envelope": {
+              "const": "comparisonJob"
+            }
+          }
+        },
+        "then": {
+          "properties": {
+            "protocol": {
+              "const": "parser-program/1"
+            }
+          }
+        },
+        "properties": {
+          "envelope": {
+            "enum": [
+              "standard",
+              "comparisonJob"
+            ]
           }
         }
       }
@@ -1990,7 +2053,7 @@
           "type": "boolean"
         },
         "nodeHeapMiB": {
-          "$ref": "#/$defs/standardHeapMiB"
+          "$ref": "run-1.schema.json#/$defs/positive"
         },
         "installed": {
           "$ref": "run-1.schema.json#/$defs/sha"
@@ -2023,7 +2086,7 @@
           "$ref": "run-1.schema.json#/$defs/sha"
         },
         "maxHeapMiB": {
-          "$ref": "#/$defs/standardHeapMiB"
+          "$ref": "#/$defs/optionalHeapMiB"
         },
         "orderedIdentity": {
           "$ref": "run-1.schema.json#/$defs/sha"
@@ -2884,11 +2947,7 @@
           "$ref": "#/$defs/javaRelease/properties/jdkSha256"
         },
         "maxHeapMiB": {
-          "enum": [
-            384,
-            1024,
-            2048
-          ]
+          "$ref": "#/$defs/optionalHeapMiB"
         }
       },
       "required": [
@@ -2953,7 +3012,8 @@
           "enum": [
             "standard",
             "constrainedHost",
-            "javaRdfLoad"
+            "javaRdfLoad",
+            "comparisonJob"
           ]
         },
         "packages": {
@@ -3169,6 +3229,15 @@
         },
         "pilot": {
           "$ref": "run-1.schema.json#/$defs/sha"
+        },
+        "comparisonMemory": {
+          "$ref": "#/$defs/comparisonMemory",
+          "type": "object",
+          "properties": {
+            "protocol": {
+              "const": "ontology"
+            }
+          }
         }
       },
       "required": [
@@ -3189,7 +3258,22 @@
         "packages",
         "performanceProtocol"
       ],
-      "additionalProperties": false
+      "additionalProperties": false,
+      "if": {
+        "properties": {
+          "envelope": {
+            "const": "comparisonJob"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "comparisonMemory": true
+        },
+        "required": [
+          "comparisonMemory"
+        ]
+      }
     },
     "blockCase": {
       "type": "object",
@@ -4932,6 +5016,161 @@
     },
     "standardHeapMiB": {
       "const": 2048
+    },
+    "optionalHeapMiB": {
+      "anyOf": [
+        {
+          "$ref": "run-1.schema.json#/$defs/positive"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "comparisonMemory": {
+      "type": "object",
+      "properties": {
+        "protocol": {
+          "enum": [
+            "ontology",
+            "isolated",
+            "grouped"
+          ]
+        },
+        "mode": {
+          "enum": [
+            "diagnostic",
+            "balanced",
+            "named"
+          ]
+        },
+        "envelopeName": {
+          "enum": [
+            "standard",
+            "constrainedHost",
+            "javaRdfLoad",
+            null
+          ]
+        },
+        "requestedMemory": {
+          "type": "object",
+          "properties": {
+            "jobMiB": {
+              "$ref": "#/$defs/optionalHeapMiB"
+            },
+            "nodeHeapMiB": {
+              "$ref": "#/$defs/optionalHeapMiB"
+            },
+            "javaHeapMiB": {
+              "$ref": "#/$defs/optionalHeapMiB"
+            }
+          },
+          "required": [
+            "jobMiB",
+            "nodeHeapMiB",
+            "javaHeapMiB"
+          ],
+          "additionalProperties": false
+        },
+        "envelope": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "enum": [
+                    "standard",
+                    "constrainedHost",
+                    "javaRdfLoad"
+                  ]
+                },
+                "budgetSha256": {
+                  "$ref": "run-1.schema.json#/$defs/sha"
+                },
+                "windowsJobMiB": {
+                  "$ref": "run-1.schema.json#/$defs/positive"
+                },
+                "nodeHeapMiB": {
+                  "$ref": "run-1.schema.json#/$defs/positive"
+                },
+                "javaInitialHeapMiB": {
+                  "$ref": "run-1.schema.json#/$defs/positive"
+                },
+                "javaMaxHeapMiB": {
+                  "$ref": "run-1.schema.json#/$defs/positive"
+                },
+                "javaCollector": {
+                  "const": "G1"
+                },
+                "processorClass": {
+                  "const": "performance"
+                },
+                "windowsReserveMiB": {
+                  "$ref": "run-1.schema.json#/$defs/positive"
+                },
+                "role": {
+                  "type": "string",
+                  "maxLength": 128
+                }
+              },
+              "required": [
+                "name",
+                "budgetSha256",
+                "windowsJobMiB",
+                "nodeHeapMiB",
+                "javaInitialHeapMiB",
+                "javaMaxHeapMiB",
+                "javaCollector",
+                "processorClass"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "limits": {
+          "type": "object",
+          "properties": {
+            "windowsJobMiB": {
+              "$ref": "run-1.schema.json#/$defs/positive"
+            },
+            "nodeHeapMiB": {
+              "$ref": "run-1.schema.json#/$defs/positive"
+            },
+            "javaHeapMiB": {
+              "$ref": "#/$defs/optionalHeapMiB"
+            },
+            "javaInitialHeapMiB": {
+              "$ref": "#/$defs/optionalHeapMiB"
+            },
+            "javaCollector": {
+              "enum": [
+                "G1",
+                null
+              ]
+            }
+          },
+          "required": [
+            "windowsJobMiB",
+            "nodeHeapMiB",
+            "javaHeapMiB",
+            "javaInitialHeapMiB",
+            "javaCollector"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "protocol",
+        "mode",
+        "envelopeName",
+        "requestedMemory",
+        "envelope",
+        "limits"
+      ],
+      "additionalProperties": false
     }
   }
 }

@@ -8,6 +8,7 @@ import {
   javaToolchainSelection,
   observeSelectedJavaJdk,
 } from "../../scripts/java-toolchain.mjs";
+import { assertComparisonJavaHeap } from "./comparison-measurement.mjs";
 import { readNativeComparisonResult, sha256 } from "./comparison-evidence.mjs";
 import {
   fetchPinnedBytes,
@@ -281,14 +282,7 @@ export function comparisonJavaTools(environment, directory) {
     throw Error(
       "Unsupported Java collector in the selected comparison envelope",
     );
-  if (
-    heapMiB !== undefined &&
-    (!Number.isSafeInteger(heapMiB) ||
-      heapMiB < 64 ||
-      (environment.memoryBudgetMiB && heapMiB >= environment.memoryBudgetMiB))
-  ) {
-    throw new Error("Java heap must fit within the selected comparison job");
-  }
+  assertComparisonJavaHeap(heapMiB, environment.memoryBudgetMiB);
   const selection =
     environment.javaSelection === undefined
       ? undefined

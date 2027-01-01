@@ -67,6 +67,10 @@ import {
   hasMemoryCheckpoints,
   startsManager,
 } from "../owlapi-reference/comparison-clock.mjs";
+import {
+  assertComparisonMemory,
+  recordedComparisonLimits,
+} from "../owlapi-reference/comparison-envelopes.mjs";
 import { comparisonJobMemory } from "../owlapi-reference/comparison-measurement.mjs";
 import { comparisonIdentity } from "../owlapi-reference/comparison-evidence.mjs";
 const schemaPath = "../../docs/performance/readings/run-1.schema.json";
@@ -488,6 +492,11 @@ export function verifyBatchMemoryLinks(record, batch, witness, binding) {
     ),
   );
   assert.equal(limits.windowsJobMiB, host.jobMiB);
+  if (plan.comparisonMemory) {
+    const expected = plan.comparisonMemory.limits;
+    assert.equal(limits.nodeHeapMiB, expected.nodeHeapMiB);
+    assert.equal(limits.javaHeapMiB, expected.javaHeapMiB);
+  }
   assert.equal(javascript.node, host.runtime);
   if (definition.engine === "java") {
     assert.equal(comparisonIdentity(oracle), subject.orderedIdentity);
@@ -551,6 +560,11 @@ function checkProgramPlan(plan, cases) {
   admitBenchmarkPolicy({ ...rules, revision, controls });
   const batch = batchProtocol(plan);
   const profile = plan.protocol === "load-profile/1";
+  if (
+    plan.engine === "java" &&
+    subject.maxHeapMiB !== recordEnvelope(plan).java
+  )
+    throw Error("Invalid program Java heap");
   if (!batch && plan.comparisonSubjectSha256)
     throw Error("Unexpected comparison subject");
   if (!batch && !profile) {
@@ -714,7 +728,8 @@ function checkBatchWorker(row, definition, subject, host) {
         Math.abs(
           sample.sampledHeapDeltaBytes ?? sample.retainedHeapDeltaBytes,
         ) >
-          (js ? host.jobMiB : subject.maxHeapMiB) * 1024 ** 2
+          // A guarded Job bounds the observation even when -Xmx was omitted.
+          (js ? host.jobMiB : (subject.maxHeapMiB ?? host.jobMiB)) * 1024 ** 2
       )
         throw Error("Invalid API batch heap method");
       elapsed += duration(sample.wallMs);
@@ -1526,12 +1541,13 @@ const blockProtocol = (plan) => plan.protocol === "comparison-load/1";
 
 // Preserve the admitted comparison-load/1 envelopes on historical replay.
 // The launcher separately checks the active budget and guarded Windows opt-in.
-function blockEnvelope(plan) {
-  if (plan.envelope === "constrainedHost")
-    return { heap: 384, job: 1024, java: 384 };
-  return plan.envelope === "javaRdfLoad"
-    ? { heap: 1408, job: 2048, java: 1024 }
-    : { heap: 2048, job: 4096, java: 2048 };
+function recordEnvelope(plan) {
+  const {
+    nodeHeapMiB: heap,
+    windowsJobMiB: job,
+    javaHeapMiB: java,
+  } = plan.comparisonMemory?.limits ?? recordedComparisonLimits(plan.envelope);
+  return { heap, job, java };
 }
 
 function portableFacts(value) {
@@ -1561,7 +1577,7 @@ function checkLoadSubjects(plan, roles) {
     if ((subject.source === "java-release") !== (roles[i] === "java"))
       throw Error("Invalid comparison subject role");
     if (subject.source === "java-release") {
-      if (subject.maxHeapMiB !== blockEnvelope(plan).java)
+      if (subject.maxHeapMiB !== recordEnvelope(plan).java)
         throw Error("Invalid comparison Java heap");
     } else {
       validatePins(subject.dependencies);
@@ -1766,7 +1782,7 @@ function checkBlockHeader(plan, cases, run) {
   check(run, "run", 3, "block");
   const roles = blockRoles(plan);
   const i = roles.indexOf(run.role);
-  const { heap, job } = blockEnvelope(plan);
+  const { heap, job } = recordEnvelope(plan);
   const host = run.environment;
   if (
     (plan.packages[0].source === "signed-source" &&
@@ -1774,7 +1790,7 @@ function checkBlockHeader(plan, cases, run) {
     host.heapMiB !== heap ||
     (host.platform === "win32"
       ? host.jobMiB !== job
-      : plan.envelope === "javaRdfLoad") ||
+      : !!plan.comparisonMemory || plan.envelope === "javaRdfLoad") ||
     !portableFacts(host) ||
     i < 0 ||
     run.roster.length !== roles.length ||
@@ -1965,12 +1981,34 @@ function planFamily(plan) {
   return "";
 }
 
+// Own this policy epoch independently of the current launcher. Historical
+// plans without these fields retain their original bounds and no new credit.
+function checkComparisonMemory(plan) {
+  const memory = plan.comparisonMemory;
+  const grouped = batchProtocol(plan);
+  const protocol = grouped
+    ? "grouped"
+    : isolatedProtocol(plan)
+      ? "isolated"
+      : "ontology";
+  if (
+    memory.protocol !== protocol ||
+    plan.envelope !== (memory.envelopeName ?? "comparisonJob") ||
+    (memory.mode === "balanced" && !plan.balanced) ||
+    (memory.mode === "diagnostic" && plan.balanced) ||
+    (grouped && plan.engine === "javascript" && !plan.comparisonSubjectSha256)
+  )
+    throw Error("Invalid comparison memory selection");
+  assertComparisonMemory(memory);
+}
+
 /** Validate every available row. A torn opening may still be missing whole shares. */
 function checkPlanPrefix(plan, cases) {
   if (!Number.isInteger(plan?.schema) || !validators[plan.schema - 1])
     throw Error("Unknown run schema");
   const family = planFamily(plan);
   check(plan, "plan", plan.schema, family);
+  if (plan.schema === 3 && plan.comparisonMemory) checkComparisonMemory(plan);
   if (isolatedProtocol(plan)) return checkIsolatedPlan(plan, cases);
   if (blockProtocol(plan)) return checkBlockPlan(plan, cases);
   if (nativeProtocol(plan)) return checkNativePlan(plan, cases);
@@ -2409,12 +2447,13 @@ function participantCases(plan, cases, run) {
     check(run, "run", 3, "isolated");
     const [subject] = plan.packages;
     const host = run.environment;
-    const { heap, job, java } = blockEnvelope(plan);
+    const { heap, job, java } = recordEnvelope(plan);
     const js = plan.engine === "javascript";
     if (
       run.subject !== comparisonIdentity(subject) ||
       !portableFacts(host) ||
       host.heapMiB !== (js ? heap : java) ||
+      (plan.comparisonMemory && host.platform !== "win32") ||
       host.jobMiB !== (host.platform === "win32" ? job : null) ||
       Object.hasOwn(host, "runtime") !== js ||
       Object.hasOwn(host, "compileCache") !== js ||
@@ -2461,17 +2500,16 @@ function participantCases(plan, cases, run) {
   else if (plan.schema === 3 && !currentLoad) {
     const [subject] = plan.packages;
     const host = run.environment;
+    const parser = plan.protocol === "parser-program/1";
+    const { heap, job } = parser
+      ? { heap: subject.memory.nodeHeapMiB, job: subject.memory.budgetMiB }
+      : recordEnvelope(plan);
     if (
       run.subject !== comparisonIdentity(subject) ||
-      (plan.protocol === "parser-program/1"
-        ? host.runtime !== subject.node ||
-          host.heapMiB !== subject.memory.nodeHeapMiB ||
-          host.jobMiB !== subject.memory.budgetMiB
-        : host.jobMiB !== 4096 ||
-          host.heapMiB !== 2048 ||
-          (plan.engine === "javascript"
-            ? host.runtime !== cases[0].definition.node
-            : host.heapMiB !== subject.maxHeapMiB))
+      host.jobMiB !== job ||
+      host.heapMiB !== heap ||
+      (plan.engine === "javascript" &&
+        host.runtime !== (parser ? subject.node : cases[0].definition.node))
     )
       throw Error("Invalid controller subject binding");
     return cases;

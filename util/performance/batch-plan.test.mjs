@@ -368,8 +368,10 @@ test("CLI refuses live or mixed batch requests before admission", async () => {
     /require --dry-run/u,
   );
   expect(loadRunner).not.toHaveBeenCalled();
+  await expect(
+    command("--dry-run", ...group, ...archive, ...profile, "--like", "unused"),
+  ).rejects.toThrow("--like requires a standalone ontology load");
   for (const extra of [
-    ["--like", "unused"],
     ["--rounds", "1"],
     ["--cache", scratch],
     ["--metric", "both"],
@@ -391,6 +393,118 @@ test("CLI refuses live or mixed batch requests before admission", async () => {
   expect(install).not.toHaveBeenCalled();
   expect(reference).not.toHaveBeenCalled();
 }, 30_000);
+
+test("grouped JVM defaults remain distinct from explicit heaps on timing and cold replay", async () => {
+  const { plan, cases } = await planBatchTrial(java, scratch);
+  const { newRunId, validateAppend } = await import("./records.mjs");
+  const [subject] = plan.packages;
+  const comparisonMemory = {
+    protocol: "grouped",
+    mode: "diagnostic",
+    envelopeName: null,
+    requestedMemory: { jobMiB: 3073, nodeHeapMiB: null, javaHeapMiB: null },
+    envelope: null,
+    limits: {
+      windowsJobMiB: 3073,
+      nodeHeapMiB: 1536,
+      javaHeapMiB: null,
+      javaInitialHeapMiB: null,
+      javaCollector: null,
+    },
+  };
+  const trial = {
+    ...plan,
+    envelope: "comparisonJob",
+    comparisonMemory,
+    packages: [{ ...subject, maxHeapMiB: null }],
+  };
+  const run = {
+    t: "run",
+    run: newRunId(),
+    plan: planDigest(trial, cases),
+    subject: comparisonIdentity(trial.packages[0]),
+    campaign: null,
+    follows: null,
+    share: 1,
+    attempt: 1,
+    package: 1,
+    control: false,
+    environment: {
+      platform: "win32",
+      release: "11",
+      arch: "x64",
+      cpu: "CPU",
+      runtime: process.version,
+      heapMiB: 1536,
+      jobMiB: 3073,
+      affinity: "all",
+      power: "balanced",
+      qos: "power-throttling-control/state=0/0",
+      compileCache: false,
+    },
+  };
+  function replay() {
+    const lines = [trial, ...cases, run].map((row) => JSON.stringify(row));
+    validateAppend(Buffer.from(lines.join("\n") + "\n"), run.run);
+  }
+  replay();
+  run.environment.heapMiB = 2048;
+  expect(replay).toThrow("Invalid controller subject binding");
+  run.environment.heapMiB = 1536;
+  run.environment.jobMiB = 3072;
+  expect(replay).toThrow("Invalid controller subject binding");
+  expect(() =>
+    planDigest({ ...trial, packages: plan.packages }, cases),
+  ).toThrow("Invalid program Java heap");
+  expect(() =>
+    planDigest({ ...plan, packages: trial.packages }, cases),
+  ).toThrow();
+  for (const change of [
+    { mode: "named" },
+    { mode: "balanced" },
+    { protocol: "ontology" },
+    { budgetEligible: true },
+    {
+      requestedMemory: {
+        ...comparisonMemory.requestedMemory,
+        javaHeapMiB: 512,
+      },
+    },
+    { limits: { ...comparisonMemory.limits, javaCollector: "G1" } },
+  ])
+    expect(() =>
+      planDigest(
+        { ...trial, comparisonMemory: { ...comparisonMemory, ...change } },
+        cases,
+      ),
+    ).toThrow();
+  const cold = {
+    ...trial,
+    protocol: "api-memory/1",
+    comparisonSubjectSha256: sha256("subject"),
+  };
+  const memory = {
+    metric: "cold-process-memory",
+    unit: "bytes",
+    profiles: ["normative-v1"],
+    batchSha256: sha256("batch"),
+    witnessSha256: sha256("witness"),
+    javaVersion: "21",
+    protocol: {
+      version: 1,
+      boundary: "first-api-workload-invocation",
+      platform: "win32",
+      arch: "x64",
+      coldSamples: 1,
+      attemptId: "00000000-0000-0000-0000-000000000001",
+      supported: true,
+      executionId: sha256("execution"),
+    },
+  };
+  const rows = [{ ...cases[0], memory }];
+  expect(planDigest(cold, rows)).toMatch(/^[a-f0-9]{64}$/u);
+  expect(() => planDigest({ ...cold, envelope: "standard" }, rows)).toThrow();
+});
 
 test("ordered native Java suite has no JS subject or profile and verifies the original imports", async () => {
   const method = await measurementMethod();

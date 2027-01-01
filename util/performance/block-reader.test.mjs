@@ -26,6 +26,7 @@ import {
   commitDrainedRuns,
   createRun,
   newRunId,
+  planDigest,
 } from "./records.mjs";
 
 let directory;
@@ -34,7 +35,7 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(directory, { recursive: true }));
 
-async function example({ mixed, balanced, failed, retained } = {}) {
+async function example({ mixed, balanced, failed, retained, preview } = {}) {
   const subject = {
     source: "npm",
     name: "@hadden-industries/owlapi",
@@ -166,6 +167,7 @@ async function example({ mixed, balanced, failed, retained } = {}) {
       compileCache: false,
     },
   };
+  if (preview) return { plan, cases, dispatch };
   const headers = blockHeaders(plan, cases, dispatch);
   if (retained) retained.block = { plan, cases, dispatch };
   const files = [];
@@ -270,6 +272,148 @@ async function example({ mixed, balanced, failed, retained } = {}) {
     })),
   );
 }
+
+it("keeps an automatic balanced selection distinct from a requested name", async () => {
+  const { plan, cases, dispatch } = await example({
+    balanced: true,
+    preview: true,
+  });
+  const { resolveComparisonMemory } =
+    await import("../owlapi-reference/comparison-envelopes.mjs");
+  plan.comparisonMemory = await resolveComparisonMemory(
+    {},
+    { balancedKind: "js-js" },
+    ["example"],
+  );
+  expect(() => planDigest(plan, cases)).toThrow(
+    "Invalid comparison memory selection",
+  );
+  plan.envelope = "comparisonJob";
+  expect(blockHeaders(plan, cases, dispatch)).toHaveLength(3);
+  plan.comparisonMemory = await resolveComparisonMemory({}, {}, []);
+  expect(() => planDigest(plan, cases)).toThrow(
+    "Invalid comparison memory selection",
+  );
+});
+
+it("distinguishes unnamed blocks from named budgets and isolated Java defaults", async () => {
+  const { plan, cases, dispatch } = await example({
+    mixed: true,
+    preview: true,
+  });
+  const original = planDigest(plan, cases);
+  plan.envelope = "comparisonJob";
+  plan.comparisonMemory = {
+    protocol: "ontology",
+    mode: "diagnostic",
+    envelopeName: null,
+    requestedMemory: { jobMiB: 4096, nodeHeapMiB: 2048, javaHeapMiB: 2048 },
+    envelope: null,
+    limits: {
+      windowsJobMiB: 4096,
+      nodeHeapMiB: 2048,
+      javaHeapMiB: 2048,
+      javaInitialHeapMiB: null,
+      javaCollector: null,
+    },
+  };
+  expect(planDigest(plan, cases)).not.toBe(original);
+  expect(blockHeaders(plan, cases, dispatch)).toHaveLength(3);
+  const { selectComparisonEnvelope } =
+    await import("../owlapi-reference/comparison-envelopes.mjs");
+  const { envelope } = await selectComparisonEnvelope(
+    { envelopeName: "standard" },
+    ["example"],
+  );
+  const named = {
+    ...plan,
+    envelope: "standard",
+    comparisonMemory: {
+      ...plan.comparisonMemory,
+      mode: "named",
+      envelopeName: "standard",
+      envelope,
+      limits: {
+        ...plan.comparisonMemory.limits,
+        javaInitialHeapMiB: 512,
+        javaCollector: "G1",
+      },
+    },
+  };
+  expect(blockHeaders(named, cases, dispatch)).toHaveLength(3);
+  for (const change of [
+    { envelope: "comparisonJob" },
+    { envelope: "constrainedHost" },
+    { envelope: "javaRdfLoad" },
+    { comparisonMemory: { ...named.comparisonMemory, mode: "diagnostic" } },
+    {
+      comparisonMemory: {
+        ...named.comparisonMemory,
+        envelope: { ...envelope, name: "constrainedHost" },
+      },
+    },
+  ])
+    expect(() => planDigest({ ...named, ...change }, cases)).toThrow();
+  named.comparisonMemory.envelope = {
+    ...envelope,
+    budgetSha256: digest("wrong policy"),
+  };
+  expect(() => planDigest(named, cases)).toThrow();
+  plan.comparisonMemory.requestedMemory.javaHeapMiB = null;
+  plan.comparisonMemory.limits.javaHeapMiB = null;
+  expect(() => planDigest(plan, cases)).toThrow("Invalid comparison Java heap");
+  plan.packages[1].maxHeapMiB = null;
+  expect(blockHeaders(plan, cases, dispatch)).toHaveLength(3);
+  dispatch.environment.heapMiB = 1536;
+  expect(() => blockHeaders(plan, cases, dispatch)).toThrow(
+    "Invalid comparison dispatch",
+  );
+  const {
+    t,
+    schema,
+    shares,
+    rules,
+    revision,
+    controls,
+    code,
+    harness,
+    performanceProtocol,
+  } = plan;
+  const isolated = {
+    t,
+    schema,
+    shares,
+    rules,
+    revision,
+    controls,
+    code,
+    harness,
+    performanceProtocol,
+    protocol: "isolated-load/1",
+    engine: "java",
+    mode: "standalone",
+    envelope: "comparisonJob",
+    packages: plan.packages.slice(1),
+    comparisonMemory: { ...plan.comparisonMemory, protocol: "isolated" },
+    isolatedLoad: {
+      engines: ["java"],
+      sourceTransport: "auto",
+      materializeAxioms: false,
+      allocationProfile: false,
+    },
+  };
+  const { caseId, definition, executionId, admission } = cases[0];
+  const rows = [
+    { t: "case", n: 1, caseId, definition, executionId, admission },
+  ];
+  expect(() => planDigest(isolated, rows)).toThrow();
+  isolated.comparisonMemory.limits.javaHeapMiB = 2048;
+  isolated.packages[0].maxHeapMiB = 2048;
+  expect(planDigest(isolated, rows)).toMatch(/^[a-f0-9]{64}$/u);
+  expect(() =>
+    planDigest({ ...isolated, envelope: "standard" }, rows),
+  ).toThrow();
+});
 
 it("replays JS controls behind treatment slots and rejects a different dispatch", async () => {
   const paths = await example();
