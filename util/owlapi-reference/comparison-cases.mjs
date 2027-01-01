@@ -211,7 +211,9 @@ function importedDocuments(
 }
 
 function rootFirstClosure(input) {
-  const members = structuredClone(input.verification.expectedClosure);
+  const members = Array.from(input.verification.expectedClosure, (member) => ({
+    ...member,
+  }));
   const root = comparisonIdentity(declaredIdentity(input));
   const index = members.findIndex(
     (member) => comparisonIdentity(member) === root,
